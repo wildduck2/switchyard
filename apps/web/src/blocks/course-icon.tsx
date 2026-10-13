@@ -23,9 +23,6 @@ const LOGOS: Record<CourseIconName, { title: string; color: string; d: string }>
   },
 }
 
-/** the colour of a course's brand */
-export const brandColor = (icon: CourseIconName) => LOGOS[icon].color
-
 /**
  * A course's logo, in the colour of the text around it, or with `brand` in its brand's.
  *

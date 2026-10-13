@@ -1,0 +1,618 @@
+id: ownership-exam
+title: "[[ownership]] exam: Ownership"
+intro: |
+  The practical part asks you to fix a program the borrow checker rejects without cloning anything, write two functions that return slices of their arguments, and fix three function signatures so that they borrow what they read and take what they keep.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-string-size
+    question: "On a 64-bit machine, what is `size_of::<String>()`, and why?"
+    options:
+      - text: "24: a pointer to the heap buffer, a length and a capacity, 8 bytes each"
+        correct: true
+      - "8: a pointer to the text"
+      - "It depends on how long the string is"
+      - "16: a pointer and a length"
+    explain: "A `String` on the stack is always three `usize`-sized fields. The text is on the heap, and its size is not part of the `String`'s."
+
+  - id: e-box-where
+    question: "`let b = Box::new(5);` inside `main`. Where is the 5?"
+    options:
+      - text: "On the heap; `b`, on the stack, holds its address"
+        correct: true
+      - "On the stack, inside `b`"
+      - "In the program file, like a string literal"
+      - "In a register, since it is small"
+    explain: "`Box::new` allocates room on the heap and moves the value there. When `b` is dropped, the heap allocation is freed."
+
+  - id: e-literal-where
+    question: "`let greeting = \"hello\";` Where are the five bytes of `hello`?"
+    options:
+      - text: "In the program file, loaded with the program, for the whole run"
+        correct: true
+      - "On the heap, allocated when the line runs"
+      - "On the stack, in `greeting`"
+      - "On the heap, allocated when the program starts"
+    explain: "A literal's text is part of the compiled program. `greeting` is a `&'static str`: an address into it and a length."
+
+  - id: e-vec-grow
+    question: "A `Vec<i32>` has length 5 and capacity 5. What does one more `push` do?"
+    options:
+      - text: "It gets a bigger buffer, which may be at a new address, and the capacity grows"
+        correct: true
+      - "It panics, since the vector is full"
+      - "It adds the element on the stack after the vector"
+      - "It returns an error that the caller must handle"
+    explain: "A `Vec` grows its heap buffer when it runs out of room, usually to double the capacity. That the address can change is why a reference into a vector blocks `push`."
+
+  - id: e-move-assign
+    question: "`let s1 = String::from(\"hi\"); let s2 = s1; println!(\"{s1}\");` What does rustc say?"
+    options:
+      - text: "E0382: `s1` was moved into `s2`, and a moved value cannot be used"
+        correct: true
+      - "It prints `hi`, since `s2` is a copy"
+      - "E0499: `s1` and `s2` are two mutable borrows"
+      - "It builds, and the program crashes with a double free"
+    explain: "Assigning a `String` copies its pointer, length and capacity and moves ownership. Only `s2` frees the buffer, so `s1` cannot be used."
+
+  - id: e-copy-int
+    question: "`let a = 5; let b = a; println!(\"{a} {b}\");` What happens?"
+    options:
+      - text: "It prints `5 5`: `i32` is `Copy`, so `a` stays usable"
+        correct: true
+      - "E0382: `a` was moved into `b`"
+      - "It prints `5` and an empty value"
+      - "E0505: `a` is borrowed by `b`"
+    explain: "Integers, floats, `bool`, `char`, and tuples and arrays of `Copy` types are copied on assignment. Nothing is moved."
+
+  - id: e-drop-order
+    question: "`let a = Noisy(\"a\"); let b = Noisy(\"b\");` in one block, where `Noisy`'s `Drop` prints its name. What is printed at the closing `}`?"
+    options:
+      - text: "`b`, then `a`"
+        correct: true
+      - "`a`, then `b`"
+      - "Nothing; values are dropped when the program ends"
+      - "The order is unspecified"
+    explain: "Variables are dropped in the reverse order of their declaration, so a later value that refers to an earlier one is dropped first."
+
+  - id: e-copy-and-drop
+    question: "Can a type be `Copy` and also implement `Drop`?"
+    options:
+      - text: "No: rustc refuses it with E0184"
+        correct: true
+      - "Yes, and `drop` runs once for each copy"
+      - "Yes, but `drop` runs only for the original"
+      - "Only if the type has no fields"
+    explain: "A copy is a plain duplicate of the bytes. A type that needs cleanup when dropped cannot be duplicated that way without the cleanup running twice."
+
+  - id: e-assign-drops
+    question: "`let mut s = String::from(\"old\"); s = String::from(\"new\");` What happens to `old`?"
+    options:
+      - text: "It is dropped at the assignment, before `s` holds `new`"
+        correct: true
+      - "It stays allocated until the end of the block"
+      - "It leaks, since nothing owns it"
+      - "E0384: `s` is assigned twice"
+    explain: "Assigning to a variable that holds a value drops the old value first. `s` is `mut`, so assigning again is allowed."
+
+  - id: e-underscore
+    question: "What is the difference between `let _ = Noisy(\"x\");` and `let _x = Noisy(\"x\");`?"
+    options:
+      - text: "`_` binds nothing, so the value is dropped at the end of the statement; `_x` keeps it until the end of the block"
+        correct: true
+      - "None: both silence the unused-variable warning and nothing else"
+      - "`_` keeps the value until the end of the program"
+      - "`_x` is dropped at once, and `_` at the end of the block"
+    explain: "`_` is a pattern that matches without binding. `_x` is an ordinary variable whose name starts with `_`, which only silences the warning."
+
+  - id: e-move-in-loop
+    question: "A loop calls `consume(name)` on a `String` declared before the loop, where `fn consume(s: String)`. What does rustc say?"
+    options:
+      - text: "E0382, \"value moved here, in previous iteration of loop\""
+        correct: true
+      - "It builds, and `name` is cloned on each pass"
+      - "It builds; the second pass gets an empty string"
+      - "E0499, since the loop borrows `name` many times"
+    explain: "The first pass moves `name`, and the second would use the moved value. Borrow it in the call, or clone it if `consume` must own a copy each time."
+
+  - id: e-clone-cost
+    question: "What does `let t = s.clone();` do when `s` is a `String`?"
+    options:
+      - text: "Allocates a new heap buffer and copies the text into it; `s` and `t` each own one"
+        correct: true
+      - "Copies the pointer, length and capacity, so both share one buffer"
+      - "Moves `s` into `t`"
+      - "Makes `t` a reference to `s`"
+    explain: "A clone is a deep copy, and costs an allocation and a copy of every byte. It is the right fix only when two owners are needed."
+
+  - id: e-partial-move
+    question: "`let pair = (String::from(\"a\"), 1); let s = pair.0;` Which of these is then an error?"
+    options:
+      - text: "`println!(\"{pair:?}\");`"
+        correct: true
+      - "`println!(\"{}\", pair.1);`"
+      - "`println!(\"{s}\");`"
+      - "None of them"
+    explain: "`pair.0` was moved out, so `pair` as a whole is partly moved (E0382). `pair.1`, an `i32`, is still there."
+
+  - id: e-two-mut
+    question: "`let r1 = &mut s; let r2 = &mut s; println!(\"{r1}, {r2}\");` What does rustc say?"
+    options:
+      - text: "E0499: `s` cannot be borrowed as mutable more than once at a time"
+        correct: true
+      - "E0502: `s` is borrowed as immutable"
+      - "It builds, since both borrows are mutable"
+      - "E0382: `s` was moved into `r1`"
+    explain: "Any number of `&` borrows, or exactly one `&mut`, while they are in use. Here `r1` is used after `r2` is made."
+
+  - id: e-vec-first
+    question: "`let first = &v[0]; v.push(6); println!(\"{first}\");` Why does rustc refuse it?"
+    options:
+      - text: "`push` needs `&mut v` while `first` borrows `v`, and `push` may move the buffer that `first` points into"
+        correct: true
+      - "`v[0]` cannot be borrowed, only copied"
+      - "A vector cannot grow while it has more than five elements"
+      - "`push` takes ownership of `v`"
+    explain: "E0502. Print `first` before the `push`, or copy the element out with `let first = v[0];` when it is `Copy`."
+
+  - id: e-assign-borrowed
+    question: "`let shown = &level; level = 2; println!(\"{shown}\");` with `let mut level = 1;`. What does rustc say?"
+    options:
+      - text: "E0506: `level` is assigned to while it is borrowed"
+        correct: true
+      - "It prints `2`, since `shown` follows `level`"
+      - "It prints `1`, since `shown` holds a copy"
+      - "E0384: `level` is assigned twice"
+    explain: "A shared borrow promises the value will not change while the borrow is in use. Use `shown` before the assignment, or not at all after it."
+
+  - id: e-deref-assign
+    question: "`fn bump(n: &mut i32) { n += 1; }` fails with E0368. What is the fix?"
+    options:
+      - text: "`*n += 1;`: change the `i32` the reference points to"
+        correct: true
+      - "`&n += 1;`"
+      - "`fn bump(mut n: &i32)`"
+      - "`n = n + 1;`"
+    explain: "`n` is a reference. `*n` is the value it points to, and `+=` works on that."
+
+  - id: e-move-out-of-ref
+    question: "`let r = &s; let t = *r;` with `s` a `String`. What does rustc say?"
+    options:
+      - text: "E0507: cannot move out of `*r`, which is behind a shared reference"
+        correct: true
+      - "It builds, and `t` is a copy"
+      - "It builds, and `s` is moved into `t`"
+      - "E0382: `r` was moved"
+    explain: "A borrow cannot give away what it borrowed. Use `r` itself, or `r.clone()` if `t` must own a copy."
+
+  - id: e-nll
+    question: "`let r1 = &s; let r2 = &s; println!(\"{r1} {r2}\"); let r3 = &mut s; r3.push('!');` Does it build?"
+    options:
+      - text: "Yes: `r1` and `r2` are last used before `r3` is made"
+        correct: true
+      - "No, E0502: `r1` and `r2` live to the end of the block"
+      - "No, E0499: there are three borrows"
+      - "Only in the 2015 edition"
+    explain: "A borrow lasts from where it is made to where it is last used, not to the end of its variable's scope: non-lexical lifetimes."
+
+  - id: e-two-phase
+    question: "Which of these builds?"
+    options:
+      - text: "`v.push(v.len());`"
+        correct: true
+      - "`Vec::push(&mut v, v.len());`"
+      - "`let r = &mut v; r.push(v.len());`"
+      - "None of them"
+    explain: "A method call's automatic `&mut` is a two-phase borrow: reserved while the arguments run, active only when `push` starts. An explicit `&mut` is active at once, so `v.len()` conflicts with it (E0502)."
+
+  - id: e-loop-push
+    question: "`for x in &v { if *x > 2 { v.push(*x * 10); } }` fails with E0502. Which change builds and pushes the same values?"
+    options:
+      - text: "Collect the new values into a second vector inside the loop, then push them onto `v` after it"
+        correct: true
+      - "Write `for x in &mut v` instead"
+      - "Add `drop(x);` before the push"
+      - "Clone `x` before pushing"
+    explain: "The loop borrows `v` for its whole run. A second vector, or an index loop over the original length, ends the borrow before `v` changes."
+
+  - id: e-missing-lifetime
+    question: "`fn make() -> &String { let s = String::from(\"x\"); &s }` What does rustc say first?"
+    options:
+      - text: "E0106: the returned reference has nothing to borrow from, since `make` takes no references"
+        correct: true
+      - "E0597: `s` does not live long enough"
+      - "E0382: `s` is moved"
+      - "It builds, and `s` lives on after the call"
+    explain: "E0106 is about the signature alone. With `'static` added, the body fails with E0515. The fix is to return `String`."
+
+  - id: e-vec-of-refs
+    question: "In a loop, `let upper = name.to_uppercase(); list.push(&upper);`, with `list` used after the loop. What does rustc say, and what is the usual fix?"
+    options:
+      - text: "E0597, `upper` does not live long enough; make `list` a `Vec<String>` and push `upper` itself"
+        correct: true
+      - "E0499; declare `upper` with `let mut`"
+      - "It builds; `list` keeps each `upper` alive"
+      - "E0716; push `&upper.clone()` instead"
+    explain: "`upper` is dropped at the end of each pass, while `list` still refers to it. A collection that outlives the values should own them."
+
+  - id: e-temporary
+    question: "`let label = format!(\"item-{id}\").as_str(); println!(\"{label}\");` fails with E0716. Why?"
+    options:
+      - text: "The `String` from `format!` is a temporary, dropped at the end of the `let`, while `label` still borrows it"
+        correct: true
+      - "`as_str` takes ownership of the `String`"
+      - "`format!` returns a `&str`, which has no `as_str`"
+      - "`label` must be declared `mut`"
+    explain: "Give the `String` an owner: `let label = format!(\"item-{id}\");`."
+
+  - id: e-fat-pointer
+    question: "On a 64-bit machine, what are `size_of::<&String>()` and `size_of::<&str>()`?"
+    options:
+      - text: "8 and 16: a `&str` carries a length beside its address"
+        correct: true
+      - "8 and 8"
+      - "24 and 16"
+      - "16 and 16"
+    explain: "A `&String` is one address; the `String` it points to has the length. A `&str`, like a `&[T]`, is a fat pointer: address and length."
+
+  - id: e-range
+    question: "With `let s = String::from(\"hello\");`, what is `&s[1..=3]`?"
+    options:
+      - text: "`ell`"
+        correct: true
+      - "`el`"
+      - "`hel`"
+      - "`ello`"
+    explain: "`..=` includes its end: bytes 1, 2 and 3. `&s[1..3]` would be `el`."
+
+  - id: e-str-param
+    question: "`fn first_word(s: &String) -> &str` is called as `first_word(\"hello world\")`. What does rustc say?"
+    options:
+      - text: "E0308: expected `&String`, found `&str`; the parameter should be `&str`"
+        correct: true
+      - "It builds, since a literal becomes a `String` by itself"
+      - "E0106: the return type needs a lifetime"
+      - "E0597: the literal does not live long enough"
+    explain: "A `&String` becomes a `&str` where one is expected, but not the other way round. A `&str` parameter takes literals, slices and `&String`s."
+
+  - id: e-char-boundary
+    question: "`let s = String::from(\"héllo\"); println!(\"{}\", &s[0..2]);` (`é` is 2 bytes.) What happens?"
+    options:
+      - text: "It builds, and panics when run: byte index 2 is inside `é`"
+        correct: true
+      - "It prints `hé`, the first two characters"
+      - "It prints `h` and half of `é`"
+      - "It fails to compile"
+    explain: "Slice indexes count bytes, and a `&str` must be valid UTF-8, so a cut inside a character panics. `s.get(0..2)` returns `None` instead."
+
+  - id: e-slice-push
+    question: "Can a function with the parameter `values: &mut [i32]` push an element?"
+    options:
+      - text: "No: a slice has a fixed length; only the `Vec` that owns the buffer can grow it"
+        correct: true
+      - "Yes, `values.push(1)` works on any `&mut` slice"
+      - "Yes, if the slice came from a `Vec`"
+      - "No, because a `&mut [i32]` cannot change its elements either"
+    explain: "A `&mut [i32]` can change, swap, sort or fill its elements. To push, the function needs the `&mut Vec<i32>`."
+
+  - id: e-range-const
+    question: "`let a = [1, 2, 3, 4, 5]; println!(\"{:?}\", &a[1..10]);` What happens?"
+    options:
+      - text: "It builds, and panics when run: the range end 10 is out of range for a slice of length 5"
+        correct: true
+      - "rustc refuses it, since the range is a constant"
+      - "It prints `[2, 3, 4, 5]` and stops at the end"
+      - "It prints the elements and whatever memory follows"
+    explain: "Slice ranges are checked when the program runs, even constant ones. The process exits with status 101."
+
+  - id: e-into-receiver
+    question: "`pub fn into_bytes(self) -> Vec<u8>` is a `String` method. After `let b = s.into_bytes();`, what is true?"
+    options:
+      - text: "`s` is moved, and `b` holds the bytes in what was `s`'s own buffer"
+        correct: true
+      - "`s` is unchanged, and `b` is a copy of its bytes"
+      - "`s` is empty, and still usable"
+      - "`b` borrows `s`, so `s` cannot change while `b` is used"
+    explain: "A `self` receiver takes the value. `into_` methods consume their receiver; `as_bytes(&self)` would borrow it instead."
+
+  - id: e-conv-prefix
+    question: "By the API Guidelines' naming convention, which prefix promises a free conversion from a borrow to a borrow?"
+    options:
+      - text: "`as_`"
+        correct: true
+      - "`to_`"
+      - "`into_`"
+      - "`from_`"
+    explain: "`as_` is free, borrowed to borrowed. `to_` is expensive, and usually makes an owned copy. `into_` consumes an owned value."
+
+  - id: e-caller-control
+    question: "`fn remember(log: &mut Vec<String>, line: ___)` stores `line` in `log`. What should the blank be?"
+    options:
+      - text: "`String`: the caller moves it in, or clones it at the call if it still needs it"
+        correct: true
+      - "`&str`, with `line.to_string()` in the body"
+      - "`&String`, with `line.clone()` in the body"
+      - "`&mut String`"
+    explain: "C-CALLER-CONTROL: a function that needs ownership takes ownership, rather than borrowing and copying on every call."
+
+  - id: e-read-only-param
+    question: "`fn word_count(text: String) -> usize` only reads `text`. What do rustc's E0382 note and Clippy's `needless_pass_by_value` suggest?"
+    options:
+      - text: "Borrow instead: take `&str`, so callers keep their strings"
+        correct: true
+      - "Clone the string at each call"
+      - "Return the string with the count"
+      - "Take `&mut String`"
+    explain: "Borrow what you read, take what you keep."
+
+  - id: e-cmd-explain
+    question: "Print the error index's explanation of E0716, a temporary value dropped while borrowed, in the terminal."
+    accept:
+      - rustc --explain E0716
+    pattern: '^rustc --explain E0716$'
+    explain: "The same text as the error's page at doc.rust-lang.org/error_codes."
+
+  - id: e-cmd-clippy
+    question: "Run Clippy on the current package with the `redundant_clone` lint turned on as a warning."
+    accept:
+      - cargo clippy -- -W clippy::redundant_clone
+    pattern: '^cargo clippy -- (-W|--warn) clippy::redundant[_-]clone$'
+    explain: "Lints after `--` go to Clippy. `redundant_clone` is in the nursery group, off unless asked for."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. The checks build your packages without a network, as the lessons' checks did.
+  tasks:
+    - id: p-shelf
+      title: A program the checker rejects
+      goal: |
+        `~/lab/exam_shelf` finds the longest item on a shelf, then adds one and reads the first. It fails with two borrow-checker errors. Fix it without `clone`, keeping its output lines in order, so that `cargo run` prints `longest before: notebook` and `first: pen, count 3`, and Clippy and rustfmt are clean.
+      hints:
+        - "Fix the first error, build again, and repeat. Each error names the borrow and the line where it is still used."
+        - "A borrow ends at its last use; a value inside a vector can be borrowed instead of moved out."
+      folder: /home/learner/lab/exam_shelf
+      setup: |
+        @include shared/mk.sh
+        mk /home/learner/lab/exam_shelf <<'RS'
+        fn longest(items: &Vec<String>) -> &String {
+            let mut best = &items[0];
+            for item in items {
+                if item.len() > best.len() {
+                    best = item;
+                }
+            }
+            best
+        }
+
+        fn main() {
+            let mut items = vec![String::from("pen"), String::from("notebook")];
+            let top = longest(&items);
+            items.push(String::from("stapler"));
+            println!("longest before: {top}");
+            let first = items[0];
+            println!("first: {first}, count {}", items.len());
+        }
+        RS
+      checks:
+        - name: cargo run prints the longest item, then the first and the count
+          run: sy-run /home/learner/lab/exam_shelf
+          expect: |-
+            longest before: notebook
+            first: pen, count 3
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_shelf
+          expect: ok
+        - name: Nothing is cloned
+          run: grep -c -E 'clone|to_owned|to_string' /home/learner/lab/exam_shelf/src/main.rs
+          expect: "0"
+      solution: |
+        cd /home/learner/lab/exam_shelf
+        cat > src/main.rs <<'RS'
+        fn longest(items: &[String]) -> &String {
+            let mut best = &items[0];
+            for item in items {
+                if item.len() > best.len() {
+                    best = item;
+                }
+            }
+            best
+        }
+
+        fn main() {
+            let mut items = vec![String::from("pen"), String::from("notebook")];
+            let top = longest(&items);
+            println!("longest before: {top}");
+            items.push(String::from("stapler"));
+            let first = &items[0];
+            println!("first: {first}, count {}", items.len());
+        }
+        RS
+        cargo run
+
+    - id: p-slices
+      title: Slices of the arguments
+      goal: |
+        `~/lab/exam_slices` is a library with two functions to write, in `src/lib.rs`. Each returns a slice of its argument, not a copy:
+
+        - `last_word(s)` is the text after the last space in `s`, or all of `s` when it has no space: `last_word("hello big world")` is `"world"`, `last_word("single")` is `"single"`, and `last_word("ends ")` is `""`. It must work for any UTF-8 text.
+        - `trim_ends(values)` is `values` without its first and last elements: `trim_ends(&[1, 2, 3, 4])` is `[2, 3]`. With two elements or fewer, it is empty.
+
+        Keep the signatures as they are, and keep the library free of Clippy warnings.
+      hints:
+        - "Loop over `s.as_bytes()` with `.iter().enumerate()`, and remember where the word after the last space starts. A space is one byte, so the index after it is always a character boundary."
+        - "`&[]` is an empty slice of any element type; `&values[1..values.len() - 1]` drops both ends."
+      folder: /home/learner/lab/exam_slices
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_slices/src/lib.rs ]; then
+          lib /home/learner/lab/exam_slices
+          cat > /home/learner/lab/exam_slices/src/lib.rs <<'RS'
+        /// The text after the last space in `s`, or all of `s` if it has none.
+        pub fn last_word(s: &str) -> &str {
+            todo!("the last word of {s:?}")
+        }
+
+        /// `values` without its first and last elements; empty if it has two or fewer.
+        pub fn trim_ends(values: &[i32]) -> &[i32] {
+            todo!("the middle of {values:?}")
+        }
+        RS
+        fi
+      checks:
+        - name: last_word returns the last word, as a slice of s
+          run: |
+            sy-test /home/learner/lab/exam_slices <<'RS'
+            use exam_slices::last_word;
+            #[test]
+            fn words() {
+                assert_eq!(last_word("hello big world"), "world");
+                assert_eq!(last_word("single"), "single");
+                assert_eq!(last_word(""), "");
+                assert_eq!(last_word("ends "), "");
+                assert_eq!(last_word("crème brûlée"), "brûlée");
+                let s = String::from("one two");
+                assert_eq!(last_word(&s).as_ptr(), s[4..].as_ptr());
+            }
+            RS
+          expect: ok
+        - name: trim_ends drops the first and last elements, as a slice of values
+          run: |
+            sy-test /home/learner/lab/exam_slices <<'RS'
+            use exam_slices::trim_ends;
+            #[test]
+            fn middles() {
+                assert_eq!(trim_ends(&[1, 2, 3, 4]), &[2, 3]);
+                assert_eq!(trim_ends(&[1, 2, 3]), &[2]);
+                assert!(trim_ends(&[1, 2]).is_empty());
+                assert!(trim_ends(&[1]).is_empty());
+                assert!(trim_ends(&[]).is_empty());
+                let v = vec![5, 6, 7, 8];
+                assert_eq!(trim_ends(&v).as_ptr(), v[1..].as_ptr());
+            }
+            RS
+          expect: ok
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_slices
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_slices
+        cat > src/lib.rs <<'RS'
+        /// The text after the last space in `s`, or all of `s` if it has none.
+        pub fn last_word(s: &str) -> &str {
+            let mut start = 0;
+            for (i, &b) in s.as_bytes().iter().enumerate() {
+                if b == b' ' {
+                    start = i + 1;
+                }
+            }
+            &s[start..]
+        }
+
+        /// `values` without its first and last elements; empty if it has two or fewer.
+        pub fn trim_ends(values: &[i32]) -> &[i32] {
+            if values.len() <= 2 {
+                return &[];
+            }
+            &values[1..values.len() - 1]
+        }
+        RS
+        cargo build
+
+    - id: p-signatures
+      title: Signatures that fit
+      goal: |
+        `~/lab/exam_api` is a library of three functions whose signatures make their callers copy or give up values. Change the parameter types, and the bodies only where they must change, so that:
+
+        - `count_vowels` can be called with a literal, `count_vowels("education")`, and with `&s` for a `String` that the caller keeps using.
+        - `add_item(&mut list, name)` stores the caller's own `String`, `name`, in `list`, without copying its text.
+        - `sum` can be called with an array, `sum(&[1, 2, 3])`, part of a vector, `sum(&v[1..])`, or a whole vector, `sum(&v)`.
+
+        Nothing in `src/lib.rs` may clone or copy a value, and the library must stay free of Clippy warnings.
+      hints:
+        - "Borrow what you read, take what you keep: a function that only reads takes a slice type, one that stores takes the value."
+        - "`&[i64]` takes arrays, vectors and parts of either."
+      folder: /home/learner/lab/exam_api
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_api/src/lib.rs ]; then
+          lib /home/learner/lab/exam_api
+          cat > /home/learner/lab/exam_api/src/lib.rs <<'RS'
+        /// How many of the letters a, e, i, o and u are in `text`.
+        pub fn count_vowels(text: String) -> usize {
+            let mut n = 0;
+            for b in text.as_bytes() {
+                if b"aeiou".contains(b) {
+                    n += 1;
+                }
+            }
+            n
+        }
+
+        /// Adds `item` to the end of `list`.
+        pub fn add_item(list: &mut Vec<String>, item: &str) {
+            list.push(item.to_string());
+        }
+
+        /// The sum of `values`.
+        pub fn sum(values: &Vec<i64>) -> i64 {
+            let mut total = 0;
+            for v in values {
+                total += v;
+            }
+            total
+        }
+        RS
+        fi
+      checks:
+        - name: count_vowels takes a literal and a borrowed String
+          run: |
+            sy-test /home/learner/lab/exam_api <<'RS'
+            use exam_api::count_vowels;
+            #[test]
+            fn vowels() {
+                assert_eq!(count_vowels("education"), 5);
+                let s = String::from("rhythm and blues");
+                assert_eq!(count_vowels(&s), 3);
+                assert_eq!(s, "rhythm and blues");
+            }
+            RS
+          expect: ok
+        - name: add_item stores the caller's own String
+          run: |
+            sy-test /home/learner/lab/exam_api <<'RS'
+            use exam_api::add_item;
+            #[test]
+            fn keeps_the_buffer() {
+                let mut list = Vec::new();
+                let name = String::from("Ada");
+                let before = name.as_ptr();
+                add_item(&mut list, name);
+                assert_eq!(list, ["Ada"]);
+                assert_eq!(list[0].as_ptr(), before);
+            }
+            RS
+          expect: ok
+        - name: sum takes arrays, parts of vectors and vectors
+          run: |
+            sy-test /home/learner/lab/exam_api <<'RS'
+            use exam_api::sum;
+            #[test]
+            fn sums() {
+                assert_eq!(sum(&[1, 2, 3]), 6);
+                let v = vec![10, 20, 30];
+                assert_eq!(sum(&v[1..]), 50);
+                assert_eq!(sum(&v), 60);
+            }
+            RS
+          expect: ok
+        - name: Nothing is cloned or copied
+          run: grep -c -E 'clone|to_string|to_owned|to_vec' /home/learner/lab/exam_api/src/lib.rs
+          expect: "0"
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_api
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_api
+        sed -i 's/count_vowels(text: String)/count_vowels(text: \&str)/; s/item: &str) {/item: String) {/; s/list.push(item.to_string());/list.push(item);/; s/values: &Vec<i64>/values: \&[i64]/' src/lib.rs
+        cargo build

@@ -1,6 +1,7 @@
 import { ArrowRightIcon, CheckCircle2Icon, FileCheck2Icon, LockIcon } from "lucide-react"
 
 import { CourseIcon } from "@/blocks/course-icon"
+import { CourseFacts } from "@/blocks/course-facts"
 import { cn } from "@/lib/utils"
 import { Badge } from "@/ui/badge"
 import { Button } from "@/ui/button"
@@ -154,22 +155,19 @@ function CourseView({ course }: { course: Course }) {
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-8 px-5 py-10 md:px-8">
+      {/* as the course's card in the catalog has it: logo and title, its words, then a rule over its badges and the way in */}
       <header className="flex flex-col gap-4">
-        <p className="text-sm text-muted-foreground">
-          {[course.level, `${course.modules.length} modules`, lessonCount(p.ready, p.total), `~${Math.max(1, Math.round(minutes / 60))} h`].join(" · ")}
-        </p>
         <h1 className="flex items-center gap-3 text-3xl font-semibold tracking-tight text-balance">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-            <CourseIcon icon={course.icon} className="size-5.5" />
-          </span>
+          <CourseIcon icon={course.icon} brand className="size-8" />
           {course.title}
         </h1>
         <p className="max-w-3xl text-base leading-7 text-muted-foreground">{course.description}</p>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-col items-start gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <CourseFacts lessons={lessonCount(p.ready, p.total)} hours={minutes / 60} />
           {next ? (
             <Button asChild>
               <a href={next.href}>
-                {next.started ? "Continue" : p.done ? "Next lesson" : "Start with lesson 1"}
+                {next.started ? "Continue" : p.done ? "Next lesson" : "Start"}
                 <ArrowRightIcon />
               </a>
             </Button>

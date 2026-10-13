@@ -904,6 +904,7 @@ checks:
   - name: Clippy and ambiguous_negative_literals find nothing
     run: |
       cd /home/learner/lab/syntax/bits || exit
+      cargo clean --offline -q -p bits 2>/dev/null
       out=$(cargo clippy --offline --message-format short -- -W ambiguous-negative-literals 2>&1) || { echo "build failed: $(sy-build .)"; exit; }
       w=$(printf '%s\n' "$out" | grep -E '^[^ ]+:[0-9]+:[0-9]+: warning')
       echo "${w:-no warnings}"

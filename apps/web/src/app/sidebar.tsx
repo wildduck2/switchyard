@@ -294,8 +294,8 @@ function CourseHeader({ course }: { course: Course }) {
     >
       <a href="#/progress" aria-label={`${course.title}, ${done}. See your progress`}>
         <span className="flex min-w-0 items-center gap-2.5">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <CourseIcon icon={course.icon} className="size-4.5" />
+          <span className="flex size-8 shrink-0 items-center justify-center">
+            <CourseIcon icon={course.icon} brand className="size-5" />
           </span>
           <span className="grid min-w-0 flex-1 leading-tight">
             <span className="truncate font-semibold">{course.title}</span>
@@ -409,7 +409,7 @@ function HomeNav({ route, motion }: { route: Route; motion?: string }) {
                 <SidebarMenuItem key={c.id}>
                   <SidebarMenuButton asChild tooltip={c.title} className="pe-8">
                     <a href={`#/learn/${c.id}`}>
-                      <CourseIcon icon={c.icon} />
+                      <CourseIcon icon={c.icon} brand />
                       <span title={c.title}>{c.title}</span>
                     </a>
                   </SidebarMenuButton>

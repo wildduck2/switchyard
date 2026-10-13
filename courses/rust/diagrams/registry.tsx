@@ -1,6 +1,8 @@
 import type { ComponentType } from "react"
 
 import { IntegerRanges } from "./integers"
+import { BorrowTimeline, ReferenceLayout, SliceLayout, StringLayout, StringMove } from "./ownership"
+import { MethodReceivers, StructLayout } from "./structs"
 import { ToolchainMap } from "./toolchain"
 
 /**
@@ -9,5 +11,12 @@ import { ToolchainMap } from "./toolchain"
  */
 export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "integer-ranges": IntegerRanges,
+  "string-layout": StringLayout,
+  "string-move": StringMove,
+  "reference-layout": ReferenceLayout,
+  "borrow-timeline": BorrowTimeline,
+  "slice-layout": SliceLayout,
+  "struct-layout": StructLayout,
+  "method-receivers": MethodReceivers,
   "toolchain-map": ToolchainMap,
 }
