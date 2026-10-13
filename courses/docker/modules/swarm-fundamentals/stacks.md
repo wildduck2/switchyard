@@ -39,7 +39,7 @@ resources:
 A **stack** is a group of services, networks, volumes, secrets and configs, deployed together from one Compose file. The file is the kind [[compose]] used, plus a `deploy` section for what only a swarm understands. Two services on an overlay network:
 
 ```console runnable
-$ cd /root/lab/shop && cat compose.yaml && docker stack deploy -c compose.yaml shop
+$ cd /home/learner/lab/shop && cat compose.yaml && docker stack deploy -c compose.yaml shop
 services:
   web:
     image: nginx:alpine
@@ -167,7 +167,7 @@ explain: A stack's services join its networks with their name from the file as a
 `docker stack config` prints the file after the stack has read it:
 
 ```console runnable
-$ cd /root/lab/shop && docker stack config -c compose.yaml
+$ cd /home/learner/lab/shop && docker stack config -c compose.yaml
 version: "3.13"
 services:
   api:
@@ -214,7 +214,7 @@ With `--skip-interpolation`, it prints the merged file with variables left as th
 To change a stack, run the same `docker stack deploy` again. Deploy the same file, unchanged, and wait this time:
 
 ```console runnable
-$ cd /root/lab/shop && b=$(docker stack ps -q -f desired-state=running shop | sort); docker stack deploy --detach=false -c compose.yaml shop | uniq; a=$(docker stack ps -q -f desired-state=running shop | sort); [ "$b" = "$a" ] && echo 'same tasks as before'
+$ cd /home/learner/lab/shop && b=$(docker stack ps -q -f desired-state=running shop | sort); docker stack deploy --detach=false -c compose.yaml shop | uniq; a=$(docker stack ps -q -f desired-state=running shop | sort); [ "$b" = "$a" ] && echo 'same tasks as before'
 Updating service shop_web (id: ymndp8j0lrrl6470ku8410fhv)
 Updating service shop_api (id: jkffmnwn2c7xxw7bk1kybh5hh)
 overall progress: 0 out of 2 tasks
@@ -293,7 +293,7 @@ That needs care in the CLI, because the swarm stores images with their digest. F
 Now change one value: three `web` replicas.
 
 ```console runnable
-$ cd /root/lab/shop && api=$(docker service ps -q -f desired-state=running shop_api); sed -i 's/replicas: 2/replicas: 3/' compose.yaml && docker stack deploy --detach=false -c compose.yaml shop | uniq; docker stack services shop; [ "$api" = "$(docker service ps -q -f desired-state=running shop_api)" ] && echo 'shop_api task kept'
+$ cd /home/learner/lab/shop && api=$(docker service ps -q -f desired-state=running shop_api); sed -i 's/replicas: 2/replicas: 3/' compose.yaml && docker stack deploy --detach=false -c compose.yaml shop | uniq; docker stack services shop; [ "$api" = "$(docker service ps -q -f desired-state=running shop_api)" ] && echo 'shop_api task kept'
 Updating service shop_web (id: ymndp8j0lrrl6470ku8410fhv)
 Updating service shop_api (id: jkffmnwn2c7xxw7bk1kybh5hh)
 overall progress: 0 out of 3 tasks
@@ -346,7 +346,7 @@ explain: Deploy always sends every service. The CLI keeps the digest and the for
 Like `docker compose`, a stack can be built from several files, later ones overriding earlier ones:
 
 ```console runnable
-$ cd /root/lab/shop && cat prod.yaml && docker stack config -c compose.yaml -c prod.yaml | sed -n "/^  web:/,/^networks:/p" | grep -B1 -A4 "deploy:"; cat compose.yaml prod.yaml | docker stack config -c - | grep -c replicas
+$ cd /home/learner/lab/shop && cat prod.yaml && docker stack config -c compose.yaml -c prod.yaml | sed -n "/^  web:/,/^networks:/p" | grep -B1 -A4 "deploy:"; cat compose.yaml prod.yaml | docker stack config -c - | grep -c replicas
 services:
   web:
     deploy:
@@ -371,7 +371,7 @@ yaml: unmarshal errors:
 Delete `api` from the file and deploy:
 
 ```console runnable
-$ cd /root/lab/shop && sed -i '/^  api:/,/^$/d' compose.yaml && cat compose.yaml && docker stack deploy -q -c compose.yaml shop 2>/dev/null; docker stack services shop --format '{{.Name}}'; docker stack deploy --prune -c compose.yaml shop 2>/dev/null; docker stack services shop --format '{{.Name}}'
+$ cd /home/learner/lab/shop && sed -i '/^  api:/,/^$/d' compose.yaml && cat compose.yaml && docker stack deploy -q -c compose.yaml shop 2>/dev/null; docker stack services shop --format '{{.Name}}'; docker stack deploy --prune -c compose.yaml shop 2>/dev/null; docker stack services shop --format '{{.Name}}'
 services:
   web:
     image: nginx:alpine
@@ -415,7 +415,7 @@ shop_web
 A swarm runs images from registries, on many nodes, starts services in any order and names tasks itself. Some Compose keys mean nothing there:
 
 ```console runnable
-$ cd /root/lab/shop && cat bad.yaml && docker stack deploy -c bad.yaml bad 2>&1 | grep -v -e "^Since --detach" -e "^In a future release"; docker service ls --filter label=com.docker.stack.namespace=bad --format "{{.Name}} {{.Replicas}}"; docker service inspect -f "{{json .Spec.TaskTemplate.RestartPolicy}}" bad_web; docker service inspect -f "{{.Spec.TaskTemplate.ContainerSpec.Privileged}}" bad_web; docker stack rm bad
+$ cd /home/learner/lab/shop && cat bad.yaml && docker stack deploy -c bad.yaml bad 2>&1 | grep -v -e "^Since --detach" -e "^In a future release"; docker service ls --filter label=com.docker.stack.namespace=bad --format "{{.Name}} {{.Replicas}}"; docker service inspect -f "{{json .Spec.TaskTemplate.RestartPolicy}}" bad_web; docker service inspect -f "{{.Spec.TaskTemplate.ContainerSpec.Privileged}}" bad_web; docker stack rm bad
 services:
   web:
     image: nginx:alpine
@@ -550,7 +550,7 @@ When `deploy.restart_policy` is missing, the converter falls back to the `restar
 The **forbidden** keys stop a deploy:
 
 ```console runnable
-$ cd /root/lab/shop && docker stack deploy -c mem.yaml memtest; docker stack config -c mem.yaml
+$ cd /home/learner/lab/shop && docker stack deploy -c mem.yaml memtest; docker stack config -c mem.yaml
 compose file contains unsupported options:
 
 mem_limit: Set resource limits using deploy.resources
@@ -564,7 +564,7 @@ Configuration contains forbidden properties
 And the schema refuses what version 3 does not know:
 
 ```console runnable
-$ cd /root/lab/shop && for f in mem cpus spec; do echo "--- $f.yaml"; docker stack config -c $f.yaml; done
+$ cd /home/learner/lab/shop && for f in mem cpus spec; do echo "--- $f.yaml"; docker stack config -c $f.yaml; done
 --- mem.yaml
 Configuration contains forbidden properties
 --- cpus.yaml
@@ -582,7 +582,7 @@ services.web: additional property 'pull_policy' is not allowed
 Variables in the file work as in [[compose]], `${GREETING:-default}` and all, with one big difference:
 
 ```console runnable
-$ cd /root/lab/vars && cat compose.yaml .env app.env && docker stack config -c compose.yaml | sed -n "/environment/,/image/p" && GREETING=from-shell docker stack config -c compose.yaml | sed -n "/environment/,/image/p" && docker compose config | sed -n "/environment/,/image/p"
+$ cd /home/learner/lab/vars && cat compose.yaml .env app.env && docker stack config -c compose.yaml | sed -n "/environment/,/image/p" && GREETING=from-shell docker stack config -c compose.yaml | sed -n "/environment/,/image/p" && docker compose config | sed -n "/environment/,/image/p"
 services:
   hello:
     image: busybox
@@ -630,7 +630,7 @@ COLOR=green
 The nodes need the image from a registry (the previous lesson). Compose can build and push it for the stack. Start the registry and push:
 
 ```console runnable
-$ docker service create -d -q --name registry --publish 5000:5000 registry:3 >/dev/null; until wget -qO /dev/null http://127.0.0.1:5000/v2/; do sleep 1; done; cd /root/lab/shop && cat build.yaml web/Dockerfile && docker compose -f build.yaml build --quiet && docker compose -f build.yaml push --quiet && wget -qO- http://127.0.0.1:5000/v2/shop-web/tags/list
+$ docker service create -d -q --name registry --publish 5000:5000 registry:3 >/dev/null; until wget -qO /dev/null http://127.0.0.1:5000/v2/; do sleep 1; done; cd /home/learner/lab/shop && cat build.yaml web/Dockerfile && docker compose -f build.yaml build --quiet && docker compose -f build.yaml push --quiet && wget -qO- http://127.0.0.1:5000/v2/shop-web/tags/list
 wget: can't connect to remote host (127.0.0.1): Connection refused
 services:
   web:
@@ -655,7 +655,7 @@ RUN echo shop v1 > /usr/share/nginx/html/index.html
 Deploy the same file as a stack:
 
 ```console runnable
-$ cd /root/lab/shop && docker stack deploy --detach=false -q -c build.yaml app; docker service inspect -f '{{.Spec.TaskTemplate.ContainerSpec.Image}}' app_web; docker service inspect -f '{{index .Spec.Labels "com.docker.stack.image"}}' app_web; wget -qO- http://node2:8084/
+$ cd /home/learner/lab/shop && docker stack deploy --detach=false -q -c build.yaml app; docker service inspect -f '{{.Spec.TaskTemplate.ContainerSpec.Image}}' app_web; docker service inspect -f '{{index .Spec.Labels "com.docker.stack.image"}}' app_web; wget -qO- http://node2:8084/
 Ignoring unsupported options: build
 
 Creating network app_default
@@ -674,7 +674,7 @@ shop v1
 Now rebuild with different content under the **same** tag, and deploy twice:
 
 ```console runnable
-$ cd /root/lab/shop && sed -i 's/shop v1/shop v2/' web/Dockerfile && docker compose -f build.yaml build --quiet && docker compose -f build.yaml push --quiet && docker stack deploy --detach=false -q --resolve-image changed -c build.yaml app; wget -qO- http://node2:8084/; docker stack deploy --detach=false -q -c build.yaml app; docker service inspect -f '{{.Spec.TaskTemplate.ContainerSpec.Image}}' app_web; wget -qO- http://node2:8084/
+$ cd /home/learner/lab/shop && sed -i 's/shop v1/shop v2/' web/Dockerfile && docker compose -f build.yaml build --quiet && docker compose -f build.yaml push --quiet && docker stack deploy --detach=false -q --resolve-image changed -c build.yaml app; wget -qO- http://node2:8084/; docker stack deploy --detach=false -q -c build.yaml app; docker service inspect -f '{{.Spec.TaskTemplate.ContainerSpec.Image}}' app_web; wget -qO- http://node2:8084/
  Image 127.0.0.1:5000/shop-web:1 Building
  Image 127.0.0.1:5000/shop-web:1 Built
  127.0.0.1:5000/shop-web:1 Pushing
@@ -699,7 +699,7 @@ So with the default, a redeploy picks up a tag that moved, and rolls the service
 
 ## The deploy section, key by key
 
-A stack that uses most of `deploy`, in `/root/lab/kit/compose.yaml`:
+A stack that uses most of `deploy`, in `~/lab/kit/compose.yaml`:
 
 ```yaml
 services:
@@ -755,7 +755,7 @@ volumes:
 ```
 
 ```console runnable
-$ cd /root/lab/kit && docker stack deploy --detach=false -q -c compose.yaml kit; docker stack services kit
+$ cd /home/learner/lab/kit && docker stack deploy --detach=false -q -c compose.yaml kit; docker stack services kit
 Creating network kit_default
 Creating service kit_agent
 Creating service kit_db
@@ -998,7 +998,7 @@ prompt: |
   - **api**: `traefik/whoami:v1.11`, **1 replica**, placed only on **manager** nodes
 
   The checker deploys it as the stack **shop** and waits for it.
-file: /root/lab/swarm/shop/compose.yaml
+file: /home/learner/lab/swarm/shop/compose.yaml
 lang: yaml
 starter: |
   services:
@@ -1014,7 +1014,7 @@ setup: |
 checks:
   - name: The stack deploys, with 2 web and 1 api replica running
     run: |
-      cd /root/lab/swarm/shop
+      cd /home/learner/lab/swarm/shop
       # This used --detach=false, which waits for every task to converge. A check gets ONE
       # 30-second exec, so under the load of a full run the deploy alone outran it and the report
       # said only "The check timed out" - and `within:` could not have saved it, because it
@@ -1064,18 +1064,18 @@ solution: |
 id: shop-scale
 title: Scale by redeploying
 goal: |
-  Change **web** to **3 replicas** in `/root/lab/swarm/shop/compose.yaml`, then apply it by deploying the stack **shop** again.
+  Change **web** to **3 replicas** in `~/lab/swarm/shop/compose.yaml`, then apply it by deploying the stack **shop** again.
 hints: ["Edit the file with `nano`, then run the same `docker stack deploy` command."]
 setup: |
   @include shared/cluster.sh
-  mkdir -p /root/lab/swarm/shop
-  [ -f /root/lab/swarm/shop/compose.yaml ] || cat > /root/lab/swarm/shop/compose.yaml <<'EOF'
+  mkdir -p /home/learner/lab/swarm/shop
+  [ -f /home/learner/lab/swarm/shop/compose.yaml ] || cat > /home/learner/lab/swarm/shop/compose.yaml <<'EOF'
   @include shared/shop.yaml
   EOF
-  docker stack ls --format '{{.Name}}' | grep -qx shop || docker stack deploy -c /root/lab/swarm/shop/compose.yaml shop >/dev/null 2>&1
+  docker stack ls --format '{{.Name}}' | grep -qx shop || docker stack deploy -c /home/learner/lab/swarm/shop/compose.yaml shop >/dev/null 2>&1
 checks:
   - name: The file asks for 3 web replicas
-    run: docker stack config -c /root/lab/swarm/shop/compose.yaml | awk '/^  web:/{w=1} /^  [a-z]+:/ && !/^  web:/{w=0} w && /replicas:/{print $2}'
+    run: docker stack config -c /home/learner/lab/swarm/shop/compose.yaml | awk '/^  web:/{w=1} /^  [a-z]+:/ && !/^  web:/{w=0} w && /replicas:/{print $2}'
     expect: "3"
   - name: shop_web runs 3 replicas
     run: docker service ls --filter name=shop_web --format '{{.Replicas}}'
@@ -1085,30 +1085,30 @@ checks:
     # absorb that wait with --detach=false and ran out of its 300 seconds doing it.
     within: 90
 solution: |
-  cd /root/lab/swarm/shop
+  cd /home/learner/lab/swarm/shop
   sed -i 's/replicas: 2/replicas: 3/' compose.yaml
   docker stack deploy -d -c compose.yaml shop
-  cd /root/lab
+  cd /home/learner/lab
 ```
 
 ```task
 id: stack-prune
 title: Drop a service from the stack
 goal: |
-  The stack **shop** runs `web` and `api`. Remove `api` from `/root/lab/swarm/shop/compose.yaml` and deploy the stack again so that **shop_api** is removed too, while **shop_web** keeps running.
+  The stack **shop** runs `web` and `api`. Remove `api` from `~/lab/swarm/shop/compose.yaml` and deploy the stack again so that **shop_api** is removed too, while **shop_web** keeps running.
 hints:
   - "Delete the `api:` block from the file."
   - "A plain redeploy leaves services that are no longer in the file. One flag of `docker stack deploy` removes them."
 setup: |
   @include shared/cluster.sh
-  mkdir -p /root/lab/swarm/shop
-  cat > /root/lab/swarm/shop/compose.yaml <<'EOF'
+  mkdir -p /home/learner/lab/swarm/shop
+  cat > /home/learner/lab/swarm/shop/compose.yaml <<'EOF'
   @include shared/shop.yaml
   EOF
-  docker stack deploy --detach=false -c /root/lab/swarm/shop/compose.yaml shop >/dev/null 2>&1
+  docker stack deploy --detach=false -c /home/learner/lab/swarm/shop/compose.yaml shop >/dev/null 2>&1
 checks:
   - name: The file has no api service
-    run: docker stack config -c /root/lab/swarm/shop/compose.yaml | awk '/^  api:/{n++} END{print n+0}'
+    run: docker stack config -c /home/learner/lab/swarm/shop/compose.yaml | awk '/^  api:/{n++} END{print n+0}'
     expect: "0"
   - name: shop_api is gone
     run: docker service ls -q --filter name=shop_api | wc -l
@@ -1117,23 +1117,23 @@ checks:
     run: docker service ls --filter name=shop_web --format '{{.Replicas}}'
     expect: 2/2
 solution: |
-  cd /root/lab/swarm/shop
+  cd /home/learner/lab/swarm/shop
   sed -i '/^  api:/,/^$/d' compose.yaml
   docker stack deploy --prune -c compose.yaml shop
-  cd /root/lab
+  cd /home/learner/lab
 ```
 
 ```task
 id: stack-vars
 title: Variables without .env
 goal: |
-  `/root/lab/swarm/vars/compose.yaml` sets `GREETING: ${GREETING:-default}`, and the `.env` file next to it says `GREETING=from-dotenv`. Deploy it as the stack **hello** so that the service's `GREETING` is **`hi`**.
+  `~/lab/swarm/vars/compose.yaml` sets `GREETING: ${GREETING:-default}`, and the `.env` file next to it says `GREETING=from-dotenv`. Deploy it as the stack **hello** so that the service's `GREETING` is **`hi`**.
 hints:
   - "A stack never reads `.env`. Where does `docker stack deploy` take its variables from?"
 setup: |
   @include shared/cluster.sh
-  mkdir -p /root/lab/swarm/vars
-  cat > /root/lab/swarm/vars/compose.yaml <<'EOF'
+  mkdir -p /home/learner/lab/swarm/vars
+  cat > /home/learner/lab/swarm/vars/compose.yaml <<'EOF'
   services:
     hello:
       image: busybox
@@ -1141,7 +1141,7 @@ setup: |
       environment:
         GREETING: ${GREETING:-default}
   EOF
-  echo GREETING=from-dotenv > /root/lab/swarm/vars/.env
+  echo GREETING=from-dotenv > /home/learner/lab/swarm/vars/.env
 checks:
   - name: hello_hello is set to GREETING=hi
     run: docker service inspect -f '{{range .Spec.TaskTemplate.ContainerSpec.Env}}{{println .}}{{end}}' hello_hello | grep '^GREETING='
@@ -1161,7 +1161,7 @@ checks:
     expect: hi
     within: 30
 solution: |
-  cd /root/lab/swarm/vars
+  cd /home/learner/lab/swarm/vars
   GREETING=hi docker stack deploy -c compose.yaml hello
-  cd /root/lab
+  cd /home/learner/lab
 ```

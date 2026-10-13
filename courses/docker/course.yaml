@@ -760,7 +760,7 @@ modules:
     part: Production and orchestration
     title: "Swarm fundamentals"
     outcome: "Run services across a three-node cluster: build the swarm, scale and heal services, route traffic, roll releases out and back from a registry, and deploy stacks with secrets and configs."
-    sandbox: { nodes: 3 }
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 3 }
     lessons:
       - id: swarm-cluster
         title: "Build a swarm"
