@@ -222,12 +222,14 @@ it("gives the linux base the Docker add-on: the pinned engine and extension, hel
 
 it("writes every add-on's scripts as plain sh and its settings as JSON, and the clean test skips the folders that change on their own", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
-  expect(l.addons.map((a) => a.addon.name)).toEqual(["docker", "rust"])
+  expect(l.addons.map((a) => a.addon.name)).toEqual(["docker", "docker-tools", "rust"])
   for (const la of l.addons) {
     const a = la.addon
     const scripts = { install: a.install, remove: a.remove, reset: a.reset ?? "", ready: a.ready.run }
     for (const [what, script] of Object.entries(scripts)) expect(`${a.name} ${what}: ${syntax(["-c", `set -e\n${script}`])}`).toBe(`${a.name} ${what}: 0`)
-    for (const f of la.files.filter((f) => f.mode === 0o755 || f.name.endsWith(".sh")))
+    // the programs written in sh; github-api is node's
+    const sh = (f: (typeof la.files)[number]) => new TextDecoder().decode(f.content.subarray(0, 10)) === "#!/bin/sh\n"
+    for (const f of la.files.filter((f) => (f.mode === 0o755 && sh(f)) || f.name.endsWith(".sh")))
       expect(`${f.name}: ${syntax([path.join(la.dir, a.files ?? "", f.name)])}`).toBe(`${f.name}: 0`)
     for (const f of la.files.filter((f) => f.name.endsWith(".json"))) expect(() => JSON.parse(new TextDecoder().decode(f.content))).not.toThrow()
   }
