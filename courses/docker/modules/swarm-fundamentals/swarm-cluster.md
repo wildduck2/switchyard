@@ -122,7 +122,7 @@ none null local
 The other nodes must reach a manager at an address it **advertises**. `docker swarm init` picks one by itself only when there is exactly one candidate:
 
 ```console runnable
-$ ip -4 -o addr show eth0 | awk "{print \$2, \$4}"; ip addr add 10.99.0.1/24 dev eth0; docker swarm init; ip addr del 10.99.0.1/24 dev eth0
+$ ip -4 -o addr show eth0 | awk "{print \$2, \$4}"; sudo ip addr add 10.99.0.1/24 dev eth0; docker swarm init; sudo ip addr del 10.99.0.1/24 dev eth0
 eth0 172.19.0.3/16
 Error response from daemon: could not choose an IP address to advertise since this system has multiple addresses on interface eth0 (172.19.0.3 and 10.99.0.1) - specify one with --advertise-addr
 ```
@@ -180,8 +180,8 @@ Left alone it binds every address on port 2377:
 
 ```console runnable
 $ docker swarm init --advertise-addr 172.19.0.3
-$ netstat -ltn | grep 2377
-tcp        0      0 :::2377                 :::*                    LISTEN
+$ ss -ltn | grep 2377
+LISTEN 0      4096               *:2377             *:*
 $ docker node inspect self -f '{{.ManagerStatus.Addr}}'
 172.19.0.3:2377
 ```
@@ -191,8 +191,8 @@ address other nodes are told to reach:
 
 ```console runnable
 $ docker swarm init --advertise-addr 172.19.0.3 --listen-addr 127.0.0.1:2377
-$ netstat -ltn | grep 2377
-tcp        0      0 127.0.0.1:2377          0.0.0.0:*               LISTEN
+$ ss -ltn | grep 2377
+LISTEN 0      4096       127.0.0.1:2377       0.0.0.0:*
 $ docker node inspect self -f '{{.ManagerStatus.Addr}}'
 172.19.0.3:2377
 ```
@@ -203,8 +203,8 @@ disagree in the same quiet way:
 
 ```console runnable
 $ docker swarm init --advertise-addr 172.19.0.3:2377 --listen-addr 172.19.0.3:7777
-$ netstat -ltn | grep -E '2377|7777'
-tcp        0      0 172.19.0.3:7777         0.0.0.0:*               LISTEN
+$ ss -ltn | grep -E '2377|7777'
+LISTEN 0      4096      172.19.0.3:7777       0.0.0.0:*
 $ docker node inspect self -f '{{.ManagerStatus.Addr}}'
 172.19.0.3:2377
 ```
@@ -213,8 +213,8 @@ An interface name works here too, and resolves to that interface's address:
 
 ```console runnable
 $ docker swarm init --advertise-addr 172.19.0.3 --listen-addr eth0
-$ netstat -ltn | grep 2377
-tcp        0      0 172.19.0.3:2377         0.0.0.0:*               LISTEN
+$ ss -ltn | grep 2377
+LISTEN 0      4096      172.19.0.3:2377       0.0.0.0:*
 ```
 
 Where the advertised **port** comes from is worth pinning down, because it is not simply always
@@ -250,11 +250,11 @@ until the day that worker becomes a manager:
 ```console runnable
 $ docker swarm join --advertise-addr 172.19.0.4 --listen-addr 172.19.0.4:7777 --token <worker-token> 172.19.0.3:2377
 This node joined a swarm as a worker.
-$ netstat -ltn | grep -E '2377|7777'
+$ ss -ltn | grep -E '2377|7777'
 $ docker node promote node2
 Node node2 promoted to a manager in the swarm.
-$ netstat -ltn | grep -E '2377|7777'
-tcp        0      0 172.19.0.4:7777         0.0.0.0:*               LISTEN
+$ ss -ltn | grep -E '2377|7777'
+LISTEN 0      4096      172.19.0.4:7777       0.0.0.0:*
 $ docker node inspect node2 -f '{{.ManagerStatus.Addr}}'
 172.19.0.4:7777
 ```
@@ -369,7 +369,7 @@ On real machines, open these four between the nodes, and nowhere else.
 Everything swarm mode keeps lives under `/var/lib/docker/swarm`:
 
 ```console runnable
-$ cd /var/lib/docker/swarm; ls -F . certificates raft; cat state.json; echo; cat docker-state.json; echo
+$ sudo sh -c 'cd /var/lib/docker/swarm; ls -F . certificates raft; cat state.json; echo; cat docker-state.json; echo'
 .:
 certificates/
 docker-state.json
@@ -400,7 +400,7 @@ wal-v3-encrypted/
 Every node talks to the managers over mutual TLS, with certificates from a **certificate authority the swarm runs itself**:
 
 ```console runnable
-$ cd /var/lib/docker/swarm/certificates; openssl x509 -in swarm-node.crt -noout -subject -issuer -dates -ext extendedKeyUsage,subjectAltName; openssl x509 -in swarm-root-ca.crt -noout -subject -dates; date -u
+$ sudo sh -c 'cd /var/lib/docker/swarm/certificates; openssl x509 -in swarm-node.crt -noout -subject -issuer -dates -ext extendedKeyUsage,subjectAltName; openssl x509 -in swarm-root-ca.crt -noout -subject -dates'; date -u
 subject=O=ze5kdobmukpu6he42k4ndcmpq, OU=swarm-manager, CN=wdzd095w2d6vgogcelf412www
 issuer=CN=swarm-ca
 notBefore=Oct  5 17:27:00 2026 GMT
@@ -502,7 +502,7 @@ func GenerateJoinToken(rootCA *RootCA, fips bool) string {
 Decode the third part back to hexadecimal, and compare it with the CA certificate's digest:
 
 ```console runnable
-$ t=$(docker swarm join-token -q worker); python3 -c "import sys; print(\"%064x\" % int(sys.argv[1].split(\"-\")[2], 36))" "$t"; sha256sum /var/lib/docker/swarm/certificates/swarm-root-ca.crt | cut -d" " -f1
+$ t=$(docker swarm join-token -q worker); python3 -c "import sys; print(\"%064x\" % int(sys.argv[1].split(\"-\")[2], 36))" "$t"; sudo sha256sum /var/lib/docker/swarm/certificates/swarm-root-ca.crt | cut -d" " -f1
 5ed12057b972b1d47b1d864210964ace590472bea01fd5b76d1332cfc85ddbd8
 5ed12057b972b1d47b1d864210964ace590472bea01fd5b76d1332cfc85ddbd8
 ```
@@ -572,7 +572,7 @@ Error response from daemon: This node is not a swarm manager. Worker nodes can't
 A worker knows much less:
 
 ```console runnable
-$ ssh -n node2 "docker info 2>/dev/null | sed -n '/^ Swarm:/,/^ Runtimes:/p' | sed '\$d'; ls -F /var/lib/docker/swarm; openssl x509 -in /var/lib/docker/swarm/certificates/swarm-node.crt -noout -subject"
+$ ssh -n node2 "docker info 2>/dev/null | sed -n '/^ Swarm:/,/^ Runtimes:/p' | sed '\$d'; sudo ls -F /var/lib/docker/swarm; sudo openssl x509 -in /var/lib/docker/swarm/certificates/swarm-node.crt -noout -subject"
  Swarm: active
   NodeID: kpri12mtgjamp8inwegqtov88
   Is Manager: false
@@ -859,15 +859,15 @@ goal: |
 hints: ["`docker swarm join-token` has an option for this."]
 setup: |
   @include shared/cluster.sh
-  mkdir -p /root/lab/swarm
-  docker swarm join-token -q worker > /root/lab/swarm/old-worker
-  docker swarm join-token -q manager > /root/lab/swarm/old-manager
+  mkdir -p /home/learner/lab/swarm
+  docker swarm join-token -q worker > /home/learner/lab/swarm/old-worker
+  docker swarm join-token -q manager > /home/learner/lab/swarm/old-manager
 checks:
   - name: The worker token changed
-    run: '[ "$(docker swarm join-token -q worker)" != "$(cat /root/lab/swarm/old-worker)" ] && echo changed'
+    run: '[ "$(docker swarm join-token -q worker)" != "$(cat /home/learner/lab/swarm/old-worker)" ] && echo changed'
     expect: changed
   - name: The manager token did not
-    run: '[ "$(docker swarm join-token -q manager)" = "$(cat /root/lab/swarm/old-manager)" ] && echo same'
+    run: '[ "$(docker swarm join-token -q manager)" = "$(cat /home/learner/lab/swarm/old-manager)" ] && echo same'
     expect: same
   - name: All three nodes are still Ready
     run: docker node ls --format '{{.Hostname}}:{{.Status}}' | sort | tr '\n' ' '

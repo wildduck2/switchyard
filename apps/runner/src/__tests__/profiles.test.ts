@@ -7,7 +7,7 @@ import { findProfileRoot, findRoot } from "@switchyard/kit/fs"
 import type { PrepareStage, Profile } from "@switchyard/kit/profile"
 import { type LoadedProfile, loadProfiles, profileHash } from "../profiles"
 import { stagesOf } from "../stages"
-import { cleanRepos, linuxOf, STAGED, stagedRepo } from "./addon-repo"
+import { addonRepo, cleanRepos, LINUX, linuxOf, STAGED, stagedRepo } from "./addon-repo"
 
 /** the profile's prepare as one script: its stages' scripts, in order */
 const prepareScript = (p: Profile) => (typeof p.prepare === "string" ? p.prepare : p.prepare.map((s) => s.run).join("\n"))
@@ -18,9 +18,13 @@ const syntax = (args: string[]) => {
   return `${r.exitCode} ${r.stderr.toString().trim()}`.trim()
 }
 
+it("loads the one machine there is, Linux", () => {
+  expect([...loadProfiles(findRoot(import.meta.dir)).keys()]).toEqual(["linux"])
+})
+
 it("hashes the recipe and the files", () => {
-  const d = loadProfiles(findRoot(import.meta.dir)).get("docker")
-  if (!d) throw new Error("the docker profile is missing")
+  const d = loadProfiles(findRoot(import.meta.dir)).get("linux")
+  if (!d) throw new Error("the linux profile is missing")
   expect(d.hash).toMatch(/^[0-9a-f]{12}$/)
   expect(d.files.find((f) => f.name === "usr/local/bin/sandbox-dockerd")?.mode).toBe(0o755)
   expect(d.files.find((f) => f.name === "etc/profile.d/switchyard.sh")?.mode).toBe(0o644)
@@ -48,9 +52,14 @@ const get = (m: Map<string, LoadedProfile>, name: string) => {
 }
 
 it("hashes the volumes a profile keeps, and leaves a profile without any as it was", () => {
-  const d = get(loadProfiles(findRoot(import.meta.dir)), "docker")
-  expect(profileHash({ ...d.profile, volumes: ["/var/lib/docker"] }, d.files)).not.toBe(d.hash)
-  expect(profileHash({ ...d.profile, volumes: [] }, d.files)).toBe(d.hash)
+  try {
+    const d = linuxOf(addonRepo({ linux: LINUX.replace("volumes: [/var/lib/docker]\n", "") }))
+    expect(d.profile.volumes).toEqual([])
+    expect(profileHash({ ...d.profile, volumes: ["/var/lib/docker"] }, d.files)).not.toBe(d.hash)
+    expect(profileHash({ ...d.profile, volumes: [] }, d.files)).toBe(d.hash)
+  } finally {
+    cleanRepos()
+  }
 })
 
 it("hashes a staged prepare by its stages, and refuses a stage that copies in a file the profile does not have", () => {

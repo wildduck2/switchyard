@@ -329,7 +329,7 @@ status: {}
 id: compose-to-yaml
 title: One Compose service as a Deployment and a Service
 goal: |
-  `/root/lab/k8s/map/compose.yaml` describes one service that other services reach as `http://web`, on port 80, while it listens on 8080. Write `/root/lab/k8s/map/web.yaml` with what it becomes in Kubernetes, as two documents separated by `---`:
+  `~/lab/k8s/map/compose.yaml` describes one service that other services reach as `http://web`, on port 80, while it listens on 8080. Write `~/lab/k8s/map/web.yaml` with what it becomes in Kubernetes, as two documents separated by `---`:
 
   - a Deployment `web` with 3 replicas of `lab/hello:1`, the variable `GREETING=hello`, and the health check as a **readiness probe** that runs every 10 seconds
   - a Service `web` that sends its port 80 to the Pods' port 8080
@@ -339,7 +339,7 @@ hints:
   - "`kubectl create deployment … --dry-run=client -o yaml` and `kubectl create service clusterip web --tcp=80:8080 --dry-run=client -o yaml` write the skeletons."
   - "The health check fetches `http://localhost:8080/`: a readinessProbe with `httpGet` on path `/` and port 8080, and `periodSeconds: 10`."
 setup: |
-  mkdir -p /root/lab/k8s/map && cd /root/lab/k8s/map && rm -f web.yaml
+  mkdir -p /home/learner/lab/k8s/map && cd /home/learner/lab/k8s/map && rm -f web.yaml
   cat > compose.yaml <<'EOF'
   services:
     web:
@@ -355,22 +355,22 @@ setup: |
   EOF
 checks:
   - name: The Deployment web runs 3 replicas of lab/hello:1
-    run: yq 'select(.kind == "Deployment") | .metadata.name + " " + (.spec.replicas | tostring) + " " + .spec.template.spec.containers[0].image' /root/lab/k8s/map/web.yaml
+    run: yq 'select(.kind == "Deployment") | .metadata.name + " " + (.spec.replicas | tostring) + " " + .spec.template.spec.containers[0].image' /home/learner/lab/k8s/map/web.yaml
     expect: web 3 lab/hello:1
   - name: Its selector matches its Pods' labels
-    run: yq 'select(.kind == "Deployment") | (.spec.selector.matchLabels | length | tostring) + " " + (([.spec.selector.matchLabels | to_entries[] | .key + "=" + .value] - [.spec.template.metadata.labels | to_entries[] | .key + "=" + .value]) | length | tostring)' /root/lab/k8s/map/web.yaml
+    run: yq 'select(.kind == "Deployment") | (.spec.selector.matchLabels | length | tostring) + " " + (([.spec.selector.matchLabels | to_entries[] | .key + "=" + .value] - [.spec.template.metadata.labels | to_entries[] | .key + "=" + .value]) | length | tostring)' /home/learner/lab/k8s/map/web.yaml
     match: '^[1-9][0-9]* 0$'
   - name: It sets GREETING=hello
-    run: yq 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env[] | select(.name == "GREETING") | .value' /root/lab/k8s/map/web.yaml
+    run: yq 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env[] | select(.name == "GREETING") | .value' /home/learner/lab/k8s/map/web.yaml
     expect: hello
   - name: It has a readiness probe every 10 seconds on port 8080
-    run: yq 'select(.kind == "Deployment") | .spec.template.spec.containers[0].readinessProbe | (.periodSeconds | tostring) + " " + (.httpGet.port | tostring)' /root/lab/k8s/map/web.yaml
+    run: yq 'select(.kind == "Deployment") | .spec.template.spec.containers[0].readinessProbe | (.periodSeconds | tostring) + " " + (.httpGet.port | tostring)' /home/learner/lab/k8s/map/web.yaml
     expect: 10 8080
   - name: The Service web sends port 80 to 8080 on the Deployment's Pods
-    run: yq 'select(.kind == "Service") | .metadata.name + " " + (.spec.type // "ClusterIP") + " " + (.spec.ports[0].port | tostring) + " " + (.spec.ports[0].targetPort | tostring) + " " + .spec.selector.app' /root/lab/k8s/map/web.yaml
+    run: yq 'select(.kind == "Service") | .metadata.name + " " + (.spec.type // "ClusterIP") + " " + (.spec.ports[0].port | tostring) + " " + (.spec.ports[0].targetPort | tostring) + " " + .spec.selector.app' /home/learner/lab/k8s/map/web.yaml
     expect: web ClusterIP 80 8080 web
 solution: |
-  cat > /root/lab/k8s/map/web.yaml <<'EOF'
+  cat > /home/learner/lab/k8s/map/web.yaml <<'EOF'
   apiVersion: apps/v1
   kind: Deployment
   metadata:

@@ -1,5 +1,5 @@
-# a repository in /root/lab/ci/stack: a web server, and a Compose project that tests it
-mkdir -p /root/lab/ci/stack/www && cd /root/lab/ci/stack
+# a repository in /home/learner/lab/ci/stack: a web server, and a Compose project that tests it
+mkdir -p /home/learner/lab/ci/stack/www && cd /home/learner/lab/ci/stack
 echo ok > www/health
 printf 'FROM busybox:1.37\nCOPY www /www\nEXPOSE 8080\nCMD ["httpd", "-f", "-v", "-p", "8080", "-h", "/www"]\n' > Dockerfile
 cat > compose.yaml <<'COMPOSE'

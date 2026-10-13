@@ -428,19 +428,19 @@ questions:
     explain: "Plain `down` removes containers and networks and keeps named volumes, which is why the stack comes back from its digest with the hit count where it was. The `-v` is the one keystroke between those two outcomes."
 
 practical:
-  intro: Starting resets the sandbox. Work under /root/lab/m12/exam; each task's button prepares what it needs.
+  intro: Starting resets the sandbox. Work under ~/lab/m12/exam; each task's button prepares what it needs.
   tasks:
     - id: p-image
       title: Containerize the notes service
       goal: |
-        The button below writes a small Python service to `/root/lab/m12/exam/notes`: `app.py` listens on port **9000** and answers `GET /health`. The folder also contains a `.env` file. Write a Dockerfile there and build it as `exam12/notes:2.0.0`:
+        The button below writes a small Python service to `~/lab/m12/exam/notes`: `app.py` listens on port **9000** and answers `GET /health`. The folder also contains a `.env` file. Write a Dockerfile there and build it as `exam12/notes:2.0.0`:
 
         - based on `python:3.12-alpine`, with the label `org.opencontainers.image.version=2.0.0`
         - running as the numeric user **20001**
         - a healthcheck on `/health` that turns healthy within a few seconds
         - `.env` must not end up in the image, `docker build --check` must report no warnings, and `docker stop` must end it quickly with exit code 0
       setup: |
-        mkdir -p /root/lab/m12/exam/notes && cd /root/lab/m12/exam/notes
+        mkdir -p /home/learner/lab/m12/exam/notes && cd /home/learner/lab/m12/exam/notes
         cat > app.py <<'EOF'
         import json
         import signal
@@ -465,7 +465,7 @@ practical:
         printf 'NOTES_TOKEN=do-not-ship-me\n' > .env
       checks:
         - name: The Dockerfile passes the build checks
-          run: cd /root/lab/m12/exam/notes && docker build --check . >/dev/null 2>&1 && echo lint-clean
+          run: cd /home/learner/lab/m12/exam/notes && docker build --check . >/dev/null 2>&1 && echo lint-clean
           expect: lint-clean
         - name: The image runs as 20001 and is labelled 2.0.0
           run: docker image inspect -f '{{.Config.User}} {{index .Config.Labels "org.opencontainers.image.version"}}' exam12/notes:2.0.0
@@ -479,7 +479,7 @@ practical:
             healthy
             0 1
       solution: |
-        cd /root/lab/m12/exam/notes
+        cd /home/learner/lab/m12/exam/notes
         cat > Dockerfile <<'EOF'
         FROM python:3.12-alpine
         LABEL org.opencontainers.image.version="2.0.0"
@@ -493,12 +493,12 @@ practical:
         CMD ["python", "app.py"]
         EOF
         docker build -t exam12/notes:2.0.0 .
-        cd /root
+        cd /home/learner
 
     - id: p-stack
       title: Compose and harden a stack from a brief
       goal: |
-        The button below builds `capstone/api:1.0.0` if it is missing and prepares `/root/lab/m12/exam/stack` with `default.conf` (the capstone proxy configuration) and `token.txt`. There, write and start (`docker compose up -d --wait`) the Compose project **`exam12`**:
+        The button below builds `capstone/api:1.0.0` if it is missing and prepares `~/lab/m12/exam/stack` with `default.conf` (the capstone proxy configuration) and `token.txt`. There, write and start (`docker compose up -d --wait`) the Compose project **`exam12`**:
 
         - `web`: `nginx:alpine` on the network `public`, published on host port **8112**, with `default.conf` mounted read-only as `/etc/nginx/conf.d/default.conf`; starts when `api` is healthy
         - `api`: `capstone/api:1.0.0` on `public` and `private`, with the secret `api_token` from `token.txt`; starts when `cache` is healthy
@@ -508,9 +508,9 @@ practical:
       setup: |
         @include shared/files.sh
         @include shared/image.sh
-        mkdir -p /root/lab/m12/exam/stack && cd /root/lab/m12/exam/stack
-        cp /root/lab/m12/proxy/default.conf default.conf
-        [ -s token.txt ] || { head -c 30 /dev/urandom | base64 > token.txt; chown 10001 token.txt; chmod 400 token.txt; }
+        mkdir -p /home/learner/lab/m12/exam/stack && cd /home/learner/lab/m12/exam/stack
+        cp /home/learner/lab/m12/proxy/default.conf default.conf
+        [ -s token.txt ] || { head -c 30 /dev/urandom | base64 > token.txt; sudo chown 10001 token.txt; sudo chmod 400 token.txt; }
       checks:
         - name: Hits count up on port 8112, and the secret is loaded
           run: a=$(curl -s localhost:8112/hits | jq -r .hits); b=$(curl -s localhost:8112/hits | jq -r .hits); [ "$b" -gt "$a" ] 2>/dev/null && echo counting; curl -s localhost:8112/healthz | jq -r .secret_loaded
@@ -534,7 +534,7 @@ practical:
           run: 'for s in web api cache; do c=exam12-$s-1; m=$(docker inspect -f "{{.HostConfig.Memory}}" $c); echo "$s $(docker inspect -f "{{.HostConfig.ReadonlyRootfs}} {{json .HostConfig.CapDrop}} {{len .HostConfig.CapAdd}} {{range .HostConfig.SecurityOpt}}{{.}}{{end}}" $c) $([ "$m" -gt 0 ] 2>/dev/null && echo limited)"; done'
           match: '^web true \["ALL"\] 3 no-new-privileges(:true)? limited\napi true \["ALL"\] 0 no-new-privileges(:true)? limited\ncache true \["ALL"\] 0 no-new-privileges(:true)? limited$'
       solution: |
-        cd /root/lab/m12/exam/stack
+        cd /home/learner/lab/m12/exam/stack
         cat > compose.yaml <<'EOF'
         name: exam12
 
@@ -603,12 +603,12 @@ practical:
             file: ./token.txt
         EOF
         docker compose up -d --wait
-        cd /root
+        cd /home/learner
 
     - id: p-recover
       title: Repair a broken hardening
       goal: |
-        A colleague hardened the project in `/root/lab/m12/exam/broken` (project `exam12r`, port **8113**), and now it does not work. The button below writes it and tries to start it. Make it work **without weakening it**:
+        A colleague hardened the project in `~/lab/m12/exam/broken` (project `exam12r`, port **8113**), and now it does not work. The button below writes it and tries to start it. Make it work **without weakening it**:
 
         - keep `read_only`, `cap_drop: [ALL]` and `no-new-privileges` on every service
         - add no capability beyond the three `web` already has
@@ -618,10 +618,10 @@ practical:
       setup: |
         @include shared/files.sh
         @include shared/image.sh
-        mkdir -p /root/lab/m12/exam/broken && cd /root/lab/m12/exam/broken
+        mkdir -p /home/learner/lab/m12/exam/broken && cd /home/learner/lab/m12/exam/broken
         docker compose down -v >/dev/null 2>&1
-        cp /root/lab/m12/proxy/default.conf default.conf
-        head -c 30 /dev/urandom | base64 > token.txt; chown 0:0 token.txt; chmod 600 token.txt
+        cp /home/learner/lab/m12/proxy/default.conf default.conf
+        head -c 30 /dev/urandom | base64 | sudo tee token.txt >/dev/null; sudo chown 0:0 token.txt; sudo chmod 600 token.txt
         cat > compose.yaml <<'EOF'
         name: exam12r
 
@@ -685,14 +685,14 @@ practical:
           run: for s in web api cache; do echo "$s $(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{json .HostConfig.CapDrop}} {{len .HostConfig.CapAdd}} {{range .HostConfig.SecurityOpt}}{{.}}{{end}}' exam12r-$s-1)"; done
           match: '^web true \["ALL"\] 3 no-new-privileges(:true)?\napi true \["ALL"\] 0 no-new-privileges(:true)?\ncache true \["ALL"\] 0 no-new-privileges(:true)?$'
         - name: Only the API's user can read the token
-          run: stat -c '%u %a' /root/lab/m12/exam/broken/token.txt
+          run: stat -c '%u %a' /home/learner/lab/m12/exam/broken/token.txt
           match: '^10001 [46]00$'
       solution: |
-        cd /root/lab/m12/exam/broken
+        cd /home/learner/lab/m12/exam/broken
         docker compose ps -a
         docker compose logs cache | tail -2
-        chown 10001 token.txt
-        chmod 400 token.txt
+        sudo chown 10001 token.txt
+        sudo chmod 400 token.txt
         cat > compose.yaml <<'EOF'
         name: exam12r
 
@@ -750,4 +750,4 @@ practical:
             file: ./token.txt
         EOF
         docker compose up -d --wait
-        cd /root
+        cd /home/learner

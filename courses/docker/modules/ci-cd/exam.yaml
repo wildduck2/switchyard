@@ -543,16 +543,16 @@ questions:
     explain: "`prepare` prints it under **Set envs** next to `BUILDKIT_MULTI_PLATFORM` and `BUILDX_BAKE_GIT_AUTH_TOKEN`. Bake reads an HCL variable's value from the environment variable of the same name."
 
 practical:
-  intro: Starting resets the sandbox. Each task works under /root/lab/exam, beside a registry on port 5000. Run workflows with act in the task's folder.
+  intro: Starting resets the sandbox. Each task works under ~/lab/exam, beside a registry on port 5000. Run workflows with act in the task's folder.
   tasks:
     - id: p-tags
       title: A release from a Git tag
       goal: |
-        `/root/lab/exam/web` is a Git repository with a Dockerfile and `tag.json`, the event for the Git tag `v2.3.1`. Write `.github/workflows/release.yml` so that a push of a tag starting with `v` builds the folder with Buildx on the node's network, and pushes **localhost:5000/exam/web** with the tags `2.3.1` and `2.3`, **without** `latest`, and with metadata-action's labels. Then run it with `act push -e tag.json`.
+        `~/lab/exam/web` is a Git repository with a Dockerfile and `tag.json`, the event for the Git tag `v2.3.1`. Write `.github/workflows/release.yml` so that a push of a tag starting with `v` builds the folder with Buildx on the node's network, and pushes **localhost:5000/exam/web** with the tags `2.3.1` and `2.3`, **without** `latest`, and with metadata-action's labels. Then run it with `act push -e tag.json`.
       setup: |
         docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
         docker start registry >/dev/null
-        mkdir -p /root/lab/exam/web && cd /root/lab/exam/web
+        mkdir -p /home/learner/lab/exam/web && cd /home/learner/lab/exam/web
         printf 'FROM alpine:3.22\nRUN echo "exam" > /msg\nCMD ["cat", "/msg"]\n' > Dockerfile
         [ -d .git ] || { git init -q -b main && git remote add origin https://github.com/lab/web.git; }
         git add Dockerfile && git -c user.name=lab -c user.email=lab@example.com commit -qm "web" 2>/dev/null
@@ -561,16 +561,16 @@ practical:
         for i in 1 2 3 4 5; do curl -s -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 1; done
       checks:
         - name: actionlint finds nothing
-          run: cd /root/lab/exam/web && actionlint .github/workflows/release.yml && echo clean
+          run: cd /home/learner/lab/exam/web && actionlint .github/workflows/release.yml && echo clean
           expect: clean
         - name: exam/web has 2.3 and 2.3.1, and no latest
           run: curl -s localhost:5000/v2/exam/web/tags/list | jq -r '.tags // [] | sort | join(" ")'
           expect: 2.3 2.3.1
         - name: 2.3.1 has the version and revision labels
-          run: docker buildx imagetools inspect localhost:5000/exam/web:2.3.1 --format '{{json .Image}}' | jq -r '.config.Labels | "\(.["org.opencontainers.image.version"]) \(.["org.opencontainers.image.revision"])"' | sed "s/$(git -C /root/lab/exam/web rev-parse HEAD)/<commit>/"
+          run: docker buildx imagetools inspect localhost:5000/exam/web:2.3.1 --format '{{json .Image}}' | jq -r '.config.Labels | "\(.["org.opencontainers.image.version"]) \(.["org.opencontainers.image.revision"])"' | sed "s/$(git -C /home/learner/lab/exam/web rev-parse HEAD)/<commit>/"
           expect: 2.3.1 <commit>
       solution: |
-        mkdir -p /root/lab/exam/web/.github/workflows && cat > /root/lab/exam/web/.github/workflows/release.yml <<'EOF'
+        mkdir -p /home/learner/lab/exam/web/.github/workflows && cat > /home/learner/lab/exam/web/.github/workflows/release.yml <<'EOF'
         name: release
 
         on:
@@ -600,17 +600,17 @@ practical:
                   tags: ${{ steps.meta.outputs.tags }}
                   labels: ${{ steps.meta.outputs.labels }}
         EOF
-        cd /root/lab/exam/web && act push -e tag.json > /tmp/exam-tags.log 2>&1; tail -1 /tmp/exam-tags.log
+        cd /home/learner/lab/exam/web && act push -e tag.json > /tmp/exam-tags.log 2>&1; tail -1 /tmp/exam-tags.log
 
     - id: p-digest
       title: Deploy what was tested
       goal: |
-        `/root/lab/exam/api/.github/workflows/ci.yml` builds, tests and pushes **localhost:5000/exam/api**, but it has mistakes: actionlint reports them, and its deploy job runs a tag instead of what was pushed. Fix it so that actionlint finds nothing and `act push` in `/root/lab/exam/api` runs every job and leaves the container **api** running the pushed image **by digest**, publishing port 8080.
+        `~/lab/exam/api/.github/workflows/ci.yml` builds, tests and pushes **localhost:5000/exam/api**, but it has mistakes: actionlint reports them, and its deploy job runs a tag instead of what was pushed. Fix it so that actionlint finds nothing and `act push` in `~/lab/exam/api` runs every job and leaves the container **api** running the pushed image **by digest**, publishing port 8080.
       setup: |
         docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
         docker start registry >/dev/null
         docker rm -f api test >/dev/null 2>&1
-        mkdir -p /root/lab/exam/api/.github/workflows && cd /root/lab/exam/api
+        mkdir -p /home/learner/lab/exam/api/.github/workflows && cd /home/learner/lab/exam/api
         printf 'exam api\n' > index.html
         printf 'FROM busybox:1.37\nCOPY index.html /www/\nEXPOSE 8080\nCMD ["httpd", "-f", "-p", "8080", "-h", "/www"]\n' > Dockerfile
         cat > .github/workflows/ci.yml <<'EOF'
@@ -652,7 +652,7 @@ practical:
         for i in 1 2 3 4 5; do curl -s -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 1; done
       checks:
         - name: actionlint finds nothing
-          run: cd /root/lab/exam/api && actionlint && echo clean
+          run: cd /home/learner/lab/exam/api && actionlint && echo clean
           expect: clean
         - name: api runs localhost:5000/exam/api by the digest the registry has
           run: |
@@ -677,7 +677,7 @@ practical:
           run: curl -fsS --max-time 5 localhost:8080
           expect: exam api
       solution: |
-        cd /root/lab/exam/api && cat > .github/workflows/ci.yml <<'EOF'
+        cd /home/learner/lab/exam/api && cat > .github/workflows/ci.yml <<'EOF'
         name: ci
 
         on:
@@ -720,11 +720,11 @@ practical:
     - id: p-rootless
       title: Build without a daemon
       goal: |
-        Build `/root/lab/exam/rootless` with `moby/buildkit:rootless` and `buildctl-daemonless.sh`, in a container that is not privileged, and push it as **localhost:5000/exam/rootless:1**. Leave no BuildKit container behind.
+        Build `~/lab/exam/rootless` with `moby/buildkit:rootless` and `buildctl-daemonless.sh`, in a container that is not privileged, and push it as **localhost:5000/exam/rootless:1**. Leave no BuildKit container behind.
       setup: |
         docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
         docker start registry >/dev/null
-        mkdir -p /root/lab/exam/rootless && cd /root/lab/exam/rootless
+        mkdir -p /home/learner/lab/exam/rootless && cd /home/learner/lab/exam/rootless
         echo "no daemon" > message.txt
         printf 'FROM scratch\nCOPY message.txt /\n' > Dockerfile
         docker pull -q moby/buildkit:rootless >/dev/null
@@ -736,4 +736,4 @@ practical:
         - name: No BuildKit container is left behind
           run: docker ps -aq --filter ancestor=moby/buildkit:rootless | wc -l
           expect: "0"
-      solution: docker run --rm --network host --security-opt seccomp=unconfined --security-opt apparmor=unconfined -e BUILDKITD_FLAGS=--oci-worker-no-process-sandbox -v /root/lab/exam/rootless:/work --entrypoint buildctl-daemonless.sh moby/buildkit:rootless build --frontend dockerfile.v0 --local context=/work --local dockerfile=/work --output type=image,name=localhost:5000/exam/rootless:1,push=true
+      solution: docker run --rm --network host --security-opt seccomp=unconfined --security-opt apparmor=unconfined -e BUILDKITD_FLAGS=--oci-worker-no-process-sandbox -v /home/learner/lab/exam/rootless:/work --entrypoint buildctl-daemonless.sh moby/buildkit:rootless build --frontend dockerfile.v0 --local context=/work --local dockerfile=/work --output type=image,name=localhost:5000/exam/rootless:1,push=true

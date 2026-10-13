@@ -195,13 +195,13 @@ Now containerd, its shim and `runc` all ran, and `runc` tried to execute the com
 A container can be created, though, and `docker export` writes a container's file system as a tar, which lets you read the image on Linux:
 
 ```console runnable
-$ mkdir -p /root/lab/win && cd /root/lab/win
+$ mkdir -p /home/learner/lab/win && cd /home/learner/lab/win
 $ docker create --name nano mcr.microsoft.com/windows/nanoserver:ltsc2022
 d5fa9ea1a99731eab986c0f8dda37374173962052ae2f946772162f6d6842676
 WARNING: The requested image's platform (windows/amd64) does not match the detected host platform (linux/arm64/v8) and no specific platform was requested
 $ docker export nano -o nano.tar
 $ ls -l nano.tar
--rw-------    1 root     root     303129088 Sep 28 23:35 nano.tar
+-rw------- 1 learner learner 303129088 Sep 28 23:35 nano.tar
 ```
 
 `docker create` made the container, printed its ID and warned about the platform, but started nothing. The tar is 303 MB, the one layer unpacked. Count its top-level entries:
@@ -395,7 +395,7 @@ title: A Windows image on a Linux node
 goal: |
   Get Nano Server from Windows Server 2022, `mcr.microsoft.com/windows/nanoserver:ltsc2022`, into this node's image store. Then:
 
-  - write the image's OS version, and nothing else, into `/root/lab/win/os-version.txt`
+  - write the image's OS version, and nothing else, into `~/lab/win/os-version.txt`
   - create a container from it named `nano`, without starting it
 hints:
   - "A plain `docker pull` asks for the node's own platform. Ask for `windows/amd64` with `--platform`."
@@ -404,19 +404,19 @@ hints:
 setup: |
   docker rm -f -v nano >/dev/null 2>&1 || true
   docker rmi -f mcr.microsoft.com/windows/nanoserver:ltsc2022 >/dev/null 2>&1 || true
-  rm -rf /root/lab/win && mkdir -p /root/lab/win
+  rm -rf /home/learner/lab/win && mkdir -p /home/learner/lab/win
 checks:
   - name: The Windows image is in the image store
     run: docker image inspect mcr.microsoft.com/windows/nanoserver:ltsc2022 --format '{{.Os}}/{{.Architecture}}'
     expect: windows/amd64
   - name: os-version.txt holds the image's OS version
-    run: 'v=$(docker image inspect mcr.microsoft.com/windows/nanoserver:ltsc2022 --format "{{.OsVersion}}") && f=$(cat /root/lab/win/os-version.txt) && case "$v" in 10.0.*.*) [ "$f" = "$v" ] && echo same || echo "different: file=$f image=$v" ;; *) echo "no OS version on the image: $v" ;; esac'
+    run: 'v=$(docker image inspect mcr.microsoft.com/windows/nanoserver:ltsc2022 --format "{{.OsVersion}}") && f=$(cat /home/learner/lab/win/os-version.txt) && case "$v" in 10.0.*.*) [ "$f" = "$v" ] && echo same || echo "different: file=$f image=$v" ;; *) echo "no OS version on the image: $v" ;; esac'
     expect: same
   - name: A container named nano was created from it and never started
     run: docker inspect nano --format '{{.State.Status}} {{.Config.Image}}'
     expect: created mcr.microsoft.com/windows/nanoserver:ltsc2022
 solution: |
   docker pull --platform windows/amd64 mcr.microsoft.com/windows/nanoserver:ltsc2022
-  docker image inspect mcr.microsoft.com/windows/nanoserver:ltsc2022 --format '{{.OsVersion}}' > /root/lab/win/os-version.txt
+  docker image inspect mcr.microsoft.com/windows/nanoserver:ltsc2022 --format '{{.OsVersion}}' > /home/learner/lab/win/os-version.txt
   docker create --name nano mcr.microsoft.com/windows/nanoserver:ltsc2022
 ```

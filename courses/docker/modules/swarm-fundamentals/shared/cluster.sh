@@ -42,6 +42,6 @@ done
 for n in node1 node2 node3; do
   if [ "$n" = node1 ]; then r=""; else r="ssh -n $n"; fi
   for dev in $($r ip -o link show type vxlan 2>/dev/null | sed -n 's/^[0-9][0-9]*: *\(vx-[^:@ ]*\).*/\1/p'); do
-    $r ip link delete "$dev" >/dev/null 2>&1
+    $r sudo ip link delete "$dev" >/dev/null 2>&1
   done
 done

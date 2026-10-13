@@ -59,7 +59,7 @@ case $1 in
 esac
 ```
 
-- **`cd "$(dirname "$0")"`** moves to the directory the script is in, so `watch.log` and `watch.pid` are always in `/root/lab/release`.
+- **`cd "$(dirname "$0")"`** moves to the directory the script is in, so `watch.log` and `watch.pid` are always in `~/lab/release`.
 - **`start`** stops a watcher that may still run, empties `watch.log` with `: >`, and starts a loop **in the background** with `&`, its output thrown away so that it does not hold the terminal. `$!` is the process ID of that background loop, kept in `watch.pid`.
 - Each turn of the loop runs `curl -s --max-time 1`: a request that gets no answer within a second fails, and `|| echo FAILED` writes `FAILED` instead of the answer. `date +%T` puts the time first, and `sleep 0.2` makes it about five requests a second.
 - **`stop`** kills the loop by its process ID and prints the report.
@@ -69,7 +69,7 @@ The button of this lesson's practice writes it for you.
 
 ## Release 2
 
-A release is five commands, run in `/root/lab/release`:
+A release is five commands, run in `~/lab/release`:
 
 ```console runnable
 $ export COSIGN_PASSWORD=lab-pass
@@ -390,7 +390,7 @@ explain: "It errors on a service that was never updated; `{{if .UpdateStatus}}â€
 id: ship-and-roll-back
 title: Ship release 2, and a release 3 that rolls back
 goal: |
-  The button below brings back the swarm, the registry, the keys, the Dockerfile, the Bake file, the gate, `watch.sh`, and the stack `status` running release 1. In `/root/lab/release`:
+  The button below brings back the swarm, the registry, the keys, the Dockerfile, the Bake file, the gate, `watch.sh`, and the stack `status` running release 1. In `~/lab/release`:
 
   - start `watch.sh`, and keep it running until the end
   - ship **release 2**: build it with Bake, sign its digest with **release=2**, and deploy that digest if the gate passes it
@@ -410,7 +410,7 @@ setup: |
   @include shared/release.sh
   @include shared/gate.sh
   @include shared/watch.sh
-  cd /root/lab/release && ./watch.sh stop >/dev/null 2>&1; rm -f watch.log
+  cd /home/learner/lab/release && ./watch.sh stop >/dev/null 2>&1; rm -f watch.log
   docker stack rm status >/dev/null 2>&1
   for i in $(seq 1 30); do docker network ls -q --filter name=status_default | grep -q . || break; sleep 1; done
   @include shared/stack.sh
@@ -428,8 +428,8 @@ checks:
         echo "--- what the service runs, and its update state:"
         docker service inspect status_status --format 'image={{.Spec.TaskTemplate.ContainerSpec.Image}} update={{if .UpdateStatus}}{{.UpdateStatus.State}}{{else}}none{{end}}' 2>&1
         echo "--- meta.json, which bake writes only when it succeeds:"
-        if [ -f /root/lab/release/meta.json ]; then
-          jq -r 'to_entries[] | "  " + .key + " -> " + (.value["containerimage.digest"] // "no digest")' /root/lab/release/meta.json 2>&1 | head -5
+        if [ -f /home/learner/lab/release/meta.json ]; then
+          jq -r 'to_entries[] | "  " + .key + " -> " + (.value["containerimage.digest"] // "no digest")' /home/learner/lab/release/meta.json 2>&1 | head -5
         else
           echo "  meta.json does not exist, so bake never finished"
         fi
@@ -457,22 +457,22 @@ checks:
     expect: "3"
     within: 60
   - name: Release 2 is signed with release=2
-    run: cd /root/lab/release && cosign verify --key cosign.pub --insecure-ignore-tlog=true -a release=2 127.0.0.1:5000/status@$(crane digest 127.0.0.1:5000/status:2) >/dev/null 2>&1 && echo verified
+    run: cd /home/learner/lab/release && cosign verify --key cosign.pub --insecure-ignore-tlog=true -a release=2 127.0.0.1:5000/status@$(crane digest 127.0.0.1:5000/status:2) >/dev/null 2>&1 && echo verified
     expect: verified
   - name: Release 3 is the broken build, signed with release=3
-    run: d3=$(crane digest 127.0.0.1:5000/status:3) && cd /root/lab/release && cosign verify --key cosign.pub --insecure-ignore-tlog=true -a release=3 127.0.0.1:5000/status@$d3 >/dev/null 2>&1 && docker buildx imagetools inspect 127.0.0.1:5000/status@$d3 --format '{{json .Provenance}}' | jq -r '[.[] | .SLSA.buildDefinition.externalParameters.request.args["build-arg:HEALTHY"]] | unique | join(" ")'
+    run: d3=$(crane digest 127.0.0.1:5000/status:3) && cd /home/learner/lab/release && cosign verify --key cosign.pub --insecure-ignore-tlog=true -a release=3 127.0.0.1:5000/status@$d3 >/dev/null 2>&1 && docker buildx imagetools inspect 127.0.0.1:5000/status@$d3 --format '{{json .Provenance}}' | jq -r '[.[] | .SLSA.buildDefinition.externalParameters.request.args["build-arg:HEALTHY"]] | unique | join(" ")'
     expect: "false"
   - name: The swarm tried release 3 and rolled it back
     run: d3=$(crane digest 127.0.0.1:5000/status:3) && docker service ps status_status --format '{{.Image}} {{.DesiredState}}' | grep "$d3" | cut -d' ' -f2 | sort -u
     expect: Shutdown
   - name: watch.sh ran and has stopped
-    run: '[ -s /root/lab/release/watch.log ] || { echo "never ran"; exit 0; }; [ -e /root/lab/release/watch.pid ] && echo "still running" || echo stopped'
+    run: '[ -s /home/learner/lab/release/watch.log ] || { echo "never ran"; exit 0; }; [ -e /home/learner/lab/release/watch.pid ] && echo "still running" || echo stopped'
     expect: stopped
   - name: The watcher saw releases 1 and 2 answer, never 3, and no request failed
-    run: cd /root/lab/release && ./watch.sh report
+    run: cd /home/learner/lab/release && ./watch.sh report
     match: '^[1-9][0-9]{2,} requests, 0 failed\n +[0-9]+ release 1\n +[0-9]+ release 2$'
 solution: |
-  cd /root/lab/release
+  cd /home/learner/lab/release
   export COSIGN_PASSWORD=lab-pass
   ./watch.sh start
   export VERSION=2
@@ -492,5 +492,5 @@ solution: |
     esac
   done
   ./watch.sh stop
-  cd /root
+  cd /home/learner
 ```

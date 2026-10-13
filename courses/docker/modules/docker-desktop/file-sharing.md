@@ -36,7 +36,7 @@ resources:
 
 On a Linux server, `-v "$PWD":/src` mounts a folder of the host's file system into the container: the kernel does it, and nothing is copied. On Docker Desktop, the folder is on your Mac or PC and the container is in a Linux VM, which has its own disk. The VM can only see a host folder that Docker Desktop shares into it, and every access to a shared file travels between the VM and the host.
 
-The runs below are on the Mac from the architecture lesson, in a test folder under `/private/tmp`, whose full path is shortened here. They use this course's sandbox image because it was already on the Mac and has a shell; `--entrypoint sh` replaces its usual entrypoint. Any image with `sh`, such as `alpine`, behaves the same.
+The runs below are on the Mac from the architecture lesson, in a test folder under `/private/tmp`, whose full path is shortened here. They use the course's earlier sandbox image, `switchyard-sandbox-docker`, because it was already on the Mac and has a shell; `--entrypoint sh` replaces its usual entrypoint. Any image with `sh`, such as `alpine`, behaves the same.
 
 ```diagram desktop-file-share
 ```

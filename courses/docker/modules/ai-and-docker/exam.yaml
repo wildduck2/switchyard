@@ -680,12 +680,12 @@ questions:
     explain: "The agent addresses the service as `host.docker.internal:11434`, but the sandbox proxy translates that name to `localhost` before forwarding, so the allowlist entry names `localhost`. Inside the sandbox, `127.0.0.1` is the sandbox itself."
 
 practical:
-  intro: Starting resets the sandbox. Work under /root/lab/exam.
+  intro: Starting resets the sandbox. Work under ~/lab/exam.
   tasks:
     - id: p-models
       title: One model, two services
       goal: |
-        In `/root/lab/exam/ai`, write a `compose.yaml` and start it:
+        In `~/lab/exam/ai`, write a `compose.yaml` and start it:
 
         - A model `chat-model`, `ai/smollm2:360M-Q4_K_M`, with a context of 1024 tokens.
         - Services `api` and `worker`, both from `alpine:3.22` running `sleep infinity`, both bound to `chat-model`.
@@ -699,26 +699,26 @@ practical:
         docker model install-runner >/dev/null 2>&1
         docker model pull ai/smollm2:360M-Q4_K_M >/dev/null 2>&1
         docker model configure --context-size -1 ai/smollm2:360M-Q4_K_M >/dev/null 2>&1
-        mkdir -p /root/lab/exam/ai
-        cd /root/lab/exam/ai && docker compose down >/dev/null 2>&1
-        rm -f /root/lab/exam/ai/compose.yaml
+        mkdir -p /home/learner/lab/exam/ai
+        cd /home/learner/lab/exam/ai && docker compose down >/dev/null 2>&1
+        rm -f /home/learner/lab/exam/ai/compose.yaml
       checks:
         - name: api and worker are running
-          run: cd /root/lab/exam/ai && docker compose ps --format '{{.Service}} {{.State}}' | sort
+          run: cd /home/learner/lab/exam/ai && docker compose ps --format '{{.Service}} {{.State}}' | sort
           expect: |-
             api running
             worker running
         - name: api has the short syntax's variables
-          run: cd /root/lab/exam/ai && docker compose exec -T api sh -c 'echo "$CHAT_MODEL_URL $CHAT_MODEL_MODEL"'
+          run: cd /home/learner/lab/exam/ai && docker compose exec -T api sh -c 'echo "$CHAT_MODEL_URL $CHAT_MODEL_MODEL"'
           expect: http://172.17.0.1:12434/v1/ ai/smollm2:360M-Q4_K_M
         - name: worker has AI_URL and AI_NAME
-          run: cd /root/lab/exam/ai && docker compose exec -T worker sh -c 'echo "$AI_URL $AI_NAME"'
+          run: cd /home/learner/lab/exam/ai && docker compose exec -T worker sh -c 'echo "$AI_URL $AI_NAME"'
           expect: http://172.17.0.1:12434/v1/ ai/smollm2:360M-Q4_K_M
         - name: Compose configured the model with a context of 1024
           run: docker model configure show ai/smollm2:360M-Q4_K_M | jq -r '.[] | select(.Mode == "completion") | .Config["context-size"]'
           expect: "1024"
       solution: |
-        cd /root/lab/exam/ai
+        cd /home/learner/lab/exam/ai
         cat > compose.yaml <<'EOF'
         services:
           api:
@@ -743,7 +743,7 @@ practical:
     - id: p-agent-clock
       title: A team with a catalog server, in a registry
       goal: |
-        A registry runs at `localhost:5000`. Write `/root/lab/exam/agents/clock.yaml`, a team with:
+        A registry runs at `localhost:5000`. Write `~/lab/exam/agents/clock.yaml`, a team with:
 
         1. one model named `local`: provider `dmr`, model `ai/smollm2:360M-Q4_K_M`;
         2. an agent `root` using `local`, with a description and instructions of your choice, whose only sub-agent is `clock`;
@@ -752,37 +752,37 @@ practical:
         Push it as `localhost:5000/lab/agents/clock:v1`. No model needs to run.
       hints:
         - "A catalog server through the gateway is a toolset with `type: mcp` and `ref: docker:<server name>`."
-        - "`docker agent debug config /root/lab/exam/agents/clock.yaml` reports a misspelled field or a missing model or sub-agent."
+        - "`docker agent debug config ~/lab/exam/agents/clock.yaml` reports a misspelled field or a missing model or sub-agent."
         - "`docker agent share push <file> <reference>`; push again after every change."
       setup: |
         docker rm -f -v registry >/dev/null 2>&1
         docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
-        rm -rf /root/lab/exam/agents
-        mkdir -p /root/lab/exam/agents
+        rm -rf /home/learner/lab/exam/agents
+        mkdir -p /home/learner/lab/exam/agents
         until curl -sf localhost:5000/v2/ >/dev/null; do sleep 1; done
       checks:
         - name: The file is a valid agent configuration
-          run: docker agent debug config /root/lab/exam/agents/clock.yaml >/dev/null 2>&1 && echo valid
+          run: docker agent debug config /home/learner/lab/exam/agents/clock.yaml >/dev/null 2>&1 && echo valid
           expect: valid
         - name: root hands work to clock only
-          run: docker agent debug config /root/lab/exam/agents/clock.yaml 2>/dev/null | yq -o=json | jq -c '.agents.root.sub_agents'
+          run: docker agent debug config /home/learner/lab/exam/agents/clock.yaml 2>/dev/null | yq -o=json | jq -c '.agents.root.sub_agents'
           expect: '["clock"]'
         - name: Both agents use the local Model Runner model
-          run: docker agent debug config /root/lab/exam/agents/clock.yaml 2>/dev/null | yq -o=json | jq -r '.models as $m | [.agents.root.model, .agents.clock.model] | map("\(.)=\($m[.].provider)/\($m[.].model)") | join(" ")'
+          run: docker agent debug config /home/learner/lab/exam/agents/clock.yaml 2>/dev/null | yq -o=json | jq -r '.models as $m | [.agents.root.model, .agents.clock.model] | map("\(.)=\($m[.].provider)/\($m[.].model)") | join(" ")'
           expect: local=dmr/ai/smollm2:360M-Q4_K_M local=dmr/ai/smollm2:360M-Q4_K_M
         - name: clock's one toolset is the catalog's time server
-          run: docker agent debug config /root/lab/exam/agents/clock.yaml 2>/dev/null | yq -o=json | jq -c '.agents.clock.toolsets | map({type, ref})'
+          run: docker agent debug config /home/learner/lab/exam/agents/clock.yaml 2>/dev/null | yq -o=json | jq -c '.agents.clock.toolsets | map({type, ref})'
           expect: '[{"type":"mcp","ref":"docker:time"}]'
         - name: The registry holds the current file as an agent artifact
           run: |
             d=$(crane manifest --insecure localhost:5000/lab/agents/clock:v1 2>/dev/null | jq -r '.layers[0].digest')
             t=$(crane manifest --insecure localhost:5000/lab/agents/clock:v1 2>/dev/null | jq -r .artifactType)
             a=$(crane blob --insecure "localhost:5000/lab/agents/clock@$d" 2>/dev/null | gzip -dc 2>/dev/null)
-            b=$(docker agent debug config /root/lab/exam/agents/clock.yaml 2>/dev/null)
+            b=$(docker agent debug config /home/learner/lab/exam/agents/clock.yaml 2>/dev/null)
             [ -n "$a" ] && [ "$a" = "$b" ] && echo "$t current"
           expect: application/vnd.docker.agent.config.v1+json current
       solution: |
-        cat > /root/lab/exam/agents/clock.yaml <<'Y'
+        cat > /home/learner/lab/exam/agents/clock.yaml <<'Y'
         agents:
           root:
             model: local
@@ -801,7 +801,7 @@ practical:
             provider: dmr
             model: ai/smollm2:360M-Q4_K_M
         Y
-        docker agent share push /root/lab/exam/agents/clock.yaml localhost:5000/lab/agents/clock:v1
+        docker agent share push /home/learner/lab/exam/agents/clock.yaml localhost:5000/lab/agents/clock:v1
 
     - id: p-pg-password
       title: A password out of sight, with the data kept
@@ -811,18 +811,18 @@ practical:
         Recreate `db` so that:
 
         1. it runs `postgres:16-alpine` on the same volume, and `notes` keeps its row;
-        2. the password is in `/root/lab/exam/pg/db-password`, readable by its owner only, mounted read-only at `/run/secrets/db-password` and named by `POSTGRES_PASSWORD_FILE`;
+        2. the password is in `~/lab/exam/pg/db-password`, readable by its owner only, mounted read-only at `/run/secrets/db-password` and named by `POSTGRES_PASSWORD_FILE`;
         3. no other `POSTGRES_` variable is in its configuration;
         4. the password in the file works for `postgres` over TCP.
       hints:
         - "`docker inspect db --format '{{range .Config.Env}}{{println .}}{{end}}'` lists what it was given."
         - "The image reads the password only when it initializes an empty data directory. A new password in the file does nothing for existing data, unless you change it in the database too."
         - "`(umask 077; …)` creates the file with mode 600. Stop the container with `docker stop` before removing it, so postgres shuts down cleanly."
-        - "Test it: `docker exec -e PGPASSWORD=\"$(cat /root/lab/exam/pg/db-password)\" db sh -c 'psql -h \"$(hostname -i)\" -U postgres -tAc \"SELECT t FROM notes\"'`."
+        - "Test it: `docker exec -e PGPASSWORD=\"$(cat ~/lab/exam/pg/db-password)\" db sh -c 'psql -h \"$(hostname -i)\" -U postgres -tAc \"SELECT t FROM notes\"'`."
       setup: |
         docker rm -f -v db >/dev/null 2>&1 || true
         docker volume rm -f exam-pg >/dev/null 2>&1 || true
-        rm -rf /root/lab/exam/pg && mkdir -p /root/lab/exam/pg
+        rm -rf /home/learner/lab/exam/pg && mkdir -p /home/learner/lab/exam/pg
         docker run -d --name db -e POSTGRES_PASSWORD=exam-pass-7 -v exam-pg:/var/lib/postgresql/data postgres:16-alpine >/dev/null
         until docker exec db sh -c 'pg_isready -q -h "$(hostname -i)"' 2>/dev/null; do sleep 1; done
         docker exec db psql -q -U postgres -c "CREATE TABLE notes (t text); INSERT INTO notes VALUES ('kept')" >/dev/null
@@ -838,16 +838,16 @@ practical:
         - name: The file is mounted read-only beside the volume
           run: docker inspect db --format '{{range .Mounts}}{{println .Type (or .Name .Source) .Destination .RW}}{{end}}' 2>/dev/null | grep . | sort
           expect: |-
-            bind /root/lab/exam/pg/db-password /run/secrets/db-password false
+            bind /home/learner/lab/exam/pg/db-password /run/secrets/db-password false
             volume exam-pg /var/lib/postgresql/data true
         - name: The file is not empty and only its owner can read it
-          run: '[ -s /root/lab/exam/pg/db-password ] && stat -c %a /root/lab/exam/pg/db-password'
+          run: '[ -s /home/learner/lab/exam/pg/db-password ] && stat -c %a /home/learner/lab/exam/pg/db-password'
           expect: "600"
         - name: The file's password works over TCP, and the data is kept
-          run: docker exec -e PGPASSWORD="$(cat /root/lab/exam/pg/db-password 2>/dev/null)" db sh -c 'psql -h "$(hostname -i)" -U postgres -tAc "SELECT t FROM notes"' 2>&1
+          run: docker exec -e PGPASSWORD="$(cat /home/learner/lab/exam/pg/db-password 2>/dev/null)" db sh -c 'psql -h "$(hostname -i)" -U postgres -tAc "SELECT t FROM notes"' 2>&1
           expect: kept
       solution: |
-        cd /root/lab/exam/pg
+        cd /home/learner/lab/exam/pg
         (umask 077; docker inspect db --format '{{range .Config.Env}}{{println .}}{{end}}' | sed -n 's/^POSTGRES_PASSWORD=//p' > db-password)
         docker stop db && docker rm db
-        docker run -d --name db -e POSTGRES_PASSWORD_FILE=/run/secrets/db-password -v /root/lab/exam/pg/db-password:/run/secrets/db-password:ro -v exam-pg:/var/lib/postgresql/data postgres:16-alpine
+        docker run -d --name db -e POSTGRES_PASSWORD_FILE=/run/secrets/db-password -v /home/learner/lab/exam/pg/db-password:/run/secrets/db-password:ro -v exam-pg:/var/lib/postgresql/data postgres:16-alpine

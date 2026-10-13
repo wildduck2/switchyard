@@ -192,23 +192,23 @@ The files on the daemon's side, in its root directory:
 ```console runnable
 $ docker info --format '{{.DockerRootDir}} {{.Driver}}'
 /var/lib/docker overlayfs
-$ du -sh /var/lib/docker/* 2>/dev/null | sort -h
+$ sudo sh -c 'du -sh /var/lib/docker/* 2>/dev/null' | sort -h
 4.0K	/var/lib/docker/engine-id
 4.0K	/var/lib/docker/runtimes
 4.0K	/var/lib/docker/swarm
 4.0K	/var/lib/docker/tmp
-12.0K	/var/lib/docker/plugins
-28.0K	/var/lib/docker/image
-56.0K	/var/lib/docker/network
-116.0K	/var/lib/docker/containers
-196.0K	/var/lib/docker/buildkit
+12K	/var/lib/docker/plugins
+28K	/var/lib/docker/image
+56K	/var/lib/docker/network
+116K	/var/lib/docker/containers
+196K	/var/lib/docker/buildkit
 5.0M	/var/lib/docker/volumes
-63.2M	/var/lib/docker/rootfs
-230.7M	/var/lib/docker/containerd
+64M	/var/lib/docker/rootfs
+231M	/var/lib/docker/containerd
 ```
 
 - **`containerd`**: the containerd image store: compressed image blobs, their unpacked snapshots, and the build cache's snapshots. The driver `overlayfs` is containerd's snapshotter.
-- **`rootfs`**: where the root filesystems of running containers are mounted. `du` walks through `web`'s mounted filesystem (63.2 MiB, `web`'s `virtual 66.8MB`), bytes that really live in `containerd`: `du` counts them twice.
+- **`rootfs`**: where the root filesystems of running containers are mounted. `du` walks through `web`'s mounted filesystem (64 MiB, about `web`'s `virtual 66.8MB`; `du -h` rounds up), bytes that really live in `containerd`: `du` counts them twice.
 - **`volumes`**: the 5.0 MiB of the two volumes.
 - **`containers`**: each container's configuration and **logs**.
 - **`buildkit`**: BuildKit's own state; its cache data is in containerd's snapshots.
@@ -220,20 +220,20 @@ $ docker info --format '{{.LoggingDriver}}'
 json-file
 $ docker run -d --name chatty alpine:3.22 sh -c 'yes hello | head -c 2000000; sleep 3600' >/dev/null && sleep 3 && docker ps --size --filter name=chatty --format '{{.Names}} {{.Size}}'
 chatty 4.1kB (virtual 9.23MB)
-$ du -h $(docker inspect -f '{{.LogPath}}' chatty)
-24.2M	/var/lib/docker/containers/2f54c60c2e1db23397a57e0c6f1b2cffdcc3f93d4b76cd425a84e2d0637dd227/2f54c60c2e1db23397a57e0c6f1b2cffdcc3f93d4b76cd425a84e2d0637dd227-json.log
+$ sudo du -h $(docker inspect -f '{{.LogPath}}' chatty)
+25M	/var/lib/docker/containers/2f54c60c2e1db23397a57e0c6f1b2cffdcc3f93d4b76cd425a84e2d0637dd227/2f54c60c2e1db23397a57e0c6f1b2cffdcc3f93d4b76cd425a84e2d0637dd227-json.log
 $ docker system df --format '{{.Type}} {{.Size}}' | grep Containers
 Containers 86.02kB
 ```
 
-- The `json-file` driver writes every line as a JSON object (`{"log":"hello\n","stream":"stdout","time":"…"}`), so 2 MB of six-byte lines became a 24.2 MiB file.
+- The `json-file` driver writes every line as a JSON object (`{"log":"hello\n","stream":"stdout","time":"…"}`), so 2 MB of six-byte lines became a file of about 24 MiB (`du -h` rounds up to `25M`).
 - The container's `SIZE` is 4.1kB and `docker system df` says 86.02kB for all containers: **logs are not counted**, and no prune removes them while the container exists.
 - The fix is a cap. `max-size` rotates the file, `max-file` keeps that many:
 
 ```console runnable
-$ docker run -d --name quiet --log-opt max-size=500k --log-opt max-file=2 alpine:3.22 sh -c 'yes hello | head -c 2000000; sleep 3600' >/dev/null && sleep 3 && ls -l $(dirname $(docker inspect -f '{{.LogPath}}' quiet)) | grep json.log
--rw-r-----    1 root     root        292068 Sep 30 09:21 29a456d94aa055dd2f39c094f174068fe24a26b2ecd05a9e377b38d0d0bac480-json.log
--rw-r-----    1 root     root        500004 Sep 30 09:21 29a456d94aa055dd2f39c094f174068fe24a26b2ecd05a9e377b38d0d0bac480-json.log.1
+$ docker run -d --name quiet --log-opt max-size=500k --log-opt max-file=2 alpine:3.22 sh -c 'yes hello | head -c 2000000; sleep 3600' >/dev/null && sleep 3 && sudo ls -l $(dirname $(docker inspect -f '{{.LogPath}}' quiet)) | grep json.log
+-rw-r----- 1 root root 292068 Sep 30 09:21 29a456d94aa055dd2f39c094f174068fe24a26b2ecd05a9e377b38d0d0bac480-json.log
+-rw-r----- 1 root root 500004 Sep 30 09:21 29a456d94aa055dd2f39c094f174068fe24a26b2ecd05a9e377b38d0d0bac480-json.log.1
 ```
 
 At most two files of about 500 kB (`500k` is 500,000 bytes); older lines are gone. Set it for every container in `daemon.json` with `"log-opts": {"max-size": "10m", "max-file": "3"}`; [[debugging]] covers logging drivers and [[engine-administration]] the daemon configuration.
@@ -816,7 +816,7 @@ title: Remove dangling images only
 goal: |
   The button below builds two images without a tag, which leaves them dangling, and one tagged image `keepme:1` that no container uses. Remove the dangling images, and nothing else.
 setup: |
-  mkdir -p /root/lab/m11/dangling && cd /root/lab/m11/dangling
+  mkdir -p /home/learner/lab/m11/dangling && cd /home/learner/lab/m11/dangling
   for v in a b; do printf 'FROM alpine:3.22\nRUN echo %s > /v\n' "$v" > Dockerfile; docker build -q . >/dev/null; done
   printf 'FROM alpine:3.22\nRUN echo keep > /v\n' > Dockerfile; docker build -q -t keepme:1 . >/dev/null
 checks:
@@ -841,7 +841,7 @@ prompt: |
   - remove unused anonymous volumes
 
   and must **not** remove unlabeled containers, tagged images, or named volumes. The checker prepares one of each.
-file: /root/lab/m11/cleanup.sh
+file: /home/learner/lab/m11/cleanup.sh
 lang: shell
 starter: |
   #!/bin/sh
@@ -860,7 +860,7 @@ before: |
   printf 'FROM alpine:3.22\nRUN echo tagged > /v\n' > Dockerfile && docker build -q -t tagged-keep:1 . >/dev/null
 checks:
   - name: The script runs
-    run: sh /root/lab/m11/cleanup.sh >/dev/null 2>&1; echo done
+    run: sh /home/learner/lab/m11/cleanup.sh >/dev/null 2>&1; echo done
     expect: done
   - name: The temporary container, the dangling image and the anonymous volume are gone
     run: docker ps -aq --filter name=t-temp | wc -l; docker image ls -q --filter dangling=true | wc -l; docker volume inspect "$(cat /tmp/anon-vol)" >/dev/null 2>&1 && echo anon-left || echo anon-gone

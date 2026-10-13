@@ -1,5 +1,5 @@
 # checkpoint 1: the project files from "Brief and scaffold" (only written when missing)
-mkdir -p /root/lab/m12/api /root/lab/m12/proxy /root/lab/m12/secrets && cd /root/lab/m12
+mkdir -p /home/learner/lab/m12/api /home/learner/lab/m12/proxy /home/learner/lab/m12/secrets && cd /home/learner/lab/m12
 @include app.sh
 [ -f api/.dockerignore ] || printf '__pycache__\n*.pyc\n.env\n' > api/.dockerignore
 [ -f proxy/default.conf ] || cat > proxy/default.conf <<'EOF'
@@ -13,4 +13,4 @@ server {
     }
 }
 EOF
-[ -s secrets/api_token.txt ] || { head -c 30 /dev/urandom | base64 > secrets/api_token.txt; chown 10001 secrets/api_token.txt; chmod 400 secrets/api_token.txt; }
+[ -s secrets/api_token.txt ] || { head -c 30 /dev/urandom | base64 > secrets/api_token.txt; sudo chown 10001 secrets/api_token.txt; sudo chmod 400 secrets/api_token.txt; }

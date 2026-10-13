@@ -153,7 +153,7 @@ pattern: '^docker compose logs (--tail[ =]20|-n 20) api$'
 A backup is a copy you have **restored** at least once. For a volume, the approach from [[storage]] works: a throwaway container mounts the volume read-only and writes an archive to the host. Stop the writer first, so no file changes halfway through the copy:
 
 ```console runnable
-$ cd /root/lab/m12 && mkdir -p backup
+$ cd /home/learner/lab/m12 && mkdir -p backup
 $ docker compose stop cache
 $ docker run --rm -v capstone_cache-data:/data:ro -v "$PWD/backup":/backup alpine:3.22 tar czf /backup/cache-data.tar.gz -C /data .
 $ docker compose start cache
@@ -196,7 +196,7 @@ explain: Stopping the writer gives a consistent copy. Databases also offer onlin
 Someone released `1.0.1`, deployed it by digest, and the API crashes: it now requires a `CACHE_PORT` variable the Compose file does not set. The fix will come in `1.0.2`; right now, users need the counter back. Because every deployment names a digest, the rollback is one line:
 
 ```sh runnable
-cd /root/lab/m12
+cd /home/learner/lab/m12
 good=$(docker buildx imagetools inspect localhost:5000/capstone/api:1.0.0 --format '{{.Manifest.Digest}}')
 sed -i "s#image: localhost:5000/capstone/api@sha256:[0-9a-f]*#image: localhost:5000/capstone/api@$good#" compose.yaml
 docker compose up -d --wait
@@ -333,21 +333,21 @@ Where to go from here: automate the release in CI, run the same Compose file on 
 id: backup
 title: Back up the counter
 goal: |
-  The button below restores the released stack from Lesson 5, starts it, and sets the counter to **41**. Back up the volume `capstone_cache-data` to `/root/lab/m12/backup/cache-data.tar.gz`, with `cache` stopped during the copy, and paths relative to the volume so that extracting the archive into an empty volume restores the data. Start `cache` again afterwards.
+  The button below restores the released stack from Lesson 5, starts it, and sets the counter to **41**. Back up the volume `capstone_cache-data` to `~/lab/m12/backup/cache-data.tar.gz`, with `cache` stopped during the copy, and paths relative to the volume so that extracting the archive into an empty volume restores the data. Start `cache` again afterwards.
 setup: |
   @include shared/files.sh
   @include shared/image.sh
   @include shared/hardened.sh
   @include shared/release.sh
   @include shared/up.sh
-  rm -rf /root/lab/m12/backup
+  rm -rf /home/learner/lab/m12/backup
   docker exec capstone-cache-1 redis-cli set hits 41 >/dev/null
 checks:
   - name: The archive holds Redis's append-only files
-    run: tar tzf /root/lab/m12/backup/cache-data.tar.gz | grep -c 'appendonlydir/appendonly\.aof\.manifest$'
+    run: tar tzf /home/learner/lab/m12/backup/cache-data.tar.gz | grep -c 'appendonlydir/appendonly\.aof\.manifest$'
     expect: "1"
   - name: The archive restores into an empty volume, with the count
-    run: docker rm -f bk-check >/dev/null 2>&1; docker volume rm -f bk-check >/dev/null 2>&1; docker volume create bk-check >/dev/null; docker run --rm -v bk-check:/data -v /root/lab/m12/backup:/backup:ro alpine:3.22 tar xzf /backup/cache-data.tar.gz -C /data; docker run -d --name bk-check --user redis -v bk-check:/data redis:alpine redis-server --appendonly yes >/dev/null; sleep 2; docker exec bk-check redis-cli get hits; docker rm -f bk-check >/dev/null; docker volume rm bk-check >/dev/null
+    run: docker rm -f bk-check >/dev/null 2>&1; docker volume rm -f bk-check >/dev/null 2>&1; docker volume create bk-check >/dev/null; docker run --rm -v bk-check:/data -v /home/learner/lab/m12/backup:/backup:ro alpine:3.22 tar xzf /backup/cache-data.tar.gz -C /data; docker run -d --name bk-check --user redis -v bk-check:/data redis:alpine redis-server --appendonly yes >/dev/null; sleep 2; docker exec bk-check redis-cli get hits; docker rm -f bk-check >/dev/null; docker volume rm bk-check >/dev/null
     match: '^(4[1-9]|[5-9][0-9]|[1-9][0-9]{2,})$'
   - name: The cache is running and healthy again
     run: docker inspect -f '{{.State.Health.Status}}' capstone-cache-1; curl -s localhost:8100/hits | jq -r 'has("hits")'
@@ -355,12 +355,12 @@ checks:
       healthy
       true
 solution: |
-  cd /root/lab/m12 && mkdir -p backup
+  cd /home/learner/lab/m12 && mkdir -p backup
   docker compose stop cache
   docker run --rm -v capstone_cache-data:/data:ro -v "$PWD/backup":/backup alpine:3.22 tar czf /backup/cache-data.tar.gz -C /data .
   docker compose start cache
   sleep 3
-  cd /root
+  cd /home/learner
 ```
 
 ```task
@@ -380,7 +380,7 @@ checks:
     run: d=$(docker buildx imagetools inspect localhost:5000/capstone/api:1.0.0 --format '{{.Manifest.Digest}}'); docker inspect -f '{{.Config.Image}}' capstone-api-1 | grep -cxF "localhost:5000/capstone/api@$d"
     expect: "1"
   - name: compose.yaml says so too, so the next up keeps it
-    run: cd /root/lab/m12 && d=$(docker buildx imagetools inspect localhost:5000/capstone/api:1.0.0 --format '{{.Manifest.Digest}}') && docker compose config --images | grep -cxF "localhost:5000/capstone/api@$d"
+    run: cd /home/learner/lab/m12 && d=$(docker buildx imagetools inspect localhost:5000/capstone/api:1.0.0 --format '{{.Manifest.Digest}}') && docker compose config --images | grep -cxF "localhost:5000/capstone/api@$d"
     expect: "1"
   - name: The API is healthy and the counter answers through the proxy
     run: docker inspect -f '{{.State.Health.Status}}' capstone-api-1; curl -s -o /dev/null -w '%{http_code}\n' localhost:8100/hits
@@ -388,11 +388,11 @@ checks:
       healthy
       200
 solution: |
-  cd /root/lab/m12
+  cd /home/learner/lab/m12
   docker compose ps
   docker compose logs --tail 5 api
   good=$(docker buildx imagetools inspect localhost:5000/capstone/api:1.0.0 --format '{{.Manifest.Digest}}')
   sed -i "s#image: localhost:5000/capstone/api@sha256:[0-9a-f]*#image: localhost:5000/capstone/api@$good#" compose.yaml
   docker compose up -d --wait
-  cd /root
+  cd /home/learner
 ```

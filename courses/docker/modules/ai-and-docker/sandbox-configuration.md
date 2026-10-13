@@ -219,17 +219,17 @@ drwx------ 4 root root 4096 Sep 29 03:40 ..
 drwx------ 3 root root 4096 Sep 29 03:40 com.docker.sandboxes
 drwx------ 3 root root 4096 Sep 29 03:40 com.docker.sandboxes-auth
 $ find ~/.config/com.docker.sandboxes -maxdepth 4
-/root/.config/com.docker.sandboxes
-/root/.config/com.docker.sandboxes/com.docker.sandboxes
-/root/.config/com.docker.sandboxes/com.docker.sandboxes/sandboxes
-/root/.config/com.docker.sandboxes/com.docker.sandboxes/sandboxes/.posixage.lock
-/root/.config/com.docker.sandboxes/com.docker.sandboxes/sandboxes/ZG9ja2VyL3NhbmRib3gvY3JlZGVudGlhbHMvXy9vcGVuYWk=
-/root/.config/com.docker.sandboxes/com.docker.sandboxes/sandboxes/ZG9ja2VyL3NhbmRib3gvY3JlZGVudGlhbHMvXy9vcGVuYWk=/secretpass
-/root/.config/com.docker.sandboxes/com.docker.sandboxes/sandboxes/ZG9ja2VyL3NhbmRib3gvY3JlZGVudGlhbHMvXy9vcGVuYWk=/metadata.json
+/home/learner/.config/com.docker.sandboxes
+/home/learner/.config/com.docker.sandboxes/com.docker.sandboxes
+/home/learner/.config/com.docker.sandboxes/com.docker.sandboxes/sandboxes
+/home/learner/.config/com.docker.sandboxes/com.docker.sandboxes/sandboxes/.posixage.lock
+/home/learner/.config/com.docker.sandboxes/com.docker.sandboxes/sandboxes/ZG9ja2VyL3NhbmRib3gvY3JlZGVudGlhbHMvXy9vcGVuYWk=
+/home/learner/.config/com.docker.sandboxes/com.docker.sandboxes/sandboxes/ZG9ja2VyL3NhbmRib3gvY3JlZGVudGlhbHMvXy9vcGVuYWk=/secretpass
+/home/learner/.config/com.docker.sandboxes/com.docker.sandboxes/sandboxes/ZG9ja2VyL3NhbmRib3gvY3JlZGVudGlhbHMvXy9vcGVuYWk=/metadata.json
 …
-/root/.config/com.docker.sandboxes/com.docker.sandboxes-auth
-/root/.config/com.docker.sandboxes/com.docker.sandboxes-auth/sandboxes-auth
-/root/.config/com.docker.sandboxes/com.docker.sandboxes-auth/sandboxes-auth/.posixage.lock
+/home/learner/.config/com.docker.sandboxes/com.docker.sandboxes-auth
+/home/learner/.config/com.docker.sandboxes/com.docker.sandboxes-auth/sandboxes-auth
+/home/learner/.config/com.docker.sandboxes/com.docker.sandboxes-auth/sandboxes-auth/.posixage.lock
 ```
 
 - Every directory is **`drwx------`**, mode `0700`: only the owner can enter it. "Any user or process that can read the file can retrieve the stored credentials, so treat the directory as sensitive" (from the docs).
@@ -1061,7 +1061,7 @@ In the lab, from an empty directory `/work/proj`:
 $ cd /work/proj && sbx env plan
 ── LOAD ENVIRONMENT
    reading environment file…
-     /root/.sbxenv.yaml
+     /home/learner/.sbxenv.yaml
    ✓ environment loaded
 ── ENVIRONMENT PLAN
    shell-proj
@@ -1082,11 +1082,11 @@ The name is **derived**: `<agent>-<directory basename>`, so `shell-proj`. The ho
 
 ```console
 $ cd /work/proj && sbx env plan
-error: invalid /root/.sbxenv.yaml: "name" is not allowed in a user-level environment file; .sbxenv.yaml is merged beneath every project, and "name" identifies a single one (to keep describing one project, move the file to that project's sbxenv.yaml)
+error: invalid /home/learner/.sbxenv.yaml: "name" is not allowed in a user-level environment file; .sbxenv.yaml is merged beneath every project, and "name" identifies a single one (to keep describing one project, move the file to that project's sbxenv.yaml)
   try: sbx env --help
 [exit 1]
 $ cd /work/proj && sbx env plan
-error: invalid /root/.sbxenv.yaml: "workspace" in a user-level environment file must be rooted at ${{ env.projectDir }}, which resolves to each invocation's project directory — write "workspace: ${{ env.projectDir }}" to mount each project's own directory (any other path names one directory and would mount it under every project; to keep describing one project, move the file to that project's sbxenv.yaml)
+error: invalid /home/learner/.sbxenv.yaml: "workspace" in a user-level environment file must be rooted at ${{ env.projectDir }}, which resolves to each invocation's project directory — write "workspace: ${{ env.projectDir }}" to mount each project's own directory (any other path names one directory and would mount it under every project; to keep describing one project, move the file to that project's sbxenv.yaml)
   try: sbx env --help
 [exit 1]
 ```

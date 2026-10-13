@@ -376,7 +376,7 @@ questions:
       - The task fails to start
     explain: The Engine fills payload templates without the node's description. Pass it through `-e NODE={{.Node.Hostname}}` and `{{ env "NODE" }}`.
 practical:
-  intro: Starting resets the sandbox, so each task's button builds the three-node swarm again. Work under /root/lab/swarm/exam.
+  intro: Starting resets the sandbox, so each task's button builds the three-node swarm again. Work under ~/lab/swarm/exam.
   tasks:
     - id: p-service
       title: A service with an update policy
@@ -401,15 +401,15 @@ practical:
     - id: p-stack
       title: A stack with a config and a secret
       goal: |
-        The button below writes `/root/lab/swarm/exam/stack/site.conf` and creates the secret **exam_token**. Write `compose.yaml` in the same folder and deploy it as the stack **exam**, with one service **api**:
+        The button below writes `~/lab/swarm/exam/stack/site.conf` and creates the secret **exam_token**. Write `compose.yaml` in the same folder and deploy it as the stack **exam**, with one service **api**:
 
         - `nginx:alpine`, **2 replicas**, port **8087** published to 80
         - `site.conf` as a config mounted at `/etc/nginx/conf.d/default.conf`
         - the existing secret **exam_token**
       setup: |
         @include shared/cluster.sh
-        mkdir -p /root/lab/swarm/exam/stack
-        printf 'server {\n  listen 80;\n  location / { return 200 "exam ok\\n"; }\n}\n' > /root/lab/swarm/exam/stack/site.conf
+        mkdir -p /home/learner/lab/swarm/exam/stack
+        printf 'server {\n  listen 80;\n  location / { return 200 "exam ok\\n"; }\n}\n' > /home/learner/lab/swarm/exam/stack/site.conf
         docker secret inspect exam_token >/dev/null 2>&1 || printf 's3cret-token' | docker secret create exam_token - >/dev/null
       checks:
         - name: exam_api runs 2 of 2
@@ -433,10 +433,10 @@ practical:
             ssh -n "$n" 'docker exec $(docker ps -q -f name=exam_api. | head -1) cat /run/secrets/exam_token'
           expect: s3cret-token
       solution: |
-        cd /root/lab/swarm/exam/stack
+        cd /home/learner/lab/swarm/exam/stack
         printf 'services:\n  api:\n    image: nginx:alpine\n    ports: ["8087:80"]\n    configs:\n      - source: site\n        target: /etc/nginx/conf.d/default.conf\n    secrets: [exam_token]\n    deploy:\n      replicas: 2\nconfigs:\n  site:\n    file: ./site.conf\nsecrets:\n  exam_token:\n    external: true\n' > compose.yaml
         docker stack deploy --detach=false -c compose.yaml exam
-        cd /root/lab
+        cd /home/learner/lab
 
     - id: p-release
       title: Release, then back out

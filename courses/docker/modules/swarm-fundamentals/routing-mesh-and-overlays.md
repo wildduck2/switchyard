@@ -196,7 +196,7 @@ ingress-endpoint 10.0.0.2/24
 On node3, port 8081:
 
 ```console runnable
-$ ssh -n node3 'ss -ltnp | grep 8081; iptables-save -t nat | grep 8081; iptables-save -t filter | grep 8081'
+$ ssh -n node3 'sudo ss -ltnp | grep 8081; sudo iptables-save -t nat | grep 8081; sudo iptables-save -t filter | grep 8081'
 LISTEN 0      4096         0.0.0.0:8081       0.0.0.0:*    users:(("docker-proxy",pid=10407,fd=8))
 LISTEN 0      4096            [::]:8081          [::]:*    users:(("docker-proxy",pid=10414,fd=8))
 -A DOCKER ! -i docker_gwbridge -p tcp -m tcp --dport 8081 -j DNAT --to-destination 172.18.0.2:8081
@@ -218,7 +218,7 @@ The docs say "On the swarm nodes themselves, port 8080 may not actually be bound
 `172.18.0.2` is in a network namespace of its own on each node, **`ingress_sbox`**, the ingress sandbox:
 
 ```console runnable
-$ ssh -n node3 'ns=/run/docker/netns/ingress_sbox; nsenter --net=$ns ip -br addr | grep UP; nsenter --net=$ns iptables -t mangle -S | grep MARK; nsenter --net=$ns iptables -t nat -S POSTROUTING | grep ipvs'
+$ ssh -n node3 'ns=/run/docker/netns/ingress_sbox; sudo nsenter --net=$ns ip -br addr | grep UP; sudo nsenter --net=$ns iptables -t mangle -S | grep MARK; sudo nsenter --net=$ns iptables -t nat -S POSTROUTING | grep ipvs'
 eth0@if256       UP             10.0.0.4/24 10.0.0.5/32
 eth1@if259       UP             172.18.0.2/16
 -A PREROUTING -p tcp -m tcp --dport 8081 -j MARK --set-xmark 0x10e/0xffffffff
@@ -234,7 +234,7 @@ eth1@if259       UP             172.18.0.2/16
 The mark selects a service in **IPVS**, the kernel's load balancer:
 
 ```console runnable
-$ ssh -n node3 'nsenter --net=/run/docker/netns/ingress_sbox cat /proc/net/ip_vs'
+$ ssh -n node3 'sudo nsenter --net=/run/docker/netns/ingress_sbox cat /proc/net/ip_vs'
 IP Virtual Server version 1.2.1 (size=4096)
 Prot LocalAddress:Port Scheduler Flags
   -> RemoteAddress:Port Forward Weight ActiveConn InActConn
@@ -252,7 +252,7 @@ FWM  0000010E rr
 The packet crosses `ingress` to the task's node, still to port 8081. The task's own namespace turns it into port 80:
 
 ```console runnable
-$ p=$(docker inspect -f '{{.State.Pid}}' $(docker ps -q --filter name=hello.)); nsenter -n -t $p ip -br addr | grep UP; nsenter -n -t $p ip route; nsenter -n -t $p iptables -t nat -S PREROUTING | grep REDIRECT; nsenter -n -t $p iptables -S INPUT | grep -v '^-P'
+$ p=$(docker inspect -f '{{.State.Pid}}' $(docker ps -q --filter name=hello.)); sudo nsenter -n -t $p ip -br addr | grep UP; sudo nsenter -n -t $p ip route; sudo nsenter -n -t $p iptables -t nat -S PREROUTING | grep REDIRECT; sudo nsenter -n -t $p iptables -S INPUT | grep -v '^-P'
 eth0@if342       UP             10.0.0.7/24
 eth1@if344       UP             172.18.0.3/16
 default via 172.18.0.1 dev eth1
@@ -410,11 +410,11 @@ node2 Running 5 seconds ago *:8085->80/tcp,*:8085->80/tcp
 - **`*:8085->80/tcp`**, twice: IPv4 and IPv6. Each task owns its node's port 8085.
 
 ```console runnable
-$ ss -ltnp | grep 8085; iptables-save -t nat | grep 8085; getent hosts node3; ssh -n node3 wget -qO- http://node1:8085 | grep -E '^(Hostname|IP|RemoteAddr)'
+$ sudo ss -ltnp | grep 8085; sudo iptables-save -t nat | grep 8085; getent hosts node3; ssh -n node3 wget -qO- http://node1:8085 | grep -E '^(Hostname|IP|RemoteAddr)'
 LISTEN 0      4096         0.0.0.0:8085       0.0.0.0:*    users:(("docker-proxy",pid=20196,fd=8))
 LISTEN 0      4096            [::]:8085          [::]:*    users:(("docker-proxy",pid=20202,fd=8))
 -A DOCKER ! -i docker0 -p tcp -m tcp --dport 8085 -j DNAT --to-destination 172.17.0.2:80
-172.19.0.5        node3  node3
+172.19.0.5      node3
 Hostname: ce758e7ae06c
 IP: 127.0.0.1
 IP: ::1
@@ -584,7 +584,7 @@ backend-endpoint 10.0.1.8/24
 `backend-endpoint` is node1's **load balancer** for `backend`, in a namespace of its own:
 
 ```console runnable
-$ ns=/run/docker/netns/lb_$(docker network inspect -f '{{.ID}}' backend | cut -c1-9); echo $ns; nsenter --net=$ns ip -br addr | grep UP; nsenter --net=$ns iptables -t mangle -S | grep MARK; nsenter --net=$ns iptables -t nat -S POSTROUTING | grep ipvs; nsenter --net=$ns cat /proc/net/ip_vs
+$ ns=/run/docker/netns/lb_$(docker network inspect -f '{{.ID}}' backend | cut -c1-9); echo $ns; sudo nsenter --net=$ns ip -br addr | grep UP; sudo nsenter --net=$ns iptables -t mangle -S | grep MARK; sudo nsenter --net=$ns iptables -t nat -S POSTROUTING | grep ipvs; sudo nsenter --net=$ns cat /proc/net/ip_vs
 /run/docker/netns/lb_r6l8k21k0
 eth0@if350       UP             10.0.1.8/24 10.0.1.2/32
 -A INPUT -d 10.0.1.2/32 -j MARK --set-xmark 0x108/0xffffffff
@@ -606,7 +606,7 @@ FWM  00000108 rr
 Each node has one per overlay network it uses, and connections are balanced by the node they start from.
 
 ```console runnable
-$ p=$(docker inspect -f '{{.State.Pid}}' client); nsenter -n -t $p ip -br addr | grep UP; nsenter -n -t $p ip route
+$ p=$(docker inspect -f '{{.State.Pid}}' client); sudo nsenter -n -t $p ip -br addr | grep UP; sudo nsenter -n -t $p ip route
 eth0@if359       UP             10.0.1.9/24
 eth1@if361       UP             172.18.0.5/16
 default via 172.18.0.1 dev eth1
@@ -690,7 +690,7 @@ dsrnet-endpoint 10.0.2.6/24
 - **`RemoteAddr: 10.0.2.7`**: the client's own address, **`dclient`**. The tasks see who called.
 
 ```console runnable
-$ ns=/run/docker/netns/lb_$(docker network inspect -f '{{.ID}}' dsrnet | cut -c1-9); nsenter --net=$ns cat /proc/net/ip_vs; nsenter --net=$ns iptables -t nat -S POSTROUTING | grep -c ipvs; docker rm -f -v dclient; docker service rm dapi; sleep 3; docker network rm dsrnet
+$ ns=/run/docker/netns/lb_$(docker network inspect -f '{{.ID}}' dsrnet | cut -c1-9); sudo nsenter --net=$ns cat /proc/net/ip_vs; sudo nsenter --net=$ns iptables -t nat -S POSTROUTING | grep -c ipvs; docker rm -f -v dclient; docker service rm dapi; sleep 3; docker network rm dsrnet
 IP Virtual Server version 1.2.1 (size=4096)
 Prot LocalAddress:Port Scheduler Flags
   -> RemoteAddress:Port Forward Weight ActiveConn InActConn
@@ -713,7 +713,7 @@ The docs: "DSR is supported only for traffic between services on Linux nodes. Th
 On each node, an overlay network is a namespace with a bridge and a VXLAN device:
 
 ```console runnable
-$ ns=/run/docker/netns/1-$(docker network inspect -f '{{.ID}}' backend | cut -c1-10); echo $ns; nsenter --net=$ns ip -br link | grep -v NONE; nsenter --net=$ns ip -d link show vxlan0 | grep -o 'vxlan id.*dstport [0-9]*'; nsenter --net=$ns bridge fdb show dev vxlan0 | grep dst
+$ ns=/run/docker/netns/1-$(docker network inspect -f '{{.ID}}' backend | cut -c1-10); echo $ns; sudo nsenter --net=$ns ip -br link | grep -v NONE; sudo nsenter --net=$ns ip -d link show vxlan0 | grep -o 'vxlan id.*dstport [0-9]*'; sudo nsenter --net=$ns bridge fdb show dev vxlan0 | grep dst
 /run/docker/netns/1-r6l8k21k0w
 lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP>
 br0              UP             0e:ad:8c:86:4f:e4 <BROADCAST,MULTICAST,UP,LOWER_UP>
@@ -738,7 +738,7 @@ vxlan id 4097 srcport 0 0 dstport 4789
 A ping from `client` on node1 to the task on node2, caught on node1's own network:
 
 ```console runnable
-$ ip=$(ssh -n node2 "docker inspect -f '{{.NetworkSettings.Networks.backend.IPAddress}}' \$(docker ps -q --filter label=com.docker.swarm.service.name=api)"); echo "api task on node2: $ip"; timeout 15 tcpdump -c 2 -nni eth0 udp port 4789 > /root/lab/vx.txt 2>/dev/null & sleep 1; docker exec client ping -c 1 $ip | sed -n 2p; wait; cat /root/lab/vx.txt
+$ ip=$(ssh -n node2 "docker inspect -f '{{.NetworkSettings.Networks.backend.IPAddress}}' \$(docker ps -q --filter label=com.docker.swarm.service.name=api)"); echo "api task on node2: $ip"; timeout 15 tcpdump -c 2 -nni eth0 udp port 4789 > /home/learner/lab/vx.txt 2>/dev/null & sleep 1; docker exec client ping -c 1 $ip | sed -n 2p; wait; cat /home/learner/lab/vx.txt
 api task on node2: 10.0.1.3
 64 bytes from 10.0.1.3: seq=0 ttl=64 time=0.291 ms
 19:10:23.045991 IP 172.19.0.3.43197 > 172.19.0.4.4789: VXLAN, flags [I] (0x08), vni 4097
@@ -839,7 +839,7 @@ k19t4dp0gvnottyhcojvx302a
 - **`"encrypted": ""`** among the options, and **`vxlanid_list: 4100`**.
 
 ```console runnable
-$ ip=$(ssh -n node2 "docker inspect -f '{{.NetworkSettings.Networks.secure.IPAddress}}' \$(docker ps -q --filter label=com.docker.swarm.service.name=sapi)"); timeout 15 tcpdump -c 2 -nni eth0 'esp or udp port 4789' > /root/lab/esp.txt 2>/dev/null & sleep 1; docker exec sclient ping -c 1 $ip | sed -n 2p; wait; cat /root/lab/esp.txt
+$ ip=$(ssh -n node2 "docker inspect -f '{{.NetworkSettings.Networks.secure.IPAddress}}' \$(docker ps -q --filter label=com.docker.swarm.service.name=sapi)"); timeout 15 tcpdump -c 2 -nni eth0 'esp or udp port 4789' > /home/learner/lab/esp.txt 2>/dev/null & sleep 1; docker exec sclient ping -c 1 $ip | sed -n 2p; wait; cat /home/learner/lab/esp.txt
 64 bytes from 10.0.2.3: seq=0 ttl=64 time=0.443 ms
 19:10:52.152375 IP 172.19.0.3 > 172.19.0.4: ESP(spi=0xcb9c2232,seq=0x1), length 140
 19:10:52.152555 IP 172.19.0.4 > 172.19.0.3: ESP(spi=0x552cbfaa,seq=0x1), length 140
@@ -848,7 +848,7 @@ $ ip=$(ssh -n node2 "docker inspect -f '{{.NetworkSettings.Networks.secure.IPAdd
 - **`ESP(spi=0xcb9c2232,seq=0x1)`**: the same ping, now IPsec ESP between node1 and node2. No VXLAN header, no inner addresses are visible.
 
 ```console runnable
-$ ip xfrm state | grep -E '^src|proto esp'; ip xfrm policy | sed -n 1,5p; iptables-save | grep 'dport 4789'
+$ sudo ip xfrm state | grep -E '^src|proto esp'; sudo ip xfrm policy | sed -n 1,5p; sudo iptables-save | grep 'dport 4789'
 src 172.19.0.4 dst 172.19.0.3
 	proto esp spi 0xfd1e270f reqid 13681891 mode transport
 src 172.19.0.4 dst 172.19.0.3
@@ -1160,27 +1160,27 @@ solution: |
 id: random-port
 title: Find the port the swarm picked
 goal: |
-  Create a service **peek** from `traefik/whoami:v1.11` that publishes its port **80** through the mesh **without choosing** the published port. Find the port the swarm picked, write it to `/root/lab/port.txt`, and fetch the page from **node2** on that port.
+  Create a service **peek** from `traefik/whoami:v1.11` that publishes its port **80** through the mesh **without choosing** the published port. Find the port the swarm picked, write it to `~/lab/port.txt`, and fetch the page from **node2** on that port.
 hints:
   - "`-p 80` publishes target 80 on a port the swarm chooses."
   - "`docker service inspect -f '{{range .Endpoint.Ports}}{{.PublishedPort}}{{end}}' peek` prints it."
 setup: |
   @include shared/cluster.sh
   docker service rm peek >/dev/null 2>&1 || true
-  mkdir -p /root/lab && rm -f /root/lab/port.txt
+  mkdir -p /home/learner/lab && rm -f /home/learner/lab/port.txt
 checks:
   - name: peek publishes 80 on a port from 30000 to 32767
     run: docker service inspect -f '{{range .Endpoint.Ports}}{{.PublishMode}} {{.TargetPort}} {{.PublishedPort}}{{end}}' peek
     match: 'ingress 80 3[0-2][0-9]{3}'
-  - name: /root/lab/port.txt holds that port
-    run: '[ "$(cat /root/lab/port.txt)" = "$(docker service inspect -f ''{{range .Endpoint.Ports}}{{.PublishedPort}}{{end}}'' peek)" ] && echo same'
+  - name: ~/lab/port.txt holds that port
+    run: '[ "$(cat /home/learner/lab/port.txt)" = "$(docker service inspect -f ''{{range .Endpoint.Ports}}{{.PublishedPort}}{{end}}'' peek)" ] && echo same'
     expect: same
   - name: node2 answers on it
-    run: wget -qO- -T 5 http://node2:$(cat /root/lab/port.txt) | grep -c '^Hostname'
+    run: wget -qO- -T 5 http://node2:$(cat /home/learner/lab/port.txt) | grep -c '^Hostname'
     expect: "1"
     within: 30
 solution: |
   docker service create --name peek -p 80 traefik/whoami:v1.11
-  docker service inspect -f '{{range .Endpoint.Ports}}{{.PublishedPort}}{{end}}' peek > /root/lab/port.txt
-  wget -qO- http://node2:$(cat /root/lab/port.txt)
+  docker service inspect -f '{{range .Endpoint.Ports}}{{.PublishedPort}}{{end}}' peek > /home/learner/lab/port.txt
+  wget -qO- http://node2:$(cat /home/learner/lab/port.txt)
 ```

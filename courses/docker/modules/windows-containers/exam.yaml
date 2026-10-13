@@ -558,12 +558,12 @@ questions:
     explain: "A single-adapter host therefore has to choose. It also explains a confusing symptom order: the failure arrives at `swarm init` or at overlay creation, long after the transparent network that caused it was created and tested successfully."
 
 practical:
-  intro: Starting resets the sandbox. Work under /root/lab/exam.
+  intro: Starting resets the sandbox. Work under ~/lab/exam.
   tasks:
     - id: p-two-versions
       title: One tag for two Windows versions
       goal: |
-        `/root/lab/exam/two` has `app.txt`. Write a `Dockerfile` there and build the tag **exam-two** on this Linux node, so that the tag has one entry for each of:
+        `~/lab/exam/two` has `app.txt`. Write a `Dockerfile` there and build the tag **exam-two** on this Linux node, so that the tag has one entry for each of:
 
         - `windows(10.0.20348)/amd64`, built on `mcr.microsoft.com/windows/nanoserver:ltsc2022`
         - `windows(10.0.26100)/amd64`, built on `mcr.microsoft.com/windows/nanoserver:ltsc2025`
@@ -575,8 +575,8 @@ practical:
         - "In the exec form, the path is JSON: `\"C:\\\\app\\\\app.txt\"`."
       setup: |
         docker rmi -f exam-two >/dev/null 2>&1 || true
-        rm -rf /root/lab/exam/two && mkdir -p /root/lab/exam/two
-        echo "exam app v1" > /root/lab/exam/two/app.txt
+        rm -rf /home/learner/lab/exam/two && mkdir -p /home/learner/lab/exam/two
+        echo "exam app v1" > /home/learner/lab/exam/two/app.txt
       checks:
         - name: each OS version entry was built on the matching base
           run: |
@@ -589,7 +589,7 @@ practical:
           run: docker rm -f -v two-check >/dev/null 2>&1; docker create --name two-check exam-two >/dev/null 2>&1; docker export two-check 2>/dev/null | tar -xO Files/app/app.txt 2>/dev/null; docker rm -f -v two-check >/dev/null 2>&1
           expect: exam app v1
       solution: |
-        cd /root/lab/exam/two
+        cd /home/learner/lab/exam/two
         cat > Dockerfile <<'EOF'
         FROM mcr.microsoft.com/windows/nanoserver:ltsc2022 AS base-10.0.20348
         FROM mcr.microsoft.com/windows/nanoserver:ltsc2025 AS base-10.0.26100
@@ -603,7 +603,7 @@ practical:
     - id: p-linux-stage
       title: A Windows image from a Linux stage
       goal: |
-        In `/root/lab/exam/web`, write a `Dockerfile` whose **first line** makes the backtick the escape character, and build **exam-web** for `windows/amd64` on this node:
+        In `~/lab/exam/web`, write a `Dockerfile` whose **first line** makes the backtick the escape character, and build **exam-web** for `windows/amd64` on this node:
 
         - A Linux stage on the builder's own platform, from `alpine:3.22`, writes `index.html` containing `built for ` followed by the target platform, `built for windows/amd64`.
         - The final stage, on `mcr.microsoft.com/windows/nanoserver:ltsc2022`, works in `C:\site`, copies `index.html` there, exposes port 8080, runs as `ContainerUser` and has the exec-form command `cmd /C type index.html`.
@@ -612,10 +612,10 @@ practical:
         - "`COPY --from=gen /out/index.html .` after `WORKDIR C:\\site`."
       setup: |
         docker rmi -f exam-web >/dev/null 2>&1 || true
-        rm -rf /root/lab/exam/web && mkdir -p /root/lab/exam/web
+        rm -rf /home/learner/lab/exam/web && mkdir -p /home/learner/lab/exam/web
       checks:
         - name: the escape directive is the first line
-          run: head -1 /root/lab/exam/web/Dockerfile 2>/dev/null | tr -d '\r'
+          run: head -1 /home/learner/lab/exam/web/Dockerfile 2>/dev/null | tr -d '\r'
           match: '#\s*escape\s*=\s*`\s*'
         - name: a windows/amd64 image working in \site
           run: docker image inspect exam-web --format '{{.Os}}/{{.Architecture}} {{.Config.WorkingDir}}'
@@ -627,7 +627,7 @@ practical:
           run: docker rm -f -v web-check >/dev/null 2>&1; docker create --name web-check exam-web >/dev/null 2>&1; docker export web-check 2>/dev/null | tar -xO Files/site/index.html 2>/dev/null; docker rm -f -v web-check >/dev/null 2>&1
           expect: built for windows/amd64
       solution: |
-        cd /root/lab/exam/web
+        cd /home/learner/lab/exam/web
         cat > Dockerfile <<'EOF'
         # escape=`
         FROM --platform=$BUILDPLATFORM alpine:3.22 AS gen

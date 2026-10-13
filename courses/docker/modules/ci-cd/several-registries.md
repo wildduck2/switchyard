@@ -50,7 +50,7 @@ Docker's GitHub Actions docs have three short pages that go beyond one registry:
 | Copy image between registries | the build is pushed once, then copied | `docker buildx imagetools create` in a `run` step |
 | Update Docker Hub description | the repository page on Docker Hub shows the README | the third-party action `peter-evans/dockerhub-description` |
 
-Each page is a single workflow with no explanation. This lesson runs each one with act in `/root/lab/ci/multireg`, a Git repository on node1, against two registries that need a login:
+Each page is a single workflow with no explanation. This lesson runs each one with act in `~/lab/ci/multireg`, a Git repository on node1, against two registries that need a login:
 
 - **`localhost:5000`** takes the user `ci` with the password `ci-pass`.
 - **`localhost:5001`** takes the user `mirror` with the password `mirror-pass`.
@@ -217,7 +217,7 @@ build-push-action ran one build, with every tag:
 
 ```console runnable
 $ grep -o "docker buildx build .*" ../push.log
-docker buildx build --iidfile /root/.cache/act/d79c56bd0840779d/tmp/docker-actions-toolkit-BhmoNL/build-iidfile-1a5c10d2aa.txt --platform linux/amd64,linux/arm64 --attest type=provenance,mode=max,builder-id=https://github.com/lab/app/actions/runs/1/attempts/1 --tag localhost:5000/lab/app:latest --tag localhost:5000/lab/app:1.0.0 --tag localhost:5001/lab/app:latest --tag localhost:5001/lab/app:1.0.0 --metadata-file /root/.cache/act/d79c56bd0840779d/tmp/docker-actions-toolkit-BhmoNL/build-metadata-866111bdf7.json --push .
+docker buildx build --iidfile /home/learner/.cache/act/d79c56bd0840779d/tmp/docker-actions-toolkit-BhmoNL/build-iidfile-1a5c10d2aa.txt --platform linux/amd64,linux/arm64 --attest type=provenance,mode=max,builder-id=https://github.com/lab/app/actions/runs/1/attempts/1 --tag localhost:5000/lab/app:latest --tag localhost:5000/lab/app:1.0.0 --tag localhost:5001/lab/app:latest --tag localhost:5001/lab/app:1.0.0 --metadata-file /home/learner/.cache/act/d79c56bd0840779d/tmp/docker-actions-toolkit-BhmoNL/build-metadata-866111bdf7.json --push .
 ```
 
 The four `tags` lines became four `--tag` flags, `platforms` became `--platform linux/amd64,linux/arm64`, and `push: true` became `--push`. `--attest type=provenance,mode=max,…` is added by build-push-action on its own, as the earlier lessons showed.
@@ -262,14 +262,14 @@ To read the registries now, log in again:
 ```console runnable
 $ echo ci-pass | docker login -u ci --password-stdin localhost:5000
 
-WARNING! Your credentials are stored unencrypted in '/root/.docker/config.json'.
+WARNING! Your credentials are stored unencrypted in '/home/learner/.docker/config.json'.
 Configure a credential helper to remove this warning. See
 https://docs.docker.com/go/credential-store/
 
 Login Succeeded
 $ echo mirror-pass | docker login -u mirror --password-stdin localhost:5001
 
-WARNING! Your credentials are stored unencrypted in '/root/.docker/config.json'.
+WARNING! Your credentials are stored unencrypted in '/home/learner/.docker/config.json'.
 Configure a credential helper to remove this warning. See
 https://docs.docker.com/go/credential-store/
 
@@ -368,7 +368,7 @@ $ grep -E "Run Main|Job " ../copy.log
 [ci/docker] ⭐ Run Main Push image to the second registry
 [ci/docker] 🏁  Job succeeded
 $ grep -o "docker buildx build .*" ../copy.log
-docker buildx build --iidfile /root/.cache/act/aca1742a56d20928/tmp/docker-actions-toolkit-lCdPMg/build-iidfile-022c1b2e8c.txt --platform linux/amd64,linux/arm64 --attest type=provenance,mode=max,builder-id=https://github.com/lab/app/actions/runs/1/attempts/1 --tag localhost:5000/lab/app:latest --tag localhost:5000/lab/app:1.0.0 --metadata-file /root/.cache/act/aca1742a56d20928/tmp/docker-actions-toolkit-lCdPMg/build-metadata-34a2eb2160.json --push .
+docker buildx build --iidfile /home/learner/.cache/act/aca1742a56d20928/tmp/docker-actions-toolkit-lCdPMg/build-iidfile-022c1b2e8c.txt --platform linux/amd64,linux/arm64 --attest type=provenance,mode=max,builder-id=https://github.com/lab/app/actions/runs/1/attempts/1 --tag localhost:5000/lab/app:latest --tag localhost:5000/lab/app:1.0.0 --metadata-file /home/learner/.cache/act/aca1742a56d20928/tmp/docker-actions-toolkit-lCdPMg/build-metadata-34a2eb2160.json --push .
 $ grep -A5 "Run Main Push image to the second registry" ../copy.log
 [ci/docker] ⭐ Run Main Push image to the second registry
 [ci/docker]   | [+] Building 0.0s (0/1)                                                         
@@ -972,14 +972,14 @@ $ grep -E "Run (Main|Post)|Logging into|Alternative config dir|\[auth\]|pushing 
 [ci/docker] ⭐ Run Post Build and push
 [ci/docker] ⭐ Run Post Set up Docker Buildx
 [ci/docker] ⭐ Run Post Login to push lab/app
-[ci/docker]   | Alternative config dir: /root/.docker/buildx/config/localhost:5002/lab/app@push
+[ci/docker]   | Alternative config dir: /home/learner/.docker/buildx/config/localhost:5002/lab/app@push
 [ci/docker] ⭐ Run Post Login to pull
 [ci/docker] 🏁  Job failed
 Error: Job 'docker' failed
 $ grep -A3 "Run Main Show the config files" ../scope.log
 [ci/docker] ⭐ Run Main Show the config files
-[ci/docker]   | /root/.docker/buildx/config/localhost:5002/lab/app@push/config.json
-[ci/docker]   | /root/.docker/config.json
+[ci/docker]   | /home/learner/.docker/buildx/config/localhost:5002/lab/app@push/config.json
+[ci/docker]   | /home/learner/.docker/config.json
 [ci/docker]   ✅  Success - Main Show the config files [1.827333ms]
 ```
 
@@ -1100,11 +1100,11 @@ Read [the usage notes](docs/usage.md) or jump to [running it](#running-it).
 The workflow is the docs' step with `repository: lab/app` and `short-description: A tiny image that says which architecture it was built for`:
 
 ```console runnable
-$ act push --env NODE_EXTRA_CA_CERTS=/root/lab/ci/hub/ca.pem --var DOCKERHUB_USERNAME=lab -s DOCKERHUB_TOKEN=labtoken > ../hub.log 2>&1; echo "exit $?"
+$ act push --env NODE_EXTRA_CA_CERTS=/home/learner/lab/ci/hub/ca.pem --var DOCKERHUB_USERNAME=lab -s DOCKERHUB_TOKEN=labtoken > ../hub.log 2>&1; echo "exit $?"
 exit 0
 $ grep -E "Run Main|GoGitActionCache fetch|  \| |Job " ../hub.log
-[ci/docker] GoGitActionCache fetch https://github.com/peter-evans/dockerhub-description with ref e98e4d1628a5f3be2be7c231e50981aee98723ae at /root/.cache/act/peter-evans-dockerhub-description.git
-[ci/docker] GoGitActionCache fetch https://github.com/peter-evans/dockerhub-description with ref e98e4d1628a5f3be2be7c231e50981aee98723ae at /root/.cache/act/peter-evans-dockerhub-description.git resolved to e98e4d1628a5f3be2be7c231e50981aee98723ae
+[ci/docker] GoGitActionCache fetch https://github.com/peter-evans/dockerhub-description with ref e98e4d1628a5f3be2be7c231e50981aee98723ae at /home/learner/.cache/act/peter-evans-dockerhub-description.git
+[ci/docker] GoGitActionCache fetch https://github.com/peter-evans/dockerhub-description with ref e98e4d1628a5f3be2be7c231e50981aee98723ae at /home/learner/.cache/act/peter-evans-dockerhub-description.git resolved to e98e4d1628a5f3be2be7c231e50981aee98723ae
 [ci/docker] ⭐ Run Main Checkout
 [ci/docker] ⭐ Run Main Update repo description
 [ci/docker]   | Reading description source file
@@ -1153,7 +1153,7 @@ $ tail -8 .github/workflows/ci.yml
           repository: lab/app
           short-description: A tiny image that says which architecture it was built for
           enable-url-completion: false
-$ act push --env NODE_EXTRA_CA_CERTS=/root/lab/ci/hub/ca.pem --var DOCKERHUB_USERNAME=lab -s DOCKERHUB_TOKEN=labtoken > ../hub5.log 2>&1; echo "exit $?"
+$ act push --env NODE_EXTRA_CA_CERTS=/home/learner/lab/ci/hub/ca.pem --var DOCKERHUB_USERNAME=lab -s DOCKERHUB_TOKEN=labtoken > ../hub5.log 2>&1; echo "exit $?"
 exit 0
 $ grep -E "Run Main|  \| |Job " ../hub5.log
 [ci/docker] ⭐ Run Main Checkout
@@ -1198,7 +1198,7 @@ What completion does, from the source: the prefix is `${GITHUB_SERVER_URL}/${GIT
 A wrong token fails at the first request:
 
 ```console runnable
-$ act push --env NODE_EXTRA_CA_CERTS=/root/lab/ci/hub/ca.pem --var DOCKERHUB_USERNAME=lab -s DOCKERHUB_TOKEN=wrong > ../hub-wrong.log 2>&1; echo "exit $?"
+$ act push --env NODE_EXTRA_CA_CERTS=/home/learner/lab/ci/hub/ca.pem --var DOCKERHUB_USERNAME=lab -s DOCKERHUB_TOKEN=wrong > ../hub-wrong.log 2>&1; echo "exit $?"
 exit 1
 $ grep -E "Run Main|  \| |error|Job " ../hub-wrong.log
 [ci/docker] ⭐ Run Main Checkout
@@ -1219,7 +1219,7 @@ And the limits, from the source: the short description is cut to 100 bytes and t
 ```console runnable
 $ grep -o "short-description: .*" .github/workflows/ci.yml | cut -d" " -f2- | wc -c
 104
-$ act push --env NODE_EXTRA_CA_CERTS=/root/lab/ci/hub/ca.pem --var DOCKERHUB_USERNAME=lab -s DOCKERHUB_TOKEN=labtoken > ../hub-long.log 2>&1; echo "exit $?"
+$ act push --env NODE_EXTRA_CA_CERTS=/home/learner/lab/ci/hub/ca.pem --var DOCKERHUB_USERNAME=lab -s DOCKERHUB_TOKEN=labtoken > ../hub-long.log 2>&1; echo "exit $?"
 exit 0
 $ grep -E "warning|Request" ../hub-long.log
 [ci/docker]   🚧  ::warning::The short description exceeds DockerHub's limit and has been truncated to 100 bytes.
@@ -1307,7 +1307,7 @@ pattern: '^docker buildx imagetools create ((--tag|-t)[ =]localhost:5001/lab/app
 id: push-and-copy
 title: Push once, copy to a mirror
 prompt: |
-  `/root/lab/ci/multireg` is a Git repository with a `Dockerfile`. Two registries need a login: `localhost:5000` (the variable `REGISTRY_USER` and the secret `REGISTRY_PASSWORD`) and `localhost:5001` (the variable `MIRROR_USER` and the secret `MIRROR_PASSWORD`).
+  `~/lab/ci/multireg` is a Git repository with a `Dockerfile`. Two registries need a login: `localhost:5000` (the variable `REGISTRY_USER` and the secret `REGISTRY_PASSWORD`) and `localhost:5001` (the variable `MIRROR_USER` and the secret `MIRROR_PASSWORD`).
 
   Write `.github/workflows/ci.yml` with one job, `docker`, on `ubuntu-latest` for pushes, that:
 
@@ -1318,7 +1318,7 @@ prompt: |
   - copies that image to `localhost:5001/lab/app:1.0.0` with Buildx, without building again
 
   The checker runs `actionlint`, then `act push` in the folder with the variables and secrets set, which leaves its output in `/tmp/act-multireg.log`.
-file: /root/lab/ci/multireg/.github/workflows/ci.yml
+file: /home/learner/lab/ci/multireg/.github/workflows/ci.yml
 lang: yaml
 starter: |
   name: ci
@@ -1344,7 +1344,7 @@ before: |
   act push --var REGISTRY_USER=ci -s REGISTRY_PASSWORD=ci-pass --var MIRROR_USER=mirror -s MIRROR_PASSWORD=mirror-pass > /tmp/act-multireg.log 2>&1; echo $? > /tmp/act-multireg.exit
 checks:
   - name: actionlint finds nothing
-    run: cd /root/lab/ci/multireg && actionlint && echo clean
+    run: cd /home/learner/lab/ci/multireg && actionlint && echo clean
     expect: clean
   - name: act push succeeds
     run: |

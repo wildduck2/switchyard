@@ -1,5 +1,5 @@
 # checkpoint 2: the Dockerfile from "Containerize the API", and the image
-cd /root/lab/m12
+cd /home/learner/lab/m12
 [ -f api/Dockerfile ] || cat > api/Dockerfile <<'EOF'
 FROM python:3.12-alpine
 LABEL org.opencontainers.image.title="capstone-api" \

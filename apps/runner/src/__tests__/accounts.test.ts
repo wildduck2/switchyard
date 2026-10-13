@@ -14,15 +14,11 @@ const profile = (extra = "") =>
   )
 
 describe("accountOf", () => {
-  it("is the profile's user in their home, and root when root is asked for", () => {
-    const p = profile("user: learner\n")
-    expect(accountOf(p)).toEqual({ user: "learner", home: "/home/learner" })
-    expect(accountOf(p, "user")).toEqual({ user: "learner", home: "/home/learner" })
-    expect(accountOf(p, "root")).toEqual(ROOT)
+  it("is the profile's user in their home", () => {
+    expect(accountOf(profile("user: learner\n"))).toEqual({ user: "learner", home: "/home/learner" })
   })
   it("is root for a profile without a user", () => {
-    expect(accountOf(profile())).toEqual({ user: "root", home: "/root" })
-    expect(accountOf(profile(), "root")).toEqual(ROOT)
+    expect(accountOf(profile())).toEqual(ROOT)
   })
 })
 

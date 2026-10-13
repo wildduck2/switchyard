@@ -36,7 +36,7 @@ resources:
 
 ## compose.yaml
 
-`/root/lab/m12/compose.yaml`:
+`~/lab/m12/compose.yaml`:
 
 ```yaml
 name: capstone
@@ -118,7 +118,7 @@ explain: That tag is what Lesson 5 pushes to the registry.
 Compose prints every state change as its own line. After the network and volume lines come the containers, and they are worth reading closely — the dependency chain is right there in the output:
 
 ```console runnable
-$ cd /root/lab/m12
+$ cd /home/learner/lab/m12
 $ docker compose up -d --wait
  Network capstone_back Creating
  Volume capstone_cache-data Creating
@@ -217,7 +217,7 @@ $ docker inspect -f '{{json .Config.Env}}' capstone-api-1
 The environment is the interesting one. `REDIS_HOST=cache` is ours; everything after it comes from `python:3.12-alpine`, and that list changes whenever the base image is rebuilt — `PYTHON_VERSION` and the `GPG_KEY` and `PYTHON_SHA256` the image used to verify its own download are not things to memorise. What matters is what is **not** there, and that is better asserted than eyeballed:
 
 ```console runnable
-$ docker inspect -f '{{json .Config.Env}}' capstone-api-1 | grep -cF "$(tr -d '\n' < secrets/api_token.txt)"
+$ docker inspect -f '{{json .Config.Env}}' capstone-api-1 | grep -cF "$(sudo cat secrets/api_token.txt | tr -d '\n')"
 0
 $ docker compose exec api cat /run/secrets/api_token | wc -c
 41
@@ -246,11 +246,11 @@ $ echo $?
 $ docker compose exec api id
 uid=10001(app) gid=10001(app) groups=10001(app)
 $ docker compose exec api ls -ln /run/secrets/api_token
--r--------    1 10001    0               41 Oct  8 15:36 /run/secrets/api_token
+-r--------    1 10001    1000            41 Oct  8 15:36 /run/secrets/api_token
 $ docker compose exec api sh -c "awk '\$5 ~ /api_token/ {print \$6}' /proc/self/mountinfo"
 ro,relatime
 $ docker compose exec web sh -c "awk '\$5 ~ /default.conf/ {print \$4, \$6}' /proc/self/mountinfo"
-/root/lab/m12/proxy/default.conf ro,relatime
+/home/learner/lab/m12/proxy/default.conf ro,relatime
 ```
 
 The secret has **both**: mode `r--------` owned by the container's own user, *and* `ro` on the mount. The owner is uid 10001, the user the API image runs as, so the process that needs the token can read it and nothing else can - and even root inside the container could not write it through that mount. The config has the `ro` mount only, which is enough, since nothing in the container owns it.
@@ -422,7 +422,7 @@ explain: Without it, Redis only saves periodic snapshots, and a crash loses the 
 id: stack-up
 title: Bring the stack up
 goal: |
-  The button below restores the files from Lessons 1 and 2 in `/root/lab/m12` and builds the image if it is missing. Write `compose.yaml` for the project **`capstone`** as planned:
+  The button below restores the files from Lessons 1 and 2 in `~/lab/m12` and builds the image if it is missing. Write `compose.yaml` for the project **`capstone`** as planned:
 
   - `web` (`nginx:alpine`) on `front`, the only service published, on host port **8100**, with `proxy/default.conf` mounted read-only
   - `api` (`capstone/api:1.0.0`, built from `./api`) on `front` and `back`, with the secret `api_token` from `secrets/api_token.txt`
@@ -433,7 +433,7 @@ goal: |
 setup: |
   @include shared/files.sh
   @include shared/image.sh
-  cd /root/lab/m12 && docker compose down -v >/dev/null 2>&1; rm -f compose.yaml
+  cd /home/learner/lab/m12 && docker compose down -v >/dev/null 2>&1; rm -f compose.yaml
 checks:
   - name: Hits count up through the proxy, and the secret is loaded
     run: a=$(curl -s localhost:8100/hits | jq -r .hits); b=$(curl -s localhost:8100/hits | jq -r .hits); [ "$b" -gt "$a" ] 2>/dev/null && echo counting; curl -s localhost:8100/healthz | jq -r .secret_loaded
@@ -452,20 +452,20 @@ checks:
       true
       isolated
   - name: The cache keeps its data in capstone_cache-data, and the token is in no environment variable
-    run: docker inspect -f '{{range .Mounts}}{{.Name}}{{end}}' capstone-cache-1; docker inspect -f '{{json .Config.Env}}' capstone-api-1 | grep -cF "$(tr -d '\n' < /root/lab/m12/secrets/api_token.txt)"
+    run: docker inspect -f '{{range .Mounts}}{{.Name}}{{end}}' capstone-cache-1; docker inspect -f '{{json .Config.Env}}' capstone-api-1 | grep -cF "$(sudo cat /home/learner/lab/m12/secrets/api_token.txt | tr -d '\n')"
     expect: |-
       capstone_cache-data
       0
   - name: Startup is gated on health
-    run: cd /root/lab/m12 && docker compose config --format json | jq -r '.services.api.depends_on.cache.condition, .services.web.depends_on.api.condition'
+    run: cd /home/learner/lab/m12 && docker compose config --format json | jq -r '.services.api.depends_on.cache.condition, .services.web.depends_on.api.condition'
     expect: |-
       service_healthy
       service_healthy
 solution: |
-  cd /root/lab/m12
+  cd /home/learner/lab/m12
   cat > compose.yaml <<'EOF'
   @include shared/compose-basic.yaml
   EOF
   docker compose up -d --wait
-  cd /root
+  cd /home/learner
 ```

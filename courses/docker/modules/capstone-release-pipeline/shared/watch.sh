@@ -1,5 +1,5 @@
 # watch.sh from "Update and roll back"
-cat > /root/lab/release/watch.sh <<'EOF'
+cat > /home/learner/lab/release/watch.sh <<'EOF'
 #!/bin/sh
 # watch.sh start | stop | report
 # asks http://127.0.0.1:8090/ five times a second while it runs, and logs one line per answer
@@ -27,4 +27,4 @@ case $1 in
   *) echo "usage: watch.sh start | stop | report" >&2; exit 2 ;;
 esac
 EOF
-chmod +x /root/lab/release/watch.sh
+chmod +x /home/learner/lab/release/watch.sh

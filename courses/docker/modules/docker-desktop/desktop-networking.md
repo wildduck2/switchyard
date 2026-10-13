@@ -41,7 +41,7 @@ On a Linux server, containers sit on a bridge, `docker0`, that belongs to the ho
 - **Published ports**: the backend listens on the host port, and forwards each connection into the VM, where the Engine routes it to the container.
 - **Outbound traffic**: a container's packets leave the VM through NAT on a virtual adapter, typically `192.168.65.3`, reach the backend over a shared-memory channel instead of a virtual network card, and the backend opens ordinary connections with the host's own networking APIs.
 
-So firewalls, VPNs and endpoint security tools such as CrowdStrike see container traffic as the backend's traffic, and filter it by that process. The runs below are on the Mac from the architecture lesson, with the course's sandbox image as a container that has `curl` and Python.
+So firewalls, VPNs and endpoint security tools such as CrowdStrike see container traffic as the backend's traffic, and filter it by that process. The runs below are on the Mac from the architecture lesson, with the course's earlier sandbox image, `switchyard-sandbox-docker`, as a container that has `curl` and Python.
 
 ```diagram desktop-network
 ```

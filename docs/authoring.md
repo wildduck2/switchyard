@@ -37,7 +37,7 @@ tagline: One line for the catalog card.
 level: Beginner to advanced
 description: >-
   A paragraph for the course page.
-sandbox: { profile: docker, nodes: 1 }   # or "none"; see Sandbox requirements
+sandbox: { profile: linux, nodes: 1 }    # or "none"; see Sandbox requirements
 resources:                    # course-wide picks for the Resources page
   - title: Docker documentation
     url: https://docs.docker.com/
@@ -183,7 +183,7 @@ Use `within` for a state that takes a while to settle, such as a swarm moving ta
 
 `folder:` names the project a task works in, an absolute path in the sandbox such as `/home/learner/lab/guessing_game`. In a sandbox with an editor, the task then has **Open in the editor**, which opens VS Code on that folder (see [sandboxes.md](sandboxes.md#the-editor)).
 
-Checks and `setup` run as the profile's user, in their home: `learner` in `/home/learner` in the Linux profile, root in `/root` in the Docker profile. A step that needs root says `sudo`, which asks for no password in the sandbox. Exercise files are written as root, and those under the user's home become the user's.
+Checks and `setup` run as the profile's user, in their home: `learner` in `/home/learner` in the Linux profile. A step that needs root says `sudo`, which asks for no password in the sandbox. Exercise files are written as root, and those under the user's home become the user's.
 
 **Exercise**: the learner writes a file in an editor. It is linted in the browser as they type, then written into the sandbox and graded by checks.
 
@@ -240,7 +240,7 @@ Tasks that build on each other can share scripts. A line `@include shared/checkp
 | Value | Meaning |
 | --- | --- |
 | `none` | no sandbox: no terminal, and tasks and exercises are an error |
-| `{ profile: docker }` | the named profile from `sandboxes/`, 1 node |
+| `{ profile: linux }` | the named profile from `sandboxes/`, 1 node |
 | `{ nodes: 3 }` | the inherited profile with 3 nodes |
 | `{ memory: 4096 }` | at least this many MiB per node |
 | `{ profile: linux, addons: [rust] }` | the Linux machine with these add-ons on; the app asks the learner before it turns one on |

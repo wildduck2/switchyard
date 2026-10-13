@@ -387,7 +387,7 @@ pattern: '^docker compose up ((--abort-on-container-exit )?--exit-code-from test
 id: compose-tests
 title: Test with Compose, clean up either way
 prompt: |
-  The button below creates `/root/lab/ci/stack`, a Git repository with a web server's Dockerfile and a `compose.yaml` whose `web` service has a health check and whose `tests` service, in the `test` profile, checks `web` from the project's network.
+  The button below creates `~/lab/ci/stack`, a Git repository with a web server's Dockerfile and a `compose.yaml` whose `web` service has a health check and whose `tests` service, in the `test` profile, checks `web` from the project's network.
 
   Write `.github/workflows/test.yml` with one job, `test`, that runs for pushes to `main` and:
 
@@ -398,7 +398,7 @@ prompt: |
   - always takes the stack down with its volumes
 
   The checker runs `act push` in the folder, then breaks the web server and runs it again, which must fail and still leave nothing behind. The runs' output is in `/tmp/act-pass.log` and `/tmp/act-fail.log`.
-file: /root/lab/ci/stack/.github/workflows/test.yml
+file: /home/learner/lab/ci/stack/.github/workflows/test.yml
 lang: yaml
 starter: |
   name: test
@@ -431,7 +431,7 @@ before: |
   echo ok > www/health
 checks:
   - name: actionlint finds nothing
-    run: cd /root/lab/ci/stack && actionlint && echo clean
+    run: cd /home/learner/lab/ci/stack && actionlint && echo clean
     expect: clean
   - name: With a working server, the job succeeds and leaves no containers
     run: |
@@ -479,12 +479,12 @@ solution: |
 ```task
 id: testcontainers-run
 title: Run a Testcontainers test
-goal: "`/root/lab/ci/tc` holds `test_web.py`, the Testcontainers test above, and the button below builds the `lab/web:ci` image it starts. Run the test with pytest in that folder, writing a JUnit report to `report.xml`, then wait for Ryuk to clean up."
+goal: "`~/lab/ci/tc` holds `test_web.py`, the Testcontainers test above, and the button below builds the `lab/web:ci` image it starts. Run the test with pytest in that folder, writing a JUnit report to `report.xml`, then wait for Ryuk to clean up."
 hints:
   - "`python3 -m pytest` takes `--junitxml=report.xml`."
   - "Ryuk removes the test's container a few seconds after pytest exits, then exits itself."
 setup: |
-  mkdir -p /root/lab/ci/tc && cd /root/lab/ci/tc
+  mkdir -p /home/learner/lab/ci/tc && cd /home/learner/lab/ci/tc
   printf 'FROM busybox:1.37\nRUN mkdir /www && echo ok > /www/health\nEXPOSE 8080\nCMD ["httpd", "-f", "-p", "8080", "-h", "/www"]\n' > Dockerfile
   docker build -q -t lab/web:ci . >/dev/null
   cat > test_web.py <<'EOF'
@@ -502,7 +502,7 @@ setup: |
   docker pull -q testcontainers/ryuk:0.14.0 >/dev/null
 checks:
   - name: report.xml records one test and no failures
-    run: f=/root/lab/ci/tc/report.xml; echo "$(grep -o 'tests="[0-9]*"' $f | head -1) $(grep -o 'failures="[0-9]*"' $f | head -1)"
+    run: f=/home/learner/lab/ci/tc/report.xml; echo "$(grep -o 'tests="[0-9]*"' $f | head -1) $(grep -o 'failures="[0-9]*"' $f | head -1)"
     expect: tests="1" failures="0"
   - name: No lab/web:ci container is left
     run: docker ps -aq --filter ancestor=lab/web:ci | wc -l
@@ -512,5 +512,5 @@ checks:
     run: docker ps -q --filter ancestor=testcontainers/ryuk:0.14.0 | wc -l
     expect: "0"
     within: 30
-solution: cd /root/lab/ci/tc && python3 -m pytest -q --junitxml=report.xml
+solution: cd /home/learner/lab/ci/tc && python3 -m pytest -q --junitxml=report.xml
 ```

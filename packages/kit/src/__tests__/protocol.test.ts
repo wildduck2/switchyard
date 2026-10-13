@@ -1,6 +1,6 @@
 import { expect, it } from "bun:test"
 
-import { asOfTerm, nodeOfTerm, termId } from "../protocol"
+import { nodeOfTerm, termId } from "../protocol"
 
 it("maps terms to nodes", () => {
   expect(termId(2)).toBe("node2")
@@ -8,14 +8,8 @@ it("maps terms to nodes", () => {
   for (const bad of ["node0", "node10", "node", "x1", "node1 "]) expect(nodeOfTerm(bad)).toBeNull()
 })
 
-it("gives root's terminal on a node an id of its own", () => {
-  expect(termId(2)).toBe("node2")
-  expect(termId(2, "user")).toBe("node2")
-  expect(termId(2, "root")).toBe("node2-root")
-  expect(nodeOfTerm("node2-root")).toBe(2)
-  expect(asOfTerm("node2-root")).toBe("root")
-  expect(asOfTerm("node2")).toBe("user")
-  for (const bad of ["node2-admin", "node2-root ", "node-root", "node0-root", "node2-rootx"]) expect(nodeOfTerm(bad)).toBeNull()
+it("has one terminal on a node, its user's, and none for root, who is sudo away in it", () => {
+  for (const bad of ["node2-root", "node2-admin", "node2-user"]) expect(nodeOfTerm(bad)).toBeNull()
 })
 
 it("has no terminal but the nodes'", () => {

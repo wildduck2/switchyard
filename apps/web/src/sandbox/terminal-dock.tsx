@@ -7,18 +7,16 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip"
 import { runner } from "@/sandbox/runner-client"
 import { Confirm } from "@/blocks/confirm"
 import { StateBadge, StateIcon } from "@/blocks/state-badge"
-import { type ProfileInfo, type SandboxReq, type TermAs, termId } from "@switchyard/kit/protocol"
+import { type ProfileInfo, type SandboxReq, termId } from "@switchyard/kit/protocol"
 import { useScrollable } from "@/lib/use-scrollable"
 import { ConnectSteps, useRunnerLogs, useSandboxState } from "./sandbox-status"
 import { saveNode, savedNode } from "./dock-node"
 import { TAB_CLASS, TAB_ON } from "./dock-tabs"
-import { dockAs, saveAs, savedAs } from "./dock-user"
 import { editorStore, useEditor } from "./editor"
 import { EditorFrame, EditorTabLink } from "./editor-frame"
 import { dockView } from "./runner-state"
 import { SetupProgress } from "./setup-progress"
 import { lessonSandboxHref } from "./setup"
-import { TerminalUser } from "./terminal-user"
 
 const Terminal = lazy(() => import("./terminal").then((m) => ({ default: m.Terminal })))
 
@@ -35,9 +33,8 @@ function IconAction({ label, onClick, children, disabled }: { label: string; onC
   )
 }
 
-/** what Reset and Recreate do, in the active profile's terms */
-function resetCopy(profile?: ProfileInfo) {
-  const docker = profile?.name === "docker"
+/** what Reset and Recreate do, in the active profile's terms: with Docker on, pulled images stay */
+function resetCopy(profile: ProfileInfo | undefined, docker: boolean) {
   const name = profile ? `the ${profile.title} sandbox` : "the sandbox"
   return {
     reset: {
@@ -70,10 +67,10 @@ function RecentLog() {
 }
 
 /**
- * Sandbox terminal with its toolbar: node tabs, status, the User/Admin switch, reset, recreate, clear.
+ * Sandbox terminal with its toolbar: node tabs, status, reset, recreate, clear.
  *
- * A profile with a user, such as Linux's learner, opens the user's terminal, and the switch opens
- * root's beside it on the same node: each keeps its shell while the other shows.
+ * A profile with a user, such as Linux's learner, opens the user's terminal, and root is `sudo`
+ * away in it, as on a real machine.
  *
  * A profile with an editor adds an Editor tab: VS Code in node 1, in a frame made on first use and
  * then kept behind the terminals, so going back to it finds the open files as they were.
@@ -105,32 +102,23 @@ export function TerminalDock({
   const [tab, setTab] = useState(() => savedNode())
   const nodes = sb.sandbox.nodes.map((n) => n.n)
   const node = nodes.includes(tab) ? tab : 1
-  const [picked, setPicked] = useState<TermAs>(() => savedAs())
-  const user = sb.profile?.user
-  const as = dockAs(user, picked)
-  const term = termId(node, as)
+  const term = termId(node)
   const busy = sb.sandbox.phase === "resetting" || sb.sandbox.phase === "starting" || sb.sandbox.phase === "building"
   const reset = (mode: "soft" | "hard") => runner.reset(mode).catch(() => {})
-  const copy = resetCopy(sb.profile)
+  const copy = resetCopy(sb.profile, !!sb.sandbox.addons?.some((a) => a.name === "docker"))
   const pick = (n: number) => {
     setTab(n)
     saveNode(n)
     editorStore.hide()
   }
-  const pickAs = (a: TermAs) => {
-    setPicked(a)
-    saveAs(a)
-  }
 
-  // "Run" on a code block switches to the node it runs on, in the user's terminal it types into
+  // "Run" on a code block switches to the node it runs on, whose terminal it types into
   useEffect(() => {
     const onRun = (e: Event) => {
       const d = (e as CustomEvent<{ node?: number }>).detail
       const n = d?.node ?? 1
       setTab(n)
       saveNode(n)
-      setPicked("user")
-      saveAs("user")
       editorStore.hide()
     }
     window.addEventListener("switchyard:terminal", onRun)
@@ -178,7 +166,6 @@ export function TerminalDock({
           <StateIcon tone={sb.tone} />
         )}
         <div className="ms-auto flex items-center">
-          {user && !showEditor && <TerminalUser user={user} as={as} onPick={pickAs} />}
           <Confirm title={copy.reset.title} description={copy.reset.text} action="Reset" onConfirm={() => reset("soft")}>
             <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2.5 text-muted-foreground" disabled={!sb.ready}>
               <RotateCcwIcon className="size-3.5" />

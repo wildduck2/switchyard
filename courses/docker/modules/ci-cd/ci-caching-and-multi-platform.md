@@ -155,7 +155,7 @@ explain: "Exporting cache is a push. Export only for pushes to your own branches
 
 ## Cache mounts are not cached
 
-`RUN --mount=type=cache,target=/root/.cache/go-build` keeps a directory between builds on one builder. No cache backend exports it: `mode=max` exports layers, and a cache mount is not a layer. In CI the directory starts empty, so a Go or npm build that relies on it downloads and compiles everything, even when the layers before it were cached.
+`RUN --mount=type=cache,target=/home/learner/.cache/go-build` keeps a directory between builds on one builder. No cache backend exports it: `mode=max` exports layers, and a cache mount is not a layer. In CI the directory starts empty, so a Go or npm build that relies on it downloads and compiles everything, even when the layers before it were cached.
 
 A `RUN` that counts the files in its cache mount makes the whole thing visible. On one builder the
 mount persists, which is the behaviour people reasonably extrapolate from:
@@ -446,7 +446,7 @@ explain: "A tag points at one manifest. The merge job creates the index that lis
 id: cache-and-platforms
 title: Two platforms, and a cache that comes back
 prompt: |
-  The button below starts a registry on `localhost:5000` and creates `/root/lab/ci/multi`, a Git repository whose Dockerfile runs its build stage on the build platform and copies the result into an image for each target platform, so building for another platform needs no emulation.
+  The button below starts a registry on `localhost:5000` and creates `~/lab/ci/multi`, a Git repository whose Dockerfile runs its build stage on the build platform and copies the result into an image for each target platform, so building for another platform needs no emulation.
 
   Write `.github/workflows/build.yml` with one job, `docker`, that runs for pushes to `main` and:
 
@@ -455,7 +455,7 @@ prompt: |
   - imports and exports the cache of every stage at `localhost:5000/lab/multi:buildcache`
 
   The checker empties the registry and runs `act push` twice in the folder, which leaves the runs' output in `/tmp/act-1.log` and `/tmp/act-2.log`.
-file: /root/lab/ci/multi/.github/workflows/build.yml
+file: /home/learner/lab/ci/multi/.github/workflows/build.yml
 lang: yaml
 starter: |
   name: build
@@ -483,7 +483,7 @@ before: |
   act push > /tmp/act-2.log 2>&1; echo $? > /tmp/act-2.exit
 checks:
   - name: actionlint finds nothing
-    run: cd /root/lab/ci/multi && actionlint && echo clean
+    run: cd /home/learner/lab/ci/multi && actionlint && echo clean
     expect: clean
   - name: Both runs succeed
     run: |
@@ -494,7 +494,7 @@ checks:
       done
     expect: 0 0
   - name: The image holds linux/amd64 and linux/arm64
-    run: docker buildx imagetools inspect "localhost:5000/lab/multi:$(git -C /root/lab/ci/multi rev-parse HEAD)" --raw | jq -r '[.manifests[].platform | select(.os != "unknown") | "\(.os)/\(.architecture)"] | sort | join(" ")'
+    run: docker buildx imagetools inspect "localhost:5000/lab/multi:$(git -C /home/learner/lab/ci/multi rev-parse HEAD)" --raw | jq -r '[.manifests[].platform | select(.os != "unknown") | "\(.os)/\(.architecture)"] | sort | join(" ")'
     expect: linux/amd64 linux/arm64
   - name: The registry holds the cache at lab/multi:buildcache
     run: curl -s localhost:5000/v2/lab/multi/tags/list | jq -r '.tags // [] | index("buildcache") != null'

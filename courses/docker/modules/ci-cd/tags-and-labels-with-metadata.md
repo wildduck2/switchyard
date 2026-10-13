@@ -510,7 +510,7 @@ pattern: '^act (push (-e|--eventpath) tag\.json|(-e|--eventpath) tag\.json push)
 id: release-tags
 title: Tags for branches, releases and pull requests
 prompt: |
-  The button below starts a registry on `localhost:5000` and creates `/root/lab/ci/tags`, a Git repository with a Dockerfile and the event files `tag.json` (the Git tag `v1.4.2`) and `pr.json` (pull request 7).
+  The button below starts a registry on `localhost:5000` and creates `~/lab/ci/tags`, a Git repository with a Dockerfile and the event files `tag.json` (the Git tag `v1.4.2`) and `pr.json` (pull request 7).
 
   Write `.github/workflows/release.yml` with one job, `docker`, that runs for pushes to `main`, pushes of tags that start with `v`, and pull requests. It builds the working directory for `localhost:5000/lab/tags` with Buildx on the node's network, pushes for pushes only, and tags it with metadata-action:
 
@@ -520,7 +520,7 @@ prompt: |
   - `sha-` and the short commit for every build
 
   The image gets metadata-action's labels. The checker empties the registry and runs `act push`, `act push -e tag.json` and `act pull_request -e pr.json` in the folder, which leave their output in `/tmp/act-main.log`, `/tmp/act-tag.log` and `/tmp/act-pr.log`.
-file: /root/lab/ci/tags/.github/workflows/release.yml
+file: /home/learner/lab/ci/tags/.github/workflows/release.yml
 lang: yaml
 starter: |
   name: release
@@ -551,7 +551,7 @@ before: |
   act push -e tag.json > /tmp/act-tag.log 2>&1; echo $? > /tmp/act-tag.exit
 checks:
   - name: actionlint finds nothing
-    run: cd /root/lab/ci/tags && actionlint && echo clean
+    run: cd /home/learner/lab/ci/tags && actionlint && echo clean
     expect: clean
   - name: The three runs succeed
     run: |
@@ -562,16 +562,16 @@ checks:
       done
     expect: 0 0 0
   - name: A push to main is tagged edge and sha-<commit>, and the pull request pushes nothing
-    run: sed "s/sha-$(git -C /root/lab/ci/tags rev-parse --short=7 HEAD)/sha-<commit>/" /tmp/act-main.tags
+    run: sed "s/sha-$(git -C /home/learner/lab/ci/tags rev-parse --short=7 HEAD)/sha-<commit>/" /tmp/act-main.tags
     expect: edge sha-<commit>
   - name: v1.4.2 adds 1, 1.4, 1.4.2 and latest
-    run: curl -s localhost:5000/v2/lab/tags/tags/list | jq -r '.tags // [] | sort | join(" ")' | sed "s/sha-$(git -C /root/lab/ci/tags rev-parse --short=7 HEAD)/sha-<commit>/"
+    run: curl -s localhost:5000/v2/lab/tags/tags/list | jq -r '.tags // [] | sort | join(" ")' | sed "s/sha-$(git -C /home/learner/lab/ci/tags rev-parse --short=7 HEAD)/sha-<commit>/"
     expect: 1 1.4 1.4.2 edge latest sha-<commit>
   - name: The pull request's build is tagged pr-7
     run: grep -c 'localhost:5000/lab/tags:pr-7' /tmp/act-pr.log
     match: '[1-9][0-9]*'
   - name: 1.4.2 has the version and revision labels
-    run: docker buildx imagetools inspect localhost:5000/lab/tags:1.4.2 --format '{{json .Image}}' | jq -r '.config.Labels | "\(.["org.opencontainers.image.version"]) \(.["org.opencontainers.image.revision"])"' | sed "s/$(git -C /root/lab/ci/tags rev-parse HEAD)/<commit>/"
+    run: docker buildx imagetools inspect localhost:5000/lab/tags:1.4.2 --format '{{json .Image}}' | jq -r '.config.Labels | "\(.["org.opencontainers.image.version"]) \(.["org.opencontainers.image.revision"])"' | sed "s/$(git -C /home/learner/lab/ci/tags rev-parse HEAD)/<commit>/"
     expect: 1.4.2 <commit>
 solution: |
   name: release

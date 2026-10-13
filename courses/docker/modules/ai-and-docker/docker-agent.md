@@ -132,7 +132,7 @@ The help printed the macOS default for the cache even on this Linux node.
 ```console runnable
 $ docker agent doctor
 User configuration
-  /root/.config/cagent/config.yaml: ok
+  /home/learner/.config/cagent/config.yaml: ok
 
 Model provider credentials
   PROVIDER         STATUS    CREDENTIAL                           SOURCE
@@ -760,16 +760,16 @@ $ export GOOGLE_API_KEY=<your_key>     # For Gemini models
 An alias is a short name for a file or a registry reference:
 
 ```console runnable
-$ docker agent alias add sysinfo /root/dm/ag/agent.yaml
+$ docker agent alias add sysinfo /home/learner/dm/ag/agent.yaml
 Alias 'sysinfo' created successfully
   Alias: sysinfo
-  Agent: /root/dm/ag/agent.yaml
+  Agent: /home/learner/dm/ag/agent.yaml
 
 You can now run: docker agent run sysinfo
 $ docker agent alias ls
 Registered aliases (1):
 
-  sysinfo → /root/dm/ag/agent.yaml
+  sysinfo → /home/learner/dm/ag/agent.yaml
 
 Run an alias with: docker agent run <alias>
 $ docker agent alias rm sysinfo
@@ -918,9 +918,9 @@ $ cat ~/.cagent/store/sha256-6daf5518….json
   }
 }
 $ tar -tvf ~/.cagent/store/sha256-6daf5518….tar
--rw-r--r-- 0/0       233 1970-01-01 00:00:00 sha256:d7fd5e50da02ef3102ad81c64caa3f0151b7c1cce221c069c69a9aebe02400d9
--rw-r--r-- 0/0       295 1970-01-01 00:00:00 6998743621848f3bf3629d276ad1db44413b958a61464bfb054db975ac5ebb6e.tar.gz
--rw-r--r-- 0/0       219 1970-01-01 00:00:00 manifest.json
+-rw-r--r-- 0/0             233 1970-01-01 00:00 sha256:d7fd5e50da02ef3102ad81c64caa3f0151b7c1cce221c069c69a9aebe02400d9
+-rw-r--r-- 0/0             295 1970-01-01 00:00 6998743621848f3bf3629d276ad1db44413b958a61464bfb054db975ac5ebb6e.tar.gz
+-rw-r--r-- 0/0             219 1970-01-01 00:00 manifest.json
 ```
 
 (Other entries and the annotations cut.) Each artifact is a `.json` with its reference and a `.tar` in the `docker save` layout: the config, the layer and a `manifest.json` with `RepoTags`. The file name is the manifest digest, the same as `crane digest --insecure localhost:5000/lab/agents/far:v1`. Each file under `refs/` is named by the SHA-256 of a reference string (`printf %s localhost:5000/lab/agents/far:v1 | sha256sum` gave `1d8abde3…`, the name of one) and holds that digest.
@@ -1097,7 +1097,7 @@ explain: "An empty answer is a no. For unattended runs pick --safety restricted,
 id: agent-team
 title: A team in a registry
 goal: |
-  A registry runs at `localhost:5000`. Write `/root/lab/agents/team.yaml`, a team with:
+  A registry runs at `localhost:5000`. Write `~/lab/agents/team.yaml`, a team with:
 
   1. one model named `local`: provider `dmr`, model `ai/smollm2:360M-Q4_K_M`;
   2. an agent `root` using `local`, with a description and instructions of your choice, whose only sub-agent is `shouter`;
@@ -1105,27 +1105,27 @@ goal: |
 
   Push it as `localhost:5000/lab/agents/team:v1`. No model needs to run.
 hints:
-  - "Check the file at any time with `docker agent debug config /root/lab/agents/team.yaml`; it reports a misspelled field or a missing model or sub-agent."
+  - "Check the file at any time with `docker agent debug config ~/lab/agents/team.yaml`; it reports a misspelled field or a missing model or sub-agent."
   - "An MCP toolset from a command: `type: mcp`, `command: docker`, `args: [run, -i, --rm, --network, none, lab/shout-mcp:2]`, and `tools: [shout]` to keep one tool."
   - "`docker agent share push <file> <reference>`. If you change the file, push again: the registry holds the canonical form of the file you pushed."
 setup: |
   docker rm -f -v registry >/dev/null 2>&1
   docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
-  rm -rf /root/lab/agents
-  mkdir -p /root/lab/agents
+  rm -rf /home/learner/lab/agents
+  mkdir -p /home/learner/lab/agents
   until curl -sf localhost:5000/v2/ >/dev/null; do sleep 1; done
 checks:
   - name: The file is a valid agent configuration
-    run: docker agent debug config /root/lab/agents/team.yaml >/dev/null 2>&1 && echo valid
+    run: docker agent debug config /home/learner/lab/agents/team.yaml >/dev/null 2>&1 && echo valid
     expect: "valid"
   - name: root hands work to shouter only
-    run: docker agent debug config /root/lab/agents/team.yaml 2>/dev/null | yq -o=json | jq -c '.agents.root.sub_agents'
+    run: docker agent debug config /home/learner/lab/agents/team.yaml 2>/dev/null | yq -o=json | jq -c '.agents.root.sub_agents'
     expect: '["shouter"]'
   - name: Both agents use the local Model Runner model
-    run: docker agent debug config /root/lab/agents/team.yaml 2>/dev/null | yq -o=json | jq -r '.models as $m | [.agents.root.model, .agents.shouter.model] | map("\(.)=\($m[.].provider)/\($m[.].model)") | join(" ")'
+    run: docker agent debug config /home/learner/lab/agents/team.yaml 2>/dev/null | yq -o=json | jq -r '.models as $m | [.agents.root.model, .agents.shouter.model] | map("\(.)=\($m[.].provider)/\($m[.].model)") | join(" ")'
     expect: "local=dmr/ai/smollm2:360M-Q4_K_M local=dmr/ai/smollm2:360M-Q4_K_M"
   - name: shouter runs the shout server with only the shout tool
-    run: docker agent debug config /root/lab/agents/team.yaml 2>/dev/null | yq -o=json | jq -c '.agents.shouter.toolsets | map({type, command, args, tools})'
+    run: docker agent debug config /home/learner/lab/agents/team.yaml 2>/dev/null | yq -o=json | jq -c '.agents.shouter.toolsets | map({type, command, args, tools})'
     expect: '[{"type":"mcp","command":"docker","args":["run","-i","--rm","--network","none","lab/shout-mcp:2"],"tools":["shout"]}]'
   - name: The registry holds an agent artifact
     run: crane manifest --insecure localhost:5000/lab/agents/team:v1 2>/dev/null | jq -r .artifactType
@@ -1134,11 +1134,11 @@ checks:
     run: |
       d=$(crane manifest --insecure localhost:5000/lab/agents/team:v1 2>/dev/null | jq -r '.layers[0].digest')
       a=$(crane blob --insecure "localhost:5000/lab/agents/team@$d" 2>/dev/null | gzip -dc 2>/dev/null)
-      b=$(docker agent debug config /root/lab/agents/team.yaml 2>/dev/null)
+      b=$(docker agent debug config /home/learner/lab/agents/team.yaml 2>/dev/null)
       [ -n "$d" ] && [ -n "$a" ] && [ "$a" = "$b" ] && echo current
     expect: "current"
 solution: |
-  cat > /root/lab/agents/team.yaml <<'Y'
+  cat > /home/learner/lab/agents/team.yaml <<'Y'
   agents:
     root:
       model: local
@@ -1159,31 +1159,31 @@ solution: |
       provider: dmr
       model: ai/smollm2:360M-Q4_K_M
   Y
-  docker agent share push /root/lab/agents/team.yaml localhost:5000/lab/agents/team:v1
+  docker agent share push /home/learner/lab/agents/team.yaml localhost:5000/lab/agents/team:v1
 ```
 
 ```task
 id: agent-over-mcp
 title: An agent as an MCP tool
 goal: |
-  `/root/lab/agents/sysinfo.yaml` is an agent that answers questions about the machine, with its model already pulled into Model Runner.
+  `~/lab/agents/sysinfo.yaml` is an agent that answers questions about the machine, with its model already pulled into Model Runner.
 
   Serve it as an MCP server over streaming HTTP, in the background:
 
   1. on `127.0.0.1:8081`;
   2. accepting only requests with the Bearer token `labtoken`;
-  3. with its output in `/root/lab/agents/serve.log`.
+  3. with its output in `~/lab/agents/serve.log`.
 hints:
   - "`docker agent serve mcp --help`: `--http` switches from standard input and output to HTTP, and `--auth-token` sets the token."
-  - "Run it with `nohup … > /root/lab/agents/serve.log 2>&1 &` so it keeps running after the command returns."
+  - "Run it with `nohup … > ~/lab/agents/serve.log 2>&1 &` so it keeps running after the command returns."
   - "Test it: `curl -s -X POST localhost:8081/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -H 'Authorization: Bearer labtoken' -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}'`."
 setup: |
   m=$(getent hosts mirror | awk '{print $1; exit}'); [ -n "$m" ] && export MODEL_RUNNER_REGISTRY_MIRRORS=http://$m:5000
   docker model install-runner >/dev/null 2>&1
   docker model pull ai/smollm2:360M-Q4_K_M >/dev/null 2>&1
-  mkdir -p /root/lab/agents
-  rm -f /root/lab/agents/serve.log
-  cat > /root/lab/agents/sysinfo.yaml <<'Y'
+  mkdir -p /home/learner/lab/agents
+  rm -f /home/learner/lab/agents/serve.log
+  cat > /home/learner/lab/agents/sysinfo.yaml <<'Y'
   agents:
     root:
       model: local
@@ -1208,10 +1208,10 @@ checks:
     run: "curl -s -X POST localhost:8081/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -H 'Authorization: Bearer labtoken' -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}' | sed -n 's/^data: //p' | jq -r '.result.tools[] | \"\\(.name) \\(.inputSchema.required | join(\",\"))\"'"
     expect: "root message"
   - name: The log shows the server's address
-    run: grep -o 'listening on http://[0-9.:]*' /root/lab/agents/serve.log
+    run: grep -o 'listening on http://[0-9.:]*' /home/learner/lab/agents/serve.log
     expect: "listening on http://127.0.0.1:8081"
 solution: |
-  cd /root/lab/agents
-  nohup docker agent serve mcp --http --auth-token labtoken sysinfo.yaml > /root/lab/agents/serve.log 2>&1 &
+  cd /home/learner/lab/agents
+  nohup docker agent serve mcp --http --auth-token labtoken sysinfo.yaml > /home/learner/lab/agents/serve.log 2>&1 &
   until ss -Hltn 'sport = :8081' | grep -q 8081; do sleep 1; done
 ```

@@ -240,7 +240,7 @@ The third way is to put PowerShell in yourself: it ships as a zip for Windows. U
 The lab directory has a script:
 
 ```console runnable
-$ cd /root/lab/win/ps
+$ cd /home/learner/lab/win/ps
 $ cat hello.ps1
 Write-Host "$env:GREETING from PowerShell $($PSVersionTable.PSVersion)"
 ```
@@ -511,7 +511,7 @@ placeholder: SHELL …
 id: pwsh-on-nano
 title: PowerShell 7 on Nano Server, built on Linux
 goal: |
-  `/root/lab/win/ps` has a script, `hello.ps1`. Write a `Dockerfile` there and build an image tagged `win-ps` for `windows/amd64`:
+  `~/lab/win/ps` has a script, `hello.ps1`. Write a `Dockerfile` there and build an image tagged `win-ps` for `windows/amd64`:
 
   - the first line sets the escape character to a backtick
   - a Linux stage based on `alpine:3.22`, running on the builder's own platform, downloads `https://github.com/PowerShell/PowerShell/releases/download/v7.6.6/PowerShell-7.6.6-win-x64.zip` with `ADD --checksum=sha256:02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c860` and unzips it into `/pwsh`
@@ -524,14 +524,14 @@ hints:
   - "The download is 106 MB and the export compresses it: the build takes about a minute."
 setup: |
   docker rmi -f win-ps >/dev/null 2>&1 || true
-  rm -rf /root/lab/win/ps && mkdir -p /root/lab/win/ps
-  printf '%s\n' 'Write-Host "$env:GREETING from PowerShell $($PSVersionTable.PSVersion)"' > /root/lab/win/ps/hello.ps1
+  rm -rf /home/learner/lab/win/ps && mkdir -p /home/learner/lab/win/ps
+  printf '%s\n' 'Write-Host "$env:GREETING from PowerShell $($PSVersionTable.PSVersion)"' > /home/learner/lab/win/ps/hello.ps1
 checks:
   - name: The Dockerfile starts with the escape directive
-    run: head -1 /root/lab/win/ps/Dockerfile
+    run: head -1 /home/learner/lab/win/ps/Dockerfile
     expect: "# escape=`"
   - name: The download is checked against its hash
-    run: grep -c 'checksum=sha256:02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c860' /root/lab/win/ps/Dockerfile
+    run: grep -c 'checksum=sha256:02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c860' /home/learner/lab/win/ps/Dockerfile
     expect: "1"
   - name: win-ps is a Windows image
     run: docker image inspect win-ps --format '{{.Os}}/{{.Architecture}}'
@@ -549,7 +549,7 @@ checks:
     run: docker rm -f -v ps-check >/dev/null 2>&1; docker create --name ps-check win-ps >/dev/null 2>&1; docker export ps-check | tar -t | grep -c '^Files/pwsh/pwsh.exe$'; docker rm -f -v ps-check >/dev/null 2>&1
     expect: "1"
 solution: |
-  cd /root/lab/win/ps
+  cd /home/learner/lab/win/ps
   cat > Dockerfile <<'EOF'
   # escape=`
   FROM --platform=$BUILDPLATFORM alpine:3.22 AS pwsh

@@ -99,7 +99,7 @@ The watcher from the last lesson is the witness again. Start it, write down the 
 $ ./watch.sh start
 watching, pid 132590
 $ date -u +%Y-%m-%dT%H:%M:%S > .drill-start
-$ ssh node3 sandbox-dockerd stop
+$ ssh node3 sudo sandbox-dockerd stop
 $ ssh node3 sandbox-dockerd status
 stopped
 $ echo $?
@@ -107,7 +107,7 @@ $ echo $?
 ```
 
 - **`.drill-start`** records when the drill began, in UTC and in the format of the Engine's own log, so the Engine's log lines can be compared with it later.
-- **`sandbox-dockerd stop`** stops the Engine and keeps it stopped, as `systemctl stop docker` would; it prints nothing when it works. The machine stays up, so ssh still reaches it.
+- **`sudo sandbox-dockerd stop`** stops the Engine and keeps it stopped, as `systemctl stop docker` would; it prints nothing when it works. The machine stays up, so ssh still reaches it.
 - **`sandbox-dockerd status`** prints `stopped` and exits `3`, the code `systemctl status` uses for a service that is not running.
 
 Stopping an Engine stops its containers first, with SIGTERM, as `docker stop` would. `live-restore`, which keeps containers running while the Engine is down, cannot be turned on in swarm mode: the Engine refuses to start a swarm with it.
@@ -228,7 +228,7 @@ explain: "A worker can be Down; only a manager can be Unreachable. Both come fro
 ## node3 comes back
 
 ```console runnable
-$ ssh node3 sandbox-dockerd start
+$ ssh node3 sudo sandbox-dockerd start
 $ docker node ls
 ID                            HOSTNAME   STATUS    AVAILABILITY   MANAGER STATUS   ENGINE VERSION
 5bjlqnyo5odvchkvygzrzx1f0 *   node1      Ready     Active         Leader           29.8.1
@@ -246,7 +246,7 @@ status_status.2.s5bi8dtw0l5ey9bfqc2230rtm Exited (0) 4 minutes ago
 status_status.1.byxwmh2ag2682og7uzck4v8yv Exited (0) 9 minutes ago
 ```
 
-- **`sandbox-dockerd start`** returns once the Engine answers; node3 was `Ready` and `Reachable` at once, 5 seconds after the start began.
+- **`sudo sandbox-dockerd start`** returns once the Engine answers; node3 was `Ready` and `Reachable` at once, 5 seconds after the start began.
 - node3 reported its task stopped, so the count is **`3/3`** again, and `1fsb1q38i945` is `Shutdown` in both columns.
 - Its container **exited with `0`, 27 seconds ago**: when the Engine stopped, not when it came back. `0` is what the service's SIGTERM handler, from the brief, returns.
 - node3 still has the stopped containers of its last three tasks: the swarm keeps a history of tasks for every slot, and their containers with them; `docker swarm update --task-history-limit` sets how many.
@@ -325,13 +325,13 @@ $ docker network ls --filter name=status_default --format '{{.ID}} {{.Name}} {{.
 The overlay driver creates that interface in the node's own namespace under that name, then moves it into the network's namespace and renames it. After a successful task start, it is there:
 
 ```console runnable
-$ ssh node3 ls /var/run/docker/netns
+$ ssh node3 sudo ls /var/run/docker/netns
 1-3erg6v3tj4
 1-ez6ncn95ab
 a358955b7a24
 ingress_sbox
 lb_3erg6v3tj
-$ ssh node3 "nsenter --net=/var/run/docker/netns/1-3erg6v3tj4 ip -br link | grep -v @NONE"
+$ ssh node3 "sudo nsenter --net=/var/run/docker/netns/1-3erg6v3tj4 ip -br link | grep -v @NONE"
 lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP>
 br0              UP             46:59:40:9b:43:50 <BROADCAST,MULTICAST,UP,LOWER_UP>
 vxlan0@if168     UNKNOWN        da:20:eb:4c:82:74 <BROADCAST,MULTICAST,UP,LOWER_UP>
@@ -345,10 +345,10 @@ $ ssh node3 ip -o link show type vxlan | wc -l
 - **`nsenter --net=…`** runs a command in one of them. Inside `status_default`'s: the bridge **`br0`**, the VXLAN interface renamed **`vxlan0`**, and two veth ends, whose other ends are the `eth0` of the load balancer and the `eth0` of the task's container. `-br` is the brief format; `grep -v @NONE` drops the fallback tunnel devices, `tunl0`, `gre0` and the like, that the kernel adds to every namespace once their modules are loaded.
 - node3's own namespace has **no** VXLAN interface left: in a working node, each lives in its network's namespace.
 
-So `vx-001002-3erg6` in node3's own namespace is left over from the Engine's stop or start: down, used by nothing, and in the way of the next task, whose create fails with `file exists`. How often it happens is worth being exact about, because it decides whether you should expect it. A clean stop cleans up after itself: `sandbox-dockerd stop` with a task running on the node was checked on Engine 29.8.1, and it left node3 with no VXLAN interface in its own namespace and nothing under `/var/run/docker/netns` at all. The leftover comes from a stop or start that did not finish its cleanup, and from a VNI being handed out again afterwards -- a network removed and recreated while the node was down, so the new `status_default` asks for the interface name the old one's is still using. That is why the name carries both the VNI and the network ID: the collision needs both to match. Expect the clean case; recognise this one. It is safe to delete, since nothing uses it:
+So `vx-001002-3erg6` in node3's own namespace is left over from the Engine's stop or start: down, used by nothing, and in the way of the next task, whose create fails with `file exists`. How often it happens is worth being exact about, because it decides whether you should expect it. A clean stop cleans up after itself: `sudo sandbox-dockerd stop` with a task running on the node was checked on Engine 29.8.1, and it left node3 with no VXLAN interface in its own namespace and nothing under `/var/run/docker/netns` at all. The leftover comes from a stop or start that did not finish its cleanup, and from a VNI being handed out again afterwards -- a network removed and recreated while the node was down, so the new `status_default` asks for the interface name the old one's is still using. That is why the name carries both the VNI and the network ID: the collision needs both to match. Expect the clean case; recognise this one. It is safe to delete, since nothing uses it:
 
 ```console runnable
-$ ssh node3 ip link delete vx-001002-3erg6
+$ ssh node3 sudo ip link delete vx-001002-3erg6
 ```
 
 ### A try that completed, and left the spread uneven
@@ -569,11 +569,11 @@ explain: "Without `-d=false`, the command returns at once and the update runs in
 id: node-drill
 title: Lose node3, and bring the swarm back to full strength
 goal: |
-  The button below brings back the swarm, with node2 and node3 as workers, the registry, the release, `watch.sh`, and the stack `status`. In `/root/lab/release`:
+  The button below brings back the swarm, with node2 and node3 as workers, the registry, the release, `watch.sh`, and the stack `status`. In `~/lab/release`:
 
   - make node2 and node3 managers, and wait until both count
   - start `watch.sh`, and keep it running until the end
-  - stop the Engine on node3 with `ssh node3 sandbox-dockerd stop`, and wait until the swarm runs 3 tasks of the service without it
+  - stop the Engine on node3 with `ssh node3 sudo sandbox-dockerd stop`, and wait until the swarm runs 3 tasks of the service without it
   - start it again, and bring the service back to **one task on each node**, with the update settings of `stack.yaml`
   - stop `watch.sh`
 hints:
@@ -587,7 +587,7 @@ setup: |
   @include shared/build.sh
   @include shared/release.sh
   @include shared/watch.sh
-  cd /root/lab/release && ./watch.sh stop >/dev/null 2>&1; rm -f watch.log
+  cd /home/learner/lab/release && ./watch.sh stop >/dev/null 2>&1; rm -f watch.log
   # the drill needs a task running on node3, so the stack starts from nothing: three replicas on
   # three idle nodes always spread one per node, while a stack an earlier lesson left running can
   # have two slots on one node and none on node3, and then stopping node3 proves nothing
@@ -600,20 +600,20 @@ setup: |
     sleep 2
   done
   docker node demote node2 node3 >/dev/null 2>&1
-  date -u +%Y-%m-%dT%H:%M:%S > /root/lab/release/.drill-start
+  date -u +%Y-%m-%dT%H:%M:%S > /home/learner/lab/release/.drill-start
 checks:
   - name: node2 and node3 are managers that count
     run: docker node ls --format '{{.ManagerStatus}}' | sort | xargs
     expect: Leader Reachable Reachable
   - name: node3's Engine stopped and started during the drill
     run: |-
-      t=$(cat /root/lab/release/.drill-start) && ssh -n node3 "awk -F'\"' -v t=$t '\$2 > t && /Daemon shutdown complete|API listen on/ {print \$4}' /var/log/dockerd.log" | sort -u
+      t=$(cat /home/learner/lab/release/.drill-start) && ssh -n node3 "awk -F'\"' -v t=$t '\$2 > t && /Daemon shutdown complete|API listen on/ {print \$4}' /var/log/dockerd.log" | sort -u
     expect: |-
       API listen on /var/run/docker.sock
       Daemon shutdown complete
   - name: One task on each node, every one of them placed during the drill
     run: |
-      t=$(cat /root/lab/release/.drill-start)
+      t=$(cat /home/learner/lab/release/.drill-start)
       out=$(docker service ps status_status --filter desired-state=running --format '{{.ID}} {{.Node}}' | while read id node; do c=$(docker inspect "$id" --format '{{.CreatedAt}}' | cut -c1-19 | tr " " T); awk -v c="$c" -v t="$t" 'BEGIN{exit !(c>t)}' && echo "$node"; done | sort | xargs)
       echo "$out"
       [ "$out" = "node1 node2 node3" ] || {
@@ -652,7 +652,7 @@ checks:
     run: |
       s=$(docker service inspect status_status --format '{{.Spec.UpdateConfig.Order}} {{.Spec.UpdateConfig.FailureAction}} {{.Spec.RollbackConfig.Order}}' 2>&1)
       u=$(docker service inspect status_status --format '{{.UpdatedAt}}' 2>&1 | cut -c1-19 | tr ' ' T)
-      t=$(cat /root/lab/release/.drill-start 2>/dev/null)
+      t=$(cat /home/learner/lab/release/.drill-start 2>/dev/null)
       if awk -v u="$u" -v t="$t" 'BEGIN{exit !(u>t)}'; then s="$s updated during the drill"; else s="$s not updated during the drill"; fi
       echo "$s"
       case "$s" in
@@ -661,30 +661,30 @@ checks:
           echo "--- ForceUpdate counter and the service's own update state:"
           docker service inspect status_status --format '  ForceUpdate={{.Spec.TaskTemplate.ForceUpdate}} state={{if .UpdateStatus}}{{.UpdateStatus.State}} msg={{.UpdateStatus.Message}}{{else}}no update has ever run{{end}}' 2>&1
           echo "  service updated at: $(docker service inspect status_status --format '{{.UpdatedAt}}' 2>&1 | cut -c1-19)"
-          echo "  drill started at:   $(cat /root/lab/release/.drill-start 2>&1)"
+          echo "  drill started at:   $(cat /home/learner/lab/release/.drill-start 2>&1)"
           ;;
       esac
     expect: start-first rollback start-first updated during the drill
   - name: watch.sh ran and has stopped
-    run: '[ -s /root/lab/release/watch.log ] || { echo "never ran"; exit 0; }; [ -e /root/lab/release/watch.pid ] && echo "still running" || echo stopped'
+    run: '[ -s /home/learner/lab/release/watch.log ] || { echo "never ran"; exit 0; }; [ -e /home/learner/lab/release/watch.pid ] && echo "still running" || echo stopped'
     expect: stopped
   - name: The service answered every request of the drill
-    run: cd /root/lab/release && ./watch.sh report
+    run: cd /home/learner/lab/release && ./watch.sh report
     match: '^[1-9][0-9]{2,} requests, 0 failed(\n +[0-9]+ release [0-9]+)+$'
 solution: |
-  cd /root/lab/release
+  cd /home/learner/lab/release
   docker node promote node2 node3
   until [ "$(docker node ls --filter role=manager --format '{{.ManagerStatus}}' | grep -c Reachable)" = 2 ]; do sleep 1; done
   ./watch.sh start
-  ssh -n node3 sandbox-dockerd stop
+  ssh -n node3 sudo sandbox-dockerd stop
   until [ "$(docker node inspect node3 --format '{{.Status.State}}')" = down ]; do sleep 1; done
   until [ "$(docker service ps status_status --filter desired-state=running --format '{{.Node}} {{.CurrentState}}' | grep -v '^node3' | grep -c ' Running')" = 3 ]; do sleep 1; done
-  ssh -n node3 sandbox-dockerd start
+  ssh -n node3 sudo sandbox-dockerd start
   until [ "$(docker node inspect node3 --format '{{.Status.State}} {{.ManagerStatus.Reachability}}')" = "ready reachable" ]; do sleep 1; done
-  for link in $(ssh -n node3 ip -o link show type vxlan | cut -d: -f2); do ssh -n node3 ip link delete $link; done
+  for link in $(ssh -n node3 ip -o link show type vxlan | cut -d: -f2); do ssh -n node3 sudo ip link delete $link; done
   docker service update -d=false --force --update-order stop-first status_status
   export DIGEST=$(docker service inspect status_status --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}' | cut -d@ -f2)
   docker stack deploy -d=false -c stack.yaml status
   ./watch.sh stop
-  cd /root
+  cd /home/learner
 ```

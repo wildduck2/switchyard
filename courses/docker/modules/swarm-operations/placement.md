@@ -441,21 +441,21 @@ explain: Compare the constraints in `docker service inspect` with the labels in 
 An **engine label** is set in a node's own Docker Engine, in `daemon.json` or with `dockerd --label`, and the node reports it to the managers. node3 gets one:
 
 ```console runnable
-$ ssh -n node3 'cat > /etc/docker/daemon.json <<EOF
+$ ssh -n node3 'sudo tee /etc/docker/daemon.json >/dev/null <<EOF
 {
   "hosts": ["unix:///var/run/docker.sock"],
   "registry-mirrors": ["http://mirror:5000"],
   "labels": ["storage=nvme"]
 }
 EOF
-sandbox-dockerd reload; docker info -f "{{.Labels}}"'; for i in $(seq 30); do docker node inspect -f '{{json .Description.Engine.Labels}}' node3 | grep -q storage && break; sleep 1; done; docker node inspect -f '{{json .Description.Engine.Labels}}' node3; docker service create -d -q --name fast --mode global --constraint engine.labels.storage==nvme busybox sleep infinity >/dev/null; sleep 4; docker service ps -f desired-state=running --format '{{.Name}} {{.Node}}' fast; docker service rm fast >/dev/null
+sudo sandbox-dockerd reload; docker info -f "{{.Labels}}"'; for i in $(seq 30); do docker node inspect -f '{{json .Description.Engine.Labels}}' node3 | grep -q storage && break; sleep 1; done; docker node inspect -f '{{json .Description.Engine.Labels}}' node3; docker service create -d -q --name fast --mode global --constraint engine.labels.storage==nvme busybox sleep infinity >/dev/null; sleep 4; docker service ps -f desired-state=running --format '{{.Name}} {{.Node}}' fast; docker service rm fast >/dev/null
 [storage=nvme]
 {"storage":"nvme"}
 fast.l7v5j19v5zquylb4vl9m0gfy1 node3
 ```
 
 - **`"labels": ["storage=nvme"]`**: the daemon's labels, a list of `key=value`.
-- **`sandbox-dockerd reload`**: this sandbox's helper for a reload; it sends `SIGHUP` to `dockerd` (`kill -HUP "$(cat /var/run/docker.pid)"` in the script). `labels` is one of the settings the daemon reloads without a restart.
+- **`sudo sandbox-dockerd reload`**: this sandbox's helper for a reload; it sends `SIGHUP` to `dockerd` (`kill -HUP "$(cat /var/run/docker.pid)"` in the script). `labels` is one of the settings the daemon reloads without a restart.
 - **`[storage=nvme]`**: `docker info` on node3.
 - **`{"storage":"nvme"}`**: `.Description.Engine.Labels` in `docker node inspect` on the manager. The node's **description** is what the node reports about itself, where `.Spec.Labels` is what the managers set.
 - **`fast.l7v5j19v… node3`**: `engine.labels.storage==nvme` matches node3 only. A global service's task is named after the node's ID, not a slot number.
@@ -910,19 +910,19 @@ func (f *PlatformFilter) platformEqual(imgPlatform, nodePlatform api.Platform) b
 A node can advertise resources of its own, such as GPUs or disks, in `daemon.json`. node2 gets two `SSD` units and two named `GPU`s:
 
 ```console runnable
-$ ssh -n node2 'cat > /etc/docker/daemon.json <<EOF
+$ ssh -n node2 'sudo tee /etc/docker/daemon.json >/dev/null <<EOF
 {
   "hosts": ["unix:///var/run/docker.sock"],
   "registry-mirrors": ["http://mirror:5000"],
   "node-generic-resources": ["SSD=2", "GPU=gpu-0", "GPU=gpu-1"]
 }
 EOF
-sandbox-dockerd restart >/dev/null'; for i in $(seq 60); do docker node inspect -f '{{json .Description.Resources.GenericResources}}' node2 | grep -q SSD && [ "$(docker node inspect -f '{{.Status.State}}' node2)" = ready ] && break; sleep 1; done; docker node inspect -f '{{json .Description.Resources.GenericResources}}' node2
+sudo sandbox-dockerd restart >/dev/null'; for i in $(seq 60); do docker node inspect -f '{{json .Description.Resources.GenericResources}}' node2 | grep -q SSD && [ "$(docker node inspect -f '{{.Status.State}}' node2)" = ready ] && break; sleep 1; done; docker node inspect -f '{{json .Description.Resources.GenericResources}}' node2
 [{"DiscreteResourceSpec":{"Kind":"SSD","Value":2}},{"NamedResourceSpec":{"Kind":"GPU","Value":"gpu-0"}},{"NamedResourceSpec":{"Kind":"GPU","Value":"gpu-1"}}]
 ```
 
 - **`"node-generic-resources": ["SSD=2", "GPU=gpu-0", "GPU=gpu-1"]`**: `key=number` is a **discrete** resource, a count. `key=name`, repeated, is a **named** set, one item each.
-- **`sandbox-dockerd restart`**: the daemon restarted with the new file.
+- **`sudo sandbox-dockerd restart`**: the daemon restarted with the new file.
 - **`{"DiscreteResourceSpec":{"Kind":"SSD","Value":2}}`**, **`{"NamedResourceSpec":{"Kind":"GPU","Value":"gpu-0"}}`**: what the node now reports, in `.Description.Resources.GenericResources`.
 
 The daemon flag is `--node-generic-resource`; the docs' text calls it `--node-generic-resources`, which is the `daemon.json` key.
@@ -1023,7 +1023,7 @@ Advertising a GPU does not make it reachable in the container. That still needs 
 The same settings live under `deploy` in a Compose file ([[swarm-fundamentals]]):
 
 ```console runnable
-$ mkdir -p /root/lab/place && cd /root/lab/place && cat > place.yaml <<'EOF'
+$ mkdir -p /home/learner/lab/place && cd /home/learner/lab/place && cat > place.yaml <<'EOF'
 services:
   web:
     image: nginx:alpine
@@ -1063,7 +1063,7 @@ place_web.4 node2
 - **`"NanoCPUs":500000000`**, **`"MemoryBytes":134217728`**: half a CPU and 128 MiB of limit; **`250000000`** and **`67108864`**: a quarter CPU and 64 MiB reserved.
 
 ```console runnable
-$ cd /root/lab/place && docker node inspect -f '{{.Description.Hostname}} {{json .Spec.Labels}}' node1 node2 node3; docker stack rm place; for n in node1 node2 node3; do docker node update --label-rm zone --label-rm rack $n >/dev/null; done; docker node update --label-rm disk --label-rm gpu node3 >/dev/null; docker node inspect -f '{{.Description.Hostname}} {{json .Spec.Labels}}' node1 node2 node3; rm -rf /root/lab/place
+$ cd /home/learner/lab/place && docker node inspect -f '{{.Description.Hostname}} {{json .Spec.Labels}}' node1 node2 node3; docker stack rm place; for n in node1 node2 node3; do docker node update --label-rm zone --label-rm rack $n >/dev/null; done; docker node update --label-rm disk --label-rm gpu node3 >/dev/null; docker node inspect -f '{{.Description.Hostname}} {{json .Spec.Labels}}' node1 node2 node3; rm -rf /home/learner/lab/place
 node1 {"rack":"r1","zone":"a"}
 node2 {"rack":"r2","zone":"a"}
 node3 {"disk":"ssd","gpu":"","rack":"r3","zone":"b"}

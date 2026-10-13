@@ -39,8 +39,6 @@ export interface ProfileInfo {
   title: string
   maxNodes: number
   addons: AddonInfo[]
-  /** the account its terminals and checks run as, when it is not root: the dock then offers a root terminal too */
-  user?: string
 }
 
 export interface NodeInfo {
@@ -94,13 +92,10 @@ export interface SandboxInfo {
 
 export type ErrorCode = "profile-mismatch" | "needs-recreate" | "unknown-profile" | "too-many-nodes" | "unknown-addon" | "addon-failed"
 
-/** whose shell a terminal is: the profile's user (root where it names none), or root */
-export type TermAs = "user" | "root"
-
 export type ClientMsg =
   | { t: "hello"; token: string; protocol: number }
   | { t: "sandbox.ensure"; id: number; req: SandboxReq; replace?: boolean }
-  | { t: "term.start"; term: string; node: number; as: TermAs; cols: number; rows: number }
+  | { t: "term.start"; term: string; node: number; cols: number; rows: number }
   | { t: "term.input"; term: string; data: string }
   | { t: "term.resize"; term: string; cols: number; rows: number }
   | { t: "term.close"; term: string }
@@ -120,12 +115,11 @@ export type ServerMsg =
   | { t: "result"; id: number; ok: true; data: unknown }
   | { t: "result"; id: number; ok: false; error: string; code?: ErrorCode }
 
-/** a terminal per node and account: node<n> is the profile's user's, node<n>-root root's */
-export const termId = (node: number, as: TermAs = "user") => (as === "root" ? `node${node}-root` : `node${node}`)
+/** a terminal per node, node<n>: the profile's user's shell, with root sudo away in it */
+export const termId = (node: number) => `node${node}`
 export const nodeOfTerm = (term: string): number | null => {
-  const m = /^node([1-9])(-root)?$/.exec(term)
+  const m = /^node([1-9])$/.exec(term)
   return m ? Number(m[1]) : null
 }
-export const asOfTerm = (term: string): TermAs => (term.endsWith("-root") ? "root" : "user")
 
 export const STOPPED: SandboxInfo = { phase: "stopped", profile: null, nodes: [], ports: [] }

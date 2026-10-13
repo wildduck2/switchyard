@@ -1,4 +1,4 @@
-# ~/.zshrc: root's, for the Admin terminal and sudo -i: bare, without Oh My Zsh, with Ubuntu's
+# ~/.zshrc: root's, for sudo -i: bare, without Oh My Zsh, with Ubuntu's
 # prompt, root@node1:~#
 PROMPT='%B%F{green}%n@%m%f%b:%B%F{blue}%~%f%b%# '
 HISTFILE=~/.zsh_history HISTSIZE=5000 SAVEHIST=10000

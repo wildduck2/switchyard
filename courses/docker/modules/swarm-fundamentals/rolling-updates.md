@@ -39,7 +39,7 @@ resources:
 A service's tasks run on whichever nodes the scheduler picks, and each of those nodes starts its container from its **own** image store. Build an image on node1, the manager:
 
 ```console runnable
-$ mkdir -p /root/lab/site/v1 && cd /root/lab/site && printf "FROM nginx:alpine\nRUN echo v1 > /usr/share/nginx/html/index.html\n" > v1/Dockerfile && cat v1/Dockerfile && docker build -q -t 127.0.0.1:5000/site:1 v1
+$ mkdir -p /home/learner/lab/site/v1 && cd /home/learner/lab/site && printf "FROM nginx:alpine\nRUN echo v1 > /usr/share/nginx/html/index.html\n" > v1/Dockerfile && cat v1/Dockerfile && docker build -q -t 127.0.0.1:5000/site:1 v1
 FROM nginx:alpine
 RUN echo v1 > /usr/share/nginx/html/index.html
 sha256:c21714872f0004e32875ab6e4de347e1b44dab4125508ebe06834f702facd4ca
@@ -228,7 +228,7 @@ So a service that failed for a while can stay piled on one node after the cause 
 Now two more versions: v2 serves `v2`, and v3 is broken on purpose, its command `false` exits at once with code 1:
 
 ```console runnable
-$ cd /root/lab/site && mkdir -p v2 v3 && printf "FROM nginx:alpine\nRUN echo v2 > /usr/share/nginx/html/index.html\n" > v2/Dockerfile && printf "FROM nginx:alpine\nCMD [\"false\"]\n" > v3/Dockerfile && cat v3/Dockerfile && docker build -q -t 127.0.0.1:5000/site:2 v2 && docker push -q 127.0.0.1:5000/site:2 && docker build -q -t 127.0.0.1:5000/site:3 v3 && docker push -q 127.0.0.1:5000/site:3 && wget -qO- http://127.0.0.1:5000/v2/site/tags/list
+$ cd /home/learner/lab/site && mkdir -p v2 v3 && printf "FROM nginx:alpine\nRUN echo v2 > /usr/share/nginx/html/index.html\n" > v2/Dockerfile && printf "FROM nginx:alpine\nCMD [\"false\"]\n" > v3/Dockerfile && cat v3/Dockerfile && docker build -q -t 127.0.0.1:5000/site:2 v2 && docker push -q 127.0.0.1:5000/site:2 && docker build -q -t 127.0.0.1:5000/site:3 v3 && docker push -q 127.0.0.1:5000/site:3 && wget -qO- http://127.0.0.1:5000/v2/site/tags/list
 FROM nginx:alpine
 CMD ["false"]
 sha256:e35011ff97a0102cd9b909af2f3da57483077a2f9c11b0b8133dd9bf3c7fcd32
@@ -371,7 +371,7 @@ Each value has a flag on `docker service create` and `docker service update`: `-
 Update `site` to v2, one task at a time with 5 seconds between tasks. While it runs, ask node3 for the page every 0.2 seconds in the background, 110 times, through the routing mesh:
 
 ```console runnable
-$ (for i in $(seq 1 110); do r=$(wget -qO- -T 1 http://node3:8082/ 2>/dev/null || echo ERR); echo "$r"; sleep 0.2; done > /root/lab/poll.txt) & docker service update --update-delay 5s --image 127.0.0.1:5000/site:2 site | uniq; wait
+$ (for i in $(seq 1 110); do r=$(wget -qO- -T 1 http://node3:8082/ 2>/dev/null || echo ERR); echo "$r"; sleep 0.2; done > /home/learner/lab/poll.txt) & docker service update --update-delay 5s --image 127.0.0.1:5000/site:2 site | uniq; wait
 site
 overall progress: 0 out of 3 tasks
 1/3:
@@ -396,7 +396,7 @@ verify: Service site converged
 What the 110 requests saw:
 
 ```console runnable
-$ uniq -c /root/lab/poll.txt | awk '{printf "%s×%s ", $1, $2} END {print ""}'; grep -c ERR /root/lab/poll.txt
+$ uniq -c /home/learner/lab/poll.txt | awk '{printf "%s×%s ", $1, $2} END {print ""}'; grep -c ERR /home/learner/lab/poll.txt
 20×v1 1×v2 2×v1 1×v2 2×v1 1×v2 2×v1 1×v2 2×v1 1×v2 2×v1 1×v2 2×v1 1×v2 2×v1 1×v2 2×v1 1×v2 2×v1 1×v2 1×v1 1×v2 1×v1 1×v2 1×v1 1×v2 1×v1 1×v2 1×v1 1×v2 1×v1 1×v2 1×v1 2×v2 1×v1 2×v2 1×v1 2×v2 1×v1 2×v2 1×v1 2×v2 1×v1 2×v2 1×v1 2×v2 1×v1 2×v2 1×v1 2×v2 1×v1 2×v2 1×v1 19×v2
 0
 ```
@@ -1325,7 +1325,7 @@ func validateJob(spec *api.ServiceSpec) error {
 The service runs `127.0.0.1:5000/site:2`, by tag, since the CLI did not pin it. Rebuild v2 with different content, `v2-rebuilt`, and push it **under the same tag**:
 
 ```console runnable
-$ cd /root/lab/site && mkdir -p v2b && printf "FROM nginx:alpine\nRUN echo v2-rebuilt > /usr/share/nginx/html/index.html\n" > v2b/Dockerfile && docker build -q -t 127.0.0.1:5000/site:2 v2b && docker push -q 127.0.0.1:5000/site:2
+$ cd /home/learner/lab/site && mkdir -p v2b && printf "FROM nginx:alpine\nRUN echo v2-rebuilt > /usr/share/nginx/html/index.html\n" > v2b/Dockerfile && docker build -q -t 127.0.0.1:5000/site:2 v2b && docker push -q 127.0.0.1:5000/site:2
 sha256:8e87ce4b8ffe89874103762e7b10c3241e0998a7057c6f7e0517161117a07dff
 127.0.0.1:5000/site:2
 ```
@@ -1448,12 +1448,12 @@ checks:
     expect: 127.0.0.1:5000/site:2
 solution: |
   docker service create --name registry --publish 5000:5000 registry:3
-  mkdir -p /root/lab/swarm/site/v1 /root/lab/swarm/site/v2 && cd /root/lab/swarm/site
+  mkdir -p /home/learner/lab/swarm/site/v1 /home/learner/lab/swarm/site/v2 && cd /home/learner/lab/swarm/site
   printf 'FROM nginx:alpine\nRUN echo v1 > /usr/share/nginx/html/index.html\n' > v1/Dockerfile
   printf 'FROM nginx:alpine\nRUN echo v2 > /usr/share/nginx/html/index.html\n' > v2/Dockerfile
   docker build -t 127.0.0.1:5000/site:1 v1 && docker push 127.0.0.1:5000/site:1
   docker build -t 127.0.0.1:5000/site:2 v2 && docker push 127.0.0.1:5000/site:2
-  cd /root/lab
+  cd /home/learner/lab
 ```
 
 ```task
@@ -1513,11 +1513,11 @@ checks:
     run: wget -qO- -T 3 http://node2:8082
     expect: v2
 solution: |
-  mkdir -p /root/lab/swarm/site/v3 && cd /root/lab/swarm/site
+  mkdir -p /home/learner/lab/swarm/site/v3 && cd /home/learner/lab/swarm/site
   printf 'FROM nginx:alpine\nCMD ["false"]\n' > v3/Dockerfile
   docker build -t 127.0.0.1:5000/site:3 v3 && docker push 127.0.0.1:5000/site:3
   docker service update --image 127.0.0.1:5000/site:3 site
-  cd /root/lab
+  cd /home/learner/lab
 ```
 
 ```task

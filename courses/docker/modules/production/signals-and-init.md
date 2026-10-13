@@ -356,10 +356,10 @@ The `sleep` (host PID 3710) is a child of `sh` (3695). In a second run of the sa
 ```console runnable
 $ docker top deb-list -o pid,ppid,args
 PID                 PPID                COMMAND
-10103               10077               sh -c echo starting; sleep 300
-10118               10103               sleep 300
-$ ps -o pid,ppid,args | awk '$1 == 10077' | cut -c1-80
-10077     1 /usr/local/bin/containerd-shim-runc-v2 -namespace moby -id 9a147c5dc
+238039              238016              sh -c echo starting; sleep 300
+238061              238039              sleep 300
+$ ps -e -o pid,ppid,args | awk '$1 == 238016' | cut -c1-80
+ 238016       1 /usr/bin/containerd-shim-runc-v2 -namespace moby -id aa594bcafd4
 ```
 
 The parent of the container's first process is `containerd-shim-runc-v2`, the shim containerd starts for each container (`-namespace moby` is the containerd namespace Docker uses). The kill reference warns about this case (from the reference):
@@ -633,12 +633,12 @@ The image has no `/sbin/docker-init`; the daemon mounts its own binary there. Fi
 
 ```console runnable
 $ docker exec with-init grep docker-init /proc/1/mountinfo | cut -d' ' -f4-6
-/usr/local/bin/docker-init /sbin/docker-init ro,relatime
-$ ls -l /usr/local/bin/docker-init
--rwxr-xr-x    1 root     root        664624 Sep 15 16:28 /usr/local/bin/docker-init
+/usr/libexec/docker/docker-init /sbin/docker-init ro,relatime
+$ ls -l /usr/libexec/docker/docker-init
+-rwxr-xr-x 1 root root 670456 Sep 15 16:25 /usr/libexec/docker/docker-init
 ```
 
-The node's `/usr/local/bin/docker-init`, the first `docker-init` in the daemon's path, is mounted read-only at `/sbin/docker-init`.
+The node's `/usr/libexec/docker/docker-init`, from the `docker-ce` package, is mounted read-only at `/sbin/docker-init`: the daemon looks in its `libexec` folders before its `PATH`.
 
 tini catches nothing (`SigCgt` is zero), so how did SIGTERM get through? It **blocks** the signals instead (from the source, `tini.c`):
 
@@ -827,11 +827,11 @@ The stop signal is still sent first; SIGKILL follows immediately. At the other e
 ```console runnable
 $ docker run -d --name forever alpine:3.22 sleep 300
 a55d55193cc67498a18c954f0c89324275c3a601db703d64cfb4ce1da673f5b1
-$ docker inspect -f '{{.State.Status}}' forever; cat /root/lab/sg/forever.log
+$ docker inspect -f '{{.State.Status}}' forever; cat /home/learner/lab/sg/forever.log
 running
 $ docker kill forever
 forever
-$ cat /root/lab/sg/forever.log
+$ cat /home/learner/lab/sg/forever.log
 forever
 stop returned after 16 s
 ```
@@ -912,7 +912,7 @@ $ cat /etc/docker/daemon.json
   ],
   "default-stop-timeout": 3
 }
-$ kill -HUP $(pidof dockerd)
+$ sudo kill -HUP $(pidof dockerd)
 $ docker events --since 1790761392 --until $(( $(date +%s) + 1 )) --filter type=daemon --format '{{.Action}} default-stop-timeout={{index .Actor.Attributes "default-stop-timeout"}} shutdown-timeout={{index .Actor.Attributes "shutdown-timeout"}}'
 reload default-stop-timeout=3 shutdown-timeout=15
 $ docker start dst >/dev/null && time docker stop dst
@@ -946,7 +946,7 @@ $ cat /etc/docker/daemon.json
   "hosts": ["unix:///var/run/docker.sock"],
   "registry-mirrors": ["http://mirror:5000"]
 }
-$ kill -HUP $(pidof dockerd)
+$ sudo kill -HUP $(pidof dockerd)
 $ docker events --since 1790761398 --until $(( $(date +%s) + 1 )) --filter type=daemon --format '{{.Action}} default-stop-timeout={{index .Actor.Attributes "default-stop-timeout"}}'
 reload default-stop-timeout=3
 $ docker start dst >/dev/null && time docker stop dst
@@ -1563,7 +1563,7 @@ solution: |
 id: graceful
 title: A script that shuts down cleanly
 goal: |
-  In `/root/lab/m11/graceful`, write the trapping `entrypoint.sh` from this lesson and a Dockerfile `FROM alpine:3.22` that copies it as `/entrypoint.sh` (executable) and uses it as the exec-form entrypoint. Build `graceful:1.0`, run it in the background as `graceful-app`, and stop it.
+  In `~/lab/m11/graceful`, write the trapping `entrypoint.sh` from this lesson and a Dockerfile `FROM alpine:3.22` that copies it as `/entrypoint.sh` (executable) and uses it as the exec-form entrypoint. Build `graceful:1.0`, run it in the background as `graceful-app`, and stop it.
 checks:
   - name: It exited with 0 after cleaning up
     run: docker inspect -f '{{.State.ExitCode}}' graceful-app; docker logs graceful-app | tail -1
@@ -1574,7 +1574,7 @@ checks:
     run: 'docker events --since 30m --until "$(( $(date +%s) + 1 ))" --filter container=graceful-app --format ''{{.Action}} {{.Time}}'' | awk ''$1 == "kill" {k = $2} $1 == "die" {d = $2} END {print (k != "" && d - k < 5) ? "quick" : "slow"}'''
     expect: quick
 solution: |
-  mkdir -p /root/lab/m11/graceful && cd /root/lab/m11/graceful
+  mkdir -p /home/learner/lab/m11/graceful && cd /home/learner/lab/m11/graceful
   cat > entrypoint.sh <<'EOF'
   #!/bin/sh
   trap 'echo "got TERM, cleaning up"; exit 0' TERM
@@ -1586,14 +1586,14 @@ solution: |
   docker run -d --name graceful-app graceful:1.0
   sleep 1
   docker stop graceful-app
-  cd /root
+  cd /home/learner
 ```
 
 ```task
 id: stop-settings
 title: Stop settings in Compose
 goal: |
-  In `/root/lab/m11/stopstack`, write a `compose.yaml` for project `stopstack` with two services running `alpine:3.22` with the command `sleep 300`: `worker`, with Docker's init process, and `flusher`, which is stopped with `SIGINT` and gets 3 seconds before SIGKILL. Start it in the background.
+  In `~/lab/m11/stopstack`, write a `compose.yaml` for project `stopstack` with two services running `alpine:3.22` with the command `sleep 300`: `worker`, with Docker's init process, and `flusher`, which is stopped with `SIGINT` and gets 3 seconds before SIGKILL. Start it in the background.
 checks:
   - name: worker runs docker-init as PID 1
     run: "docker inspect -f '{{.HostConfig.Init}}' stopstack-worker-1; docker exec stopstack-worker-1 ps -o pid,args | awk '$1 == 1 {print $2}'"
@@ -1604,7 +1604,7 @@ checks:
     run: docker inspect -f '{{.Config.StopSignal}} {{.Config.StopTimeout}}' stopstack-flusher-1
     expect: SIGINT 3
 solution: |
-  mkdir -p /root/lab/m11/stopstack && cd /root/lab/m11/stopstack
+  mkdir -p /home/learner/lab/m11/stopstack && cd /home/learner/lab/m11/stopstack
   cat > compose.yaml <<'EOF'
   name: stopstack
   services:
@@ -1619,7 +1619,7 @@ solution: |
       stop_grace_period: 3s
   EOF
   docker compose up -d
-  cd /root
+  cd /home/learner
 ```
 
 ```exercise
@@ -1629,7 +1629,7 @@ prompt: |
   This entrypoint script prepares a page and then starts nginx, but `docker stop` takes 10 seconds and ends with exit code 137. Fix the script so nginx receives the stop signal directly and the container stops within a couple of seconds with exit code 0.
 
   The checker builds an image `FROM nginx:alpine` that runs your script, starts it with `SITE_NAME=demo`, checks the page, and stops it.
-file: /root/lab/m11/wrapped/start.sh
+file: /home/learner/lab/m11/wrapped/start.sh
 lang: shell
 starter: |
   #!/bin/sh
@@ -1640,12 +1640,12 @@ lint:
   - name: Replaces the shell with nginx
     match: '^exec nginx'
 before: |
-  mkdir -p /root/lab/m11/wrapped && cd /root/lab/m11/wrapped
+  mkdir -p /home/learner/lab/m11/wrapped && cd /home/learner/lab/m11/wrapped
   printf 'FROM nginx:alpine\nCOPY --chmod=755 start.sh /start.sh\nENTRYPOINT ["/start.sh"]\n' > Dockerfile
   docker rm -f wrapped-check >/dev/null 2>&1; true
 checks:
   - name: The page shows the site name
-    run: cd /root/lab/m11/wrapped && docker build -q -t wrapped:check . >/dev/null && docker run -d --name wrapped-check -p 8132:80 -e SITE_NAME=demo wrapped:check >/dev/null && sleep 2 && curl -s localhost:8132
+    run: cd /home/learner/lab/m11/wrapped && docker build -q -t wrapped:check . >/dev/null && docker run -d --name wrapped-check -p 8132:80 -e SITE_NAME=demo wrapped:check >/dev/null && sleep 2 && curl -s localhost:8132
     expect: <h1>demo</h1>
   - name: nginx is PID 1
     run: 'docker exec wrapped-check ps -o pid,args | awk ''$1 == 1'' | grep -c ''nginx: master process'''

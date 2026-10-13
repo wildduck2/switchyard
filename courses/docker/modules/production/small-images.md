@@ -352,9 +352,9 @@ blobs/sha256/16fc4f52163f03cd2189c3d6a4b3f28a605cfb7919af64b3da4562cca69d2306
 blobs/sha256/7668d136111dda8a29263b506f43e65d9cdb0559022e9a13a492e45850e134a4
 blobs/sha256/73f6162edcdb9bedd9c077e0bdace75b9338a6ac22f295e8eb2bdf33fd18c981
 $ tar -tzvf two/$(jq -r '.[0].Layers[-2]' two/manifest.json)
--rw-r--r-- 0/0  20971520 2026-09-30 08:59:45 big
+-rw-r--r-- 0/0        20971520 2026-09-30 08:59 big
 $ tar -tzvf two/$(jq -r '.[0].Layers[-1]' two/manifest.json)
----------- 0/0         0 1970-01-01 00:00:00 .wh.big
+---------- 0/0               0 1970-01-01 00:00 .wh.big
 $ ls -l two/blobs/sha256 | awk '{print $5, $9}' | sort -n | tail -3
 1090 83093368ebde855536c25e7bc1e82f0e39156f586d734a75b6bd7214f766e6f0
 4123084 16fc4f52163f03cd2189c3d6a4b3f28a605cfb7919af64b3da4562cca69d2306
@@ -755,9 +755,9 @@ pattern: '^docker (image )?history --format[ =](''|")\{\{\.Size\}\}\\t\{\{\.Crea
 id: lean
 title: The 20 MB that should not be there
 goal: |
-  `/root/lab/m11/lean/Dockerfile` creates a 20 MB file in one `RUN` and deletes it in the next. Fix it so the file never lands in a layer, keeping the `CMD`, and build it as `lean:1.0`. The button below writes the original Dockerfile.
+  `~/lab/m11/lean/Dockerfile` creates a 20 MB file in one `RUN` and deletes it in the next. Fix it so the file never lands in a layer, keeping the `CMD`, and build it as `lean:1.0`. The button below writes the original Dockerfile.
 setup: |
-  mkdir -p /root/lab/m11/lean && cd /root/lab/m11/lean
+  mkdir -p /home/learner/lab/m11/lean && cd /home/learner/lab/m11/lean
   printf 'FROM alpine:3.22\nRUN dd if=/dev/urandom of=/big bs=1M count=20\nRUN rm /big\nCMD ["echo", "lean ok"]\n' > Dockerfile
 checks:
   - name: lean:1.0 runs
@@ -767,10 +767,10 @@ checks:
     run: '[ "$(docker image inspect -f "{{.Size}}" lean:1.0)" -lt "$(( $(docker image inspect -f "{{.Size}}" alpine:3.22) + 5000000 ))" ] && echo lean'
     expect: lean
 solution: |
-  cd /root/lab/m11/lean
+  cd /home/learner/lab/m11/lean
   printf 'FROM alpine:3.22\nRUN dd if=/dev/urandom of=/big bs=1M count=20 && rm /big\nCMD ["echo", "lean ok"]\n' > Dockerfile
   docker build -t lean:1.0 .
-  cd /root
+  cd /home/learner
 ```
 
 ```exercise
@@ -780,7 +780,7 @@ prompt: |
   This Dockerfile needs a 30 MB "toolchain" to produce a tiny artifact, and ships both. Rewrite it so the final image contains only the artifact on top of `alpine:3.22`, still printing it by default.
 
   The checker compares the size with `alpine:3.22` and searches the image for the toolchain.
-file: /root/lab/m11/slim/Dockerfile
+file: /home/learner/lab/m11/slim/Dockerfile
 lang: dockerfile
 starter: |
   FROM alpine:3.22
@@ -793,7 +793,7 @@ lint:
     match: '^FROM .* AS '
 checks:
   - name: It prints a 16-character artifact
-    run: cd /root/lab/m11/slim && docker build -q -t slim:check . >/dev/null && docker run --rm slim:check
+    run: cd /home/learner/lab/m11/slim && docker build -q -t slim:check . >/dev/null && docker run --rm slim:check
     match: '[0-9a-f]{16}'
   - name: It is less than 1 MB bigger than alpine:3.22
     run: '[ "$(docker image inspect -f "{{.Size}}" slim:check)" -lt "$(( $(docker image inspect -f "{{.Size}}" alpine:3.22) + 1000000 ))" ] && echo slim'

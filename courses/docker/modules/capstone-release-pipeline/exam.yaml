@@ -366,7 +366,7 @@ questions:
     explain: "By the time slot 2's old task stopped, node1 had none left - but the decision had already been made. `--update-order stop-first` frees the slot first, which is why it spreads where `--force` with start-first may not."
 
 practical:
-  intro: Starting resets the sandbox and brings back the swarm, the registry, the keys, the Dockerfile, the Bake file and release 1, built and signed. That takes a minute or two. Work in /root/lab/release.
+  intro: Starting resets the sandbox and brings back the swarm, the registry, the keys, the Dockerfile, the Bake file and release 1, built and signed. That takes a minute or two. Work in ~/lab/release.
   setup: |
     @include shared/swarm.sh
     @include shared/app.sh
@@ -377,17 +377,17 @@ practical:
     - id: p-gate
       title: A gate that lets everything through
       goal: |
-        The button below pushes four images that must not be deployed: `unsigned:1`, `forged:1`, signed with another key, `nosbom:1` and `old:1`, which has fixable HIGH vulnerabilities. It also writes `/root/lab/release/gate.sh`, a gate with the rules of the course, which passes all four.
+        The button below pushes four images that must not be deployed: `unsigned:1`, `forged:1`, signed with another key, `nosbom:1` and `old:1`, which has fixable HIGH vulnerabilities. It also writes `~/lab/release/gate.sh`, a gate with the rules of the course, which passes all four.
 
         Find its three bugs, and fix them, so that `./gate.sh IMAGE@DIGEST` refuses the four images and an image named by a tag, and still passes release 1 by its digest.
       setup: |
         @include shared/suspects.sh
-        cd /root/lab/release
+        cd /home/learner/lab/release
         [ -s gate.sh ] || cat > gate.sh <<'GATE'
         #!/bin/sh
         # gate.sh IMAGE@DIGEST: exits 0 only for a release that may be deployed
         ref=$1
-        key=/root/lab/release/cosign.pub
+        key=/home/learner/lab/release/cosign.pub
         case $ref in
           *@sha256:*) ;;
           *) echo "refused: $ref is not pinned by digest"; exit 1 ;;
@@ -408,32 +408,32 @@ practical:
         trivy image -q --download-db-only
       checks:
         - name: It refuses status:1, a tag
-          run: cd /root/lab/release && ./gate.sh 127.0.0.1:5000/status:1 >/dev/null 2>&1 && echo passed || echo refused
+          run: cd /home/learner/lab/release && ./gate.sh 127.0.0.1:5000/status:1 >/dev/null 2>&1 && echo passed || echo refused
           expect: refused
         - name: It refuses unsigned:1, which has no signature
-          run: cd /root/lab/release && ./gate.sh 127.0.0.1:5000/unsigned@$(crane digest 127.0.0.1:5000/unsigned:1) >/dev/null 2>&1 && echo passed || echo refused
+          run: cd /home/learner/lab/release && ./gate.sh 127.0.0.1:5000/unsigned@$(crane digest 127.0.0.1:5000/unsigned:1) >/dev/null 2>&1 && echo passed || echo refused
           expect: refused
         - name: It refuses forged:1, signed with a key that is not the team's
-          run: cd /root/lab/release && ./gate.sh 127.0.0.1:5000/forged@$(crane digest 127.0.0.1:5000/forged:1) >/dev/null 2>&1 && echo passed || echo refused
+          run: cd /home/learner/lab/release && ./gate.sh 127.0.0.1:5000/forged@$(crane digest 127.0.0.1:5000/forged:1) >/dev/null 2>&1 && echo passed || echo refused
           expect: refused
         - name: It refuses nosbom:1, which has no SBOM
-          run: cd /root/lab/release && ./gate.sh 127.0.0.1:5000/nosbom@$(crane digest 127.0.0.1:5000/nosbom:1) >/dev/null 2>&1 && echo passed || echo refused
+          run: cd /home/learner/lab/release && ./gate.sh 127.0.0.1:5000/nosbom@$(crane digest 127.0.0.1:5000/nosbom:1) >/dev/null 2>&1 && echo passed || echo refused
           expect: refused
         - name: It refuses old:1, which has fixable HIGH vulnerabilities
-          run: cd /root/lab/release && ./gate.sh 127.0.0.1:5000/old@$(crane digest 127.0.0.1:5000/old:1) >/dev/null 2>&1 && echo passed || echo refused
+          run: cd /home/learner/lab/release && ./gate.sh 127.0.0.1:5000/old@$(crane digest 127.0.0.1:5000/old:1) >/dev/null 2>&1 && echo passed || echo refused
           expect: refused
         - name: It passes release 1 by digest
-          run: cd / && /root/lab/release/gate.sh 127.0.0.1:5000/status@$(crane digest 127.0.0.1:5000/status:1) >/dev/null 2>&1 && echo passed || echo refused
+          run: cd / && /home/learner/lab/release/gate.sh 127.0.0.1:5000/status@$(crane digest 127.0.0.1:5000/status:1) >/dev/null 2>&1 && echo passed || echo refused
           expect: passed
       solution: |
-        cd /root/lab/release
+        cd /home/learner/lab/release
         sed -i -e 's/^\[ \$? \] ||/[ $? -eq 0 ] ||/' -e "s/| jq 'length')\" -ge 0 ]/| jq 'length')\" -gt 0 ]/" -e 's/--ignore-unfixed "\$ref"/--ignore-unfixed --exit-code 1 "$ref"/' gate.sh
-        cd /root
+        cd /home/learner
 
     - id: p-ship
       title: Fix the stack file, and ship release 2
       goal: |
-        The button below deploys the stack `status` from `/root/lab/release/stack.yaml`, running release 1. The file has three mistakes against the brief. Fix it, so that:
+        The button below deploys the stack `status` from `~/lab/release/stack.yaml`, running release 1. The file has three mistakes against the brief. Fix it, so that:
 
         - it deploys only the digest in the variable `DIGEST`, and refuses to deploy without one
         - an update starts each new task before it stops the old one
@@ -442,7 +442,7 @@ practical:
         Then ship **release 2** through the pipeline: build it with Bake, sign its digest with `cosign.key` (password `lab-pass`), the signing configuration `offline.json` and the annotation **release=2**, and deploy that digest if `./gate.sh` passes it.
       setup: |
         @include shared/gate.sh
-        cd /root/lab/release
+        cd /home/learner/lab/release
         [ -s stack.yaml ] || cat > stack.yaml <<'EOF'
         services:
           status:
@@ -472,12 +472,12 @@ practical:
       checks:
         - name: stack.yaml refuses to deploy without DIGEST, and puts DIGEST after @
           run: |-
-            cd /root/lab/release && { unset DIGEST; docker stack config -c stack.yaml >/dev/null 2>&1 && echo "no DIGEST needed" || echo "DIGEST required"; DIGEST=sha256:0123 docker stack config -c stack.yaml 2>/dev/null | grep -o 'image: .*'; }
+            cd /home/learner/lab/release && { unset DIGEST; docker stack config -c stack.yaml >/dev/null 2>&1 && echo "no DIGEST needed" || echo "DIGEST required"; DIGEST=sha256:0123 docker stack config -c stack.yaml 2>/dev/null | grep -o 'image: .*'; }
           expect: |-
             DIGEST required
             image: 127.0.0.1:5000/status@sha256:0123
         - name: Release 2 is signed with release=2
-          run: cd /root/lab/release && cosign verify --key cosign.pub --insecure-ignore-tlog=true -a release=2 127.0.0.1:5000/status@$(crane digest 127.0.0.1:5000/status:2) >/dev/null 2>&1 && echo verified
+          run: cd /home/learner/lab/release && cosign verify --key cosign.pub --insecure-ignore-tlog=true -a release=2 127.0.0.1:5000/status@$(crane digest 127.0.0.1:5000/status:2) >/dev/null 2>&1 && echo verified
           expect: verified
         - name: The service runs status:2 by its digest, 3 tasks
           # Run 5 reported this with NO `got:` line at all - one `&&` chain, so a broken first
@@ -516,7 +516,7 @@ practical:
           expect: completed
           within: 60
       solution: |
-        cd /root/lab/release
+        cd /home/learner/lab/release
         cat > stack.yaml <<'EOF'
         services:
           status:
@@ -544,4 +544,4 @@ practical:
         export DIGEST=$(jq -r '.status["containerimage.digest"]' meta.json)
         cosign sign --yes --key cosign.key --signing-config offline.json -a release=$VERSION 127.0.0.1:5000/status@$DIGEST
         ./gate.sh 127.0.0.1:5000/status@$DIGEST && docker stack deploy -d=false -c stack.yaml status
-        cd /root
+        cd /home/learner

@@ -120,7 +120,7 @@ explain: "A named volume is local to its node. Storage every node can reach, suc
 ## The layout
 
 ```text
-/root/lab/release
+/home/learner/lab/release
 ├── app/                  the build context: only what the image needs
 │   ├── main.go
 │   ├── go.mod
@@ -135,7 +135,7 @@ explain: "A named volume is local to its node. Storage every node can reach, suc
 └── watch.sh              Lesson 6
 ```
 
-The Bake file names `app/` as the context, so the builder never receives the private key, the stack file or anything else in `/root/lab/release`: they are not in the context, so no `COPY` can put them in an image. That is worth proving rather than believing, with the greediest Dockerfile there is:
+The Bake file names `app/` as the context, so the builder never receives the private key, the stack file or anything else in `~/lab/release`: they are not in the context, so no `COPY` can put them in an image. That is worth proving rather than believing, with the greediest Dockerfile there is:
 
 ```dockerfile
 FROM alpine:3.22
@@ -144,7 +144,7 @@ RUN ls -1R /everything
 ```
 
 ```console runnable
-$ ls -1 /root/lab/release
+$ ls -1 /home/learner/lab/release
 app
 cosign.key
 cosign.pub
@@ -270,7 +270,7 @@ explain: "Shutdown blocks until the requests in flight finish or the 5-second co
 The team signs with a key pair of its own, created with cosign as in [[supply-chain-security]]:
 
 ```console runnable
-$ cd /root/lab/release
+$ cd /home/learner/lab/release
 $ export COSIGN_PASSWORD=lab-pass
 $ cosign generate-key-pair
 Private key written to cosign.key
@@ -360,10 +360,10 @@ node3 200
 id: scaffold
 title: The registry and the keys
 goal: |
-  The button below makes sure the three nodes form a swarm with node1 as its manager, and writes `app/main.go` and `app/go.mod` from this lesson into `/root/lab/release`. Then:
+  The button below makes sure the three nodes form a swarm with node1 as its manager, and writes `app/main.go` and `app/go.mod` from this lesson into `~/lab/release`. Then:
 
   - run the service **registry** from `registry:3`, only on **node1**, with the volume **registry** at `/var/lib/registry`, publishing port **5000**
-  - in `/root/lab/release`, create the key pair `cosign.key` and `cosign.pub` with the password `lab-pass`, and the signing configuration `offline.json` with no services
+  - in `~/lab/release`, create the key pair `cosign.key` and `cosign.pub` with the password `lab-pass`, and the signing configuration `offline.json` with no services
 hints:
   - "`docker service create --name registry --constraint node.hostname==node1 --mount type=volume,source=registry,target=/var/lib/registry --publish 5000:5000 registry:3`"
   - "`COSIGN_PASSWORD=lab-pass cosign generate-key-pair` writes both keys without asking."
@@ -373,7 +373,7 @@ setup: |
   docker service rm registry >/dev/null 2>&1
   for i in 1 2 3 4 5 6 7 8 9 10; do docker ps -q --filter volume=registry | grep -q . || break; sleep 1; done
   docker volume rm registry >/dev/null 2>&1
-  rm -rf /root/lab/release
+  rm -rf /home/learner/lab/release
   @include shared/app.sh
   docker pull -q registry:3 >/dev/null
 checks:
@@ -392,20 +392,20 @@ checks:
     expect: 200 200 200
     within: 30
   - name: cosign.key is encrypted, and cosign.pub is its public key
-    run: cd /root/lab/release && head -1 cosign.key && head -1 cosign.pub && COSIGN_PASSWORD=lab-pass cosign public-key --key cosign.key 2>/dev/null | cmp -s - cosign.pub && echo matching
+    run: cd /home/learner/lab/release && head -1 cosign.key && head -1 cosign.pub && COSIGN_PASSWORD=lab-pass cosign public-key --key cosign.key 2>/dev/null | cmp -s - cosign.pub && echo matching
     expect: |-
       -----BEGIN ENCRYPTED SIGSTORE PRIVATE KEY-----
       -----BEGIN PUBLIC KEY-----
       matching
   - name: offline.json lists no services
-    run: jq -c '[.mediaType, (.caUrls // [] | length), (.rekorTlogUrls // [] | length), (.tsaUrls // [] | length), (.oidcUrls // [] | length)]' /root/lab/release/offline.json
+    run: jq -c '[.mediaType, (.caUrls // [] | length), (.rekorTlogUrls // [] | length), (.tsaUrls // [] | length), (.oidcUrls // [] | length)]' /home/learner/lab/release/offline.json
     expect: '["application/vnd.dev.sigstore.signingconfig.v0.2+json",0,0,0,0]'
 solution: |
   docker volume create registry
   docker service create --name registry --constraint node.hostname==node1 --mount type=volume,source=registry,target=/var/lib/registry --publish 5000:5000 registry:3
-  cd /root/lab/release
+  cd /home/learner/lab/release
   export COSIGN_PASSWORD=lab-pass
   cosign generate-key-pair
   cosign signing-config create --no-default-fulcio --no-default-rekor --no-default-tsa --no-default-oidc --out offline.json
-  cd /root
+  cd /home/learner
 ```

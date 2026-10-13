@@ -480,12 +480,12 @@ questions:
     explain: "The default pretty format needs a terminal; from a script it fails with `Could not open a new TTY`."
 
 practical:
-  intro: Starting resets the sandbox. Work under /root/lab/exam.
+  intro: Starting resets the sandbox. Work under ~/lab/exam.
   tasks:
     - id: p-watch
       title: From a bind mount to Compose watch
       goal: |
-        `/root/lab/exam/web` runs the service **web** with its `src` folder bind-mounted into the container. Change `compose.yaml` so that nothing is mounted, and instead:
+        `~/lab/exam/web` runs the service **web** with its `src` folder bind-mounted into the container. Change `compose.yaml` so that nothing is mounted, and instead:
 
         - `develop.watch` **syncs** `./src` to `/app/src`
         - a change to `./Dockerfile` **rebuilds** the service
@@ -496,7 +496,7 @@ practical:
         - "`docker compose up -d --build` recreates the container without the mount."
       setup: |
         docker compose -p web down -v --rmi local >/dev/null 2>&1 || true
-        rm -rf /root/lab/exam/web && mkdir -p /root/lab/exam/web/src && cd /root/lab/exam/web
+        rm -rf /home/learner/lab/exam/web && mkdir -p /home/learner/lab/exam/web/src && cd /home/learner/lab/exam/web
         cat > src/server.js <<'EOF'
         require("node:http").createServer((req, res) => res.end("exam web v1\n")).listen(3000);
         EOF
@@ -518,14 +518,14 @@ practical:
         docker compose up -d --build --quiet-build >/dev/null 2>&1
       checks:
         - name: compose.yaml mounts nothing into web
-          run: cd /root/lab/exam/web && docker compose config --format json | jq -r '.services.web.volumes // [] | length'
+          run: cd /home/learner/lab/exam/web && docker compose config --format json | jq -r '.services.web.volumes // [] | length'
           expect: "0"
         - name: watch syncs ./src to /app/src
-          run: cd /root/lab/exam/web && docker compose config --format json | jq -r '.services.web.develop.watch[]? | select(.action == "sync") | .path + " " + .target'
-          expect: /root/lab/exam/web/src /app/src
+          run: cd /home/learner/lab/exam/web && docker compose config --format json | jq -r '.services.web.develop.watch[]? | select(.action == "sync") | .path + " " + .target'
+          expect: /home/learner/lab/exam/web/src /app/src
         - name: a change to the Dockerfile rebuilds
-          run: cd /root/lab/exam/web && docker compose config --format json | jq -r '.services.web.develop.watch[]? | select(.action == "rebuild") | .path'
-          expect: /root/lab/exam/web/Dockerfile
+          run: cd /home/learner/lab/exam/web && docker compose config --format json | jq -r '.services.web.develop.watch[]? | select(.action == "rebuild") | .path'
+          expect: /home/learner/lab/exam/web/Dockerfile
         - name: the running container has no mounts
           run: docker inspect web-web-1 --format '{{len .Mounts}}'
           expect: "0"
@@ -534,7 +534,7 @@ practical:
           expect: exam web v1
           within: 30
       solution: |
-        cd /root/lab/exam/web
+        cd /home/learner/lab/exam/web
         cat > compose.yaml <<'EOF'
         services:
           web:
@@ -553,7 +553,7 @@ practical:
     - id: p-debugpy
       title: A service that waits for its debugger
       goal: |
-        `/root/lab/exam/worker` has `app.py`, a small web server on port 8000. Build an image **worker:debug** from `python:3.14-slim` that installs **debugpy** and runs `app.py` under it, with frozen modules off, the debug server listening on **every address of the container on port 5678**, and the program **waiting for a debugger** before it starts.
+        `~/lab/exam/worker` has `app.py`, a small web server on port 8000. Build an image **worker:debug** from `python:3.14-slim` that installs **debugpy** and runs `app.py` under it, with frozen modules off, the debug server listening on **every address of the container on port 5678**, and the program **waiting for a debugger** before it starts.
 
         Run it as the container **worker**, in the background, with port 5678 published on the node's **127.0.0.1** only, and port 8000 on 127.0.0.1:8000.
 
@@ -565,7 +565,7 @@ practical:
       setup: |
         docker rm -f -v worker >/dev/null 2>&1 || true
         docker rmi worker:debug >/dev/null 2>&1 || true
-        rm -rf /root/lab/exam/worker && mkdir -p /root/lab/exam/worker && cd /root/lab/exam/worker
+        rm -rf /home/learner/lab/exam/worker && mkdir -p /home/learner/lab/exam/worker && cd /home/learner/lab/exam/worker
         cat > app.py <<'EOF'
         from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -597,7 +597,7 @@ practical:
           run: docker logs worker 2>&1 | grep -c "listening on 8000" || true
           expect: "0"
       solution: |
-        cd /root/lab/exam/worker
+        cd /home/learner/lab/exam/worker
         cat > Dockerfile <<'EOF'
         FROM python:3.14-slim
         RUN pip install --no-cache-dir debugpy==1.8.22

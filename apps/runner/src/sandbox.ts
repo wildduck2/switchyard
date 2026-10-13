@@ -19,7 +19,6 @@ import type {
   SandboxPhase,
   SandboxReq,
   SetupStep,
-  TermAs,
 } from "@switchyard/kit/protocol"
 import { MAX_EXEC_MS, STOPPED } from "@switchyard/kit/protocol"
 import { type Account, accountEnv, accountOf, ownerOf, ROOT, WRITE_SCRIPT } from "./accounts"
@@ -178,7 +177,6 @@ export class Sandbox extends EventEmitter {
       title: p.title,
       maxNodes: p.nodes.max,
       addons: addons.map(({ addon: x }) => ({ name: x.name, title: x.title, description: x.description })),
-      ...(p.user ? { user: p.user } : {}),
     }))
   }
 
@@ -963,7 +961,7 @@ export class Sandbox extends EventEmitter {
   /**
    * write a file on a node, creating its folder, as root, so a setup can write anywhere; under the
    * profile's user's home, what it makes is the user's. Through the node's shell, not the archive
-   * API, which does not see mounts made inside the node, such as the Docker profile's /home
+   * API, which does not see mounts made inside the node, such as one a lesson makes in the user's home
    */
   async write(file: string, content: string, opts: { mode?: number; node?: number } = {}) {
     if (!file.startsWith("/")) throw new Error("Path must be absolute")
@@ -1055,14 +1053,14 @@ export class Sandbox extends EventEmitter {
     })
   }
 
-  /** interactive shell with a TTY on a node, as the profile's user or as root */
-  async openShell(n: number, cols: number, rows: number, as: TermAs = "user"): Promise<Shell> {
+  /** interactive shell with a TTY on a node, as the profile's user */
+  async openShell(n: number, cols: number, rows: number): Promise<Shell> {
     const container = await this.node(n)
     const p = this.running.lp.profile
     // every process started from this shell inherits the session id, so closing the
     // shell can also stop whatever is still running in it (docker logs -f, a foreground run…)
     const session = crypto.randomBytes(6).toString("hex")
-    const ex = await this.docker.json<{ Id: string }>("POST", `/containers/${container}/exec`, { body: shellExec(p, accountOf(p, as), session) })
+    const ex = await this.docker.json<{ Id: string }>("POST", `/containers/${container}/exec`, { body: shellExec(p, accountOf(p), session) })
     const sock: RawStream = await this.docker.hijack(`/exec/${ex.Id}/start`, { Detach: false, Tty: true, ConsoleSize: [rows, cols] })
     const exitCbs: ((code: number) => void)[] = []
     let closed = false

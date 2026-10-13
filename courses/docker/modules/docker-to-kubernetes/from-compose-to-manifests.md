@@ -295,7 +295,7 @@ pattern: '^kubectl create (deployment|deploy) web --image[= ]nginx:1\.29 --dry-r
 id: shop-manifests
 title: A Compose app as a Kustomize app
 goal: |
-  The button below makes sure the cluster `lab` runs, loads `lab/api:1` and `redis:8-alpine` into it, and writes `/root/lab/k8s/shop/compose.yaml`. Write its Kubernetes version in `/root/lab/k8s/shop` and apply it with `kubectl apply -k /root/lab/k8s/shop`:
+  The button below makes sure the cluster `lab` runs, loads `lab/api:1` and `redis:8-alpine` into it, and writes `~/lab/k8s/shop/compose.yaml`. Write its Kubernetes version in `~/lab/k8s/shop` and apply it with `kubectl apply -k ~/lab/k8s/shop`:
 
   - `kustomization.yaml` that puts everything in the namespace `shop`, and a Namespace `shop`
   - a Deployment `api` with 2 replicas, `CACHE_HOST=cache`, and its health check as a readiness probe on `/health`, port 8080
@@ -304,12 +304,12 @@ goal: |
 hints:
   - "Generate skeletons with `kubectl create deployment … --dry-run=client -o yaml` and `kubectl create service nodeport api --tcp=8080:8080 --node-port=30080 --dry-run=client -o yaml`."
   - "`exec: {command: [\"redis-cli\", \"ping\"]}` is a probe that runs a command; `httpGet: {path: /health, port: 8080}` one that fetches a URL."
-  - "`kubectl kustomize /root/lab/k8s/shop` prints what `apply -k` would send."
+  - "`kubectl kustomize ~/lab/k8s/shop` prints what `apply -k` would send."
 setup: |
   @include shared/cluster.sh
   kubectl delete namespace shop --ignore-not-found >/dev/null 2>&1
   kubectl get svc -A -o json | jq -r '.items[] | select(any(.spec.ports[]?; .nodePort == 30080)) | "\(.metadata.namespace) \(.metadata.name)"' | while read -r ns n; do kubectl -n "$ns" delete svc "$n" >/dev/null; done
-  rm -rf /root/lab/k8s/shop && mkdir -p /root/lab/k8s/shop/api && cd /root/lab/k8s/shop
+  rm -rf /home/learner/lab/k8s/shop && mkdir -p /home/learner/lab/k8s/shop/api && cd /home/learner/lab/k8s/shop
   printf 'FROM busybox:1.37\nRUN mkdir /www && echo api > /www/index.html && echo ok > /www/health\nCMD ["httpd", "-f", "-p", "8080", "-h", "/www"]\n' > api/Dockerfile
   docker build -q -t lab/api:1 api >/dev/null && kind load docker-image lab/api:1 --name lab >/dev/null 2>&1
   docker pull -q redis:8-alpine >/dev/null && kind load docker-image redis:8-alpine --name lab >/dev/null 2>&1
@@ -334,7 +334,7 @@ setup: |
   EOF
 checks:
   - name: The folder is a Kustomize app
-    run: kubectl kustomize /root/lab/k8s/shop >/dev/null && echo builds
+    run: kubectl kustomize /home/learner/lab/k8s/shop >/dev/null && echo builds
     expect: builds
   - name: api has 2 ready replicas and cache 1, in shop
     run: kubectl -n shop get deploy -o jsonpath='{range .items[*]}{.metadata.name}={.status.readyReplicas} {end}'
@@ -358,7 +358,7 @@ checks:
     expect: ok
     within: 30
 solution: |
-  cd /root/lab/k8s/shop
+  cd /home/learner/lab/k8s/shop
   cat > kustomization.yaml <<'EOF'
   namespace: shop
   resources:
@@ -449,7 +449,7 @@ solution: |
     ports:
       - port: 6379
   EOF
-  kubectl apply -k /root/lab/k8s/shop
+  kubectl apply -k /home/learner/lab/k8s/shop
   kubectl -n shop rollout status deployment/api
   kubectl -n shop rollout status deployment/cache
 ```

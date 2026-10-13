@@ -9,7 +9,7 @@ description: >-
   A hands-on course built on the official Docker documentation. Every lesson explains one idea,
   shows it in a real terminal, then checks that you can do it yourself in a private sandbox.
   Each module ends with an exam: a timed theory part and a practical part graded in the sandbox.
-sandbox: { profile: docker, nodes: 1 }
+sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
 resources:
   - title: "Docker documentation"
     url: https://docs.docker.com/
@@ -89,7 +89,7 @@ modules:
     part: Foundations
     title: "Containers from zero"
     outcome: "Explain what containers, images, and registries are, and run, inspect, stop, and remove containers with confidence."
-    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
+    sandbox: { nodes: 1 }
     lessons:
       - id: what-is-a-container
         title: "What a container is"
@@ -117,7 +117,7 @@ modules:
     part: Foundations
     title: "Configuring containers at run time"
     outcome: "Control a container's command, environment, ports, restart behavior, resources, identity and devices with `docker run` flags, and read from the daemon's source what each flag really does."
-    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
+    sandbox: { nodes: 1 }
     lessons:
       - id: command-and-entrypoint-overrides
         title: "Override the command and entrypoint"
@@ -145,7 +145,7 @@ modules:
     part: Foundations
     title: "Images and registries"
     outcome: "Find, pull, inspect, tag, push, save, and remove images, and reference them by tag or by digest."
-    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
+    sandbox: { nodes: 1 }
     lessons:
       - id: image-layers-and-history
         title: "Layers and history"
@@ -169,7 +169,7 @@ modules:
     part: Foundations
     title: "Under the hood"
     outcome: "Explain and reproduce by hand what Docker does to run a container: the component chain, the OCI specs, namespaces, cgroups and overlay filesystems."
-    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
+    sandbox: { nodes: 1 }
     lessons:
       - id: engine-architecture
         title: "The Engine's moving parts"
@@ -197,7 +197,7 @@ modules:
     part: Building images
     title: "Writing Dockerfiles"
     outcome: "Write Dockerfiles that build correct, lint-clean, cache-efficient images from a controlled build context."
-    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
+    sandbox: { nodes: 1 }
     lessons:
       - id: first-dockerfile
         title: "Your first Dockerfile"
@@ -225,7 +225,7 @@ modules:
     part: Building images
     title: "Advanced builds with BuildKit"
     outcome: "Use Buildx and BuildKit features: builders, multi-stage builds, build arguments, cache and bind mounts, build secrets, exporters, the build tool's environment variables, and reproducible builds."
-    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
+    sandbox: { nodes: 1 }
     lessons:
       - id: buildx-and-builders
         title: "Buildx, BuildKit, and builders"
@@ -258,7 +258,7 @@ modules:
     part: Building images
     title: "Multi-platform builds and cache"
     outcome: "Build and publish images for several platforms, and make builds fast with the right driver and cache backend."
-    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
+    sandbox: { nodes: 1 }
     lessons:
       - id: platforms-and-manifest-lists
         title: "Platforms and image indexes"
@@ -288,7 +288,7 @@ modules:
     part: Building images
     title: "Bake"
     outcome: "Describe a project's builds declaratively with Bake and run them locally and in CI."
-    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
+    sandbox: { nodes: 1 }
     lessons:
       - id: bake-files-and-targets
         title: "Bake files, targets and groups"
@@ -313,7 +313,7 @@ modules:
     part: Data and networks
     title: "Storage"
     outcome: "Choose and use volumes, bind mounts, and tmpfs mounts to persist, share, back up, and protect container data, and find where Docker keeps image and container layers."
-    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
+    sandbox: { nodes: 1 }
     lessons:
       - id: writable-layer
         title: "The container writable layer"
@@ -347,7 +347,7 @@ modules:
     part: Data and networks
     title: "Networking"
     outcome: "Connect containers through bridge, user-defined, internal, host, and none networks and control what is reachable from where."
-    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 2 }
+    sandbox: { nodes: 2 }
     lessons:
       - id: default-bridge
         title: "The default bridge network"
@@ -371,7 +371,7 @@ modules:
     part: Data and networks
     title: "Advanced networking"
     outcome: "Explain how Docker networking works in the kernel and use the advanced drivers and firewall integration deliberately."
-    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 2 }
+    sandbox: { nodes: 2 }
     lessons:
       - id: how-publishing-works
         title: "How publishing works"
@@ -399,7 +399,7 @@ modules:
     part: Multi-container apps
     title: "Docker Compose"
     outcome: "Define, run, and operate multi-service applications with Compose files, including networks, volumes, healthchecks, profiles, and builds."
-    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
+    sandbox: { nodes: 1 }
     lessons:
       - id: compose-application-model
         title: "The Compose application model"
@@ -435,7 +435,7 @@ modules:
     part: Multi-container apps
     title: "Compose in depth"
     outcome: "Structure, compose and run large multi-service applications with the full Compose specification."
-    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
+    sandbox: { nodes: 1 }
     lessons:
       - id: merge-include-extends
         title: "Merging, include and extends"
@@ -478,7 +478,7 @@ modules:
     part: Operating the Engine
     title: "Debugging and observability"
     outcome: "Diagnose containers with logs, logging drivers, inspect templates, exec, events, stats, metrics, and exit codes."
-    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
+    sandbox: { nodes: 1 }
     lessons:
       - id: logs-deep-dive
         title: "Logs in depth"
@@ -520,7 +520,7 @@ modules:
     part: Operating the Engine
     title: "Engine administration"
     outcome: "Install, configure, restart and upgrade a Docker Engine safely."
-    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
+    sandbox: { nodes: 1 }
     lessons:
       - id: installing-on-linux
         title: "Installing Docker Engine on Linux"
@@ -550,7 +550,7 @@ modules:
     part: Operating the Engine
     title: "Contexts, the API and plugins"
     outcome: "Drive local and remote engines from the CLI, the API and the SDKs, and extend Docker with plugins."
-    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 2 }
+    sandbox: { nodes: 2 }
     lessons:
       - id: cli-config-and-credentials
         title: "The client's configuration and credentials"
@@ -581,7 +581,7 @@ modules:
     part: Security and supply chain
     title: "Security"
     outcome: "Reduce a container's privileges and exposure with non-root users, capabilities, read-only filesystems, seccomp, secrets handling, and supply-chain checks."
-    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
+    sandbox: { nodes: 1 }
     lessons:
       - id: security-model
         title: "The Docker security model"
@@ -608,7 +608,7 @@ modules:
     part: Security and supply chain
     title: "Engine hardening"
     outcome: "Harden the Engine itself, not just individual containers: run it without root, remap container users, set safe daemon defaults, and check a host against the CIS benchmark."
-    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
+    sandbox: { nodes: 1 }
     lessons:
       - id: rootless-mode
         title: "Rootless mode"
@@ -635,7 +635,7 @@ modules:
     part: Security and supply chain
     title: "Registries and distribution"
     outcome: "Operate registries and move images between them, online and offline."
-    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 2 }
+    sandbox: { nodes: 2 }
     lessons:
       - id: docker-hub-in-depth
         title: "Docker Hub in depth"
@@ -665,7 +665,7 @@ modules:
     part: Security and supply chain
     title: "Supply chain security"
     outcome: "Know what is in an image, where it came from, whether it is vulnerable and who signed it, and refuse images and sources that fail those checks."
-    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
+    sandbox: { nodes: 1 }
     lessons:
       - id: sbom-attestations
         title: "SBOM attestations"
@@ -699,6 +699,7 @@ modules:
     part: Production and orchestration
     title: "Production practices"
     outcome: "Ship images and containers that are healthy, small, well-tagged, signal-aware, bounded in resources, and cleaned up."
+    sandbox: { nodes: 1 }
     lessons:
       - id: healthchecks
         title: "Healthchecks"
@@ -722,6 +723,7 @@ modules:
     part: Production and orchestration
     title: "CI/CD"
     outcome: "Build, test, scan and ship images from CI with Docker's GitHub Actions, and promote the image you tested to production by its digest."
+    sandbox: { nodes: 1 }
     lessons:
       - id: pipeline-anatomy
         title: "Anatomy of an image pipeline"
@@ -807,6 +809,7 @@ modules:
     part: Production and orchestration
     title: "Docker to Kubernetes"
     outcome: "Run the images you build with Docker on Kubernetes: map Compose services to Pods, Deployments and Services, run a local cluster with kind, get images into it from a private registry or straight from Docker, and turn a Compose app into manifests with probes and Kustomize."
+    sandbox: { nodes: 1 }
     lessons:
       - id: concepts-map
         title: "From Docker to Kubernetes concepts"
@@ -851,6 +854,7 @@ modules:
     part: Desktop, workflows and platforms
     title: "Developer workflows"
     outcome: "Use Docker in the everyday inner development loop: scaffold a project with docker init, describe a development environment as a dev container, see edits live with bind mounts or Compose watch, attach a debugger to code in a container, and know when to move builds or the whole Engine to the cloud."
+    sandbox: { nodes: 1 }
     lessons:
       - id: docker-init
         title: "docker init"
@@ -871,6 +875,7 @@ modules:
     part: Desktop, workflows and platforms
     title: "Windows containers"
     outcome: "Understand how Windows containers work and differ from Linux ones, choose base images and isolation that match the host, build Windows images even from Linux, and run them with the right networks, storage, identity and Engine."
+    sandbox: { nodes: 1 }
     lessons:
       - id: how-windows-containers-work
         title: "How Windows containers work"
@@ -894,6 +899,7 @@ modules:
     part: Desktop, workflows and platforms
     title: "AI and Docker"
     outcome: "Run models with Model Runner and in Compose, package and share them, run MCP servers through the Toolkit and the gateway, define agents with Docker Agent, run coding agents in Docker Sandboxes with your own secrets, settings, MCP servers and kits, govern them with network, filesystem and MCP policies, run them in the cloud and drive them from code with the Sandboxes API, and control what Gordon, Docker's assistant, may do and see."
+    sandbox: { nodes: 1 }
     lessons:
       - id: model-runner-basics
         title: "Model Runner basics"
@@ -951,6 +957,7 @@ modules:
     part: Capstones
     title: "Capstone: ship a production-ready stack"
     outcome: "Build, harden, publish, operate and recover a three-service application end to end, using everything from [[containers-from-zero]] to [[production]]."
+    sandbox: { nodes: 1 }
     lessons:
       - id: brief-and-scaffold
         title: "Brief and scaffold"

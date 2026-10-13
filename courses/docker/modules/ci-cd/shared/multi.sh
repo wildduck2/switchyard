@@ -1,7 +1,7 @@
-# a registry on localhost:5000, and a repository in /root/lab/ci/multi whose build stage runs on the build platform
+# a registry on localhost:5000, and a repository in /home/learner/lab/ci/multi whose build stage runs on the build platform
 docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
 for i in $(seq 1 10); do curl -sf localhost:5000/v2/ >/dev/null && break; sleep 1; done
-mkdir -p /root/lab/ci/multi && cd /root/lab/ci/multi
+mkdir -p /home/learner/lab/ci/multi && cd /home/learner/lab/ci/multi
 cat > Dockerfile <<'DOCKERFILE'
 # the build stage runs on the builder's own platform, once for each target
 FROM --platform=$BUILDPLATFORM alpine:3.22 AS build

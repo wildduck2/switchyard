@@ -186,7 +186,7 @@ docker pass has not been installed
 $ echo s3cr3t | docker mcp secret set LAB_TOKEN
 docker pass has not been installed
 $ docker mcp oauth ls
-Get "http://localhost/apps": dial unix /root/.docker/desktop/tools.sock: connect: no such file or directory
+Get "http://localhost/apps": dial unix /home/learner/.docker/desktop/tools.sock: connect: no such file or directory
 ```
 
 `oauth` has two more subcommands beside `ls`, and both name an app rather than a server:
@@ -215,7 +215,7 @@ explain: "The problem being solved, in the docs' words: \"Each server requires s
 
 ```quiz
 id: mcp-desktop-only
-question: "On a host without Docker Desktop, `docker mcp secret ls` answers `docker pass has not been installed` and `docker mcp oauth ls` cannot find `/root/.docker/desktop/tools.sock`. What do these two have in common?"
+question: "On a host without Docker Desktop, `docker mcp secret ls` answers `docker pass has not been installed` and `docker mcp oauth ls` cannot find `~/.docker/desktop/tools.sock`. What do these two have in common?"
 options:
   - text: "Both are Desktop-side: secrets live in the store Desktop installs, and OAuth goes through Desktop's socket - so a gateway here reads its secrets from a file instead"
     correct: true
@@ -418,14 +418,14 @@ Servers are proposed as pull requests to `github.com/docker/mcp-registry`; once 
 ```console runnable
 $ ls -la ~/.docker/mcp
 total 9628
-drwxr-xr-x    3 root     root          4096 Sep 29 02:34 .
-drwxr-xr-x    8 root     root          4096 Sep 29 02:33 ..
--rw-------    1 root     root             0 Sep 29 02:33 .mcp-toolkit-migration.lock
-drwxr-xr-x    2 root     root          4096 Sep 29 02:34 catalogs
--rw-r--r--    1 root     root             0 Sep 29 02:33 config.yaml
--rw-r--r--    1 root     root       9842688 Sep 29 02:34 mcp-toolkit.db
--rw-r--r--    1 root     root             0 Sep 29 02:33 registry.yaml
--rw-r--r--    1 root     root             0 Sep 29 02:33 tools.yaml
+drwxr-xr-x 3 learner learner    4096 Sep 29 02:34 .
+drwxr-xr-x 8 learner learner    4096 Sep 29 02:33 ..
+-rw------- 1 learner learner       0 Sep 29 02:33 .mcp-toolkit-migration.lock
+drwxr-xr-x 2 learner learner    4096 Sep 29 02:34 catalogs
+-rw-r--r-- 1 learner learner       0 Sep 29 02:33 config.yaml
+-rw-r--r-- 1 learner learner 9842688 Sep 29 02:34 mcp-toolkit.db
+-rw-r--r-- 1 learner learner       0 Sep 29 02:33 registry.yaml
+-rw-r--r-- 1 learner learner       0 Sep 29 02:33 tools.yaml
 ```
 
 - **`mcp-toolkit.db`** is an SQLite database (its first bytes read `SQLite format 3`) holding catalogs and profiles. It was 45 056 bytes on a new install and 4 943 872 after the one catalog pull; this listing is later, with more catalogs.
@@ -548,7 +548,7 @@ What happened underneath shows with `gateway run --dry-run`, which starts the ga
 ```console runnable
 $ docker mcp gateway run --profile lab_tools --dry-run
 - Reading profile configuration...
-Warning: Failed to fetch secrets from secrets engine: secrets engine is not available: unavailable: dial unix /root/.cache/docker-secrets-engine/engine.sock: connect: no such file or directory
+Warning: Failed to fetch secrets from secrets engine: secrets engine is not available: unavailable: dial unix /home/learner/.cache/docker-secrets-engine/engine.sock: connect: no such file or directory
   - Loading 1 catalog(s) for dynamic tools
     - Processing catalog 'mcp/docker-mcp-catalog:latest' with 314 servers
   - Total servers loaded from all catalogs: 314
@@ -677,7 +677,7 @@ config:
 The file must be under `~/.docker/mcp/catalogs`:
 
 ```console runnable
-$ docker mcp profile server add lab_tools --server file:///root/dm/shout/shout-entry.yaml
+$ docker mcp profile server add lab_tools --server file:///home/learner/dm/shout/shout-entry.yaml
 invalid server value: local file path must resolve within Docker MCP catalogs directory
 $ docker mcp profile server add lab_tools --server file://shout.yaml
 Added 1 server(s) to profile lab_tools
@@ -748,14 +748,14 @@ $ docker mcp profile show lab_tools --format json | jq -c '.servers[] | {name: .
 `export` writes the profile as JSON and `import` reads it back, for a profile kept in a repository next to the code (the docs suggest `.docker/mcp-profile.json`):
 
 ```console runnable
-$ docker mcp profile export lab_tools /root/dm/lab_tools.json && jq -c 'keys, [.servers[] | keys]' /root/dm/lab_tools.json
-Exported profile lab_tools to /root/dm/lab_tools.json
+$ docker mcp profile export lab_tools /home/learner/dm/lab_tools.json && jq -c 'keys, [.servers[] | keys]' /home/learner/dm/lab_tools.json
+Exported profile lab_tools to /home/learner/dm/lab_tools.json
 ["id","name","secrets","servers","version"]
 [["catalogRef","image","secrets","snapshot","tools","type"],["config","image","secrets","snapshot","tools","type"]]
-$ jq -c '.servers[] | {name: .snapshot.server.name, config}' /root/dm/lab_tools.json
+$ jq -c '.servers[] | {name: .snapshot.server.name, config}' /home/learner/dm/lab_tools.json
 {"name":"time","config":null}
 {"name":"shout","config":{"prefix":"LAB: "}}
-$ docker mcp profile import /root/dm/lab_tools.json
+$ docker mcp profile import /home/learner/dm/lab_tools.json
 Imported profile lab_tools
 ```
 
@@ -987,7 +987,7 @@ Inside a repository:
 
 ```console runnable
 $ docker mcp client connect claude-code --profile lab_tools; cat .mcp.json
-=== Project-wide MCP Configurations (/root/dm/proj2) ===
+=== Project-wide MCP Configurations (/home/learner/dm/proj2) ===
  ● claude-code: connected
    MCP_DOCKER: Docker MCP Catalog (gateway server) (stdio)
  ● crush: disconnected
@@ -1101,9 +1101,9 @@ setup: |
   # a push that starts too early fails in the solution, where no output is captured
   for i in $(seq 40); do curl -sf -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 0.5; done
   docker mcp profile remove team_tools >/dev/null 2>&1
-  mkdir -p /root/lab/shout /root/.docker/mcp/catalogs
-  rm -f /root/lab/shout/trace
-  cat > /root/lab/shout/server.py <<'PY'
+  mkdir -p /home/learner/lab/shout /home/learner/.docker/mcp/catalogs
+  rm -f /home/learner/lab/shout/trace
+  cat > /home/learner/lab/shout/server.py <<'PY'
   import json, os, sys
 
   TOOLS = [{
@@ -1148,15 +1148,15 @@ setup: |
           print(json.dumps({"jsonrpc": "2.0", "id": msg["id"],
                             "error": {"code": -32601, "message": "method not found"}}), flush=True)
   PY
-  cat > /root/lab/shout/Dockerfile <<'DF'
+  cat > /home/learner/lab/shout/Dockerfile <<'DF'
   FROM python:3.13-alpine
   COPY server.py /server.py
   LABEL io.docker.server.metadata='{"name":"shout","title":"Shout","description":"Returns text in upper case","tools":[{"name":"shout","description":"Return the text in upper case"},{"name":"whoami","description":"Report what the container was given"}]}'
   USER nobody
   ENTRYPOINT ["python", "-u", "/server.py"]
   DF
-  docker build -q -t lab/shout-mcp:2 /root/lab/shout >/dev/null
-  cat > /root/.docker/mcp/catalogs/shout.yaml <<'Y'
+  docker build -q -t lab/shout-mcp:2 /home/learner/lab/shout >/dev/null
+  cat > /home/learner/.docker/mcp/catalogs/shout.yaml <<'Y'
   name: shout
   title: Shout
   type: server
@@ -1214,7 +1214,7 @@ checks:
         curl -s --max-time 5 localhost:5000/v2/_catalog 2>&1 | head -c 400; echo; \
         curl -s --max-time 5 localhost:5000/v2/lab/profiles/team_tools/tags/list 2>&1 | head -c 200; echo; \
         echo "--- which of the five solution lines ran, and what each returned:"; \
-        cat /root/lab/shout/trace 2>/dev/null || echo "  (no trace at all, so not one line ran)"; }
+        cat /home/learner/lab/shout/trace 2>/dev/null || echo "  (no trace at all, so not one line ran)"; }
     expect: application/vnd.docker.mcp.profile.v1+json
   - name: It holds shout and time
     run: |
@@ -1235,11 +1235,11 @@ checks:
     run: docker mcp tools call shout text=ready --gateway-arg=--profile=team_tools 2>&1 | tail -1
     expect: "TEAM: READY"
 solution: |
-  docker mcp profile create --name team_tools --server catalog://mcp/docker-mcp-catalog/time --server file://shout.yaml >> /root/lab/shout/trace 2>&1; echo "1 create exit=$?" >> /root/lab/shout/trace
-  docker mcp profile tools team_tools --disable time.convert_time >> /root/lab/shout/trace 2>&1; echo "2 tools exit=$?" >> /root/lab/shout/trace
-  docker mcp profile config team_tools --set 'shout.prefix=TEAM: ' >> /root/lab/shout/trace 2>&1; echo "3 config exit=$?" >> /root/lab/shout/trace
-  docker mcp profile push team_tools localhost:5000/lab/profiles/team_tools:v1 >> /root/lab/shout/trace 2>&1; echo "4 push exit=$?" >> /root/lab/shout/trace
-  docker mcp tools call shout text=ready --gateway-arg=--profile=team_tools >> /root/lab/shout/trace 2>&1; echo "5 call exit=$?" >> /root/lab/shout/trace
+  docker mcp profile create --name team_tools --server catalog://mcp/docker-mcp-catalog/time --server file://shout.yaml >> /home/learner/lab/shout/trace 2>&1; echo "1 create exit=$?" >> /home/learner/lab/shout/trace
+  docker mcp profile tools team_tools --disable time.convert_time >> /home/learner/lab/shout/trace 2>&1; echo "2 tools exit=$?" >> /home/learner/lab/shout/trace
+  docker mcp profile config team_tools --set 'shout.prefix=TEAM: ' >> /home/learner/lab/shout/trace 2>&1; echo "3 config exit=$?" >> /home/learner/lab/shout/trace
+  docker mcp profile push team_tools localhost:5000/lab/profiles/team_tools:v1 >> /home/learner/lab/shout/trace 2>&1; echo "4 push exit=$?" >> /home/learner/lab/shout/trace
+  docker mcp tools call shout text=ready --gateway-arg=--profile=team_tools >> /home/learner/lab/shout/trace 2>&1; echo "5 call exit=$?" >> /home/learner/lab/shout/trace
 ```
 
 ```task
@@ -1247,17 +1247,17 @@ id: approved-catalog
 title: An approved catalog and a connected client
 goal: |
   1. Create a catalog `localhost:5000/lab/approved:1` titled `Approved tools` with two servers: the image `lab/shout-mcp:2` and the Docker catalog's `time`. Push it.
-  2. `/root/lab/app` is a Git repository. Connect Claude Code there to the `team_tools` profile.
+  2. `~/lab/app` is a Git repository. Connect Claude Code there to the `team_tools` profile.
 hints:
   - "`docker mcp catalog create <ref> --title '…' --server docker://… --server catalog://…`, then `docker mcp catalog push <ref>`."
-  - "`docker mcp client connect claude-code --profile team_tools`, run from inside `/root/lab/app`."
+  - "`docker mcp client connect claude-code --profile team_tools`, run from inside `~/lab/app`."
   - "`cat .mcp.json` shows what Claude Code will start."
 setup: |
   docker start registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
   # every other registry setup in the course waits for /v2/ before anything pushes to it;
   # a push that starts too early fails in the solution, where no output is captured
   for i in $(seq 40); do curl -sf -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 0.5; done
-  docker image inspect lab/shout-mcp:2 >/dev/null 2>&1 || docker build -q -t lab/shout-mcp:2 /root/lab/shout >/dev/null
+  docker image inspect lab/shout-mcp:2 >/dev/null 2>&1 || docker build -q -t lab/shout-mcp:2 /home/learner/lab/shout >/dev/null
   # `docker mcp profile create --server catalog://mcp/docker-mcp-catalog/time` exits 1 with
   # "catalog mcp/docker-mcp-catalog:latest not found" when the catalog is absent, and then no
   # profile exists, nothing is pushed, and every later check reports a manifest error instead of
@@ -1269,8 +1269,8 @@ setup: |
   done
   docker mcp catalog list 2>/dev/null | grep -q '^mcp/docker-mcp-catalog' || docker mcp catalog pull mcp/docker-mcp-catalog
   docker mcp catalog remove localhost:5000/lab/approved:1 >/dev/null 2>&1
-  rm -rf /root/lab/app
-  mkdir -p /root/lab/app && cd /root/lab/app && git init -q .
+  rm -rf /home/learner/lab/app
+  mkdir -p /home/learner/lab/app && cd /home/learner/lab/app && git init -q .
 checks:
   - name: The Docker MCP Catalog is present, which the servers are named from
     # When this is 0, `docker mcp profile create --server catalog://mcp/docker-mcp-catalog/time`
@@ -1297,13 +1297,13 @@ checks:
       b=$(crane manifest --insecure localhost:5000/lab/approved:1 | jq -r '.layers[0].digest')
       crane blob --insecure "localhost:5000/lab/approved@$b" | jq -r '[.servers[].snapshot.server.name] | sort | join(" ")'
     expect: shout time
-  - name: Claude Code in /root/lab/app starts the gateway with team_tools
-    run: jq -c .mcpServers.MCP_DOCKER.args /root/lab/app/.mcp.json
+  - name: Claude Code in ~/lab/app starts the gateway with team_tools
+    run: jq -c .mcpServers.MCP_DOCKER.args /home/learner/lab/app/.mcp.json
     expect: '["mcp","gateway","run","--profile","team_tools"]'
 solution: |
   docker mcp catalog create localhost:5000/lab/approved:1 --title 'Approved tools' --server docker://lab/shout-mcp:2 --server catalog://mcp/docker-mcp-catalog/time
   docker mcp catalog push localhost:5000/lab/approved:1
-  cd /root/lab/app && docker mcp client connect claude-code --profile team_tools
+  cd /home/learner/lab/app && docker mcp client connect claude-code --profile team_tools
 ```
 
 ```mistakes Common mistakes

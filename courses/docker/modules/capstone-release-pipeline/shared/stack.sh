@@ -1,5 +1,5 @@
 # checkpoint 5: stack.yaml from "Deploy the stack", deployed with release 1 unless the stack runs
-cd /root/lab/release
+cd /home/learner/lab/release
 [ -s stack.yaml ] || cat > stack.yaml <<'EOF'
 services:
   status:

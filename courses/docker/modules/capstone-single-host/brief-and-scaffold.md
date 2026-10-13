@@ -139,7 +139,7 @@ explain: Networks are the firewall between services. `api` joins both because it
 ## The layout
 
 ```text
-/root/lab/m12
+/home/learner/lab/m12
 ├── compose.yaml          Lesson 3
 ├── api/                  the build context: only what the image needs
 │   ├── app.py
@@ -297,7 +297,7 @@ server {
 `api` is the Compose service name, resolved by Docker's embedded DNS on the `front` network. nginx resolves `proxy_pass` host names **once, while it reads the configuration**, and treats a name it cannot resolve as a fatal configuration error rather than something to retry. Run this file with nothing called `api` around and nginx does not start at all:
 
 ```console runnable
-$ docker run --rm -v /root/lab/m12/proxy/default.conf:/etc/nginx/conf.d/default.conf:ro nginx:alpine
+$ docker run --rm -v /home/learner/lab/m12/proxy/default.conf:/etc/nginx/conf.d/default.conf:ro nginx:alpine
 /docker-entrypoint.sh: Configuration complete; ready for start up
 2026/10/06 01:40:55 [emerg] 1#1: host not found in upstream "api" in /etc/nginx/conf.d/default.conf:5
 nginx: [emerg] host not found in upstream "api" in /etc/nginx/conf.d/default.conf:5
@@ -306,7 +306,7 @@ nginx: [emerg] host not found in upstream "api" in /etc/nginx/conf.d/default.con
 `[emerg]` is nginx's fatal level, and line 5 is the `proxy_pass`. This is why the configuration cannot be checked on its own: `nginx -t` has to resolve the name too, so a syntax check needs something answering to `api`, even a fake one:
 
 ```console runnable
-$ docker run --rm --add-host api:127.0.0.1 -v /root/lab/m12/proxy/default.conf:/etc/nginx/conf.d/default.conf:ro nginx:alpine nginx -t
+$ docker run --rm --add-host api:127.0.0.1 -v /home/learner/lab/m12/proxy/default.conf:/etc/nginx/conf.d/default.conf:ro nginx:alpine nginx -t
 nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
 nginx: configuration file /etc/nginx/nginx.conf test is successful
 ```
@@ -316,19 +316,19 @@ In the real stack, startup order (Lesson 3) is what guarantees `api` is resolvab
 ## The token
 
 ```sh runnable
-cd /root/lab/m12
+cd /home/learner/lab/m12
 head -c 30 /dev/urandom | base64 > secrets/api_token.txt
-chown 10001 secrets/api_token.txt
-chmod 400 secrets/api_token.txt
+sudo chown 10001 secrets/api_token.txt
+sudo chmod 400 secrets/api_token.txt
 ```
 
 Thirty random bytes make a 40-character token, and the file is 41 bytes with its newline:
 
 ```console runnable
-$ tr -d '\n' < secrets/api_token.txt | wc -c
+$ sudo cat secrets/api_token.txt | tr -d '\n' | wc -c
 40
 $ stat -c '%i %u %g %a' secrets/api_token.txt
-46427 10001 0 400
+46427 10001 1000 400
 ```
 
 The ownership matters more than it looks. Compose delivers a secret that comes from a `file:` as a **bind mount** of that file, so the container sees the host's own owner and mode — and the `uid`, `gid` and `mode` options of the long secret syntax are **ignored** for file secrets. Ask for all three and watch them have no effect:
@@ -351,7 +351,7 @@ secrets:
 
 ```console runnable
 $ docker compose run --rm probe
-46427 10001 0 400
+46427 10001 1000 400
 ```
 
 The same inode, the same owner, the same mode as on the host: one file, mounted, not a copy Docker made and could have re-owned. The documentation is explicit that this is silent — a bind mount cannot remap a UID, so Compose drops the request without a word.
@@ -365,7 +365,7 @@ secrets:
 ```
 
 ```console runnable
-$ TOKEN=$(cat secrets/api_token.txt) docker compose run --rm probe
+$ TOKEN=$(sudo cat secrets/api_token.txt) docker compose run --rm probe
 60625 999 999 444
 ```
 
@@ -374,9 +374,9 @@ A different inode — a new file — owned `999:999` with mode `444`, exactly as
 So the API will run as user `10001` (Lesson 2), and the token has to be readable by that UID on the host. A token left owned by root with mode `600` is present at `/run/secrets/api_token` and unreadable to the API. Worth doing once, because of how little there is to see:
 
 ```console runnable
-$ chown 0:0 secrets/api_token.txt && chmod 600 secrets/api_token.txt
+$ sudo chown 0:0 secrets/api_token.txt && sudo chmod 600 secrets/api_token.txt
 $ ls -l secrets/api_token.txt
--rw-------    1 root     root            41 Oct  8 12:29 secrets/api_token.txt
+-rw------- 1 root root 41 Oct  8 12:29 secrets/api_token.txt
 $ docker compose up -d --force-recreate api
 $ docker inspect -f '{{.State.Health.Status}}' capstone-api-1
 healthy
@@ -393,12 +393,13 @@ Owned by `10001` with mode `400`, only the API's user and root can read it, and 
 
 ```command
 id: chown-token
-question: In `/root/lab/m12`, make user ID `10001` the owner of `secrets/api_token.txt`.
+question: In `~/lab/m12`, make user ID `10001` the owner of `secrets/api_token.txt`.
 accept:
+  - sudo chown 10001 secrets/api_token.txt
   - chown 10001 secrets/api_token.txt
   - chown 10001:10001 secrets/api_token.txt
   - chown 10001 ./secrets/api_token.txt
-pattern: '^chown 10001(:10001)? (\./)?secrets/api_token\.txt$'
+pattern: '^(sudo )?chown 10001(:10001)? (\./)?secrets/api_token\.txt$'
 ```
 
 ```quiz
@@ -440,7 +441,7 @@ explain: "The same inode appears on both sides, so there is one file, not a copy
 id: scaffold
 title: Scaffold the project
 goal: |
-  The button below writes `api/app.py` from this lesson into `/root/lab/m12`. Create the rest of the scaffold there:
+  The button below writes `api/app.py` from this lesson into `~/lab/m12`. Create the rest of the scaffold there:
 
   - `api/.dockerignore` that excludes `__pycache__`, `*.pyc` and `.env`
   - `proxy/default.conf` that proxies every request to `http://api:8000`
@@ -449,21 +450,21 @@ setup: |
   @include shared/app.sh
 checks:
   - name: The layout is there
-    run: cd /root/lab/m12 && ls api/app.py api/.dockerignore proxy/default.conf secrets/api_token.txt >/dev/null && echo scaffolded
+    run: cd /home/learner/lab/m12 && ls api/app.py api/.dockerignore proxy/default.conf secrets/api_token.txt >/dev/null && echo scaffolded
     expect: scaffolded
   - name: .dockerignore excludes caches, bytecode and .env
-    run: f=/root/lab/m12/api/.dockerignore; grep -Eq '(^|/)__pycache__/?$' $f && grep -Eq '(^|/)\*\.pyc$' $f && grep -Eq '(^|/)\.env$' $f && echo ignored
+    run: f=/home/learner/lab/m12/api/.dockerignore; grep -Eq '(^|/)__pycache__/?$' $f && grep -Eq '(^|/)\*\.pyc$' $f && grep -Eq '(^|/)\.env$' $f && echo ignored
     expect: ignored
   - name: The proxy configuration is valid and points at api:8000
-    run: cd /root/lab/m12 && c=$(grep -cE 'proxy_pass +http://api:8000/?;' proxy/default.conf 2>/dev/null); echo "${c:-0}"; docker run --rm --add-host api:127.0.0.1 -v /root/lab/m12/proxy:/etc/nginx/conf.d:ro nginx:alpine nginx -t 2>&1 | grep -c 'syntax is ok'
+    run: cd /home/learner/lab/m12 && c=$(grep -cE 'proxy_pass +http://api:8000/?;' proxy/default.conf 2>/dev/null); echo "${c:-0}"; docker run --rm --add-host api:127.0.0.1 -v /home/learner/lab/m12/proxy:/etc/nginx/conf.d:ro nginx:alpine nginx -t 2>&1 | grep -c 'syntax is ok'
     expect: |-
       1
       1
   - name: The token is long enough and only user 10001 can read it
-    run: f=/root/lab/m12/secrets/api_token.txt; [ "$(tr -d '\n' < $f | wc -c)" -ge 32 ] && echo long; stat -c '%u %a' $f
+    run: f=/home/learner/lab/m12/secrets/api_token.txt; [ "$(sudo cat $f | tr -d '\n' | wc -c)" -ge 32 ] && echo long; stat -c '%u %a' $f
     match: '^long\n10001 [46]00$'
 solution: |
-  mkdir -p /root/lab/m12/api /root/lab/m12/proxy /root/lab/m12/secrets && cd /root/lab/m12
+  mkdir -p /home/learner/lab/m12/api /home/learner/lab/m12/proxy /home/learner/lab/m12/secrets && cd /home/learner/lab/m12
   printf '__pycache__\n*.pyc\n.env\n' > api/.dockerignore
   cat > proxy/default.conf <<'EOF'
   server {
@@ -477,7 +478,7 @@ solution: |
   }
   EOF
   head -c 30 /dev/urandom | base64 > secrets/api_token.txt
-  chown 10001 secrets/api_token.txt
-  chmod 400 secrets/api_token.txt
-  cd /root
+  sudo chown 10001 secrets/api_token.txt
+  sudo chmod 400 secrets/api_token.txt
+  cd /home/learner
 ```

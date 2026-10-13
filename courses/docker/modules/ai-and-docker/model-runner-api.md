@@ -517,14 +517,14 @@ Would run: docker run --rm -p 3000:8080 -v openwebui_data:/app/backend/data -e O
 `docker model skills` writes a skill (instructions an AI coding assistant reads) about Model Runner into Claude Code's, Codex's or OpenCode's skills folder with `--claude`, `--codex` or `--opencode`, or anywhere with `--dest`:
 
 ```console runnable
-$ docker model skills --dest /root/dm/skills
-Installed Docker Model Runner skills to /root/dm/skills
-$ find /root/dm/skills
-/root/dm/skills
-/root/dm/skills/docker-model-runner
-/root/dm/skills/docker-model-runner/references
-/root/dm/skills/docker-model-runner/references/docker-model-guide.md
-/root/dm/skills/docker-model-runner/SKILL.md
+$ docker model skills --dest /home/learner/dm/skills
+Installed Docker Model Runner skills to /home/learner/dm/skills
+$ find /home/learner/dm/skills
+/home/learner/dm/skills
+/home/learner/dm/skills/docker-model-runner
+/home/learner/dm/skills/docker-model-runner/references
+/home/learner/dm/skills/docker-model-runner/references/docker-model-guide.md
+/home/learner/dm/skills/docker-model-runner/SKILL.md
 ```
 
 **Open WebUI** is a chat interface in the browser. The docs' Compose file points it at the Ollama dialect:
@@ -586,37 +586,37 @@ solution: |
 id: short-answer
 title: A short, repeatable answer on file
 goal: |
-  Save the full JSON response of one chat completion to `/root/lab/api/answer.json`. Send it to the OpenAI-compatible endpoint for `ai/smollm2:360M-Q4_K_M`, with a system message that asks for one word and a user message of your choice. Make the answer repeatable (temperature 0) and at most 10 tokens long.
+  Save the full JSON response of one chat completion to `~/lab/api/answer.json`. Send it to the OpenAI-compatible endpoint for `ai/smollm2:360M-Q4_K_M`, with a system message that asks for one word and a user message of your choice. Make the answer repeatable (temperature 0) and at most 10 tokens long.
 hints:
   - "The endpoint is `http://localhost:12434/engines/v1/chat/completions`, with `Content-Type: application/json`."
   - "`max_tokens` caps the answer; `usage.completion_tokens` shows how many it used."
-  - "`curl -s … -o /root/lab/api/answer.json` saves the response unchanged."
+  - "`curl -s … -o ~/lab/api/answer.json` saves the response unchanged."
   - "The last check reads your request back from `docker model requests`, which forgets a model's requests when it unloads after five idle minutes: check soon after sending it, or send it again."
 setup: |
   m=$(getent hosts mirror | awk '{print $1; exit}'); [ -n "$m" ] && export MODEL_RUNNER_REGISTRY_MIRRORS=http://$m:5000
   docker model install-runner >/dev/null 2>&1
   docker model pull ai/smollm2:360M-Q4_K_M >/dev/null 2>&1
-  rm -rf /root/lab/api && mkdir -p /root/lab/api
+  rm -rf /home/learner/lab/api && mkdir -p /home/learner/lab/api
 checks:
   - name: answer.json is a chat completion from the assistant
-    run: jq -r '.object + " " + .choices[0].message.role' /root/lab/api/answer.json
+    run: jq -r '.object + " " + .choices[0].message.role' /home/learner/lab/api/answer.json
     expect: chat.completion assistant
   - name: The answer used at most 10 tokens
-    run: jq -r '.usage.completion_tokens <= 10' /root/lab/api/answer.json
+    run: jq -r '.usage.completion_tokens <= 10' /home/learner/lab/api/answer.json
     expect: "true"
   - name: The request had a system message, temperature 0 and max_tokens 10 or fewer
     run: docker model requests --model ai/smollm2:360M-Q4_K_M | jq -r '[.[].records[] | select(.url == "/engines/v1/chat/completions") | .request | fromjson | select(.temperature == 0 and .max_tokens <= 10 and .messages[0].role == "system")] | length > 0'
     expect: "true"
 solution: |
-  curl -s http://localhost:12434/engines/v1/chat/completions -H 'Content-Type: application/json' -d '{"model":"ai/smollm2:360M-Q4_K_M","messages":[{"role":"system","content":"Answer in one word."},{"role":"user","content":"What runs containers?"}],"temperature":0,"max_tokens":10}' -o /root/lab/api/answer.json
-  jq '{content: .choices[0].message.content, usage}' /root/lab/api/answer.json
+  curl -s http://localhost:12434/engines/v1/chat/completions -H 'Content-Type: application/json' -d '{"model":"ai/smollm2:360M-Q4_K_M","messages":[{"role":"system","content":"Answer in one word."},{"role":"user","content":"What runs containers?"}],"temperature":0,"max_tokens":10}' -o /home/learner/lab/api/answer.json
+  jq '{content: .choices[0].message.content, usage}' /home/learner/lab/api/answer.json
 ```
 
 ```task
 id: embed-two
 title: Embeddings for two sentences
 goal: |
-  Save embeddings for the two sentences `a container is a process` and `an image is a template`, made in one request by `ai/nomic-embed-text-v1.5`, to `/root/lab/api/vectors.json`, as the OpenAI-compatible endpoint returns them.
+  Save embeddings for the two sentences `a container is a process` and `an image is a template`, made in one request by `ai/nomic-embed-text-v1.5`, to `~/lab/api/vectors.json`, as the OpenAI-compatible endpoint returns them.
 hints:
   - "Pull the model first: the API does not pull."
   - "The endpoint is `/engines/v1/embeddings`; `input` takes a list."
@@ -625,18 +625,18 @@ setup: |
   m=$(getent hosts mirror | awk '{print $1; exit}'); [ -n "$m" ] && export MODEL_RUNNER_REGISTRY_MIRRORS=http://$m:5000
   docker model install-runner >/dev/null 2>&1
   docker model rm ai/nomic-embed-text-v1.5 >/dev/null 2>&1 || true
-  mkdir -p /root/lab/api && rm -f /root/lab/api/vectors.json
+  mkdir -p /home/learner/lab/api && rm -f /home/learner/lab/api/vectors.json
 checks:
   - name: The embedding model is pulled
     run: docker model ls --json | jq -r '.[].tags[]' | grep -cx 'docker.io/ai/nomic-embed-text-v1.5:latest'
     expect: "1"
   - name: vectors.json has two embeddings of 768 numbers from that model
-    run: jq -r '[.model, (.data | length), (.data | map(.embedding | length) | unique | join(","))] | join(" ")' /root/lab/api/vectors.json
+    run: jq -r '[.model, (.data | length), (.data | map(.embedding | length) | unique | join(","))] | join(" ")' /home/learner/lab/api/vectors.json
     expect: ai/nomic-embed-text-v1.5 2 768
 solution: |
   docker model pull ai/nomic-embed-text-v1.5
-  curl -s http://localhost:12434/engines/v1/embeddings -H 'Content-Type: application/json' -d '{"model":"ai/nomic-embed-text-v1.5","input":["a container is a process","an image is a template"]}' -o /root/lab/api/vectors.json
-  jq -c '{model, n: (.data | length), dims: (.data[0].embedding | length)}' /root/lab/api/vectors.json
+  curl -s http://localhost:12434/engines/v1/embeddings -H 'Content-Type: application/json' -d '{"model":"ai/nomic-embed-text-v1.5","input":["a container is a process","an image is a template"]}' -o /home/learner/lab/api/vectors.json
+  jq -c '{model, n: (.data | length), dims: (.data[0].embedding | length)}' /home/learner/lab/api/vectors.json
 ```
 
 ```mistakes Common mistakes

@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { renderToStaticMarkup } from "react-dom/server"
 
 import type { CourseIcon as CourseIconName } from "@switchyard/kit/types"
-import { CourseIcon } from "../course-icon"
+import { brandColor, CourseIcon } from "../course-icon"
 
 const COURSES = join(import.meta.dir, "../../../../../courses")
 
@@ -18,6 +18,14 @@ describe("CourseIcon", () => {
       expect(svg).toContain('fill="currentColor"')
       expect(svg).toMatch(/<path d="M[^"]{200,}"/)
     }
+  })
+
+  it("draws a logo in its brand's colour where asked, Docker's blue and Rust's orange, and in the text's elsewhere", () => {
+    expect(brandColor("docker")).toBe("#2496ED")
+    expect(brandColor("rust")).toBe("#F74C00")
+    expect(renderToStaticMarkup(<CourseIcon icon="docker" brand />)).toContain('style="color:#2496ED"')
+    expect(renderToStaticMarkup(<CourseIcon icon="rust" brand />)).toContain('style="color:#F74C00"')
+    expect(renderToStaticMarkup(<CourseIcon icon="rust" />)).not.toContain("style=")
   })
 
   it("is decoration beside the course's title, unless it stands alone and needs a name", () => {

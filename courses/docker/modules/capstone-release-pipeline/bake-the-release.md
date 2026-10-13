@@ -175,7 +175,7 @@ target "broken" {
 }
 ```
 
-It lives in `/root/lab/release`, outside `app/`, and Bake reads `docker-bake.hcl` from the current directory on its own ([[bake]]).
+It lives in `~/lab/release`, outside `app/`, and Bake reads `docker-bake.hcl` from the current directory on its own ([[bake]]).
 
 **`variable "REGISTRY"` and `variable "VERSION"`** declare variables with defaults. An environment variable of the same name overrides a default: `VERSION=2 docker buildx bake` builds release 2 with no change to the file. The registry is a variable too, so the same file can push elsewhere.
 
@@ -198,7 +198,7 @@ It lives in `/root/lab/release`, outside `app/`, and Bake reads `docker-bake.hcl
 `--print` shows the result of reading the file, variables and inheritance included, and builds nothing:
 
 ```console runnable
-$ cd /root/lab/release
+$ cd /home/learner/lab/release
 $ docker buildx bake --print
 #1 [internal] load local bake definitions
 #1 reading docker-bake.hcl 664B / 664B done
@@ -624,7 +624,7 @@ Run without `--rm`, `docker logs` would show the two lines that the service prin
 id: bake-release
 title: Build release 1
 goal: |
-  The button below brings back the swarm, the registry and the keys from the brief, and removes `app/Dockerfile`, `docker-bake.hcl` and `meta.json` from `/root/lab/release`. Write them again, then build:
+  The button below brings back the swarm, the registry and the keys from the brief, and removes `app/Dockerfile`, `docker-bake.hcl` and `meta.json` from `~/lab/release`. Write them again, then build:
 
   - `app/Dockerfile` with a **build** stage from `golang:1.27-alpine` that runs on the **builder's platform** and compiles a static `/status` for the **target platform**, setting `main.version` from the build argument **VERSION** (default `dev`) and `main.healthy` from **HEALTHY** (default `true`); and a final stage from **scratch** with `/status` only, the user **65532:65532**, port **8080**, a health check running `/status -check` every **5s** with a **2s** timeout, a **5s** start period and **2** retries, and the entrypoint `/status`
   - `docker-bake.hcl` with the variables **REGISTRY** (default `127.0.0.1:5000`) and **VERSION** (default `1`), a default group with **status**, a target **status** building `app/` for `linux/amd64` and `linux/arm64`, tagged `${REGISTRY}/status:${VERSION}`, with an SBOM, provenance in **max** mode and a registry output; and a target **broken** that inherits it and sets **HEALTHY** to `false`
@@ -637,24 +637,24 @@ setup: |
   @include shared/swarm.sh
   @include shared/app.sh
   @include shared/registry.sh
-  cd /root/lab/release && rm -f app/Dockerfile docker-bake.hcl meta.json
+  cd /home/learner/lab/release && rm -f app/Dockerfile docker-bake.hcl meta.json
   # also drop the release itself, so the checks that read the registry start from nothing
   crane delete 127.0.0.1:5000/status:1 >/dev/null 2>&1; true
 checks:
   - name: "The target status builds app/ for both platforms, as 127.0.0.1:5000/status:1, with an SBOM and max provenance, to the registry"
-    run: cd /root/lab/release && docker buildx bake --print status 2>/dev/null | jq -c '.target.status | [.context, .platforms, .tags, ([.attest[] | .type + (if .mode then "," + .mode else "" end)] | sort), .output, .args.VERSION]'
+    run: cd /home/learner/lab/release && docker buildx bake --print status 2>/dev/null | jq -c '.target.status | [.context, .platforms, .tags, ([.attest[] | .type + (if .mode then "," + .mode else "" end)] | sort), .output, .args.VERSION]'
     expect: '["app",["linux/amd64","linux/arm64"],["127.0.0.1:5000/status:1"],["provenance,max","sbom"],[{"type":"registry"}],"1"]'
   - name: VERSION from the environment sets the tag, the build argument and the version label
-    run: cd /root/lab/release && VERSION=7 docker buildx bake --print status 2>/dev/null | jq -c '.target.status | [.tags, .args.VERSION, .labels["org.opencontainers.image.version"]]'
+    run: cd /home/learner/lab/release && VERSION=7 docker buildx bake --print status 2>/dev/null | jq -c '.target.status | [.tags, .args.VERSION, .labels["org.opencontainers.image.version"]]'
     expect: '[["127.0.0.1:5000/status:7"],"7","7"]'
   - name: The target broken inherits status and sets HEALTHY to false
-    run: cd /root/lab/release && docker buildx bake --print broken 2>/dev/null | jq -c '.target.broken | [.context, .platforms, .tags, .args.HEALTHY]'
+    run: cd /home/learner/lab/release && docker buildx bake --print broken 2>/dev/null | jq -c '.target.broken | [.context, .platforms, .tags, .args.HEALTHY]'
     expect: '["app",["linux/amd64","linux/arm64"],["127.0.0.1:5000/status:1"],"false"]'
   - name: 127.0.0.1:5000/status:1 is an index of two platforms and their attestation manifests
     run: docker buildx imagetools inspect 127.0.0.1:5000/status:1 --format '{{json .Manifest}}' | jq -c '[.manifests[] | .platform.os + "/" + .platform.architecture] | sort'
     expect: '["linux/amd64","linux/arm64","unknown/unknown","unknown/unknown"]'
   - name: meta.json has the digest the registry holds for status:1
-    run: cd /root/lab/release && m=$(jq -r '.status["containerimage.digest"]' meta.json 2>/dev/null); r=$(docker buildx imagetools inspect 127.0.0.1:5000/status:1 --format '{{json .Manifest}}' 2>/dev/null | jq -r .digest); case "$m" in sha256:*) [ "$m" = "$r" ] && echo same;; esac
+    run: cd /home/learner/lab/release && m=$(jq -r '.status["containerimage.digest"]' meta.json 2>/dev/null); r=$(docker buildx imagetools inspect 127.0.0.1:5000/status:1 --format '{{json .Manifest}}' 2>/dev/null | jq -r .digest); case "$m" in sha256:*) [ "$m" = "$r" ] && echo same;; esac
     expect: same
   - name: Both platforms have an SBOM, and provenance that holds the Dockerfile
     run: |-
@@ -677,7 +677,7 @@ checks:
     run: docker rm -f -v status-check >/dev/null 2>&1; docker run -d --rm --pull always --name status-check -p 127.0.0.1:18090:8080 127.0.0.1:5000/status:1 >/dev/null 2>&1; for i in $(seq 1 20); do [ "$(docker inspect -f '{{.State.Health.Status}}' status-check 2>/dev/null)" = healthy ] && break; sleep 1; done; echo "$(docker inspect -f '{{.State.Health.Status}}' status-check 2>/dev/null) $(curl -s --max-time 2 127.0.0.1:18090/ | cut -d' ' -f1-2)"; docker rm -f -v status-check >/dev/null 2>&1
     expect: healthy release 1
 solution: |
-  cd /root/lab/release
+  cd /home/learner/lab/release
   cat > app/Dockerfile <<'EOF'
   FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
   ARG TARGETOS TARGETARCH VERSION=dev HEALTHY=true
@@ -725,5 +725,5 @@ solution: |
   }
   EOF
   docker buildx bake --metadata-file meta.json
-  cd /root
+  cd /home/learner
 ```

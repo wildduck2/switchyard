@@ -31,7 +31,7 @@ resources:
 Bake wrote the digest it pushed into `meta.json`:
 
 ```console runnable
-$ cd /root/lab/release
+$ cd /home/learner/lab/release
 $ digest=$(jq -r '.status["containerimage.digest"]' meta.json)
 $ echo $digest
 sha256:f6bab195f0b80dcdc44b092f3cce92051be61a0e1bd68909c2acc0c5eb58d550
@@ -458,7 +458,7 @@ explain: "A tag is a name that anyone with push access can move; a digest names 
 id: sign-release
 title: Sign release 1
 goal: |
-  The button below brings back the swarm, the registry, the keys, the Dockerfile and the Bake file, and builds a fresh release 1, whose digest is in `/root/lab/release/meta.json` and has no signature yet.
+  The button below brings back the swarm, the registry, the keys, the Dockerfile and the Bake file, and builds a fresh release 1, whose digest is in `~/lab/release/meta.json` and has no signature yet.
 
   - Sign that digest with `cosign.key`, the signing configuration `offline.json`, and the annotation **release=1**
 hints:
@@ -469,33 +469,33 @@ setup: |
   @include shared/app.sh
   @include shared/registry.sh
   @include shared/build.sh
-  cd /root/lab/release && rm -f meta.json && VERSION=1 docker buildx bake --metadata-file meta.json >/dev/null 2>&1
+  cd /home/learner/lab/release && rm -f meta.json && VERSION=1 docker buildx bake --metadata-file meta.json >/dev/null 2>&1
 checks:
   - name: meta.json has the digest that status:1 points to
-    run: cd /root/lab/release && [ "$(jq -r '.status["containerimage.digest"]' meta.json)" = "$(crane digest 127.0.0.1:5000/status:1)" ] && echo same
+    run: cd /home/learner/lab/release && [ "$(jq -r '.status["containerimage.digest"]' meta.json)" = "$(crane digest 127.0.0.1:5000/status:1)" ] && echo same
     expect: same
   - name: That digest verifies with cosign.pub and release=1
-    run: cd /root/lab/release && cosign verify --key cosign.pub --insecure-ignore-tlog=true -a release=1 127.0.0.1:5000/status@$(jq -r '.status["containerimage.digest"]' meta.json) >/dev/null 2>&1 && echo verified
+    run: cd /home/learner/lab/release && cosign verify --key cosign.pub --insecure-ignore-tlog=true -a release=1 127.0.0.1:5000/status@$(jq -r '.status["containerimage.digest"]' meta.json) >/dev/null 2>&1 && echo verified
     expect: verified
   - name: Its signature is a Sigstore bundle whose subject is the release, listed under the fallback tag
     run: |-
-      cd /root/lab/release
+      cd /home/learner/lab/release
       d=$(jq -r '.status["containerimage.digest"]' meta.json)
       sig=$(crane manifest 127.0.0.1:5000/status:sha256-${d#sha256:} | jq -r '.manifests[0].digest')
       crane manifest 127.0.0.1:5000/status@$sig | jq -c --arg d "$d" '[.artifactType, .subject.digest == $d]'
     expect: '["application/vnd.dev.sigstore.bundle.v0.3+json",true]'
   - name: The signature was made without a transparency log
     run: |-
-      cd /root/lab/release
+      cd /home/learner/lab/release
       d=$(jq -r '.status["containerimage.digest"]' meta.json)
       for sig in $(crane manifest 127.0.0.1:5000/status:sha256-${d#sha256:} | jq -r '.manifests[].digest'); do
         crane blob 127.0.0.1:5000/status@$(crane manifest 127.0.0.1:5000/status@$sig | jq -r '.layers[0].digest') | jq '.verificationMaterial.tlogEntries // [] | length'
       done | sort -u
     expect: "0"
 solution: |
-  cd /root/lab/release
+  cd /home/learner/lab/release
   export COSIGN_PASSWORD=lab-pass
   digest=$(jq -r '.status["containerimage.digest"]' meta.json)
   cosign sign --yes --key cosign.key --signing-config offline.json -a release=1 127.0.0.1:5000/status@$digest
-  cd /root
+  cd /home/learner
 ```

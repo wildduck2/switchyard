@@ -85,7 +85,7 @@ $ docker image inspect lab/sbx:0.46.0 >/dev/null 2>&1 || {
   echo 5377697463687961726453616e64626f > machine-id &&
   printf 'FROM debian:trixie-slim\nCOPY sbx /usr/local/bin/sbx\nCOPY machine-id /etc/machine-id\nENV SBX_NO_TELEMETRY=1\n' > Dockerfile &&
   docker build -q -t lab/sbx:0.46.0 . >/dev/null
-  cd /root/lab; rm -rf "$d"
+  cd /home/learner/lab; rm -rf "$d"
 }
 ```
 
@@ -206,8 +206,8 @@ error: --gpu is not supported with --cloud; GPU passthrough attaches the local h
 $ sbx --cloud create --profile strict shell
 error: --profile is not supported with --cloud; governance profiles are local-only
   try: sbx --cloud create --help
-$ sbx --cloud create shell /root/lab
-error: workspace paths are not supported in --cloud mode (workspaces don't apply); drop the positional path(s): /root/lab
+$ sbx --cloud create shell /home/learner/lab
+error: workspace paths are not supported in --cloud mode (workspaces don't apply); drop the positional path(s): /home/learner/lab
   try: sbx --cloud create --help
 ```
 
@@ -1755,9 +1755,9 @@ items:
 id: cloud-env
 title: A local environment file, made cloud-ready
 goal: |
-  `/root/lab/cloud/local.sbxenv.yaml` describes a project's local sandbox. The lab image `lab/sbx:0.46.0` is built.
+  `~/lab/cloud/local.sbxenv.yaml` describes a project's local sandbox. The lab image `lab/sbx:0.46.0` is built.
 
-  Write `/root/lab/cloud/cloud.sbxenv.yaml`, a cloud version of it:
+  Write `~/lab/cloud/cloud.sbxenv.yaml`, a cloud version of it:
 
   1. The sandbox is named `web-project`.
   2. It keeps the `shell` agent and `PROJECT_NAME: example`.
@@ -1765,7 +1765,7 @@ goal: |
   4. The GitHub token still comes from `gh auth token`, resolved once when the sandbox is created.
   5. It declares nothing a cloud environment rejects.
 
-  Check it with `sbx --cloud env plan ./cloud.sbxenv.yaml` from `/root/lab/cloud`, using the lab's wrapper `sbx() { docker run --rm -i --network none -v "$PWD":/w -w /w lab/sbx:0.46.0 sbx "$@"; }`. It's ready when the only error left is `error: Not authenticated to Docker`.
+  Check it with `sbx --cloud env plan ./cloud.sbxenv.yaml` from `~/lab/cloud`, using the lab's wrapper `sbx() { docker run --rm -i --network none -v "$PWD":/w -w /w lab/sbx:0.46.0 sbx "$@"; }`. It's ready when the only error left is `error: Not authenticated to Docker`.
 hints:
   - "Start with `cp local.sbxenv.yaml cloud.sbxenv.yaml` and plan it. Each run names one problem. Fix it and plan again."
   - "The shapes are micro 1/2g, small 2/4g, medium 4/8g, large 8/16g and xl 16/32g."
@@ -1781,10 +1781,10 @@ setup: |
     echo 5377697463687961726453616e64626f > machine-id &&
     printf 'FROM debian:trixie-slim\nCOPY sbx /usr/local/bin/sbx\nCOPY machine-id /etc/machine-id\nENV SBX_NO_TELEMETRY=1\n' > Dockerfile &&
     docker build -q -t lab/sbx:0.46.0 . >/dev/null
-    cd /root/lab; rm -rf "$d"
+    cd /home/learner/lab; rm -rf "$d"
   }
-  mkdir -p /root/lab/cloud
-  cd /root/lab/cloud
+  mkdir -p /home/learner/lab/cloud
+  cd /home/learner/lab/cloud
   rm -f cloud.sbxenv.yaml
   cat > local.sbxenv.yaml <<'Y'
   schemaVersion: "1"
@@ -1810,30 +1810,30 @@ setup: |
 checks:
   - name: "`sbx --cloud env plan` gets as far as sign-in"
     run: |
-      cd /root/lab/cloud && docker run --rm --network none -v "$PWD":/w -w /w lab/sbx:0.46.0 sbx --cloud env plan ./cloud.sbxenv.yaml 2>&1 | head -1
+      cd /home/learner/lab/cloud && docker run --rm --network none -v "$PWD":/w -w /w lab/sbx:0.46.0 sbx --cloud env plan ./cloud.sbxenv.yaml 2>&1 | head -1
     expect: "error: Not authenticated to Docker"
   - name: The sandbox is named `web-project`
     run: |
-      yq '.name' /root/lab/cloud/cloud.sbxenv.yaml
+      yq '.name' /home/learner/lab/cloud/cloud.sbxenv.yaml
     expect: web-project
   - name: It keeps the `shell` agent and `PROJECT_NAME`
     run: |
-      yq '.agent + " " + .env.PROJECT_NAME' /root/lab/cloud/cloud.sbxenv.yaml
+      yq '.agent + " " + .env.PROJECT_NAME' /home/learner/lab/cloud/cloud.sbxenv.yaml
     expect: shell example
   - name: It's a medium sandbox, 4 CPUs and 8 GiB
     run: |
-      yq '[.sandboxOptions.cpus, .sandboxOptions.memory] | map(. // "" | tostring) | join(" ")' /root/lab/cloud/cloud.sbxenv.yaml
+      yq '[.sandboxOptions.cpus, .sandboxOptions.memory] | map(. // "" | tostring) | join(" ")' /home/learner/lab/cloud/cloud.sbxenv.yaml
     match: '4( 8[gG]| 8192[mM])?'
   - name: The GitHub token is a snapshot of `gh auth token`
     run: |
-      yq '.secrets.github.command + " " + (.secrets.github.snapshot | tostring)' /root/lab/cloud/cloud.sbxenv.yaml
+      yq '.secrets.github.command + " " + (.secrets.github.snapshot | tostring)' /home/learner/lab/cloud/cloud.sbxenv.yaml
     expect: gh auth token true
   - name: No workspace, ports or MCP servers
     run: |
-      yq 'has("workspace") or has("ports") or has("mcp")' /root/lab/cloud/cloud.sbxenv.yaml
+      yq 'has("workspace") or has("ports") or has("mcp")' /home/learner/lab/cloud/cloud.sbxenv.yaml
     expect: "false"
 solution: |
-  cd /root/lab/cloud
+  cd /home/learner/lab/cloud
   cat > cloud.sbxenv.yaml <<'Y'
   schemaVersion: "1"
   name: web-project
@@ -1854,7 +1854,7 @@ solution: |
 id: cloud-commands
 title: Fix a cloud setup script
 goal: |
-  `/root/lab/cloud/fix.sh` is a script someone wrote to set up cloud sandboxes. Each command has a comment above it that says what it should do, and every command fails. The lab image `lab/sbx:0.46.0` is built.
+  `~/lab/cloud/fix.sh` is a script someone wrote to set up cloud sandboxes. Each command has a comment above it that says what it should do, and every command fails. The lab image `lab/sbx:0.46.0` is built.
 
   Fix every command so it does what its comment says and passes all the checks the CLI runs before sign-in. Keep the comments, one command under each, in the same order, and start each command with `sbx --cloud`, or with `sbx move` for a move. A fixed command stops at `error: Not authenticated to Docker`.
 
@@ -1875,10 +1875,10 @@ setup: |
     echo 5377697463687961726453616e64626f > machine-id &&
     printf 'FROM debian:trixie-slim\nCOPY sbx /usr/local/bin/sbx\nCOPY machine-id /etc/machine-id\nENV SBX_NO_TELEMETRY=1\n' > Dockerfile &&
     docker build -q -t lab/sbx:0.46.0 . >/dev/null
-    cd /root/lab; rm -rf "$d"
+    cd /home/learner/lab; rm -rf "$d"
   }
-  mkdir -p /root/lab/cloud
-  cat > /root/lab/cloud/fix.sh <<'F'
+  mkdir -p /home/learner/lab/cloud
+  cat > /home/learner/lab/cloud/fix.sh <<'F'
   # 1. Store the corp API key as the custom secret corp-api, for api.corp.example.com and files.corp.example.com, in CORP_TOKEN
   sbx --cloud secret set-custom --name corp-api --host '*.corp.example.com' --env CORP_TOKEN
   # 2. Let every cloud sandbox reach registry.npmjs.org on port 443
@@ -1895,43 +1895,43 @@ setup: |
 checks:
   - name: "1. `corp-api` names both hosts exactly"
     run: |
-      cd /root/lab/cloud && l=$(grep -v -e '^#' -e '^[[:space:]]*$' fix.sh | sed -n 1p) && q=$(printf '%s' "$l" | tr -d "\"'")
+      cd /home/learner/lab/cloud && l=$(grep -v -e '^#' -e '^[[:space:]]*$' fix.sh | sed -n 1p) && q=$(printf '%s' "$l" | tr -d "\"'")
       for w in 'sbx --cloud secret set-custom ' '--name corp-api' '--host api.corp.example.com' '--host files.corp.example.com' '--env CORP_TOKEN'; do case "$q" in *"$w"*) ;; *) echo "command 1 has no $w"; exit 0;; esac; done
       case "$q" in *'*'*) echo "command 1 still has a wildcard"; exit 0;; esac
       echo x | docker run --rm -i --network none lab/sbx:0.46.0 bash -c "$l" 2>&1 | grep -o 'error: .*' | head -1
     expect: "error: Not authenticated to Docker"
   - name: "2. `registry.npmjs.org:443` is allowed"
     run: |
-      cd /root/lab/cloud && l=$(grep -v -e '^#' -e '^[[:space:]]*$' fix.sh | sed -n 2p) && q=$(printf '%s' "$l" | tr -d "\"'")
+      cd /home/learner/lab/cloud && l=$(grep -v -e '^#' -e '^[[:space:]]*$' fix.sh | sed -n 2p) && q=$(printf '%s' "$l" | tr -d "\"'")
       for w in 'sbx --cloud policy allow network ' 'registry.npmjs.org:443'; do case "$q" in *"$w"*) ;; *) echo "command 2 has no $w"; exit 0;; esac; done
       echo x | docker run --rm -i --network none lab/sbx:0.46.0 bash -c "$l" 2>&1 | grep -o 'error: .*' | head -1
     expect: "error: Not authenticated to Docker"
   - name: "3. `api.github.com` is allowed"
     run: |
-      cd /root/lab/cloud && l=$(grep -v -e '^#' -e '^[[:space:]]*$' fix.sh | sed -n 3p) && q=$(printf '%s' "$l" | tr -d "\"'")
+      cd /home/learner/lab/cloud && l=$(grep -v -e '^#' -e '^[[:space:]]*$' fix.sh | sed -n 3p) && q=$(printf '%s' "$l" | tr -d "\"'")
       for w in 'sbx --cloud policy allow network ' 'api.github.com'; do case "$q" in *"$w"*) ;; *) echo "command 3 has no $w"; exit 0;; esac; done
       echo x | docker run --rm -i --network none lab/sbx:0.46.0 bash -c "$l" 2>&1 | grep -o 'error: .*' | head -1
     expect: "error: Not authenticated to Docker"
   - name: "4. `cloud-project` gets two more hours"
     run: |
-      cd /root/lab/cloud && l=$(grep -v -e '^#' -e '^[[:space:]]*$' fix.sh | sed -n 4p)
+      cd /home/learner/lab/cloud && l=$(grep -v -e '^#' -e '^[[:space:]]*$' fix.sh | sed -n 4p)
       printf '%s\n' "$l" | grep -q -E '^sbx --cloud ttl \+(2[hH]|120[mM]) cloud-project$' || { echo "command 4 isn't a two-hour extension of cloud-project"; exit 0; }
       echo x | docker run --rm -i --network none lab/sbx:0.46.0 bash -c "$l" 2>&1 | grep -o 'error: .*' | head -1
     expect: "error: Not authenticated to Docker"
   - name: "5. `apt-get update` runs as root in `cloud-project`"
     run: |
-      cd /root/lab/cloud && l=$(grep -v -e '^#' -e '^[[:space:]]*$' fix.sh | sed -n 5p) && q=$(printf '%s' "$l" | tr -d "\"'")
+      cd /home/learner/lab/cloud && l=$(grep -v -e '^#' -e '^[[:space:]]*$' fix.sh | sed -n 5p) && q=$(printf '%s' "$l" | tr -d "\"'")
       for w in 'sbx --cloud exec ' 'cloud-project' 'sudo apt-get update'; do case "$q" in *"$w"*) ;; *) echo "command 5 has no $w"; exit 0;; esac; done
       echo x | docker run --rm -i --network none lab/sbx:0.46.0 bash -c "$l" 2>&1 | grep -o 'error: .*' | head -1
     expect: "error: Not authenticated to Docker"
   - name: "6. `cloud-project` and `cloud-copy` are removed without a prompt"
     run: |
-      cd /root/lab/cloud && l=$(grep -v -e '^#' -e '^[[:space:]]*$' fix.sh | sed -n 6p) && q=$(printf '%s' "$l" | tr -d "\"'")
+      cd /home/learner/lab/cloud && l=$(grep -v -e '^#' -e '^[[:space:]]*$' fix.sh | sed -n 6p) && q=$(printf '%s' "$l" | tr -d "\"'")
       for w in 'sbx --cloud rm ' ' cloud-project' ' cloud-copy'; do case "$q" in *"$w"*) ;; *) echo "command 6 has no $w"; exit 0;; esac; done
       echo x | docker run --rm -i --network none lab/sbx:0.46.0 bash -c "$l" 2>&1 | grep -o 'error: .*' | head -1
     expect: "error: Not authenticated to Docker"
 solution: |
-  cat > /root/lab/cloud/fix.sh <<'F'
+  cat > /home/learner/lab/cloud/fix.sh <<'F'
   # 1. Store the corp API key as the custom secret corp-api, for api.corp.example.com and files.corp.example.com, in CORP_TOKEN
   sbx --cloud secret set-custom --name corp-api --host api.corp.example.com --host files.corp.example.com --env CORP_TOKEN
   # 2. Let every cloud sandbox reach registry.npmjs.org on port 443

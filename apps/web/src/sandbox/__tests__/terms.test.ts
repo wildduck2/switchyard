@@ -30,19 +30,19 @@ describe("Terms", () => {
     expect(sent).toEqual([])
     state.ready = true
     terms.sandbox(sandbox([1, 2]))
-    expect(sent).toEqual([{ t: "term.start", term: "node2", node: 2, as: "user", cols: 90, rows: 20 }])
+    expect(sent).toEqual([{ t: "term.start", term: "node2", node: 2, cols: 90, rows: 20 }])
   })
 
   it("starts a session when its first view is made", () => {
     const { terms, sent } = setup()
     terms.attach("node1", 90, 20)
-    expect(sent).toEqual([{ t: "term.start", term: "node1", node: 1, as: "user", cols: 90, rows: 20 }])
+    expect(sent).toEqual([{ t: "term.start", term: "node1", node: 1, cols: 90, rows: 20 }])
   })
 
-  it("starts root's terminal as root", () => {
+  it("starts no terminal for root: a node has one, its user's, with root sudo away in it", () => {
     const { terms, sent } = setup()
     terms.attach("node1-root", 90, 20)
-    expect(sent).toEqual([{ t: "term.start", term: "node1-root", node: 1, as: "root", cols: 90, rows: 20 }])
+    expect(sent).toEqual([])
   })
 
   it("leaves a shell that exited closed through the sandbox's updates and new views until Enter", () => {
@@ -57,7 +57,7 @@ describe("Terms", () => {
     terms.input("node1", "x")
     expect(sent).toHaveLength(1)
     terms.input("node1", "\r")
-    expect(sent.at(-1)).toEqual({ t: "term.start", term: "node1", node: 1, as: "user", cols: 80, rows: 24 })
+    expect(sent.at(-1)).toEqual({ t: "term.start", term: "node1", node: 1, cols: 80, rows: 24 })
   })
   it("says so when a node's shell exits, and leaves it closed through the sandbox's updates", () => {
     const { terms, sent } = setup()

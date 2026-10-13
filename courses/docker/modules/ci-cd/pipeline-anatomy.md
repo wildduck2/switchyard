@@ -375,7 +375,7 @@ explain: "A rebuild resolves `FROM` and every download again. Build once, push, 
 id: deploy-the-digest
 title: Deploy what was tested
 prompt: |
-  `/root/lab/ci/web` holds a web server and a workflow that lints, builds, tests, scans and pushes it, but deploys nothing. The button below also starts a registry on `localhost:5000`.
+  `~/lab/ci/web` holds a web server and a workflow that lints, builds, tests, scans and pushes it, but deploys nothing. The button below also starts a registry on `localhost:5000`.
 
   Finish `.github/workflows/ci.yml`:
 
@@ -383,7 +383,7 @@ prompt: |
   - a `deploy` job runs after `build`, only for pushes, and replaces the container `web` with one that runs `localhost:5000/lab/web@<digest>` and publishes port `8080`
 
   The checker runs `actionlint`, then `act pull_request` and `act push` in the folder, which leave their output in `/tmp/act-pr.log` and `/tmp/act-push.log`.
-file: /root/lab/ci/web/.github/workflows/ci.yml
+file: /home/learner/lab/ci/web/.github/workflows/ci.yml
 lang: yaml
 starter: |
   name: ci
@@ -441,7 +441,7 @@ before: |
   act push > /tmp/act-push.log 2>&1; true
 checks:
   - name: actionlint finds nothing
-    run: cd /root/lab/ci/web && actionlint && echo clean
+    run: cd /home/learner/lab/ci/web && actionlint && echo clean
     expect: clean
   - name: act pull_request succeeds
     run: |
@@ -458,7 +458,7 @@ checks:
     run: grep -c "Job succeeded" /tmp/act-push.log
     expect: "3"
   - name: web runs the pushed image, by digest
-    run: 'd=$(curl -sI -H "Accept: application/vnd.oci.image.index.v1+json" localhost:5000/v2/lab/web/manifests/sha-$(git -C /root/lab/ci/web rev-parse --short=7 HEAD) | tr -d "\r" | awk "tolower(\$1)==\"docker-content-digest:\"{print \$2}") && [ "$(docker inspect web --format "{{.Config.Image}}")" = "localhost:5000/lab/web@$d" ] && echo "by digest"'
+    run: 'd=$(curl -sI -H "Accept: application/vnd.oci.image.index.v1+json" localhost:5000/v2/lab/web/manifests/sha-$(git -C /home/learner/lab/ci/web rev-parse --short=7 HEAD) | tr -d "\r" | awk "tolower(\$1)==\"docker-content-digest:\"{print \$2}") && [ "$(docker inspect web --format "{{.Config.Image}}")" = "localhost:5000/lab/web@$d" ] && echo "by digest"'
     expect: by digest
   - name: It answers on port 8080
     run: curl -fsS --retry 5 --retry-all-errors --retry-connrefused localhost:8080

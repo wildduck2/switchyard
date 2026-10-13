@@ -117,7 +117,7 @@ A note on `http.server`: it is ideal for a capstone because it needs nothing ins
 ## Lint and build
 
 ```console runnable
-$ cd /root/lab/m12/api
+$ cd /home/learner/lab/m12/api
 $ docker build --check .
 Check complete, no warnings found.
 $ docker build -t capstone/api:1.0.0 .
@@ -310,7 +310,7 @@ shelland   /bin/sh -c python app.py && echo never     10.2s, exit 137 handler di
 id: api-image
 title: Build the API image
 goal: |
-  The button below restores the scaffold from Lesson 1 in `/root/lab/m12`. Write `api/Dockerfile` so that the image:
+  The button below restores the scaffold from Lesson 1 in `~/lab/m12`. Write `api/Dockerfile` so that the image:
 
   - passes `docker build --check` without warnings
   - runs as a numeric, non-root user
@@ -320,11 +320,11 @@ goal: |
   Build it as `capstone/api:1.0.0`.
 setup: |
   @include shared/files.sh
-  rm -f /root/lab/m12/api/Dockerfile
+  rm -f /home/learner/lab/m12/api/Dockerfile
   docker image rm -f capstone/api:1.0.0 >/dev/null 2>&1; true
 checks:
   - name: The Dockerfile passes the build checks
-    run: cd /root/lab/m12/api && docker build --check . >/dev/null 2>&1 && echo lint-clean
+    run: cd /home/learner/lab/m12/api && docker build --check . >/dev/null 2>&1 && echo lint-clean
     expect: lint-clean
   - name: The image runs as a numeric non-root user and has a healthcheck
     run: docker image inspect -f '{{.Config.User}}' capstone/api:1.0.0 | grep -Eq '^[1-9][0-9]*(:[0-9]+)?$' && echo non-root; docker image inspect -f '{{if .Config.Healthcheck}}{{index .Config.Healthcheck.Test 0}}{{end}}' capstone/api:1.0.0
@@ -335,7 +335,7 @@ checks:
       healthy
       0 1
 solution: |
-  cd /root/lab/m12/api
+  cd /home/learner/lab/m12/api
   cat > Dockerfile <<'EOF'
   FROM python:3.12-alpine
   LABEL org.opencontainers.image.title="capstone-api" \
@@ -352,14 +352,14 @@ solution: |
   CMD ["python", "app.py"]
   EOF
   docker build -t capstone/api:1.0.0 .
-  cd /root
+  cd /home/learner
 ```
 
 ```exercise
 id: review
 title: Review a colleague's Dockerfile
 prompt: |
-  A colleague containerized a small file server in `/root/lab/m12/review`. It works, but anyone can download `http://host:8080/.env`, which holds a token, and the token is also baked into the image. Fix the Dockerfile so that:
+  A colleague containerized a small file server in `~/lab/m12/review`. It works, but anyone can download `http://host:8080/.env`, which holds a token, and the token is also baked into the image. Fix the Dockerfile so that:
 
   - only `app.py` ends up in the image, and the token appears nowhere in it
   - the server runs as a numeric non-root user
@@ -367,7 +367,7 @@ prompt: |
   - `docker build --check` reports no warnings, and `docker stop` ends it quickly with exit code 0
 
   The checker builds the image and runs it.
-file: /root/lab/m12/review/Dockerfile
+file: /home/learner/lab/m12/review/Dockerfile
 lang: dockerfile
 starter: |
   FROM python:3.12-alpine
@@ -384,7 +384,7 @@ lint:
   - name: Uses an exec-form command
     match: '^CMD \['
 before: |
-  mkdir -p /root/lab/m12/review && cd /root/lab/m12/review
+  mkdir -p /home/learner/lab/m12/review && cd /home/learner/lab/m12/review
   printf 'import signal\nimport sys\nfrom http.server import HTTPServer, SimpleHTTPRequestHandler\n\nsignal.signal(signal.SIGTERM, lambda *_: sys.exit(0))\nHTTPServer(("0.0.0.0", 8080), SimpleHTTPRequestHandler).serve_forever()\n' > app.py
   printf 'API_TOKEN=dev-token-123\n' > .env
   printf '# notes\nrotate the token before the release\n' > notes.md
@@ -392,7 +392,7 @@ before: |
   docker image rm -f review:check >/dev/null 2>&1; true
 checks:
   - name: It builds without warnings
-    run: cd /root/lab/m12/review && docker build --check . >/dev/null 2>&1 && docker build -q -t review:check . >/dev/null && echo clean
+    run: cd /home/learner/lab/m12/review && docker build --check . >/dev/null 2>&1 && docker build -q -t review:check . >/dev/null && echo clean
     expect: clean
   - name: Only app.py is copied, and the token is nowhere in the image
     run: docker run --rm --entrypoint sh review:check -c 'find / -xdev \( -name .env -o -name notes.md \) 2>/dev/null | wc -l'; docker image inspect -f '{{json .Config.Env}}' review:check | grep -c dev-token

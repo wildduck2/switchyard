@@ -231,6 +231,13 @@ describe("the workbench page", () => {
     expect(Number(r.headers["content-length"])).toBe(Buffer.byteLength(r.body))
   })
 
+  it("draws the explorer's files at 15 px, in the rows VS Code keeps 22 px apart", async () => {
+    const r = await get(`/${TOKEN}/?folder=/root/lab`, {}, at)
+    const head = r.body.slice(0, r.body.indexOf("</head>"))
+    expect(head).toContain('<style id="switchyard-explorer">.explorer-folders-view .monaco-list-row{font-size:15px}</style>')
+    expect(Number(r.headers["content-length"])).toBe(Buffer.byteLength(r.body))
+  })
+
   it("serves the font's faces from the node, nothing else under their address, and never asks VS Code for them", async () => {
     urls.length = 0
     const bold = await get(`/${TOKEN}/switchyard/fonts/JetBrainsMono-Bold.ttf?v=1`, {}, at)
