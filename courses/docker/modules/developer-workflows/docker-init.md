@@ -420,7 +420,7 @@ placeholder: docker …
 id: fix-generated
 title: Fix a generated project
 goal: |
-  `/root/lab/init` holds a small Python app with the files `docker init` generated for it: the Dockerfile exactly as it was written, the other three shortened. Make it right, and leave it running:
+  `~/lab/init` holds a small Python app with the files `docker init` generated for it: the Dockerfile exactly as it was written, the other three shortened. Make it right, and leave it running:
 
   - `docker build --check .` in that folder finds no warnings
   - the Compose service `server` runs, answers `hello from python` on `localhost:8000`, and still runs as `appuser`
@@ -431,7 +431,7 @@ hints:
   - "`docker compose up -d --build` rebuilds the image and recreates the container."
 setup: |
   docker compose -p init down --rmi local -v >/dev/null 2>&1
-  rm -rf /root/lab/init && mkdir -p /root/lab/init && cd /root/lab/init
+  rm -rf /home/learner/lab/init && mkdir -p /home/learner/lab/init && cd /home/learner/lab/init
   cat > app.py <<'EOF'
   from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -516,7 +516,7 @@ setup: |
   docker pull -q python:3.14.3-slim >/dev/null 2>&1
 checks:
   - name: The build checks find no warnings
-    run: cd /root/lab/init && docker build --check . 2>&1 | tail -n 1
+    run: cd /home/learner/lab/init && docker build --check . 2>&1 | tail -n 1
     expect: Check complete, no warnings found.
   - name: server answers on port 8000
     run: curl -s --max-time 3 localhost:8000
@@ -532,7 +532,7 @@ checks:
     run: docker exec init-server-1 cat /proc/1/cmdline | tr '\0' ' '
     match: '/sbin/docker-init -- python app\.py'
 solution: |
-  cd /root/lab/init
+  cd /home/learner/lab/init
   sed -i 's/-slim as base/-slim AS base/; s/^CMD python app.py$/CMD ["python", "app.py"]/' Dockerfile
   yq -i '.services.server.init = true' compose.yaml
   docker build --check .

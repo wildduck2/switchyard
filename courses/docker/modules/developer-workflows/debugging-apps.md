@@ -660,7 +660,7 @@ placeholder: docker run …
 id: debug-override
 title: A debug switch for a Compose service
 goal: |
-  `/root/lab/api` runs a Node service `api` with Compose. Without changing `compose.yaml`, write `compose.debug.yaml` next to it so that, run with both files:
+  `~/lab/api` runs a Node service `api` with Compose. Without changing `compose.yaml`, write `compose.debug.yaml` next to it so that, run with both files:
 
   - the service starts Node's inspector, listening on every address of the container on port 9229
   - the inspector is published on the node's loopback only, port 9229
@@ -673,7 +673,7 @@ hints:
   - "`docker compose -f compose.yaml -f compose.debug.yaml up -d` recreates the container."
 setup: |
   docker compose -p api down -v >/dev/null 2>&1 || true
-  rm -rf /root/lab/api && mkdir -p /root/lab/api && cd /root/lab/api
+  rm -rf /home/learner/lab/api && mkdir -p /home/learner/lab/api && cd /home/learner/lab/api
   cat > app.js <<'EOF'
   const http = require("node:http");
   let hits = 0;
@@ -706,13 +706,13 @@ checks:
     run: curl -s --max-time 3 localhost:3000
     match: 'hit [0-9]+ on /'
   - name: compose.yaml has no inspector in it
-    run: grep -c inspect /root/lab/api/compose.yaml || true
+    run: grep -c inspect /home/learner/lab/api/compose.yaml || true
     expect: "0"
   - name: The override sets the inspector's command
-    run: cd /root/lab/api && docker compose -f compose.yaml -f compose.debug.yaml config --format json | jq -r '.services.api.command | join(" ")'
+    run: cd /home/learner/lab/api && docker compose -f compose.yaml -f compose.debug.yaml config --format json | jq -r '.services.api.command | join(" ")'
     match: 'node --inspect=0\.0\.0\.0(:9229)? app\.js'
 solution: |
-  cd /root/lab/api
+  cd /home/learner/lab/api
   cat > compose.debug.yaml <<'EOF'
   services:
     api:

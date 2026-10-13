@@ -63,7 +63,7 @@ It needs Node.js 20 or later and a `docker` CLI; it does its work by running `do
 
 ## From an image
 
-The smallest useful file names an image. In `/root/hello/.devcontainer/devcontainer.json`:
+The smallest useful file names an image. In `~/hello/.devcontainer/devcontainer.json`:
 
 ```json
 {
@@ -84,10 +84,10 @@ The smallest useful file names an image. In `/root/hello/.devcontainer/devcontai
 The file is JSON with comments: `//` and `/* */` comments and trailing commas are allowed. `devcontainer up` finds it through `--workspace-folder`, the folder that holds `.devcontainer/`:
 
 ```console runnable
-$ cd /root/hello
+$ cd /home/learner/hello
 $ devcontainer up --workspace-folder .
 [2026-09-28T22:01:02.214Z] @devcontainers/cli 0.89.0. Node.js v24.18.1. linux 6.12.76-linuxkit arm64.
-[2026-09-28T22:01:02.337Z] Start: Run: docker run --sig-proxy=false -a STDOUT -a STDERR --mount type=bind,source=/root/hello,target=/workspaces/hello -l devcontainer.local_folder=/root/hello -l devcontainer.config_file=/root/hello/.devcontainer/devcontainer.json -e APP_ENV=dev --entrypoint /bin/sh -l devcontainer.metadata=[{"postCreateCommand":"python --version > /tmp/created.txt","containerEnv":{"APP_ENV":"dev"},"forwardPorts":[8000]}] python:3.14-slim -c echo Container started
+[2026-09-28T22:01:02.337Z] Start: Run: docker run --sig-proxy=false -a STDOUT -a STDERR --mount type=bind,source=/home/learner/hello,target=/workspaces/hello -l devcontainer.local_folder=/home/learner/hello -l devcontainer.config_file=/home/learner/hello/.devcontainer/devcontainer.json -e APP_ENV=dev --entrypoint /bin/sh -l devcontainer.metadata=[{"postCreateCommand":"python --version > /tmp/created.txt","containerEnv":{"APP_ENV":"dev"},"forwardPorts":[8000]}] python:3.14-slim -c echo Container started
 …
 [2026-09-28T22:01:02.417Z] Container started
 [2026-09-28T22:01:02.474Z] Running the postCreateCommand from devcontainer.json...
@@ -98,18 +98,18 @@ $ devcontainer up --workspace-folder .
 
 Read the `docker run` line piece by piece, because it is the whole trick:
 
-- `--mount type=bind,source=/root/hello,target=/workspaces/hello` mounts the folder at `/workspaces/<folder name>`, the default `workspaceFolder`. Edits on either side are the same files.
-- `-l devcontainer.local_folder=/root/hello` and `-l devcontainer.config_file=…` are how the CLI finds this container again. The next `up`, `exec` or editor looks for a container with these labels.
+- `--mount type=bind,source=/home/learner/hello,target=/workspaces/hello` mounts the folder at `/workspaces/<folder name>`, the default `workspaceFolder`. Edits on either side are the same files.
+- `-l devcontainer.local_folder=/home/learner/hello` and `-l devcontainer.config_file=…` are how the CLI finds this container again. The next `up`, `exec` or editor looks for a container with these labels.
 - `-e APP_ENV=dev` is `containerEnv`.
 - `-l devcontainer.metadata=[…]` stores the configuration on the container, so a tool attaching later knows what to run.
 - `--entrypoint /bin/sh … -c echo Container started…` replaces the image's command.
 
 ```console runnable
-$ id=$(docker ps -q --filter label=devcontainer.local_folder=/root/hello)
+$ id=$(docker ps -q --filter label=devcontainer.local_folder=/home/learner/hello)
 $ docker inspect $id --format '{{json .Config.Entrypoint}} {{json .Config.Cmd}}'
 ["/bin/sh"] ["-c","echo Container started\ntrap \"exit 0\" 15\n\nexec \"$@\"\nwhile sleep 1 & wait $!; do :; done","-"]
 $ docker inspect $id --format '{{range .Mounts}}{{.Type}} {{.Source}} -> {{.Destination}}{{end}}'
-bind /root/hello -> /workspaces/hello
+bind /home/learner/hello -> /workspaces/hello
 $ docker ps --filter id=$id --format '{{.Names}} {{.Image}} [{{.Ports}}] {{.Status}}'
 stupefied_swirles python:3.14-slim [] Up 3 seconds
 ```
@@ -118,7 +118,7 @@ The replaced command prints `Container started`, sets `trap "exit 0" 15` so SIGT
 
 ```console runnable
 $ docker stop $id >/dev/null
-$ docker ps -a --filter label=devcontainer.local_folder=/root/hello --format '{{.Names}} {{.Status}}'
+$ docker ps -a --filter label=devcontainer.local_folder=/home/learner/hello --format '{{.Names}} {{.Status}}'
 stupefied_swirles Exited (0) Less than a second ago
 ```
 
@@ -144,7 +144,7 @@ APP_ENV=dev
 $ devcontainer read-configuration --workspace-folder . 2>/dev/null | jq .workspace
 {
   "workspaceFolder": "/workspaces/hello",
-  "workspaceMount": "type=bind,source=/root/hello,target=/workspaces/hello"
+  "workspaceMount": "type=bind,source=/home/learner/hello,target=/workspaces/hello"
 }
 ```
 
@@ -163,8 +163,8 @@ $ devcontainer read-configuration --workspace-folder . --include-merged-configur
   ],
   "configFilePath": {
     "$mid": 1,
-    "fsPath": "/root/hello/.devcontainer/devcontainer.json",
-    "path": "/root/hello/.devcontainer/devcontainer.json",
+    "fsPath": "/home/learner/hello/.devcontainer/devcontainer.json",
+    "path": "/home/learner/hello/.devcontainer/devcontainer.json",
     "scheme": "vscode-fileHost"
   },
   "init": false,
@@ -194,12 +194,12 @@ Unknown argument: down
 (the `…` is the help text it prints first; the exit status is 1). Stop or remove the container with Docker, found by its label:
 
 ```sh runnable
-docker rm -f -v $(docker ps -aq --filter label=devcontainer.local_folder=/root/hello)
+docker rm -f -v $(docker ps -aq --filter label=devcontainer.local_folder=/home/learner/hello)
 ```
 
 ## Lifecycle commands, environment and ports
 
-A fuller file, in `/root/shop`, with every lifecycle command appending its name to a log:
+A fuller file, in `~/shop`, with every lifecycle command appending its name to a log:
 
 ```json
 {
@@ -211,7 +211,7 @@ A fuller file, in `/root/shop`, with every lifecycle command appending its name 
   "forwardPorts": [8000],
   "mounts": [{ "type": "volume", "source": "shop-pip-cache", "target": "/root/.cache/pip" }],
   "runArgs": ["--hostname", "shop-dev"],
-  "initializeCommand": "echo initialize on $(hostname) >> /root/shop/order.log",
+  "initializeCommand": "echo initialize on $(hostname) >> /home/learner/shop/order.log",
   "onCreateCommand": "echo onCreate >> /workspaces/shop/order.log",
   "updateContentCommand": "echo updateContent >> /workspaces/shop/order.log",
   "postCreateCommand": "echo postCreate >> ${containerWorkspaceFolder}/order.log",
@@ -244,7 +244,7 @@ postAttach-b
 | `postStartCommand` | in the container | every time the container starts |
 | `postAttachCommand` | in the container | every time a tool attaches |
 
-`initialize on node1` proves where the first one ran: `hostname` printed the node's name, and it wrote to `/root/shop`, a host path. Each command has three forms, all used above: a **string** runs in a shell; an **array** runs directly, without a shell; an **object** runs each of its values **in parallel**. `${containerWorkspaceFolder}` is one of the variables the CLI replaces, with `${localWorkspaceFolder}`, `${localEnv:NAME}` and `${containerEnv:NAME}`.
+`initialize on node1` proves where the first one ran: `hostname` printed the node's name, and it wrote to `~/shop`, a host path. Each command has three forms, all used above: a **string** runs in a shell; an **array** runs directly, without a shell; an **object** runs each of its values **in parallel**. `${containerWorkspaceFolder}` is one of the variables the CLI replaces, with `${localWorkspaceFolder}`, `${localEnv:NAME}` and `${containerEnv:NAME}`.
 
 What runs on later `up`s, with the log emptied before each:
 
@@ -253,7 +253,7 @@ $ devcontainer up --workspace-folder . >/dev/null 2>&1; cat order.log   # contai
 initialize on node1
 postAttach-a
 postAttach-b
-$ docker stop $(docker ps -q --filter label=devcontainer.local_folder=/root/shop) >/dev/null
+$ docker stop $(docker ps -q --filter label=devcontainer.local_folder=/home/learner/shop) >/dev/null
 $ devcontainer up --workspace-folder . >/dev/null 2>&1; cat order.log   # after a stop
 initialize on node1
 postStart
@@ -274,7 +274,7 @@ The create commands never run again for the same container; `postStart` runs aft
 The other properties, checked from outside and inside:
 
 ```console runnable
-$ id=$(docker ps -q --filter label=devcontainer.local_folder=/root/shop)
+$ id=$(docker ps -q --filter label=devcontainer.local_folder=/home/learner/shop)
 $ docker ps --filter id=$id --format '{{.Ports}}'
 0.0.0.0:8081->8000/tcp, [::]:8081->8000/tcp
 $ docker exec $id sh -c 'hostname; echo APP_ENV=$APP_ENV EDITOR_ONLY=$EDITOR_ONLY'
@@ -324,7 +324,7 @@ explain: "`appPort` becomes `-p` on `docker run`, and `runArgs` can publish too.
 
 ## A Dockerfile and Features
 
-`build` takes a Dockerfile instead of an image, with `context`, `args` and `target` if needed. **Features** add tools on top: self-contained units, each a folder with a `devcontainer-feature.json` and an `install.sh`, that a tool installs into the image at build time. A local one, next to the configuration in `/root/dc2/.devcontainer/`:
+`build` takes a Dockerfile instead of an image, with `context`, `args` and `target` if needed. **Features** add tools on top: self-contained units, each a folder with a `devcontainer-feature.json` and an `install.sh`, that a tool installs into the image at build time. A local one, next to the configuration in `~/dc2/.devcontainer/`:
 
 ```json
 {
@@ -371,7 +371,7 @@ chmod +x /usr/local/bin/greet
 
 ```console
 [2026-09-28T21:46:19.835Z] Resolving Feature dependencies for './greeter'...
-[2026-09-28T21:46:19.849Z] Start: Run: docker buildx build --load --build-arg BUILDKIT_INLINE_CACHE=1 -f /tmp/devcontainercli-root/container-features/0.89.0-1790631979834/Dockerfile-with-features -t vsc-dc2-b573010e50b2e8877481759ee530f16c3e7838b0e38ea0564f38a00567ad3618 --target dev_containers_target_stage --build-context dev_containers_feature_content_source=/tmp/devcontainercli-root/container-f…
+[2026-09-28T21:46:19.849Z] Start: Run: docker buildx build --load --build-arg BUILDKIT_INLINE_CACHE=1 -f /tmp/devcontainercli-learner/container-features/0.89.0-1790631979834/Dockerfile-with-features -t vsc-dc2-1b89183de402d96c12fe9cb4f75652ff4026ed99fe76b512d60d3b57ca1bc702 --target dev_containers_target_stage --build-context dev_containers_feature_content_source=/tmp/devcontainercli-learner/container-f…
 …
 #8 [dev_container_auto_added_stage_label 2/2] RUN useradd -m -u 1000 dev
 …
@@ -382,7 +382,7 @@ chmod +x /usr/local/bin/greet
 [2026-09-28T21:46:21.156Z] Running the postStartCommand from devcontainer.json...
 ```
 
-The CLI wrote a new Dockerfile, `Dockerfile-with-features`, under `/tmp/devcontainercli-root/`, and built it with Buildx. That file, as written (its blank lines shortened):
+The CLI wrote a new Dockerfile, `Dockerfile-with-features`, under `/tmp/devcontainercli-learner/`, and built it with Buildx. That file, as written (its blank lines shortened):
 
 ```dockerfile
 ARG _DEV_CONTAINERS_BASE_IMAGE=scratch
@@ -463,14 +463,14 @@ The build left two images:
 
 ```console runnable
 $ docker images --format '{{.Repository}}:{{.Tag}} {{.ID}} {{.Size}}' | grep vsc
-vsc-dc2-b573010e50b2e8877481759ee530f16c3e7838b0e38ea0564f38a00567ad3618-uid:latest 8e826074b448 204MB
-vsc-dc2-b573010e50b2e8877481759ee530f16c3e7838b0e38ea0564f38a00567ad3618:latest ded7db4b08e0 204MB
+vsc-dc2-1b89183de402d96c12fe9cb4f75652ff4026ed99fe76b512d60d3b57ca1bc702-uid:latest 8e826074b448 204MB
+vsc-dc2-1b89183de402d96c12fe9cb4f75652ff4026ed99fe76b512d60d3b57ca1bc702:latest ded7db4b08e0 204MB
 ```
 
 `vsc-<folder>-<hash>` is the image with the Features. The `-uid` one, the one the container runs, adds a layer that changes the remote user's UID and GID to **yours**, the user who ran the CLI, so that files created in the bind-mounted workspace belong to you on the host. Its layer, from `docker history --no-trunc`, is a shell script run with build arguments:
 
 ```text
-RUN |3 REMOTE_USER=dev NEW_UID=0 NEW_GID=0 /bin/sh -c eval $(sed -n "s/${REMOTE_USER}:[^:]*:\([^:]*\):\([^:]*\):[^:]*:\([^:]*\).*/OLD_UID=\1;OLD_GID=\2;HOME_FOLDER=\3/p" /etc/passwd);
+RUN |3 REMOTE_USER=dev NEW_UID=1000 NEW_GID=1000 /bin/sh -c eval $(sed -n "s/${REMOTE_USER}:[^:]*:\([^:]*\):\([^:]*\):[^:]*:\([^:]*\).*/OLD_UID=\1;OLD_GID=\2;HOME_FOLDER=\3/p" /etc/passwd);
 eval $(sed -n "s/\([^:]*\):[^:]*:${NEW_UID}:.*/EXISTING_USER=\1/p" /etc/passwd);
 eval $(sed -n "s/\([^:]*\):[^:]*:${NEW_GID}:.*/EXISTING_GROUP=\1/p" /etc/group);
 if [ -z "$OLD_UID" ]; then   echo "Remote user not found in /etc/passwd ($REMOTE_USER).";
@@ -487,17 +487,17 @@ else   if [ "$OLD_GID" != "$NEW_GID" -a -n "$EXISTING_GROUP" ]; then    echo "Gr
 fi; # buildkit
 ```
 
-(one line in the output, split at `;` here). It was run as root on node1, so `NEW_UID=0`; UID 0 already belongs to `root` in the image, so the script took the `User with UID exists` branch and changed nothing: `dev` stayed 1000, as `id` showed. The same configuration, copied to `/home/coder/dc3` and brought up by a user `coder` with UID 1500:
+(one line in the output, split at `;` here). It was run by the learner on node1, UID and GID 1000, so `NEW_UID=1000 NEW_GID=1000`; `dev` is already 1000:1000 in the image, so the script took the `UIDs and GIDs are the same` branch and changed nothing: `dev` stayed 1000, as `id` showed. The same configuration, copied to `/home/coder/dc3` and brought up by a user `coder` with UID 1500:
 
 ```console runnable
-$ su coder -c 'cd /home/coder/dc3 && devcontainer up --workspace-folder . >/dev/null 2>&1 && devcontainer exec --workspace-folder . sh -c "id; ls -lan /workspaces/dc3; touch /workspaces/dc3/made-inside"'
+$ sudo su coder -c 'cd /home/coder/dc3 && devcontainer up --workspace-folder . >/dev/null 2>&1 && devcontainer exec --workspace-folder . sh -c "id; ls -lan /workspaces/dc3; touch /workspaces/dc3/made-inside"'
 uid=1500(dev) gid=1500(dev) groups=1500(dev)
 total 4
 drwxr-xr-x 3 1500 1500   60 Sep 28 21:46 .
 drwxr-xr-x 3    0    0 4096 Sep 28 21:46 ..
 drwxr-xr-x 3 1500 1500  120 Sep 28 21:46 .devcontainer
-$ ls -ln /home/coder/dc3/made-inside
--rw-rw-rw-    1 1500     1500             0 Sep 28 21:46 /home/coder/dc3/made-inside
+$ sudo ls -ln /home/coder/dc3/made-inside
+-rw-rw-rw- 1 1500 1500 0 Sep 28 21:46 /home/coder/dc3/made-inside
 ```
 
 Its `-uid` image was built with `NEW_UID=1500 NEW_GID=1500`, `dev` became 1500, and the file created inside belongs to `coder` on the host. That is the problem [[storage]] described for bind mounts, solved by rewriting `/etc/passwd` in a layer. It happens only on Linux hosts and only when a `remoteUser` or `containerUser` is set (the `hello` example had neither, so no `-uid` image was built), and `"updateRemoteUserUID": false` turns it off. On Docker Desktop, file sharing already maps ownership, as [[docker-desktop]] showed.
@@ -592,7 +592,7 @@ explain: "The wrapper loads `_REMOTE_USER`, `_REMOTE_USER_HOME` and the options 
 
 ## From a Compose file
 
-When the project already has a Compose file, the dev container can be one of its services. In `/root/dc5/.devcontainer/compose.yaml`:
+When the project already has a Compose file, the dev container can be one of its services. In `~/dc5/.devcontainer/compose.yaml`:
 
 ```yaml
 services:
@@ -629,9 +629,9 @@ and `devcontainer.json`:
 The log shows the Compose commands:
 
 ```console
-[2026-09-28T21:47:55.249Z] Start: Run: docker compose -f /root/dc5/.devcontainer/compose.yaml --profile * config
-[2026-09-28T21:47:55.330Z] Start: Run: docker compose --project-name dc5_devcontainer -f /root/dc5/.devcontainer/compose.yaml build app web
-[2026-09-28T21:47:55.376Z] Start: Run: docker compose --project-name dc5_devcontainer -f /root/dc5/.devcontainer/compose.yaml -f /tmp/devcontainercli-root/docker-compose/docker-compose.devcontainer.containerFeatures-1790632075375-839a91b6-efe2-44bf-a620-1cc0ea475637.yml up -d app web
+[2026-09-28T21:47:55.249Z] Start: Run: docker compose -f /home/learner/dc5/.devcontainer/compose.yaml --profile * config
+[2026-09-28T21:47:55.330Z] Start: Run: docker compose --project-name dc5_devcontainer -f /home/learner/dc5/.devcontainer/compose.yaml build app web
+[2026-09-28T21:47:55.376Z] Start: Run: docker compose --project-name dc5_devcontainer -f /home/learner/dc5/.devcontainer/compose.yaml -f /tmp/devcontainercli-learner/docker-compose/docker-compose.devcontainer.containerFeatures-1790632075375-839a91b6-efe2-44bf-a620-1cc0ea475637.yml up -d app web
 {"outcome":"success","containerId":"adfb6dcf4947b5d9ad79793cf66a1d1ea1552d37f7b28d992d67bdf0f6af38fc","composeProjectName":"dc5_devcontainer","remoteUser":"root","remoteWorkspaceFolder":"/workspace",…}
 ```
 
@@ -646,8 +646,8 @@ trap \"exit 0\" 15\n
 exec \"$$@\"\n
 while sleep 1 & wait $$!; do :; done", "-"]
     labels:
-      - 'devcontainer.local_folder=/root/dc5'
-      - 'devcontainer.config_file=/root/dc5/.devcontainer/devcontainer.json'
+      - 'devcontainer.local_folder=/home/learner/dc5'
+      - 'devcontainer.config_file=/home/learner/dc5/.devcontainer/devcontainer.json'
       - 'devcontainer.metadata=[{"shutdownAction":"stopCompose"}]'
 ```
 
@@ -699,48 +699,48 @@ placeholder: devcontainer …
 id: dev-env
 title: A dev container for a Python project
 goal: |
-  Write `/root/lab/dev/.devcontainer/devcontainer.json` and bring the dev container up with the devcontainer CLI. It must:
+  Write `~/lab/dev/.devcontainer/devcontainer.json` and bring the dev container up with the devcontainer CLI. It must:
 
   - run `python:3.14-slim`
   - have `APP_ENV=dev` in the container's own environment, where `docker exec` sees it
-  - keep pip's cache, `/root/.cache/pip`, in a named volume `lab-dev-cache`
+  - keep pip's cache, `~/.cache/pip`, in a named volume `lab-dev-cache`
   - publish the container's port 8000 on the node's port 8082
   - write `python --version` to `/tmp/created.txt` once, when the container is created
 hints:
   - "`containerEnv`, not `remoteEnv`, for a variable `docker exec` sees."
-  - "`\"mounts\": [{ \"type\": \"volume\", \"source\": \"lab-dev-cache\", \"target\": \"/root/.cache/pip\" }]`"
+  - "`\"mounts\": [{ \"type\": \"volume\", \"source\": \"lab-dev-cache\", \"target\": \"~/.cache/pip\" }]`"
   - "`appPort` publishes; `forwardPorts` does not with the CLI."
-  - "`devcontainer up --workspace-folder /root/lab/dev`, with `--remove-existing-container` after a change."
+  - "`devcontainer up --workspace-folder ~/lab/dev`, with `--remove-existing-container` after a change."
 setup: |
-  docker ps -aq --filter label=devcontainer.local_folder=/root/lab/dev | xargs -r docker rm -f -v >/dev/null
+  docker ps -aq --filter label=devcontainer.local_folder=/home/learner/lab/dev | xargs -r docker rm -f -v >/dev/null
   docker volume rm -f lab-dev-cache >/dev/null 2>&1
-  rm -rf /root/lab/dev && mkdir -p /root/lab/dev
-  printf 'print("hello from the dev container")\n' > /root/lab/dev/app.py
+  rm -rf /home/learner/lab/dev && mkdir -p /home/learner/lab/dev
+  printf 'print("hello from the dev container")\n' > /home/learner/lab/dev/app.py
   docker pull -q python:3.14-slim >/dev/null 2>&1
 checks:
-  - name: One dev container for /root/lab/dev runs
-    run: docker ps -q --filter label=devcontainer.local_folder=/root/lab/dev | wc -l
+  - name: One dev container for ~/lab/dev runs
+    run: docker ps -q --filter label=devcontainer.local_folder=/home/learner/lab/dev | wc -l
     expect: "1"
   - name: It runs python:3.14-slim
-    run: docker inspect $(docker ps -q --filter label=devcontainer.local_folder=/root/lab/dev) --format '{{.Config.Image}}'
+    run: docker inspect $(docker ps -q --filter label=devcontainer.local_folder=/home/learner/lab/dev) --format '{{.Config.Image}}'
     expect: python:3.14-slim
   - name: APP_ENV=dev is in the container's environment
-    run: docker inspect $(docker ps -q --filter label=devcontainer.local_folder=/root/lab/dev) --format '{{range .Config.Env}}{{println .}}{{end}}' | grep -x APP_ENV=dev
+    run: docker inspect $(docker ps -q --filter label=devcontainer.local_folder=/home/learner/lab/dev) --format '{{range .Config.Env}}{{println .}}{{end}}' | grep -x APP_ENV=dev
     expect: APP_ENV=dev
   - name: pip's cache is the named volume lab-dev-cache
-    run: docker inspect $(docker ps -q --filter label=devcontainer.local_folder=/root/lab/dev) --format '{{range .Mounts}}{{if eq .Destination "/root/.cache/pip"}}{{.Type}} {{.Name}}{{end}}{{end}}'
+    run: docker inspect $(docker ps -q --filter label=devcontainer.local_folder=/home/learner/lab/dev) --format '{{range .Mounts}}{{if eq .Destination "/root/.cache/pip"}}{{.Type}} {{.Name}}{{end}}{{end}}'
     expect: volume lab-dev-cache
   - name: Port 8000 is published on 8082
-    run: docker port $(docker ps -q --filter label=devcontainer.local_folder=/root/lab/dev) 8000/tcp | head -n 1
+    run: docker port $(docker ps -q --filter label=devcontainer.local_folder=/home/learner/lab/dev) 8000/tcp | head -n 1
     expect: 0.0.0.0:8082
   - name: The workspace is at /workspaces/dev
-    run: devcontainer exec --workspace-folder /root/lab/dev pwd 2>/dev/null
+    run: devcontainer exec --workspace-folder /home/learner/lab/dev pwd 2>/dev/null
     expect: /workspaces/dev
   - name: The create command wrote the Python version
-    run: docker exec $(docker ps -q --filter label=devcontainer.local_folder=/root/lab/dev) cat /tmp/created.txt
+    run: docker exec $(docker ps -q --filter label=devcontainer.local_folder=/home/learner/lab/dev) cat /tmp/created.txt
     match: 'Python 3\.14\.[0-9]+'
 solution: |
-  mkdir -p /root/lab/dev/.devcontainer && cd /root/lab/dev
+  mkdir -p /home/learner/lab/dev/.devcontainer && cd /home/learner/lab/dev
   cat > .devcontainer/devcontainer.json <<'EOF'
   {
     "name": "lab-dev",

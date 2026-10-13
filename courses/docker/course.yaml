@@ -854,6 +854,7 @@ modules:
     part: Desktop, workflows and platforms
     title: "Developer workflows"
     outcome: "Use Docker in the everyday inner development loop: scaffold a project with docker init, describe a development environment as a dev container, see edits live with bind mounts or Compose watch, attach a debugger to code in a container, and know when to move builds or the whole Engine to the cloud."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: docker-init
         title: "docker init"

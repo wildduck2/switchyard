@@ -42,7 +42,7 @@ The second and third need something in the container that notices a change. Many
 
 ## A bind mount and a server that watches
 
-The project in `/root/lr` has an image that installs a module, standing in for `node_modules`, and a server that uses it:
+The project in `~/lr` has an image that installs a module, standing in for `node_modules`, and a server that uses it:
 
 ```dockerfile
 FROM node:24-alpine
@@ -91,11 +91,11 @@ Node.js v24.21.0
 Failed running 'server.js'. Waiting for file changes before restarting...
 $ docker compose exec app ls -la /app
 total 20
-drwxr-xr-x    2 root     root          4096 Sep 28 21:49 .
+drwxr-xr-x    2 node     node          4096 Sep 28 21:49 .
 drwxr-xr-x    1 root     root          4096 Sep 28 21:49 ..
--rw-r--r--    1 root     root           193 Sep 28 21:49 Dockerfile
--rw-r--r--    1 root     root            83 Sep 28 21:49 compose.yaml
--rw-r--r--    1 root     root           210 Sep 28 21:49 server.js
+-rw-r--r--    1 node     node           193 Sep 28 21:49 Dockerfile
+-rw-r--r--    1 node     node            83 Sep 28 21:49 compose.yaml
+-rw-r--r--    1 node     node           210 Sep 28 21:49 server.js
 ```
 
 (`…` stands for the build output and eight more stack lines.) The mount **hides** everything the image had in `/app`, as [[storage]] showed: `/app` is now the project folder, which has no `node_modules`. The image built fine and is not used. `node --watch` did not exit either: it waits for a change, so the container shows `running` while the app is dead. Check the logs, not only the state.
@@ -127,7 +127,7 @@ server.js
 /app/node_modules:
 greeting.js
 $ docker inspect lr-app-1 --format '{{range .Mounts}}{{.Type}} {{.Name}} {{.Source}} -> {{.Destination}}{{println}}{{end}}'
-bind  /root/lr -> /app
+bind  /home/learner/lr -> /app
 volume 75cf877b6d92469f01962c32645a4d9bcf128fc18163f1da01aea6b1d7d3a983 /var/lib/docker/volumes/75cf877b6d92469f01962c32645a4d9bcf128fc18163f1da01aea6b1d7d3a983/_data -> /app/node_modules
 ```
 
@@ -146,9 +146,9 @@ listening v2
 One side effect: to mount the volume at `/app/node_modules`, Docker created that folder in the bind-mounted source, on the host, empty and owned by root:
 
 ```console runnable
-$ ls -la /root/lr | grep node_modules
-drwxr-xr-x    2 root     root          4096 Sep 28 21:49 node_modules
-$ ls -A /root/lr/node_modules | wc -l
+$ ls -la /home/learner/lr | grep node_modules
+drwxr-xr-x 2 root    root    4096 Sep 28 21:49 node_modules
+$ ls -A /home/learner/lr/node_modules | wc -l
 0
 ```
 
@@ -377,7 +377,7 @@ A bind mount fits when you want the container's output on the host too, generate
 id: renew-modules
 title: A rebuild that reaches the app
 goal: |
-  The project in `/root/lab/live` runs with its code bind-mounted over `/app` and `node_modules` in an anonymous volume, so `node --watch` reloads edits. It answers on `localhost:8080`. Since it was started, someone changed the Dockerfile: its module now says `greeting v2`.
+  The project in `~/lab/live` runs with its code bind-mounted over `/app` and `node_modules` in an anonymous volume, so `node --watch` reloads edits. It answers on `localhost:8080`. Since it was started, someone changed the Dockerfile: its module now says `greeting v2`.
 
   Make the running app answer `greeting v2`, keeping both mounts as they are, and leave no orphaned anonymous volume behind.
 hints:
@@ -387,7 +387,7 @@ hints:
 setup: |
   docker compose -p live down -v --rmi local >/dev/null 2>&1 || true
   docker volume ls -q --filter dangling=true | grep -E '^[0-9a-f]{64}$' | xargs -r docker volume rm >/dev/null
-  rm -rf /root/lab/live && mkdir -p /root/lab/live && cd /root/lab/live
+  rm -rf /home/learner/lab/live && mkdir -p /home/learner/lab/live && cd /home/learner/lab/live
   cat > Dockerfile <<'EOF'
   FROM node:24-alpine
   WORKDIR /app
@@ -419,7 +419,7 @@ checks:
     within: 30
   - name: The code is still bind-mounted over /app
     run: docker inspect live-app-1 --format '{{range .Mounts}}{{if eq .Destination "/app"}}{{.Type}} {{.Source}}{{end}}{{end}}'
-    expect: bind /root/lab/live
+    expect: bind /home/learner/lab/live
   - name: node_modules is still an anonymous volume
     run: docker inspect live-app-1 --format '{{range .Mounts}}{{if eq .Destination "/app/node_modules"}}{{.Type}} {{.Name}}{{end}}{{end}}'
     match: 'volume [0-9a-f]{64}'
@@ -427,7 +427,7 @@ checks:
     run: docker volume ls -q --filter dangling=true | grep -E '^[0-9a-f]{64}$' | wc -l
     expect: "0"
 solution: |
-  cd /root/lab/live
+  cd /home/learner/lab/live
   docker compose up -d --build --renew-anon-volumes
   docker volume ls -q --filter dangling=true | grep -E '^[0-9a-f]{64}$' | xargs -r docker volume rm
 ```
