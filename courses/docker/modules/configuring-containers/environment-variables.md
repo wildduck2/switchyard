@@ -300,7 +300,7 @@ explain: "`DB_HOST` is found in the shell and sent as `DB_HOST=db.internal`. `LO
 A file that tries every rule (`cat -A` marks each line's end with `$`):
 
 ```console runnable
-$ cat -A /root/lab/m02/demo.env
+$ cat -A /home/learner/lab/m02/demo.env
 # app settings$
 APP_PORT=8000$
 $
@@ -314,7 +314,7 @@ not_set_here$
 ```
 
 ```console runnable
-$ export today=Sunday; docker run --rm --env-file /root/lab/m02/demo.env alpine:3.22 env | cat -A
+$ export today=Sunday; docker run --rm --env-file /home/learner/lab/m02/demo.env alpine:3.22 env | cat -A
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin$
 HOSTNAME=358462b59f2d$
 APP_PORT=8000$
@@ -342,16 +342,16 @@ A file written for `source` in a shell (`NAME="web app"`, `export X=1`, `$VAR`) 
 ### Errors
 
 ```console runnable
-$ docker run --rm --env-file /root/lab/m02/spaces.env alpine:3.22 true; echo "exit $?"; docker run --rm --env-file /root/lab/m02/noname.env alpine:3.22 true; echo "exit $?"; docker run --rm --env-file /root/lab/m02/nosuch.env alpine:3.22 true; echo "exit $?"
-docker: --env-file: invalid env file (/root/lab/m02/spaces.env): variable 'APP_PORT ' contains whitespaces
+$ docker run --rm --env-file /home/learner/lab/m02/spaces.env alpine:3.22 true; echo "exit $?"; docker run --rm --env-file /home/learner/lab/m02/noname.env alpine:3.22 true; echo "exit $?"; docker run --rm --env-file /home/learner/lab/m02/nosuch.env alpine:3.22 true; echo "exit $?"
+docker: --env-file: invalid env file (/home/learner/lab/m02/spaces.env): variable 'APP_PORT ' contains whitespaces
 
 Run 'docker run --help' for more information
 exit 125
-docker: --env-file: invalid env file (/root/lab/m02/noname.env): no variable name on line '=8000'
+docker: --env-file: invalid env file (/home/learner/lab/m02/noname.env): no variable name on line '=8000'
 
 Run 'docker run --help' for more information
 exit 125
-docker: --env-file: open /root/lab/m02/nosuch.env: no such file or directory
+docker: --env-file: open /home/learner/lab/m02/nosuch.env: no such file or directory
 
 Run 'docker run --help' for more information
 exit 125
@@ -368,7 +368,7 @@ exit 125
 ```
 
 ```console runnable
-$ docker run --rm --env-file /root/lab/m02/a.env --env-file /root/lab/m02/b.env alpine:3.22 sh -c 'echo $LEVEL $COLOR'; docker run --rm -e COLOR=green --env-file /root/lab/m02/a.env --env-file /root/lab/m02/b.env alpine:3.22 sh -c 'echo $LEVEL $COLOR'
+$ docker run --rm --env-file /home/learner/lab/m02/a.env --env-file /home/learner/lab/m02/b.env alpine:3.22 sh -c 'echo $LEVEL $COLOR'; docker run --rm -e COLOR=green --env-file /home/learner/lab/m02/a.env --env-file /home/learner/lab/m02/b.env alpine:3.22 sh -c 'echo $LEVEL $COLOR'
 warn blue
 warn green
 ```
@@ -379,14 +379,14 @@ warn green
 How that happens:
 
 ```console runnable
-$ docker run --name e2 -e COLOR=green --env-file /root/lab/m02/a.env --env-file /root/lab/m02/b.env alpine:3.22 true; docker inspect -f '{{json .Config.Env}}' e2
+$ docker run --name e2 -e COLOR=green --env-file /home/learner/lab/m02/a.env --env-file /home/learner/lab/m02/b.env alpine:3.22 true; docker inspect -f '{{json .Config.Env}}' e2
 ["LEVEL=info","LEVEL=warn","COLOR=red","COLOR=blue","COLOR=green","PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"]
 ```
 
 **`["LEVEL=info","LEVEL=warn","COLOR=red","COLOR=blue","COLOR=green","PATH=…"]`**: the CLI sends every file's lines first, then the `-e` values, in that order, duplicates included. The image's `PATH` comes last, because no one set it.
 
 ```console runnable
-$ docker run -d --name dup -e COLOR=green --env-file /root/lab/m02/a.env --env-file /root/lab/m02/b.env alpine:3.22 sleep 1d > /dev/null; id=$(docker inspect -f '{{.Id}}' dup); jq -c .process.env /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json
+$ docker run -d --name dup -e COLOR=green --env-file /home/learner/lab/m02/a.env --env-file /home/learner/lab/m02/b.env alpine:3.22 sleep 1d > /dev/null; id=$(docker inspect -f '{{.Id}}' dup); sudo jq -c .process.env /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json
 ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin","HOSTNAME=8ff1476d9977","LEVEL=info","LEVEL=warn","COLOR=red","COLOR=blue","COLOR=green"]
 ```
 
@@ -440,7 +440,7 @@ staging
 - **`staging`**: `docker exec` runs a new process with the container's environment.
 
 ```console runnable
-$ docker exec -e APP_MODE=test env-look printenv APP_MODE; docker exec --env-file /root/lab/m02/b.env env-look printenv COLOR; docker exec env-look printenv APP_MODE COLOR; echo "exit $?"
+$ docker exec -e APP_MODE=test env-look printenv APP_MODE; docker exec --env-file /home/learner/lab/m02/b.env env-look printenv COLOR; docker exec env-look printenv APP_MODE COLOR; echo "exit $?"
 test
 blue
 staging
@@ -470,7 +470,7 @@ exit 125
 ### Who can read it
 
 ```console runnable
-$ pid=$(docker inspect -f '{{.State.Pid}}' env-look); tr '\0' '\n' < /proc/$pid/environ
+$ pid=$(docker inspect -f '{{.State.Pid}}' env-look); sudo cat /proc/$pid/environ | tr '\0' '\n'
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 HOSTNAME=f51b6d8b81a7
 APP_MODE=staging
@@ -478,7 +478,7 @@ DB_PASSWORD=labpass
 HOME=/root
 ```
 
-From the node: anyone who can read `/proc/<pid>/environ` (or run `docker inspect`) sees **`DB_PASSWORD=labpass`** in plain text.
+From the node: root, who can read any process's `/proc/<pid>/environ` (hence `sudo`), or anyone who can run `docker inspect`, sees **`DB_PASSWORD=labpass`** in plain text.
 
 ```console runnable
 $ docker exec env-look sh -c 'sh -c "printenv DB_PASSWORD"; env -u DB_PASSWORD printenv DB_PASSWORD; echo "exit $?"'
@@ -535,9 +535,9 @@ pattern: '^docker (container )?inspect (-f|--format)[ =]([''"])\{\{ ?json \.Conf
 id: envdemo
 title: Mix a file and a flag
 goal: |
-  Create `/root/lab/m02/app.env` containing `APP_PORT=8000` and `APP_DEBUG=false`. Then run `alpine:3.22` in the background as `envdemo`, running `sleep 1d`, with `APP_MODE=production` set on the command line and the rest loaded from the file.
+  Create `~/lab/m02/app.env` containing `APP_PORT=8000` and `APP_DEBUG=false`. Then run `alpine:3.22` in the background as `envdemo`, running `sleep 1d`, with `APP_MODE=production` set on the command line and the rest loaded from the file.
 hints:
-  - "`mkdir -p /root/lab/m02` first if the folder does not exist."
+  - "`mkdir -p ~/lab/m02` first if the folder does not exist."
   - "Use `-e` for `APP_MODE` and `--env-file` for the file."
 checks:
   - name: envdemo is running
@@ -547,12 +547,12 @@ checks:
     run: docker exec envdemo printenv APP_MODE APP_PORT APP_DEBUG
     match: '^production\n8000\nfalse$'
   - name: The values came from the file
-    run: grep -qx 'APP_PORT=8000' /root/lab/m02/app.env && grep -qx 'APP_DEBUG=false' /root/lab/m02/app.env && echo file-ok
+    run: grep -qx 'APP_PORT=8000' /home/learner/lab/m02/app.env && grep -qx 'APP_DEBUG=false' /home/learner/lab/m02/app.env && echo file-ok
     expect: file-ok
 solution: |
-  mkdir -p /root/lab/m02
-  printf 'APP_PORT=8000\nAPP_DEBUG=false\n' > /root/lab/m02/app.env
-  docker run -d --name envdemo -e APP_MODE=production --env-file /root/lab/m02/app.env alpine:3.22 sleep 1d
+  mkdir -p /home/learner/lab/m02
+  printf 'APP_PORT=8000\nAPP_DEBUG=false\n' > /home/learner/lab/m02/app.env
+  docker run -d --name envdemo -e APP_MODE=production --env-file /home/learner/lab/m02/app.env alpine:3.22 sleep 1d
 ```
 
 ```task
@@ -587,7 +587,7 @@ prompt: |
   - `FEATURE_BETA` set to an **empty** value
 
   Add a comment line at the top describing the file. The checker runs a container with `--env-file` and reads the values back.
-file: /root/lab/m02/web.env
+file: /home/learner/lab/m02/web.env
 lang: shell
 starter: |
   # web app settings
@@ -598,16 +598,16 @@ lint:
     not: '^[A-Za-z_][A-Za-z0-9_]*=["'']'
 checks:
   - name: Docker accepts the file
-    run: docker run --rm --env-file /root/lab/m02/web.env alpine:3.22 true && echo accepted
+    run: docker run --rm --env-file /home/learner/lab/m02/web.env alpine:3.22 true && echo accepted
     expect: accepted
   - name: APP_NAME is switchyard web, without quotes
-    run: docker run --rm --env-file /root/lab/m02/web.env alpine:3.22 printenv APP_NAME
+    run: docker run --rm --env-file /home/learner/lab/m02/web.env alpine:3.22 printenv APP_NAME
     expect: switchyard web
   - name: APP_PORT and LOG_LEVEL are set
-    run: docker run --rm --env-file /root/lab/m02/web.env alpine:3.22 sh -c 'echo "$APP_PORT $LOG_LEVEL"'
+    run: docker run --rm --env-file /home/learner/lab/m02/web.env alpine:3.22 sh -c 'echo "$APP_PORT $LOG_LEVEL"'
     expect: 8080 info
   - name: FEATURE_BETA is set and empty
-    run: docker run --rm --env-file /root/lab/m02/web.env alpine:3.22 sh -c 'if [ "${FEATURE_BETA+set}" = set ] && [ -z "$FEATURE_BETA" ]; then echo empty; else echo "missing or not empty"; fi'
+    run: docker run --rm --env-file /home/learner/lab/m02/web.env alpine:3.22 sh -c 'if [ "${FEATURE_BETA+set}" = set ] && [ -z "$FEATURE_BETA" ]; then echo empty; else echo "missing or not empty"; fi'
     expect: empty
 solution: |
   # web app settings

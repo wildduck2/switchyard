@@ -581,7 +581,7 @@ prompt: |
   Write a script that prints one line per **running** container: its name and its memory limit in MiB, separated by a space. Print `unlimited` for containers without a memory limit. For example, `lim-a 64` and `lim-b unlimited`.
 
   The checker starts `lim-a` with `-m 64m` and `lim-b` without a limit, then runs your script.
-file: /root/lab/m02/limits.sh
+file: /home/learner/lab/m02/limits.sh
 lang: shell
 starter: |
   #!/bin/sh
@@ -595,13 +595,13 @@ before: |
   docker run -d --name lim-b alpine:3.22 sleep 1d >/dev/null
 checks:
   - name: lim-a shows 64
-    run: sh /root/lab/m02/limits.sh | grep -x 'lim-a 64'
+    run: sh /home/learner/lab/m02/limits.sh | grep -x 'lim-a 64'
     expect: lim-a 64
   - name: lim-b shows unlimited
-    run: sh /root/lab/m02/limits.sh | grep -x 'lim-b unlimited'
+    run: sh /home/learner/lab/m02/limits.sh | grep -x 'lim-b unlimited'
     expect: lim-b unlimited
   - name: One line per running container
-    run: '[ "$(sh /root/lab/m02/limits.sh | wc -l)" -eq "$(docker ps -q | wc -l)" ] && echo match'
+    run: '[ "$(sh /home/learner/lab/m02/limits.sh | wc -l)" -eq "$(docker ps -q | wc -l)" ] && echo match'
     expect: match
 solution: |
   #!/bin/sh

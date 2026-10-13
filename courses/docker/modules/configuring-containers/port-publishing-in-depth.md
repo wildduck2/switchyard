@@ -383,7 +383,7 @@ pattern: '^docker (container )?port eph 80(/tcp)?$'
 "Ports on the host's IPv6 addresses will map to the container's IPv4 address if no host IP is given in a port mapping, the bridge network is IPv4-only, and --userland-proxy=true (default)" (from the docs).
 
 ```console runnable
-$ curl -s -m 3 'http://[::1]:8082/' | grep '<title>'; docker network inspect -f 'EnableIPv6={{.EnableIPv6}}' bridge; ss -ltnp | grep ':8082 ' | grep -o 'docker-proxy' | head -1
+$ curl -s -m 3 'http://[::1]:8082/' | grep '<title>'; docker network inspect -f 'EnableIPv6={{.EnableIPv6}}' bridge; sudo ss -ltnp | grep ':8082 ' | grep -o 'docker-proxy' | head -1
 <title>Welcome to nginx!</title>
 EnableIPv6=false
 docker-proxy
@@ -495,25 +495,25 @@ solution: docker run -d --name local-only -p 127.0.0.1:8082:80 nginx:alpine
 id: no-publish
 title: Reach it without publishing
 goal: |
-  Run `nginx:alpine` in the background as `hidden`, **without publishing any port**. Find its IP address with `docker inspect`, fetch its home page from your shell, and save the page to `/root/lab/m02/hidden.html`.
+  Run `nginx:alpine` in the background as `hidden`, **without publishing any port**. Find its IP address with `docker inspect`, fetch its home page from your shell, and save the page to `~/lab/m02/hidden.html`.
 hints:
   - "`docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' hidden` prints the IP."
-  - "`curl -s http://IP/ > /root/lab/m02/hidden.html`, after `mkdir -p /root/lab/m02`."
+  - "`curl -s http://IP/ > ~/lab/m02/hidden.html`, after `mkdir -p ~/lab/m02`."
 checks:
   - name: hidden is running and publishes nothing
     run: echo "$(docker inspect -f '{{.State.Running}}' hidden) $(docker port hidden | wc -l)"
     expect: true 0
   - name: The saved page is nginx's
-    run: grep -c '<title>Welcome to nginx!</title>' /root/lab/m02/hidden.html
+    run: grep -c '<title>Welcome to nginx!</title>' /home/learner/lab/m02/hidden.html
     expect: "1"
 solution: |
   docker run -d --name hidden nginx:alpine
   ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' hidden)
-  mkdir -p /root/lab/m02
+  mkdir -p /home/learner/lab/m02
   # nginx is a second or so behind `docker run -d` returning. Fetching too early writes an
   # empty file, and the saved page is then wrong with nothing to retry - so wait for a body.
   for i in $(seq 20); do
-    curl -sf "http://$ip/" > /root/lab/m02/hidden.html && [ -s /root/lab/m02/hidden.html ] && break
+    curl -sf "http://$ip/" > /home/learner/lab/m02/hidden.html && [ -s /home/learner/lab/m02/hidden.html ] && break
     sleep 1
   done
 ```

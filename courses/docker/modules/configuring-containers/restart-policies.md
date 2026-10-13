@@ -79,7 +79,7 @@ The decision is a few lines in the daemon's restart manager:
 This lesson watches each rule with `docker events`. A small helper prints each exit and the delay before the next start:
 
 ```console runnable
-$ cat /root/gaps.sh
+$ cat ~/gaps.sh
 # usage: gaps.sh SINCE CONTAINER: prints each action, and the delay from die to the next start
 id=$(docker inspect -f '{{.Id}}' "$2")
 docker events --since "$1" --until "$(date +%s)" --filter container="$id" --filter event=start --filter event=die --format '{{.Action}} {{.TimeNano}} {{index .Actor.Attributes "exitCode"}}' |
@@ -122,7 +122,7 @@ const (
 ```
 
 ```console runnable
-$ sleep 1; since=$(date +%s); docker run -d --name loop --restart always busybox sh -c 'exit 1' > /dev/null; sleep 0.5; docker ps -a --filter name=loop --format '{{.Names}}: {{.Status}}'; sleep 7; sh /root/gaps.sh $since loop
+$ sleep 1; since=$(date +%s); docker run -d --name loop --restart always busybox sh -c 'exit 1' > /dev/null; sleep 0.5; docker ps -a --filter name=loop --format '{{.Names}}: {{.Status}}'; sleep 7; sh ~/gaps.sh $since loop
 loop: Up Less than a second
 start
 die 1
@@ -174,7 +174,7 @@ $ docker inspect -f '{{.RestartCount}} {{.State.Restarting}}' loop; docker stop 
 ```
 
 ```console runnable
-$ sleep 1; since=$(date +%s); docker run -d --name slow --restart always busybox sh -c 'sleep 11; exit 1' > /dev/null; sleep 24; sh /root/gaps.sh $since slow; docker rm -f -v slow > /dev/null
+$ sleep 1; since=$(date +%s); docker run -d --name slow --restart always busybox sh -c 'sleep 11; exit 1' > /dev/null; sleep 24; sh ~/gaps.sh $since slow; docker rm -f -v slow > /dev/null
 start
 die 1
 start after 98 ms
@@ -227,7 +227,7 @@ explain: "`unless-stopped` restarts after crashes and at daemon start, except fo
 ## What counts as a manual stop
 
 ```console runnable
-$ docker run -d --name hardkill --restart always busybox sleep 1d > /dev/null; sleep 1; kill -9 $(docker inspect -f '{{.State.Pid}}' hardkill); sleep 2; docker inspect -f '{{.RestartCount}} {{.State.Status}}' hardkill; docker kill hardkill > /dev/null; sleep 2; docker inspect -f '{{.RestartCount}} {{.State.Status}} {{.State.ExitCode}}' hardkill
+$ docker run -d --name hardkill --restart always busybox sleep 1d > /dev/null; sleep 1; sudo kill -9 $(docker inspect -f '{{.State.Pid}}' hardkill); sleep 2; docker inspect -f '{{.RestartCount}} {{.State.Status}}' hardkill; docker kill hardkill > /dev/null; sleep 2; docker inspect -f '{{.RestartCount}} {{.State.Status}} {{.State.ExitCode}}' hardkill
 1 running
 1 exited 137
 ```
@@ -272,7 +272,7 @@ Inside `docker kill`, the daemon marks the container before it sends the signal:
 nginx's stop signal is SIGQUIT, and SIGHUP makes it reload its configuration ([[containers-from-zero]]):
 
 ```console runnable
-$ for p in always unless-stopped; do docker run -d --name hup-$p --restart $p nginx:alpine > /dev/null; done; sleep 2; for p in always unless-stopped; do docker kill -s HUP hup-$p > /dev/null; kill -9 $(docker inspect -f '{{.State.Pid}}' hup-$p); done; sleep 3; docker inspect -f '{{.Name}} {{.RestartCount}} {{.State.Status}} {{.State.ExitCode}}' hup-always hup-unless-stopped
+$ for p in always unless-stopped; do docker run -d --name hup-$p --restart $p nginx:alpine > /dev/null; done; sleep 2; for p in always unless-stopped; do docker kill -s HUP hup-$p > /dev/null; sudo kill -9 $(docker inspect -f '{{.State.Pid}}' hup-$p); done; sleep 3; docker inspect -f '{{.Name}} {{.RestartCount}} {{.State.Status}} {{.State.ExitCode}}' hup-always hup-unless-stopped
 /hup-always 1 running 0
 /hup-unless-stopped 0 exited 137
 ```
@@ -281,7 +281,7 @@ $ for p in always unless-stopped; do docker run -d --name hup-$p --restart $p ng
 - **`/hup-unless-stopped 0 exited 137`**: the same steps, and `unless-stopped` did **not**. The reload marked it as manually stopped, and it stays marked until it is started again.
 
 ```console runnable
-$ docker start hup-unless-stopped > /dev/null; sleep 1; kill -9 $(docker inspect -f '{{.State.Pid}}' hup-unless-stopped); sleep 3; docker inspect -f '{{.Name}} {{.RestartCount}} {{.State.Status}}' hup-unless-stopped
+$ docker start hup-unless-stopped > /dev/null; sleep 1; sudo kill -9 $(docker inspect -f '{{.State.Pid}}' hup-unless-stopped); sleep 3; docker inspect -f '{{.Name}} {{.RestartCount}} {{.State.Status}}' hup-unless-stopped
 /hup-unless-stopped 1 running
 ```
 
@@ -327,10 +327,10 @@ unless Up 3 seconds
 unless-stopped Exited (137) Less than a second ago
 ```
 
-Restarting the daemon (here with the node's `sandbox-dockerd restart`, a SIGTERM to dockerd, as `systemctl restart docker` would send):
+Restarting the daemon (here with the node's `sudo sandbox-dockerd restart`, a SIGTERM to dockerd, as `systemctl restart docker` would send):
 
 ```console runnable
-$ since=$(date +%s); sandbox-dockerd restart > /dev/null 2>&1; for i in $(seq 1 30); do docker info > /dev/null 2>&1 && break; sleep 1; done; sleep 2; docker ps -a --format '{{.Names}} {{.Status}}' | sort; for c in onfail onfail-nginx; do docker events --since $since --until $(date +%s) --filter container=$c --format '{{.Actor.Attributes.name}} {{.Action}} {{index .Actor.Attributes "exitCode"}}' | tr '\n' ' '; echo; done; docker inspect -f '{{.Name}} {{.RestartCount}}' always onfail
+$ since=$(date +%s); sudo sandbox-dockerd restart > /dev/null 2>&1; for i in $(seq 1 30); do docker info > /dev/null 2>&1 && break; sleep 1; done; sleep 2; docker ps -a --format '{{.Names}} {{.Status}}' | sort; for c in onfail onfail-nginx; do docker events --since $since --until $(date +%s) --filter container=$c --format '{{.Actor.Attributes.name}} {{.Action}} {{index .Actor.Attributes "exitCode"}}' | tr '\n' ' '; echo; done; docker inspect -f '{{.Name}} {{.RestartCount}}' always onfail
 always Up 2 seconds
 always-stopped Up 2 seconds
 none Exited (137) 4 seconds ago
@@ -506,7 +506,7 @@ solution: |
 ```task
 id: crash-back
 title: A crash is not a stop
-goal: "Run `busybox` in the background as `phoenix`, running `sleep 1d`, with the `unless-stopped` policy. Then kill its process **from the node**, with `kill -9` on the PID that `docker inspect` reports, and check that Docker brought it back."
+goal: "Run `busybox` in the background as `phoenix`, running `sleep 1d`, with the `unless-stopped` policy. Then kill its process **from the node**, with `sudo kill -9` on the PID that `docker inspect` reports (the process is root's), and check that Docker brought it back."
 hints:
   - "`docker inspect -f '{{.State.Pid}}' phoenix` prints the PID on the node."
   - "Do not use `docker kill`: that counts as a manual stop."
@@ -521,5 +521,5 @@ checks:
 solution: |
   docker run -d --name phoenix --restart unless-stopped busybox sleep 1d
   sleep 1
-  kill -9 "$(docker inspect -f '{{.State.Pid}}' phoenix)"
+  sudo kill -9 "$(docker inspect -f '{{.State.Pid}}' phoenix)"
 ```

@@ -456,8 +456,8 @@ prompt: |
 
   `ENTRYPOINT=<json> CMD=<json>`
 
-  For example, `sh /root/lab/m02/peek.sh alpine:3.22` must print `ENTRYPOINT=null CMD=["/bin/sh"]`. The images are already on the node, so inspect them locally.
-file: /root/lab/m02/peek.sh
+  For example, `sh ~/lab/m02/peek.sh alpine:3.22` must print `ENTRYPOINT=null CMD=["/bin/sh"]`. The images are already on the node, so inspect them locally.
+file: /home/learner/lab/m02/peek.sh
 lang: shell
 starter: |
   #!/bin/sh
@@ -470,10 +470,10 @@ lint:
     match: '\$(1|\{1\})'
 checks:
   - name: "alpine:3.22: ENTRYPOINT=null CMD=[\"/bin/sh\"]"
-    run: sh /root/lab/m02/peek.sh alpine:3.22
+    run: sh /home/learner/lab/m02/peek.sh alpine:3.22
     expect: 'ENTRYPOINT=null CMD=["/bin/sh"]'
   - name: "nginx:alpine shows its entrypoint script and nginx command"
-    run: sh /root/lab/m02/peek.sh nginx:alpine
+    run: sh /home/learner/lab/m02/peek.sh nginx:alpine
     expect: 'ENTRYPOINT=["/docker-entrypoint.sh"] CMD=["nginx","-g","daemon off;"]'
 solution: |
   #!/bin/sh

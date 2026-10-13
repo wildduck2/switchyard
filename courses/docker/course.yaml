@@ -117,6 +117,7 @@ modules:
     part: Foundations
     title: "Configuring containers at run time"
     outcome: "Control a container's command, environment, ports, restart behavior, resources, identity and devices with `docker run` flags, and read from the daemon's source what each flag really does."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: command-and-entrypoint-overrides
         title: "Override the command and entrypoint"

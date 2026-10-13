@@ -51,18 +51,18 @@ A device is a special file in `/dev` with a type, `c` for character or `b` for b
 ```console runnable
 $ docker run --rm alpine:3.22 sh -c 'echo $(ls /dev)'; ls -l /dev/fuse /dev/hwrng /dev/net/tun
 core fd full mqueue null ptmx pts random shm stderr stdin stdout tty urandom zero
-crw-rw-rw-    1 root     root       10, 229 Oct  5 02:14 /dev/fuse
-crw-rw-rw-    1 root     root       10, 183 Oct  5 02:14 /dev/hwrng
-crw-rw-rw-    1 root     root       10, 200 Oct  5 02:14 /dev/net/tun
+crw-rw-rw- 1 root root 10, 229 Oct 13 07:19 /dev/fuse
+crw-rw-rw- 1 root root 10, 183 Oct 13 07:19 /dev/hwrng
+crw-rw-rw- 1 root root 10, 200 Oct 13 07:19 /dev/net/tun
 ```
 
 - The container: **`core fd full mqueue null ptmx pts random shm stderr stdin stdout tty urandom zero`**. No `fuse`.
 - The node: **`crw-rw-rw- … 10, 229 … /dev/fuse`**: a character device, major 10, minor 229, which FUSE filesystems such as sshfs use. **`10, 183`** is the hardware random number generator, **`10, 200`** the TUN device VPNs use.
 
-Two things must be true for a process to open a device: the node exists in the container, and the container's **device cgroup** allows that type and those numbers. The rules are in the container's OCI spec, the `config.json` Docker hands to runc ([[under-the-hood]], *The OCI specs, by hand*):
+Two things must be true for a process to open a device: the node exists in the container, and the container's **device cgroup** allows that type and those numbers. The rules are in the container's OCI spec, the `config.json` Docker hands to runc ([[under-the-hood]], *The OCI specs, by hand*). It lives under `/run/docker`, which only root can read, so `sudo jq`:
 
 ```console runnable
-$ id=$(docker run -d --name plain alpine:3.22 sleep 1d); jq -c '.linux.devices'  /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json; jq '.linux.resources.devices | length' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json; jq -c '.linux.resources.devices[:8][]' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json
+$ id=$(docker run -d --name plain alpine:3.22 sleep 1d); sudo jq -c '.linux.devices'  /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json; sudo jq '.linux.resources.devices | length' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json; sudo jq -c '.linux.resources.devices[:8][]' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json
 null
 16
 {"allow":false,"access":"rwm"}
@@ -165,7 +165,7 @@ sh: can't create /dev/fuse: Operation not permitted
 - **`opened for reading`**, then **`Operation not permitted`** for writing: `:r` allows reading only.
 
 ```console runnable
-$ id=$(docker run -d --name devs --device /dev/fuse:/dev/fuse:rw --device /dev/hwrng:/dev/rng:r alpine:3.22 sleep 1d); docker inspect -f '{{json .HostConfig.Devices}}' devs; jq -c '.linux.resources.devices[-2:][]' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json; docker exec devs sh -c 'ls -l /dev/rng; head -c 16 /dev/rng | wc -c'
+$ id=$(docker run -d --name devs --device /dev/fuse:/dev/fuse:rw --device /dev/hwrng:/dev/rng:r alpine:3.22 sleep 1d); docker inspect -f '{{json .HostConfig.Devices}}' devs; sudo jq -c '.linux.resources.devices[-2:][]' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json; docker exec devs sh -c 'ls -l /dev/rng; head -c 16 /dev/rng | wc -c'
 [{"PathOnHost":"/dev/fuse","PathInContainer":"/dev/fuse","CgroupPermissions":"rw"},{"PathOnHost":"/dev/hwrng","PathInContainer":"/dev/rng","CgroupPermissions":"r"}]
 {"allow":true,"type":"c","major":10,"minor":229,"access":"rw"}
 {"allow":true,"type":"c","major":10,"minor":183,"access":"r"}
@@ -382,8 +382,8 @@ $ docker info | grep -A2 'CDI spec'; docker info -f '{{json .DiscoveredDevices}}
   /etc/cdi
   /var/run/cdi
 null
-ls: /etc/cdi: No such file or directory
-ls: /var/run/cdi: No such file or directory
+ls: cannot access '/etc/cdi': No such file or directory
+ls: cannot access '/var/run/cdi': No such file or directory
 ```
 
 - **`CDI spec directories`**: the two directories the daemon watches.
@@ -458,7 +458,7 @@ func (c *cdiHandler) injectCDIDevices(s *specs.Spec, dev *deviceInstance) error 
 ### What the container keeps
 
 ```console runnable
-$ id=$(docker run -d --name cdi1 --device lab.example/fuse=fuse alpine:3.22 sleep 1d); docker inspect -f '{{json .HostConfig.DeviceRequests}} {{json .HostConfig.Devices}}' cdi1; jq -c '[.process.env[] | select(startswith("FUSE"))], .linux.devices, .linux.resources.devices[-1]' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json
+$ id=$(docker run -d --name cdi1 --device lab.example/fuse=fuse alpine:3.22 sleep 1d); docker inspect -f '{{json .HostConfig.DeviceRequests}} {{json .HostConfig.Devices}}' cdi1; sudo jq -c '[.process.env[] | select(startswith("FUSE"))], .linux.devices, .linux.resources.devices[-1]' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json
 [{"Driver":"cdi","Count":0,"DeviceIDs":["lab.example/fuse=fuse"],"Capabilities":null,"Options":null}] []
 ["FUSE_DEVICE=/dev/fuse"]
 [{"path":"/dev/fuse","type":"c","major":10,"minor":229,"fileMode":438}]
@@ -481,7 +481,7 @@ FUSE_DEVICE=/dev/fuse
 Since the request is stored, not the edits, the spec is read again at each start:
 
 ```console runnable
-$ sed -i 's|FUSE_DEVICE=/dev/fuse|FUSE_DEVICE=/dev/fuse (v2)|' /etc/cdi/lab.yaml; sleep 1; docker exec cdi1 sh -c 'xargs -0 -n1 < /proc/1/environ | grep FUSE'; docker restart -t 0 cdi1 > /dev/null; docker exec cdi1 sh -c 'xargs -0 -n1 < /proc/1/environ | grep FUSE'
+$ sudo sed -i 's|FUSE_DEVICE=/dev/fuse|FUSE_DEVICE=/dev/fuse (v2)|' /etc/cdi/lab.yaml; sleep 1; docker exec cdi1 sh -c 'xargs -0 -n1 < /proc/1/environ | grep FUSE'; docker restart -t 0 cdi1 > /dev/null; docker exec cdi1 sh -c 'xargs -0 -n1 < /proc/1/environ | grep FUSE'
 FUSE_DEVICE=/dev/fuse
 FUSE_DEVICE=/dev/fuse (v2)
 ```
@@ -490,7 +490,7 @@ FUSE_DEVICE=/dev/fuse (v2)
 - **`FUSE_DEVICE=/dev/fuse (v2)`**: after `docker restart`, the new spec applied.
 
 ```console runnable
-$ docker stop -t 0 cdi1 > /dev/null; mv /etc/cdi/lab.yaml /root/lab/; sleep 1; docker start cdi1; mv /root/lab/lab.yaml /etc/cdi/; sleep 1; docker start cdi1
+$ docker stop -t 0 cdi1 > /dev/null; sudo mv /etc/cdi/lab.yaml /home/learner/lab/; sleep 1; docker start cdi1; sudo mv /home/learner/lab/lab.yaml /etc/cdi/; sleep 1; docker start cdi1
 Error response from daemon: CDI device injection failed: unresolvable CDI devices lab.example/fuse=fuse
 failed to start containers: cdi1
 cdi1
@@ -790,7 +790,7 @@ Run 'docker run --help' for more information
 On a host with an NVIDIA GPU and the toolkit, `docker run --rm --gpus all ubuntu nvidia-smi` lists the GPUs the container sees, and `--device nvidia.com/gpu=all` is the CDI way of asking for the same thing. Compose asks for GPUs under `deploy.resources.reservations.devices`, and Docker Desktop on Windows passes NVIDIA GPUs through WSL 2.
 
 ```console runnable
-$ docker rm -f -v cdi1 > /dev/null; rm -rf /etc/cdi; sleep 1; docker info -f '{{json .DiscoveredDevices}}'
+$ docker rm -f -v cdi1 > /dev/null; sudo rm -rf /etc/cdi; sleep 1; docker info -f '{{json .DiscoveredDevices}}'
 null
 ```
 
@@ -815,7 +815,7 @@ Max open files            1048576              1048576              files
 - The same numbers as dockerd's own **`Max open files 1048576 1048576`**.
 
 ```console runnable
-$ id=$(docker run -d --name plain alpine:3.22 sleep 1d); jq -c '.process.rlimits' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json; for p in $(pidof containerd) $(docker inspect -f '{{.State.Pid}}' plain); do grep 'open files' /proc/$p/limits; done
+$ id=$(docker run -d --name plain alpine:3.22 sleep 1d); sudo jq -c '.process.rlimits' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json; for p in $(pidof containerd) $(docker inspect -f '{{.State.Pid}}' plain); do grep 'open files' /proc/$p/limits; done
 null
 Max open files            1048576              1048576              files
 Max open files            1048576              1048576              files
@@ -883,7 +883,7 @@ var ulimitNameMapping = map[string]int{
 - **`procReady not received`**: with only 10 open files, runc's own setup in the container fails. Limits apply from the very start of the container's init.
 
 ```console runnable
-$ id=$(docker run -d --name lim --ulimit nofile=1024:2048 --ulimit core=-1 alpine:3.22 sleep 1d); docker inspect -f '{{json .HostConfig.Ulimits}}' lim; jq -c '.process.rlimits' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json
+$ id=$(docker run -d --name lim --ulimit nofile=1024:2048 --ulimit core=-1 alpine:3.22 sleep 1d); docker inspect -f '{{json .HostConfig.Ulimits}}' lim; sudo jq -c '.process.rlimits' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json
 [{"Name":"core","Hard":-1,"Soft":-1},{"Name":"nofile","Hard":2048,"Soft":1024}]
 [{"type":"RLIMIT_CORE","hard":18446744073709551615,"soft":18446744073709551615},{"type":"RLIMIT_NOFILE","hard":2048,"soft":1024}]
 ```
@@ -939,7 +939,7 @@ To cap a container's processes, use `--pids-limit` from *Resource limits*, which
 The daemon's defaults come from `default-ulimits` in `/etc/docker/daemon.json`, the daemon's configuration file that [[engine-administration]] covers:
 
 ```console runnable
-$ docker rm -f -v crowd lim plain > /dev/null; docker run -d --name before alpine:3.22 sleep 1d > /dev/null; jq '. + {"default-ulimits": {"nofile": {"Name": "nofile", "Soft": 4096, "Hard": 65536}}}' /etc/docker/daemon.json > /root/lab/d.json && cp /root/lab/d.json /etc/docker/daemon.json && rm /root/lab/d.json; cat /etc/docker/daemon.json
+$ docker rm -f -v crowd lim plain > /dev/null; docker run -d --name before alpine:3.22 sleep 1d > /dev/null; jq '. + {"default-ulimits": {"nofile": {"Name": "nofile", "Soft": 4096, "Hard": 65536}}}' /etc/docker/daemon.json > /home/learner/lab/d.json && sudo cp /home/learner/lab/d.json /etc/docker/daemon.json && rm /home/learner/lab/d.json; cat /etc/docker/daemon.json
 {
   "hosts": [
     "unix:///var/run/docker.sock"
@@ -958,7 +958,7 @@ $ docker rm -f -v crowd lim plain > /dev/null; docker run -d --name before alpin
 ```
 
 ```console runnable
-$ sandbox-dockerd reload; sleep 1; docker run --rm alpine:3.22 sh -c 'ulimit -n; ulimit -Hn'
+$ sudo sandbox-dockerd reload; sleep 1; docker run --rm alpine:3.22 sh -c 'ulimit -n; ulimit -Hn'
 1048576
 1048576
 ```
@@ -985,7 +985,7 @@ $ sandbox-dockerd reload; sleep 1; docker run --rm alpine:3.22 sh -c 'ulimit -n;
 ```
 
 ```console runnable
-$ sandbox-dockerd restart > /dev/null 2>&1; docker run --rm alpine:3.22 sh -c 'ulimit -n; ulimit -Hn'; docker run --rm --ulimit nofile=1024 alpine:3.22 sh -c 'ulimit -n; ulimit -Hn'
+$ sudo sandbox-dockerd restart > /dev/null 2>&1; docker run --rm alpine:3.22 sh -c 'ulimit -n; ulimit -Hn'; docker run --rm --ulimit nofile=1024 alpine:3.22 sh -c 'ulimit -n; ulimit -Hn'
 4096
 65536
 1024
@@ -1016,7 +1016,7 @@ func (daemon *Daemon) mergeUlimits(c *containertypes.HostConfig, daemonCfg *dcon
 ```
 
 ```console runnable
-$ docker ps -a --filter name=before --format '{{.Names}}: {{.Status}}'; docker start before > /dev/null; docker exec before sh -c 'ulimit -n'; docker inspect -f '{{json .HostConfig.Ulimits}}' before; jq -c '.process.rlimits' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker inspect -f '{{.Id}}' before)/config.json
+$ docker ps -a --filter name=before --format '{{.Names}}: {{.Status}}'; docker start before > /dev/null; docker exec before sh -c 'ulimit -n'; docker inspect -f '{{json .HostConfig.Ulimits}}' before; sudo jq -c '.process.rlimits' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker inspect -f '{{.Id}}' before)/config.json
 before: Exited (137) 2 seconds ago
 4096
 [{"Name":"nofile","Hard":65536,"Soft":4096}]
@@ -1044,7 +1044,7 @@ func (daemon *Daemon) getInspectData(daemonCfg *config.Config, ctr *container.Co
 ```
 
 ```console runnable
-$ sandbox-dockerd config-reset > /dev/null 2>&1; cat /etc/docker/daemon.json; docker run --rm alpine:3.22 sh -c 'ulimit -n'; docker rm -f -v before > /dev/null
+$ sudo sandbox-dockerd config-reset > /dev/null 2>&1; cat /etc/docker/daemon.json; docker run --rm alpine:3.22 sh -c 'ulimit -n'; docker rm -f -v before > /dev/null
 {
   "hosts": ["unix:///var/run/docker.sock"],
   "registry-mirrors": ["http://mirror:5000"]
@@ -1292,7 +1292,7 @@ checks:
     expect: |-
       /dev/fuse
       opened
-setup: mkdir -p /etc/cdi && docker pull -q alpine:3.22 >/dev/null
+setup: sudo mkdir -p /etc/cdi && docker pull -q alpine:3.22 >/dev/null
 solution: |
   cdiVersion: "0.6.0"
   kind: lab.example/fuse
