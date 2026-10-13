@@ -311,14 +311,10 @@ $ cat docker-entrypoint.sh; diff docker-entrypoint.sh no-exec.sh; cat Dockerfile
 set -e
 echo "setup: APP_ENV=${APP_ENV:-dev}, starting $*"
 exec "$@"
---- docker-entrypoint.sh
-+++ no-exec.sh
-@@ -1,4 +1,4 @@
- #!/bin/sh
- set -e
- echo "setup: APP_ENV=${APP_ENV:-dev}, starting $*"
--exec "$@"
-+"$@"
+4c4
+< exec "$@"
+---
+> "$@"
 FROM nginx:alpine
 COPY --chmod=755 docker-entrypoint.sh no-exec.sh /usr/local/bin/
 ENTRYPOINT ["docker-entrypoint.sh"]
@@ -423,7 +419,7 @@ pattern: '^CMD \[ ?"python", ?"-m", ?"http\.server", ?"8000" ?\]$'
 id: greeter
 title: A command with a default argument
 goal: |
-  In `/root/lab/m04/greeter`, write a Dockerfile based on `alpine:3.22` whose entrypoint is `echo greeting:` and whose default argument is `world`, both in exec form. Build it as `greeter:1.0`, then try `docker run --rm greeter:1.0`, `docker run --rm greeter:1.0 docker` and `docker run --rm --entrypoint echo greeter:1.0 replaced`.
+  In `~/lab/m04/greeter`, write a Dockerfile based on `alpine:3.22` whose entrypoint is `echo greeting:` and whose default argument is `world`, both in exec form. Build it as `greeter:1.0`, then try `docker run --rm greeter:1.0`, `docker run --rm greeter:1.0 docker` and `docker run --rm --entrypoint echo greeter:1.0 replaced`.
 checks:
   - name: Default, replaced argument and replaced entrypoint all behave
     run: docker run --rm greeter:1.0; docker run --rm greeter:1.0 docker; docker run --rm --entrypoint echo greeter:1.0 replaced
@@ -432,10 +428,10 @@ checks:
     run: docker image inspect -f '{{json .Config.Entrypoint}} {{json .Config.Cmd}}' greeter:1.0
     expect: '["echo","greeting:"] ["world"]'
 solution: |
-  mkdir -p /root/lab/m04/greeter && cd /root/lab/m04/greeter
+  mkdir -p /home/learner/lab/m04/greeter && cd /home/learner/lab/m04/greeter
   printf 'FROM alpine:3.22\nENTRYPOINT ["echo", "greeting:"]\nCMD ["world"]\n' > Dockerfile
   docker build -t greeter:1.0 .
-  cd /root
+  cd ~
 ```
 
 ```exercise
@@ -443,7 +439,7 @@ id: counter-tool
 title: Package a tool
 prompt: |
   Write a Dockerfile based on `busybox` that turns `seq` into a tool: by default it prints the numbers 1 to 3, one per line. Arguments given to `docker run` must replace the default, so `docker run IMAGE 5` prints 1 to 5 and `docker run IMAGE 2 4` prints 2 to 4.
-file: /root/lab/m04/counter/Dockerfile
+file: /home/learner/lab/m04/counter/Dockerfile
 lang: dockerfile
 starter: |
   FROM busybox
@@ -454,7 +450,7 @@ lint:
     match: '^CMD \['
 checks:
   - name: The image builds
-    run: cd /root/lab/m04/counter && docker build -q -t counter:check . >/dev/null && echo built
+    run: cd /home/learner/lab/m04/counter && docker build -q -t counter:check . >/dev/null && echo built
     expect: built
   - name: By default it counts to 3
     run: docker run --rm counter:check | tr '\n' ' '
@@ -472,12 +468,12 @@ solution: |
 id: clean-stop
 title: Stop in under a second
 goal: |
-  `/root/lab/m04/stopper` builds an image whose entrypoint script starts nginx without `exec`, so `docker stop` waits 10 seconds. Fix the script, build it as **stopper:1**, and run it detached as **stopper**.
+  `~/lab/m04/stopper` builds an image whose entrypoint script starts nginx without `exec`, so `docker stop` waits 10 seconds. Fix the script, build it as **stopper:1**, and run it detached as **stopper**.
 hints:
   - "The script's last line should replace the shell with the command."
 setup: |
   docker rm -f stopper >/dev/null 2>&1; docker image rm stopper:1 >/dev/null 2>&1
-  mkdir -p /root/lab/m04/stopper && cd /root/lab/m04/stopper
+  mkdir -p /home/learner/lab/m04/stopper && cd /home/learner/lab/m04/stopper
   printf '#!/bin/sh\necho "starting $*"\n"$@"\n' > entrypoint.sh
   printf 'FROM nginx:alpine\nCOPY --chmod=755 entrypoint.sh /usr/local/bin/\nENTRYPOINT ["entrypoint.sh"]\nCMD ["nginx", "-g", "daemon off;"]\n' > Dockerfile
 checks:
@@ -489,7 +485,7 @@ checks:
     run: s=$(date +%s); docker stop stopper >/dev/null; echo $(( $(date +%s) - s < 3 ))
     expect: "1"
 solution: |
-  cd /root/lab/m04/stopper
+  cd /home/learner/lab/m04/stopper
   printf '#!/bin/sh\necho "starting $*"\nexec "$@"\n' > entrypoint.sh
   docker build -t stopper:1 .
   docker run -d --name stopper stopper:1

@@ -436,19 +436,19 @@ questions:
     explain: "A Dockerfile-specific ignore file replaces the root one; repeat its patterns."
 
 practical:
-  intro: Starting resets the sandbox, so earlier containers do not get in the way. Each task has its own folder under /root/lab/m04/exam.
+  intro: Starting resets the sandbox, so earlier containers do not get in the way. Each task has its own folder under ~/lab/m04/exam.
   tasks:
     - id: p-api-image
       title: A cache-friendly Python image
       goal: |
-        The button below creates `/root/lab/m04/exam/api` with `requirements.txt` and `app.py`. Write its Dockerfile and build it as `m04-api:1`:
+        The button below creates `~/lab/m04/exam/api` with `requirements.txt` and `app.py`. Write its Dockerfile and build it as `m04-api:1`:
 
         - based on `python:3.12-alpine`, working directory `/app`
         - copy `requirements.txt` **before** the rest, then run `RUN sleep 3 && cp requirements.txt /installed.txt` (standing in for a slow install)
         - copy the rest of the project, set `APP_ENV=prod`, and run `python app.py` by default, in exec form
         - `docker build --check` must report nothing
       setup: |
-        mkdir -p /root/lab/m04/exam/api && cd /root/lab/m04/exam/api
+        mkdir -p /home/learner/lab/m04/exam/api && cd /home/learner/lab/m04/exam/api
         echo "flask==3.1" > requirements.txt
         printf 'import os\nprint("api ready in", os.environ.get("APP_ENV", "dev"))\n' > app.py
       checks:
@@ -456,21 +456,21 @@ practical:
           run: docker run --rm m04-api:1
           expect: api ready in prod
         - name: The Dockerfile passes the build checks
-          run: cd /root/lab/m04/exam/api && docker build --check . >/dev/null 2>&1 && echo clean
+          run: cd /home/learner/lab/m04/exam/api && docker build --check . >/dev/null 2>&1 && echo clean
           expect: clean
         - name: Changing app.py reuses the slow step
-          run: cd /root/lab/m04/exam/api && echo "# $(date +%s%N)" >> app.py && docker build --progress=plain -t m04-api:1 . 2>&1 | awk '/RUN sleep 3/{id=$1} id!="" && $1==id && /CACHED/{print "cached"; exit}'
+          run: cd /home/learner/lab/m04/exam/api && echo "# $(date +%s%N)" >> app.py && docker build --progress=plain -t m04-api:1 . 2>&1 | awk '/RUN sleep 3/{id=$1} id!="" && $1==id && /CACHED/{print "cached"; exit}'
           expect: cached
       solution: |
-        cd /root/lab/m04/exam/api
+        cd /home/learner/lab/m04/exam/api
         printf 'FROM python:3.12-alpine\nWORKDIR /app\nCOPY requirements.txt .\nRUN sleep 3 && cp requirements.txt /installed.txt\nCOPY . .\nENV APP_ENV=prod\nCMD ["python", "app.py"]\n' > Dockerfile
         docker build -t m04-api:1 .
-        cd /root
+        cd ~
 
     - id: p-tool-image
       title: An image that behaves like a command
       goal: |
-        In `/root/lab/m04/exam/tool`, write a Dockerfile based on `busybox` and build it as `m04-tool:1`. Running it prints the text given as arguments in upper case, and prints `HELLO` when no argument is given. For example, `docker run --rm m04-tool:1 docker rocks` prints `DOCKER ROCKS`.
+        In `~/lab/m04/exam/tool`, write a Dockerfile based on `busybox` and build it as `m04-tool:1`. Running it prints the text given as arguments in upper case, and prints `HELLO` when no argument is given. For example, `docker run --rm m04-tool:1 docker rocks` prints `DOCKER ROCKS`.
       checks:
         - name: With no arguments it prints HELLO
           run: docker run --rm m04-tool:1
@@ -482,17 +482,17 @@ practical:
           run: docker image inspect -f '{{json .Config.Entrypoint}}' m04-tool:1 | grep -c '^\['
           expect: "1"
       solution: |
-        mkdir -p /root/lab/m04/exam/tool && cd /root/lab/m04/exam/tool
+        mkdir -p /home/learner/lab/m04/exam/tool && cd /home/learner/lab/m04/exam/tool
         printf 'FROM busybox\nENTRYPOINT ["sh", "-c", "echo \\"$@\\" | tr a-z A-Z", "upper"]\nCMD ["hello"]\n' > Dockerfile
         docker build -t m04-tool:1 .
-        cd /root
+        cd ~
 
     - id: p-context
       title: A clean context
       goal: |
-        The button below creates `/root/lab/m04/exam/site` with `index.html`, `notes.md`, `.env`, `drafts/idea.html` and `cache/tmp.bin`. Write a `.dockerignore` and a Dockerfile based on `httpd:alpine` that copies the whole context into `/usr/local/apache2/htdocs/`, so that the image receives only `index.html` from these files. Build it as `m04-site:1`.
+        The button below creates `~/lab/m04/exam/site` with `index.html`, `notes.md`, `.env`, `drafts/idea.html` and `cache/tmp.bin`. Write a `.dockerignore` and a Dockerfile based on `httpd:alpine` that copies the whole context into `/usr/local/apache2/htdocs/`, so that the image receives only `index.html` from these files. Build it as `m04-site:1`.
       setup: |
-        mkdir -p /root/lab/m04/exam/site/drafts /root/lab/m04/exam/site/cache && cd /root/lab/m04/exam/site
+        mkdir -p /home/learner/lab/m04/exam/site/drafts /home/learner/lab/m04/exam/site/cache && cd /home/learner/lab/m04/exam/site
         printf '<h1>exam site</h1>\n' > index.html
         echo notes > notes.md; echo "TOKEN=abc" > .env; echo draft > drafts/idea.html; head -c 1024 /dev/urandom > cache/tmp.bin
       checks:
@@ -503,8 +503,8 @@ practical:
           run: docker rm -f m04-site-check >/dev/null 2>&1; docker run -d --name m04-site-check -p 8087:80 m04-site:1 >/dev/null && sleep 1 && wget -qO- localhost:8087; docker rm -f m04-site-check >/dev/null 2>&1
           expect: <h1>exam site</h1>
       solution: |
-        cd /root/lab/m04/exam/site
+        cd /home/learner/lab/m04/exam/site
         printf 'notes.md\n**/.env\ndrafts\ncache\n' > .dockerignore
         printf 'FROM httpd:alpine\nCOPY . /usr/local/apache2/htdocs/\n' > Dockerfile
         docker build -t m04-site:1 .
-        cd /root
+        cd ~

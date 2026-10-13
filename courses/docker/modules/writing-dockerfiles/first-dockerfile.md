@@ -70,9 +70,9 @@ COPY app.sh .
 CMD ["sh", "app.sh"]
 Dockerfile
 app.sh
-       65 Dockerfile
-       27 app.sh
-       92 total
+65 Dockerfile
+27 app.sh
+92 total
 ```
 
 | Instruction | What it does |
@@ -307,7 +307,7 @@ The context is the set of files the build can read. "A build context is the set 
 A project folder, with a file next to it:
 
 ```bash runnable
-mkdir -p /root/lab/m04/ctx/project && cd /root/lab/m04/ctx
+mkdir -p /home/learner/lab/m04/ctx/project && cd /home/learner/lab/m04/ctx
 echo secret > secret.txt && echo hi > project/hi.txt
 printf 'FROM alpine:3.22\nCOPY ../secret.txt /\n' > project/Dockerfile
 ```
@@ -529,7 +529,7 @@ CMD ["flask", "run", "--host", "0.0.0.0", "--port", "8000"]
 The build, its step lines only:
 
 ```console runnable
-$ grep -E '^#[0-9]+ (\[|resolve|docker-image|DONE|CACHED|ERROR|exporting|naming|unpacking)|^exit' /root/lab/flask-build.log | grep -v ' sha256:[0-9a-f]* [0-9.]*[kMG]*B / '
+$ grep -E '^#[0-9]+ (\[|resolve|docker-image|DONE|CACHED|ERROR|exporting|naming|unpacking)|^exit' /home/learner/lab/flask-build.log | grep -v ' sha256:[0-9a-f]* [0-9.]*[kMG]*B / '
 #1 [internal] load build definition from Dockerfile
 #1 DONE 0.0s
 #2 resolve image config for docker-image://docker.io/docker/dockerfile:1
@@ -575,7 +575,7 @@ exit 0
 pip warned about running as root:
 
 ```console runnable
-$ grep -E 'WARNING|Running pip as' /root/lab/flask-build.log | head -3
+$ grep -E 'WARNING|Running pip as' /home/learner/lab/flask-build.log | head -3
 #9 2.924 WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv
 ```
 
@@ -639,7 +639,7 @@ The docs call it "a typical workflow", and say the guide's version "isn't produc
 id: hello-img
 title: Build your first image
 goal: |
-  In `/root/lab/m04/hello`, create `app.sh` that prints `hello from my image`, and a Dockerfile that starts from `alpine:3.22`, works in `/app`, copies `app.sh` there and runs it with `sh` by default. Build it as `hello-img:1.0`.
+  In `~/lab/m04/hello`, create `app.sh` that prints `hello from my image`, and a Dockerfile that starts from `alpine:3.22`, works in `/app`, copies `app.sh` there and runs it with `sh` by default. Build it as `hello-img:1.0`.
 hints:
   - The four instructions are `FROM`, `WORKDIR`, `COPY` and `CMD`.
   - "`CMD [\"sh\", \"app.sh\"]` works because `WORKDIR` made `/app` the current directory."
@@ -650,25 +650,25 @@ checks:
   - name: Running it prints the message
     run: docker run --rm hello-img:1.0
     expect: hello from my image
-  - name: It was built from a Dockerfile in /root/lab/m04/hello
-    run: grep -ci '^FROM alpine:3.22' /root/lab/m04/hello/Dockerfile
+  - name: It was built from a Dockerfile in ~/lab/m04/hello
+    run: grep -ci '^FROM alpine:3.22' /home/learner/lab/m04/hello/Dockerfile
     expect: "1"
 solution: |
-  mkdir -p /root/lab/m04/hello && cd /root/lab/m04/hello
+  mkdir -p /home/learner/lab/m04/hello && cd /home/learner/lab/m04/hello
   echo 'echo "hello from my image"' > app.sh
   printf 'FROM alpine:3.22\nWORKDIR /app\nCOPY app.sh .\nCMD ["sh", "app.sh"]\n' > Dockerfile
   docker build -t hello-img:1.0 .
-  cd /root
+  cd ~
 ```
 
 ```exercise
 id: site-dockerfile
 title: Package a static site
 prompt: |
-  `/root/lab/m04/site` contains `index.html`. Write a Dockerfile that builds an image serving it with `httpd:alpine`, whose web root is `/usr/local/apache2/htdocs/`.
+  `~/lab/m04/site` contains `index.html`. Write a Dockerfile that builds an image serving it with `httpd:alpine`, whose web root is `/usr/local/apache2/htdocs/`.
 
   The checker builds your file as `site:1`, runs it on port 8086 and fetches the page.
-file: /root/lab/m04/site/Dockerfile
+file: /home/learner/lab/m04/site/Dockerfile
 lang: dockerfile
 starter: |
   # serve index.html with Apache
@@ -678,10 +678,10 @@ lint:
   - name: Copies the page
     match: '^COPY '
 before: |
-  mkdir -p /root/lab/m04/site
-  printf '<h1>Built by a Dockerfile</h1>\n' > /root/lab/m04/site/index.html
+  mkdir -p /home/learner/lab/m04/site
+  printf '<h1>Built by a Dockerfile</h1>\n' > /home/learner/lab/m04/site/index.html
   docker rm -f site-check >/dev/null 2>&1
-  cd /root/lab/m04/site && docker build -q -t site:1 . >/dev/null 2>&1 && docker run -d --name site-check -p 8086:80 site:1 >/dev/null 2>&1; sleep 1
+  cd /home/learner/lab/m04/site && docker build -q -t site:1 . >/dev/null 2>&1 && docker run -d --name site-check -p 8086:80 site:1 >/dev/null 2>&1; sleep 1
 checks:
   - name: The image builds and runs
     run: docker inspect -f '{{.State.Running}}' site-check

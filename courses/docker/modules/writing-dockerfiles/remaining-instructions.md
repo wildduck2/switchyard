@@ -394,7 +394,7 @@ HEAD /note.txt 304
 One more **`HEAD /note.txt 304`**, and the step came from the cache. Now the file changes on the server:
 
 ```console runnable
-$ echo 'hello v2' > /root/lab/m04/rest/www/note.txt; docker build -q . >/dev/null; docker logs files 2>/dev/null | awk '$7=="/note.txt" {print $6, $7, $9}' | tr -d '"'
+$ echo 'hello v2' > /home/learner/lab/m04/rest/www/note.txt; docker build -q . >/dev/null; docker logs files 2>/dev/null | awk '$7=="/note.txt" {print $6, $7, $9}' | tr -d '"'
 HEAD /note.txt 200
 GET /note.txt 200
 HEAD /note.txt 304
@@ -429,8 +429,8 @@ The `HEAD` is BuildKit's choice (from the source, `source/http/source.go`):
 Without a checksum, a build uses whatever the server sends that day. "The `--checksum` flag lets you verify the checksum of a remote Git or HTTP resource" (from the docs); for HTTP, "the checksum is the SHA-256 content digest, formatted as `sha256:<hash>`. SHA-256 is the only supported hash algorithm." The digest of the release:
 
 ```console runnable
-$ sha256sum /root/lab/m04/rest/www/tool-1.2.tar.gz
-e91624b9f7a45ba89a7ee5631f59b6e70383a031b409f7259499327fba5d1ad4  /root/lab/m04/rest/www/tool-1.2.tar.gz
+$ sha256sum /home/learner/lab/m04/rest/www/tool-1.2.tar.gz
+e91624b9f7a45ba89a7ee5631f59b6e70383a031b409f7259499327fba5d1ad4  /home/learner/lab/m04/rest/www/tool-1.2.tar.gz
 ```
 
 Pinned in the Dockerfile:
@@ -451,7 +451,7 @@ tool 1.2
 Someone now replaces the file on the server, here by appending one byte:
 
 ```console runnable
-$ printf x >> /root/lab/m04/rest/www/tool-1.2.tar.gz; docker build -q -t tool:1.2 . >/dev/null && echo built
+$ printf x >> /home/learner/lab/m04/rest/www/tool-1.2.tar.gz; docker build -q -t tool:1.2 . >/dev/null && echo built
 built
 ```
 
@@ -1845,8 +1845,8 @@ prompt: |
 
   Write a Dockerfile, based on `alpine:3.22`, that downloads it, fails the build if the file is not that one, and unpacks it into `/opt/tool`, so that `/opt/tool/bin/tool` exists. Running the image runs the tool.
 
-  The checker builds it in `/root/lab/m04/rest/tool`, then again after changing the file on the server.
-file: /root/lab/m04/rest/tool/Dockerfile
+  The checker builds it in `~/lab/m04/rest/tool`, then again after changing the file on the server.
+file: /home/learner/lab/m04/rest/tool/Dockerfile
 lang: dockerfile
 starter: |
   FROM alpine:3.22
@@ -1854,20 +1854,20 @@ lint:
   - name: Verifies the download
     match: '--checksum=sha256:b8de0b81'
 setup: |
-  mkdir -p /root/lab/m04/rest/www /root/lab/m04/rest/tool
-  echo 'H4sIAAAAAAAC/+3SMQ7CMBBE0a19CmN6EjssOU+CIjkSwhIJ98emjGgdkPivme22mBnneyOVtVmv+s5smx/ui3oVq7KD57IOj/xS/tOY+19Tun21/y5s+u/PvhPb0n91x0NTJrBEM11jsq5swfpTcEYAAAAAAAAAAAAAAAAA/LgX2m/aowAoAAA=' | base64 -d > /root/lab/m04/rest/www/tool-1.2.tar.gz
+  mkdir -p /home/learner/lab/m04/rest/www /home/learner/lab/m04/rest/tool
+  echo 'H4sIAAAAAAAC/+3SMQ7CMBBE0a19CmN6EjssOU+CIjkSwhIJ98emjGgdkPivme22mBnneyOVtVmv+s5smx/ui3oVq7KD57IOj/xS/tOY+19Tun21/y5s+u/PvhPb0n91x0NTJrBEM11jsq5swfpTcEYAAAAAAAAAAAAAAAAA/LgX2m/aowAoAAA=' | base64 -d > /home/learner/lab/m04/rest/www/tool-1.2.tar.gz
   docker rm -f files >/dev/null 2>&1
-  docker run -d --name files -p 8000:80 -v /root/lab/m04/rest/www:/usr/share/nginx/html:ro nginx:alpine >/dev/null
+  docker run -d --name files -p 8000:80 -v /home/learner/lab/m04/rest/www:/usr/share/nginx/html:ro nginx:alpine >/dev/null
 checks:
   - name: The image runs tool 1.2
-    run: cd /root/lab/m04/rest/tool && docker build -q -t tool:1.2 . >/dev/null && docker run --rm tool:1.2
+    run: cd /home/learner/lab/m04/rest/tool && docker build -q -t tool:1.2 . >/dev/null && docker run --rm tool:1.2
     expect: tool 1.2
   - name: The tool is unpacked into /opt/tool
     run: docker run --rm --entrypoint ls tool:1.2 /opt/tool/bin
     expect: tool
   - name: A changed download fails the build
     run: |-
-      cd /root/lab/m04/rest && cp www/tool-1.2.tar.gz /tmp/tool.good && printf x >> www/tool-1.2.tar.gz
+      cd /home/learner/lab/m04/rest && cp www/tool-1.2.tar.gz /tmp/tool.good && printf x >> www/tool-1.2.tar.gz
       docker builder prune -af >/dev/null
       docker build -q tool >/dev/null 2>&1; r=$?
       cp /tmp/tool.good www/tool-1.2.tar.gz && echo $r
@@ -1883,21 +1883,21 @@ solution: |
 id: site-from-git
 title: A site from a tag
 goal: |
-  The repository `http://localhost:8000/site.git` has the tags `v1` and `v2`. Build **site:v1** from `alpine:3.22` with the repository's `v1` in `/srv`, including its `.git` directory, and with the build pinned to the commit `v1` points to now. Write the Dockerfile in `/root/lab/m04/rest/site`.
+  The repository `http://localhost:8000/site.git` has the tags `v1` and `v2`. Build **site:v1** from `alpine:3.22` with the repository's `v1` in `/srv`, including its `.git` directory, and with the build pinned to the commit `v1` points to now. Write the Dockerfile in `~/lab/m04/rest/site`.
 hints:
   - "`git ls-remote http://localhost:8000/site.git refs/tags/v1` prints the commit."
   - "`ADD --keep-git-dir=true --checksum=<commit> http://localhost:8000/site.git#v1 /srv`"
 setup: |
-  rm -rf /root/lab/m04/rest/site /root/lab/m04/rest/www/site.git /tmp/site-work
-  mkdir -p /root/lab/m04/rest/www /root/lab/m04/rest/site
+  rm -rf /home/learner/lab/m04/rest/site /home/learner/lab/m04/rest/www/site.git /tmp/site-work
+  mkdir -p /home/learner/lab/m04/rest/www /home/learner/lab/m04/rest/site
   git init -q -b main /tmp/site-work && cd /tmp/site-work
   git config user.email lab@example.com && git config user.name lab
   echo v1 > VERSION && git add VERSION && git commit -qm one && git tag v1
   echo v2 > VERSION && git commit -qam two && git tag v2
-  git clone -q --bare /tmp/site-work /root/lab/m04/rest/www/site.git && git -C /root/lab/m04/rest/www/site.git update-server-info
+  git clone -q --bare /tmp/site-work /home/learner/lab/m04/rest/www/site.git && git -C /home/learner/lab/m04/rest/www/site.git update-server-info
   rm -rf /tmp/site-work
   docker rm -f files >/dev/null 2>&1
-  docker run -d --name files -p 8000:80 -v /root/lab/m04/rest/www:/usr/share/nginx/html:ro nginx:alpine >/dev/null
+  docker run -d --name files -p 8000:80 -v /home/learner/lab/m04/rest/www:/usr/share/nginx/html:ro nginx:alpine >/dev/null
 checks:
   - name: site:v1 has v1 in /srv
     run: docker run --rm site:v1 cat /srv/VERSION
@@ -1906,21 +1906,21 @@ checks:
     run: docker run --rm site:v1 sh -c 'test -f /srv/.git/HEAD && echo kept'
     expect: kept
   - name: The Dockerfile pins the commit of v1
-    run: grep -c -e "--checksum=$(git ls-remote http://localhost:8000/site.git refs/tags/v1 | cut -f1)" /root/lab/m04/rest/site/Dockerfile
+    run: grep -c -e "--checksum=$(git ls-remote http://localhost:8000/site.git refs/tags/v1 | cut -f1)" /home/learner/lab/m04/rest/site/Dockerfile
     expect: "1"
 solution: |
-  cd /root/lab/m04/rest/site
+  cd /home/learner/lab/m04/rest/site
   commit=$(git ls-remote http://localhost:8000/site.git refs/tags/v1 | cut -f1)
   printf 'FROM alpine:3.22\nADD --keep-git-dir=true --checksum=%s http://localhost:8000/site.git#v1 /srv\n' "$commit" > Dockerfile
   docker build -t site:v1 .
-  cd /root
+  cd ~
 ```
 
 ```exercise
 id: owned-config
 title: A config only its user can read
 prompt: |
-  `/root/lab/m04/rest/owned` holds `app.conf` and `start.sh`, which prints the config. Both are mode 644.
+  `~/lab/m04/rest/owned` holds `app.conf` and `start.sh`, which prints the config. Both are mode 644.
 
   Write a Dockerfile, from `alpine:3.22`, that:
 
@@ -1930,7 +1930,7 @@ prompt: |
   - runs `start.sh` as `app`.
 
   Set the owner and the modes with `COPY`'s flags, not with `chown` or `chmod` in a `RUN`. The checker builds the image as **owned:1**.
-file: /root/lab/m04/rest/owned/Dockerfile
+file: /home/learner/lab/m04/rest/owned/Dockerfile
 lang: dockerfile
 starter: |
   FROM alpine:3.22
@@ -1939,19 +1939,19 @@ lint:
   - name: Sets the owner in COPY
     match: '--chown='
 setup: |
-  mkdir -p /root/lab/m04/rest/owned && cd /root/lab/m04/rest/owned
+  mkdir -p /home/learner/lab/m04/rest/owned && cd /home/learner/lab/m04/rest/owned
   printf 'listen=8080\n' > app.conf
   printf '#!/bin/sh\nexec cat /etc/app/app.conf\n' > start.sh
   chmod 644 app.conf start.sh
 checks:
   - name: app.conf belongs to 1000:1000 with mode 640
-    run: cd /root/lab/m04/rest/owned && docker build -q -t owned:1 . >/dev/null && docker run --rm --entrypoint stat owned:1 -c '%u:%g %a' /etc/app/app.conf
+    run: cd /home/learner/lab/m04/rest/owned && docker build -q -t owned:1 . >/dev/null && docker run --rm --entrypoint stat owned:1 -c '%u:%g %a' /etc/app/app.conf
     expect: 1000:1000 640
   - name: The image runs as app and prints the config
     run: docker run --rm owned:1
     expect: listen=8080
   - name: No RUN changes owners or modes
-    run: grep -cE '^RUN .*(chown|chmod)' /root/lab/m04/rest/owned/Dockerfile
+    run: grep -cE '^RUN .*(chown|chmod)' /home/learner/lab/m04/rest/owned/Dockerfile
     expect: "0"
 solution: |
   FROM alpine:3.22
@@ -1969,7 +1969,7 @@ prompt: |
   This Dockerfile downloads a release note and keeps a copy. The server is down, and the build still passes, because `tee` succeeds.
 
   Make the build fail when any command in a pipe fails, for this `RUN` and every later one. Do not change the `RUN` line.
-file: /root/lab/m04/rest/pipe/Dockerfile
+file: /home/learner/lab/m04/rest/pipe/Dockerfile
 lang: dockerfile
 starter: |
   FROM alpine:3.22
@@ -1978,16 +1978,16 @@ lint:
   - name: Keeps the RUN line
     match: 'RUN wget -qO- http://localhost:9/release\.txt \| tee /release\.txt'
 setup: |
-  mkdir -p /root/lab/m04/rest/pipe
+  mkdir -p /home/learner/lab/m04/rest/pipe
 checks:
   - name: The build fails
-    run: cd /root/lab/m04/rest/pipe && docker build -q . >/dev/null 2>&1; echo $?
+    run: cd /home/learner/lab/m04/rest/pipe && docker build -q . >/dev/null 2>&1; echo $?
     expect: "1"
   - name: It fails because of pipefail
-    run: cd /root/lab/m04/rest/pipe && docker build --progress=plain . 2>&1 | grep -q 'pipefail -c wget' && echo pipefail
+    run: cd /home/learner/lab/m04/rest/pipe && docker build --progress=plain . 2>&1 | grep -q 'pipefail -c wget' && echo pipefail
     expect: pipefail
   - name: The RUN line is unchanged
-    run: grep -c '^RUN wget -qO- http://localhost:9/release.txt | tee /release.txt$' /root/lab/m04/rest/pipe/Dockerfile
+    run: grep -c '^RUN wget -qO- http://localhost:9/release.txt | tee /release.txt$' /home/learner/lab/m04/rest/pipe/Dockerfile
     expect: "1"
 solution: |
   FROM alpine:3.22
@@ -2002,7 +2002,7 @@ prompt: |
   Write the Dockerfile of **lab/base:1**, from `alpine:3.22`. An application's Dockerfile is then only `FROM lab/base:1`: building it copies the application's build context into `/app`, and running it runs `/app/start.sh`.
 
   The checker builds your base, then two applications, each with its own `start.sh`.
-file: /root/lab/m04/rest/base/Dockerfile
+file: /home/learner/lab/m04/rest/base/Dockerfile
 lang: dockerfile
 starter: |
   FROM alpine:3.22
@@ -2011,20 +2011,20 @@ lint:
     match: '^ONBUILD '
 before: |
   for a in one two; do
-    mkdir -p /root/lab/m04/rest/apps/$a
-    printf 'FROM lab/base:1\n' > /root/lab/m04/rest/apps/$a/Dockerfile
-    printf '#!/bin/sh\necho "hello from %s"\n' "$a" > /root/lab/m04/rest/apps/$a/start.sh
-    chmod 755 /root/lab/m04/rest/apps/$a/start.sh
+    mkdir -p /home/learner/lab/m04/rest/apps/$a
+    printf 'FROM lab/base:1\n' > /home/learner/lab/m04/rest/apps/$a/Dockerfile
+    printf '#!/bin/sh\necho "hello from %s"\n' "$a" > /home/learner/lab/m04/rest/apps/$a/start.sh
+    chmod 755 /home/learner/lab/m04/rest/apps/$a/start.sh
   done
 checks:
   - name: lab/base:1 builds and stores triggers
-    run: cd /root/lab/m04/rest && docker build -q -t lab/base:1 base >/dev/null && docker inspect -f '{{if .Config.OnBuild}}has triggers{{end}}' lab/base:1
+    run: cd /home/learner/lab/m04/rest && docker build -q -t lab/base:1 base >/dev/null && docker inspect -f '{{if .Config.OnBuild}}has triggers{{end}}' lab/base:1
     expect: has triggers
   - name: The first application runs its start.sh
-    run: cd /root/lab/m04/rest/apps && docker build -q -t lab/one one >/dev/null && docker run --rm lab/one
+    run: cd /home/learner/lab/m04/rest/apps && docker build -q -t lab/one one >/dev/null && docker run --rm lab/one
     expect: hello from one
   - name: The second application runs its own
-    run: cd /root/lab/m04/rest/apps && docker build -q -t lab/two two >/dev/null && docker run --rm lab/two
+    run: cd /home/learner/lab/m04/rest/apps && docker build -q -t lab/two two >/dev/null && docker run --rm lab/two
     expect: hello from two
 solution: |
   FROM alpine:3.22

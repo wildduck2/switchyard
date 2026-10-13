@@ -197,6 +197,7 @@ modules:
     part: Building images
     title: "Writing Dockerfiles"
     outcome: "Write Dockerfiles that build correct, lint-clean, cache-efficient images from a controlled build context."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: first-dockerfile
         title: "Your first Dockerfile"

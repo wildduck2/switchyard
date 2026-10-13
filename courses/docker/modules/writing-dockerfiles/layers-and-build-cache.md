@@ -204,7 +204,7 @@ built at 15:29:12
 
 ```console runnable
 $ touch -d '2020-01-01 00:00' deps.txt; ls -l --full-time deps.txt; docker build --progress=plain -t cache-demo . 2>&1 | ../steps
--rw-r--r--    1 root     root            15 2020-01-01 00:00:12 +0000 deps.txt
+-rw-r--r-- 1 learner learner 15 2020-01-01 00:00:00.000000000 +0000 deps.txt
 [1/6] FROM docker.io/library/alpine:3.22@sha25  ran 0.0s
 [2/6] WORKDIR /app                              CACHED
 [3/6] COPY deps.txt .                           CACHED
@@ -213,13 +213,13 @@ $ touch -d '2020-01-01 00:00' deps.txt; ls -l --full-time deps.txt; docker build
 [6/6] RUN echo "built at $(date +%T)" > /stamp  CACHED
 ```
 
-`ls -l --full-time` shows the date **`2020-01-01 00:00:12`**, and every step stayed **`CACHED`**. "The modification time of a file (`mtime`) is not taken into account when calculating the cache checksum" (from the docs).
+`ls -l --full-time` shows the date **`2020-01-01 00:00:00`**, and every step stayed **`CACHED`**. "The modification time of a file (`mtime`) is not taken into account when calculating the cache checksum" (from the docs).
 
 Then its permissions:
 
 ```console runnable
 $ chmod 600 deps.txt; ls -l --full-time deps.txt; docker build --progress=plain -t cache-demo . 2>&1 | ../steps
--rw-------    1 root     root            15 2020-01-01 00:00:12 +0000 deps.txt
+-rw------- 1 learner learner 15 2020-01-01 00:00:00.000000000 +0000 deps.txt
 [1/6] FROM docker.io/library/alpine:3.22@sha25  ran 0.0s
 [2/6] WORKDIR /app                              CACHED
 [3/6] COPY deps.txt .                           ran 0.0s
@@ -233,8 +233,8 @@ $ chmod 600 deps.txt; ls -l --full-time deps.txt; docker build --progress=plain 
 Then its owner:
 
 ```console runnable
-$ chown 1000:1000 deps.txt; ls -ln --full-time deps.txt; docker build --progress=plain -t cache-demo . 2>&1 | ../steps; docker run --rm cache-demo ls -ln deps.txt
--rw-------    1 1000     1000            15 2020-01-01 00:00:12 +0000 deps.txt
+$ chown 1000:999 deps.txt; ls -ln --full-time deps.txt; docker build --progress=plain -t cache-demo . 2>&1 | ../steps; docker run --rm cache-demo ls -ln deps.txt
+-rw------- 1 1000 999 15 2020-01-01 00:00:00.000000000 +0000 deps.txt
 [1/6] FROM docker.io/library/alpine:3.22@sha25  ran 0.0s
 [2/6] WORKDIR /app                              CACHED
 [3/6] COPY deps.txt .                           CACHED
@@ -244,7 +244,7 @@ $ chown 1000:1000 deps.txt; ls -ln --full-time deps.txt; docker build --progress
 -rw-------    1 0        0               15 Jan  1  2020 deps.txt
 ```
 
-- **`1000 1000`**: the file now belongs to user 1000.
+- **`1000 999`**: the file's group is now 999, the `docker` group you belong to. A user can only give a file to a group they are in, and the owner and group both go in the checksum's header.
 - Every step stayed **`CACHED`**.
 - **`-rw------- 1 0 0 … Jan 1 2020 deps.txt`**: in the image, the file belongs to root, keeps its mode 600, and keeps its 2020 date. `COPY` without `--chown` gives files to root, and it keeps the modification time.
 
@@ -291,7 +291,7 @@ So `mode`, `uid` and `gid` count, and `mtime` does not. The owner did not count 
 Every file in a local context arrives as owned by 0:0, whoever owns it on your disk. A change of content always counts, even when the size stays the same:
 
 ```console runnable
-$ chown 0:0 deps.txt; chmod 644 deps.txt; docker build -q -t cache-demo . >/dev/null; sed -i 's/32/33/' deps.txt; cat deps.txt; wc -c < deps.txt; docker build --progress=plain -t cache-demo . 2>&1 | ../steps
+$ chown 1000:1000 deps.txt; chmod 644 deps.txt; docker build -q -t cache-demo . >/dev/null; sed -i 's/32/33/' deps.txt; cat deps.txt; wc -c < deps.txt; docker build --progress=plain -t cache-demo . 2>&1 | ../steps
 requests==2.33
 15
 [1/6] FROM docker.io/library/alpine:3.22@sha25  ran 0.0s
@@ -738,7 +738,7 @@ pattern: '^docker (buildx )?build (--no-cache (-t|--tag)[ =]app:1|(-t|--tag)[ =]
 
 ## Cleaning up
 
-The images, the `web` container, the cache and the folders under `/root/lab/m04` were removed:
+The images, the `web` container, the cache and the folders under `~/lab/m04` were removed:
 
 ```console runnable
 $ docker image ls --format '{{.Repository}}:{{.Tag}}'
@@ -764,10 +764,10 @@ busybox:latest
 id: reorder-cache
 title: Reorder for the cache
 prompt: |
-  `/root/lab/m04/cache` contains `deps.txt`, `app.sh`, and a Dockerfile that copies everything first, so every change to `app.sh` reruns the slow step. Reorder it so that changing `app.sh` reuses the cached `RUN sleep 5 …` step. The image must still work: the slow step copies `deps.txt` to `/deps-installed`, and the container runs `app.sh`.
+  `~/lab/m04/cache` contains `deps.txt`, `app.sh`, and a Dockerfile that copies everything first, so every change to `app.sh` reruns the slow step. Reorder it so that changing `app.sh` reuses the cached `RUN sleep 5 …` step. The image must still work: the slow step copies `deps.txt` to `/deps-installed`, and the container runs `app.sh`.
 
   The checker builds it, appends a line to `app.sh`, rebuilds, and looks for `CACHED` on the slow step.
-file: /root/lab/m04/cache/Dockerfile
+file: /home/learner/lab/m04/cache/Dockerfile
 lang: dockerfile
 starter: |
   FROM alpine:3.22
@@ -781,12 +781,12 @@ lint:
   - name: Keeps the slow step unchanged
     match: '^RUN sleep 5 && cp deps\.txt /deps-installed$'
 before: |
-  mkdir -p /root/lab/m04/cache && cd /root/lab/m04/cache
+  mkdir -p /home/learner/lab/m04/cache && cd /home/learner/lab/m04/cache
   echo "requests==2.32" > deps.txt
   echo 'echo "app v1"' > app.sh
 checks:
   - name: A change to app.sh reuses the slow step
-    run: cd /root/lab/m04/cache && docker build -q -t cache-demo . >/dev/null && echo "# $(date +%s%N)" >> app.sh && docker build --progress=plain -t cache-demo . 2>&1 | awk '/RUN sleep 5/{id=$1} id!="" && $1==id && /CACHED/{print "cached"; exit}'
+    run: cd /home/learner/lab/m04/cache && docker build -q -t cache-demo . >/dev/null && echo "# $(date +%s%N)" >> app.sh && docker build --progress=plain -t cache-demo . 2>&1 | awk '/RUN sleep 5/{id=$1} id!="" && $1==id && /CACHED/{print "cached"; exit}'
     expect: cached
   - name: The image still works
     run: docker run --rm cache-demo sh -c 'cat /deps-installed; sh app.sh'
@@ -804,32 +804,32 @@ solution: |
 id: arg-late
 title: A build number that reruns one step
 goal: |
-  The button below writes `/root/lab/m04/argpos/Dockerfile`. It declares `ARG BUILD_NO` right after `FROM`, runs a slow `RUN sleep 3 && echo deps > /deps`, and then records the number with `RUN echo "build $BUILD_NO" > /build`. Every new build number reruns the slow step. Move the `ARG` so that a new `BUILD_NO` reruns only the last step, and build the image as `argpos`.
+  The button below writes `~/lab/m04/argpos/Dockerfile`. It declares `ARG BUILD_NO` right after `FROM`, runs a slow `RUN sleep 3 && echo deps > /deps`, and then records the number with `RUN echo "build $BUILD_NO" > /build`. Every new build number reruns the slow step. Move the `ARG` so that a new `BUILD_NO` reruns only the last step, and build the image as `argpos`.
 hints:
   - "Every `RUN` after an `ARG` gets the variable in its environment, whether it reads it or not."
   - "Put `ARG BUILD_NO` between the two `RUN` lines."
 setup: |
-  rm -rf /root/lab/m04/argpos && mkdir -p /root/lab/m04/argpos && cd /root/lab/m04/argpos
+  rm -rf /home/learner/lab/m04/argpos && mkdir -p /home/learner/lab/m04/argpos && cd /home/learner/lab/m04/argpos
   printf 'FROM alpine:3.22\nARG BUILD_NO\nRUN sleep 3 && echo deps > /deps\nRUN echo "build $BUILD_NO" > /build\n' > Dockerfile
 checks:
   - name: The image records the build number
-    run: cd /root/lab/m04/argpos && docker build -q --build-arg BUILD_NO=7 -t argpos . >/dev/null && docker run --rm argpos cat /build
+    run: cd /home/learner/lab/m04/argpos && docker build -q --build-arg BUILD_NO=7 -t argpos . >/dev/null && docker run --rm argpos cat /build
     expect: build 7
   - name: A new build number keeps the slow step cached
-    run: cd /root/lab/m04/argpos && docker build --progress=plain --build-arg BUILD_NO=8 -t argpos . 2>&1 | awk '/RUN sleep 3/{id=$1} id!="" && $1==id && /CACHED/{print "cached"; exit}'
+    run: cd /home/learner/lab/m04/argpos && docker build --progress=plain --build-arg BUILD_NO=8 -t argpos . 2>&1 | awk '/RUN sleep 3/{id=$1} id!="" && $1==id && /CACHED/{print "cached"; exit}'
     expect: cached
 solution: |
-  cd /root/lab/m04/argpos
+  cd /home/learner/lab/m04/argpos
   printf 'FROM alpine:3.22\nRUN sleep 3 && echo deps > /deps\nARG BUILD_NO\nRUN echo "build $BUILD_NO" > /build\n' > Dockerfile
   docker build --build-arg BUILD_NO=1 -t argpos .
-  cd /root
+  cd ~
 ```
 
 ```task
 id: layer-waste
 title: Measure a wasted layer
 goal: |
-  In `/root/lab/m04/waste`, build two images from `alpine:3.22` that both end up **without** `/big.bin`:
+  In `~/lab/m04/waste`, build two images from `alpine:3.22` that both end up **without** `/big.bin`:
 
   - `layer-waste`: one `RUN` creates a 20 MB file with `dd if=/dev/urandom of=/big.bin bs=1M count=20`, a second `RUN` deletes it.
   - `layer-clean`: a single `RUN` creates and deletes it.
@@ -845,11 +845,11 @@ checks:
     run: echo $(( $(docker image inspect -f '{{.Size}}' layer-waste) - $(docker image inspect -f '{{.Size}}' layer-clean) > 15000000 ))
     expect: "1"
 solution: |
-  mkdir -p /root/lab/m04/waste && cd /root/lab/m04/waste
+  mkdir -p /home/learner/lab/m04/waste && cd /home/learner/lab/m04/waste
   printf 'FROM alpine:3.22\nRUN dd if=/dev/urandom of=/big.bin bs=1M count=20\nRUN rm /big.bin\n' > Dockerfile.waste
   printf 'FROM alpine:3.22\nRUN dd if=/dev/urandom of=/big.bin bs=1M count=20 && rm /big.bin\n' > Dockerfile.clean
   docker build -f Dockerfile.waste -t layer-waste .
   docker build -f Dockerfile.clean -t layer-clean .
   docker image ls --format '{{.Repository}} {{.Size}}' | grep layer-
-  cd /root
+  cd ~
 ```
