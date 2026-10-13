@@ -168,7 +168,7 @@ act runs reusable workflows, but this one needs four workarounds, and each says 
    ```bash
    #!/bin/bash
    # act with every action github-builder v1.17.0 pins mapped to a local clone
-   C=/root/lab/ci/gbcache
+   C=/home/learner/lab/ci/gbcache
    exec act "$@" -P ubuntu-24.04-arm=-self-hosted \
      --local-repository docker/github-builder@v1=${GB_DIR:-$C/github-builder} \
      --local-repository actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3=$C/github-script \
@@ -186,7 +186,7 @@ act runs reusable workflows, but this one needs four workarounds, and each says 
 3. The build jobs refuse to run anywhere but a GitHub-hosted runner. The runs below that get past that check use a lab copy of v1.17.0 without it, shown before they start.
 4. The build fetches its source from the Git server, not from the runner's folder. The lab starts a `git daemon` on the node and points the workflow at it.
 
-The repository at `/root/lab/ci/gb` holds a Dockerfile with three stages (a `build` stage writing `/out/app.txt` from `ARG VERSION` and `TARGETPLATFORM`, a `binaries` stage with only that file, and a `runtime` stage that prints it) and caller workflows in `wf/`. The first caller:
+The repository at `~/lab/ci/gb` holds a Dockerfile with three stages (a `build` stage writing `/out/app.txt` from `ARG VERSION` and `TARGETPLATFORM`, a `binaries` stage with only that file, and a `runtime` stage that prints it) and caller workflows in `wf/`. The first caller:
 
 ```console runnable
 $ cat wf/image.yml
@@ -275,12 +275,12 @@ It validates the `registry-identities` input (a later section), and its outputs 
 [build/build/prepare            ]   | Fetching Sigstore TUF trusted root metadata
 [build/build/prepare            ]   | Verifying artifact signature
 [build/build/prepare            ]   | Cosign binary signature verified! https://search.sigstore.dev?logIndex=2352242192
-[build/build/prepare            ]   | Copying /root/.cache/act/925e080a904db1ec/tmp/fa4b211b-4901-482c-b585-803e59d7daea to /root/.bin/3.1.3/linux-arm64/cosign
-[build/build/prepare            ]   | Cached to /root/.bin/3.1.3/linux-arm64/cosign
+[build/build/prepare            ]   | Copying /home/learner/.cache/act/925e080a904db1ec/tmp/fa4b211b-4901-482c-b585-803e59d7daea to /home/learner/.bin/3.1.3/linux-arm64/cosign
+[build/build/prepare            ]   | Cached to /home/learner/.bin/3.1.3/linux-arm64/cosign
 [build/build/prepare            ]   | Fixing perms
 [build/build/prepare            ]   | Added Cosign to PATH
-[build/build/prepare            ]   | Binary path: /root/.cache/act/925e080a904db1ec/tmp/docker-actions-toolkit-dkbBIf/cosign-bin/cosign
-[build/build/prepare            ]   | [command]/root/.cache/act/925e080a904db1ec/tmp/docker-actions-toolkit-dkbBIf/cosign-bin/cosign version --json
+[build/build/prepare            ]   | Binary path: /home/learner/.cache/act/925e080a904db1ec/tmp/docker-actions-toolkit-dkbBIf/cosign-bin/cosign
+[build/build/prepare            ]   | [command]/home/learner/.cache/act/925e080a904db1ec/tmp/docker-actions-toolkit-dkbBIf/cosign-bin/cosign version --json
 [build/build/prepare            ]   | {
 [build/build/prepare            ]   |   "gitVersion": "v3.1.3",
 [build/build/prepare            ]   |   "gitCommit": "11926fa5bbbbde47e88fc006b625a17769b743b2",
@@ -292,7 +292,7 @@ It validates the `registry-identities` input (a later section), and its outputs 
 [build/build/prepare            ]   | }
 [build/build/prepare            ]   ✅  Success - Main Install Cosign [43.448612729s]
 [build/build/prepare            ]   ⚙  ::set-output:: result=
-[build/build/prepare            ]   ⚙  ::add-path:: /root/.cache/act/925e080a904db1ec/tmp/docker-actions-toolkit-dkbBIf/cosign-bin
+[build/build/prepare            ]   ⚙  ::add-path:: /home/learner/.cache/act/925e080a904db1ec/tmp/docker-actions-toolkit-dkbBIf/cosign-bin
 [build/build/prepare            ] ⭐ Run Main Check dependencies signatures
 ```
 
@@ -304,7 +304,7 @@ On the next run the binary is found where it was cached, and the third step chec
 ```console runnable
 $ grep -E 'prepare.*(\[command\]npm|added [0-9]+ packages|Downloading|Verifying|Fetching|Cosign binary|Cached to|Signature manifest verified)' ../runners.log
 [build/build/prepare            ]   | added 216 packages in 15s
-[build/build/prepare            ]   | Cosign binary found in /root/.bin/3.1.3/linux-arm64/cosign
+[build/build/prepare            ]   | Cosign binary found in /home/learner/.bin/3.1.3/linux-arm64/cosign
 [build/build/prepare            ]   ❓  ::group::Verifying moby/buildkit:v0.32.2
 [build/build/prepare            ]   | Signature manifest verified: https://oci.dag.dev/?image=moby/buildkit@sha256:01f4fbfb03ba2ea383d0c1b6ad65cade2cf80f08493811deabcafe0269c4b4f3
 [build/build/prepare            ]   ❓  ::group::Verifying docker/buildkit-syft-scanner:1.12.0
@@ -630,10 +630,10 @@ explain: "Signatures are attached to attestation manifests in the registry, so a
 The lab copy of v1.17.0 drops the guard step and nothing else:
 
 ```console runnable
-$ git -C /root/lab/ci/gbcache/github-builder-lab log --oneline -2
+$ git -C /home/learner/lab/ci/gbcache/github-builder-lab log --oneline -2
 803edf5 lab: drop the GitHub-hosted runner check
 58cb9f5 Merge pull request #276 from docker/dependabot/github_actions/crazy-max-dot-github-6f52f8ed50
-$ git -C /root/lab/ci/gbcache/github-builder-lab diff HEAD~1 -- .github/workflows/build.yml
+$ git -C /home/learner/lab/ci/gbcache/github-builder-lab diff HEAD~1 -- .github/workflows/build.yml
 diff --git a/.github/workflows/build.yml b/.github/workflows/build.yml
 index 1dd7b54..5bf7d1d 100644
 --- a/.github/workflows/build.yml
@@ -677,7 +677,7 @@ $ diff wf/image.yml wf/image-one.yml
        platforms: linux/amd64,linux/arm64
        target: runtime
        build-args: |
-$ GB_DIR=/root/lab/ci/gbcache/github-builder-lab act-gb push -W wf/image-one.yml -s GITHUB_TOKEN=labtoken --env GITHUB_SERVER_URL=git://172.17.0.1:9418 > ../image-one.log 2>&1; echo "exit $?"
+$ GB_DIR=/home/learner/lab/ci/gbcache/github-builder-lab act-gb push -W wf/image-one.yml -s GITHUB_TOKEN=labtoken --env GITHUB_SERVER_URL=git://172.17.0.1:9418 > ../image-one.log 2>&1; echo "exit $?"
 exit 1
 $ grep -E 'Run Main|Job (succeeded|failed)' ../image-one.log
 [registry-identities/setup-registry-identities/setup-registry-identities] ⭐ Run Main Install dependencies
@@ -798,7 +798,7 @@ The tags come later: `finalize` puts them on the index it assembles. For `output
 
 ```console runnable
 $ grep -E 'build/build.*\[command\].*buildx.* build ' ../image-one.log
-[build/build/build              ]   | [command]/usr/local/bin/docker buildx build --build-arg VERSION=main --secret id=GIT_AUTH_TOKEN,env=GIT_AUTH_TOKEN --iidfile /root/.cache/act/bc0e38c1912b260b/tmp/docker-actions-toolkit-CNiaLg/build-iidfile-5ac7b6f641.txt --output type=image,"name=localhost:5000/lab/app",oci-artifact=true,push-by-digest=true,name-canonical=true,push=false --platform linux/amd64,linux/arm64 --attest type=provenance,mode=max,version=v1,builder-id=git://172.17.0.1:9418/lab/app/actions/runs/1/attempts/1 --attest type=sbom,disabled=true --target runtime --metadata-file /root/.cache/act/bc0e38c1912b260b/tmp/docker-actions-toolkit-CNiaLg/build-metadata-0bc9f2d62e.json git://172.17.0.1:9418/lab/app.git?ref=refs/heads/main&checksum=7dc25ff33b5f0d7a25f118fd39236579b4cfbf4a&fetch-by-commit=true
+[build/build/build              ]   | [command]/usr/bin/docker buildx build --build-arg VERSION=main --secret id=GIT_AUTH_TOKEN,env=GIT_AUTH_TOKEN --iidfile /home/learner/.cache/act/bc0e38c1912b260b/tmp/docker-actions-toolkit-CNiaLg/build-iidfile-5ac7b6f641.txt --output type=image,"name=localhost:5000/lab/app",oci-artifact=true,push-by-digest=true,name-canonical=true,push=false --platform linux/amd64,linux/arm64 --attest type=provenance,mode=max,version=v1,builder-id=git://172.17.0.1:9418/lab/app/actions/runs/1/attempts/1 --attest type=sbom,disabled=true --target runtime --metadata-file /home/learner/.cache/act/bc0e38c1912b260b/tmp/docker-actions-toolkit-CNiaLg/build-metadata-0bc9f2d62e.json git://172.17.0.1:9418/lab/app.git?ref=refs/heads/main&checksum=7dc25ff33b5f0d7a25f118fd39236579b4cfbf4a&fetch-by-commit=true
 $ grep -E 'build/build.*(load git source|\[build 2/2\] RUN|exporting manifest list|naming to)' ../image-one.log
 [build/build/build              ]   | #1 [internal] load git source git://172.17.0.1:9418/lab/app.git?ref=refs/heads/main&checksum=7dc25ff33b5f0d7a25f118fd39236579b4cfbf4a&fetch-by-commit=true
 [build/build/build              ]   | #10 exporting manifest list sha256:f95aed8e599103d84a15322e1f265a8214a72f3e5b81824ab7674c402fde415c done
@@ -856,7 +856,7 @@ $ sed -i 's/ARG VERSION=dev/ARG VERSION=unknown/' Dockerfile && git -c user.name
 3543816 default version
 $ git ls-remote git://172.17.0.1:9418/lab/app.git refs/heads/main
 7dc25ff33b5f0d7a25f118fd39236579b4cfbf4a	refs/heads/main
-$ GB_DIR=/root/lab/ci/gbcache/github-builder-lab act-gb push -s GITHUB_TOKEN=labtoken --env GITHUB_SERVER_URL=git://172.17.0.1:9418 -W wf/image-one.yml > ../unpushed.log 2>&1; echo "exit $?"
+$ GB_DIR=/home/learner/lab/ci/gbcache/github-builder-lab act-gb push -s GITHUB_TOKEN=labtoken --env GITHUB_SERVER_URL=git://172.17.0.1:9418 -W wf/image-one.yml > ../unpushed.log 2>&1; echo "exit $?"
 exit 1
 $ grep -E 'build/build.*(::set-output:: context=|load git source|fatal|ERROR|::error::)' ../unpushed.log
 [build/build/build              ]   ⚙  ::set-output:: context=git://172.17.0.1:9418/lab/app.git?ref=refs/heads/main&checksum=354381676ff64031db637de3a665fc4e3114c46c&fetch-by-commit=true
@@ -997,7 +997,7 @@ $ sed -n '/with:/,$p' wf/local.yml
       distribute: false
       platforms: linux/amd64,linux/arm64
       target: binaries
-$ GB_DIR=/root/lab/ci/gbcache/github-builder-lab act-gb push -s GITHUB_TOKEN=labtoken --env GITHUB_SERVER_URL=git://172.17.0.1:9418 -W wf/local.yml > ../local.log 2>&1; echo "exit $?"
+$ GB_DIR=/home/learner/lab/ci/gbcache/github-builder-lab act-gb push -s GITHUB_TOKEN=labtoken --env GITHUB_SERVER_URL=git://172.17.0.1:9418 -W wf/local.yml > ../local.log 2>&1; echo "exit $?"
 exit 0
 $ grep -E 'Run Main|Job (succeeded|failed)' ../local.log | grep -v registry-identities
 [build/build/prepare            ] ⭐ Run Main Install dependencies
@@ -1269,7 +1269,7 @@ $ sed -n '/with:/,$p' wf/bake-default.yml
 $ act-gb push -s GITHUB_TOKEN=labtoken --env GITHUB_SERVER_URL=git://172.17.0.1:9418 -W wf/bake-default.yml > ../bake-default.log 2>&1; echo "exit $?"
 exit 1
 $ grep -E 'prepare.*(\[command\].*buildx bake|::error::|Job (succeeded|failed))' ../bake-default.log
-[bake/bake/prepare            ]   | [command]/usr/local/bin/docker buildx bake git://172.17.0.1:9418/lab/app.git?ref=refs/heads/main&checksum=354381676ff64031db637de3a665fc4e3114c46c&fetch-by-commit=true --sbom false --print default
+[bake/bake/prepare            ]   | [command]/usr/bin/docker buildx bake git://172.17.0.1:9418/lab/app.git?ref=refs/heads/main&checksum=354381676ff64031db637de3a665fc4e3114c46c&fetch-by-commit=true --sbom false --print default
 [bake/bake/prepare            ]   ❗  ::error::Error: Unable to resolve default target, found: binaries, image
 [bake/bake/prepare            ] 🏁  Job failed
 ```
@@ -1302,7 +1302,7 @@ $ sed -n '/::group::Set envs/,/::endgroup::/p' ../bake-image.log
 [bake/bake/prepare            ]   | }
 [bake/bake/prepare            ]   ❓  ::endgroup::
 $ grep -E 'prepare.*(\[command\].*buildx bake|#0 building with)' ../bake-image.log
-[bake/bake/prepare            ]   | [command]/usr/local/bin/docker buildx bake git://172.17.0.1:9418/lab/app.git?ref=refs/heads/main&checksum=354381676ff64031db637de3a665fc4e3114c46c&fetch-by-commit=true --set *.args.BUILD_RUN_ID=1 --set image.platform=linux/amd64,linux/arm64,linux/riscv64 --sbom false --print image
+[bake/bake/prepare            ]   | [command]/usr/bin/docker buildx bake git://172.17.0.1:9418/lab/app.git?ref=refs/heads/main&checksum=354381676ff64031db637de3a665fc4e3114c46c&fetch-by-commit=true --set *.args.BUILD_RUN_ID=1 --set image.platform=linux/amd64,linux/arm64,linux/riscv64 --sbom false --print image
 [bake/bake/prepare            ]   | #0 building with "builder-13c972fc-5870-4f14-9703-2eae9346444d" instance using docker-container driver
 $ sed -n '/::group::Set includes output/,/::endgroup::/p' ../bake-image.log
 [bake/bake/prepare            ]   ❓  ::group::Set includes output
@@ -1335,7 +1335,7 @@ $ sed -n '/with:/,$p' wf/bake-local.yml
       output: local
       target: binaries
       distribute: false
-$ GB_DIR=/root/lab/ci/gbcache/github-builder-lab act-gb push -s GITHUB_TOKEN=labtoken --env GITHUB_SERVER_URL=git://172.17.0.1:9418 -W wf/bake-local.yml > ../bake-local.log 2>&1; echo "exit $?"
+$ GB_DIR=/home/learner/lab/ci/gbcache/github-builder-lab act-gb push -s GITHUB_TOKEN=labtoken --env GITHUB_SERVER_URL=git://172.17.0.1:9418 -W wf/bake-local.yml > ../bake-local.log 2>&1; echo "exit $?"
 exit 0
 $ sed -n '/Run Main Prepare/,/Success - Main Prepare/p' ../bake-local.log | grep -v LocalRepositoryCache
 [bake/bake/build              ] ⭐ Run Main Prepare
@@ -1382,9 +1382,9 @@ bake-action runs Buildx three times:
 
 ```console runnable
 $ grep -E 'bake/build .*\[command\].*buildx bake' ../bake-local.log
-[bake/bake/build              ]   | [command]/usr/local/bin/docker buildx bake git://172.17.0.1:9418/lab/app.git?ref=refs/heads/main&checksum=354381676ff64031db637de3a665fc4e3114c46c&fetch-by-commit=true --file docker-bake.hcl --set *.output=type=local,platform-split=true,dest=/tmp/buildx-output --set *.tags= --set *.attest=type=provenance,mode=max,version=v1,builder-id=git://172.17.0.1:9418/lab/app/actions/runs/1/attempts/1 --sbom false --print binaries
-[bake/bake/build              ]   | [command]/usr/local/bin/docker buildx bake git://172.17.0.1:9418/lab/app.git?ref=refs/heads/main&checksum=354381676ff64031db637de3a665fc4e3114c46c&fetch-by-commit=true --allow fs=* --file docker-bake.hcl --set *.output=type=local,platform-split=true,dest=/tmp/buildx-output --set *.tags= --set *.attest=type=provenance,mode=max,version=v1,builder-id=git://172.17.0.1:9418/lab/app/actions/runs/1/attempts/1 --metadata-file /root/.cache/act/d15ca3d272c703f1/tmp/docker-actions-toolkit-eKlmkn/bake-metadata-c8038bb171.json --sbom false binaries --print
-[bake/bake/build              ]   | [command]/usr/local/bin/docker buildx bake git://172.17.0.1:9418/lab/app.git?ref=refs/heads/main&checksum=354381676ff64031db637de3a665fc4e3114c46c&fetch-by-commit=true --allow fs=* --file docker-bake.hcl --set *.output=type=local,platform-split=true,dest=/tmp/buildx-output --set *.tags= --set *.attest=type=provenance,mode=max,version=v1,builder-id=git://172.17.0.1:9418/lab/app/actions/runs/1/attempts/1 --metadata-file /root/.cache/act/d15ca3d272c703f1/tmp/docker-actions-toolkit-eKlmkn/bake-metadata-c8038bb171.json --sbom false binaries
+[bake/bake/build              ]   | [command]/usr/bin/docker buildx bake git://172.17.0.1:9418/lab/app.git?ref=refs/heads/main&checksum=354381676ff64031db637de3a665fc4e3114c46c&fetch-by-commit=true --file docker-bake.hcl --set *.output=type=local,platform-split=true,dest=/tmp/buildx-output --set *.tags= --set *.attest=type=provenance,mode=max,version=v1,builder-id=git://172.17.0.1:9418/lab/app/actions/runs/1/attempts/1 --sbom false --print binaries
+[bake/bake/build              ]   | [command]/usr/bin/docker buildx bake git://172.17.0.1:9418/lab/app.git?ref=refs/heads/main&checksum=354381676ff64031db637de3a665fc4e3114c46c&fetch-by-commit=true --allow fs=* --file docker-bake.hcl --set *.output=type=local,platform-split=true,dest=/tmp/buildx-output --set *.tags= --set *.attest=type=provenance,mode=max,version=v1,builder-id=git://172.17.0.1:9418/lab/app/actions/runs/1/attempts/1 --metadata-file /home/learner/.cache/act/d15ca3d272c703f1/tmp/docker-actions-toolkit-eKlmkn/bake-metadata-c8038bb171.json --sbom false binaries --print
+[bake/bake/build              ]   | [command]/usr/bin/docker buildx bake git://172.17.0.1:9418/lab/app.git?ref=refs/heads/main&checksum=354381676ff64031db637de3a665fc4e3114c46c&fetch-by-commit=true --allow fs=* --file docker-bake.hcl --set *.output=type=local,platform-split=true,dest=/tmp/buildx-output --set *.tags= --set *.attest=type=provenance,mode=max,version=v1,builder-id=git://172.17.0.1:9418/lab/app/actions/runs/1/attempts/1 --metadata-file /home/learner/.cache/act/d15ca3d272c703f1/tmp/docker-actions-toolkit-eKlmkn/bake-metadata-c8038bb171.json --sbom false binaries
 ```
 
 1. **Parsing raw definition**: `--print binaries` with the files and overrides, so the action knows the targets before it builds.
@@ -1640,17 +1640,17 @@ Three reasons show up in the source and in the runs.
 - **Jobs assume a fresh machine.** setup-buildx-action installs its Buildx into the user's `~/.docker/cli-plugins`. On GitHub each job gets a new VM; on one machine, two platform jobs overwrite each other. Run the first caller (two platforms, `distribute` on) against the lab copy:
 
 ```console runnable
-$ GB_DIR=/root/lab/ci/gbcache/github-builder-lab act-gb push -s GITHUB_TOKEN=labtoken --env GITHUB_SERVER_URL=git://172.17.0.1:9418 -W wf/image.yml > ../two-jobs.log 2>&1; echo "exit $?"
+$ GB_DIR=/home/learner/lab/ci/gbcache/github-builder-lab act-gb push -s GITHUB_TOKEN=labtoken --env GITHUB_SERVER_URL=git://172.17.0.1:9418 -W wf/image.yml > ../two-jobs.log 2>&1; echo "exit $?"
 exit 1
 $ grep -E 'build-[12].*(Matrix|Plugin path|Copying .*docker-buildx|unknown command|ETXTBSY|::error::|Job (succeeded|failed))' ../two-jobs.log
 [build/build/build-2            ] 🧪  Matrix: map[index:1 platform:linux/arm64 runner:ubuntu-24.04-arm]
 [build/build/build-1            ] 🧪  Matrix: map[index:0 platform:linux/amd64 runner:ubuntu-24.04]
-[build/build/build-2            ]   | Copying /root/.cache/act/tool_cache/buildx-dl-bin/0.36.1/linux-arm64/docker-buildx to /root/.docker/buildx/.bin/0.36.1/linux-arm64/docker-buildx
-[build/build/build-1            ]   | Copying /root/.cache/act/tool_cache/buildx-dl-bin/0.36.1/linux-arm64/docker-buildx to /root/.docker/buildx/.bin/0.36.1/linux-arm64/docker-buildx
-[build/build/build-2            ]   | Plugin path: /root/.docker/cli-plugins/docker-buildx
+[build/build/build-2            ]   | Copying /home/learner/.cache/act/tool_cache/buildx-dl-bin/0.36.1/linux-arm64/docker-buildx to /home/learner/.docker/buildx/.bin/0.36.1/linux-arm64/docker-buildx
+[build/build/build-1            ]   | Copying /home/learner/.cache/act/tool_cache/buildx-dl-bin/0.36.1/linux-arm64/docker-buildx to /home/learner/.docker/buildx/.bin/0.36.1/linux-arm64/docker-buildx
+[build/build/build-2            ]   | Plugin path: /home/learner/.docker/cli-plugins/docker-buildx
 [build/build/build-2            ]   | docker: unknown command: docker buildx
-[build/build/build-2            ]   ❗  ::error::The process '/usr/local/bin/docker' failed with exit code 1
-[build/build/build-1            ]   | Plugin path: /root/.docker/cli-plugins/docker-buildx
+[build/build/build-2            ]   ❗  ::error::The process '/usr/bin/docker' failed with exit code 1
+[build/build/build-1            ]   | Plugin path: /home/learner/.docker/cli-plugins/docker-buildx
 [build/build/build-2            ] 🏁  Job failed
 [build/build/build-1            ] 🏁  Job failed
 $ grep -E 'build-1.*Success - Main (Set up Docker Buildx|Build) ' ../two-jobs.log
@@ -1705,7 +1705,7 @@ pattern: '^docker (buildx )?bake (--print image|image --print)$'
 id: call-github-builder
 title: Call Docker's build workflow
 prompt: |
-  `/root/lab/ci/gbapp` is a Git repository with a `Dockerfile` that takes a `VERSION` build argument. Write `.github/workflows/ci.yml` so that pushes to `main`, tags `v*` and pull requests build it with Docker's reusable workflow instead of steps:
+  `~/lab/ci/gbapp` is a Git repository with a `Dockerfile` that takes a `VERSION` build argument. Write `.github/workflows/ci.yml` so that pushes to `main`, tags `v*` and pull requests build it with Docker's reusable workflow instead of steps:
 
   - one job, `build`, calling `docker/github-builder/.github/workflows/build.yml@v1`, with the permissions it needs to read the repository and sign
   - an image named `docker.io/lab/app`, pushed for everything except pull requests
@@ -1716,7 +1716,7 @@ prompt: |
   - a Docker Hub login from the variable `DOCKERHUB_USERNAME` and the secret `DOCKERHUB_TOKEN`
 
   Nothing runs the workflow: the checks read it with `actionlint` and `yq`, and resolve your runner mapping with the same rules as the workflow's `prepare` job.
-file: /root/lab/ci/gbapp/.github/workflows/ci.yml
+file: /home/learner/lab/ci/gbapp/.github/workflows/ci.yml
 lang: yaml
 starter: |
   name: ci
@@ -1741,38 +1741,38 @@ setup: |
   @include shared/github-builder.sh
 checks:
   - name: actionlint finds nothing
-    run: cd /root/lab/ci/gbapp && actionlint && echo clean
+    run: cd /home/learner/lab/ci/gbapp && actionlint && echo clean
     expect: clean
   - name: The job calls build.yml at v1
-    run: yq -r '.jobs.build.uses' /root/lab/ci/gbapp/.github/workflows/ci.yml
+    run: yq -r '.jobs.build.uses' /home/learner/lab/ci/gbapp/.github/workflows/ci.yml
     expect: docker/github-builder/.github/workflows/build.yml@v1
   - name: It may read the repository and get an OIDC token
     run: |
-      yq -r '(.jobs.build.permissions // .permissions) | to_entries | map(.key + "=" + .value) | sort | join(",")' /root/lab/ci/gbapp/.github/workflows/ci.yml
+      yq -r '(.jobs.build.permissions // .permissions) | to_entries | map(.key + "=" + .value) | sort | join(",")' /home/learner/lab/ci/gbapp/.github/workflows/ci.yml
     expect: contents=read,id-token=write
   - name: It runs for main, v* tags and pull requests
     run: |
-      yq -r '[(.on.push.branches // [] | contains(["main"])), (.on.push.tags // [] | contains(["v*"])), (.on | has("pull_request"))] | all' /root/lab/ci/gbapp/.github/workflows/ci.yml
+      yq -r '[(.on.push.branches // [] | contains(["main"])), (.on.push.tags // [] | contains(["v*"])), (.on | has("pull_request"))] | all' /home/learner/lab/ci/gbapp/.github/workflows/ci.yml
     expect: "true"
   - name: Every key under with is an input of build.yml
     run: |
       known=' runner distribute fail-fast job-name-prefix setup-qemu artifact-name artifact-upload artifact-retention-days annotations build-args cache cache-scope cache-mode context file labels output platforms push sbom shm-size sign target ulimit registry-identities set-meta-annotations set-meta-labels meta-images meta-tags meta-labels meta-annotations meta-flavor '
-      for k in $(yq -r '.jobs.build.with // {} | keys | .[]' /root/lab/ci/gbapp/.github/workflows/ci.yml); do
+      for k in $(yq -r '.jobs.build.with // {} | keys | .[]' /home/learner/lab/ci/gbapp/.github/workflows/ci.yml); do
         case "$known" in *" $k "*) ;; *) echo "not an input of build.yml: $k"; exit 0;; esac
       done
       echo all-inputs
     expect: all-inputs
   - name: It builds an image
-    run: yq -r '.jobs.build.with.output' /root/lab/ci/gbapp/.github/workflows/ci.yml
+    run: yq -r '.jobs.build.with.output' /home/learner/lab/ci/gbapp/.github/workflows/ci.yml
     expect: image
   - name: It pushes except for pull requests
     run: |
-      p=$(yq -r '.jobs.build.with.push' /root/lab/ci/gbapp/.github/workflows/ci.yml | tr -d ' ')
+      p=$(yq -r '.jobs.build.with.push' /home/learner/lab/ci/gbapp/.github/workflows/ci.yml | tr -d ' ')
       case "$p" in "\${{github.event_name!='pull_request'}}"|"\${{github.event_name=='push'}}") echo not-on-prs;; *) echo "push: $p";; esac
     expect: not-on-prs
   - name: Every platform gets the runner asked for
     run: |
-      cd /root/lab/ci/gbapp
+      cd /home/learner/lab/ci/gbapp
       R="$(yq -r '.jobs.build.with.runner // ""' .github/workflows/ci.yml)"
       [ -n "$R" ] || R="$(printf 'default=ubuntu-24.04\nlinux/arm=ubuntu-24.04-arm\nlinux/arm64=ubuntu-24.04-arm')"
       P="$(yq -r '.jobs.build.with.platforms // ""' .github/workflows/ci.yml)"
@@ -1810,19 +1810,19 @@ checks:
       JS
     expect: linux/amd64=ubuntu-24.04 linux/arm64=ubuntu-24.04-arm linux/arm/v7=ubuntu-24.04-arm linux/riscv64=ubuntu-24.04
   - name: The image is docker.io/lab/app
-    run: yq -r '.jobs.build.with.meta-images' /root/lab/ci/gbapp/.github/workflows/ci.yml
+    run: yq -r '.jobs.build.with.meta-images' /home/learner/lab/ci/gbapp/.github/workflows/ci.yml
     expect: docker.io/lab/app
   - name: Tags come from the branch and the version
     run: |
-      yq -r '.jobs.build.with.meta-tags // ""' /root/lab/ci/gbapp/.github/workflows/ci.yml | tr -d ' ' | grep -cxE 'type=ref,event=branch|type=semver,pattern=\{\{version\}\}'
+      yq -r '.jobs.build.with.meta-tags // ""' /home/learner/lab/ci/gbapp/.github/workflows/ci.yml | tr -d ' ' | grep -cxE 'type=ref,event=branch|type=semver,pattern=\{\{version\}\}'
     expect: "2"
   - name: VERSION comes from metadata-action
     run: |
-      yq -r '.jobs.build.with.build-args // ""' /root/lab/ci/gbapp/.github/workflows/ci.yml | tr -d ' ' | grep -x 'VERSION={{meta.version}}'
+      yq -r '.jobs.build.with.build-args // ""' /home/learner/lab/ci/gbapp/.github/workflows/ci.yml | tr -d ' ' | grep -x 'VERSION={{meta.version}}'
     expect: VERSION={{meta.version}}
   - name: The Docker Hub login is a secret
     run: |
-      f=/root/lab/ci/gbapp/.github/workflows/ci.yml
+      f=/home/learner/lab/ci/gbapp/.github/workflows/ci.yml
       [ "$(yq -r '.jobs.build.with | has("registry-auths")' $f)" = false ] || { echo "registry-auths is under with"; exit 0; }
       yq -r '.jobs.build.secrets.registry-auths // "[]"' $f | yq -r '.[] | [.registry, .username, .password] | join(" ")' | tr -d ' '
     expect: docker.io${{vars.DOCKERHUB_USERNAME}}${{secrets.DOCKERHUB_TOKEN}}

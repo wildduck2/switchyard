@@ -342,7 +342,7 @@ Because every environment runs a digest, rolling back is a promotion of an older
 id: promote-workflow
 title: A promotion that checks its input
 prompt: |
-  The button below starts a registry on `localhost:5000`, pushes `localhost:5000/lab/app:1` with a provenance attestation, and creates `/root/lab/ci/promote`, a Git repository.
+  The button below starts a registry on `localhost:5000`, pushes `localhost:5000/lab/app:1` with a provenance attestation, and creates `~/lab/ci/promote`, a Git repository.
 
   Write `.github/workflows/promote.yml` with one job, `promote`, that runs on `workflow_dispatch` with a required string input `digest`, in the environment `production`, and:
 
@@ -350,7 +350,7 @@ prompt: |
   - points `localhost:5000/lab/app:prod` at `localhost:5000/lab/app@<digest>` without changing the digest
 
   The checker runs `act workflow_dispatch --input digest=<the digest of lab/app:1>`, then `act workflow_dispatch --input digest=latest`, which leave their output in `/tmp/act-good.log` and `/tmp/act-bad.log`.
-file: /root/lab/ci/promote/.github/workflows/promote.yml
+file: /home/learner/lab/ci/promote/.github/workflows/promote.yml
 lang: yaml
 starter: |
   name: promote
@@ -378,7 +378,7 @@ before: |
   act workflow_dispatch --input digest=latest > /tmp/act-bad.log 2>&1; echo $? > /tmp/act-bad.exit
 checks:
   - name: actionlint finds nothing
-    run: cd /root/lab/ci/promote && actionlint && echo clean
+    run: cd /home/learner/lab/ci/promote && actionlint && echo clean
     expect: clean
   - name: The run with the digest succeeds
     run: |
@@ -395,7 +395,7 @@ checks:
     run: '[ "$(cat /tmp/act-bad.exit)" != 0 ] && echo failed'
     expect: failed
   - name: No run script writes the input as an expression
-    run: yq '.. | select(tag == "!!map" and has("run")) | .run' /root/lab/ci/promote/.github/workflows/promote.yml | grep -c 'inputs\.digest'
+    run: yq '.. | select(tag == "!!map" and has("run")) | .run' /home/learner/lab/ci/promote/.github/workflows/promote.yml | grep -c 'inputs\.digest'
     expect: "0"
 solution: |
   name: promote

@@ -43,7 +43,7 @@ The earlier lessons built and pushed. Docker's docs have four more pages about b
 | Named contexts | the Dockerfile's base image must be replaced by another one | `build-contexts` |
 | Build checks | the workflow must fail on Dockerfile warnings | `call: check` |
 
-Everything below runs with act in `/root/lab/ci/rec`, a Git repository on node1. As in the earlier lessons, each workflow starts with `actions/checkout` and builds `context: .`: the docs' examples leave out both, so build-push-action builds the **Git context**, the commit fetched from GitHub, which act cannot reach.
+Everything below runs with act in `~/lab/ci/rec`, a Git repository on node1. As in the earlier lessons, each workflow starts with `actions/checkout` and builds `context: .`: the docs' examples leave out both, so build-push-action builds the **Git context**, the commit fetched from GitHub, which act cannot reach.
 
 ## Into the image store: `load`
 
@@ -97,7 +97,7 @@ $ grep -E "Run Main|Success - Main|Job " load.log
 $ grep -o "docker buildx create --name [^ ]* --driver [^ ]*" load.log
 docker buildx create --name builder-0deb8a5a-9e8b-42ea-8451-dd9089ede560 --driver docker-container
 $ grep -o "docker buildx build .*" load.log
-docker buildx build --iidfile /root/.cache/act/caca7fa6dd446f50/tmp/docker-actions-toolkit-lHjdKA/build-iidfile-9c5c15b364.txt --tag lab/myimage:latest --load --metadata-file /root/.cache/act/caca7fa6dd446f50/tmp/docker-actions-toolkit-lHjdKA/build-metadata-620ed03bcc.json .
+docker buildx build --iidfile /home/learner/.cache/act/caca7fa6dd446f50/tmp/docker-actions-toolkit-lHjdKA/build-iidfile-9c5c15b364.txt --tag lab/myimage:latest --load --metadata-file /home/learner/.cache/act/caca7fa6dd446f50/tmp/docker-actions-toolkit-lHjdKA/build-metadata-620ed03bcc.json .
 ```
 
 - `setup-buildx-action` created a builder of its own, `builder-<uuid>`, with the **docker-container** driver: BuildKit runs in a container of the runner's Docker (the command line goes on with flags that allow the `security.insecure` and `network.host` entitlements).
@@ -231,7 +231,7 @@ jobs:
           echo "runner.temp is ${{ runner.temp }}"
           ls -l ${{ runner.temp }}/myimage.tar
           docker image ls -q lab/shared | wc -l
-          mkdir -p /root/lab/ci/artifacts && cp ${{ runner.temp }}/myimage.tar /root/lab/ci/artifacts/
+          mkdir -p /home/learner/lab/ci/artifacts && cp ${{ runner.temp }}/myimage.tar /home/learner/lab/ci/artifacts/
 
   use:
     runs-on: ubuntu-latest
@@ -240,7 +240,7 @@ jobs:
       - name: Load image
         run: |
           echo "runner.temp is ${{ runner.temp }}"
-          docker load --input /root/lab/ci/artifacts/myimage.tar
+          docker load --input /home/learner/lab/ci/artifacts/myimage.tar
           docker image ls lab/shared
 ```
 
@@ -253,16 +253,16 @@ $ grep -E "Run Main|Success - Main|Job |runner.temp is|-rw-|\| 0|Loaded image|\|
 [share/build] ⭐ Run Main Set up Docker Buildx
 [share/build]   ✅  Success - Main Set up Docker Buildx [4.110891585s]
 [share/build] ⭐ Run Main Build and export
-[share/build]   | [command]/usr/local/bin/docker buildx build --iidfile /root/.cache/act/b5bd8f60cac03f5a/tmp/docker-actions-toolkit-JdNiMP/build-iidfile-9edc8a3152.txt --output type=docker,dest=/root/.cache/act/b5bd8f60cac03f5a/tmp/myimage.tar --tag lab/shared:latest --metadata-file /root/.cache/act/b5bd8f60cac03f5a/tmp/docker-actions-toolkit-JdNiMP/build-metadata-4be0219e8b.json .
+[share/build]   | [command]/usr/bin/docker buildx build --iidfile /home/learner/.cache/act/b5bd8f60cac03f5a/tmp/docker-actions-toolkit-JdNiMP/build-iidfile-9edc8a3152.txt --output type=docker,dest=/home/learner/.cache/act/b5bd8f60cac03f5a/tmp/myimage.tar --tag lab/shared:latest --metadata-file /home/learner/.cache/act/b5bd8f60cac03f5a/tmp/docker-actions-toolkit-JdNiMP/build-metadata-4be0219e8b.json .
 [share/build]   ✅  Success - Main Build and export [4.34406896s]
 [share/build] ⭐ Run Main Hand over
-[share/build]   | runner.temp is /root/.cache/act/b5bd8f60cac03f5a/tmp
-[share/build]   | -rw-r--r--    1 root     root       4132864 Sep 30 06:57 /root/.cache/act/b5bd8f60cac03f5a/tmp/myimage.tar
+[share/build]   | runner.temp is /home/learner/.cache/act/b5bd8f60cac03f5a/tmp
+[share/build]   | -rw-r--r-- 1 learner learner 4132864 Sep 30 06:57 /home/learner/.cache/act/b5bd8f60cac03f5a/tmp/myimage.tar
 [share/build]   | 0
 [share/build]   ✅  Success - Main Hand over [9.53825ms]
 [share/build] 🏁  Job succeeded
 [share/use  ] ⭐ Run Main Load image
-[share/use  ]   | runner.temp is /root/.cache/act/5cc805b543d86b15/tmp
+[share/use  ]   | runner.temp is /home/learner/.cache/act/5cc805b543d86b15/tmp
 [share/use  ]   | Loaded image: lab/shared:latest
 [share/use  ]   | lab/shared:latest
 [share/use  ]   ✅  Success - Main Load image [51.242625ms]
@@ -276,7 +276,7 @@ $ grep -E "Run Main|Success - Main|Job |runner.temp is|-rw-|\| 0|Loaded image|\|
 The file holds the image twice over:
 
 ```console runnable
-$ tar -tf /root/lab/ci/artifacts/myimage.tar | sort
+$ tar -tf /home/learner/lab/ci/artifacts/myimage.tar | sort
 blobs/
 blobs/sha256/
 blobs/sha256/16fc4f52163f03cd2189c3d6a4b3f28a605cfb7919af64b3da4562cca69d2306
@@ -286,7 +286,7 @@ blobs/sha256/74686cca54c03d1db934d7beb5905e060ab17c02e1c820938d75a213f805cc44
 index.json
 manifest.json
 oci-layout
-$ tar -xOf /root/lab/ci/artifacts/myimage.tar manifest.json | jq .
+$ tar -xOf /home/learner/lab/ci/artifacts/myimage.tar manifest.json | jq .
 [
   {
     "Config": "blobs/sha256/1b8689f202db54d3c23b72f4fb7cf3807ef87854cb7c47caa5b2167e0edcfb01",
@@ -306,7 +306,7 @@ $ tar -xOf /root/lab/ci/artifacts/myimage.tar manifest.json | jq .
 (from the docs) "This workflow supports only single-platform images because the Docker exporter doesn't support manifest lists." Asking it for two platforms:
 
 ```console runnable
-$ docker buildx create --name twoplat --driver docker-container >/dev/null && docker buildx build --builder twoplat --platform linux/amd64,linux/arm64 -o type=docker,dest=/root/lab/ci/two.tar -f- . <<< "FROM alpine:3.22"; echo "exit $?"
+$ docker buildx create --name twoplat --driver docker-container >/dev/null && docker buildx build --builder twoplat --platform linux/amd64,linux/arm64 -o type=docker,dest=/home/learner/lab/ci/two.tar -f- . <<< "FROM alpine:3.22"; echo "exit $?"
 #0 building with "twoplat" instance using docker-container driver
 
 #1 [internal] booting buildkit
@@ -317,12 +317,12 @@ $ docker buildx create --name twoplat --driver docker-container >/dev/null && do
 #1 DONE 2.0s
 ERROR: failed to build: docker exporter does not support exporting manifest lists, use the oci exporter instead
 exit 1
-$ docker buildx build --builder twoplat --platform linux/amd64,linux/arm64 -o type=oci,dest=/root/lab/ci/two-oci.tar -f- . <<< "FROM alpine:3.22" 2>&1 | tail -3; echo "exit $?"
+$ docker buildx build --builder twoplat --platform linux/amd64,linux/arm64 -o type=oci,dest=/home/learner/lab/ci/two-oci.tar -f- . <<< "FROM alpine:3.22" 2>&1 | tail -3; echo "exit $?"
 #7 resolve docker.io/library/alpine:3.22@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8 done
 #7 sha256:53f8f5e03afd86ade91b7aa57a749f5a3d1419c113be5d8c10e7ee61bb5ab887 3.79MB / 3.79MB 2.4s done
 #7 DONE 2.4s
 exit 0
-$ docker load --input /root/lab/ci/two-oci.tar; echo "exit $?"
+$ docker load --input /home/learner/lab/ci/two-oci.tar; echo "exit $?"
 Loaded image ID: sha256:383adc699d2b7b57f4303aa5f4aac6010f9b0a23eb4f0cf982903d2e5a1bdebd
 exit 0
 ```
@@ -397,7 +397,7 @@ jobs:
 $ act push -W .github/workflows/pin.yml > pin.log 2>&1; echo "exit $?"
 exit 0
 $ grep -o "docker buildx build .*" pin.log
-docker buildx build --build-context alpine=docker-image://alpine:3.21 --iidfile /root/.cache/act/0b50d8063fe3fa54/tmp/docker-actions-toolkit-gceEIf/build-iidfile-049e1d20b4.txt --tag lab/pinned:latest --load --metadata-file /root/.cache/act/0b50d8063fe3fa54/tmp/docker-actions-toolkit-gceEIf/build-metadata-39d18d293f.json pin
+docker buildx build --build-context alpine=docker-image://alpine:3.21 --iidfile /home/learner/.cache/act/0b50d8063fe3fa54/tmp/docker-actions-toolkit-gceEIf/build-iidfile-049e1d20b4.txt --tag lab/pinned:latest --load --metadata-file /home/learner/.cache/act/0b50d8063fe3fa54/tmp/docker-actions-toolkit-gceEIf/build-metadata-39d18d293f.json pin
 $ grep -E "#4 |#6 \[|#6 resolve|#7 " pin.log
 [pin/docker]   | #4 [context alpine] load metadata for alpine:3.21
 [pin/docker]   | #4 DONE 1.1s
@@ -617,8 +617,8 @@ exit 0
 $ grep -o "docker buildx create .*" localreg2.log
 docker buildx create --name builder-46ee0a69-393b-4c22-8fd7-61dae5fa1918 --driver docker-container --driver-opt network=host --buildkitd-flags --allow-insecure-entitlement security.insecure --allow-insecure-entitlement network.host --use
 $ grep -o "docker buildx build .*" localreg2.log
-docker buildx build --iidfile /root/.cache/act/26ad717298cbcdd7/tmp/docker-actions-toolkit-boaDne/build-iidfile-4fae8660a8.txt --attest type=provenance,mode=max,builder-id=https://github.com/nektos/act/actions/runs/1/attempts/1 --tag localhost:5000/my-base-image:latest --metadata-file /root/.cache/act/26ad717298cbcdd7/tmp/docker-actions-toolkit-boaDne/build-metadata-b5c2169ed8.json --push base
-docker buildx build --build-context alpine=docker-image://localhost:5000/my-base-image:latest --file Dockerfile.app --iidfile /root/.cache/act/26ad717298cbcdd7/tmp/docker-actions-toolkit-PGgNfe/build-iidfile-68ffcf19aa.txt --tag lab/myapp2:latest --load --metadata-file /root/.cache/act/26ad717298cbcdd7/tmp/docker-actions-toolkit-PGgNfe/build-metadata-fcedb9bf82.json .
+docker buildx build --iidfile /home/learner/.cache/act/26ad717298cbcdd7/tmp/docker-actions-toolkit-boaDne/build-iidfile-4fae8660a8.txt --attest type=provenance,mode=max,builder-id=https://github.com/nektos/act/actions/runs/1/attempts/1 --tag localhost:5000/my-base-image:latest --metadata-file /home/learner/.cache/act/26ad717298cbcdd7/tmp/docker-actions-toolkit-boaDne/build-metadata-b5c2169ed8.json --push base
+docker buildx build --build-context alpine=docker-image://localhost:5000/my-base-image:latest --file Dockerfile.app --iidfile /home/learner/.cache/act/26ad717298cbcdd7/tmp/docker-actions-toolkit-PGgNfe/build-iidfile-68ffcf19aa.txt --tag lab/myapp2:latest --load --metadata-file /home/learner/.cache/act/26ad717298cbcdd7/tmp/docker-actions-toolkit-PGgNfe/build-metadata-fcedb9bf82.json .
 $ grep -E "Run Main|Success - Main|Job |#6 pushing manifest|\[context alpine\]|from my base" localreg2.log
 [localreg/docker] ⭐ Run Main actions/checkout@v7
 [localreg/docker]   ✅  Success - Main actions/checkout@v7 [3.534458ms]
@@ -774,7 +774,7 @@ $ grep -E "Run Main|Success - Main|Failure - Main|Job |Check complete|WARNING:|:
 [check/docker] 🏁  Job failed
 Error: Job 'docker' failed
 $ grep -o "docker buildx build .*" check.log
-docker buildx build --call check --iidfile /root/.cache/act/ef29ad769f744514/tmp/docker-actions-toolkit-gIAoCK/build-iidfile-3c5366a104.txt --attest type=provenance,mode=max,builder-id=https://github.com/nektos/act/actions/runs/1/attempts/1 --metadata-file /root/.cache/act/ef29ad769f744514/tmp/docker-actions-toolkit-gIAoCK/build-metadata-5b90b074de.json .
+docker buildx build --call check --iidfile /home/learner/.cache/act/ef29ad769f744514/tmp/docker-actions-toolkit-gIAoCK/build-iidfile-3c5366a104.txt --attest type=provenance,mode=max,builder-id=https://github.com/nektos/act/actions/runs/1/attempts/1 --metadata-file /home/learner/.cache/act/ef29ad769f744514/tmp/docker-actions-toolkit-gIAoCK/build-metadata-5b90b074de.json .
 $ grep -E "\"result\.(statuscode|txt)\"" check.log | head -2 | cut -c1-120
 [check/docker]   |   "result.statuscode": "1",
 [check/docker]   |   "result.txt": "\nWARNING: FromAsCasing - https://docs.docker.com/go/dockerfile/rule/from-as-casing/
@@ -866,8 +866,8 @@ $ grep -E "Run Main|Success - Main|Failure - Main|Job |Check complete|::error" b
 Error: Job 'docker' failed
 $ grep -o "docker buildx bake .*" bake-check.log
 docker buildx bake --print validate-build
-docker buildx bake --allow fs=* --metadata-file /root/.cache/act/d86515902d12621c/tmp/docker-actions-toolkit-MFLCDh/bake-metadata-21eaa55411.json --set validate-build.attest=type=provenance,mode=max,builder-id=https://github.com/nektos/act/actions/runs/1/attempts/1 validate-build --print
-docker buildx bake --allow fs=* --metadata-file /root/.cache/act/d86515902d12621c/tmp/docker-actions-toolkit-MFLCDh/bake-metadata-21eaa55411.json --set validate-build.attest=type=provenance,mode=max,builder-id=https://github.com/nektos/act/actions/runs/1/attempts/1 validate-build
+docker buildx bake --allow fs=* --metadata-file /home/learner/.cache/act/d86515902d12621c/tmp/docker-actions-toolkit-MFLCDh/bake-metadata-21eaa55411.json --set validate-build.attest=type=provenance,mode=max,builder-id=https://github.com/nektos/act/actions/runs/1/attempts/1 validate-build --print
+docker buildx bake --allow fs=* --metadata-file /home/learner/.cache/act/d86515902d12621c/tmp/docker-actions-toolkit-MFLCDh/bake-metadata-21eaa55411.json --set validate-build.attest=type=provenance,mode=max,builder-id=https://github.com/nektos/act/actions/runs/1/attempts/1 validate-build
 ```
 
 - `source: .` is needed here for the same reason as `context: .`: bake-action also reads the Git context by default.
@@ -899,8 +899,8 @@ $ grep -E "Run Main|Success - Main|Failure - Main|Job |Check complete|::error" b
 Error: Job 'docker' failed
 $ grep -o "docker buildx bake .*" bake-call.log
 docker buildx bake --print build
-docker buildx bake --allow fs=* --call check --metadata-file /root/.cache/act/3c5287f3d9c0de92/tmp/docker-actions-toolkit-CnNLjb/bake-metadata-d58d578c01.json --set build.attest=type=provenance,mode=max,builder-id=https://github.com/nektos/act/actions/runs/1/attempts/1 build --print
-docker buildx bake --allow fs=* --call check --metadata-file /root/.cache/act/3c5287f3d9c0de92/tmp/docker-actions-toolkit-CnNLjb/bake-metadata-d58d578c01.json --set build.attest=type=provenance,mode=max,builder-id=https://github.com/nektos/act/actions/runs/1/attempts/1 build
+docker buildx bake --allow fs=* --call check --metadata-file /home/learner/.cache/act/3c5287f3d9c0de92/tmp/docker-actions-toolkit-CnNLjb/bake-metadata-d58d578c01.json --set build.attest=type=provenance,mode=max,builder-id=https://github.com/nektos/act/actions/runs/1/attempts/1 build --print
+docker buildx bake --allow fs=* --call check --metadata-file /home/learner/.cache/act/3c5287f3d9c0de92/tmp/docker-actions-toolkit-CnNLjb/bake-metadata-d58d578c01.json --set build.attest=type=provenance,mode=max,builder-id=https://github.com/nektos/act/actions/runs/1/attempts/1 build
 ```
 
 - Now the command has `--call check`, and the annotation is the check's own summary, `Check complete, 1 warning has been found!`.
@@ -946,7 +946,7 @@ pattern: '^docker (buildx )?build (--call[ =]check|--check) \.$'
 id: recipes-workflow
 title: Check, build a base, and build on it
 prompt: |
-  `/root/lab/ci/recipes` is a Git repository with a `Dockerfile` that starts `FROM alpine` and prints `/base`, and a base image's Dockerfile in `base/`, which writes that file.
+  `~/lab/ci/recipes` is a Git repository with a `Dockerfile` that starts `FROM alpine` and prints `/base`, and a base image's Dockerfile in `base/`, which writes that file.
 
   Write `.github/workflows/ci.yml` with one job, `docker`, on `ubuntu-latest` for pushes, that:
 
@@ -956,7 +956,7 @@ prompt: |
   - builds the folder with `alpine` replaced by `lab/base:ci`, and loads it as `lab/app:ci`
 
   The checker runs `actionlint`, then `act push` in the folder, which leaves its output in `/tmp/act-recipes.log`.
-file: /root/lab/ci/recipes/.github/workflows/ci.yml
+file: /home/learner/lab/ci/recipes/.github/workflows/ci.yml
 lang: yaml
 starter: |
   name: ci
@@ -985,7 +985,7 @@ before: |
   act push > /tmp/act-recipes.log 2>&1; echo $? > /tmp/act-recipes.exit
 checks:
   - name: actionlint finds nothing
-    run: cd /root/lab/ci/recipes && actionlint && echo clean
+    run: cd /home/learner/lab/ci/recipes && actionlint && echo clean
     expect: clean
   - name: act push succeeds
     run: |

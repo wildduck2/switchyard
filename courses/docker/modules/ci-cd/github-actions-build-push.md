@@ -103,7 +103,7 @@ Each input of build-push-action is a flag of `docker buildx build`:
 Inputs that take lists, like `tags`, take one item per line or items separated by commas. The action prints the command it runs, so a job's log shows exactly what was built:
 
 ```console
-[command]/usr/local/bin/docker buildx build --attest type=provenance,mode=max,builder-id=https://github.com/lab/app/actions/runs/1/attempts/1 --tag localhost:5000/lab/app:1 --metadata-file /tmp/…/build-metadata-d3329e2fc9.json --push .
+[command]/usr/bin/docker buildx build --attest type=provenance,mode=max,builder-id=https://github.com/lab/app/actions/runs/1/attempts/1 --tag localhost:5000/lab/app:1 --metadata-file /tmp/…/build-metadata-d3329e2fc9.json --push .
 ```
 
 It has three outputs, read as `steps.build.outputs.<name>`:
@@ -191,7 +191,7 @@ setup-buildx-action creates a `docker-container` builder, which runs BuildKit in
 
 ```console
 [release/docker]     ::group::Creating a new builder instance
-[release/docker]   | [command]/usr/local/bin/docker buildx create --name builder-aaa3b45f-5bb3-409a-91db-80a55f760b23 --driver docker-container --driver-opt network=host --buildkitd-flags --allow-insecure-entitlement security.insecure --allow-insecure-entitlement network.host --use
+[release/docker]   | [command]/usr/bin/docker buildx create --name builder-aaa3b45f-5bb3-409a-91db-80a55f760b23 --driver docker-container --driver-opt network=host --buildkitd-flags --allow-insecure-entitlement security.insecure --allow-insecure-entitlement network.host --use
 [release/docker]   | #1 creating container buildx_buildkit_builder-aaa3b45f-5bb3-409a-91db-80a55f760b230
 [release/docker]   | #1 creating container buildx_buildkit_builder-aaa3b45f-5bb3-409a-91db-80a55f760b230 0.4s done
 [release/docker]   | Driver:        docker-container
@@ -326,7 +326,7 @@ pattern: '^act push ((--var REGISTRY_USER=ci) (-s|--secret) REGISTRY_PASSWORD=ci
 id: release-workflow
 title: A release workflow with Docker's actions
 prompt: |
-  The button below starts a registry on `localhost:5000` that needs a login, user `ci` and password `ci-pass`, and creates `/root/lab/ci/app`, a Git repository with a Dockerfile.
+  The button below starts a registry on `localhost:5000` that needs a login, user `ci` and password `ci-pass`, and creates `~/lab/ci/app`, a Git repository with a Dockerfile.
 
   Write `.github/workflows/release.yml` with one job, `docker`, that runs on `ubuntu-latest` for pushes to `main` and for pull requests, and:
 
@@ -335,7 +335,7 @@ prompt: |
   - builds the working directory and tags it `localhost:5000/lab/app:<commit SHA>`, pushing only for pushes
 
   The checker empties the registry and runs `actionlint`, then `act pull_request` and `act push --var REGISTRY_USER=ci -s REGISTRY_PASSWORD=ci-pass` in the folder, which leave their output in `/tmp/act-pr.log` and `/tmp/act-push.log`.
-file: /root/lab/ci/app/.github/workflows/release.yml
+file: /home/learner/lab/ci/app/.github/workflows/release.yml
 lang: yaml
 starter: |
   name: release
@@ -367,7 +367,7 @@ before: |
   act push --var REGISTRY_USER=ci -s REGISTRY_PASSWORD=ci-pass > /tmp/act-push.log 2>&1; echo $? > /tmp/act-push.exit
 checks:
   - name: actionlint finds nothing
-    run: cd /root/lab/ci/app && actionlint && echo clean
+    run: cd /home/learner/lab/ci/app && actionlint && echo clean
     expect: clean
   - name: act pull_request succeeds
     run: |
@@ -383,10 +383,10 @@ checks:
       [ "$c" = 0 ] || grep -aE 'Job failed|::error|❌|Error: ' /tmp/act-push.log | tail -4
     expect: "0"
   - name: The registry has localhost:5000/lab/app tagged with the commit SHA
-    run: curl -s -u ci:ci-pass localhost:5000/v2/lab/app/tags/list | jq -r '.tags // [] | .[]' | grep -cx "$(git -C /root/lab/ci/app rev-parse HEAD)"
+    run: curl -s -u ci:ci-pass localhost:5000/v2/lab/app/tags/list | jq -r '.tags // [] | .[]' | grep -cx "$(git -C /home/learner/lab/ci/app rev-parse HEAD)"
     expect: "1"
   - name: The digest the action returned is the one in the registry
-    run: 'd=$(curl -sI -u ci:ci-pass -H "Accept: application/vnd.oci.image.index.v1+json" localhost:5000/v2/lab/app/manifests/$(git -C /root/lab/ci/app rev-parse HEAD) | tr -d "\r" | awk "tolower(\$1)==\"docker-content-digest:\"{print \$2}") && grep -q "set-output:: digest=$d" /tmp/act-push.log && echo same digest'
+    run: 'd=$(curl -sI -u ci:ci-pass -H "Accept: application/vnd.oci.image.index.v1+json" localhost:5000/v2/lab/app/manifests/$(git -C /home/learner/lab/ci/app rev-parse HEAD) | tr -d "\r" | awk "tolower(\$1)==\"docker-content-digest:\"{print \$2}") && grep -q "set-output:: digest=$d" /tmp/act-push.log && echo same digest'
     expect: same digest
 solution: |
   name: release

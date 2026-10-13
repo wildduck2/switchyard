@@ -186,7 +186,7 @@ mounted at `/jobdir`; the node has a different directory, with a different file 
 $ docker exec cli ls /jobdir
 job-file
 $ docker exec cli docker run --rm -v /jobdir:/src busybox:1.37 ls -A /src
-$ docker exec cli docker run --rm -v /root/lab/capci/hostdir:/src busybox:1.37 ls -A /src
+$ docker exec cli docker run --rm -v /home/learner/lab/capci/hostdir:/src busybox:1.37 ls -A /src
 host-file
 ```
 
@@ -297,13 +297,13 @@ explain: "Docker-in-Docker needs privileges, and a read-only mount of the socket
 ```task
 id: dind-tls
 title: A daemon of the job's own
-goal: "Create the network `ci` and the volume `ci-certs`, and run `docker:29-dind` as `dind` with the alias `docker`, TLS certificates in `/certs` and the client ones in `ci-certs`. Then, from a `docker:29-cli` container that only has `ci-certs` read-only, build `/root/lab/ci/inner` as `lab/inner:1` inside that daemon."
+goal: "Create the network `ci` and the volume `ci-certs`, and run `docker:29-dind` as `dind` with the alias `docker`, TLS certificates in `/certs` and the client ones in `ci-certs`. Then, from a `docker:29-cli` container that only has `ci-certs` read-only, build `~/lab/ci/inner` as `lab/inner:1` inside that daemon."
 hints:
   - "The CLI container needs `DOCKER_HOST=tcp://docker:2376`, `DOCKER_TLS_VERIFY=1` and `DOCKER_CERT_PATH=/certs/client`."
-  - "Mount `/root/lab/ci/inner` into the CLI container and build from there; the context goes to the daemon over TLS."
+  - "Mount `~/lab/ci/inner` into the CLI container and build from there; the context goes to the daemon over TLS."
   - "The daemon takes a few seconds to make its certificates and start."
 setup: |
-  mkdir -p /root/lab/ci/inner && cd /root/lab/ci/inner
+  mkdir -p /home/learner/lab/ci/inner && cd /home/learner/lab/ci/inner
   echo "built inside the job's own daemon" > message.txt
   printf 'FROM scratch\nCOPY message.txt /\n' > Dockerfile
   docker pull -q docker:29-dind >/dev/null && docker pull -q docker:29-cli >/dev/null
@@ -324,7 +324,7 @@ solution: |
   docker volume create ci-certs
   docker run -d --privileged --name dind --network ci --network-alias docker -e DOCKER_TLS_CERTDIR=/certs -v ci-certs:/certs/client docker:29-dind
   for i in $(seq 1 30); do docker run --rm --network ci -e DOCKER_HOST=tcp://docker:2376 -e DOCKER_TLS_VERIFY=1 -e DOCKER_CERT_PATH=/certs/client -v ci-certs:/certs/client:ro docker:29-cli docker version >/dev/null 2>&1 && break; sleep 1; done
-  docker run --rm --network ci -e DOCKER_HOST=tcp://docker:2376 -e DOCKER_TLS_VERIFY=1 -e DOCKER_CERT_PATH=/certs/client -v ci-certs:/certs/client:ro -v /root/lab/ci/inner:/src -w /src docker:29-cli docker build -t lab/inner:1 .
+  docker run --rm --network ci -e DOCKER_HOST=tcp://docker:2376 -e DOCKER_TLS_VERIFY=1 -e DOCKER_CERT_PATH=/certs/client -v ci-certs:/certs/client:ro -v /home/learner/lab/ci/inner:/src -w /src docker:29-cli docker build -t lab/inner:1 .
 ```
 
 ```task
@@ -348,14 +348,14 @@ solution: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock docker:29
 ```task
 id: rootless-build
 title: Build and push with no daemon
-goal: "The button below starts a registry on `localhost:5000`. Build `/root/lab/ci/inner` with `moby/buildkit:rootless` and `buildctl-daemonless.sh`, without `--privileged`, and push it as `localhost:5000/lab/rootless:1`."
+goal: "The button below starts a registry on `localhost:5000`. Build `~/lab/ci/inner` with `moby/buildkit:rootless` and `buildctl-daemonless.sh`, without `--privileged`, and push it as `localhost:5000/lab/rootless:1`."
 hints:
   - "`--security-opt seccomp=unconfined --security-opt apparmor=unconfined` and `BUILDKITD_FLAGS=--oci-worker-no-process-sandbox` replace `--privileged`."
   - "`--network host` lets BuildKit reach the node's `localhost:5000`."
   - "The output is `type=image,name=localhost:5000/lab/rootless:1,push=true`."
 setup: |
   docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
-  mkdir -p /root/lab/ci/inner && cd /root/lab/ci/inner
+  mkdir -p /home/learner/lab/ci/inner && cd /home/learner/lab/ci/inner
   echo "built inside the job's own daemon" > message.txt
   printf 'FROM scratch\nCOPY message.txt /\n' > Dockerfile
   docker pull -q moby/buildkit:rootless >/dev/null
@@ -366,5 +366,5 @@ checks:
   - name: No BuildKit container is left behind
     run: docker ps -aq --filter ancestor=moby/buildkit:rootless | wc -l
     expect: "0"
-solution: docker run --rm --network host --security-opt seccomp=unconfined --security-opt apparmor=unconfined -e BUILDKITD_FLAGS=--oci-worker-no-process-sandbox -v /root/lab/ci/inner:/work --entrypoint buildctl-daemonless.sh moby/buildkit:rootless build --frontend dockerfile.v0 --local context=/work --local dockerfile=/work --output type=image,name=localhost:5000/lab/rootless:1,push=true
+solution: docker run --rm --network host --security-opt seccomp=unconfined --security-opt apparmor=unconfined -e BUILDKITD_FLAGS=--oci-worker-no-process-sandbox -v /home/learner/lab/ci/inner:/work --entrypoint buildctl-daemonless.sh moby/buildkit:rootless build --frontend dockerfile.v0 --local context=/work --local dockerfile=/work --output type=image,name=localhost:5000/lab/rootless:1,push=true
 ```

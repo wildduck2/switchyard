@@ -723,6 +723,7 @@ modules:
     part: Production and orchestration
     title: "CI/CD"
     outcome: "Build, test, scan and ship images from CI with Docker's GitHub Actions, and promote the image you tested to production by its digest."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: pipeline-anatomy
         title: "Anatomy of an image pipeline"
