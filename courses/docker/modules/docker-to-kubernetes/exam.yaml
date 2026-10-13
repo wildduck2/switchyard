@@ -323,7 +323,7 @@ questions:
     explain: "The password ends up in your shell history; `kubectl create secret generic regcred --type=kubernetes.io/dockerconfigjson --from-file=.dockerconfigjson=config.json` reads it from a file instead."
 
 practical:
-  intro: Starting resets the sandbox and creates the kind cluster `lab`, with the node's port 8081 on NodePort 30080, beside the registry `localhost:5001`, which asks for the login `lab` / `lab-pass`. That takes a minute or two. Work under /root/lab/exam.
+  intro: Starting resets the sandbox and creates the kind cluster `lab`, with the node's port 8081 on NodePort 30080, beside the registry `localhost:5001`, which asks for the login `lab` / `lab-pass`. That takes a minute or two. Work under ~/lab/exam.
   setup: |
     @include shared/cluster.sh
     @include shared/registry.sh
@@ -331,11 +331,11 @@ practical:
     - id: p-private
       title: A private image, by digest, with Kustomize
       goal: |
-        `/root/lab/exam/api` has a Dockerfile. Build it and push it as **localhost:5001/exam/api:1**. Then run it in the namespace **exam** as the Deployment **api** with 2 replicas, pulled with a pull secret **regcred** and pinned **by digest**: write `/root/lab/exam/api/k8s/kustomization.yaml`, whose `namespace` is `exam` and whose `images` entry sets the digest of the image you pushed, and apply it with `kubectl apply -k`.
+        `~/lab/exam/api` has a Dockerfile. Build it and push it as **localhost:5001/exam/api:1**. Then run it in the namespace **exam** as the Deployment **api** with 2 replicas, pulled with a pull secret **regcred** and pinned **by digest**: write `~/lab/exam/api/k8s/kustomization.yaml`, whose `namespace` is `exam` and whose `images` entry sets the digest of the image you pushed, and apply it with `kubectl apply -k`.
       setup: |
         kubectl delete namespace exam --ignore-not-found >/dev/null 2>&1
-        rm -rf /root/lab/exam/api && mkdir -p /root/lab/exam/api
-        printf 'FROM busybox:1.37\nRUN mkdir /www && echo "exam api" > /www/index.html\nCMD ["httpd", "-f", "-p", "8080", "-h", "/www"]\n' > /root/lab/exam/api/Dockerfile
+        rm -rf /home/learner/lab/exam/api && mkdir -p /home/learner/lab/exam/api
+        printf 'FROM busybox:1.37\nRUN mkdir /www && echo "exam api" > /www/index.html\nCMD ["httpd", "-f", "-p", "8080", "-h", "/www"]\n' > /home/learner/lab/exam/api/Dockerfile
         docker pull -q busybox:1.37 >/dev/null
         docker logout localhost:5001 >/dev/null 2>&1
       checks:
@@ -346,7 +346,7 @@ practical:
           run: kubectl -n exam get secret regcred -o json | jq -r '.type + " " + (.data[".dockerconfigjson"] | @base64d | fromjson | .auths | keys | join(" "))'
           expect: kubernetes.io/dockerconfigjson localhost:5001
         - name: The kustomization pins localhost:5001/exam/api by digest
-          run: cd /root/lab/exam/api/k8s && kubectl kustomize . >/dev/null && yq '.namespace + " " + (.images[] | select(.name == "localhost:5001/exam/api") | .digest)' kustomization.yaml
+          run: cd /home/learner/lab/exam/api/k8s && kubectl kustomize . >/dev/null && yq '.namespace + " " + (.images[] | select(.name == "localhost:5001/exam/api") | .digest)' kustomization.yaml
           match: '^exam sha256:[0-9a-f]{64}$'
         - name: api runs the digest the registry has for exam/api:1
           run: |
@@ -359,7 +359,7 @@ practical:
           expect: "2"
           within: 60
       solution: |
-        cd /root/lab/exam/api
+        cd /home/learner/lab/exam/api
         echo lab-pass | docker login -u lab --password-stdin localhost:5001
         docker build -t localhost:5001/exam/api:1 .
         docker push localhost:5001/exam/api:1
@@ -376,11 +376,11 @@ practical:
     - id: p-broken
       title: Three mistakes between a Deployment and its Service
       goal: |
-        `/root/lab/exam/shop/web.yaml` was applied: the namespace **broken**, the Deployment **web** from `lab/shop`, which is loaded into the cluster and in no registry, and the NodePort Service **web** on 30080. `curl localhost:8081` should answer `shop is up`, and nothing answers. Fix the Deployment and the Service in the cluster, keeping the image `lab/shop` and the readiness probe, until both Pods are ready and the page answers.
+        `~/lab/exam/shop/web.yaml` was applied: the namespace **broken**, the Deployment **web** from `lab/shop`, which is loaded into the cluster and in no registry, and the NodePort Service **web** on 30080. `curl localhost:8081` should answer `shop is up`, and nothing answers. Fix the Deployment and the Service in the cluster, keeping the image `lab/shop` and the readiness probe, until both Pods are ready and the page answers.
       setup: |
         kubectl delete namespace broken --ignore-not-found >/dev/null 2>&1
         kubectl get svc -A -o json | jq -r '.items[] | select(any(.spec.ports[]?; .nodePort == 30080)) | "\(.metadata.namespace) \(.metadata.name)"' | while read -r ns n; do kubectl -n "$ns" delete svc "$n" >/dev/null; done
-        rm -rf /root/lab/exam/shop && mkdir -p /root/lab/exam/shop && cd /root/lab/exam/shop
+        rm -rf /home/learner/lab/exam/shop && mkdir -p /home/learner/lab/exam/shop && cd /home/learner/lab/exam/shop
         printf 'FROM busybox:1.37\nRUN mkdir /www && echo "shop is up" > /www/index.html\nCMD ["httpd", "-f", "-p", "8080", "-h", "/www"]\n' > Dockerfile
         docker build -q -t lab/shop . >/dev/null && kind load docker-image lab/shop --name lab >/dev/null 2>&1
         cat > web.yaml <<'EOF'

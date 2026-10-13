@@ -809,6 +809,7 @@ modules:
     part: Production and orchestration
     title: "Docker to Kubernetes"
     outcome: "Run the images you build with Docker on Kubernetes: map Compose services to Pods, Deployments and Services, run a local cluster with kind, get images into it from a private registry or straight from Docker, and turn a Compose app into manifests with probes and Kustomize."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: concepts-map
         title: "From Docker to Kubernetes concepts"

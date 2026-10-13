@@ -431,7 +431,7 @@ hints:
 setup: |
   @include shared/cluster.sh
   kubectl delete deploy web --ignore-not-found >/dev/null 2>&1
-  mkdir -p /root/lab/k8s/web && cd /root/lab/k8s/web
+  mkdir -p /home/learner/lab/k8s/web && cd /home/learner/lab/k8s/web
   printf 'FROM busybox:1.37\nRUN mkdir /www && echo "loaded, not pulled" > /www/index.html\nCMD ["httpd", "-f", "-p", "8080", "-h", "/www"]\n' > Dockerfile
   docker build -q -t lab/web:latest . >/dev/null
   kind load docker-image lab/web:latest --name lab >/dev/null 2>&1

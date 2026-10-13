@@ -397,14 +397,14 @@ explain: "`kernel.panic` going from 0 to 10 makes the VM reboot ten seconds afte
 ```task
 id: create-cluster
 title: A cluster with a published NodePort
-goal: "Write `/root/lab/k8s/kind.yaml` for one control-plane node whose port `30080` is published on the node's port `8081`, and create a kind cluster named `lab` from it. The node image is already in Docker, so this takes about a minute and a half."
+goal: "Write `~/lab/k8s/kind.yaml` for one control-plane node whose port `30080` is published on the node's port `8081`, and create a kind cluster named `lab` from it. The node image is already in Docker, so this takes about a minute and a half."
 hints:
   - "`extraPortMappings` takes `containerPort` and `hostPort`."
-  - "`kind create cluster --name lab --config /root/lab/k8s/kind.yaml --wait 90s` returns once the node is Ready."
+  - "`kind create cluster --name lab --config ~/lab/k8s/kind.yaml --wait 90s` returns once the node is Ready."
 setup: |
   kind delete cluster --name lab >/dev/null 2>&1
-  rm -rf /root/lab/k8s /root/.kube
-  mkdir -p /root/lab/k8s
+  rm -rf /home/learner/lab/k8s /home/learner/.kube
+  mkdir -p /home/learner/lab/k8s
   docker pull -q kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5 >/dev/null
 checks:
   - name: kind has a cluster named lab
@@ -421,7 +421,7 @@ checks:
     run: kubectl config current-context
     expect: kind-lab
 solution: |
-  cat > /root/lab/k8s/kind.yaml <<'EOF'
+  cat > /home/learner/lab/k8s/kind.yaml <<'EOF'
   kind: Cluster
   apiVersion: kind.x-k8s.io/v1alpha4
   nodes:
@@ -430,13 +430,13 @@ solution: |
         - containerPort: 30080
           hostPort: 8081
   EOF
-  kind create cluster --name lab --config /root/lab/k8s/kind.yaml --wait 90s
+  kind create cluster --name lab --config /home/learner/lab/k8s/kind.yaml --wait 90s
 ```
 
 ```task
 id: first-deployment
 title: A local image behind a NodePort
-goal: "The button below makes sure the cluster `lab` runs and writes `/root/lab/k8s/hello/Dockerfile`. Build it as `lab/hello:1`, copy the image into the cluster, run it as a Deployment named `hello` with **2** replicas, and expose its port 8080 through a NodePort Service named `hello` on node port `30080`, so that `curl localhost:8081` answers."
+goal: "The button below makes sure the cluster `lab` runs and writes `~/lab/k8s/hello/Dockerfile`. Build it as `lab/hello:1`, copy the image into the cluster, run it as a Deployment named `hello` with **2** replicas, and expose its port 8080 through a NodePort Service named `hello` on node port `30080`, so that `curl localhost:8081` answers."
 hints:
   - "`kind load docker-image lab/hello:1 --name lab`"
   - "`kubectl create deployment hello --image=lab/hello:1 --replicas=2 --port=8080`"
@@ -451,8 +451,8 @@ setup: |
   kubectl get svc -A -o json | jq -r '.items[] | select(any(.spec.ports[]?; .nodePort == 30080)) | "\(.metadata.namespace) \(.metadata.name)"' | while read -r ns n; do kubectl -n "$ns" delete svc "$n" >/dev/null; done
   docker rmi -f lab/hello:1 >/dev/null 2>&1
   docker exec lab-control-plane crictl rmi docker.io/lab/hello:1 >/dev/null 2>&1
-  mkdir -p /root/lab/k8s/hello
-  printf 'FROM busybox:1.37\nRUN mkdir /www && echo "hello from kind" > /www/index.html\nCMD ["httpd", "-f", "-p", "8080", "-h", "/www"]\n' > /root/lab/k8s/hello/Dockerfile
+  mkdir -p /home/learner/lab/k8s/hello
+  printf 'FROM busybox:1.37\nRUN mkdir /www && echo "hello from kind" > /www/index.html\nCMD ["httpd", "-f", "-p", "8080", "-h", "/www"]\n' > /home/learner/lab/k8s/hello/Dockerfile
   docker pull -q busybox:1.37 >/dev/null
 checks:
   - name: The node has lab/hello:1
@@ -470,7 +470,7 @@ checks:
     expect: hello from kind
     within: 30
 solution: |
-  cd /root/lab/k8s/hello
+  cd /home/learner/lab/k8s/hello
   docker build -t lab/hello:1 .
   kind load docker-image lab/hello:1 --name lab
   kubectl create deployment hello --image=lab/hello:1 --replicas=2 --port=8080
