@@ -665,6 +665,7 @@ modules:
     part: Security and supply chain
     title: "Supply chain security"
     outcome: "Know what is in an image, where it came from, whether it is vulnerable and who signed it, and refuse images and sources that fail those checks."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: sbom-attestations
         title: "SBOM attestations"

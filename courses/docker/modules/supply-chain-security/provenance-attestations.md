@@ -326,18 +326,18 @@ pattern: '^docker (buildx )?build(?=.* (--provenance(=| )mode=max|--attest(=| )t
 id: trace-an-image
 title: Trace an image to its source
 goal: |
-  The button below builds `/root/lab/prov/src`, a Git checkout, and pushes it as **localhost:5000/team/api:1** with maximum provenance. Using only what the registry holds about that image, write:
+  The button below builds `~/lab/prov/src`, a Git checkout, and pushes it as **localhost:5000/team/api:1** with maximum provenance. Using only what the registry holds about that image, write:
 
-  - the commit it was built from into `/root/lab/prov/commit.txt`
-  - the digest of its base image, as `sha256:` and the hex digits, into `/root/lab/prov/base.txt`
-  - the value of the build argument `VERSION` into `/root/lab/prov/version.txt`
+  - the commit it was built from into `~/lab/prov/commit.txt`
+  - the digest of its base image, as `sha256:` and the hex digits, into `~/lab/prov/base.txt`
+  - the value of the build argument `VERSION` into `~/lab/prov/version.txt`
 hints:
   - "`docker buildx imagetools inspect localhost:5000/team/api:1 --format '{{json .Provenance.SLSA}}'` prints the provenance."
   - "The commit is in `runDetails.metadata.buildkit_metadata.vcs`, the base image in `buildDefinition.resolvedDependencies`, the build arguments in `buildDefinition.externalParameters.request.args`."
 setup: |
   docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
   docker start registry >/dev/null
-  mkdir -p /root/lab/prov/src && cd /root/lab/prov/src
+  mkdir -p /home/learner/lab/prov/src && cd /home/learner/lab/prov/src
   if [ ! -d .git ]; then
     printf 'FROM alpine:3.22\nARG VERSION=dev\nRUN echo "$VERSION" > /version\nCMD ["cat", "/version"]\n' > Dockerfile
     git init -q -b main && git add Dockerfile
@@ -348,19 +348,19 @@ setup: |
   docker buildx build -q --provenance=mode=max --build-arg VERSION=2.7.1 -t localhost:5000/team/api:1 --push . >/dev/null
 checks:
   - name: commit.txt names the commit the image was built from
-    run: '[ "$(tr -d " \n" < /root/lab/prov/commit.txt)" = "$(git -C /root/lab/prov/src rev-parse HEAD)" ] && echo same'
+    run: '[ "$(tr -d " \n" < /home/learner/lab/prov/commit.txt)" = "$(git -C /home/learner/lab/prov/src rev-parse HEAD)" ] && echo same'
     expect: same
   - name: base.txt names the base image's digest
-    run: '[ "$(tr -d " \n" < /root/lab/prov/base.txt)" = "$(docker buildx imagetools inspect localhost:5000/team/api:1 --format "{{json .Provenance.SLSA}}" | jq -r ".buildDefinition.resolvedDependencies[] | select(.uri | startswith(\"pkg:docker/alpine@\")) | \"sha256:\" + .digest.sha256")" ] && echo same'
+    run: '[ "$(tr -d " \n" < /home/learner/lab/prov/base.txt)" = "$(docker buildx imagetools inspect localhost:5000/team/api:1 --format "{{json .Provenance.SLSA}}" | jq -r ".buildDefinition.resolvedDependencies[] | select(.uri | startswith(\"pkg:docker/alpine@\")) | \"sha256:\" + .digest.sha256")" ] && echo same'
     expect: same
   - name: version.txt has the build argument's value
-    run: tr -d ' \n' < /root/lab/prov/version.txt
+    run: tr -d ' \n' < /home/learner/lab/prov/version.txt
     expect: 2.7.1
 solution: |
   docker buildx imagetools inspect localhost:5000/team/api:1 --format '{{json .Provenance.SLSA}}' > /tmp/prov.json
-  jq -r '.runDetails.metadata.buildkit_metadata.vcs.revision' /tmp/prov.json > /root/lab/prov/commit.txt
-  jq -r '.buildDefinition.resolvedDependencies[] | select(.uri | startswith("pkg:docker/alpine@")) | "sha256:" + .digest.sha256' /tmp/prov.json > /root/lab/prov/base.txt
-  jq -r '.buildDefinition.externalParameters.request.args["build-arg:VERSION"]' /tmp/prov.json > /root/lab/prov/version.txt
+  jq -r '.runDetails.metadata.buildkit_metadata.vcs.revision' /tmp/prov.json > /home/learner/lab/prov/commit.txt
+  jq -r '.buildDefinition.resolvedDependencies[] | select(.uri | startswith("pkg:docker/alpine@")) | "sha256:" + .digest.sha256' /tmp/prov.json > /home/learner/lab/prov/base.txt
+  jq -r '.buildDefinition.externalParameters.request.args["build-arg:VERSION"]' /tmp/prov.json > /home/learner/lab/prov/version.txt
 ```
 
 ```task
@@ -374,19 +374,19 @@ hints:
 setup: |
   docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
   docker start registry >/dev/null
-  if [ ! -d /root/lab/prov/srv/app.git ]; then
-    rm -rf /root/lab/prov/app && mkdir -p /root/lab/prov/app && cd /root/lab/prov/app
+  if [ ! -d /home/learner/lab/prov/srv/app.git ]; then
+    rm -rf /home/learner/lab/prov/app && mkdir -p /home/learner/lab/prov/app && cd /home/learner/lab/prov/app
     printf 'FROM alpine:3.22\nCOPY message /message\nCMD ["cat", "/message"]\n' > Dockerfile
     echo "built from git" > message
     git init -q -b main && git add . && git -c user.name=lab -c user.email=lab@example.com commit -qm "app $(date +%s)"
-    mkdir -p /root/lab/prov/srv && git clone -q --bare /root/lab/prov/app /root/lab/prov/srv/app.git
-    git -C /root/lab/prov/srv/app.git update-server-info
+    mkdir -p /home/learner/lab/prov/srv && git clone -q --bare /home/learner/lab/prov/app /home/learner/lab/prov/srv/app.git
+    git -C /home/learner/lab/prov/srv/app.git update-server-info
   fi
-  docker inspect gitweb >/dev/null 2>&1 || docker run -d --name gitweb -p 127.0.0.1:8088:80 -v /root/lab/prov/srv:/usr/share/nginx/html:ro nginx:alpine >/dev/null
+  docker inspect gitweb >/dev/null 2>&1 || docker run -d --name gitweb -p 127.0.0.1:8088:80 -v /home/learner/lab/prov/srv:/usr/share/nginx/html:ro nginx:alpine >/dev/null
   docker start gitweb >/dev/null
 checks:
   - name: The provenance records the commit on main as the build's source
-    run: '[ "$(docker buildx imagetools inspect localhost:5000/app:git --format "{{json .Provenance.SLSA}}" | jq -r .buildDefinition.externalParameters.configSource.digest.sha1)" = "$(git --git-dir /root/lab/prov/srv/app.git rev-parse main)" ] && echo same'
+    run: '[ "$(docker buildx imagetools inspect localhost:5000/app:git --format "{{json .Provenance.SLSA}}" | jq -r .buildDefinition.externalParameters.configSource.digest.sha1)" = "$(git --git-dir /home/learner/lab/prov/srv/app.git rev-parse main)" ] && echo same'
     expect: same
   - name: Every input is pinned
     run: docker buildx imagetools inspect localhost:5000/app:git --format '{{json .Provenance.SLSA}}' | jq -c .runDetails.metadata.buildkit_completeness
@@ -412,7 +412,7 @@ prompt: |
   - builds, getting the token as the secret `token`
   - attaches an SBOM, and provenance in `max` mode whose builder is `https://ci.example.com/runs/42`
   - publishes the token nowhere in the provenance
-file: /root/lab/bake/docker-bake.hcl
+file: /home/learner/lab/bake/docker-bake.hcl
 lang: hcl
 starter: |
   variable "TOKEN" {}
@@ -430,14 +430,14 @@ lint:
   - name: api mounts a secret
     match: 'secret\s*='
 before: |
-  mkdir -p /root/lab/bake
-  printf 'FROM alpine:3.22\nARG VERSION=dev\nRUN --mount=type=secret,id=token,env=TOKEN test -n "$TOKEN" && echo "$VERSION" > /version\nCMD ["cat", "/version"]\n' > /root/lab/bake/Dockerfile
+  mkdir -p /home/learner/lab/bake
+  printf 'FROM alpine:3.22\nARG VERSION=dev\nRUN --mount=type=secret,id=token,env=TOKEN test -n "$TOKEN" && echo "$VERSION" > /version\nCMD ["cat", "/version"]\n' > /home/learner/lab/bake/Dockerfile
   docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
   docker start registry >/dev/null
   for i in 1 2 3 4 5; do curl -s -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 1; done
 checks:
   - name: bake builds and pushes api with the token as a secret
-    run: cd /root/lab/bake && TOKEN=s3cr3t-lab-token docker buildx bake --push api >/dev/null 2>&1 && docker run --rm localhost:5000/team/api:2
+    run: cd /home/learner/lab/bake && TOKEN=s3cr3t-lab-token docker buildx bake --push api >/dev/null 2>&1 && docker run --rm localhost:5000/team/api:2
     expect: 2.0.0
   - name: The image has an SBOM and provenance
     run: att=$(crane manifest --insecure localhost:5000/team/api:2 | jq -r '.manifests[] | select(.annotations["vnd.docker.reference.type"] == "attestation-manifest") | .digest'); [ -n "$att" ] && crane manifest --insecure localhost:5000/team/api@$att | jq -r '.layers[].annotations["in-toto.io/predicate-type"]' | sort

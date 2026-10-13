@@ -467,7 +467,7 @@ pattern: '^docker (buildx )?build(?=.* --progress(=| )plain( |$))(?=.* --policy(
 id: approved-bases
 title: Approved bases, pinned
 prompt: |
-  The app in `/root/lab/policy/app` builds on `alpine:3.22`, pinned by digest. `approved.json` beside it lists the repositories the team has approved:
+  The app in `~/lab/policy/app` builds on `alpine:3.22`, pinned by digest. `approved.json` beside it lists the repositories the team has approved:
 
   ```json
   {"images": ["docker.io/library/alpine", "docker.io/library/golang"]}
@@ -480,7 +480,7 @@ prompt: |
   - refuses every other image with a message that names the image's reference
 
   The checks run `docker buildx policy eval` in the folder, and build the app.
-file: /root/lab/policy/app/Dockerfile.rego
+file: /home/learner/lab/policy/app/Dockerfile.rego
 lang: rego
 starter: |
   package docker
@@ -494,7 +494,7 @@ lint:
   - name: The policy reads approved.json
     match: 'load_json\(\s*"approved\.json"\s*\)'
 setup: |
-  mkdir -p /root/lab/policy/app && cd /root/lab/policy/app
+  mkdir -p /home/learner/lab/policy/app && cd /home/learner/lab/policy/app
   [ -f approved.json ] || printf '{"images": ["docker.io/library/alpine", "docker.io/library/golang"]}\n' > approved.json
   d=""; n=0
   while [ -z "$d" ] && [ "$n" -lt 5 ]; do
@@ -507,7 +507,7 @@ setup: |
     *) echo "alpine:3.22 did not resolve after 5 tries; is the registry reachable?" >&2; exit 1 ;;
   esac
 before: |
-  mkdir -p /root/lab/policy/app && cd /root/lab/policy/app
+  mkdir -p /home/learner/lab/policy/app && cd /home/learner/lab/policy/app
   [ -f approved.json ] || printf '{"images": ["docker.io/library/alpine", "docker.io/library/golang"]}\n' > approved.json
   d=""; n=0
   while [ -z "$d" ] && [ "$n" -lt 5 ]; do
@@ -521,19 +521,19 @@ before: |
   esac
 checks:
   - name: alpine pinned by digest is allowed
-    run: 'cd /root/lab/policy/app && docker buildx policy eval "docker-image://alpine@$(crane digest alpine:3.22)" >/dev/null 2>&1 && echo allowed || echo refused'
+    run: 'cd /home/learner/lab/policy/app && docker buildx policy eval "docker-image://alpine@$(crane digest alpine:3.22)" >/dev/null 2>&1 && echo allowed || echo refused'
     expect: allowed
   - name: alpine by tag alone is refused
-    run: 'cd /root/lab/policy/app && docker buildx policy eval docker-image://alpine:3.22 >/dev/null 2>&1 && echo allowed || echo refused'
+    run: 'cd /home/learner/lab/policy/app && docker buildx policy eval docker-image://alpine:3.22 >/dev/null 2>&1 && echo allowed || echo refused'
     expect: refused
   - name: busybox is refused, by name
-    run: 'cd /root/lab/policy/app && out=$(docker buildx policy eval "docker-image://busybox@$(crane digest busybox:1.37)" 2>&1); case "$out" in *"policy denied: "*busybox*) echo "refused, naming busybox" ;; *) echo "$out" ;; esac'
+    run: 'cd /home/learner/lab/policy/app && out=$(docker buildx policy eval "docker-image://busybox@$(crane digest busybox:1.37)" 2>&1); case "$out" in *"policy denied: "*busybox*) echo "refused, naming busybox" ;; *) echo "$out" ;; esac'
     expect: refused, naming busybox
   - name: The list comes from approved.json
-    run: 't=$(mktemp -d) && cp -r /root/lab/policy/app/. "$t" && printf ''{"images": ["docker.io/library/busybox"]}\n'' > "$t/approved.json" && cd "$t" && { docker buildx policy eval "docker-image://busybox@$(crane digest busybox:1.37)" >/dev/null 2>&1 && echo "follows the file" || echo "ignores the file"; }; rm -rf "$t"'
+    run: 't=$(mktemp -d) && cp -r /home/learner/lab/policy/app/. "$t" && printf ''{"images": ["docker.io/library/busybox"]}\n'' > "$t/approved.json" && cd "$t" && { docker buildx policy eval "docker-image://busybox@$(crane digest busybox:1.37)" >/dev/null 2>&1 && echo "follows the file" || echo "ignores the file"; }; rm -rf "$t"'
     expect: follows the file
   - name: The app still builds
-    run: 'cd /root/lab/policy/app && docker build -q -t lab/app . >/dev/null 2>&1 && echo built || echo "build refused"'
+    run: 'cd /home/learner/lab/policy/app && docker build -q -t lab/app . >/dev/null 2>&1 && echo built || echo "build refused"'
     expect: built
 solution: |
   package docker
@@ -562,7 +562,7 @@ solution: |
 id: pinned-download
 title: One download, by content
 prompt: |
-  `/root/lab/policy/fetch/Dockerfile` starts with `# syntax=docker/dockerfile:1`, builds on alpine pinned by digest, and downloads runc's checksum list:
+  `~/lab/policy/fetch/Dockerfile` starts with `# syntax=docker/dockerfile:1`, builds on alpine pinned by digest, and downloads runc's checksum list:
 
   ```text
   https://github.com/opencontainers/runc/releases/download/v1.2.0/runc.sha256sum
@@ -574,7 +574,7 @@ prompt: |
   - that one download, and only with the content it has today: pin its SHA-256 in the policy
 
   The Dockerfile stays as it is, with no `--checksum`.
-file: /root/lab/policy/fetch/Dockerfile.rego
+file: /home/learner/lab/policy/fetch/Dockerfile.rego
 lang: rego
 starter: |
   package docker
@@ -596,7 +596,7 @@ hints:
   - "`curl -fsSL URL | sha256sum` prints the file's SHA-256; the policy wants it as `sha256:…`."
   - "`input.http.url` names the file, and `input.http.checksum` its content."
 setup: |
-  mkdir -p /root/lab/policy/fetch && cd /root/lab/policy/fetch
+  mkdir -p /home/learner/lab/policy/fetch && cd /home/learner/lab/policy/fetch
   d=""; n=0
   while [ -z "$d" ] && [ "$n" -lt 5 ]; do
     d=$(crane digest alpine:3.22 2>/dev/null) || d=""
@@ -608,7 +608,7 @@ setup: |
     *) echo "alpine:3.22 did not resolve after 5 tries; is the registry reachable?" >&2; exit 1 ;;
   esac
 before: |
-  mkdir -p /root/lab/policy/fetch && cd /root/lab/policy/fetch
+  mkdir -p /home/learner/lab/policy/fetch && cd /home/learner/lab/policy/fetch
   d=""; n=0
   while [ -z "$d" ] && [ "$n" -lt 5 ]; do
     d=$(crane digest alpine:3.22 2>/dev/null) || d=""
@@ -621,16 +621,16 @@ before: |
   esac
 checks:
   - name: The build runs
-    run: 'cd /root/lab/policy/fetch && docker build -q -t lab/fetch . >/dev/null 2>&1 && echo built || echo "build refused"'
+    run: 'cd /home/learner/lab/policy/fetch && docker build -q -t lab/fetch . >/dev/null 2>&1 && echo built || echo "build refused"'
     expect: built
   - name: The frontend is allowed, and busybox is not
-    run: 'cd /root/lab/policy/fetch && docker buildx policy eval docker-image://docker/dockerfile:1 >/dev/null 2>&1 && ! docker buildx policy eval docker-image://busybox:1.37 >/dev/null 2>&1 && echo "frontend only" || echo "wrong images"'
+    run: 'cd /home/learner/lab/policy/fetch && docker buildx policy eval docker-image://docker/dockerfile:1 >/dev/null 2>&1 && ! docker buildx policy eval docker-image://busybox:1.37 >/dev/null 2>&1 && echo "frontend only" || echo "wrong images"'
     expect: frontend only
   - name: Another release's file is refused
-    run: 'cd /root/lab/policy/fetch && docker buildx policy eval https://github.com/opencontainers/runc/releases/download/v1.2.1/runc.sha256sum >/dev/null 2>&1 && echo allowed || echo refused'
+    run: 'cd /home/learner/lab/policy/fetch && docker buildx policy eval https://github.com/opencontainers/runc/releases/download/v1.2.1/runc.sha256sum >/dev/null 2>&1 && echo allowed || echo refused'
     expect: refused
   - name: Other content at the same URL is refused
-    run: 't=$(mktemp -d) && cp /root/lab/policy/fetch/Dockerfile.rego "$t/" && printf ''package docker\n\ntest_other_content if {\n  not decision.allow with input as {"http": {"url": "https://github.com/opencontainers/runc/releases/download/v1.2.0/runc.sha256sum", "schema": "https", "host": "github.com", "path": "/opencontainers/runc/releases/download/v1.2.0/runc.sha256sum", "checksum": "sha256:0000000000000000000000000000000000000000000000000000000000000000"}}\n}\n'' > "$t/Dockerfile_test.rego" && cd "$t" && { docker buildx policy test . >/dev/null 2>&1 && echo refused || echo "allowed other content"; }; rm -rf "$t"'
+    run: 't=$(mktemp -d) && cp /home/learner/lab/policy/fetch/Dockerfile.rego "$t/" && printf ''package docker\n\ntest_other_content if {\n  not decision.allow with input as {"http": {"url": "https://github.com/opencontainers/runc/releases/download/v1.2.0/runc.sha256sum", "schema": "https", "host": "github.com", "path": "/opencontainers/runc/releases/download/v1.2.0/runc.sha256sum", "checksum": "sha256:0000000000000000000000000000000000000000000000000000000000000000"}}\n}\n'' > "$t/Dockerfile_test.rego" && cd "$t" && { docker buildx policy test . >/dev/null 2>&1 && echo refused || echo "allowed other content"; }; rm -rf "$t"'
     expect: refused
 solution: |
   package docker
@@ -659,11 +659,11 @@ solution: |
 id: policy-tests
 title: Tests that catch a broken policy
 goal: |
-  The button below writes `/root/lab/policy/registry/Dockerfile.rego`, which allows only images from `localhost:5000/lab/`, pinned by digest.
+  The button below writes `~/lab/policy/registry/Dockerfile.rego`, which allows only images from `localhost:5000/lab/`, pinned by digest.
 
   Next to it, write `Dockerfile_test.rego` with at least three tests that pass, and run them with `docker buildx policy test`. The checks then break copies of the policy, once by dropping the registry rule and once by dropping the digest rule, and your tests must fail on each.
 setup: |
-  mkdir -p /root/lab/policy/registry && cd /root/lab/policy/registry
+  mkdir -p /home/learner/lab/policy/registry && cd /home/learner/lab/policy/registry
   cat > Dockerfile.rego <<'EOF'
   package docker
 
@@ -690,16 +690,16 @@ hints:
   - "An input for a pinned image needs `ref`, `fullRepo` and `isCanonical: true`; one by tag has no `isCanonical`."
 checks:
   - name: Three or more tests pass
-    run: 'cd /root/lab/policy/registry && out=$(docker buildx policy test . 2>&1) && [ "$(printf ''%s\n'' "$out" | grep -c '': PASS'')" -ge 3 ] && echo passing || echo "not passing"'
+    run: 'cd /home/learner/lab/policy/registry && out=$(docker buildx policy test . 2>&1) && [ "$(printf ''%s\n'' "$out" | grep -c '': PASS'')" -ge 3 ] && echo passing || echo "not passing"'
     expect: passing
   - name: They fail when the registry rule is gone
-    run: 't=$(mktemp -d) && cp /root/lab/policy/registry/*.rego "$t/" && sed -i ''/startswith(input.image.fullRepo/d'' "$t/Dockerfile.rego" && cd "$t" && if ls ./*_test.rego >/dev/null 2>&1; then docker buildx policy test . >/dev/null 2>&1 && echo missed || echo caught; else echo "no tests"; fi; rm -rf "$t"'
+    run: 't=$(mktemp -d) && cp /home/learner/lab/policy/registry/*.rego "$t/" && sed -i ''/startswith(input.image.fullRepo/d'' "$t/Dockerfile.rego" && cd "$t" && if ls ./*_test.rego >/dev/null 2>&1; then docker buildx policy test . >/dev/null 2>&1 && echo missed || echo caught; else echo "no tests"; fi; rm -rf "$t"'
     expect: caught
   - name: They fail when the digest rule is gone
-    run: 't=$(mktemp -d) && cp /root/lab/policy/registry/*.rego "$t/" && sed -i ''/input.image.isCanonical/d'' "$t/Dockerfile.rego" && cd "$t" && if ls ./*_test.rego >/dev/null 2>&1; then docker buildx policy test . >/dev/null 2>&1 && echo missed || echo caught; else echo "no tests"; fi; rm -rf "$t"'
+    run: 't=$(mktemp -d) && cp /home/learner/lab/policy/registry/*.rego "$t/" && sed -i ''/input.image.isCanonical/d'' "$t/Dockerfile.rego" && cd "$t" && if ls ./*_test.rego >/dev/null 2>&1; then docker buildx policy test . >/dev/null 2>&1 && echo missed || echo caught; else echo "no tests"; fi; rm -rf "$t"'
     expect: caught
 solution: |
-  cd /root/lab/policy/registry
+  cd /home/learner/lab/policy/registry
   cat > Dockerfile_test.rego <<'EOF'
   package docker
 
@@ -718,5 +718,5 @@ solution: |
   }
   EOF
   docker buildx policy test .
-  cd /root
+  cd /home/learner
 ```

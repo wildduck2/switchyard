@@ -362,7 +362,7 @@ prompt: |
   Write `gate.sh`, a script a pipeline runs as `sh gate.sh IMAGE`. It must fail, with a non-zero exit code, when the image has a HIGH or CRITICAL vulnerability that a newer package fixes, and pass otherwise.
 
   The checker runs it against `alpine:3.19.0`, which must fail, and against `alpine:3.22` and `debian:trixie-slim`, which must pass. Trivy's database is already downloaded, so `--skip-db-update` keeps each scan to a second or two.
-file: /root/lab/scan/gate.sh
+file: /home/learner/lab/scan/gate.sh
 lang: shell
 starter: |
   #!/bin/sh
@@ -372,18 +372,18 @@ lint:
   - name: The script runs Trivy
     match: 'trivy\s+image'
 before: |
-  mkdir -p /root/lab/scan
+  mkdir -p /home/learner/lab/scan
   for i in alpine:3.19.0 alpine:3.22 debian:trixie-slim; do docker pull -q $i >/dev/null; done
   trivy image -q --download-db-only
 checks:
   - name: alpine:3.19.0 fails the gate
-    run: sh /root/lab/scan/gate.sh alpine:3.19.0 >/dev/null 2>&1 && echo passes || echo fails
+    run: sh /home/learner/lab/scan/gate.sh alpine:3.19.0 >/dev/null 2>&1 && echo passes || echo fails
     expect: fails
   - name: alpine:3.22 passes
-    run: sh /root/lab/scan/gate.sh alpine:3.22 >/dev/null 2>&1 && echo passes || echo fails
+    run: sh /home/learner/lab/scan/gate.sh alpine:3.22 >/dev/null 2>&1 && echo passes || echo fails
     expect: passes
   - name: debian:trixie-slim passes, with nothing fixable
-    run: sh /root/lab/scan/gate.sh debian:trixie-slim >/dev/null 2>&1 && echo passes || echo fails
+    run: sh /home/learner/lab/scan/gate.sh debian:trixie-slim >/dev/null 2>&1 && echo passes || echo fails
     expect: passes
 solution: |
   #!/bin/sh
@@ -401,7 +401,7 @@ prompt: |
   Complete this OpenVEX document so that Trivy, given it with `--vex`, no longer reports CVE-2011-3374, and reports everything else as before. State that both packages are not affected, with the justification that fits.
 
   The checker scans `debian:trixie-slim` itself, with and without the document.
-file: /root/lab/scan/vex.json
+file: /home/learner/lab/scan/vex.json
 lang: json
 starter: |
   {
@@ -416,21 +416,21 @@ lint:
   - name: A statement names the CVE
     match: 'CVE-2011-3374'
 before: |
-  mkdir -p /root/lab/scan
+  mkdir -p /home/learner/lab/scan
   docker pull -q debian:trixie-slim >/dev/null
   trivy image -q --download-db-only
 checks:
   - name: The document is valid JSON with a statement for CVE-2011-3374
-    run: jq -r '.statements[] | select(.vulnerability.name == "CVE-2011-3374") | .status' /root/lab/scan/vex.json
+    run: jq -r '.statements[] | select(.vulnerability.name == "CVE-2011-3374") | .status' /home/learner/lab/scan/vex.json
     expect: not_affected
   - name: The justification fits a flaw in code that never runs
-    run: jq -r '.statements[] | select(.vulnerability.name == "CVE-2011-3374") | .justification' /root/lab/scan/vex.json
+    run: jq -r '.statements[] | select(.vulnerability.name == "CVE-2011-3374") | .justification' /home/learner/lab/scan/vex.json
     match: '^(vulnerable_code_not_in_execute_path|vulnerable_code_cannot_be_controlled_by_adversary)$'
   - name: Trivy no longer reports CVE-2011-3374
-    run: trivy image -q --skip-db-update --scanners vuln --vex /root/lab/scan/vex.json -f json debian:trixie-slim | jq '[.Results[].Vulnerabilities[]? | select(.VulnerabilityID == "CVE-2011-3374")] | length'
+    run: trivy image -q --skip-db-update --scanners vuln --vex /home/learner/lab/scan/vex.json -f json debian:trixie-slim | jq '[.Results[].Vulnerabilities[]? | select(.VulnerabilityID == "CVE-2011-3374")] | length'
     expect: "0"
   - name: Only those two findings are gone
-    run: a=$(trivy image -q --skip-db-update --scanners vuln -f json debian:trixie-slim | jq '[.Results[].Vulnerabilities[]?] | length'); b=$(trivy image -q --skip-db-update --scanners vuln --vex /root/lab/scan/vex.json -f json debian:trixie-slim | jq '[.Results[].Vulnerabilities[]?] | length'); echo $((a - b))
+    run: a=$(trivy image -q --skip-db-update --scanners vuln -f json debian:trixie-slim | jq '[.Results[].Vulnerabilities[]?] | length'); b=$(trivy image -q --skip-db-update --scanners vuln --vex /home/learner/lab/scan/vex.json -f json debian:trixie-slim | jq '[.Results[].Vulnerabilities[]?] | length'); echo $((a - b))
     expect: "2"
 solution: |
   {
@@ -459,7 +459,7 @@ id: scout-report
 title: The same triage as a SARIF report
 goal: |
   Docker Scout needs an account, so the report comes from Trivy, which this sandbox has. In
-  `/root/lab/scan`:
+  `~/lab/scan`:
 
   - write a SARIF report of the **fixable** HIGH and CRITICAL vulnerabilities in `alpine:3.19.0`
     to `fixable.sarif.json`
@@ -472,7 +472,7 @@ goal: |
   critical,high --format sarif --output FILE IMAGE`, and `docker scout quickview IMAGE` is the
   summary worth comparing against Trivy's.
 setup: |
-  mkdir -p /root/lab/scan
+  mkdir -p /home/learner/lab/scan
   docker pull -q alpine:3.19.0 >/dev/null
   trivy image -q --download-db-only
 hints:
@@ -481,20 +481,20 @@ hints:
   - "`jq -r '.runs[0].results[].ruleId' fixable.sarif.json | sort -u`"
 checks:
   - name: fixable.sarif.json is SARIF 2.1.0 with results
-    run: jq -r '"\(.version) \(.runs[0].results | length > 0)"' /root/lab/scan/fixable.sarif.json
+    run: jq -r '"\(.version) \(.runs[0].results | length > 0)"' /home/learner/lab/scan/fixable.sarif.json
     expect: 2.1.0 true
   - name: every result names a CVE
-    run: jq -r '[.runs[0].results[].ruleId | test("^CVE-")] | all' /root/lab/scan/fixable.sarif.json
+    run: jq -r '[.runs[0].results[].ruleId | test("^CVE-")] | all' /home/learner/lab/scan/fixable.sarif.json
     expect: "true"
   - name: rules.txt lists exactly the report's distinct rule IDs
-    run: cd /root/lab/scan && [ -f rules.txt ] && [ "$(sort -u rules.txt)" = "$(jq -r '.runs[0].results[].ruleId' fixable.sarif.json | sort -u)" ] && echo matches
+    run: cd /home/learner/lab/scan && [ -f rules.txt ] && [ "$(sort -u rules.txt)" = "$(jq -r '.runs[0].results[].ruleId' fixable.sarif.json | sort -u)" ] && echo matches
     expect: matches
 solution: |
-  cd /root/lab/scan
+  cd /home/learner/lab/scan
   trivy image -q --skip-db-update --severity HIGH,CRITICAL --ignore-unfixed \
     --format sarif --output fixable.sarif.json alpine:3.19.0
   jq -r '"version=\(.version) results=\(.runs[0].results|length) rules=\(.runs[0].tool.driver.rules|length)"' fixable.sarif.json
   jq -r '.runs[0].results[].ruleId' fixable.sarif.json | sort -u > rules.txt
   cat rules.txt
-  cd /root
+  cd /home/learner
 ```

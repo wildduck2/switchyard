@@ -1282,7 +1282,7 @@ f002a7ad86bf4f3e94ea5124c7733401b446c2a2	refs/tags/v1.1.0-other
 1ab9bb249d1e7698c2085ea8cd38accbab17e950	refs/tags/v1.2.0
 72b39c9ab2ffab487a4bfac9d45dfadf2631e841	refs/tags/v1.2.0^{}
 379df639601f567d3523f9edbaf97cf7ed5bd00d	refs/tags/v2.0.0-rc1
-$ git --git-dir=/root/lab/srv/git/lib.git log --all --format='%h %an <%ae> %s%d'
+$ git --git-dir=/home/learner/lab/srv/git/lib.git log --all --format='%h %an <%ae> %s%d'
 379df63 Lab Maintainer <maintainer@lab.test> work in progress (tag: v2.0.0-rc1, dev)
 72b39c9 Lab Maintainer <maintainer@lab.test> sign with ssh (HEAD -> main, tag: v1.2.0)
 98e82c9 Lab Maintainer <maintainer@lab.test> greet in app.txt (tag: v1.1.0-other, tag: v1.1.0)
@@ -1311,7 +1311,7 @@ gpg --armor --export maintainer@lab.test > keys/maintainer.asc   # the public ke
 A tag object is a small text file, which `git cat-file -p` prints:
 
 ```console runnable
-$ git --git-dir=/root/lab/srv/git/lib.git cat-file -p v1.0.1
+$ git --git-dir=/home/learner/lab/srv/git/lib.git cat-file -p v1.0.1
 object fc8a870c092e44346d1e5e217af46c5d43aa92a2
 type commit
 tag v1.0.1
@@ -1507,7 +1507,7 @@ $ docker buildx build --progress=plain --policy log-level=debug --build-arg SRC=
 A repository in SHA-256 format has 64-character checksums and `isSHA256`, which the docs do not list:
 
 ```console runnable
-$ git --git-dir=/root/lab/srv/git/sha.git show-ref
+$ git --git-dir=/home/learner/lab/srv/git/sha.git show-ref
 616884b6491a2652d4c33a2dd599141745a806d56e826cb955a3d6a1a23af467 refs/heads/main
 a66d569a91a7f6921c53b50ac700fb6a152d4627319565029ad2c3b88da6da5d refs/tags/v1.0.0
 $ docker buildx build --progress=plain --policy log-level=debug --build-arg SRC=git://localhost/sha.git#v1.0.0 . 2>&1 | grep -E '"(isSHA256|checksum|commitChecksum|tree)"' | tail -n 4
@@ -1886,13 +1886,13 @@ $ docker buildx build --progress=plain -f Dockerfile.target --build-arg REF=dev 
 `ADD https://…` is an HTTP input. The first lesson on policies showed that `input.http.checksum` is found by downloading the file. The lab's web server logs every request, and it restarts before each build below so that its log holds only that build's requests:
 
 ```console runnable
-$ ls /root/lab/srv/http; cat /root/lab/srv/http/app.txt; sha256sum /root/lab/srv/http/app.txt
+$ ls /home/learner/lab/srv/http; cat /home/learner/lab/srv/http/app.txt; sha256sum /home/learner/lab/srv/http/app.txt
 app.txt
 app.txt.asc
 app.txt.other.asc
 lib.git
 hello
-5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03  /root/lab/srv/http/app.txt
+5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03  /home/learner/lab/srv/http/app.txt
 $ cat Dockerfile Dockerfile.rego
 FROM scratch
 ADD --checksum=sha256:5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03 http://localhost:8000/app.txt /app.txt
@@ -1908,7 +1908,7 @@ decision := {"allow": allow}
 $ docker builder prune -af >/dev/null; docker buildx build --progress=plain . 2>&1 | grep -E '^#[0-9]+ .*(Dockerfile.rego:|decision for source http|missing fields)'
 #1 0.012 policy decision for source http://localhost:8000/app.txt: resolve missing fields [http.checksum]
 #1 0.013 policy decision for source http://localhost:8000/app.txt: ALLOW
-$ grep GET /root/lab/http.log | cut -d' ' -f6-
+$ grep GET /home/learner/lab/http.log | cut -d' ' -f6-
 "GET /app.txt HTTP/1.1" 200 -
 ```
 
@@ -1921,7 +1921,7 @@ The same build again, with `--no-cache`:
 $ docker buildx build --progress=plain --no-cache . 2>&1 | grep -E '^#[0-9]+ .*(Dockerfile.rego:|decision for source http|missing fields)'
 #1 0.007 policy decision for source http://localhost:8000/app.txt: resolve missing fields [http.checksum]
 #1 0.008 policy decision for source http://localhost:8000/app.txt: ALLOW
-$ grep GET /root/lab/http.log | cut -d' ' -f6-
+$ grep GET /home/learner/lab/http.log | cut -d' ' -f6-
 ```
 
 No request at all: a download with a known checksum that is already in the cache is not downloaded again, even with `--no-cache`, and the policy was answered from that cache. When the Dockerfile's checksum is wrong, the policy step has nothing to do with it:
@@ -1942,7 +1942,7 @@ decision := {"allow": allow}
 $ docker buildx build --progress=plain --no-cache . 2>&1 | grep -E '^#[0-9]+ .*(Dockerfile.rego:|decision for source http|missing fields)|^ERROR'
 #1 0.009 policy decision for source http://localhost:8000/app.txt: ALLOW
 ERROR: failed to build: failed to solve: digest mismatch sha256:5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03: sha256:0000000000000000000000000000000000000000000000000000000000000000
-$ grep GET /root/lab/http.log | cut -d' ' -f6-
+$ grep GET /home/learner/lab/http.log | cut -d' ' -f6-
 "GET /app.txt HTTP/1.1" 200 -
 $ cat Dockerfile.rego
 package docker
@@ -2022,7 +2022,7 @@ $ docker buildx build --progress=plain --no-cache --policy log-level=debug . 2>&
 #1 0.009 unknowns for policy evaluation: [http.checksum]
 #1 0.010 policy decision for source http://localhost:8000/app.txt: resolve missing fields []
 #1 0.019 policy decision for source http://localhost:8000/app.txt: ALLOW
-$ grep GET /root/lab/http.log | cut -d' ' -f6-
+$ grep GET /home/learner/lab/http.log | cut -d' ' -f6-
 "GET /app.txt HTTP/1.1" 200 -
 ```
 
@@ -2188,7 +2188,7 @@ pattern: '^docker buildx policy eval(?=.* --print( |$))(?=.* --platform(=| )linu
 id: signed-release-tags
 title: Signed release tags only
 prompt: |
-  `/root/lab/policy/gitsig` builds a library from a Git repository that a web server on the node serves:
+  `~/lab/policy/gitsig` builds a library from a Git repository that a web server on the node serves:
 
   ```dockerfile
   FROM scratch
@@ -2201,7 +2201,7 @@ prompt: |
   Write its `Dockerfile.rego` so that it allows local inputs, and Git only from `http://localhost:8000/lib.git`, only for tags of the form `vX.Y.Z`, and only when the tag is signed by the maintainer's key.
 
   The checks build the folder with each tag and with the branch `main`, without keeping an image.
-file: /root/lab/policy/gitsig/Dockerfile.rego
+file: /home/learner/lab/policy/gitsig/Dockerfile.rego
 lang: rego
 starter: |
   package docker
@@ -2219,8 +2219,8 @@ hints:
   - "`regex.match(`^v[0-9]+\\.[0-9]+\\.[0-9]+$`, input.git.tagName)` keeps pre-releases out."
   - "The key path is read from the build context's root: `keys/maintainer.asc`."
 setup: |
-  mkdir -p /root/lab/policy/gitsig/keys /root/lab/policy/gitsrv && cd /root/lab/policy
-  export GNUPGHOME=/root/lab/policy/.gnupg
+  mkdir -p /home/learner/lab/policy/gitsig/keys /home/learner/lab/policy/gitsrv && cd /home/learner/lab/policy
+  export GNUPGHOME=/home/learner/lab/policy/.gnupg
   if [ ! -d gitsrv/lib.git ]; then
     rm -rf .gnupg work && mkdir -m 700 .gnupg
     gpg -q --batch --pinentry-mode loopback --passphrase '' --quick-gen-key "Lab Maintainer <maintainer@lab.test>" ed25519 sign never 2>/dev/null
@@ -2239,26 +2239,26 @@ setup: |
   printf 'FROM scratch\nARG REF=v1.0.0\nADD http://localhost:8000/lib.git#${REF} /src\n' > gitsig/Dockerfile
   M=http.server
   pkill -f "[h]ttp.server 8000" || true
-  setsid -f python3 -m $M 8000 --directory /root/lab/policy/gitsrv > /dev/null 2>&1 < /dev/null
+  setsid -f python3 -m $M 8000 --directory /home/learner/lab/policy/gitsrv > /dev/null 2>&1 < /dev/null
 before: |
   M=http.server
-  pgrep -f "[h]ttp.server 8000 --directory" >/dev/null || setsid -f python3 -m $M 8000 --directory /root/lab/policy/gitsrv > /dev/null 2>&1 < /dev/null
+  pgrep -f "[h]ttp.server 8000 --directory" >/dev/null || setsid -f python3 -m $M 8000 --directory /home/learner/lab/policy/gitsrv > /dev/null 2>&1 < /dev/null
   sleep 1
 checks:
   - name: v1.0.0, signed by the maintainer, builds
-    run: 'cd /root/lab/policy/gitsig && docker buildx build -q --output type=cacheonly --build-arg REF=v1.0.0 . >/dev/null 2>&1 && echo built || echo refused'
+    run: 'cd /home/learner/lab/policy/gitsig && docker buildx build -q --output type=cacheonly --build-arg REF=v1.0.0 . >/dev/null 2>&1 && echo built || echo refused'
     expect: built
   - name: v1.1.0, signed by another key, is refused
-    run: 'cd /root/lab/policy/gitsig && docker buildx build -q --output type=cacheonly --build-arg REF=v1.1.0 . >/dev/null 2>&1 && echo built || echo refused'
+    run: 'cd /home/learner/lab/policy/gitsig && docker buildx build -q --output type=cacheonly --build-arg REF=v1.1.0 . >/dev/null 2>&1 && echo built || echo refused'
     expect: refused
   - name: v1.2.0, not signed, is refused
-    run: 'cd /root/lab/policy/gitsig && docker buildx build -q --output type=cacheonly --build-arg REF=v1.2.0 . >/dev/null 2>&1 && echo built || echo refused'
+    run: 'cd /home/learner/lab/policy/gitsig && docker buildx build -q --output type=cacheonly --build-arg REF=v1.2.0 . >/dev/null 2>&1 && echo built || echo refused'
     expect: refused
   - name: The signed pre-release v1.3.0-rc1 is refused
-    run: 'cd /root/lab/policy/gitsig && docker buildx build -q --output type=cacheonly --build-arg REF=v1.3.0-rc1 . >/dev/null 2>&1 && echo built || echo refused'
+    run: 'cd /home/learner/lab/policy/gitsig && docker buildx build -q --output type=cacheonly --build-arg REF=v1.3.0-rc1 . >/dev/null 2>&1 && echo built || echo refused'
     expect: refused
   - name: The lightweight tag v1.4.0 and the branch main are refused
-    run: 'cd /root/lab/policy/gitsig && for r in v1.4.0 main; do docker buildx build -q --output type=cacheonly --build-arg REF=$r . >/dev/null 2>&1 && echo "$r built"; done; echo done'
+    run: 'cd /home/learner/lab/policy/gitsig && for r in v1.4.0 main; do docker buildx build -q --output type=cacheonly --build-arg REF=$r . >/dev/null 2>&1 && echo "$r built"; done; echo done'
     expect: done
 solution: |
   package docker
@@ -2280,7 +2280,7 @@ solution: |
 id: pin-from-policy
 title: Upgrade a base image from the policy
 goal: |
-  The button below starts a registry on `localhost:5000` and pushes two versions of an image, `lab/app:1.0` and `lab/app:1.1`, each with its version in `/version`. It writes `/root/lab/policy/pin/Dockerfile`:
+  The button below starts a registry on `localhost:5000` and pushes two versions of an image, `lab/app:1.0` and `lab/app:1.1`, each with its version in `/version`. It writes `~/lab/policy/pin/Dockerfile`:
 
   ```dockerfile
   FROM localhost:5000/lab/app:1.0
@@ -2297,31 +2297,31 @@ goal: |
   `docker buildx imagetools inspect localhost:5000/lab/app:1.1` prints the digest on its `Digest:` line.
 setup: |
   docker start labreg >/dev/null 2>&1 || docker run -d --name labreg -p 5000:5000 registry:3 >/dev/null
-  mkdir -p /root/lab/policy/pin /root/lab/policy/pinsrc && cd /root/lab/policy/pinsrc
+  mkdir -p /home/learner/lab/policy/pin /home/learner/lab/policy/pinsrc && cd /home/learner/lab/policy/pinsrc
   printf 'FROM alpine:3.22\nARG VERSION\nRUN echo "$VERSION" > /version\n' > Dockerfile
   sleep 2
   for v in 1.0 1.1; do docker buildx build -q --push --build-arg VERSION=$v -t localhost:5000/lab/app:$v . >/dev/null; done
-  printf 'FROM localhost:5000/lab/app:1.0\nRUN cat /version\n' > /root/lab/policy/pin/Dockerfile
-  cd /root
+  printf 'FROM localhost:5000/lab/app:1.0\nRUN cat /version\n' > /home/learner/lab/policy/pin/Dockerfile
+  cd /home/learner
 hints:
   - "`pin_image(input.image, \"sha256:…\")` goes in an `allow` rule for `fullRepo` `localhost:5000/lab/app` and `tag` `1.0`."
   - "After `convert to`, the reference `…:1.0@sha256:<1.1's digest>` is checked again: allow `checksum` equal to that digest."
   - "`docker buildx build --progress=plain .` shows the `convert to` line and the `RUN` output."
 checks:
   - name: The build prints 1.1
-    run: 'cd /root/lab/policy/pin && docker buildx build --no-cache --progress=plain --output type=cacheonly . 2>&1 | grep -oE "^#[0-9]+ [0-9.]+ 1\.[01]$" | awk "{print \$3}" | tail -n 1'
+    run: 'cd /home/learner/lab/policy/pin && docker buildx build --no-cache --progress=plain --output type=cacheonly . 2>&1 | grep -oE "^#[0-9]+ [0-9.]+ 1\.[01]$" | awk "{print \$3}" | tail -n 1'
     expect: "1.1"
   - name: The policy converts the image
-    run: 'cd /root/lab/policy/pin && docker buildx build --no-cache --progress=plain --output type=cacheonly . 2>&1 | grep -c "convert to docker-image://localhost:5000/lab/app:1.0@$(crane digest localhost:5000/lab/app:1.1)" | sed "s/^[1-9][0-9]*$/converted/"'
+    run: 'cd /home/learner/lab/policy/pin && docker buildx build --no-cache --progress=plain --output type=cacheonly . 2>&1 | grep -c "convert to docker-image://localhost:5000/lab/app:1.0@$(crane digest localhost:5000/lab/app:1.1)" | sed "s/^[1-9][0-9]*$/converted/"'
     expect: converted
   - name: Other images are refused
-    run: 'cd /root/lab/policy/pin && docker buildx policy eval docker-image://busybox:1.37 >/dev/null 2>&1 && echo allowed || echo refused'
+    run: 'cd /home/learner/lab/policy/pin && docker buildx policy eval docker-image://busybox:1.37 >/dev/null 2>&1 && echo allowed || echo refused'
     expect: refused
   - name: The Dockerfile is unchanged
-    run: 'head -n 1 /root/lab/policy/pin/Dockerfile'
+    run: 'head -n 1 /home/learner/lab/policy/pin/Dockerfile'
     expect: FROM localhost:5000/lab/app:1.0
 solution: |
-  cd /root/lab/policy/pin
+  cd /home/learner/lab/policy/pin
   D=$(docker buildx imagetools inspect localhost:5000/lab/app:1.1 | awk '/^Digest:/ {print $2}')
   cat > Dockerfile.rego <<EOF
   package docker
@@ -2346,5 +2346,5 @@ solution: |
   decision := {"allow": allow}
   EOF
   docker buildx build --progress=plain . 2>&1 | grep -E "convert to|^#[0-9]+ [0-9.]+ 1\.[01]$"
-  cd /root
+  cd /home/learner
 ```
