@@ -520,6 +520,7 @@ modules:
     part: Operating the Engine
     title: "Engine administration"
     outcome: "Install, configure, restart and upgrade a Docker Engine safely."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: installing-on-linux
         title: "Installing Docker Engine on Linux"

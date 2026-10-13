@@ -613,7 +613,7 @@ questions:
   - id: e-rt-refused
     question: "Which `--runtime` value does the daemon refuse with `unknown or invalid runtime name`, whatever is installed?"
     options:
-      - text: "/usr/local/bin/containerd-shim-runc-v2"
+      - text: "/usr/bin/containerd-shim-runc-v2"
         correct: true
       - "io.containerd.runc.v2"
       - "runc"
@@ -671,16 +671,16 @@ questions:
     explain: "runtimeArgs come first on the command line, through a wrapper script in /var/lib/docker/runtimes; the shim's --root, --log and --log-format follow."
 
 practical:
-  intro: Starting resets the sandbox. Preparing a task restores the node's default daemon.json, so check each task before you prepare the next. Work under /root/lab/eng/exam.
+  intro: Starting resets the sandbox. Preparing a task restores the node's default daemon.json, so check each task before you prepare the next. Work under ~/lab/eng/exam.
   tasks:
     - id: p-fix
       title: A daemon that will not start
       goal: |
         Someone edited `/etc/docker/daemon.json` and now dockerd does not start. They meant to keep the node's settings and add: the label **role=exam**, the **json-file** log driver rotating at **5m**, and **live restore**. Make the file do that and start the daemon.
       setup: |
-        sandbox-dockerd config-reset >/dev/null 2>&1
-        mkdir -p /root/lab/eng/exam
-        cat > /etc/docker/daemon.json <<'EOF'
+        sudo sandbox-dockerd config-reset >/dev/null 2>&1
+        mkdir -p /home/learner/lab/eng/exam
+        sudo tee /etc/docker/daemon.json >/dev/null <<'EOF'
         {
           "hosts": ["unix:///var/run/docker.sock"],
           "registry-mirrors": ["http://mirror:5000"],
@@ -690,7 +690,7 @@ practical:
           "live_restore": true
         }
         EOF
-        sandbox-dockerd restart >/dev/null 2>&1 || true
+        sudo sandbox-dockerd restart >/dev/null 2>&1 || true
       checks:
         - name: daemon.json is valid and keeps the mirror
           run: dockerd --validate --config-file /etc/docker/daemon.json 2>&1 && jq -r '."registry-mirrors"[0]' /etc/docker/daemon.json
@@ -704,7 +704,7 @@ practical:
           run: docker rm -f exam-probe >/dev/null 2>&1; docker create --name exam-probe alpine >/dev/null && docker inspect -f '{{.HostConfig.LogConfig.Type}} {{index .HostConfig.LogConfig.Config "max-size"}}' exam-probe; docker rm exam-probe >/dev/null
           expect: json-file 5m
       solution: |
-        cat > /etc/docker/daemon.json <<'EOF'
+        sudo tee /etc/docker/daemon.json >/dev/null <<'EOF'
         {
           "hosts": ["unix:///var/run/docker.sock"],
           "registry-mirrors": ["http://mirror:5000"],
@@ -714,21 +714,21 @@ practical:
           "live-restore": true
         }
         EOF
-        sandbox-dockerd start
+        sudo sandbox-dockerd start
 
     - id: p-reload
       title: Settings without a restart
       goal: |
         A registry runs on the node at **node1:5000**, over plain HTTP. Without restarting dockerd, make the daemon accept that registry and turn on **debug** mode, then push `node1:5000/exam/busybox:1`, which is already tagged. Keep the node's Docker Hub mirror.
       setup: |
-        sandbox-dockerd config-reset >/dev/null 2>&1
-        sandbox-dockerd start >/dev/null
-        mkdir -p /root/lab/eng/exam
+        sudo sandbox-dockerd config-reset >/dev/null 2>&1
+        sudo sandbox-dockerd start >/dev/null
+        mkdir -p /home/learner/lab/eng/exam
         docker rm -f registry >/dev/null 2>&1
         docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
         docker pull -q busybox >/dev/null
         docker tag busybox node1:5000/exam/busybox:1
-        cat /var/run/docker.pid > /root/lab/eng/exam/.dockerd.pid
+        cat /var/run/docker.pid > /home/learner/lab/eng/exam/.dockerd.pid
       checks:
         - name: node1:5000 is insecure, debug is on, and the mirror stays
           run: docker info -f '{{json .RegistryConfig.IndexConfigs}}' | jq -r '.["node1:5000"].Secure, .["docker.io"].Mirrors[0]' && docker info -f '{{.Debug}}'
@@ -740,11 +740,11 @@ practical:
           run: curl -s --max-time 3 node1:5000/v2/exam/busybox/tags/list
           expect: '{"name":"exam/busybox","tags":["1"]}'
         - name: dockerd was not restarted
-          run: '[ "$(cat /var/run/docker.pid)" = "$(cat /root/lab/eng/exam/.dockerd.pid)" ] && echo same process'
+          run: '[ "$(cat /var/run/docker.pid)" = "$(cat /home/learner/lab/eng/exam/.dockerd.pid)" ] && echo same process'
           expect: same process
       solution: |
-        jq '. + {"insecure-registries": ["node1:5000"], "debug": true}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json
-        sandbox-dockerd reload
+        jq '. + {"insecure-registries": ["node1:5000"], "debug": true}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+        sudo sandbox-dockerd reload
         docker push node1:5000/exam/busybox:1
 
     - id: p-pools
@@ -752,9 +752,9 @@ practical:
       goal: |
         Make Docker take every network's subnet from **10.210.0.0/16**, in **/26** blocks. The networks **shop** and **admin** must move into the pool too, keeping their names.
       setup: |
-        sandbox-dockerd config-reset >/dev/null 2>&1
-        sandbox-dockerd start >/dev/null
-        mkdir -p /root/lab/eng/exam
+        sudo sandbox-dockerd config-reset >/dev/null 2>&1
+        sudo sandbox-dockerd start >/dev/null
+        mkdir -p /home/learner/lab/eng/exam
         docker network rm shop admin >/dev/null 2>&1
         docker network create shop >/dev/null
         docker network create admin >/dev/null
@@ -766,8 +766,8 @@ practical:
           run: docker network inspect bridge shop admin -f '{{(index .IPAM.Config 0).Subnet}}'
           match: '(10\.210\.[0-9]+\.[0-9]+/26\s*){3}'
       solution: |
-        jq '. + {"default-address-pools": [{"base": "10.210.0.0/16", "size": 26}]}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json
-        sandbox-dockerd restart
+        jq '. + {"default-address-pools": [{"base": "10.210.0.0/16", "size": 26}]}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+        sudo sandbox-dockerd restart
         docker network rm shop admin
         docker network create shop
         docker network create admin
@@ -777,24 +777,24 @@ practical:
       goal: |
         **web** must be running again by itself after the daemon restarts, and after it crashes. **backup** was stopped on purpose and must stay stopped when the daemon restarts. Keep both containers, and leave live restore off.
       setup: |
-        sandbox-dockerd config-reset >/dev/null 2>&1
-        sandbox-dockerd start >/dev/null
-        mkdir -p /root/lab/eng/exam
+        sudo sandbox-dockerd config-reset >/dev/null 2>&1
+        sudo sandbox-dockerd start >/dev/null
+        mkdir -p /home/learner/lab/eng/exam
         docker rm -f web backup >/dev/null 2>&1
         docker run -d --name web --restart on-failure nginx:alpine >/dev/null
         docker run -d --name backup --restart always alpine sleep 1d >/dev/null
         docker stop -t 1 backup >/dev/null
-        docker inspect -f '{{.Id}}' web backup > /root/lab/eng/exam/.ids
+        docker inspect -f '{{.Id}}' web backup > /home/learner/lab/eng/exam/.ids
       checks:
         - name: web and backup are the original containers, and live restore is off
-          run: docker inspect -f '{{.Id}}' web backup | cmp -s - /root/lab/eng/exam/.ids && docker info -f '{{.LiveRestoreEnabled}}'
+          run: docker inspect -f '{{.Id}}' web backup | cmp -s - /home/learner/lab/eng/exam/.ids && docker info -f '{{.LiveRestoreEnabled}}'
           expect: "false"
         - name: web restarts after a crash
           run: docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' web
           match: 'always|unless-stopped'
         - name: After a daemon restart, web runs and backup stays stopped
           run: |-
-            sandbox-dockerd restart >/dev/null 2>&1
+            sudo sandbox-dockerd restart >/dev/null 2>&1
             for i in 1 2 3 4 5 6 7 8 9 10; do [ "$(docker inspect -f '{{.State.Running}}' web)" = true ] && break; sleep 1; done
             docker inspect -f '{{.Name}} {{.State.Running}}' web backup
           expect: |-

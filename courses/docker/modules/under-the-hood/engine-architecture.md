@@ -126,12 +126,12 @@ docker-init 0.19.0
 
 ```console runnable
 $ docker info --format 'init: {{.InitBinary}} | containerd {{.ContainerdCommit.ID}} | runc {{.RuncCommit.ID}} | init {{.InitCommit.ID}}'; docker info --format '{{.DefaultRuntime}} {{json .Containerd}}'
-init: docker-init | containerd 1294c24a7da8e5a793ed378161673abe94118892 | runc v1.5.1-0-g8f2685a | init de40ad0
+init: docker-init | containerd 1294c24a7da8e5a793ed378161673abe94118892 | runc v1.5.1-0-g8f2685a4 | init de40ad0
 runc {"Address":"/var/run/docker/containerd/containerd.sock","Namespaces":{"Containers":"moby","Plugins":"plugins.moby"}}
 ```
 
 - **`init: docker-init`**: the binary `--init` uses, **`de40ad0`** its commit.
-- **`containerd 1294c24...`**, **`runc v1.5.1-0-g8f2685a`**: the commits of the two programs below dockerd.
+- **`containerd 1294c24...`**, **`runc v1.5.1-0-g8f2685a4`**: the commits of the two programs below dockerd.
 - **`runc`**: the default runtime, used when `docker run` has no `--runtime`. [[engine-administration]] adds others in *Alternative container runtimes*.
 - **`"Address":"/var/run/docker/containerd/containerd.sock"`**: containerd's socket.
 - **`"Containers":"moby"`**, **`"Plugins":"plugins.moby"`**: the containerd namespaces for containers and for Engine plugins. A namespace keeps one client's containers, images and snapshots apart from another's on the same containerd.
