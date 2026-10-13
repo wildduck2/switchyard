@@ -53,3 +53,42 @@ export function EnumLayout({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** one place a pattern can appear in PatternPlaces: the construct's name and a line of code */
+function Place({ x, y, name, code }: { x: number; y: number; name: string; code: string }) {
+  return <Box x={x} y={y} w={380} h={50} tone="plain" label={name} sub={code} mono />
+}
+
+/** the eight places a pattern appears, split by whether a pattern there may fail to match */
+export function PatternPlaces({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 840 400"
+      label="Two columns. Left, irrefutable only, where the pattern must fit every value: let, as in let (x, y) = point; function parameters, as in fn f(&(x, y): &(i32, i32)); closure parameters, as in |(a, b)| a + b; and for loops, as in for (i, v) in v.iter().enumerate(). A refutable pattern there is error E0005. Right, refutable allowed, where a pattern that does not fit sends the value elsewhere: match arms, as in Some(x) => … followed by None => …; if let Some(x) = v; while let Some(x) = stack.pop(); and let Some(x) = v else { return }. An irrefutable pattern in if let, while let or let else draws a warning."
+      caption={caption}
+    >
+      <Text x={220} y={22} bold size={14}>
+        irrefutable only
+      </Text>
+      <Text x={220} y={42} size={12} muted>
+        the pattern must fit every value
+      </Text>
+      <Text x={620} y={22} bold size={14}>
+        refutable allowed
+      </Text>
+      <Text x={620} y={42} size={12} muted>
+        a value that does not fit goes elsewhere
+      </Text>
+      <Place x={30} y={60} name="let" code="let (x, y) = point;" />
+      <Place x={30} y={124} name="function parameters" code="fn f(&(x, y): &(i32, i32))" />
+      <Place x={30} y={188} name="closure parameters" code="|(a, b)| a + b" />
+      <Place x={30} y={252} name="for loops" code="for (i, v) in v.iter().enumerate()" />
+      <Place x={430} y={60} name="match arms" code="Some(x) => …,  None => …" />
+      <Place x={430} y={124} name="if let" code="if let Some(x) = v { … }" />
+      <Place x={430} y={188} name="while let" code="while let Some(x) = stack.pop()" />
+      <Place x={430} y={252} name="let … else" code="let Some(x) = v else { return };" />
+      <Box x={30} y={326} w={380} h={44} tone="danger" label="refutable pattern here: error E0005" />
+      <Box x={430} y={326} w={380} h={44} tone="muted" dashed label="irrefutable in if let, while let, let … else: a warning" />
+    </Figure>
+  )
+}

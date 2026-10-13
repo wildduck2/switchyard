@@ -8,5 +8,6 @@
   "slice-layout",
   "struct-layout",
   "method-receivers",
-  "enum-layout"
+  "enum-layout",
+  "pattern-places"
 ]
