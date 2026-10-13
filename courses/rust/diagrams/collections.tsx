@@ -150,3 +150,82 @@ export function Utf8Bytes({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** one key on its way into HashBuckets: the key, its hash and the bucket the hash's low bits pick */
+function KeyHash({ y, name, hash, bits }: { y: number; name: string; hash: string; bits: string }) {
+  return (
+    <g>
+      <Box x={20} y={y} w={110} h={44} tone="strong" label={name} mono />
+      <Arrow
+        points={[
+          [130, y + 22],
+          [178, y + 22],
+        ]}
+        label="hash"
+        labelAt={[154, y + 12]}
+      />
+      <Box x={180} y={y} w={190} h={44} tone="plain" label={hash} sub={bits} mono />
+    </g>
+  )
+}
+
+/** a HashMap with 8 buckets taking three keys: each key's hash picks a bucket, and a taken bucket sends the key on to a free one */
+export function HashBuckets({ caption }: { caption?: string }) {
+  const top = 40
+  const cell = 40
+  const filled: Record<number, string> = { 2: "Yellow: 50", 5: "Blue: 10", 6: "Red: 30" }
+  return (
+    <Figure
+      viewBox="0 0 840 420"
+      label="Three keys go into a HashMap with 8 buckets, numbered 0 to 7. Yellow hashes to a number ending in hex 3a, whose low 3 bits are 010, so it goes into bucket 2. Blue hashes to a number ending in c5, low bits 101, bucket 5. Red hashes to a number ending in 4d, low bits 101 as well, so bucket 5 is taken, and the map probes on to bucket 6, which is free. The other five buckets are empty. With 8 buckets the map holds at most 7 keys; the 8th moves every key into 16 buckets. The hashes are made up: real ones change from run to run."
+      caption={caption}
+    >
+      <Text x={20} y={20} anchor="start" bold size={14}>
+        Keys
+      </Text>
+      <Text x={620} y={20} bold size={14}>
+        8 buckets
+      </Text>
+      <KeyHash y={78} name={'"Yellow"'} hash="0x…913a" bits="low 3 bits 010 → 2" />
+      <KeyHash y={168} name={'"Blue"'} hash="0x…a2c5" bits="low 3 bits 101 → 5" />
+      <KeyHash y={258} name={'"Red"'} hash="0x…7f4d" bits="low 3 bits 101 → 5" />
+      {Array.from({ length: 8 }, (_, i) => (
+        <g key={`bucket${i}`}>
+          <Text x={536} y={top + i * cell + 25} mono size={12} muted>
+            {i}
+          </Text>
+          <Box x={556} y={top + i * cell} w={150} h={cell} r={0} tone={filled[i] ? "accent" : "muted"} dashed={!filled[i]} label={filled[i] ?? ""} mono />
+        </g>
+      ))}
+      <Arrow
+        points={[
+          [370, 100],
+          [554, top + 2 * cell + 20],
+        ]}
+        tone="strong"
+      />
+      <Arrow
+        points={[
+          [370, 190],
+          [554, top + 5 * cell + 20],
+        ]}
+        tone="strong"
+      />
+      <Arrow
+        points={[
+          [370, 280],
+          [554, top + 6 * cell + 20],
+        ]}
+        tone="strong"
+        label="5 is taken: on to 6"
+        labelAt={[462, 270]}
+      />
+      <Text x={20} y={374} anchor="start" size={12} muted>
+        len 3, capacity 7: 8 buckets hold at most 7 keys, and the 8th moves every key into 16 buckets.
+      </Text>
+      <Text x={20} y={398} anchor="start" size={12} muted>
+        The hashes are made up: each map seeds its hasher at random, so real ones change from run to run.
+      </Text>
+    </Figure>
+  )
+}

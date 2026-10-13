@@ -12,5 +12,6 @@
   "pattern-places",
   "module-files",
   "vec-growth",
-  "utf8-bytes"
+  "utf8-bytes",
+  "hash-buckets"
 ]

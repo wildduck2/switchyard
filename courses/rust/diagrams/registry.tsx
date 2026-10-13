@@ -1,6 +1,6 @@
 import type { ComponentType } from "react"
 
-import { Utf8Bytes, VecGrowth } from "./collections"
+import { HashBuckets, Utf8Bytes, VecGrowth } from "./collections"
 import { EnumLayout, PatternPlaces } from "./enums"
 import { IntegerRanges } from "./integers"
 import { ModuleFiles } from "./modules"
@@ -26,5 +26,6 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "module-files": ModuleFiles,
   "vec-growth": VecGrowth,
   "utf8-bytes": Utf8Bytes,
+  "hash-buckets": HashBuckets,
   "toolchain-map": ToolchainMap,
 }
