@@ -7,6 +7,7 @@ import { courses, examKey, lessonKey } from "@/content"
 import { bestAttempt, progress, useProgress } from "@/progress/store"
 import type { Course } from "@switchyard/kit/types"
 import { Confirm } from "@/blocks/confirm"
+import { CourseIcon } from "@/blocks/course-icon"
 import { useCourseProgress } from "@/blocks/status"
 
 function CourseStats({ course }: { course: Course }) {
@@ -45,7 +46,10 @@ function CourseStats({ course }: { course: Course }) {
   return (
     <section className="flex flex-col gap-4 rounded-xl border bg-card p-5">
       <div>
-        <h2 className="font-semibold">{course.title}</h2>
+        <h2 className="flex items-center gap-2 font-semibold">
+          <CourseIcon icon={course.icon} brand className="size-5" />
+          {course.title}
+        </h2>
         <p className="text-sm text-muted-foreground">
           {p.done} of {p.ready} lessons done
         </p>

@@ -148,11 +148,7 @@ export function SearchPalette({ open, onOpenChange }: { open: boolean; onOpenCha
                   onClick={() => go(r.href)}
                   className={cn("flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2", i === active && "bg-accent")}
                 >
-                  {r.icon && !locked ? (
-                    <CourseIcon icon={r.icon} className="text-muted-foreground" />
-                  ) : (
-                    <Icon className="size-4 shrink-0 text-muted-foreground" />
-                  )}
+                  {r.icon && !locked ? <CourseIcon icon={r.icon} brand /> : <Icon className="size-4 shrink-0 text-muted-foreground" />}
                   <span className="min-w-0 flex-1">
                     <span className={cn("block truncate text-sm", locked && "text-muted-foreground")}>{r.title}</span>
                     <span className="block truncate text-xs text-muted-foreground">{locked ? `${r.context} · not open yet` : r.context}</span>
