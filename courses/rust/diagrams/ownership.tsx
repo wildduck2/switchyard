@@ -11,7 +11,7 @@ function Field({ x, y, name, value, tone = "plain" }: { x: number; y: number; na
 }
 
 /** the bytes of a heap buffer, each in its cell, with its index above it */
-function Bytes({ x, y, text, cell = 46, tone = "accent" }: { x: number; y: number; text: string; cell?: number; tone?: "accent" | "muted" }) {
+export function Bytes({ x, y, text, cell = 46, tone = "accent" }: { x: number; y: number; text: string; cell?: number; tone?: "accent" | "muted" }) {
   return (
     <g>
       {[...text].map((ch, i) => (
