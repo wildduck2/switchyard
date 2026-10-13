@@ -371,7 +371,7 @@ modules:
     part: Data and networks
     title: "Advanced networking"
     outcome: "Explain how Docker networking works in the kernel and use the advanced drivers and firewall integration deliberately."
-    sandbox: { nodes: 2 }
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 2 }
     lessons:
       - id: how-publishing-works
         title: "How publishing works"

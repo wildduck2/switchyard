@@ -963,16 +963,16 @@ Address: 172.18.0.2
 ```
 
 ```console runnable
-$ docker exec worker nslookup -type=a mirror.switchyard-docker 2>&1; echo exit $?
+$ docker exec worker nslookup -type=a mirror.switchyard-linux 2>&1; echo exit $?
 Server:		127.0.0.11
 Address:	127.0.0.11:53
 
-** server can't find mirror.switchyard-docker: SERVFAIL
+** server can't find mirror.switchyard-linux: SERVFAIL
 
 exit 1
 ```
 
-The embedded DNS server still answers names on the network, but a name it has to forward to the node's DNS server, `mirror.switchyard-docker`, gets `SERVFAIL`. For a container whose networks are all internal, dockerd doesn't forward queries from the node's namespace; *Inside the embedded DNS server* in [[advanced-networking]] shows the code and the ways around it.
+The embedded DNS server still answers names on the network, but a name it has to forward to the node's DNS server, `mirror.switchyard-linux`, gets `SERVFAIL`. For a container whose networks are all internal, dockerd doesn't forward queries from the node's namespace; *Inside the embedded DNS server* in [[advanced-networking]] shows the code and the ways around it.
 
 ### The node's services
 
@@ -1121,7 +1121,7 @@ prio asked for priority 5 on backend. The daemon log shows its two joins: on bac
 ### With an ordinary network as well
 
 ```console runnable
-$ docker network connect othernet worker; docker exec worker ip route; docker exec worker wget -qO- -T 3 http://172.19.0.2:5000/v2/; echo; docker exec worker nslookup -type=a mirror.switchyard-docker 2>&1 | tail -2
+$ docker network connect othernet worker; docker exec worker ip route; docker exec worker wget -qO- -T 3 http://172.19.0.2:5000/v2/; echo; docker exec worker nslookup -type=a mirror.switchyard-linux 2>&1 | tail -2
 default via 172.20.0.1 dev eth1
 172.18.0.0/16 dev eth0 scope link  src 172.18.0.3
 172.20.0.0/16 dev eth1 scope link  src 172.20.0.2
@@ -1134,7 +1134,7 @@ $ docker exec worker wget -qO- -T 2 http://db | grep -o '<title>.*</title>'
 <title>Welcome to nginx!</title>
 ```
 
-Connected to othernet, worker got a default route through it, reached the mirror, and could resolve `mirror.switchyard-docker` again, as forwarding is allowed for a container that has a gateway. db is still reachable on backend. What an internal network blocks is traffic **on that network**; a container's other networks work as usual.
+Connected to othernet, worker got a default route through it, reached the mirror, and could resolve `mirror.switchyard-linux` again, as forwarding is allowed for a container that has a gateway. db is still reachable on backend. What an internal network blocks is traffic **on that network**; a container's other networks work as usual.
 
 ```quiz
 id: internal-publish

@@ -905,7 +905,7 @@ practical:
       goal: |
         On node1, create network `exam-direct` with the routed IPv4 gateway mode and subnet `10.70.0.0/24`. Run `exam-app` (nginx:alpine) on it at `10.70.0.5` with container port 80 published. node2 must reach it at `10.70.0.5`.
       setup: |
-        ssh node2 ip route del 10.70.0.0/24 2>/dev/null
+        ssh node2 sudo ip route del 10.70.0.0/24 2>/dev/null
         true
       checks:
         - name: exam-direct uses the routed gateway mode
@@ -922,7 +922,7 @@ practical:
       solution: |
         docker network create -o com.docker.network.bridge.gateway_mode_ipv4=routed --subnet 10.70.0.0/24 exam-direct
         docker run -d --name exam-app --network exam-direct --ip 10.70.0.5 -p 80 nginx:alpine
-        ssh node2 ip route add 10.70.0.0/24 via $(getent hosts node1 | cut -d' ' -f1)
+        ssh node2 sudo ip route add 10.70.0.0/24 via $(getent hosts node1 | cut -d' ' -f1)
 
     - id: p-filter
       title: One client only
@@ -932,11 +932,11 @@ practical:
         docker rm -f exam-web >/dev/null 2>&1
         docker run -d --name exam-web -p 8090:80 nginx:alpine >/dev/null
         ip netns delete outside 2>/dev/null
-        ip netns add outside
-        ip link add out0 type veth peer name out1
-        ip link set out1 netns outside
-        ip addr add 192.168.77.1/24 dev out0
-        ip link set out0 up
+        sudo ip netns add outside
+        sudo ip link add out0 type veth peer name out1
+        sudo ip link set out1 netns outside
+        sudo ip addr add 192.168.77.1/24 dev out0
+        sudo ip link set out0 up
         ip -n outside addr add 192.168.77.2/24 dev out1
         ip -n outside link set out1 up
         ip -n outside route add default via 192.168.77.1
@@ -947,7 +947,7 @@ practical:
           expect: "200"
           within: 10
         - name: outside is dropped
-          run: ip netns exec outside curl -s -o /dev/null -w '%{http_code}' --max-time 3 192.168.77.1:8090
+          run: sudo ip netns exec outside curl -s -o /dev/null -w '%{http_code}' --max-time 3 192.168.77.1:8090
           expect: "000"
         - name: localhost:8090 answers on node1
           run: curl -s -o /dev/null -w '%{http_code}' --max-time 3 localhost:8090
@@ -955,7 +955,7 @@ practical:
         - name: exam-web still reaches other machines
           run: docker exec exam-web wget -q -T 3 -O /dev/null http://$(getent hosts mirror | cut -d' ' -f1):5000/v2/ && echo reached
           expect: reached
-      solution: iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 8090 ! --ctorigsrc $(getent hosts node2 | cut -d' ' -f1) -j DROP
+      solution: sudo iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 8090 ! --ctorigsrc $(getent hosts node2 | cut -d' ' -f1) -j DROP
 
     - id: p-v6
       title: A fixed IPv6 address
@@ -1006,12 +1006,12 @@ practical:
     - id: p-debug
       title: Two faults
       goal: |
-        `exam-shop` should serve `/root/lab/exam/shop` on port 8092 of node1, but neither node1 nor node2 gets the page. There are two faults. Fix both so that both nodes get the page. Keep the name exam-shop, the busybox image and the directory.
+        `exam-shop` should serve `~/lab/exam/shop` on port 8092 of node1, but neither node1 nor node2 gets the page. There are two faults. Fix both so that both nodes get the page. Keep the name exam-shop, the busybox image and the directory.
       setup: |
-        mkdir -p /root/lab/exam/shop && echo 'exam shop is open' > /root/lab/exam/shop/index.html
+        mkdir -p /home/learner/lab/exam/shop && echo 'exam shop is open' > /home/learner/lab/exam/shop/index.html
         docker rm -f exam-shop >/dev/null 2>&1
-        docker run -d --name exam-shop -p 8092:80 -v /root/lab/exam/shop:/www:ro busybox:1.37 httpd -f -p 127.0.0.1:80 -h /www >/dev/null
-        iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 8092 -j DROP
+        docker run -d --name exam-shop -p 8092:80 -v /home/learner/lab/exam/shop:/www:ro busybox:1.37 httpd -f -p 127.0.0.1:80 -h /www >/dev/null
+        sudo iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 8092 -j DROP
       checks:
         - name: node1 gets the page
           run: curl -s --max-time 3 localhost:8092
@@ -1024,8 +1024,8 @@ practical:
           within: 10
         - name: exam-shop still serves the directory with busybox
           run: docker inspect -f '{{.Config.Image}} {{range .Mounts}}{{.Source}}{{end}}' exam-shop
-          match: 'busybox(:[0-9.]+)? /root/lab/exam/shop'
+          match: 'busybox(:[0-9.]+)? /home/learner/lab/exam/shop'
       solution: |
-        iptables -D DOCKER-USER -p tcp -m conntrack --ctorigdstport 8092 -j DROP
+        sudo iptables -D DOCKER-USER -p tcp -m conntrack --ctorigdstport 8092 -j DROP
         docker rm -f exam-shop
-        docker run -d --name exam-shop -p 8092:80 -v /root/lab/exam/shop:/www:ro busybox:1.37 httpd -f -p 80 -h /www
+        docker run -d --name exam-shop -p 8092:80 -v /home/learner/lab/exam/shop:/www:ro busybox:1.37 httpd -f -p 80 -h /www

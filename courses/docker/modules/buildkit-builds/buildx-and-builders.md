@@ -79,7 +79,7 @@ Buildx is a Docker CLI **plugin**, a separate program the `docker` command calls
 $ docker buildx version
 github.com/docker/buildx v0.37.1 0b265a9f62db554fa9aba6dd19e1bd5704bc7d8a
 $ docker info --format '{{range .ClientInfo.Plugins}}{{if eq .Name "buildx"}}{{.Name}} {{.Version}} {{.Path}}{{end}}{{end}}'
-buildx v0.37.1 /usr/local/libexec/docker/cli-plugins/docker-buildx
+buildx v0.37.1 /usr/libexec/docker/cli-plugins/docker-buildx
 ```
 
 - `github.com/docker/buildx` is the program, `v0.37.1` its release and the long hex string the Git commit it was built from.

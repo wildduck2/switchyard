@@ -51,7 +51,7 @@ resources:
     note: "Build what Docker's bridge does by hand with network namespaces, veth pairs and a Linux bridge."
 ---
 
-Every example below ran in the sandbox's node, Docker 29.8.1 on Alpine. The node is itself a container: its `eth0` is `172.19.0.3` on a network where the lab's registry mirror answers at `172.19.0.2`, and nothing below needs the internet. Addresses in your sandbox may differ.
+Every example below ran in the sandbox's node, Docker 29.8.1 on Ubuntu 26.04. The node is itself a container: its `eth0` is `172.19.0.3` on a network where the lab's registry mirror answers at `172.19.0.2`, and nothing below needs the internet. Addresses in your sandbox may differ.
 
 ## Three networks from the start
 
