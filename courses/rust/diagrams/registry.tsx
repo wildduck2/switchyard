@@ -1,7 +1,7 @@
 import type { ComponentType } from "react"
 
 import { IntegerRanges } from "./integers"
-import { ReferenceLayout, StringLayout, StringMove } from "./ownership"
+import { BorrowTimeline, ReferenceLayout, StringLayout, StringMove } from "./ownership"
 import { ToolchainMap } from "./toolchain"
 
 /**
@@ -13,5 +13,6 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "string-layout": StringLayout,
   "string-move": StringMove,
   "reference-layout": ReferenceLayout,
+  "borrow-timeline": BorrowTimeline,
   "toolchain-map": ToolchainMap,
 }

@@ -155,3 +155,58 @@ export function ReferenceLayout({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** the Book's non-lexical lifetimes example: each borrow lasts from where it is made to where it is last used */
+export function BorrowTimeline({ caption }: { caption?: string }) {
+  const lines = [
+    'let mut s = String::from("hello");',
+    "let r1 = &s;",
+    "let r2 = &s;",
+    'println!("{r1} and {r2}");',
+    "let r3 = &mut s;",
+    'println!("{r3}");',
+    "}",
+  ]
+  const y = (line: number) => 70 + (line - 1) * 36
+  const bar = (from: number, to: number) => ({ y: y(from) - 14, h: y(to) - y(from) + 28 })
+  return (
+    <Figure
+      viewBox="0 0 700 320"
+      label="Seven lines of main. r1 is borrowed from line 2 to its last use on line 4, r2 from line 3 to line 4. r3, the mutable borrow, lasts from line 5 to line 6, so it never overlaps r1 or r2. s, the owner, lives from line 1 to the closing brace on line 7."
+      caption={caption}
+    >
+      {lines.map((text, i) => (
+        <g key={text}>
+          <Text x={40} y={y(i + 1)} mono size={12} muted anchor="end">
+            {i + 1}
+          </Text>
+          <Text x={56} y={y(i + 1)} mono size={13} anchor="start">
+            {text}
+          </Text>
+        </g>
+      ))}
+      <Text x={433} y={30} mono size={12} bold>
+        r1
+      </Text>
+      <Box x={420} w={26} r={4} tone="accent" {...bar(2, 4)} />
+      <Text x={483} y={30} mono size={12} bold>
+        r2
+      </Text>
+      <Box x={470} w={26} r={4} tone="accent" {...bar(3, 4)} />
+      <Text x={540} y={30} mono size={12} bold>
+        r3
+      </Text>
+      <Box x={527} w={26} r={4} tone="warning" {...bar(5, 6)} />
+      <Text x={623} y={30} mono size={12} bold>
+        s
+      </Text>
+      <Box x={610} w={26} r={4} tone="muted" {...bar(1, 7)} />
+      <Text x={458} y={y(4) + 28} size={11} muted>
+        last use of r1, r2
+      </Text>
+      <Text x={540} y={y(6) + 28} size={11} muted>
+        &amp;mut alone
+      </Text>
+    </Figure>
+  )
+}
