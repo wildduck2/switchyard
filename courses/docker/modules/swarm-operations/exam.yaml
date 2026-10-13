@@ -488,7 +488,7 @@ questions:
     explain: "`redactClusters` in swarmkit clears `SigningCAKey`, `SigningCACert` and the root's `CAKey`. The key lives in the Raft log."
 
 practical:
-  intro: Starting resets the sandbox, so each task's button builds the three-node swarm again. Work under /root/lab/swarm/exam.
+  intro: Starting resets the sandbox, so each task's button builds the three-node swarm again. Work under ~/lab/swarm/exam.
   tasks:
     - id: p-placement
       title: Placement and maintenance
@@ -519,14 +519,14 @@ practical:
         **exam-api** should run 2 replicas of `nginx:alpine` on **workers only**, and answer on port **8095** on every node. It has two mistakes. Fix both, without removing the service.
       setup: |
         @include shared/cluster.sh
-        mkdir -p /root/lab/swarm/exam
+        mkdir -p /home/learner/lab/swarm/exam
         # the placement task drained node3; this one needs both workers
         for n in node2 node3; do docker node update --availability active $n >/dev/null; done
         docker service rm exam-api >/dev/null 2>&1
-        docker service create -d -q --name exam-api --replicas 2 --constraint node.role==wroker --publish 8095:8080 nginx:alpine >/root/lab/swarm/exam/api-id
+        docker service create -d -q --name exam-api --replicas 2 --constraint node.role==wroker --publish 8095:8080 nginx:alpine >/home/learner/lab/swarm/exam/api-id
       checks:
         - name: exam-api is the service that was created, fixed in place
-          run: '[ "$(docker service inspect -f "{{.ID}}" exam-api)" = "$(cat /root/lab/swarm/exam/api-id)" ] && echo same'
+          run: '[ "$(docker service inspect -f "{{.ID}}" exam-api)" = "$(cat /home/learner/lab/swarm/exam/api-id)" ] && echo same'
           expect: same
         - name: It runs on workers only
           run: docker service inspect -f '{{join .Spec.TaskTemplate.Placement.Constraints ","}}' exam-api
@@ -549,27 +549,27 @@ practical:
     - id: p-backup
       title: Lock it, then back it up
       goal: |
-        Turn on autolock, and save just the unlock key in `/root/lab/swarm/exam/unlock.key`. Then, with Docker on node1 stopped, back up its swarm state to `/root/lab/swarm/exam/backup.tar.gz`, and leave node1 running and unlocked.
+        Turn on autolock, and save just the unlock key in `~/lab/swarm/exam/unlock.key`. Then, with Docker on node1 stopped, back up its swarm state to `~/lab/swarm/exam/backup.tar.gz`, and leave node1 running and unlocked.
       setup: |
         @include shared/cluster.sh
-        mkdir -p /root/lab/swarm/exam
+        mkdir -p /home/learner/lab/swarm/exam
       checks:
         - name: Autolock is on, and the saved key is the current one
-          run: '[ "$(cat /root/lab/swarm/exam/unlock.key)" = "$(docker swarm unlock-key -q)" ] && docker info -f "{{.Swarm.Cluster.Spec.EncryptionConfig.AutoLockManagers}}"'
+          run: '[ "$(cat /home/learner/lab/swarm/exam/unlock.key)" = "$(docker swarm unlock-key -q)" ] && docker info -f "{{.Swarm.Cluster.Spec.EncryptionConfig.AutoLockManagers}}"'
           expect: "true"
         - name: The archive holds raft, certificates and state.json
-          run: tar -tzf /root/lab/swarm/exam/backup.tar.gz | cut -d/ -f2 | grep -E '^(raft|certificates|state\.json)$' | sort -u | tr '\n' ' '
+          run: tar -tzf /home/learner/lab/swarm/exam/backup.tar.gz | cut -d/ -f2 | grep -E '^(raft|certificates|state\.json)$' | sort -u | tr '\n' ' '
           expect: certificates raft state.json
         - name: node1 is running and unlocked
           run: docker info -f '{{.Swarm.LocalNodeState}}'
           expect: active
       solution: |
         docker swarm update --autolock=true
-        docker swarm unlock-key -q > /root/lab/swarm/exam/unlock.key
-        sandbox-dockerd stop
-        tar -czf /root/lab/swarm/exam/backup.tar.gz -C /var/lib/docker swarm
-        sandbox-dockerd start
-        docker swarm unlock < /root/lab/swarm/exam/unlock.key
+        docker swarm unlock-key -q > /home/learner/lab/swarm/exam/unlock.key
+        sudo sandbox-dockerd stop
+        sudo tar -czf /home/learner/lab/swarm/exam/backup.tar.gz -C /var/lib/docker swarm
+        sudo sandbox-dockerd start
+        docker swarm unlock < /home/learner/lab/swarm/exam/unlock.key
 
     - id: p-security
       title: A leaked token and an encrypted network
@@ -577,11 +577,11 @@ practical:
         The **manager** join token has leaked: rotate it. Then create an **encrypted** overlay network **exam-net**, and run a service **exam-cache** on it, with 2 replicas of `nginx:alpine`.
       setup: |
         @include shared/cluster.sh
-        mkdir -p /root/lab/swarm/exam
-        docker swarm join-token -q manager >/root/lab/swarm/exam/leaked-token
+        mkdir -p /home/learner/lab/swarm/exam
+        docker swarm join-token -q manager >/home/learner/lab/swarm/exam/leaked-token
       checks:
         - name: The manager token is not the leaked one
-          run: '[ "$(docker swarm join-token -q manager)" != "$(cat /root/lab/swarm/exam/leaked-token)" ] && echo rotated'
+          run: '[ "$(docker swarm join-token -q manager)" != "$(cat /home/learner/lab/swarm/exam/leaked-token)" ] && echo rotated'
           expect: rotated
         - name: exam-net is an encrypted overlay
           run: docker network inspect -f '{{.Driver}}{{range $k, $v := .Options}}{{if eq $k "encrypted"}} encrypted{{end}}{{end}}' exam-net

@@ -784,7 +784,7 @@ modules:
     part: Production and orchestration
     title: "Swarm operations"
     outcome: "Keep a swarm healthy: decide where tasks run, maintain nodes, survive losing managers, lock and back up the swarm, troubleshoot services, and secure the cluster."
-    sandbox: { nodes: 3 }
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 3 }
     lessons:
       - id: placement
         aliases: [swarm/placement-and-maintenance]

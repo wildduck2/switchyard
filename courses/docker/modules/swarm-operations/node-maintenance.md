@@ -290,10 +290,10 @@ explain: "`pause` stops new work only. `drain` also moves what is running, and g
 
 ## A node stops without draining
 
-Draining is polite. A crash, or an engine stopped without warning, is not. Stop node3's engine with `sandbox-dockerd stop`, this sandbox's equivalent of `systemctl stop docker`, and time the swarm:
+Draining is polite. A crash, or an engine stopped without warning, is not. Stop node3's engine with `sudo sandbox-dockerd stop`, this sandbox's equivalent of `systemctl stop docker`, and time the swarm:
 
 ```console runnable
-$ docker service ps -f desired-state=running --format '{{.Node}}' web | sort | uniq -c; s=$(date +%s); ssh -n node3 sandbox-dockerd stop; echo "engine stopped after $(($(date +%s)-s)) s"; until [ "$(docker node inspect -f '{{.Status.State}}' node3)" = down ]; do sleep 0.5; done; echo "node3 down after $(($(date +%s)-s)) s"; docker node inspect -f '{{.Status.State}} {{.Status.Message}}' node3; until [ "$(docker service ps -f desired-state=running --format '{{.Node}} {{.CurrentState}}' web | grep -c Running)" = 12 ]; do sleep 0.5; done; echo "12 running again after $(($(date +%s)-s)) s"; docker service ps -f desired-state=running --format '{{.Node}}' web | sort | uniq -c; docker service ps -f node=node3 --format '{{.Name}} {{.DesiredState}} {{.CurrentState}}' web | sed 's/\.[a-z0-9]\{25\} / /' | head -4
+$ docker service ps -f desired-state=running --format '{{.Node}}' web | sort | uniq -c; s=$(date +%s); ssh -n node3 sudo sandbox-dockerd stop; echo "engine stopped after $(($(date +%s)-s)) s"; until [ "$(docker node inspect -f '{{.Status.State}}' node3)" = down ]; do sleep 0.5; done; echo "node3 down after $(($(date +%s)-s)) s"; docker node inspect -f '{{.Status.State}} {{.Status.Message}}' node3; until [ "$(docker service ps -f desired-state=running --format '{{.Node}} {{.CurrentState}}' web | grep -c Running)" = 12 ]; do sleep 0.5; done; echo "12 running again after $(($(date +%s)-s)) s"; docker service ps -f desired-state=running --format '{{.Node}}' web | sort | uniq -c; docker service ps -f node=node3 --format '{{.Name}} {{.DesiredState}} {{.CurrentState}}' web | sed 's/\.[a-z0-9]\{25\} / /' | head -4
       4 node1
       4 node2
       4 node3
@@ -343,7 +343,7 @@ func (s *nodeStore) Heartbeat(id, sid string) (time.Duration, error) {
 ```
 
 - **`DefaultHeartBeatPeriod = 5 * time.Second`**: a node is told to beat every 5 seconds (`--dispatcher-heartbeat` on `docker swarm init` or `docker swarm update` changes it), plus a random **epsilon** of up to 0.5 s so that nodes spread out.
-- **`grace := period * s.gracePeriodMultiplierNormal`**: each heartbeat gives the node three periods, about 15 seconds, before the next one is due. The count starts at node3's **last** heartbeat, which can come several seconds before the engine starts to stop, so 12 seconds after `sandbox-dockerd stop` is in line.
+- **`grace := period * s.gracePeriodMultiplierNormal`**: each heartbeat gives the node three periods, about 15 seconds, before the next one is due. The count starts at node3's **last** heartbeat, which can come several seconds before the engine starts to stop, so 12 seconds after `sudo sandbox-dockerd stop` is in line.
 
 A node that stays down long enough loses its tasks for good:
 
@@ -359,7 +359,7 @@ A node that stays down long enough loses its tasks for good:
 Start node3 again:
 
 ```console runnable
-$ ssh -n node3 sandbox-dockerd start; until [ "$(docker node inspect -f '{{.Status.State}}' node3)" = ready ]; do sleep 0.5; done; sleep 5; docker node ls --format '{{.Hostname}} {{.Status}} {{.Availability}}'; docker service ps -f node=node3 --format '{{.Name}} {{.DesiredState}} {{.CurrentState}}' web | sed 's/\.[a-z0-9]\{25\} / /' | head -4; ssh -n node3 "docker ps --format '{{.Names}}'" | sed 's/\.[a-z0-9]\{25\}$//'; docker service ps -f desired-state=running --format '{{.Node}}' web | sort | uniq -c; docker service rm web agent agent2 >/dev/null
+$ ssh -n node3 sudo sandbox-dockerd start; until [ "$(docker node inspect -f '{{.Status.State}}' node3)" = ready ]; do sleep 0.5; done; sleep 5; docker node ls --format '{{.Hostname}} {{.Status}} {{.Availability}}'; docker service ps -f node=node3 --format '{{.Name}} {{.DesiredState}} {{.CurrentState}}' web | sed 's/\.[a-z0-9]\{25\} / /' | head -4; ssh -n node3 "docker ps --format '{{.Names}}'" | sed 's/\.[a-z0-9]\{25\}$//'; docker service ps -f desired-state=running --format '{{.Node}}' web | sort | uniq -c; docker service rm web agent agent2 >/dev/null
 node1 Ready Active
 node2 Ready Active
 node3 Ready Active

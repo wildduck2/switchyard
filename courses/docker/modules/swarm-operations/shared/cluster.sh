@@ -1,11 +1,11 @@
 # a three-node swarm with node1 as its manager. Engines an earlier task stopped start again, a locked
-# node1 is unlocked with the key saved in /root/lab/swarm/unlock.key, a node that left or was removed
+# node1 is unlocked with the key saved in /home/learner/lab/swarm/unlock.key, a node that left or was removed
 # joins again, and the entries such nodes left behind are removed.
-mkdir -p /root/lab/swarm
-sandbox-dockerd start >/dev/null
-for n in node2 node3; do ssh -n $n sandbox-dockerd start >/dev/null; done
-if [ "$(docker info -f '{{.Swarm.LocalNodeState}}')" = locked ] && [ -s /root/lab/swarm/unlock.key ]; then
-  docker swarm unlock </root/lab/swarm/unlock.key >/dev/null
+mkdir -p /home/learner/lab/swarm
+sudo sandbox-dockerd start >/dev/null
+for n in node2 node3; do ssh -n $n sudo sandbox-dockerd start >/dev/null; done
+if [ "$(docker info -f '{{.Swarm.LocalNodeState}}')" = locked ] && [ -s /home/learner/lab/swarm/unlock.key ]; then
+  docker swarm unlock </home/learner/lab/swarm/unlock.key >/dev/null
 fi
 [ "$(docker info -f '{{.Swarm.LocalNodeState}}')" = active ] || docker swarm init >/dev/null
 ids=$(docker info -f '{{.Swarm.NodeID}}')

@@ -41,13 +41,13 @@ resources:
 Everything a swarm knows lives under `/var/lib/docker/swarm` on each node. On node1, the only manager of a fresh swarm:
 
 ```console runnable
-$ cd /var/lib/docker/swarm && ls -l; find . -type f | sort; du -sh .; cat docker-state.json; echo; cat state.json; echo; ssh -n node2 'ls /var/lib/docker/swarm /var/lib/docker/swarm/worker'
+$ sudo sh -c 'cd /var/lib/docker/swarm && ls -l; find . -type f | sort; du -sh .; cat docker-state.json; echo; cat state.json; echo'; ssh -n node2 'sudo ls /var/lib/docker/swarm /var/lib/docker/swarm/worker'
 total 20
-drwxr-xr-x    2 root     root          4096 Oct  5 21:22 certificates
--rw-------    1 root     root           205 Oct  5 21:22 docker-state.json
-drwx------    4 root     root          4096 Oct  5 21:22 raft
--rw-------    1 root     root            66 Oct  5 21:22 state.json
-drwxrwxrwx    2 root     root          4096 Oct  5 21:22 worker
+drwxr-xr-x 2 root root 4096 Oct  5 21:22 certificates
+-rw------- 1 root root  205 Oct  5 21:22 docker-state.json
+drwx------ 4 root root 4096 Oct  5 21:22 raft
+-rw------- 1 root root   66 Oct  5 21:22 state.json
+drwxrwxrwx 2 root root 4096 Oct  5 21:22 worker
 ./certificates/swarm-node.crt
 ./certificates/swarm-node.key
 ./certificates/swarm-root-ca.crt
@@ -56,7 +56,7 @@ drwxrwxrwx    2 root     root          4096 Oct  5 21:22 worker
 ./raft/wal-v3-encrypted/0000000000000000-0000000000000000.wal
 ./state.json
 ./worker/tasks.db
-122.1M	.
+123M	.
 {"LocalAddr":"172.19.0.3","RemoteAddr":"","ListenAddr":"0.0.0.0:2377","AdvertiseAddr":"172.19.0.3:2377","DataPathAddr":"","DefaultAddressPool":[],"SubnetSize":24,"DataPathPort":4789,"JoinInProgress":false}
 [{"node_id":"j1mtzx8uuha626a8wdownjlhw","addr":"172.19.0.3:2377"}]
 /var/lib/docker/swarm:
@@ -74,7 +74,7 @@ tasks.db
 - **`state.json`**: **`[{"node_id":"j1mt…","addr":"172.19.0.3:2377"}]`**, the managers this node knows how to reach.
 - **`raft/wal-v3-encrypted/`**: the Raft log, every change ever made, in **`0000000000000000-0000000000000000.wal`**, and **`0.tmp`**, the next file of the log, made ready in advance. Raft snapshots go into `raft/snap-v3-encrypted/`.
 - **`worker/tasks.db`**: the tasks this node runs, as a worker. Every node has one.
-- **`122.1M`**: for a swarm with nothing in it yet. The log's files are created at full size (from the source, etcd's `wal.go` and `file_pipeline.go`, which swarmkit uses):
+- **`123M`**: for a swarm with nothing in it yet (`du -h` rounds up; it is 122.1 MiB). The log's files are created at full size (from the source, etcd's `wal.go` and `file_pipeline.go`, which swarmkit uses):
 
 ```go
 	// SegmentSizeBytes is the preallocated size of each wal segment file.
@@ -107,7 +107,7 @@ func (fp *filePipeline) alloc() (f *fileutil.LockedFile, err error) {
 ## The Raft log is encrypted
 
 ```console runnable
-$ cd /var/lib/docker/swarm/certificates && sed -n '1,/^$/p' swarm-node.key | cut -c1-40; printf labpass | docker secret create pw - >/dev/null; sleep 2; grep -rc labpass /var/lib/docker/swarm/raft; ls /var/lib/docker/swarm/raft/*
+$ sudo sed -n '1,/^$/p' /var/lib/docker/swarm/certificates/swarm-node.key | cut -c1-40; printf labpass | docker secret create pw - >/dev/null; sleep 2; sudo grep -rc labpass /var/lib/docker/swarm/raft; sudo sh -c 'ls /var/lib/docker/swarm/raft/*'
 -----BEGIN PRIVATE KEY-----
 kek-version: 0
 raft-dek: EiAvgkauBq5UURtH+ah3q8YUiMB0xC
@@ -150,7 +150,7 @@ func encodePEMHeaderValue(headerValue []byte, kek []byte, fips bool) (string, er
 ## Autolock
 
 ```console runnable
-$ docker swarm update --autolock=true; docker info -f '{{.Swarm.Cluster.Spec.EncryptionConfig.AutoLockManagers}}'; sed -n '1,/^$/p' /var/lib/docker/swarm/certificates/swarm-node.key | cut -c1-40; docker swarm unlock-key; docker swarm unlock-key -q > /root/lab/swarm/unlock.key; wc -c < /root/lab/swarm/unlock.key
+$ docker swarm update --autolock=true; docker info -f '{{.Swarm.Cluster.Spec.EncryptionConfig.AutoLockManagers}}'; sudo sed -n '1,/^$/p' /var/lib/docker/swarm/certificates/swarm-node.key | cut -c1-40; docker swarm unlock-key; docker swarm unlock-key -q > /home/learner/lab/swarm/unlock.key; wc -c < /home/learner/lab/swarm/unlock.key
 Swarm updated.
 To unlock a swarm manager after it restarts, run the `docker swarm unlock`
 command and provide the following key:
@@ -204,7 +204,7 @@ From the docs: "Store the key in a safe place, such as in a password manager." W
 A service, three managers, then node1's engine restarted:
 
 ```console runnable
-$ docker service create --detach=false -q --name web --replicas 3 --replicas-max-per-node 1 nginx:alpine >/dev/null; docker node promote node2 node3 >/dev/null; for i in $(seq 60); do [ "$(docker node ls -f role=manager --format '{{.ManagerStatus}}' | grep -c Reachable)" = 2 ] && break; sleep 1; done; sandbox-dockerd restart >/dev/null; docker info -f '{{.Swarm.LocalNodeState}}'; docker node ls; docker service ls; docker ps -a --format '{{.Names}} {{.Status}}' | sed 's/\.[a-z0-9]\{25\} / /'; sleep 15; ssh -n node2 "docker node ls --format '{{.Hostname}} {{.Status}} {{.ManagerStatus}}'"; ssh -n node2 "docker service ps -f desired-state=running --format '{{.Name}} {{.Node}} {{.CurrentState}}' web"
+$ docker service create --detach=false -q --name web --replicas 3 --replicas-max-per-node 1 nginx:alpine >/dev/null; docker node promote node2 node3 >/dev/null; for i in $(seq 60); do [ "$(docker node ls -f role=manager --format '{{.ManagerStatus}}' | grep -c Reachable)" = 2 ] && break; sleep 1; done; sudo sandbox-dockerd restart >/dev/null; docker info -f '{{.Swarm.LocalNodeState}}'; docker node ls; docker service ls; docker ps -a --format '{{.Names}} {{.Status}}' | sed 's/\.[a-z0-9]\{25\} / /'; sleep 15; ssh -n node2 "docker node ls --format '{{.Hostname}} {{.Status}} {{.ManagerStatus}}'"; ssh -n node2 "docker service ps -f desired-state=running --format '{{.Name}} {{.Node}} {{.CurrentState}}' web"
 locked
 Error response from daemon: Swarm is encrypted and needs to be unlocked before it can be used. Please use "docker swarm unlock" to unlock it.
 Error response from daemon: Swarm is encrypted and needs to be unlocked before it can be used. Please use "docker swarm unlock" to unlock it.
@@ -225,7 +225,7 @@ web.3 node3 Running 24 seconds ago
 Unlock it:
 
 ```console runnable
-$ echo SWMKEY-1-wrong | docker swarm unlock; echo 'SWMKEY-1-AAAA…' | docker swarm unlock; docker swarm unlock < /root/lab/swarm/unlock.key; echo "exit $?"; docker info -f '{{.Swarm.LocalNodeState}}'; docker swarm unlock < /root/lab/swarm/unlock.key; sleep 10; docker node ls --format '{{.Hostname}} {{.Status}} {{.ManagerStatus}}'; docker ps --format '{{.Names}} {{.Status}}' | sed 's/\.[a-z0-9]\{25\} / /'
+$ echo SWMKEY-1-wrong | docker swarm unlock; echo 'SWMKEY-1-AAAA…' | docker swarm unlock; docker swarm unlock < /home/learner/lab/swarm/unlock.key; echo "exit $?"; docker info -f '{{.Swarm.LocalNodeState}}'; docker swarm unlock < /home/learner/lab/swarm/unlock.key; sleep 10; docker node ls --format '{{.Hostname}} {{.Status}} {{.ManagerStatus}}'; docker ps --format '{{.Names}} {{.Status}}' | sed 's/\.[a-z0-9]\{25\} / /'
 Error response from daemon: invalid key string
 Error response from daemon: swarm could not be unlocked: invalid key provided
 exit 0
@@ -322,7 +322,7 @@ explain: Autolock protects the data at rest, by encrypting the keys on disk with
 The docs advise rotating the unlock key on a schedule. A manager that is down during the rotation is the interesting case: node3 is stopped first.
 
 ```console runnable
-$ ssh -n node3 sandbox-dockerd stop; until [ "$(docker node inspect -f '{{.ManagerStatus.Reachability}}' node3)" = unreachable ]; do sleep 1; done; docker swarm unlock-key --rotate; docker swarm unlock-key -q > /root/lab/swarm/unlock2.key; cmp -s /root/lab/swarm/unlock.key /root/lab/swarm/unlock2.key || echo 'the key changed'; ssh -n node3 sandbox-dockerd start >/dev/null; ssh -n node3 docker info -f '{{.Swarm.LocalNodeState}}'; ssh node3 docker swarm unlock < /root/lab/swarm/unlock2.key; ssh node3 docker swarm unlock < /root/lab/swarm/unlock.key; echo "exit $?"; ssh -n node3 docker info -f '{{.Swarm.LocalNodeState}}'
+$ ssh -n node3 sudo sandbox-dockerd stop; until [ "$(docker node inspect -f '{{.ManagerStatus.Reachability}}' node3)" = unreachable ]; do sleep 1; done; docker swarm unlock-key --rotate; docker swarm unlock-key -q > /home/learner/lab/swarm/unlock2.key; cmp -s /home/learner/lab/swarm/unlock.key /home/learner/lab/swarm/unlock2.key || echo 'the key changed'; ssh -n node3 sudo sandbox-dockerd start >/dev/null; ssh -n node3 docker info -f '{{.Swarm.LocalNodeState}}'; ssh node3 docker swarm unlock < /home/learner/lab/swarm/unlock2.key; ssh node3 docker swarm unlock < /home/learner/lab/swarm/unlock.key; echo "exit $?"; ssh -n node3 docker info -f '{{.Swarm.LocalNodeState}}'
 Successfully rotated manager unlock key.
 To unlock a swarm manager after it restarts, run the `docker swarm unlock`
 command and provide the following key:
@@ -384,7 +384,7 @@ From the docs:
 And a manager that was up during the rotation:
 
 ```console runnable
-$ sleep 20; ssh -n node2 sandbox-dockerd restart >/dev/null; ssh node2 docker swarm unlock < /root/lab/swarm/unlock.key; ssh node2 docker swarm unlock < /root/lab/swarm/unlock2.key; echo "exit $?"; ssh -n node2 docker info -f '{{.Swarm.LocalNodeState}}'
+$ sleep 20; ssh -n node2 sudo sandbox-dockerd restart >/dev/null; ssh node2 docker swarm unlock < /home/learner/lab/swarm/unlock.key; ssh node2 docker swarm unlock < /home/learner/lab/swarm/unlock2.key; echo "exit $?"; ssh -n node2 docker info -f '{{.Swarm.LocalNodeState}}'
 Error response from daemon: swarm could not be unlocked: invalid key provided
 exit 0
 active
@@ -398,7 +398,7 @@ If the key was rotated after a manager went down and nobody kept the old one, th
 ## Turning autolock off
 
 ```console runnable
-$ docker swarm update --autolock=false; docker swarm unlock-key; sed -n '1,/^$/p' /var/lib/docker/swarm/certificates/swarm-node.key | cut -c1-40; sleep 5; sandbox-dockerd restart >/dev/null; docker info -f '{{.Swarm.LocalNodeState}}'; docker swarm update --autolock=true >/dev/null; docker swarm unlock-key -q > /root/lab/swarm/unlock3.key; cmp -s /root/lab/swarm/unlock2.key /root/lab/swarm/unlock3.key || echo 'a new key, not the last one'
+$ docker swarm update --autolock=false; docker swarm unlock-key; sudo sed -n '1,/^$/p' /var/lib/docker/swarm/certificates/swarm-node.key | cut -c1-40; sleep 5; sudo sandbox-dockerd restart >/dev/null; docker info -f '{{.Swarm.LocalNodeState}}'; docker swarm update --autolock=true >/dev/null; docker swarm unlock-key -q > /home/learner/lab/swarm/unlock3.key; cmp -s /home/learner/lab/swarm/unlock2.key /home/learner/lab/swarm/unlock3.key || echo 'a new key, not the last one'
 Swarm updated.
 no unlock key is set
 -----BEGIN PRIVATE KEY-----
@@ -431,8 +431,8 @@ From the docs: "Keep the unlock key around for a short time after disabling auto
 From the admin guide: back up "using any manager", with Docker **stopped** on it, "so that no data is being changed during the backup", and "Back up the entire `/var/lib/docker/swarm` directory." With three managers, stop one that is not the leader, and the other two keep a quorum meanwhile. A service, `ledger`, is created first, so that the backup has something to restore later:
 
 ```console runnable
-$ docker service create -d -q --name ledger --replicas 2 nginx:alpine >/dev/null; sleep 5; for i in $(seq 60); do [ "$(docker node ls -f role=manager --format '{{.ManagerStatus}}' | grep -c Reachable)" = 2 ] && break; sleep 1; done; ssh -n node2 sandbox-dockerd stop; ssh -n node2 'tar -czf /root/swarm-backup.tar.gz -C /var/lib/docker swarm && ls -l /root/swarm-backup.tar.gz | cut -d" " -f5- && tar -tzf /root/swarm-backup.tar.gz | sort | head -20'; docker service create -d -q --name during busybox sleep infinity >/dev/null && echo 'node1 and node3 kept working'; ssh -n node2 sandbox-dockerd start >/dev/null; ssh node2 docker swarm unlock < /root/lab/swarm/unlock3.key; ssh -n node2 docker info -f '{{.Swarm.LocalNodeState}}'
-1 root     root        237213 Oct  5 21:24 /root/swarm-backup.tar.gz
+$ docker service create -d -q --name ledger --replicas 2 nginx:alpine >/dev/null; sleep 5; for i in $(seq 60); do [ "$(docker node ls -f role=manager --format '{{.ManagerStatus}}' | grep -c Reachable)" = 2 ] && break; sleep 1; done; ssh -n node2 sudo sandbox-dockerd stop; ssh -n node2 'sudo tar -czf /home/learner/swarm-backup.tar.gz -C /var/lib/docker swarm && ls -l /home/learner/swarm-backup.tar.gz | cut -d" " -f5- && tar -tzf /home/learner/swarm-backup.tar.gz | sort | head -20'; docker service create -d -q --name during busybox sleep infinity >/dev/null && echo 'node1 and node3 kept working'; ssh -n node2 sudo sandbox-dockerd start >/dev/null; ssh node2 docker swarm unlock < /home/learner/lab/swarm/unlock3.key; ssh -n node2 docker info -f '{{.Swarm.LocalNodeState}}'
+237213 Oct  5 21:24 /home/learner/swarm-backup.tar.gz
 swarm/
 swarm/certificates/
 swarm/certificates/swarm-node.crt
@@ -469,7 +469,7 @@ The admin guide's procedure, in short: stop Docker on the target machine, empty 
 A fresh swarm of three managers, without autolock, with a service `ledger` and a secret `pw`. node2 is backed up, and then one more service, `late`, is created:
 
 ```console runnable
-$ docker info -f '{{.Swarm.Cluster.ID}}'; ssh -n node2 'sandbox-dockerd stop; tar -czf /root/swarm-backup.tar.gz -C /var/lib/docker swarm; sandbox-dockerd start >/dev/null'; docker service create -d -q --name late nginx:alpine >/dev/null; docker service ls --format '{{.Name}}'
+$ docker info -f '{{.Swarm.Cluster.ID}}'; ssh -n node2 'sudo sandbox-dockerd stop; sudo tar -czf /home/learner/swarm-backup.tar.gz -C /var/lib/docker swarm; sudo sandbox-dockerd start >/dev/null'; docker service create -d -q --name late nginx:alpine >/dev/null; docker service ls --format '{{.Name}}'
 37unpk39l748dckjobukxhajv
 late
 ledger
@@ -481,7 +481,7 @@ ledger
 Then the disaster: node1 and node3 are gone. node2 gets the backup:
 
 ```console runnable
-$ for n in node1 node3; do ssh -n $n sandbox-dockerd stop; done; ssh -n node2 'sandbox-dockerd stop; rm -rf /var/lib/docker/swarm; tar -xzf /root/swarm-backup.tar.gz -C /var/lib/docker; sandbox-dockerd start >/dev/null; sleep 15; docker info -f "{{.Swarm.LocalNodeState}} | {{.Swarm.Error}}"'
+$ for n in node1 node3; do ssh -n $n sudo sandbox-dockerd stop; done; ssh -n node2 'sudo sandbox-dockerd stop; sudo rm -rf /var/lib/docker/swarm; sudo tar -xzf /home/learner/swarm-backup.tar.gz -C /var/lib/docker; sudo sandbox-dockerd start >/dev/null; sleep 15; docker info -f "{{.Swarm.LocalNodeState}} | {{.Swarm.Error}}"'
 pending | rpc error: code = Unknown desc = The swarm does not have a leader. It's possible that too few managers are online. Make sure more than half of the managers are online.
 ```
 
@@ -579,7 +579,7 @@ func (c *Cluster) Init(req types.InitRequest) (string, error) {
 The docs presume the old managers "no longer exist". If they do come back:
 
 ```console runnable
-$ for n in node1 node3; do ssh -n $n 'wc -l < /var/log/dockerd.log > /root/log.n; sandbox-dockerd start >/dev/null'; done; sleep 30; ssh -n node2 "docker node ls --format '{{.Hostname}} {{.Status}} {{.ManagerStatus}}'; docker info -f 'managers={{.Swarm.Managers}}'; docker service ls --format '{{.Name}}'"; ssh -n node1 'tail -n +$(cat /root/log.n) /var/log/dockerd.log | grep -o "msg=\"[^\"]*" | grep -e "removed from raft" -e "worker role" -e "raft member" | sort | uniq -c'
+$ for n in node1 node3; do ssh -n $n 'wc -l < /var/log/dockerd.log > /home/learner/log.n; sudo sandbox-dockerd start >/dev/null'; done; sleep 30; ssh -n node2 "docker node ls --format '{{.Hostname}} {{.Status}} {{.ManagerStatus}}'; docker info -f 'managers={{.Swarm.Managers}}'; docker service ls --format '{{.Name}}'"; ssh -n node1 'tail -n +$(cat /home/learner/log.n) /var/log/dockerd.log | grep -o "msg=\"[^\"]*" | grep -e "removed from raft" -e "worker role" -e "raft member" | sort | uniq -c'
 node1 Ready Reachable
 node2 Ready Leader
 node3 Ready
@@ -678,7 +678,7 @@ explain: Store each backup with the unlock key that was current when it was take
 The last lesson rebuilt a swarm from one manager with `--force-new-cluster`. With autolock, that path is closed. A fresh swarm with three managers and autolock on, then node2 and node3 stopped for good:
 
 ```console runnable
-$ for n in node2 node3; do ssh -n $n sandbox-dockerd stop; done; sleep 15; docker info -f '{{.Swarm.LocalNodeState}} | {{.Swarm.Error}}'; docker swarm init --force-new-cluster; docker info -f '{{.Swarm.LocalNodeState}}'; ls /var/lib/docker/swarm
+$ for n in node2 node3; do ssh -n $n sudo sandbox-dockerd stop; done; sleep 15; docker info -f '{{.Swarm.LocalNodeState}} | {{.Swarm.Error}}'; docker swarm init --force-new-cluster; docker info -f '{{.Swarm.LocalNodeState}}'; sudo ls /var/lib/docker/swarm
 active | rpc error: code = DeadlineExceeded desc = context deadline exceeded
 Error response from daemon: Swarm is encrypted and needs to be unlocked before it can be used. Please use "docker swarm unlock" to unlock it.
 inactive
@@ -697,7 +697,7 @@ worker
 This is the bug reported in moby/moby#36852, open since 2018. Restart Docker, and try again:
 
 ```console runnable
-$ sandbox-dockerd restart >/dev/null; docker info -f '{{.Swarm.LocalNodeState}}'; docker swarm init --force-new-cluster
+$ sudo sandbox-dockerd restart >/dev/null; docker info -f '{{.Swarm.LocalNodeState}}'; docker swarm init --force-new-cluster
 locked
 Error response from daemon: This node is not a swarm manager. Worker nodes can't be used to view or modify cluster state. Please run this command on a manager node or promote the current node to a manager.
 ```
@@ -708,7 +708,7 @@ Error response from daemon: This node is not a swarm manager. Worker nodes can't
 So unlock first. In the background this time, since it does not come back:
 
 ```console runnable
-$ s=$(date +%s); (docker swarm unlock < /root/lab/swarm/unlock.key; echo "unlock: exit $? after $(($(date +%s)-s)) s") > /root/lab/swarm/unlock.out 2>&1 & sleep 30; docker info -f '{{.Swarm.LocalNodeState}} | {{.Swarm.Error}}'; cat /root/lab/swarm/unlock.out; echo "$(wc -c < /root/lab/swarm/unlock.out) bytes so far"
+$ s=$(date +%s); (docker swarm unlock < /home/learner/lab/swarm/unlock.key; echo "unlock: exit $? after $(($(date +%s)-s)) s") > /home/learner/lab/swarm/unlock.out 2>&1 & sleep 30; docker info -f '{{.Swarm.LocalNodeState}} | {{.Swarm.Error}}'; cat /home/learner/lab/swarm/unlock.out; echo "$(wc -c < /home/learner/lab/swarm/unlock.out) bytes so far"
 pending | rpc error: code = Unknown desc = The swarm does not have a leader. It's possible that too few managers are online. Make sure more than half of the managers are online.
 0 bytes so far
 ```
@@ -750,7 +750,7 @@ Why it waits (from the source, `daemon/cluster/swarm.go`, the end of `UnlockSwar
 Bring back one more manager, unlocked with the same key:
 
 ```console runnable
-$ ssh -n node2 sandbox-dockerd start >/dev/null; ssh node2 timeout 120 docker swarm unlock < /root/lab/swarm/unlock.key; echo "node2: exit $?"; cat /root/lab/swarm/unlock.out; docker info -f '{{.Swarm.LocalNodeState}}'; docker node ls --format '{{.Hostname}} {{.Status}} {{.ManagerStatus}}'
+$ ssh -n node2 sudo sandbox-dockerd start >/dev/null; ssh node2 timeout 120 docker swarm unlock < /home/learner/lab/swarm/unlock.key; echo "node2: exit $?"; cat /home/learner/lab/swarm/unlock.out; docker info -f '{{.Swarm.LocalNodeState}}'; docker node ls --format '{{.Hostname}} {{.Status}} {{.ManagerStatus}}'
 node2: exit 0
 unlock: exit 0 after 45 s
 active
@@ -803,7 +803,7 @@ explain: With autolock, a swarm that lost its majority recovers when enough mana
 id: lock-swarm
 title: Lock the swarm
 goal: |
-  Turn on autolock, and save the unlock key, just the key, in `/root/lab/swarm/unlock.key`.
+  Turn on autolock, and save the unlock key, just the key, in `~/lab/swarm/unlock.key`.
 hints: ["`docker swarm unlock-key -q` prints only the key."]
 setup: |
   @include shared/cluster.sh
@@ -812,25 +812,25 @@ checks:
     run: docker info -f '{{.Swarm.Cluster.Spec.EncryptionConfig.AutoLockManagers}}'
     expect: "true"
   - name: The saved key is the current unlock key
-    run: '[ "$(cat /root/lab/swarm/unlock.key)" = "$(docker swarm unlock-key -q)" ] && echo same'
+    run: '[ "$(cat /home/learner/lab/swarm/unlock.key)" = "$(docker swarm unlock-key -q)" ] && echo same'
     expect: same
 solution: |
   docker swarm update --autolock=true
-  docker swarm unlock-key -q > /root/lab/swarm/unlock.key
+  docker swarm unlock-key -q > /home/learner/lab/swarm/unlock.key
 ```
 
 ```task
 id: unlock-after-restart
 title: Unlock after a restart
 goal: |
-  Docker on node1 has just restarted, and node1 is locked. Unlock it with the key in `/root/lab/swarm/unlock.key`.
+  Docker on node1 has just restarted, and node1 is locked. Unlock it with the key in `~/lab/swarm/unlock.key`.
 hints: ["`docker swarm unlock` reads the key from its input."]
 setup: |
   @include shared/cluster.sh
   # autolock on, its key saved, and Docker on node1 restarted
   [ "$(docker info -f '{{.Swarm.Cluster.Spec.EncryptionConfig.AutoLockManagers}}')" = true ] || docker swarm update --autolock=true >/dev/null
-  docker swarm unlock-key -q >/root/lab/swarm/unlock.key
-  sandbox-dockerd restart >/dev/null
+  docker swarm unlock-key -q >/home/learner/lab/swarm/unlock.key
+  sudo sandbox-dockerd restart >/dev/null
 checks:
   - name: node1 is unlocked and back in the swarm
     run: docker info -f '{{.Swarm.LocalNodeState}}'
@@ -841,14 +841,14 @@ checks:
   - name: Autolock is still on
     run: docker info -f '{{.Swarm.Cluster.Spec.EncryptionConfig.AutoLockManagers}}'
     expect: "true"
-solution: docker swarm unlock < /root/lab/swarm/unlock.key
+solution: docker swarm unlock < /home/learner/lab/swarm/unlock.key
 ```
 
 ```task
 id: rotate-key
 title: Rotate the unlock key
 goal: |
-  The swarm is autolocked, and its key is in `/root/lab/swarm/unlock.key`. Rotate the key. Keep the old one in `/root/lab/swarm/old.key`, for a manager that may have missed the change, and save the new one in `/root/lab/swarm/unlock.key`.
+  The swarm is autolocked, and its key is in `~/lab/swarm/unlock.key`. Rotate the key. Keep the old one in `~/lab/swarm/old.key`, for a manager that may have missed the change, and save the new one in `~/lab/swarm/unlock.key`.
 hints:
   - Copy the old key before rotating.
   - "`docker swarm unlock-key --rotate -q` rotates and prints only the new key."
@@ -856,62 +856,62 @@ setup: |
   @include shared/cluster.sh
   # autolock on, its key saved, no old key yet
   [ "$(docker info -f '{{.Swarm.Cluster.Spec.EncryptionConfig.AutoLockManagers}}')" = true ] || docker swarm update --autolock=true >/dev/null
-  docker swarm unlock-key -q >/root/lab/swarm/unlock.key
-  rm -f /root/lab/swarm/old.key
+  docker swarm unlock-key -q >/home/learner/lab/swarm/unlock.key
+  rm -f /home/learner/lab/swarm/old.key
 checks:
   - name: unlock.key holds the current key
-    run: '[ "$(cat /root/lab/swarm/unlock.key)" = "$(docker swarm unlock-key -q)" ] && echo same'
+    run: '[ "$(cat /home/learner/lab/swarm/unlock.key)" = "$(docker swarm unlock-key -q)" ] && echo same'
     expect: same
   - name: old.key holds a key that is no longer current
-    run: '[ "$(cat /root/lab/swarm/old.key)" != "$(docker swarm unlock-key -q)" ] && grep -c "^SWMKEY-1-" /root/lab/swarm/old.key'
+    run: '[ "$(cat /home/learner/lab/swarm/old.key)" != "$(docker swarm unlock-key -q)" ] && grep -c "^SWMKEY-1-" /home/learner/lab/swarm/old.key'
     expect: "1"
 solution: |
-  cp /root/lab/swarm/unlock.key /root/lab/swarm/old.key
-  docker swarm unlock-key --rotate -q > /root/lab/swarm/unlock.key
+  cp /home/learner/lab/swarm/unlock.key /home/learner/lab/swarm/old.key
+  docker swarm unlock-key --rotate -q > /home/learner/lab/swarm/unlock.key
 ```
 ```task
 id: backup-swarm
 title: Back up the swarm
 goal: |
-  Back up node1's swarm state to `/root/lab/swarm/swarm-backup.tar.gz`: stop Docker on node1, archive `/var/lib/docker/swarm`, then start Docker again, and unlock node1 if it is locked.
+  Back up node1's swarm state to `~/lab/swarm/swarm-backup.tar.gz`: stop Docker on node1, archive `/var/lib/docker/swarm`, then start Docker again, and unlock node1 if it is locked.
 hints:
-  - "`sandbox-dockerd stop` and `sandbox-dockerd start` stop and start Docker on this node."
-  - "`tar -czf … -C /var/lib/docker swarm` stores the paths as `swarm/…`."
+  - "`sudo sandbox-dockerd stop` and `sudo sandbox-dockerd start` stop and start Docker on this node."
+  - "`sudo tar -czf … -C /var/lib/docker swarm` stores the paths as `swarm/…`: the folder is root's."
 setup: |
   @include shared/cluster.sh
 checks:
   - name: The archive holds raft, certificates and state.json
-    run: tar -tzf /root/lab/swarm/swarm-backup.tar.gz | cut -d/ -f2 | grep -E '^(raft|certificates|state\.json)$' | sort -u | tr '\n' ' '
+    run: tar -tzf /home/learner/lab/swarm/swarm-backup.tar.gz | cut -d/ -f2 | grep -E '^(raft|certificates|state\.json)$' | sort -u | tr '\n' ' '
     expect: certificates raft state.json
   - name: node1 is running and unlocked
     run: docker info -f '{{.Swarm.LocalNodeState}}'
     expect: active
 solution: |
-  sandbox-dockerd stop
-  tar -czf /root/lab/swarm/swarm-backup.tar.gz -C /var/lib/docker swarm
-  sandbox-dockerd start
-  docker swarm unlock < /root/lab/swarm/unlock.key
+  sudo sandbox-dockerd stop
+  sudo tar -czf /home/learner/lab/swarm/swarm-backup.tar.gz -C /var/lib/docker swarm
+  sudo sandbox-dockerd start
+  docker swarm unlock < /home/learner/lab/swarm/unlock.key
 ```
 
 ```task
 id: restore-swarm
 title: Restore a removed service
 goal: |
-  Someone removed the service **ledger** by mistake. `/root/lab/swarm/ledger-backup.tar.gz` was taken while it still ran, and `/root/lab/swarm/unlock.key` holds the key from that time. Restore node1's swarm state from the backup, so ledger runs again.
+  Someone removed the service **ledger** by mistake. `~/lab/swarm/ledger-backup.tar.gz` was taken while it still ran, and `~/lab/swarm/unlock.key` holds the key from that time. Restore node1's swarm state from the backup, so ledger runs again.
 hints:
-  - Stop Docker, replace `/var/lib/docker/swarm` with the backup's `swarm` directory, and start Docker.
+  - "Stop Docker, replace `/var/lib/docker/swarm` with the backup's `swarm` directory (both with `sudo`: the folder is root's), and start Docker."
   - The restored swarm is locked, like any autolocked manager that starts.
 setup: |
   @include shared/cluster.sh
   # node1 as the only manager, autolocked; a backup taken while ledger ran; then ledger removed
   docker node demote node2 node3 >/dev/null 2>&1
   [ "$(docker info -f '{{.Swarm.Cluster.Spec.EncryptionConfig.AutoLockManagers}}')" = true ] || docker swarm update --autolock=true >/dev/null
-  docker swarm unlock-key -q >/root/lab/swarm/unlock.key
+  docker swarm unlock-key -q >/home/learner/lab/swarm/unlock.key
   docker service inspect ledger >/dev/null 2>&1 || docker service create -q --name ledger --replicas 2 nginx:alpine >/dev/null
-  sandbox-dockerd stop
-  tar -czf /root/lab/swarm/ledger-backup.tar.gz -C /var/lib/docker swarm
-  sandbox-dockerd start >/dev/null
-  docker swarm unlock </root/lab/swarm/unlock.key
+  sudo sandbox-dockerd stop
+  sudo tar -czf /home/learner/lab/swarm/ledger-backup.tar.gz -C /var/lib/docker swarm
+  sudo sandbox-dockerd start >/dev/null
+  docker swarm unlock </home/learner/lab/swarm/unlock.key
   docker service rm ledger >/dev/null
 checks:
   - name: ledger runs 2 of 2 again
@@ -926,10 +926,10 @@ checks:
     expect: node1 Ready node2 Ready node3 Ready
     within: 30
 solution: |
-  sandbox-dockerd stop
-  rm -rf /var/lib/docker/swarm
-  tar -xzf /root/lab/swarm/ledger-backup.tar.gz -C /var/lib/docker
-  sandbox-dockerd start
-  docker swarm unlock < /root/lab/swarm/unlock.key
+  sudo sandbox-dockerd stop
+  sudo rm -rf /var/lib/docker/swarm
+  sudo tar -xzf /home/learner/lab/swarm/ledger-backup.tar.gz -C /var/lib/docker
+  sudo sandbox-dockerd start
+  docker swarm unlock < /home/learner/lab/swarm/unlock.key
   docker service ls
 ```

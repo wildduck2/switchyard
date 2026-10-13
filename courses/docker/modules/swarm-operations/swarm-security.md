@@ -87,7 +87,7 @@ Verify return code: 21 (unable to verify the first certificate)
 With the swarm's root certificate as the trust anchor, then with TLS 1.2 forced:
 
 ```console runnable
-$ openssl s_client -connect node1:2377 -alpn h2 -CAfile /var/lib/docker/swarm/certificates/swarm-root-ca.crt </dev/null 2>/dev/null | grep '^Verify return'; openssl s_client -connect node1:2377 -tls1_2 -CAfile /var/lib/docker/swarm/certificates/swarm-root-ca.crt </dev/null 2>/dev/null | grep -E '^New,|^Verify return'
+$ sudo openssl s_client -connect node1:2377 -alpn h2 -CAfile /var/lib/docker/swarm/certificates/swarm-root-ca.crt </dev/null 2>/dev/null | grep '^Verify return'; sudo openssl s_client -connect node1:2377 -tls1_2 -CAfile /var/lib/docker/swarm/certificates/swarm-root-ca.crt </dev/null 2>/dev/null | grep -E '^New,|^Verify return'
 Verify return code: 0 (ok)
 New, TLSv1.2, Cipher is ECDHE-ECDSA-AES128-GCM-SHA256
 ```
@@ -208,7 +208,7 @@ func authorizeOrg(certSubj pkix.Name, org string, blacklistedCerts map[string]*a
 Which node listens on 2377, and the role in each node's certificate:
 
 ```console runnable
-$ for n in node1 node2 node3; do echo "$n $(ssh -n $n "ss -ltn | grep -c ':2377 '") $(ssh -n $n openssl x509 -in /var/lib/docker/swarm/certificates/swarm-node.crt -noout -subject)"; done
+$ for n in node1 node2 node3; do echo "$n $(ssh -n $n "ss -ltn | grep -c ':2377 '") $(ssh -n $n sudo openssl x509 -in /var/lib/docker/swarm/certificates/swarm-node.crt -noout -subject)"; done
 node1 1 subject=O=cq2qkmg8gbkqybnsxw4ai6koh, OU=swarm-manager, CN=yt5znk4mksorl61vf65ph78zs
 node2 0 subject=O=cq2qkmg8gbkqybnsxw4ai6koh, OU=swarm-worker, CN=5rxle7ildc6ij85c0bfr25lrg
 node3 0 subject=O=cq2qkmg8gbkqybnsxw4ai6koh, OU=swarm-worker, CN=xyzw9ye9pcbh9ppfr2fl7fbxa
@@ -231,7 +231,7 @@ Error response from daemon: This node is not a swarm manager. Worker nodes can't
 The role lives in the certificate, so changing a role means a new certificate. Promote node2, and wait until its certificate file says `manager`:
 
 ```console runnable
-$ docker node promote node2; for i in $(seq 60); do ssh -n node2 openssl x509 -in /var/lib/docker/swarm/certificates/swarm-node.crt -noout -subject | grep -q manager && break; sleep 1; done; echo "after $i s"; ssh -n node2 "openssl x509 -in /var/lib/docker/swarm/certificates/swarm-node.crt -noout -subject -ext subjectAltName; ss -ltn | grep ':2377 '; ls /var/lib/docker/swarm/certificates"
+$ docker node promote node2; for i in $(seq 60); do ssh -n node2 sudo openssl x509 -in /var/lib/docker/swarm/certificates/swarm-node.crt -noout -subject | grep -q manager && break; sleep 1; done; echo "after $i s"; ssh -n node2 "sudo openssl x509 -in /var/lib/docker/swarm/certificates/swarm-node.crt -noout -subject -ext subjectAltName; ss -ltn | grep ':2377 '; ls /var/lib/docker/swarm/certificates"
 Node node2 promoted to a manager in the swarm.
 after 2 s
 subject=O=cq2qkmg8gbkqybnsxw4ai6koh, OU=swarm-manager, CN=5rxle7ildc6ij85c0bfr25lrg
@@ -252,7 +252,7 @@ swarm-root-ca.crt
 And back:
 
 ```console runnable
-$ docker node demote node2; for i in $(seq 60); do ssh -n node2 openssl x509 -in /var/lib/docker/swarm/certificates/swarm-node.crt -noout -subject | grep -q worker && break; sleep 1; done; echo "after $i s"; ssh -n node2 "openssl x509 -in /var/lib/docker/swarm/certificates/swarm-node.crt -noout -subject -ext subjectAltName; ss -ltn | grep -c ':2377 '; ls /var/lib/docker/swarm/certificates"
+$ docker node demote node2; for i in $(seq 60); do ssh -n node2 sudo openssl x509 -in /var/lib/docker/swarm/certificates/swarm-node.crt -noout -subject | grep -q worker && break; sleep 1; done; echo "after $i s"; ssh -n node2 "sudo openssl x509 -in /var/lib/docker/swarm/certificates/swarm-node.crt -noout -subject -ext subjectAltName; ss -ltn | grep -c ':2377 '; ls /var/lib/docker/swarm/certificates"
 Manager node2 demoted in the swarm.
 after 2 s
 subject=O=cq2qkmg8gbkqybnsxw4ai6koh, OU=swarm-worker, CN=5rxle7ildc6ij85c0bfr25lrg
@@ -269,7 +269,7 @@ swarm-root-ca.crt
 
 ## Gossip is encrypted too
 
-Port 7946 carries the nodes' gossip: who is alive, and the table of every endpoint on each overlay network, with service names and addresses. Capture it on node1 while a global service called `gossipmarker` starts on a new overlay, `markernet`, on all three nodes (the capture runs `tcpdump -i eth0 -U -w /root/g.pcap 'port 7946'` in the background, from just before this command to just after it):
+Port 7946 carries the nodes' gossip: who is alive, and the table of every endpoint on each overlay network, with service names and addresses. Capture it on node1 while a global service called `gossipmarker` starts on a new overlay, `markernet`, on all three nodes (the capture runs `sudo tcpdump -i eth0 -U -w /home/learner/g.pcap 'port 7946'` in the background, from just before this command to just after it):
 
 ```console runnable
 $ docker service create -d -q --name gossipmarker --network markernet --mode global busybox sleep 1d >/dev/null; sleep 12; docker network inspect --verbose -f '{{range $k, $v := .Services}}{{$k}} {{len $v.Tasks}} tasks{{end}}' markernet
@@ -281,7 +281,7 @@ gossipmarker 3 tasks
 What crossed the wire in those 14 or so seconds:
 
 ```console runnable
-$ tcpdump -r /root/g.pcap -nn 2>/dev/null | wc -l; tcpdump -r /root/g.pcap -nn -A 2>/dev/null | grep -c gossipmarker; tcpdump -r /root/g.pcap -nn 2>/dev/null | awk '{print $4, $5, $6, $7}' | sort | uniq -c | sort -rn | head -6
+$ tcpdump -r /home/learner/g.pcap -nn 2>/dev/null | wc -l; tcpdump -r /home/learner/g.pcap -nn -A 2>/dev/null | grep -c gossipmarker; tcpdump -r /home/learner/g.pcap -nn 2>/dev/null | awk '{print $4, $5, $6, $7}' | sort | uniq -c | sort -rn | head -6
 94
 0
      47 > 172.19.0.3.7946: UDP, length
@@ -296,7 +296,7 @@ $ tcpdump -r /root/g.pcap -nn 2>/dev/null | wc -l; tcpdump -r /root/g.pcap -nn -
 One packet in full:
 
 ```console runnable
-$ tcpdump -r /root/g.pcap -nn -X -c 1 udp 2>/dev/null | head -5
+$ tcpdump -r /home/learner/g.pcap -nn -X -c 1 udp 2>/dev/null | head -5
 22:25:43.733878 IP 172.19.0.3.7946 > 172.19.0.4.7946: UDP, length 110
 	0x0000:  4500 008a 23e6 4000 4011 be4f ac13 0003  E...#.@.@..O....
 	0x0010:  ac13 0004 1f0a 1f0a 0076 58b5 01c2 aa96  .........vX.....
@@ -453,7 +453,7 @@ The second check is the manager's (from the source, swarmkit `ca/server.go`, in 
 Join node3 again, this time with the manager token, and look around from it (the capture removed node3's old, down entry first):
 
 ```console runnable
-$ ssh -n node3 docker swarm join --token $(docker swarm join-token -q manager) node1:2377; ssh -n node3 "docker node ls --format '{{.Hostname}} {{.ManagerStatus}}'; docker secret ls --format '{{.Name}}'; ls /var/lib/docker/swarm/raft"
+$ ssh -n node3 docker swarm join --token $(docker swarm join-token -q manager) node1:2377; ssh -n node3 "docker node ls --format '{{.Hostname}} {{.ManagerStatus}}'; docker secret ls --format '{{.Name}}'; sudo ls /var/lib/docker/swarm/raft"
 This node joined a swarm as a manager.
 node1 Leader
 node2
@@ -494,7 +494,7 @@ node2 Ready
 What node3 thinks of it, 25 seconds later:
 
 ```console runnable
-$ ssh -n node3 "docker info -f '{{.Swarm.LocalNodeState}} {{.Swarm.NodeID}}'; ls /var/lib/docker/swarm; find /var/lib/docker/swarm/raft -type f"
+$ ssh -n node3 "docker info -f '{{.Swarm.LocalNodeState}} {{.Swarm.NodeID}}'; sudo ls /var/lib/docker/swarm; sudo find /var/lib/docker/swarm/raft -type f"
 active 7p9b4wkao0h8gi40961sjgg6y
 certificates
 docker-state.json
@@ -593,7 +593,7 @@ explain: The removal puts the node ID on the cluster's blacklist. The node is re
 Node certificates last 90 days unless the swarm says otherwise. On a new swarm, try half an hour, then 30 days:
 
 ```console runnable
-$ docker swarm update --cert-expiry 30m; docker swarm update --cert-expiry 720h; docker info -f '{{.Swarm.Cluster.Spec.CAConfig.NodeCertExpiry}}'; date -u; openssl x509 -in /var/lib/docker/swarm/certificates/swarm-node.crt -noout -enddate
+$ docker swarm update --cert-expiry 30m; docker swarm update --cert-expiry 720h; docker info -f '{{.Swarm.Cluster.Spec.CAConfig.NodeCertExpiry}}'; date -u; sudo openssl x509 -in /var/lib/docker/swarm/certificates/swarm-node.crt -noout -enddate
 Error response from daemon: rpc error: code = InvalidArgument desc = minimum certificate expiry time is: 1h0m0s
 Swarm updated.
 720h0m0s
@@ -645,10 +645,10 @@ If a manager or the CA key may have leaked, replace the root. The docs list what
 > 2. Docker also tells all nodes to immediately renew their TLS certificates. This process may take several minutes, depending on the number of nodes in the swarm.
 > 3. After every node in the swarm has a new TLS certificate signed by the new CA, Docker forgets about the old CA certificate and key material, and tells all the nodes to trust the new CA certificate only.
 
-To watch the middle of it, keep one node from finishing: save both join tokens, and stop node3's engine (`sandbox-dockerd stop` is this lab's way; on a host it would be `systemctl stop docker`):
+To watch the middle of it, keep one node from finishing: save both join tokens, and stop node3's engine (`sudo sandbox-dockerd stop` is this lab's way; on a host it would be `systemctl stop docker`):
 
 ```console runnable
-$ docker swarm join-token -q worker > old-worker; docker swarm join-token -q manager > old-manager; ssh -n node3 sandbox-dockerd stop; for i in $(seq 60); do [ "$(docker node inspect -f '{{.Status.State}}' node3)" = down ] && break; sleep 1; done; docker node ls --format '{{.Hostname}} {{.Status}} {{.TLSStatus}}'
+$ docker swarm join-token -q worker > old-worker; docker swarm join-token -q manager > old-manager; ssh -n node3 sudo sandbox-dockerd stop; for i in $(seq 60); do [ "$(docker node inspect -f '{{.Status.State}}' node3)" = down ] && break; sleep 1; done; docker node ls --format '{{.Hostname}} {{.Status}} {{.TLSStatus}}'
 node1 Ready Ready
 node2 Ready Ready
 node3 Down Ready
@@ -724,7 +724,7 @@ func IssuerFromAPIRootCA(rootCA *api.RootCA) (*IssuerInfo, error) {
 node2's certificate file, split into its certificates:
 
 ```console runnable
-$ ssh -n node2 cat /var/lib/docker/swarm/certificates/swarm-node.crt > n2.crt; grep -c 'BEGIN CERT' n2.crt; awk '/BEGIN/{n++} {print > ("c" n ".pem")}' n2.crt; for f in c1.pem c2.pem; do echo "$f:"; openssl x509 -in $f -noout -subject -issuer -enddate -ext subjectKeyIdentifier,authorityKeyIdentifier; done
+$ ssh -n node2 sudo cat /var/lib/docker/swarm/certificates/swarm-node.crt > n2.crt; grep -c 'BEGIN CERT' n2.crt; awk '/BEGIN/{n++} {print > ("c" n ".pem")}' n2.crt; for f in c1.pem c2.pem; do echo "$f:"; openssl x509 -in $f -noout -subject -issuer -enddate -ext subjectKeyIdentifier,authorityKeyIdentifier; done
 2
 c1.pem:
 subject=O=3qr12a46qwpedrr8ux4msh8ok, OU=swarm-worker, CN=w267c46ks4pbj55gdjjgq13mq
@@ -779,7 +779,7 @@ A node that still trusts only the old root can follow node2's chain: `c1` → `c
 Start node3's engine again, and wait for the `docker swarm ca --rotate` process to end:
 
 ```console runnable
-$ ssh -n node3 sandbox-dockerd start; while kill -0 $(cat rot.pid) 2>/dev/null; do sleep 1; done; wc -l < rot.txt; uniq -c rot.txt | head -20
+$ ssh -n node3 sudo sandbox-dockerd start; while kill -0 $(cat rot.pid) 2>/dev/null; do sleep 1; done; wc -l < rot.txt; uniq -c rot.txt | head -20
 88
       1 desired root digest:
       1   rotated TLS certificates:
@@ -869,7 +869,7 @@ node3 Ready Ready
 node2's certificate now:
 
 ```console runnable
-$ ssh -n node2 cat /var/lib/docker/swarm/certificates/swarm-node.crt > n2.crt; grep -c 'BEGIN CERT' n2.crt; openssl x509 -in n2.crt -noout -subject -issuer -startdate -enddate -ext authorityKeyIdentifier
+$ ssh -n node2 sudo cat /var/lib/docker/swarm/certificates/swarm-node.crt > n2.crt; grep -c 'BEGIN CERT' n2.crt; openssl x509 -in n2.crt -noout -subject -issuer -startdate -enddate -ext authorityKeyIdentifier
 2
 subject=O=3qr12a46qwpedrr8ux4msh8ok, OU=swarm-worker, CN=w267c46ks4pbj55gdjjgq13mq
 issuer=CN=swarm-ca
@@ -1121,7 +1121,7 @@ the root is ca.crt
 Every node's certificate now:
 
 ```console runnable
-$ for n in node1 node2 node3; do echo "$n $(ssh -n $n openssl x509 -in /var/lib/docker/swarm/certificates/swarm-node.crt -noout -issuer -enddate | tr '\n' ' ')"; done; docker info -f '{{json .Swarm.Cluster.Spec.CAConfig}}'
+$ for n in node1 node2 node3; do echo "$n $(ssh -n $n sudo openssl x509 -in /var/lib/docker/swarm/certificates/swarm-node.crt -noout -issuer -enddate | tr '\n' ' ')"; done; docker info -f '{{json .Swarm.Cluster.Spec.CAConfig}}'
 node1 issuer=CN=lab-root-ca notAfter=Nov  4 22:43:00 2026 GMT
 node2 issuer=CN=lab-root-ca notAfter=Nov  4 22:43:00 2026 GMT
 node3 issuer=CN=lab-root-ca notAfter=Nov  4 22:43:00 2026 GMT
@@ -1268,10 +1268,10 @@ goal: |
 hints: ["`docker swarm join-token --rotate …`"]
 setup: |
   @include shared/cluster.sh
-  docker swarm join-token -q worker >/root/lab/swarm/leaked-token
+  docker swarm join-token -q worker >/home/learner/lab/swarm/leaked-token
 checks:
   - name: The worker token is not the leaked one
-    run: '[ "$(docker swarm join-token -q worker)" != "$(cat /root/lab/swarm/leaked-token)" ] && echo rotated'
+    run: '[ "$(docker swarm join-token -q worker)" != "$(cat /home/learner/lab/swarm/leaked-token)" ] && echo rotated'
     expect: rotated
   - name: All three nodes are still in the swarm
     run: docker node ls --format '{{.Hostname}} {{.Status}}' | sort | tr '\n' ' '
@@ -1283,7 +1283,7 @@ solution: docker swarm join-token --rotate worker
 id: intruder
 title: A manager you did not add
 goal: |
-  The manager join token leaked (a copy is in `/root/lab/swarm/leaked-manager-token`), and **node3** joined with it: it is now a manager. Get it out: node1 must be the only manager, node3 must not be in the node list, and the leaked token must no longer let anyone join as a manager. Leave node2 alone.
+  The manager join token leaked (a copy is in `~/lab/swarm/leaked-manager-token`), and **node3** joined with it: it is now a manager. Get it out: node1 must be the only manager, node3 must not be in the node list, and the leaked token must no longer let anyone join as a manager. Leave node2 alone.
 hints:
   - "`docker node rm` refuses a manager. Demote it first, and wait until its `{{.ManagerStatus}}` is `<nil>`."
   - node3 is still running, so the removal needs `--force`.
@@ -1292,10 +1292,10 @@ setup: |
   @include shared/cluster.sh
   docker node demote node2 node3 >/dev/null 2>&1
   for i in $(seq 30); do [ "$(docker node inspect -f '{{.ManagerStatus}}' node2 node3 | sort -u)" = '<nil>' ] && break; sleep 1; done
-  docker swarm join-token -q manager >/root/lab/swarm/leaked-manager-token
+  docker swarm join-token -q manager >/home/learner/lab/swarm/leaked-manager-token
   old=$(ssh -n node3 docker info -f '{{.Swarm.NodeID}}')
   ssh -n node3 docker swarm leave --force >/dev/null
-  ssh -n node3 docker swarm join --token "$(cat /root/lab/swarm/leaked-manager-token)" node1:2377 >/dev/null
+  ssh -n node3 docker swarm join --token "$(cat /home/learner/lab/swarm/leaked-manager-token)" node1:2377 >/dev/null
   docker node rm --force $old >/dev/null
   for i in $(seq 30); do [ "$(docker node inspect -f '{{.ManagerStatus.Reachability}}' node3 2>/dev/null)" = reachable ] && break; sleep 1; done
 checks:
@@ -1306,7 +1306,7 @@ checks:
     run: docker node ls --format '{{.Hostname}}' | sort | tr '\n' ' '
     expect: node1 node2
   - name: The manager token is not the leaked one
-    run: '[ "$(docker swarm join-token -q manager)" != "$(cat /root/lab/swarm/leaked-manager-token)" ] && echo rotated'
+    run: '[ "$(docker swarm join-token -q manager)" != "$(cat /home/learner/lab/swarm/leaked-manager-token)" ] && echo rotated'
     expect: rotated
 solution: |
   docker node demote node3
@@ -1325,20 +1325,20 @@ hints:
   - The lifetime applies to new certificates only, so set it before you rotate.
 setup: |
   @include shared/cluster.sh
-  docker info -f '{{.Swarm.Cluster.TLSInfo.TrustRoot}}' >/root/lab/swarm/old-root.pem
+  docker info -f '{{.Swarm.Cluster.TLSInfo.TrustRoot}}' >/home/learner/lab/swarm/old-root.pem
 checks:
   - name: Certificates last 720 hours
     run: docker info -f '{{.Swarm.Cluster.Spec.CAConfig.NodeCertExpiry}}'
     expect: 720h0m0s
   - name: The root CA is new
-    run: '[ "$(docker info -f "{{.Swarm.Cluster.TLSInfo.TrustRoot}}")" != "$(cat /root/lab/swarm/old-root.pem)" ] && echo rotated'
+    run: '[ "$(docker info -f "{{.Swarm.Cluster.TLSInfo.TrustRoot}}")" != "$(cat /home/learner/lab/swarm/old-root.pem)" ] && echo rotated'
     expect: rotated
   - name: Every node trusts the new root
     run: root=$(docker info -f '{{.Swarm.Cluster.TLSInfo.TrustRoot}}'); for n in node1 node2 node3; do [ "$(docker node inspect -f '{{.Description.TLSInfo.TrustRoot}}' $n)" = "$root" ] && echo new || echo old; done | tr '\n' ' '
     expect: new new new
     within: 30
   - name: node1's certificate expires within 30 days
-    run: openssl x509 -in /var/lib/docker/swarm/certificates/swarm-node.crt -noout -checkend 2678400 >/dev/null && echo later || echo soon
+    run: sudo openssl x509 -in /var/lib/docker/swarm/certificates/swarm-node.crt -noout -checkend 2678400 >/dev/null && echo later || echo soon
     expect: soon
     within: 30
 solution: |
@@ -1350,24 +1350,24 @@ solution: |
 id: own-ca
 title: Your own root CA
 goal: |
-  Your company keeps its own CA. `/root/lab/ca/ca.crt` is a root certificate it made for this swarm, and `/root/lab/ca/ca.key` its key. Rotate the swarm to that root, so that its root certificate is exactly `ca.crt` and every node's certificate is issued by `CN=lab-root-ca`.
+  Your company keeps its own CA. `~/lab/ca/ca.crt` is a root certificate it made for this swarm, and `~/lab/ca/ca.key` its key. Rotate the swarm to that root, so that its root certificate is exactly `ca.crt` and every node's certificate is issued by `CN=lab-root-ca`.
 hints:
   - "`docker swarm ca --rotate` takes a certificate and a key."
   - Without `-d`, the command waits until every node has a new certificate.
 setup: |
   @include shared/cluster.sh
-  mkdir -p /root/lab/ca
-  openssl ecparam -name prime256v1 -genkey -noout -out /root/lab/ca/ca.key
-  openssl req -x509 -new -key /root/lab/ca/ca.key -subj /CN=lab-root-ca -days 3650 -out /root/lab/ca/ca.crt
+  mkdir -p /home/learner/lab/ca
+  openssl ecparam -name prime256v1 -genkey -noout -out /home/learner/lab/ca/ca.key
+  openssl req -x509 -new -key /home/learner/lab/ca/ca.key -subj /CN=lab-root-ca -days 3650 -out /home/learner/lab/ca/ca.crt
 checks:
   - name: The swarm's root is ca.crt
-    run: docker swarm ca | diff -q - /root/lab/ca/ca.crt >/dev/null && echo same
+    run: docker swarm ca | diff -q - /home/learner/lab/ca/ca.crt >/dev/null && echo same
     expect: same
   - name: Every node's certificate comes from lab-root-ca
-    run: for n in node1 node2 node3; do ssh -n $n openssl x509 -in /var/lib/docker/swarm/certificates/swarm-node.crt -noout -issuer; done | sort | uniq -c | tr -s ' ' | tr '\n' ' '
+    run: for n in node1 node2 node3; do ssh -n $n sudo openssl x509 -in /var/lib/docker/swarm/certificates/swarm-node.crt -noout -issuer; done | sort | uniq -c | tr -s ' ' | tr '\n' ' '
     expect: 3 issuer=CN=lab-root-ca
     within: 30
-solution: docker swarm ca --rotate --ca-cert /root/lab/ca/ca.crt --ca-key /root/lab/ca/ca.key
+solution: docker swarm ca --rotate --ca-cert /home/learner/lab/ca/ca.crt --ca-key /home/learner/lab/ca/ca.key
 ```
 
 ```task
