@@ -1351,16 +1351,16 @@ X509v3 Subject Alternative Name:
 Then a registry that serves the certificate. `registry:3` reads its TLS settings from environment variables:
 
 ```console
-$ docker run -d --name tlsreg -p 5443:5443 -v /root/sbx/work/tls:/certs:ro -e REGISTRY_HTTP_ADDR=0.0.0.0:5443 -e REGISTRY_HTTP_TLS_CERTIFICATE=/certs/server.crt -e REGISTRY_HTTP_TLS_KEY=/certs/server.key registry:3 | cut -c1-12
+$ docker run -d --name tlsreg -p 5443:5443 -v /home/learner/sbx/work/tls:/certs:ro -e REGISTRY_HTTP_ADDR=0.0.0.0:5443 -e REGISTRY_HTTP_TLS_CERTIFICATE=/certs/server.crt -e REGISTRY_HTTP_TLS_KEY=/certs/server.key registry:3 | cut -c1-12
 4f7dc4fa6c67
 $ curl -s -o /dev/null -w "%{http_code}\n" https://localhost:5443/v2/; echo "curl exit $?"
 000
 curl exit 60
-$ curl -s --cacert /root/sbx/work/tls/ca.crt -o /dev/null -w "%{http_code}\n" https://localhost:5443/v2/
+$ curl -s --cacert /home/learner/sbx/work/tls/ca.crt -o /dev/null -w "%{http_code}\n" https://localhost:5443/v2/
 200
 ```
 
-- **`-v /root/sbx/work/tls:/certs:ro`** mounts the certificate directory read-only. **`REGISTRY_HTTP_ADDR`** moves the listener to 5443, and **`REGISTRY_HTTP_TLS_CERTIFICATE`** and **`_KEY`** turn on TLS with those files.
+- **`-v /home/learner/sbx/work/tls:/certs:ro`** mounts the certificate directory read-only. **`REGISTRY_HTTP_ADDR`** moves the listener to 5443, and **`REGISTRY_HTTP_TLS_CERTIFICATE`** and **`_KEY`** turn on TLS with those files.
 - **`curl -w "%{http_code}\n"`** prints only the HTTP status. The first try got none (`000`): curl's exit code 60 means it couldn't verify the certificate against the CAs it knows. **`--cacert ca.crt`** trusts the lab's CA for that one request, and `/v2/` answers 200.
 
 `sbx` is in the same position as the first `curl`:
@@ -1381,9 +1381,9 @@ Attached provenance to localhost:5443/lab/lint-tools@sha256:f72f34d5f1be795c6e67
 ### The v2 artifact
 
 ```console
-$ curl -s --cacert /root/sbx/work/tls/ca.crt https://localhost:5443/v2/lab/lint-tools/tags/list
+$ curl -s --cacert /home/learner/sbx/work/tls/ca.crt https://localhost:5443/v2/lab/lint-tools/tags/list
 {"name":"lab/lint-tools","tags":["1.0.0","sha256-f72f34d5f1be795c6e67dcf06fa0a7cb8997e04ef29b08d69307b35e15e0e98c"]}
-$ curl -s --cacert /root/sbx/work/tls/ca.crt -H Accept:application/vnd.oci.image.manifest.v1+json https://localhost:5443/v2/lab/lint-tools/manifests/1.0.0 | jq .
+$ curl -s --cacert /home/learner/sbx/work/tls/ca.crt -H Accept:application/vnd.oci.image.manifest.v1+json https://localhost:5443/v2/lab/lint-tools/manifests/1.0.0 | jq .
 {
   "schemaVersion": 2,
   "mediaType": "application/vnd.oci.image.manifest.v1+json",
@@ -1409,7 +1409,7 @@ $ curl -s --cacert /root/sbx/work/tls/ca.crt -H Accept:application/vnd.oci.image
     "vnd.docker.sandbox.kit.version": "1.0.0"
   }
 }
-$ curl -s --cacert /root/sbx/work/tls/ca.crt -I -H Accept:application/vnd.oci.image.manifest.v1+json https://localhost:5443/v2/lab/lint-tools/manifests/1.0.0 | grep -i -E 'content-(type|length)|docker-content-digest'
+$ curl -s --cacert /home/learner/sbx/work/tls/ca.crt -I -H Accept:application/vnd.oci.image.manifest.v1+json https://localhost:5443/v2/lab/lint-tools/manifests/1.0.0 | grep -i -E 'content-(type|length)|docker-content-digest'
 content-type: application/vnd.oci.image.manifest.v1+json
 docker-content-digest: sha256:f72f34d5f1be795c6e67dcf06fa0a7cb8997e04ef29b08d69307b35e15e0e98c
 content-length: 778
@@ -1426,10 +1426,10 @@ The repository has two tags: `1.0.0`, and a `sha256-…` tag named after the kit
 The layer holds the static files, under the paths they land at:
 
 ```console
-$ L=$(curl -s --cacert /root/sbx/work/tls/ca.crt -H Accept:application/vnd.oci.image.manifest.v1+json https://localhost:5443/v2/lab/lint-tools/manifests/1.0.0 | jq -r '.layers[0].digest'); curl -s --cacert /root/sbx/work/tls/ca.crt https://localhost:5443/v2/lab/lint-tools/blobs/$L | tar -tzvf -
--rw-r--r-- 1000/1000        17 1970-01-01 00:00:00 home/agent/.config/lint/rules.json
--rw-r--r-- 1000/1000         8 1970-01-01 00:00:00 workspace/.lintignore
-$ L=$(curl -s --cacert /root/sbx/work/tls/ca.crt -H Accept:application/vnd.oci.image.manifest.v1+json https://localhost:5443/v2/lab/lint-tools/manifests/1.0.0 | jq -r '.layers[0].digest'); curl -s --cacert /root/sbx/work/tls/ca.crt https://localhost:5443/v2/lab/lint-tools/blobs/$L | tar -xzOf - spec.yaml | head -n 8
+$ L=$(curl -s --cacert /home/learner/sbx/work/tls/ca.crt -H Accept:application/vnd.oci.image.manifest.v1+json https://localhost:5443/v2/lab/lint-tools/manifests/1.0.0 | jq -r '.layers[0].digest'); curl -s --cacert /home/learner/sbx/work/tls/ca.crt https://localhost:5443/v2/lab/lint-tools/blobs/$L | tar -tzvf -
+-rw-r--r-- 1000/1000        17 1970-01-01 00:00 home/agent/.config/lint/rules.json
+-rw-r--r-- 1000/1000         8 1970-01-01 00:00 workspace/.lintignore
+$ L=$(curl -s --cacert /home/learner/sbx/work/tls/ca.crt -H Accept:application/vnd.oci.image.manifest.v1+json https://localhost:5443/v2/lab/lint-tools/manifests/1.0.0 | jq -r '.layers[0].digest'); curl -s --cacert /home/learner/sbx/work/tls/ca.crt https://localhost:5443/v2/lab/lint-tools/blobs/$L | tar -xzOf - spec.yaml | head -n 8
 tar: spec.yaml: not found in archive
 ```
 
@@ -1445,10 +1445,10 @@ Pushed localhost:5443/lab/lint-tools:1.0.0
 Attached provenance to localhost:5443/lab/lint-tools@sha256:c1dd47e2e08cb10eecaad7deae164713f54a344c773ae41f6e35a4647543dc11
 ```
 
-Same directory, new digest: `c1dd47…`. The signing section explains why. From here on, `C`, `M`, `I` and `U` are shell variables that shorten the commands. These commands ran on the node, in `/root/sbx/work/v2`, the directory the `sbx` container sees as `/work/v2`:
+Same directory, new digest: `c1dd47…`. The signing section explains why. From here on, `C`, `M`, `I` and `U` are shell variables that shorten the commands. These commands ran on the node, in `~/sbx/work/v2`, the directory the `sbx` container sees as `/work/v2`:
 
 ```bash
-C='--cacert /root/sbx/work/tls/ca.crt'
+C='--cacert /home/learner/sbx/work/tls/ca.crt'
 M='-H Accept:application/vnd.oci.image.manifest.v1+json'
 I='-H Accept:application/vnd.oci.image.index.v1+json'
 U=https://localhost:5443/v2/lab/lint-tools
@@ -1725,7 +1725,7 @@ For registries other than the lab's: "For Docker Hub, `sbx kit pull` and `sbx ki
 $ sbx kit push ./v1net localhost:5443/lab/v1net:1.0.0
 Pushed localhost:5443/lab/v1net:1.0.0
 Attached provenance to localhost:5443/lab/v1net@sha256:35c3ff52668e14eb600ab75f413ac6b7e1d732733728410ea565f22e64433794
-$ curl -s --cacert /root/sbx/work/tls/ca.crt -H Accept:application/vnd.oci.image.manifest.v1+json https://localhost:5443/v2/lab/v1net/manifests/1.0.0 | jq .
+$ curl -s --cacert /home/learner/sbx/work/tls/ca.crt -H Accept:application/vnd.oci.image.manifest.v1+json https://localhost:5443/v2/lab/v1net/manifests/1.0.0 | jq .
 {
   "schemaVersion": 2,
   "mediaType": "application/vnd.oci.image.manifest.v1+json",
@@ -2013,7 +2013,7 @@ $ D=$(curl -s $C -I $M $U/manifests/1.0.0 | grep -i docker-content-digest | tr -
 $ D=$(curl -s $C -I $M $U/manifests/1.0.0 | grep -i docker-content-digest | tr -d "\r" | cut -d" " -f2); echo $D; S=$(curl -s $C $I $U/manifests/sha256-${D#sha256:} | jq -r ".manifests[] | select(.artifactType | endswith(\"signature.v1\")) | .digest"); B=$(curl -s $C $M $U/manifests/$S | jq -r ".layers[0].digest"); curl -s $C $U/blobs/$B | jq -r ".messageSignature.messageDigest.digest" | base64 -d | od -An -tx1 | tr -d " \n"; echo
 sha256:59aa17ec57e3e0d348ac826cdb85aa4944c0f203724810bb344e82eb24aee36e
 59aa17ec57e3e0d348ac826cdb85aa4944c0f203724810bb344e82eb24aee36e
-$ openssl pkey -pubin -in /root/sbx/work/v2/cosign.pub -outform DER | sha256sum | cut -c1-64 | xxd -r -p | base64
+$ openssl pkey -pubin -in /home/learner/sbx/work/v2/cosign.pub -outform DER | openssl dgst -sha256 -binary | base64
 nIvH05NQeHg/hQ6X0GTnmtSw9VJLqXUuOCFXvVDRT20=
 ```
 

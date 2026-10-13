@@ -330,7 +330,7 @@ Before a request leaves, "Gordon automatically detects and redacts secrets and o
 portcullis is a small Go library with two functions: "`func Contains(text string) bool // detect`" and "`func Redact(text string) string // scrub`" (from the README). It also has a command, `portcullis-scan`, which "walks a directory tree and prints every secret occurrence found in regular files" (from the source). Build both in the sandbox, from the commit this lesson was written against:
 
 ```console runnable
-$ mkdir -p /root/lab/gordon/portcullis && cd /root/lab/gordon/portcullis
+$ mkdir -p /home/learner/lab/gordon/portcullis && cd /home/learner/lab/gordon/portcullis
 $ curl -fsSL https://codeload.github.com/docker/portcullis/tar.gz/a2eb85db2b08ca2c73739d87df4de58e99fe1b86 | tar -xz --strip-components=1
 $ ls
 LICENSE
@@ -422,7 +422,7 @@ usage: portcullis-scan [flags] <path>
 Now a test file. Some of these values look exactly like real tokens, and a file that holds one verbatim can trip other scanners, like a Git host's push protection. portcullis's own tests build them from pieces for that reason: "Each value is split across string concatenation so the verbatim token never appears on a single source line in case downstream tooling scans the test file itself" (from the source). The shell can do the same:
 
 ```sh runnable
-mkdir -p /root/lab/gordon/app && cd /root/lab/gordon/app
+mkdir -p /home/learner/lab/gordon/app && cd /home/learner/lab/gordon/app
 A30=$(printf '%030d' 0 | tr 0 A)
 A27=$(printf '%027d' 0 | tr 0 A)
 ID=RZPUZDIKQEXAMPLE
@@ -493,7 +493,7 @@ exit 2
 ```
 
 - **`-ignore portcullis/`** skips the library's source, whose tests are full of fixtures. A pattern with a `/` is "anchored to the scan root" (from the source).
-- **Exit 2 in the second scan**: `/root/lab/gordon/db-password`, which you'll make later in this lesson, is mode 600 and owned by root, and the scanner runs as user 65532. It says so and fails, so "a permission problem can't masquerade as a clean result" (from the source).
+- **Exit 2 in the second scan**: `~/lab/gordon/db-password`, which you'll make later in this lesson, is mode 600 and owned by root, and the scanner runs as user 65532. It says so and fails, so "a permission problem can't masquerade as a clean result" (from the source).
 - **Line 8 isn't reported** even though its value is on line 7 too. Detection is by pattern, not by value.
 
 One more property: "The default marker `[REDACTED]` is chosen so it does not match any built-in rule; redacting an already-redacted string is a no-op" (from the README). Sending a line through twice:
@@ -799,9 +799,9 @@ The quickest fix is the one in the log: `-e POSTGRES_PASSWORD=password`. It work
 $ docker run --rm -v db-data:/d --entrypoint ls postgres:16-alpine -A /d
 $ docker rm db
 db
-$ cd /root/lab/gordon
+$ cd /home/learner/lab/gordon
 $ (umask 077; head -c 18 /dev/urandom | base64 > db-password); ls -l db-password
--rw-------    1 root     root            25 Sep 29 08:05 db-password
+-rw------- 1 learner learner 25 Sep 29 08:05 db-password
 $ docker run -d --name db -v db-data:/var/lib/postgresql/data -v "$PWD/db-password:/run/secrets/db-password:ro" -e POSTGRES_PASSWORD_FILE=/run/secrets/db-password postgres:16-alpine
 aa01e9780cb04b172c54f6907ae03712d295b5384ded25386d224e9429148368
 $ docker ps -a --filter name=^db$ --format '{{.Names}} {{.Status}}'
@@ -825,7 +825,7 @@ Where the password is now:
 $ docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' db | grep POSTGRES
 POSTGRES_PASSWORD_FILE=/run/secrets/db-password
 $ docker exec db ls -l /run/secrets/db-password
--rw-------    1 root     root            25 Sep 29 08:05 /run/secrets/db-password
+-rw-------    1 1000     1000            25 Sep 29 08:05 /run/secrets/db-password
 $ docker exec -u postgres db cat /run/secrets/db-password
 cat: can't open '/run/secrets/db-password': Permission denied
 $ docker exec -u postgres db sh -c 'tr "\0" "\n" < /proc/1/environ | cut -d= -f1'
@@ -842,7 +842,7 @@ DOCKER_PG_LLVM_DEPS
 PGDATA
 PATH
 $ docker inspect --format '{{range .Mounts}}{{println .Type .Source "->" .Destination .RW}}{{end}}' db
-bind /root/lab/gordon/db-password -> /run/secrets/db-password false
+bind /home/learner/lab/gordon/db-password -> /run/secrets/db-password false
 volume /var/lib/docker/volumes/db-data/_data -> /var/lib/postgresql/data true
 
 ```
@@ -935,8 +935,8 @@ title: Why is my postgres container crashing on startup?
 goal: |
   The container `db` in the sandbox exited right after it started. It's the docs' own example question. Answer it yourself, then fix it the way you'd want Gordon to.
 
-  1. Before you change anything, write one line to `/root/lab/gordon/why.txt`: `exit <its exit code>: <the first line of its log>`.
-  2. Create `/root/lab/gordon/db-password` holding a password, readable only by its owner.
+  1. Before you change anything, write one line to `~/lab/gordon/why.txt`: `exit <its exit code>: <the first line of its log>`.
+  2. Create `~/lab/gordon/db-password` holding a password, readable only by its owner.
   3. Replace `db` with a container with the same name and image, `postgres:16-alpine`, that:
      - keeps the volume `db-data` at `/var/lib/postgresql/data`
      - mounts your password file read-only at `/run/secrets/db-password`
@@ -946,11 +946,11 @@ goal: |
 hints:
   - "`docker inspect --format '{{.State.ExitCode}}' db`, and `docker logs db 2>&1 | head -1` for the first line."
   - "`(umask 077; …)` in a subshell makes new files mode 600."
-  - "One file as a bind mount: `-v /root/lab/gordon/db-password:/run/secrets/db-password:ro`."
+  - "One file as a bind mount: `-v ~/lab/gordon/db-password:/run/secrets/db-password:ro`."
   - "The image reads the password only when the data directory is empty. If you started it once with a different password, remove `db` and the volume and start again."
 setup: |
-  mkdir -p /root/lab/gordon
-  cd /root/lab/gordon
+  mkdir -p /home/learner/lab/gordon
+  cd /home/learner/lab/gordon
   docker rm -f -v db db2 >/dev/null 2>&1 || true
   docker volume rm -f db-data >/dev/null 2>&1 || true
   rm -f why.txt db-password
@@ -958,11 +958,11 @@ setup: |
   docker wait db >/dev/null
 checks:
   - name: "`why.txt` has the exit code and the first log line"
-    run: cat /root/lab/gordon/why.txt
+    run: cat /home/learner/lab/gordon/why.txt
     expect: "exit 1: Error: Database is uninitialized and superuser password is not specified."
   - name: The password file is readable only by its owner
     run: |
-      f=/root/lab/gordon/db-password; [ -s "$f" ] && stat -c %a "$f"
+      f=/home/learner/lab/gordon/db-password; [ -s "$f" ] && stat -c %a "$f"
     expect: "600"
   - name: "`db` runs `postgres:16-alpine` and accepts connections"
     run: |
@@ -975,20 +975,20 @@ checks:
   - name: "`db-data` and the read-only password file are mounted"
     run: docker inspect --format '{{range .Mounts}}{{println .Type (or .Name .Source) .Destination .RW}}{{end}}' db | grep . | sort
     expect: |-
-      bind /root/lab/gordon/db-password /run/secrets/db-password false
+      bind /home/learner/lab/gordon/db-password /run/secrets/db-password false
       volume db-data /var/lib/postgresql/data true
   - name: The password in your file logs in over the network
     run: |
-      docker exec -e PGPASSWORD="$(cat /root/lab/gordon/db-password)" db sh -c 'psql -h "$(hostname -i)" -U postgres -tAc "select 1"'
+      docker exec -e PGPASSWORD="$(cat /home/learner/lab/gordon/db-password)" db sh -c 'psql -h "$(hostname -i)" -U postgres -tAc "select 1"'
     expect: "1"
 solution: |
-  cd /root/lab/gordon
+  cd /home/learner/lab/gordon
   echo "exit $(docker inspect --format '{{.State.ExitCode}}' db): $(docker logs db 2>&1 | head -1)" > why.txt
   (umask 077; head -c 18 /dev/urandom | base64 > db-password)
   docker rm db
   docker run -d --name db \
     -v db-data:/var/lib/postgresql/data \
-    -v /root/lab/gordon/db-password:/run/secrets/db-password:ro \
+    -v /home/learner/lab/gordon/db-password:/run/secrets/db-password:ro \
     -e POSTGRES_PASSWORD_FILE=/run/secrets/db-password \
     postgres:16-alpine
 ```
@@ -997,22 +997,22 @@ solution: |
 id: gordon-redact
 title: What would Gordon's redaction miss?
 goal: |
-  `/root/lab/gordon/portcullis` holds portcullis's source at the lesson's commit, with the `cmd/redact` command from the lesson already added.
+  `~/lab/gordon/portcullis` holds portcullis's source at the lesson's commit, with the `cmd/redact` command from the lesson already added.
 
   1. Build `lab/portcullis:2` from it with a Dockerfile of your own:
      - a static build of both commands in `golang:1.27-alpine`
      - a final image with nothing in it but the two binaries, `/portcullis-scan` and `/redact`, in one layer
      - running as user 65532
      - `/portcullis-scan` as its entrypoint, and `/scan` as its default argument, so `docker run --rm -v "$PWD:/scan:ro" lab/portcullis:2` scans the current directory with no arguments
-  2. `/root/lab/gordon/shop/.env` is a project's environment file. Write `/root/lab/gordon/shop/missed.txt`: the names of the variables whose lines `redact` leaves unchanged, one per line, sorted.
+  2. `~/lab/gordon/shop/.env` is a project's environment file. Write `~/lab/gordon/shop/missed.txt`: the names of the variables whose lines `redact` leaves unchanged, one per line, sorted.
 hints:
   - "`go build -o /out/ ./cmd/...` builds every command under `cmd` into `/out/`. `CGO_ENABLED=0` makes them static."
   - "`FROM scratch` starts from nothing, and one `COPY --from=build` makes one layer."
   - "`ENTRYPOINT` is the program, `CMD` its default arguments. Both in JSON form."
   - "Run `redact` with `--entrypoint /redact` and the file on standard input. `grep -Fxf .env` keeps the output lines that appear, whole, in `.env`."
 setup: |
-  mkdir -p /root/lab/gordon/portcullis /root/lab/gordon/shop
-  cd /root/lab/gordon/portcullis
+  mkdir -p /home/learner/lab/gordon/portcullis /home/learner/lab/gordon/shop
+  cd /home/learner/lab/gordon/portcullis
   [ -f go.mod ] || curl -fsSL https://codeload.github.com/docker/portcullis/tar.gz/a2eb85db2b08ca2c73739d87df4de58e99fe1b86 | tar -xz --strip-components=1
   mkdir -p cmd/redact
   cat > cmd/redact/main.go <<'GO'
@@ -1037,7 +1037,7 @@ setup: |
   GO
   rm -f Dockerfile
   docker rmi -f lab/portcullis:2 >/dev/null 2>&1 || true
-  cd /root/lab/gordon/shop
+  cd /home/learner/lab/gordon/shop
   rm -f missed.txt
   A30=$(printf '%030d' 0 | tr 0 A)
   A27=$(printf '%027d' 0 | tr 0 A)
@@ -1067,16 +1067,16 @@ checks:
     expect: token [REDACTED] here
   - name: "With no arguments, it scans `/scan` and finds secrets in `shop`"
     run: |
-      cd /root/lab/gordon/shop && docker run --rm --pull never -v "$PWD:/scan:ro" lab/portcullis:2 | cut -d: -f1,2 | tr '\n' ' '; docker run --rm --pull never -v "$PWD:/scan:ro" lab/portcullis:2 >/dev/null; echo "exit $?"
+      cd /home/learner/lab/gordon/shop && docker run --rm --pull never -v "$PWD:/scan:ro" lab/portcullis:2 | cut -d: -f1,2 | tr '\n' ' '; docker run --rm --pull never -v "$PWD:/scan:ro" lab/portcullis:2 >/dev/null; echo "exit $?"
     expect: .env:1 .env:2 .env:4 .env:5 .env:6 exit 1
   - name: "`missed.txt` names the lines `redact` leaves alone"
-    run: cat /root/lab/gordon/shop/missed.txt
+    run: cat /home/learner/lab/gordon/shop/missed.txt
     expect: |-
       ADMIN_PASSWORD
       BACKUP_TOKEN
       JWT_SECRET
 solution: |
-  cd /root/lab/gordon/portcullis
+  cd /home/learner/lab/gordon/portcullis
   cat > Dockerfile <<'DF'
   FROM golang:1.27-alpine AS build
   WORKDIR /src
@@ -1090,7 +1090,7 @@ solution: |
   CMD ["/scan"]
   DF
   docker build -q -t lab/portcullis:2 .
-  cd /root/lab/gordon/shop
+  cd /home/learner/lab/gordon/shop
   docker run --rm -i --entrypoint /redact lab/portcullis:2 < .env | grep -Fxf .env | cut -d= -f1 | sort > missed.txt
 ```
 

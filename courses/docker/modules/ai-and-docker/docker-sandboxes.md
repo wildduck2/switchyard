@@ -116,7 +116,7 @@ The Switchyard node is a container, and it has no `/dev/kvm`:
 
 ```console
 $ ls -l /dev/kvm
-ls: /dev/kvm: No such file or directory
+ls: cannot access '/dev/kvm': No such file or directory
 ```
 
 So it cannot start a local sandbox. It can still download the release, check it and run every `sbx` command that does not start a VM, which is how this lesson captured its output. The release archive for Linux on Arm, checked against the SHA-256 on the release page:
@@ -126,17 +126,17 @@ $ curl -fsSL -o sbx.tgz https://github.com/docker/sbx-releases/releases/download
 $ echo "b20da2e5e2ba7a67151a19821960c657c08d8fa8dcfdf5e9751f284d6e55ffa8  sbx.tgz" | sha256sum -c
 sbx.tgz: OK
 $ tar -tzvf sbx.tgz
-drwxr-xr-x root/root         0 2026-09-28 15:59:18 docker-sbx/
--rwxr-xr-x root/root      3136 2026-09-28 15:59:18 docker-sbx/install.sh
--rwxr-xr-x root/root  13225920 2026-09-28 15:59:18 docker-sbx/containerd-shim-nerdbox-v1
--rwxr-xr-x root/root  11107512 2026-09-28 15:59:18 docker-sbx/libsailor.so
--rwxr-xr-x root/root   1048720 2026-09-28 15:59:18 docker-sbx/mkfs.erofs
--rw-r--r-- root/root       601 2026-09-28 15:59:18 docker-sbx/apparmor-profile
--rw-r--r-- root/root  19171840 2026-09-28 15:59:18 docker-sbx/nerdbox-kernel-arm64_4k
--rw-r--r-- root/root       405 2026-09-28 15:59:18 docker-sbx/LICENSE
--rw-r--r-- root/root  12966046 2026-09-28 15:59:18 docker-sbx/THIRD-PARTY-NOTICES
--rw-r--r-- root/root  12001280 2026-09-28 15:59:18 docker-sbx/nerdbox-rootfs-arm64.erofs
--rwxr-xr-x root/root 140797048 2026-09-28 15:59:18 docker-sbx/sbx
+drwxr-xr-x root/root         0 2026-09-28 15:59 docker-sbx/
+-rwxr-xr-x root/root      3136 2026-09-28 15:59 docker-sbx/install.sh
+-rwxr-xr-x root/root  13225920 2026-09-28 15:59 docker-sbx/containerd-shim-nerdbox-v1
+-rwxr-xr-x root/root  11107512 2026-09-28 15:59 docker-sbx/libsailor.so
+-rwxr-xr-x root/root   1048720 2026-09-28 15:59 docker-sbx/mkfs.erofs
+-rw-r--r-- root/root       601 2026-09-28 15:59 docker-sbx/apparmor-profile
+-rw-r--r-- root/root  19171840 2026-09-28 15:59 docker-sbx/nerdbox-kernel-arm64_4k
+-rw-r--r-- root/root       405 2026-09-28 15:59 docker-sbx/LICENSE
+-rw-r--r-- root/root  12966046 2026-09-28 15:59 docker-sbx/THIRD-PARTY-NOTICES
+-rw-r--r-- root/root  12001280 2026-09-28 15:59 docker-sbx/nerdbox-rootfs-arm64.erofs
+-rwxr-xr-x root/root 140797048 2026-09-28 15:59 docker-sbx/sbx
 ```
 
 Each file, from its name and from `install.sh`:
@@ -374,9 +374,9 @@ You seldom start it yourself: commands that need it start it, and print `Startin
 ```console
 $ sbx daemon status
 Status: stopped
-Socket: /root/.local/state/sandboxes/sandboxes/sandboxd/sandboxd.sock (not connected)
+Socket: /home/learner/.local/state/sandboxes/sandboxes/sandboxd/sandboxd.sock (not connected)
 $ sbx daemon start
-Starting daemon at /root/.local/state/sandboxes/sandboxes/sandboxd/sandboxd.sock (Ctrl+C to stop)...
+Starting daemon at /home/learner/.local/state/sandboxes/sandboxes/sandboxd/sandboxd.sock (Ctrl+C to stop)...
 ```
 
 Without `-d`, `daemon start` stays in the foreground until Ctrl+C. From another shell:
@@ -384,8 +384,8 @@ Without `-d`, `daemon start` stays in the foreground until Ctrl+C. From another 
 ```console
 $ sbx daemon status
 Status: running
-Socket: /root/.local/state/sandboxes/sandboxes/sandboxd/sandboxd.sock
-Logs: /root/.local/state/sandboxes/sandboxes/sandboxd/daemon.log
+Socket: /home/learner/.local/state/sandboxes/sandboxes/sandboxd/sandboxd.sock
+Logs: /home/learner/.local/state/sandboxes/sandboxes/sandboxd/daemon.log
 ```
 
 The socket is a Unix socket with an HTTP API, like the Docker Engine's. Its health route answers without a sign-in:
@@ -417,29 +417,29 @@ On Linux, `sbx` follows the XDG base directories. After a few commands on the no
 
 ```console
 $ find ~/.local/state/sandboxes ~/.config ~/.cache -maxdepth 4
-/root/.local/state/sandboxes/sandboxes/sandboxd/sandboxd.lock
-/root/.local/state/sandboxes/sandboxes/sandboxd/crashes
-/root/.local/state/sandboxes/sandboxes/sandboxd/sandboxd.sock
-/root/.local/state/sandboxes/sandboxes/sandboxd/daemon.log
-/root/.local/state/sandboxes/sandboxes/sandboxd/client.log
-/root/.local/state/sandboxes/sandboxes/sandboxd/mcp/gateways
-/root/.local/state/sandboxes/sandboxes/sandboxd/mcp/servers
-/root/.local/state/sandboxes/sandboxes/sandboxd/mcp/mcp.log
-/root/.local/state/sandboxes/sandboxes/sandboxd/docker.sock
-/root/.local/state/sandboxes/sandboxes/sandboxd/containerd/root
-/root/.local/state/sandboxes/sandboxes/sandboxd/containerd/containerd.sock.ttrpc
-/root/.local/state/sandboxes/sandboxes/sandboxd/containerd/state
-/root/.local/state/sandboxes/sandboxes/sandboxd/sandboxd.pid
-/root/.local/state/sandboxes/sandboxes/sandboxd/kit-registry
-/root/.local/state/sandboxes/sandboxes/sandboxd/runtimes
-/root/.local/state/sandboxes/sandboxes/auditkit/…
-/root/.config/com.docker.sandboxes/com.docker.sandboxes/sandboxes/.posixage.lock
-/root/.config/com.docker.sandboxes/com.docker.sandboxes-auth/sandboxes-auth/.posixage.lock
-/root/.config/sandboxes/sandboxes/locks/…
-/root/.config/sandboxes/sandboxes/settings.json.lock
+/home/learner/.local/state/sandboxes/sandboxes/sandboxd/sandboxd.lock
+/home/learner/.local/state/sandboxes/sandboxes/sandboxd/crashes
+/home/learner/.local/state/sandboxes/sandboxes/sandboxd/sandboxd.sock
+/home/learner/.local/state/sandboxes/sandboxes/sandboxd/daemon.log
+/home/learner/.local/state/sandboxes/sandboxes/sandboxd/client.log
+/home/learner/.local/state/sandboxes/sandboxes/sandboxd/mcp/gateways
+/home/learner/.local/state/sandboxes/sandboxes/sandboxd/mcp/servers
+/home/learner/.local/state/sandboxes/sandboxes/sandboxd/mcp/mcp.log
+/home/learner/.local/state/sandboxes/sandboxes/sandboxd/docker.sock
+/home/learner/.local/state/sandboxes/sandboxes/sandboxd/containerd/root
+/home/learner/.local/state/sandboxes/sandboxes/sandboxd/containerd/containerd.sock.ttrpc
+/home/learner/.local/state/sandboxes/sandboxes/sandboxd/containerd/state
+/home/learner/.local/state/sandboxes/sandboxes/sandboxd/sandboxd.pid
+/home/learner/.local/state/sandboxes/sandboxes/sandboxd/kit-registry
+/home/learner/.local/state/sandboxes/sandboxes/sandboxd/runtimes
+/home/learner/.local/state/sandboxes/sandboxes/auditkit/…
+/home/learner/.config/com.docker.sandboxes/com.docker.sandboxes/sandboxes/.posixage.lock
+/home/learner/.config/com.docker.sandboxes/com.docker.sandboxes-auth/sandboxes-auth/.posixage.lock
+/home/learner/.config/sandboxes/sandboxes/locks/…
+/home/learner/.config/sandboxes/sandboxes/settings.json.lock
 …
-/root/.cache/sandboxes/sandboxes/policykit/governor.db
-/root/.cache/sandboxes/sandboxes/unleash-toggles-production.json
+/home/learner/.cache/sandboxes/sandboxes/policykit/governor.db
+/home/learner/.cache/sandboxes/sandboxes/unleash-toggles-production.json
 …
 ```
 
@@ -467,7 +467,7 @@ sbx diagnose
   ! Binary version — could not check for updates
       fetch latest release: Get "https://api.github.com/repos/docker/sbx-releases/releases/latest": tls: failed to verify certificate: x509: certificate signed by unknown authority
   ✗ Daemon — not reachable
-      Get "http://localhost/daemon/health": dial unix /root/.local/state/sandboxes/sandboxes/sandboxd/sandboxd.sock: connect: no such file or directory
+      Get "http://localhost/daemon/health": dial unix /home/learner/.local/state/sandboxes/sandboxes/sandboxd/sandboxd.sock: connect: no such file or directory
       → Run: sbx daemon start
   ⊘ Daemon diagnostics (Daemon unavailable)
 

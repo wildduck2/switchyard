@@ -55,9 +55,9 @@ The SDK needs Node.js 20 or later. Nothing else: "You don't need the Docker CLI 
 Make a project folder and install the SDK into it. The install is the only step with network access:
 
 ```console runnable
-$ mkdir -p /root/lab/sdkapp && cd /root/lab/sdkapp
+$ mkdir -p /home/learner/lab/sdkapp && cd /home/learner/lab/sdkapp
 $ printf '{"type":"module","private":true}\n' > package.json
-$ docker run --rm -v /root/lab/sdkapp:/app -w /app node:22-slim npm install --no-audit --no-fund @docker/sandboxes@0.51.0
+$ docker run --rm -v /home/learner/lab/sdkapp:/app -w /app node:22-slim npm install --no-audit --no-fund @docker/sandboxes@0.51.0
 added 20 packages in 5s
 …
 $ cat package.json
@@ -65,14 +65,14 @@ $ cat package.json
 ```
 
 - `"type":"module"` makes `.mjs` and `.js` files ES modules, so `import` and top-level `await` work. The docs' tutorial does the same with `npm pkg set type=module`.
-- `-v /root/lab/sdkapp:/app -w /app` puts the project in the container, so `node_modules` lands on the node and later runs reuse it.
+- `-v ~/lab/sdkapp:/app -w /app` puts the project in the container, so `node_modules` lands on the node and later runs reuse it.
 - `@docker/sandboxes@0.51.0` pins the version this lesson was written against. The package is young, and "Features, interfaces, and behavior may change" (from the docs).
 - The `…` stands for npm's notice about a newer npm.
 
 `npm ls --all` shows what came with it:
 
 ```console runnable
-$ docker run --rm -v /root/lab/sdkapp:/app -w /app node:22-slim npm ls --all
+$ docker run --rm -v /home/learner/lab/sdkapp:/app -w /app node:22-slim npm ls --all
 app@ /app
 `-- @docker/sandboxes@0.51.0
   +-- @bufbuild/protobuf@2.15.0
@@ -97,7 +97,7 @@ app@ /app
 
 Every `Sandboxes` client accepts a `fetch` option: a function with the same shape as the global `fetch`. The SDK sends every management request through it. For requests to a sandbox's own endpoint, it builds a second client with `endpointClientFactory`. The lab passes its own function to both, so no request leaves the container.
 
-Save this as `/root/lab/sdkapp/lab.mjs`. The tasks at the end use the same file.
+Save this as `~/lab/sdkapp/lab.mjs`. The tasks at the end use the same file.
 
 ```js
 // A stand-in for Docker Cloud Sandboxes. It answers every request the SDK
@@ -208,7 +208,7 @@ $ cat > run.sh <<'EOF'
 #!/bin/sh
 # ./run.sh FILE [docker run options]: run FILE with Node 22, offline.
 f=$1; shift
-exec docker run --rm --network none "$@" -v /root/lab/sdkapp:/app -w /app node:22-slim node "$f"
+exec docker run --rm --network none "$@" -v /home/learner/lab/sdkapp:/app -w /app node:22-slim node "$f"
 EOF
 $ chmod +x run.sh
 ```
@@ -2094,13 +2094,13 @@ items:
     text: "Every created sandbox, volume, snapshot, image, port and policy has a place in the program that deletes it, and `close()` is in a `finally`."
 ```
 
-The three tasks use the lab from the start of the lesson in `/root/lab/sdkapp`: the SDK, `lab.mjs` and `run.sh`. Each task's setup puts them back if they're missing. Every check runs your program with `./run.sh` and reads `requests.jsonl`.
+The three tasks use the lab from the start of the lesson in `~/lab/sdkapp`: the SDK, `lab.mjs` and `run.sh`. Each task's setup puts them back if they're missing. Every check runs your program with `./run.sh` and reads `requests.jsonl`.
 
 ```task
 id: sdk-launch
 title: A nightly test sandbox from a kit
 goal: |
-  Write `/root/lab/sdkapp/launch.mjs`. It imports `client` from `./lab.mjs` and launches the bundled `shell` kit with:
+  Write `~/lab/sdkapp/launch.mjs`. It imports `client` from `./lab.mjs` and launches the bundled `shell` kit with:
 
   1. the display name `nightly-tests`
   2. the `medium` size
@@ -2111,24 +2111,24 @@ goal: |
 
   Then it waits until the sandbox is running and prints the running sandbox's name and status, separated by a space.
 
-  Run it with `./run.sh launch.mjs` from `/root/lab/sdkapp`, and read what it sent with `jq . requests.jsonl`.
+  Run it with `./run.sh launch.mjs` from `~/lab/sdkapp`, and read what it sent with `jq . requests.jsonl`.
 hints:
   - "`client.kits.launch(name, input, options)`: the idempotency key goes in the third argument."
   - "The lifetime is `lifecycle: { timeoutMs, onTimeout }`, in milliseconds. Two hours is `2 * 60 * 60 * 1000`."
   - "Secrets go in `storage: { secrets: [...] }`, by resource name."
   - "`launch()` returns a handle in `creating`. `waitUntilRunning()` returns a new one."
 setup: |
-  mkdir -p /root/lab/sdkapp
-  cd /root/lab/sdkapp
+  mkdir -p /home/learner/lab/sdkapp
+  cd /home/learner/lab/sdkapp
   [ -f node_modules/@docker/sandboxes/package.json ] || {
     printf '{"type":"module","private":true}\n' > package.json
-    docker run --rm -v /root/lab/sdkapp:/app -w /app node:22-slim npm install --no-audit --no-fund --loglevel=error @docker/sandboxes@0.51.0
+    docker run --rm -v /home/learner/lab/sdkapp:/app -w /app node:22-slim npm install --no-audit --no-fund --loglevel=error @docker/sandboxes@0.51.0
   }
   cat > run.sh <<'SH'
   #!/bin/sh
   # ./run.sh FILE [docker run options]: run FILE with Node 22, offline.
   f=$1; shift
-  exec docker run --rm --network none "$@" -v /root/lab/sdkapp:/app -w /app node:22-slim node "$f"
+  exec docker run --rm --network none "$@" -v /home/learner/lab/sdkapp:/app -w /app node:22-slim node "$f"
   SH
   chmod +x run.sh
   cat > lab.mjs <<'JS'
@@ -2226,30 +2226,30 @@ setup: |
 checks:
   - name: "`launch.mjs` prints `sandboxes/sbx_02lab running`"
     run: |
-      cd /root/lab/sdkapp && ./run.sh launch.mjs 2>&1 | tail -1
+      cd /home/learner/lab/sdkapp && ./run.sh launch.mjs 2>&1 | tail -1
     expect: sandboxes/sbx_02lab running
   - name: It launches the bundled `shell` kit
     run: |
-      cd /root/lab/sdkapp && ./run.sh launch.mjs >/dev/null 2>&1; jq -r 'select(.method == "POST" and .path == "/v1/sandboxes") | .body.kits[0].artifact.ref.ref' requests.jsonl
+      cd /home/learner/lab/sdkapp && ./run.sh launch.mjs >/dev/null 2>&1; jq -r 'select(.method == "POST" and .path == "/v1/sandboxes") | .body.kits[0].artifact.ref.ref' requests.jsonl
     expect: shell
   - name: It's medium, 4 CPUs and 8192 MiB
     run: |
-      cd /root/lab/sdkapp && ./run.sh launch.mjs >/dev/null 2>&1; jq -r 'select(.method == "POST" and .path == "/v1/sandboxes") | .body.resources | "\(.cpus) \(.memoryMib)"' requests.jsonl
+      cd /home/learner/lab/sdkapp && ./run.sh launch.mjs >/dev/null 2>&1; jq -r 'select(.method == "POST" and .path == "/v1/sandboxes") | .body.resources | "\(.cpus) \(.memoryMib)"' requests.jsonl
     expect: 4 8192
   - name: It stops after two hours
     run: |
-      cd /root/lab/sdkapp && ./run.sh launch.mjs >/dev/null 2>&1; jq -r 'select(.method == "POST" and .path == "/v1/sandboxes") | .body.features.timeouts | "\(.timeout) \(.onTimeout)"' requests.jsonl
+      cd /home/learner/lab/sdkapp && ./run.sh launch.mjs >/dev/null 2>&1; jq -r 'select(.method == "POST" and .path == "/v1/sandboxes") | .body.features.timeouts | "\(.timeout) \(.onTimeout)"' requests.jsonl
     expect: 7200s stop
   - name: The secret is attached and `RUN` is `nightly`
     run: |
-      cd /root/lab/sdkapp && ./run.sh launch.mjs >/dev/null 2>&1; jq -r 'select(.method == "POST" and .path == "/v1/sandboxes") | "\(.body.features.storedSecrets.secrets | join(",")) \(.body.environment.RUN)"' requests.jsonl
+      cd /home/learner/lab/sdkapp && ./run.sh launch.mjs >/dev/null 2>&1; jq -r 'select(.method == "POST" and .path == "/v1/sandboxes") | "\(.body.features.storedSecrets.secrets | join(",")) \(.body.environment.RUN)"' requests.jsonl
     expect: secrets/sec_01lab nightly
   - name: It's `nightly-tests`, created under the key `nightly-2026-09-29`
     run: |
-      cd /root/lab/sdkapp && ./run.sh launch.mjs >/dev/null 2>&1; jq -r 'select(.method == "POST" and .path == "/v1/sandboxes") | "\(.body.displayName) \(.idempotencyKey)"' requests.jsonl
+      cd /home/learner/lab/sdkapp && ./run.sh launch.mjs >/dev/null 2>&1; jq -r 'select(.method == "POST" and .path == "/v1/sandboxes") | "\(.body.displayName) \(.idempotencyKey)"' requests.jsonl
     expect: nightly-tests nightly-2026-09-29
 solution: |
-  cd /root/lab/sdkapp
+  cd /home/learner/lab/sdkapp
   cat > launch.mjs <<'JS'
   import { client } from './lab.mjs';
 
@@ -2270,7 +2270,7 @@ solution: |
 id: sdk-job
 title: A test job that reports honestly
 goal: |
-  `/root/lab/sdkapp/job.mjs` runs a project's tests in the existing sandbox `sandboxes/sbx_01lab`. It says `tests passed` whatever happens, and then it tries to delete the sandbox, which the team wants to keep. Run it with `./run.sh job.mjs` and read `requests.jsonl` to see why.
+  `~/lab/sdkapp/job.mjs` runs a project's tests in the existing sandbox `sandboxes/sbx_01lab`. It says `tests passed` whatever happens, and then it tries to delete the sandbox, which the team wants to keep. Run it with `./run.sh job.mjs` and read `requests.jsonl` to see why.
 
   Fix it so that it:
 
@@ -2284,17 +2284,17 @@ hints:
   - "`sandbox.stop({ idempotencyKey })` returns a new handle. Wait on that one."
   - "Set `process.exitCode` instead of calling `process.exit()`, so the program still stops the sandbox and closes the client."
 setup: |
-  mkdir -p /root/lab/sdkapp
-  cd /root/lab/sdkapp
+  mkdir -p /home/learner/lab/sdkapp
+  cd /home/learner/lab/sdkapp
   [ -f node_modules/@docker/sandboxes/package.json ] || {
     printf '{"type":"module","private":true}\n' > package.json
-    docker run --rm -v /root/lab/sdkapp:/app -w /app node:22-slim npm install --no-audit --no-fund --loglevel=error @docker/sandboxes@0.51.0
+    docker run --rm -v /home/learner/lab/sdkapp:/app -w /app node:22-slim npm install --no-audit --no-fund --loglevel=error @docker/sandboxes@0.51.0
   }
   cat > run.sh <<'SH'
   #!/bin/sh
   # ./run.sh FILE [docker run options]: run FILE with Node 22, offline.
   f=$1; shift
-  exec docker run --rm --network none "$@" -v /root/lab/sdkapp:/app -w /app node:22-slim node "$f"
+  exec docker run --rm --network none "$@" -v /home/learner/lab/sdkapp:/app -w /app node:22-slim node "$f"
   SH
   chmod +x run.sh
   cat > lab.mjs <<'JS'
@@ -2401,22 +2401,22 @@ setup: |
 checks:
   - name: "It runs `npm test` as a program and its argument"
     run: |
-      cd /root/lab/sdkapp && ./run.sh job.mjs >/dev/null 2>&1; jq -c 'select(.path == "/v1/processes") | .body.cmd' requests.jsonl
+      cd /home/learner/lab/sdkapp && ./run.sh job.mjs >/dev/null 2>&1; jq -c 'select(.path == "/v1/processes") | .body.cmd' requests.jsonl
     match: '\["npm","test"\]|\["sh","-c","npm test"\]'
   - name: It prints the test output and exits with its exit code
     run: |
-      cd /root/lab/sdkapp && { ./run.sh job.mjs 2>/dev/null; echo "exit $?"; } | awk 'NR == 1 { first = $0 } { last = $0 } END { print first " / " last }'
+      cd /home/learner/lab/sdkapp && { ./run.sh job.mjs 2>/dev/null; echo "exit $?"; } | awk 'NR == 1 { first = $0 } { last = $0 } END { print first " / " last }'
     expect: tests 42, pass 41, fail 1 / exit 1
   - name: It stops the sandbox with the key `job-42-stop` and never deletes it
     run: |
-      cd /root/lab/sdkapp && ./run.sh job.mjs >/dev/null 2>&1; jq -r 'select(.method == "DELETE" or (.path | test("/(stop|start)$"))) | "\(.method) \(.path) \(.idempotencyKey)"' requests.jsonl
+      cd /home/learner/lab/sdkapp && ./run.sh job.mjs >/dev/null 2>&1; jq -r 'select(.method == "DELETE" or (.path | test("/(stop|start)$"))) | "\(.method) \(.path) \(.idempotencyKey)"' requests.jsonl
     expect: POST /v1/sandboxes/sbx_01lab/stop job-42-stop
   - name: It waits until the sandbox is stopped
     run: |
-      cd /root/lab/sdkapp && ./run.sh job.mjs 2>/dev/null | tail -1
+      cd /home/learner/lab/sdkapp && ./run.sh job.mjs 2>/dev/null | tail -1
     expect: sandboxes/sbx_01lab stopped
 solution: |
-  cd /root/lab/sdkapp
+  cd /home/learner/lab/sdkapp
   cat > job.mjs <<'JS'
   import { client } from './lab.mjs';
 
@@ -2435,7 +2435,7 @@ solution: |
 id: sdk-retry
 title: A create that survives a busy service
 goal: |
-  Write `/root/lab/sdkapp/retry.mjs`. It imports `client` from `./lab.mjs` and creates the sandbox for job 42 with `client.create()`: image `node:22`, display name `job-42`, size `small`.
+  Write `~/lab/sdkapp/retry.mjs`. It imports `client` from `./lab.mjs` and creates the sandbox for job 42 with `client.create()`: image `node:22`, display name `job-42`, size `small`.
 
   The service is sometimes busy. Make the program retry without ever creating two sandboxes:
 
@@ -2449,17 +2449,17 @@ hints:
   - "`import { RequestError } from '@docker/sandboxes'`: the API's code is `error.raw.code`."
   - "Count attempts from 1, and stop when the error isn't `unavailable` or the count reaches 4."
 setup: |
-  mkdir -p /root/lab/sdkapp
-  cd /root/lab/sdkapp
+  mkdir -p /home/learner/lab/sdkapp
+  cd /home/learner/lab/sdkapp
   [ -f node_modules/@docker/sandboxes/package.json ] || {
     printf '{"type":"module","private":true}\n' > package.json
-    docker run --rm -v /root/lab/sdkapp:/app -w /app node:22-slim npm install --no-audit --no-fund --loglevel=error @docker/sandboxes@0.51.0
+    docker run --rm -v /home/learner/lab/sdkapp:/app -w /app node:22-slim npm install --no-audit --no-fund --loglevel=error @docker/sandboxes@0.51.0
   }
   cat > run.sh <<'SH'
   #!/bin/sh
   # ./run.sh FILE [docker run options]: run FILE with Node 22, offline.
   f=$1; shift
-  exec docker run --rm --network none "$@" -v /root/lab/sdkapp:/app -w /app node:22-slim node "$f"
+  exec docker run --rm --network none "$@" -v /home/learner/lab/sdkapp:/app -w /app node:22-slim node "$f"
   SH
   chmod +x run.sh
   cat > lab.mjs <<'JS'
@@ -2557,24 +2557,24 @@ setup: |
 checks:
   - name: "A quiet service: one create, and the program prints the sandbox"
     run: |
-      cd /root/lab/sdkapp && ./run.sh retry.mjs 2>&1; jq -r '.body | "\(.imageRef) \(.displayName) \(.resources.cpus)/\(.resources.memoryMib)"' requests.jsonl
+      cd /home/learner/lab/sdkapp && ./run.sh retry.mjs 2>&1; jq -r '.body | "\(.imageRef) \(.displayName) \(.resources.cpus)/\(.resources.memoryMib)"' requests.jsonl
     expect: |-
       sandboxes/sbx_02lab creating
       node:22 job-42 2/4096
   - name: "Two 503s, then success, all under `job-42-create`"
     run: |
-      cd /root/lab/sdkapp && ./run.sh retry.mjs -e LAB_UNAVAILABLE=2 >/dev/null 2>&1; s=$?; echo "exit $s: $(jq -rs 'map("\(.idempotencyKey) \(.status)") | join(", ")' requests.jsonl)"
+      cd /home/learner/lab/sdkapp && ./run.sh retry.mjs -e LAB_UNAVAILABLE=2 >/dev/null 2>&1; s=$?; echo "exit $s: $(jq -rs 'map("\(.idempotencyKey) \(.status)") | join(", ")' requests.jsonl)"
     expect: "exit 0: job-42-create 503, job-42-create 503, job-42-create 202"
   - name: "A service that stays busy: four attempts, then exit 1"
     run: |
-      cd /root/lab/sdkapp && ./run.sh retry.mjs -e LAB_UNAVAILABLE=9 >/dev/null 2>&1; s=$?; echo "exit $s: $(jq -rs 'map("\(.idempotencyKey) \(.status)") | join(", ")' requests.jsonl)"
+      cd /home/learner/lab/sdkapp && ./run.sh retry.mjs -e LAB_UNAVAILABLE=9 >/dev/null 2>&1; s=$?; echo "exit $s: $(jq -rs 'map("\(.idempotencyKey) \(.status)") | join(", ")' requests.jsonl)"
     expect: "exit 1: job-42-create 503, job-42-create 503, job-42-create 503, job-42-create 503"
   - name: "A 403 isn't retried"
     run: |
-      cd /root/lab/sdkapp && ./run.sh retry.mjs -e LAB_DENIED=1 >/dev/null 2>&1; s=$?; echo "exit $s: $(jq -rs 'map("\(.idempotencyKey) \(.status)") | join(", ")' requests.jsonl)"
+      cd /home/learner/lab/sdkapp && ./run.sh retry.mjs -e LAB_DENIED=1 >/dev/null 2>&1; s=$?; echo "exit $s: $(jq -rs 'map("\(.idempotencyKey) \(.status)") | join(", ")' requests.jsonl)"
     expect: "exit 1: job-42-create 403"
 solution: |
-  cd /root/lab/sdkapp
+  cd /home/learner/lab/sdkapp
   cat > retry.mjs <<'JS'
   import { RequestError } from '@docker/sandboxes';
   import { client } from './lab.mjs';

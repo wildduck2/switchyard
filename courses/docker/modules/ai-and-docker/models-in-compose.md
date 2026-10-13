@@ -388,8 +388,8 @@ The **`type`** is looked up as, in order (from the docs): "A Docker CLI plugin (
 
 ```sh
 #!/bin/sh
-echo "$(date -u +%T) args: $*" >> /root/lab/prov/calls.log
-echo "$(date -u +%T) COMPOSE_PROVIDER_MESSAGES=$COMPOSE_PROVIDER_MESSAGES" >> /root/lab/prov/calls.log
+echo "$(date -u +%T) args: $*" >> /home/learner/lab/prov/calls.log
+echo "$(date -u +%T) COMPOSE_PROVIDER_MESSAGES=$COMPOSE_PROVIDER_MESSAGES" >> /home/learner/lab/prov/calls.log
 case " $* " in
   *" up "*)
     echo '{"type":"info","message":"creating the bucket"}'
@@ -407,7 +407,7 @@ esac
 services:
   store:
     provider:
-      type: /root/lab/prov/labprov
+      type: /home/learner/lab/prov/labprov
       options:
         size: 10
         region: lab-1
@@ -504,7 +504,7 @@ explain: "Short syntax: the key upper-cased, hyphens to underscores, then _URL a
 id: chat-compose
 title: A chat service with its model
 goal: |
-  In `/root/lab/chat`, write a `compose.yaml` and start it:
+  In `~/lab/chat`, write a `compose.yaml` and start it:
 
   - A service `bot` from `alpine:3.22` that runs `sleep infinity`.
   - A model `llm`, `ai/smollm2:360M-Q4_K_M`, with a context of 2048 tokens and the runtime flags `--temp 0`.
@@ -518,24 +518,24 @@ setup: |
   docker model install-runner >/dev/null 2>&1
   docker model pull ai/smollm2:360M-Q4_K_M >/dev/null 2>&1
   docker model configure --context-size -1 ai/smollm2:360M-Q4_K_M >/dev/null 2>&1
-  mkdir -p /root/lab/chat
-  cd /root/lab/chat && docker compose down >/dev/null 2>&1
-  rm -f /root/lab/chat/compose.yaml
+  mkdir -p /home/learner/lab/chat
+  cd /home/learner/lab/chat && docker compose down >/dev/null 2>&1
+  rm -f /home/learner/lab/chat/compose.yaml
 checks:
   - name: bot is running
-    run: cd /root/lab/chat && docker compose ps --format '{{.Service}} {{.State}}'
+    run: cd /home/learner/lab/chat && docker compose ps --format '{{.Service}} {{.State}}'
     expect: bot running
   - name: bot has the model's URL and name under the chosen names
-    run: cd /root/lab/chat && docker compose exec -T bot sh -c 'echo "$LLM_BASE $LLM_NAME"'
+    run: cd /home/learner/lab/chat && docker compose exec -T bot sh -c 'echo "$LLM_BASE $LLM_NAME"'
     expect: http://172.17.0.1:12434/v1/ ai/smollm2:360M-Q4_K_M
   - name: Compose configured the model with the context and flags
     run: docker model configure show ai/smollm2:360M-Q4_K_M | jq -r '.[] | select(.Mode == "completion") | "\(.Config["context-size"]) \(.Config["runtime-flags"] // [] | join(" "))"'
     expect: 2048 --temp 0
   - name: bot reaches the model at that URL
-    run: cd /root/lab/chat && docker compose exec -T bot sh -c 'wget -qO- -T 10 "${LLM_BASE}models"' | jq -r '.data[].id' | grep -cx 'docker.io/ai/smollm2:360M-Q4_K_M'
+    run: cd /home/learner/lab/chat && docker compose exec -T bot sh -c 'wget -qO- -T 10 "${LLM_BASE}models"' | jq -r '.data[].id' | grep -cx 'docker.io/ai/smollm2:360M-Q4_K_M'
     expect: "1"
 solution: |
-  cd /root/lab/chat
+  cd /home/learner/lab/chat
   cat > compose.yaml <<'EOF'
   services:
     bot:
@@ -560,20 +560,20 @@ solution: |
 id: script-provider
 title: A provider of your own
 goal: |
-  `/root/lab/cache/labcache` is a Compose provider: on `up` it reports a cache's address with a `setenv` message, and it writes every call it gets to `/root/lab/cache/calls.log`.
+  `~/lab/cache/labcache` is a Compose provider: on `up` it reports a cache's address with a `setenv` message, and it writes every call it gets to `~/lab/cache/calls.log`.
 
-  In `/root/lab/cache`, write a `compose.yaml` with a provider service `cache` handled by that script, with the option `size` set to `64`, and a service `web` from `alpine:3.22` running `sleep infinity` that depends on `cache`. Start the project.
+  In `~/lab/cache`, write a `compose.yaml` with a provider service `cache` handled by that script, with the option `size` set to `64`, and a service `web` from `alpine:3.22` running `sleep infinity` that depends on `cache`. Start the project.
 hints:
   - "`provider:` with `type:` (the script's path) and `options:`."
   - "`depends_on: [cache]` is what makes Compose give `web` the variable."
-  - "`cat /root/lab/cache/labcache` shows which variable it sets; Compose prefixes it with the service's name."
+  - "`cat ~/lab/cache/labcache` shows which variable it sets; Compose prefixes it with the service's name."
 setup: |
-  mkdir -p /root/lab/cache
-  cd /root/lab/cache && docker compose down >/dev/null 2>&1
-  rm -f /root/lab/cache/compose.yaml /root/lab/cache/calls.log
-  cat > /root/lab/cache/labcache <<'P'
+  mkdir -p /home/learner/lab/cache
+  cd /home/learner/lab/cache && docker compose down >/dev/null 2>&1
+  rm -f /home/learner/lab/cache/compose.yaml /home/learner/lab/cache/calls.log
+  cat > /home/learner/lab/cache/labcache <<'P'
   #!/bin/sh
-  echo "$*" >> /root/lab/cache/calls.log
+  echo "$*" >> /home/learner/lab/cache/calls.log
   case " $* " in
     *" up "*)
       echo '{"type":"info","message":"reserving memory"}'
@@ -584,24 +584,24 @@ setup: |
       ;;
   esac
   P
-  chmod +x /root/lab/cache/labcache
+  chmod +x /home/learner/lab/cache/labcache
 checks:
   - name: Compose called the provider's up with the option
-    run: grep -c -- '--project-name=cache up --size=64 cache' /root/lab/cache/calls.log
+    run: grep -c -- '--project-name=cache up --size=64 cache' /home/learner/lab/cache/calls.log
     match: '[1-9][0-9]*'
   - name: web got the cache's address
-    run: cd /root/lab/cache && docker compose exec -T web sh -c 'echo "$CACHE_URL"'
+    run: cd /home/learner/lab/cache && docker compose exec -T web sh -c 'echo "$CACHE_URL"'
     expect: redis://cache.example:6379/0
   - name: Only web is a container
-    run: cd /root/lab/cache && docker compose ps -a --format '{{.Service}} {{.State}}'
+    run: cd /home/learner/lab/cache && docker compose ps -a --format '{{.Service}} {{.State}}'
     expect: web running
 solution: |
-  cd /root/lab/cache
+  cd /home/learner/lab/cache
   cat > compose.yaml <<'EOF'
   services:
     cache:
       provider:
-        type: /root/lab/cache/labcache
+        type: /home/learner/lab/cache/labcache
         options:
           size: 64
     web:

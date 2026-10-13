@@ -387,7 +387,7 @@ Inference engine  90.45MB
 The store is the volume, and it is laid out like an OCI image store:
 
 ```console runnable
-$ find /var/lib/docker/volumes/docker-model-runner-models/_data -maxdepth 5
+$ sudo find /var/lib/docker/volumes/docker-model-runner-models/_data -maxdepth 5
 /var/lib/docker/volumes/docker-model-runner-models/_data
 /var/lib/docker/volumes/docker-model-runner-models/_data/layout.json
 /var/lib/docker/volumes/docker-model-runner-models/_data/bundles
@@ -410,7 +410,7 @@ $ find /var/lib/docker/volumes/docker-model-runner-models/_data -maxdepth 5
 The manifest is an ordinary OCI image manifest with the model's own media types:
 
 ```console runnable
-$ jq . /var/lib/docker/volumes/docker-model-runner-models/_data/manifests/sha256/354bf30d*
+$ sudo sh -c 'jq . /var/lib/docker/volumes/docker-model-runner-models/_data/manifests/sha256/354bf30d*'
 {
   "schemaVersion": 2,
   "mediaType": "application/vnd.oci.image.manifest.v1+json",

@@ -331,7 +331,7 @@ Resetting, in full:
 $ sbx policy reset --force
 warning: could not check for running sandboxes: list runtimes: request failed: 401 Unauthorized: user is not authenticated to Docker: no default account profile set: secret not found
 no valid user session found, please sign in to Docker to proceed
-Stopping daemon at /root/.local/state/sandboxes/sandboxes/sandboxd/sandboxd.sock...
+Stopping daemon at /home/learner/.local/state/sandboxes/sandboxes/sandboxd/sandboxd.sock...
 ✓ Daemon stopped successfully
 ✓ Policies reset.
 
@@ -1120,7 +1120,7 @@ The context has two documented fields (from the docs):
 
 ### A Cedar engine on the node
 
-Docker's evaluator runs in its daemon and gateway, but Cedar is open source. `cedarpy` wraps the Rust Cedar engine for Python, so a policy can be tested against this schema without an organization. Make `/root/lab/cedar` and write four files into it. Each policy in the rest of this section is one more file in the same folder.
+Docker's evaluator runs in its daemon and gateway, but Cedar is open source. `cedarpy` wraps the Rust Cedar engine for Python, so a policy can be tested against this schema without an organization. Make `~/lab/cedar` and write four files into it. Each policy in the rest of this section is one more file in the same folder.
 
 `Dockerfile`:
 
@@ -1277,7 +1277,7 @@ for error in result.diagnostics.errors:
 Build it once, and wrap the run in a shell function:
 
 ```console runnable
-$ cd /root/lab/cedar
+$ cd /home/learner/lab/cedar
 $ docker build -q -t lab/cedar .
 sha256:00401a3c2b65b713e58479a0350eb9b80ffa8eaf045fb00e7854689daba7b38d
 $ docker images lab/cedar --format "{{.Repository}} {{.Size}}"
@@ -1768,7 +1768,7 @@ The docs' local paths:
 | Linux | `${XDG_STATE_HOME:-~/.local/state}/sandboxes/sandboxes/auditkit/` |
 | Windows | `%LOCALAPPDATA%\DockerSandboxes\sandboxes\logs\auditkit\` |
 
-"The daemon writes audit records, not the CLI" (from the docs). The lab container isn't signed in and has no organization, so by the docs it should have written nothing. It had written this, in `/root/.local/state/sandboxes/sandboxes/auditkit`:
+"The daemon writes audit records, not the CLI" (from the docs). The lab container isn't signed in and has no organization, so by the docs it should have written nothing. It had written this, in `~/.local/state/sandboxes/sandboxes/auditkit`:
 
 ```console runnable
 $ ls -l
@@ -2049,7 +2049,7 @@ $ sudo chmod 644 /etc/docker-sbx/config.json
 
 ### When is the file read?
 
-The lab image has `sbx`, so the Linux rules can be tried without an account, in a throwaway container with no network. `/root/enf.sh` on the node:
+The lab image has `sbx`, so the Linux rules can be tried without an account, in a throwaway container with no network. `~/enf.sh` on the node:
 
 ```bash
 t(){ echo "\$ $1"; timeout 60 bash -c "$1" 2>&1 | grep -v 'analytics: failed to get machine ID'; echo "[exit ${PIPESTATUS[0]}]"; }
@@ -2068,7 +2068,7 @@ t 'sbx ls'
 `t` prints each command, runs it with a 60-second limit, drops a noisy analytics line, and prints the exit code. `labuser` and `not-a-token` are made up, and the container has no network, so nothing reaches Docker. After one login with the file world-writable and one with it fixed, the file is broken four more ways: a symlink, owned by UID 1000, not JSON, and an empty `allowedOrgs`. Run it:
 
 ```console runnable
-$ docker run --rm --network none -v /root/enf.sh:/enf.sh:ro lab/sbx:0.46.0 bash /enf.sh
+$ docker run --rm --network none -v /home/learner/enf.sh:/enf.sh:ro lab/sbx:0.46.0 bash /enf.sh
 $ chmod 666 /etc/docker-sbx/config.json; ls -l /etc/docker-sbx/config.json
 -rw-rw-rw- 1 root root 64 Sep 29 06:06 /etc/docker-sbx/config.json
 [exit 0]
@@ -2146,9 +2146,9 @@ items:
 id: mcp-allowlist
 title: An MCP allowlist
 goal: |
-  `/root/lab/cedar` holds the Cedar lab from this lesson: the `Dockerfile`, `mcp.cedarschema`, `entities.json` and `check.py`, and the image `lab/cedar` is built.
+  `~/lab/cedar` holds the Cedar lab from this lesson: the `Dockerfile`, `mcp.cedarschema`, `entities.json` and `check.py`, and the image `lab/cedar` is built.
 
-  Write `/root/lab/cedar/team.cedar`, an allowlist for the remote server registered as `example` at `https://mcp.example.com/mcp`:
+  Write `~/lab/cedar/team.cedar`, an allowlist for the remote server registered as `example` at `https://mcp.example.com/mcp`:
 
   1. It can be registered only under the name `example` with that identity URL.
   2. Its read-only tools can be called.
@@ -2163,8 +2163,8 @@ hints:
   - "Gateway tools use `invokePrimordial`. Name one in the scope with `resource == MCP::Primordial::\"code-mode\"`, or in a condition with `resource in …`."
   - "If `check` prints `invalid:`, the validator names the statement and the attribute or action it didn't recognize."
 setup: |
-  mkdir -p /root/lab/cedar
-  cd /root/lab/cedar
+  mkdir -p /home/learner/lab/cedar
+  cd /home/learner/lab/cedar
   rm -f team.cedar
   cat > Dockerfile <<'D'
   FROM python:3.13-slim
@@ -2300,46 +2300,46 @@ setup: |
 checks:
   - name: "`example` registers at its identity URL"
     run: |
-      cd /root/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar team.cedar register 'MCP::Server::"example"'
+      cd /home/learner/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar team.cedar register 'MCP::Server::"example"'
     match: 'ALLOW by policy\d+(, policy\d+)*'
   - name: The same endpoint under the name `copy` is denied
     run: |
-      cd /root/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar team.cedar register 'MCP::Server::"copy"'
+      cd /home/learner/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar team.cedar register 'MCP::Server::"copy"'
     match: 'DENY.*'
   - name: "`example` at another URL is denied"
     run: |
-      cd /root/lab/cedar && d=$(mktemp -d) && cp team.cedar mcp.cedarschema check.py "$d" && sed 's#"https://mcp.example.com/mcp"#"https://mcp.example.net/mcp"#' entities.json > "$d/entities.json" && docker run --rm -v "$d":/w lab/cedar team.cedar register 'MCP::Server::"example"'; rm -rf "$d"
+      cd /home/learner/lab/cedar && d=$(mktemp -d) && cp team.cedar mcp.cedarschema check.py "$d" && sed 's#"https://mcp.example.com/mcp"#"https://mcp.example.net/mcp"#' entities.json > "$d/entities.json" && docker run --rm -v "$d":/w lab/cedar team.cedar register 'MCP::Server::"example"'; rm -rf "$d"
     match: 'DENY.*'
   - name: A host-run server can't register
     run: |
-      cd /root/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar team.cedar register 'MCP::Server::"playwright"'
+      cd /home/learner/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar team.cedar register 'MCP::Server::"playwright"'
     match: 'DENY.*'
   - name: The read-only `search` tool is allowed
     run: |
-      cd /root/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar team.cedar invokeTool 'MCP::Tool::"example/search"'
+      cd /home/learner/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar team.cedar invokeTool 'MCP::Tool::"example/search"'
     match: 'ALLOW by policy\d+(, policy\d+)*'
   - name: "`delete_page` asks for approval, with the reason `write tool call`"
     run: |
-      cd /root/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar team.cedar invokeTool 'MCP::Tool::"example/delete_page"'
+      cd /home/learner/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar team.cedar invokeTool 'MCP::Tool::"example/delete_page"'
     match: 'APPROVAL \(write tool call\) by policy\d+(, policy\d+)*'
   - name: Resource reads are allowed
     run: |
-      cd /root/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar team.cedar readResource 'MCP::Resource::"example/guide"'
+      cd /home/learner/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar team.cedar readResource 'MCP::Resource::"example/guide"'
     match: 'ALLOW by policy\d+(, policy\d+)*'
   - name: Prompts are denied
     run: |
-      cd /root/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar team.cedar getPrompt 'MCP::Prompt::"example/summarize"'
+      cd /home/learner/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar team.cedar getPrompt 'MCP::Prompt::"example/summarize"'
     match: 'DENY.*'
   - name: "`code-mode` is allowed"
     run: |
-      cd /root/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar team.cedar invokePrimordial 'MCP::Primordial::"code-mode"'
+      cd /home/learner/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar team.cedar invokePrimordial 'MCP::Primordial::"code-mode"'
     match: 'ALLOW by policy\d+(, policy\d+)*'
   - name: Other gateway tools are denied
     run: |
-      cd /root/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar team.cedar invokePrimordial 'MCP::Primordial::"example-authorize"'
+      cd /home/learner/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar team.cedar invokePrimordial 'MCP::Primordial::"example-authorize"'
     match: 'DENY.*'
 solution: |
-  cd /root/lab/cedar
+  cd /home/learner/lab/cedar
   cat > team.cedar <<'C'
   permit (principal, action == MCP::Action::"register", resource)
   when {
@@ -2365,9 +2365,9 @@ solution: |
 id: mcp-withdraw
 title: Withdraw a server from a blocklist
 goal: |
-  `/root/lab/cedar` holds the Cedar lab, and `lab/cedar` is built. Your organization runs an MCP blocklist, and the endpoint `https://mcp.example.com/mcp` must go. Developers registered it twice, as `example` and as `copy`.
+  `~/lab/cedar` holds the Cedar lab, and `lab/cedar` is built. Your organization runs an MCP blocklist, and the endpoint `https://mcp.example.com/mcp` must go. Developers registered it twice, as `example` and as `copy`.
 
-  Write `/root/lab/cedar/block.cedar`:
+  Write `~/lab/cedar/block.cedar`:
 
   1. It starts from a statement that permits every MCP action.
   2. No name can register that identity URL.
@@ -2381,8 +2381,8 @@ hints:
   - "Use-time rules match the registered name: `resource in MCP::Server::\"example\" || resource in MCP::Server::\"copy\"`."
   - "One statement can cover several actions: `action in [MCP::Action::\"invokeTool\", MCP::Action::\"readResource\", MCP::Action::\"getPrompt\"]`."
 setup: |
-  mkdir -p /root/lab/cedar
-  cd /root/lab/cedar
+  mkdir -p /home/learner/lab/cedar
+  cd /home/learner/lab/cedar
   rm -f block.cedar
   cat > Dockerfile <<'D'
   FROM python:3.13-slim
@@ -2518,42 +2518,42 @@ setup: |
 checks:
   - name: "`example` can't register again"
     run: |
-      cd /root/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar block.cedar register 'MCP::Server::"example"'
+      cd /home/learner/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar block.cedar register 'MCP::Server::"example"'
     match: 'DENY by policy\d+(, policy\d+)*'
   - name: Nor can the same URL under the name `copy`
     run: |
-      cd /root/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar block.cedar register 'MCP::Server::"copy"'
+      cd /home/learner/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar block.cedar register 'MCP::Server::"copy"'
     match: 'DENY by policy\d+(, policy\d+)*'
   - name: "`example`'s tools are denied"
     run: |
-      cd /root/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar block.cedar invokeTool 'MCP::Tool::"example/search"'
+      cd /home/learner/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar block.cedar invokeTool 'MCP::Tool::"example/search"'
     match: 'DENY by policy\d+(, policy\d+)*'
   - name: "`copy`'s tools are denied"
     run: |
-      cd /root/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar block.cedar invokeTool 'MCP::Tool::"copy/delete_page"'
+      cd /home/learner/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar block.cedar invokeTool 'MCP::Tool::"copy/delete_page"'
     match: 'DENY by policy\d+(, policy\d+)*'
   - name: "`example`'s resources are denied"
     run: |
-      cd /root/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar block.cedar readResource 'MCP::Resource::"example/guide"'
+      cd /home/learner/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar block.cedar readResource 'MCP::Resource::"example/guide"'
     match: 'DENY by policy\d+(, policy\d+)*'
   - name: "`example`'s prompts are denied"
     run: |
-      cd /root/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar block.cedar getPrompt 'MCP::Prompt::"example/summarize"'
+      cd /home/learner/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar block.cedar getPrompt 'MCP::Prompt::"example/summarize"'
     match: 'DENY by policy\d+(, policy\d+)*'
   - name: The OAuth helper is denied
     run: |
-      cd /root/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar block.cedar invokePrimordial 'MCP::Primordial::"example-authorize"'
+      cd /home/learner/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar block.cedar invokePrimordial 'MCP::Primordial::"example-authorize"'
     match: 'DENY by policy\d+(, policy\d+)*'
   - name: "`playwright` can still register"
     run: |
-      cd /root/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar block.cedar register 'MCP::Server::"playwright"'
+      cd /home/learner/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar block.cedar register 'MCP::Server::"playwright"'
     match: 'ALLOW by policy\d+(, policy\d+)*'
   - name: "`code-mode` still works"
     run: |
-      cd /root/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar block.cedar invokePrimordial 'MCP::Primordial::"code-mode"'
+      cd /home/learner/lab/cedar && docker run --rm -v "$PWD":/w lab/cedar block.cedar invokePrimordial 'MCP::Primordial::"code-mode"'
     match: 'ALLOW by policy\d+(, policy\d+)*'
 solution: |
-  cd /root/lab/cedar
+  cd /home/learner/lab/cedar
   cat > block.cedar <<'C'
   permit (principal, action, resource);
 

@@ -899,6 +899,7 @@ modules:
     part: Desktop, workflows and platforms
     title: "AI and Docker"
     outcome: "Run models with Model Runner and in Compose, package and share them, run MCP servers through the Toolkit and the gateway, define agents with Docker Agent, run coding agents in Docker Sandboxes with your own secrets, settings, MCP servers and kits, govern them with network, filesystem and MCP policies, run them in the cloud and drive them from code with the Sandboxes API, and control what Gordon, Docker's assistant, may do and see."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: model-runner-basics
         title: "Model Runner basics"

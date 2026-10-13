@@ -731,12 +731,12 @@ A mixin with no recipe at all is fine: it's **declaration-only**. The lab's `nee
 
 ```console runnable
 $ crane export --platform $P localhost:5000/lab/needsjq:1.0.0 - | tar -tvf -
-drwxr-xr-x 0/0         0 2026-09-29 04:07:24 usr
-drwxr-xr-x 0/0         0 2026-09-29 04:07:24 usr/share
-drwxr-xr-x 0/0         0 2026-09-29 04:07:24 usr/share/sandbox
-drwxr-xr-x 0/0         0 2026-09-29 04:07:24 usr/share/sandbox/kit
-drwxr-xr-x 0/0         0 2026-09-29 04:07:24 usr/share/sandbox/kit/needsjq
--rw-r--r-- 0/0       212 2026-09-29 04:07:24 usr/share/sandbox/kit/needsjq/kit.yaml
+drwxr-xr-x 0/0               0 2026-09-29 04:07 usr
+drwxr-xr-x 0/0               0 2026-09-29 04:07 usr/share
+drwxr-xr-x 0/0               0 2026-09-29 04:07 usr/share/sandbox
+drwxr-xr-x 0/0               0 2026-09-29 04:07 usr/share/sandbox/kit
+drwxr-xr-x 0/0               0 2026-09-29 04:07 usr/share/sandbox/kit/needsjq
+-rw-r--r-- 0/0             212 2026-09-29 04:07 usr/share/sandbox/kit/needsjq/kit.yaml
 $ crane config --platform $P localhost:5000/lab/needsjq:1.0.0 | jq "{config, rootfs}"
 {
   "config": {},
@@ -2332,10 +2332,10 @@ build: |
 
 ```console runnable
 $ crane export --platform $P localhost:5000/lab/badhome:1.0.0 - | tar -tvf - | grep " home"
-drwxr-xr-x 0/0         0 2026-09-29 04:52:35 home
-drwxr-xr-x 0/0         0 2026-09-29 04:52:35 home/agent
-drwxr-xr-x 0/0         0 2026-09-29 04:52:35 home/agent/.lab
--rw-r--r-- 0/0         4 2026-09-29 04:52:35 home/agent/.lab/config
+drwxr-xr-x 0/0               0 2026-09-29 04:52 home
+drwxr-xr-x 0/0               0 2026-09-29 04:52 home/agent
+drwxr-xr-x 0/0               0 2026-09-29 04:52 home/agent/.lab
+-rw-r--r-- 0/0               4 2026-09-29 04:52 home/agent/.lab/config
 $ kit-tck validate localhost:5000/lab/badhome:1.0.0
 kit-tck 3.0.0-m.6 (fbd51695) · validate · localhost:5000/lab/badhome:1.0.0
 
@@ -2365,10 +2365,10 @@ The obvious fix, `COPY --chown=1000:1000`, is the first trap in the recipes:
 
 ```console runnable
 $ crane export --platform $P localhost:5000/lab/badhome:1.0.1 - | tar -tvf - | grep " home"
-drwxr-xr-x 1000/1000         0 2026-09-29 04:52:36 home
-drwxr-xr-x 1000/1000         0 2026-09-29 04:52:36 home/agent
-drwxr-xr-x 1000/1000         0 2026-09-29 04:52:36 home/agent/.lab
--rw-r--r-- 1000/1000         4 2026-09-29 04:52:35 home/agent/.lab/config
+drwxr-xr-x 1000/1000         0 2026-09-29 04:52 home
+drwxr-xr-x 1000/1000         0 2026-09-29 04:52 home/agent
+drwxr-xr-x 1000/1000         0 2026-09-29 04:52 home/agent/.lab
+-rw-r--r-- 1000/1000         4 2026-09-29 04:52 home/agent/.lab/config
 $ kit-tck validate localhost:5000/lab/badhome:1.0.1
 kit-tck 3.0.0-m.6 (fbd51695) · validate · localhost:5000/lab/badhome:1.0.1
 
@@ -2398,10 +2398,10 @@ build: |
 
 ```console runnable
 $ crane export --platform $P localhost:5000/lab/badhome:1.0.2 - | tar -tvf - | grep " home"
-drwxr-xr-x 0/0         0 2026-09-29 04:52:37 home
-drwxr-xr-x 0/0         0 2026-09-29 04:52:37 home/agent
-drwxr-xr-x 1000/1000         0 2026-09-29 04:52:37 home/agent/.lab
--rw-r--r-- 1000/1000         4 2026-09-29 04:52:37 home/agent/.lab/config
+drwxr-xr-x 0/0               0 2026-09-29 04:52 home
+drwxr-xr-x 0/0               0 2026-09-29 04:52 home/agent
+drwxr-xr-x 1000/1000         0 2026-09-29 04:52 home/agent/.lab
+-rw-r--r-- 1000/1000         4 2026-09-29 04:52 home/agent/.lab/config
 $ kit-tck validate localhost:5000/lab/badhome:1.0.2 | grep -A2 -E "✗|checks"
     ✗ overlay-home-ownership the overlay ships /home/agent owned by uid 0; its entry replaces the
                              base's, and the agent user (uid 1000) must own it [SPEC-v3 §10]
@@ -2436,10 +2436,10 @@ build: |
 
 ```console runnable
 $ crane export --platform $P localhost:5000/lab/badhome:1.0.3 - | tar -tvf - | grep " home"
-drwxr-xr-x 0/0         0 2026-09-29 04:52:38 home
-drwxr-xr-x 1000/1000         0 2026-09-29 04:52:38 home/agent
-drwxr-xr-x 1000/1000         0 2026-09-29 04:52:38 home/agent/.lab
--rw-r--r-- 1000/1000         4 2026-09-29 04:52:38 home/agent/.lab/config
+drwxr-xr-x 0/0               0 2026-09-29 04:52 home
+drwxr-xr-x 1000/1000         0 2026-09-29 04:52 home/agent
+drwxr-xr-x 1000/1000         0 2026-09-29 04:52 home/agent/.lab
+-rw-r--r-- 1000/1000         4 2026-09-29 04:52 home/agent/.lab/config
 $ kit-tck validate localhost:5000/lab/badhome:1.0.3 | grep -E "checks|conform"
   18 checks · 1 warned · 17 passed
 ✓ conforms
@@ -2461,10 +2461,10 @@ build: |
 
 ```console runnable
 $ crane export --platform $P localhost:5000/lab/badhome:1.0.4 - | tar -tvf - | grep " home"
-drwxr-xr-x 0/0         0 2026-09-29 04:52:39 home
-drwxr-xr-x 1000/1000         0 2026-09-29 04:52:39 home/agent
-drwxr-xr-x 1000/1000         0 2026-09-29 04:52:39 home/agent/.lab
--rw-r--r-- 1000/1000         4 2026-09-29 04:52:35 home/agent/.lab/config
+drwxr-xr-x 0/0               0 2026-09-29 04:52 home
+drwxr-xr-x 1000/1000         0 2026-09-29 04:52 home/agent
+drwxr-xr-x 1000/1000         0 2026-09-29 04:52 home/agent/.lab
+-rw-r--r-- 1000/1000         4 2026-09-29 04:52 home/agent/.lab/config
 $ kit-tck validate localhost:5000/lab/badhome:1.0.4 | grep -E "checks|conform"
   18 checks · 1 warned · 17 passed
 ✓ conforms
@@ -2500,19 +2500,19 @@ build: |
 `--owner=501 --group=20` stamps those ids into the archive, as a Mac user's `tar` would. Extracting as root restores owners from the archive, which is GNU tar's default for root. The recipes' check exports an OCI layout and counts owners across every layer:
 
 ```console runnable
-$ docker buildx build -f foreign/foreign.yaml --output type=oci,dest=/root/lab/foreign-oci,tar=false foreign/
+$ docker buildx build -f foreign/foreign.yaml --output type=oci,dest=/home/learner/lab/foreign-oci,tar=false foreign/
 …
 #10 [build 3/3] RUN mkdir -p /out/opt && tar -C /out/opt -xzf /footool.tgz
 #11 [stage-1 1/1] COPY --from=build /out/ /
 #12 [kit] stage sources /usr/share/sandbox/kit/foreign
-$ for b in /root/lab/foreign-oci/blobs/sha256/*; do tar --numeric-owner -tvf "$b" 2>/dev/null; done | awk "{print (\$2 ~ /\\//) ? \$2 : \$3\"/\"\$4}" | sort | uniq -c | sort -rn
+$ for b in /home/learner/lab/foreign-oci/blobs/sha256/*; do tar --numeric-owner -tvf "$b" 2>/dev/null; done | awk "{print (\$2 ~ /\\//) ? \$2 : \$3\"/\"\$4}" | sort | uniq -c | sort -rn
       8 0/0
       3 501/20
-$ for b in /root/lab/foreign-oci/blobs/sha256/*; do tar --numeric-owner -tvf "$b" 2>/dev/null; done | grep -v " 0/0 "
-drwxr-xr-x 501/20         0 2026-09-29 04:52:40 opt/footool/
-drwxr-xr-x 501/20         0 2026-09-29 04:52:40 opt/footool/bin/
--rwxr-xr-x 501/20        29 2026-09-29 04:52:40 opt/footool/bin/footool
-$ kit-tck validate --layout /root/lab/foreign-oci latest | grep -E "checks|conform"
+$ for b in /home/learner/lab/foreign-oci/blobs/sha256/*; do tar --numeric-owner -tvf "$b" 2>/dev/null; done | grep -v " 0/0 "
+drwxr-xr-x 501/20            0 2026-09-29 04:52 opt/footool/
+drwxr-xr-x 501/20            0 2026-09-29 04:52 opt/footool/bin/
+-rwxr-xr-x 501/20           29 2026-09-29 04:52 opt/footool/bin/footool
+$ kit-tck validate --layout /home/learner/lab/foreign-oci latest | grep -E "checks|conform"
   18 checks · 18 passed
 ✓ conforms
 ```
@@ -2529,7 +2529,7 @@ Eight entries are root's and three belong to a Mac user, and `kit-tck` passed it
 ```console runnable
 $ grep -n chown foreign/foreign.yaml
 12:  RUN mkdir -p /out/opt && tar -C /out/opt -xzf /footool.tgz && chown -R 0:0 /out/opt/footool
-$ for b in /root/lab/foreign-oci/blobs/sha256/*; do tar --numeric-owner -tvf "$b" 2>/dev/null; done | awk "{print (\$2 ~ /\\//) ? \$2 : \$3\"/\"\$4}" | sort | uniq -c | sort -rn
+$ for b in /home/learner/lab/foreign-oci/blobs/sha256/*; do tar --numeric-owner -tvf "$b" 2>/dev/null; done | awk "{print (\$2 ~ /\\//) ? \$2 : \$3\"/\"\$4}" | sort | uniq -c | sort -rn
      11 0/0
 ```
 
@@ -2547,7 +2547,7 @@ build: |
 
 ```console runnable
 $ crane export --platform $P localhost:5000/lab/links:1.0.0 - | tar -tvf - | grep usr/local/bin/py
-lrwxrwxrwx 0/0         0 2026-09-29 04:52:42 usr/local/bin/py -> /usr/bin/python3
+lrwxrwxrwx 0/0               0 2026-09-29 04:52 usr/local/bin/py -> /usr/bin/python3
 $ kit-tck validate localhost:5000/lab/links:1.0.0 | grep -B1 -A3 "overlay-links"
   warned
     ! overlay-links-resolve /usr/local/bin/py links to /usr/bin/python3, which does not resolve
@@ -2925,19 +2925,19 @@ The last two are the set's own. The lab looked inside the same two layers of `sh
 ```console runnable
 $ for d in $(crane manifest --platform $P localhost:5000/lab/shellset:1.0.0 | jq -r ".layers[-2:][].digest"); do echo "$d"; crane blob localhost:5000/lab/shellset@$d | tar -tzvf -; done
 sha256:3dac45744d325712cff9e5b52b42941d81e935695706cbc62cf73084714a2c35
-drwxr-xr-x 0/0         0 2026-09-29 04:52:43 usr/
-drwxr-xr-x 0/0         0 2026-09-29 04:52:43 usr/share/
-drwxr-xr-x 0/0         0 2026-09-29 04:52:43 usr/share/sandbox/
-drwxr-xr-x 0/0         0 2026-09-29 04:53:13 usr/share/sandbox/kit/
-drwxr-xr-x 0/0         0 2026-09-29 04:53:13 usr/share/sandbox/kit/shellset/
--rw-r--r-- 0/0       102 2026-09-29 04:53:13 usr/share/sandbox/kit/shellset/context.md
+drwxr-xr-x 0/0               0 2026-09-29 04:52 usr/
+drwxr-xr-x 0/0               0 2026-09-29 04:52 usr/share/
+drwxr-xr-x 0/0               0 2026-09-29 04:52 usr/share/sandbox/
+drwxr-xr-x 0/0               0 2026-09-29 04:53 usr/share/sandbox/kit/
+drwxr-xr-x 0/0               0 2026-09-29 04:53 usr/share/sandbox/kit/shellset/
+-rw-r--r-- 0/0             102 2026-09-29 04:53 usr/share/sandbox/kit/shellset/context.md
 sha256:562937b8d76618af05f81920f2ea8c0feab5433913c97663fdf57d5ddf76365c
-drwxr-xr-x 0/0         0 2026-09-29 04:52:43 usr/
-drwxr-xr-x 0/0         0 2026-09-29 04:52:43 usr/share/
-drwxr-xr-x 0/0         0 2026-09-29 04:52:43 usr/share/sandbox/
-drwxr-xr-x 0/0         0 2026-09-29 04:52:43 usr/share/sandbox/kit/
-drwxr-xr-x 0/0         0 2026-09-29 04:53:13 usr/share/sandbox/kit/shellset/
--rw-r--r-- 0/0      3912 2026-09-29 04:53:13 usr/share/sandbox/kit/shellset/kit.yaml
+drwxr-xr-x 0/0               0 2026-09-29 04:52 usr/
+drwxr-xr-x 0/0               0 2026-09-29 04:52 usr/share/
+drwxr-xr-x 0/0               0 2026-09-29 04:52 usr/share/sandbox/
+drwxr-xr-x 0/0               0 2026-09-29 04:52 usr/share/sandbox/kit/
+drwxr-xr-x 0/0               0 2026-09-29 04:53 usr/share/sandbox/kit/shellset/
+-rw-r--r-- 0/0            3912 2026-09-29 04:53 usr/share/sandbox/kit/shellset/kit.yaml
 ```
 
 `.layers[-2:]` is jq for the last two array items. `crane blob` downloads one blob by digest, and `tar -tzvf -` lists the gzipped tar. One layer holds the combined guidance, the other the merged descriptor. shellset's set declared no guidance, and labshell's still came through:
@@ -2952,21 +2952,21 @@ Every component's staged sources travel too, since they're in the component laye
 
 ```console runnable
 $ crane export --platform $P localhost:5000/lab/labteam:1.0.0 - | tar -tvf - | grep usr/share/sandbox
-drwxr-xr-x 0/0         0 2026-09-29 04:06:45 usr/share/sandbox
-drwxr-xr-x 0/0         0 2026-09-29 04:09:39 usr/share/sandbox/kit
-drwxr-xr-x 0/0         0 2026-09-29 04:09:39 usr/share/sandbox/kit/labteam
--rw-r--r-- 0/0      4956 2026-09-29 04:09:39 usr/share/sandbox/kit/labteam/kit.yaml
--rw-r--r-- 0/0       338 2026-09-29 04:09:39 usr/share/sandbox/kit/labteam/context.md
-drwxr-xr-x 0/0         0 2026-09-29 04:06:45 usr/share/sandbox/kit/motd
--rw-r--r-- 0/0       146 2026-09-29 04:06:45 usr/share/sandbox/kit/motd/kit.dockerfile
--rw-r--r-- 0/0       487 2026-09-29 04:06:45 usr/share/sandbox/kit/motd/kit.yaml
-drwxr-xr-x 0/0         0 2026-09-29 04:09:29 usr/share/sandbox/kit/labtool
--rw-r--r-- 0/0       217 2026-09-29 04:09:29 usr/share/sandbox/kit/labtool/kit.dockerfile
--rw-r--r-- 0/0      1157 2026-09-29 04:09:29 usr/share/sandbox/kit/labtool/kit.yaml
--rw-r--r-- 0/0       100 2026-09-29 04:09:28 usr/share/sandbox/kit/labtool/labtool-context.md
-drwxr-xr-x 0/0         0 2026-09-29 04:07:13 usr/share/sandbox/kit/labshell
--rw-r--r-- 0/0       547 2026-09-29 04:07:13 usr/share/sandbox/kit/labshell/kit.dockerfile
--rw-r--r-- 0/0      3167 2026-09-29 04:07:13 usr/share/sandbox/kit/labshell/kit.yaml
+drwxr-xr-x 0/0               0 2026-09-29 04:06 usr/share/sandbox
+drwxr-xr-x 0/0               0 2026-09-29 04:09 usr/share/sandbox/kit
+drwxr-xr-x 0/0               0 2026-09-29 04:09 usr/share/sandbox/kit/labteam
+-rw-r--r-- 0/0            4956 2026-09-29 04:09 usr/share/sandbox/kit/labteam/kit.yaml
+-rw-r--r-- 0/0             338 2026-09-29 04:09 usr/share/sandbox/kit/labteam/context.md
+drwxr-xr-x 0/0               0 2026-09-29 04:06 usr/share/sandbox/kit/motd
+-rw-r--r-- 0/0             146 2026-09-29 04:06 usr/share/sandbox/kit/motd/kit.dockerfile
+-rw-r--r-- 0/0             487 2026-09-29 04:06 usr/share/sandbox/kit/motd/kit.yaml
+drwxr-xr-x 0/0               0 2026-09-29 04:09 usr/share/sandbox/kit/labtool
+-rw-r--r-- 0/0             217 2026-09-29 04:09 usr/share/sandbox/kit/labtool/kit.dockerfile
+-rw-r--r-- 0/0            1157 2026-09-29 04:09 usr/share/sandbox/kit/labtool/kit.yaml
+-rw-r--r-- 0/0             100 2026-09-29 04:09 usr/share/sandbox/kit/labtool/labtool-context.md
+drwxr-xr-x 0/0               0 2026-09-29 04:07 usr/share/sandbox/kit/labshell
+-rw-r--r-- 0/0             547 2026-09-29 04:07 usr/share/sandbox/kit/labshell/kit.dockerfile
+-rw-r--r-- 0/0            3167 2026-09-29 04:07 usr/share/sandbox/kit/labshell/kit.yaml
 ```
 
 `crane export` flattens all layers, so the listing is the merged filesystem. The set's own staged `kit.yaml` is the merged descriptor re-serialized as YAML, with keys sorted alphabetically and four-space indentation. It doesn't keep the set's source text:
@@ -3612,12 +3612,12 @@ Each layer comes from one build step. This loop lists the files in each blob (`c
 ```console runnable
 $ for d in $(crane manifest $D | jq -r '.layers[].digest'); do echo "$d"; crane blob localhost:5000/lab/labtool@$d | tar -tzvf - | grep -v '/$'; done
 sha256:b495203fa9ca4805878231092bb95d47dfc1d2c643e9ef5c34c4df098fd67e42
--rwxr-xr-x 0/0       113 2026-09-29 05:11:47 usr/local/bin/labtool
+-rwxr-xr-x 0/0             113 2026-09-29 05:11 usr/local/bin/labtool
 sha256:a3fdeaf6c5d5ee54b411ae9699f7a0180b41589d2507b4c45d839debeade3271
--rw-r--r-- 0/0       100 2026-09-29 05:11:47 usr/share/sandbox/kit/labtool/labtool-context.md
+-rw-r--r-- 0/0             100 2026-09-29 05:11 usr/share/sandbox/kit/labtool/labtool-context.md
 sha256:80fb5ba1e035a4cc16695bf3d8ed90a43513aca84ad42f71e0e5f7ad7f798368
--rw-r--r-- 0/0       217 2026-09-29 05:11:47 usr/share/sandbox/kit/labtool/kit.dockerfile
--rw-r--r-- 0/0      1157 2026-09-29 05:11:47 usr/share/sandbox/kit/labtool/kit.yaml
+-rw-r--r-- 0/0             217 2026-09-29 05:11 usr/share/sandbox/kit/labtool/kit.dockerfile
+-rw-r--r-- 0/0            1157 2026-09-29 05:11 usr/share/sandbox/kit/labtool/kit.yaml
 ```
 
 | Layer | Holds | Made by |
@@ -4292,7 +4292,7 @@ sha256:c858a5a4df7dec097a5f2b06d734075da1fb4478730122af332171291d1f9e5d
 $ docker builder prune -af >/dev/null; docker buildx build -q -f labtool/labtool.yaml -t localhost:5000/lab/labtool:1.2.0 --push labtool/ >/dev/null; crane digest --platform $P localhost:5000/lab/labtool:1.2.0
 sha256:9e1c2e4667529507248bda35e6c4f2873b4e6308b7268ce5347c85c2dd480c6e
 $ crane export --platform $P localhost:5000/lab/labtool:1.2.0 - | tar -tvf - | grep bin/labtool
--rwxr-xr-x 0/0       113 2026-09-29 05:12:53 usr/local/bin/labtool
+-rwxr-xr-x 0/0             113 2026-09-29 05:12 usr/local/bin/labtool
 ```
 
 - **A plain rebuild** kept `c858a5a4…`: every step came from the build cache, so every byte was the same.
@@ -4306,9 +4306,9 @@ $ for t in a b; do docker buildx build -q --no-cache --build-arg SOURCE_DATE_EPO
 sha256:48cdea79d3efd434b80b0763a270cffbab3f4826203439a70d836eea58056cdb
 sha256:48cdea79d3efd434b80b0763a270cffbab3f4826203439a70d836eea58056cdb
 $ crane export --platform $P localhost:5000/lab/repro:a - | tar -tvf - | head -n 3
-drwxr-xr-x 0/0         0 1970-01-01 00:00:00 usr
-drwxr-xr-x 0/0         0 1970-01-01 00:00:00 usr/share
-drwxr-xr-x 0/0         0 1970-01-01 00:00:00 usr/share/sandbox
+drwxr-xr-x 0/0               0 1970-01-01 00:00 usr
+drwxr-xr-x 0/0               0 1970-01-01 00:00 usr/share
+drwxr-xr-x 0/0               0 1970-01-01 00:00 usr/share/sandbox
 $ docker builder prune -af >/dev/null; docker buildx build -q --build-arg SOURCE_DATE_EPOCH=0 --output type=registry,name=localhost:5000/lab/repro:c,rewrite-timestamp=true -f labtool/labtool.yaml labtool/ >/dev/null; crane digest --platform $P localhost:5000/lab/repro:c
 sha256:48cdea79d3efd434b80b0763a270cffbab3f4826203439a70d836eea58056cdb
 ```
@@ -4367,12 +4367,12 @@ $ crane manifest --platform $P localhost:5000/lab/inline:1.0.0 | jq -r ".annotat
 $ crane manifest --platform $P localhost:5000/lab/inline:1.0.0 | wc -c
 73146
 $ crane export --platform $P localhost:5000/lab/inline:1.0.0 - | tar -tvf - | grep -v "/$"
-drwxr-xr-x 0/0         0 2026-09-29 05:11:56 usr
-drwxr-xr-x 0/0         0 2026-09-29 05:11:56 usr/share
-drwxr-xr-x 0/0         0 2026-09-29 05:11:56 usr/share/sandbox
-drwxr-xr-x 0/0         0 2026-09-29 05:11:56 usr/share/sandbox/kit
-drwxr-xr-x 0/0         0 2026-09-29 05:11:56 usr/share/sandbox/kit/inline
--rw-r--r-- 0/0     76465 2026-09-29 05:11:56 usr/share/sandbox/kit/inline/kit.yaml
+drwxr-xr-x 0/0               0 2026-09-29 05:11 usr
+drwxr-xr-x 0/0               0 2026-09-29 05:11 usr/share
+drwxr-xr-x 0/0               0 2026-09-29 05:11 usr/share/sandbox
+drwxr-xr-x 0/0               0 2026-09-29 05:11 usr/share/sandbox/kit
+drwxr-xr-x 0/0               0 2026-09-29 05:11 usr/share/sandbox/kit/inline
+-rw-r--r-- 0/0           76465 2026-09-29 05:11 usr/share/sandbox/kit/inline/kit.yaml
 ```
 
 The whole text is in the annotation, so the manifest is 73146 bytes and every preflight downloads it. (`grep -v "/$"` didn't drop the directories this time: `crane export` writes directory names without the trailing slash that the layer blobs have.) With `contentFile`, as labtool does, the guidance goes into its own layer (`a3fdeaf6c5d5`, above) and the descriptor holds only its path. Use `contentFile` for anything longer than a few lines.
@@ -4431,7 +4431,7 @@ kit-tck is the specification's **technology compatibility kit**: a program that 
 It's released with the spec, one archive per platform with a checksum file. The lab's download for arm64:
 
 ```console runnable
-$ cd /root/kits && curl -fsSL --max-time 60 -O https://github.com/docker/sandbox-kit-spec/releases/download/v3.0.0-m.6/kit-tck_3.0.0-m.6_linux_arm64.tar.gz -O https://github.com/docker/sandbox-kit-spec/releases/download/v3.0.0-m.6/checksums.txt && grep linux_arm64.tar.gz checksums.txt | sha256sum -c - && tar -xzf kit-tck_3.0.0-m.6_linux_arm64.tar.gz -C bin && ls bin
+$ cd /home/learner/kits && curl -fsSL --max-time 60 -O https://github.com/docker/sandbox-kit-spec/releases/download/v3.0.0-m.6/kit-tck_3.0.0-m.6_linux_arm64.tar.gz -O https://github.com/docker/sandbox-kit-spec/releases/download/v3.0.0-m.6/checksums.txt && grep linux_arm64.tar.gz checksums.txt | sha256sum -c - && tar -xzf kit-tck_3.0.0-m.6_linux_arm64.tar.gz -C bin && ls bin
 kit-tck_3.0.0-m.6_linux_arm64.tar.gz: OK
 LICENSE
 README.md
@@ -4779,10 +4779,10 @@ $ kit-tck inspect --format json localhost:5000/lab/labtool:1.2.0 | jq -c ".resul
 `--layout` checks an OCI layout directory, the format `--output type=oci` writes. No registry and no push:
 
 ```console runnable
-$ docker buildx build -f labtool/labtool.yaml --output type=oci,dest=/root/kits/oci,tar=false labtool/
+$ docker buildx build -f labtool/labtool.yaml --output type=oci,dest=/home/learner/kits/oci,tar=false labtool/
 …
 #11 [kit] stage sources /usr/share/sandbox/kit/labtool
-$ ls /root/kits/oci; jq . /root/kits/oci/index.json
+$ ls /home/learner/kits/oci; jq . /home/learner/kits/oci/index.json
 blobs
 index.json
 ingest
@@ -4806,14 +4806,14 @@ oci-layout
     }
   ]
 }
-$ kit-tck validate --layout /root/kits/oci latest
-kit-tck 3.0.0-m.6 (fbd51695) · validate · /root/kits/oci latest
+$ kit-tck validate --layout /home/learner/kits/oci latest
+kit-tck 3.0.0-m.6 (fbd51695) · validate · /home/learner/kits/oci latest
 
   18 checks · 18 passed
 
 ✓ conforms
-$ kit-tck validate --layout /root/kits/oci $(jq -r ".manifests[0].digest" /root/kits/oci/index.json) | tail -n 6
-kit-tck 3.0.0-m.6 (fbd51695) · validate · /root/kits/oci sha256:56d560b2046bc4b7d47889a5e1869f8e4d2a29161c7136bd9ec9af7d35cb65cc
+$ kit-tck validate --layout /home/learner/kits/oci $(jq -r ".manifests[0].digest" /home/learner/kits/oci/index.json) | tail -n 6
+kit-tck 3.0.0-m.6 (fbd51695) · validate · /home/learner/kits/oci sha256:56d560b2046bc4b7d47889a5e1869f8e4d2a29161c7136bd9ec9af7d35cb65cc
 
   18 checks · 18 passed
 
@@ -4885,7 +4885,7 @@ items:
 id: publish-mixin
 title: Publish a mixin for two platforms
 goal: |
-  This is the greet kit from the start of the lesson, grown up. A registry runs at `localhost:5000`. In `/root/lab/greet/`, write the kit in the companion-pair form:
+  This is the greet kit from the start of the lesson, grown up. A registry runs at `localhost:5000`. In `~/lab/greet/`, write the kit in the companion-pair form:
 
   1. `greet.yaml`, a mixin with `displayName: Greet`, `provides: ["greet@1.0.0"]`, and one argument `name` with `default: world`, `pattern: '^[a-z]+$'`, passed to the recipe as the build argument `GREET_NAME`. It requests `agent-context@1` with its guidance in `greet-context.md`.
   2. `greet.dockerfile`, a recipe that starts `FROM scratch` and installs an executable `/usr/local/bin/greet` that prints `hello <name>`.
@@ -4899,8 +4899,8 @@ hints:
 setup: |
   docker rm -f -v registry >/dev/null 2>&1
   docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
-  rm -rf /root/lab/greet
-  mkdir -p /root/lab/greet
+  rm -rf /home/learner/lab/greet
+  mkdir -p /home/learner/lab/greet
   until curl -sf localhost:5000/v2/ >/dev/null; do sleep 1; done
 checks:
   - name: The tag is an index with an image for each platform
@@ -4929,10 +4929,10 @@ checks:
     run: kit-tck validate --format json localhost:5000/lab/greet:1.0.0 2>/dev/null | jq -c '[.conforms, ([.results[].summary.warned] | add), ([.results[].platforms[]] | sort)]'
     expect: '[true,0,["linux/amd64","linux/arm64"]]'
   - name: The pattern refuses a capital letter
-    run: docker buildx build -q -f /root/lab/greet/greet.yaml --build-arg name=Kits /root/lab/greet 2>&1 | grep -o 'does not match pattern.*'
+    run: docker buildx build -q -f /home/learner/lab/greet/greet.yaml --build-arg name=Kits /home/learner/lab/greet 2>&1 | grep -o 'does not match pattern.*'
     expect: 'does not match pattern "^[a-z]+$"'
 solution: |
-  cat > /root/lab/greet/greet.yaml <<'Y'
+  cat > /home/learner/lab/greet/greet.yaml <<'Y'
   # syntax=docker/sandbox-kit:3
   schemaVersion: "3"
   kind: mixin
@@ -4948,7 +4948,7 @@ solution: |
       config:
         contentFile: ./greet-context.md
   Y
-  cat > /root/lab/greet/greet.dockerfile <<'Y'
+  cat > /home/learner/lab/greet/greet.dockerfile <<'Y'
   FROM scratch
   ARG GREET_NAME
   COPY --chmod=755 <<EOT /usr/local/bin/greet
@@ -4956,18 +4956,18 @@ solution: |
   echo "hello ${GREET_NAME}"
   EOT
   Y
-  echo 'Run `greet` to say hello.' > /root/lab/greet/greet-context.md
-  docker buildx build -f /root/lab/greet/greet.yaml --build-arg name=kits \
-    --platform linux/amd64,linux/arm64 -t localhost:5000/lab/greet:1.0.0 --push /root/lab/greet
+  echo 'Run `greet` to say hello.' > /home/learner/lab/greet/greet-context.md
+  docker buildx build -f /home/learner/lab/greet/greet.yaml --build-arg name=kits \
+    --platform linux/amd64,linux/arm64 -t localhost:5000/lab/greet:1.0.0 --push /home/learner/lab/greet
 ```
 
 ```task
 id: compose-a-set
 title: Compose a team set
 goal: |
-  A registry at `localhost:5000` holds two kits, and their sources are in `/root/lab/kits/`: `mini:1.0.0`, a small Debian workload, and `lint:1.0.0`, a mixin with a `mode` argument (`check` or `fix`).
+  A registry at `localhost:5000` holds two kits, and their sources are in `~/lab/kits/`: `mini:1.0.0`, a small Debian workload, and `lint:1.0.0`, a mixin with a `mode` argument (`check` or `fix`).
 
-  Write `/root/lab/team/team.yaml`, a set with `displayName: Team` and `version: "1.0.0"` that:
+  Write `~/lab/team/team.yaml`, a set with `displayName: Team` and `version: "1.0.0"` that:
 
   1. lists both kits by their references;
   2. declares its own argument `lint_mode`, default `check`, allowed values `check` and `fix`, and passes it to lint's `mode`;
@@ -4978,13 +4978,13 @@ goal: |
 hints:
   - "A set has `kind: set` and a `kits:` list of `- ref: <reference>` entries. Arguments for one kit go under that entry's `args:`."
   - "Re-export with `mode: ${{ kit.args.lint_mode }}`. lint's own declaration is gone after the merge, so `lint_mode` has to restate the `enum`, or the build refuses it."
-  - "The set's own `network-policy@1` and inline `agent-context@1` capabilities merge with the kits'. Build with `docker buildx build -f team.yaml … --push /root/lab/team`."
+  - "The set's own `network-policy@1` and inline `agent-context@1` capabilities merge with the kits'. Build with `docker buildx build -f team.yaml … --push ~/lab/team`."
 setup: |
   docker rm -f -v registry >/dev/null 2>&1
   docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
-  rm -rf /root/lab/kits /root/lab/team
-  mkdir -p /root/lab/kits/mini /root/lab/kits/lint /root/lab/team
-  cat > /root/lab/kits/mini/mini.yaml <<'Y'
+  rm -rf /home/learner/lab/kits /home/learner/lab/team
+  mkdir -p /home/learner/lab/kits/mini /home/learner/lab/kits/lint /home/learner/lab/team
+  cat > /home/learner/lab/kits/mini/mini.yaml <<'Y'
   # syntax=docker/sandbox-kit:3
   schemaVersion: "3"
   kind: workload
@@ -5005,7 +5005,7 @@ setup: |
     WORKDIR /home/agent
     ENTRYPOINT ["bash"]
   Y
-  cat > /root/lab/kits/lint/lint.yaml <<'Y'
+  cat > /home/learner/lab/kits/lint/lint.yaml <<'Y'
   # syntax=docker/sandbox-kit:3
   schemaVersion: "3"
   kind: mixin
@@ -5033,7 +5033,7 @@ setup: |
     EOT
   Y
   until curl -sf localhost:5000/v2/ >/dev/null; do sleep 1; done
-  for k in mini lint; do docker buildx build -q -f /root/lab/kits/$k/$k.yaml -t localhost:5000/lab/$k:1.0.0 --push /root/lab/kits/$k >/dev/null; done
+  for k in mini lint; do docker buildx build -q -f /home/learner/lab/kits/$k/$k.yaml -t localhost:5000/lab/$k:1.0.0 --push /home/learner/lab/kits/$k >/dev/null; done
 checks:
   - name: The set is a workload that records both kits by digest
     run: crane manifest --insecure --platform linux/$(docker version -f '{{.Server.Arch}}') localhost:5000/lab/team:1.0.0 2>/dev/null | jq -r '.annotations["vnd.docker.sandbox.kit.descriptor"]' | jq -c '[.kind, (.kits | map(.ref) | sort), (.kits | map(.digest | test("^sha256:[0-9a-f]{64}$")))]'
@@ -5066,7 +5066,7 @@ checks:
     run: kit-tck validate --format json localhost:5000/lab/team:1.0.0 2>/dev/null | jq -c '[.conforms, [.results[].findings[] | select(.severity == "fail") | .check]]'
     expect: '[true,[]]'
 solution: |
-  cat > /root/lab/team/team.yaml <<'Y'
+  cat > /home/learner/lab/team/team.yaml <<'Y'
   # syntax=docker/sandbox-kit:3
   schemaVersion: "3"
   kind: set
@@ -5090,5 +5090,5 @@ solution: |
       config:
         content: Run lint before you report a task done.
   Y
-  docker buildx build -f /root/lab/team/team.yaml -t localhost:5000/lab/team:1.0.0 --push /root/lab/team
+  docker buildx build -f /home/learner/lab/team/team.yaml -t localhost:5000/lab/team:1.0.0 --push /home/learner/lab/team
 ```

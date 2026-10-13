@@ -543,7 +543,7 @@ It touched two files. Your `~/.ssh/config` gets a marked block that only include
 ```console
 $ cat ~/.ssh/config
 # >>> Docker Sandboxes (managed: default) >>>
-Include "/root/.config/sandboxes/sandboxes/ssh/config"
+Include "/home/learner/.config/sandboxes/sandboxes/ssh/config"
 # <<< Docker Sandboxes (managed: default) <<<
 $ ls -la ~/.config/sandboxes/sandboxes/ssh/
 …
@@ -577,7 +577,7 @@ Host *.sbx
     IdentitiesOnly yes
     ControlMaster no
     ControlPath none
-    UserKnownHostsFile "/root/.config/sandboxes/sandboxes/ssh/known_hosts"
+    UserKnownHostsFile "/home/learner/.config/sandboxes/sandboxes/ssh/known_hosts"
     StrictHostKeyChecking accept-new
 # <<< docker sandboxes (managed) <<<
 ```
@@ -988,7 +988,7 @@ Adding skill "docker-agent-config"
 Adding skill "docker-agent-deploy"
 …
 Adding skill "docker-sandboxes-network-credentials"
-Added 11 skill(s) into /root/.local/state/sandboxes/sandboxes/agent-skills
+Added 11 skill(s) into /home/learner/.local/state/sandboxes/sandboxes/agent-skills
 Note: sandboxes sharing skills read-only link store entries at start, so a newly added skill appears there after their next start; read-write sandboxes see it immediately. Agents may also scan skills only on startup.
 ```
 
@@ -999,12 +999,12 @@ No sign-in was needed. Without `--skill` every skill is added; `--skill` takes n
 ```console
 $ sbx skills ls
 SKILL                                  STORE
-docker-agent-config                    /root/.local/state/sandboxes/sandboxes/agent-skills
+docker-agent-config                    /home/learner/.local/state/sandboxes/sandboxes/agent-skills
 …
-lab-greeting                           /root/.local/state/sandboxes/sandboxes/agent-skills
+lab-greeting                           /home/learner/.local/state/sandboxes/sandboxes/agent-skills
 $ sbx skills ls --json
 {
-  "store": "/root/.local/state/sandboxes/sandboxes/agent-skills",
+  "store": "/home/learner/.local/state/sandboxes/sandboxes/agent-skills",
   "skills": [
     "docker-agent-config",
     …
@@ -1125,20 +1125,20 @@ For the lab, `lab-greeting` went into `~/.agents/skills` and `~/.claude/skills`,
 ```console
 $ sbx skills import --dry-run
 Would import skill "lab-greeting"
-No skills directory found at /root/.config/opencode/skills; nothing to import.
-No skills directory found at /root/.copilot/skills; nothing to import.
+No skills directory found at /home/learner/.config/opencode/skills; nothing to import.
+No skills directory found at /home/learner/.copilot/skills; nothing to import.
 Would import skill "lab-notes"
-No skills directory found at /root/.factory/skills; nothing to import.
-Dry run: 2 skill(s) would be imported into /root/.local/state/sandboxes/sandboxes/agent-skills
-Warning: skipping skill "lab-greeting" from /root/.claude/skills: already imported from an earlier source
+No skills directory found at /home/learner/.factory/skills; nothing to import.
+Dry run: 2 skill(s) would be imported into /home/learner/.local/state/sandboxes/sandboxes/agent-skills
+Warning: skipping skill "lab-greeting" from /home/learner/.claude/skills: already imported from an earlier source
 $ sbx skills import
-Warning: skipping skill "lab-greeting" from /root/.claude/skills: already imported from an earlier source
+Warning: skipping skill "lab-greeting" from /home/learner/.claude/skills: already imported from an earlier source
 Importing skill "lab-greeting"
-No skills directory found at /root/.config/opencode/skills; nothing to import.
-No skills directory found at /root/.copilot/skills; nothing to import.
+No skills directory found at /home/learner/.config/opencode/skills; nothing to import.
+No skills directory found at /home/learner/.copilot/skills; nothing to import.
 Importing skill "lab-notes"
-No skills directory found at /root/.factory/skills; nothing to import.
-Imported 2 skill(s) into /root/.local/state/sandboxes/sandboxes/agent-skills
+No skills directory found at /home/learner/.factory/skills; nothing to import.
+Imported 2 skill(s) into /home/learner/.local/state/sandboxes/sandboxes/agent-skills
 Note: sandboxes sharing skills read-only link store entries at start, so a newly imported skill appears there after their next start; read-write sandboxes see it immediately. Agents may also scan skills only on startup.
 ```
 

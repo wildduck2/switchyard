@@ -65,7 +65,7 @@ $ docker model package --gguf smollm2.gguf lab/smollm2:rel
 GGUF path must be absolute.
 
 See 'docker model package --help' for more information
-$ docker model package --gguf /root/dm/smollm2.gguf --chat-template chat.jinja lab/x
+$ docker model package --gguf /home/learner/dm/smollm2.gguf --chat-template chat.jinja lab/x
 chat template path must be absolute.
 ```
 
@@ -79,8 +79,8 @@ options:
     correct: true
   - text: "The file is not readable, and the message is misleading"
     why: "A permission problem reports a permission problem. This check runs on the string before anything is opened."
-  - text: "GGUF files must live under /root to be packaged"
-    why: "Any absolute path works; the lesson uses /root/dm only because that is where the file was put."
+  - text: "GGUF files must live under ~ to be packaged"
+    why: "Any absolute path works; the lesson uses ~/dm only because that is where the file was put."
   - text: "Only `--gguf` requires it; the other file flags accept relative paths"
     why: "`--chat-template chat.jinja` fails the same way: `chat template path must be absolute.`"
 explain: "Each file flag is checked separately, so the second message names the second flag. For a sharded model, point `--gguf` at the first shard: the rest \"must reside in the same directory\" and \"follow an indexed naming convention (e.g. model-00001-of-00015.gguf)\" (from the reference), and are found for you."
@@ -88,11 +88,11 @@ explain: "Each file flag is checked separately, so the second message names the 
 
 ## Packaging a GGUF file
 
-The GGUF file here is SmolLM2's, copied out of the store: the 270,590,624-byte blob from the first lesson, now `/root/dm/smollm2.gguf`.
+The GGUF file here is SmolLM2's, copied out of the store: the 270,590,624-byte blob from the first lesson, now `~/dm/smollm2.gguf`.
 
 ```console runnable
-$ docker model package --gguf /root/dm/smollm2.gguf --context-size 2048 lab/smollm2:ctx2k
-Adding GGUF file from "/root/dm/smollm2.gguf"
+$ docker model package --gguf /home/learner/dm/smollm2.gguf --context-size 2048 lab/smollm2:ctx2k
+Adding GGUF file from "/home/learner/dm/smollm2.gguf"
 Setting context size 2048
 Loading model to Model Runner...
 …
@@ -164,11 +164,11 @@ $ docker model inspect lab/smollm2:ctx2k
 Both become layers. A package with a license, a template and a 4,096-token default, tagged and pushed to a registry, looks like this there:
 
 ```console runnable
-$ docker model package --gguf /root/dm/smollm2.gguf --chat-template /root/dm/chat.jinja --license /root/dm/LICENSE --context-size 4096 lab/smollm2:tmpl
-Adding GGUF file from "/root/dm/smollm2.gguf"
+$ docker model package --gguf /home/learner/dm/smollm2.gguf --chat-template /home/learner/dm/chat.jinja --license /home/learner/dm/LICENSE --context-size 4096 lab/smollm2:tmpl
+Adding GGUF file from "/home/learner/dm/smollm2.gguf"
 Setting context size 4096
-Adding license file from "/root/dm/LICENSE"
-Adding chat template file from "/root/dm/chat.jinja"
+Adding license file from "/home/learner/dm/LICENSE"
+Adding chat template file from "/home/learner/dm/chat.jinja"
 Loading model to Model Runner...
 
 Model loaded successfully
@@ -268,9 +268,9 @@ $ docker model df
 TYPE              SIZE
 Models            811.79MB
 Inference engine  90.45MB
-$ find /var/lib/docker/volumes/docker-model-runner-models/_data/blobs -type f | wc -l; du -sh /var/lib/docker/volumes/docker-model-runner-models/_data
+$ sudo find /var/lib/docker/volumes/docker-model-runner-models/_data/blobs -type f | wc -l; sudo du -sh /var/lib/docker/volumes/docker-model-runner-models/_data
 5
-258.2M	/var/lib/docker/volumes/docker-model-runner-models/_data
+259M	/var/lib/docker/volumes/docker-model-runner-models/_data
 ```
 
 `df` adds up each model's size; the volume holds one copy of the GGUF file and a few small configs.
@@ -335,8 +335,8 @@ The difference decides what `localhost` means. A registry published on the node'
 
 ```console runnable
 $ docker run -d --name registry -p 5000:5000 registry:3
-$ docker model package --gguf /root/dm/smollm2.gguf --context-size 2048 --push localhost:5000/lab/smollm2:pushed
-Adding GGUF file from "/root/dm/smollm2.gguf"
+$ docker model package --gguf /home/learner/dm/smollm2.gguf --context-size 2048 --push localhost:5000/lab/smollm2:pushed
+Adding GGUF file from "/home/learner/dm/smollm2.gguf"
 Setting context size 2048
 Pushing model to registry...
 time="2026-09-29T00:55:09Z" level=warning msg="reference for unknown type: application/vnd.docker.ai.gguf.v3"
@@ -412,8 +412,8 @@ $ docker model logs 2>&1 | grep 'backend args' | tail -1 | grep -o -- '--ctx-siz
 `--format cncf` writes the same files in the **ModelPack** format, a vendor-neutral specification for models in OCI registries:
 
 ```console runnable
-$ docker model package --gguf /root/dm/smollm2.gguf --format cncf --push localhost:5000/lab/smollm2:cncf
-Adding GGUF file from "/root/dm/smollm2.gguf"
+$ docker model package --gguf /home/learner/dm/smollm2.gguf --format cncf --push localhost:5000/lab/smollm2:cncf
+Adding GGUF file from "/home/learner/dm/smollm2.gguf"
 Pushing model to registry...
 time="2026-09-29T02:13:38Z" level=warning msg="reference for unknown type: application/vnd.cncf.model.weight.v1.raw"
 
@@ -479,7 +479,7 @@ explain: "The package command uploads from the CLI's machine; push and pull are 
 id: ship-model
 title: Ship a model with its license and context
 goal: |
-  `/root/lab/models/smollm2.gguf` is a GGUF file and `/root/lab/models/LICENSE` its license. A registry without TLS shares the runner's network, so the runner reaches it at `localhost:5000` (from your shell, at the runner container's IP address, port 5000).
+  `~/lab/models/smollm2.gguf` is a GGUF file and `~/lab/models/LICENSE` its license. A registry without TLS shares the runner's network, so the runner reaches it at `localhost:5000` (from your shell, at the runner container's IP address, port 5000).
 
   1. Package the file with its license and a default context of 1024 tokens as `lab/smollm2:1k` in the runner's store.
   2. Push it to the registry as `localhost:5000/lab/smollm2:1k`.
@@ -496,9 +496,9 @@ setup: |
   docker model rm lab/smollm2:1k localhost:5000/lab/smollm2:1k >/dev/null 2>&1
   docker rm -f -v registry >/dev/null 2>&1
   docker run -d --name registry --network container:docker-model-runner registry:3 >/dev/null 2>&1
-  mkdir -p /root/lab/models
-  cp /var/lib/docker/volumes/docker-model-runner-models/_data/blobs/sha256/bf6f20a603055433b4b998119e17928fc4a89b35c42855dd7eada105058cae0a /root/lab/models/smollm2.gguf
-  printf 'Apache License 2.0\nhttps://www.apache.org/licenses/LICENSE-2.0\n' > /root/lab/models/LICENSE
+  mkdir -p /home/learner/lab/models
+  sudo cat /var/lib/docker/volumes/docker-model-runner-models/_data/blobs/sha256/bf6f20a603055433b4b998119e17928fc4a89b35c42855dd7eada105058cae0a > /home/learner/lab/models/smollm2.gguf
+  printf 'Apache License 2.0\nhttps://www.apache.org/licenses/LICENSE-2.0\n' > /home/learner/lab/models/LICENSE
 checks:
   - name: The registry holds the model with its GGUF file and license
     run: |
@@ -521,7 +521,7 @@ checks:
       localhost:5000/lab/smollm2:1k
       --ctx-size 1024
 solution: |
-  docker model package --gguf /root/lab/models/smollm2.gguf --license /root/lab/models/LICENSE --context-size 1024 lab/smollm2:1k
+  docker model package --gguf /home/learner/lab/models/smollm2.gguf --license /home/learner/lab/models/LICENSE --context-size 1024 lab/smollm2:1k
   docker model tag lab/smollm2:1k localhost:5000/lab/smollm2:1k
   docker model push localhost:5000/lab/smollm2:1k >/dev/null
   docker model rm lab/smollm2:1k localhost:5000/lab/smollm2:1k

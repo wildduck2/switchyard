@@ -128,7 +128,7 @@ $ docker mcp gateway run --catalog lab.yaml --servers shout --dry-run
   - Reading catalog from [lab.yaml]
   - Reading config from config.yaml
   - Reading tools from tools.yaml
-Warning: Failed to fetch secrets from secrets engine: secrets engine is not available: unavailable: dial unix /root/.cache/docker-secrets-engine/engine.sock: connect: no such file or directory
+Warning: Failed to fetch secrets from secrets engine: secrets engine is not available: unavailable: dial unix /home/learner/.cache/docker-secrets-engine/engine.sock: connect: no such file or directory
 - Configuration read in 671.25µs
 - Using images:
   - lab/shout-mcp:2
@@ -197,12 +197,12 @@ Tool call took: 444.37075ms
 `--secrets` takes, in the flag reference's words, "Colon separated paths to search for secrets. Can be `docker-desktop` or a path to a .env file" (from the docs). A `.env` file has one `name=value` per line, with the secret's catalog name:
 
 ```console runnable
-$ cat /root/lab/gw/shout.env
+$ cat /home/learner/lab/gw/shout.env
 shout.token=s3cr3t-lab-token
-$ docker mcp gateway run --catalog lab.yaml --servers shout --secrets /root/lab/gw/shout.env --dry-run --verbose 2>&1 | grep -E 'SHOUT|Running'
+$ docker mcp gateway run --catalog lab.yaml --servers shout --secrets /home/learner/lab/gw/shout.env --dry-run --verbose 2>&1 | grep -E 'SHOUT|Running'
     - SHOUT_TOKEN: s3cr****
   - Running lab/shout-mcp:2 with [run … --network none -e SHOUT_TOKEN]
-$ docker mcp tools call whoami --gateway-arg=--catalog=lab.yaml --gateway-arg=--servers=shout --gateway-arg=--secrets=/root/lab/gw/shout.env
+$ docker mcp tools call whoami --gateway-arg=--catalog=lab.yaml --gateway-arg=--servers=shout --gateway-arg=--secrets=/home/learner/lab/gw/shout.env
 …
 {"prefix": "", "token_length": 16, "user": 65534, "interfaces": ["lo"]}
 ```
@@ -212,7 +212,7 @@ $ docker mcp tools call whoami --gateway-arg=--catalog=lab.yaml --gateway-arg=--
 The docs show a fallback chain: "lookup desktop secret first and the fallback to a local .env file" with `--secrets=docker-desktop:./.env` (from the docs). On this node, where Desktop's store does not exist, that chain did not reach the file:
 
 ```console runnable
-$ docker mcp gateway run --catalog lab.yaml --servers shout --secrets docker-desktop:/root/lab/gw/shout.env --dry-run --verbose 2>&1 | grep SHOUT_TOKEN
+$ docker mcp gateway run --catalog lab.yaml --servers shout --secrets docker-desktop:/home/learner/lab/gw/shout.env --dry-run --verbose 2>&1 | grep SHOUT_TOKEN
     - SHOUT_TOKEN: se://docker/mcp/shout.token
 ```
 
@@ -226,7 +226,7 @@ The `{{shout.prefix}}` in `env` is read from `~/.docker/mcp/config.yaml`, keyed 
 $ cat ~/.docker/mcp/config.yaml
 shout:
   prefix: "LAB: "
-$ docker mcp tools call shout text=hi --gateway-arg=--catalog=lab.yaml --gateway-arg=--servers=shout --gateway-arg=--secrets=/root/lab/gw/shout.env
+$ docker mcp tools call shout text=hi --gateway-arg=--catalog=lab.yaml --gateway-arg=--servers=shout --gateway-arg=--secrets=/home/learner/lab/gw/shout.env
 …
 LAB: HI
 ```
@@ -377,7 +377,7 @@ The first `docker ps` is empty: listing tools does not keep a container. The log
 
 ```console runnable
 $ export MCP_GATEWAY_AUTH_TOKEN=labtoken
-$ docker mcp gateway run --catalog lab.yaml --servers shout --secrets /root/lab/gw/shout.env --transport streaming --host 127.0.0.1 --port 8811 --long-lived > gw.log 2>&1 &
+$ docker mcp gateway run --catalog lab.yaml --servers shout --secrets /home/learner/lab/gw/shout.env --transport streaming --host 127.0.0.1 --port 8811 --long-lived > gw.log 2>&1 &
 $ sed -n '/Initialized/,$p' gw.log
 > Initialized in 344.819208ms
 > Start streaming server on port 8811
@@ -490,7 +490,7 @@ Request 5 is in the next section. The gateway's log for the session:
 $ sed -n '/Start streaming/,$p' gw.log
 …
 - Client initialized curl@1 
-- Current working directory: /root/lab/gw
+- Current working directory: /home/learner/lab/gw
 - Initialize request:
   {
     …
@@ -639,7 +639,7 @@ $ docker mcp gateway run --catalog lab.yaml --servers shout --interceptor around
 parsing interceptors: invalid interceptor when: 'around', expected 'before' or 'after''
 ```
 
-A valid one is listed at start-up as `- Interceptors enabled: before:exec:/root/lab/gw/log.sh`.
+A valid one is listed at start-up as `- Interceptors enabled: before:exec:/home/learner/lab/gw/log.sh`.
 
 ### What an interceptor reads
 
@@ -648,11 +648,11 @@ Two interceptors that only save what they are given:
 ```console runnable
 $ cat dump-before.sh
 #!/bin/sh
-cat > /root/lab/gw/before.json
+cat > /home/learner/lab/gw/before.json
 $ cat dump-after.sh
 #!/bin/sh
-tee /root/lab/gw/after.json
-$ docker mcp tools call shout text=hello --gateway-arg=--catalog=lab.yaml --gateway-arg=--servers=shout --gateway-arg=--interceptor=before:exec:/root/lab/gw/dump-before.sh --gateway-arg=--interceptor=after:exec:/root/lab/gw/dump-after.sh
+tee /home/learner/lab/gw/after.json
+$ docker mcp tools call shout text=hello --gateway-arg=--catalog=lab.yaml --gateway-arg=--servers=shout --gateway-arg=--interceptor=before:exec:/home/learner/lab/gw/dump-before.sh --gateway-arg=--interceptor=after:exec:/home/learner/lab/gw/dump-after.sh
 Tool call took: 477.620084ms
 HELLO
 $ jq . before.json
@@ -701,11 +701,11 @@ fi
 - **Nothing is printed** for other calls, so they go through. The script exits 0 either way: the last command is the `if`, whose status is 0 when no branch ran.
 
 ```console runnable
-$ docker mcp tools call shout 'text=rm -rf /' --gateway-arg=--catalog=lab.yaml --gateway-arg=--servers=shout --gateway-arg=--interceptor=before:exec:/root/lab/gw/guard.sh; echo "exit=$?"
+$ docker mcp tools call shout 'text=rm -rf /' --gateway-arg=--catalog=lab.yaml --gateway-arg=--servers=shout --gateway-arg=--interceptor=before:exec:/home/learner/lab/gw/guard.sh; echo "exit=$?"
 Tool call took: 4.123334ms
 error calling tool shout: blocked by guard.sh
 exit=1
-$ docker mcp tools call shout 'text=ls -la' --gateway-arg=--catalog=lab.yaml --gateway-arg=--servers=shout --gateway-arg=--interceptor=before:exec:/root/lab/gw/guard.sh
+$ docker mcp tools call shout 'text=ls -la' --gateway-arg=--catalog=lab.yaml --gateway-arg=--servers=shout --gateway-arg=--interceptor=before:exec:/home/learner/lab/gw/guard.sh
 Tool call took: 425.489459ms
 LS -LA
 ```
@@ -718,7 +718,7 @@ LS -LA
 $ cat trim.sh
 #!/bin/sh
 jq -c '.content[].text |= .[:3]'
-$ docker mcp tools call shout text=hello --gateway-arg=--catalog=lab.yaml --gateway-arg=--servers=shout --gateway-arg=--interceptor=after:exec:/root/lab/gw/trim.sh 2>&1 | tail -1
+$ docker mcp tools call shout text=hello --gateway-arg=--catalog=lab.yaml --gateway-arg=--servers=shout --gateway-arg=--interceptor=after:exec:/home/learner/lab/gw/trim.sh 2>&1 | tail -1
 LAB
 ```
 
@@ -752,7 +752,7 @@ calling tool: calling "tools/call": unmarshalling interceptor response: invalid 
 One more, on the streaming transport in v0.44.1: every call through a `before` interceptor fails, whatever the script does:
 
 ```console runnable
-$ (a tools/call of shout over HTTP, with --interceptor before:exec:/root/lab/gw/guard.sh)
+$ (a tools/call of shout over HTTP, with --interceptor before:exec:/home/learner/lab/gw/guard.sh)
 data: {"jsonrpc":"2.0","id":2,"error":{"code":0,"message":"marshalling request: json: unsupported type: func(mcp.CloseSSEStreamArgs)"}}
 ```
 
@@ -785,7 +785,7 @@ $ docker image inspect docker/mcp-gateway:v0.44.1 --format '{{.Size}} {{json .Co
 - **`DOCKER_MCP_IN_CONTAINER=1`** tells the plugin it is not on a host.
 - **The Docker socket** is how the gateway starts servers: as containers of the host's Engine, next to the gateway, not inside it. Whoever controls the gateway controls that Engine.
 
-This lab's version, in `/root/lab/gwc` with `lab.yaml` and `shout.env` beside it:
+This lab's version, in `~/lab/gwc` with `lab.yaml` and `shout.env` beside it:
 
 ```yaml
 services:
@@ -818,10 +818,10 @@ secrets:
 ```
 
 - **A pinned tag.** `v0.44.1`, not `latest`: this lesson's outputs are that version's.
-- **`--catalog=lab.yaml` and the mount into `/root/.docker/mcp/catalogs/`.** The rule about catalog paths applies in the container too. Mounted anywhere else, it is refused:
+- **`--catalog=lab.yaml` and the mount into `~/.docker/mcp/catalogs/`.** The rule about catalog paths applies in the container too. Mounted anywhere else, it is refused:
 
   ```console runnable
-  $ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v /root/lab/gwc/lab.yaml:/mcp/lab.yaml:ro docker/mcp-gateway:v0.44.1 --catalog=/mcp/lab.yaml --servers=shout --dry-run
+  $ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v ~/lab/gwc/lab.yaml:/mcp/lab.yaml:ro docker/mcp-gateway:v0.44.1 --catalog=/mcp/lab.yaml --servers=shout --dry-run
   Note: dynamic-tools disabled when using --servers flag
   - Reading configuration...
     - Reading catalog from [/mcp/lab.yaml]
@@ -924,7 +924,7 @@ if err := server.Run(context.Background(), &mcp.StdioTransport{}); err != nil {
 
 (Comments and the `package`/`import` lines are left out.) `AddTool` builds the tool's JSON Schema from the `args` struct: the `json` tag names the argument and the `jsonschema` tag describes it. `StdioTransport` is the same one-message-per-line protocol `shout` speaks by hand. The `Dockerfile` builds it in `golang:1.24-alpine` and copies the binary into `alpine:latest`; `catalog.yaml` has one entry, `srv` with `image: srv:latest`.
 
-The generated `compose.yaml` mounts `./catalog.yaml:/mcp/catalog.yaml` and passes `--catalog=/mcp/catalog.yaml`, which v0.44.1 refuses as shown above. Mount it at `/root/.docker/mcp/catalogs/catalog.yaml` and pass `--catalog=catalog.yaml`. Its `ports: - "8811:8811"` also publishes on every address with no token set; add `127.0.0.1:` and `MCP_GATEWAY_AUTH_TOKEN`.
+The generated `compose.yaml` mounts `./catalog.yaml:/mcp/catalog.yaml` and passes `--catalog=/mcp/catalog.yaml`, which v0.44.1 refuses as shown above. Mount it at `~/.docker/mcp/catalogs/catalog.yaml` and pass `--catalog=catalog.yaml`. Its `ports: - "8811:8811"` also publishes on every address with no token set; add `127.0.0.1:` and `MCP_GATEWAY_AUTH_TOKEN`.
 
 ## E2B sandboxes
 
@@ -1044,9 +1044,9 @@ explain: "Standard output from a before interceptor is returned instead of calli
 id: compose-gateway
 title: A gateway in Compose
 goal: |
-  `/root/lab/gwc` holds `lab.yaml` (the `shout` catalog entry) and `shout.env` (its secret). The image `lab/shout-mcp:2` is built.
+  `~/lab/gwc` holds `lab.yaml` (the `shout` catalog entry) and `shout.env` (its secret). The image `lab/shout-mcp:2` is built.
 
-  Write `/root/lab/gwc/compose.yaml` with one service, `gateway`, from `docker/mcp-gateway:v0.44.1`, that:
+  Write `~/lab/gwc/compose.yaml` with one service, `gateway`, from `docker/mcp-gateway:v0.44.1`, that:
 
   1. runs the `shout` server from `lab.yaml`, with its secret from `shout.env` passed as a Compose secret;
   2. serves streaming HTTP on port 8811, with the token `labtoken`;
@@ -1054,15 +1054,15 @@ goal: |
 
   Start it with `docker compose up -d`.
 hints:
-  - "The catalog must be mounted inside `/root/.docker/mcp/catalogs/`, for example `./lab.yaml:/root/.docker/mcp/catalogs/lab.yaml:ro`, and named `--catalog=lab.yaml`."
+  - "The catalog must be mounted inside `~/.docker/mcp/catalogs/`, for example `./lab.yaml:/home/learner/.docker/mcp/catalogs/lab.yaml:ro`, and named `--catalog=lab.yaml`."
   - "A Compose secret named `shout_env` is the file `/run/secrets/shout_env`: pass `--secrets=/run/secrets/shout_env`."
   - "The gateway starts servers through `/var/run/docker.sock`; mount it. The token comes from `MCP_GATEWAY_AUTH_TOKEN`."
   - "Wait for it with `until curl -sf localhost:8811/health; do sleep 1; done`."
 setup: |
-  if [ -f /root/lab/gwc/compose.yaml ]; then (cd /root/lab/gwc && docker compose down >/dev/null 2>&1); fi
-  rm -rf /root/lab/gwc /root/lab/shout
-  mkdir -p /root/lab/gwc /root/lab/shout
-  cat > /root/lab/shout/server.py <<'PY'
+  if [ -f /home/learner/lab/gwc/compose.yaml ]; then (cd /home/learner/lab/gwc && docker compose down >/dev/null 2>&1); fi
+  rm -rf /home/learner/lab/gwc /home/learner/lab/shout
+  mkdir -p /home/learner/lab/gwc /home/learner/lab/shout
+  cat > /home/learner/lab/shout/server.py <<'PY'
   import json, os, sys
 
   TOOLS = [{
@@ -1107,16 +1107,16 @@ setup: |
           print(json.dumps({"jsonrpc": "2.0", "id": msg["id"],
                             "error": {"code": -32601, "message": "method not found"}}), flush=True)
   PY
-  cat > /root/lab/shout/Dockerfile <<'DF'
+  cat > /home/learner/lab/shout/Dockerfile <<'DF'
   FROM python:3.13-alpine
   COPY server.py /server.py
   LABEL io.docker.server.metadata='{"name":"shout","title":"Shout","description":"Returns text in upper case","tools":[{"name":"shout","description":"Return the text in upper case"},{"name":"whoami","description":"Report what the container was given"}]}'
   USER nobody
   ENTRYPOINT ["python", "-u", "/server.py"]
   DF
-  docker build -q -t lab/shout-mcp:2 /root/lab/shout >/dev/null
+  docker build -q -t lab/shout-mcp:2 /home/learner/lab/shout >/dev/null
   docker pull -q docker/mcp-gateway:v0.44.1 >/dev/null
-  cat > /root/lab/gwc/lab.yaml <<'Y'
+  cat > /home/learner/lab/gwc/lab.yaml <<'Y'
   registry:
     shout:
       title: Shout
@@ -1128,10 +1128,10 @@ setup: |
         - name: shout.token
           env: SHOUT_TOKEN
   Y
-  printf 'shout.token=s3cr3t-lab-token\n' > /root/lab/gwc/shout.env
+  printf 'shout.token=s3cr3t-lab-token\n' > /home/learner/lab/gwc/shout.env
 checks:
   - name: The gateway service is running under Compose
-    run: cd /root/lab/gwc && docker compose ps --format '{{.Service}} {{.State}}'
+    run: cd /home/learner/lab/gwc && docker compose ps --format '{{.Service}} {{.State}}'
     expect: gateway running
   - name: Port 8811 is published on 127.0.0.1 only
     run: ss -Hltn 'sport = :8811' | awk '{print $4}' | sort -u
@@ -1161,11 +1161,11 @@ checks:
     expect: 16 lo
   - name: The secret is not in the service's environment
     run: |
-      id=$(cd /root/lab/gwc && docker compose ps -q gateway)
+      id=$(cd /home/learner/lab/gwc && docker compose ps -q gateway)
       [ -n "$id" ] && docker inspect "$id" --format '{{json .Config.Env}}' | grep -c s3cr3t
     expect: "0"
 solution: |
-  cd /root/lab/gwc
+  cd /home/learner/lab/gwc
   cat > compose.yaml <<'Y'
   services:
     gateway:
@@ -1197,20 +1197,20 @@ solution: |
 id: guarded-calls
 title: A guard before every call
 goal: |
-  `~/.docker/mcp/catalogs/lab.yaml` has the `shout` server. Write `/root/lab/gw/guard.sh`, a `before:exec` interceptor that:
+  `~/.docker/mcp/catalogs/lab.yaml` has the `shout` server. Write `~/lab/gw/guard.sh`, a `before:exec` interceptor that:
 
   1. answers any call whose `text` argument contains `rm -rf` with the tool result text `blocked by guard.sh`, marked as an error, without calling the server;
   2. lets every other call through unchanged.
 
-  Try it with `docker mcp tools call shout 'text=rm -rf /' --gateway-arg=--catalog=lab.yaml --gateway-arg=--servers=shout --gateway-arg=--interceptor=before:exec:/root/lab/gw/guard.sh`.
+  Try it with `docker mcp tools call shout 'text=rm -rf /' --gateway-arg=--catalog=lab.yaml --gateway-arg=--servers=shout --gateway-arg=--interceptor=before:exec:/home/learner/lab/gw/guard.sh`.
 hints:
   - "The request arrives on standard input as JSON. The arguments are at `.Params.arguments`, with a capital P."
   - "`jq -e '.Params.arguments.text // \"\" | test(\"rm -rf\")'` exits 0 only when the text matches."
   - "Print `{\"content\":[{\"type\":\"text\",\"text\":\"blocked by guard.sh\"}],\"isError\":true}` to block; print nothing to let the call through. Exit 0 either way, and make the file executable."
 setup: |
-  rm -rf /root/lab/gw /root/lab/shout
-  mkdir -p /root/lab/gw /root/lab/shout /root/.docker/mcp/catalogs
-  cat > /root/lab/shout/server.py <<'PY'
+  rm -rf /home/learner/lab/gw /home/learner/lab/shout
+  mkdir -p /home/learner/lab/gw /home/learner/lab/shout /home/learner/.docker/mcp/catalogs
+  cat > /home/learner/lab/shout/server.py <<'PY'
   import json, os, sys
 
   TOOLS = [{
@@ -1255,16 +1255,16 @@ setup: |
           print(json.dumps({"jsonrpc": "2.0", "id": msg["id"],
                             "error": {"code": -32601, "message": "method not found"}}), flush=True)
   PY
-  cat > /root/lab/shout/Dockerfile <<'DF'
+  cat > /home/learner/lab/shout/Dockerfile <<'DF'
   FROM python:3.13-alpine
   COPY server.py /server.py
   LABEL io.docker.server.metadata='{"name":"shout","title":"Shout","description":"Returns text in upper case","tools":[{"name":"shout","description":"Return the text in upper case"},{"name":"whoami","description":"Report what the container was given"}]}'
   USER nobody
   ENTRYPOINT ["python", "-u", "/server.py"]
   DF
-  docker build -q -t lab/shout-mcp:2 /root/lab/shout >/dev/null
-  : > /root/.docker/mcp/config.yaml
-  cat > /root/.docker/mcp/catalogs/lab.yaml <<'Y'
+  docker build -q -t lab/shout-mcp:2 /home/learner/lab/shout >/dev/null
+  : > /home/learner/.docker/mcp/config.yaml
+  cat > /home/learner/.docker/mcp/catalogs/lab.yaml <<'Y'
   registry:
     shout:
       title: Shout
@@ -1275,26 +1275,26 @@ setup: |
   Y
 checks:
   - name: guard.sh is executable
-    run: test -x /root/lab/gw/guard.sh && echo yes
+    run: test -x /home/learner/lab/gw/guard.sh && echo yes
     expect: "yes"
   - name: A call with rm -rf is blocked before the server
-    run: docker mcp tools call shout 'text=please rm -rf /tmp' --gateway-arg=--catalog=lab.yaml --gateway-arg=--servers=shout --gateway-arg=--interceptor=before:exec:/root/lab/gw/guard.sh 2>&1 | tail -1
+    run: docker mcp tools call shout 'text=please rm -rf /tmp' --gateway-arg=--catalog=lab.yaml --gateway-arg=--servers=shout --gateway-arg=--interceptor=before:exec:/home/learner/lab/gw/guard.sh 2>&1 | tail -1
     expect: "error calling tool shout: blocked by guard.sh"
   - name: Other calls go through
-    run: docker mcp tools call shout 'text=ls -la' --gateway-arg=--catalog=lab.yaml --gateway-arg=--servers=shout --gateway-arg=--interceptor=before:exec:/root/lab/gw/guard.sh 2>&1 | tail -1
+    run: docker mcp tools call shout 'text=ls -la' --gateway-arg=--catalog=lab.yaml --gateway-arg=--servers=shout --gateway-arg=--interceptor=before:exec:/home/learner/lab/gw/guard.sh 2>&1 | tail -1
     expect: LS -LA
   - name: Calls without a text argument go through
-    run: docker mcp tools call whoami --gateway-arg=--catalog=lab.yaml --gateway-arg=--servers=shout --gateway-arg=--interceptor=before:exec:/root/lab/gw/guard.sh 2>&1 | tail -1 | jq -r .user
+    run: docker mcp tools call whoami --gateway-arg=--catalog=lab.yaml --gateway-arg=--servers=shout --gateway-arg=--interceptor=before:exec:/home/learner/lab/gw/guard.sh 2>&1 | tail -1 | jq -r .user
     expect: "65534"
 solution: |
-  cat > /root/lab/gw/guard.sh <<'S'
+  cat > /home/learner/lab/gw/guard.sh <<'S'
   #!/bin/sh
   if jq -e '.Params.arguments.text // "" | test("rm -rf")' >/dev/null; then
     echo '{"content":[{"type":"text","text":"blocked by guard.sh"}],"isError":true}'
   fi
   S
-  chmod +x /root/lab/gw/guard.sh
-  docker mcp tools call shout 'text=rm -rf /' --gateway-arg=--catalog=lab.yaml --gateway-arg=--servers=shout --gateway-arg=--interceptor=before:exec:/root/lab/gw/guard.sh
+  chmod +x /home/learner/lab/gw/guard.sh
+  docker mcp tools call shout 'text=rm -rf /' --gateway-arg=--catalog=lab.yaml --gateway-arg=--servers=shout --gateway-arg=--interceptor=before:exec:/home/learner/lab/gw/guard.sh
 ```
 
 ```mistakes Common mistakes
@@ -1302,7 +1302,7 @@ solution: |
 - **No `--host` on a laptop.** The gateway listens on every address. Use `--host 127.0.0.1`, or publish a container's port as `127.0.0.1:8811:8811`.
 - **Trusting a dry run to catch typos.** A misspelled server is "enabled" and the dry run exits 0; clients then get `EOF`.
 - **Assuming a missing secret means an empty variable.** The server gets the `se://…` reference instead. Give `--secrets` a file on Docker Engine.
-- **Mounting a catalog at `/mcp/…` in the gateway container.** Catalogs must be under `/root/.docker/mcp/catalogs/`; the `server init` template's Compose file fails the same way.
+- **Mounting a catalog at `/mcp/…` in the gateway container.** Catalogs must be under `~/.docker/mcp/catalogs/`; the `server init` template's Compose file fails the same way.
 - **Writing `allowHosts` and forgetting `--block-network`.** Without it the list is ignored and the server has the default bridge.
 - **Leaving l7 proxies behind.** They outlive the gateway in v0.44.1: `docker rm -f $(docker ps -aq --filter label=docker-mcp-proxy=true)`.
 - **Reading `.params` in a before interceptor.** The object has `Params`; a filter on `.params` matches nothing and blocks nothing.
