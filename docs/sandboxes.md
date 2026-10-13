@@ -92,7 +92,7 @@ The output of `ready.run` is what the app says a node runs: `Ubuntu 26.04` here.
 
 A profile's add-ons are the folders in `sandboxes/<name>/addons/` (see [Add-ons](#add-ons)).
 
-`user` names the account the learner works as, such as `learner` in the Linux profile: an account name other than `root`, whose home is `/home/<user>`. The terminal, a lesson's checks and setup steps, and the `workdir` are that user's; the profile's own scripts, its reset and readiness, and its add-ons run as root. The terminal then has a User/Admin switch, Admin being a root shell. A profile without `user`, such as Docker, runs everything as root.
+`user` names the account the learner works as, such as `learner` in the Linux profile: an account name other than `root`, whose home is `/home/<user>`. The terminal, a lesson's checks and setup steps, and the `workdir` are that user's; the profile's own scripts, its reset and readiness, and its add-ons run as root. In the terminal, root is `sudo` away, as on a real machine. A profile without `user`, such as Docker, runs everything as root.
 
 `volumes` are folders each node keeps outside its own filesystem. Each is an anonymous volume, made with the node and removed with it, so a recreate starts them empty and nothing is left behind. The base keeps Docker's data root on one for the Docker add-on: dockerd cannot keep its overlay storage on the node's own overlay root. They become the image's volumes, as `VOLUME` would make them, so changing them rebuilds the image.
 
@@ -253,14 +253,14 @@ The profile points its engines at the cache: the Docker add-on's `daemon.default
 
 `sandboxes/linux` is Ubuntu 26.04 as a learner would find a server they log in to:
 
-- The learner works as `learner`, UID 1000, the first user a fresh server's installer makes: the image's `ubuntu` user is removed. They are in the `sudo` group, and sudo asks them for no password in their own sandbox. Root is `sudo -i` away, or the terminal's Admin switch.
+- The learner works as `learner`, UID 1000, the first user a fresh server's installer makes: the image's `ubuntu` user is removed. They are in the `sudo` group, and sudo asks them for no password in their own sandbox. Root is `sudo -i` away: the terminal is always the learner's.
 - Git, curl, wget, jq, Vim, nano, tree, htop, rsync, Python 3 and the network tools (`ip`, `ping`, `dig`, `nc`). It has GNU coreutils in place of uutils, the Rust rewrite Ubuntu 26.04 ships, so `ls`, `cp` and the rest print what the lessons show. It is a full Ubuntu, not the minimized image it is built from: the manuals, documentation and translations are back, and `man` works.
 - VS Code, in node 1 (see [The editor](#the-editor)).
 - No Docker until the Docker add-on is on: `sandbox-dockerd` says `Docker is not installed. Turn on the Docker add-on on the sandbox page.` The `docker` group is there from the start, so a terminal opened before the add-on comes on can use Docker once it does.
 - Fixed versions. apt installs from Ubuntu's snapshot of one moment, `https://snapshot.ubuntu.com/ubuntu/20261012T220000Z`, for every suite, at build time, in an add-on and in a lesson, so a rebuild or a reinstall gets the same packages and the lessons' outputs stay true. The CA certificates that https needs come first from the release, which never changes. Everything else is pinned too: the base image and the cache's registry image by digest, each download by its SHA-256, Docker's packages by version, and the Rust toolchains, crates and actions by version or commit.
 - No services that start by themselves: `policy-rc.d` keeps apt from starting what a package sets up, at build time and when a lesson or an add-on installs one. The entrypoint starts what the machine runs.
 
-The terminal is zsh, the learner's and root's login shell. The learner's is set up as Oh My Zsh's installer leaves it: all of Oh My Zsh, pinned, in `~/.oh-my-zsh`, and its template as `~/.zshrc`, with no update checks, the git, docker and rust plugins, and Switchyard's theme from `~/.oh-my-zsh/custom/themes`: robbyrussell's arrow, green or red for the last command, then the user who is logged in and the node, the folder, the git status, and `$`: `➜ learner@node1:~/lab$`. Root's, from the Admin switch or `sudo -i`, is bare, with Ubuntu's colored prompt, `root@node1:~#`. Both `~/.zshrc` files end with options that make zsh run a lesson's bash commands as bash does: a word with `*` or `?` that matches no file stays as typed, `#` starts a comment, `$var` splits into words, `echo` leaves `\n` alone, `time` prints real, user and sys a line each, `${PIPESTATUS[0]}` is a pipe's first status, and `$EPOCHREALTIME` is the clock. Names zsh keeps for itself still work as zsh's, so a lesson never assigns one: `status` is `$?` and read-only, `path` is `$PATH` as an array, and `UID`, `GID` and `USERNAME` switch the shell's own user and group. Bash keeps Ubuntu's prompt, `learner@node1:~/lab$`, and its completion. The learner's first shell in each terminal prints `/etc/switchyard/motd`, one dimmed line: `Ubuntu 26.04 LTS`. Root's shells print nothing.
+The terminal is zsh, the learner's and root's login shell. The learner's is set up as Oh My Zsh's installer leaves it: all of Oh My Zsh, pinned, in `~/.oh-my-zsh`, and its template as `~/.zshrc`, with no update checks, the git, docker and rust plugins, and Switchyard's theme from `~/.oh-my-zsh/custom/themes`: robbyrussell's arrow, green or red for the last command, then the user who is logged in and the node, the folder, the git status, and `$`: `➜ learner@node1:~/lab$`. Root's, from `sudo -i`, is bare, with Ubuntu's colored prompt, `root@node1:~#`. Both `~/.zshrc` files end with options that make zsh run a lesson's bash commands as bash does: a word with `*` or `?` that matches no file stays as typed, `#` starts a comment, `$var` splits into words, `echo` leaves `\n` alone, `time` prints real, user and sys a line each, `${PIPESTATUS[0]}` is a pipe's first status, and `$EPOCHREALTIME` is the clock. Names zsh keeps for itself still work as zsh's, so a lesson never assigns one: `status` is `$?` and read-only, `path` is `$PATH` as an array, and `UID`, `GID` and `USERNAME` switch the shell's own user and group. Bash keeps Ubuntu's prompt, `learner@node1:~/lab$`, and its completion. The learner's first shell in each terminal prints `/etc/switchyard/motd`, one dimmed line: `Ubuntu 26.04 LTS`. Root's shells print nothing.
 
 The base's commands:
 
@@ -338,7 +338,7 @@ The app and the runner exchange JSON messages over one WebSocket. The types are 
 | `hello {token, protocol}` | the first message: the pairing code and protocol version |
 | `sandbox.ensure {id, req, replace?}` | start, grow or (with `replace`) recreate the sandbox for `req = {profile, nodes, memory?, addons?}`; `addons` are added to the profile's set |
 | `addons {id, profile, addons}` | the profile's add-ons that are on, as a whole set; the answer comes once every running node has it |
-| `term.start {term, node, as, cols, rows}` | open a terminal on a node, as `user` (the profile's user, root where it names none) or `root`; `term` is `node<n>` or `node<n>-root` to match |
+| `term.start {term, node, cols, rows}` | open a terminal on a node, as the profile's user (root where it names none); `term` is `node<n>` to match |
 | `term.input`, `term.resize`, `term.close` | drive that terminal |
 | `exec {id, cmd, node?, timeoutMs?}` | run `sh -c cmd` on a node as the profile's user, in their home, for setup and checks |
 | `write {id, path, content, mode?, node?}` | write a file on a node as root, for exercises; under the user's home, the file and the folders it made become the user's |
@@ -346,7 +346,7 @@ The app and the runner exchange JSON messages over one WebSocket. The types are 
 
 | From the runner | |
 | --- | --- |
-| `welcome {protocol, version, profiles, sandbox, wanted}` | after a good `hello`: the profiles it offers, with their add-ons (`{name, title, description}`) and the `user` of those that have one; the sandbox state; and each profile's set |
+| `welcome {protocol, version, profiles, sandbox, wanted}` | after a good `hello`: the profiles it offers, with their add-ons (`{name, title, description}`); the sandbox state; and each profile's set |
 | `denied {reason}` | bad pairing code or protocol version; the socket closes |
 | `sandbox {sandbox}` | the sandbox state changed: phase, message, profile, memory, nodes, ports, `editor`, `setup` and `addons` |
 | `wanted {wanted}` | a profile's set changed, from this page or another |

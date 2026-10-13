@@ -73,9 +73,9 @@ it("closes a terminal that was closed while it opened, and tells the app it exit
     await new Promise((r) => (ws.onopen = r))
     send({ t: "hello", token: "t", protocol: PROTOCOL })
     await until(() => got.some((m) => m.t === "welcome"))
-    send({ t: "term.start", term: "node1", node: 1, as: "user", cols: 80, rows: 24 })
+    send({ t: "term.start", term: "node1", node: 1, cols: 80, rows: 24 })
     await until(() => !!opened)
-    expect(calls).toEqual([[1, 80, 24, "user"]])
+    expect(calls).toEqual([[1, 80, 24]])
     send({ t: "term.close", term: "node1" })
     // messages are read in order, so this answer means the close has been read
     send({ t: "exec", id: 1, cmd: "true" })
@@ -90,7 +90,7 @@ it("closes a terminal that was closed while it opened, and tells the app it exit
   }
 })
 
-it("opens root's terminal as root", async () => {
+it("opens the user's terminal when an app asks for root's", async () => {
   const calls: unknown[][] = []
   const shell: Shell = { write() {}, resize() {}, close() {}, onData() {}, onExit() {} }
   const sandbox = Object.assign(new EventEmitter(), {
@@ -116,9 +116,9 @@ it("opens root's terminal as root", async () => {
     await new Promise((r) => (ws.onopen = r))
     ws.send(JSON.stringify({ t: "hello", token: "t", protocol: PROTOCOL }))
     await until(() => got.some((m) => m.t === "welcome"))
-    ws.send(JSON.stringify({ t: "term.start", term: "node1-root", node: 1, as: "root", cols: 80, rows: 24 }))
+    ws.send(JSON.stringify({ t: "term.start", term: "node1", node: 1, as: "root", cols: 80, rows: 24 }))
     await until(() => calls.length > 0)
-    expect(calls).toEqual([[1, 80, 24, "root"]])
+    expect(calls).toEqual([[1, 80, 24]])
   } finally {
     ws.close()
     server.stop(true)

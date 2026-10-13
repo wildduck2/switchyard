@@ -17,14 +17,9 @@ function setup(linux = LEARNER) {
   return { docker, sandbox }
 }
 
-it("tells the app the account a profile's terminals run as, and nothing for one that runs as root", () => {
+it("tells the app nothing of the account a terminal runs as: it is the profile's user's, with root sudo away", () => {
   expect(
     setup()
-      .sandbox.profilesInfo()
-      .find((p) => p.name === "linux")?.user,
-  ).toBe("learner")
-  expect(
-    setup(LINUX)
       .sandbox.profilesInfo()
       .find((p) => p.name === "linux"),
   ).not.toHaveProperty("user")

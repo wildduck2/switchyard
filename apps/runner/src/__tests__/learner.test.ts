@@ -68,7 +68,7 @@ it("runs /etc/profile on a zsh login, as bash does, for the PATH the add-ons set
   expect(text("home/learner/.zshenv")).toContain("skip_global_compinit=1\n")
 })
 
-it("prompts root, in the Admin terminal, as Ubuntu prompts it, without Oh My Zsh", () => {
+it("prompts root, after sudo -i, as Ubuntu prompts it, without Oh My Zsh", () => {
   const r = zsh(fileAt("root/.zshrc"), 'print -r -- "$PROMPT"; [[ -o nomatch ]] || print nomatch-off')
   expect(`${r.stdout}${r.stderr}`).toBe("%B%F{green}%n@%m%f%b:%B%F{blue}%~%f%b%# \nnomatch-off\n")
   expect(text("root/.zshrc")).not.toContain("oh-my-zsh")

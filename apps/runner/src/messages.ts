@@ -4,7 +4,7 @@
  */
 import { ADDON_NAME } from "@switchyard/kit/addon"
 import { MAX_NODES } from "@switchyard/kit/profile"
-import { asOfTerm, type ClientMsg, MAX_EXEC_MS, nodeOfTerm, type SandboxReq, type TermAs } from "@switchyard/kit/protocol"
+import { type ClientMsg, MAX_EXEC_MS, nodeOfTerm, type SandboxReq } from "@switchyard/kit/protocol"
 
 type Raw = Record<string, unknown>
 
@@ -14,7 +14,6 @@ const node = (v: unknown): v is number => int(v, 1, MAX_NODES)
 const size = (v: unknown): v is number => int(v, 1, 1000)
 const text = (v: unknown): v is string => typeof v === "string"
 const term = (v: unknown): v is string => text(v) && nodeOfTerm(v) !== null
-const termAs = (v: unknown): v is TermAs => v === "user" || v === "root"
 
 /** an optional field: absent is fine, present must pass */
 const opt = <T>(v: unknown, ok: (x: unknown) => x is T): v is T | undefined => v === undefined || ok(v)
@@ -50,10 +49,9 @@ export function parseClientMsg(raw: string | Buffer): ClientMsg | null {
       return clean({ t: "sandbox.ensure" as const, id: m.id, req, replace: m.replace })
     }
     case "term.start":
-      // a node's shell, on its own node, as the account its id names
-      if (!term(m.term) || !node(m.node) || nodeOfTerm(m.term) !== m.node || !termAs(m.as) || asOfTerm(m.term) !== m.as || !size(m.cols) || !size(m.rows))
-        return null
-      return { t: "term.start", term: m.term, node: m.node, as: m.as, cols: m.cols, rows: m.rows }
+      // a node's shell, on its own node, as the profile's user
+      if (!term(m.term) || !node(m.node) || nodeOfTerm(m.term) !== m.node || !size(m.cols) || !size(m.rows)) return null
+      return { t: "term.start", term: m.term, node: m.node, cols: m.cols, rows: m.rows }
     case "term.input":
       return term(m.term) && text(m.data) ? { t: "term.input", term: m.term, data: m.data } : null
     case "term.resize":
