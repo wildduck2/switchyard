@@ -376,7 +376,7 @@ pattern: '^docker (buildx )?bake (--set api\.args\.MODE=debug api|api --set api\
 id: shared-base
 title: One base, two images
 goal: |
-  The button below creates `/root/lab/bake/inh` with the projects `app` and `api`. Each prints its `MSG` and `MODE` build arguments. Write `/root/lab/bake/inh/docker-bake.hcl` with:
+  The button below creates `~/lab/bake/inh` with the projects `app` and `api`. Each prints its `MSG` and `MODE` build arguments. Write `~/lab/bake/inh/docker-bake.hcl` with:
 
   - a target `_common` that sets the argument `MODE` to `prod` and the label `org.opencontainers.image.vendor` to `switchyard`, and no tags
   - `app` and `api`, which inherit `_common` and set only their context, their `MSG` (`app` and `api`) and their tag (`inh/app:1` and `inh/api:1`)
@@ -387,17 +387,17 @@ hints:
   - "`inherits = [\"_common\"]` in both targets, and no `MODE` in either of them."
   - "`docker buildx bake --set api.args.MODE=debug`"
 setup: |
-  mkdir -p /root/lab/bake/inh/app /root/lab/bake/inh/api && cd /root/lab/bake/inh
+  mkdir -p /home/learner/lab/bake/inh/app /home/learner/lab/bake/inh/api && cd /home/learner/lab/bake/inh
   rm -f docker-bake.hcl docker-bake.override.hcl docker-bake.json compose.yaml
   printf 'FROM alpine:3.22\nARG MSG=none\nARG MODE=none\nRUN echo "$MSG $MODE" > /msg\nCMD ["cat","/msg"]\n' > app/Dockerfile
   cp app/Dockerfile api/Dockerfile
   docker rmi inh/app:1 inh/api:1 >/dev/null 2>&1; true
 checks:
   - name: --list targets shows app and api, and hides _common
-    run: cd /root/lab/bake/inh && docker buildx bake --list type=targets,format=json 2>/dev/null | jq -r '[.[] | select(.group | not) | .name] | sort | join(" ")'
+    run: cd /home/learner/lab/bake/inh && docker buildx bake --list type=targets,format=json 2>/dev/null | jq -r '[.[] | select(.group | not) | .name] | sort | join(" ")'
     expect: api app
   - name: Both targets get MODE and the vendor label from _common
-    run: cd /root/lab/bake/inh && docker buildx bake --set _common.args.MODE=probe --print 2>/dev/null | jq -r '[.target.app.args.MODE, .target.api.args.MODE, .target.app.labels["org.opencontainers.image.vendor"], .target.api.labels["org.opencontainers.image.vendor"]] | join(" ")'
+    run: cd /home/learner/lab/bake/inh && docker buildx bake --set _common.args.MODE=probe --print 2>/dev/null | jq -r '[.target.app.args.MODE, .target.api.args.MODE, .target.app.labels["org.opencontainers.image.vendor"], .target.api.labels["org.opencontainers.image.vendor"]] | join(" ")'
     expect: probe probe switchyard switchyard
   - name: inh/app:1 was built with MODE=prod, inh/api:1 with MODE=debug
     run: docker run --rm inh/app:1 && docker run --rm inh/api:1
@@ -405,7 +405,7 @@ checks:
       app prod
       api debug
 solution: |
-  cd /root/lab/bake/inh
+  cd /home/learner/lab/bake/inh
   cat > docker-bake.hcl <<'EOF'
   group "default" {
     targets = ["app", "api"]
@@ -439,14 +439,14 @@ solution: |
   }
   EOF
   docker buildx bake --set api.args.MODE=debug
-  cd /root
+  cd ~
 ```
 
 ```exercise
 id: ci-file
 title: A file for CI
 prompt: |
-  The button below creates `/root/lab/bake/ci`, whose `docker-bake.hcl` is the project's Bake file and stays as it is. Its `_common` target sets the argument `MODE` to `prod`. `app` and `worker` inherit `_common`, and are tagged `ci/app:dev` and `ci/worker:dev`. A `default` group builds both. `cat` it in the terminal to see it whole.
+  The button below creates `~/lab/bake/ci`, whose `docker-bake.hcl` is the project's Bake file and stays as it is. Its `_common` target sets the argument `MODE` to `prod`. `app` and `worker` inherit `_common`, and are tagged `ci/app:dev` and `ci/worker:dev`. A `default` group builds both. `cat` it in the terminal to see it whole.
 
   Write `ci.hcl` next to it, so that `docker buildx bake -f docker-bake.hcl -f ci.hcl`:
 
@@ -454,7 +454,7 @@ prompt: |
   - tags `app` as `ci/app:<SHA>` instead of `ci/app:dev`, and leaves `worker`'s tag alone
 
   `SHA` defaults to `unknown`. A plain `docker buildx bake`, without `ci.hcl`, must still build with `MODE=prod`.
-file: /root/lab/bake/ci/ci.hcl
+file: /home/learner/lab/bake/ci/ci.hcl
 lang: hcl
 starter: |
   variable "SHA" {
@@ -464,32 +464,32 @@ lint:
   - name: ci.hcl changes the _common target
     match: 'target\s+"_common"'
 setup: |
-  mkdir -p /root/lab/bake/ci/app /root/lab/bake/ci/worker && cd /root/lab/bake/ci
+  mkdir -p /home/learner/lab/bake/ci/app /home/learner/lab/bake/ci/worker && cd /home/learner/lab/bake/ci
   printf 'FROM alpine:3.22\nARG MODE=none\nRUN echo "$MODE" > /msg\nCMD ["cat","/msg"]\n' > app/Dockerfile
   cp app/Dockerfile worker/Dockerfile
   printf 'group "default" {\n  targets = ["app", "worker"]\n}\n\ntarget "_common" {\n  args = {\n    MODE = "prod"\n  }\n}\n\ntarget "app" {\n  inherits = ["_common"]\n  context  = "app"\n  tags     = ["ci/app:dev"]\n}\n\ntarget "worker" {\n  inherits = ["_common"]\n  context  = "worker"\n  tags     = ["ci/worker:dev"]\n}\n' > docker-bake.hcl
   docker rmi ci/app:abc123 ci/worker:dev >/dev/null 2>&1; true
 before: |
-  mkdir -p /root/lab/bake/ci/app /root/lab/bake/ci/worker && cd /root/lab/bake/ci
+  mkdir -p /home/learner/lab/bake/ci/app /home/learner/lab/bake/ci/worker && cd /home/learner/lab/bake/ci
   printf 'FROM alpine:3.22\nARG MODE=none\nRUN echo "$MODE" > /msg\nCMD ["cat","/msg"]\n' > app/Dockerfile
   cp app/Dockerfile worker/Dockerfile
   printf 'group "default" {\n  targets = ["app", "worker"]\n}\n\ntarget "_common" {\n  args = {\n    MODE = "prod"\n  }\n}\n\ntarget "app" {\n  inherits = ["_common"]\n  context  = "app"\n  tags     = ["ci/app:dev"]\n}\n\ntarget "worker" {\n  inherits = ["_common"]\n  context  = "worker"\n  tags     = ["ci/worker:dev"]\n}\n' > docker-bake.hcl
   docker rmi ci/app:abc123 ci/worker:dev >/dev/null 2>&1; true
 checks:
   - name: With SHA=abc123, app and worker get MODE=ci and the revision label
-    run: cd /root/lab/bake/ci && SHA=abc123 docker buildx bake -f docker-bake.hcl -f ci.hcl --print 2>/dev/null | jq -r '[.target.app.args.MODE, .target.worker.args.MODE, .target.app.labels["org.opencontainers.image.revision"], .target.worker.labels["org.opencontainers.image.revision"]] | join(" ")'
+    run: cd /home/learner/lab/bake/ci && SHA=abc123 docker buildx bake -f docker-bake.hcl -f ci.hcl --print 2>/dev/null | jq -r '[.target.app.args.MODE, .target.worker.args.MODE, .target.app.labels["org.opencontainers.image.revision"], .target.worker.labels["org.opencontainers.image.revision"]] | join(" ")'
     expect: ci ci abc123 abc123
   - name: app is tagged ci/app:abc123, worker keeps ci/worker:dev, and SHA defaults to unknown
-    run: cd /root/lab/bake/ci && SHA=abc123 docker buildx bake -f docker-bake.hcl -f ci.hcl --print 2>/dev/null | jq -r '.target.app.tags[], .target.worker.tags[]' && docker buildx bake -f docker-bake.hcl -f ci.hcl --print app 2>/dev/null | jq -r '.target.app.tags[]'
+    run: cd /home/learner/lab/bake/ci && SHA=abc123 docker buildx bake -f docker-bake.hcl -f ci.hcl --print 2>/dev/null | jq -r '.target.app.tags[], .target.worker.tags[]' && docker buildx bake -f docker-bake.hcl -f ci.hcl --print app 2>/dev/null | jq -r '.target.app.tags[]'
     expect: |-
       ci/app:abc123
       ci/worker:dev
       ci/app:unknown
   - name: Without ci.hcl, both still build with MODE=prod
-    run: cd /root/lab/bake/ci && docker buildx bake --print 2>/dev/null | jq -r '[.target.app.args.MODE, .target.worker.args.MODE] | join(" ")'
+    run: cd /home/learner/lab/bake/ci && docker buildx bake --print 2>/dev/null | jq -r '[.target.app.args.MODE, .target.worker.args.MODE] | join(" ")'
     expect: prod prod
   - name: The CI build runs, and both images print ci
-    run: cd /root/lab/bake/ci && SHA=abc123 docker buildx bake -f docker-bake.hcl -f ci.hcl >/dev/null 2>&1 && docker run --rm ci/app:abc123 && docker run --rm ci/worker:dev
+    run: cd /home/learner/lab/bake/ci && SHA=abc123 docker buildx bake -f docker-bake.hcl -f ci.hcl >/dev/null 2>&1 && docker run --rm ci/app:abc123 && docker run --rm ci/worker:dev
     expect: |-
       ci
       ci

@@ -356,7 +356,7 @@ When a `compose.yaml` and a `docker-bake.hcl` sit side by side, both are read. T
 
 ## Outside the working directory
 
-Bake does not read or write outside the working directory unless you allow it. A target whose context is `/root/lab/outside`, run from `/root/lab/bake`:
+Bake does not read or write outside the working directory unless you allow it. A target whose context is `~/lab/outside`, run from `~/lab/bake`:
 
 ```console runnable
 $ docker buildx bake -f /tmp/o.hcl out
@@ -382,7 +382,7 @@ $ echo $?
 1
 ```
 
-- The path it names is **`../outside`**, relative to the working directory, although the Bake file said `/root/lab/outside`. The check is about where the build reads from in relation to where you ran it, so the message is phrased that way too.
+- The path it names is **`../outside`**, relative to the working directory, although the Bake file said `~/lab/outside`. The check is about where the build reads from in relation to where you ran it, so the message is phrased that way too.
 - **It hands you the command.** `Your full command with requested privileges:` is the line to read first: Buildx has written out your own invocation with the one `--allow` it wants added, so granting the privilege is a copy rather than a guess about syntax.
 - `--allow=fs.read=PATH` lets it read a context, a Dockerfile or a secret there.
 - `--allow=fs.write=PATH` lets it write an `output` there, such as `type=local,dest=/tmp/out`.
@@ -414,7 +414,7 @@ pattern: '^docker (buildx )?bake api$'
 id: first-bake
 title: Two builds, one command
 goal: |
-  The button below creates `/root/lab/bake` with the projects `app` and `api`. Write `/root/lab/bake/docker-bake.hcl` so that a plain `docker buildx bake` there builds:
+  The button below creates `~/lab/bake` with the projects `app` and `api`. Write `~/lab/bake/docker-bake.hcl` so that a plain `docker buildx bake` there builds:
 
   - `app` as `bake/app:1`, with the build argument `MSG` set to `hello from bake`
   - the `release` stage of `api` as `bake/api:1`
@@ -424,14 +424,14 @@ hints:
   - A `default` group with `targets = ["app", "api"]`, and one `target` block for each.
   - "`args = { MSG = \"hello from bake\" }` and `target = \"release\"`."
 setup: |
-  mkdir -p /root/lab/bake/app /root/lab/bake/api && cd /root/lab/bake
+  mkdir -p /home/learner/lab/bake/app /home/learner/lab/bake/api && cd /home/learner/lab/bake
   rm -f docker-bake.hcl docker-bake.override.hcl compose.yaml
   printf 'FROM alpine:3.22\nARG MSG=app\nRUN echo "$MSG" > /msg\nCMD ["cat","/msg"]\n' > app/Dockerfile
   printf 'FROM alpine:3.22 AS base\nRUN echo base > /msg\nFROM base AS test\nRUN echo tested > /tested\nFROM base AS release\nCMD ["cat","/msg"]\n' > api/Dockerfile
   docker rmi bake/app:1 bake/api:1 >/dev/null 2>&1; true
 checks:
   - name: The default group builds app and api
-    run: cd /root/lab/bake && docker buildx bake --print 2>/dev/null | jq -r '.group.default.targets | sort | join(" ")'
+    run: cd /home/learner/lab/bake && docker buildx bake --print 2>/dev/null | jq -r '.group.default.targets | sort | join(" ")'
     expect: api app
   - name: bake/app:1 prints hello from bake
     run: docker run --rm bake/app:1
@@ -442,7 +442,7 @@ checks:
       base
       untested
 solution: |
-  cd /root/lab/bake
+  cd /home/learner/lab/bake
   cat > docker-bake.hcl <<'EOF'
   group "default" {
     targets = ["app", "api"]
@@ -463,7 +463,7 @@ solution: |
   }
   EOF
   docker buildx bake
-  cd /root
+  cd ~
 ```
 
 ```exercise
@@ -473,7 +473,7 @@ prompt: |
   This Compose file builds `web` as `bake/web:1`. Keep that, and with `x-bake` make Bake also build it for **linux/amd64 and linux/arm64** and tag it **`bake/web:1` and `bake/web:latest`**. `docker compose` must still read the file.
 
   The checker prints the file's `web` target with Bake, builds it, and runs `bake/web:latest`.
-file: /root/lab/bake/compose/compose.yaml
+file: /home/learner/lab/bake/compose/compose.yaml
 lang: yaml
 starter: |
   services:
@@ -489,20 +489,20 @@ lint:
   - name: The build section has an x-bake block
     match: '^\s+x-bake:'
 before: |
-  mkdir -p /root/lab/bake/compose/app && cd /root/lab/bake/compose
+  mkdir -p /home/learner/lab/bake/compose/app && cd /home/learner/lab/bake/compose
   printf 'FROM alpine:3.22\nARG MSG=app\nRUN echo "$MSG" > /msg\nCMD ["cat","/msg"]\n' > app/Dockerfile
   docker rmi bake/web:1 bake/web:latest >/dev/null 2>&1; true
 checks:
   - name: Bake builds web for linux/amd64 and linux/arm64, as bake/web:1 and bake/web:latest
-    run: cd /root/lab/bake/compose && docker buildx bake -f compose.yaml --print web 2>/dev/null | jq -r '.target.web | (.platforms | sort | join(" ")), (.tags | sort | join(" "))'
+    run: cd /home/learner/lab/bake/compose && docker buildx bake -f compose.yaml --print web 2>/dev/null | jq -r '.target.web | (.platforms | sort | join(" ")), (.tags | sort | join(" "))'
     expect: |-
       linux/amd64 linux/arm64
       bake/web:1 bake/web:latest
   - name: docker compose still reads the file
-    run: cd /root/lab/bake/compose && docker compose config --services | sort | paste -sd' '
+    run: cd /home/learner/lab/bake/compose && docker compose config --services | sort | paste -sd' '
     expect: db web
   - name: The build works, and bake/web:latest prints from compose
-    run: cd /root/lab/bake/compose && docker buildx bake -f compose.yaml web >/dev/null 2>&1 && docker run --rm bake/web:latest
+    run: cd /home/learner/lab/bake/compose && docker buildx bake -f compose.yaml web >/dev/null 2>&1 && docker run --rm bake/web:latest
     expect: from compose
 solution: |
   services:

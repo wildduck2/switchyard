@@ -288,6 +288,7 @@ modules:
     part: Building images
     title: "Bake"
     outcome: "Describe a project's builds declaratively with Bake and run them locally and in CI."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: bake-files-and-targets
         title: "Bake files, targets and groups"

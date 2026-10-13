@@ -290,9 +290,9 @@ pattern: '^docker (buildx )?bake smoke$'
 id: shared-base-image
 title: A base for two images
 goal: |
-  The button below creates `/root/lab/bake/chain` with three directories. `base/Dockerfile` installs `jq` and writes `/base.txt` from the build argument `TEAM`, and `app/Dockerfile` and `api/Dockerfile` both start with `FROM base`.
+  The button below creates `~/lab/bake/chain` with three directories. `base/Dockerfile` installs `jq` and writes `/base.txt` from the build argument `TEAM`, and `app/Dockerfile` and `api/Dockerfile` both start with `FROM base`.
 
-  Write `/root/lab/bake/chain/docker-bake.hcl` so that:
+  Write `~/lab/bake/chain/docker-bake.hcl` so that:
 
   - a target `base` builds `base`, with `TEAM` set to `web`
   - `app` and `api` build on the result of `base`, not on an image, and are tagged `chain/app:1` and `chain/api:1`
@@ -303,7 +303,7 @@ hints:
   - "`contexts = { base = \"target:base\" }` in both `app` and `api`."
   - "`docker buildx bake --set base.args.TEAM=data`"
 setup: |
-  mkdir -p /root/lab/bake/chain/base /root/lab/bake/chain/app /root/lab/bake/chain/api && cd /root/lab/bake/chain
+  mkdir -p /home/learner/lab/bake/chain/base /home/learner/lab/bake/chain/app /home/learner/lab/bake/chain/api && cd /home/learner/lab/bake/chain
   rm -f docker-bake.hcl docker-bake.override.hcl docker-bake.json compose.yaml
   printf 'FROM alpine:3.22\nARG TEAM=none\nRUN apk add --no-cache jq >/dev/null && echo "base for $TEAM" > /base.txt\n' > base/Dockerfile
   printf 'FROM base\nCMD ["sh","-c","cat /base.txt; command -v jq"]\n' > app/Dockerfile
@@ -311,7 +311,7 @@ setup: |
   docker rmi chain/app:1 chain/api:1 base >/dev/null 2>&1; true
 checks:
   - name: app and api take base from the target base, which sets TEAM=web
-    run: cd /root/lab/bake/chain && docker buildx bake --print base app api 2>/dev/null | jq -r '[.target.app.contexts.base, .target.api.contexts.base, .target.base.args.TEAM] | join(" ")'
+    run: cd /home/learner/lab/bake/chain && docker buildx bake --print base app api 2>/dev/null | jq -r '[.target.app.contexts.base, .target.api.contexts.base, .target.base.args.TEAM] | join(" ")'
     expect: target:base target:base web
   - name: chain/app:1 and chain/api:1 were built on a base for data
     run: docker run --rm chain/app:1 && docker run --rm chain/api:1
@@ -324,7 +324,7 @@ checks:
     run: 'printf "%s %s %s\n" "$(docker image ls --format ''{{.Repository}}'' | grep -cx chain/app)" "$(docker image ls --format ''{{.Repository}}'' | grep -cx chain/api)" "$(docker image ls --format ''{{.Repository}}'' | grep -cx base)"'
     expect: "1 1 0"
 solution: |
-  cd /root/lab/bake/chain
+  cd /home/learner/lab/bake/chain
   cat > docker-bake.hcl <<'EOF'
   group "default" {
     targets = ["app", "api"]
@@ -354,7 +354,7 @@ solution: |
   }
   EOF
   docker buildx bake --set base.args.TEAM=data
-  cd /root
+  cd ~
 ```
 
 ```exercise
@@ -368,7 +368,7 @@ prompt: |
   - exports nothing
 
   Also add a group `ci` with `app` and `smoke`. The checker builds `smoke` as it is, and again with `--set app.args.GREETING=bye`, which must fail.
-file: /root/lab/bake/smoke/docker-bake.hcl
+file: /home/learner/lab/bake/smoke/docker-bake.hcl
 lang: hcl
 starter: |
   target "app" {
@@ -379,17 +379,17 @@ lint:
   - name: smoke uses a target context
     match: '"target:app"'
 before: |
-  mkdir -p /root/lab/bake/smoke/app
-  printf 'FROM alpine:3.22\nARG GREETING=hello\nRUN printf "echo %%s\\n" "$GREETING" > /app.sh\nCMD ["sh","/app.sh"]\n' > /root/lab/bake/smoke/app/Dockerfile
+  mkdir -p /home/learner/lab/bake/smoke/app
+  printf 'FROM alpine:3.22\nARG GREETING=hello\nRUN printf "echo %%s\\n" "$GREETING" > /app.sh\nCMD ["sh","/app.sh"]\n' > /home/learner/lab/bake/smoke/app/Dockerfile
 checks:
   - name: smoke takes app from the target, exports nothing, and ci holds app and smoke
-    run: cd /root/lab/bake/smoke && docker buildx bake --print ci 2>/dev/null | jq -r '.target.smoke.contexts.app, (.target.smoke.output | map(.type) | join(",")), (.group.ci.targets | sort | join(" "))'
+    run: cd /home/learner/lab/bake/smoke && docker buildx bake --print ci 2>/dev/null | jq -r '.target.smoke.contexts.app, (.target.smoke.output | map(.type) | join(",")), (.group.ci.targets | sort | join(" "))'
     expect: |-
       target:app
       cacheonly
       app smoke
   - name: smoke passes on the real app and fails when the greeting is bye
-    run: cd /root/lab/bake/smoke && (docker buildx bake smoke >/dev/null 2>&1 && echo pass || echo fail) && (docker buildx bake smoke --set app.args.GREETING=bye >/dev/null 2>&1 && echo pass || echo fail)
+    run: cd /home/learner/lab/bake/smoke && (docker buildx bake smoke >/dev/null 2>&1 && echo pass || echo fail) && (docker buildx bake smoke --set app.args.GREETING=bye >/dev/null 2>&1 && echo pass || echo fail)
     expect: |-
       pass
       fail
