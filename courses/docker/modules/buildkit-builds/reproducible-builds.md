@@ -58,7 +58,7 @@ Each row is one thing that changes between two builds of the same source, and wh
 
 ## The lab
 
-Every build in this lesson uses the same small Dockerfile, in `/root/lab/rb/app`:
+Every build in this lesson uses the same small Dockerfile, in `~/lab/rb/app`:
 
 ```console runnable
 $ cat Dockerfile
@@ -675,7 +675,7 @@ The image says when its source was last changed, and every rebuild of that commi
 - "HTTP context: `Last-Modified`, or the newest archive entry mtime when building from an archive without `Last-Modified`"
 - "local context: ignored, leaving `SOURCE_DATE_EPOCH` unset"
 
-To try all three, the repository was cloned as a bare repository into `/root/lab/rb/srv/app.git` and prepared for plain HTTP with `git update-server-info`. The two files were packed into `/root/lab/rb/srv/ctx.tar.gz`, dated 2025-06-01 with `touch -d`. An `nginx:alpine` container serves the folder on `127.0.0.1:8088`:
+To try all three, the repository was cloned as a bare repository into `~/lab/rb/srv/app.git` and prepared for plain HTTP with `git update-server-info`. The two files were packed into `~/lab/rb/srv/ctx.tar.gz`, dated 2025-06-01 with `touch -d`. An `nginx:alpine` container serves the folder on `127.0.0.1:8088`:
 
 ```console runnable
 $ docker buildx build -q --no-cache --provenance=false --build-arg SOURCE_DATE_EPOCH=context -t localhost:5000/lab/rb:ctx-git --push http://127.0.0.1:8088/app.git#main
@@ -1112,7 +1112,7 @@ The docs' commit-time example adds a step that reads the time with Git and store
 There is no `actions/checkout` step before it. build-push-action doesn't need one: "By default, this action uses the Git context, so you don't need to use the `actions/checkout` action to check out the repository as this will be done directly by BuildKit" (from its README). A `run:` step does need one. Without it, the job's folder is not a Git repository, and `git log` fails the way it fails here in a folder with no repository:
 
 ```console runnable
-$ cd /tmp && git log -1 --pretty=%ct; echo "exit=$?"; cd /root/lab/rb/app
+$ cd /tmp && git log -1 --pretty=%ct; echo "exit=$?"; cd /home/learner/lab/rb/app
 fatal: not a git repository (or any parent up to mount point /)
 Stopping at filesystem boundary (GIT_DISCOVERY_ACROSS_FILESYSTEM not set).
 exit=128
@@ -1190,15 +1190,15 @@ pattern: '^EXPERIMENTAL_BUILDKIT_SOURCE_POLICY=(\./)?policy\.json docker (buildx
 id: pin-base
 title: Pin a base image without editing the Dockerfile
 goal: |
-  `/root/lab/m05/pin/Dockerfile` starts `FROM alpine:3.22`. The team has to ship on Alpine 3.21 today, pinned by digest, and must not change the Dockerfile.
+  `~/lab/m05/pin/Dockerfile` starts `FROM alpine:3.22`. The team has to ship on Alpine 3.21 today, pinned by digest, and must not change the Dockerfile.
 
-  Write `/root/lab/m05/pin/policy.json` with one `CONVERT` rule that turns `alpine:3.22` into `alpine:3.21` at the digest the `alpine:3.21` tag points to now. Then build the folder as `pinned:1` with that policy, given through the environment.
+  Write `~/lab/m05/pin/policy.json` with one `CONVERT` rule that turns `alpine:3.22` into `alpine:3.21` at the digest the `alpine:3.21` tag points to now. Then build the folder as `pinned:1` with that policy, given through the environment.
 hints:
   - "`crane digest alpine:3.21` prints the digest. `docker buildx imagetools inspect alpine:3.21` shows it too, on the `Digest:` line."
   - "The identifiers are `docker-image://docker.io/library/alpine:3.22` and `docker-image://docker.io/library/alpine:3.21@sha256:…`."
   - "`EXPERIMENTAL_BUILDKIT_SOURCE_POLICY=./policy.json docker buildx build -t pinned:1 .`"
 setup: |
-  rm -rf /root/lab/m05/pin && mkdir -p /root/lab/m05/pin && cd /root/lab/m05/pin
+  rm -rf /home/learner/lab/m05/pin && mkdir -p /home/learner/lab/m05/pin && cd /home/learner/lab/m05/pin
   printf 'FROM alpine:3.22\nRUN cat /etc/alpine-release > /release\nCMD ["cat", "/release"]\n' > Dockerfile
   docker image rm -f pinned:1 >/dev/null 2>&1 || true
 checks:
@@ -1206,42 +1206,42 @@ checks:
     run: docker run --rm pinned:1
     match: '3\.21\.[0-9]+'
   - name: The rule converts alpine:3.22 to a pinned alpine:3.21
-    run: jq -r '.rules[0].action + " " + .rules[0].selector.identifier + " " + .rules[0].updates.identifier' /root/lab/m05/pin/policy.json
+    run: jq -r '.rules[0].action + " " + .rules[0].selector.identifier + " " + .rules[0].updates.identifier' /home/learner/lab/m05/pin/policy.json
     match: 'CONVERT docker-image://docker\.io/library/alpine:3\.22 docker-image://docker\.io/library/alpine:3\.21@sha256:[0-9a-f]{64}'
   - name: The digest is the one alpine:3.21 points to
-    run: '[ "$(jq -r .rules[0].updates.identifier /root/lab/m05/pin/policy.json | cut -d @ -f 2)" = "$(crane digest alpine:3.21)" ] && echo match || echo "no match"'
+    run: '[ "$(jq -r .rules[0].updates.identifier /home/learner/lab/m05/pin/policy.json | cut -d @ -f 2)" = "$(crane digest alpine:3.21)" ] && echo match || echo "no match"'
     expect: match
   - name: The Dockerfile is unchanged
-    run: head -1 /root/lab/m05/pin/Dockerfile
+    run: head -1 /home/learner/lab/m05/pin/Dockerfile
     expect: FROM alpine:3.22
 solution: |
-  cd /root/lab/m05/pin
+  cd /home/learner/lab/m05/pin
   d=$(crane digest alpine:3.21)
   printf '{"rules":[{"action":"CONVERT","selector":{"identifier":"docker-image://docker.io/library/alpine:3.22"},"updates":{"identifier":"docker-image://docker.io/library/alpine:3.21@%s"}}]}\n' "$d" > policy.json
   EXPERIMENTAL_BUILDKIT_SOURCE_POLICY=./policy.json docker buildx build -t pinned:1 .
-  cd /root
+  cd ~
 ```
 
 ```exercise
 id: repro-archive
 title: The same archive twice
 prompt: |
-  `sh /root/lab/m05/repro.sh <file>` builds the Git repository `/root/lab/m05/repro` into an OCI archive. Two runs give two different image digests.
+  `sh ~/lab/m05/repro.sh <file>` builds the Git repository `~/lab/m05/repro` into an OCI archive. Two runs give two different image digests.
 
   Make every run of the same commit give the same image, dated with the time of the last commit, including the files inside the layers. Change only the script, keep the `oci` output and keep `--no-cache`.
-file: /root/lab/m05/repro.sh
+file: /home/learner/lab/m05/repro.sh
 lang: shell
 before: |
-  rm -rf /root/lab/m05/repro /root/lab/m05/one.tar /root/lab/m05/two.tar && mkdir -p /root/lab/m05/repro && cd /root/lab/m05/repro
+  rm -rf /home/learner/lab/m05/repro /home/learner/lab/m05/one.tar /home/learner/lab/m05/two.tar && mkdir -p /home/learner/lab/m05/repro && cd /home/learner/lab/m05/repro
   git init -q -b main && git config user.email lab@example.com && git config user.name lab
   printf 'FROM alpine:3.22\nRUN echo built > /built.txt\nCOPY app.txt /app.txt\n' > Dockerfile
   echo hello > app.txt
   git add Dockerfile app.txt && GIT_COMMITTER_DATE='2026-09-01T12:00:00Z' GIT_AUTHOR_DATE='2026-09-01T12:00:00Z' git commit -qm first
 starter: |
   #!/bin/sh
-  # Builds /root/lab/m05/repro into the OCI archive named by $1.
+  # Builds /home/learner/lab/m05/repro into the OCI archive named by $1.
   set -e
-  cd /root/lab/m05/repro
+  cd /home/learner/lab/m05/repro
   docker buildx build --no-cache -o type=oci,dest="$1" .
 lint:
   - name: Sets SOURCE_DATE_EPOCH from the last commit
@@ -1252,19 +1252,19 @@ lint:
     match: 'type=oci'
 checks:
   - name: Two runs give the same image
-    run: sh /root/lab/m05/repro.sh /root/lab/m05/one.tar >/dev/null 2>&1; sleep 1; sh /root/lab/m05/repro.sh /root/lab/m05/two.tar >/dev/null 2>&1; a=$(tar -xOf /root/lab/m05/one.tar index.json | jq -r '.manifests[0].digest'); b=$(tar -xOf /root/lab/m05/two.tar index.json | jq -r '.manifests[0].digest'); [ -n "$a" ] && [ "$a" = "$b" ] && echo same || echo different
+    run: sh /home/learner/lab/m05/repro.sh /home/learner/lab/m05/one.tar >/dev/null 2>&1; sleep 1; sh /home/learner/lab/m05/repro.sh /home/learner/lab/m05/two.tar >/dev/null 2>&1; a=$(tar -xOf /home/learner/lab/m05/one.tar index.json | jq -r '.manifests[0].digest'); b=$(tar -xOf /home/learner/lab/m05/two.tar index.json | jq -r '.manifests[0].digest'); [ -n "$a" ] && [ "$a" = "$b" ] && echo same || echo different
     expect: same
   - name: The image is dated with the commit
-    run: m=$(tar -xOf /root/lab/m05/one.tar index.json | jq -r '.manifests[0].digest[7:]'); c=$(tar -xOf /root/lab/m05/one.tar blobs/sha256/$m | jq -r '.config.digest[7:]'); tar -xOf /root/lab/m05/one.tar blobs/sha256/$c | jq -r .created
+    run: m=$(tar -xOf /home/learner/lab/m05/one.tar index.json | jq -r '.manifests[0].digest[7:]'); c=$(tar -xOf /home/learner/lab/m05/one.tar blobs/sha256/$m | jq -r '.config.digest[7:]'); tar -xOf /home/learner/lab/m05/one.tar blobs/sha256/$c | jq -r .created
     expect: "2026-09-01T12:00:00Z"
   - name: The file the RUN step wrote has the commit time
-    run: m=$(tar -xOf /root/lab/m05/one.tar index.json | jq -r '.manifests[0].digest[7:]'); l=$(tar -xOf /root/lab/m05/one.tar blobs/sha256/$m | jq -r '.layers[1].digest[7:]'); tar -xOf /root/lab/m05/one.tar blobs/sha256/$l | tar -tvzf - | awk '{print $4, $5, $6}'
+    run: m=$(tar -xOf /home/learner/lab/m05/one.tar index.json | jq -r '.manifests[0].digest[7:]'); l=$(tar -xOf /home/learner/lab/m05/one.tar blobs/sha256/$m | jq -r '.layers[1].digest[7:]'); tar -xOf /home/learner/lab/m05/one.tar blobs/sha256/$l | tar -tvzf - | awk '{print $4, $5, $6}'
     expect: "2026-09-01 12:00:00 built.txt"
 solution: |
   #!/bin/sh
-  # Builds /root/lab/m05/repro into the OCI archive named by $1.
+  # Builds /home/learner/lab/m05/repro into the OCI archive named by $1.
   set -e
-  cd /root/lab/m05/repro
+  cd /home/learner/lab/m05/repro
   export SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct)
   docker buildx build --no-cache -o type=oci,dest="$1",rewrite-timestamp=true .
 ```

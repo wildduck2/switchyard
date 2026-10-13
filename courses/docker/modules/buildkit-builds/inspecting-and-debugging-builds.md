@@ -1001,7 +1001,7 @@ $ docker buildx history export ^0 > last.dockerbuild; ls -l last.dockerbuild | a
 
 ```console runnable
 $ docker buildx history import --file fail.dockerbuild 2>&1 | tail -1
-ERROR: failed to send request, check if Docker Desktop is running: Post "http://docker-desktop/upload": dial unix /root/.docker/desktop/docker-desktop-build.sock: connect: no such file or directory
+ERROR: failed to send request, check if Docker Desktop is running: Post "http://docker-desktop/upload": dial unix /home/learner/.docker/desktop/docker-desktop-build.sock: connect: no such file or directory
 $ docker buildx history open 3oetsekqja3vsyu9vryy44fpq 2>&1 | tail -2
 ERROR: exec: "xdg-open,x-www-browser,www-browser": executable file not found in $PATH
 ```
@@ -1618,12 +1618,12 @@ A small client sent the requests below to `docker buildx dap build` in the folde
 >>> configurationDone {}
 <<< response configurationDone success=True {}
 <<< event thread {"reason": "started", "threadId": 1}
-<<< event loadedSource {"reason": "new", "source": {"name": "Dockerfile.partial", "path": "/root/lab/dbg/Dockerfile.partial"}}
+<<< event loadedSource {"reason": "new", "source": {"name": "Dockerfile.partial", "path": "/home/learner/lab/dbg/Dockerfile.partial"}}
 <<< event stopped {"reason": "exception", "description": "Encountered an error during result evaluation", "threadId": 1}
 >>> threads {}
 <<< response threads success=True {"threads": [{"id": 1, "name": "default"}]}
 >>> stackTrace {"threadId": 1}
-<<< response stackTrace success=True {"stackFrames": [{"id": 1, "name": "[3/3] RUN echo partial > /partial && false", "source": {"name": "Dockerfile.partial", "path": "/root/lab/dbg/Dockerfile.partial"}, "line": 3, "column": 0, "endLine": 3}]}
+<<< response stackTrace success=True {"stackFrames": [{"id": 1, "name": "[3/3] RUN echo partial > /partial && false", "source": {"name": "Dockerfile.partial", "path": "/home/learner/lab/dbg/Dockerfile.partial"}, "line": 3, "column": 0, "endLine": 3}]}
 >>> scopes {"frameId": 1}
 <<< response scopes success=True {"scopes": [{"name": "Arguments", "presentationHint": "arguments", "variablesReference": 16777217, "expensive": false}, {"name": "File Explorer", "presentationHint": "locals", "variablesReference": 16777218, "expensive": true}]}
 ```
@@ -1669,7 +1669,7 @@ With `"stopOnEntry": true`, the build stops before its first instruction, and `n
 ```console
 <<< event stopped {"reason": "step", "threadId": 1}
 >>> stackTrace {"threadId": 1}
-<<< response stackTrace success=True {"stackFrames": [{"id": 3, "name": "[1/3] FROM docker.io/library/alpine:3.22@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8", "source": {"name": "Dockerfile.partial", "path": "/root/lab/dbg/Dockerfile.partial"}, "line": 1, "column": 0, "endLine": 1}]}
+<<< response stackTrace success=True {"stackFrames": [{"id": 3, "name": "[1/3] FROM docker.io/library/alpine:3.22@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8", "source": {"name": "Dockerfile.partial", "path": "/home/learner/lab/dbg/Dockerfile.partial"}, "line": 1, "column": 0, "endLine": 1}]}
 >>> next {"threadId": 1}
 <<< response next success=True {}
 <<< event stopped {"reason": "step", "threadId": 1}
@@ -1687,15 +1687,15 @@ With `"stopOnEntry": true`, the build stops before its first instruction, and `n
 id: failed-build-log
 title: The build that failed
 goal: |
-  A build in `/root/lab/m05/debug` failed earlier, and others have run since. Without running it again, save:
+  A build in `~/lab/m05/debug` failed earlier, and others have run since. Without running it again, save:
 
-  - its build ID to `/root/lab/m05/debug/failed.ref`, alone on one line
-  - its complete log to `/root/lab/m05/debug/failed.log`
+  - its build ID to `~/lab/m05/debug/failed.ref`, alone on one line
+  - its complete log to `~/lab/m05/debug/failed.log`
 hints:
   - "`docker buildx history ls --filter status=error`"
   - "`docker buildx history logs <build ID>` prints to standard error: `2>&1`, or `2> failed.log`."
 setup: |
-  mkdir -p /root/lab/m05/debug && cd /root/lab/m05/debug && rm -f failed.ref failed.log
+  mkdir -p /home/learner/lab/m05/debug && cd /home/learner/lab/m05/debug && rm -f failed.ref failed.log
   docker buildx history rm --all >/dev/null 2>&1
   printf 'FROM alpine:3.22\nRUN echo "reading config version 7"\nRUN test -f /etc/app.conf\n' > Dockerfile
   printf 'FROM alpine:3.22\nRUN echo fine\n' > Dockerfile.ok
@@ -1704,33 +1704,33 @@ setup: |
   true
 checks:
   - name: failed.ref holds the failed build's ID
-    run: test "$(cat /root/lab/m05/debug/failed.ref)" = "$(docker buildx history ls --filter status=error --format '{{.Ref}}' | head -1)" && echo match
+    run: test "$(cat /home/learner/lab/m05/debug/failed.ref)" = "$(docker buildx history ls --filter status=error --format '{{.Ref}}' | head -1)" && echo match
     expect: match
   - name: failed.log has the step's output
-    run: grep -o 'reading config version 7' /root/lab/m05/debug/failed.log | head -1
+    run: grep -o 'reading config version 7' /home/learner/lab/m05/debug/failed.log | head -1
     expect: reading config version 7
   - name: failed.log has the error
     run: |-
-      grep -c 'ERROR: process "/bin/sh -c test -f /etc/app.conf"' /root/lab/m05/debug/failed.log
+      grep -c 'ERROR: process "/bin/sh -c test -f /etc/app.conf"' /home/learner/lab/m05/debug/failed.log
     match: '[1-9]\d*'
 solution: |
-  cd /root/lab/m05/debug
+  cd /home/learner/lab/m05/debug
   ref=$(docker buildx history ls --filter status=error --format '{{.Ref}}' | head -1)
   echo "$ref" > failed.ref
   docker buildx history logs "$ref" > failed.log 2>&1
-  cd /root
+  cd ~
 ```
 
 ```task
 id: keep-failed-records
 title: Archive the failures
 goal: |
-  The builder's history holds two failed builds and two good ones. Save the records of **both failed builds** to one file, `/root/lab/m05/records/failed.dockerbuild`, then remove those two records from the builder. Keep the records of the good builds.
+  The builder's history holds two failed builds and two good ones. Save the records of **both failed builds** to one file, `~/lab/m05/records/failed.dockerbuild`, then remove those two records from the builder. Keep the records of the good builds.
 hints:
   - "`docker buildx history ls --filter status=error --format '{{.Ref}}'` prints their IDs."
   - "`docker buildx history export` and `docker buildx history rm` both take several IDs; `rm` does not take `^1`."
 setup: |
-  mkdir -p /root/lab/m05/records && cd /root/lab/m05/records && rm -f failed.dockerbuild
+  mkdir -p /home/learner/lab/m05/records && cd /home/learner/lab/m05/records && rm -f failed.dockerbuild
   docker buildx history rm --all >/dev/null 2>&1
   printf 'FROM alpine:3.22\nRUN echo ok\n' > Dockerfile
   printf 'FROM alpine:3.22\nRUN exit 3\n' > Dockerfile.bad
@@ -1743,7 +1743,7 @@ setup: |
 checks:
   - name: failed.dockerbuild holds two build records
     run: |-
-      cd /root/lab/m05/records && d=$(tar -xzOf failed.dockerbuild index.json | jq -r '.manifests[0].digest' | cut -d: -f2) && tar -xzOf failed.dockerbuild "blobs/sha256/$d" | jq '[.manifests[].annotations["vnd.buildkit.history.reference"]] | length'
+      cd /home/learner/lab/m05/records && d=$(tar -xzOf failed.dockerbuild index.json | jq -r '.manifests[0].digest' | cut -d: -f2) && tar -xzOf failed.dockerbuild "blobs/sha256/$d" | jq '[.manifests[].annotations["vnd.buildkit.history.reference"]] | length'
     expect: "2"
   - name: No failed build is left in the history
     run: docker buildx history ls --filter status=error --format '{{.Ref}}' | wc -l
@@ -1752,11 +1752,11 @@ checks:
     run: docker buildx history ls --filter status=completed --format '{{.Ref}}' | wc -l
     expect: "2"
 solution: |
-  cd /root/lab/m05/records
+  cd /home/learner/lab/m05/records
   refs=$(docker buildx history ls --filter status=error --format '{{.Ref}}')
   docker buildx history export $refs -o failed.dockerbuild
   docker buildx history rm $refs
-  cd /root
+  cd ~
 ```
 
 ```exercise
@@ -1767,7 +1767,7 @@ prompt: |
 
   - `docker build --call=targets .` describes **deps** as `installs the dependencies`, **test** as `runs the tests` and **release** as `is the image we ship`
   - `docker build --call=outline .` describes the build argument **APP_VERSION** as `is stamped into the image`
-file: /root/lab/m05/outline/Dockerfile
+file: /home/learner/lab/m05/outline/Dockerfile
 lang: dockerfile
 starter: |
   FROM alpine:3.22 AS deps
@@ -1786,17 +1786,17 @@ lint:
 checks:
   - name: --call=targets describes each stage
     run: |-
-      cd /root/lab/m05/outline && docker build --call=targets,format=json . 2>/dev/null | jq -r '.targets[] | "\(.name): \(.description // "")"'
+      cd /home/learner/lab/m05/outline && docker build --call=targets,format=json . 2>/dev/null | jq -r '.targets[] | "\(.name): \(.description // "")"'
     expect: |-
       deps: installs the dependencies
       test: runs the tests
       release: is the image we ship
   - name: --call=outline describes APP_VERSION
     run: |-
-      cd /root/lab/m05/outline && docker build --call=outline,format=json . 2>/dev/null | jq -r '.args[] | select(.name == "APP_VERSION") | .description'
+      cd /home/learner/lab/m05/outline && docker build --call=outline,format=json . 2>/dev/null | jq -r '.args[] | select(.name == "APP_VERSION") | .description'
     expect: is stamped into the image
   - name: The image still builds and runs
-    run: cd /root/lab/m05/outline && docker build -q -t outline-check . >/dev/null && docker run --rm outline-check
+    run: cd /home/learner/lab/m05/outline && docker build -q -t outline-check . >/dev/null && docker run --rm outline-check
     expect: deps for 1.0
 solution: |
   # deps installs the dependencies
@@ -1819,28 +1819,28 @@ solution: |
 id: record-the-digest
 title: What CI built
 goal: |
-  Build `/root/lab/m05/meta` as **api:2**, writing the build's metadata to `/root/lab/m05/meta/build.json`. Then write the image's digest, taken from that file, to `/root/lab/m05/meta/digest.txt`, alone on one line.
+  Build `~/lab/m05/meta` as **api:2**, writing the build's metadata to `~/lab/m05/meta/build.json`. Then write the image's digest, taken from that file, to `~/lab/m05/meta/digest.txt`, alone on one line.
 hints:
   - "`docker build --metadata-file build.json -t api:2 .`"
   - "`jq -r '.\"containerimage.digest\"' build.json`"
 setup: |
-  mkdir -p /root/lab/m05/meta && cd /root/lab/m05/meta && rm -f build.json digest.txt
+  mkdir -p /home/learner/lab/m05/meta && cd /home/learner/lab/m05/meta && rm -f build.json digest.txt
   printf 'FROM alpine:3.22\nRUN echo api 2 > /version\nCMD ["cat", "/version"]\n' > Dockerfile
 checks:
   - name: build.json names api:2
-    run: jq -r '."image.name"' /root/lab/m05/meta/build.json
+    run: jq -r '."image.name"' /home/learner/lab/m05/meta/build.json
     expect: docker.io/library/api:2
   - name: digest.txt holds api:2's digest
-    run: test "$(cat /root/lab/m05/meta/digest.txt)" = "$(docker image inspect -f '{{.Id}}' api:2)" && echo match
+    run: test "$(cat /home/learner/lab/m05/meta/digest.txt)" = "$(docker image inspect -f '{{.Id}}' api:2)" && echo match
     expect: match
   - name: build.json's ref is a build in the history
-    run: docker buildx history inspect "$(jq -r '."buildx.build.ref"' /root/lab/m05/meta/build.json | cut -d/ -f3)" | head -1
+    run: docker buildx history inspect "$(jq -r '."buildx.build.ref"' /home/learner/lab/m05/meta/build.json | cut -d/ -f3)" | head -1
     expect: "Name:\t\tmeta"
 solution: |
-  cd /root/lab/m05/meta
+  cd /home/learner/lab/m05/meta
   docker build -q -t api:2 --metadata-file build.json .
   jq -r '."containerimage.digest"' build.json > digest.txt
-  cd /root
+  cd ~
 ```
 
 ```mistakes Common mistakes

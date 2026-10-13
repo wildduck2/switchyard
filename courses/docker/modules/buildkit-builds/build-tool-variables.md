@@ -106,7 +106,7 @@ F: loaded
 
 ## The progress display
 
-The first builds use this Dockerfile, written to `/root/lab/bt/env/Dockerfile`:
+The first builds use this Dockerfile, written to `~/lab/bt/env/Dockerfile`:
 
 ```dockerfile
 FROM alpine:3.22
@@ -637,14 +637,14 @@ The default directory holds this:
 
 ```console runnable
 $ ls ~/.docker/buildx ~/.docker/buildx/instances
-/root/.docker/buildx:
+/home/learner/.docker/buildx:
 activity
 current
 defaults
 instances
 refs
 
-/root/.docker/buildx/instances:
+/home/learner/.docker/buildx/instances:
 second
 $ cat ~/.docker/buildx/instances/second | jq -c "{Name, Driver, Nodes: [.Nodes[] | {Name, Endpoint}]}"
 {"Name":"second","Driver":"docker-container","Nodes":[{"Name":"second0","Endpoint":"unix:///var/run/docker.sock"}]}
@@ -659,20 +659,20 @@ $ cat ~/.docker/buildx/instances/second | jq -c "{Name, Driver, Nodes: [.Nodes[]
 Point the variable at an empty directory and the builders you created disappear from view:
 
 ```console runnable
-$ BUILDX_CONFIG=/root/lab/bt/buildx-state docker buildx ls
+$ BUILDX_CONFIG=/home/learner/lab/bt/buildx-state docker buildx ls
 NAME/NODE     DRIVER/ENDPOINT   STATUS    BUILDKIT   PLATFORMS
 default*      docker                                 
  \_ default    \_ default       running   v0.33.0    linux/amd64 (+2), linux/arm64, linux/ppc64le, linux/s390x, (2 more)
-$ ls /root/lab/bt/buildx-state
+$ ls /home/learner/lab/bt/buildx-state
 activity
 current
 defaults
 instances
-$ DOCKER_CONFIG=/root/lab/bt/dockercfg docker buildx ls >/dev/null; ls /root/lab/bt/dockercfg /root/lab/bt/dockercfg/buildx
-/root/lab/bt/dockercfg:
+$ DOCKER_CONFIG=/home/learner/lab/bt/dockercfg docker buildx ls >/dev/null; ls /home/learner/lab/bt/dockercfg /home/learner/lab/bt/dockercfg/buildx
+/home/learner/lab/bt/dockercfg:
 buildx
 
-/root/lab/bt/dockercfg/buildx:
+/home/learner/lab/bt/dockercfg/buildx:
 activity
 current
 defaults
@@ -703,40 +703,29 @@ explain: "The lookup order is `$BUILDX_CONFIG`, then `$DOCKER_CONFIG/buildx`, th
 
 ```console runnable
 $ docker buildx --help > h0.txt; BUILDX_EXPERIMENTAL=1 docker buildx --help > h1.txt; diff h0.txt h1.txt
---- h0.txt
-+++ h1.txt
-@@ -8,6 +8,7 @@
- 
- Management Commands:
-   dap         Start debug adapter protocol compatible debugger
-+  debug       Start debugger (EXPERIMENTAL)
-   history     Commands to work on build records
-   imagetools  Commands to work on images in registry
-   policy      Commands for working with build policies
-@@ -27,5 +28,3 @@
-   version     Show buildx version information
- 
- Run 'docker buildx COMMAND --help' for more information on a command.
--
--Experimental commands and flags are hidden. Set BUILDX_EXPERIMENTAL=1 to show them.
+10a11
+>   debug       Start debugger (EXPERIMENTAL)
+30,31d30
+< 
+< Experimental commands and flags are hidden. Set BUILDX_EXPERIMENTAL=1 to show them.
 $ docker buildx build --help > b0.txt; BUILDX_EXPERIMENTAL=1 docker buildx build --help > b1.txt; diff b0.txt b1.txt
 ```
 
-A `+` line is only in the second file and a `-` line only in the first. With the variable, `docker buildx debug` appears and the hint at the bottom goes away. The flags of `docker buildx build` are the same both ways in this version: the empty `diff` prints nothing. The Inspecting and debugging builds lesson of this module uses the debugger.
+A `>` line is only in the second file and a `<` line only in the first; `10a11` says line 11 of the second was added after line 10 of the first, `30,31d30` that lines 30 and 31 were deleted. With the variable, `docker buildx debug` appears and the hint at the bottom goes away. The flags of `docker buildx build` are the same both ways in this version: the empty `diff` prints nothing. The Inspecting and debugging builds lesson of this module uses the debugger.
 
 ### BUILDX_CPU_PROFILE and BUILDX_MEM_PROFILE
 
 Each writes a Go `pprof` profile of the Buildx client to the path you give:
 
 ```console runnable
-$ BUILDX_CPU_PROFILE=/root/lab/bt/cpu.prof BUILDX_MEM_PROFILE=/root/lab/bt/mem.prof docker buildx build -q --no-cache .
+$ BUILDX_CPU_PROFILE=/home/learner/lab/bt/cpu.prof BUILDX_MEM_PROFILE=/home/learner/lab/bt/mem.prof docker buildx build -q --no-cache .
 sha256:cb510b805a3fcb60c9940ff1b56f379943741908829f5206ba0b7370ff248163
-$ ls -l /root/lab/bt/*.prof | awk '{print $5, $9}'
-245 /root/lab/bt/cpu.prof
-5129 /root/lab/bt/mem.prof
-$ od -An -tx1 -N2 /root/lab/bt/cpu.prof
+$ ls -l /home/learner/lab/bt/*.prof | awk '{print $5, $9}'
+245 /home/learner/lab/bt/cpu.prof
+5129 /home/learner/lab/bt/mem.prof
+$ od -An -tx1 -N2 /home/learner/lab/bt/cpu.prof
  1f 8b
-$ gzip -dc /root/lab/bt/mem.prof | wc -c
+$ gzip -dc /home/learner/lab/bt/mem.prof | wc -c
 10204
 ```
 
@@ -861,7 +850,7 @@ explain: "Accepted values are `1`, `t`, `T`, `TRUE`, `true`, `True` and their fa
 
 ## Git information
 
-When the build context is inside a Git repository, Buildx reads the commit and the remote. These captures use a repository at `/root/lab/bt/report` with one commit, a remote, and the Dockerfile in `build/`:
+When the build context is inside a Git repository, Buildx reads the commit and the remote. These captures use a repository at `~/lab/bt/report` with one commit, a remote, and the Dockerfile in `build/`:
 
 ```console runnable
 $ git log --oneline; git remote -v | head -1
@@ -1182,7 +1171,7 @@ $ BUILDX_BAKE_FILE=one.hcl:two.hcl docker buildx bake -f one.hcl --print 2>/dev/
 {"group":{"default":{"targets":["one"]}},"targets":["one"]}
 $ BUILDX_BAKE_FILE=one.hcl:nope.hcl docker buildx bake --print 2>&1 | tail -1
 ERROR: stat nope.hcl: no such file or directory
-$ cd /root/lab/bt/empty && docker buildx bake --print 2>&1 | tail -1; cd /root/lab/bt/bake
+$ cd /home/learner/lab/bt/empty && docker buildx bake --print 2>&1 | tail -1; cd /home/learner/lab/bt/bake
 ERROR: couldn't find a bake definition
 ```
 
@@ -1198,7 +1187,7 @@ To see what is sent, this run serves a bare Git repository over plain HTTP with 
 $ cat nginx.conf
 log_format auth '$request_method $uri auth="$http_authorization"';
 server { listen 80; root /usr/share/nginx/html; access_log /var/log/nginx/auth.log auth; }
-$ docker run -d --name gitweb -p 127.0.0.1:8088:80 -v /root/lab/bt/bakegit/srv:/usr/share/nginx/html:ro -v /root/lab/bt/bakegit/nginx.conf:/etc/nginx/conf.d/default.conf:ro nginx:alpine >/dev/null
+$ docker run -d --name gitweb -p 127.0.0.1:8088:80 -v /home/learner/lab/bt/bakegit/srv:/usr/share/nginx/html:ro -v /home/learner/lab/bt/bakegit/nginx.conf:/etc/nginx/conf.d/default.conf:ro nginx:alpine >/dev/null
 $ docker buildx bake 'http://127.0.0.1:8088/app.git#main' --print 2>/dev/null | jq -c '.target.default'
 {"context":"http://127.0.0.1:8088/app.git#main","dockerfile":"Dockerfile","dockerfile-inline":"FROM alpine:3.22"}
 $ docker exec gitweb cat /var/log/nginx/auth.log | sort | uniq -c | head -3
@@ -1271,9 +1260,9 @@ ERROR: couldn't find a bake definition
 BuildKit clones the repository and asks the client for the SSH key with the ID `default`. With no agent there is none. Now an agent on a socket of our choosing, with the key added:
 
 ```console runnable
-$ ssh-agent -a /root/lab/bt/ssh/agent.sock > agent.env && . ./agent.env >/dev/null && ssh-add /root/lab/bt/ssh/id_ed25519
-Identity added: /root/lab/bt/ssh/id_ed25519 (lab-key)
-$ SSH_AUTH_SOCK=/root/lab/bt/ssh/agent.sock docker buildx bake 'ssh://git@127.0.0.1:2222/srv/git/app.git#main' --print 2>/dev/null | jq -c '.target.default'
+$ ssh-agent -a /home/learner/lab/bt/ssh/agent.sock > agent.env && . ./agent.env >/dev/null && ssh-add /home/learner/lab/bt/ssh/id_ed25519
+Identity added: /home/learner/lab/bt/ssh/id_ed25519 (lab-key)
+$ SSH_AUTH_SOCK=/home/learner/lab/bt/ssh/agent.sock docker buildx bake 'ssh://git@127.0.0.1:2222/srv/git/app.git#main' --print 2>/dev/null | jq -c '.target.default'
 {"context":"ssh://git@127.0.0.1:2222/srv/git/app.git#main","dockerfile":"Dockerfile","dockerfile-inline":"FROM alpine:3.22"}
 ```
 
@@ -1282,7 +1271,7 @@ $ SSH_AUTH_SOCK=/root/lab/bt/ssh/agent.sock docker buildx bake 'ssh://git@127.0.
 Now `BUILDX_BAKE_GIT_SSH` alone, with `SSH_AUTH_SOCK` removed:
 
 ```console runnable
-$ env -u SSH_AUTH_SOCK BUILDX_BAKE_GIT_SSH=/root/lab/bt/ssh/agent.sock docker buildx bake 'ssh://git@127.0.0.1:2222/srv/git/app.git#main' --print 2>&1 | tail -12
+$ env -u SSH_AUTH_SOCK BUILDX_BAKE_GIT_SSH=/home/learner/lab/bt/ssh/agent.sock docker buildx bake 'ssh://git@127.0.0.1:2222/srv/git/app.git#main' --print 2>&1 | tail -12
 #0 building with "default" instance using docker driver
 
 #1 [internal] load git source ssh://git@127.0.0.1:2222/srv/git/app.git#main
@@ -1379,7 +1368,7 @@ pattern: '^BUILDX_BAKE_FILE=base\.hcl:ci\.hcl docker buildx bake --print$'
 id: git-provenance
 title: Label and describe a dirty build
 goal: |
-  `/root/lab/m05/envs` is a Git repository with an uncommitted change. Build its Dockerfile as `envs:1`, writing the metadata file `/root/lab/m05/envs/meta.json`, so that:
+  `~/lab/m05/envs` is a Git repository with an uncommitted change. Build its Dockerfile as `envs:1`, writing the metadata file `~/lab/m05/envs/meta.json`, so that:
 
   - the image carries the three Git labels, and its revision label ends in `-dirty`
   - the metadata file holds `max` provenance and the build's warnings
@@ -1389,7 +1378,7 @@ hints:
   - "Four variables: `BUILDX_GIT_LABELS`, `BUILDX_GIT_CHECK_DIRTY`, `BUILDX_METADATA_PROVENANCE` and `BUILDX_METADATA_WARNINGS`."
   - "`--metadata-file meta.json` writes the file."
 setup: |
-  rm -rf /root/lab/m05/envs && mkdir -p /root/lab/m05/envs && cd /root/lab/m05/envs
+  rm -rf /home/learner/lab/m05/envs && mkdir -p /home/learner/lab/m05/envs && cd /home/learner/lab/m05/envs
   git init -q -b main && git config user.email lab@example.com && git config user.name lab
   git remote add origin https://github.com/acme-corp/envs.git
   printf 'from alpine:3.22\nRUN echo ok > /ok\nCMD ["cat", "/ok"]\n' > Dockerfile
@@ -1405,38 +1394,38 @@ checks:
     run: docker image inspect envs:1 --format '{{index .Config.Labels "org.opencontainers.image.revision"}}'
     match: '[0-9a-f]{40}-dirty'
   - name: The metadata file holds max provenance
-    run: jq -r '."buildx.build.provenance" | has("buildConfig")' /root/lab/m05/envs/meta.json
+    run: jq -r '."buildx.build.provenance" | has("buildConfig")' /home/learner/lab/m05/envs/meta.json
     expect: "true"
   - name: The metadata file holds the casing warning
-    run: jq -r '."buildx.build.warnings"[0].short' /root/lab/m05/envs/meta.json | base64 -d | cut -d ':' -f 1
+    run: jq -r '."buildx.build.warnings"[0].short' /home/learner/lab/m05/envs/meta.json | base64 -d | cut -d ':' -f 1
     expect: ConsistentInstructionCasing
   - name: The Dockerfile and the change are untouched
-    run: cd /root/lab/m05/envs && head -1 Dockerfile && git diff --name-only
+    run: cd /home/learner/lab/m05/envs && head -1 Dockerfile && git diff --name-only
     expect: "from alpine:3.22\nNOTES.md"
 solution: |
-  cd /root/lab/m05/envs
+  cd /home/learner/lab/m05/envs
   BUILDX_GIT_LABELS=1 BUILDX_GIT_CHECK_DIRTY=1 BUILDX_METADATA_PROVENANCE=max BUILDX_METADATA_WARNINGS=1 docker buildx build --metadata-file meta.json -t envs:1 .
-  cd /root
+  cd ~
 ```
 
 ```exercise
 id: ci-rawjson
 title: JSON progress and no load, from the environment
 prompt: |
-  CI runs `sh /root/lab/m05/ci/build.sh`. Its log parser needs the progress as raw JSON, and the image must not be loaded into the image store: the job only tests that the Dockerfile builds.
+  CI runs `sh ~/lab/m05/ci/build.sh`. Its log parser needs the progress as raw JSON, and the image must not be loaded into the image store: the job only tests that the Dockerfile builds.
 
   Do both with two `export` lines near the top of the script, and keep the build's tag. Remember which wins when a flag and a variable disagree.
-file: /root/lab/m05/ci/build.sh
+file: /home/learner/lab/m05/ci/build.sh
 lang: shell
 before: |
-  mkdir -p /root/lab/m05/ci
-  printf 'FROM alpine:3.22\nRUN echo built > /built\n' > /root/lab/m05/ci/Dockerfile
+  mkdir -p /home/learner/lab/m05/ci
+  printf 'FROM alpine:3.22\nRUN echo built > /built\n' > /home/learner/lab/m05/ci/Dockerfile
   docker image rm -f ci-app:1 >/dev/null 2>&1; true
 starter: |
   #!/bin/sh
   # CI chooses the build's output here, through environment variables.
   set -e
-  cd /root/lab/m05/ci
+  cd /home/learner/lab/m05/ci
   docker buildx build --progress=plain -t ci-app:1 .
 lint:
   - name: Exports BUILDKIT_PROGRESS=rawjson
@@ -1447,10 +1436,10 @@ lint:
     match: '-t ci-app:1'
 checks:
   - name: Every line of the output is JSON
-    run: sh /root/lab/m05/ci/build.sh > /root/lab/m05/ci.log 2>&1; head -c 13 /root/lab/m05/ci.log; echo; grep -vc '^{' /root/lab/m05/ci.log || true
+    run: sh /home/learner/lab/m05/ci/build.sh > /home/learner/lab/m05/ci.log 2>&1; head -c 13 /home/learner/lab/m05/ci.log; echo; grep -vc '^{' /home/learner/lab/m05/ci.log || true
     expect: "{\"vertexes\":[\n0"
   - name: The image is not loaded
-    run: docker image rm -f ci-app:1 >/dev/null 2>&1; sh /root/lab/m05/ci/build.sh >/dev/null 2>&1; docker image inspect ci-app:1 >/dev/null 2>&1 && echo loaded || echo "not loaded"
+    run: docker image rm -f ci-app:1 >/dev/null 2>&1; sh /home/learner/lab/m05/ci/build.sh >/dev/null 2>&1; docker image inspect ci-app:1 >/dev/null 2>&1 && echo loaded || echo "not loaded"
     expect: not loaded
 solution: |
   #!/bin/sh
@@ -1458,6 +1447,6 @@ solution: |
   set -e
   export BUILDKIT_PROGRESS=rawjson
   export BUILDX_NO_DEFAULT_LOAD=1
-  cd /root/lab/m05/ci
+  cd /home/learner/lab/m05/ci
   docker buildx build -t ci-app:1 .
 ```

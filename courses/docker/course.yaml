@@ -225,6 +225,7 @@ modules:
     part: Building images
     title: "Advanced builds with BuildKit"
     outcome: "Use Buildx and BuildKit features: builders, multi-stage builds, build arguments, cache and bind mounts, build secrets, exporters, the build tool's environment variables, and reproducible builds."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: buildx-and-builders
         title: "Buildx, BuildKit, and builders"

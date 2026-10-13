@@ -92,7 +92,7 @@ $ docker buildx build --help | grep -A1 -E "^ +-o, --output"
 
 ## The lab
 
-Everything below runs in `/root/lab/ex` on the lab node, with a registry on port 5000 (`docker run -d --name registry -p 5000:5000 registry:3`). The Dockerfile makes one big, very compressible layer: 400,000 lines of numbers.
+Everything below runs in `~/lab/ex` on the lab node, with a registry on port 5000 (`docker run -d --name registry -p 5000:5000 registry:3`). The Dockerfile makes one big, very compressible layer: 400,000 lines of numbers.
 
 ```console runnable
 $ cat Dockerfile
@@ -702,10 +702,10 @@ and `docker buildx imagetools create --annotation` adds them to an index it make
 A platform in square brackets limits an annotation to that platform's manifest. With the two-platform Dockerfile from the files section below:
 
 ```console runnable
-$ cd /root/lab/ex/plat && docker buildx build -q --platform linux/amd64,linux/arm64 -t localhost:5000/ex/lv:8 --push --annotation "manifest[linux/amd64]:foo=amd64-only" . >/dev/null; for p in linux/amd64 linux/arm64; do echo "$p $(crane manifest --insecure --platform $p localhost:5000/ex/lv:8 | jq -c .annotations)"; done
+$ cd /home/learner/lab/ex/plat && docker buildx build -q --platform linux/amd64,linux/arm64 -t localhost:5000/ex/lv:8 --push --annotation "manifest[linux/amd64]:foo=amd64-only" . >/dev/null; for p in linux/amd64 linux/arm64; do echo "$p $(crane manifest --insecure --platform $p localhost:5000/ex/lv:8 | jq -c .annotations)"; done
 linux/amd64 {"foo":"amd64-only"}
 linux/arm64 null
-$ cd /root/lab/ex && docker buildx build -q -t localhost:5000/ex/lv:9 --push --annotation "manifest[linux/amd64]:foo=amd64-only" . >/dev/null; crane manifest --insecure --platform linux/arm64 localhost:5000/ex/lv:9 | jq -c .annotations
+$ cd /home/learner/lab/ex && docker buildx build -q -t localhost:5000/ex/lv:9 --push --annotation "manifest[linux/amd64]:foo=amd64-only" . >/dev/null; crane manifest --insecure --platform linux/arm64 localhost:5000/ex/lv:9 | jq -c .annotations
 null
 ```
 
@@ -804,7 +804,7 @@ $ docker image ls -a --format "{{.Repository}}|{{.Tag}}|{{.ID}}" | grep -c night
 `docker image ls` shows both as one untagged image. The names are there, one level down, in the containerd that the lab node's Engine runs (the `moby` namespace is the Engine's):
 
 ```console runnable
-$ ctr --address /var/run/docker/containerd/containerd.sock -n moby images ls -q | grep -E "^(nightly|moby-dangling)"
+$ sudo ctr --address /var/run/docker/containerd/containerd.sock -n moby images ls -q | grep -E "^(nightly|moby-dangling)"
 moby-dangling@sha256:ee30c4ba610a742e2859fd5655f6f5d754f3c7377d163614ab5ee560c082e925
 nightly@sha256:ee30c4ba610a742e2859fd5655f6f5d754f3c7377d163614ab5ee560c082e925
 ```
@@ -936,20 +936,20 @@ $ docker build --progress=plain --target export --output type=local,dest=out . 2
 #7 DONE 0.0s
 $ ls -ln out
 total 4
--rw-r--r--    1 0        0               26 Sep 29 16:56 report.txt
+-rw-r--r-- 1 1000 1000 26 Oct 13 08:57 report.txt
 $ docker build -q --target export -o - . > out.tar; tar -tvf out.tar
 -rw-r--r-- 0/0        26 2026-09-29 16:56:16 report.txt
 ```
 
 - `exporting to client directory` and `copying files 59B`: the files go from the builder to the client, the `docker` command, which writes them. On a remote builder they travel over the network the same way.
-- The file is owned by `0 0`, root, because that is who owned it in the build. Run as root on the lab node, the export writes it that way.
+- The file is owned by `1000 1000`, you. In the build it belonged to root, but the client writes what it receives as the user who runs it, and only root can give a file to another owner.
 - `-o -` is short for `type=tar,dest=-`: a tar file on standard output. `-o out`, with no `type=`, is short for `type=local,dest=out`.
 - The name does not change the type. `-o out.tar` is still `type=local`, so it makes a folder called `out.tar`. Here the Dockerfile is `FROM scratch` and `COPY hello.txt /`:
 
 ```console runnable
 $ docker buildx build -q -o out.tar . ; ls -ld out.tar; ls out.tar
 
-drwx------    2 root     root          4096 Sep 29 17:18 out.tar
+drwx------ 2 learner learner 4096 Oct 13 08:58 out.tar
 hello.txt
 ```
 
@@ -1439,18 +1439,18 @@ pattern: '^docker (buildx )?build (--output|-o)[ =]type=oci,(dest=layout,tar=fal
 id: export-report
 title: Export a file from a build
 goal: |
-  In `/root/lab/m05/export`, write a Dockerfile with a stage `gen` based on `alpine:3.22` that writes `/report.txt` containing `report generated in build`, and a stage `export` that is `FROM scratch` and copies only that file. Export it into `/root/lab/m05/export/out` with the local exporter.
+  In `~/lab/m05/export`, write a Dockerfile with a stage `gen` based on `alpine:3.22` that writes `/report.txt` containing `report generated in build`, and a stage `export` that is `FROM scratch` and copies only that file. Export it into `~/lab/m05/export/out` with the local exporter.
 hints:
   - "`docker build --target export --output type=local,dest=out .`"
 checks:
   - name: out/report.txt has the report
-    run: cat /root/lab/m05/export/out/report.txt
+    run: cat /home/learner/lab/m05/export/out/report.txt
     expect: report generated in build
   - name: out holds only report.txt
-    run: ls -A /root/lab/m05/export/out
+    run: ls -A /home/learner/lab/m05/export/out
     expect: report.txt
 solution: |
-  mkdir -p /root/lab/m05/export && cd /root/lab/m05/export
+  mkdir -p /home/learner/lab/m05/export && cd /home/learner/lab/m05/export
   cat > Dockerfile <<'EOF'
   FROM alpine:3.22 AS gen
   RUN echo "report generated in build" > /report.txt
@@ -1458,18 +1458,18 @@ solution: |
   COPY --from=gen /report.txt /
   EOF
   docker build --target export --output type=local,dest=out .
-  cd /root
+  cd ~
 ```
 
 ```task
 id: push-site
 title: Build and push in one step
 goal: |
-  The button below makes sure `/root/lab/m05/site` has the two-stage site Dockerfile from Lesson 2 and that `registry:3` runs as `registry` on port 5000. Build that Dockerfile and push the result straight to the registry as `localhost:5000/learn/site:2.0`, in **one** `docker build` command.
+  The button below makes sure `~/lab/m05/site` has the two-stage site Dockerfile from Lesson 2 and that `registry:3` runs as `registry` on port 5000. Build that Dockerfile and push the result straight to the registry as `localhost:5000/learn/site:2.0`, in **one** `docker build` command.
 hints:
   - "`docker build -t localhost:5000/learn/site:2.0 --push .`"
 setup: |
-  mkdir -p /root/lab/m05/site && cd /root/lab/m05/site
+  mkdir -p /home/learner/lab/m05/site && cd /home/learner/lab/m05/site
   [ -f Dockerfile ] || cat > Dockerfile <<'EOF'
   FROM node:22-alpine AS build
   RUN mkdir /out && node -e "require('fs').writeFileSync('/out/index.html', '<h1>built by node ' + process.version + '</h1>\n')"
@@ -1486,21 +1486,21 @@ checks:
     run: docker run --rm --pull always localhost:5000/learn/site:2.0 cat /usr/share/nginx/html/index.html
     match: '<h1>built by node v22\.\d+\.\d+</h1>'
 solution: |
-  cd /root/lab/m05/site
+  cd /home/learner/lab/m05/site
   docker build -t localhost:5000/learn/site:2.0 --push .
-  cd /root
+  cd ~
 ```
 
 ```task
 id: zstd-push
 title: Push an image whose every layer is zstd
 goal: |
-  The button below writes `/root/lab/m05/zstd/Dockerfile`, which is `alpine:3.22` plus one small file, and makes sure `registry:3` runs as `registry` on port 5000. With the default builder, build it and push it as `localhost:5000/learn/note:zstd` so that **every** layer in the image is compressed with zstd, alpine's layer included.
+  The button below writes `~/lab/m05/zstd/Dockerfile`, which is `alpine:3.22` plus one small file, and makes sure `registry:3` runs as `registry` on port 5000. With the default builder, build it and push it as `localhost:5000/learn/note:zstd` so that **every** layer in the image is compressed with zstd, alpine's layer included.
 hints:
   - "`compression=zstd` alone keeps alpine's layer as the gzip blob it was pulled as."
   - "`docker buildx build --output type=image,name=localhost:5000/learn/note:zstd,push=true,compression=zstd,force-compression=true .`"
 setup: |
-  mkdir -p /root/lab/m05/zstd && cd /root/lab/m05/zstd
+  mkdir -p /home/learner/lab/m05/zstd && cd /home/learner/lab/m05/zstd
   printf 'FROM alpine:3.22\nRUN echo "compressed with zstd" > /note.txt\n' > Dockerfile
   docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
   docker start registry >/dev/null; sleep 1
@@ -1515,9 +1515,9 @@ checks:
     run: docker image rm localhost:5000/learn/note:zstd >/dev/null 2>&1; docker run --rm --pull always localhost:5000/learn/note:zstd cat /note.txt 2>&1 | tail -1
     expect: compressed with zstd
 solution: |
-  cd /root/lab/m05/zstd
+  cd /home/learner/lab/m05/zstd
   docker buildx build --output type=image,name=localhost:5000/learn/note:zstd,push=true,compression=zstd,force-compression=true .
-  cd /root
+  cd ~
 ```
 
 ```exercise
@@ -1530,7 +1530,7 @@ prompt: |
   - a plain `docker build .` still produces the nginx image
 
   The checker runs both builds.
-file: /root/lab/m05/artifacts/Dockerfile
+file: /home/learner/lab/m05/artifacts/Dockerfile
 lang: dockerfile
 starter: |
   FROM alpine:3.22 AS build
@@ -1543,13 +1543,13 @@ lint:
     match: '^FROM scratch AS artifacts'
 checks:
   - name: The artifacts export holds exactly index.html and version.txt
-    run: cd /root/lab/m05/artifacts && rm -rf dist && docker build -q --target artifacts -o dist . >/dev/null 2>&1; ls -A dist 2>/dev/null | tr '\n' ' '
+    run: cd /home/learner/lab/m05/artifacts && rm -rf dist && docker build -q --target artifacts -o dist . >/dev/null 2>&1; ls -A dist 2>/dev/null | tr '\n' ' '
     expect: index.html version.txt
   - name: The exported version is 1.4.0
-    run: cat /root/lab/m05/artifacts/dist/version.txt
+    run: cat /home/learner/lab/m05/artifacts/dist/version.txt
     expect: 1.4.0
   - name: A plain build is still the nginx image
-    run: cd /root/lab/m05/artifacts && docker build -q -t artifacts-check . >/dev/null && docker run --rm artifacts-check sh -c 'command -v nginx >/dev/null && cat /usr/share/nginx/html/version.txt'
+    run: cd /home/learner/lab/m05/artifacts && docker build -q -t artifacts-check . >/dev/null && docker run --rm artifacts-check sh -c 'command -v nginx >/dev/null && cat /usr/share/nginx/html/version.txt'
     expect: 1.4.0
 solution: |
   FROM alpine:3.22 AS build

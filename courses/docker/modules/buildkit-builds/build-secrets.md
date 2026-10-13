@@ -733,7 +733,7 @@ Start an agent, add the key and try it:
 
 ```console runnable
 $ eval "$(ssh-agent -s)" >/dev/null; echo "$SSH_AUTH_SOCK"
-/root/.ssh/agent/s.7YV0wBDIpd.agent.bEQoEfYUSX
+/home/learner/.ssh/agent/s.7YV0wBDIpd.agent.bEQoEfYUSX
 $ ssh-add id_lab; ssh-add -l
 Identity added: id_lab (lab)
 256 SHA256:KPkceuySWtZSAIMFgDqsYw2WiShC3n1yu+8iy2zmwMg lab (ED25519)
@@ -912,7 +912,7 @@ $ cat Dockerfile.clone2
 FROM alpine:3.22
 RUN apk add --no-cache openssh-client git >/dev/null
 ARG GIT_HOST
-COPY known_hosts /root/.ssh/known_hosts
+COPY known_hosts /home/learner/.ssh/known_hosts
 RUN --mount=type=ssh git clone -q ssh://git@${GIT_HOST}:2222/srv/app.git /src && cat /src/README
 $ docker build --progress=plain --no-cache -f Dockerfile.clone2 --build-arg GIT_HOST=$(hostname -i) --ssh default . 2>&1 | grep -E "^#[0-9]+ [0-9.]+ |ERROR"
 #8 0.243 private code
@@ -1465,7 +1465,7 @@ pattern: '^docker (buildx )?build --secret[ =]id=npm,env=NPM_TOKEN \.$'
 id: secret-demo
 title: Use a secret without leaking it
 goal: |
-  In `/root/lab/m05/secret`, create `token.txt` containing exactly `s3cr3t-token-123`, with no trailing newline. Write a Dockerfile based on `alpine:3.22` whose `RUN` step mounts the secret `api_token`, checks it is not empty, and writes its **length** to `/secret-length`. Build it as `secret-demo`, passing the secret from `token.txt`.
+  In `~/lab/m05/secret`, create `token.txt` containing exactly `s3cr3t-token-123`, with no trailing newline. Write a Dockerfile based on `alpine:3.22` whose `RUN` step mounts the secret `api_token`, checks it is not empty, and writes its **length** to `/secret-length`. Build it as `secret-demo`, passing the secret from `token.txt`.
 hints:
   - "`printf 's3cr3t-token-123' > token.txt` writes no newline."
   - "`RUN --mount=type=secret,id=api_token test -s /run/secrets/api_token && wc -c < /run/secrets/api_token > /secret-length`"
@@ -1481,23 +1481,23 @@ checks:
     run: docker run --rm secret-demo sh -c 'ls /run/secrets 2>/dev/null | wc -l'
     expect: "0"
 solution: |
-  mkdir -p /root/lab/m05/secret && cd /root/lab/m05/secret
+  mkdir -p /home/learner/lab/m05/secret && cd /home/learner/lab/m05/secret
   printf 's3cr3t-token-123' > token.txt
   printf 'FROM alpine:3.22\nRUN --mount=type=secret,id=api_token test -s /run/secrets/api_token && wc -c < /run/secrets/api_token > /secret-length\n' > Dockerfile
   docker build --secret id=api_token,src=token.txt -t secret-demo .
-  cd /root
+  cd ~
 ```
 
 ```task
 id: private-context
 title: Build from a private Git repository
 goal: |
-  The button below starts `gitweb`, an nginx server on `127.0.0.1:8088` that serves the private repository `http://127.0.0.1:8088/private/app.git` and answers `401` unless it gets the right token. It also writes the token to `/root/lab/m05/gitauth/token.txt`, with no trailing newline. Build that repository, as the build context, into the image `private-app`, giving the builder the token as a secret. Do not clone it yourself.
+  The button below starts `gitweb`, an nginx server on `127.0.0.1:8088` that serves the private repository `http://127.0.0.1:8088/private/app.git` and answers `401` unless it gets the right token. It also writes the token to `~/lab/m05/gitauth/token.txt`, with no trailing newline. Build that repository, as the build context, into the image `private-app`, giving the builder the token as a secret. Do not clone it yourself.
 hints:
   - "The builder looks for a secret with the id `GIT_AUTH_TOKEN`."
   - "`docker build --secret id=GIT_AUTH_TOKEN,src=token.txt -t private-app http://127.0.0.1:8088/private/app.git`"
 setup: |
-  rm -rf /root/lab/m05/gitauth && mkdir -p /root/lab/m05/gitauth/srv/private && cd /root/lab/m05/gitauth
+  rm -rf /home/learner/lab/m05/gitauth && mkdir -p /home/learner/lab/m05/gitauth/srv/private && cd /home/learner/lab/m05/gitauth
   cat > nginx.conf <<'EOF'
   map $http_authorization $authok {
       default 0;
@@ -1528,7 +1528,7 @@ setup: |
   git -C srv/private/app.git update-server-info
   printf 's3cr3t-token-123' > token.txt
   docker rm -f -v gitweb >/dev/null 2>&1
-  docker run -d --name gitweb -p 127.0.0.1:8088:80 -v /root/lab/m05/gitauth/srv:/usr/share/nginx/html:ro -v /root/lab/m05/gitauth/nginx.conf:/etc/nginx/conf.d/default.conf:ro nginx:alpine >/dev/null
+  docker run -d --name gitweb -p 127.0.0.1:8088:80 -v /home/learner/lab/m05/gitauth/srv:/usr/share/nginx/html:ro -v /home/learner/lab/m05/gitauth/nginx.conf:/etc/nginx/conf.d/default.conf:ro nginx:alpine >/dev/null
   for i in $(seq 50); do curl -s -o /dev/null 127.0.0.1:8088 && break; sleep 0.2; done
 checks:
   - name: The image prints the repository's README
@@ -1541,21 +1541,21 @@ checks:
     run: docker image inspect private-app >/dev/null && (docker image history --no-trunc private-app; docker image inspect private-app) | grep -c s3cr3t-token-123
     expect: "0"
 solution: |
-  cd /root/lab/m05/gitauth
+  cd /home/learner/lab/m05/gitauth
   docker build --secret id=GIT_AUTH_TOKEN,src=token.txt -t private-app http://127.0.0.1:8088/private/app.git
-  cd /root
+  cd ~
 ```
 
 ```task
 id: ssh-add
 title: Add a repository over SSH with a key file
 goal: |
-  The button below starts `gitssh`, an SSH Git server on `127.0.0.1:2222` holding the repository `/srv/app.git`, and writes the private key it trusts to `/root/lab/m05/ssh/id_lab`. No SSH agent is running. In `/root/lab/m05/ssh/app`, write a Dockerfile based on `alpine:3.22` that puts the repository `ssh://git@127.0.0.1:2222/srv/app.git` at `/src` with `ADD`. Build it as `ssh-app`, handing the builder the key file with `--ssh`. The key must not end up in the image.
+  The button below starts `gitssh`, an SSH Git server on `127.0.0.1:2222` holding the repository `/srv/app.git`, and writes the private key it trusts to `~/lab/m05/ssh/id_lab`. No SSH agent is running. In `~/lab/m05/ssh/app`, write a Dockerfile based on `alpine:3.22` that puts the repository `ssh://git@127.0.0.1:2222/srv/app.git` at `/src` with `ADD`. Build it as `ssh-app`, handing the builder the key file with `--ssh`. The key must not end up in the image.
 hints:
   - "`ADD ssh://git@127.0.0.1:2222/srv/app.git /src`"
   - "`--ssh default=<key file>` gives the builder a key without an agent. `ADD` over SSH always uses the id `default`."
 setup: |
-  rm -rf /root/lab/m05/ssh && mkdir -p /root/lab/m05/ssh/server /root/lab/m05/ssh/app && cd /root/lab/m05/ssh
+  rm -rf /home/learner/lab/m05/ssh && mkdir -p /home/learner/lab/m05/ssh/server /home/learner/lab/m05/ssh/app && cd /home/learner/lab/m05/ssh
   ssh-keygen -q -t ed25519 -N "" -C lab -f id_lab
   cp id_lab.pub server/authorized_keys
   cat > server/Dockerfile <<'EOF'
@@ -1590,10 +1590,10 @@ checks:
     run: docker logs gitssh 2>&1 | awk '/Accepted publickey for git/ {n++} END {if (n) print "accepted"; else print "none"}'
     expect: accepted
 solution: |
-  cd /root/lab/m05/ssh/app
+  cd /home/learner/lab/m05/ssh/app
   printf 'FROM alpine:3.22\nADD ssh://git@127.0.0.1:2222/srv/app.git /src\n' > Dockerfile
-  docker build --ssh default=/root/lab/m05/ssh/id_lab -t ssh-app .
-  cd /root
+  docker build --ssh default=/home/learner/lab/m05/ssh/id_lab -t ssh-app .
+  cd ~
 ```
 
 ```exercise
@@ -1603,7 +1603,7 @@ prompt: |
   This Dockerfile takes a token as a build argument and leaks it into the image history. Rewrite it so the token arrives as a **secret** with the id `token`, exposed to the step as the environment variable `TOKEN`, and the build **fails** if the secret is missing. Keep what the step does: it writes `token ok` to `/token-check` when the token is 16 characters long.
 
   The checker builds it with `TOKEN=s3cr3t-token-123` and `--secret id=token,env=TOKEN`, then without the secret.
-file: /root/lab/m05/unleak/Dockerfile
+file: /home/learner/lab/m05/unleak/Dockerfile
 lang: dockerfile
 starter: |
   FROM alpine:3.22
@@ -1619,13 +1619,13 @@ lint:
     match: 'required=true'
 checks:
   - name: With the secret, the image says token ok
-    run: cd /root/lab/m05/unleak && TOKEN=s3cr3t-token-123 docker build -q --no-cache --secret id=token,env=TOKEN -t unleak-check . >/dev/null && docker run --rm unleak-check
+    run: cd /home/learner/lab/m05/unleak && TOKEN=s3cr3t-token-123 docker build -q --no-cache --secret id=token,env=TOKEN -t unleak-check . >/dev/null && docker run --rm unleak-check
     expect: token ok
   - name: The token is nowhere in the history or config
     run: 'docker image inspect unleak-check >/dev/null && (docker image history --no-trunc unleak-check; docker image inspect unleak-check) | grep -c s3cr3t-token-123'
     expect: "0"
   - name: Without the secret, the build fails
-    run: cd /root/lab/m05/unleak && if docker build -q --no-cache -t unleak-check:nosecret . >/dev/null 2>&1; then echo built-anyway; else echo failed; fi
+    run: cd /home/learner/lab/m05/unleak && if docker build -q --no-cache -t unleak-check:nosecret . >/dev/null 2>&1; then echo built-anyway; else echo failed; fi
     expect: failed
 solution: |
   FROM alpine:3.22

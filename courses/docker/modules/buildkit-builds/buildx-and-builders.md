@@ -180,11 +180,11 @@ Its folder also holds a 20 MB file the Dockerfile never uses:
 ```console runnable
 $ ls -la
 total 19548
-drwxr-xr-x    2 root     root          4096 Sep 29 18:56 .
-drwxr-xr-x    1 root     root          4096 Sep 29 18:53 ..
--rw-r--r--    1 root     root            66 Sep 29 18:53 Dockerfile
--rw-r--r--    1 root     root      20000000 Sep 29 18:56 big.bin
--rw-r--r--    1 root     root             6 Sep 29 18:53 note.txt
+drwxr-xr-x 2 learner learner     4096 Oct 13 08:59 .
+drwxr-xr-x 3 learner learner     4096 Oct 13 08:59 ..
+-rw-r--r-- 1 learner learner       66 Oct 13 08:59 Dockerfile
+-rw-r--r-- 1 learner learner 20000000 Oct 13 08:59 big.bin
+-rw-r--r-- 1 learner learner        6 Oct 13 08:59 note.txt
 $ docker buildx build --builder default --progress=plain --no-cache -t bb:ctx . 2>&1 | grep -E "^#[34] "
 #3 [internal] load .dockerignore
 #3 transferring context: 2B done
@@ -689,7 +689,7 @@ ERROR: no builder "nope" found
 $ docker build --builder nope . 2>&1 | tail -2
 ERROR: no builder "nope" found
 $ docker buildx use nope
-ERROR: failed to find instance "nope": open /root/.docker/buildx/instances/nope: no such file or directory
+ERROR: failed to find instance "nope": open /home/learner/.docker/buildx/instances/nope: no such file or directory
 ```
 
 The last error shows where `use` looked: the `instances/` folder.
@@ -1174,7 +1174,7 @@ solution: |
 id: loadbuild
 title: Load an image from a selected builder
 goal: |
-  Create a `docker-container` builder named `learnbuilder` and make it the **selected** builder. Then build `/root/lab/m05/load` (the Dockerfile is there) **with `learnbuilder`** and get the result into the image store as `loaded:1`. Leave `learnbuilder` selected.
+  Create a `docker-container` builder named `learnbuilder` and make it the **selected** builder. Then build `~/lab/m05/load` (the Dockerfile is there) **with `learnbuilder`** and get the result into the image store as `loaded:1`. Leave `learnbuilder` selected.
 hints:
   - "`docker buildx create --name learnbuilder --use`"
   - "`docker build` would use `default` whatever is selected. `docker buildx build` follows the selection."
@@ -1182,7 +1182,7 @@ hints:
 setup: |
   docker buildx rm learnbuilder >/dev/null 2>&1; docker buildx use default
   docker rmi loaded:1 >/dev/null 2>&1
-  mkdir -p /root/lab/m05/load && cd /root/lab/m05/load
+  mkdir -p /home/learner/lab/m05/load && cd /home/learner/lab/m05/load
   printf 'loaded by a container builder\n' > note.txt
   printf 'FROM alpine:3.22\nCOPY note.txt /note.txt\nCMD ["cat", "/note.txt"]\n' > Dockerfile
   true
@@ -1201,9 +1201,9 @@ checks:
     expect: "1"
 solution: |
   docker buildx create --name learnbuilder --use
-  cd /root/lab/m05/load
+  cd /home/learner/lab/m05/load
   docker buildx build --load -t loaded:1 .
-  cd /root
+  cd ~
   docker buildx ls
 ```
 
@@ -1211,7 +1211,7 @@ solution: |
 id: multi-platform
 title: Push a multi-platform image
 goal: |
-  Start `registry:3` as `registry` on port 5000 if it is not running. In `/root/lab/m05/multi`, create `note.txt` containing `multi`, and a Dockerfile based on `alpine:3.22` that copies it to `/note.txt` and prints it by default. Build it for **linux/amd64 and linux/arm64** in one command and push it as `localhost:5000/learn/multi:1`.
+  Start `registry:3` as `registry` on port 5000 if it is not running. In `~/lab/m05/multi`, create `note.txt` containing `multi`, and a Dockerfile based on `alpine:3.22` that copies it to `/note.txt` and prints it by default. Build it for **linux/amd64 and linux/arm64** in one command and push it as `localhost:5000/learn/multi:1`.
 hints:
   - "`--platform linux/amd64,linux/arm64` and `--push`."
   - The Dockerfile only copies files, so no emulation is needed.
@@ -1226,18 +1226,18 @@ checks:
     run: docker run --rm localhost:5000/learn/multi:1
     expect: multi
 solution: |
-  mkdir -p /root/lab/m05/multi && cd /root/lab/m05/multi
+  mkdir -p /home/learner/lab/m05/multi && cd /home/learner/lab/m05/multi
   echo multi > note.txt
   printf 'FROM alpine:3.22\nCOPY note.txt /note.txt\nCMD ["cat", "/note.txt"]\n' > Dockerfile
   docker buildx build --builder default --platform linux/amd64,linux/arm64 -t localhost:5000/learn/multi:1 --push .
-  cd /root
+  cd ~
 ```
 
 ```task
 id: hostpush
 title: Push from a container builder
 goal: |
-  Start `registry:3` as `registry` on port 5000 if it is not running. Create a `docker-container` builder named `pushbuilder` that can reach the registry at `localhost:5000`, and use it to build `/root/lab/m05/push` (the Dockerfile is there) and push it as `localhost:5000/learn/hostpush:1`. Leave `default` as the selected builder.
+  Start `registry:3` as `registry` on port 5000 if it is not running. Create a `docker-container` builder named `pushbuilder` that can reach the registry at `localhost:5000`, and use it to build `~/lab/m05/push` (the Dockerfile is there) and push it as `localhost:5000/learn/hostpush:1`. Leave `default` as the selected builder.
 hints:
   - "A plain container builder fails with `dial tcp [::1]:5000: connect: connection refused`."
   - "`--driver-opt network=host` puts the BuildKit container on the host's network."
@@ -1245,7 +1245,7 @@ hints:
 setup: |
   docker buildx rm pushbuilder >/dev/null 2>&1; docker buildx use default
   docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null; docker start registry >/dev/null; sleep 1
-  mkdir -p /root/lab/m05/push && cd /root/lab/m05/push
+  mkdir -p /home/learner/lab/m05/push && cd /home/learner/lab/m05/push
   printf 'pushed by pushbuilder\n' > note.txt
   printf 'FROM alpine:3.22\nCOPY note.txt /note.txt\nCMD ["cat", "/note.txt"]\n' > Dockerfile
   true
@@ -1269,7 +1269,7 @@ checks:
     expect: pushed by pushbuilder
 solution: |
   docker buildx create --name pushbuilder --driver-opt network=host
-  cd /root/lab/m05/push
+  cd /home/learner/lab/m05/push
   docker buildx build --builder pushbuilder -t localhost:5000/learn/hostpush:1 --push .
-  cd /root
+  cd ~
 ```
