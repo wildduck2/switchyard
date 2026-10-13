@@ -155,7 +155,14 @@ install: |
   # sandbox kits: kit-tck, the kit specification's conformance checker
   echo "Installing kit-tck"
   release "$gh/docker/sandbox-kit-spec/releases/download/v3.0.0-m.6/kit-tck_3.0.0-m.6_linux_$a.tar.gz" $kt kit-tck
+  # sshd and the GitHub API stand-in, in this node now; every node starts them itself from here on
+  /usr/local/lib/sandbox/start.d/docker-tools
 remove: |
+  # its services first. The runner has deleted its files by now: the stand-in is found by its
+  # command line, as node runs it, and sshd by its name under PID 1, where it went as it daemonized
+  pkill -x -P 1 sshd || true
+  pkill -x -f 'node /usr/local/bin/github-api' || true
+  rmdir /usr/local/lib/sandbox/start.d 2>/dev/null || true
   # what install put in place; pip's own while pip is still there; then the packages
   rm -f /usr/local/bin/trivy /usr/local/bin/cosign /usr/local/bin/notation /usr/local/bin/crane \
     /usr/local/bin/oras /usr/local/bin/yq /usr/local/bin/act /usr/local/bin/actionlint /usr/local/bin/kind \

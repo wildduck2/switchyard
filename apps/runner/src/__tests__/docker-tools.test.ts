@@ -1,4 +1,7 @@
 import { expect, it } from "bun:test"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
 
 import { findRoot } from "@switchyard/kit/fs"
 
@@ -63,4 +66,119 @@ it("puts back everything it installed when it is turned off", () => {
   ])
     expect(`${p} ${r.includes(p)}`).toBe(`${p} true`)
   expect(r).toContain("packages remove")
+})
+
+/** a file of the linux profile, and of the add-on */
+const base = (name: string) => path.join(linux().dir, linux().profile.files ?? "", name)
+const own = (name: string) => path.join(tools().dir, tools().addon.files ?? "", name)
+const read = (f: string) => (fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "")
+
+/** a copy of a node's script in `dir`, with its absolute paths moved into `dir`, so it runs on this machine */
+const moved = (file: string, dir: string, paths: string[]) => {
+  let s = fs.readFileSync(file, "utf8")
+  for (const p of paths) s = s.replaceAll(p, path.join(dir, p))
+  const out = path.join(dir, path.basename(file))
+  fs.writeFileSync(out, s, { mode: 0o755 })
+  return out
+}
+/** a folder with bin/ for stubs, and the folders the moved paths need */
+const scratch = (...dirs: string[]) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "sy-start-"))
+  for (const sub of ["bin", ...dirs]) fs.mkdirSync(path.join(d, sub), { recursive: true })
+  return d
+}
+const stub = (d: string, name: string, body: string) => fs.writeFileSync(path.join(d, "bin", name), `#!/bin/sh\n${body}\n`, { mode: 0o755 })
+/** waits, up to 10 s, until `done` says so */
+const until = async (done: () => boolean) => {
+  const end = Date.now() + 10_000
+  while (!done()) {
+    if (Date.now() > end) throw new Error("gave up waiting")
+    await Bun.sleep(20)
+  }
+}
+const START = ["/usr/local/lib/sandbox/start.d", "/var/log/sandbox-start.log"]
+
+it("runs each executable in start.d once as a node starts, its output in the start log", async () => {
+  const d = scratch("run", "var/log", "usr/local/lib/sandbox/start.d")
+  try {
+    // root, with nothing to mount, and each pass of the loop that waits for dockerd counted
+    stub(d, "id", "echo 0")
+    stub(d, "mount", "exit 0")
+    stub(d, "mountpoint", "exit 1")
+    stub(d, "sleep", `echo >>"${d}/passes"; exec /bin/sleep "$@"`)
+    fs.writeFileSync(`${d}/usr/local/lib/sandbox/start.d/service`, `#!/bin/sh\necho ran >>"${d}/service"\necho started\n`, { mode: 0o755 })
+    fs.writeFileSync(`${d}/usr/local/lib/sandbox/start.d/notes`, `#!/bin/sh\necho ran >>"${d}/notes"\n`, { mode: 0o644 })
+    const script = moved(base("usr/local/bin/sandbox-dockerd"), d, [...START, "/run/sandbox-dockerd"])
+    const p = Bun.spawn(["/bin/sh", script, "supervise"], { env: { PATH: `${d}/bin:/usr/bin:/bin` }, stdout: "ignore", stderr: "ignore" })
+    try {
+      // no dockerd on the PATH, so the loop waits for it: three passes, and the service has not run again
+      await until(() => read(`${d}/var/log/sandbox-start.log`) !== "" && read(`${d}/passes`).length >= 3)
+    } finally {
+      p.kill()
+      await p.exited
+    }
+    expect(read(`${d}/service`)).toBe("ran\n")
+    expect(read(`${d}/var/log/sandbox-start.log`)).toBe("started\n")
+    expect(read(`${d}/notes`)).toBe("")
+  } finally {
+    fs.rmSync(d, { recursive: true, force: true })
+  }
+}, 20_000)
+
+it("starts the services again after the reset's sweep has ended them, before VS Code", () => {
+  const d = scratch("run", "var/log", "usr/local/lib/sandbox/start.d")
+  try {
+    // each step the reset takes, in the order it takes them; none touches this machine
+    for (const [name, body] of [
+      ["sandbox-editor", "editor $1"],
+      ["ps", "ps"],
+      ["find", "find"],
+      ["install", "install"],
+      ["umount", "umount"],
+    ])
+      stub(d, name, `echo "${body}" >>"${d}/steps"`)
+    fs.writeFileSync(`${d}/usr/local/lib/sandbox/start.d/service`, `#!/bin/sh\necho service >>"${d}/steps"\n`, { mode: 0o755 })
+    const script = moved(base("usr/local/bin/sandbox-reset"), d, [...START, "/run/sandbox-dockerd.pid"])
+    Bun.spawnSync(["/bin/sh", script], { env: { PATH: `${d}/bin:/usr/bin:/bin` }, stdout: "ignore", stderr: "ignore" })
+    expect(read(`${d}/steps`)).toBe("editor stop\nps\nfind\ninstall\nservice\neditor start\n")
+  } finally {
+    fs.rmSync(d, { recursive: true, force: true })
+  }
+})
+
+it("starts sshd and the GitHub API stand-in when they are not running, however often its start program runs", async () => {
+  const d = scratch("run", "var/log", "usr/sbin")
+  try {
+    // sshd daemonizes, and pgrep finds it under PID 1 once it has; the stand-in answers once it runs
+    stub(d, "pgrep", `echo "pgrep $*" >>"${d}/calls"; [ -f "${d}/sshd-up" ]`)
+    fs.writeFileSync(`${d}/usr/sbin/sshd`, `#!/bin/sh\necho "sshd $*" >>"${d}/calls"; touch "${d}/sshd-up"\n`, { mode: 0o755 })
+    stub(d, "curl", `[ -f "${d}/api-up" ]`)
+    stub(d, "setsid", 'exec "$@"')
+    stub(d, "github-api", `echo github-api >>"${d}/calls"; touch "${d}/api-up"`)
+    const hook = moved(own("usr/local/lib/sandbox/start.d/docker-tools"), d, ["/usr/sbin/sshd", "/run/sshd", "/var/log/"])
+    const run = () => Bun.spawnSync(["/bin/sh", hook], { env: { PATH: `${d}/bin:/usr/bin:/bin` }, stdout: "pipe", stderr: "pipe" })
+    expect(run().exitCode).toBe(0)
+    await until(() => fs.existsSync(`${d}/api-up`))
+    expect(fs.existsSync(`${d}/run/sshd`)).toBe(true)
+    expect(run().exitCode).toBe(0)
+    expect(read(`${d}/calls`)).toBe(`pgrep -x -P 1 sshd\nsshd -E ${d}/var/log/sshd.log\ngithub-api\npgrep -x -P 1 sshd\n`)
+  } finally {
+    fs.rmSync(d, { recursive: true, force: true })
+  }
+}, 20_000)
+
+it("starts its services as it installs, for the nodes already running, and stops them first as it is removed", () => {
+  const a = tools().addon
+  expect(a.install.trimEnd().split("\n").at(-1)).toBe("/usr/local/lib/sandbox/start.d/docker-tools")
+  // the runner deletes the add-on's files before its remove runs: the stand-in is found by its
+  // command line, as node runs it, and sshd by name under PID 1
+  const stop = ["pkill -x -P 1 sshd || true", "pkill -x -f 'node /usr/local/bin/github-api' || true"]
+  for (const line of stop) expect(a.remove.indexOf(line)).toBeGreaterThan(-1)
+  expect(Math.max(...stop.map((l) => a.remove.indexOf(l)))).toBeLessThan(a.remove.indexOf("packages remove"))
+  expect(a.remove).toContain("rmdir /usr/local/lib/sandbox/start.d 2>/dev/null || true")
+  expect(tools().files.find((f) => f.name === "usr/local/lib/sandbox/start.d/docker-tools")?.mode).toBe(0o755)
+  // ssh between nodes is the learner's, by key alone
+  expect(read(own("etc/ssh/sshd_config.d/switchyard.conf"))).toBe(
+    "# ssh between the sandbox's nodes: the learner's, by key alone\nPermitRootLogin no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nAllowUsers learner\n",
+  )
 })
