@@ -43,8 +43,7 @@ function CourseCard({ course }: { course: Course }) {
         <p className="text-sm leading-6 text-muted-foreground">{course.tagline}</p>
       </div>
       {/* the card's foot, level with the card beside it */}
-      <div className="mt-auto flex flex-col gap-4">
-        <CourseFacts lessons={lessonCount(p.ready, p.total)} hours={minutes / 60} />
+      <div className="mt-auto flex flex-col gap-4 border-t pt-4">
         {/* how far along, once there is anything to show */}
         {p.done > 0 && (
           <div className="flex flex-col gap-1.5">
@@ -54,11 +53,13 @@ function CourseCard({ course }: { course: Course }) {
             </p>
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-2">
+        {/* what the course holds on the left, the way in on the right; on a phone, one above the other */}
+        <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <CourseFacts lessons={lessonCount(p.ready, p.total)} hours={minutes / 60} />
           {next ? (
             <Button asChild>
               <a href={next.href}>
-                {next.started ? "Continue" : p.done ? "Next lesson" : "Start the course"}
+                {next.started ? "Continue" : p.done ? "Next lesson" : "Start"}
                 <ArrowRightIcon />
               </a>
             </Button>
