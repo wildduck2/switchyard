@@ -208,15 +208,15 @@ $ docker run --name named alpine hostname; docker inspect -f '{{.Name}} {{.Confi
 "To help with automation, you can have Docker write the container ID out to a file of your choosing ... If the file exists already, Docker returns an error" (from the docs, *docker container run*).
 
 ```console runnable
-$ mkdir -p /root/lab/m05; docker run -d --cidfile /root/lab/m05/app.cid alpine sleep 300 >/dev/null; cat /root/lab/m05/app.cid; echo; docker run -d --cidfile /root/lab/m05/app.cid alpine sleep 300; echo "exit $?"
+$ mkdir -p /home/learner/lab/m05; docker run -d --cidfile /home/learner/lab/m05/app.cid alpine sleep 300 >/dev/null; cat /home/learner/lab/m05/app.cid; echo; docker run -d --cidfile /home/learner/lab/m05/app.cid alpine sleep 300; echo "exit $?"
 c668a4b420de73396e10133a2bf4647383bc81a0d857d695af605300d9c975a0
-docker: container ID file found, make sure the other container isn't running or delete /root/lab/m05/app.cid
+docker: container ID file found, make sure the other container isn't running or delete /home/learner/lab/m05/app.cid
 
 Run 'docker run --help' for more information
 exit 125
 ```
 
-`--cidfile` wrote the full ID, with no newline at the end (hence the `echo`). The second run, with the same file: `container ID file found, make sure the other container isn't running or delete /root/lab/m05/app.cid`, exit 125.
+`--cidfile` wrote the full ID, with no newline at the end (hence the `echo`). The second run, with the same file: `container ID file found, make sure the other container isn't running or delete ~/lab/m05/app.cid`, exit 125.
 
 ## Interactive containers: -i and -t
 
@@ -572,19 +572,19 @@ solution: |
 id: cid-file
 title: Hand the ID to a script
 goal: |
-  Start `alpine` running `sleep 600` in the background, and have Docker write its container ID to `/root/lab/m01/app.cid`. Don't give it a name: the file is how a script would find it.
+  Start `alpine` running `sleep 600` in the background, and have Docker write its container ID to `~/lab/m01/app.cid`. Don't give it a name: the file is how a script would find it.
 hints:
   - "`--cidfile FILE` writes the ID. It refuses a file that already exists."
-  - "Create the folder first with `mkdir -p /root/lab/m01`."
+  - "Create the folder first with `mkdir -p ~/lab/m01`."
 checks:
   - name: The file names a running container
-    run: docker inspect -f '{{.State.Running}}' "$(cat /root/lab/m01/app.cid 2>/dev/null)" 2>/dev/null
+    run: docker inspect -f '{{.State.Running}}' "$(cat /home/learner/lab/m01/app.cid 2>/dev/null)" 2>/dev/null
     expect: "true"
   - name: That container runs sleep 600
-    run: docker inspect -f '{{join .Config.Cmd " "}}' "$(cat /root/lab/m01/app.cid 2>/dev/null)" 2>/dev/null
+    run: docker inspect -f '{{join .Config.Cmd " "}}' "$(cat /home/learner/lab/m01/app.cid 2>/dev/null)" 2>/dev/null
     expect: sleep 600
 solution: |
-  mkdir -p /root/lab/m01
-  rm -f /root/lab/m01/app.cid
-  docker run -d --cidfile /root/lab/m01/app.cid alpine sleep 600
+  mkdir -p /home/learner/lab/m01
+  rm -f /home/learner/lab/m01/app.cid
+  docker run -d --cidfile /home/learner/lab/m01/app.cid alpine sleep 600
 ```

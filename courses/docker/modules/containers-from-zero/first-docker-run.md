@@ -596,22 +596,22 @@ solution: |
 id: exit-codes-script
 title: Record three exit codes
 prompt: |
-  Write a short shell script that runs three containers and records the exit code of each `docker run` in `/root/lab/m01/codes.txt`, one per line, in this order:
+  Write a short shell script that runs three containers and records the exit code of each `docker run` in `~/lab/m01/codes.txt`, one per line, in this order:
 
   1. `alpine` running `true`
   2. `alpine` running `false`
   3. `alpine` running a command that does not exist, `nope`
 
   Use `--rm` on each run (you will meet it properly in lesson 5; it removes the container when it exits). `$?` holds the exit code of the last command.
-file: /root/lab/m01/codes.sh
+file: /home/learner/lab/m01/codes.sh
 lang: shell
 starter: |
   #!/bin/sh
-  mkdir -p /root/lab/m01
-  : > /root/lab/m01/codes.txt
+  mkdir -p /home/learner/lab/m01
+  : > /home/learner/lab/m01/codes.txt
 
   docker run --rm alpine true
-  echo $? >> /root/lab/m01/codes.txt
+  echo $? >> /home/learner/lab/m01/codes.txt
 
   # add the other two runs here
 lint:
@@ -621,22 +621,22 @@ lint:
     match: 'alpine\s+nope'
 checks:
   - name: The script runs
-    run: sh /root/lab/m01/codes.sh >/dev/null 2>&1; test -s /root/lab/m01/codes.txt && echo ok
+    run: sh /home/learner/lab/m01/codes.sh >/dev/null 2>&1; test -s /home/learner/lab/m01/codes.txt && echo ok
     expect: ok
   - name: codes.txt holds 0, 1 and 127
-    run: cat /root/lab/m01/codes.txt
+    run: cat /home/learner/lab/m01/codes.txt
     match: '0\n1\n127'
 solution: |
   #!/bin/sh
-  mkdir -p /root/lab/m01
-  : > /root/lab/m01/codes.txt
+  mkdir -p /home/learner/lab/m01
+  : > /home/learner/lab/m01/codes.txt
 
   docker run --rm alpine true
-  echo $? >> /root/lab/m01/codes.txt
+  echo $? >> /home/learner/lab/m01/codes.txt
 
   docker run --rm alpine false
-  echo $? >> /root/lab/m01/codes.txt
+  echo $? >> /home/learner/lab/m01/codes.txt
 
   docker run --rm alpine nope
-  echo $? >> /root/lab/m01/codes.txt
+  echo $? >> /home/learner/lab/m01/codes.txt
 ```

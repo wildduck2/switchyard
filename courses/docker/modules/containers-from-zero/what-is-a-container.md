@@ -89,12 +89,12 @@ You type into the client. The daemon does the work and pulls images from a regis
 
 ```console runnable
 $ docker version
-Client:
+Client: Docker Engine - Community
  Version:           29.8.1
  API version:       1.56
  Go version:        go1.26.8
  Git commit:        4a63305
- Built:             Tue Sep 15 16:24:36 2026
+ Built:             Tue Sep 15 16:25:19 2026
  OS/Arch:           linux/arm64
  Context:           default
 
@@ -104,7 +104,7 @@ Server: Docker Engine - Community
   API version:      1.56 (minimum version 1.40)
   Go version:       go1.26.8
   Git commit:       464cd50
-  Built:            Tue Sep 15 16:25:54 2026
+  Built:            Tue Sep 15 16:25:19 2026
   OS/Arch:          linux/arm64
   Experimental:     false
  containerd:
@@ -112,7 +112,7 @@ Server: Docker Engine - Community
   GitCommit:        1294c24a7da8e5a793ed378161673abe94118892
  runc:
   Version:          1.5.1
-  GitCommit:        v1.5.1-0-g8f2685a
+  GitCommit:        v1.5.1-0-g8f2685a4
  docker-init:
   Version:          0.19.0
   GitCommit:        de40ad0
@@ -120,7 +120,7 @@ Server: Docker Engine - Community
 
 Two sections, from two programs:
 
-- **`Client`**: the `docker` CLI you typed. `Version` 29.8.1; `API version` 1.56, the version of the REST API it speaks; `Go version`, `Git commit` and `Built`, how the binary was made; `OS/Arch` `linux/arm64`, the platform the client runs on; `Context` `default`, which daemon it talks to (contexts are in [[contexts-api-and-plugins]]).
+- **`Client: Docker Engine - Community`**: the `docker` CLI you typed, from the same Docker Engine packages as the daemon. `Version` 29.8.1; `API version` 1.56, the version of the REST API it speaks; `Go version`, `Git commit` and `Built`, how the binary was made; `OS/Arch` `linux/arm64`, the platform the client runs on; `Context` `default`, which daemon it talks to (contexts are in [[contexts-api-and-plugins]]).
 - **`Server: Docker Engine - Community`**: the daemon's answer. `Engine` is `dockerd` itself, version 29.8.1, `API version: 1.56 (minimum version 1.40)`: it serves API 1.56 and still accepts clients that speak versions down to 1.40. `Experimental: false`: experimental features are off.
 - **`containerd`**, **`runc`**, **`docker-init`**: three more programs the daemon uses. `dockerd` asks **containerd** to run containers, containerd uses **runc** to create each one, and **docker-init** is the small init process that `docker run --init` puts in a container as PID 1. [[under-the-hood]] follows that chain step by step.
 
@@ -128,12 +128,12 @@ When the client can't reach a daemon:
 
 ```console runnable
 $ DOCKER_HOST=unix:///tmp/nothing.sock docker version; echo "exit $?"
-Client:
+Client: Docker Engine - Community
  Version:           29.8.1
  API version:       1.56
  Go version:        go1.26.8
  Git commit:        4a63305
- Built:             Tue Sep 15 16:24:36 2026
+ Built:             Tue Sep 15 16:25:19 2026
  OS/Arch:           linux/arm64
  Context:           default
 failed to connect to the docker API at unix:///tmp/nothing.sock; check if the path is correct and if the daemon is running: dial unix /tmp/nothing.sock: connect: no such file or directory
@@ -146,10 +146,10 @@ exit 1
 
 ```console runnable
 $ ls -l /var/run/docker.sock
-srw-rw----    1 root     docker           0 Oct  5 02:14 /var/run/docker.sock
+srw-rw---- 1 root docker 0 Oct 13 07:19 /var/run/docker.sock
 ```
 
-The default address is the Unix socket `/var/run/docker.sock`: the `s` at the start of the mode means socket. Its owner is `root` and its group `docker`, with read and write for both (`rw-rw----`). Anyone who can write to this socket controls the daemon: *The daemon's attack surface* in [[security]] shows what that means.
+The default address is the Unix socket `/var/run/docker.sock`: the `s` at the start of the mode means socket. Its owner is `root` and its group `docker`, with read and write for both (`rw-rw----`). You are in the `docker` group (`id` lists it), which is why your `docker` commands reach the daemon without `sudo`. Anyone who can write to this socket controls the daemon: *The daemon's attack surface* in [[security]] shows what that means.
 
 The client is only one way to call the API. `curl` can call it too:
 
@@ -180,7 +180,7 @@ client 29.8.1, server 29.8.1, API 1.56
 
 ```console runnable
 $ docker info
-Client:
+Client: Docker Engine - Community
  Version:    29.8.1
  Context:    default
  Debug Mode: false
@@ -190,10 +190,10 @@ Client:
     Path:     /usr/local/libexec/docker/cli-plugins/docker-agent
   buildx: Docker Buildx (Docker Inc.)
     Version:  v0.37.1
-    Path:     /usr/local/libexec/docker/cli-plugins/docker-buildx
+    Path:     /usr/libexec/docker/cli-plugins/docker-buildx
   compose: Docker Compose (Docker Inc.)
     Version:  v5.5.1
-    Path:     /usr/local/libexec/docker/cli-plugins/docker-compose
+    Path:     /usr/libexec/docker/cli-plugins/docker-compose
   mcp: Docker MCP Plugin (Docker Inc.)
     Version:  v0.44.1
     Path:     /usr/local/libexec/docker/cli-plugins/docker-mcp
@@ -225,20 +225,20 @@ Server:
  Default Runtime: runc
  Init Binary: docker-init
  containerd version: 1294c24a7da8e5a793ed378161673abe94118892
- runc version: v1.5.1-0-g8f2685a
+ runc version: v1.5.1-0-g8f2685a4
  init version: de40ad0
  Security Options:
   seccomp
    Profile: builtin
   cgroupns
  Kernel Version: 6.12.76-linuxkit
- Operating System: Alpine Linux v3.24 (containerized)
+ Operating System: Ubuntu 26.04.1 LTS (containerized)
  OSType: linux
  Architecture: aarch64
  CPUs: 4
  Total Memory: 1.926GiB
  Name: node1
- ID: 662d5523-7b77-4c98-b3ed-61e2a963b540
+ ID: 2251cad0-71a3-4418-b419-924f4ee9c3c8
  Docker Root Dir: /var/lib/docker
  Debug Mode: false
  Experimental: false
@@ -248,10 +248,9 @@ Server:
  Registry Mirrors:
   http://mirror:5000/
  Live Restore Enabled: false
- Product License: Community Engine
  Firewall Backend: iptables
   EnableUserlandProxy: true
-  UserlandProxyPath: /usr/local/bin/docker-proxy
+  UserlandProxyPath: /usr/bin/docker-proxy
 ```
 
 The **Client** part:
@@ -273,7 +272,7 @@ The **Server** part, line by line:
 - **`Init Binary: docker-init`**, and the `containerd`, `runc` and `init` versions, as git commits.
 - **`Security Options`**: `seccomp` with the `builtin` profile, a filter on system calls; `cgroupns`, every container gets its own cgroup namespace (both in [[security]]).
 - **`Kernel Version: 6.12.76-linuxkit`**: the kernel every container on this engine runs on. `linuxkit` is the Linux VM that Docker Desktop runs on a Mac or Windows machine.
-- **`Operating System: Alpine Linux v3.24 (containerized)`**: the daemon itself runs **in a container**. Your sandbox is a container on Docker Desktop, with its own Docker engine inside, and that VM runs both.
+- **`Operating System: Ubuntu 26.04.1 LTS (containerized)`**: the daemon itself runs **in a container**. Your sandbox is a container on Docker Desktop, with its own Docker engine inside, and that VM runs both.
 - **`OSType: linux`**, **`Architecture: aarch64`**, **`CPUs: 4`**, **`Total Memory: 1.926GiB`**: what the kernel reports (`aarch64` is the kernel's name for what Docker calls `arm64`).
 - **`Name: node1`**, **`ID`**: the engine's host name and a unique ID.
 - **`Docker Root Dir: /var/lib/docker`**: where the daemon keeps its data.
@@ -329,48 +328,48 @@ PID   USER     TIME  COMMAND
 
 ```console runnable
 $ docker run -d --name visible alpine sleep 1000
-f5bb91fc9ce30ea550e507f1a9ecca1ed7ac9f4e5cd3c58fca9032967d3e1bb5
+94978798999ef9dfb1192d6d04b93ce0615770059560ebc70adbaba8d279789c
 ```
 
 `-d` runs the container in the background and prints its ID (lesson 6 covers it). Now the sandbox's own process list:
 
 ```console runnable
-$ ps -o pid,user,args | grep '[s]leep 1000'
-21729 root     sleep 1000
+$ ps -e -o pid,user,args | grep '[s]leep 1000'
+   1939 root     sleep 1000
 ```
 
-The same `sleep 1000` is an ordinary process of the sandbox, PID 21729, owned by `root`. `grep '[s]leep 1000'` matches `sleep 1000` but not the `grep` command itself, whose arguments contain `[s]leep`.
+The same `sleep 1000` is an ordinary process of the sandbox, PID 1939, owned by `root`. `-e` lists every process, not only the ones started from your terminal. `grep '[s]leep 1000'` matches `sleep 1000` but not the `grep` command itself, whose arguments contain `[s]leep`.
 
 ```console runnable
 $ docker top visible
 UID                 PID                 PPID                C                   STIME               TTY                 TIME                CMD
-root                21729               21703               0                   02:50               ?                   00:00:00            sleep 1000
+root                1939                1914                0                   07:29               ?                   00:00:00            sleep 1000
 ```
 
-`docker top` lists a container's processes with their **host** PIDs: `21729`, and its parent `21703`, the `containerd-shim` process that watches the container.
+`docker top` lists a container's processes with their **host** PIDs: `1939`, and its parent `1914`, the `containerd-shim` process that watches the container.
 
 ```console runnable
 $ docker inspect -f '{{.State.Pid}}' visible; docker exec visible ps
-21729
+1939
 PID   USER     TIME  COMMAND
     1 root      0:00 sleep 1000
     7 root      0:00 ps
 ```
 
-`docker inspect -f '{{.State.Pid}}'` prints the host PID, `21729`. `docker exec` runs a second process in the container, here `ps`, and in there the same `sleep` is PID 1 and `ps` is PID 7. One process, two PIDs: one in each namespace. Isolation works in one direction: the container can't see out, the host sees in.
+`docker inspect -f '{{.State.Pid}}'` prints the host PID, `1939`. `docker exec` runs a second process in the container, here `ps`, and in there the same `sleep` is PID 1 and `ps` is PID 7. One process, two PIDs: one in each namespace. Isolation works in one direction: the container can't see out, the host sees in.
 
 ### The namespaces
 
-Every process's namespaces are listed in `/proc/<pid>/ns`, each as a link whose target names the namespace by an inode number:
+Every process's namespaces are listed in `/proc/<pid>/ns`, each as a link whose target names the namespace by an inode number. Only the process's owner and root can read those links, and the container's process belongs to `root`, so its side needs `sudo`:
 
 ```console runnable
-$ P=$(docker inspect -f '{{.State.Pid}}' visible); for n in pid net mnt uts ipc cgroup user; do echo "$n sandbox=$(readlink /proc/self/ns/$n) container=$(readlink /proc/$P/ns/$n)"; done
-pid sandbox=pid:[4026533376] container=pid:[4026533513]
-net sandbox=net:[4026533378] container=net:[4026533580]
-mnt sandbox=mnt:[4026533373] container=mnt:[4026533510]
-uts sandbox=uts:[4026533374] container=uts:[4026533511]
-ipc sandbox=ipc:[4026533375] container=ipc:[4026533512]
-cgroup sandbox=cgroup:[4026533377] container=cgroup:[4026533514]
+$ P=$(docker inspect -f '{{.State.Pid}}' visible); for n in pid net mnt uts ipc cgroup user; do echo "$n sandbox=$(readlink /proc/self/ns/$n) container=$(sudo readlink /proc/$P/ns/$n)"; done
+pid sandbox=pid:[4026533512] container=pid:[4026533651]
+net sandbox=net:[4026533515] container=net:[4026533772]
+mnt sandbox=mnt:[4026533509] container=mnt:[4026533647]
+uts sandbox=uts:[4026533510] container=uts:[4026533648]
+ipc sandbox=ipc:[4026533511] container=ipc:[4026533649]
+cgroup sandbox=cgroup:[4026533514] container=cgroup:[4026533652]
 user sandbox=user:[4026531837] container=user:[4026531837]
 ```
 
@@ -387,10 +386,10 @@ What each namespace changes:
 ```console runnable
 $ hostname; docker exec visible hostname
 node1
-f5bb91fc9ce3
+94978798999e
 ```
 
-**uts**: the sandbox is `node1`; the container's host name is its short ID, `f5bb91fc9ce3`.
+**uts**: the sandbox is `node1`; the container's host name is its short ID, `94978798999e`.
 
 ```console runnable
 $ ip -4 -o addr show | awk '{print $2, $4}'; echo --; docker exec visible ip -4 -o addr show | awk '{print $2, $4}'
@@ -426,11 +425,11 @@ Namespaces decide what a process can see. **Control groups** (cgroups) count and
 
 ```console runnable
 $ P=$(docker inspect -f '{{.State.Pid}}' visible); cat /proc/$P/cgroup; docker exec visible cat /proc/1/cgroup
-0::/docker/f5bb91fc9ce30ea550e507f1a9ecca1ed7ac9f4e5cd3c58fca9032967d3e1bb5
+0::/docker/94978798999ef9dfb1192d6d04b93ce0615770059560ebc70adbaba8d279789c
 0::/
 ```
 
-From the sandbox, the container's process is in the cgroup `/docker/f5bb91fc9ce3…`, named after the container's full ID. From inside, the same cgroup is `/`: the cgroup namespace (`cgroupns` in `docker info`) shows the container its own cgroup as the root.
+From the sandbox, the container's process is in the cgroup `/docker/94978798999e…`, named after the container's full ID. From inside, the same cgroup is `/`: the cgroup namespace (`cgroupns` in `docker info`) shows the container its own cgroup as the root.
 
 ```console runnable
 $ docker exec visible cat /sys/fs/cgroup/memory.max; docker run --rm --memory 64m alpine cat /sys/fs/cgroup/memory.max
@@ -443,12 +442,12 @@ max
 ### The host can signal it too
 
 ```console runnable
-$ P=$(docker inspect -f '{{.State.Pid}}' visible); kill $P; sleep 1; docker inspect -f '{{.State.Status}}' visible; kill -9 $P; sleep 1; docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' visible
+$ P=$(docker inspect -f '{{.State.Pid}}' visible); sudo kill $P; sleep 1; docker inspect -f '{{.State.Status}}' visible; sudo kill -9 $P; sleep 1; docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' visible
 running
 exited 137
 ```
 
-`kill $P` sends `SIGTERM` to the container's process from the sandbox, and nothing happens: the container is still `running`. A PID 1 ignores every signal it has no handler for, and `sleep` has none (lesson 4, *Listing, stopping, starting, and removing*, comes back to this). `kill -9` sends `SIGKILL`, which can't be ignored: the container is `exited`, with exit code **137**, 128 + 9. Docker didn't stop it; the kernel killed a process, and Docker saw its container end.
+`sudo kill $P` sends `SIGTERM` to the container's process from the sandbox (it belongs to `root`, so signalling it takes `sudo`), and nothing happens: the container is still `running`. A PID 1 ignores every signal it has no handler for, and `sleep` has none (lesson 4, *Listing, stopping, starting, and removing*, comes back to this). `sudo kill -9` sends `SIGKILL`, which can't be ignored: the container is `exited`, with exit code **137**, 128 + 9. Docker didn't stop it; the kernel killed a process, and Docker saw its container end.
 
 ```quiz
 id: shared-kernel
@@ -479,10 +478,10 @@ explain: Namespaces isolate what a process can see. cgroups limit how much it ca
 
 ```quiz
 id: two-pids
-question: "`docker top web` shows a process with PID 21729, but `docker exec web ps` shows the same process as PID 1. Why?"
+question: "`docker top web` shows a process with PID 1939, but `docker exec web ps` shows the same process as PID 1. Why?"
 options:
   - One of the commands is wrong
-  - text: The container has its own PID namespace; 21729 is the host's number for the process, 1 is the container's
+  - text: The container has its own PID namespace; 1939 is the host's number for the process, 1 is the container's
     correct: true
   - The container restarted in between
   - "`docker top` counts threads"
@@ -517,19 +516,19 @@ These tasks run in your sandbox. Do them in the terminal, then press **Check my 
 id: save-server-version
 title: Check the client and the daemon
 goal: |
-  Save the daemon's version, and nothing else, to `/root/lab/m01/server-version.txt`.
+  Save the daemon's version, and nothing else, to `~/lab/m01/server-version.txt`.
 
-  Create the folder first with `mkdir -p /root/lab/m01`.
+  Create the folder first with `mkdir -p ~/lab/m01`.
 hints:
   - "`docker version` accepts `--format '{{.Server.Version}}'` to print a single value."
   - "Redirect the output into the file with `>`."
 checks:
   - name: The file holds the daemon version
-    run: test "$(cat /root/lab/m01/server-version.txt)" = "$(docker version --format '{{.Server.Version}}')" && echo match
+    run: test "$(cat /home/learner/lab/m01/server-version.txt)" = "$(docker version --format '{{.Server.Version}}')" && echo match
     expect: match
 solution: |
-  mkdir -p /root/lab/m01
-  docker version --format '{{.Server.Version}}' > /root/lab/m01/server-version.txt
+  mkdir -p /home/learner/lab/m01
+  docker version --format '{{.Server.Version}}' > /home/learner/lab/m01/server-version.txt
 ```
 
 ```task

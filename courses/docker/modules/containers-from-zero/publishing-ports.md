@@ -60,7 +60,7 @@ $ docker image inspect -f '{{json .Config.ExposedPorts}}' nginx:alpine
 
 ```console runnable
 $ curl -sS -m 3 localhost:80; echo "exit $?"
-curl: (7) Failed to connect to localhost:80 after 0 ms: Could not connect to server
+curl: (7) Failed to connect to localhost port 80 after 0 ms: Could not connect to server
 exit 7
 ```
 
@@ -147,17 +147,17 @@ explain: The format is `HOST_PORT:CONTAINER_PORT`.
 ### What does the forwarding
 
 ```console runnable
-$ ss -ltnp | grep ':8080 '
-LISTEN 0      4096         0.0.0.0:8080       0.0.0.0:*    users:(("docker-proxy",pid=41452,fd=8))
-LISTEN 0      4096            [::]:8080          [::]:*    users:(("docker-proxy",pid=41458,fd=8))
+$ sudo ss -ltnp | grep ':8080 '
+LISTEN 0      4096         0.0.0.0:8080       0.0.0.0:*    users:(("docker-proxy",pid=3238,fd=8))
+LISTEN 0      4096            [::]:8080          [::]:*    users:(("docker-proxy",pid=3244,fd=8))
 ```
 
-Something on the host now listens on port 8080, twice: `docker-proxy`, one process for `0.0.0.0` and one for `[::]`.
+Something on the host now listens on port 8080, twice: `docker-proxy`, one process for `0.0.0.0` and one for `[::]`. `-p` names the process behind each socket, but only your own processes unless you are root, and `docker-proxy` runs as `root`: hence `sudo`.
 
 ```console runnable
-$ ps -o pid,args | grep '[d]ocker-proxy'
-41452 /usr/local/bin/docker-proxy -proto tcp -host-ip 0.0.0.0 -host-port 8080 -container-ip 172.17.0.3 -container-port 80 -use-listen-fd
-41458 /usr/local/bin/docker-proxy -proto tcp -host-ip :: -host-port 8080 -container-ip 172.17.0.3 -container-port 80 -use-listen-fd
+$ ps -e -o pid,args | grep '[d]ocker-proxy'
+   3238 /usr/bin/docker-proxy -proto tcp -host-ip 0.0.0.0 -host-port 8080 -container-ip 172.17.0.3 -container-port 80 -use-listen-fd
+   3244 /usr/bin/docker-proxy -proto tcp -host-ip :: -host-port 8080 -container-ip 172.17.0.3 -container-port 80 -use-listen-fd
 ```
 
 Each `docker-proxy` is told its protocol, the host address and port to listen on, and the container address and port to forward to: `172.17.0.3:80`, `web`'s address. With `-use-listen-fd`, the daemon opens the listening socket itself and hands it over (from the source, `cmd/docker-proxy/main_linux.go`):
@@ -180,14 +180,14 @@ const (
 Both proxies forward to the container's IPv4 address: "Ports on the host's IPv6 addresses will map to the container's IPv4 address if no host IP is given in a port mapping, the bridge network is IPv4-only, and `--userland-proxy=true` (default)" (from the docs).
 
 ```console runnable
-$ iptables -t nat -S DOCKER | grep 8080
+$ sudo iptables -t nat -S DOCKER | grep 8080
 -A DOCKER ! -i docker0 -p tcp -m tcp --dport 8080 -j DNAT --to-destination 172.17.0.3:80
 ```
 
-And the firewall rule: in the `nat` table's `DOCKER` chain, a TCP packet for port 8080 that did **not** arrive from `docker0` (`! -i docker0`) gets its destination rewritten (`DNAT`) to `172.17.0.3:80`. Which packets reach the `DOCKER` chain:
+And the firewall rule (reading the firewall takes root, so `sudo`): in the `nat` table's `DOCKER` chain, a TCP packet for port 8080 that did **not** arrive from `docker0` (`! -i docker0`) gets its destination rewritten (`DNAT`) to `172.17.0.3:80`. Which packets reach the `DOCKER` chain:
 
 ```console runnable
-$ iptables -t nat -S PREROUTING | grep DOCKER; iptables -t nat -S OUTPUT | grep -- '-j DOCKER$'
+$ sudo iptables -t nat -S PREROUTING | grep DOCKER; sudo iptables -t nat -S OUTPUT | grep -- '-j DOCKER$'
 -A PREROUTING -m addrtype --dst-type LOCAL -j DOCKER
 -A OUTPUT ! -d 127.0.0.0/8 -m addrtype --dst-type LOCAL -j DOCKER
 ```
@@ -231,7 +231,7 @@ $ curl -s 127.0.0.1:9090; NODE=$(ip -4 -o addr show eth0 | awk '{print $4}' | cu
 </body>
 </html>
 172.19.0.3
-curl: (7) Failed to connect to 172.19.0.3:9090 after 0 ms: Could not connect to server
+curl: (7) Failed to connect to 172.19.0.3 port 9090 after 0 ms: Could not connect to server
 exit 7
 ```
 
@@ -347,8 +347,8 @@ web2: Created
 Only one container can hold a given host port on a given address. The second one fails: `Bind for 0.0.0.0:8080 failed: port is already allocated`, exit code 125. The container ID was printed first, because the container is created before its networking is set up, and it is left behind as `Created`, still holding its name.
 
 ```console runnable
-$ ss -ltnp | grep ':8087 '; docker run -d --name taken -p 8087:80 nginx:alpine; echo "exit $?"
-LISTEN 0      1                  *:8087             *:*    users:(("nc",pid=42778,fd=3))
+$ sudo ss -ltnp | grep ':8087 '; docker run -d --name taken -p 8087:80 nginx:alpine; echo "exit $?"
+LISTEN 0      1            0.0.0.0:8087       0.0.0.0:*    users:(("nc",pid=3056,fd=3))
 9424bf3ad56f941082a5591b0f0fa16d1289b8b4983597b14014f4bffb66520b
 docker: Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint taken (0d4b81585bec933c8e67071d0bb8c1123f3ed13b55d19f75fc246ada7fcefc53): failed to bind host port 0.0.0.0:8087/tcp: address already in use
 
@@ -356,7 +356,7 @@ Run 'docker run --help' for more information
 exit 125
 ```
 
-A program outside Docker holds port 8087: `nc`, listening on every address (`*:8087`). Docker's error is different: `failed to bind host port 0.0.0.0:8087/tcp: address already in use`, exit 125. `ss -ltnp` is how you find out who holds a port.
+A program outside Docker holds port 8087: `nc`, listening on every IPv4 address (`0.0.0.0:8087`). Docker's error is different: `failed to bind host port 0.0.0.0:8087/tcp: address already in use`, exit 125. `sudo ss -ltnp` is how you find out who holds a port.
 
 ```quiz
 id: port-clash
@@ -529,7 +529,7 @@ solution: |
 id: find-port
 title: Which port did it get?
 goal: |
-  The button below starts `mystery` with `-P`. Write the host port its container port 80 got, the number only, to `/root/lab/m01/port.txt`.
+  The button below starts `mystery` with `-P`. Write the host port its container port 80 got, the number only, to `~/lab/m01/port.txt`.
 setup: docker rm -f mystery >/dev/null 2>&1; docker run -d --name mystery -P nginx:alpine >/dev/null
 hints:
   - "`docker port mystery 80/tcp` prints `ADDRESS:PORT` lines."
@@ -537,9 +537,9 @@ hints:
 checks:
   - name: port.txt holds mystery's host port for 80/tcp
     run: |
-      [ "$(cat /root/lab/m01/port.txt)" = "$(docker port mystery 80/tcp | head -1 | awk -F: '{print $NF}')" ] && echo same
+      [ "$(cat /home/learner/lab/m01/port.txt)" = "$(docker port mystery 80/tcp | head -1 | awk -F: '{print $NF}')" ] && echo same
     expect: same
 solution: |
-  mkdir -p /root/lab/m01
-  docker port mystery 80/tcp | head -1 | awk -F: '{print $NF}' > /root/lab/m01/port.txt
+  mkdir -p /home/learner/lab/m01
+  docker port mystery 80/tcp | head -1 | awk -F: '{print $NF}' > /home/learner/lab/m01/port.txt
 ```

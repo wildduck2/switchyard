@@ -89,6 +89,7 @@ modules:
     part: Foundations
     title: "Containers from zero"
     outcome: "Explain what containers, images, and registries are, and run, inspect, stop, and remove containers with confidence."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: what-is-a-container
         title: "What a container is"
