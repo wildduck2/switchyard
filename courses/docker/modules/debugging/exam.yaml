@@ -988,35 +988,35 @@ questions:
     explain: RECLAIMABLE can be less than what removing the unused images frees.
 
 practical:
-  intro: Starting resets the sandbox. Each task prepares its own containers with the button below it. Work under /root/lab/m09/exam.
+  intro: Starting resets the sandbox. Each task prepares its own containers with the button below it. Work under ~/lab/m09/exam.
   tasks:
     - id: p-errors
       title: Collect the errors
       goal: |
-        The button below starts `exam-app`, which logs `INFO`, `WARN` and `ERROR` lines on both streams. Save **every** line containing `ERROR`, from both streams, **with timestamps**, into `/root/lab/m09/exam/errors.txt`.
+        The button below starts `exam-app`, which logs `INFO`, `WARN` and `ERROR` lines on both streams. Save **every** line containing `ERROR`, from both streams, **with timestamps**, into `~/lab/m09/exam/errors.txt`.
       setup: |
-        mkdir -p /root/lab/m09/exam
+        mkdir -p /home/learner/lab/m09/exam
         docker rm -f exam-app >/dev/null 2>&1
         docker run -d --name exam-app busybox sh -c 'echo "INFO boot"; echo "ERROR cache miss storm" >&2; echo "WARN slow"; echo "ERROR upstream 502"; echo "INFO ready"; echo "ERROR disk 91%" >&2; sleep 1d' >/dev/null
         sleep 1
       checks:
         - name: errors.txt has the three ERROR lines with timestamps
-          run: sed -E 's/^[0-9-]+T[0-9:.]+Z /TS /' /root/lab/m09/exam/errors.txt | sort
+          run: sed -E 's/^[0-9-]+T[0-9:.]+Z /TS /' /home/learner/lab/m09/exam/errors.txt | sort
           expect: |-
             TS ERROR cache miss storm
             TS ERROR disk 91%
             TS ERROR upstream 502
       solution: |
-        docker logs -t exam-app 2>&1 | grep ERROR > /root/lab/m09/exam/errors.txt
+        docker logs -t exam-app 2>&1 | grep ERROR > /home/learner/lab/m09/exam/errors.txt
 
     - id: p-report
       title: A state report
       goal: |
-        The button below creates several containers labeled `exam=9`, some running and some exited. Write `/root/lab/m09/exam/report.txt` with one line per container labeled `exam=9`, sorted by name, in the form `NAME STATUS EXITCODE`, where STATUS is the container's state (`running`, `exited`, ...).
+        The button below creates several containers labeled `exam=9`, some running and some exited. Write `~/lab/m09/exam/report.txt` with one line per container labeled `exam=9`, sorted by name, in the form `NAME STATUS EXITCODE`, where STATUS is the container's state (`running`, `exited`, ...).
       hints:
         - "`docker ps -aq --filter label=exam=9` gives the IDs; `docker inspect -f` formats them."
       setup: |
-        mkdir -p /root/lab/m09/exam
+        mkdir -p /home/learner/lab/m09/exam
         docker rm -f r-api r-job r-cron r-other >/dev/null 2>&1
         docker run -d --name r-api -l exam=9 busybox sleep 1d >/dev/null
         docker run --name r-job -l exam=9 busybox sh -c 'exit 4' >/dev/null
@@ -1024,13 +1024,13 @@ practical:
         docker run -d --name r-other busybox sleep 1d >/dev/null
       checks:
         - name: report.txt lists the three labeled containers
-          run: cat /root/lab/m09/exam/report.txt
+          run: cat /home/learner/lab/m09/exam/report.txt
           expect: |-
             r-api running 0
             r-cron exited 0
             r-job exited 4
       solution: |
-        docker inspect -f '{{slice .Name 1}} {{.State.Status}} {{.State.ExitCode}}' $(docker ps -aq --filter label=exam=9) | sort > /root/lab/m09/exam/report.txt
+        docker inspect -f '{{slice .Name 1}} {{.State.Status}} {{.State.ExitCode}}' $(docker ps -aq --filter label=exam=9) | sort > /home/learner/lab/m09/exam/report.txt
 
     - id: p-repair
       title: Repair a cache that will not start

@@ -813,11 +813,11 @@ loop Up 5 seconds
 Removing a followed container ends it as well:
 
 ```console runnable
-$ docker logs -f -n 0 loop > /root/lab/follow.txt 2>&1 & sleep 3; docker rm -f loop >/dev/null; sleep 1; cat /root/lab/follow.txt; jobs; wait; echo waited
+$ docker logs -f -n 0 loop > /home/learner/lab/follow.txt 2>&1 & sleep 3; docker rm -f loop >/dev/null; sleep 1; cat /home/learner/lab/follow.txt; jobs; wait; echo waited
 loop 9
 loop 10
 loop 11
-[1]+  Done                       docker logs -f -n 0 loop > /root/lab/follow.txt 2>&1
+[1]+  Done                       docker logs -f -n 0 loop > /home/learner/lab/follow.txt 2>&1
 waited
 ```
 
@@ -1511,55 +1511,55 @@ pattern: '^docker (container )?logs (--details (-n|--tail)[ =]20|(-n|--tail)[ =]
 id: last5
 title: The last five lines, with timestamps
 goal: |
-  Start `chatty` as shown in this lesson. Save its **last 5 lines**, from both streams, with timestamps, into `/root/lab/m09/last5.txt`.
+  Start `chatty` as shown in this lesson. Save its **last 5 lines**, from both streams, with timestamps, into `~/lab/m09/last5.txt`.
 hints:
-  - "`docker logs -t -n 5 chatty > /root/lab/m09/last5.txt 2>&1`"
+  - "`docker logs -t -n 5 chatty > ~/lab/m09/last5.txt 2>&1`"
 checks:
   - name: The file has 5 timestamped lines from chatty
-    run: wc -l < /root/lab/m09/last5.txt | tr -d ' '; head -1 /root/lab/m09/last5.txt
+    run: wc -l < /home/learner/lab/m09/last5.txt | tr -d ' '; head -1 /home/learner/lab/m09/last5.txt
     match: '5\n\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{9}Z (out|err) \d+'
 solution: |
-  mkdir -p /root/lab/m09
+  mkdir -p /home/learner/lab/m09
   docker run -d --name chatty busybox sh -c 'i=0; while true; do i=$((i+1)); echo "out $i"; echo "err $i" >&2; sleep 1; done'
   sleep 4
-  docker logs -t -n 5 chatty > /root/lab/m09/last5.txt 2>&1
+  docker logs -t -n 5 chatty > /home/learner/lab/m09/last5.txt 2>&1
 ```
 
 ```task
 id: stderr-only
 title: Only the errors
 goal: |
-  From the last **10** lines of `chatty`, save only the **stderr** lines into `/root/lab/m09/err.txt`. The button below starts `chatty` if it is not running.
+  From the last **10** lines of `chatty`, save only the **stderr** lines into `~/lab/m09/err.txt`. The button below starts `chatty` if it is not running.
 hints:
   - Send stdout to `/dev/null` and stderr to the file.
 setup: |
-  mkdir -p /root/lab/m09
+  mkdir -p /home/learner/lab/m09
   docker inspect chatty >/dev/null 2>&1 || docker run -d --name chatty busybox sh -c 'i=0; while true; do i=$((i+1)); echo "out $i"; echo "err $i" >&2; sleep 1; done' >/dev/null
   docker start chatty >/dev/null; sleep 6
 checks:
   - name: err.txt has only err lines, at most 10 and at least 4
-    run: n=$(grep -c . /root/lab/m09/err.txt); bad=$(grep -vc '^err [0-9]*$' /root/lab/m09/err.txt); [ "$bad" = 0 ] && [ "$n" -ge 4 ] && [ "$n" -le 10 ] && echo ok
+    run: n=$(grep -c . /home/learner/lab/m09/err.txt); bad=$(grep -vc '^err [0-9]*$' /home/learner/lab/m09/err.txt); [ "$bad" = 0 ] && [ "$n" -ge 4 ] && [ "$n" -le 10 ] && echo ok
     expect: ok
 solution: |
-  docker logs -n 10 chatty 2> /root/lab/m09/err.txt > /dev/null
+  docker logs -n 10 chatty 2> /home/learner/lab/m09/err.txt > /dev/null
 ```
 
 ```task
 id: window
 title: A time window
 goal: |
-  The button below starts `ticker`, which prints `tick 1` to `tick 10`, one a second, and waits until it is done. Using the timestamps from `docker logs -t` with `--since` and `--until`, save exactly the lines `tick 4` to `tick 7`, without timestamps, into `/root/lab/m09/window.txt`.
+  The button below starts `ticker`, which prints `tick 1` to `tick 10`, one a second, and waits until it is done. Using the timestamps from `docker logs -t` with `--since` and `--until`, save exactly the lines `tick 4` to `tick 7`, without timestamps, into `~/lab/m09/window.txt`.
 hints:
   - "`docker logs -t ticker | grep 'tick 4$' | cut -d' ' -f1` gives the fourth tick's time."
   - Both ends of the window are inclusive.
 setup: |
-  mkdir -p /root/lab/m09
+  mkdir -p /home/learner/lab/m09
   docker rm -f ticker >/dev/null 2>&1
   docker run -d --name ticker busybox sh -c 'for i in $(seq 1 10); do echo "tick $i"; sleep 1; done' >/dev/null
   sleep 11
 checks:
   - name: window.txt has tick 4 to tick 7
-    run: cat /root/lab/m09/window.txt
+    run: cat /home/learner/lab/m09/window.txt
     expect: |-
       tick 4
       tick 5
@@ -1568,7 +1568,7 @@ checks:
 solution: |
   a=$(docker logs -t ticker | grep 'tick 4$' | cut -d' ' -f1)
   b=$(docker logs -t ticker | grep 'tick 7$' | cut -d' ' -f1)
-  docker logs --since "$a" --until "$b" ticker > /root/lab/m09/window.txt
+  docker logs --since "$a" --until "$b" ticker > /home/learner/lab/m09/window.txt
 ```
 
 ```task
@@ -1597,7 +1597,7 @@ prompt: |
   Write `errors.sh CONTAINER MINUTES`. It prints the lines containing `ERROR` that the container wrote in the last `MINUTES` minutes, from **both** streams, each with its timestamp.
 
   The checker starts a container `noisy` that prints two `ERROR` lines, one of them on stderr, between `INFO` lines.
-file: /root/lab/m09/errors.sh
+file: /home/learner/lab/m09/errors.sh
 lang: shell
 starter: |
   #!/bin/sh
@@ -1611,12 +1611,12 @@ before: |
   sleep 1
 checks:
   - name: Two ERROR lines, with timestamps
-    run: sh /root/lab/m09/errors.sh noisy 5 | sed -E 's/^[0-9-]+T[0-9:.]+Z /TS /' | sort
+    run: sh /home/learner/lab/m09/errors.sh noisy 5 | sed -E 's/^[0-9-]+T[0-9:.]+Z /TS /' | sort
     expect: |-
       TS ERROR disk full
       TS ERROR timeout
   - name: No INFO lines
-    run: sh /root/lab/m09/errors.sh noisy 5 | grep -c INFO
+    run: sh /home/learner/lab/m09/errors.sh noisy 5 | grep -c INFO
     expect: "0"
 solution: |
   #!/bin/sh

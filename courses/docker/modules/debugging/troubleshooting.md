@@ -348,7 +348,7 @@ With `--rm`, the failed container was removed: `wc -l` counted 0. The daemon doe
 ### 126: found but can't be run
 
 ```console runnable
-$ printf 'echo hi\n' > /root/lab/noexec.sh; docker run --rm -v /root/lab/noexec.sh:/noexec.sh busybox /noexec.sh; echo "exit $?"
+$ printf 'echo hi\n' > /home/learner/lab/noexec.sh; docker run --rm -v /home/learner/lab/noexec.sh:/noexec.sh busybox /noexec.sh; echo "exit $?"
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "/noexec.sh": permission denied
 
 Run 'docker run --help' for more information
@@ -482,7 +482,7 @@ port 0
 ```
 
 ```console runnable
-$ iptables -t nat -S DOCKER | grep 8131; echo "grep $?"; ss -ltn | grep 8131; echo "ss $?"
+$ sudo iptables -t nat -S DOCKER | grep 8131; echo "grep $?"; ss -ltn | grep 8131; echo "ss $?"
 grep 1
 ss 1
 ```
@@ -866,7 +866,7 @@ policy=always
 An image whose script needs a file nobody mounted:
 
 ```console runnable
-$ cat /root/lab/app/Dockerfile /root/lab/app/start.sh
+$ cat /home/learner/lab/app/Dockerfile /home/learner/lab/app/start.sh
 FROM busybox
 COPY start.sh /app/start.sh
 ENTRYPOINT ["/app/start.sh"]
@@ -903,7 +903,7 @@ A /tmp/started
 ```
 
 ```console runnable
-$ docker cp app:/tmp/started - | tar -xO; docker cp app:/app/start.sh /root/lab/app/from-container.sh && head -2 /root/lab/app/from-container.sh
+$ docker cp app:/tmp/started - | tar -xO; docker cp app:/app/start.sh /home/learner/lab/app/from-container.sh && head -2 /home/learner/lab/app/from-container.sh
 Mon Oct  5 01:02:22 UTC 2026
 #!/bin/sh
 echo "starting on port $2"
@@ -960,7 +960,7 @@ exit 1
 `sh -x` ran the script with each line printed before it runs, on stderr: the trace stops at `cat /app/config.yml` and `exit 1`. The fix is the missing file:
 
 ```console runnable
-$ printf 'port: 8080\n' > /root/lab/app/config.yml; docker run -d --name fixed -v /root/lab/app/config.yml:/app/config.yml:ro app:1 >/dev/null; sleep 1; docker ps --filter name=fixed --format '{{.Names}} {{.Status}}'; docker logs fixed
+$ printf 'port: 8080\n' > /home/learner/lab/app/config.yml; docker run -d --name fixed -v /home/learner/lab/app/config.yml:/app/config.yml:ro app:1 >/dev/null; sleep 1; docker ps --filter name=fixed --format '{{.Names}} {{.Status}}'; docker logs fixed
 fixed Up 1 second
 starting on port 8080
 port: 8080
@@ -969,7 +969,7 @@ port: 8080
 ## Scripts that can't be executed
 
 ```console runnable
-$ od -c /root/lab/app/crlf.sh | head -2
+$ od -c /home/learner/lab/app/crlf.sh | head -2
 0000000   #   !   /   b   i   n   /   s   h  \r  \n   e   c   h   o
 0000020   h   e   l   l   o  \r  \n
 ```
@@ -1130,22 +1130,22 @@ ngx Exited (0) 2 seconds ago
 ### Permission denied on a mounted folder
 
 ```console runnable
-$ mkdir -p /root/lab/data; ls -ld /root/lab/data; docker run --rm --user 1000 -v /root/lab/data:/data busybox touch /data/x; echo "exit $?"
-drwxr-xr-x    2 root     root          4096 Oct  5 01:02 /root/lab/data
+$ sudo mkdir -p /home/learner/lab/data; ls -ld /home/learner/lab/data; docker run --rm --user 1000 -v /home/learner/lab/data:/data busybox touch /data/x; echo "exit $?"
+drwxr-xr-x 2 root root 4096 Oct  5 01:02 /home/learner/lab/data
 touch: /data/x: Permission denied
 exit 1
 ```
 
-User 1000 can't write to a folder owned by root with mode `755`: `Permission denied`, 1.
+`sudo mkdir` makes the folder root's, as Docker does with a missing bind-mount source. User 1000 can't write to a folder owned by root with mode `755`: `Permission denied`, 1.
 
 ```console runnable
-$ chown 1000 /root/lab/data; docker run --rm --user 1000 -v /root/lab/data:/data busybox touch /data/x; echo "exit $?"; ls -ln /root/lab/data
+$ sudo chown 1000 /home/learner/lab/data; docker run --rm --user 1000 -v /home/learner/lab/data:/data busybox touch /data/x; echo "exit $?"; ls -ln /home/learner/lab/data
 exit 0
 total 0
--rw-r--r--    1 1000     0                0 Oct  5 01:02 x
+-rw-r--r-- 1 1000 0 0 Oct  5 01:02 x
 ```
 
-`chown 1000` on the host folder fixed it; `x` belongs to UID 1000. The user's name doesn't matter, only the number (*Bind mounts*).
+`sudo chown 1000` on the host folder fixed it; `x` belongs to UID 1000. The user's name doesn't matter, only the number (*Bind mounts*).
 
 ### A required variable is missing
 
@@ -1223,7 +1223,7 @@ running
 "Docker can't run correctly if your kernel is older than version 3.10, or if it's missing kernel modules. To check kernel compatibility, you can download and run the `check-config.sh` script" (from the docs). This node's kernel, with the script from Moby's repository:
 
 ```console runnable
-$ bash /root/cc.sh /proc/config.gz 2>&1 | sed 's/\x1b\[[0-9;]*m//g'
+$ bash ~/cc.sh /proc/config.gz 2>&1 | sed 's/\x1b\[[0-9;]*m//g'
 info: reading kernel config from /proc/config.gz ...
 
 Generally Necessary:
@@ -1516,12 +1516,12 @@ solution: |
 id: crlf-fix
 title: A script from Windows
 goal: |
-  The button below builds `tool:1` from `/root/lab/m09/tool`, whose `start.sh` should print `tool ready`. `docker run --rm tool:1` fails. Find out why, fix `start.sh` in that folder, and rebuild `tool:1` so that `docker run --rm tool:1` prints `tool ready` and exits with 0.
+  The button below builds `tool:1` from `~/lab/m09/tool`, whose `start.sh` should print `tool ready`. `docker run --rm tool:1` fails. Find out why, fix `start.sh` in that folder, and rebuild `tool:1` so that `docker run --rm tool:1` prints `tool ready` and exits with 0.
 hints:
   - "The exit code is 255 and the file exists: look at its bytes with `od -c`."
   - "`sed -i 's/\\r$//' start.sh` removes the carriage returns."
 setup: |
-  mkdir -p /root/lab/m09/tool && cd /root/lab/m09/tool
+  mkdir -p /home/learner/lab/m09/tool && cd /home/learner/lab/m09/tool
   printf '#!/bin/sh\r\necho "tool ready"\r\n' > start.sh
   chmod +x start.sh
   printf 'FROM busybox\nCOPY start.sh /start.sh\nENTRYPOINT ["/start.sh"]\n' > Dockerfile
@@ -1529,7 +1529,7 @@ setup: |
   true
 checks:
   - name: start.sh has no carriage returns
-    run: tr -cd '\r' < /root/lab/m09/tool/start.sh | wc -c
+    run: tr -cd '\r' < /home/learner/lab/m09/tool/start.sh | wc -c
     expect: '0'
   - name: tool:1 prints tool ready and exits with 0
     run: docker run --rm tool:1; echo "exit $?"
@@ -1537,7 +1537,7 @@ checks:
       tool ready
       exit 0
 solution: |
-  cd /root/lab/m09/tool
+  cd /home/learner/lab/m09/tool
   sed -i 's/\r$//' start.sh
   docker build -t tool:1 .
 ```
@@ -1546,12 +1546,12 @@ solution: |
 id: oom-suspect
 title: Which one ran out of memory?
 goal: |
-  The button below runs three containers that all end with exit code 137: `job-a`, `job-b` and `job-c`. Only one of them was killed for running out of memory. Write its name into `/root/lab/m09/oom.txt`.
+  The button below runs three containers that all end with exit code 137: `job-a`, `job-b` and `job-c`. Only one of them was killed for running out of memory. Write its name into `~/lab/m09/oom.txt`.
 hints:
   - "`docker inspect -f '{{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}}' job-a job-b job-c`"
 setup: |
-  mkdir -p /root/lab/m09
-  rm -f /root/lab/m09/oom.txt
+  mkdir -p /home/learner/lab/m09
+  rm -f /home/learner/lab/m09/oom.txt
   docker rm -f job-a job-b job-c >/dev/null 2>&1
   docker run -d --name job-a busybox sleep 1d >/dev/null; docker kill job-a >/dev/null
   docker run --name job-b -m 32m --memory-swap 32m busybox tail /dev/zero >/dev/null 2>&1
@@ -1559,24 +1559,24 @@ setup: |
   true
 checks:
   - name: oom.txt names the container the OOM killer stopped
-    run: cat /root/lab/m09/oom.txt
+    run: cat /home/learner/lab/m09/oom.txt
     expect: job-b
 solution: |
   docker inspect -f '{{.Name}} {{.State.ExitCode}} {{.State.OOMKilled}}' job-a job-b job-c
-  echo job-b > /root/lab/m09/oom.txt
+  echo job-b > /home/learner/lab/m09/oom.txt
 ```
 
 ```task
 id: stop-loop
 title: Stop a restart loop, keep the evidence
 goal: |
-  The button below starts `looper`, which fails and restarts forever. Stop the loop **without removing** `looper`, so that it stays stopped with its logs, and write its last exit code into `/root/lab/m09/looper.txt`.
+  The button below starts `looper`, which fails and restarts forever. Stop the loop **without removing** `looper`, so that it stays stopped with its logs, and write its last exit code into `~/lab/m09/looper.txt`.
 hints:
   - "`docker update` changes the restart policy of an existing container."
   - "`docker inspect -f '{{.State.ExitCode}}' looper`"
 setup: |
-  mkdir -p /root/lab/m09
-  rm -f /root/lab/m09/looper.txt
+  mkdir -p /home/learner/lab/m09
+  rm -f /home/learner/lab/m09/looper.txt
   docker rm -f looper >/dev/null 2>&1
   docker run -d --name looper --restart always busybox sh -c 'echo "cannot reach db"; exit 4' >/dev/null
   true
@@ -1586,12 +1586,12 @@ checks:
     expect: no exited
     within: 15
   - name: looper.txt holds the exit code
-    run: cat /root/lab/m09/looper.txt
+    run: cat /home/learner/lab/m09/looper.txt
     expect: '4'
 solution: |
   docker update --restart no looper
   sleep 3
-  docker inspect -f '{{.State.ExitCode}}' looper > /root/lab/m09/looper.txt
+  docker inspect -f '{{.State.ExitCode}}' looper > /home/learner/lab/m09/looper.txt
 ```
 
 ```exercise
@@ -1607,7 +1607,7 @@ prompt: |
   - `NAME app-error CODE` for any other code
 
   The checker prepares one container of each kind.
-file: /root/lab/m09/triage.sh
+file: /home/learner/lab/m09/triage.sh
 lang: shell
 starter: |
   #!/bin/sh
@@ -1622,7 +1622,7 @@ before: |
   true
 checks:
   - name: Every container is classified
-    run: for n in t-ok t-oom t-killed t-missing t-app; do sh /root/lab/m09/triage.sh $n; done
+    run: for n in t-ok t-oom t-killed t-missing t-app; do sh /home/learner/lab/m09/triage.sh $n; done
     expect: |-
       t-ok ok
       t-oom oom

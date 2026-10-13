@@ -1517,13 +1517,13 @@ services:
   app:
     image: busybox:1.37
     labels:
-      BUG_REPORT_URL: https://gitlab.alpinelinux.org/alpine/aports/-/issues
-      HOME_URL: https://alpinelinux.org/
-      ID: alpine
-      NAME: Alpine Linux
-      PRETTY_NAME: Alpine Linux v3.24
-      VERSION_ID: 3.24.2
-    label_file:
+      BUG_REPORT_URL: https://bugs.launchpad.net/ubuntu/
+      HOME_URL: https://www.ubuntu.com/
+      ID: ubuntu
+      ID_LIKE: debian
+      LOGO: ubuntu-logo
+      NAME: Ubuntu
+      PRETTY_NAME: Ubuntu 26.04.1 LTS
 ```
 
 `up` would put those values on the container, where anyone who can read the container's labels sees them. The docs (from the docs): "Compose does not confine reads to the project directory. Treat a Compose project as code you run, not data you inspect."

@@ -57,7 +57,7 @@ $ docker image inspect -f "{{json .Config.Entrypoint}} {{json .Config.Cmd}} {{js
 It reads `/etc/otelcol/config.yaml`. This one writes everything it receives to the collector's log:
 
 ```console runnable
-$ cat /root/lab/otel/otelcol.yaml
+$ cat /home/learner/lab/otel/otelcol.yaml
 receivers:
   otlp:
     protocols:
@@ -96,7 +96,7 @@ service:
 Start it with both ports published and the config and socket folder mounted:
 
 ```console runnable
-$ docker run -d --name otel -p 4317:4317 -p 4318:4318 -v /root/lab/otel/otelcol.yaml:/etc/otelcol/config.yaml -v /root/lab/otel/sock:/sock otel/opentelemetry-collector:0.162.0
+$ docker run -d --name otel -p 4317:4317 -p 4318:4318 -v /home/learner/lab/otel/otelcol.yaml:/etc/otelcol/config.yaml -v /home/learner/lab/otel/sock:/sock otel/opentelemetry-collector:0.162.0
 113cb279333e6c4ecdd3e2816eb5bd595f02922515447768fd04c28525622105
 $ docker logs otel 2>&1 | grep -o -E 'Starting [A-Z]+ server|"otelcol.component.id": "[^"]+"|"endpoint": "[^"]+"|Everything is ready'
 Starting GRPC server
@@ -506,18 +506,18 @@ $ got
 1
 ```
 
-The socket belongs to the collector's user, 10001, and its folder had to be writable for that user (`chmod 777` on `/root/lab/otel/sock`). It also outlives the collector. Remove the container and start a new one with the same folder, and the new one stops at once:
+The socket belongs to the collector's user, 10001, and its folder had to be writable for that user (`chmod 777` on `~/lab/otel/sock`). It also outlives the collector. Remove the container and start a new one with the same folder, and the new one stops at once:
 
 ```console runnable
-$ ls -l /root/lab/otel/sock
+$ ls -l /home/learner/lab/otel/sock
 total 0
-srwxr-xr-x    1 10001    10001            0 Sep 30 01:44 otlp.sock
-$ docker run -d --name otel -p 4317:4317 -p 4318:4318 -v /root/lab/otel/otelcol.yaml:/etc/otelcol/config.yaml -v /root/lab/otel/sock:/sock otel/opentelemetry-collector:0.162.0 >/dev/null; sleep 2; docker ps -a --filter name=otel --format "{{.Names}} {{.Status}}"
+srwxr-xr-x 1 10001 10001 0 Sep 30 01:44 otlp.sock
+$ docker run -d --name otel -p 4317:4317 -p 4318:4318 -v /home/learner/lab/otel/otelcol.yaml:/etc/otelcol/config.yaml -v /home/learner/lab/otel/sock:/sock otel/opentelemetry-collector:0.162.0 >/dev/null; sleep 2; docker ps -a --filter name=otel --format "{{.Names}} {{.Status}}"
 otel Exited (1) 1 second ago
 $ docker logs otel 2>&1 | grep -o -E 'Error: .*|error.*address already in use.*' | head -3 | cut -c1-300
 error	graph/graph.go:454	Failed to start component	{"resource": {"service.instance.id": "5ba30bd5-54c7-4d0d-9cff-016be5d1d215", "service.name": "otelcol", "service.version": "0.162.0"}, "error": "listen unix /sock/otlp.sock: bind: address already in use", "type": "Receiver", "id": "otlp/unix"}
 Error: cannot start pipelines: failed to start "otlp/unix" receiver: listen unix /sock/otlp.sock: bind: address already in use
-$ rm /root/lab/otel/sock/otlp.sock
+$ rm /home/learner/lab/otel/sock/otlp.sock
 ```
 
 One receiver that cannot start stops the whole collector. Delete the old socket before each start.
@@ -716,7 +716,7 @@ Value: 30.045958
 Without `OTEL_SERVICE_NAME`, the name is whatever the program was called:
 
 ```console runnable
-$ ln -s "$(command -v docker)" /usr/local/bin/dk && DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 dk version --format "{{.Client.Version}}"; rm -f /usr/local/bin/dk
+$ sudo ln -s "$(command -v docker)" /usr/local/bin/dk && DOCKER_CLI_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 dk version --format "{{.Client.Version}}"; sudo rm -f /usr/local/bin/dk
 29.8.1
 $ since | grep "service.name: Str(d"
      -> service.name: Str(dk)
@@ -959,26 +959,25 @@ time="2026-09-30T01:36:09Z" level=debug msg="otel error" error="failed to upload
 The CLI connected to `[::1]:4317`, the published port, and the connection was closed under it: **broken pipe**, once for the flush and once for the shutdown. The collector's own sockets show where it listens:
 
 ```console runnable
-$ nsenter -t $(docker inspect -f "{{.State.Pid}}" cli-otel-otelcol-1) -n netstat -ltn
-Active Internet connections (only servers)
-Proto Recv-Q Send-Q Local Address           Foreign Address         State       
-tcp        0      0 127.0.0.1:4317          0.0.0.0:*               LISTEN      
-tcp        0      0 127.0.0.1:4318          0.0.0.0:*               LISTEN      
-tcp        0      0 127.0.0.11:40867        0.0.0.0:*               LISTEN      
-tcp        0      0 127.0.0.1:8888          0.0.0.0:*               LISTEN      
-tcp        0      0 :::8889                 :::*                    LISTEN      
+$ sudo nsenter -t $(docker inspect -f "{{.State.Pid}}" cli-otel-otelcol-1) -n ss -ltn
+State  Recv-Q Send-Q Local Address:Port  Peer Address:Port
+LISTEN 0      4096      127.0.0.11:40867      0.0.0.0:*   
+LISTEN 0      4096       127.0.0.1:4318       0.0.0.0:*   
+LISTEN 0      4096       127.0.0.1:4317       0.0.0.0:*   
+LISTEN 0      4096       127.0.0.1:8888       0.0.0.0:*   
+LISTEN 0      4096               *:8889             *:*   
 ```
 
-`nsenter -t PID -n` runs `netstat` in the network namespace of the process `PID`, the collector's; `-ltn` lists listening TCP sockets with numbers.
+`nsenter -t PID -n` runs `ss` in the network namespace of the process `PID`, the collector's; `-ltn` lists listening TCP sockets with numbers.
 
 - **`127.0.0.1:4317` and `127.0.0.1:4318`**: the gRPC and HTTP receivers listen only on the container's loopback. The published port forwards to the container's own address on its network, where nothing listens.
-- **`:::8889`**: the Prometheus exporter, with its `0.0.0.0` endpoint, listens on every address. Prometheus reaches it.
+- **`*:8889`**: the Prometheus exporter, with its `0.0.0.0` endpoint, listens on every address, IPv4 and IPv6 (`*`). Prometheus reaches it.
 - **`127.0.0.1:8888`**: the collector's own metrics. **`127.0.0.11:40867`**: Docker's DNS server for the Compose network.
 
 An empty `grpc:` block means the receiver's default endpoint, `localhost:4317`. The image's own config file sets it explicitly, with a warning about why the default is local:
 
 ```console runnable
-$ docker create --name cfg otel/opentelemetry-collector >/dev/null && docker cp cfg:/etc/otelcol/config.yaml /root/lab/otel/default.yaml && docker rm cfg >/dev/null && cat /root/lab/otel/default.yaml
+$ docker create --name cfg otel/opentelemetry-collector >/dev/null && docker cp cfg:/etc/otelcol/config.yaml /home/learner/lab/otel/default.yaml && docker rm cfg >/dev/null && cat /home/learner/lab/otel/default.yaml
 # To limit exposure to denial of service attacks, change the host in endpoints below from 0.0.0.0 to a specific network interface.
 # See https://github.com/open-telemetry/opentelemetry-collector/blob/main/docs/security-best-practices.md#safeguards-against-denial-of-service-attacks
 …
@@ -1042,10 +1041,10 @@ Error response from daemon: No such image: nothing-here:latest
 
 ### What the collector offers Prometheus
 
-Port 8889 is not published, so read it from inside the collector's network namespace, like `netstat` above. `wget` is busybox's, the node's:
+Port 8889 is not published, so read it from inside the collector's network namespace, like `ss` above. `wget` is the node's:
 
 ```console runnable
-$ curl -s localhost:8889/metrics 2>&1 | head -3; nsenter -t $(docker inspect -f "{{.State.Pid}}" cli-otel-otelcol-1) -n wget -qO- localhost:8889/metrics | grep -v "^#" | head -40
+$ curl -s localhost:8889/metrics 2>&1 | head -3; sudo nsenter -t $(docker inspect -f "{{.State.Pid}}" cli-otel-otelcol-1) -n wget -qO- localhost:8889/metrics | grep -v "^#" | head -40
 command_time_milliseconds_total{command_name="container ls",command_status_code="0",command_stderr_isatty="false",command_stdin_isatty="false",command_stdout_isatty="false",instance="5eac1efd-477c-4449-a06d-d71f6184fd06",job="docker",otel_scope_name="github.com/docker/cli",otel_scope_schema_url="",otel_scope_version="29.8.1"} 20.281625
 command_time_milliseconds_total{command_name="ps",command_status_code="0",command_stderr_isatty="false",command_stdin_isatty="false",command_stdout_isatty="false",instance="21a01758-a9de-4b5c-a617-8a9b56594138",job="docker",otel_scope_name="github.com/docker/cli",otel_scope_schema_url="",otel_scope_version="29.8.1"} 12.682958
 command_time_milliseconds_total{command_name="version",command_status_code="0",command_stderr_isatty="false",command_stdin_isatty="false",command_stdout_isatty="false",instance="60159815-3b53-4b8a-9d60-1230112fc012",job="docker",otel_scope_name="github.com/docker/cli",otel_scope_schema_url="",otel_scope_version="29.8.1"} 6.385834
@@ -1191,7 +1190,7 @@ $ curl -s localhost:9091/api/v1/query --data-urlencode 'query=count by (team, co
 `otelcol validate` reads a config and checks it without starting anything:
 
 ```console runnable
-$ docker run --rm -v /root/lab/m09/otel/otelcol.yml:/etc/otelcol/config.yaml otel/opentelemetry-collector:0.162.0 validate --config /etc/otelcol/config.yaml 2>&1 && echo valid
+$ docker run --rm -v /home/learner/lab/m09/otel/otelcol.yml:/etc/otelcol/config.yaml otel/opentelemetry-collector:0.162.0 validate --config /etc/otelcol/config.yaml 2>&1 && echo valid
 valid
 $ grep -n exporters bad.yml; docker run --rm -v ./bad.yml:/etc/otelcol/config.yaml otel/opentelemetry-collector:0.162.0 validate --config /etc/otelcol/config.yaml; echo "exit status $?"
 11:exporters:
@@ -1207,7 +1206,7 @@ Up 3 seconds
 2026-09-30T01:55:25.596Z	info	service@v0.162.0/service.go:256	Everything is ready. Begin running and processing data.	{"resource": {"service.instance.id": "f724ad76-6888-43bf-bdf9-56846f69be1d", "service.name": "otelcol", "service.version": "0.162.0"}}
 ```
 
-- **The docs' `otelcol.yml`**, unchanged in `/root/lab/m09/otel/otelcol.yml`, passes. `validate` checks that the file is well formed and that the pipelines are wired; it cannot know that `localhost` is the wrong address for a published port.
+- **The docs' `otelcol.yml`**, unchanged in `~/lab/m09/otel/otelcol.yml`, passes. `validate` checks that the file is well formed and that the pipelines are wired; it cannot know that `localhost` is the wrong address for a published port.
 - **`bad.yml`**, the fixed file (in the current folder, like the next two) with `debug` added to the pipeline but not under `exporters:`, fails with the pipeline and the missing name, exit status 1.
 - **`bad2.yml`**, with a key the Prometheus exporter does not have, `bogus: 1`, passes and starts. A misspelled key is ignored, not reported.
 
@@ -1336,9 +1335,9 @@ setup: |
   docker rm -f -v otel ex-otel >/dev/null 2>&1
   docker context use default >/dev/null 2>&1
   docker context rm -f metered >/dev/null 2>&1
-  rm -rf /root/lab/m09/otel && mkdir -p /root/lab/m09/otel
-  printf 'receivers:\n  otlp:\n    protocols:\n      grpc:\n        endpoint: 0.0.0.0:4317\nexporters:\n  debug:\n    verbosity: detailed\nservice:\n  pipelines:\n    metrics:\n      receivers: [otlp]\n      exporters: [debug]\n' > /root/lab/m09/otel/otelcol.yaml
-  docker run -d --name otel -p 4317:4317 -v /root/lab/m09/otel/otelcol.yaml:/etc/otelcol/config.yaml otel/opentelemetry-collector:0.162.0 >/dev/null 2>&1
+  rm -rf /home/learner/lab/m09/otel && mkdir -p /home/learner/lab/m09/otel
+  printf 'receivers:\n  otlp:\n    protocols:\n      grpc:\n        endpoint: 0.0.0.0:4317\nexporters:\n  debug:\n    verbosity: detailed\nservice:\n  pipelines:\n    metrics:\n      receivers: [otlp]\n      exporters: [debug]\n' > /home/learner/lab/m09/otel/otelcol.yaml
+  docker run -d --name otel -p 4317:4317 -v /home/learner/lab/m09/otel/otelcol.yaml:/etc/otelcol/config.yaml otel/opentelemetry-collector:0.162.0 >/dev/null 2>&1
   for i in $(seq 40); do docker logs otel 2>&1 | grep -q 'Everything is ready' && break; sleep 0.5; done
 hints:
   - "`docker context create metered --docker host=unix:///var/run/docker.sock` makes the context."
@@ -1365,7 +1364,7 @@ id: fix-docs-collector
 title: Make the docs' collector reachable
 prompt: |
   This is the docs' `otelcol.yml`. The checks run it with ports 4317 and 8889 published, send `docker version`'s metrics to `localhost:4317`, and look for them on `localhost:8889/metrics`. Nothing arrives. Fix the file, keeping gRPC and HTTP on their usual ports.
-file: /root/lab/m09/otel/otelcol.yml
+file: /home/learner/lab/m09/otel/otelcol.yml
 lang: yaml
 starter: |
   # Receive signals over gRPC and HTTP
@@ -1389,12 +1388,12 @@ before: |
   docker rm -f -v otel ex-otel >/dev/null 2>&1; docker pull -q otel/opentelemetry-collector:0.162.0 >/dev/null
 checks:
   - name: The config is valid
-    run: docker run --rm -v /root/lab/m09/otel/otelcol.yml:/etc/otelcol/config.yaml otel/opentelemetry-collector:0.162.0 validate --config /etc/otelcol/config.yaml 2>&1 && echo valid
+    run: docker run --rm -v /home/learner/lab/m09/otel/otelcol.yml:/etc/otelcol/config.yaml otel/opentelemetry-collector:0.162.0 validate --config /etc/otelcol/config.yaml 2>&1 && echo valid
     expect: valid
   - name: A command's metrics reach the Prometheus exporter
     run: |
       docker rm -f -v ex-otel >/dev/null 2>&1
-      docker run -d --name ex-otel -p 4317:4317 -p 8889:8889 -v /root/lab/m09/otel/otelcol.yml:/etc/otelcol/config.yaml otel/opentelemetry-collector:0.162.0 >/dev/null 2>&1 ||
+      docker run -d --name ex-otel -p 4317:4317 -p 8889:8889 -v /home/learner/lab/m09/otel/otelcol.yml:/etc/otelcol/config.yaml otel/opentelemetry-collector:0.162.0 >/dev/null 2>&1 ||
         { echo "the collector did not start"; docker logs ex-otel 2>&1 | tail -3; exit 0; }
       # wait for the exporter to answer: a fixed sleep is a bet on how loaded the node is
       for i in $(seq 1 16); do curl -s -o /dev/null -m 1 localhost:8889/metrics && break; sleep 0.5; done

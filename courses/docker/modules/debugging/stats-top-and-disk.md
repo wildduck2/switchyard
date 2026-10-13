@@ -343,13 +343,13 @@ idle: 0.00%
 A default of your own goes in `statsFormat` in the CLI's `config.json`. `--format` still wins, and `--format table` brings back the built-in table:
 
 ```console runnable
-$ mkdir -p /root/cfg && printf '%s\n' '{"statsFormat": "table {{.Name}}\\t{{.MemUsage}}\\t{{.PIDs}}"}' > /root/cfg/config.json && cat /root/cfg/config.json
+$ mkdir -p /home/learner/cfg && printf '%s\n' '{"statsFormat": "table {{.Name}}\\t{{.MemUsage}}\\t{{.PIDs}}"}' > /home/learner/cfg/config.json && cat /home/learner/cfg/config.json
 {"statsFormat": "table {{.Name}}\\t{{.MemUsage}}\\t{{.PIDs}}"}
-$ DOCKER_CONFIG=/root/cfg docker stats --no-stream kids reg
+$ DOCKER_CONFIG=/home/learner/cfg docker stats --no-stream kids reg
 NAME      MEM USAGE / LIMIT    PIDS
 kids      1.98MiB / 1.926GiB   8
 reg       10.4MiB / 1.926GiB   6
-$ DOCKER_CONFIG=/root/cfg docker stats --no-stream --format '{{.Name}}' kids
+$ DOCKER_CONFIG=/home/learner/cfg docker stats --no-stream --format '{{.Name}}' kids
 kids
 $ docker stats --no-stream --format table kids
 CONTAINER ID   NAME      CPU %     MEM USAGE / LIMIT    MEM %     NET I/O       BLOCK I/O   PIDS
@@ -459,13 +459,13 @@ $ timeout -s INT 4 docker stats --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}} {
 Without names, the stream follows the daemon's events: a container that starts is added, and one that stops (the `die` event) is dropped. With `--all`, the stream adds containers when they are created and drops them only when they are removed (`destroy`), so stopped ones stay. This run started `docker stats --format '{{.Name}}'` in the background for 7 seconds, started a container `late` after 2 seconds, and stopped `kids` 2 seconds later:
 
 ```bash runnable
-(timeout -s INT 7 docker stats --format '{{.Name}}' > /root/follow.txt &) ; sleep 2; docker run -d --name late busybox:1.37 sleep 1d; sleep 2; docker stop -t 1 kids; sleep 3
+(timeout -s INT 7 docker stats --format '{{.Name}}' > ~/follow.txt &) ; sleep 2; docker run -d --name late busybox:1.37 sleep 1d; sleep 2; docker stop -t 1 kids; sleep 3
 ```
 
 Each distinct frame, with the escape codes removed:
 
 ```console runnable
-$ sed 's/\x1b\[[HKJ]//g' /root/follow.txt | awk 'NF{frame=frame" "$0; next} {if (frame!=last) print "frame:"frame; last=frame; frame=""}'
+$ sed 's/\x1b\[[HKJ]//g' ~/follow.txt | awk 'NF{frame=frame" "$0; next} {if (frame!=last) print "frame:"frame; last=frame; frame=""}'
 frame: kids
 frame: kids --
 frame: kids late
@@ -596,12 +596,12 @@ The daemon asks containerd for the PIDs of the container, then runs `ps` **on th
 **1. It needs no `ps` in the image.** A `scratch` image holding nothing but busybox's binary, named `/sleep` (busybox acts as the tool it is named after):
 
 ```console runnable
-$ cat /root/scr/Dockerfile
+$ cat ~/scr/Dockerfile
 FROM busybox:1.37 AS b
 FROM scratch
 COPY --from=b /bin/busybox /sleep
 ENTRYPOINT ["/sleep", "1d"]
-$ docker build -q -t lab/scratch-sleep /root/scr
+$ docker build -q -t lab/scratch-sleep ~/scr
 sha256:61e1d57410388e5ad90135521ef446a8acd8a8c1f19fa0c3f78e0bfc0a1fcb70
 $ docker run --name bare lab/scratch-sleep; echo "exit=$?"
 exec /sleep: no such file or directory
@@ -611,9 +611,9 @@ exit=255
 The file is there. The binary in `busybox:1.37` is linked against glibc, though, and a `scratch` image has no dynamic loader to start it; the kernel reports the missing loader as "no such file or directory". `busybox:1.37-musl` has a static binary:
 
 ```console runnable
-$ sed -i 's/busybox:1.37 AS/busybox:1.37-musl AS/' /root/scr/Dockerfile && head -n 1 /root/scr/Dockerfile
+$ sed -i 's/busybox:1.37 AS/busybox:1.37-musl AS/' ~/scr/Dockerfile && head -n 1 ~/scr/Dockerfile
 FROM busybox:1.37-musl AS b
-$ docker build -q -t lab/scratch-sleep /root/scr
+$ docker build -q -t lab/scratch-sleep ~/scr
 sha256:dea4c3f19f217df13ea0a4cb67eec021a135223a6a491624d39aa9befebb08c5
 $ docker rm bare && docker run -d --name bare lab/scratch-sleep
 bare
@@ -751,7 +751,7 @@ PID                 PPID                COMMAND
 8807                8744                sleep 300
 $ ps -o pid,args -p $(ps -o ppid= -p $(docker inspect -f '{{.State.Pid}}' shimcheck)) | cut -c1-90
   PID COMMAND
- 8744 /usr/local/bin/containerd-shim-runc-v2 -namespace moby -id c972afb38a611f8ad49ee31e7
+ 8744 /usr/bin/containerd-shim-runc-v2 -namespace moby -id c972afb38a611f8ad49ee31e7
 $ docker exec shimcheck ps -o pid,ppid,args
 PID   PPID  COMMAND
     1     0 sleep 1d
@@ -859,7 +859,7 @@ $ docker run -d --name reg registry:3
 $ docker volume create data
 data
 $ docker run --rm -v data:/d busybox:1.37 sh -c 'head -c 8000000 /dev/urandom > /d/file'
-$ docker build -q -t lab/cache /root/bc
+$ docker build -q -t lab/cache ~/bc
 sha256:23d3a813feb5594d370d09f31a07e4ca31dd711c541da91967eef331be13b5d8
 $ docker system df
 TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
@@ -869,7 +869,7 @@ Local Volumes   2         1         8MB       8MB (100%)
 Build Cache     5         0         10.16MB   12.29kB
 ```
 
-The Dockerfile in `/root/bc`:
+The Dockerfile in `~/bc`:
 
 ```dockerfile
 FROM alpine:3.22
@@ -928,7 +928,7 @@ Row by row, with the verbose tables as the working:
 ```console runnable
 $ docker volume inspect -f '{{.Mountpoint}}' data
 /var/lib/docker/volumes/data/_data
-$ du -sh /var/lib/docker/volumes/data/_data
+$ sudo du -sh /var/lib/docker/volumes/data/_data
 7.6M	/var/lib/docker/volumes/data/_data
 ```
 
@@ -1231,14 +1231,14 @@ pattern: '^docker (container )?top reg -o pid,nlwp,(args|cmd|command)$'
 id: hog
 title: A busy container with a CPU limit
 goal: |
-  Run `busybox:1.37` in the background as `hog`, limited to **half a CPU**, running an endless busy loop: `sh -c 'while true; do :; done'`. Save one line with its name and CPU percentage from `docker stats` into `/root/lab/m09/hog.txt`.
+  Run `busybox:1.37` in the background as `hog`, limited to **half a CPU**, running an endless busy loop: `sh -c 'while true; do :; done'`. Save one line with its name and CPU percentage from `docker stats` into `~/lab/m09/hog.txt`.
 hints:
   - "`--cpus 0.5`"
   - "`--no-stream`, so the reading is taken twice and the command ends"
-  - "`docker stats --no-stream --format '{{.Name}} {{.CPUPerc}}' hog > /root/lab/m09/hog.txt`"
+  - "`docker stats --no-stream --format '{{.Name}} {{.CPUPerc}}' hog > ~/lab/m09/hog.txt`"
 checks:
   - name: hog.txt has the name and a CPU percentage
-    run: cat /root/lab/m09/hog.txt
+    run: cat /home/learner/lab/m09/hog.txt
     match: '^hog \d+(\.\d+)?%$'
   - name: hog is limited to half a CPU
     run: docker inspect -f '{{.HostConfig.NanoCpus}}' hog
@@ -1247,22 +1247,22 @@ checks:
     run: 'docker stats --no-stream --format ''{{.CPUPerc}}'' hog | tr -d ''%'' | awk ''{print ($1 > 15 && $1 < 65) ? "limited-busy" : "unexpected " $1}'''
     expect: limited-busy
 solution: |
-  mkdir -p /root/lab/m09
+  mkdir -p /home/learner/lab/m09
   docker run -d --name hog --cpus 0.5 busybox:1.37 sh -c 'while true; do :; done'
   sleep 3
-  docker stats --no-stream --format '{{.Name}} {{.CPUPerc}}' hog > /root/lab/m09/hog.txt
+  docker stats --no-stream --format '{{.Name}} {{.CPUPerc}}' hog > /home/learner/lab/m09/hog.txt
 ```
 
 ```task
 id: biggest
 title: Find the fattest writable layer
 goal: |
-  The button below starts three containers, `fat-a`, `fat-b` and `fat-c`, that write files of different sizes into their own filesystem. Find out which one has the **biggest writable layer** and write its name into `/root/lab/m09/biggest.txt`.
+  The button below starts three containers, `fat-a`, `fat-b` and `fat-c`, that write files of different sizes into their own filesystem. Find out which one has the **biggest writable layer** and write its name into `~/lab/m09/biggest.txt`.
 hints:
   - "`docker ps -s`"
   - "`--filter name=fat-` keeps the list short"
 setup: |
-  mkdir -p /root/lab/m09
+  mkdir -p /home/learner/lab/m09
   docker rm -f -v fat-a fat-b fat-c >/dev/null 2>&1
   docker run -d --name fat-a busybox:1.37 sh -c 'head -c 5000000 /dev/urandom > /blob; sleep 1d' >/dev/null
   docker run -d --name fat-b busybox:1.37 sh -c 'head -c 21000000 /dev/urandom > /blob; sleep 1d' >/dev/null
@@ -1270,24 +1270,24 @@ setup: |
   sleep 3
 checks:
   - name: biggest.txt names the right container
-    run: cat /root/lab/m09/biggest.txt
+    run: cat /home/learner/lab/m09/biggest.txt
     expect: fat-b
 solution: |
   docker ps -s --format '{{.Names}} {{.Size}}' --filter name=fat-
-  echo fat-b > /root/lab/m09/biggest.txt
+  echo fat-b > /home/learner/lab/m09/biggest.txt
 ```
 
 ```task
 id: orphan-volume
 title: Remove the volume nobody uses
 goal: |
-  The button below creates three volumes, `v-logs`, `v-cache` and `v-empty`, and a container that uses one of them. One volume holds data that **no container** uses. Find it with `docker system df -v`, write its name into `/root/lab/m09/orphan.txt`, and remove that volume, and only that one.
+  The button below creates three volumes, `v-logs`, `v-cache` and `v-empty`, and a container that uses one of them. One volume holds data that **no container** uses. Find it with `docker system df -v`, write its name into `~/lab/m09/orphan.txt`, and remove that volume, and only that one.
 hints:
   - "In the Local Volumes table, `LINKS` counts the containers that use a volume, and `SIZE` shows what it holds."
   - "`docker system df -v --format '{{range .Volumes}}{{.Name}} {{.Links}} {{.Size}}\\n{{end}}'`"
   - "`docker volume rm <name>`"
 setup: |
-  mkdir -p /root/lab/m09
+  mkdir -p /home/learner/lab/m09
   docker rm -f -v keeper >/dev/null 2>&1
   docker volume rm -f v-logs v-cache v-empty >/dev/null 2>&1
   docker volume create v-logs >/dev/null
@@ -1297,7 +1297,7 @@ setup: |
   docker run -d --name keeper -v v-logs:/logs busybox:1.37 sh -c 'head -c 3000000 /dev/urandom > /logs/app.log; sleep 1d' >/dev/null
 checks:
   - name: orphan.txt names the unused volume with data
-    run: cat /root/lab/m09/orphan.txt
+    run: cat /home/learner/lab/m09/orphan.txt
     expect: v-cache
   - name: v-cache is gone
     run: docker volume inspect v-cache >/dev/null 2>&1 && echo present || echo gone
@@ -1307,6 +1307,6 @@ checks:
     expect: kept
 solution: |
   docker system df -v --format '{{range .Volumes}}{{.Name}} {{.Links}} {{.Size}}\n{{end}}'
-  echo v-cache > /root/lab/m09/orphan.txt
+  echo v-cache > /home/learner/lab/m09/orphan.txt
   docker volume rm v-cache
 ```

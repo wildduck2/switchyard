@@ -120,7 +120,7 @@ PID                 PPID                COMMAND
 5711                5686                nginx: master process nginx -g daemon off;
 $ PP=$(awk '/^PPid/ {print $2}' /proc/$(docker inspect -f '{{.State.Pid}}' ex-web)/status); echo $PP; tr '\0' ' ' < /proc/$PP/cmdline; echo
 5686
-/usr/local/bin/containerd-shim-runc-v2 -namespace moby -id 58df5ba08668ce8a192dedbd70e4cd1bacf9b1ce97511cbc869b88dd9c273398 -address /var/run/docker/containerd/containerd.sock
+/usr/bin/containerd-shim-runc-v2 -namespace moby -id 58df5ba08668ce8a192dedbd70e4cd1bacf9b1ce97511cbc869b88dd9c273398 -address /var/run/docker/containerd/containerd.sock
 ```
 
 `containerd-shim-runc-v2` keeps one container's processes alive: `-namespace moby` is containerd's namespace for Docker, and `-id` is the container ID. Exec'd processes are started through the same shim, which is why `sleep 300` is its child. *Stats, processes, and disk usage* in this module covers `docker top` in full.
@@ -261,7 +261,7 @@ func (daemon *Daemon) execSetPlatformOpt(ctx context.Context, daemonCfg *config.
 But the container's spec has no umask to copy. This is the user part of the OCI bundle's `config.json`:
 
 ```console runnable
-$ jq -c '.process.user' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker inspect -f '{{.Id}}' ex-web)/config.json
+$ sudo jq -c '.process.user' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker inspect -f '{{.Id}}' ex-web)/config.json
 {"uid":0,"gid":0,"additionalGids":[0,0,1,2,3,4,6,10,11,20,26,27]}
 ```
 
@@ -426,15 +426,15 @@ rc=125
 `--env-file` reads a file with one variable per line:
 
 ```console runnable
-$ cat /root/lab/ex/exec.env
+$ cat /home/learner/lab/ex/exec.env
 # settings for the exec
 LEVEL=debug
 QUOTED="kept"
 
 MODE
-$ MODE=fromshell docker exec --env-file /root/lab/ex/exec.env ex-web sh -c 'echo "$LEVEL $QUOTED $MODE"'
+$ MODE=fromshell docker exec --env-file /home/learner/lab/ex/exec.env ex-web sh -c 'echo "$LEVEL $QUOTED $MODE"'
 debug "kept" fromshell
-$ docker exec --env-file /root/lab/ex/exec.env -e LEVEL=info ex-web printenv LEVEL
+$ docker exec --env-file /home/learner/lab/ex/exec.env -e LEVEL=info ex-web printenv LEVEL
 info
 ```
 
@@ -844,19 +844,19 @@ while True:
 out.flush()
 ```
 
-It is called as `python3 /root/ptykeys.py '<command>' <limit> <seconds>:<key> ...`. Its `[ptykeys: ...]` lines are the helper's own notes.
+It is called as `python3 ~/ptykeys.py '<command>' <limit> <seconds>:<key> ...`. Its `[ptykeys: ...]` lines are the helper's own notes.
 
 ### Ctrl-C
 
 ```console runnable
-$ python3 /root/ptykeys.py 'docker exec ex-web sleep 34' 10 2:^C | tr -d '\r'
+$ python3 ~/ptykeys.py 'docker exec ex-web sleep 34' 10 2:^C | tr -d '\r'
 
 [ptykeys: typed ^C at 2.0 s]
 ^C
 [ptykeys: exited 0 at 2.0 s]
 $ docker top ex-web -o pid,args | grep 'sleep 34$'
 4811                sleep 34
-$ python3 /root/ptykeys.py 'docker exec -it ex-web sleep 35' 10 2:^C | tr -d '\r'
+$ python3 ~/ptykeys.py 'docker exec -it ex-web sleep 35' 10 2:^C | tr -d '\r'
 
 [ptykeys: typed ^C at 2.0 s]
 ^C
@@ -871,7 +871,7 @@ $ docker top ex-web -o pid,args | grep -c 'sleep 35$'
 The exec's terminal gets your terminal's size:
 
 ```console runnable
-$ python3 /root/ptykeys.py 'docker exec -it ex-web sh -c "stty size; tty"' 10 | tr -d '\r'
+$ python3 ~/ptykeys.py 'docker exec -it ex-web sh -c "stty size; tty"' 10 | tr -d '\r'
 24 100
 /dev/pts/2
 
@@ -883,7 +883,7 @@ $ python3 /root/ptykeys.py 'docker exec -it ex-web sh -c "stty size; tty"' 10 | 
 ### Detaching: Ctrl-P Ctrl-Q
 
 ```console runnable
-$ python3 /root/ptykeys.py 'docker exec -it ex-web cat' 10 1:'typed line\n' 2:^P 2.3:^Q | tr -d '\r'
+$ python3 ~/ptykeys.py 'docker exec -it ex-web cat' 10 1:'typed line\n' 2:^P 2.3:^Q | tr -d '\r'
 
 [ptykeys: typed typed line\n at 1.0 s]
 typed line
@@ -906,7 +906,7 @@ $ docker top ex-web -o pid,args | grep -E ' cat$'
 `--detach-keys` picks another sequence, and the old one passes through to the program:
 
 ```console runnable
-$ python3 /root/ptykeys.py 'docker exec -it --detach-keys ctrl-x,x ex-web cat' 10 1:^P 1.3:^Q 2:'still attached\n' 3:^X 3.3:x | tr -d '\r'
+$ python3 ~/ptykeys.py 'docker exec -it --detach-keys ctrl-x,x ex-web cat' 10 1:^P 1.3:^Q 2:'still attached\n' 3:^X 3.3:x | tr -d '\r'
 
 [ptykeys: typed ^P at 1.1 s]
 ^P
@@ -929,11 +929,11 @@ Ctrl-P went through to the exec's terminal, which echoed it as `^P`, and the ses
 The CLI's `config.json` has a `detachKeys` field for a default sequence. Here it is used through `DOCKER_CONFIG`, which points the CLI at another configuration folder:
 
 ```console runnable
-$ cat /root/lab/ex/cfg/config.json
+$ cat /home/learner/lab/ex/cfg/config.json
 {
   "detachKeys": "ctrl-x,x"
 }
-$ python3 /root/ptykeys.py 'DOCKER_CONFIG=/root/lab/ex/cfg docker exec -it ex-web cat' 10 1:^X 1.3:x | tr -d '\r'
+$ python3 ~/ptykeys.py 'DOCKER_CONFIG=/home/learner/lab/ex/cfg docker exec -it ex-web cat' 10 1:^X 1.3:x | tr -d '\r'
 
 [ptykeys: typed ^X at 1.0 s]
 
@@ -943,10 +943,10 @@ read escape sequence
 [ptykeys: exited 1 at 1.3 s]
 ```
 
-A key sequence is `ctrl-<letter>` or a single character, joined with commas. `/root/lab/ex/cfg-bad/config.json` holds `"detachKeys": "ctrl-9"`, which isn't valid:
+A key sequence is `ctrl-<letter>` or a single character, joined with commas. `~/lab/ex/cfg-bad/config.json` holds `"detachKeys": "ctrl-9"`, which isn't valid:
 
 ```console runnable
-$ DOCKER_CONFIG=/root/lab/ex/cfg-bad docker exec ex-web echo ran; echo rc=$?
+$ DOCKER_CONFIG=/home/learner/lab/ex/cfg-bad docker exec ex-web echo ran; echo rc=$?
 Error response from daemon: Invalid escape keys (ctrl-9) provided
 rc=1
 ```
@@ -972,7 +972,7 @@ rc=1
 The events of one detach from the CLI:
 
 ```console runnable
-$ python3 /root/ptykeys.py 'docker exec -it ex-web cat' 10 1:'typed line\n' 2:^P 2.3:^Q | tr -d '\r'
+$ python3 ~/ptykeys.py 'docker exec -it ex-web cat' 10 1:'typed line\n' 2:^P 2.3:^Q | tr -d '\r'
 
 [ptykeys: typed typed line\n at 1.0 s]
 typed line
@@ -984,7 +984,7 @@ typed line
 read escape sequence
 
 [ptykeys: exited 1 at 2.3 s]
-$ docker events --since $(cat /root/lab/ex/t1) --until $(date +%s) --filter container=ex-web --format '{{.Action}}'
+$ docker events --since $(cat /home/learner/lab/ex/t1) --until $(date +%s) --filter container=ex-web --format '{{.Action}}'
 exec_create: cat
 exec_start: cat
 ```
@@ -1029,16 +1029,16 @@ print(repr(drain()))
 `$S` is the daemon's socket, `/var/run/docker.sock`. Create an exec of `sleep 304` with a terminal and stdin:
 
 ```console runnable
-$ curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Cmd": ["sleep", "304"], "AttachStdin": true, "AttachStdout": true, "Tty": true}' http://localhost/containers/ex-web/exec | tee /root/lab/ex/exec-raw2.json
+$ curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Cmd": ["sleep", "304"], "AttachStdin": true, "AttachStdout": true, "Tty": true}' http://localhost/containers/ex-web/exec | tee /home/learner/lab/ex/exec-raw2.json
 {"Id":"c090a570b8eec96d84f9a3eebad773e0f9c7e56e78a109e5f3ee459bf543e838"}
 ```
 
 ```bash runnable
-RID=$(jq -r .Id /root/lab/ex/exec-raw2.json)
+RID=$(jq -r .Id /home/learner/lab/ex/exec-raw2.json)
 ```
 
 ```console runnable
-$ python3 /root/rawdetach.py $RID
+$ python3 ~/rawdetach.py $RID
 b'HTTP/1.1 101 UPGRADED\r\nContent-Type: application/vnd.docker.raw-stream\r\nConnection: Upgrade\r\nUpgrade: tcp\r\nApi-Version: 1.56\r\nDocker-Experimental: false\r\nOstype: linux\r\nServer: Docker/29.8.1 (linux)\r\n\r\n'
 b'hello\r\n'
 b'exec attach failed: error on attach stdin: read escape sequence\r\n<connection closed>'
@@ -1146,11 +1146,11 @@ ex-web
 
 ```bash runnable
 S=/var/run/docker.sock
-ID=$(jq -r .Id /root/lab/ex/exec.json)
+ID=$(jq -r .Id /home/learner/lab/ex/exec.json)
 ```
 
 ```console runnable
-$ curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Cmd": ["sh", "-c", "echo to-out; echo to-err >&2; exit 3"], "AttachStdout": true, "AttachStderr": true}' http://localhost/containers/ex-web/exec | tee /root/lab/ex/exec.json
+$ curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Cmd": ["sh", "-c", "echo to-out; echo to-err >&2; exit 3"], "AttachStdout": true, "AttachStderr": true}' http://localhost/containers/ex-web/exec | tee /home/learner/lab/ex/exec.json
 {"Id":"60008de7e24799a3804bd04de7d24c437581ef676de453dc903a158e1cd9a1cb"}
 $ curl -s --unix-socket $S http://localhost/exec/$ID/json | jq '{ID, Running, ExitCode, Pid, ProcessConfig, OpenStdin, OpenStdout, OpenStderr, ContainerID}'
 {
@@ -1206,7 +1206,7 @@ Starting the same exec again gets HTTP 200 and one stdout frame with the text `e
 With `Tty: true` there are no headers, because a terminal has only one stream:
 
 ```console runnable
-$ curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Cmd": ["sh", "-c", "echo with a tty"], "AttachStdout": true, "Tty": true}' http://localhost/containers/ex-web/exec | jq -r .Id > /root/lab/ex/execid-tty; curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Tty": true}' http://localhost/exec/$(cat /root/lab/ex/execid-tty)/start | od -c
+$ curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Cmd": ["sh", "-c", "echo with a tty"], "AttachStdout": true, "Tty": true}' http://localhost/containers/ex-web/exec | jq -r .Id > /home/learner/lab/ex/execid-tty; curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Tty": true}' http://localhost/exec/$(cat /home/learner/lab/ex/execid-tty)/start | od -c
 0000000   w   i   t   h       a       t   t   y  \r  \n
 0000014
 ```
@@ -1214,7 +1214,7 @@ $ curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Cmd": ["sh"
 `Detach: true` returns at once, like `docker exec -d`:
 
 ```console runnable
-$ curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Cmd": ["sleep", "302"]}' http://localhost/containers/ex-web/exec | jq -r .Id > /root/lab/ex/execid-d; curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Detach": true}' http://localhost/exec/$(cat /root/lab/ex/execid-d)/start -w 'HTTP %{http_code}\n'; curl -s --unix-socket $S http://localhost/exec/$(cat /root/lab/ex/execid-d)/json | jq -c '{Running, Pid}'
+$ curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Cmd": ["sleep", "302"]}' http://localhost/containers/ex-web/exec | jq -r .Id > /home/learner/lab/ex/execid-d; curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Detach": true}' http://localhost/exec/$(cat /home/learner/lab/ex/execid-d)/start -w 'HTTP %{http_code}\n'; curl -s --unix-socket $S http://localhost/exec/$(cat /home/learner/lab/ex/execid-d)/json | jq -c '{Running, Pid}'
 HTTP 200
 {"Running":true,"Pid":5593}
 ```
@@ -1222,7 +1222,7 @@ HTTP 200
 ### API errors
 
 ```console runnable
-$ curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Cmd": ["no-such-command"]}' http://localhost/containers/ex-web/exec | jq -r .Id > /root/lab/ex/execid-bad; curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Detach": true}' http://localhost/exec/$(cat /root/lab/ex/execid-bad)/start -w '\nHTTP %{http_code}\n'; curl -s --unix-socket $S http://localhost/exec/$(cat /root/lab/ex/execid-bad)/json | jq -c '{Running, ExitCode, Pid}'
+$ curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Cmd": ["no-such-command"]}' http://localhost/containers/ex-web/exec | jq -r .Id > /home/learner/lab/ex/execid-bad; curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Detach": true}' http://localhost/exec/$(cat /home/learner/lab/ex/execid-bad)/start -w '\nHTTP %{http_code}\n'; curl -s --unix-socket $S http://localhost/exec/$(cat /home/learner/lab/ex/execid-bad)/json | jq -c '{Running, ExitCode, Pid}'
 {"message":"OCI runtime exec failed: exec failed: unable to start container process: exec: \"no-such-command\": executable file not found in $PATH"}
 
 HTTP 400
@@ -1260,7 +1260,7 @@ HTTP 404
 ### Every create field
 
 ```console runnable
-$ curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Cmd": ["true"], "Env": ["A=1"], "WorkingDir": "/tmp", "User": "nobody", "Privileged": true, "Tty": true, "DetachKeys": "ctrl-a", "ConsoleSize": [24, 80]}' http://localhost/containers/ex-web/exec | jq -r .Id > /root/lab/ex/execid2; curl -s --unix-socket $S http://localhost/exec/$(cat /root/lab/ex/execid2)/json | jq -c '{ProcessConfig, OpenStdin, CanRemove, DetachKeys}'
+$ curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Cmd": ["true"], "Env": ["A=1"], "WorkingDir": "/tmp", "User": "nobody", "Privileged": true, "Tty": true, "DetachKeys": "ctrl-a", "ConsoleSize": [24, 80]}' http://localhost/containers/ex-web/exec | jq -r .Id > /home/learner/lab/ex/execid2; curl -s --unix-socket $S http://localhost/exec/$(cat /home/learner/lab/ex/execid2)/json | jq -c '{ProcessConfig, OpenStdin, CanRemove, DetachKeys}'
 {"ProcessConfig":{"tty":true,"entrypoint":"true","arguments":[],"privileged":true,"user":"nobody"},"OpenStdin":false,"CanRemove":false,"DetachKeys":"AQ=="}
 ```
 
@@ -1332,15 +1332,15 @@ done
 ```
 
 ```bash runnable
-EXEC_ID=$(jq -r .Id /root/lab/ex/exec-gc.json)
+EXEC_ID=$(jq -r .Id /home/learner/lab/ex/exec-gc.json)
 ```
 
 ```console runnable
-$ curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Cmd": ["true"]}' http://localhost/containers/ex-web/exec | tee /root/lab/ex/exec-gc.json
+$ curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Cmd": ["true"]}' http://localhost/containers/ex-web/exec | tee /home/learner/lab/ex/exec-gc.json
 {"Id":"a5ba8f31ccf571f1b460845f46abbc4d6880c5c0a9bed38b7d44321e2028ffe7"}
 $ curl -s --unix-socket $S -H 'Content-Type: application/json' -d '{"Detach": true}' http://localhost/exec/$EXEC_ID/start; date -u +%H:%M:%S
 17:03:31
-$ sh /root/gcwatch.sh $EXEC_ID
+$ sh ~/gcwatch.sh $EXEC_ID
 17:03:31 CanRemove=false HTTP 200
 17:04:46 CanRemove=true HTTP 200
 17:09:46 {"message":"No such exec instance: a5ba8f31ccf571f1b460845f46abbc4d6880c5c0a9bed38b7d44321e2028ffe7"} HTTP 404
@@ -1359,7 +1359,7 @@ Each exec produces events. The window below starts at a whole second, so it also
 ```console runnable
 $ docker exec ex-web sh -c 'exit 5'; echo rc=$?
 rc=5
-$ docker events --since $(cat /root/lab/ex/t0) --until $(date +%s) --filter container=ex-web --format '{{.Action}} {{json .Actor.Attributes}}' | cut -c1-160
+$ docker events --since $(cat /home/learner/lab/ex/t0) --until $(date +%s) --filter container=ex-web --format '{{.Action}} {{json .Actor.Attributes}}' | cut -c1-160
 top {"image":"nginx:alpine","maintainer":"NGINX Docker Maintainers <docker-maint@nginx.com>","name":"ex-web"}
 exec_create: sh -c umask; mkdir /tmp/d-exec; ls -ld /tmp/d-exec {"execID":"960aa03f6600216f19e2ecf606cb57b5ee91914f66c34701febb08937628d98e","image":"nginx:alpi
 exec_start: sh -c umask; mkdir /tmp/d-exec; ls -ld /tmp/d-exec {"execID":"960aa03f6600216f19e2ecf606cb57b5ee91914f66c34701febb08937628d98e","image":"nginx:alpin
@@ -1437,16 +1437,16 @@ explain: "The escape error arrives wrapped, the daemon treats it as a failure, a
 $ ls -ln site site/css
 site:
 total 8
-drwxr-xr-x    2 1234     1234          4096 Sep 30 16:58 css
-lrwxrwxrwx    1 0        0               10 Sep 30 16:58 home.html -> index.html
--rw-r-----    1 1234     1234            19 Sep 30 16:58 index.html
+drwxr-xr-x 2 1234 1234 4096 Sep 30 16:58 css
+lrwxrwxrwx 1 1000 1000   10 Sep 30 16:58 home.html -> index.html
+-rw-r----- 1 1234 1234   19 Sep 30 16:58 index.html
 
 site/css:
 total 4
--rw-r--r--    1 1234     1234            21 Sep 30 16:58 app.css
+-rw-r--r-- 1 1234 1234 21 Sep 30 16:58 app.css
 ```
 
-`site` belongs to 1234:1234, `index.html` has mode 640, and `home.html` is a symbolic link.
+`site` belongs to 1234:1234, `index.html` has mode 640, and `home.html` is a symbolic link, the learner's own (1000).
 
 The reference lists the rules for each case. Every one was run:
 
@@ -1466,7 +1466,7 @@ Files:
 ```console runnable
 $ docker cp ex-web:/etc/nginx/conf.d/default.conf out/default.conf && ls -l out
 total 4
--rw-r--r--    1 root     root          1093 Sep 30 16:57 default.conf
+-rw-r--r-- 1 learner learner 1093 Sep 30 16:57 default.conf
 $ docker cp ex-web:/etc/nginx/conf.d/default.conf out/newdir/; echo rc=$?
 no such directory
 rc=1
@@ -1513,8 +1513,8 @@ same
 $ docker cp ex-web:/nope out/; echo rc=$?
 Error response from daemon: Could not find the file /nope in container ex-web
 rc=1
-$ docker cp ex-web:/etc/hostname /root/lab/ex/nodir/h; echo rc=$?
-invalid output path: directory "/root/lab/ex/nodir" does not exist
+$ docker cp ex-web:/etc/hostname /home/learner/lab/ex/nodir/h; echo rc=$?
+invalid output path: directory "/home/learner/lab/ex/nodir" does not exist
 rc=1
 ```
 
@@ -1551,7 +1551,7 @@ lrwxrwxrwx    1 0        0               10 Sep 30 16:58 home.html -> index.html
 
 ```console runnable
 $ docker cp site/index.html ex-web:/srv/missing/dir/; echo rc=$?
-time="2026-09-30T16:58:18Z" level=error msg="Can't add file /root/lab/ex/cp/site/index.html to tar: io: read/write on closed pipe"
+time="2026-09-30T16:58:18Z" level=error msg="Can't add file /home/learner/lab/ex/cp/site/index.html to tar: io: read/write on closed pipe"
 no such directory
 rc=1
 $ docker cp site/index.html ex-web:/srv/missing/index.html; echo rc=$?
@@ -1684,21 +1684,21 @@ Without `-a`, the tar's owners are always used. The CLI puts the local owners in
 $ docker exec ex-web ls -ln /srv/note.txt
 -rw-r--r--    1 101      101              5 Sep 30 16:58 /srv/note.txt
 $ docker cp ex-web:/srv/note.txt out/note.txt && ls -ln out/note.txt
--rw-r--r--    1 0        0                5 Sep 30 16:58 out/note.txt
+-rw-r--r-- 1 1000 1000 5 Sep 30 16:58 out/note.txt
 $ docker cp -a ex-web:/srv/note.txt out/note-a.txt && ls -ln out/note-a.txt
--rw-r--r--    1 0        0                5 Sep 30 16:58 out/note-a.txt
+-rw-r--r-- 1 1000 1000 5 Sep 30 16:58 out/note-a.txt
 $ id cpuser
-uid=1500(cpuser) gid=1500(cpuser) groups=1500(cpuser),2375(docker)
-$ su cpuser -c 'docker cp ex-web:/srv/note.txt /home/cpuser/got/ && docker cp -a ex-web:/etc/nginx /home/cpuser/got/ && ls -ln /home/cpuser/got /home/cpuser/got/nginx | head -6'
+uid=1500(cpuser) gid=1500(cpuser) groups=1500(cpuser),999(docker)
+$ sudo su cpuser -c 'docker cp ex-web:/srv/note.txt /home/cpuser/got/ && docker cp -a ex-web:/etc/nginx /home/cpuser/got/ && ls -ln /home/cpuser/got /home/cpuser/got/nginx | head -6'
 /home/cpuser/got:
-total 4
-drwxr-xr-x    3 1500     1500           200 Sep 22 21:18 nginx
--rw-r--r--    1 1500     1500             5 Sep 30 16:58 note.txt
+total 8
+drwxr-xr-x 3 1500 1500 4096 Sep 22 21:18 nginx
+-rw-r--r-- 1 1500 1500    5 Sep 30 16:58 note.txt
 
 /home/cpuser/got/nginx:
 ```
 
-- `note.txt` belongs to 101:101 in the container. Copied out by root, it became 0:0 with or without `-a`.
+- `note.txt` belongs to 101:101 in the container. Copied out by the learner, it became 1000:1000 with or without `-a`.
 - Copied out by `cpuser` (1500, a member of the `docker` group), files and folders became 1500:1500, again with `-a` too.
 
 Copying out, files belong to the user who ran `docker cp`, and **`-a` does nothing**: the CLI sends it only when copying into a container:
@@ -1912,7 +1912,7 @@ $ tar -c -C out empty | curl -s --unix-socket /var/run/docker.sock -X PUT -T - '
 HTTP 500
 $ tar -c -C out empty | curl -s --unix-socket /var/run/docker.sock -X PUT -T - 'http://localhost/containers/ex-web/archive?path=/srv' -w 'HTTP %{http_code}\n' && docker exec ex-web ls -ld /srv/empty
 HTTP 200
--rw-r--r--    1 root     root            14 Sep 30 16:58 /srv/empty
+-rw-r--r--    1 1000     1000            14 Sep 30 16:58 /srv/empty
 ```
 
 The folder `/srv/empty` and everything in it were replaced by a 14-byte file. The router's code (from the source, `daemon/server/router/container/copy.go`):
@@ -2140,11 +2140,11 @@ The second command needs `-i`, or `tar` in the container gets no input. It extra
 On a terminal, `docker cp` prints a summary to standard error:
 
 ```console runnable
-$ python3 /root/ptykeys.py 'docker cp ex-web:/etc/nginx /root/lab/ex/cp/out/nginx-tty' 20 | cat -v | grep -a -o 'Successfully.*'
-Successfully copied 18.9kB to /root/lab/ex/cp/out/nginx-tty^M
-$ python3 /root/ptykeys.py 'docker cp /root/lab/ex/cp/site ex-web:/srv/tty-site' 20 | cat -v | grep -a -o 'Successfully.*'
+$ python3 ~/ptykeys.py 'docker cp ex-web:/etc/nginx /home/learner/lab/ex/cp/out/nginx-tty' 20 | cat -v | grep -a -o 'Successfully.*'
+Successfully copied 18.9kB to /home/learner/lab/ex/cp/out/nginx-tty^M
+$ python3 ~/ptykeys.py 'docker cp /home/learner/lab/ex/cp/site ex-web:/srv/tty-site' 20 | cat -v | grep -a -o 'Successfully.*'
 Successfully copied 40B (transferred 4.61kB) to ex-web:/srv/tty-site^M
-$ python3 /root/ptykeys.py 'docker cp -q /root/lab/ex/cp/site ex-web:/srv/quiet-site; echo rc=$?' 20 | tr -d '\r'
+$ python3 ~/ptykeys.py 'docker cp -q /home/learner/lab/ex/cp/site ex-web:/srv/quiet-site; echo rc=$?' 20 | tr -d '\r'
 rc=0
 
 [ptykeys: exited 0 at 0.0 s]
@@ -2223,7 +2223,7 @@ func copyProgress(ctx context.Context, dst io.Writer, header string, total *int6
 It starts only if `streams.NewOut(dst).IsTerminal()` says the CLI's standard error is a terminal. In this lab it never appeared, even on a terminal and with a 48 MiB file. These are all the bytes the command wrote, followed by the helper's own note:
 
 ```console runnable
-$ python3 /root/ptykeys.py 'docker cp /root/lab/ex/cp/big.bin ex-web:/tmp/' 20 | od -c | head -12
+$ python3 ~/ptykeys.py 'docker cp /home/learner/lab/ex/cp/big.bin ex-web:/tmp/' 20 | od -c | head -12
 0000000   S   u   c   c   e   s   s   f   u   l   l   y       c   o   p
 0000020   i   e   d       5   0   .   3   M   B       (   t   r   a   n
 0000040   s   f   e   r   r   e   d       5   0   .   3   M   B   )
@@ -2321,14 +2321,14 @@ HTTP 400
 ```console runnable
 $ tar -c -C out motd | curl -s --unix-socket /var/run/docker.sock -X PUT -T - 'http://localhost/containers/ex-web/archive?path=/srv' -w 'HTTP %{http_code}\n' && docker exec ex-web ls -l /srv/motd
 HTTP 200
--rw-r--r--    1 root     root           284 Mar 25  2025 /srv/motd
+-rw-r--r--    1 1000     1000           284 Mar 25  2025 /srv/motd
 $ tar -c -C out motd | curl -s --unix-socket /var/run/docker.sock -X PUT -T - 'http://localhost/containers/ex-web/archive?path=/srv/note.txt' -w '\nHTTP %{http_code}\n'
 {"message":"extraction point is not a directory"}
 
 HTTP 400
 ```
 
-`motd` kept the owner (root) and date from the archive. The daemon's extract step (from the source, `daemon/archive_unix.go`):
+`motd` kept the owner (1000, the learner who copied it out) and date from the archive. The daemon's extract step (from the source, `daemon/archive_unix.go`):
 
 ```go
 	err = cfs.RunInFS(context.TODO(), func() error {
@@ -2420,7 +2420,7 @@ explain: Its writable layer still exists until the container is removed. The cap
 Production images are often built `FROM scratch` or on distroless images: no shell, no `ps`, no `ls`. This one serves a page with BusyBox's `httpd`, copied in under the name `/httpd`, as user 65534:
 
 ```console runnable
-$ cat /root/lab/ex/noshell/Dockerfile
+$ cat /home/learner/lab/ex/noshell/Dockerfile
 FROM busybox:1.37-musl AS tools
 RUN mkdir -p /out/www && echo 'hello from a shell-less image' > /out/www/index.html
 
@@ -2429,7 +2429,7 @@ COPY --from=tools /bin/busybox /httpd
 COPY --from=tools /out/www /www
 USER 65534
 ENTRYPOINT ["/httpd", "-f", "-v", "-p", "8080", "-h", "/www"]
-$ docker build -q -t lab/noshell /root/lab/ex/noshell
+$ docker build -q -t lab/noshell /home/learner/lab/ex/noshell
 sha256:68f0af6cc4857685e2b476c78ea14183d17e1bf81b3c29451e71bc956d665be1
 $ docker run -d --name ex-noshell lab/noshell
 65533686cfa96ec5a24080c2b1670ba3b32ceb245d5ff2b836b6dc5351b88c6f
@@ -2642,25 +2642,24 @@ explain: The two containers share one network namespace, so one localhost.
 On the machine running the daemon, you can skip the sidecar. The container's main process has a host PID, and nsenter runs a program in some of its namespaces:
 
 ```console runnable
-$ P=$(docker inspect -f '{{.State.Pid}}' ex-noshell); echo $P; nsenter -t $P -n netstat -tln
+$ P=$(docker inspect -f '{{.State.Pid}}' ex-noshell); echo $P; sudo nsenter -t $P -n ss -tln
 8125
-Active Internet connections (only servers)
-Proto Recv-Q Send-Q Local Address           Foreign Address         State
-tcp        0      0 :::8080                 :::*                    LISTEN
-tcp        0      0 :::80                   :::*                    LISTEN
-$ P=$(docker inspect -f '{{.State.Pid}}' ex-noshell); nsenter -t $P -u hostname
+State  Recv-Q Send-Q Local Address:Port Peer Address:Port
+LISTEN 0      9                  *:80              *:*   
+LISTEN 0      9                  *:8080            *:*   
+$ P=$(docker inspect -f '{{.State.Pid}}' ex-noshell); sudo nsenter -t $P -u hostname
 65533686cfa9
-$ P=$(docker inspect -f '{{.State.Pid}}' ex-noshell); nsenter -t $P -m ls /www; echo rc=$?
+$ P=$(docker inspect -f '{{.State.Pid}}' ex-noshell); sudo nsenter -t $P -m ls /www; echo rc=$?
 nsenter: failed to execute ls: No such file or directory
 rc=127
-$ P=$(docker inspect -f '{{.State.Pid}}' ex-noshell); ls -l /proc/$P/root/www
+$ P=$(docker inspect -f '{{.State.Pid}}' ex-noshell); sudo ls -l /proc/$P/root/www
 total 4
--rw-r--r--    1 root     root            30 Sep 30 16:50 index.html
+-rw-r--r-- 1 root root 30 Sep 30 16:50 index.html
 ```
 
 | nsenter option | Namespace | Here |
 | --- | --- | --- |
-| `-n` | network | the host's `netstat`, the container's ports |
+| `-n` | network | the host's `ss`, the container's ports |
 | `-u` | UTS (hostname) | the container's hostname |
 | `-m` | mount | the container's files, so `ls` must exist **in the container**: it doesn't |
 
@@ -2678,9 +2677,10 @@ $ P=$(docker inspect -f '{{.State.Pid}}' ex-noshell); docker run --rm --privileg
 
 ```console runnable
 $ docker run --rm --pid host alpine:3.22 ps -o pid,args | grep -E 'dockerd|containerd --config' | grep -v grep
-   21 docker-init -- dockerd
-   60 dockerd
-  118 /usr/local/bin/containerd --config /var/run/docker/containerd/containerd.toml
+    1 /sbin/docker-init -- /usr/local/bin/sandbox-dockerd supervise
+    7 {sandbox-dockerd} /bin/sh /usr/local/bin/sandbox-dockerd supervise
+193218 dockerd
+193226 /usr/bin/containerd --config /var/run/docker/containerd/containerd.toml
 $ docker run --rm --pid host alpine:3.22 kill -0 1; echo rc=$?
 rc=0
 ```
@@ -2735,40 +2735,40 @@ pattern: '^docker (container )?cp web:/?etc/nginx -$'
 id: webdbg
 title: Copy files out and in
 goal: |
-  Run `nginx:alpine` in the background as `webdbg`, published on port **8121**. Copy its `/etc/nginx/conf.d/default.conf` to `/root/lab/m09/default.conf`. Then create a local file containing `copied in` and copy it into the container as `/usr/share/nginx/html/index.html`, so that nginx can read it.
+  Run `nginx:alpine` in the background as `webdbg`, published on port **8121**. Copy its `/etc/nginx/conf.d/default.conf` to `~/lab/m09/default.conf`. Then create a local file containing `copied in` and copy it into the container as `/usr/share/nginx/html/index.html`, so that nginx can read it.
 checks:
   - name: nginx serves the copied page
     run: curl -s localhost:8121
     expect: copied in
     within: 20
   - name: default.conf was copied out
-    run: grep -c 'listen' /root/lab/m09/default.conf
+    run: grep -c 'listen' /home/learner/lab/m09/default.conf
     match: '[1-9]\d*'
 solution: |
-  mkdir -p /root/lab/m09
+  mkdir -p /home/learner/lab/m09
   docker run -d --name webdbg -p 8121:80 nginx:alpine
   sleep 1
-  docker cp webdbg:/etc/nginx/conf.d/default.conf /root/lab/m09/default.conf
-  echo 'copied in' > /root/lab/m09/index.html
-  chmod 644 /root/lab/m09/index.html
-  docker cp /root/lab/m09/index.html webdbg:/usr/share/nginx/html/index.html
+  docker cp webdbg:/etc/nginx/conf.d/default.conf /home/learner/lab/m09/default.conf
+  echo 'copied in' > /home/learner/lab/m09/index.html
+  chmod 644 /home/learner/lab/m09/index.html
+  docker cp /home/learner/lab/m09/index.html webdbg:/usr/share/nginx/html/index.html
 ```
 
 ```task
 id: sidecar-ps
 title: Processes seen from a sidecar
 goal: |
-  List `webdbg`'s processes from a throwaway `busybox` container that shares its PID namespace, and save the output as `/root/lab/m09/ps.txt`. The button below starts `webdbg` if it is not running.
+  List `webdbg`'s processes from a throwaway `busybox` container that shares its PID namespace, and save the output as `~/lab/m09/ps.txt`. The button below starts `webdbg` if it is not running.
 setup: |
-  mkdir -p /root/lab/m09
+  mkdir -p /home/learner/lab/m09
   docker inspect webdbg >/dev/null 2>&1 || docker run -d --name webdbg -p 8121:80 nginx:alpine >/dev/null
   docker start webdbg >/dev/null
 checks:
   - name: ps.txt shows the nginx master process as PID 1
-    run: 'awk ''$1 == 1'' /root/lab/m09/ps.txt | grep -c ''nginx: master process'''
+    run: 'awk ''$1 == 1'' /home/learner/lab/m09/ps.txt | grep -c ''nginx: master process'''
     expect: "1"
 solution: |
-  docker run --rm --pid container:webdbg busybox ps > /root/lab/m09/ps.txt
+  docker run --rm --pid container:webdbg busybox ps > /home/learner/lab/m09/ps.txt
 ```
 
 ```task
@@ -2777,10 +2777,10 @@ title: Read a page from a container with no shell
 goal: |
   The button below starts `quiet-web`, a web server built `FROM scratch`: no shell, no tools, and no published ports. It serves a page on port **8123** inside its own network namespace.
 
-  Fetch that page from a throwaway `busybox:1.37` container that shares `quiet-web`'s network, and save it as `/root/lab/m09/quiet.html`. Don't publish a port and don't recreate `quiet-web`.
+  Fetch that page from a throwaway `busybox:1.37` container that shares `quiet-web`'s network, and save it as `~/lab/m09/quiet.html`. Don't publish a port and don't recreate `quiet-web`.
 setup: |
-  mkdir -p /root/lab/m09/quiet
-  cat > /root/lab/m09/quiet/Dockerfile <<'EOF'
+  mkdir -p /home/learner/lab/m09/quiet
+  cat > /home/learner/lab/m09/quiet/Dockerfile <<'EOF'
   FROM busybox:1.37-musl AS tools
   RUN mkdir -p /out/www && echo 'served without a shell' > /out/www/index.html
   FROM scratch
@@ -2789,16 +2789,16 @@ setup: |
   USER 65534
   ENTRYPOINT ["/httpd", "-f", "-p", "8123", "-h", "/www"]
   EOF
-  docker build -q -t lab/quiet /root/lab/m09/quiet >/dev/null
+  docker build -q -t lab/quiet /home/learner/lab/m09/quiet >/dev/null
   docker rm -f -v quiet-web >/dev/null 2>&1
   docker run -d --name quiet-web lab/quiet >/dev/null
 checks:
   - name: quiet.html holds the page
-    run: cat /root/lab/m09/quiet.html
+    run: cat /home/learner/lab/m09/quiet.html
     expect: served without a shell
   - name: quiet-web still publishes no ports
     run: docker inspect -f '{{len .NetworkSettings.Ports}}' quiet-web
     expect: "0"
 solution: |
-  docker run --rm --network container:quiet-web busybox:1.37 wget -qO- localhost:8123 > /root/lab/m09/quiet.html
+  docker run --rm --network container:quiet-web busybox:1.37 wget -qO- localhost:8123 > /home/learner/lab/m09/quiet.html
 ```

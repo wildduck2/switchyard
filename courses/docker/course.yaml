@@ -478,6 +478,7 @@ modules:
     part: Operating the Engine
     title: "Debugging and observability"
     outcome: "Diagnose containers with logs, logging drivers, inspect templates, exec, events, stats, metrics, and exit codes."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: logs-deep-dive
         title: "Logs in depth"
