@@ -155,6 +155,24 @@ install: |
   # sandbox kits: kit-tck, the kit specification's conformance checker
   echo "Installing kit-tck"
   release "$gh/docker/sandbox-kit-spec/releases/download/v3.0.0-m.6/kit-tck_3.0.0-m.6_linux_$a.tar.gz" $kt kit-tck
+  # ssh between nodes, as the learner: one key pair and one host key for every node of every
+  # sandbox. The first install makes them in the add-on's cache, which every node mounts, so nodes
+  # installed live and nodes started from a snapshot trust each other alike
+  k=$SANDBOX_CACHE/ssh
+  if mkdir "$k.lock" 2>/dev/null; then
+    [ -f "$k/id_ed25519" ] || { mkdir -p "$k" && ssh-keygen -q -t ed25519 -N '' -C switchyard-sandbox -f "$k/id_ed25519" &&
+      ssh-keygen -q -t ed25519 -N '' -f "$k/ssh_host_ed25519_key"; }
+    rmdir "$k.lock"
+  else
+    i=0; while [ ! -f "$k/ssh_host_ed25519_key.pub" ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i + 1)); done
+  fi
+  install -m 600 "$k/ssh_host_ed25519_key" /etc/ssh/ssh_host_ed25519_key
+  install -m 644 "$k/ssh_host_ed25519_key.pub" /etc/ssh/ssh_host_ed25519_key.pub
+  install -d -m 700 -o learner -g learner /home/learner/.ssh
+  install -m 600 -o learner -g learner "$k/id_ed25519" /home/learner/.ssh/id_ed25519
+  install -m 644 -o learner -g learner "$k/id_ed25519.pub" /home/learner/.ssh/id_ed25519.pub
+  install -m 600 -o learner -g learner "$k/id_ed25519.pub" /home/learner/.ssh/authorized_keys
+  echo "node* $(cut -d' ' -f1,2 "$k/ssh_host_ed25519_key.pub")" | install -m 644 -o learner -g learner /dev/stdin /home/learner/.ssh/known_hosts
   # sshd and the GitHub API stand-in, in this node now; every node starts them itself from here on
   /usr/local/lib/sandbox/start.d/docker-tools
 remove: |
@@ -163,6 +181,8 @@ remove: |
   pkill -x -P 1 sshd || true
   pkill -x -f 'node /usr/local/bin/github-api' || true
   rmdir /usr/local/lib/sandbox/start.d 2>/dev/null || true
+  # the node's copies of the ssh keys; the add-on's cache keeps its own for the next install
+  rm -rf /home/learner/.ssh /etc/ssh/ssh_host_ed25519_key /etc/ssh/ssh_host_ed25519_key.pub
   # what install put in place; pip's own while pip is still there; then the packages
   rm -f /usr/local/bin/trivy /usr/local/bin/cosign /usr/local/bin/notation /usr/local/bin/crane \
     /usr/local/bin/oras /usr/local/bin/yq /usr/local/bin/act /usr/local/bin/actionlint /usr/local/bin/kind \

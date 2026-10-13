@@ -182,3 +182,57 @@ it("starts its services as it installs, for the nodes already running, and stops
     "# ssh between the sandbox's nodes: the learner's, by key alone\nPermitRootLogin no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nAllowUsers learner\n",
   )
 })
+
+/** install's lines from the one that starts with `from` up to the one before `to` */
+const block = (from: string, to: string) => {
+  const lines = tools().addon.install.split("\n")
+  const i = lines.findIndex((l) => l.startsWith(from))
+  const j = lines.findIndex((l, n) => n > i && l.startsWith(to))
+  if (i < 0 || j < 0) throw new Error(`install has no lines from "${from}" to "${to}"`)
+  return lines.slice(i, j).join("\n")
+}
+
+it("gives every node the same ssh key pair and host key, made once in the add-on's cache, when two install at once", async () => {
+  const d = scratch("a/etc/ssh", "a/home/learner", "b/etc/ssh", "b/home/learner", "cache")
+  try {
+    // ssh-keygen takes a moment, and writes a key and its .pub that say which call made them
+    stub(
+      d,
+      "ssh-keygen",
+      `while [ $# -gt 0 ]; do [ "$1" = -f ] && f=$2; shift; done; echo "keygen \${f#${d}/}" >>"${d}/calls"; /bin/sleep 0.3; echo "key $$" >"$f"; echo "ssh-ed25519 pub$$ switchyard" >"$f.pub"`,
+    )
+    // install as root runs it, without the owners and modes, which are the node's
+    stub(
+      d,
+      "install",
+      'd=0; while [ $# -gt 0 ]; do case $1 in -d) d=1; shift ;; -m | -o | -g) shift 2 ;; *) break ;; esac; done; if [ $d = 1 ]; then mkdir -p "$@"; else cat "$1" >"$2"; fi',
+    )
+    const keys = block("# ssh between nodes, as the learner", "# sshd and the GitHub API stand-in")
+    const runs = ["a", "b"].map((n) => {
+      fs.writeFileSync(`${d}/${n}/keys`, keys)
+      const script = moved(`${d}/${n}/keys`, `${d}/${n}`, ["/etc/ssh/", "/home/learner/"])
+      return Bun.spawn(["/bin/sh", "-e", script], { env: { PATH: `${d}/bin:/usr/bin:/bin`, SANDBOX_CACHE: `${d}/cache` }, stdout: "pipe", stderr: "pipe" })
+    })
+    expect(await Promise.all(runs.map((p) => p.exited))).toEqual([0, 0])
+    expect(read(`${d}/calls`)).toBe("keygen cache/ssh/id_ed25519\nkeygen cache/ssh/ssh_host_ed25519_key\n")
+    const k = `${d}/cache/ssh`
+    for (const n of ["a", "b"]) {
+      expect(read(`${d}/${n}/etc/ssh/ssh_host_ed25519_key`)).toBe(read(`${k}/ssh_host_ed25519_key`))
+      expect(read(`${d}/${n}/etc/ssh/ssh_host_ed25519_key.pub`)).toBe(read(`${k}/ssh_host_ed25519_key.pub`))
+      expect(read(`${d}/${n}/home/learner/.ssh/id_ed25519`)).toBe(read(`${k}/id_ed25519`))
+      expect(read(`${d}/${n}/home/learner/.ssh/id_ed25519.pub`)).toBe(read(`${k}/id_ed25519.pub`))
+      expect(read(`${d}/${n}/home/learner/.ssh/authorized_keys`)).toBe(read(`${k}/id_ed25519.pub`))
+      // every node trusts the one host key, by any node's name
+      expect(read(`${d}/${n}/home/learner/.ssh/known_hosts`)).toBe(`node* ${read(`${k}/ssh_host_ed25519_key.pub`).split(" ").slice(0, 2).join(" ")}\n`)
+    }
+    expect(fs.existsSync(`${k}.lock`)).toBe(false)
+  } finally {
+    fs.rmSync(d, { recursive: true, force: true })
+  }
+}, 20_000)
+
+it("takes the keys off the node as it is removed, and leaves them in the cache for the next install", () => {
+  const r = tools().addon.remove
+  expect(r).toContain("rm -rf /home/learner/.ssh /etc/ssh/ssh_host_ed25519_key /etc/ssh/ssh_host_ed25519_key.pub\n")
+  expect(r).not.toContain("SANDBOX_CACHE")
+})
