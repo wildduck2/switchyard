@@ -60,16 +60,16 @@ Error: reading tags for localhost:5000/lab/shop: GET http://localhost:5000/v2/la
 So the lab runs `registry:3` on port 5443 with a certificate signed by its own CA, and a password:
 
 ```bash runnable
-mkdir -p /root/lab/cid/regtls && cd /root/lab/cid/regtls
+mkdir -p /home/learner/lab/cid/regtls && cd /home/learner/lab/cid/regtls
 openssl req -x509 -newkey rsa:2048 -nodes -days 30 -keyout ca.key -out ca.crt -subj '/CN=Lab Registry CA' 2>/dev/null
 openssl req -newkey rsa:2048 -nodes -keyout registry.key -out registry.csr -subj '/CN=localhost' 2>/dev/null
 printf 'subjectAltName=DNS:localhost\n' > san.ext
 openssl x509 -req -in registry.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 30 -out registry.crt -extfile san.ext 2>/dev/null
 htpasswd -Bbn dev lab-pass-7 > htpasswd
-docker run -d --name regtls -p 5443:5000 -v /root/lab/cid/regtls:/certs:ro \
+docker run -d --name regtls -p 5443:5000 -v /home/learner/lab/cid/regtls:/certs:ro \
   -e REGISTRY_HTTP_TLS_CERTIFICATE=/certs/registry.crt -e REGISTRY_HTTP_TLS_KEY=/certs/registry.key \
   -e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_REALM=lab -e REGISTRY_AUTH_HTPASSWD_PATH=/certs/htpasswd registry:3 >/dev/null
-mkdir -p /etc/docker/certs.d/localhost:5443 && cp ca.crt /etc/docker/certs.d/localhost:5443/ca.crt
+sudo mkdir -p /etc/docker/certs.d/localhost:5443 && sudo cp ca.crt /etc/docker/certs.d/localhost:5443/ca.crt
 ```
 
 Line by line:
@@ -80,9 +80,9 @@ Line by line:
 - `openssl x509 -req … -CA ca.crt -CAkey ca.key` signs the request with the CA. `-CAcreateserial` writes `ca.srl` for the serial number, and `-extfile san.ext` copies the extension into the certificate.
 - `htpasswd -Bbn dev lab-pass-7` prints one `user:hash` line: `-B` hashes with bcrypt (the only format the registry accepts), `-b` takes the password from the command line, and `-n` prints instead of updating a file.
 - The `REGISTRY_*` variables override the registry's config.yml: `REGISTRY_HTTP_TLS_*` turn on TLS with that certificate and key, and `REGISTRY_AUTH=htpasswd` with its `REALM` and `PATH` asks for the password. Inside the container the registry still listens on 5000; `-p 5443:5000` publishes it on 5443.
-- `/etc/docker/certs.d/localhost:5443/ca.crt` makes the daemon trust the CA for that host, which `docker login` and `docker push` need.
+- `/etc/docker/certs.d/localhost:5443/ca.crt` makes the daemon trust the CA for that host, which `docker login` and `docker push` need. `/etc/docker` is root's, so `mkdir` and `cp` run with `sudo`.
 
-The project to publish is in `/root/lab/cid/pub/compose.yaml`: a web server and a worker, both on `busybox:1.37`, and a named volume:
+The project to publish is in `~/lab/cid/pub/compose.yaml`: a web server and a worker, both on `busybox:1.37`, and a named volume:
 
 ```yaml
 name: shop
@@ -118,7 +118,7 @@ exit status 1
 The CA is in `/etc/docker/certs.d/localhost:5443/`, but that folder belongs to the daemon, and Compose's client does not read it. It trusts the system's CA list, and Go programs on Linux read `SSL_CERT_FILE` as that list:
 
 ```console runnable
-$ SSL_CERT_FILE=/root/lab/cid/regtls/ca.crt docker compose publish localhost:5443/lab/shop:1.0; echo "exit status $?"
+$ SSL_CERT_FILE=/home/learner/lab/cid/regtls/ca.crt docker compose publish localhost:5443/lab/shop:1.0; echo "exit status $?"
  worker Skipped 
  web Skipped 
  localhost:5443/lab/shop:1.0 publishing 
@@ -134,12 +134,12 @@ TLS works now, and the registry wants a password. Compose takes credentials from
 ```console runnable
 $ echo lab-pass-7 | docker login localhost:5443 -u dev --password-stdin
 
-WARNING! Your credentials are stored unencrypted in '/root/.docker/config.json'.
+WARNING! Your credentials are stored unencrypted in '/home/learner/.docker/config.json'.
 Configure a credential helper to remove this warning. See
 https://docs.docker.com/go/credential-store/
 
 Login Succeeded
-$ SSL_CERT_FILE=/root/lab/cid/regtls/ca.crt docker compose publish localhost:5443/lab/shop:1.0; echo "exit status $?"
+$ SSL_CERT_FILE=/home/learner/lab/cid/regtls/ca.crt docker compose publish localhost:5443/lab/shop:1.0; echo "exit status $?"
  web Skipped 
  worker Skipped 
  localhost:5443/lab/shop:1.0 publishing 
@@ -153,7 +153,7 @@ The output, line by line:
 - `localhost:5443/lab/shop:1.0 publishing`: the files, the config and the manifest are being pushed. In the two failed runs above it appears twice: when a push fails, publish sends a second event with the same text and an error status, and the plain progress output prints only the text.
 - `localhost:5443/lab/shop:1.0 published`: the manifest is in the registry under the tag.
 
-The rest of this lesson sets `SSL_CERT_FILE=/root/lab/cid/regtls/ca.crt` in the shell, so it no longer appears in the commands.
+The rest of this lesson sets `SSL_CERT_FILE=/home/learner/lab/cid/regtls/ca.crt` in the shell, so it no longer appears in the commands.
 
 The options, from the help (from the help):
 
@@ -419,7 +419,7 @@ Compose 5.5.1 refuses two of them and only asks about the third. It runs these c
 | an `env_file`, or a literal value for a key that looks sensitive | a prompt, unless `--with-env` |
 | a literal inline `content:` in `configs` | a prompt |
 
-Each example below runs in `/root/lab/cid/pc` with a small `compose.yaml`.
+Each example below runs in `~/lab/cid/pc` with a small `compose.yaml`.
 
 ### Refused: a local include
 
@@ -475,7 +475,7 @@ $ docker compose publish localhost:5443/lab/bind:1 < /dev/null; echo "exit statu
 you are about to publish bind mounts declaration within your OCI artifact.
 only the bind mount declarations will be added to the OCI artifact (not content)
 please double check that you are not mounting potential user's sensitive directories or data
-web/root/lab/cid/pc/site:/www:rw
+web/home/learner/lab/cid/pc/site:/www:rw
 /var/run/docker.sock:/var/run/docker.sock:rw
 Are you ok to publish these bind mount declarations?
 exit status 130
@@ -484,7 +484,7 @@ exit status 130
 What the prompt says:
 
 - Only the declaration is published, not the files in `./site`.
-- Then one line per service with its bind mounts. The code writes the service name and the first mount with nothing between them, so `web` and `/root/lab/cid/pc/site:/www:rw` run together as `web/root/lab/cid/pc/site:/www:rw`. The mounts are printed resolved: `./site` became the absolute path, and `:rw` was added.
+- Then one line per service with its bind mounts. The code writes the service name and the first mount with nothing between them, so `web` and `~/lab/cid/pc/site:/www:rw` run together as `web/home/learner/lab/cid/pc/site:/www:rw`. The mounts are printed resolved: `./site` became the absolute path, and `:rw` was added.
 - The question has no `[y/N]`, but the default is no.
 
 With `< /dev/null` there is nothing to answer, which counts as no, and publish exits with **130**, the status Compose uses for a cancelled command. `-y` answers yes:
@@ -508,7 +508,7 @@ The file keeps the relative `./site`. On the consumer's side, relative paths res
 
 ```console runnable
 $ docker compose -f oci://localhost:5443/lab/bind:1 config --format json < /dev/null | jq -c '.services.web.volumes[] | {type, source, target}'
-{"type":"bind","source":"/root/.cache/docker-compose/9f7006798ca5bab3337ea121241076db96d85a5b9d369868ed436808c75c7071/site","target":"/www"}
+{"type":"bind","source":"/home/learner/.cache/docker-compose/9f7006798ca5bab3337ea121241076db96d85a5b9d369868ed436808c75c7071/site","target":"/www"}
 {"type":"bind","source":"/var/run/docker.sock","target":"/var/run/docker.sock"}
 ```
 
@@ -750,7 +750,7 @@ services:
 The new name is the SHA-256 of the file's absolute path, so the path itself is not published. The second line is for `common.yaml`, used in the next section:
 
 ```console runnable
-$ printf '/root/lab/cid/pc/app.env' | sha256sum; printf '/root/lab/cid/pc/common.yaml' | sha256sum
+$ printf '/home/learner/lab/cid/pc/app.env' | sha256sum; printf '/home/learner/lab/cid/pc/common.yaml' | sha256sum
 7940e8dbdaf49f19cdf86ba252e1e7b17c329dd05cd54be31c7a6016107f8eaf  -
 a79fd77c7d9eae2b48cf2b48b58b6a214a0201897516f964bfb1cfa0865f5997  -
 ```
@@ -874,7 +874,7 @@ explain: "Publish with --with-env to upload the file (secrets included), or use 
 
 > The `oci://` prefix indicates that the Compose file should be pulled from an OCI-compliant registry rather than loaded from the local filesystem.
 
-These commands run in an empty folder, `/root/lab/cid/run`, with a fresh cache. `config` shows what Compose will apply, without starting anything:
+These commands run in an empty folder, `~/lab/cid/run`, with a fresh cache. `config` shows what Compose will apply, without starting anything:
 
 ```console runnable
 $ docker compose -f oci://localhost:5443/lab/shop:1.0 config < /dev/null; echo "exit status $?"
@@ -921,9 +921,9 @@ The artifact is downloaded into a cache folder first, and Compose loads it from 
 
 ```console runnable
 $ find ~/.cache/docker-compose
-/root/.cache/docker-compose
-/root/.cache/docker-compose/026f22a867156754408b87f7c30f322c615697f29206f11e5d619bd8ab2ec684
-/root/.cache/docker-compose/026f22a867156754408b87f7c30f322c615697f29206f11e5d619bd8ab2ec684/compose.yaml
+/home/learner/.cache/docker-compose
+/home/learner/.cache/docker-compose/026f22a867156754408b87f7c30f322c615697f29206f11e5d619bd8ab2ec684
+/home/learner/.cache/docker-compose/026f22a867156754408b87f7c30f322c615697f29206f11e5d619bd8ab2ec684/compose.yaml
 ```
 
 - The folder is `docker-compose` in the user's cache folder: `$XDG_CACHE_HOME` if it is set, `~/.cache` otherwise on Linux, and `~/Library/Caches` on macOS, as in the docs' example.
@@ -933,10 +933,10 @@ $ find ~/.cache/docker-compose
 With `XDG_CACHE_HOME` set, the same project lands elsewhere:
 
 ```console runnable
-$ XDG_CACHE_HOME=/root/lab/cid/xdg docker compose -f oci://localhost:5443/lab/shop:1.0 config --services < /dev/null; find /root/lab/cid/xdg -name compose.yaml
+$ XDG_CACHE_HOME=/home/learner/lab/cid/xdg docker compose -f oci://localhost:5443/lab/shop:1.0 config --services < /dev/null; find /home/learner/lab/cid/xdg -name compose.yaml
 worker
 web
-/root/lab/cid/xdg/docker-compose/2e4f285f3ec24a52c31c45a4a48aa5735be867949573406653bd7764f995f4a4/compose.yaml
+/home/learner/lab/cid/xdg/docker-compose/2e4f285f3ec24a52c31c45a4a48aa5735be867949573406653bd7764f995f4a4/compose.yaml
 ```
 
 (`shop:1.0` had been republished by then, so the digest is different.)
@@ -945,7 +945,7 @@ web
 
 ```console runnable
 $ docker compose -f oci://localhost:5443/lab/shop:1.0 up -d; echo "exit status $?"
-Your compose stack "oci://localhost:5443/lab/shop:1.0" is stored in "/root/.cache/docker-compose/026f22a867156754408b87f7c30f322c615697f29206f11e5d619bd8ab2ec684"
+Your compose stack "oci://localhost:5443/lab/shop:1.0" is stored in "/home/learner/.cache/docker-compose/026f22a867156754408b87f7c30f322c615697f29206f11e5d619bd8ab2ec684"
  Image busybox:1.37 Pulling 
 …
  Image busybox:1.37 Pulled 
@@ -961,14 +961,14 @@ shop-web-1      Up Less than a second   0.0.0.0:8080->8080/tcp, [::]:8080->8080/
 shop-worker-1   Up Less than a second   
 $ docker compose ls
 NAME                STATUS              CONFIG FILES
-shop                running(2)          /root/.cache/docker-compose/026f22a867156754408b87f7c30f322c615697f29206f11e5d619bd8ab2ec684/compose.yaml
+shop                running(2)          /home/learner/.cache/docker-compose/026f22a867156754408b87f7c30f322c615697f29206f11e5d619bd8ab2ec684/compose.yaml
 ```
 
 To Compose, the project is the file in the cache. The containers' labels say so too:
 
 ```console runnable
 $ docker inspect shop-web-1 --format '{{index .Config.Labels "com.docker.compose.project.config_files"}} {{index .Config.Labels "com.docker.compose.project.working_dir"}}'
-/root/.cache/docker-compose/026f22a867156754408b87f7c30f322c615697f29206f11e5d619bd8ab2ec684/compose.yaml /root/.cache/docker-compose/026f22a867156754408b87f7c30f322c615697f29206f11e5d619bd8ab2ec684
+/home/learner/.cache/docker-compose/026f22a867156754408b87f7c30f322c615697f29206f11e5d619bd8ab2ec684/compose.yaml /home/learner/.cache/docker-compose/026f22a867156754408b87f7c30f322c615697f29206f11e5d619bd8ab2ec684
 ```
 
 The working directory is the cache folder, which is why a relative bind mount such as `./site` resolves there. Every command needs the same `-f oci://…`, or `-p` with the project name:
@@ -1048,7 +1048,7 @@ networks:
 exit status 0
 ```
 
-The file has no `name:`, so the project is `run`, after the folder. A `.env` file is read from the current folder as usual, not from the artifact. With `GREETING=from-dotenv` in `/root/lab/cid/run/.env`:
+The file has no `name:`, so the project is `run`, after the folder. A `.env` file is read from the current folder as usual, not from the artifact. With `GREETING=from-dotenv` in `~/lab/cid/run/.env`:
 
 ```console runnable
 $ docker compose -f oci://localhost:5443/lab/vars:1 config --format json < /dev/null | jq -c '.services.app.environment'
@@ -1062,7 +1062,7 @@ time="2026-09-30T02:30:50Z" level=warning msg="The \"REGION\" variable is not se
 
 ```console runnable
 $ docker compose -f oci://localhost:5443/lab/envfile:1 config < /dev/null; echo "exit status $?"
-env file /root/.cache/docker-compose/f969a7bc3d10aad9a007f3e919b433c1795f369a66e7fa3b020d7be23bf7c1ac/7940e8dbdaf49f19cdf86ba252e1e7b17c329dd05cd54be31c7a6016107f8eaf.env not found: stat /root/.cache/docker-compose/f969a7bc3d10aad9a007f3e919b433c1795f369a66e7fa3b020d7be23bf7c1ac/7940e8dbdaf49f19cdf86ba252e1e7b17c329dd05cd54be31c7a6016107f8eaf.env: no such file or directory
+env file /home/learner/.cache/docker-compose/f969a7bc3d10aad9a007f3e919b433c1795f369a66e7fa3b020d7be23bf7c1ac/7940e8dbdaf49f19cdf86ba252e1e7b17c329dd05cd54be31c7a6016107f8eaf.env not found: stat /home/learner/.cache/docker-compose/f969a7bc3d10aad9a007f3e919b433c1795f369a66e7fa3b020d7be23bf7c1ac/7940e8dbdaf49f19cdf86ba252e1e7b17c329dd05cd54be31c7a6016107f8eaf.env: no such file or directory
 exit status 1
 $ docker compose -f oci://localhost:5443/lab/envfile:2 config < /dev/null; echo "exit status $?"
 name: run
@@ -1084,17 +1084,17 @@ exit status 0
 
 ```console runnable
 $ ls ~/.cache/docker-compose/*/
-/root/.cache/docker-compose/026f22a867156754408b87f7c30f322c615697f29206f11e5d619bd8ab2ec684/:
+/home/learner/.cache/docker-compose/026f22a867156754408b87f7c30f322c615697f29206f11e5d619bd8ab2ec684/:
 compose.yaml
 
-/root/.cache/docker-compose/8d95cff3c9a71b30702db95ad6728a89951a89fc85ca837aa2e82e87498aa322/:
+/home/learner/.cache/docker-compose/8d95cff3c9a71b30702db95ad6728a89951a89fc85ca837aa2e82e87498aa322/:
 7940e8dbdaf49f19cdf86ba252e1e7b17c329dd05cd54be31c7a6016107f8eaf.env
 compose.yaml
 
-/root/.cache/docker-compose/e010919dcff513681c762f4eb47a4bf2152859ef2d8be2d31d6c21d54eb4cd2b/:
+/home/learner/.cache/docker-compose/e010919dcff513681c762f4eb47a4bf2152859ef2d8be2d31d6c21d54eb4cd2b/:
 compose.yaml
 
-/root/.cache/docker-compose/f969a7bc3d10aad9a007f3e919b433c1795f369a66e7fa3b020d7be23bf7c1ac/:
+/home/learner/.cache/docker-compose/f969a7bc3d10aad9a007f3e919b433c1795f369a66e7fa3b020d7be23bf7c1ac/:
 compose.yaml
 ```
 
@@ -1213,7 +1213,7 @@ The source has two of these, the variables and the remote includes. Both run onl
 ```console runnable
 $ GREETING=hello docker compose -f oci://localhost:5443/lab/vars:1 up -d < /dev/null; echo "exit status $?"
 time="2026-09-30T02:16:57Z" level=warning msg="The \"REGION\" variable is not set. Defaulting to a blank string."
-Your compose stack "oci://localhost:5443/lab/vars:1" is stored in "/root/.cache/docker-compose/e010919dcff513681c762f4eb47a4bf2152859ef2d8be2d31d6c21d54eb4cd2b"
+Your compose stack "oci://localhost:5443/lab/vars:1" is stored in "/home/learner/.cache/docker-compose/e010919dcff513681c762f4eb47a4bf2152859ef2d8be2d31d6c21d54eb4cd2b"
 
 Found the following variables in configuration:
 VARIABLE   VALUE     SOURCE         REQUIRED   DEFAULT
@@ -1257,7 +1257,7 @@ The prompt says `[Y/n]`, and yes is the default at a terminal, but with no input
 ```console runnable
 $ echo y | GREETING=hello TAG=1.37 docker compose -f oci://localhost:5443/lab/vars:1 up -d; echo "exit status $?"
 time="2026-09-30T02:16:58Z" level=warning msg="The \"REGION\" variable is not set. Defaulting to a blank string."
-Your compose stack "oci://localhost:5443/lab/vars:1" is stored in "/root/.cache/docker-compose/e010919dcff513681c762f4eb47a4bf2152859ef2d8be2d31d6c21d54eb4cd2b"
+Your compose stack "oci://localhost:5443/lab/vars:1" is stored in "/home/learner/.cache/docker-compose/e010919dcff513681c762f4eb47a4bf2152859ef2d8be2d31d6c21d54eb4cd2b"
 
 Found the following variables in configuration:
 VARIABLE   VALUE     SOURCE        REQUIRED   DEFAULT
@@ -1276,7 +1276,7 @@ exit status 0
 ```console runnable
 $ GREETING=hello docker compose -f oci://localhost:5443/lab/vars:1 up -d -y; echo "exit status $?"
 time="2026-09-30T02:15:55Z" level=warning msg="The \"REGION\" variable is not set. Defaulting to a blank string."
-Your compose stack "oci://localhost:5443/lab/vars:1" is stored in "/root/.cache/docker-compose/e010919dcff513681c762f4eb47a4bf2152859ef2d8be2d31d6c21d54eb4cd2b"
+Your compose stack "oci://localhost:5443/lab/vars:1" is stored in "/home/learner/.cache/docker-compose/e010919dcff513681c762f4eb47a4bf2152859ef2d8be2d31d6c21d54eb4cd2b"
  Network run_default Creating 
 …
  Container run-app-1 Started 
@@ -1311,7 +1311,7 @@ The "stored in" line comes before the table, not after the answers as in the doc
 
 ### Remote includes
 
-A project can include a published project. `base:1` holds a `cache` service, and a local `compose.yaml` in `/root/lab/cid/inc` includes it:
+A project can include a published project. `base:1` holds a `cache` service, and a local `compose.yaml` in `~/lab/cid/inc` includes it:
 
 ```console runnable
 $ docker compose -f base.yaml publish localhost:5443/lab/base:1; echo "exit status $?"
@@ -1360,7 +1360,7 @@ The warning fires because the project has a remote `include`, but the list shows
 
 ```console runnable
 $ docker compose -f oci://localhost:5443/lab/withinc:1 up -d -y; echo "exit status $?"
-Your compose stack "oci://localhost:5443/lab/withinc:1" is stored in "/root/.cache/docker-compose/96686a87a9a45b44de0e3c007fc4ab60c2254a9f18a86bb754e2027e1c528de0"
+Your compose stack "oci://localhost:5443/lab/withinc:1" is stored in "/home/learner/.cache/docker-compose/96686a87a9a45b44de0e3c007fc4ab60c2254a9f18a86bb754e2027e1c528de0"
  Network run_default Creating 
 …
  Container run-cache-1 Started 
@@ -1423,7 +1423,7 @@ services:
       file: oci://localhost:5443/lab/templates:1
       service: webapp
 $ docker compose -f oci://localhost:5443/lab/rx:1 up -d < /dev/null; echo "exit status $?"
-Your compose stack "oci://localhost:5443/lab/rx:1" is stored in "/root/.cache/docker-compose/54965ce0db41c5a806301faef2aebc4a61cb7381cb65de032c1ba4694470ac90"
+Your compose stack "oci://localhost:5443/lab/rx:1" is stored in "/home/learner/.cache/docker-compose/54965ce0db41c5a806301faef2aebc4a61cb7381cb65de032c1ba4694470ac90"
  Network run_default Creating 
 …
  Container run-app-1 Started 
@@ -1607,7 +1607,7 @@ $ crane manifest localhost:5443/lab/shop:app | jq -c '{mediaType, artifactType, 
 The tag `app` is an ordinary project manifest with two layers: `compose.yaml` and `image-digests.yaml`, because `--app` turns on `--resolve-image-digests`. The images went elsewhere: publish pushed an image index **without a tag**, whose `subject` is the project manifest. The OCI referrers API is the standard way to find such an index, and `registry:3` does not have it:
 
 ```console runnable
-$ curl -s --cacert /root/lab/cid/regtls/ca.crt -u dev:lab-pass-7 https://localhost:5443/v2/lab/shop/referrers/sha256:a1249d475a568eb2eafd4e3e8d8633ec786cefc72342a45fffe8cfaa26b416e9
+$ curl -s --cacert /home/learner/lab/cid/regtls/ca.crt -u dev:lab-pass-7 https://localhost:5443/v2/lab/shop/referrers/sha256:a1249d475a568eb2eafd4e3e8d8633ec786cefc72342a45fffe8cfaa26b416e9
 404 page not found
 ```
 
@@ -1721,9 +1721,9 @@ The three short IDs are the image's blobs as they are pushed. `Skipped`, seen ev
 id: publish-and-run
 title: Publish a project and run it from the registry
 goal: |
-  A registry with TLS and a password runs on `localhost:5443`: user **`dev`**, password **`lab-pass-7`**. Its CA is `/root/lab/cid/regtls/ca.crt`, and you are logged out.
+  A registry with TLS and a password runs on `localhost:5443`: user **`dev`**, password **`lab-pass-7`**. Its CA is `~/lab/cid/regtls/ca.crt`, and you are logged out.
 
-  `/root/lab/cid/task/compose.yaml` is project `stack`, with an `env_file`. Publish it to **`localhost:5443/lab/stack:1.0`** so that consumers get the env file and images pinned to digests. Then, from another folder, start the project from the registry, not from the local file.
+  `~/lab/cid/task/compose.yaml` is project `stack`, with an `env_file`. Publish it to **`localhost:5443/lab/stack:1.0`** so that consumers get the env file and images pinned to digests. Then, from another folder, start the project from the registry, not from the local file.
 setup: |
   @include shared/ocireg.sh
   # This task runs busybox:1.37 but never asked for it, so it inherited whatever an earlier
@@ -1732,38 +1732,38 @@ setup: |
   # and repairs it when it is not.
   docker pull -q busybox:1.37 >/dev/null 2>&1
   docker compose -p stack down -v >/dev/null 2>&1
-  rm -rf /root/lab/cid/task /root/lab/cid/task-run && mkdir -p /root/lab/cid/task /root/lab/cid/task-run
-  printf 'name: stack\nservices:\n  web:\n    image: busybox:1.37\n    command: sleep infinity\n    env_file: web.env\n' > /root/lab/cid/task/compose.yaml
-  printf 'GREETING=hello-from-registry\n' > /root/lab/cid/task/web.env
+  rm -rf /home/learner/lab/cid/task /home/learner/lab/cid/task-run && mkdir -p /home/learner/lab/cid/task /home/learner/lab/cid/task-run
+  printf 'name: stack\nservices:\n  web:\n    image: busybox:1.37\n    command: sleep infinity\n    env_file: web.env\n' > /home/learner/lab/cid/task/compose.yaml
+  printf 'GREETING=hello-from-registry\n' > /home/learner/lab/cid/task/web.env
 hints:
-  - "Compose's registry client does not read `/etc/docker/certs.d`. Put `SSL_CERT_FILE=/root/lab/cid/regtls/ca.crt` in front of each `docker compose` command that talks to the registry."
+  - "Compose's registry client does not read `/etc/docker/certs.d`. Put `SSL_CERT_FILE=/home/learner/lab/cid/regtls/ca.crt` in front of each `docker compose` command that talks to the registry."
   - "`docker login localhost:5443 -u dev --password-stdin` stores the password where publish looks for it."
   - "`--with-env` uploads the env file, and `--resolve-image-digests` adds `image-digests.yaml`."
   - "`docker compose -f oci://localhost:5443/lab/stack:1.0 up -d -y` runs it; `-y` answers the prompts."
 checks:
   - name: The artifact has the file, the env file and the pinned images
-    run: "SSL_CERT_FILE=/root/lab/cid/regtls/ca.crt crane manifest localhost:5443/lab/stack:1.0 | jq -r '[.layers[] | .annotations[\"com.docker.compose.file\"] // .mediaType] | join(\" \")'"
+    run: "SSL_CERT_FILE=/home/learner/lab/cid/regtls/ca.crt crane manifest localhost:5443/lab/stack:1.0 | jq -r '[.layers[] | .annotations[\"com.docker.compose.file\"] // .mediaType] | join(\" \")'"
     expect: compose.yaml application/vnd.docker.compose.envfile image-digests.yaml
   - name: stack-web-1 runs from the cache, with a pinned image
     run: |
       raw=$(docker inspect stack-web-1 --format '{{.State.Running}} {{index .Config.Labels "com.docker.compose.project.working_dir"}} {{.Config.Image}}' 2>&1)
-      printf '%s\n' "$raw" | grep -o '^true /root/.cache/docker-compose/[0-9a-f]* docker.io/library/busybox:1.37@sha256:' | sed 's|compose/[0-9a-f]*|compose/<digest>|'
+      printf '%s\n' "$raw" | grep -o '^true /home/learner/.cache/docker-compose/[0-9a-f]* docker.io/library/busybox:1.37@sha256:' | sed 's|compose/[0-9a-f]*|compose/<digest>|'
       # when the grep matches nothing the check used to print nothing, which is how this item
       # failed three full runs without ever saying what went wrong. Show the raw inspect and
       # what the project and the cache actually hold.
-      printf '%s\n' "$raw" | grep -q '^true /root/.cache/docker-compose/' || { printf 'inspect: %s\n' "$raw"; \
+      printf '%s\n' "$raw" | grep -q '^true /home/learner/.cache/docker-compose/' || { printf 'inspect: %s\n' "$raw"; \
         docker ps -a --filter label=com.docker.compose.project=stack --format '{{.Names}} {{.Status}}' 2>&1; \
-        ls /root/.cache/docker-compose 2>&1 | head -5; }
-    expect: 'true /root/.cache/docker-compose/<digest> docker.io/library/busybox:1.37@sha256:'
+        ls /home/learner/.cache/docker-compose 2>&1 | head -5; }
+    expect: 'true /home/learner/.cache/docker-compose/<digest> docker.io/library/busybox:1.37@sha256:'
   - name: The env file reached the container
     run: docker exec stack-web-1 printenv GREETING
     expect: hello-from-registry
 solution: |
   echo lab-pass-7 | docker login localhost:5443 -u dev --password-stdin
-  cd /root/lab/cid/task
-  SSL_CERT_FILE=/root/lab/cid/regtls/ca.crt docker compose publish --with-env --resolve-image-digests localhost:5443/lab/stack:1.0
-  cd /root/lab/cid/task-run
-  SSL_CERT_FILE=/root/lab/cid/regtls/ca.crt docker compose -f oci://localhost:5443/lab/stack:1.0 up -d -y
+  cd /home/learner/lab/cid/task
+  SSL_CERT_FILE=/home/learner/lab/cid/regtls/ca.crt docker compose publish --with-env --resolve-image-digests localhost:5443/lab/stack:1.0
+  cd /home/learner/lab/cid/task-run
+  SSL_CERT_FILE=/home/learner/lab/cid/regtls/ca.crt docker compose -f oci://localhost:5443/lab/stack:1.0 up -d -y
 ```
 
 ```exercise
@@ -1771,7 +1771,7 @@ id: publishable-compose
 title: Make a project publishable without prompts
 prompt: |
   The checks run `docker compose publish --dry-run localhost:5443/lab/shop:1 < /dev/null` on this file. With no one to answer, every prompt is a "no", and publish refuses the file outright anyway. Change it so publish goes through: no literal passwords (each consumer sets `DB_PASSWORD` in their environment), the database keeps its data in a named volume `pgdata` instead of a folder, and `api` is published as the image `localhost:5443/lab/api:1.0`.
-file: /root/lab/cid/ex/compose.yaml
+file: /home/learner/lab/cid/ex/compose.yaml
 lang: yaml
 starter: |
   services:
@@ -1787,19 +1787,19 @@ starter: |
       volumes:
         - ./data:/var/lib/postgresql
 before: |
-  mkdir -p /root/lab/cid/ex/api && printf 'FROM busybox:1.37\n' > /root/lab/cid/ex/api/Dockerfile
+  mkdir -p /home/learner/lab/cid/ex/api && printf 'FROM busybox:1.37\n' > /home/learner/lab/cid/ex/api/Dockerfile
 checks:
   - name: publish goes through with nobody to answer
-    run: cd /root/lab/cid/ex && docker compose publish --dry-run localhost:5443/lab/shop:1 < /dev/null > /root/lab/cid/ex/publish.log 2>&1; echo "exit status $?"
+    run: cd /home/learner/lab/cid/ex && docker compose publish --dry-run localhost:5443/lab/shop:1 < /dev/null > /home/learner/lab/cid/ex/publish.log 2>&1; echo "exit status $?"
     expect: exit status 0
   - name: No password is written in the file
-    run: grep -c change-me-now /root/lab/cid/ex/compose.yaml
+    run: grep -c change-me-now /home/learner/lab/cid/ex/compose.yaml
     expect: "0"
   - name: The database keeps its data in the named volume pgdata
-    run: cd /root/lab/cid/ex && docker compose config --format json 2>/dev/null | jq -r '.services.db.volumes[0] | .type + " " + .source + " " + .target'
+    run: cd /home/learner/lab/cid/ex && docker compose config --format json 2>/dev/null | jq -r '.services.db.volumes[0] | .type + " " + .source + " " + .target'
     expect: volume pgdata /var/lib/postgresql
   - name: api is built and published as localhost:5443/lab/api:1.0
-    run: cd /root/lab/cid/ex && docker compose config --format json 2>/dev/null | jq -r '.services.api.image + " " + (.services.api.build != null | tostring)'
+    run: cd /home/learner/lab/cid/ex && docker compose config --format json 2>/dev/null | jq -r '.services.api.image + " " + (.services.api.build != null | tostring)'
     expect: localhost:5443/lab/api:1.0 true
 solution: |
   services:

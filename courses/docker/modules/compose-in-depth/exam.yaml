@@ -732,22 +732,22 @@ questions:
     explain: "Compose asks Bake for `type=registry` only when the service has an image name, and `type=docker` otherwise. The docs promise a warning that v5.5.1 does not print."
 
 practical:
-  intro: Starting resets the sandbox, so earlier projects do not get in the way. Work under /root/lab/cid/exam.
+  intro: Starting resets the sandbox, so earlier projects do not get in the way. Work under ~/lab/cid/exam.
   tasks:
     - id: p-include
       title: Another team's application
       goal: |
-        `/root/lab/cid/exam/app/compose.yaml` runs **web** on port 8190. The metrics team keeps its own application in `/root/lab/cid/exam/app/metrics`, with its own `.env` and a relative bind mount. Make a plain `docker compose up -d` in `/root/lab/cid/exam/app` run both applications, without changing any file under `metrics`, and start it. metrics must answer on port 8191.
+        `~/lab/cid/exam/app/compose.yaml` runs **web** on port 8190. The metrics team keeps its own application in `~/lab/cid/exam/app/metrics`, with its own `.env` and a relative bind mount. Make a plain `docker compose up -d` in `~/lab/cid/exam/app` run both applications, without changing any file under `metrics`, and start it. metrics must answer on port 8191.
       setup: |
-        rm -rf /root/lab/cid/exam/app && mkdir -p /root/lab/cid/exam/app/metrics/html && cd /root/lab/cid/exam/app
+        rm -rf /home/learner/lab/cid/exam/app && mkdir -p /home/learner/lab/cid/exam/app/metrics/html && cd /home/learner/lab/cid/exam/app
         printf 'services:\n  web:\n    image: nginx:alpine\n    ports: ["8190:80"]\n' > compose.yaml
         echo 'METRICS_PORT=8191' > metrics/.env
         echo 'metrics ok' > metrics/html/index.html
         printf 'services:\n  metrics:\n    image: nginx:alpine\n    ports: ["${METRICS_PORT}:80"]\n    volumes: ["./html:/usr/share/nginx/html:ro"]\n' > metrics/compose.yaml
-        cp metrics/compose.yaml /root/lab/cid/.exam-metrics.yaml
+        cp metrics/compose.yaml /home/learner/lab/cid/.exam-metrics.yaml
       checks:
         - name: compose.yaml includes metrics, whose file is unchanged
-          run: cd /root/lab/cid/exam/app && grep -q '^include:' compose.yaml && cmp -s metrics/compose.yaml /root/lab/cid/.exam-metrics.yaml && docker compose config --services | sort
+          run: cd /home/learner/lab/cid/exam/app && grep -q '^include:' compose.yaml && cmp -s metrics/compose.yaml /home/learner/lab/cid/.exam-metrics.yaml && docker compose config --services | sort
           expect: |-
             metrics
             web
@@ -758,18 +758,18 @@ practical:
             metrics ok
           within: 15
       solution: |
-        cd /root/lab/cid/exam/app
+        cd /home/learner/lab/cid/exam/app
         printf 'include:\n  - metrics/compose.yaml\nservices:\n  web:\n    image: nginx:alpine\n    ports: ["8190:80"]\n' > compose.yaml
         docker compose up -d
-        cd /root
+        cd ~
 
     - id: p-bounded
       title: Replicas with a key
       goal: |
-        In `/root/lab/cid/exam/api`, run a Compose project with service **api** (`nginx:alpine`): **2** replicas published on host ports **8192 to 8193**, each limited to **64 MB** of memory. Give it a secret **api_key**, taken from the variable `API_KEY` of the shell that runs Compose, set to `k-42`. Each replica must find it at `/run/secrets/api_key`, owned by root with mode **0400**.
+        In `~/lab/cid/exam/api`, run a Compose project with service **api** (`nginx:alpine`): **2** replicas published on host ports **8192 to 8193**, each limited to **64 MB** of memory. Give it a secret **api_key**, taken from the variable `API_KEY` of the shell that runs Compose, set to `k-42`. Each replica must find it at `/run/secrets/api_key`, owned by root with mode **0400**.
       setup: |
         docker compose -p api down >/dev/null 2>&1
-        rm -rf /root/lab/cid/exam/api && mkdir -p /root/lab/cid/exam/api
+        rm -rf /home/learner/lab/cid/exam/api && mkdir -p /home/learner/lab/cid/exam/api
       checks:
         - name: Two replicas, each limited to 64 MB
           run: ids=$(docker ps -q --filter label=com.docker.compose.project=api --filter label=com.docker.compose.service=api); echo $ids | wc -w; docker inspect $ids -f '{{.HostConfig.Memory}}' | sort -u
@@ -777,7 +777,7 @@ practical:
             2
             67108864
         - name: The secret comes from API_KEY
-          run: cd /root/lab/cid/exam/api && docker compose config --format json | jq -r '.secrets.api_key.environment'
+          run: cd /home/learner/lab/cid/exam/api && docker compose config --format json | jq -r '.secrets.api_key.environment'
           expect: API_KEY
         - name: Each replica has it, root-owned with mode 0400
           run: for c in $(docker ps -q --filter label=com.docker.compose.project=api --filter label=com.docker.compose.service=api); do docker exec $c sh -c 'stat -c "%a %U" /run/secrets/api_key; cat /run/secrets/api_key; echo'; done | sort -u
@@ -789,7 +789,7 @@ practical:
           expect: "200 200"
           within: 15
       solution: |
-        cd /root/lab/cid/exam/api
+        cd /home/learner/lab/cid/exam/api
         cat > compose.yaml <<'EOF'
         services:
           api:
@@ -808,21 +808,21 @@ practical:
             environment: API_KEY
         EOF
         API_KEY=k-42 docker compose up -d
-        cd /root
+        cd ~
 
     - id: p-init-hooks
       title: Migrate first, say goodbye last
       goal: |
-        In `/root/lab/cid/exam/jobs`, run a project with a named volume **state** and two services:
+        In `~/lab/cid/exam/jobs`, run a project with a named volume **state** and two services:
 
         - **migrate** (`alpine`) writes `v2` to `/state/schema` in the volume and exits 0;
         - **app** (`nginx:alpine`) mounts the volume at `/state`, starts only after **migrate** has completed successfully, and has a `pre_stop` hook that writes `bye` to `/state/bye`.
       setup: |
         docker compose -p jobs down -v >/dev/null 2>&1
-        rm -rf /root/lab/cid/exam/jobs && mkdir -p /root/lab/cid/exam/jobs
+        rm -rf /home/learner/lab/cid/exam/jobs && mkdir -p /home/learner/lab/cid/exam/jobs
       checks:
         - name: app waits for migrate, which exited 0
-          run: cd /root/lab/cid/exam/jobs && docker compose config --format json | jq -r '.services.app.depends_on.migrate.condition' && docker inspect jobs-migrate-1 -f '{{.State.Status}} {{.State.ExitCode}}'
+          run: cd /home/learner/lab/cid/exam/jobs && docker compose config --format json | jq -r '.services.app.depends_on.migrate.condition' && docker inspect jobs-migrate-1 -f '{{.State.Status}} {{.State.ExitCode}}'
           expect: |-
             service_completed_successfully
             exited 0
@@ -830,10 +830,10 @@ practical:
           run: docker exec jobs-app-1 cat /state/schema
           expect: v2
         - name: Stopping app runs the pre_stop hook
-          run: cd /root/lab/cid/exam/jobs && docker compose stop app >/dev/null 2>&1 && docker run --rm -v jobs_state:/s alpine cat /s/bye; docker compose start app >/dev/null 2>&1
+          run: cd /home/learner/lab/cid/exam/jobs && docker compose stop app >/dev/null 2>&1 && docker run --rm -v jobs_state:/s alpine cat /s/bye; docker compose start app >/dev/null 2>&1
           expect: bye
       solution: |
-        cd /root/lab/cid/exam/jobs
+        cd /home/learner/lab/cid/exam/jobs
         cat > compose.yaml <<'EOF'
         services:
           migrate:
@@ -852,27 +852,27 @@ practical:
           state:
         EOF
         docker compose up -d
-        cd /root
+        cd ~
 
     - id: p-helm
       title: A Helm chart
       goal: |
-        `/root/lab/cid/exam/shop/compose.yaml` describes project **shop**, whose **api** has `deploy.replicas: 3`. Generate a Helm chart for it in `/root/lab/cid/exam/shop/chart`, in which the **api** Deployment asks for **3** replicas.
+        `~/lab/cid/exam/shop/compose.yaml` describes project **shop**, whose **api** has `deploy.replicas: 3`. Generate a Helm chart for it in `~/lab/cid/exam/shop/chart`, in which the **api** Deployment asks for **3** replicas.
       setup: |
-        rm -rf /root/lab/cid/exam/shop && mkdir -p /root/lab/cid/exam/shop
-        printf 'name: shop\nservices:\n  web:\n    image: nginx:alpine\n    ports: ["8080:80"]\n  api:\n    image: traefik/whoami\n    deploy:\n      replicas: 3\n' > /root/lab/cid/exam/shop/compose.yaml
+        rm -rf /home/learner/lab/cid/exam/shop && mkdir -p /home/learner/lab/cid/exam/shop
+        printf 'name: shop\nservices:\n  web:\n    image: nginx:alpine\n    ports: ["8080:80"]\n  api:\n    image: traefik/whoami\n    deploy:\n      replicas: 3\n' > /home/learner/lab/cid/exam/shop/compose.yaml
       checks:
         - name: chart is a Helm chart named shop
-          run: cd /root/lab/cid/exam/shop/chart && awk '$1 == "name:" {print $2; exit}' Chart.yaml && ls values.yaml templates/api-deployment.yaml
+          run: cd /home/learner/lab/cid/exam/shop/chart && awk '$1 == "name:" {print $2; exit}' Chart.yaml && ls values.yaml templates/api-deployment.yaml
           expect: |-
             shop
             templates/api-deployment.yaml
             values.yaml
         - name: The api Deployment asks for 3 replicas
-          run: awk '$1 == "replicas:" {print $2}' /root/lab/cid/exam/shop/chart/templates/api-deployment.yaml
+          run: awk '$1 == "replicas:" {print $2}' /home/learner/lab/cid/exam/shop/chart/templates/api-deployment.yaml
           expect: "3"
       solution: |
-        cd /root/lab/cid/exam/shop
+        cd /home/learner/lab/cid/exam/shop
         printf 'name: shop\nservices:\n  web:\n    image: nginx:alpine\n    ports: ["8080:80"]\n  api:\n    image: traefik/whoami\n    scale: 3\n' > compose.yaml
         docker compose bridge convert -t docker/compose-bridge-helm -o chart -y
-        cd /root
+        cd ~

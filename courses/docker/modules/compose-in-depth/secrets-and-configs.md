@@ -43,7 +43,7 @@ A **secret** is a file instead. Compose puts it at `/run/secrets/<name>` in the 
 A project declares its secrets at the top level, each from a file or from an environment variable of the shell running Compose. A service lists the ones it may read:
 
 ```sh runnable
-mkdir -p /root/lab/cid/sec && cd /root/lab/cid/sec
+mkdir -p /home/learner/lab/cid/sec && cd /home/learner/lab/cid/sec
 printf 's3cret-pw' > db_password.txt
 export API_TOKEN=tok-123
 cat > compose.yaml <<'EOF'
@@ -70,7 +70,7 @@ docker inspect sec-app-1 -f '{{json .Config.Env}}'
 ```
 
 ```console
--rw-r--r--    1 0        0                9 Sep 28 03:18 db_password
+-rw-r--r--    1 1000     1000             9 Sep 28 03:18 db_password
 -r--------    1 1000     0                7 Sep 28 03:18 token
 ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"]
 ```
@@ -100,11 +100,11 @@ explain: "Make the host file readable to the container's user, or use an environ
 ### Measured: `uid` and `mode` on a file secret
 
 That first bullet is the one that catches people, so here it is on the nodes with the options set as
-generously as possible. `db_password.txt` is mode `600` owned by root, the service runs as user
-1000, and the secret asks for `uid: "1000"` and `mode: 0444`:
+generously as possible. `db_password.txt` is mode `600` and belongs to the learner, uid 1000, who wrote it; the service
+runs as user 999, and the secret asks for `uid: "999"` and `mode: 0444`:
 
 ```sh runnable
-cd /root/lab/cid/sec
+cd /home/learner/lab/cid/sec
 printf 'file-secret-val\n' > db_password.txt
 chmod 600 db_password.txt
 cat > compose.yaml <<'EOF'
@@ -113,10 +113,10 @@ services:
   app:
     image: alpine
     command: sleep 1d
-    user: "1000"
+    user: "999"
     secrets:
       - source: db_password
-        uid: "1000"
+        uid: "999"
         mode: 0444
 secrets:
   db_password:
@@ -130,14 +130,14 @@ docker compose exec app sh -c "awk '\$5 ~ /run.secrets/ {print \$1, \$4, \"->\",
 
 ```console
 total 4
--rw-------    1 0        0               16 Oct  7 10:54 db_password
+-rw-------    1 1000     1000            16 Oct  7 10:54 db_password
 cat: can't open '/run/secrets/db_password': Permission denied
-562 /root/lab/cid/sec/db_password.txt -> /run/secrets/db_password
+562 /home/learner/lab/cid/sec/db_password.txt -> /run/secrets/db_password
 ```
 
-Neither option arrived. `ls -ln` prints owner and group numerically, and both are `0` — root — with
+Neither option arrived. `ls -ln` prints owner and group numerically, and both are `1000`, the learner's, with
 mode `-rw-------`, which is the host file's `600` and not the `0444` that was asked for. `cat`
-therefore fails as user 1000, and the quiz above is not a rule to memorise but a consequence.
+therefore fails as user 999, and the quiz above is not a rule to memorise but a consequence.
 
 The last line is that consequence. Each line of `/proc/self/mountinfo` describes one mount in the
 container's own namespace: `562` is the mount id, field 4 is the source *on the node*, and field 5
@@ -146,7 +146,7 @@ node's own file, mounted. A mount carries an inode, an inode carries exactly one
 mode, and there is nowhere for `uid` or `mode` to go. Compose accepts both keys without complaint
 and they do nothing.
 
-To make a file secret readable, change the file: `chown 1000 db_password.txt` on the node, or give
+To make a file secret readable, change the file: `sudo chown 999 db_password.txt` on the node, or give
 it a mode the container's user can read. To have Compose apply owner and mode, the value has to come
 from `environment:`, which it copies rather than mounts.
 
@@ -261,7 +261,7 @@ Both halves of that paragraph are worth seeing. First the copied kind, with one 
 one not:
 
 ```sh runnable
-mkdir -p /root/lab/cid/cfg && cd /root/lab/cid/cfg
+mkdir -p /home/learner/lab/cid/cfg && cd /home/learner/lab/cid/cfg
 echo 'STAGE=staging' > .env
 cat > compose.yaml <<'EOF'
 name: capcfg
@@ -312,7 +312,7 @@ variable at `up` time, nginx expanded the other per request.
 Now the bind-mounted kind, and the trap in it:
 
 ```sh runnable
-cd /root/lab/cid/cfg
+cd /home/learner/lab/cid/cfg
 printf 'first-version\n' > site.txt
 cat > bind.yaml <<'EOF'
 name: capcfg2
@@ -398,14 +398,14 @@ placeholder: docker compose …
 id: db-secret
 title: A database password as a file
 goal: |
-  In `/root/lab/cid/vault`, run a project with service **db** from `postgres:17-alpine`. Its password must come from a secret named **db_password**, read from the file `/root/lab/cid/vault/db_password.txt` (already written), through `POSTGRES_PASSWORD_FILE`. The password must not appear in the container's environment.
+  In `~/lab/cid/vault`, run a project with service **db** from `postgres:17-alpine`. Its password must come from a secret named **db_password**, read from the file `~/lab/cid/vault/db_password.txt` (already written), through `POSTGRES_PASSWORD_FILE`. The password must not appear in the container's environment.
 hints:
   - "`secrets: [db_password]` on the service, and a top-level `secrets:` entry with `file:`."
   - "`POSTGRES_PASSWORD_FILE: /run/secrets/db_password`."
 setup: |
   docker compose -p vault down -v >/dev/null 2>&1
-  rm -rf /root/lab/cid/vault && mkdir -p /root/lab/cid/vault
-  printf 'Tr0ub4dor-3' > /root/lab/cid/vault/db_password.txt
+  rm -rf /home/learner/lab/cid/vault && mkdir -p /home/learner/lab/cid/vault
+  printf 'Tr0ub4dor-3' > /home/learner/lab/cid/vault/db_password.txt
 checks:
   - name: db reads the password from /run/secrets/db_password
     run: docker exec vault-db-1 printenv POSTGRES_PASSWORD_FILE; docker exec vault-db-1 cat /run/secrets/db_password; echo
@@ -420,7 +420,7 @@ checks:
     expect: "42"
     within: 60
 solution: |
-  cd /root/lab/cid/vault
+  cd /home/learner/lab/cid/vault
   cat > compose.yaml <<'EOF'
   name: vault
   services:
@@ -434,34 +434,34 @@ solution: |
       file: ./db_password.txt
   EOF
   docker compose up -d
-  cd /root
+  cd ~
 ```
 
 ```task
 id: inline-config
 title: A configuration written inline
 goal: |
-  In `/root/lab/cid/greet`, run service **web** from `nginx:alpine` publishing port **8131**. Give it `/etc/nginx/conf.d/default.conf` from a config named **site** written inline with `content:`, so that every request gets `hello from ` followed by the value of the variable `STAGE`, which `/root/lab/cid/greet/.env` sets to `staging`, and a newline.
+  In `~/lab/cid/greet`, run service **web** from `nginx:alpine` publishing port **8131**. Give it `/etc/nginx/conf.d/default.conf` from a config named **site** written inline with `content:`, so that every request gets `hello from ` followed by the value of the variable `STAGE`, which `~/lab/cid/greet/.env` sets to `staging`, and a newline.
 hints:
   - "`location / { return 200 \"hello from ${STAGE}\\n\"; }` inside a `server` block listening on 80."
   - "`content:` is interpolated from `.env` like the rest of the file."
 setup: |
   docker compose -p greet down >/dev/null 2>&1
-  rm -rf /root/lab/cid/greet && mkdir -p /root/lab/cid/greet
-  echo 'STAGE=staging' > /root/lab/cid/greet/.env
+  rm -rf /home/learner/lab/cid/greet && mkdir -p /home/learner/lab/cid/greet
+  echo 'STAGE=staging' > /home/learner/lab/cid/greet/.env
 checks:
   - name: web answers with the stage
     run: curl -s --max-time 3 localhost:8131
     expect: hello from staging
     within: 20
   - name: The configuration comes from a config named site
-    run: cd /root/lab/cid/greet && docker compose config --format json | jq -r '.services.web.configs[0].source, .services.web.configs[0].target, (.configs.site.content | test("STAGE|staging"))'
+    run: cd /home/learner/lab/cid/greet && docker compose config --format json | jq -r '.services.web.configs[0].source, .services.web.configs[0].target, (.configs.site.content | test("STAGE|staging"))'
     expect: |-
       site
       /etc/nginx/conf.d/default.conf
       true
 solution: |
-  cd /root/lab/cid/greet
+  cd /home/learner/lab/cid/greet
   cat > compose.yaml <<'EOF'
   name: greet
   services:
@@ -480,7 +480,7 @@ solution: |
         }
   EOF
   docker compose up -d
-  cd /root
+  cd ~
 ```
 
 ```mistakes Common mistakes

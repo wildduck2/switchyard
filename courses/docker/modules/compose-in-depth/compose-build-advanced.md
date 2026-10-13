@@ -100,7 +100,7 @@ Compose passes each secret to Bake as a string. From the source (`pkg/compose/bu
 
 ```console runnable
 $ API_KEY=lab-key-123 docker compose build --print 2>/dev/null | jq -c .target.app.secret
-["id=token,type=file,src=/root/lab/cb/sec/token.txt","id=cert,type=file,src=/root/lab/cb/sec/server.cert","id=api_key,type=env,env=API_KEY"]
+["id=token,type=file,src=/home/learner/lab/cb/sec/token.txt","id=cert,type=file,src=/home/learner/lab/cb/sec/server.cert","id=api_key,type=env,env=API_KEY"]
 ```
 
 - `id=`: the `target`, or the secret's name when there is none.
@@ -305,20 +305,20 @@ services:
       secrets: [token]
 secrets:
   token:
-    file: /root/lab/cb/files/token.txt
+    file: /home/learner/lab/cb/files/token.txt
 $ docker compose build -q; echo "exit $?"
  Image proj-app Building 
 Your build is requesting privileges for following possibly insecure capabilities:
  - Read access to path ../files/token.txt
 Pass "--allow=fs.read=../files/token.txt" to grant requested privileges.
 Your full command with requested privileges:
-/usr/local/libexec/docker/cli-plugins/docker-buildx bake --allow=fs.read=../files/token.txt --file - --progress rawjson --metadata-file /tmp/compose-build-metadataFile-1b815437-c101-42b7-8c57-6672ee36046c.json --allow fs.read=/root/lab/cb/proj/app --progress=quiet
+/usr/libexec/docker/cli-plugins/docker-buildx bake --allow=fs.read=../files/token.txt --file - --progress rawjson --metadata-file /tmp/compose-build-metadataFile-1b815437-c101-42b7-8c57-6672ee36046c.json --allow fs.read=/home/learner/lab/cb/proj/app --progress=quiet
 To disable filesystem entitlements checks, you can set BUILDX_BAKE_ENTITLEMENTS_FS=0 .
 additional privileges requested
 exit 1
 ```
 
-The project folder was `/root/lab/cb/proj`, and the token was in `/root/lab/cb/files`.
+The project folder was `~/lab/cb/proj`, and the token was in `~/lab/cb/files`.
 
 ```quiz
 id: build-secret-mode
@@ -381,7 +381,7 @@ $ docker compose --progress plain build --no-cache 2>&1 | grep -E "^#[0-9]+ [0-9
 #7 0.132 myproject: /run/buildkit/ssh_agent.0
 #7 0.135 256 SHA256:nWlfF6o3EIeiHtI6q+MCcQnVeFA82KM7uWlvaJpudPY  (ED25519)
 $ docker compose build --print 2>/dev/null | jq -c .target.app.ssh
-["default=","myproject=/root/lab/cb/ssh/deploy_key"]
+["default=","myproject=/home/learner/lab/cb/ssh/deploy_key"]
 ```
 
 - `ssh-add -l` on the lab machine: the agent holds one key, `lab-agent-key`, made for this demo with `ssh-keygen`.
@@ -398,7 +398,7 @@ json: error calling MarshalJSON for type types.SSHKey: invalid character ':' aft
 $ docker compose config | sed -n "/ssh:/,/^[^ ]/p"
       ssh:
         - default
-        - 'myproject: /root/lab/cb/ssh/deploy_key'
+        - 'myproject: /home/learner/lab/cb/ssh/deploy_key'
     networks:
       default: null
 networks:
@@ -421,12 +421,12 @@ services:
 The Dockerfile has one `RUN --mount=type=ssh,id=…,required=true ssh-add -l` step for each ID.
 
 ```console runnable
-$ head -1 /root/.ssh/myproject.pem
+$ head -1 /home/learner/.ssh/myproject.pem
 -----BEGIN RSA PRIVATE KEY-----
 $ docker compose config | sed -n "/ssh:/,/networks:/p"
       ssh:
-        - 'myproject: /root/.ssh/myproject.pem'
-        - 'agent: /root/.ssh/agent/s.7YV0wBDIpd.agent.li3iqckm6d'
+        - 'myproject: /home/learner/.ssh/myproject.pem'
+        - 'agent: /home/learner/.ssh/agent/s.7YV0wBDIpd.agent.li3iqckm6d'
     networks:
 $ docker compose --progress plain build --no-cache 2>&1 | grep -E "^#[0-9]+ [0-9.]+ |ERROR"
 #6 0.090 2048 SHA256:sHQ0Ro67zYIaFUFZ4FEN/8y4G/dUefhBuNrnpbKPj/Y  (RSA)
@@ -762,9 +762,9 @@ resource file
 from git main, second commit
 1119808 /copied-busybox
 $ docker compose config --format json | jq -c .services.app.build.additional_contexts
-{"base":"docker-image://busybox:1.37","resources":"/root/lab/cb/ctx/res","tools":"git://127.0.0.1/tools"}
+{"base":"docker-image://busybox:1.37","resources":"/home/learner/lab/cb/ctx/res","tools":"git://127.0.0.1/tools"}
 $ docker compose build --print 2>/dev/null | jq -c .target.app.contexts
-{"base":"docker-image://busybox:1.37","resources":"/root/lab/cb/ctx/res","tools":"git://127.0.0.1/tools"}
+{"base":"docker-image://busybox:1.37","resources":"/home/learner/lab/cb/ctx/res","tools":"git://127.0.0.1/tools"}
 ```
 
 - `COPY --from=resources data.txt`: from the folder `./res`, next to `app`, outside the main context. Compose made the path absolute, and gave Bake read permission for it along with the context.
@@ -1367,13 +1367,13 @@ $ docker compose --progress plain build --no-cache 2>&1 | grep -E "^#[0-9]+ [0-9
 Unlike `security.insecure`, the Engine's builder allows `network.host` by default, and Compose passes no `--allow network.host` to Bake. Bake checks what the builder allows; when the Engine sets `"network-host": false`, Bake stops and asks for its own permission, which Compose never gives:
 
 ```console runnable
-$ sandbox-dockerd restart && docker compose build -q --no-cache 2>&1 | grep -v "^ *$"; echo "exit ${PIPESTATUS[0]}"
+$ sudo sandbox-dockerd restart && docker compose build -q --no-cache 2>&1 | grep -v "^ *$"; echo "exit ${PIPESTATUS[0]}"
  Image priv-app Building 
 Your build is requesting privileges for following possibly insecure capabilities:
  - Running build containers that can access host network
 Pass "--allow=network.host" to grant requested privileges.
 Your full command with requested privileges:
-/usr/local/libexec/docker/cli-plugins/docker-buildx bake --allow=network.host --file - --progress rawjson --metadata-file /tmp/compose-build-metadataFile-e29fcb11-70c9-4a28-9bc6-a1465a700e74.json --allow fs.read=/root/lab/cb/priv --progress=quiet
+/usr/libexec/docker/cli-plugins/docker-buildx bake --allow=network.host --file - --progress rawjson --metadata-file /tmp/compose-build-metadataFile-e29fcb11-70c9-4a28-9bc6-a1465a700e74.json --allow fs.read=/home/learner/lab/cb/priv --progress=quiet
 additional privileges requested
 exit 1
 ```
@@ -1747,7 +1747,7 @@ Check complete, 2 warnings have been found!
 
 WARNING: FromAsCasing - https://docs.docker.com/go/dockerfile/rule/from-as-casing/
 'as' and 'FROM' keywords' casing do not match
-/root/lab/cb/flags/bad.Dockerfile:1
+/home/learner/lab/cb/flags/bad.Dockerfile:1
 --------------------
    1 | >>> FROM busybox:1.37 as base
    2 |     ENV key=value
@@ -1756,7 +1756,7 @@ WARNING: FromAsCasing - https://docs.docker.com/go/dockerfile/rule/from-as-casin
 
 WARNING: SecretsUsedInArgOrEnv - https://docs.docker.com/go/dockerfile/rule/secrets-used-in-arg-or-env/
 Do not use ARG or ENV instructions for sensitive data (ENV "key")
-/root/lab/cb/flags/bad.Dockerfile:2
+/home/learner/lab/cb/flags/bad.Dockerfile:2
 --------------------
    1 |     FROM busybox:1.37 as base
    2 | >>> ENV key=value
@@ -1897,10 +1897,10 @@ placeholder: docker compose build …
 id: api-build-advanced
 title: Build the api with a secret, a second context and a cache export
 goal: |
-  In `/root/lab/cbk2/api`, the Dockerfile needs two things `compose.yaml` does not give it yet:
+  In `~/lab/cbk2/api`, the Dockerfile needs two things `compose.yaml` does not give it yet:
 
   - a build secret with the id `npm_token`, read by a `RUN` step (`required=true`),
-  - a named context `shared`, from which it copies `version.txt`. The folder is `/root/lab/cbk2/shared`, next to the project folder.
+  - a named context `shared`, from which it copies `version.txt`. The folder is `~/lab/cbk2/shared`, next to the project folder.
 
   `.env` sets `NPM_TOKEN=labtoken`. `compose.yaml` only has `image: lab/api:1` and `build: .`, and the build fails.
 
@@ -1913,17 +1913,17 @@ goal: |
   Then build it. The token must not end up in the image's history or environment.
 setup: |
   docker rmi -f lab/api:1 >/dev/null 2>&1
-  rm -rf /root/lab/cbk2/api /root/lab/cbk2/shared && mkdir -p /root/lab/cbk2/api /root/lab/cbk2/shared
-  echo "shared 1.4" > /root/lab/cbk2/shared/version.txt
-  cat > /root/lab/cbk2/api/Dockerfile <<'EOF'
+  rm -rf /home/learner/lab/cbk2/api /home/learner/lab/cbk2/shared && mkdir -p /home/learner/lab/cbk2/api /home/learner/lab/cbk2/shared
+  echo "shared 1.4" > /home/learner/lab/cbk2/shared/version.txt
+  cat > /home/learner/lab/cbk2/api/Dockerfile <<'EOF'
   FROM busybox:1.37
   COPY --from=shared version.txt /version.txt
   RUN --mount=type=secret,id=npm_token,env=NPM_TOKEN,required=true \
       echo "token has ${#NPM_TOKEN} characters" > /auth
   CMD ["cat", "/version.txt", "/auth"]
   EOF
-  printf 'NPM_TOKEN=labtoken\n' > /root/lab/cbk2/api/.env
-  printf 'services:\n  api:\n    image: lab/api:1\n    build: .\n' > /root/lab/cbk2/api/compose.yaml
+  printf 'NPM_TOKEN=labtoken\n' > /home/learner/lab/cbk2/api/.env
+  printf 'services:\n  api:\n    image: lab/api:1\n    build: .\n' > /home/learner/lab/cbk2/api/compose.yaml
 hints:
   - "The secret is declared twice: under the top-level `secrets` with `environment: NPM_TOKEN`, and listed under `build.secrets`."
   - "`additional_contexts` maps the name in `COPY --from=shared` to a folder, relative to the project folder."
@@ -1939,13 +1939,13 @@ checks:
     run: echo "$(docker image history --no-trunc lab/api:1 2>&1 | grep -c labtoken) $(docker run --rm --pull never lab/api:1 env 2>&1 | grep -c NPM_TOKEN)"
     expect: 0 0
   - name: The secret comes from the environment, and shared is a second context
-    run: cd /root/lab/cbk2/api && echo "$(grep -c labtoken compose.yaml) $(docker compose build --print 2>/dev/null | jq -c '[.target.api.secret, .target.api.contexts]')"
-    expect: '0 [["id=npm_token,type=env,env=NPM_TOKEN"],{"shared":"/root/lab/cbk2/shared"}]'
+    run: cd /home/learner/lab/cbk2/api && echo "$(grep -c labtoken compose.yaml) $(docker compose build --print 2>/dev/null | jq -c '[.target.api.secret, .target.api.contexts]')"
+    expect: '0 [["id=npm_token,type=env,env=NPM_TOKEN"],{"shared":"/home/learner/lab/cbk2/shared"}]'
   - name: The cache was exported to ./cache
-    run: test -f /root/lab/cbk2/api/cache/index.json && echo "cache exported" || echo "no cache"
+    run: test -f /home/learner/lab/cbk2/api/cache/index.json && echo "cache exported" || echo "no cache"
     expect: cache exported
 solution: |
-  cd /root/lab/cbk2/api
+  cd /home/learner/lab/cbk2/api
   cat > compose.yaml <<'EOF'
   services:
     api:
@@ -1963,15 +1963,15 @@ solution: |
       environment: NPM_TOKEN
   EOF
   docker compose build
-  cd /root
+  cd ~
 ```
 
 ```exercise
 id: dep-service-context
 title: Build app on the image base builds
 prompt: |
-  In `/root/lab/cbk2/dep`, the service **base** builds the image `depbase`, and **app** builds `depapp` from a Dockerfile that starts `FROM depbase`. On a machine without `depbase`, `docker compose build` fails: `app` looks for `depbase` on Docker Hub while `base` is still building. Make `app`'s build use the image that `base` builds, in the same build, so that the first `docker compose build` works. Keep both `image` names and both inline Dockerfiles.
-file: /root/lab/cbk2/dep/compose.yaml
+  In `~/lab/cbk2/dep`, the service **base** builds the image `depbase`, and **app** builds `depapp` from a Dockerfile that starts `FROM depbase`. On a machine without `depbase`, `docker compose build` fails: `app` looks for `depbase` on Docker Hub while `base` is still building. Make `app`'s build use the image that `base` builds, in the same build, so that the first `docker compose build` works. Keep both `image` names and both inline Dockerfiles.
+file: /home/learner/lab/cbk2/dep/compose.yaml
 lang: yaml
 starter: |
   services:
@@ -1989,11 +1989,11 @@ starter: |
           CMD ["cat", "/tools"]
 before: |
   docker rmi -f depbase depapp >/dev/null 2>&1
-  mkdir -p /root/lab/cbk2/dep
+  mkdir -p /home/learner/lab/cbk2/dep
 checks:
   - name: The first build works on a machine without depbase
     run: |
-      cd /root/lab/cbk2/dep
+      cd /home/learner/lab/cbk2/dep
       docker rmi -f depbase depapp >/dev/null 2>&1
       out=$(docker compose build -q 2>&1); c=$?
       echo "exit $c"
@@ -2003,10 +2003,10 @@ checks:
     run: docker run --rm --pull never depapp 2>&1
     expect: tools 2.0
   - name: "Building app alone builds base too, through a `service:` context"
-    run: cd /root/lab/cbk2/dep && docker compose build --print app 2>/dev/null | jq -c '[(.group.default.targets | sort), .target.app.contexts]'
+    run: cd /home/learner/lab/cbk2/dep && docker compose build --print app 2>/dev/null | jq -c '[(.group.default.targets | sort), .target.app.contexts]'
     expect: '[["app","base"],{"depbase":"target:base"}]'
   - name: Both image names and the inline Dockerfile are kept
-    run: cd /root/lab/cbk2/dep && docker compose config --format json | jq -c '[.services.base.image, .services.app.image, (.services.app.build | has("dockerfile_inline"))]'
+    run: cd /home/learner/lab/cbk2/dep && docker compose config --format json | jq -c '[.services.base.image, .services.app.image, (.services.app.build | has("dockerfile_inline"))]'
     expect: '["depbase","depapp",true]'
 solution: |
   services:

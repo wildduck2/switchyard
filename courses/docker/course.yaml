@@ -435,6 +435,7 @@ modules:
     part: Multi-container apps
     title: "Compose in depth"
     outcome: "Structure, compose and run large multi-service applications with the full Compose specification."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: merge-include-extends
         title: "Merging, include and extends"

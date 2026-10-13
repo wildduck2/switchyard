@@ -43,7 +43,7 @@ Each attribute merges according to its kind; `docker compose config` shows the r
 Two files show all four:
 
 ```sh runnable
-mkdir -p /root/lab/cid/merge && cd /root/lab/cid/merge
+mkdir -p /home/learner/lab/cid/merge && cd /home/learner/lab/cid/merge
 cat > compose.yaml <<'EOF'
 services:
   web:
@@ -89,7 +89,7 @@ services:
       - target: 80
         published: "80"
     volumes:
-      - source: /root/lab/cid/merge/dist
+      - source: /home/learner/lab/cid/merge/dist
         target: /usr/share/nginx/html
       - source: logs
         target: /var/log/nginx
@@ -188,7 +188,7 @@ explain: "Sequences append and mappings merge by key. Only command, entrypoint a
 Stacking with `-f` has a weakness: every relative path is resolved against the first file's directory, so a file written for its own folder breaks when it is merged from somewhere else. `include` fixes that. Each included file is loaded as a Compose application of its own, with its own directory for relative paths and its own `.env`, and its services, networks and volumes then join the project:
 
 ```sh runnable
-mkdir -p /root/lab/cid/inc/db && cd /root/lab/cid/inc
+mkdir -p /home/learner/lab/cid/inc/db && cd /home/learner/lab/cid/inc
 cat > db/compose.yaml <<'EOF'
 services:
   db:
@@ -212,7 +212,7 @@ docker compose config --format json | jq -c '.services.db | {environment, source
 ```
 
 ```console
-{"environment":{"POSTGRES_PASSWORD":"from-db-folder"},"source":"/root/lab/cid/inc/db/init"}
+{"environment":{"POSTGRES_PASSWORD":"from-db-folder"},"source":"/home/learner/lab/cid/inc/db/init"}
 ```
 
 `./init` resolved against `db/`, and `DB_PASSWORD` came from `db/.env`, not the project's. The team that owns `db/` can keep running its file on its own, and `app` can depend on `db` as if it were local. Included files may include others in turn.
@@ -236,7 +236,7 @@ That `-f` resolves every relative path against the **first** file's directory is
 `.env`:
 
 ```sh runnable
-mkdir -p /root/lab/cid/merge/child/html /root/lab/cid/merge/html && cd /root/lab/cid/merge
+mkdir -p /home/learner/lab/cid/merge/child/html /home/learner/lab/cid/merge/html && cd /home/learner/lab/cid/merge
 printf 'PARENT html\n' > html/index.html
 printf 'CHILD html\n'  > child/html/index.html
 printf 'PORT=8520\n' > .env
@@ -248,7 +248,7 @@ Stack it with `-f` and ask Compose what it resolved:
 
 ```console runnable
 $ docker compose -f compose.yaml -f child/compose.yaml config --format json | jq -r '.services.api.volumes[0].source'
-/root/lab/cid/merge/html
+/home/learner/lab/cid/merge/html
 $ curl -s localhost:8520
 PARENT html
 ```
@@ -261,7 +261,7 @@ Through `include`, the same file keeps its own directory, and the including file
 
 ```console runnable
 $ docker compose config --format json | jq -r '.services.api.volumes[0].source'
-/root/lab/cid/merge/child/html
+/home/learner/lab/cid/merge/child/html
 $ curl -s localhost:8520
 CHILD html
 $ curl -s localhost:8522
@@ -310,7 +310,7 @@ merges by the four rules at the top of this lesson rather than rejecting:
 
 ```console runnable
 $ docker compose config --format json | jq -c '.services.api | {image, env: .environment, published: .ports[0].published, source: .volumes[0].source}'
-{"image":"nginx:alpine","env":{"ADDED_BY_PARENT":"yes"},"published":"8520","source":"/root/lab/cid/merge/child/html"}
+{"image":"nginx:alpine","env":{"ADDED_BY_PARENT":"yes"},"published":"8520","source":"/home/learner/lab/cid/merge/child/html"}
 ```
 
 `docker compose config` exits 0, and the child's `image`, `ports` and `volumes` all survive with the
@@ -322,7 +322,7 @@ on it is still what the warning is about.
 `extends` works on a single service. It copies another service's definition, from the same file or another one, and applies the local attributes on top with the same merge rules:
 
 ```sh runnable
-mkdir -p /root/lab/cid/ext/common && cd /root/lab/cid/ext
+mkdir -p /home/learner/lab/cid/ext/common && cd /home/learner/lab/cid/ext
 cat > common/worker.yaml <<'EOF'
 services:
   worker:
@@ -352,7 +352,7 @@ docker compose config --format json | jq -c '.services | map_values({environment
 ```
 
 ```console
-{"debug-mail":{"environment":{"LOG_LEVEL":"debug","QUEUE":"mail"},"source":"/root/lab/cid/ext/common/src"},"mail":{"environment":{"LOG_LEVEL":"info","QUEUE":"mail"},"source":"/root/lab/cid/ext/common/src"}}
+{"debug-mail":{"environment":{"LOG_LEVEL":"debug","QUEUE":"mail"},"source":"/home/learner/lab/cid/ext/common/src"},"mail":{"environment":{"LOG_LEVEL":"info","QUEUE":"mail"},"source":"/home/learner/lab/cid/ext/common/src"}}
 ```
 
 Three things to notice:
@@ -419,17 +419,17 @@ placeholder: docker compose …
 id: include-payments
 title: Give payments its own file
 goal: |
-  `/root/lab/cid/shop/compose.yaml` defines **web** and **payments** in one file. Move **payments** into `/root/lab/cid/shop/payments/compose.yaml` and include that file from the shop's `compose.yaml`. In its own file, payments must serve `./html` (the `payments/html` folder, relative to its file) and publish port `${PAYMENTS_PORT}`, which `payments/.env` already sets to 8121. Start the project.
+  `~/lab/cid/shop/compose.yaml` defines **web** and **payments** in one file. Move **payments** into `~/lab/cid/shop/payments/compose.yaml` and include that file from the shop's `compose.yaml`. In its own file, payments must serve `./html` (the `payments/html` folder, relative to its file) and publish port `${PAYMENTS_PORT}`, which `payments/.env` already sets to 8121. Start the project.
 hints:
   - "The included file resolves `./html` against its own folder, and reads `payments/.env`."
   - "Check with `docker compose config` before `up`."
 setup: |
   docker compose -p shop down >/dev/null 2>&1
-  rm -rf /root/lab/cid/shop && mkdir -p /root/lab/cid/shop/web /root/lab/cid/shop/payments/html
-  echo 'shop front' > /root/lab/cid/shop/web/index.html
-  echo 'payments desk' > /root/lab/cid/shop/payments/html/index.html
-  echo 'PAYMENTS_PORT=8121' > /root/lab/cid/shop/payments/.env
-  cat > /root/lab/cid/shop/compose.yaml <<'EOF'
+  rm -rf /home/learner/lab/cid/shop && mkdir -p /home/learner/lab/cid/shop/web /home/learner/lab/cid/shop/payments/html
+  echo 'shop front' > /home/learner/lab/cid/shop/web/index.html
+  echo 'payments desk' > /home/learner/lab/cid/shop/payments/html/index.html
+  echo 'PAYMENTS_PORT=8121' > /home/learner/lab/cid/shop/payments/.env
+  cat > /home/learner/lab/cid/shop/compose.yaml <<'EOF'
   name: shop
   services:
     web:
@@ -443,16 +443,16 @@ setup: |
   EOF
 checks:
   - name: The shop's compose.yaml includes payments/compose.yaml and no longer defines payments
-    run: cd /root/lab/cid/shop && grep -A2 '^include:' compose.yaml | grep -q 'payments/compose.yaml' && ! grep -Eq '^ +payments:' compose.yaml && echo split
+    run: cd /home/learner/lab/cid/shop && grep -A2 '^include:' compose.yaml | grep -q 'payments/compose.yaml' && ! grep -Eq '^ +payments:' compose.yaml && echo split
     expect: split
   - name: payments/compose.yaml defines payments on its own, from ./html and ${PAYMENTS_PORT}
-    run: cd /root/lab/cid/shop/payments && [ "$(docker compose config --services)" = payments ] && grep -q 'PAYMENTS_PORT' compose.yaml && grep -q '\./html' compose.yaml && echo own
+    run: cd /home/learner/lab/cid/shop/payments && [ "$(docker compose config --services)" = payments ] && grep -q 'PAYMENTS_PORT' compose.yaml && grep -q '\./html' compose.yaml && echo own
     expect: own
   - name: The project has web and payments, with payments' paths resolved in its folder
-    run: cd /root/lab/cid/shop && docker compose config --services | sort | paste -sd ' '; docker compose config --format json | jq -r '.services.payments.volumes[0].source, .services.payments.ports[0].published'
+    run: cd /home/learner/lab/cid/shop && docker compose config --services | sort | paste -sd ' '; docker compose config --format json | jq -r '.services.payments.volumes[0].source, .services.payments.ports[0].published'
     expect: |-
       payments web
-      /root/lab/cid/shop/payments/html
+      /home/learner/lab/cid/shop/payments/html
       8121
   - name: Both answer
     run: curl -s --max-time 3 localhost:8120; curl -s --max-time 3 localhost:8121
@@ -461,7 +461,7 @@ checks:
       payments desk
     within: 20
 solution: |
-  cd /root/lab/cid/shop
+  cd /home/learner/lab/cid/shop
   cat > payments/compose.yaml <<'EOF'
   services:
     payments:
@@ -480,20 +480,20 @@ solution: |
       volumes: [./web:/usr/share/nginx/html:ro]
   EOF
   docker compose up -d
-  cd /root
+  cd ~
 ```
 
 ```task
 id: extend-workers
 title: Two workers from one template
 goal: |
-  `/root/lab/cid/jobs/common/worker.yaml` defines a **worker** service. In `/root/lab/cid/jobs/compose.yaml`, define **mail** and **reports**, both extending that worker, with `QUEUE` set to `mail` and `reports`. reports also sets `LOG_LEVEL` to `debug`. Start the project.
+  `~/lab/cid/jobs/common/worker.yaml` defines a **worker** service. In `~/lab/cid/jobs/compose.yaml`, define **mail** and **reports**, both extending that worker, with `QUEUE` set to `mail` and `reports`. reports also sets `LOG_LEVEL` to `debug`. Start the project.
 hints:
   - "`extends: {file: common/worker.yaml, service: worker}`, then only what differs."
 setup: |
   docker compose -p jobs down >/dev/null 2>&1
-  rm -rf /root/lab/cid/jobs && mkdir -p /root/lab/cid/jobs/common/scripts
-  cat > /root/lab/cid/jobs/common/worker.yaml <<'EOF'
+  rm -rf /home/learner/lab/cid/jobs && mkdir -p /home/learner/lab/cid/jobs/common/scripts
+  cat > /home/learner/lab/cid/jobs/common/worker.yaml <<'EOF'
   services:
     worker:
       image: alpine
@@ -507,20 +507,20 @@ setup: |
   EOF
 checks:
   - name: mail and reports both extend worker
-    run: cd /root/lab/cid/jobs && [ "$(grep -c 'extends:' compose.yaml)" -ge 2 ] && echo extends
+    run: cd /home/learner/lab/cid/jobs && [ "$(grep -c 'extends:' compose.yaml)" -ge 2 ] && echo extends
     expect: extends
   - name: Each has its queue and log level, and the template's mount
-    run: cd /root/lab/cid/jobs && docker compose config --format json | jq -r '.services | to_entries[] | "\(.key) \(.value.environment.QUEUE) \(.value.environment.LOG_LEVEL) \(.value.volumes[0].source)"' | sort
+    run: cd /home/learner/lab/cid/jobs && docker compose config --format json | jq -r '.services | to_entries[] | "\(.key) \(.value.environment.QUEUE) \(.value.environment.LOG_LEVEL) \(.value.volumes[0].source)"' | sort
     expect: |-
-      mail mail info /root/lab/cid/jobs/common/scripts
-      reports reports debug /root/lab/cid/jobs/common/scripts
+      mail mail info /home/learner/lab/cid/jobs/common/scripts
+      reports reports debug /home/learner/lab/cid/jobs/common/scripts
   - name: Both run with the template's restart policy
     run: docker ps --filter label=com.docker.compose.project=jobs --format '{{.Label "com.docker.compose.service"}}' | sort | paste -sd ' '; docker inspect jobs-mail-1 -f '{{.HostConfig.RestartPolicy.Name}}'
     expect: |-
       mail reports
       unless-stopped
 solution: |
-  cd /root/lab/cid/jobs
+  cd /home/learner/lab/cid/jobs
   cat > compose.yaml <<'EOF'
   name: jobs
   services:
@@ -535,7 +535,7 @@ solution: |
         LOG_LEVEL: debug
   EOF
   docker compose up -d
-  cd /root
+  cd ~
 ```
 
 ```mistakes Common mistakes

@@ -29,7 +29,7 @@ From the docs:
 
 > Init containers are short-lived containers that run before a service's main container starts. They execute sequentially, each running to completion before the next begins. If any step exits with a non-zero code, the service will not start.
 
-Every capture below ran in `/root/lab/ps` with Docker CLI 29.8.1 and Compose v5.5.1, on `busybox:1.37` unless the capture says otherwise. Two things apply to all of them:
+Every capture below ran in `~/lab/ps` with Docker CLI 29.8.1 and Compose v5.5.1, on `busybox:1.37` unless the capture says otherwise. Two things apply to all of them:
 
 - Lines that start with a space, such as ` Container basic-app-1 Started `, are Compose's progress events. Without a terminal they are printed one per line, and each `Creating` and `Created` line of a network or volume appears twice.
 - A step's container gets a random Docker name, like any container started without `--name`, so the names below (`thirsty_wescoff`, `charming_jones`) change on every run.
@@ -142,7 +142,7 @@ Every container is created first; the dependency conditions are met; then each s
 The steps also printed `migrated` and `seeded` on their standard output. Those two words appear nowhere above, and they do not appear in an attached `up` either:
 
 ```console runnable
-$ cat /root/att.log
+$ cat ~/att.log
  Network basic_default Creating 
  Volume basic_data Creating 
  Network basic_default Creating 
@@ -168,7 +168,7 @@ app-1 exited with code 143
 db-1 exited with code 143
 ```
 
-`/root/att.log` holds the output of a plain `docker compose up`, run in the background and stopped with `docker compose stop -t 1` from another shell. `app-1  | migrate` and `app-1  | seed` come from `app`'s own `cat`, not from the steps. `exited with code 143` is 128 + 15: the stop sent SIGTERM (signal 15), and it ended each container's main process.
+`~/att.log` holds the output of a plain `docker compose up`, run in the background and stopped with `docker compose stop -t 1` from another shell. `app-1  | migrate` and `app-1  | seed` come from `app`'s own `cat`, not from the steps. `exited with code 143` is 128 + 15: the stop sent SIGTERM (signal 15), and it ended each container's main process.
 
 Compose means to show the steps' output. From the source (`pkg/compose/pre_start.go`), each step's log lines are sent to the display under the name `app pre_start[0] ->`:
 
@@ -188,14 +188,14 @@ $ docker create --name lf busybox:1.37 sh -c "echo line one; sleep 1; echo line 
 136debc0d557c1f8ec412523a0e9b6cd317bc1d322981fcb106155be20fe7c92
 $ docker start lf
 lf
-$ cat /root/lf.log
+$ cat ~/lf.log
 logs -f returned
 $ docker logs lf
 line one
 line two
 ```
 
-- `docker logs -f lf` was started in the background right after `docker create`, with its output going to `/root/lf.log` and `logs -f returned` written after it exited.
+- `docker logs -f lf` was started in the background right after `docker create`, with its output going to `~/lf.log` and `logs -f returned` written after it exited.
 - It returned at once, without a single line, although `-f` means "keep following".
 - The container did print both lines; a `docker logs` after the fact shows them.
 
@@ -218,7 +218,7 @@ explain: "To keep a step's output, write it to a shared volume. When a step fail
 
 ## When a step fails
 
-The project in `/root/lab/ps/fail` has three steps. The second one prints a line on standard output and one on standard error, then exits with 3. `web` depends on `app`:
+The project in `~/lab/ps/fail` has three steps. The second one prints a line on standard output and one on standard error, then exits with 3. `web` depends on `app`:
 
 ```yaml
 services:
@@ -418,7 +418,7 @@ $ docker ps -a --format "{{.Names}} {{.Status}} {{.Label \"com.docker.compose.se
 
 ### Interrupting a step
 
-The project in `/root/lab/ps/slow` has one step that sleeps for 6 seconds. `docker compose up -d` ran in the background, and while the step was running:
+The project in `~/lab/ps/slow` has one step that sleeps for 6 seconds. `docker compose up -d` ran in the background, and while the step was running:
 
 ```console runnable
 $ docker compose ps -a --format "{{.Name}} {{.State}}"
@@ -430,7 +430,7 @@ musing_williams Up 1 second pre_start
 The service is `created` for as long as its steps run; the step's container is the only one running. Then the script sent SIGINT, the signal Ctrl-C sends, to the `docker` process running `up`:
 
 ```console runnable
-$ cat /root/slow.log
+$ cat ~/slow.log
  Network slow_back Creating 
  Network slow_back Creating 
  Network slow_front Creating 
@@ -495,7 +495,7 @@ From the reference, a step takes seven fields:
 > - `environment`: Sets the environment variables to run the `pre_start` command. The command inherits the `environment` set for the service's main command, and this section lets you append or override values.
 > - `per_replica: false`: Whether the step runs once for the service as a whole before any replica starts.
 
-To test each one, the project in `/root/lab/ps/fields` builds its own image. Its `WORKDIR` is `/img`, and its entrypoint script records who ran it in `/data/log` before running its arguments:
+To test each one, the project in `~/lab/ps/fields` builds its own image. Its `WORKDIR` is `/img`, and its entrypoint script records who ran it in `/data/log` before running its arguments:
 
 ```console runnable
 $ cat Dockerfile entry.sh
@@ -719,10 +719,10 @@ Two mistakes the schema does catch, each with the message Compose prints:
 
 ```console runnable
 $ docker compose config -q; echo "exit $?"
-validating /root/lab/ps/rep/compose.yaml: services.app.pre_start.0.command must be a null
+validating /home/learner/lab/ps/rep/compose.yaml: services.app.pre_start.0.command must be a null
 exit 1
 $ docker compose config -q; echo "exit $?"
-validating /root/lab/ps/rep/compose.yaml: services.app.pre_start.0 additional properties 'entrypoint' not allowed
+validating /home/learner/lab/ps/rep/compose.yaml: services.app.pre_start.0 additional properties 'entrypoint' not allowed
 exit 1
 ```
 
@@ -876,7 +876,7 @@ from_file
 
 Replica 1 is not a coincidence. From the source (`pkg/compose/service_containers.go`), Compose picks "the replica with the lowest container-number so the choice is deterministic regardless of the order the daemon returns containers in", and the step's container is created with `VolumesFrom` set to that replica. This is what the docs mean by "Per-instance mounts such as `tmpfs` or anonymous volumes cannot be addressed by a single shared run": data a step prepares for the service belongs in a named volume or a bind mount.
 
-`hostname -i` printed one address. The inspect of a running step in `/root/lab/ps/slow`, whose service is on two networks, shows both, and the names the step answers to:
+`hostname -i` printed one address. The inspect of a running step in `~/lab/ps/slow`, whose service is on two networks, shows both, and the names the step answers to:
 
 ```console runnable
 $ docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{$v.IPAddress}} {{json $v.Aliases}} {{json $v.DNSNames}}{{println}}{{end}}' 296ae9636251
@@ -1433,7 +1433,7 @@ explain: "A step belongs to one service. Work that several services wait for is 
 id: own-volume
 title: Let a non-root service write to its volume
 goal: |
-  In `/root/lab/cid/own`, the service **app** runs as user `1000:1000` and writes `/data/hello.txt` into the named volume **data** when it starts. Right now it exits with `Permission denied`.
+  In `~/lab/cid/own`, the service **app** runs as user `1000:1000` and writes `/data/hello.txt` into the named volume **data** when it starts. Right now it exits with `Permission denied`.
 
   Fix it with a `pre_start` step of **app**, so that `docker compose up -d` leaves **app** running and `/data/hello.txt` owned by user 1000. Keep **app** running as `1000:1000`, and do not add another service. Bring the project up.
 setup: |
@@ -1444,11 +1444,11 @@ setup: |
   docker pull -q busybox:1.37 >/dev/null 2>&1
   docker compose -p own down -v -t 0 >/dev/null 2>&1
   docker rm -f -v $(docker ps -aq --filter label=com.docker.compose.project=own) >/dev/null 2>&1
-  rm -rf /root/lab/cid/own && mkdir -p /root/lab/cid/own
-  printf 'services:\n  app:\n    image: busybox:1.37\n    user: "1000:1000"\n    command: ["sh", "-c", "echo hello > /data/hello.txt && echo wrote && sleep infinity"]\n    init: true\n    volumes:\n      - data:/data\nvolumes:\n  data: {}\n' > /root/lab/cid/own/compose.yaml
+  rm -rf /home/learner/lab/cid/own && mkdir -p /home/learner/lab/cid/own
+  printf 'services:\n  app:\n    image: busybox:1.37\n    user: "1000:1000"\n    command: ["sh", "-c", "echo hello > /data/hello.txt && echo wrote && sleep infinity"]\n    init: true\n    volumes:\n      - data:/data\nvolumes:\n  data: {}\n' > /home/learner/lab/cid/own/compose.yaml
   # app is meant to fail here with Permission denied: that is the state the learner
   # starts from, so up's non-zero exit must not be taken for a broken setup
-  cd /root/lab/cid/own && docker compose up -d >/dev/null 2>&1 || true
+  cd /home/learner/lab/cid/own && docker compose up -d >/dev/null 2>&1 || true
 hints:
   - "A step runs as the image's user unless it sets `user`; busybox's is root."
   - "`chown -R 1000:1000 /data` in the step. The step borrows the service's mounts, so `/data` is the same volume."
@@ -1456,7 +1456,7 @@ hints:
 checks:
   - name: app is running
     run: |
-      cd /root/lab/cid/own
+      cd /home/learner/lab/cid/own
       s=$(docker inspect -f '{{.State.Status}}' own-app-1 2>&1); echo "$s"
       # when it is not running, say what the project looks like instead of leaving the next
       # reader with "no such object" and nothing else. Read-only: this starts nothing.
@@ -1466,18 +1466,18 @@ checks:
     expect: running
     within: 15
   - name: hello.txt is owned by user 1000
-    run: cd /root/lab/cid/own && docker compose exec -T app stat -c '%u %n' /data/hello.txt 2>&1
+    run: cd /home/learner/lab/cid/own && docker compose exec -T app stat -c '%u %n' /data/hello.txt 2>&1
     expect: 1000 /data/hello.txt
   - name: app still runs as 1000:1000, and has a pre_start step
-    run: cd /root/lab/cid/own && docker compose config --format json | jq -r '.services.app.user, (.services.app.pre_start | length > 0)'
+    run: cd /home/learner/lab/cid/own && docker compose config --format json | jq -r '.services.app.user, (.services.app.pre_start | length > 0)'
     expect: |-
       1000:1000
       true
   - name: No other service, and no step container left behind
-    run: cd /root/lab/cid/own && echo "services $(docker compose config --services | wc -l) kept $(docker ps -aq --filter label=com.docker.compose.hook=pre_start | wc -l)"
+    run: cd /home/learner/lab/cid/own && echo "services $(docker compose config --services | wc -l) kept $(docker ps -aq --filter label=com.docker.compose.hook=pre_start | wc -l)"
     expect: services 1 kept 0
 solution: |
-  cd /root/lab/cid/own
+  cd /home/learner/lab/cid/own
   cat > compose.yaml <<'EOF'
   services:
     app:
@@ -1494,15 +1494,15 @@ solution: |
     data: {}
   EOF
   docker compose up -d
-  cd /root
+  cd ~
 ```
 
 ```exercise
 id: fix-step-sharing
 title: Make the step's file reach the service
 prompt: |
-  In `/root/lab/cid/conf`, a `pre_start` step writes a settings file that **web** prints when it starts. **web** exits at once because it cannot find the file. Fix `compose.yaml` so that `docker compose up -d` leaves **web** running and its log shows `mode=prod`. Keep the step's command exactly as it is, keep **web**'s `working_dir` and `command`, and do not add a service.
-file: /root/lab/cid/conf/compose.yaml
+  In `~/lab/cid/conf`, a `pre_start` step writes a settings file that **web** prints when it starts. **web** exits at once because it cannot find the file. Fix `compose.yaml` so that `docker compose up -d` leaves **web** running and its log shows `mode=prod`. Keep the step's command exactly as it is, keep **web**'s `working_dir` and `command`, and do not add a service.
+file: /home/learner/lab/cid/conf/compose.yaml
 lang: yaml
 starter: |
   services:
@@ -1522,11 +1522,11 @@ before: |
   docker pull -q busybox:1.37 >/dev/null 2>&1
   docker compose -p conf down -v -t 0 >/dev/null 2>&1
   docker rm -f -v $(docker ps -aq --filter label=com.docker.compose.project=conf) >/dev/null 2>&1
-  mkdir -p /root/lab/cid/conf
+  mkdir -p /home/learner/lab/cid/conf
 checks:
   - name: "`docker compose up -d` returns 0"
     run: |
-      cd /root/lab/cid/conf
+      cd /home/learner/lab/cid/conf
       out=$(docker compose up -d 2>&1); c=$?
       echo "exit $c"
       # the WHOLE output when it fails: `| tail -3` here used to cut the error off and leave
@@ -1539,10 +1539,10 @@ checks:
     expect: running
     within: 10
   - name: web printed the settings the step wrote
-    run: cd /root/lab/cid/conf && docker compose logs --no-log-prefix web 2>&1
+    run: cd /home/learner/lab/cid/conf && docker compose logs --no-log-prefix web 2>&1
     expect: mode=prod
   - name: The step and web's command are unchanged, and there is one service
-    run: cd /root/lab/cid/conf && docker compose config --format json | jq -c '[(.services | keys), .services.web.pre_start[0].command, .services.web.working_dir]'
+    run: cd /home/learner/lab/cid/conf && docker compose config --format json | jq -c '[(.services | keys), .services.web.pre_start[0].command, .services.web.working_dir]'
     expect: '[["web"],["sh","-c","echo mode=prod > settings"],"/conf"]'
 solution: |
   services:

@@ -412,13 +412,13 @@ placeholder: docker compose bridge …
 id: bridge-convert
 title: Manifests with the right replica count
 goal: |
-  `/root/lab/cid/bridge/compose.yaml` describes project **shop**, whose **api** service has `deploy.replicas: 2`. Generate its Kubernetes manifests into `/root/lab/cid/bridge/k8s`, so that the **api** Deployment asks for **2** replicas. Keep the rest of the file as it is.
+  `~/lab/cid/bridge/compose.yaml` describes project **shop**, whose **api** service has `deploy.replicas: 2`. Generate its Kubernetes manifests into `~/lab/cid/bridge/k8s`, so that the **api** Deployment asks for **2** replicas. Keep the rest of the file as it is.
 hints:
   - "The default templates read `scale`, not `deploy.replicas`."
   - "`docker compose bridge convert -o k8s -y`."
 setup: |
-  rm -rf /root/lab/cid/bridge && mkdir -p /root/lab/cid/bridge
-  cat > /root/lab/cid/bridge/compose.yaml <<'EOF'
+  rm -rf /home/learner/lab/cid/bridge && mkdir -p /home/learner/lab/cid/bridge
+  cat > /home/learner/lab/cid/bridge/compose.yaml <<'EOF'
   name: shop
   services:
     web:
@@ -434,7 +434,7 @@ setup: |
   EOF
 checks:
   - name: The manifests are in k8s, with a base and a desktop overlay
-    run: cd /root/lab/cid/bridge/k8s && ls base/kustomization.yaml base/api-deployment.yaml base/web-deployment.yaml base/api-data-persistentVolumeClaim.yaml overlays/desktop/kustomization.yaml
+    run: cd /home/learner/lab/cid/bridge/k8s && ls base/kustomization.yaml base/api-deployment.yaml base/web-deployment.yaml base/api-data-persistentVolumeClaim.yaml overlays/desktop/kustomization.yaml
     expect: |-
       base/api-data-persistentVolumeClaim.yaml
       base/api-deployment.yaml
@@ -442,14 +442,14 @@ checks:
       base/web-deployment.yaml
       overlays/desktop/kustomization.yaml
   - name: The api Deployment asks for 2 replicas
-    run: awk '$1 == "replicas:" {print $2}' /root/lab/cid/bridge/k8s/base/api-deployment.yaml
+    run: awk '$1 == "replicas:" {print $2}' /home/learner/lab/cid/bridge/k8s/base/api-deployment.yaml
     expect: "2"
   - name: web is published on 8180
     run: |-
-      grep -c 'port: 8180' /root/lab/cid/bridge/k8s/base/web-service.yaml
+      grep -c 'port: 8180' /home/learner/lab/cid/bridge/k8s/base/web-service.yaml
     expect: "1"
 solution: |
-  cd /root/lab/cid/bridge
+  cd /home/learner/lab/cid/bridge
   cat > compose.yaml <<'EOF'
   name: shop
   services:
@@ -464,22 +464,22 @@ solution: |
     data:
   EOF
   docker compose bridge convert -o k8s -y
-  cd /root
+  cd ~
 ```
 
 ```task
 id: team-labels
 title: A transformation of your own
 goal: |
-  Every service in `/root/lab/cid/teams/compose.yaml` has an `x-team` extension field. Create a transformation in `/root/lab/cid/teams/transform` from `docker/compose-bridge-kubernetes`, and change its Deployment template so each Deployment's own labels, under `metadata`, include `team` with the service's `x-team` value. Build it as the image **lab/team-bridge**, and convert the project with it into `/root/lab/cid/teams/out`.
+  Every service in `~/lab/cid/teams/compose.yaml` has an `x-team` extension field. Create a transformation in `~/lab/cid/teams/transform` from `docker/compose-bridge-kubernetes`, and change its Deployment template so each Deployment's own labels, under `metadata`, include `team` with the service's `x-team` value. Build it as the image **lab/team-bridge**, and convert the project with it into `~/lab/cid/teams/out`.
 hints:
   - "`docker compose bridge transformations create --from docker/compose-bridge-kubernetes transform`."
   - "In `transform/templates/base/deployment.tmpl`, the service is `$service`, and `{{ index $service \"x-team\" }}` reads a key with a dash."
   - "`docker build -t lab/team-bridge transform`, then `docker compose bridge convert -t lab/team-bridge -o out -y`."
 setup: |
   docker image rm -f lab/team-bridge >/dev/null 2>&1
-  rm -rf /root/lab/cid/teams && mkdir -p /root/lab/cid/teams
-  cat > /root/lab/cid/teams/compose.yaml <<'EOF'
+  rm -rf /home/learner/lab/cid/teams && mkdir -p /home/learner/lab/cid/teams
+  cat > /home/learner/lab/cid/teams/compose.yaml <<'EOF'
   name: shop
   services:
     web:
@@ -495,20 +495,20 @@ checks:
     run: docker compose bridge transformations list | awk '{print $2}' | grep -x lab/team-bridge
     expect: lab/team-bridge
   - name: The Deployments carry the team labels
-    run: cd /root/lab/cid/teams/out/base && for s in api web; do awk '/^metadata:/{m=1; next} /^spec:/{m=0} m && $1 == "team:" {print FILENAME, $2}' $s-deployment.yaml; done
+    run: cd /home/learner/lab/cid/teams/out/base && for s in api web; do awk '/^metadata:/{m=1; next} /^spec:/{m=0} m && $1 == "team:" {print FILENAME, $2}' $s-deployment.yaml; done
     expect: |-
       api-deployment.yaml payments
       web-deployment.yaml storefront
   - name: The template, not the output, was changed
-    run: grep -c 'x-team' /root/lab/cid/teams/transform/templates/base/deployment.tmpl
+    run: grep -c 'x-team' /home/learner/lab/cid/teams/transform/templates/base/deployment.tmpl
     match: '[1-9][0-9]*'
 solution: |
-  cd /root/lab/cid/teams
+  cd /home/learner/lab/cid/teams
   docker compose bridge transformations create --from docker/compose-bridge-kubernetes transform
   sed -i '/^    com.docker.compose.service: {{ \$name }}$/a\    team: {{ index $service "x-team" }}' transform/templates/base/deployment.tmpl
   docker build -t lab/team-bridge transform
   docker compose bridge convert -t lab/team-bridge -o out -y
-  cd /root
+  cd ~
 ```
 
 ```mistakes Common mistakes

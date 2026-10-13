@@ -213,7 +213,7 @@ The honest test is not whether `up` succeeds. It is whether the Engine received 
 `docker inspect` answers:
 
 ```sh runnable
-mkdir -p /root/lab/cid/legacy && cd /root/lab/cid/legacy
+mkdir -p /home/learner/lab/cid/legacy && cd /home/learner/lab/cid/legacy
 cat > compose.yaml <<'EOF'
 name: legacy
 services:
@@ -457,16 +457,16 @@ placeholder: docker compose …
 id: fleet
 title: Three bounded replicas
 goal: |
-  In `/root/lab/cid/fleet`, run project **fleet** with service **api** (`nginx:alpine`): **3** replicas, published on host ports **8150 to 8152**, each limited to half a CPU, 128 MB of memory and 200 processes, and restarted on failure at most 5 times. Keep the replica count in the file, so a plain `docker compose up -d` keeps three.
+  In `~/lab/cid/fleet`, run project **fleet** with service **api** (`nginx:alpine`): **3** replicas, published on host ports **8150 to 8152**, each limited to half a CPU, 128 MB of memory and 200 processes, and restarted on failure at most 5 times. Keep the replica count in the file, so a plain `docker compose up -d` keeps three.
 hints:
   - "`deploy.replicas`, `deploy.resources.limits` with `cpus`, `memory` and `pids`, and `deploy.restart_policy`."
   - "`ports: [\"8150-8152:80\"]`."
 setup: |
   docker compose -p fleet down >/dev/null 2>&1
-  rm -rf /root/lab/cid/fleet && mkdir -p /root/lab/cid/fleet
+  rm -rf /home/learner/lab/cid/fleet && mkdir -p /home/learner/lab/cid/fleet
 checks:
   - name: Three replicas, and a plain up keeps them
-    run: cd /root/lab/cid/fleet && docker compose up -d >/dev/null 2>&1; docker ps -q --filter label=com.docker.compose.project=fleet --filter label=com.docker.compose.service=api | wc -l
+    run: cd /home/learner/lab/cid/fleet && docker compose up -d >/dev/null 2>&1; docker ps -q --filter label=com.docker.compose.project=fleet --filter label=com.docker.compose.service=api | wc -l
     expect: "3"
   - name: Each has the limits and the restart policy
     run: docker inspect $(docker ps -q --filter label=com.docker.compose.project=fleet --filter label=com.docker.compose.service=api) -f '{{.HostConfig.NanoCpus}} {{.HostConfig.Memory}} {{.HostConfig.PidsLimit}} {{.HostConfig.RestartPolicy.Name}}:{{.HostConfig.RestartPolicy.MaximumRetryCount}}' | sort -u
@@ -476,7 +476,7 @@ checks:
     expect: "200 200 200"
     within: 15
 solution: |
-  mkdir -p /root/lab/cid/fleet && cd /root/lab/cid/fleet
+  mkdir -p /home/learner/lab/cid/fleet && cd /home/learner/lab/cid/fleet
   cat > compose.yaml <<'EOF'
   name: fleet
   services:
@@ -495,7 +495,7 @@ solution: |
           max_attempts: 5
   EOF
   docker compose up -d
-  cd /root
+  cd ~
 ```
 
 ```mistakes Common mistakes

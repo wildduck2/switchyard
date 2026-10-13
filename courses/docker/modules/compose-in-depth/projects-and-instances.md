@@ -45,8 +45,8 @@ $ docker inspect -f '{{json .Config.Labels}}' myshop-web-1 | jq
   "com.docker.compose.image": "sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f",
   "com.docker.compose.oneoff": "False",
   "com.docker.compose.project": "myshop",
-  "com.docker.compose.project.config_files": "/root/lab/proj/My.Shop/compose.yaml",
-  "com.docker.compose.project.working_dir": "/root/lab/proj/My.Shop",
+  "com.docker.compose.project.config_files": "/home/learner/lab/proj/My.Shop/compose.yaml",
+  "com.docker.compose.project.working_dir": "/home/learner/lab/proj/My.Shop",
   "com.docker.compose.service": "web",
   "com.docker.compose.version": "5.5.1"
 }
@@ -132,7 +132,7 @@ From highest to lowest:
 `docker compose config --format json | jq -r .name` answers the question without starting anything, which makes the whole hierarchy checkable in one directory. Each line below adds one source to the one above it:
 
 ```console runnable
-$ cd /root/lab/proj/My.Shop                                    # directory only
+$ cd /home/learner/lab/proj/My.Shop                                    # directory only
 $ docker compose config --format json | jq -r .name
 myshop
 $ docker compose -f with-name.yaml config --format json | jq -r .name
@@ -187,8 +187,8 @@ explain: "Only -p on the command line would win over COMPOSE_PROJECT_NAME."
 ```console runnable
 $ docker compose ls
 NAME                STATUS              CONFIG FILES
-site-blue           running(1)          /root/lab/proj/My.Shop/compose.yaml
-site-green          running(1)          /root/lab/proj/My.Shop/compose.yaml
+site-blue           running(1)          /home/learner/lab/proj/My.Shop/compose.yaml
+site-green          running(1)          /home/learner/lab/proj/My.Shop/compose.yaml
 ```
 
 Three columns, and the two projects above show what each one is for:
@@ -201,7 +201,7 @@ The label is the whole of that mechanism, and you can read it the same way `ls` 
 
 ```console runnable
 $ docker inspect -f '{{index .Config.Labels "com.docker.compose.project.config_files"}}' myshop-web-1
-/root/lab/proj/My.Shop/compose.yaml
+/home/learner/lab/proj/My.Shop/compose.yaml
 ```
 
 That is one of ten. Everything Compose knows about a container is on the container, because Compose keeps no state of its own anywhere:
@@ -214,8 +214,8 @@ com.docker.compose.depends_on =
 com.docker.compose.image = sha256:84dd96a0337ae0f15be81afa8c6bd99d06a514a2ab71a1503aba91ce4392ecc2
 com.docker.compose.oneoff = False
 com.docker.compose.project = site-blue
-com.docker.compose.project.config_files = /root/lab/proj/My.Shop/compose.yaml
-com.docker.compose.project.working_dir = /root/lab/proj/My.Shop
+com.docker.compose.project.config_files = /home/learner/lab/proj/My.Shop/compose.yaml
+com.docker.compose.project.working_dir = /home/learner/lab/proj/My.Shop
 com.docker.compose.service = web
 com.docker.compose.version = 5.5.1
 maintainer = NGINX Docker Maintainers <docker-maint@nginx.com>
@@ -252,7 +252,7 @@ STATUS summarises every container in the project, so a project that is partly up
 ```console runnable
 $ docker compose ls -a
 NAME                STATUS                  CONFIG FILES
-myshop              exited(1), running(1)   /root/lab/proj/My.Shop/compose.yaml
+myshop              exited(1), running(1)   /home/learner/lab/proj/My.Shop/compose.yaml
 ```
 
 One container exited and one is running - one project, one row, both states. This is also why `running(1)` on its own is worth reading carefully: it means every container in the project is running, not that the project has one container.
@@ -265,7 +265,7 @@ $ docker compose ls --format json | jq
   {
     "Name": "myshop",
     "Status": "running(1)",
-    "ConfigFiles": "/root/lab/proj/My.Shop/compose.yaml"
+    "ConfigFiles": "/home/learner/lab/proj/My.Shop/compose.yaml"
   }
 ]
 ```
@@ -291,12 +291,12 @@ $ docker compose -p nofile up -d
 no configuration file provided: not found
 $ echo $?
 1
-$ docker compose -f /root/lab/proj/My.Shop/compose.yaml -p withf up -d
+$ docker compose -f /home/learner/lab/proj/My.Shop/compose.yaml -p withf up -d
  Container withf-web-1 Started
 $ echo $?
 0
 $ docker inspect withf-web-1 -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}'
-/root/lab/proj/My.Shop
+/home/learner/lab/proj/My.Shop
 ```
 
 `-f` with a path makes `up` work from anywhere, and note the `working_dir` label: it is the **file's** directory, not the one you ran the command in. Every relative path in the file - a build context, a bind mount, an `env_file` - resolves against that, so `-f` from elsewhere behaves exactly as if you had been standing in the project directory.
@@ -473,22 +473,22 @@ explain: "What the project creates is prefixed; what the file fixes globally is 
 id: two-instances
 title: Blue and green
 goal: |
-  `/root/lab/cid/site/compose.yaml` publishes **web** on the fixed host port 8170. Change it so the host port comes from the variable **WEB_PORT**, defaulting to 8170. Then run two instances of that file from its directory: project **site-blue** on port **8171** and project **site-green** on port **8172**. No other project should run from that file.
+  `~/lab/cid/site/compose.yaml` publishes **web** on the fixed host port 8170. Change it so the host port comes from the variable **WEB_PORT**, defaulting to 8170. Then run two instances of that file from its directory: project **site-blue** on port **8171** and project **site-green** on port **8172**. No other project should run from that file.
 hints:
   - "`ports: [\"${WEB_PORT:-8170}:80\"]`."
   - "`WEB_PORT=8171 docker compose -p site-blue up -d`, and the same for green."
 setup: |
   for p in site site-blue site-green; do docker compose -p $p down >/dev/null 2>&1; done
-  rm -rf /root/lab/cid/site && mkdir -p /root/lab/cid/site
-  printf 'services:\n  web:\n    image: nginx:alpine\n    ports: ["8170:80"]\n' > /root/lab/cid/site/compose.yaml
+  rm -rf /home/learner/lab/cid/site && mkdir -p /home/learner/lab/cid/site
+  printf 'services:\n  web:\n    image: nginx:alpine\n    ports: ["8170:80"]\n' > /home/learner/lab/cid/site/compose.yaml
 checks:
   - name: The host port comes from WEB_PORT, with 8170 as the default
-    run: cd /root/lab/cid/site && WEB_PORT=9999 docker compose config --format json | jq -r '.services.web.ports[0].published' && env -u WEB_PORT docker compose config --format json | jq -r '.services.web.ports[0].published'
+    run: cd /home/learner/lab/cid/site && WEB_PORT=9999 docker compose config --format json | jq -r '.services.web.ports[0].published' && env -u WEB_PORT docker compose config --format json | jq -r '.services.web.ports[0].published'
     expect: |-
       9999
       8170
   - name: Exactly site-blue and site-green run from the file
-    run: docker compose ls -a --format json | jq -r '.[] | select(.ConfigFiles == "/root/lab/cid/site/compose.yaml") | .Name' | sort
+    run: docker compose ls -a --format json | jq -r '.[] | select(.ConfigFiles == "/home/learner/lab/cid/site/compose.yaml") | .Name' | sort
     expect: |-
       site-blue
       site-green
@@ -500,7 +500,7 @@ checks:
       200 200
     within: 15
 solution: |
-  cd /root/lab/cid/site
+  cd /home/learner/lab/cid/site
   cat > compose.yaml <<'EOF'
   services:
     web:
@@ -509,7 +509,7 @@ solution: |
   EOF
   WEB_PORT=8171 docker compose -p site-blue up -d
   WEB_PORT=8172 docker compose -p site-green up -d
-  cd /root
+  cd ~
 ```
 
 ```mistakes Common mistakes
