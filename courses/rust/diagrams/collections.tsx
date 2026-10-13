@@ -91,3 +91,62 @@ export function VecGrowth({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** one char of the string in Utf8Bytes: the char over its bytes, its bytes with their indexes, and the bit pattern of its length */
+function CharBytes({ x, ch, code, bytes, pattern, cell = 60 }: { x: number; ch: string; code: string; bytes: number[]; pattern: string; cell?: number }) {
+  const w = bytes.length * cell
+  return (
+    <g>
+      <Box x={x} y={52} w={w} h={44} tone="strong" label={ch} sub={code} mono />
+      {bytes.map((b, i) => (
+        <g key={`${i}${b}`}>
+          <Box x={x + i * cell} y={128} w={cell} h={40} r={0} tone={i === 0 ? "accent" : "muted"} label={String(b)} mono />
+        </g>
+      ))}
+      <Text x={x + w / 2} y={186} mono size={11} muted>
+        {pattern}
+      </Text>
+    </g>
+  )
+}
+
+/** "aé€🦀" as four chars over its ten UTF-8 bytes: one to four bytes per char, the first byte saying how many */
+export function Utf8Bytes({ caption }: { caption?: string }) {
+  const cell = 60
+  const x0 = 80
+  return (
+    <Figure
+      viewBox="0 0 760 290"
+      label="The string aé€🦀 is four chars in ten bytes. a, U+0061, is one byte, 97, of the form 0xxxxxxx. é, U+00E9, is two bytes, 195 and 169: 110xxxxx then 10xxxxxx. €, U+20AC, is three bytes, 226, 130 and 172: 1110xxxx then two of 10xxxxxx. The crab emoji, U+1F980, is four bytes, 240, 159, 166 and 128: 11110xxx then three of 10xxxxxx. Byte indexes run from 0 to 9. The char boundaries are at 0, 1, 3, 6 and 10, and a string slice can only start or end there. len() is 10; chars().count() is 4."
+      caption={caption}
+    >
+      <Text x={20} y={74} anchor="start" size={12} muted>
+        chars
+      </Text>
+      <Text x={20} y={148} anchor="start" size={12} muted>
+        bytes
+      </Text>
+      {Array.from({ length: 10 }, (_, i) => (
+        <Text key={`index${i}`} x={x0 + i * cell + cell / 2} y={116} mono size={11} muted>
+          {i}
+        </Text>
+      ))}
+      <CharBytes x={x0} ch="a" code="U+0061" bytes={[97]} pattern="0xxxxxxx" />
+      <CharBytes x={x0 + cell} ch="é" code="U+00E9" bytes={[195, 169]} pattern="110xxxxx 10xxxxxx" />
+      <CharBytes x={x0 + 3 * cell} ch="€" code="U+20AC" bytes={[226, 130, 172]} pattern="1110xxxx + 2 × 10xxxxxx" />
+      <CharBytes x={x0 + 6 * cell} ch="🦀" code="U+1F980" bytes={[240, 159, 166, 128]} pattern="11110xxx + 3 × 10xxxxxx" />
+      {[0, 1, 3, 6, 10].map((b) => (
+        <path key={`boundary${b}`} d={`M${x0 + b * cell},44 L${x0 + b * cell},176`} className="fill-none stroke-foreground stroke-[2]" />
+      ))}
+      <Text x={380} y={226} size={12} muted>
+        Char boundaries at 0, 1, 3, 6 and 10: a slice can only start or end there.
+      </Text>
+      <Text x={380} y={250} size={12} muted>
+        The first byte of a char says how many bytes it has; the rest start with 10.
+      </Text>
+      <Text x={380} y={274} size={12} mono muted>
+        len() is 10, chars().count() is 4
+      </Text>
+    </Figure>
+  )
+}

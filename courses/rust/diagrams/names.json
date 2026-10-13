@@ -11,5 +11,6 @@
   "enum-layout",
   "pattern-places",
   "module-files",
-  "vec-growth"
+  "vec-growth",
+  "utf8-bytes"
 ]
