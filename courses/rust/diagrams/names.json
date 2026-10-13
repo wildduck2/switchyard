@@ -10,5 +10,6 @@
   "method-receivers",
   "enum-layout",
   "pattern-places",
-  "module-files"
+  "module-files",
+  "vec-growth"
 ]

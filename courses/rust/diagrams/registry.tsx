@@ -1,5 +1,6 @@
 import type { ComponentType } from "react"
 
+import { VecGrowth } from "./collections"
 import { EnumLayout, PatternPlaces } from "./enums"
 import { IntegerRanges } from "./integers"
 import { ModuleFiles } from "./modules"
@@ -23,5 +24,6 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "enum-layout": EnumLayout,
   "pattern-places": PatternPlaces,
   "module-files": ModuleFiles,
+  "vec-growth": VecGrowth,
   "toolchain-map": ToolchainMap,
 }
