@@ -389,7 +389,7 @@ solution: |
   openssl x509 -req -days 365 -sha256 -in client.csr -CA ca.pem -CAkey ca-key.pem -CAcreateserial -out cert.pem -extfile client.cnf
   scp ca.pem server-cert.pem server-key.pem node2:
   ssh node2 'sudo mkdir -p /etc/docker/tls && sudo mv ca.pem server-cert.pem server-key.pem /etc/docker/tls/ && sudo chown root:root /etc/docker/tls/*'
-  ssh node2 'jq ". + {tlsverify: true, tlscacert: \"/etc/docker/tls/ca.pem\", tlscert: \"/etc/docker/tls/server-cert.pem\", tlskey: \"/etc/docker/tls/server-key.pem\"} | .hosts += [\"tcp://0.0.0.0:2376\"]" /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart'
+  ssh node2 'jq ". + {tlsverify: true, tlscacert: \"/etc/docker/tls/ca.pem\", tlscert: \"/etc/docker/tls/server-cert.pem\", tlskey: \"/etc/docker/tls/server-key.pem\"} | .hosts += [\"tcp://0.0.0.0:2376\"]" /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart'
   docker context create node2-tls --docker "host=tcp://node2:2376,ca=/home/learner/lab/tls/ca.pem,cert=/home/learner/lab/tls/cert.pem,key=/home/learner/lab/tls/key.pem"
 ```
 

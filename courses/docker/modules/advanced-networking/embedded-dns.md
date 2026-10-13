@@ -1603,7 +1603,7 @@ explain: "A query needs one of 1024 places to be forwarded, and waits at most 4 
 With the daemon's debug mode on, dockerd logs what the resolver does with each query. Debug mode can be switched on with a reload, without restarting containers (the lesson *Daemon logs and debugging* in the Engine administration module covers it). `probe` still uses the stand-in, back in its normal mode:
 
 ```console runnable
-$ jq '. + {debug: true}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd reload; sleep 1; docker info -f '{{.Debug}}'
+$ jq '. + {debug: true}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd reload; sleep 1; docker info -f '{{.Debug}}'
 true
 $ wc -l < /var/log/dockerd.log > ~/mark; pid=$(docker inspect -f '{{.State.Pid}}' probe); sudo nsenter -t $pid -n dig @127.0.0.11 web +short; sudo nsenter -t $pid -n dig @127.0.0.11 -x 172.18.0.2 +short
 172.18.0.2
@@ -1679,7 +1679,7 @@ time="2026-09-30T22:37:27.451055334Z" level=debug msg="[resolver] external DNS u
 $ rm /tmp/up.mode; wc -l < /var/log/dockerd.log > ~/mark; pid=$(docker inspect -f '{{.State.Pid}}' probe); sudo nsenter -t $pid -n dig @127.0.0.11 nosuchname +short; sudo nsenter -t $pid -n dig @127.0.0.11 web AAAA +short
 $ tail -n +$(($(cat ~/mark)+1)) /var/log/dockerd.log | grep resolver
 time="2026-09-30T22:37:27.548903543Z" level=debug msg="[resolver] lookup for web.: IP []"
-$ jq '.debug = false' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd reload; sleep 1; docker info -f '{{.Debug}}'
+$ jq '.debug = false' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd reload; sleep 1; docker info -f '{{.Debug}}'
 false
 ```
 
@@ -1784,7 +1784,7 @@ The lesson *DNS, hostnames, and hosts entries* in the Networking module covers `
 The Engine can write its rules with nftables instead of iptables (the lesson *Filtering traffic to containers* in this module covers it). The resolver's rules change with it:
 
 ```console runnable
-$ jq '. + {"firewall-backend": "nftables"}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; docker info -f '{{.FirewallBackend.Driver}}'
+$ jq '. + {"firewall-backend": "nftables"}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; docker info -f '{{.FirewallBackend.Driver}}'
 nftables
 $ docker start web client >/dev/null; pid=$(docker inspect -f '{{.State.Pid}}' client); sudo nsenter -t $pid -n nft list ruleset
 table ip docker-dns {

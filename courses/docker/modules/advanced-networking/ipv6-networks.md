@@ -916,7 +916,7 @@ The node's daemon.json has only the sandbox's settings; the default bridge has `
 ### ipv6 and fixed-cidr-v6
 
 ```console runnable
-$ jq '. + {"ipv6": true, "fixed-cidr-v6": "fd00:b1::/64"}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; docker network inspect -f '{{.EnableIPv6}} {{json .IPAM.Config}}' bridge
+$ jq '. + {"ipv6": true, "fixed-cidr-v6": "fd00:b1::/64"}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; docker network inspect -f '{{.EnableIPv6}} {{json .IPAM.Config}}' bridge
 true [{"Subnet":"172.17.0.0/16","Gateway":"172.17.0.1"},{"Subnet":"fd00:b1::/64","IPRange":"fd00:b1::/64","Gateway":"fd00:b1::1"}]
 ```
 
@@ -963,7 +963,7 @@ Publishing on the default bridge works in both families too: `[::]:8089`, and a 
 Now delete `fixed-cidr-v6` and restart:
 
 ```console runnable
-$ jq 'del(.["fixed-cidr-v6"])' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; docker network inspect -f '{{.EnableIPv6}} {{json .IPAM.Config}}' bridge; docker network create --ipv6 after; docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' after; docker network rm after
+$ jq 'del(.["fixed-cidr-v6"])' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; docker network inspect -f '{{.EnableIPv6}} {{json .IPAM.Config}}' bridge; docker network create --ipv6 after; docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' after; docker network rm after
 true [{"Subnet":"172.17.0.0/16","Gateway":"172.17.0.1"},{"Subnet":"fd00:b1::/64","Gateway":"fd00:b1::1"}]
 fa6a0443441e0a7d8623b6b2d5a8073f399a6a7afa8c2fea7dfb6cff0a11f869
 172.18.0.0/16 fdc5:4d9d:f7ae::/64
@@ -1029,7 +1029,7 @@ func selectBIP(
 The docs' daemon.json example, with documentation addresses:
 
 ```console runnable
-$ jq '. + {"bip6": "2001:db8::1111/64", "fixed-cidr-v6": "2001:db8::/64", "default-gateway-v6": "2001:db8:abcd::89"}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && jq -c . /etc/docker/daemon.json; dockerd --validate --config-file /etc/docker/daemon.json
+$ jq '. + {"bip6": "2001:db8::1111/64", "fixed-cidr-v6": "2001:db8::/64", "default-gateway-v6": "2001:db8:abcd::89"}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && jq -c . /etc/docker/daemon.json; dockerd --validate --config-file /etc/docker/daemon.json
 {"hosts":["unix:///var/run/docker.sock"],"registry-mirrors":["http://mirror:5000"],"ipv6":true,"bip6":"2001:db8::1111/64","fixed-cidr-v6":"2001:db8::/64","default-gateway-v6":"2001:db8:abcd::89"}
 configuration OK
 ```
@@ -1080,7 +1080,7 @@ and every auxiliary address must be inside the network's subnet (from the source
 `bip6` makes the subnet `2001:db8::/64`, and `2001:db8:abcd::89` isn't in it. `dockerd --validate` checks the file's syntax and each value, not this, because this is only checked when the bridge network is built. Move the gateway inside the subnet:
 
 ```console runnable
-$ jq '.["default-gateway-v6"] = "2001:db8::89"' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; docker network inspect -f '{{.EnableIPv6}} {{json .IPAM.Config}}' bridge; ip -6 addr show docker0 | grep inet6
+$ jq '.["default-gateway-v6"] = "2001:db8::89"' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; docker network inspect -f '{{.EnableIPv6}} {{json .IPAM.Config}}' bridge; ip -6 addr show docker0 | grep inet6
 true [{"Subnet":"172.17.0.0/16","Gateway":"172.17.0.1"},{"Subnet":"2001:db8::/64","IPRange":"2001:db8::/64","Gateway":"2001:db8::1111","AuxiliaryAddresses":{"DefaultGatewayIPv6":"2001:db8::89"}}]
     inet6 2001:db8::1111/64 scope global nodad
     inet6 fe80::2072:b1ff:fe8f:6e6b/64 scope link proto kernel_ll
@@ -1112,7 +1112,7 @@ default via 2001:db8::89 dev eth0  metric 1024
 ### ipv6 off wins
 
 ```console runnable
-$ jq '. + {"ipv6": false, "fixed-cidr-v6": "fd00:b1::/64"} | del(.bip6, .["default-gateway-v6"])' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && jq -c . /etc/docker/daemon.json && sudo sandbox-dockerd restart; docker network inspect -f '{{.EnableIPv6}} {{json .IPAM.Config}}' bridge
+$ jq '. + {"ipv6": false, "fixed-cidr-v6": "fd00:b1::/64"} | del(.bip6, .["default-gateway-v6"])' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && jq -c . /etc/docker/daemon.json && sudo sandbox-dockerd restart; docker network inspect -f '{{.EnableIPv6}} {{json .IPAM.Config}}' bridge
 {"hosts":["unix:///var/run/docker.sock"],"registry-mirrors":["http://mirror:5000"],"ipv6":false,"fixed-cidr-v6":"fd00:b1::/64"}
 false [{"Subnet":"172.17.0.0/16","Gateway":"172.17.0.1"}]
 ```
@@ -1145,7 +1145,7 @@ false
 The original file, `EnableIPv6` false, no IPv6 address at all on docker0 (the `grep inet6` printed nothing), and `disable_ipv6` `0`. Now `"ipv6": true` on its own:
 
 ```console runnable
-$ jq '. + {"ipv6": true}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; docker network inspect -f '{{json .IPAM.Config}}' bridge
+$ jq '. + {"ipv6": true}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; docker network inspect -f '{{json .IPAM.Config}}' bridge
 [{"Subnet":"172.17.0.0/16","Gateway":"172.17.0.1"},{"Subnet":"fdc5:4d9d:f7ae::/64","Gateway":"fdc5:4d9d:f7ae::1"}]
 ```
 
@@ -1203,7 +1203,7 @@ To choose where subnets come from, the docs say (from the docs):
 Their example, one IPv4 pool and one IPv6 pool, each giving 256 subnets:
 
 ```console runnable
-$ jq '. + {"default-address-pools": [{"base": "172.17.0.0/16", "size": 24}, {"base": "2001:db8::/56", "size": 64}]}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; docker network inspect -f '{{json .IPAM.Config}}' bridge; for n in p1 p2 p3; do docker network create --ipv6 $n >/dev/null; docker network inspect -f '{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}' $n; done; docker network rm p1 p2 p3
+$ jq '. + {"default-address-pools": [{"base": "172.17.0.0/16", "size": 24}, {"base": "2001:db8::/56", "size": 64}]}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; docker network inspect -f '{{json .IPAM.Config}}' bridge; for n in p1 p2 p3; do docker network create --ipv6 $n >/dev/null; docker network inspect -f '{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}' $n; done; docker network rm p1 p2 p3
 [{"Subnet":"172.17.0.0/24","Gateway":"172.17.0.1"}]
 p1 172.17.1.0/24 2001:db8::/64
 p2 172.17.2.0/24 2001:db8:0:1::/64
@@ -1220,7 +1220,7 @@ p3
 What if you forget the IPv4 pools?
 
 ```console runnable
-$ jq '.["default-address-pools"] = [{"base": "fd00:77::/56", "size": 64}]' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && jq -c '.["default-address-pools"]' /etc/docker/daemon.json; sudo sandbox-dockerd restart; grep 'failed to start' /var/log/dockerd.log | tail -1
+$ jq '.["default-address-pools"] = [{"base": "fd00:77::/56", "size": 64}]' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && jq -c '.["default-address-pools"]' /etc/docker/daemon.json; sudo sandbox-dockerd restart; grep 'failed to start' /var/log/dockerd.log | tail -1
 [{"base":"fd00:77::/56","size":64}]
 dockerd exited as it started, three times. See: sandbox-dockerd logs
 failed to start daemon: Error initializing network controller: error creating default "bridge" network: invalid address pool
@@ -1233,7 +1233,7 @@ The daemon won't start: `error creating default "bridge" network: invalid addres
 `default-network-opts` in daemon.json sets driver options for every new network of a driver. `com.docker.network.enable_ipv6` is the option behind `--ipv6`:
 
 ```console runnable
-$ sudo sandbox-dockerd config-reset; jq '. + {"default-network-opts": {"bridge": {"com.docker.network.enable_ipv6": "true"}}}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; docker network create dn1 >/dev/null; docker network create --ipv6=false dn2 >/dev/null; docker network inspect -f '{{.Name}} {{.EnableIPv6}} {{json .Options}}' dn1 dn2; docker network inspect -f '{{.EnableIPv6}}' bridge; docker network rm dn1 dn2
+$ sudo sandbox-dockerd config-reset; jq '. + {"default-network-opts": {"bridge": {"com.docker.network.enable_ipv6": "true"}}}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; docker network create dn1 >/dev/null; docker network create --ipv6=false dn2 >/dev/null; docker network inspect -f '{{.Name}} {{.EnableIPv6}} {{json .Options}}' dn1 dn2; docker network inspect -f '{{.EnableIPv6}}' bridge; docker network rm dn1 dn2
 dn1 true {"com.docker.network.enable_ipv6":"true"}
 dn2 false {}
 false
@@ -1256,7 +1256,7 @@ The docs warn (from the docs):
 Try it on IPv6 only:
 
 ```console runnable
-$ sudo sandbox-dockerd config-reset; jq '. + {"ip6tables": false}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; docker network create --ipv6 n6 >/dev/null; docker run -d --name p6 --network n6 -p 8090:80 nginx:alpine >/dev/null; sleep 1; docker port p6
+$ sudo sandbox-dockerd config-reset; jq '. + {"ip6tables": false}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; docker network create --ipv6 n6 >/dev/null; docker run -d --name p6 --network n6 -p 8090:80 nginx:alpine >/dev/null; sleep 1; docker port p6
 80/tcp -> 0.0.0.0:8090
 80/tcp -> [::]:8090
 ```
@@ -1889,7 +1889,7 @@ checks:
     run: docker run --rm alpine ip -6 -o addr show eth0 scope global | awk '{print $4}'
     match: 'fd00:b1::[0-9a-f:]+/64'
 solution: |
-  jq '. + {"ipv6": true, "fixed-cidr-v6": "fd00:b1::/64"}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+  jq '. + {"ipv6": true, "fixed-cidr-v6": "fd00:b1::/64"}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
   sudo sandbox-dockerd restart
 ```
 
@@ -1911,7 +1911,7 @@ checks:
     run: docker network create poolcheck4 >/dev/null && docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' poolcheck4; docker network rm poolcheck4 >/dev/null 2>&1
     match: '.*[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/[0-9]+.*'
 solution: |
-  jq '. + {"default-address-pools": [{"base": "172.17.0.0/16", "size": 24}, {"base": "fd00:77::/56", "size": 64}]}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+  jq '. + {"default-address-pools": [{"base": "172.17.0.0/16", "size": 24}, {"base": "fd00:77::/56", "size": 64}]}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
   sudo sandbox-dockerd restart
 ```
 

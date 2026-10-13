@@ -426,7 +426,7 @@ solution: |
   echo "stopped" >> /home/learner/lab/eng/trace
   sudo rsync -aHAX /var/lib/docker/ /mnt/docker-data/ 2>> /home/learner/lab/eng/rsync.err
   echo "rsync=$? newroot=$(sudo du -sm /mnt/docker-data 2>/dev/null | cut -f1)MB" >> /home/learner/lab/eng/trace
-  jq '. + {"data-root": "/mnt/docker-data"}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+  jq '. + {"data-root": "/mnt/docker-data"}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
   echo "daemon.json edited" >> /home/learner/lab/eng/trace
   sudo sandbox-dockerd start
 ```
@@ -453,7 +453,7 @@ checks:
     run: docker network inspect bridge backend -f '{{(index .IPAM.Config 0).Subnet}}'
     match: '10\.201\.[0-9]+\.0/24\s+10\.201\.[0-9]+\.0/24'
 solution: |
-  jq '. + {"default-address-pools": [{"base": "10.201.0.0/16", "size": 24}]}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+  jq '. + {"default-address-pools": [{"base": "10.201.0.0/16", "size": 24}]}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
   sudo sandbox-dockerd restart
   docker network rm backend
   docker network create backend

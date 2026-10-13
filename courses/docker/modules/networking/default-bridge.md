@@ -1551,7 +1551,7 @@ $ cat /etc/docker/daemon.json; ip -4 addr show docker0 | grep inet; sudo ls -l /
     inet 192.168.1.1/24 brd 192.168.1.255 scope global docker0
 total 64
 -rw-r--r-- 1 root root 65536 Sep 30 18:43 local-kv.db
-$ jq '. + {"bip": "172.17.0.1/16"}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; ip -4 addr show docker0 | grep inet
+$ jq '. + {"bip": "172.17.0.1/16"}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; ip -4 addr show docker0 | grep inet
     inet 172.17.0.1/16 brd 172.17.255.255 scope global docker0
 $ sudo sandbox-dockerd config-reset; ip -4 addr show docker0 | grep inet; docker network inspect bridge -f '{{json .IPAM.Config}}'
     inet 172.17.0.1/16 brd 172.17.255.255 scope global docker0
@@ -1604,7 +1604,7 @@ $ sudo ip link delete br-5003e77b20b6; ip -o link show type bridge | cut -d: -f2
 ```
 
 ```bash runnable
-jq '. + {"bip": "172.17.0.1/16"}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart
+jq '. + {"bip": "172.17.0.1/16"}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart
 sudo sandbox-dockerd config-reset
 ```
 
@@ -1628,7 +1628,7 @@ explain: "Set bip to the address you want, restart, then remove it."
 ```console runnable
 $ sudo ip link add br-lab type bridge && sudo ip addr add 10.99.0.1/24 dev br-lab && sudo ip link set br-lab up && ip -4 addr show br-lab | grep inet
     inet 10.99.0.1/24 scope global br-lab
-$ jq '. + {"bridge": "br-lab"}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; docker network inspect bridge -f '{{json .IPAM.Config}} {{index .Options "com.docker.network.bridge.name"}}'
+$ jq '. + {"bridge": "br-lab"}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; docker network inspect bridge -f '{{json .IPAM.Config}} {{index .Options "com.docker.network.bridge.name"}}'
 [{"Subnet":"10.99.0.0/24","Gateway":"10.99.0.1"}] br-lab
 $ docker run --rm alpine:3.22 sh -c 'ip -o -4 addr show eth0; ip route'; ip link show docker0 | head -n 1; bridge link show | grep -c br-lab
 11: eth0    inet 10.99.0.2/24 brd 10.99.0.255 scope global eth0\       valid_lft forever preferred_lft forever
@@ -1661,7 +1661,7 @@ func getDefaultBridgeName(cfg config.BridgeConfig) (bridgeName string, userManag
 So `bip` and `bridge` can't be combined, but `dockerd --validate` doesn't know that:
 
 ```console runnable
-$ jq '. + {"bip": "10.99.0.1/24"}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && dockerd --validate; echo rc=$?
+$ jq '. + {"bip": "10.99.0.1/24"}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && dockerd --validate; echo rc=$?
 configuration OK
 rc=0
 $ sudo sandbox-dockerd restart; echo rc=$?; grep -c 'mutually exclusive' /var/log/dockerd.log
@@ -1700,7 +1700,7 @@ The daemon refuses to start. Each attempt logs the message twice, once as the er
 `"bridge": "none"`:
 
 ```console runnable
-$ jq '. + {"bridge": "none"}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; docker network ls; ip link show docker0
+$ jq '. + {"bridge": "none"}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; docker network ls; ip link show docker0
 NETWORK ID     NAME      DRIVER    SCOPE
 e3a1328b11fc   host      host      local
 2cbd14bdcf81   none      null      local
@@ -1751,10 +1751,10 @@ rc=0
 All three say `configuration OK`. Each added to the real daemon.json:
 
 ```console runnable
-$ jq '. + {"bip": "192.168.1.1"}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; tail -n 1 /var/log/dockerd.log
+$ jq '. + {"bip": "192.168.1.1"}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; tail -n 1 /var/log/dockerd.log
 dockerd exited as it started, three times. See: sandbox-dockerd logs
 failed to start daemon: Error initializing network controller: parse bip failed: invalid CIDR address: 192.168.1.1
-$ jq '. + {"icc": false, "iptables": false}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; tail -n 1 /var/log/dockerd.log
+$ jq '. + {"icc": false, "iptables": false}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; tail -n 1 /var/log/dockerd.log
 dockerd exited as it started, three times. See: sandbox-dockerd logs
 failed to start daemon: You specified --iptables=false with --icc=false. ICC=false uses iptables to function. Please set --icc or --iptables to true
 ```
@@ -1765,7 +1765,7 @@ failed to start daemon: You specified --iptables=false with --icc=false. ICC=fal
 The third starts, and fails later:
 
 ```console runnable
-$ jq '. + {"bip": "192.168.1.1/24", "fixed-cidr": "10.0.0.0/24"}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; docker network inspect bridge -f '{{json .IPAM.Config}}'
+$ jq '. + {"bip": "192.168.1.1/24", "fixed-cidr": "10.0.0.0/24"}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; docker network inspect bridge -f '{{json .IPAM.Config}}'
 [{"Subnet":"192.168.1.0/24","IPRange":"10.0.0.0/24","Gateway":"192.168.1.1"}]
 $ docker run --rm alpine:3.22 sh -c 'ip -o -4 addr show eth0; ip route'; echo rc=$?
 docker: Error response from daemon: failed to set up container networking: add-any, range '10.0.0.0/24' is not in subnet '192.168.1.0/24'
@@ -1781,7 +1781,7 @@ The network was created with a range, `10.0.0.0/24`, outside its subnet, `192.16
 To finish, the node was put back:
 
 ```console runnable
-$ jq '. + {"bip": "172.17.0.1/16"} | del(.["fixed-cidr"])' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; ip -4 addr show docker0 | grep inet
+$ jq '. + {"bip": "172.17.0.1/16"} | del(.["fixed-cidr"])' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; ip -4 addr show docker0 | grep inet
     inet 172.17.0.1/16 brd 172.17.255.255 scope global docker0
 $ sudo sandbox-dockerd config-reset; cat /etc/docker/daemon.json; ip -4 addr show docker0 | grep inet; docker network inspect bridge -f '{{json .IPAM.Config}}'
 {
@@ -1957,11 +1957,11 @@ goal: |
   Configure the default bridge so that new containers on it get their addresses from `172.17.5.0/24` only, while docker0 keeps `172.17.0.1/16` and the subnet stays `172.17.0.0/16`. Also set its MTU to 1400. Use `/etc/docker/daemon.json`, and apply it with `sudo sandbox-dockerd restart`.
 hints:
   - "`fixed-cidr` is the range containers get addresses from; `bip` isn't needed, since docker0 already has the address you want."
-  - "`jq '. + {\"fixed-cidr\": \"172.17.5.0/24\", \"mtu\": 1400}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json`"
+  - "`jq '. + {\"fixed-cidr\": \"172.17.5.0/24\", \"mtu\": 1400}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json`"
 setup: |
   sudo sandbox-dockerd config-reset >/dev/null 2>&1
   sudo sandbox-dockerd start >/dev/null
-  if ! ip -4 addr show docker0 2>/dev/null | grep -q 'inet 172.17.0.1/16'; then jq '. + {"bip": "172.17.0.1/16"}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart >/dev/null; sudo sandbox-dockerd config-reset >/dev/null 2>&1; fi
+  if ! ip -4 addr show docker0 2>/dev/null | grep -q 'inet 172.17.0.1/16'; then jq '. + {"bip": "172.17.0.1/16"}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart >/dev/null; sudo sandbox-dockerd config-reset >/dev/null 2>&1; fi
   docker pull -q alpine:3.22 >/dev/null
 checks:
   - name: The network has the range, the subnet and the gateway
@@ -1977,7 +1977,7 @@ checks:
     run: ip -4 addr show docker0 | grep -o 'inet [0-9./]*'
     expect: inet 172.17.0.1/16
 solution: |
-  jq '. + {"fixed-cidr": "172.17.5.0/24", "mtu": 1400}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+  jq '. + {"fixed-cidr": "172.17.5.0/24", "mtu": 1400}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
   sudo sandbox-dockerd restart
   docker run --rm alpine:3.22 ip -o -4 addr show eth0
 ```

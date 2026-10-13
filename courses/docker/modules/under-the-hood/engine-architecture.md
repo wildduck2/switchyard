@@ -802,7 +802,7 @@ web Exited (0) 2 seconds ago
 **Live restore** keeps containers running while the daemon is away: "You can configure the daemon so that containers remain running if the daemon becomes unavailable. This functionality is called _live restore_" (from the docs). The setting is `"live-restore": true`, and a reload applies it:
 
 ```console runnable
-$ jq '. + {"live-restore": true}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd reload; sleep 1; docker info --format '{{.LiveRestoreEnabled}}'
+$ jq '. + {"live-restore": true}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd reload; sleep 1; docker info --format '{{.LiveRestoreEnabled}}'
 true
 ```
 

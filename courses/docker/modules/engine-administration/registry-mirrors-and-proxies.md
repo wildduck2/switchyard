@@ -296,7 +296,7 @@ checks:
     run: '[ "$(cat /var/run/docker.pid)" = "$(cat /home/learner/lab/eng/.dockerd.pid)" ] && echo same process'
     expect: same process
 solution: |
-  jq '. + {"insecure-registries": ["node1:5000"]}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+  jq '. + {"insecure-registries": ["node1:5000"]}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
   sudo sandbox-dockerd reload
   docker push node1:5000/tools/alpine:1
 ```
@@ -328,7 +328,7 @@ checks:
     run: docker run --rm alpine sh -c 'echo "$HTTP_PROXY $HTTPS_PROXY $NO_PROXY"'
     expect: http://proxy.lab:3128 http://proxy.lab:3128 localhost,127.0.0.0/8,mirror
 solution: |
-  jq '. + {"proxies": {"http-proxy": "http://proxy.lab:3128", "https-proxy": "http://proxy.lab:3128", "no-proxy": "localhost,127.0.0.0/8,mirror"}}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+  jq '. + {"proxies": {"http-proxy": "http://proxy.lab:3128", "https-proxy": "http://proxy.lab:3128", "no-proxy": "localhost,127.0.0.0/8,mirror"}}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
   sudo sandbox-dockerd restart
   mkdir -p /home/learner/.docker
   echo '{"proxies": {"default": {"httpProxy": "http://proxy.lab:3128", "httpsProxy": "http://proxy.lab:3128", "noProxy": "localhost,127.0.0.0/8,mirror"}}}' > /home/learner/.docker/config.json

@@ -635,7 +635,7 @@ modules:
     part: Security and supply chain
     title: "Registries and distribution"
     outcome: "Operate registries and move images between them, online and offline."
-    sandbox: { nodes: 2 }
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 2 }
     lessons:
       - id: docker-hub-in-depth
         title: "Docker Hub in depth"

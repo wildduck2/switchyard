@@ -299,7 +299,7 @@ Logging in to Docker Hub needs an account, so the mechanics are shown against th
 $ mkdir -p cfg; DOCKER_CONFIG=$PWD/cfg docker login -u lab-user -p labpass localhost:5055
 WARNING! Using --password via the CLI is insecure. Use --password-stdin.
 
-WARNING! Your credentials are stored unencrypted in '/root/lab/hub/cfg/config.json'.
+WARNING! Your credentials are stored unencrypted in '/home/learner/lab/hub/cfg/config.json'.
 Configure a credential helper to remove this warning. See
 https://docs.docker.com/go/credential-store/
 
@@ -312,7 +312,7 @@ With `-p`, the client warns: `Using --password via the CLI is insecure`. A passw
 $ DOCKER_CONFIG=$PWD/cfg docker logout localhost:5055; printf 'labpass' | DOCKER_CONFIG=$PWD/cfg docker login -u lab-user --password-stdin localhost:5055; cat cfg/config.json; echo
 Removing login credentials for localhost:5055
 
-WARNING! Your credentials are stored unencrypted in '/root/lab/hub/cfg/config.json'.
+WARNING! Your credentials are stored unencrypted in '/home/learner/lab/hub/cfg/config.json'.
 Configure a credential helper to remove this warning. See
 https://docs.docker.com/go/credential-store/
 
@@ -642,8 +642,8 @@ explain: "The token server grants the part of the scope you're allowed and leave
 id: hub-remaining
 title: How many pulls are left?
 prompt: |
-  Write `/root/lab/reg/hub-remaining.sh`, which prints how many anonymous pulls this address has left on Docker Hub, as one line such as `remaining: 92`. Checking must not spend a pull.
-file: /root/lab/reg/hub-remaining.sh
+  Write `~/lab/reg/hub-remaining.sh`, which prints how many anonymous pulls this address has left on Docker Hub, as one line such as `remaining: 92`. Checking must not spend a pull.
+file: /home/learner/lab/reg/hub-remaining.sh
 lang: shell
 starter: |
   #!/bin/sh
@@ -656,9 +656,9 @@ lint:
     match: (curl[^\n]*\s(-[a-zA-Z]*I[a-zA-Z]*|--head)\b|-X\s*HEAD)
 checks:
   - name: The script prints the remaining pulls
-    run: sh /root/lab/reg/hub-remaining.sh
+    run: sh /home/learner/lab/reg/hub-remaining.sh
     match: 'remaining: \d+'
-setup: mkdir -p /root/lab/reg
+setup: mkdir -p /home/learner/lab/reg
 solution: |
   #!/bin/sh
   # prints how many anonymous Docker Hub pulls this address has left
@@ -672,8 +672,8 @@ solution: |
 id: hub-digest
 title: Does the tag exist, and what is it now?
 prompt: |
-  Write `/root/lab/reg/hub-digest.sh`, which prints the current digest of `library/alpine:3.22` on Docker Hub, as one line such as `sha256:5291…`, without spending a pull.
-file: /root/lab/reg/hub-digest.sh
+  Write `~/lab/reg/hub-digest.sh`, which prints the current digest of `library/alpine:3.22` on Docker Hub, as one line such as `sha256:5291…`, without spending a pull.
+file: /home/learner/lab/reg/hub-digest.sh
 lang: shell
 starter: |
   #!/bin/sh
@@ -687,9 +687,9 @@ lint:
     match: (curl[^\n]*\s(-[a-zA-Z]*I[a-zA-Z]*|--head)\b|-X\s*HEAD)
 checks:
   - name: The script prints one digest
-    run: sh /root/lab/reg/hub-digest.sh
+    run: sh /home/learner/lab/reg/hub-digest.sh
     match: 'sha256:[0-9a-f]{64}'
-setup: mkdir -p /root/lab/reg
+setup: mkdir -p /home/learner/lab/reg
 solution: |
   #!/bin/sh
   # prints the digest of library/alpine:3.22 on Docker Hub, without a pull
@@ -705,7 +705,7 @@ id: hub-token-login
 title: What a login actually stores
 goal: |
   Logging in to Docker Hub needs an account, so this is the same mechanics against a stand-in on
-  `localhost:5100` that really demands a password. In `/root/lab/hublogin`:
+  `localhost:5100` that really demands a password. In `~/lab/hublogin`:
 
   - log in as `labuser` with the password `labpass`, passing it on **standard input**
   - decode what the client stored for that registry, and write the decoded line to `decoded.txt`
@@ -716,10 +716,10 @@ goal: |
   --password-stdin` with a personal access token on standard input - and the entry lands under
   `https://index.docker.io/v1/` rather than a host and port.
 setup: |
-  mkdir -p /root/lab/hublogin
-  printf '%s\n' 'labuser:$2y$05$jNgPA8ynDtWGnswPvW3DU.mZenZRiNhgj4jp0Ere.QLoh5cjCtuz.' > /root/lab/hublogin/htpasswd
+  mkdir -p /home/learner/lab/hublogin
+  printf '%s\n' 'labuser:$2y$05$jNgPA8ynDtWGnswPvW3DU.mZenZRiNhgj4jp0Ere.QLoh5cjCtuz.' > /home/learner/lab/hublogin/htpasswd
   docker rm -f -v hublogin-reg >/dev/null 2>&1
-  docker run -d --name hublogin-reg -p 5100:5000 -v /root/lab/hublogin:/auth \
+  docker run -d --name hublogin-reg -p 5100:5000 -v /home/learner/lab/hublogin:/auth \
     -e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_REALM=lab \
     -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd registry:3 >/dev/null
   i=0
@@ -733,23 +733,23 @@ hints:
   - "`jq -r '.auths[\"localhost:5100\"].auth' ~/.docker/config.json | base64 -d`"
 checks:
   - name: decoded.txt holds the credential in the clear
-    run: grep -qxF 'labuser:labpass' /root/lab/hublogin/decoded.txt && echo clear
+    run: grep -qxF 'labuser:labpass' /home/learner/lab/hublogin/decoded.txt && echo clear
     expect: clear
   - name: refused.txt records the registry turning a wrong password away
-    run: grep -qE '401 Unauthorized' /root/lab/hublogin/refused.txt && echo refused
+    run: grep -qE '401 Unauthorized' /home/learner/lab/hublogin/refused.txt && echo refused
     expect: refused
   - name: logout removed the entry
-    run: '[ "$(jq -r ''.auths | has("localhost:5100")'' /root/.docker/config.json 2>/dev/null)" != "true" ] && echo gone'
+    run: '[ "$(jq -r ''.auths | has("localhost:5100")'' /home/learner/.docker/config.json 2>/dev/null)" != "true" ] && echo gone'
     expect: gone
 solution: |
-  cd /root/lab/hublogin
+  cd /home/learner/lab/hublogin
   echo labpass | docker login localhost:5100 -u labuser --password-stdin
-  printf '%s\n' "$(jq -r '.auths["localhost:5100"].auth' /root/.docker/config.json | base64 -d)" > decoded.txt
+  printf '%s\n' "$(jq -r '.auths["localhost:5100"].auth' /home/learner/.docker/config.json | base64 -d)" > decoded.txt
   cat decoded.txt
   echo wrongpass | docker login localhost:5100 -u labuser --password-stdin > refused.txt 2>&1 || true
   cat refused.txt
   docker logout localhost:5100
-  cd /root
+  cd /home/learner
 ```
 
 ```mistakes Common mistakes

@@ -1776,7 +1776,7 @@ checks:
     run: grep -c "create --bundle .*$(docker inspect -f '{{.Id}}' audited)" /home/learner/lab/eng/audit.log
     expect: "1"
 solution: |
-  jq '. + {"runtimes": {"audit": {"path": "/home/learner/lab/eng/runc-audit"}}, "default-runtime": "audit"}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+  jq '. + {"runtimes": {"audit": {"path": "/home/learner/lab/eng/runc-audit"}}, "default-runtime": "audit"}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
   sudo sandbox-dockerd reload
   sleep 1
   docker run -d --name audited busybox:1.37 sleep 1d

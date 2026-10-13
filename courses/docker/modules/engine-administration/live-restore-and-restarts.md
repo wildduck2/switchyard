@@ -185,7 +185,7 @@ $ cat /etc/docker/daemon.json
   "hosts": ["unix:///var/run/docker.sock"],
   "registry-mirrors": ["http://mirror:5000"]
 }
-$ jq ". + {\"debug\": true, \"shutdown-timeout\": 3}" /home/learner/daemon.json.bak > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd reload
+$ jq ". + {\"debug\": true, \"shutdown-timeout\": 3}" /home/learner/daemon.json.bak > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd reload
 $ grep "Reloaded configuration" /var/log/dockerd.log | tail -1 | grep -oE "shutdown-timeout[^,]+"; docker info --format "{{.Debug}}"
 shutdown-timeout\":3
 true
@@ -799,7 +799,7 @@ $ cat /etc/docker/daemon.json
   "hosts": ["unix:///var/run/docker.sock"],
   "registry-mirrors": ["http://mirror:5000"]
 }
-$ jq ". + {\"live-restore\": true, \"debug\": true}" /home/learner/daemon.json.bak > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd reload
+$ jq ". + {\"live-restore\": true, \"debug\": true}" /home/learner/daemon.json.bak > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd reload
 $ grep "Reloaded configuration" /var/log/dockerd.log | tail -n 1 | grep -oE "live-restore[^,]+"
 live-restore\":true
 $ docker info --format "{{.LiveRestoreEnabled}}"
@@ -1135,7 +1135,7 @@ live-restore=true debug=true
 Both stay on. A reload changes only the keys the file sets (from the source: `if conf.IsValueSet("live-restore") { newCfg.LiveRestoreEnabled = conf.LiveRestoreEnabled }`), so a missing key keeps its current value. To turn it off with a reload, write `"live-restore": false`. Now the other trap: change the file and **restart** instead of reloading. With `false` in the file, while the running daemon still has it on:
 
 ```console runnable
-$ jq ". + {\"live-restore\": false, \"debug\": true}" /home/learner/daemon.json.bak > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && time sudo sandbox-dockerd restart
+$ jq ". + {\"live-restore\": false, \"debug\": true}" /home/learner/daemon.json.bak > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && time sudo sandbox-dockerd restart
 
 real	0m12.967s
 user	0m0.094s
@@ -1167,7 +1167,7 @@ $ docker start lr-web lr-sleep lr-chatty
 lr-web
 lr-sleep
 lr-chatty
-$ jq ". + {\"live-restore\": true, \"debug\": true}" /home/learner/daemon.json.bak > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && time sudo sandbox-dockerd restart
+$ jq ". + {\"live-restore\": true, \"debug\": true}" /home/learner/daemon.json.bak > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && time sudo sandbox-dockerd restart
 
 real	0m13.806s
 user	0m0.377s
@@ -1216,7 +1216,7 @@ live-restore=false debug=false
 The docs (from the docs): "The live restore option only works to restore containers if the daemon options, such as bridge IP addresses and graph driver, didn't change. If any of these daemon-level configuration options have changed, the live restore may not work and you may need to manually stop the containers." Try the bridge address. Live restore goes on again, with a reload:
 
 ```bash runnable
-jq '. + {"live-restore": true}' /home/learner/daemon.json.bak > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd reload
+jq '. + {"live-restore": true}' /home/learner/daemon.json.bak > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd reload
 ```
 
 With it on, and one container on the default bridge:
@@ -1235,7 +1235,7 @@ docker0 172.17.0.1/16
 Move the default bridge to 10.99.0.1/24 with `bip` and restart:
 
 ```console runnable
-$ jq ". + {\"live-restore\": true, \"bip\": \"10.99.0.1/24\"}" /home/learner/daemon.json.bak > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && time sudo sandbox-dockerd restart
+$ jq ". + {\"live-restore\": true, \"bip\": \"10.99.0.1/24\"}" /home/learner/daemon.json.bak > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && time sudo sandbox-dockerd restart
 
 real	0m2.670s
 user	0m0.245s
@@ -1295,7 +1295,7 @@ $ docker network inspect bridge -f "{{json .IPAM.Config}}"
 Without `bip`, the daemon kept the address `docker0` already had. Setting the old address explicitly moves it, and then the key can go:
 
 ```console runnable
-$ jq ". + {\"bip\": \"172.17.0.1/16\"}" /home/learner/daemon.json.bak > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart && ip -4 -o addr show docker0 | awk "{ print \$2, \$4 }"
+$ jq ". + {\"bip\": \"172.17.0.1/16\"}" /home/learner/daemon.json.bak > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart && ip -4 -o addr show docker0 | awk "{ print \$2, \$4 }"
 docker0 172.17.0.1/16
 $ sudo cp /home/learner/daemon.json.bak /etc/docker/daemon.json && sudo sandbox-dockerd restart && ip -4 -o addr show docker0 | awk "{ print \$2, \$4 }"
 docker0 172.17.0.1/16
@@ -1312,7 +1312,7 @@ The docs also note that live restore "isn't supported for Windows containers, bu
 The docs (from the docs): "The live restore option only pertains to standalone containers, and not to Swarm services." On Linux it is stricter than that. Turn live restore on again:
 
 ```bash runnable
-jq '. + {"live-restore": true}' /home/learner/daemon.json.bak > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd reload
+jq '. + {"live-restore": true}' /home/learner/daemon.json.bak > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd reload
 ```
 
 ```console runnable
@@ -1353,7 +1353,7 @@ svc.1 Running 4 seconds ago
 ```console runnable
 $ docker inspect -f "{{.Name}} pid={{.State.Pid}}" $(cat /home/learner/svc-name) | short
 /svc.1.p3na8vw80nfn pid=29230
-$ jq ". + {\"live-restore\": true}" /home/learner/daemon.json.bak > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd reload
+$ jq ". + {\"live-restore\": true}" /home/learner/daemon.json.bak > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd reload
 $ docker info --format "live-restore={{.LiveRestoreEnabled}} swarm={{.Swarm.LocalNodeState}}"
 live-restore=true swarm=active
 ```
@@ -1388,7 +1388,7 @@ $ ps -eo pid,ppid,comm | grep -wE "PID|dockerd|containerd|containerd-shim-runc-v
 Setting it back to `false` and restarting fixes the daemon. The starting daemon, now without live restore, stops the task it finds (SIGTERM, 10 seconds, SIGKILL: most of the 13.9 seconds), and the swarm replaces it:
 
 ```console runnable
-$ jq ". + {\"live-restore\": false}" /home/learner/daemon.json.bak > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && time sudo sandbox-dockerd restart
+$ jq ". + {\"live-restore\": false}" /home/learner/daemon.json.bak > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && time sudo sandbox-dockerd restart
 
 real	0m13.944s
 user	0m0.205s

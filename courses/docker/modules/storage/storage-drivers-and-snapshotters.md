@@ -1377,7 +1377,7 @@ checks:
     run: test "$(cat /home/learner/lab/m06/drivers/upper.txt)" = "$(docker inspect -f '{{.GraphDriver.Data.UpperDir}}' classic)" && test -d "$(cat /home/learner/lab/m06/drivers/upper.txt)" && echo match
     expect: match
 solution: |
-  jq '. + {"features": {"containerd-snapshotter": false}}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+  jq '. + {"features": {"containerd-snapshotter": false}}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
   sudo sandbox-dockerd restart
   docker run -d --name classic alpine:3.22 sleep 1d
   docker inspect -f '{{.GraphDriver.Data.UpperDir}}' classic > /home/learner/lab/m06/drivers/upper.txt
@@ -1392,10 +1392,10 @@ hints:
   - "Deleting the setting is not enough: the daemon keeps a store it has data in."
   - "`\"features\": {\"containerd-snapshotter\": true}`, then `sudo sandbox-dockerd restart`."
 setup: |
-  jq '.features."containerd-snapshotter" = true' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+  jq '.features."containerd-snapshotter" = true' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
   sudo sandbox-dockerd restart >/dev/null
   docker pull -q nginx:alpine >/dev/null
-  jq '.features."containerd-snapshotter" = false' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+  jq '.features."containerd-snapshotter" = false' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
   sudo sandbox-dockerd restart >/dev/null
   docker pull -q alpine:3.22 >/dev/null
 checks:
@@ -1406,7 +1406,7 @@ checks:
     run: docker image ls --format '{{.Repository}}:{{.Tag}}' nginx:alpine
     expect: nginx:alpine
 solution: |
-  jq '.features."containerd-snapshotter" = true' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+  jq '.features."containerd-snapshotter" = true' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
   sudo sandbox-dockerd restart
 ```
 

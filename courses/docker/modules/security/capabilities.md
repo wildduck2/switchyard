@@ -1437,7 +1437,7 @@ $ docker info -f '{{json .SecurityOptions}}'
 Before: the daemon's security options are the built-in seccomp profile and cgroup namespaces.
 
 ```console runnable
-$ jq '. + {"no-new-privileges": true}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && cat /etc/docker/daemon.json
+$ jq '. + {"no-new-privileges": true}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && cat /etc/docker/daemon.json
 {
   "hosts": [
     "unix:///var/run/docker.sock"

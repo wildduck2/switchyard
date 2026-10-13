@@ -743,7 +743,7 @@ practical:
           run: '[ "$(cat /var/run/docker.pid)" = "$(cat /home/learner/lab/eng/exam/.dockerd.pid)" ] && echo same process'
           expect: same process
       solution: |
-        jq '. + {"insecure-registries": ["node1:5000"], "debug": true}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+        jq '. + {"insecure-registries": ["node1:5000"], "debug": true}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
         sudo sandbox-dockerd reload
         docker push node1:5000/exam/busybox:1
 
@@ -766,7 +766,7 @@ practical:
           run: docker network inspect bridge shop admin -f '{{(index .IPAM.Config 0).Subnet}}'
           match: '(10\.210\.[0-9]+\.[0-9]+/26\s*){3}'
       solution: |
-        jq '. + {"default-address-pools": [{"base": "10.210.0.0/16", "size": 26}]}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+        jq '. + {"default-address-pools": [{"base": "10.210.0.0/16", "size": 26}]}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
         sudo sandbox-dockerd restart
         docker network rm shop admin
         docker network create shop

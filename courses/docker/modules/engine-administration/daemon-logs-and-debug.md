@@ -321,7 +321,7 @@ $ docker info | grep -E '^ ?Debug Mode'
 The docs' way is `"debug": true` in `daemon.json` and a SIGHUP, which makes dockerd reload its configuration (from the docs). `debug` is one of the settings a reload applies (see *daemon.json*), so no container stops. `jq` adds the key; `sudo sandbox-dockerd reload` is `kill -HUP` to the PID in `/var/run/docker.pid`:
 
 ```console runnable
-$ jq '. + {"debug": true}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && cat /etc/docker/daemon.json
+$ jq '. + {"debug": true}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && cat /etc/docker/daemon.json
 {
   "hosts": [
     "unix:///var/run/docker.sock"
@@ -626,7 +626,7 @@ The client reports `Debug Mode: true`; for this failed `rm` it printed nothing m
 Removing the key isn't enough:
 
 ```console runnable
-$ jq 'del(.debug)' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd reload; sleep 1; docker info -f '{{.Debug}}'; docker ps > /dev/null; tail -n 1 /var/log/dockerd.log | cut -c1-120
+$ jq 'del(.debug)' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd reload; sleep 1; docker info -f '{{.Debug}}'; docker ps > /dev/null; tail -n 1 /var/log/dockerd.log | cut -c1-120
 true
 time="2026-09-30T17:58:39.271315471Z" level=debug msg="handling GET request" method=GET module=api request-url=/v1.56/co
 ```
@@ -648,7 +648,7 @@ Still `true`, and still logging requests. A reload changes only the settings the
 Set it to `false`:
 
 ```console runnable
-$ jq '. + {"debug": false}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd reload; sleep 1; docker info -f '{{.Debug}}'; n=$(wc -l < /var/log/dockerd.log); docker ps > /dev/null; tail -n +$((n+1)) /var/log/dockerd.log | wc -l
+$ jq '. + {"debug": false}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd reload; sleep 1; docker info -f '{{.Debug}}'; n=$(wc -l < /var/log/dockerd.log); docker ps > /dev/null; tail -n +$((n+1)) /var/log/dockerd.log | wc -l
 false
 0
 ```
@@ -1339,7 +1339,7 @@ checks:
     run: tr -d ' \n' < /home/learner/lab/eng/api.txt
     match: '(GET)?/v1\.[0-9]+/volumes'
 solution: |
-  jq '. + {"debug": true}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+  jq '. + {"debug": true}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
   sudo sandbox-dockerd reload
   sleep 1
   docker volume ls >/dev/null
@@ -1356,7 +1356,7 @@ hints:
   - "Turning debug off with a reload leaves the daemon at info, not warn: log-level is only read at start."
 setup: |
   sudo sandbox-dockerd config-reset >/dev/null 2>&1
-  jq '. + {"log-level": "warn"}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+  jq '. + {"log-level": "warn"}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
   sudo sandbox-dockerd restart >/dev/null
   docker pull -q alpine:3.22 >/dev/null
   mkdir -p /home/learner/lab/eng
@@ -1378,12 +1378,12 @@ checks:
     run: n=$(wc -l < /var/log/dockerd.log); docker run --rm alpine:3.22 true >/dev/null 2>&1; sleep 1; tail -n +$((n+1)) /var/log/dockerd.log | grep -c -E 'level=info|"level":"info"'
     expect: "0"
 solution: |
-  jq '. + {"debug": true}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+  jq '. + {"debug": true}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
   sudo sandbox-dockerd reload
   sleep 1
   docker network ls >/dev/null
   grep -o 'request-url=/v1\.[0-9]*/networks' /var/log/dockerd.log | tail -1 | cut -d= -f2 > /home/learner/lab/eng/net-api.txt
-  jq '. + {"debug": false}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+  jq '. + {"debug": false}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
   sudo sandbox-dockerd restart
 ```
 

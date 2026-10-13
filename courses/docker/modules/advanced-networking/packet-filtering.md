@@ -994,7 +994,7 @@ Still `DROP`. Only a reboot (the kernel starts with `ACCEPT`) or `iptables -P FO
 "To stop Docker from setting the forwarding policy to "drop", include `"ip-forward-no-drop": true` in `/etc/docker/daemon.json`" (from the docs). Put the policy back by hand, turn forwarding off again, and start with the option:
 
 ```console runnable
-$ sudo iptables -P FORWARD ACCEPT; sudo sysctl -w net.ipv4.ip_forward=0; jq '. + {"ip-forward-no-drop": true}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json; sudo sandbox-dockerd restart; sysctl net.ipv4.ip_forward; sudo iptables -S FORWARD | head -1; docker info -f '{{json .FirewallBackend}}'
+$ sudo iptables -P FORWARD ACCEPT; sudo sysctl -w net.ipv4.ip_forward=0; jq '. + {"ip-forward-no-drop": true}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json; sudo sandbox-dockerd restart; sysctl net.ipv4.ip_forward; sudo iptables -S FORWARD | head -1; docker info -f '{{json .FirewallBackend}}'
 net.ipv4.ip_forward = 0
 net.ipv4.ip_forward = 1
 -P FORWARD ACCEPT
@@ -1016,7 +1016,7 @@ node1 routes between the LANs again with no rule at all. The docs call `DROP` "t
 `"ip-forward": false` tells Docker not to touch the setting at all. With forwarding off:
 
 ```console runnable
-$ sudo sysctl -w net.ipv4.ip_forward=0; jq 'del(."ip-forward-no-drop") + {"ip-forward": false}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json; cat /etc/docker/daemon.json; sudo sandbox-dockerd restart; sysctl net.ipv4.ip_forward; sudo iptables -S FORWARD | head -1
+$ sudo sysctl -w net.ipv4.ip_forward=0; jq 'del(."ip-forward-no-drop") + {"ip-forward": false}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json; cat /etc/docker/daemon.json; sudo sandbox-dockerd restart; sysctl net.ipv4.ip_forward; sudo iptables -S FORWARD | head -1
 net.ipv4.ip_forward = 0
 {
   "hosts": [
@@ -1153,7 +1153,7 @@ The docs describe the switch, and advise against it:
 and what it breaks: "with Docker's firewalling disabled and no replacement rules, containers in bridge networks will not be able to access internet hosts by masquerading, but all of their ports will be accessible to hosts on the local network" (from the docs). Restart with `"iptables": false` and look at the masquerading rules before and after:
 
 ```console runnable
-$ sudo sandbox-dockerd config-reset; sudo iptables -t nat -S POSTROUTING; jq '. + {"iptables": false}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json; sudo sandbox-dockerd restart; sudo iptables -t nat -S POSTROUTING
+$ sudo sandbox-dockerd config-reset; sudo iptables -t nat -S POSTROUTING; jq '. + {"iptables": false}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json; sudo sandbox-dockerd restart; sudo iptables -t nat -S POSTROUTING
 -P POSTROUTING ACCEPT
 -A POSTROUTING -s 172.17.0.0/16 ! -o docker0 -j MASQUERADE
 -A POSTROUTING -s 172.18.0.0/16 ! -o br-6a86477b149e -j MASQUERADE
@@ -1275,7 +1275,7 @@ Address: 10.61.0.2
 because the rules that send `127.0.0.11:53` to it, inside the container's namespace, are still written. Start a container on the default bridge (no DNS rules), then connect it to a user network:
 
 ```console runnable
-$ jq '. + {"iptables": false}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json; sudo sandbox-dockerd restart; docker run -d --name app nginx:alpine >/dev/null; pid=$(docker inspect -f '{{.State.Pid}}' app); sudo nsenter -t $pid -n iptables -t nat -S
+$ jq '. + {"iptables": false}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json; sudo sandbox-dockerd restart; docker run -d --name app nginx:alpine >/dev/null; pid=$(docker inspect -f '{{.State.Pid}}' app); sudo nsenter -t $pid -n iptables -t nat -S
 -P PREROUTING ACCEPT
 -P INPUT ACCEPT
 -P OUTPUT ACCEPT
@@ -1342,7 +1342,7 @@ exit 1
 `dockerd --validate` checks a configuration file without starting anything (the *Daemon logs* lesson covers it). Before switching, remove app and the `metrics` network from *An ACCEPT is final*, and put the port-8080 rule back in `DOCKER-USER`, to see what happens to it. Then switch:
 
 ```console runnable
-$ sudo iptables -F DOCKER-USER; sudo iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 8080 ! --ctorigsrc 172.19.0.4 -j DROP; docker rm -f -v app >/dev/null; docker network rm metrics >/dev/null; jq '. + {"firewall-backend": "nftables"}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json; sudo sandbox-dockerd restart; docker info -f '{{json .FirewallBackend}}'
+$ sudo iptables -F DOCKER-USER; sudo iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 8080 ! --ctorigsrc 172.19.0.4 -j DROP; docker rm -f -v app >/dev/null; docker network rm metrics >/dev/null; jq '. + {"firewall-backend": "nftables"}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json; sudo sandbox-dockerd restart; docker info -f '{{json .FirewallBackend}}'
 {"Driver":"nftables","Info":[["EnableUserlandProxy","true"],["UserlandProxyPath","/usr/bin/docker-proxy"]]}
 ```
 
@@ -1919,7 +1919,7 @@ Still `000`. Your `accept` counted 3 packets, and then Docker's `UNPUBLISHED POR
 "To override Docker's `drop` rule, you must use a firewall mark" (from the docs). A firewall mark is a number the kernel attaches to a packet while it is on the host; any rule can set it and any later rule can read it. Tell the Engine which mark to accept with `bridge-accept-fwmark`, and restart:
 
 ```console runnable
-$ jq '. + {"bridge-accept-fwmark": "1"}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json; sudo sandbox-dockerd restart; docker start app app2 >/dev/null; br=br-$(docker network inspect -f '{{printf "%.12s" .Id}}' metrics); sudo nft list chain ip docker-bridges filter-forward-in__$br
+$ jq '. + {"bridge-accept-fwmark": "1"}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json; sudo sandbox-dockerd restart; docker start app app2 >/dev/null; br=br-$(docker network inspect -f '{{printf "%.12s" .Id}}' metrics); sudo nft list chain ip docker-bridges filter-forward-in__$br
 table ip docker-bridges {
 	chain filter-forward-in__br-82369162bff2 {
 		ct state established,related counter packets 0 bytes 0 accept
@@ -2003,7 +2003,7 @@ func nftFwMark(val string) (string, error) {
 `strconv.ParseUint(markStr, 0, 32)` accepts decimal, `0x` hexadecimal and other Go number forms, up to 32 bits. A value with a `/` is a mark and a mask: only the bits in the mask are compared. The docs' example, `0x1/0x3`:
 
 ```console runnable
-$ jq '. + {"bridge-accept-fwmark": "0x1/0x3"}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json; sudo sandbox-dockerd restart; docker start app app2 >/dev/null; br=br-$(docker network inspect -f '{{printf "%.12s" .Id}}' metrics); sudo nft list chain ip docker-bridges filter-forward-in__$br | grep MARK
+$ jq '. + {"bridge-accept-fwmark": "0x1/0x3"}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json; sudo sandbox-dockerd restart; docker start app app2 >/dev/null; br=br-$(docker network inspect -f '{{printf "%.12s" .Id}}' metrics); sudo nft list chain ip docker-bridges filter-forward-in__$br | grep MARK
 		meta mark & 0x00000003 == 0x00000001 counter packets 0 bytes 0 accept comment "ALLOW FW MARK"
 ```
 
@@ -2018,7 +2018,7 @@ exit 1
 The option is not only for nftables, though the docs only describe it there. With iptables, it becomes the first rule of `DOCKER-FORWARD`:
 
 ```console runnable
-$ jq '. + {"bridge-accept-fwmark": "1"}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json; sudo sandbox-dockerd restart; sudo iptables -S DOCKER-FORWARD
+$ jq '. + {"bridge-accept-fwmark": "1"}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json; sudo sandbox-dockerd restart; sudo iptables -S DOCKER-FORWARD
 -N DOCKER-FORWARD
 -A DOCKER-FORWARD -m mark --mark 0x1 -j ACCEPT
 -A DOCKER-FORWARD -j DOCKER-CT
@@ -2076,7 +2076,7 @@ explain: "A drop in raw-PREROUTING is final and comes first. A mark opens what D
 "With its nftables firewall backend enabled, Docker will not enable IP forwarding itself. It will report an error if forwarding is needed, but not already enabled" (from the docs). With forwarding off:
 
 ```console runnable
-$ jq 'del(."bridge-accept-fwmark")' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json; sudo sysctl -w net.ipv4.ip_forward=0; sudo sandbox-dockerd restart; echo exit $?; grep -m1 'failed to start daemon' <(tail -n 60 /var/log/dockerd.log)
+$ jq 'del(."bridge-accept-fwmark")' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json; sudo sysctl -w net.ipv4.ip_forward=0; sudo sandbox-dockerd restart; echo exit $?; grep -m1 'failed to start daemon' <(tail -n 60 /var/log/dockerd.log)
 net.ipv4.ip_forward = 0
 dockerd exited as it started, three times. See: sandbox-dockerd logs
 exit 1
@@ -2103,7 +2103,7 @@ func checkIPv4Forwarding() error {
 It fails while creating the default `bridge` network, which is why the Engine cannot start at all. `ip-forward: false` turns the check off:
 
 ```console runnable
-$ jq '. + {"ip-forward": false}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json; sudo sandbox-dockerd restart; echo exit $?; sysctl net.ipv4.ip_forward; docker info 2>&1 | grep WARNING
+$ jq '. + {"ip-forward": false}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json; sudo sandbox-dockerd restart; echo exit $?; sysctl net.ipv4.ip_forward; docker info 2>&1 | grep WARNING
 exit 0
 net.ipv4.ip_forward = 0
 WARNING: IPv4 forwarding is disabled
@@ -2178,7 +2178,7 @@ id: nft-filter
 title: The same policy in nftables
 goal: "Switch node1's Engine to the nftables firewall backend and run **web** (nginx:alpine) publishing port 8080 to port 80. In an nftables table named **lab**, drop requests to port 8080 from every machine except node2. The machine **outside** at `192.168.77.2` is wired to node1 again."
 hints:
-  - "`firewall-backend` in daemon.json, then `sudo sandbox-dockerd restart`. `/etc/docker` is root's: write the new file elsewhere and move it over with `sudo mv`: `jq ... /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json`."
+  - "`firewall-backend` in daemon.json, then `sudo sandbox-dockerd restart`. `/etc/docker` is root's: write the new file elsewhere and move it over with `sudo mv`: `jq ... /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json`."
   - "A chain with `type filter hook forward priority filter - 1` runs before Docker's."
   - "`ct original proto-dst 8080` matches the port the client asked for, and `ct original ip saddr` the client."
 setup: |
@@ -2215,7 +2215,7 @@ checks:
     run: sudo ip netns exec outside curl -s -o /dev/null -w '%{http_code}' --max-time 3 192.168.77.1:8080
     expect: "000"
 solution: |
-  jq '. + {"firewall-backend": "nftables"}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+  jq '. + {"firewall-backend": "nftables"}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
   sudo sandbox-dockerd restart
   docker run -d --name web -p 8080:80 nginx:alpine
   sudo nft add table ip lab
@@ -2249,7 +2249,7 @@ setup: |
   sudo iptables -P FORWARD ACCEPT
   sysctl -qw net.ipv4.ip_forward=1
   sudo sandbox-dockerd config-reset >/dev/null 2>&1
-  jq '. + {"firewall-backend": "nftables"}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+  jq '. + {"firewall-backend": "nftables"}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
   sudo sandbox-dockerd restart >/dev/null
   docker network create --subnet 10.62.0.0/24 -o com.docker.network.bridge.trusted_host_interfaces=out0 mon >/dev/null
   docker run -d --name metrics --restart unless-stopped --network mon --ip 10.62.0.2 nginx:alpine >/dev/null
@@ -2268,7 +2268,7 @@ checks:
     expect: "200"
     within: 20
 solution: |
-  jq '. + {"bridge-accept-fwmark": "1"}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+  jq '. + {"bridge-accept-fwmark": "1"}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
   sudo sandbox-dockerd restart
   sudo nft add table ip lab
   sudo nft add chain ip lab forward '{ type filter hook forward priority filter - 1; policy accept; }'

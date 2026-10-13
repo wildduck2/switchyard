@@ -1088,7 +1088,7 @@ The UDP entries have no state, only a timeout. node2's request was DNATed (reply
 The daemon option `userland-proxy`, `true` by default, turns docker-proxy off. `jq '. + {...}'` merges the key into the existing file. The result goes to `/tmp/d.json` and is then moved over the original with `sudo`, because a shell redirection straight to `/etc/docker/daemon.json` would empty the file before jq read it, and `/etc/docker` is root's. `sudo sandbox-dockerd restart` restarts the Engine, and `sudo truncate -s 0 /var/log/dockerd.log` empties its log, which is root's, so what it logs next is easy to find:
 
 ```console runnable
-$ jq '. + {"userland-proxy": false}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart && cat /etc/docker/daemon.json
+$ jq '. + {"userland-proxy": false}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart && cat /etc/docker/daemon.json
 {
   "hosts": [
     "unix:///var/run/docker.sock"
@@ -1110,7 +1110,7 @@ $ ps -eo pid,args | grep -c '[d]ocker-proxy'; ss -ltn | grep -c 8080
 The container published only `0.0.0.0:8080`, no `[::]:8080`. No docker-proxy process, yet one socket is still listening on port 8080. It is the Engine's own:
 
 ```console runnable
-$ jq '. + {"userland-proxy": false}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart && sudo truncate -s 0 /var/log/dockerd.log
+$ jq '. + {"userland-proxy": false}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart && sudo truncate -s 0 /var/log/dockerd.log
 $ docker run -d --name web -p 8080:80 nginx:alpine >/dev/null; sudo ss -ltnp | grep 8080
 LISTEN 0      4096         0.0.0.0:8080       0.0.0.0:*    users:(("dockerd",pid=65226,fd=32))
 $ P=http.server; timeout 3 python3 -m $P 8080 2>&1 | tail -1
@@ -1302,7 +1302,7 @@ checks:
     expect: "200"
     within: 10
 solution: |
-  jq '. + {"userland-proxy": false}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+  jq '. + {"userland-proxy": false}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
   sudo sandbox-dockerd restart
   docker run -d --name web -p 8080:80 nginx:alpine
 ```
@@ -1463,7 +1463,7 @@ Three ways to let direct packets in, from the widest to the narrowest.
 **`allow-direct-routing`**, a daemon option, removes the `raw` rules for every network:
 
 ```console runnable
-$ jq '. + {"allow-direct-routing": true}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart && docker start web quiet >/dev/null && sudo iptables -t raw -S PREROUTING
+$ jq '. + {"allow-direct-routing": true}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart && docker start web quiet >/dev/null && sudo iptables -t raw -S PREROUTING
 -P PREROUTING ACCEPT
 $ ssh node2 'for a in 10.77.0.2 10.77.0.3; do curl -s -o /dev/null -w "%{http_code} $a\n" --max-time 3 $a; done'
 200 10.77.0.2
@@ -1785,7 +1785,7 @@ $ docker run -d --name v6web2 --network v6bind -p 0.0.0.0:8087:80 nginx:alpine >
 With `::` the binding became IPv6 only, `[::]:8086`: IPv4's `127.0.0.1` was refused and IPv6's `[::1]` answered. That is the difference the docs point out: "Setting the default binding address to `::` means port bindings with no host address specified will work for any IPv6 address on the host. But, `0.0.0.0` means any IPv4 or IPv6 address" (from the docs). An explicit address in `-p` still wins (`0.0.0.0:8087`). For every new user-defined bridge network at once, put the option in the daemon's `default-network-opts`:
 
 ```console runnable
-$ jq 'del(."allow-direct-routing") + {"default-network-opts": {"bridge": {"com.docker.network.bridge.host_binding_ipv4": "127.0.0.1"}}}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart && cat /etc/docker/daemon.json
+$ jq 'del(."allow-direct-routing") + {"default-network-opts": {"bridge": {"com.docker.network.bridge.host_binding_ipv4": "127.0.0.1"}}}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart && cat /etc/docker/daemon.json
 {
   "hosts": [
     "unix:///var/run/docker.sock"

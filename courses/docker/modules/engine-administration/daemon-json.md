@@ -192,7 +192,7 @@ A reload applies a short list of options in place; everything else waits for a r
 | `sudo sandbox-dockerd restart` | `sudo systemctl restart docker` |
 
 ```console runnable
-$ jq '. + {"labels": ["env=lab"], "debug": true}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+$ jq '. + {"labels": ["env=lab"], "debug": true}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
 $ sudo sandbox-dockerd reload
 $ sandbox-dockerd logs 2
 time="…" level=info msg="Got signal to reload configuration" config-file=/etc/docker/daemon.json
@@ -342,7 +342,7 @@ checks:
     run: '[ "$(cat /var/run/docker.pid)" = "$(cat /home/learner/lab/eng/.dockerd.pid)" ] && echo same process'
     expect: same process
 solution: |
-  jq '. + {"labels": ["env=lab", "rack=r7"], "debug": true}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+  jq '. + {"labels": ["env=lab", "rack=r7"], "debug": true}' /etc/docker/daemon.json > /tmp/d.json && sudo cp /tmp/d.json /etc/docker/daemon.json
   sudo sandbox-dockerd reload
 ```
 

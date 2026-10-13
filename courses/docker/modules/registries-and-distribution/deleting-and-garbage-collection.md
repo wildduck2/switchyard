@@ -810,20 +810,20 @@ hints:
   - "Resolve each tag to its digest with a HEAD that accepts `application/vnd.oci.image.index.v1+json`, then DELETE that digest."
   - "Stop the registry, then `docker run --rm --volumes-from registry registry:3 garbage-collect --delete-untagged /etc/distribution/config.yml`."
 setup: |
-  mkdir -p /root/lab/reg/gc
+  mkdir -p /home/learner/lab/reg/gc
   docker rm -f registry >/dev/null 2>&1
   docker volume rm registry-data >/dev/null 2>&1
   docker run -d --name registry -p 5000:5000 -v registry-data:/var/lib/registry -e REGISTRY_LOG_LEVEL=info registry:3 >/dev/null
   docker pull -q alpine:3.22 >/dev/null
   for i in 1 2 3 4 5; do curl -s -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 1; done
-  cd /root/lab/reg/gc
+  cd /home/learner/lab/reg/gc
   printf 'FROM alpine:3.22\nRUN echo app > /app\n' > Dockerfile
   docker build -q -t localhost:5000/team/app:1 . >/dev/null && docker push -q localhost:5000/team/app:1 >/dev/null
-  : > /root/lab/reg/gc/.dev-layers
+  : > /home/learner/lab/reg/gc/.dev-layers
   for t in dev-1 dev-2; do
     printf 'FROM alpine:3.22\nRUN head -c 8000000 /dev/urandom > /%s\n' $t > Dockerfile
     docker build -q -t localhost:5000/team/app:$t . >/dev/null && docker push -q localhost:5000/team/app:$t >/dev/null
-    crane manifest --insecure --platform linux/$(docker version -f '{{.Server.Arch}}') localhost:5000/team/app:$t | jq -r '.layers[-1].digest' >> /root/lab/reg/gc/.dev-layers
+    crane manifest --insecure --platform linux/$(docker version -f '{{.Server.Arch}}') localhost:5000/team/app:$t | jq -r '.layers[-1].digest' >> /home/learner/lab/reg/gc/.dev-layers
     docker rmi localhost:5000/team/app:$t >/dev/null
   done
   rm -f Dockerfile
@@ -833,7 +833,7 @@ checks:
     expect: '{"name":"team/app","tags":["1"]}'
     within: 6
   - name: The dev layers are gone from the disk
-    run: for d in $(cat /root/lab/reg/gc/.dev-layers); do h=${d#sha256:}; docker run --rm -v registry-data:/r alpine:3.22 test -e /r/docker/registry/v2/blobs/sha256/$(echo $h | cut -c1-2)/$h/data && echo "$d is still there"; done; echo checked
+    run: for d in $(cat /home/learner/lab/reg/gc/.dev-layers); do h=${d#sha256:}; docker run --rm -v registry-data:/r alpine:3.22 test -e /r/docker/registry/v2/blobs/sha256/$(echo $h | cut -c1-2)/$h/data && echo "$d is still there"; done; echo checked
     expect: checked
   - name: team/app:1 still pulls, layers included
     run: rm -f /tmp/.app.tar && crane pull --insecure --platform linux/$(docker version -f '{{.Server.Arch}}') localhost:5000/team/app:1 /tmp/.app.tar && echo pulled
