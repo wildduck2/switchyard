@@ -1,1 +1,1 @@
-["integer-ranges", "toolchain-map", "string-layout", "string-move", "reference-layout", "borrow-timeline"]
+["integer-ranges", "toolchain-map", "string-layout", "string-move", "reference-layout", "borrow-timeline", "slice-layout"]

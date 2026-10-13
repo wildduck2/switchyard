@@ -210,3 +210,56 @@ export function BorrowTimeline({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** let world = &s[6..11]: a pointer to byte 6 of s's buffer and a length, beside s, which owns the buffer */
+export function SliceLayout({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 830 400"
+      label="On the stack, s of type String has ptr, len 11 and capacity 11, and its pointer leads to the start of an 11-byte heap buffer, h e l l o, a space, w o r l d, at indexes 0 to 10. Below it, world of type &str has two fields, ptr and len 5. Its pointer leads to byte 6, the w, and the five bytes from 6 to 10 are outlined: world borrows them and owns nothing."
+      caption={caption}
+    >
+      <Text x={136} y={24} bold size={14}>
+        Stack
+      </Text>
+      <Text x={543} y={24} bold size={14}>
+        Heap
+      </Text>
+      <Box x={30} y={44} w={212} h={170} tone="plain" dashed label="s: String" mono align="top" />
+      <Field x={40} y={80} name="ptr" value="•" />
+      <Field x={40} y={122} name="len" value="11" />
+      <Field x={40} y={164} name="capacity" value="11" />
+      <Box x={30} y={236} w={212} h={128} tone="plain" dashed label="world: &str" mono align="top" />
+      <Field x={40} y={272} name="ptr" value="•" />
+      <Field x={40} y={314} name="len" value="5" />
+      <Box x={562} y={94} w={240} h={52} r={4} tone="plain" dashed />
+      <Bytes x={290} y={100} text="hello world" />
+      <Arrow
+        points={[
+          [208, 97],
+          [260, 97],
+          [260, 120],
+          [288, 120],
+        ]}
+        tone="strong"
+      />
+      <Arrow
+        points={[
+          [208, 289],
+          [589, 289],
+          [589, 148],
+        ]}
+        tone="strong"
+      />
+      <Text x={428} y={176} size={12} muted>
+        s owns all 11 bytes
+      </Text>
+      <Text x={700} y={176} size={12} muted>
+        world: 5 of them, from 6
+      </Text>
+      <Text x={136} y={388} size={12} muted>
+        borrows, drops nothing
+      </Text>
+    </Figure>
+  )
+}
