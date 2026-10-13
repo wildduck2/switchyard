@@ -49,7 +49,7 @@ $ docker run -d --name devtest --mount type=bind,source="$(pwd)"/target,target=/
 [
   {
     "Type": "bind",
-    "Source": "/root/lab/b/source/target",
+    "Source": "/home/learner/lab/b/source/target",
     "Destination": "/app",
     "Mode": "",
     "RW": true,
@@ -72,24 +72,24 @@ $ echo 'from the host' > target/new.txt; docker exec devtest ls /app; docker exe
 index.html
 new.txt
 total 12
--rw-rw-rw-    1 0        0               19 Oct  5 13:59 back.txt
--rw-r--r--    1 0        0                3 Oct  5 13:59 index.html
--rw-r--r--    1 0        0               14 Oct  5 13:59 new.txt
+-rw-rw-rw- 1    0    0 19 Oct 13 09:16 back.txt
+-rw-r--r-- 1 1000 1000  3 Oct 13 09:16 index.html
+-rw-r--r-- 1 1000 1000 14 Oct 13 09:16 new.txt
 ```
 
-- **`new.txt`**, written on the host, is in the container at once.
+- **`new.txt`**, written on the host as you (uid 1000, like `index.html`), is in the container at once.
 - **`back.txt`**, written in the container, is on the host, owned by **uid 0**: the container's root is the host's root here, and its files on the host belong to root. Mode `-rw-rw-rw-`: a process started by `docker exec` runs with umask `0000`; the main process of `docker run` gets `0022`.
 
 From inside, the mount is one line of `/proc/self/mountinfo`:
 
 ```console runnable
 $ docker exec devtest grep ' /app ' /proc/self/mountinfo | cut -d' ' -f4- | cut -c1-90
-/root/lab/b/source/target /app rw,relatime - overlay overlay rw,lowerdir=/var/lib/desktop-
+/home/learner/lab/b/source/target /app rw,relatime - overlay overlay rw,lowerdir=/var/lib/desktop-
 ```
 
-- **`/root/lab/b/source/target`**: the root of the mount, the host path.
+- **`~/lab/b/source/target`**: the root of the mount, the host path.
 - **`/app`**: where it is mounted.
-- **`overlay`**: the filesystem the host directory lives on. On node1, `/root` is in the node's own overlay root filesystem; on a typical Linux host it would be `ext4` or `xfs`.
+- **`overlay`**: the filesystem the host directory lives on. On node1, `~/lab` is in the node's own overlay root filesystem; on a typical Linux host it would be `ext4` or `xfs`.
 
 ```diagram mount-types
 ```
@@ -157,18 +157,18 @@ local     target
 "If you use `--volume` to bind-mount a file or directory that does not yet exist on the Docker host, Docker automatically creates the directory on the host for you. It's always created as a directory" (from the docs).
 
 ```console runnable
-$ docker run --rm -v /root/lab/b/nope:/x alpine:3.22 true; ls -ld /root/lab/b/nope
-drwxr-xr-x    2 root     root          4096 Oct  5 13:59 /root/lab/b/nope
+$ docker run --rm -v /home/learner/lab/b/nope:/x alpine:3.22 true; ls -ld /home/learner/lab/b/nope
+drwxr-xr-x 2 root root 4096 Oct 13 09:16 /home/learner/lab/b/nope
 ```
 
 `nope` didn't exist. The daemon created it, owned by root, mode `755`. `--mount` refuses, unless asked:
 
 ```console runnable
-$ docker run --rm --mount type=bind,src=/root/lab/b/nope2,dst=/x alpine:3.22 true; docker run --rm --mount type=bind,src=/root/lab/b/nope2,dst=/x,bind-create-src alpine:3.22 true; ls -ld /root/lab/b/nope2
-docker: Error response from daemon: invalid mount config for type "bind": bind source path does not exist: /root/lab/b/nope2
+$ docker run --rm --mount type=bind,src=/home/learner/lab/b/nope2,dst=/x alpine:3.22 true; docker run --rm --mount type=bind,src=/home/learner/lab/b/nope2,dst=/x,bind-create-src alpine:3.22 true; ls -ld /home/learner/lab/b/nope2
+docker: Error response from daemon: invalid mount config for type "bind": bind source path does not exist: /home/learner/lab/b/nope2
 
 Run 'docker run --help' for more information
-drwxr-xr-x    2 root     root          4096 Oct  5 13:59 /root/lab/b/nope2
+drwxr-xr-x 2 root root 4096 Oct 13 09:20 /home/learner/lab/b/nope2
 ```
 
 - **`bind source path does not exist`**, exit 125, nothing created.
@@ -213,9 +213,9 @@ The check, in the parser of `--mount` (from the source, `daemon/volume/mounts/li
 "It's always created as a directory." A missing **file**:
 
 ```console runnable
-$ docker run --rm -v /root/lab/b/app.conf:/etc/app.conf alpine:3.22 ls -ld /etc/app.conf; ls -ld /root/lab/b/app.conf
-drwxr-xr-x    2 root     root          4096 Oct  5 13:59 /etc/app.conf
-drwxr-xr-x    2 root     root          4096 Oct  5 13:59 /root/lab/b/app.conf
+$ docker run --rm -v /home/learner/lab/b/app.conf:/etc/app.conf alpine:3.22 ls -ld /etc/app.conf; ls -ld /home/learner/lab/b/app.conf
+drwxr-xr-x    2 root     root          4096 Oct 13 09:16 /etc/app.conf
+drwxr-xr-x 2 root root 4096 Oct 13 09:16 /home/learner/lab/b/app.conf
 ```
 
 The application wanted a config file at `/etc/app.conf` and found a directory, and the host has a new directory `app.conf` that stays after the container is gone. A typo in a `-v` source gives the same: an empty directory where data was expected, and no error.
@@ -261,7 +261,7 @@ The container reads the file and can't remove it: **`Read-only file system`**, e
 "If you bind mount file or directory into a directory in the container in which files or directories exist, the pre-existing files are obscured by the mount" (from the docs). The docs' extreme example mounts a host directory over `/usr`. Over `/bin` of `alpine`, where the shell lives:
 
 ```console runnable
-$ docker run --name broken -v /root/lab/b/empty:/bin alpine:3.22 sh; echo "exit $?"; docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' broken
+$ docker run --name broken -v /home/learner/lab/b/empty:/bin alpine:3.22 sh; echo "exit $?"; docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' broken
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "sh": executable file not found in $PATH
 
 Run 'docker run --help' for more information
@@ -294,12 +294,12 @@ explain: Bind mounts always show the host's contents.
 A single file can be bind-mounted too. A config file, read-only:
 
 ```bash runnable
-echo 'port=1' > /root/lab/b/cfg.conf
-docker run -d --name cfg -v /root/lab/b/cfg.conf:/etc/cfg.conf:ro alpine:3.22 sleep 1d
+echo 'port=1' > /home/learner/lab/b/cfg.conf
+docker run -d --name cfg -v /home/learner/lab/b/cfg.conf:/etc/cfg.conf:ro alpine:3.22 sleep 1d
 ```
 
 ```console runnable
-$ echo 'debug=0' >> /root/lab/b/cfg.conf; docker exec cfg cat /etc/cfg.conf
+$ echo 'debug=0' >> /home/learner/lab/b/cfg.conf; docker exec cfg cat /etc/cfg.conf
 port=1
 debug=0
 ```
@@ -307,9 +307,9 @@ debug=0
 An append on the host shows up in the container. Now edit it the way `sed -i` and most editors do, by writing a new file and renaming it over the old one:
 
 ```console runnable
-$ ls -i /root/lab/b/cfg.conf; sed -i 's/port=1/port=3/' /root/lab/b/cfg.conf; ls -i /root/lab/b/cfg.conf; cat /root/lab/b/cfg.conf; docker exec cfg cat /etc/cfg.conf
-  13911 /root/lab/b/cfg.conf
-  13936 /root/lab/b/cfg.conf
+$ ls -i /home/learner/lab/b/cfg.conf; sed -i 's/port=1/port=3/' /home/learner/lab/b/cfg.conf; ls -i /home/learner/lab/b/cfg.conf; cat /home/learner/lab/b/cfg.conf; docker exec cfg cat /etc/cfg.conf
+  13911 /home/learner/lab/b/cfg.conf
+  13936 /home/learner/lab/b/cfg.conf
 port=3
 debug=0
 port=1
@@ -354,18 +354,18 @@ drwxr-xr-x    2 root     root          4096 Oct  5 13:59 /clientdir
 
 ```console runnable
 $ grep subtmp /proc/self/mountinfo | cut -d' ' -f5,6,9
-/root/lab/b/tree/inner rw,relatime tmpfs
+/home/learner/lab/b/tree/inner rw,relatime tmpfs
 ```
 
 Six containers mount `tree` at `/t`, five of them read-only:
 
 ```bash runnable
-docker run -d --name r-v -v /root/lab/b/tree:/t:ro alpine:3.22 sleep 1d
-docker run -d --name r-enabled --mount type=bind,src=/root/lab/b/tree,dst=/t,ro,bind-recursive=enabled alpine:3.22 sleep 1d
-docker run -d --name r-disabled --mount type=bind,src=/root/lab/b/tree,dst=/t,ro,bind-recursive=disabled alpine:3.22 sleep 1d
-docker run -d --name r-writable --mount type=bind,src=/root/lab/b/tree,dst=/t,ro,bind-recursive=writable alpine:3.22 sleep 1d
-docker run -d --name r-readonly --mount type=bind,src=/root/lab/b/tree,dst=/t,ro,bind-recursive=readonly,bind-propagation=rprivate alpine:3.22 sleep 1d
-docker run -d --name r-rw --mount type=bind,src=/root/lab/b/tree,dst=/t,bind-recursive=disabled alpine:3.22 sleep 1d
+docker run -d --name r-v -v /home/learner/lab/b/tree:/t:ro alpine:3.22 sleep 1d
+docker run -d --name r-enabled --mount type=bind,src=/home/learner/lab/b/tree,dst=/t,ro,bind-recursive=enabled alpine:3.22 sleep 1d
+docker run -d --name r-disabled --mount type=bind,src=/home/learner/lab/b/tree,dst=/t,ro,bind-recursive=disabled alpine:3.22 sleep 1d
+docker run -d --name r-writable --mount type=bind,src=/home/learner/lab/b/tree,dst=/t,ro,bind-recursive=writable alpine:3.22 sleep 1d
+docker run -d --name r-readonly --mount type=bind,src=/home/learner/lab/b/tree,dst=/t,ro,bind-recursive=readonly,bind-propagation=rprivate alpine:3.22 sleep 1d
+docker run -d --name r-rw --mount type=bind,src=/home/learner/lab/b/tree,dst=/t,bind-recursive=disabled alpine:3.22 sleep 1d
 ```
 
 ```console runnable
@@ -384,10 +384,10 @@ r-rw        inner writable  no submount
 - **`r-readonly`**: the submount, read-only, and Docker refuses to start the container if it cannot make it so (below).
 - **`r-rw`**: no submount, and the directory under it is writable.
 
-The options Docker hands runc:
+The options Docker hands runc, read with `sudo` from the container's `config.json`, which only root can read:
 
 ```console runnable
-$ for c in r-v r-enabled r-writable r-disabled; do C=$(docker inspect -f '{{.Id}}' $c); echo "$c $(jq -c '.mounts[] | select(.destination=="/t") | .options' /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$C/config.json)"; done
+$ for c in r-v r-enabled r-writable r-disabled; do C=$(docker inspect -f '{{.Id}}' $c); echo "$c $(sudo jq -c '.mounts[] | select(.destination=="/t") | .options' /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$C/config.json)"; done
 r-v ["rbind","rro","rprivate"]
 r-enabled ["rbind","rro","rprivate"]
 r-writable ["rbind","ro","rprivate"]
@@ -442,7 +442,7 @@ $ docker inspect -f '{{json .HostConfig.Mounts}}' r-writable | jq -c '.[0].BindO
 `ReadOnlyNonRecursive` for `writable`, `NonRecursive` for `disabled`. And `readonly`:
 
 ```console runnable
-$ docker exec r-readonly sh -c 'touch /t/inner/w'; C=$(docker inspect -f '{{.Id}}' r-readonly); jq -c '.mounts[] | select(.destination=="/t") | .options' /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$C/config.json; docker inspect -f '{{json .HostConfig.Mounts}}' r-readonly | jq -c '.[0].BindOptions'
+$ docker exec r-readonly sh -c 'touch /t/inner/w'; C=$(docker inspect -f '{{.Id}}' r-readonly); sudo jq -c '.mounts[] | select(.destination=="/t") | .options' /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$C/config.json; docker inspect -f '{{json .HostConfig.Mounts}}' r-readonly | jq -c '.[0].BindOptions'
 touch: /t/inner/w: Read-only file system
 ["rbind","rro","rprivate"]
 {"Propagation":"rprivate","ReadOnlyForceRecursive":true}
@@ -451,8 +451,8 @@ touch: /t/inner/w: Read-only file system
 **`ReadOnlyForceRecursive`**, `rro`, and the write fails. The CLI checks the combination:
 
 ```console runnable
-$ docker run --rm --mount type=bind,src=/root/lab/b/tree,dst=/t,ro,bind-recursive=readonly alpine:3.22 true
-invalid argument "type=bind,src=/root/lab/b/tree,dst=/t,ro,bind-recursive=readonly" for "--mount" flag: option 'bind-recursive=readonly' requires 'bind-propagation=rprivate' to be specified in conjunction
+$ docker run --rm --mount type=bind,src=/home/learner/lab/b/tree,dst=/t,ro,bind-recursive=readonly alpine:3.22 true
+invalid argument "type=bind,src=/home/learner/lab/b/tree,dst=/t,ro,bind-recursive=readonly" for "--mount" flag: option 'bind-recursive=readonly' requires 'bind-propagation=rprivate' to be specified in conjunction
 
 Usage:  docker run [OPTIONS] IMAGE [COMMAND] [ARG...]
 
@@ -462,13 +462,13 @@ Run 'docker run --help' for more information
 `bind-recursive=readonly` needs **`bind-propagation=rprivate`** as well, which the docs don't mention.
 
 ```console runnable
-$ docker run --rm --mount type=bind,src=/root/lab/b/tree,dst=/t,bind-recursive=readonly alpine:3.22 true; docker run --rm --mount type=bind,src=/root/lab/b/tree,dst=/t,bind-nonrecursive alpine:3.22 sh -c 'grep -c " /t/inner " /proc/self/mountinfo'
-invalid argument "type=bind,src=/root/lab/b/tree,dst=/t,bind-recursive=readonly" for "--mount" flag: option 'bind-recursive=readonly' requires 'readonly' to be specified in conjunction
+$ docker run --rm --mount type=bind,src=/home/learner/lab/b/tree,dst=/t,bind-recursive=readonly alpine:3.22 true; docker run --rm --mount type=bind,src=/home/learner/lab/b/tree,dst=/t,bind-nonrecursive alpine:3.22 sh -c 'grep -c " /t/inner " /proc/self/mountinfo'
+invalid argument "type=bind,src=/home/learner/lab/b/tree,dst=/t,bind-recursive=readonly" for "--mount" flag: option 'bind-recursive=readonly' requires 'readonly' to be specified in conjunction
 
 Usage:  docker run [OPTIONS] IMAGE [COMMAND] [ARG...]
 
 Run 'docker run --help' for more information
-invalid argument "type=bind,src=/root/lab/b/tree,dst=/t,bind-nonrecursive" for "--mount" flag: bind-nonrecursive is deprecated, use bind-recursive=disabled instead
+invalid argument "type=bind,src=/home/learner/lab/b/tree,dst=/t,bind-nonrecursive" for "--mount" flag: bind-nonrecursive is deprecated, use bind-recursive=disabled instead
 
 Usage:  docker run [OPTIONS] IMAGE [COMMAND] [ARG...]
 
@@ -481,7 +481,7 @@ Run 'docker run --help' for more information
 What `r-rw` wrote went under the host's submount:
 
 ```console runnable
-$ docker exec r-rw sh -c 'echo under the mount > /t/inner/hidden.txt'; ls /root/lab/b/tree/inner; umount /root/lab/b/tree/inner; ls /root/lab/b/tree/inner
+$ docker exec r-rw sh -c 'echo under the mount > /t/inner/hidden.txt'; ls /home/learner/lab/b/tree/inner; sudo umount /home/learner/lab/b/tree/inner; ls /home/learner/lab/b/tree/inner
 hidden.txt
 ```
 
@@ -501,7 +501,7 @@ hidden.txt
 (from the docs). On node1 it does. Three containers mount the same host directory:
 
 ```bash runnable
-H=/root/lab/b/host
+H=/home/learner/lab/b/host
 docker run -d --name pdefault -v $H:/data alpine:3.22 sleep 1d
 docker run -d --name pslave -v $H:/data:rslave alpine:3.22 sleep 1d
 docker run -d --name pshared --privileged --mount type=bind,src=$H,dst=/data,bind-propagation=rshared alpine:3.22 sleep 1d
@@ -517,16 +517,16 @@ $ docker inspect -f '{{.Name}} Mode={{range .Mounts}}{{.Mode}} Propagation={{.Pr
 `-v …:rslave` puts the mode in **`Mode`** and **`Propagation`**; `--mount` only in `Propagation`.
 
 ```console runnable
-$ C=$(docker inspect -f '{{.Id}}' pdefault); jq -c '.mounts[] | select(.destination=="/data")' /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$C/config.json; jq -r .linux.rootfsPropagation /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$C/config.json
-{"destination":"/data","type":"bind","source":"/root/lab/b/host","options":["rbind","rprivate"]}
+$ C=$(docker inspect -f '{{.Id}}' pdefault); sudo jq -c '.mounts[] | select(.destination=="/data")' /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$C/config.json; sudo jq -r .linux.rootfsPropagation /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$C/config.json
+{"destination":"/data","type":"bind","source":"/home/learner/lab/b/host","options":["rbind","rprivate"]}
 null
 ```
 
 **`["rbind","rprivate"]`** for the default, and `rootfsPropagation` unset.
 
 ```console runnable
-$ C=$(docker inspect -f '{{.Id}}' pshared); jq -c '.mounts[] | select(.destination=="/data")' /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$C/config.json; jq -r .linux.rootfsPropagation /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$C/config.json
-{"destination":"/data","type":"bind","source":"/root/lab/b/host","options":["rbind","rshared"]}
+$ C=$(docker inspect -f '{{.Id}}' pshared); sudo jq -c '.mounts[] | select(.destination=="/data")' /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$C/config.json; sudo jq -r .linux.rootfsPropagation /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$C/config.json
+{"destination":"/data","type":"bind","source":"/home/learner/lab/b/host","options":["rbind","rshared"]}
 shared
 ```
 
@@ -548,12 +548,12 @@ shared
 				}
 ```
 
-`ensureShared` checks the source's mount on the host. node1's `/` is `shared:9` in its mountinfo, so `rshared` works under `/root`; on a host where it isn't, the container fails to start with **`is mounted on … but it is not a shared mount`**.
+`ensureShared` checks the source's mount on the host. node1's `/` is `shared:9` in its mountinfo, so `rshared` works under `~/lab`; on a host where it isn't, the container fails to start with **`is mounted on … but it is not a shared mount`**.
 
 A mount made on the host, under the source:
 
 ```console runnable
-$ mount -t tmpfs -o size=1m labtmp /root/lab/b/host/sub && echo 'on the host tmpfs' > /root/lab/b/host/sub/note; for c in pdefault pslave pshared; do echo "$c: $(docker exec $c cat /data/sub/note 2>&1)"; done
+$ sudo mount -t tmpfs -o size=1m labtmp /home/learner/lab/b/host/sub && echo 'on the host tmpfs' > /home/learner/lab/b/host/sub/note; for c in pdefault pslave pshared; do echo "$c: $(docker exec $c cat /data/sub/note 2>&1)"; done
 pdefault: cat: can't open '/data/sub/note': No such file or directory
 pslave: on the host tmpfs
 pshared: on the host tmpfs
@@ -565,14 +565,14 @@ pshared: on the host tmpfs
 A mount made in `pshared`, which has `CAP_SYS_ADMIN` from `--privileged`:
 
 ```console runnable
-$ docker exec pshared sh -c 'mount -t tmpfs -o size=1m ctrtmp /data/fromctr && echo from the container > /data/fromctr/x'; grep ctrtmp /proc/self/mountinfo | cut -d' ' -f5,7-; cat /root/lab/b/host/fromctr/x; for c in pdefault pslave; do echo "$c: $(docker exec $c cat /data/fromctr/x 2>&1)"; done
-/root/lab/b/host/fromctr shared:33 - tmpfs ctrtmp rw,size=1024k
+$ docker exec pshared sh -c 'mount -t tmpfs -o size=1m ctrtmp /data/fromctr && echo from the container > /data/fromctr/x'; grep ctrtmp /proc/self/mountinfo | cut -d' ' -f5,7-; cat /home/learner/lab/b/host/fromctr/x; for c in pdefault pslave; do echo "$c: $(docker exec $c cat /data/fromctr/x 2>&1)"; done
+/home/learner/lab/b/host/fromctr shared:33 - tmpfs ctrtmp rw,size=1024k
 from the container
 pdefault: cat: can't open '/data/fromctr/x': No such file or directory
 pslave: from the container
 ```
 
-- On the host: the tmpfs **`ctrtmp`** is mounted at `/root/lab/b/host/fromctr`, **`shared:33`**, and `x` is readable. It came back from the container.
+- On the host: the tmpfs **`ctrtmp`** is mounted at `~/lab/b/host/fromctr`, **`shared:33`**, and `x` is readable. It came back from the container.
 - **`pslave`** sees it too: it went from the container to the host, then from the host to the slave.
 - **`pdefault`**: no.
 
@@ -597,7 +597,7 @@ readme
 Both work, on node1, with `.` as the source. The docs' other example mounts `target` at `/app` and again at `/app2` with `ro,rslave`, then says: "Now if you create `/app/foo/`, `/app2/foo/` also exists." That is true for any two mounts of the same directory, as the first section showed; propagation is about **mounts** created under them.
 
 ```console runnable
-$ docker run --rm --mount type=bind,src=/root/lab/b/proj,dst=/p,bind-propagation=rshared,ro alpine:3.22 true; docker run --rm -v /root/lab/b/proj:/p:shared,rslave alpine:3.22 true
+$ docker run --rm --mount type=bind,src=/home/learner/lab/b/proj,dst=/p,bind-propagation=rshared,ro alpine:3.22 true; docker run --rm -v /home/learner/lab/b/proj:/p:shared,rslave alpine:3.22 true
 docker: Error response from daemon: invalid mode: shared,rslave
 
 Run 'docker run --help' for more information
@@ -704,9 +704,9 @@ The comment says why: a private copy of a mount from the daemon's root would hol
 (from the docs). node1 has no SELinux:
 
 ```console runnable
-$ docker run --rm -v /root/lab/b/proj:/p:z alpine:3.22 true && docker create --name zz -v /root/lab/b/proj:/p:Z alpine:3.22 >/dev/null && docker inspect -f '{{range .Mounts}}Mode={{.Mode}}{{end}}' zz; docker run --rm --mount type=bind,src=/root/lab/b/proj,dst=/p,z alpine:3.22 true
+$ docker run --rm -v /home/learner/lab/b/proj:/p:z alpine:3.22 true && docker create --name zz -v /home/learner/lab/b/proj:/p:Z alpine:3.22 >/dev/null && docker inspect -f '{{range .Mounts}}Mode={{.Mode}}{{end}}' zz; docker run --rm --mount type=bind,src=/home/learner/lab/b/proj,dst=/p,z alpine:3.22 true
 Mode=Z
-invalid argument "type=bind,src=/root/lab/b/proj,dst=/p,z" for "--mount" flag: invalid field 'z' must be a key=value pair
+invalid argument "type=bind,src=/home/learner/lab/b/proj,dst=/p,z" for "--mount" flag: invalid field 'z' must be a key=value pair
 
 Usage:  docker run [OPTIONS] IMAGE [COMMAND] [ARG...]
 
@@ -752,15 +752,15 @@ Neither `static` nor `src` exists yet.
 $ docker compose config | sed -n '/volumes:/,$p'
     volumes:
       - type: bind
-        source: /root/lab/b/app/static
+        source: /home/learner/lab/b/app/static
         target: /opt/app/static
         bind: {}
       - type: bind
-        source: /root/lab/b/app/app.conf
+        source: /home/learner/lab/b/app/app.conf
         target: /etc/app.conf
         read_only: true
       - type: bind
-        source: /root/lab/b/app/src
+        source: /home/learner/lab/b/app/src
         target: /src
         bind:
           propagation: rslave
@@ -777,9 +777,9 @@ app.conf
 compose.yaml
 src
 static
-/root/lab/b/app/src -> /src RW=true Propagation=rslave
-/root/lab/b/app/app.conf -> /etc/app.conf RW=false Propagation=rprivate
-/root/lab/b/app/static -> /opt/app/static RW=true Propagation=rprivate
+/home/learner/lab/b/app/src -> /src RW=true Propagation=rslave
+/home/learner/lab/b/app/app.conf -> /etc/app.conf RW=false Propagation=rprivate
+/home/learner/lab/b/app/static -> /opt/app/static RW=true Propagation=rprivate
 ```
 
 - **`src`** and **`static`** were created on the host.
@@ -814,7 +814,7 @@ services:
           selinux: z
     volumes:
       - type: bind
-        source: /root/lab/b/app/absent
+        source: /home/learner/lab/b/app/absent
         target: /m
         bind:
           selinux: z
@@ -824,7 +824,7 @@ networks:
 
 ```console runnable
 $ docker compose --progress quiet up -d; echo "exit $?"; ls
-Error response from daemon: invalid mount config for type "bind": bind source path does not exist: /root/lab/b/app/absent
+Error response from daemon: invalid mount config for type "bind": bind source path does not exist: /home/learner/lab/b/app/absent
 exit 1
 compose.yaml
 ```
@@ -841,7 +841,7 @@ compose.yaml
 id: bind-web
 title: Serve host files, live
 goal: |
-  Create `/root/lab/m06/site/index.html` containing `bind mount works`. Run `nginx:alpine` in the background as `bind-web`, published on port **8086**, with that folder bind-mounted **read-only** at `/usr/share/nginx/html` using `--mount`. Then change the file on the host to `edited on the host`, without touching the container.
+  Create `~/lab/m06/site/index.html` containing `bind mount works`. Run `nginx:alpine` in the background as `bind-web`, published on port **8086**, with that folder bind-mounted **read-only** at `/usr/share/nginx/html` using `--mount`. Then change the file on the host to `edited on the host`, without touching the container.
 checks:
   - name: nginx serves the edited file
     run: wget -qO- localhost:8086
@@ -851,48 +851,48 @@ checks:
     run: docker inspect -f '{{range .Mounts}}{{.Type}}:{{.RW}}{{end}}' bind-web
     expect: bind:false
 solution: |
-  mkdir -p /root/lab/m06/site
-  echo 'bind mount works' > /root/lab/m06/site/index.html
-  docker run -d --name bind-web -p 8086:80 --mount type=bind,src=/root/lab/m06/site,dst=/usr/share/nginx/html,ro nginx:alpine
+  mkdir -p /home/learner/lab/m06/site
+  echo 'bind mount works' > /home/learner/lab/m06/site/index.html
+  docker run -d --name bind-web -p 8086:80 --mount type=bind,src=/home/learner/lab/m06/site,dst=/usr/share/nginx/html,ro nginx:alpine
   sleep 1
-  echo 'edited on the host' > /root/lab/m06/site/index.html
+  echo 'edited on the host' > /home/learner/lab/m06/site/index.html
 ```
 
 ```task
 id: mount-exit
 title: A mount that fails loudly
 goal: |
-  Try to bind-mount the missing host folder `/root/lab/m06/nope` at `/x` of a throwaway `alpine:3.22` container using `--mount`, and write the exit code of that `docker run` into `/root/lab/m06/mount-exit.txt`.
+  Try to bind-mount the missing host folder `~/lab/m06/nope` at `/x` of a throwaway `alpine:3.22` container using `--mount`, and write the exit code of that `docker run` into `~/lab/m06/mount-exit.txt`.
 hints:
-  - "`docker run --rm --mount type=bind,src=/root/lab/m06/nope,dst=/x alpine:3.22 true; echo $? > /root/lab/m06/mount-exit.txt`"
-setup: mkdir -p /root/lab/m06 && rm -rf /root/lab/m06/nope
+  - "`docker run --rm --mount type=bind,src=/home/learner/lab/m06/nope,dst=/x alpine:3.22 true; echo $? > ~/lab/m06/mount-exit.txt`"
+setup: mkdir -p /home/learner/lab/m06 && rm -rf /home/learner/lab/m06/nope
 checks:
   - name: The exit code was 125
-    run: cat /root/lab/m06/mount-exit.txt
+    run: cat /home/learner/lab/m06/mount-exit.txt
     expect: "125"
   - name: Docker did not create the folder
-    run: test -e /root/lab/m06/nope && echo exists || echo absent
+    run: test -e /home/learner/lab/m06/nope && echo exists || echo absent
     expect: absent
 solution: |
-  docker run --rm --mount type=bind,src=/root/lab/m06/nope,dst=/x alpine:3.22 true; echo $? > /root/lab/m06/mount-exit.txt
+  docker run --rm --mount type=bind,src=/home/learner/lab/m06/nope,dst=/x alpine:3.22 true; echo $? > /home/learner/lab/m06/mount-exit.txt
 ```
 
 ```task
 id: fresh-config
 title: The config the container never saw
 goal: |
-  The button below starts `cfgapp`, which prints `/etc/app.conf` every two seconds from a bind-mounted file, `/root/lab/m06/cfg/app.conf`. Change the setting on the host to `mode=fast` with `sed -i`, then make sure the container sees **`mode=fast`**. Keep the container's name and its bind mount of that file.
+  The button below starts `cfgapp`, which prints `/etc/app.conf` every two seconds from a bind-mounted file, `~/lab/m06/cfg/app.conf`. Change the setting on the host to `mode=fast` with `sed -i`, then make sure the container sees **`mode=fast`**. Keep the container's name and its bind mount of that file.
 hints:
   - "`sed -i` writes a new file and renames it: the container still holds the old inode."
   - "A restart mounts the file again."
 setup: |
   docker rm -f cfgapp >/dev/null 2>&1
-  mkdir -p /root/lab/m06/cfg
-  echo 'mode=slow' > /root/lab/m06/cfg/app.conf
-  docker run -d --name cfgapp -v /root/lab/m06/cfg/app.conf:/etc/app.conf:ro alpine:3.22 sh -c 'while true; do cat /etc/app.conf; sleep 2; done' >/dev/null
+  mkdir -p /home/learner/lab/m06/cfg
+  echo 'mode=slow' > /home/learner/lab/m06/cfg/app.conf
+  docker run -d --name cfgapp -v /home/learner/lab/m06/cfg/app.conf:/etc/app.conf:ro alpine:3.22 sh -c 'while true; do cat /etc/app.conf; sleep 2; done' >/dev/null
 checks:
   - name: The host file says mode=fast
-    run: cat /root/lab/m06/cfg/app.conf
+    run: cat /home/learner/lab/m06/cfg/app.conf
     expect: mode=fast
   - name: cfgapp reads mode=fast
     run: docker exec cfgapp cat /etc/app.conf
@@ -900,9 +900,9 @@ checks:
     within: 10
   - name: It is still a bind mount of the file
     run: docker inspect -f '{{range .Mounts}}{{.Type}} {{.Source}}{{end}}' cfgapp
-    expect: bind /root/lab/m06/cfg/app.conf
+    expect: bind /home/learner/lab/m06/cfg/app.conf
 solution: |
-  sed -i 's/mode=slow/mode=fast/' /root/lab/m06/cfg/app.conf
+  sed -i 's/mode=slow/mode=fast/' /home/learner/lab/m06/cfg/app.conf
   docker restart cfgapp
 ```
 
@@ -912,8 +912,8 @@ title: A development server script
 prompt: |
   Write `dev.sh`, a script you run from a project folder. It serves that folder's `public` subfolder with `nginx:alpine`, **read-only**, as a background container named `dev-web` on port **8090**, replacing any earlier `dev-web`. In a folder without `public`, the `docker run` must **fail** instead of creating an empty `public`.
 
-  The checker runs it from `/root/lab/m06/proj`, edits a file, then runs it from a folder with no `public`.
-file: /root/lab/m06/dev.sh
+  The checker runs it from `~/lab/m06/proj`, edits a file, then runs it from a folder with no `public`.
+file: /home/learner/lab/m06/dev.sh
 lang: shell
 starter: |
   #!/bin/sh
@@ -925,21 +925,21 @@ lint:
     match: 'type=bind,[^ ]*(,ro|,readonly)'
 before: |
   docker rm -f dev-web >/dev/null 2>&1
-  rm -rf /root/lab/m06/proj /root/lab/m06/empty-proj
-  mkdir -p /root/lab/m06/proj/public /root/lab/m06/empty-proj
-  echo '<h1>dev</h1>' > /root/lab/m06/proj/public/index.html
+  rm -rf /home/learner/lab/m06/proj /home/learner/lab/m06/empty-proj
+  mkdir -p /home/learner/lab/m06/proj/public /home/learner/lab/m06/empty-proj
+  echo '<h1>dev</h1>' > /home/learner/lab/m06/proj/public/index.html
 checks:
   - name: From the project folder, it serves public/index.html
-    run: cd /root/lab/m06/proj && sh /root/lab/m06/dev.sh >/dev/null 2>&1; sleep 1; wget -qO- localhost:8090
+    run: cd /home/learner/lab/m06/proj && sh /home/learner/lab/m06/dev.sh >/dev/null 2>&1; sleep 1; wget -qO- localhost:8090
     expect: <h1>dev</h1>
   - name: Edits on the host show up without a restart
-    run: echo '<h1>edited</h1>' > /root/lab/m06/proj/public/index.html; wget -qO- localhost:8090
+    run: echo '<h1>edited</h1>' > /home/learner/lab/m06/proj/public/index.html; wget -qO- localhost:8090
     expect: <h1>edited</h1>
   - name: The mount is a read-only bind mount
     run: docker inspect -f '{{range .Mounts}}{{.Type}}:{{.RW}}{{end}}' dev-web
     expect: bind:false
   - name: Without a public folder, nothing is created
-    run: cd /root/lab/m06/empty-proj && sh /root/lab/m06/dev.sh >/dev/null 2>&1; test -e public && echo created || echo refused
+    run: cd /home/learner/lab/m06/empty-proj && sh /home/learner/lab/m06/dev.sh >/dev/null 2>&1; test -e public && echo created || echo refused
     expect: refused
 solution: |
   #!/bin/sh

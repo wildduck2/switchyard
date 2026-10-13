@@ -80,11 +80,11 @@ tar: Removing leading `/' from member names
 
 ```console runnable
 $ ls -l backup.tar; tar tvf backup.tar
--rw-r--r--    1 root     root         10240 Oct  5 14:05 backup.tar
-drwxr-xr-x root/root         0 2026-10-05 14:05:58 dbdata/
--rw-r----- ubuntu/ubuntu         6 2026-10-05 14:05:58 dbdata/a.txt
-drwxr-xr-x root/root         0 2026-10-05 14:05:58 dbdata/sub/
--rw-r--r-- root/root         5 2026-10-05 14:05:58 dbdata/sub/b.txt
+-rw-r--r-- 1 root root 10240 Oct 13 09:10 backup.tar
+drwxr-xr-x root/root         0 2026-10-13 09:10 dbdata/
+-rw-r----- ubuntu/ubuntu     6 2026-10-13 09:10 dbdata/a.txt
+drwxr-xr-x root/root         0 2026-10-13 09:10 dbdata/sub/
+-rw-r--r-- root/root         5 2026-10-13 09:10 dbdata/sub/b.txt
 ```
 
 - **10240 bytes**: tar writes in 512-byte blocks and pads the archive to 10240 bytes, its default record size.
@@ -150,17 +150,17 @@ With a named volume, mount it directly and archive **from inside** it with `-C`,
 
 ```console runnable
 $ docker run --rm -v appdata:/data:ro -v $(pwd):/backup alpine:3.22 tar czf /backup/appdata.tgz -C /data .; ls -l appdata.tgz; tar tzvf appdata.tgz
--rw-r--r--    1 root     root        200406 Oct  5 14:07 appdata.tgz
-drwxr-xr-x root/root         0 2026-10-05 14:07:18 ./
--rw-r--r-- root/root         6 2026-10-05 14:07:18 ./msg.txt
-lrwxrwxrwx root/root         0 2026-10-05 14:07:18 ./link -> msg.txt
-drwxr-xr-x 1000/1000         0 2026-10-05 14:07:18 ./img/
--rw-r--r-- 1000/1000    200000 2026-10-05 14:07:18 ./img/blob.bin
+-rw-r--r-- 1 root root 200410 Oct 13 09:16 appdata.tgz
+drwxr-xr-x root/root         0 2026-10-13 09:16 ./
+-rw-r--r-- root/root         6 2026-10-13 09:16 ./msg.txt
+lrwxrwxrwx root/root         0 2026-10-13 09:16 ./link -> msg.txt
+drwxr-xr-x 1000/1000         0 2026-10-13 09:16 ./img/
+-rw-r--r-- 1000/1000    200000 2026-10-13 09:16 ./img/blob.bin
 ```
 
 - **`-v appdata:/data:ro`**: the volume, read-only: a backup never needs to write.
 - **`-C /data .`**: change into `/data`, archive `.`. The names are `./msg.txt`, `./img/blob.bin`, and restore into any directory without `--strip`.
-- **`z`**: gzip. 200 kB of random bytes don't compress: **200406** bytes.
+- **`z`**: gzip. 200 kB of random bytes don't compress: **200410** bytes.
 - **`1000/1000`**: BusyBox's `tar` in `alpine` stores the numbers; there are no names for uid 1000 in `alpine`.
 - **`./link -> msg.txt`**: a symbolic link is stored as a link.
 
@@ -263,7 +263,7 @@ Or stop the container, copy the files, and start it again:
 
 ```console runnable
 $ docker stop db >/dev/null; docker run --rm -v pgdata:/data:ro -v $(pwd):/backup alpine:3.22 tar czf /backup/pgdata.tgz -C /data .; docker start db >/dev/null; ls -l pgdata.tgz
--rw-r--r--    1 root     root       4529227 Oct  5 14:07 pgdata.tgz
+-rw-r--r-- 1 root root 4528947 Oct 13 09:16 pgdata.tgz
 ```
 
 4.5 MB, compressed. The test that matters, a second server on the restored volume:
@@ -329,7 +329,7 @@ The same volume, `RW=true` in one container and `RW=false` in the other: read-on
 "The `--volumes-from` flag mounts all the defined volumes from the referenced containers. You can specify more than one container by repetitions of the `--volumes-from` argument. The container ID may be optionally suffixed with `:ro` or `:rw` to mount the volumes in read-only or read-write mode, respectively. By default, Docker mounts the volumes in the same mode (read write or read only) as the reference container" (from the docs, *docker container run*).
 
 ```bash runnable
-docker run -d --name binder -v /root/lab/c:/host-c:ro -v appdata:/app alpine:3.22 sleep 1d
+docker run -d --name binder -v /home/learner/lab/c:/host-c:ro -v appdata:/app alpine:3.22 sleep 1d
 ```
 
 ```console runnable
@@ -449,23 +449,23 @@ explain: "--volumes-from is applied in order, the last one winning per path; -v 
 id: backup-restore
 title: Back up and restore a volume
 goal: |
-  The button below makes sure the volume `appdata` holds `/msg.txt` with `persisted`. Back it up into `/root/lab/m06/backup/appdata.tar` with an `alpine:3.22` helper container, with paths relative to the volume root. Then restore that file into a new volume `appdata-restore`.
+  The button below makes sure the volume `appdata` holds `/msg.txt` with `persisted`. Back it up into `~/lab/m06/backup/appdata.tar` with an `alpine:3.22` helper container, with paths relative to the volume root. Then restore that file into a new volume `appdata-restore`.
 setup: |
   docker volume create appdata >/dev/null
   docker run --rm -v appdata:/data alpine:3.22 sh -c 'echo persisted > /data/msg.txt'
-  mkdir -p /root/lab/m06/backup
+  mkdir -p /home/learner/lab/m06/backup
 checks:
   - name: The archive holds ./msg.txt
-    run: tar tf /root/lab/m06/backup/appdata.tar | grep -cx '\./msg\.txt'
+    run: tar tf /home/learner/lab/m06/backup/appdata.tar | grep -cx '\./msg\.txt'
     expect: "1"
   - name: appdata-restore has the restored file
     run: docker run --rm -v appdata-restore:/d alpine:3.22 cat /d/msg.txt
     expect: persisted
 solution: |
-  mkdir -p /root/lab/m06/backup
-  docker run --rm -v appdata:/data:ro -v /root/lab/m06/backup:/backup alpine:3.22 tar cf /backup/appdata.tar -C /data .
+  mkdir -p /home/learner/lab/m06/backup
+  docker run --rm -v appdata:/data:ro -v /home/learner/lab/m06/backup:/backup alpine:3.22 tar cf /backup/appdata.tar -C /data .
   docker volume create appdata-restore
-  docker run --rm -v appdata-restore:/data -v /root/lab/m06/backup:/backup:ro alpine:3.22 tar xf /backup/appdata.tar -C /data
+  docker run --rm -v appdata-restore:/data -v /home/learner/lab/m06/backup:/backup:ro alpine:3.22 tar xf /backup/appdata.tar -C /data
 ```
 
 ```task
@@ -518,8 +518,8 @@ title: A reusable backup script
 prompt: |
   Write `backup.sh VOLUME DEST_DIR`. It archives the contents of `VOLUME` into `DEST_DIR/VOLUME.tar`, creating `DEST_DIR` if needed, with paths relative to the volume root. It must mount the volume read-only and leave no container behind.
 
-  The checker fills a volume `bk-src` with `a.txt` and `sub/b.txt`, runs `sh backup.sh bk-src /root/lab/m06/bk-out`, and restores the result into a fresh volume.
-file: /root/lab/m06/backup.sh
+  The checker fills a volume `bk-src` with `a.txt` and `sub/b.txt`, runs `sh backup.sh bk-src ~/lab/m06/bk-out`, and restores the result into a fresh volume.
+file: /home/learner/lab/m06/backup.sh
 lang: shell
 starter: |
   #!/bin/sh
@@ -532,15 +532,15 @@ lint:
   - name: Mounts the volume read-only
     match: '(:ro\b|,ro\b|,readonly\b)'
 before: |
-  rm -rf /root/lab/m06/bk-out
+  rm -rf /home/learner/lab/m06/bk-out
   docker volume rm -f bk-src bk-check >/dev/null 2>&1
   docker run --rm -v bk-src:/d alpine:3.22 sh -c 'mkdir -p /d/sub && echo alpha > /d/a.txt && echo beta > /d/sub/b.txt'
 checks:
   - name: The archive has the files at its root
-    run: sh /root/lab/m06/backup.sh bk-src /root/lab/m06/bk-out >/dev/null 2>&1; tar tf /root/lab/m06/bk-out/bk-src.tar 2>/dev/null | sed 's#^\./##' | grep -v '^$' | sort | tr '\n' ' '
+    run: sh /home/learner/lab/m06/backup.sh bk-src /home/learner/lab/m06/bk-out >/dev/null 2>&1; tar tf /home/learner/lab/m06/bk-out/bk-src.tar 2>/dev/null | sed 's#^\./##' | grep -v '^$' | sort | tr '\n' ' '
     expect: a.txt sub/ sub/b.txt
   - name: It restores into a fresh volume
-    run: docker run --rm -v bk-check:/d -v /root/lab/m06/bk-out:/b:ro alpine:3.22 sh -c 'tar xf /b/bk-src.tar -C /d && cat /d/a.txt /d/sub/b.txt'
+    run: docker run --rm -v bk-check:/d -v /home/learner/lab/m06/bk-out:/b:ro alpine:3.22 sh -c 'tar xf /b/bk-src.tar -C /d && cat /d/a.txt /d/sub/b.txt'
     expect: |-
       alpha
       beta

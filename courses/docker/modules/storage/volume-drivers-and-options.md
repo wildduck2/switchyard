@@ -243,27 +243,27 @@ The copy rule never fills a tmpfs volume: the daemon copies the image's files wh
 `type=none` with `o=bind` makes a volume of a host directory:
 
 ```console runnable
-$ docker volume create -o type=none -o o=bind -o device=/root/lab/d/site site; docker run --rm -v site:/usr/share/nginx/html nginx:alpine true
+$ docker volume create -o type=none -o o=bind -o device=/home/learner/lab/d/site site; docker run --rm -v site:/usr/share/nginx/html nginx:alpine true
 site
-docker: Error response from daemon: failed to populate volume: error while mounting volume '/var/lib/docker/volumes/site/_data': failed to mount local volume: mount /root/lab/d/site:/var/lib/docker/volumes/site/_data, flags: 0x1000: no such file or directory
+docker: Error response from daemon: failed to populate volume: error while mounting volume '/var/lib/docker/volumes/site/_data': failed to mount local volume: mount /home/learner/lab/d/site:/var/lib/docker/volumes/site/_data, flags: 0x1000: no such file or directory
 
 Run 'docker run --help' for more information
 ```
 
 - **Created without a check**: `device` names a directory that doesn't exist.
-- **At `docker run`**: **`failed to populate volume`**, from the copy rule, which mounted it first: `mount /root/lab/d/site:…/_data, flags: 0x1000: no such file or directory`. `0x1000` is `MS_BIND`.
+- **At `docker run`**: **`failed to populate volume`**, from the copy rule, which mounted it first: `mount ~/lab/d/site:…/_data, flags: 0x1000: no such file or directory`. `0x1000` is `MS_BIND`.
 
 ```console runnable
-$ mkdir -p /root/lab/d/site; docker run --rm -v site:/usr/share/nginx/html nginx:alpine true; ls /root/lab/d/site; docker volume inspect -f '{{.Mountpoint}} {{json .Options}}' site
+$ mkdir -p /home/learner/lab/d/site; docker run --rm -v site:/usr/share/nginx/html nginx:alpine true; ls /home/learner/lab/d/site; docker volume inspect -f '{{.Mountpoint}} {{json .Options}}' site
 50x.html
 index.html
-/var/lib/docker/volumes/site/_data {"device":"/root/lab/d/site","o":"bind","type":"none"}
+/var/lib/docker/volumes/site/_data {"device":"/home/learner/lab/d/site","o":"bind","type":"none"}
 ```
 
 With the directory there, it works, and it is still a **volume**: it has a name, and the copy rule filled it with nginx's files, which a bind mount never does.
 
 ```console runnable
-$ docker volume rm site; ls /root/lab/d/site
+$ docker volume rm site; ls /home/learner/lab/d/site
 site
 50x.html
 index.html
@@ -273,7 +273,7 @@ Removing the volume removes the name. The files stay in the host directory.
 
 ```quiz
 id: bind-as-volume
-question: "A volume created with `type=none`, `o=bind` and `device=/root/lab/d/site` is mounted into `nginx:alpine`, and the host directory afterwards contains nginx's `index.html` and `50x.html`. Why, when a bind mount of the same directory would have left it empty?"
+question: "A volume created with `type=none`, `o=bind` and `device=/home/learner/lab/d/site` is mounted into `nginx:alpine`, and the host directory afterwards contains nginx's `index.html` and `50x.html`. Why, when a bind mount of the same directory would have left it empty?"
 options:
   - text: "Because it is a volume: the copy rule fills an empty volume from the image at first use, and a bind mount is never populated that way"
     correct: true
@@ -522,9 +522,9 @@ exit 1 after 6 s
 **`I/O error`**, which is `EIO`, after **6 s** each time, and exit 1. The program gets an error it can handle, and the container keeps running. The same, in the `hard` container, in the background:
 
 ```console runnable
-$ s=$(date +%s); (docker exec hard sh -c 'echo x > /data/hard.txt && echo written' > /root/lab/hard.out 2>&1 &); sleep 30; echo "after $(($(date +%s)-s)) s: [$(cat /root/lab/hard.out)]"; ps -eo stat,wchan:24,args | grep '[h]ard.txt'; docker ps --format '{{.Names}} {{.Status}}'
+$ s=$(date +%s); (docker exec hard sh -c 'echo x > /data/hard.txt && echo written' > /home/learner/lab/hard.out 2>&1 &); sleep 30; echo "after $(($(date +%s)-s)) s: [$(cat /home/learner/lab/hard.out)]"; ps -eo stat,wchan:24,args | grep '[h]ard.txt'; docker ps --format '{{.Names}} {{.Status}}'
 after 30 s: []
-S    do_wait                  bash -c s=$(date +%s); (docker exec hard sh -c 'echo x > /data/hard.txt && echo written' > /root/lab/hard.out 2>&1 &); sleep 30; echo "after $(($(date +%s)-s)) s: [$(cat /root/lab/hard.out)]"; ps -eo stat,wchan:24,args | grep '[h]ard.txt'; docker ps --format '{{.Names}} {{.Status}}'
+S    do_wait                  bash -c s=$(date +%s); (docker exec hard sh -c 'echo x > /data/hard.txt && echo written' > /home/learner/lab/hard.out 2>&1 &); sleep 30; echo "after $(($(date +%s)-s)) s: [$(cat /home/learner/lab/hard.out)]"; ps -eo stat,wchan:24,args | grep '[h]ard.txt'; docker ps --format '{{.Names}} {{.Status}}'
 Sl   futex_wait_queue         docker exec hard sh -c echo x > /data/hard.txt && echo written
 Ds   rpc_wait_bit_killable    sh -c echo x > /data/hard.txt && echo written
 soft Up 2 minutes
@@ -536,7 +536,7 @@ After 30 s, **`[]`**: nothing written, no error. Of the three processes `ps` fou
 The server comes back:
 
 ```console runnable
-$ docker start nfs >/dev/null; s=$(date +%s); for i in $(seq 300); do grep -q written /root/lab/hard.out && break; sleep 1; done; echo "after $(($(date +%s)-s)) s: [$(cat /root/lab/hard.out)]"; docker exec nfs ls /export/media
+$ docker start nfs >/dev/null; s=$(date +%s); for i in $(seq 300); do grep -q written /home/learner/lab/hard.out && break; sleep 1; done; echo "after $(($(date +%s)-s)) s: [$(cat /home/learner/lab/hard.out)]"; docker exec nfs ls /export/media
 after 104 s: [written]
 hard.txt
 note.txt
@@ -583,7 +583,7 @@ $ docker stop nfs >/dev/null; (docker exec hard sh -c 'echo z > /data/stuck.txt'
 Below the command line itself: the `docker exec` client, and the stuck shell, **`Ds`** in **`rpc_wait_bit_killable`**. `docker rm -f hard` didn't return. Four minutes later, the container is still listed, and one thread of `dockerd` is stuck in the kernel:
 
 ```console runnable
-$ docker ps -a --format '{{.Names}} {{.Status}}'; ps -eo etime,args | grep -E '^ *[0-9:]+ docker rm'; grep -c hardvol /proc/mounts; for t in /proc/$(pidof dockerd)/task/*; do grep -q rpc_wait $t/wchan && cat $t/syscall $t/stack; done | cut -d' ' -f1-3 | head -12
+$ docker ps -a --format '{{.Names}} {{.Status}}'; ps -eo etime,args | grep -E '^ *[0-9:]+ docker rm'; grep -c hardvol /proc/mounts; for t in /proc/$(pidof dockerd)/task/*; do grep -q rpc_wait $t/wchan && sudo cat $t/syscall $t/stack; done | cut -d' ' -f1-3 | head -12
 hard Up 4 minutes
 nfs Exited (0) 4 minutes ago
       04:01 docker rm -f hard
@@ -730,7 +730,7 @@ hints:
   - "An empty volume is filled from the image the first time a container mounts it."
 setup: |
   docker rm -f gallery nfs >/dev/null 2>&1; docker volume rm -f media >/dev/null 2>&1
-  mkdir -p /root/lab/m06/nfs && cd /root/lab/m06/nfs
+  mkdir -p /home/learner/lab/m06/nfs && cd /home/learner/lab/m06/nfs
   cat > start.sh <<'EOF'
   #!/bin/sh
   # An NFSv4 server: the kernel's nfsd, serving /export as / from this container's network namespace
@@ -806,29 +806,29 @@ solution: |
 id: stale-options
 title: Options that never arrived
 goal: |
-  **app**, from `alpine:3.22` with `sleep 1d`, should keep its uploads in `/root/lab/m06/opts/uploads` on the node, through the volume **uploads** at `/uploads`. Someone created the volume with the local driver's bind options, yet what app writes to `/uploads` never shows up in that directory. Fix it, and keep app running.
+  **app**, from `alpine:3.22` with `sleep 1d`, should keep its uploads in `~/lab/m06/opts/uploads` on the node, through the volume **uploads** at `/uploads`. Someone created the volume with the local driver's bind options, yet what app writes to `/uploads` never shows up in that directory. Fix it, and keep app running.
 hints:
   - "`docker volume inspect uploads` shows the options the volume really has."
   - "Creating a volume that exists changes nothing. Remove app, then the volume."
 setup: |
   docker rm -f app >/dev/null 2>&1; docker volume rm -f uploads >/dev/null 2>&1
-  mkdir -p /root/lab/m06/opts/uploads && rm -rf /root/lab/m06/opts/uploads/*
+  mkdir -p /home/learner/lab/m06/opts/uploads && rm -rf /home/learner/lab/m06/opts/uploads/*
   docker run -d --name app -v uploads:/uploads alpine:3.22 sleep 1d >/dev/null
-  docker volume create -o type=none -o o=bind -o device=/root/lab/m06/opts/uploads uploads >/dev/null
+  docker volume create -o type=none -o o=bind -o device=/home/learner/lab/m06/opts/uploads uploads >/dev/null
 checks:
   - name: uploads binds the directory
     run: docker volume inspect uploads -f '{{.Options.type}} {{.Options.o}} {{.Options.device}}'
-    expect: none bind /root/lab/m06/opts/uploads
+    expect: none bind /home/learner/lab/m06/opts/uploads
   - name: app runs alpine:3.22 with uploads at /uploads
     run: docker inspect app -f '{{.State.Running}} {{.Config.Image}} {{range .Mounts}}{{.Name}}:{{.Destination}}{{end}}'
     expect: true alpine:3.22 uploads:/uploads
   - name: What app writes reaches the directory
-    run: f=probe-$$; docker exec app touch /uploads/$f && test -e /root/lab/m06/opts/uploads/$f && rm /root/lab/m06/opts/uploads/$f && echo visible
+    run: f=probe-$$; docker exec app touch /uploads/$f && test -e /home/learner/lab/m06/opts/uploads/$f && rm /home/learner/lab/m06/opts/uploads/$f && echo visible
     expect: visible
 solution: |
   docker rm -f app
   docker volume rm uploads
-  docker volume create -o type=none -o o=bind -o device=/root/lab/m06/opts/uploads uploads
+  docker volume create -o type=none -o o=bind -o device=/home/learner/lab/m06/opts/uploads uploads
   docker run -d --name app -v uploads:/uploads alpine:3.22 sleep 1d
 ```
 

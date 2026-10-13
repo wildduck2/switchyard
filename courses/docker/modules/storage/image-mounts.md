@@ -203,10 +203,10 @@ Where `Source` comes from (from the source, `daemon/volumes.go`):
 - **`mp.Spec.Source = img.ID()`**: the image is recorded by ID from here on.
 - **`mp.RW = false`**: always.
 
-The name, worked out by hand and looked up:
+The name, worked out by hand and looked up with `sudo ctr`:
 
 ```console runnable
-$ ID=$(docker inspect -f '{{.Id}}' imgtest); K=$(printf '%s' "$ID-src=busybox:musl-dst=/dbg" | sha256sum | cut -d' ' -f1); echo $K; ctr -n moby snapshots ls | grep -E "^$K" | tr -s ' '; ctr -n moby snapshots ls | grep -E "^$ID" | tr -s ' ' | cut -c1-90
+$ ID=$(docker inspect -f '{{.Id}}' imgtest); K=$(printf '%s' "$ID-src=busybox:musl-dst=/dbg" | sha256sum | cut -d' ' -f1); echo $K; sudo ctr -n moby snapshots ls | grep -E "^$K" | tr -s ' '; sudo ctr -n moby snapshots ls | grep -E "^$ID" | tr -s ' ' | cut -c1-90
 6327508f47dffd84025c88dfc01d40eff28e9551cce012f63be93ded5b276133
 6327508f47dffd84025c88dfc01d40eff28e9551cce012f63be93ded5b276133 sha256:5ca1bf3d6c800f3d34354908da0bb2d3c3b4d2bfeaa73cd7dcb3d453e7bafc41 Active
 ff48766bce5ad1bd9a75f97b7312298af8254dc096a562847429a202fef23daf ff48766bce5ad1bd9a75f97b7
@@ -546,8 +546,8 @@ exit 255
 - **`exec /tools/bin/sh: no such file or directory`**, **`exit 255`**: the file is there, as the next command shows; what is missing is something it needs.
 
 ```console runnable
-$ S=$(docker inspect -f '{{range .Mounts}}{{.Source}}{{end}}' who2); ls -l $S/bin/sh | sed "s|$S|<mount>|"; ls $S/lib | head -3; docker run --rm --mount type=image,source=busybox:1.37-glibc,target=/g busybox:latest sh -c 'strings /g/bin/sh | grep -m1 ld-'; docker exec -e PATH=/tools/bin who ls /lib
--rwxr-xr-x  406 root     root       1119808 Sep 26  2024 <mount>/bin/sh
+$ S=$(docker inspect -f '{{range .Mounts}}{{.Source}}{{end}}' who2); sudo ls -l $S/bin/sh | sed "s|$S|<mount>|"; sudo ls $S/lib | head -3; docker run --rm --mount type=image,source=busybox:1.37-glibc,target=/g busybox:latest sh -c 'strings /g/bin/sh | grep -m1 ld-'; docker exec -e PATH=/tools/bin who ls /lib
+-rwxr-xr-x 406 root root 1119808 Sep 26  2024 <mount>/bin/sh
 ld-linux-aarch64.so.1
 libc.so.6
 libm.so.6
@@ -633,13 +633,13 @@ explain: "web keeps running and survives restarts, but can't be recreated until 
 id: site-image
 title: A website as an image
 goal: |
-  `/root/lab/m06/images/site` holds a website. Build it into the image **site:1**, from `scratch`, with the site's files at the image's root. Then run **web** from `nginx:alpine`, detached, published on port 8080, serving `site:1` through an image mount at `/usr/share/nginx/html`.
+  `~/lab/m06/images/site` holds a website. Build it into the image **site:1**, from `scratch`, with the site's files at the image's root. Then run **web** from `nginx:alpine`, detached, published on port 8080, serving `site:1` through an image mount at `/usr/share/nginx/html`.
 hints:
-  - "`FROM scratch` and `COPY site/ /` in `/root/lab/m06/images/Dockerfile`."
+  - "`FROM scratch` and `COPY site/ /` in `~/lab/m06/images/Dockerfile`."
   - "`--mount type=image,source=site:1,target=/usr/share/nginx/html`"
 setup: |
   docker rm -f web >/dev/null 2>&1; docker image rm site:1 >/dev/null 2>&1
-  mkdir -p /root/lab/m06/images/site && cd /root/lab/m06/images && rm -f Dockerfile
+  mkdir -p /home/learner/lab/m06/images/site && cd /home/learner/lab/m06/images && rm -f Dockerfile
   printf '<h1>Harbor Lights</h1>\n<p>Open every evening.</p>\n' > site/index.html
 checks:
   - name: site:1 is one layer from scratch, with index.html at its root
@@ -655,7 +655,7 @@ checks:
     expect: <h1>Harbor Lights</h1>
     wait: 5
 solution: |
-  cd /root/lab/m06/images
+  cd /home/learner/lab/m06/images
   printf 'FROM scratch\nCOPY site/ /\n' > Dockerfile
   docker build -t site:1 .
   docker run -d --name web -p 8080:80 --mount type=image,source=site:1,target=/usr/share/nginx/html nginx:alpine
@@ -665,12 +665,12 @@ solution: |
 id: ship-v2
 title: Ship the next version
 goal: |
-  **web** serves **site:1** through an image mount, and the page in `/root/lab/m06/images/site` has changed since. Ship it as **site:2**, and have web, still `nginx:alpine` on port 8080, serve site:2. site:1 must keep the old page.
+  **web** serves **site:1** through an image mount, and the page in `~/lab/m06/images/site` has changed since. Ship it as **site:2**, and have web, still `nginx:alpine` on port 8080, serve site:2. site:1 must keep the old page.
 hints:
   - "A restart keeps the image the container mounted when it was created."
 setup: |
   docker rm -f web >/dev/null 2>&1; docker image rm site:1 site:2 >/dev/null 2>&1
-  mkdir -p /root/lab/m06/images/site && cd /root/lab/m06/images
+  mkdir -p /home/learner/lab/m06/images/site && cd /home/learner/lab/m06/images
   printf 'FROM scratch\nCOPY site/ /\n' > Dockerfile
   printf '<h1>Harbor Lights</h1>\n' > site/index.html
   docker build -q -t site:1 . >/dev/null
@@ -690,7 +690,7 @@ checks:
     expect: <h1>Harbor Lights, now with lunch</h1>
     wait: 5
 solution: |
-  cd /root/lab/m06/images
+  cd /home/learner/lab/m06/images
   docker build -t site:2 .
   docker rm -f web
   docker run -d --name web -p 8080:80 --mount type=image,source=site:2,target=/usr/share/nginx/html nginx:alpine
@@ -735,7 +735,7 @@ prompt: |
   The image `docs:1` holds a website in `/public` and unfinished pages in `/drafts`. Write a Compose file for the project `docs` with one service, `web`, from `nginx:alpine`, published on port **8082**, that serves `docs:1`'s `/public` folder, and only that, through an image mount at `/usr/share/nginx/html`.
 
   The checker starts the project.
-file: /root/lab/m06/images/docs/compose.yaml
+file: /home/learner/lab/m06/images/docs/compose.yaml
 lang: yaml
 starter: |
   name: docs
@@ -748,7 +748,7 @@ lint:
   - name: Mounts a subpath of the image
     match: 'subpath:'
 setup: |
-  mkdir -p /root/lab/m06/images/docs/src/public /root/lab/m06/images/docs/src/drafts && cd /root/lab/m06/images/docs
+  mkdir -p /home/learner/lab/m06/images/docs/src/public /home/learner/lab/m06/images/docs/src/drafts && cd /home/learner/lab/m06/images/docs
   docker compose down >/dev/null 2>&1; docker image rm docs:1 >/dev/null 2>&1
   printf '<h1>Tide tables</h1>\n' > src/public/index.html
   printf '<h1>Unfinished</h1>\n' > src/drafts/index.html
@@ -756,7 +756,7 @@ setup: |
   docker build -q -t docs:1 . >/dev/null
 checks:
   - name: The project starts
-    run: cd /root/lab/m06/images/docs && docker compose up -d >/dev/null 2>&1; docker compose ps --format '{{.Service}} {{.State}}'
+    run: cd /home/learner/lab/m06/images/docs && docker compose up -d >/dev/null 2>&1; docker compose ps --format '{{.Service}} {{.State}}'
     expect: web running
   - name: Port 8082 serves the public page
     run: sleep 1; curl -s localhost:8082

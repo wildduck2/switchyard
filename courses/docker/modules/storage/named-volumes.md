@@ -77,14 +77,14 @@ $ docker volume inspect appdata
 
 ### On disk
 
-The daemon runs on node1, so the volume is in node1's filesystem:
+The daemon runs on node1, so the volume is in node1's filesystem. `/var/lib/docker` belongs to root, so the commands that read it run with `sudo`:
 
 ```console runnable
-$ ls -l /var/lib/docker/volumes; stat -c '%a %U:%G %n' /var/lib/docker/volumes /var/lib/docker/volumes/appdata /var/lib/docker/volumes/appdata/_data
-total 36
-drwx-----x    3 root     root          4096 Oct  5 05:07 appdata
-brw-------    1 root     root      254,   1 Oct  5 04:10 backingFsBlockDev
--rw-------    1 root     root         65536 Oct  5 05:07 metadata.db
+$ sudo ls -l /var/lib/docker/volumes; sudo stat -c '%a %U:%G %n' /var/lib/docker/volumes /var/lib/docker/volumes/appdata /var/lib/docker/volumes/appdata/_data
+total 28
+drwx-----x 3 root root   4096 Oct 13 09:11 appdata
+brw------- 1 root root 254, 1 Oct 13 08:53 backingFsBlockDev
+-rw------- 1 root root  32768 Oct 13 09:11 metadata.db
 701 root:root /var/lib/docker/volumes
 701 root:root /var/lib/docker/volumes/appdata
 755 root:root /var/lib/docker/volumes/appdata/_data
@@ -125,9 +125,9 @@ The line from `/proc/self/mountinfo`, from its fourth field:
 - **`- ext4 /dev/vda1`**: the filesystem type and device: the host's disk. A volume is a directory on the host's filesystem, bind-mounted, not a filesystem of its own.
 
 ```console runnable
-$ ls -ln /var/lib/docker/volumes/appdata/_data; cat /var/lib/docker/volumes/appdata/_data/msg.txt
+$ sudo ls -ln /var/lib/docker/volumes/appdata/_data; sudo cat /var/lib/docker/volumes/appdata/_data/msg.txt
 total 4
--rw-r--r--    1 0        0               10 Oct  5 05:11 msg.txt
+-rw-r--r-- 1 0 0 10 Oct 13 09:11 msg.txt
 persisted
 ```
 
@@ -233,7 +233,7 @@ Binds=null Mounts=[{"Type":"volume","Source":"appdata","Target":"/data","ReadOnl
 If the volume doesn't exist, `docker run` creates it. The volume events of one run, read back with `docker events`:
 
 ```console runnable
-$ docker run --rm -v newvol:/data alpine:3.22 true; docker volume rm newvol; sleep 1; docker events --since $(cat /root/lab/vol/t0) --until $(date +%s) --filter type=volume --format '{{.Action}} {{.Actor.ID}} {{json .Actor.Attributes}}'
+$ docker run --rm -v newvol:/data alpine:3.22 true; docker volume rm newvol; sleep 1; docker events --since $(cat /home/learner/lab/vol/t0) --until $(date +%s) --filter type=volume --format '{{.Action}} {{.Actor.ID}} {{json .Actor.Attributes}}'
 newvol
 create newvol {"driver":"local"}
 mount newvol {"container":"3911aff942de2fe297da7d52e8eb0134d6d70df7de62d2f355030cd7576f605c","destination":"/data","driver":"local","propagation":"","read/write":"true"}
@@ -438,10 +438,10 @@ RUN mkdir -p /app/conf && echo 'port=8080' > /app/conf/app.conf && echo v1 > /ap
 `docker create` only, no start:
 
 ```console runnable
-$ docker create --name c1 -v fresh:/app lab/app:1 >/dev/null; ls -ln /var/lib/docker/volumes/fresh/_data; stat -c '%a %u:%g' /var/lib/docker/volumes/fresh/_data; docker inspect -f '{{.State.Status}}' c1
+$ docker create --name c1 -v fresh:/app lab/app:1 >/dev/null; sudo ls -ln /var/lib/docker/volumes/fresh/_data; sudo stat -c '%a %u:%g' /var/lib/docker/volumes/fresh/_data; docker inspect -f '{{.State.Status}}' c1
 total 8
--rw-r--r--    1 1000     1000             3 Oct  5 05:09 VERSION
-drwxr-xr-x    2 1000     1000          4096 Oct  5 05:09 conf
+-rw-r--r-- 1 1000 1000    3 Oct 13 09:16 VERSION
+drwxr-xr-x 2 1000 1000 4096 Oct 13 09:16 conf
 750 1000:1000
 created
 ```
@@ -528,7 +528,7 @@ explain: Only empty volumes are filled from the image.
 **`nocopy`** for `-v`, **`volume-nocopy`** for `--mount`:
 
 ```console runnable
-$ docker run --rm -v blank:/app:nocopy lab/app:1 ls -la /app; docker run --rm --mount src=blank2,dst=/app,volume-nocopy lab/app:1 ls -A /app; echo "$(ls -A /var/lib/docker/volumes/blank2/_data | wc -l) entries"
+$ docker run --rm -v blank:/app:nocopy lab/app:1 ls -la /app; docker run --rm --mount src=blank2,dst=/app,volume-nocopy lab/app:1 ls -A /app; echo "$(sudo ls -A /var/lib/docker/volumes/blank2/_data | wc -l) entries"
 total 8
 drwxr-xr-x    2 root     root          4096 Oct  5 05:09 .
 drwxr-xr-x    1 root     root          4096 Oct  5 05:09 ..
@@ -551,7 +551,7 @@ x
 The ownership comes along even when the image's directory is empty:
 
 ```console runnable
-$ docker run --rm lab/writer:1 ls -ldn /data; docker run --rm -v results:/data lab/writer:1 sh -c 'date > /data/out.txt && echo written'; stat -c '%a %u:%g' /var/lib/docker/volumes/results/_data
+$ docker run --rm lab/writer:1 ls -ldn /data; docker run --rm -v results:/data lab/writer:1 sh -c 'date > /data/out.txt && echo written'; sudo stat -c '%a %u:%g' /var/lib/docker/volumes/results/_data
 drwxr-xr-x    2 1000     1000          4096 Oct  5 05:12 /data
 written
 755 1000:1000
@@ -564,7 +564,7 @@ written
 A read-only mount is filled too:
 
 ```console runnable
-$ docker run --rm --mount src=rocopy,dst=/app,ro lab/app:1 cat /app/VERSION; ls /var/lib/docker/volumes/rocopy/_data
+$ docker run --rm --mount src=rocopy,dst=/app,ro lab/app:1 cat /app/VERSION; sudo ls /var/lib/docker/volumes/rocopy/_data
 v1
 VERSION
 conf
@@ -601,7 +601,7 @@ explain: "Drop nocopy, or chown the volume's root from a root container, such as
 The docs say volumes "use `rprivate` (recursive private) bind propagation". `Propagation` was empty in `docker inspect`. What the runtime is told, from the container's OCI configuration on node1:
 
 ```console runnable
-$ id=$(docker inspect -f '{{.Id}}' prop); jq -c '{rootfsPropagation: .linux.rootfsPropagation, mount: (.mounts[] | select(.destination == "/data"))}' /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json
+$ id=$(docker inspect -f '{{.Id}}' prop); sudo jq -c '{rootfsPropagation: .linux.rootfsPropagation, mount: (.mounts[] | select(.destination == "/data"))}' /var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$id/config.json
 {"rootfsPropagation":null,"mount":{"destination":"/data","type":"bind","source":"/var/lib/docker/volumes/propvol/_data","options":["rbind"]}}
 ```
 
@@ -624,7 +624,7 @@ func prepareRoot(config *configs.Config) error {
 So the volume is a slave mount, `master:22` in `mountinfo`. A mount made on the host inside the volume's directory, with a container running:
 
 ```console runnable
-$ mkdir /var/lib/docker/volumes/propvol/_data/sub && mount -t tmpfs -o size=1m hostside /var/lib/docker/volumes/propvol/_data/sub && docker exec prop grep -E ' /data(/sub)? ' /proc/self/mountinfo | cut -d' ' -f5-; umount /var/lib/docker/volumes/propvol/_data/sub
+$ sudo mkdir /var/lib/docker/volumes/propvol/_data/sub && sudo mount -t tmpfs -o size=1m hostside /var/lib/docker/volumes/propvol/_data/sub && docker exec prop grep -E ' /data(/sub)? ' /proc/self/mountinfo | cut -d' ' -f5-; sudo umount /var/lib/docker/volumes/propvol/_data/sub
 /data rw,relatime master:22 - ext4 /dev/vda1 rw,discard
 /data/sub rw,relatime master:29 - tmpfs hostside rw,size=1024k
 ```
@@ -691,7 +691,7 @@ started
 The copy rule applies to a subdirectory too: an empty `app2`, mounted on the image's `/app`:
 
 ```console runnable
-$ docker run --rm --mount src=logs,dst=/logs alpine:3.22 mkdir -p /logs/app1 /logs/app2; docker run --rm --mount src=logs,dst=/app,volume-subpath=app2 lab/app:1 ls /app; ls -R /var/lib/docker/volumes/logs/_data
+$ docker run --rm --mount src=logs,dst=/logs alpine:3.22 mkdir -p /logs/app1 /logs/app2; docker run --rm --mount src=logs,dst=/app,volume-subpath=app2 lab/app:1 ls /app; sudo ls -R /var/lib/docker/volumes/logs/_data
 VERSION
 conf
 /var/lib/docker/volumes/logs/_data:
@@ -1003,7 +1003,7 @@ prompt: |
   This script starts `app` with three `-v` flags. Rewrite it using **only `--mount`**, keeping the first two mounts as they are (`appconfig` stays read-only), and change the third so that only the subdirectory `app` of the `logs` volume appears at `/var/log/app`. Other folders in `logs` must stay invisible to `app`.
 
   The checker creates `logs` with the folders `app` and `other`, runs your script, and looks inside the container.
-file: /root/lab/m06/run-app.sh
+file: /home/learner/lab/m06/run-app.sh
 lang: shell
 starter: |
   #!/bin/sh
@@ -1025,7 +1025,7 @@ before: |
   docker run --rm -v logs:/l alpine:3.22 sh -c 'mkdir -p /l/app /l/other && echo private > /l/other/x.log'
 checks:
   - name: The script starts app
-    run: sh /root/lab/m06/run-app.sh >/dev/null 2>&1; docker inspect -f '{{.State.Running}}' app
+    run: sh /home/learner/lab/m06/run-app.sh >/dev/null 2>&1; docker inspect -f '{{.State.Running}}' app
     expect: "true"
   - name: The three mounts are there, config read-only
     run: docker inspect -f '{{range .Mounts}}{{.Name}}:{{.Destination}}:{{.RW}} {{end}}' app | tr ' ' '\n' | sort | tr '\n' ' '
@@ -1057,7 +1057,7 @@ hints:
 setup: |
   docker rm -f writer >/dev/null 2>&1
   docker volume rm -f results >/dev/null 2>&1
-  mkdir -p /root/lab/m06/writer && cd /root/lab/m06/writer
+  mkdir -p /home/learner/lab/m06/writer && cd /home/learner/lab/m06/writer
   printf 'FROM alpine:3.22\nRUN mkdir /data && chown 1000:1000 /data\nUSER 1000\nCMD ["sh", "-c", "date > /data/out.txt && exec sleep 1d"]\n' > Dockerfile
   docker build -q -t lab/writer:1 . >/dev/null
   docker run -d --name writer -v results:/data:nocopy lab/writer:1 >/dev/null
@@ -1070,7 +1070,7 @@ checks:
     run: docker run --rm -v results:/r alpine:3.22 sh -c 'test -s /r/out.txt && echo written'
     expect: written
   - name: The volume's root belongs to uid 1000
-    run: stat -c '%u' /var/lib/docker/volumes/results/_data
+    run: sudo stat -c '%u' /var/lib/docker/volumes/results/_data
     expect: "1000"
 solution: |
   docker rm -f writer

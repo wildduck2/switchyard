@@ -126,10 +126,10 @@ Both stores use the kernel's overlay filesystem by default, which [[under-the-ho
 
 ## The containerd image store
 
-containerd keeps its data under `/var/lib/docker/containerd/daemon`, one directory per plugin:
+containerd keeps its data under `/var/lib/docker/containerd/daemon`, one directory per plugin. Only root can read it, so `ls` and `du` run with `sudo`, and so does `ctr` below, whose socket is root's too:
 
 ```console runnable
-$ ls /var/lib/docker/containerd/daemon; du -sh /var/lib/docker/containerd/daemon/io.containerd.content.v1.content /var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs
+$ sudo ls /var/lib/docker/containerd/daemon; sudo du -sh /var/lib/docker/containerd/daemon/io.containerd.content.v1.content /var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs
 io.containerd.content.v1.content
 io.containerd.grpc.v1.introspection
 io.containerd.metadata.v1.bolt
@@ -160,7 +160,7 @@ A pull stores each layer twice: compressed, as it came from the registry, in the
 (from the docs). `docker image ls` shows both:
 
 ```console runnable
-$ docker image ls; ctr -n moby images ls -q
+$ docker image ls; sudo ctr -n moby images ls -q
 IMAGE            ID             DISK USAGE   CONTENT SIZE   EXTRA
 alpine:3.22      5291449c3df7       13.4MB         4.21MB
 busybox:latest   fd7dc98638c8       6.22MB         1.92MB
@@ -177,7 +177,7 @@ docker.io/library/nginx:alpine
 The content store, blob by blob, with the labels containerd keeps on each (the age, then the labels):
 
 ```console runnable
-$ ctr -n moby content ls | awk 'NR>1 {print $3, $4, $NF}' | sort -k3 | head -20; ctr -n moby content ls -q | wc -l
+$ sudo ctr -n moby content ls | awk 'NR>1 {print $3, $4, $NF}' | sort -k3 | head -20; sudo ctr -n moby content ls -q | wc -l
 10 hours containerd.io/distribution.source.docker.io=library/alpine
 10 hours containerd.io/distribution.source.docker.io=library/alpine
 10 hours containerd.io/distribution.source.docker.io=library/alpine
@@ -233,7 +233,7 @@ A snapshot is named by its **chain ID**, which identifies a layer together with 
 Computed by hand for `nginx:alpine`'s first two layers, and looked up:
 
 ```console runnable
-$ L1=$(docker image inspect -f '{{index .RootFS.Layers 0}}' nginx:alpine); L2=$(docker image inspect -f '{{index .RootFS.Layers 1}}' nginx:alpine); C2=sha256:$(printf '%s %s' $L1 $L2 | sha256sum | cut -d' ' -f1); echo $C2; ctr -n moby snapshots ls | grep -E "^($L1|$C2) " | tr -s ' '
+$ L1=$(docker image inspect -f '{{index .RootFS.Layers 0}}' nginx:alpine); L2=$(docker image inspect -f '{{index .RootFS.Layers 1}}' nginx:alpine); C2=sha256:$(printf '%s %s' $L1 $L2 | sha256sum | cut -d' ' -f1); echo $C2; sudo ctr -n moby snapshots ls | grep -E "^($L1|$C2) " | tr -s ' '
 sha256:987888117df6d1331c8d6fc1f83878533473f1f79684e32d6cf660dd880ded7c
 sha256:1b349a3334531b575b01d409540dd8aca14ef29abddacd50f36643d7c949db4b Committed
 sha256:987888117df6d1331c8d6fc1f83878533473f1f79684e32d6cf660dd880ded7c sha256:1b349a3334531b575b01d409540dd8aca14ef29abddacd50f36643d7c949db4b Committed
@@ -246,7 +246,7 @@ sha256:987888117df6d1331c8d6fc1f83878533473f1f79684e32d6cf660dd880ded7c sha256:1
 Two images that start with the same layers share those snapshots, because the names come out the same. Counting them all, by the third column, the kind of snapshots that have a parent:
 
 ```console runnable
-$ ctr -n moby snapshots ls | awk 'NR>1 {print $3}' | sort | uniq -c; ctr -n moby snapshots ls | wc -l
+$ sudo ctr -n moby snapshots ls | awk 'NR>1 {print $3}' | sort | uniq -c; sudo ctr -n moby snapshots ls | wc -l
       3
       7 Committed
 11
@@ -259,7 +259,7 @@ Eleven lines: a header and ten snapshots. **3** have nothing in the third column
 `st2` runs from `nginx:alpine`. It gets two snapshots of its own on top of the image's:
 
 ```console runnable
-$ id=$(docker inspect -f '{{.Id}}' st2); ctr -n moby snapshots ls | grep $id | tr -s ' ' | cut -c1-160; ctr -n moby snapshots info $id | jq '{Kind, Parent, Labels}' | cut -c1-120
+$ id=$(docker inspect -f '{{.Id}}' st2); sudo ctr -n moby snapshots ls | grep $id | tr -s ' ' | cut -c1-160; sudo ctr -n moby snapshots info $id | jq '{Kind, Parent, Labels}' | cut -c1-120
 5444132d56feaab5ceb628590b7b4ed83725783f5590f8ed299f51d2f6852b5d 5444132d56feaab5ceb628590b7b4ed83725783f5590f8ed299f51d2f6852b5d-init Active
 5444132d56feaab5ceb628590b7b4ed83725783f5590f8ed299f51d2f6852b5d-init sha256:c40ab59c6378f4b45d55fe3e8b57070244f8fe1a0ff7e7be2edc826ccbdf4c6a Committed
 {
@@ -302,7 +302,7 @@ overlayfs null {"RootFS":{"Snapshot":{"Name":"overlayfs"}}}
 - **`.Storage`**: "Information about the storage used by the container" (from the spec, the Engine API). Here, `RootFS.Snapshot.Name`, the snapshotter that holds its root filesystem.
 
 ```console runnable
-$ ls /var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs; ls /var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots | wc -l
+$ sudo ls /var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs; sudo ls /var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots | wc -l
 metadata.db
 snapshots
 12
@@ -313,11 +313,11 @@ The snapshotter's own directory: **`metadata.db`**, which maps names to numbers,
 A change in the container, then its upper directory:
 
 ```console runnable
-$ docker exec st2 sh -c 'echo changed > /etc/motd; rm /etc/issue'; id=$(docker inspect -f '{{.Id}}' st2); up=$(grep $id /proc/mounts | cut -d' ' -f4 | tr , '\n' | sed -n 's/^upperdir=//p'); ls -l $up/etc
+$ docker exec st2 sh -c 'echo changed > /etc/motd; rm /etc/issue'; id=$(docker inspect -f '{{.Id}}' st2); up=$(grep $id /proc/mounts | cut -d' ' -f4 | tr , '\n' | sed -n 's/^upperdir=//p'); sudo ls -l $up/etc
 total 12
-c---------    2 root     root        0,   0 Oct  5 14:40 issue
--rw-r--r--    1 root     root             8 Oct  5 14:40 motd
-drwxr-xr-x    3 root     root          4096 Sep 22 21:18 nginx
+c--------- 2 root root 0, 0 Oct 13 09:16 issue
+-rw-r--r-- 1 root root    8 Oct 13 09:16 motd
+drwxr-xr-x 3 root root 4096 Sep 22 21:18 nginx
 ```
 
 - **`issue`**: a character device, `0, 0`: a **whiteout**, the kernel's marker for a deleted file. `/etc/issue` is still in the image's layer, hidden.
@@ -418,23 +418,23 @@ e88e826e2e38cd7c16576b57839ac2551c6a147f66d809e3bce26de2e702d688
 ```
 
 ```console runnable
-$ docker ps --size --format "table {{.ID}}\t{{.Image}}\t{{.Names}}\t{{.Size}}"; du -sh /var/lib/docker/containers/* | sed 's|/var/lib/docker/containers/\(............\).*|\1…|'
+$ docker ps --size --format "table {{.ID}}\t{{.Image}}\t{{.Names}}\t{{.Size}}"; sudo sh -c 'du -sh /var/lib/docker/containers/*' | sed 's|/var/lib/docker/containers/\(............\).*|\1…|'
 CONTAINER ID   IMAGE                     NAMES            SIZE
 5f234f64d3c9   acme/my-final-image:1.0   my_container_5   4.1kB (virtual 13.7MB)
 e88e826e2e38   acme/my-final-image:1.0   my_container_4   4.1kB (virtual 13.7MB)
 858a22d93e38   acme/my-final-image:1.0   my_container_3   4.1kB (virtual 13.7MB)
 30d7f1a3aec6   acme/my-final-image:1.0   my_container_2   4.1kB (virtual 13.7MB)
 80bf05beeb74   acme/my-final-image:1.0   my_container_1   4.1kB (virtual 13.7MB)
-36.0K	30d7f1a3aec6…
-36.0K	5f234f64d3c9…
-36.0K	80bf05beeb74…
-36.0K	858a22d93e38…
-36.0K	e88e826e2e38…
+36K	30d7f1a3aec6…
+36K	5f234f64d3c9…
+36K	80bf05beeb74…
+36K	858a22d93e38…
+36K	e88e826e2e38…
 ```
 
 - **`SIZE`**: 4.1 kB, where the docs show `0B`. The containerd store counts disk blocks of 4096 bytes, as *Layers and history* in [[images-and-registries]] showed, and the writable layer's own top directory takes one.
 - **`virtual 13.7MB`**: the image's unpacked layers, 9.2 + 4.45 + 0.02 + 0.01 MB, plus the writable layer. It leaves out the 4.97 MB of compressed blobs, which is why the image's `DISK USAGE` is 18.7 MB. The docs' 7.75 MB is their own image's.
-- **`36.0K`** for each container's directory under `/var/lib/docker/containers`, as in the docs: its configuration files and its log. `docker ps -s` leaves this out.
+- **`36K`** for each container's directory under `/var/lib/docker/containers`, as in the docs: its configuration files and its log. `docker ps -s` leaves this out.
 
 What `docker ps -s` leaves out, in the docs' words: "Disk space used for log files stored by the logging-driver", "Volumes and bind mounts used by the container", "Disk space used for the container's configuration files", "Memory written to disk (if swapping is enabled)" and "Checkpoints". The total for containers from one image: "SUM (`size` of containers) plus one image size (`virtual size` - `size`)" (from the docs).
 
@@ -464,7 +464,7 @@ C /bin/bash
 `overlayfs` is the default: "Docker Engine uses the `overlayfs` containerd snapshotter by default" (from the docs). `storage-driver` in `daemon.json` picks another. The `native` snapshotter makes each snapshot a full copy of its parent, with no overlay:
 
 ```console runnable
-$ cat /etc/docker/daemon.json; sandbox-dockerd restart >/dev/null; docker info | sed -n '/Storage Driver/,/Logging Driver/p'
+$ cat /etc/docker/daemon.json; sudo sandbox-dockerd restart >/dev/null; docker info | sed -n '/Storage Driver/,/Logging Driver/p'
 {
   "hosts": [
     "unix:///var/run/docker.sock"
@@ -483,7 +483,7 @@ $ cat /etc/docker/daemon.json; sandbox-dockerd restart >/dev/null; docker info |
 - **`driver-type: io.containerd.snapshotter.v1`**: still the containerd store. Only the name changed.
 
 ```console runnable
-$ docker image ls; du -sh /var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.native
+$ docker image ls; sudo du -sh /var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.native
 IMAGE            ID             DISK USAGE   CONTENT SIZE   EXTRA
 alpine:3.22      5291449c3df7       4.21MB         4.21MB
 busybox:latest   fd7dc98638c8       1.92MB         1.92MB
@@ -494,7 +494,7 @@ nginx:alpine     df221db836e1       27.1MB         27.1MB
 - **`DISK USAGE` = `CONTENT SIZE`**: the images are still in the content store, which every snapshotter shares, but nothing is unpacked for `native` yet. 8.0 KB on disk.
 
 ```console runnable
-$ docker run --rm alpine:3.22 true; du -sh /var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.native; for i in 1 2 3; do docker run -d --name nat$i alpine:3.22 sleep 1d >/dev/null; done; du -sh /var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.native
+$ docker run --rm alpine:3.22 true; sudo du -sh /var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.native; for i in 1 2 3; do docker run -d --name nat$i alpine:3.22 sleep 1d >/dev/null; done; sudo du -sh /var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.native
 8.8M	/var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.native
 61.5M	/var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.native
 ```
@@ -503,7 +503,7 @@ $ docker run --rm alpine:3.22 true; du -sh /var/lib/docker/containerd/daemon/io.
 - **61.5M** after three more: each container's `-init` snapshot is a full copy of the image, and its writable snapshot a full copy of `-init`. 8.8 MB for the image, plus 3 × 2 × 8.8 MB, is 61.6 MB, the 61.5M that `du` rounds to.
 
 ```console runnable
-$ id=$(docker inspect -f '{{.Id}}' nat1); grep $id /proc/mounts | cut -d' ' -f1-4; docker inspect -f '{{.Driver}} {{json .Storage}}' nat1; ctr -n moby snapshots --snapshotter native ls | awk 'NR>1 {print $3}' | sort | uniq -c
+$ id=$(docker inspect -f '{{.Id}}' nat1); grep $id /proc/mounts | cut -d' ' -f1-4; docker inspect -f '{{.Driver}} {{json .Storage}}' nat1; sudo ctr -n moby snapshots --snapshotter native ls | awk 'NR>1 {print $3}' | sort | uniq -c
 /dev/vda1 /var/lib/docker/rootfs/native/bc20fd9b5ca4b63e0ff0bf14c8e250c9031a3931762c9cea51f8eeb661234553 ext4 rw,relatime,discard
 native {"RootFS":{"Snapshot":{"Name":"native"}}}
       1
@@ -532,7 +532,7 @@ alpine:3.22   5291449c3df7       13.4MB         4.21MB   U
 Back on `overlayfs`, with the `native` snapshots removed, the same three containers:
 
 ```console runnable
-$ cat /etc/docker/daemon.json; docker info -f '{{.Driver}}'; ctr -n moby snapshots --snapshotter native ls | wc -l; du -sh /var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.native; for i in 1 2 3; do docker run -d --name ov$i alpine:3.22 sleep 1d >/dev/null; done; du -sh /var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs; docker rm -f ov1 ov2 ov3 >/dev/null; du -sh /var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs
+$ cat /etc/docker/daemon.json; docker info -f '{{.Driver}}'; sudo ctr -n moby snapshots --snapshotter native ls | wc -l; sudo du -sh /var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.native; for i in 1 2 3; do docker run -d --name ov$i alpine:3.22 sleep 1d >/dev/null; done; sudo du -sh /var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs; docker rm -f ov1 ov2 ov3 >/dev/null; sudo du -sh /var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs
 {
   "hosts": ["unix:///var/run/docker.sock"],
   "registry-mirrors": ["http://mirror:5000"]
@@ -556,7 +556,7 @@ Other snapshotters are installed as containerd plugins, such as `stargz` and `ny
 A `storage-driver` that names a graph driver switches stores. With `vfs`:
 
 ```console runnable
-$ jq -c . /etc/docker/daemon.json; sandbox-dockerd restart >/dev/null; docker info | sed -n '/Storage Driver/,/Logging Driver/p'; docker image ls -q | wc -l
+$ jq -c . /etc/docker/daemon.json; sudo sandbox-dockerd restart >/dev/null; docker info | sed -n '/Storage Driver/,/Logging Driver/p'; docker image ls -q | wc -l
 {"hosts":["unix:///var/run/docker.sock"],"registry-mirrors":["http://mirror:5000"],"storage-driver":"vfs"}
  Storage Driver: vfs
  Logging Driver: json-file
@@ -566,10 +566,10 @@ $ jq -c . /etc/docker/daemon.json; sandbox-dockerd restart >/dev/null; docker in
 - **`Storage Driver: vfs`**, with no `driver-type` line: the classic store.
 - **`0`** images: `alpine`, `busybox` and `nginx` are in the containerd store, which this daemon no longer reads.
 
-The classic store's `vfs` is the counterpart of `native`: no overlay, a full copy per layer. After `sandbox-dockerd config-reset`, which puts the original `daemon.json` back and restarts:
+The classic store's `vfs` is the counterpart of `native`: no overlay, a full copy per layer. After `sudo sandbox-dockerd config-reset`, which puts the original `daemon.json` back and restarts:
 
 ```console runnable
-$ docker info -f '{{.Driver}}'; docker image ls --format '{{.Repository}}:{{.Tag}}'; ls /var/lib/docker; ls /var/lib/docker/image
+$ docker info -f '{{.Driver}}'; docker image ls --format '{{.Repository}}:{{.Tag}}'; sudo ls /var/lib/docker; sudo ls /var/lib/docker/image
 overlayfs
 nginx:alpine
 alpine:3.22
@@ -618,7 +618,7 @@ Any other graph driver with data, such as `overlay2`, keeps the daemon on the cl
 `features."containerd-snapshotter": false` is the explicit way back to the classic store, with the first graph driver from the priority list that works:
 
 ```console runnable
-$ cat /etc/docker/daemon.json; sandbox-dockerd restart >/dev/null; docker info | sed -n '/Storage Driver/,/Logging Driver/p'; docker info -f '{{json .DriverStatus}}'
+$ cat /etc/docker/daemon.json; sudo sandbox-dockerd restart >/dev/null; docker info | sed -n '/Storage Driver/,/Logging Driver/p'; docker info -f '{{json .DriverStatus}}'
 {
   "hosts": [
     "unix:///var/run/docker.sock"
@@ -663,7 +663,7 @@ func (d *Driver) Status() [][2]string {
 - **`userxattr: false`**: the `userxattr` mount option, needed when overlay is mounted without root privileges, as in rootless mode, is not used.
 
 ```console runnable
-$ docker image ls -q | wc -l; ls /var/lib/docker; ls /var/lib/docker/image/overlay2
+$ docker image ls -q | wc -l; sudo ls /var/lib/docker; sudo ls /var/lib/docker/image/overlay2
 0
 buildkit
 containerd
@@ -717,7 +717,7 @@ exit 1
 ### overlay2 on disk
 
 ```console runnable
-$ cd /var/lib/docker/overlay2; ls -l; ls -l l
+$ sudo sh -c 'cd /var/lib/docker/overlay2; ls -l; ls -l l'
 total 8
 drwx--x---    3 root     root          4096 Oct  5 14:42 c13d538abed39694e4f8f0e8837795976e5982d7ea8ca7847bdf03eb081dcdb4
 drwx------    2 root     root          4096 Oct  5 14:42 l
@@ -729,7 +729,7 @@ lrwxrwxrwx    1 root     root            72 Oct  5 14:42 H43KBLA24TLIEZ3NYM5FRY4
 - **`l`**: short symbolic links, one per layer, to its `diff` directory.
 
 ```console runnable
-$ cd /var/lib/docker/overlay2; d=$(ls | grep -v '^l$'); ls $d; cat $d/link; echo; ls $d/diff; docker image inspect -f '{{json .GraphDriver}}' alpine:3.22 | jq
+$ sudo sh -c 'cd /var/lib/docker/overlay2; d=$(ls | grep -v "^l$"); ls $d; cat $d/link; echo; ls $d/diff'; docker image inspect -f '{{json .GraphDriver}}' alpine:3.22 | jq
 committed
 diff
 link
@@ -804,7 +804,7 @@ const (
 A mount's options must fit in one page of memory, 4096 bytes. Each layer is named in the mount options by `l/` and 26 characters, not by its 64-character directory, so 128 layers fit, and 128 is the limit. "The `overlay2` driver natively supports up to 128 lower OverlayFS layers" (from the docs).
 
 ```console runnable
-$ cd /var/lib/docker/image/overlay2; ls; ls imagedb/content/sha256 layerdb/sha256; cat repositories.json | jq; ls layerdb/sha256/*; cat layerdb/sha256/*/cache-id; echo
+$ sudo sh -c 'cd /var/lib/docker/image/overlay2; ls; ls imagedb/content/sha256 layerdb/sha256; cat repositories.json | jq; ls layerdb/sha256/*; cat layerdb/sha256/*/cache-id; echo'
 distribution
 imagedb
 layerdb
@@ -841,7 +841,7 @@ The classic store's own records, in `/var/lib/docker/image/overlay2`:
 A container, `cl`, from that image:
 
 ```console runnable
-$ cd /var/lib/docker/overlay2; ls; id=$(docker inspect -f '{{.GraphDriver.Data.UpperDir}}' cl | cut -d/ -f6); ls $id; cat $id/lower; echo; ls $id-init; find $id-init/diff | sed "s|$id|<id>|"
+$ id=$(docker inspect -f '{{.GraphDriver.Data.UpperDir}}' cl | cut -d/ -f6); sudo sh -c "cd /var/lib/docker/overlay2; ls; ls $id; cat $id/lower; echo; ls $id-init; find $id-init/diff" | sed "s|$id|<id>|"
 41c9a92270d12cb8dde713960c992aa6de8178e8dfaef0646752a9222bbbb082
 41c9a92270d12cb8dde713960c992aa6de8178e8dfaef0646752a9222bbbb082-init
 c13d538abed39694e4f8f0e8837795976e5982d7ea8ca7847bdf03eb081dcdb4
@@ -926,7 +926,7 @@ cl 3B (virtual 8.54MB)
 Removing `features` from `daemon.json` does not bring the containerd store back:
 
 ```console runnable
-$ cat /etc/docker/daemon.json; docker info -f '{{.Driver}}'; docker image ls; sandbox-dockerd logs 80 | grep -E 'prior storage|msg="Docker daemon"' | tail -2 | sed 's/^time="[^"]*" //'
+$ cat /etc/docker/daemon.json; docker info -f '{{.Driver}}'; docker image ls; sudo sandbox-dockerd logs 80 | grep -E 'prior storage|msg="Docker daemon"' | tail -2 | sed 's/^time="[^"]*" //'
 {
   "hosts": ["unix:///var/run/docker.sock"],
   "registry-mirrors": ["http://mirror:5000"]
@@ -1067,7 +1067,7 @@ At start, with no containers in the graph driver, the daemon adds up its image l
 With the feature and no threshold:
 
 ```console runnable
-$ jq -c .features /etc/docker/daemon.json; sandbox-dockerd restart >/dev/null; docker info -f '{{.Driver}}'; sandbox-dockerd logs 80 | grep -iE 'migrat' | tail -3 | sed 's/^time="[^"]*" //'
+$ jq -c .features /etc/docker/daemon.json; sudo sandbox-dockerd restart >/dev/null; docker info -f '{{.Driver}}'; sudo sandbox-dockerd logs 80 | grep -iE 'migrat' | tail -3 | sed 's/^time="[^"]*" //'
 {"containerd-migration":true}
 overlay2
 level=info msg="Migration to containerd is enabled, driver will be switched to snapshotter if there are no images or containers"
@@ -1081,7 +1081,7 @@ level=warning msg="Not migrating to containerd snapshotter because still have 1 
 Then the daemon is started by hand, with `DOCKER_MIGRATE_SNAPSHOTTER_THRESHOLD=200M` in its environment, while the supervised one is stopped:
 
 ```console runnable
-$ docker info -f '{{.Driver}}'; grep -E 'igrat|Enabling containerd|Starting daemon with|msg="Docker daemon' /root/lab/f3/man.log | grep -v 'config migrate' | sed 's/^time="[^"]*" //'; docker image ls --format '{{.Repository}}:{{.Tag}}'
+$ docker info -f '{{.Driver}}'; grep -E 'igrat|Enabling containerd|Starting daemon with|msg="Docker daemon' /home/learner/lab/f3/man.log | grep -v 'config migrate' | sed 's/^time="[^"]*" //'; docker image ls --format '{{.Repository}}:{{.Tag}}'
 overlayfs
 level=info msg="(Experimental) Migration to containerd is enabled, driver will be switched to snapshotter after migration is complete" max_size=200000000
 level=info msg="Enabling containerd snapshotter because migration set with no containers and 1 images in graph driver" total=8539880
@@ -1125,7 +1125,7 @@ $ docker image rm alpine:3.22 busybox:latest nginx:alpine >/dev/null; docker ima
 ```
 
 ```console runnable
-$ docker info -f '{{.Driver}}'; grep -E 'igrat|Enabling containerd|Starting daemon with|msg="Docker daemon' /root/lab/f3/man.log | grep -v 'config migrate' | sed 's/^time="[^"]*" //'
+$ docker info -f '{{.Driver}}'; grep -E 'igrat|Enabling containerd|Starting daemon with|msg="Docker daemon' /home/learner/lab/f3/man.log | grep -v 'config migrate' | sed 's/^time="[^"]*" //'
 overlayfs
 level=info msg="(Experimental) Migration to containerd is enabled, driver will be switched to snapshotter after migration is complete" max_size=200000000
 level=info msg="Enabling containerd snapshotter because migration set with no containers and 1 images in graph driver" total=8539880
@@ -1157,7 +1157,7 @@ sha256:80aa8e31f47d08c0ed86a21cf3dfad3d8b7f0c4dec073227f05d17fc91be824d ["alpine
 The migration is not a switch that stays. Started again by its supervisor, without the threshold in its environment:
 
 ```console runnable
-$ jq -c .features /etc/docker/daemon.json; docker info -f '{{.Driver}}'; sandbox-dockerd logs 80 | grep -iE 'migrat' | tail -2 | sed 's/^time="[^"]*" //'; docker image ls --format '{{.Repository}}:{{.Tag}} {{.ID}}'
+$ jq -c .features /etc/docker/daemon.json; docker info -f '{{.Driver}}'; sudo sandbox-dockerd logs 80 | grep -iE 'migrat' | tail -2 | sed 's/^time="[^"]*" //'; docker image ls --format '{{.Repository}}:{{.Tag}} {{.ID}}'
 {"containerd-migration":true}
 overlay2
 level=info msg="Migration to containerd is enabled, driver will be switched to snapshotter if there are no images or containers"
@@ -1170,7 +1170,7 @@ alpine:3.22 e09dd31eab4f
 To stay on the containerd store, say so:
 
 ```console runnable
-$ jq -c .features /etc/docker/daemon.json; sandbox-dockerd restart >/dev/null; docker info -f '{{.Driver}}'; sandbox-dockerd logs 80 | grep -E 'is now the default|prior storage' | tail -2 | sed 's/^time="[^"]*" //'; docker image ls --format '{{.Repository}}:{{.Tag}} {{.ID}}'
+$ jq -c .features /etc/docker/daemon.json; sudo sandbox-dockerd restart >/dev/null; docker info -f '{{.Driver}}'; sudo sandbox-dockerd logs 80 | grep -E 'is now the default|prior storage' | tail -2 | sed 's/^time="[^"]*" //'; docker image ls --format '{{.Repository}}:{{.Tag}} {{.ID}}'
 {"containerd-snapshotter":true}
 overlayfs
 level=warning msg="\"containerd-snapshotter\" is now the default and no longer needed to be set"
@@ -1181,7 +1181,7 @@ alpine:3.22 80aa8e31f47d
 - **`"containerd-snapshotter" is now the default and no longer needed to be set`**: the warning is printed before the daemon looks for a prior driver, and here the setting is what keeps the daemon on the containerd store. Remove it only after removing the classic store's data.
 
 ```console runnable
-$ cat /etc/docker/daemon.json; docker info -f '{{.Driver}}'; du -sh /var/lib/docker/overlay2 /var/lib/docker/image/overlay2
+$ cat /etc/docker/daemon.json; docker info -f '{{.Driver}}'; sudo du -sh /var/lib/docker/overlay2 /var/lib/docker/image/overlay2
 {
   "hosts": ["unix:///var/run/docker.sock"],
   "registry-mirrors": ["http://mirror:5000"]
@@ -1194,7 +1194,7 @@ overlay2
 Without the setting, `overlay2` again: 8.8 MB of layers and 116 KB of records keep it. The node is cleaned up by stopping the daemon, removing `/var/lib/docker/overlay2` and `/var/lib/docker/image/overlay2`, and starting it:
 
 ```console runnable
-$ docker info -f '{{.Driver}}'; docker image ls --format '{{.Repository}}:{{.Tag}}'; ls /var/lib/docker; ls /var/lib/docker/image
+$ docker info -f '{{.Driver}}'; docker image ls --format '{{.Repository}}:{{.Tag}}'; sudo ls /var/lib/docker; sudo ls /var/lib/docker/image
 overlayfs
 alpine:3.22
 buildkit
@@ -1270,9 +1270,9 @@ C /data/small.txt
 `docker diff` can't tell the two apart: `C /data/big.bin` and `C /data/small.txt` look the same, and one cost 50 MB.
 
 ```console runnable
-$ up=$(grep $(docker inspect -f '{{.Id}}' touchy) /proc/mounts | cut -d' ' -f4 | tr , '\n' | sed -n 's/^upperdir=//p'); ls -l $up/data
+$ up=$(grep $(docker inspect -f '{{.Id}}' touchy) /proc/mounts | cut -d' ' -f4 | tr , '\n' | sed -n 's/^upperdir=//p'); sudo ls -l $up/data
 total 48832
--rw-r--r--    1 root     root      50000002 Oct  5 14:43 big.bin
+-rw-r--r-- 1 root root 50000002 Oct 13 09:16 big.bin
 ```
 
 The upper directory of `touchy`: `big.bin`, 50,000,002 bytes, the whole file and two newlines.
@@ -1360,12 +1360,12 @@ Which classic driver for which host, from the docs:
 id: classic-store
 title: The classic store
 goal: |
-  Switch node1's daemon to the classic store and restart it with `sandbox-dockerd restart`. Then run **classic** from `alpine:3.22`, detached, with `sleep 1d`, and write the path of its writable layer, its upper directory, to `/root/lab/m06/drivers/upper.txt`.
+  Switch node1's daemon to the classic store and restart it with `sudo sandbox-dockerd restart`. Then run **classic** from `alpine:3.22`, detached, with `sleep 1d`, and write the path of its writable layer, its upper directory, to `~/lab/m06/drivers/upper.txt`.
 hints:
   - "`\"features\": {\"containerd-snapshotter\": false}` in `/etc/docker/daemon.json`."
   - "`docker inspect -f '{{.GraphDriver.Data.UpperDir}}' classic`"
 setup: |
-  mkdir -p /root/lab/m06/drivers && rm -f /root/lab/m06/drivers/upper.txt
+  mkdir -p /home/learner/lab/m06/drivers && rm -f /home/learner/lab/m06/drivers/upper.txt
 checks:
   - name: The daemon uses overlay2
     run: docker info -f '{{.Driver}}'
@@ -1374,13 +1374,13 @@ checks:
     run: docker inspect -f '{{.State.Running}} {{.Config.Image}}' classic
     expect: true alpine:3.22
   - name: upper.txt names classic's upper directory
-    run: test "$(cat /root/lab/m06/drivers/upper.txt)" = "$(docker inspect -f '{{.GraphDriver.Data.UpperDir}}' classic)" && test -d "$(cat /root/lab/m06/drivers/upper.txt)" && echo match
+    run: test "$(cat /home/learner/lab/m06/drivers/upper.txt)" = "$(docker inspect -f '{{.GraphDriver.Data.UpperDir}}' classic)" && test -d "$(cat /home/learner/lab/m06/drivers/upper.txt)" && echo match
     expect: match
 solution: |
-  jq '. + {"features": {"containerd-snapshotter": false}}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json
-  sandbox-dockerd restart
+  jq '. + {"features": {"containerd-snapshotter": false}}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+  sudo sandbox-dockerd restart
   docker run -d --name classic alpine:3.22 sleep 1d
-  docker inspect -f '{{.GraphDriver.Data.UpperDir}}' classic > /root/lab/m06/drivers/upper.txt
+  docker inspect -f '{{.GraphDriver.Data.UpperDir}}' classic > /home/learner/lab/m06/drivers/upper.txt
 ```
 
 ```task
@@ -1390,13 +1390,13 @@ goal: |
   node1's daemon was switched to the classic store, and `nginx:alpine`, which it had pulled before, no longer shows up. Bring back the containerd image store, so that `nginx:alpine` is listed again, without pulling it.
 hints:
   - "Deleting the setting is not enough: the daemon keeps a store it has data in."
-  - "`\"features\": {\"containerd-snapshotter\": true}`, then `sandbox-dockerd restart`."
+  - "`\"features\": {\"containerd-snapshotter\": true}`, then `sudo sandbox-dockerd restart`."
 setup: |
-  jq '.features."containerd-snapshotter" = true' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json
-  sandbox-dockerd restart >/dev/null
+  jq '.features."containerd-snapshotter" = true' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+  sudo sandbox-dockerd restart >/dev/null
   docker pull -q nginx:alpine >/dev/null
-  jq '.features."containerd-snapshotter" = false' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json
-  sandbox-dockerd restart >/dev/null
+  jq '.features."containerd-snapshotter" = false' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+  sudo sandbox-dockerd restart >/dev/null
   docker pull -q alpine:3.22 >/dev/null
 checks:
   - name: The daemon uses the containerd image store
@@ -1406,8 +1406,8 @@ checks:
     run: docker image ls --format '{{.Repository}}:{{.Tag}}' nginx:alpine
     expect: nginx:alpine
 solution: |
-  jq '.features."containerd-snapshotter" = true' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json
-  sandbox-dockerd restart
+  jq '.features."containerd-snapshotter" = true' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+  sudo sandbox-dockerd restart
 ```
 
 ```task
@@ -1419,7 +1419,7 @@ hints:
   - "A new, empty volume is filled from the image's `/data` the first time it is mounted."
 setup: |
   docker rm -f app >/dev/null 2>&1; docker volume rm appdata >/dev/null 2>&1
-  mkdir -p /root/lab/m06/copyup && cd /root/lab/m06/copyup
+  mkdir -p /home/learner/lab/m06/copyup && cd /home/learner/lab/m06/copyup
   printf 'FROM alpine:3.22\nRUN mkdir /data && head -c 50000000 /dev/urandom > /data/big.bin\nCMD ["sh", "-c", "while true; do date >> /data/big.bin; sleep 2; done"]\n' > Dockerfile
   docker build -q -t bigfile . >/dev/null
   docker run -d --name app bigfile >/dev/null

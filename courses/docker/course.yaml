@@ -313,6 +313,7 @@ modules:
     part: Data and networks
     title: "Storage"
     outcome: "Choose and use volumes, bind mounts, and tmpfs mounts to persist, share, back up, and protect container data, and find where Docker keeps image and container layers."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: writable-layer
         title: "The container writable layer"
