@@ -249,14 +249,15 @@ questions:
 
   - id: e-save-cmd
     kind: command
-    question: Save `app:1.0` and `worker:1.0` into one file, `/root/lab/bundle.tar`.
+    question: Save `app:1.0` and `worker:1.0` into one file, `~/lab/bundle.tar`.
     accept:
-      - docker save -o /root/lab/bundle.tar app:1.0 worker:1.0
-      - docker save --output /root/lab/bundle.tar app:1.0 worker:1.0
-      - docker image save -o /root/lab/bundle.tar app:1.0 worker:1.0
-      - docker save app:1.0 worker:1.0 -o /root/lab/bundle.tar
-      - docker save app:1.0 worker:1.0 > /root/lab/bundle.tar
-    pattern: '^docker (image )?save ((-o|--output)[ =]/root/lab/bundle\.tar app:1\.0 worker:1\.0|app:1\.0 worker:1\.0 ((-o|--output)[ =]/root/lab/bundle\.tar|> ?/root/lab/bundle\.tar))$'
+      - docker save -o ~/lab/bundle.tar app:1.0 worker:1.0
+      - docker save -o /home/learner/lab/bundle.tar app:1.0 worker:1.0
+      - docker save --output /home/learner/lab/bundle.tar app:1.0 worker:1.0
+      - docker image save -o /home/learner/lab/bundle.tar app:1.0 worker:1.0
+      - docker save app:1.0 worker:1.0 -o /home/learner/lab/bundle.tar
+      - docker save app:1.0 worker:1.0 > /home/learner/lab/bundle.tar
+    pattern: '^docker (image )?save ((-o|--output)[ =](~|/home/learner)/lab/bundle\.tar app:1\.0 worker:1\.0|app:1\.0 worker:1\.0 ((-o|--output)[ =](~|/home/learner)/lab/bundle\.tar|> ?(~|/home/learner)/lab/bundle\.tar))$'
 
   - id: e-image-id-index
     question: "On the containerd image store, `docker pull alpine:3.22` gives the image ID `5291449c3df7`. What is that ID?"
@@ -407,10 +408,10 @@ practical:
     - id: p-offline
       title: Ship it offline, then clean up
       goal: |
-        Save `learn/release:3` to `/root/lab/m03/release.tar`. Then remove the image **and** the `m03-src` container, and finally load the image back from the file.
+        Save `learn/release:3` to `~/lab/m03/release.tar`. Then remove the image **and** the `m03-src` container, and finally load the image back from the file.
       checks:
         - name: release.tar exists and holds learn/release:3
-          run: tar -xOf /root/lab/m03/release.tar manifest.json | jq -r '.[].RepoTags[]'
+          run: tar -xOf /home/learner/lab/m03/release.tar manifest.json | jq -r '.[].RepoTags[]'
           expect: learn/release:3
         - name: m03-src is gone
           run: docker ps -aq --filter name=^m03-src$ | wc -l
@@ -419,8 +420,8 @@ practical:
           run: echo "$(docker events --since 60m --until "$(( $(date +%s) + 1 ))" --filter type=image --filter event=load --format '{{.Action}}' | head -1) $(docker run --rm learn/release:3)"
           expect: load release 3
       solution: |
-        mkdir -p /root/lab/m03
-        docker save -o /root/lab/m03/release.tar learn/release:3
+        mkdir -p /home/learner/lab/m03
+        docker save -o /home/learner/lab/m03/release.tar learn/release:3
         docker rm -f m03-src
         docker rmi learn/release:3
-        docker load -i /root/lab/m03/release.tar
+        docker load -i /home/learner/lab/m03/release.tar

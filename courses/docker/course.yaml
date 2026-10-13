@@ -145,6 +145,7 @@ modules:
     part: Foundations
     title: "Images and registries"
     outcome: "Find, pull, inspect, tag, push, save, and remove images, and reference them by tag or by digest."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: image-layers-and-history
         title: "Layers and history"

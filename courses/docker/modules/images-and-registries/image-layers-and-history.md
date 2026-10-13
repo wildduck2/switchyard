@@ -117,7 +117,7 @@ The options (from the docs, *docker image history*): `--format` (a template, or 
 A Dockerfile with every kind of step:
 
 ```console runnable
-$ cd /root/lab/ly && cat Dockerfile && docker build -q -t learn/layers:1 . >/dev/null && docker history learn/layers:1
+$ cd /home/learner/lab/ly && cat Dockerfile && docker build -q -t learn/layers:1 . >/dev/null && docker history learn/layers:1
 FROM alpine:3.22
 RUN apk add --no-cache curl
 WORKDIR /app
@@ -223,7 +223,7 @@ exit 1
 How does Docker know which rows have a layer? The image config's `history` says so. Saving the image and reading the config blob:
 
 ```console runnable
-$ rm -rf /root/lab/ly/out && mkdir /root/lab/ly/out && cd /root/lab/ly/out && docker save learn/layers:1 | tar -x && I=$(jq -r '.manifests[0].digest' index.json | cut -d: -f2) && M=$(jq -r '.manifests[] | select(.platform.architecture == "arm64") | .digest' blobs/sha256/$I | cut -d: -f2) && C=$(jq -r '.config.digest' blobs/sha256/$M | cut -d: -f2) && jq -c '.history[] | {created_by: .created_by[0:40], empty_layer}' blobs/sha256/$C && jq -c '.rootfs.diff_ids | map(.[7:19])' blobs/sha256/$C
+$ rm -rf /home/learner/lab/ly/out && mkdir /home/learner/lab/ly/out && cd /home/learner/lab/ly/out && docker save learn/layers:1 | tar -x && I=$(jq -r '.manifests[0].digest' index.json | cut -d: -f2) && M=$(jq -r '.manifests[] | select(.platform.architecture == "arm64") | .digest' blobs/sha256/$I | cut -d: -f2) && C=$(jq -r '.config.digest' blobs/sha256/$M | cut -d: -f2) && jq -c '.history[] | {created_by: .created_by[0:40], empty_layer}' blobs/sha256/$C && jq -c '.rootfs.diff_ids | map(.[7:19])' blobs/sha256/$C
 {"created_by":"ADD alpine-minirootfs-3.22.6-aarch64.tar","empty_layer":null}
 {"created_by":"CMD [\"/bin/sh\"]","empty_layer":true}
 {"created_by":"RUN /bin/sh -c apk add --no-cache curl #","empty_layer":null}
@@ -242,7 +242,7 @@ Eight history entries, and `"empty_layer": true` on `CMD`, `ENV` and `CMD`: no l
 `docker save` writes an image as an OCI image layout tar, the same objects a registry stores:
 
 ```console runnable
-$ cd /root/lab/ly && rm -rf out && mkdir out && docker save learn/layers:1 -o out/img.tar && tar -xf out/img.tar -C out && ls out && cat out/index.json | jq -c '.manifests[] | {mediaType, digest: .digest[0:19], annotations}' && I=$(jq -r '.manifests[0].digest' out/index.json | cut -d: -f2) && jq -c '.manifests[] | {mediaType, digest: .digest[0:19], platform, type: .annotations["vnd.docker.reference.type"]}' out/blobs/sha256/$I
+$ cd /home/learner/lab/ly && rm -rf out && mkdir out && docker save learn/layers:1 -o out/img.tar && tar -xf out/img.tar -C out && ls out && cat out/index.json | jq -c '.manifests[] | {mediaType, digest: .digest[0:19], annotations}' && I=$(jq -r '.manifests[0].digest' out/index.json | cut -d: -f2) && jq -c '.manifests[] | {mediaType, digest: .digest[0:19], platform, type: .annotations["vnd.docker.reference.type"]}' out/blobs/sha256/$I
 blobs
 img.tar
 index.json
@@ -261,7 +261,7 @@ oci-layout
 Inside that index, two manifests: the `arm64` image, and an `attestation-manifest` for platform `unknown/unknown`, the provenance BuildKit attaches by default (*Image provenance and scanning basics* in [[security]]).
 
 ```console runnable
-$ cd /root/lab/ly/out && I=$(jq -r '.manifests[0].digest' index.json | cut -d: -f2) && M=$(jq -r '.manifests[] | select(.platform.architecture == "arm64") | .digest' blobs/sha256/$I | cut -d: -f2) && jq '{mediaType, config: {mediaType: .config.mediaType, digest: .config.digest[0:19], size: .config.size}, layers: [.layers[] | {mediaType, digest: .digest[0:19], size}]}' blobs/sha256/$M
+$ cd /home/learner/lab/ly/out && I=$(jq -r '.manifests[0].digest' index.json | cut -d: -f2) && M=$(jq -r '.manifests[] | select(.platform.architecture == "arm64") | .digest' blobs/sha256/$I | cut -d: -f2) && jq '{mediaType, config: {mediaType: .config.mediaType, digest: .config.digest[0:19], size: .config.size}, layers: [.layers[] | {mediaType, digest: .digest[0:19], size}]}' blobs/sha256/$M
 {
   "mediaType": "application/vnd.oci.image.manifest.v1+json",
   "config": {
@@ -307,7 +307,7 @@ The **image manifest**:
 ### Two digests per layer
 
 ```console runnable
-$ cd /root/lab/ly/out && I=$(jq -r '.manifests[0].digest' index.json | cut -d: -f2) && M=$(jq -r '.manifests[] | select(.platform.architecture == "arm64") | .digest' blobs/sha256/$I | cut -d: -f2) && L=$(jq -r '.layers[-1].digest' blobs/sha256/$M | cut -d: -f2) && echo "compressed:   sha256:$(sha256sum blobs/sha256/$L | cut -c1-12)" && echo "uncompressed: sha256:$(gunzip -c blobs/sha256/$L | sha256sum | cut -c1-12)" && gunzip -c blobs/sha256/$L | tar -tv
+$ cd /home/learner/lab/ly/out && I=$(jq -r '.manifests[0].digest' index.json | cut -d: -f2) && M=$(jq -r '.manifests[] | select(.platform.architecture == "arm64") | .digest' blobs/sha256/$I | cut -d: -f2) && L=$(jq -r '.layers[-1].digest' blobs/sha256/$M | cut -d: -f2) && echo "compressed:   sha256:$(sha256sum blobs/sha256/$L | cut -c1-12)" && echo "uncompressed: sha256:$(gunzip -c blobs/sha256/$L | sha256sum | cut -c1-12)" && gunzip -c blobs/sha256/$L | tar -tv
 compressed:   sha256:4f4fb700ef54
 uncompressed: sha256:5f70bf18a086
 ```
@@ -317,7 +317,7 @@ The manifest names a layer by the digest of its **compressed** blob (`4f4fb700ef
 And `tar -tv` printed nothing: the last layer, `RUN dd ... && rm`, is an empty tar.
 
 ```console runnable
-$ cd /root/lab/ly/out && L=$(tar -xOf /dev/null 2>/dev/null; jq -r '.[0].Layers[-1]' manifest.json); ls -l $L | awk '{print $5}'; gunzip -c $L | wc -c; gunzip -c $L | od -A d -t x1 | sort -u -k2 | head -3; gunzip -c $L | tar -tv | wc -l
+$ cd /home/learner/lab/ly/out && L=$(tar -xOf /dev/null 2>/dev/null; jq -r '.[0].Layers[-1]' manifest.json); ls -l $L | awk '{print $5}'; gunzip -c $L | wc -c; gunzip -c $L | od -A d -t x1 | sort -u -k2 | head -3; gunzip -c $L | tar -tv | wc -l
 32
 1024
 *
@@ -328,7 +328,7 @@ $ cd /root/lab/ly/out && L=$(tar -xOf /dev/null 2>/dev/null; jq -r '.[0].Layers[
 The blob is 32 bytes; unpacked it's 1024 bytes, all zeros (`od` collapsed the repeats into `*`): two 512-byte end-of-archive blocks, an empty tar with `0` entries. An empty tar is always these 1024 bytes, so its diff ID is always `5f70bf18a086`, whatever image it's in.
 
 ```console runnable
-$ cd /root/lab/ly/out && I=$(jq -r '.manifests[0].digest' index.json | cut -d: -f2) && M=$(jq -r '.manifests[] | select(.platform.architecture == "arm64") | .digest' blobs/sha256/$I | cut -d: -f2) && for L in $(jq -r '.layers[].digest' blobs/sha256/$M | cut -d: -f2); do echo "== $(echo $L | cut -c1-12)"; gunzip -c blobs/sha256/$L | tar -t | head -4; done
+$ cd /home/learner/lab/ly/out && I=$(jq -r '.manifests[0].digest' index.json | cut -d: -f2) && M=$(jq -r '.manifests[] | select(.platform.architecture == "arm64") | .digest' blobs/sha256/$I | cut -d: -f2) && for L in $(jq -r '.layers[].digest' blobs/sha256/$M | cut -d: -f2); do echo "== $(echo $L | cut -c1-12)"; gunzip -c blobs/sha256/$L | tar -t | head -4; done
 == 16fc4f52163f
 bin/
 bin/arch
@@ -360,7 +360,7 @@ What each layer holds, from the first 4 entries of each tar:
 "A whiteout file is an empty file with a special filename that signifies a path should be deleted. A whiteout filename consists of the prefix `.wh.` plus the basename of the path to be deleted" (from the OCI image spec, *layer.md*). The same 8 MiB file, created and deleted in two steps:
 
 ```console runnable
-$ cd /root/lab/wh && cat Dockerfile && docker build -q -t learn/wh:1 . >/dev/null && docker history --format '{{.Size}}\t{{.CreatedBy}}' learn/wh:1 | head -2
+$ cd /home/learner/lab/wh && cat Dockerfile && docker build -q -t learn/wh:1 . >/dev/null && docker history --format '{{.Size}}\t{{.CreatedBy}}' learn/wh:1 | head -2
 FROM alpine:3.22
 RUN dd if=/dev/zero of=/big bs=1M count=8
 RUN rm /big /etc/motd
@@ -371,7 +371,7 @@ RUN rm /big /etc/motd
 The `dd` step's layer holds 8.39MB. The `rm` step's layer holds 8.19kB:
 
 ```console runnable
-$ cd /root/lab/wh && rm -rf out && mkdir out && cd out && docker save learn/wh:1 | tar -x && L=$(jq -r '.[0].Layers[-1]' manifest.json) && gunzip -c $L | tar -tv
+$ cd /home/learner/lab/wh && rm -rf out && mkdir out && cd out && docker save learn/wh:1 | tar -x && L=$(jq -r '.[0].Layers[-1]' manifest.json) && gunzip -c $L | tar -tv
 ---------- 0/0         0 1970-01-01 00:00:00 .wh.big
 drwxr-xr-x 0/0         0 2026-10-05 02:28:56 etc/
 ---------- 0/0         0 1970-01-01 00:00:00 etc/.wh.motd
@@ -390,7 +390,7 @@ alpine:3.22 13.6MB
 ## Layers are shared
 
 ```console runnable
-$ cd /root/lab/ly && sed -i 's/ENV GREETING=hi/ENV GREETING=hello/' Dockerfile && docker build -q -t learn/layers:2 . >/dev/null && for t in 1 2; do docker image inspect -f '{{json .RootFS.Layers}}' learn/layers:$t | jq -r '.[]' | cut -c8-19 | paste -sd' '; done
+$ cd /home/learner/lab/ly && sed -i 's/ENV GREETING=hi/ENV GREETING=hello/' Dockerfile && docker build -q -t learn/layers:2 . >/dev/null && for t in 1 2; do docker image inspect -f '{{json .RootFS.Layers}}' learn/layers:$t | jq -r '.[]' | cut -c8-19 | paste -sd' '; done
 9fd9b3248f2f 784c885326a6 8828dd673e5f 49a0cbe4da2f 5f70bf18a086
 9fd9b3248f2f 784c885326a6 8828dd673e5f 49a0cbe4da2f 5f70bf18a086
 ```
@@ -413,7 +413,7 @@ alpine         3.22      5291449c3df7   2 weeks ago      13.4MB    13.33MB      
 What does `SIZE` count? Take the single image built in *Exact sizes*:
 
 ```console runnable
-$ cd /root/lab/ly/out && T=0; for f in blobs/sha256/*; do grep -q $(basename $f) manifest.json && jq -r '.[0].Layers[]' manifest.json | grep -q $(basename $f) && continue; T=$((T + $(stat -c %s $f))); done; echo "non-layer blobs: $T bytes"; docker system df -v | grep '^learn/layers'
+$ cd /home/learner/lab/ly/out && T=0; for f in blobs/sha256/*; do grep -q $(basename $f) manifest.json && jq -r '.[0].Layers[]' manifest.json | grep -q $(basename $f) && continue; T=$((T + $(stat -c %s $f))); done; echo "non-layer blobs: $T bytes"; docker system df -v | grep '^learn/layers'
 non-layer blobs: 5813 bytes
 learn/layers   1         6012341367e6   Less than a second ago   21.2MB    13.33MB       7.89MB        0
 ```
@@ -451,10 +451,10 @@ $ M=$(grep "$(docker inspect -f '{{.Id}}' lyc)" /proc/mounts | head -1 | tr ',' 
 2
 ```
 
-Six `lowerdir` entries, plus an `upperdir` and a `workdir`. Five image layers make five; the sixth:
+Six `lowerdir` entries, plus an `upperdir` and a `workdir`. Five image layers make five. To see the sixth, list each folder. They sit under `/var/lib/docker`, which only root can read, so `ls` runs with `sudo` (`/proc/mounts` is readable by anyone):
 
 ```console runnable
-$ M=$(grep "$(docker inspect -f '{{.Id}}' lyc)" /proc/mounts | head -1 | tr ',' '\n'); for d in $(echo "$M" | grep -o '^lowerdir=.*' | cut -d= -f2 | tr ':' ' '); do echo "$(echo $d | sed 's#/var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/#snapshots/#'): $(ls -A $d | head -6 | tr '\n' ' ')"; done
+$ M=$(grep "$(docker inspect -f '{{.Id}}' lyc)" /proc/mounts | head -1 | tr ',' '\n'); for d in $(echo "$M" | grep -o '^lowerdir=.*' | cut -d= -f2 | tr ':' ' '); do echo "$(echo $d | sed 's#/var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/#snapshots/#'): $(sudo ls -A $d | head -6 | tr '\n' ' ')"; done
 snapshots/225/fs: .dockerenv dev etc
 snapshots/224/fs:
 snapshots/223/fs: app
@@ -472,7 +472,7 @@ Each `lowerdir` is a containerd snapshot, listed top first (the path is shortene
 - **`63`**: alpine. An older, lower number: it was unpacked once, when alpine was pulled, and every image built on it reuses it.
 
 ```console runnable
-$ M=$(grep "$(docker inspect -f '{{.Id}}' lyc)" /proc/mounts | head -1 | tr ',' '\n'); U=$(echo "$M" | grep '^upperdir=' | cut -d= -f2); echo $U | sed 's#/var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/#snapshots/#'; docker exec lyc sh -c 'echo new > /app/new.txt'; ls -A $U $U/app
+$ M=$(grep "$(docker inspect -f '{{.Id}}' lyc)" /proc/mounts | head -1 | tr ',' '\n'); U=$(echo "$M" | grep '^upperdir=' | cut -d= -f2); echo $U | sed 's#/var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/#snapshots/#'; docker exec lyc sh -c 'echo new > /app/new.txt'; sudo ls -A $U $U/app
 snapshots/226/fs
 /var/lib/docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/226/fs:
 app
@@ -566,57 +566,57 @@ pattern: '^docker (image )?history (--human|-H)=false learn/layers:1$'
 ```task
 id: count-nginx-layers
 title: Count the layers
-goal: Pull `nginx:alpine` if you don't have it, and save the number of layers it has, just the number, to `/root/lab/m03/layers.txt`.
+goal: Pull `nginx:alpine` if you don't have it, and save the number of layers it has, just the number, to `~/lab/m03/layers.txt`.
 hints:
-  - "`mkdir -p /root/lab/m03` first."
+  - "`mkdir -p ~/lab/m03` first."
   - "`len .RootFS.Layers` in a template counts them."
 checks:
   - name: layers.txt holds the right number
-    run: n=$(docker image inspect -f '{{len .RootFS.Layers}}' nginx:alpine) && [ -n "$n" ] && test "$(cat /root/lab/m03/layers.txt)" = "$n" && echo match
+    run: n=$(docker image inspect -f '{{len .RootFS.Layers}}' nginx:alpine) && [ -n "$n" ] && test "$(cat /home/learner/lab/m03/layers.txt)" = "$n" && echo match
     expect: match
 solution: |
   docker pull -q nginx:alpine
-  mkdir -p /root/lab/m03
-  docker image inspect -f '{{len .RootFS.Layers}}' nginx:alpine > /root/lab/m03/layers.txt
+  mkdir -p /home/learner/lab/m03
+  docker image inspect -f '{{len .RootFS.Layers}}' nginx:alpine > /home/learner/lab/m03/layers.txt
 ```
 
 ```task
 id: redis-cmd
 title: Save an image's default command
-goal: Pull `redis:alpine` if you don't have it, and save its default command, as JSON, to `/root/lab/m03/redis-cmd.json`.
+goal: Pull `redis:alpine` if you don't have it, and save its default command, as JSON, to `~/lab/m03/redis-cmd.json`.
 hints:
   - "`json .Config.Cmd` in a template prints it as JSON."
 checks:
   - name: redis-cmd.json is valid JSON whose first element is redis-server
-    run: jq -r '.[0]' /root/lab/m03/redis-cmd.json
+    run: jq -r '.[0]' /home/learner/lab/m03/redis-cmd.json
     expect: redis-server
   - name: It matches the image
-    run: test "$(jq -c . /root/lab/m03/redis-cmd.json)" = "$(docker image inspect -f '{{json .Config.Cmd}}' redis:alpine)" && echo match
+    run: test "$(jq -c . /home/learner/lab/m03/redis-cmd.json)" = "$(docker image inspect -f '{{json .Config.Cmd}}' redis:alpine)" && echo match
     expect: match
 solution: |
   docker pull -q redis:alpine
-  mkdir -p /root/lab/m03
-  docker image inspect -f '{{json .Config.Cmd}}' redis:alpine > /root/lab/m03/redis-cmd.json
+  mkdir -p /home/learner/lab/m03
+  docker image inspect -f '{{json .Config.Cmd}}' redis:alpine > /home/learner/lab/m03/redis-cmd.json
 ```
 
 ```task
 id: empty-steps
 title: Count the steps without a layer
-goal: "Build `/root/lab/m03/steps/Dockerfile` as `learn/steps:1`, then write the number of its history entries that have no layer (`empty_layer: true` in the image config), just the number, to `/root/lab/m03/empty.txt`."
+goal: "Build `~/lab/m03/steps/Dockerfile` as `learn/steps:1`, then write the number of its history entries that have no layer (`empty_layer: true` in the image config), just the number, to `~/lab/m03/empty.txt`."
 setup: |
-  mkdir -p /root/lab/m03/steps && cd /root/lab/m03/steps
-  rm -f /root/lab/m03/empty.txt
+  mkdir -p /home/learner/lab/m03/steps && cd /home/learner/lab/m03/steps
+  rm -f /home/learner/lab/m03/empty.txt
   printf 'FROM alpine:3.22\nENV A=1\nLABEL b=2\nRUN echo x > /x\nWORKDIR /w\nUSER nobody\nCMD ["cat", "/x"]\n' > Dockerfile
 hints:
   - "`docker save learn/steps:1 | tar -x` in an empty folder, then follow `index.json` to the arm64 manifest and its config blob."
   - "`docker history --human=false --format '{{.Size}}'` shows `0` for the same steps, if you'd rather count those."
 checks:
   - name: empty.txt holds the number of steps without a layer
-    run: n=$(docker history --human=false --format '{{.Size}}' learn/steps:1 | grep -c '^0$') && [ "$(cat /root/lab/m03/empty.txt)" = "$n" ] && echo match
+    run: n=$(docker history --human=false --format '{{.Size}}' learn/steps:1 | grep -c '^0$') && [ "$(cat /home/learner/lab/m03/empty.txt)" = "$n" ] && echo match
     expect: match
 solution: |
-  cd /root/lab/m03/steps && docker build -q -t learn/steps:1 .
-  docker history --human=false --format '{{.Size}}' learn/steps:1 | grep -c '^0$' > /root/lab/m03/empty.txt
+  cd /home/learner/lab/m03/steps && docker build -q -t learn/steps:1 .
+  docker history --human=false --format '{{.Size}}' learn/steps:1 | grep -c '^0$' > /home/learner/lab/m03/empty.txt
 ```
 
 ```exercise
@@ -628,7 +628,7 @@ prompt: |
   `9203712 ADD alpine-minirootfs-3.22.6-aarch64.tar.gz / # buildkit`
 
   Use the full, untruncated command.
-file: /root/lab/m03/biggest-layer.sh
+file: /home/learner/lab/m03/biggest-layer.sh
 lang: shell
 starter: |
   #!/bin/sh
@@ -642,13 +642,13 @@ lint:
 before: docker pull -q nginx:alpine >/dev/null 2>&1; docker pull -q redis:alpine >/dev/null 2>&1; true
 checks:
   - name: The size is right for nginx:alpine
-    run: test "$(sh /root/lab/m03/biggest-layer.sh nginx:alpine | cut -d' ' -f1)" = "$(docker image history --human=false --format '{{.Size}}' nginx:alpine | sort -n | tail -1)" && echo match
+    run: test "$(sh /home/learner/lab/m03/biggest-layer.sh nginx:alpine | cut -d' ' -f1)" = "$(docker image history --human=false --format '{{.Size}}' nginx:alpine | sort -n | tail -1)" && echo match
     expect: match
   - name: The size is right for redis:alpine
-    run: test "$(sh /root/lab/m03/biggest-layer.sh redis:alpine | cut -d' ' -f1)" = "$(docker image history --human=false --format '{{.Size}}' redis:alpine | sort -n | tail -1)" && echo match
+    run: test "$(sh /home/learner/lab/m03/biggest-layer.sh redis:alpine | cut -d' ' -f1)" = "$(docker image history --human=false --format '{{.Size}}' redis:alpine | sort -n | tail -1)" && echo match
     expect: match
   - name: The line also names the build step, untruncated
-    run: out=$(sh /root/lab/m03/biggest-layer.sh nginx:alpine); rest=${out#* }; [ "$out" != "$rest" ] && [ -n "$rest" ] && ! echo "$rest" | grep -q '…' && echo named
+    run: out=$(sh /home/learner/lab/m03/biggest-layer.sh nginx:alpine); rest=${out#* }; [ "$out" != "$rest" ] && [ -n "$rest" ] && ! echo "$rest" | grep -q '…' && echo named
     expect: named
 solution: |
   #!/bin/sh

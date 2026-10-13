@@ -613,16 +613,16 @@ pattern: '^docker (images|image ls) (--tree alpine:3\.22|alpine:3\.22 --tree)$'
 ```task
 id: fqn
 title: Expand a short name
-goal: Write the fully qualified reference that the short name `nginx` expands to into `/root/lab/m03/fqn.txt`, including registry, namespace, repository and tag.
+goal: Write the fully qualified reference that the short name `nginx` expands to into `~/lab/m03/fqn.txt`, including registry, namespace, repository and tag.
 hints:
   - "Four parts, three defaults: `defaultDomain`, `officialRepoPrefix` and `defaultTag`."
 checks:
   - name: fqn.txt holds the full reference
-    run: cat /root/lab/m03/fqn.txt
+    run: cat /home/learner/lab/m03/fqn.txt
     expect: docker.io/library/nginx:latest
 solution: |
-  mkdir -p /root/lab/m03
-  echo docker.io/library/nginx:latest > /root/lab/m03/fqn.txt
+  mkdir -p /home/learner/lab/m03
+  echo docker.io/library/nginx:latest > /home/learner/lab/m03/fqn.txt
 ```
 
 ```task

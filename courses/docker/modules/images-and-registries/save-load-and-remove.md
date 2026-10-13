@@ -45,7 +45,7 @@ Sometimes there is no registry in reach: an offline machine, a customer's networ
 `docker save` "produces a tarred repository to the standard output stream. Contains all parent layers, and all tags + versions, or specified `repo:tag`, for each argument provided" (from the docs). With `-o` (`--output`) it writes to a file instead.
 
 ```console runnable
-$ cd /root/lab/sv && docker save alpine:3.22 -o alpine.tar && tar -tf alpine.tar | grep -v '^blobs/sha256/.'; tar -tf alpine.tar | grep -c '^blobs/sha256/.'
+$ cd /home/learner/lab/sv && docker save alpine:3.22 -o alpine.tar && tar -tf alpine.tar | grep -v '^blobs/sha256/.'; tar -tf alpine.tar | grep -c '^blobs/sha256/.'
 blobs/
 blobs/sha256/
 index.json
@@ -57,7 +57,7 @@ oci-layout
 The archive is an **OCI image layout**: three files and a `blobs/sha256/` folder that holds 8 blobs, each named by its digest. Here is each blob, with its size and the `mediaType` field when the blob is JSON that has one:
 
 ```console runnable
-$ cd /root/lab/sv && docker save alpine:3.22 -o alpine.tar && mkdir x && tar -xf alpine.tar -C x && for f in x/blobs/sha256/*; do t=$(jq -r '.mediaType // "(no mediaType)"' $f 2>/dev/null) || t='(not JSON)'; echo "$(basename $f | cut -c1-12) $(stat -c %s $f) $t"; done
+$ cd /home/learner/lab/sv && docker save alpine:3.22 -o alpine.tar && mkdir x && tar -xf alpine.tar -C x && for f in x/blobs/sha256/*; do t=$(jq -r '.mediaType // "(no mediaType)"' $f 2>/dev/null) || t='(not JSON)'; echo "$(basename $f | cut -c1-12) $(stat -c %s $f) $t"; done
 16fc4f52163f 4123084 (not JSON)
 237cf59f8e65 80407 (no mediaType)
 2e1a7aa4cbc4 1025 application/vnd.oci.image.manifest.v1+json
@@ -69,7 +69,7 @@ e09dd31eab4f 627 (no mediaType)
 ```
 
 ```console runnable
-$ cd /root/lab/sv && jq -c '.manifests[] | {digest: .digest[7:19], platform: "\(.platform.os)/\(.platform.architecture)", type: .annotations["vnd.docker.reference.type"]}' x/blobs/sha256/5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
+$ cd /home/learner/lab/sv && jq -c '.manifests[] | {digest: .digest[7:19], platform: "\(.platform.os)/\(.platform.architecture)", type: .annotations["vnd.docker.reference.type"]}' x/blobs/sha256/5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
 {"digest":"3e9b4b680bfc","platform":"linux/amd64","type":null}
 {"digest":"136a7e91b81e","platform":"unknown/unknown","type":"attestation-manifest"}
 {"digest":"450c744b1ef4","platform":"linux/arm","type":null}
@@ -91,7 +91,7 @@ $ cd /root/lab/sv && jq -c '.manifests[] | {digest: .digest[7:19], platform: "\(
 The `9218`-byte blob, `5291449c3df7`, is the image index: the image ID. It lists 16 manifests: 8 platforms, each followed by its attestation manifest (`unknown/unknown`, type `attestation-manifest`). Only 3 of those 16 are in the archive. `docker save` writes what the store **has**, and this store has one platform:
 
 ```console runnable
-$ cd /root/lab/sv && docker image ls --tree alpine:3.22
+$ cd /home/learner/lab/sv && docker image ls --tree alpine:3.22
 IMAGE                   ID             DISK USAGE   CONTENT SIZE   EXTRA
 alpine:3.22             5291449c3df7       13.4MB         4.21MB
 ├─ linux/amd64          3e9b4b680bfc           0B             0B
@@ -120,7 +120,7 @@ alpine:3.22             5291449c3df7       13.4MB         4.21MB
 What the two attestation layers are:
 
 ```console runnable
-$ cd /root/lab/sv && jq -c '{config: .config.digest[7:19], configType: .config.mediaType}, (.layers[] | {digest: .digest[7:19], size, mediaType, predicate: .annotations["in-toto.io/predicate-type"]})' x/blobs/sha256/5c31d531*
+$ cd /home/learner/lab/sv && jq -c '{config: .config.digest[7:19], configType: .config.mediaType}, (.layers[] | {digest: .digest[7:19], size, mediaType, predicate: .annotations["in-toto.io/predicate-type"]})' x/blobs/sha256/5c31d531*
 {"config":"979cef6b79af","configType":"application/vnd.oci.image.config.v1+json"}
 {"digest":"237cf59f8e65","size":80407,"mediaType":"application/vnd.in-toto+json","predicate":"https://spdx.dev/Document"}
 {"digest":"37a98a5c0ed3","size":5096,"mediaType":"application/vnd.in-toto+json","predicate":"https://slsa.dev/provenance/v0.2"}
@@ -134,7 +134,7 @@ Both came with the pull, and both stay with the image in the file (*Image proven
 ### index.json, manifest.json, oci-layout
 
 ```console runnable
-$ cd /root/lab/sv && tar -xOf alpine.tar index.json | jq -c '.manifests[] | {mediaType, digest: .digest[0:19], size, annotations}'
+$ cd /home/learner/lab/sv && tar -xOf alpine.tar index.json | jq -c '.manifests[] | {mediaType, digest: .digest[0:19], size, annotations}'
 {"mediaType":"application/vnd.oci.image.index.v1+json","digest":"sha256:5291449c3df7","size":9218,"annotations":{"containerd.io/distribution.source.docker.io":"library/alpine","io.containerd.image.name":"docker.io/library/alpine:3.22","org.opencontainers.image.ref.name":"3.22"}}
 ```
 
@@ -145,7 +145,7 @@ $ cd /root/lab/sv && tar -xOf alpine.tar index.json | jq -c '.manifests[] | {med
 - **`containerd.io/distribution.source.docker.io`**: `library/alpine`, the repository the content came from.
 
 ```console runnable
-$ cd /root/lab/sv && tar -xOf alpine.tar manifest.json | jq -c '.[] | {Config: .Config[0:25], RepoTags, Layers: [.Layers[] | .[0:25]]}'; tar -xOf alpine.tar oci-layout; echo
+$ cd /home/learner/lab/sv && tar -xOf alpine.tar manifest.json | jq -c '.[] | {Config: .Config[0:25], RepoTags, Layers: [.Layers[] | .[0:25]]}'; tar -xOf alpine.tar oci-layout; echo
 {"Config":"blobs/sha256/e09dd31eab4f","RepoTags":["alpine:3.22"],"Layers":["blobs/sha256/16fc4f52163f"]}
 {"imageLayoutVersion":"1.0.0"}
 ```
@@ -156,7 +156,7 @@ $ cd /root/lab/sv && tar -xOf alpine.tar manifest.json | jq -c '.[] | {Config: .
 ### Compressed
 
 ```console runnable
-$ cd /root/lab/sv && docker save alpine:3.22 | gzip > alpine.tar.gz && ls -l alpine.tar alpine.tar.gz | awk '{print $5, $NF}'
+$ cd /home/learner/lab/sv && docker save alpine:3.22 | gzip > alpine.tar.gz && ls -l alpine.tar alpine.tar.gz | awk '{print $5, $NF}'
 4232192 alpine.tar
 4129951 alpine.tar.gz
 ```
@@ -168,7 +168,7 @@ $ cd /root/lab/sv && docker save alpine:3.22 | gzip > alpine.tar.gz && ls -l alp
 `docker load` will "load an image or repository from a tar archive (even if compressed with gzip, bzip2, xz or zstd) from a file or STDIN. It restores both images and tags" (from the docs).
 
 ```console runnable
-$ cd /root/lab/sv && docker rmi alpine:3.22 && docker load -i alpine.tar.gz && docker image ls alpine:3.22
+$ cd /home/learner/lab/sv && docker rmi alpine:3.22 && docker load -i alpine.tar.gz && docker image ls alpine:3.22
 Untagged: alpine:3.22
 Deleted: sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
 Loaded image: alpine:3.22
@@ -179,7 +179,7 @@ alpine:3.22   5291449c3df7       13.4MB         4.21MB
 `docker rmi` deletes `alpine:3.22` from the store. `docker load -i` (`--input`) reads the gzip file without being told it is compressed, and prints `Loaded image: alpine:3.22`. The ID is `5291449c3df7` again: same content, same digest.
 
 ```console runnable
-$ cd /root/lab/sv && docker load < alpine.tar
+$ cd /home/learner/lab/sv && docker load < alpine.tar
 Loaded image: alpine:3.22
 ```
 
@@ -188,21 +188,21 @@ Without `-i`, `docker load` reads the archive from standard input.
 ### By ID, by repository, several at once
 
 ```console runnable
-$ cd /root/lab/sv && docker save $(docker image inspect -f '{{.Id}}' alpine:3.22) -o byid.tar && tar -xOf byid.tar manifest.json | jq -c '.[].RepoTags'
+$ cd /home/learner/lab/sv && docker save $(docker image inspect -f '{{.Id}}' alpine:3.22) -o byid.tar && tar -xOf byid.tar manifest.json | jq -c '.[].RepoTags'
 null
 ```
 
 Saved **by ID**, the archive has no names: `RepoTags` is `null`.
 
 ```console runnable
-$ cd /root/lab/sv && docker save $(docker image inspect -f '{{.Id}}' alpine:3.22) -o byid.tar && docker load -i byid.tar
+$ cd /home/learner/lab/sv && docker save $(docker image inspect -f '{{.Id}}' alpine:3.22) -o byid.tar && docker load -i byid.tar
 Loaded image ID: sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
 ```
 
 And `docker load` says `Loaded image ID:`, not `Loaded image:`. Load an archive saved by ID somewhere else, and the image arrives with no name: tag it yourself.
 
 ```console runnable
-$ cd /root/lab/sv && docker tag alpine:3.22 learn/a:1 && docker tag alpine:3.22 learn/a:2 && docker save learn/a -o repo.tar && tar -xOf repo.tar manifest.json | jq -c '.[].RepoTags'; tar -xOf repo.tar index.json | jq -r '.manifests[].annotations["io.containerd.image.name"]'
+$ cd /home/learner/lab/sv && docker tag alpine:3.22 learn/a:1 && docker tag alpine:3.22 learn/a:2 && docker save learn/a -o repo.tar && tar -xOf repo.tar manifest.json | jq -c '.[].RepoTags'; tar -xOf repo.tar index.json | jq -r '.manifests[].annotations["io.containerd.image.name"]'
 ["learn/a:1","learn/a:2"]
 docker.io/learn/a:1
 docker.io/learn/a:2
@@ -211,7 +211,7 @@ docker.io/learn/a:2
 Saved by **repository** (`learn/a`, no tag), the archive holds every tag of it: `learn/a:1` and `learn/a:2`, both in `manifest.json` and as two entries in `index.json`.
 
 ```console runnable
-$ cd /root/lab/sv && docker rmi learn/a:1 learn/a:2 >/dev/null && docker load -q -i repo.tar
+$ cd /home/learner/lab/sv && docker rmi learn/a:1 learn/a:2 >/dev/null && docker load -q -i repo.tar
 Loaded image: learn/a:1
 Loaded image: learn/a:2
 ```
@@ -219,7 +219,7 @@ Loaded image: learn/a:2
 `-q` (`--quiet`) "suppress the load output" (from the docs): the progress output. The `Loaded image` lines are still printed, one per tag.
 
 ```console runnable
-$ cd /root/lab/sv && docker tag alpine:3.22 learn/a:1 && docker tag busybox learn/b:1 && docker save learn/a:1 learn/b:1 -o two.tar && docker rmi learn/a:1 learn/b:1 && docker load -i two.tar
+$ cd /home/learner/lab/sv && docker tag alpine:3.22 learn/a:1 && docker tag busybox learn/b:1 && docker save learn/a:1 learn/b:1 -o two.tar && docker rmi learn/a:1 learn/b:1 && docker load -i two.tar
 Untagged: learn/a:1
 Untagged: learn/b:1
 Loaded image: learn/a:1
@@ -233,7 +233,7 @@ Several images in one archive: list them all after `docker save`. `docker load` 
 "By default, `docker save` saves all platform variants that are present in the daemon's image store. Use the `--platform` option to specify which platform variant of the image to save. An error is produced if the given platform is not present in the local image store" (from the docs).
 
 ```console runnable
-$ cd /root/lab/sv && docker save --platform linux/amd64 alpine:3.22 -o amd.tar; echo "exit $?"
+$ cd /home/learner/lab/sv && docker save --platform linux/amd64 alpine:3.22 -o amd.tar; echo "exit $?"
 Error response from daemon: no suitable export target found: image with reference alpine:3.22 was found but does not provide the specified platform (linux/amd64)
 exit 1
 ```
@@ -241,7 +241,7 @@ exit 1
 `linux/amd64` is in alpine's index, but not in this store: `does not provide the specified platform`, exit 1.
 
 ```console runnable
-$ cd /root/lab/sv && docker save --platform linux/arm64 alpine:3.22 -o arm.tar && tar -tf arm.tar | grep '^blobs/sha256/.' | cut -c1-25; tar -xOf arm.tar index.json | jq -c '.manifests[] | {mediaType, digest: .digest[0:19], size}'
+$ cd /home/learner/lab/sv && docker save --platform linux/arm64 alpine:3.22 -o arm.tar && tar -tf arm.tar | grep '^blobs/sha256/.' | cut -c1-25; tar -xOf arm.tar index.json | jq -c '.manifests[] | {mediaType, digest: .digest[0:19], size}'
 blobs/sha256/16fc4f52163f
 blobs/sha256/237cf59f8e65
 blobs/sha256/2e1a7aa4cbc4
@@ -256,7 +256,7 @@ blobs/sha256/e09dd31eab4f
 With `--platform linux/arm64`: 7 blobs, not 8. The index `5291449c3df7` is gone, and `index.json` lists the arm64 image manifest and its attestation manifest directly. Unlike `docker push --platform` (*Tagging and pushing to a registry*), the attestation is kept.
 
 ```console runnable
-$ cd /root/lab/sv && docker load --platform linux/amd64 -i alpine.tar; echo "exit $?"
+$ cd /home/learner/lab/sv && docker load --platform linux/amd64 -i alpine.tar; echo "exit $?"
 requested platform(s) ([linux/amd64]) found, but some content is missing: NotFound: content digest sha256:3e9b4b680bfc9fb5269227cffbd6d42be39fbf7c0b908123913864aa4447e764: not found
 exit 1
 ```
@@ -266,7 +266,7 @@ exit 1
 ### export is not save
 
 ```console runnable
-$ cd /root/lab/sv && docker run --rm alpine:3.22 true && docker export $(docker create alpine:3.22) -o rootfs.tar && ls -l rootfs.tar | awk '{print $5, $NF}' && tar -tf rootfs.tar | head -5 && docker load -i rootfs.tar; docker container prune -f >/dev/null
+$ cd /home/learner/lab/sv && docker run --rm alpine:3.22 true && docker export $(docker create alpine:3.22) -o rootfs.tar && ls -l rootfs.tar | awk '{print $5, $NF}' && tar -tf rootfs.tar | head -5 && docker load -i rootfs.tar; docker container prune -f >/dev/null
 8825856 rootfs.tar
 .dockerenv
 bin/
@@ -444,14 +444,14 @@ busybox:latest fd7dc98638c8
 Plain `docker image ls` doesn't show the image any more. `-a` (`--all`) does: `<none>:<none>`, a **dangling** image, an image with no name.
 
 ```console runnable
-$ ctr -a /var/run/docker/containerd/containerd.sock -n moby images ls -q
+$ sudo ctr -a /var/run/docker/containerd/containerd.sock -n moby images ls -q
 docker.io/library/alpine:3.22
 docker.io/library/busybox:latest
 docker.io/library/registry:3
 moby-dangling@sha256:0f124aad87b5a73152bab950b286ee951d8c2ec3ad370c36d9f57ddfd861b389
 ```
 
-In containerd's own list (`ctr`, containerd's client, on the daemon's socket, namespace `moby`), the image has a name after all: `moby-dangling@sha256:0f124aad...`. An image in the containerd store is a name pointing to an index or manifest, so Docker keeps a nameless image under a placeholder name.
+In containerd's own list (`ctr`, containerd's client, on the daemon's socket, namespace `moby`; `sudo`, because only root can open that socket), the image has a name after all: `moby-dangling@sha256:0f124aad...`. An image in the containerd store is a name pointing to an index or manifest, so Docker keeps a nameless image under a placeholder name.
 
 ```console runnable
 $ ID=$(docker ps --format '{{.Image}}' --filter name=^holder$); docker rmi $ID; docker rmi -f $ID; echo "exit $?"
@@ -531,7 +531,7 @@ explain: "With `-f`, a name is removed even while a container uses it. The image
 A **dangling** image has no name: `<none>:<none>` in `docker image ls -a`, and listed by `--filter dangling=true`. "These images occur when a new build of an image takes the `repo:tag` away from the image ID, leaving it as `<none>:<none>` or untagged" (from the docs, *docker image ls*). On the containerd store, that isn't what a build does:
 
 ```console runnable
-$ cd /root/lab/sv && docker build -q -t learn/p:1 . | cut -c1-19; sed -i 's/one/two/' Dockerfile && docker build -q -t learn/p:1 . | cut -c1-19; docker image ls -a --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep -v -E '^(busybox|alpine):'
+$ cd /home/learner/lab/sv && docker build -q -t learn/p:1 . | cut -c1-19; sed -i 's/one/two/' Dockerfile && docker build -q -t learn/p:1 . | cut -c1-19; docker image ls -a --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep -v -E '^(busybox|alpine):'
 sha256:4ba05e882b00
 sha256:68b367407ca6
 learn/p:1 68b367407ca6
@@ -549,7 +549,7 @@ IMAGE   ID             DISK USAGE   CONTENT SIZE   EXTRA
 No dangling images at all.
 
 ```console runnable
-$ docker run --name holder learn/p:1 true; sed -i 's/three/four/' /root/lab/sv/Dockerfile; cd /root/lab/sv && docker build -q -t learn/p:1 . >/dev/null; docker image ls -a --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep -v -E '^(busybox|alpine):'; docker ps -a --format '{{.Names}} {{.Image}}'
+$ docker run --name holder learn/p:1 true; sed -i 's/three/four/' /home/learner/lab/sv/Dockerfile; cd /home/learner/lab/sv && docker build -q -t learn/p:1 . >/dev/null; docker image ls -a --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep -v -E '^(busybox|alpine):'; docker ps -a --format '{{.Names}} {{.Image}}'
 learn/p:1 eb6c823c616a
 learn/p:keep beb73e4a518f
 registry:3 ddf754342cfc
@@ -569,7 +569,7 @@ func (i *ImageService) createOrReplaceImage(ctx context.Context, newImg c8dimage
 ```
 
 ```console runnable
-$ cd /root/lab/sv && docker build -q -t learn/x:1 . | cut -c1-19; docker image ls --filter dangling=true --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep -c ''
+$ cd /home/learner/lab/sv && docker build -q -t learn/x:1 . | cut -c1-19; docker image ls --filter dangling=true --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep -c ''
 sha256:c61505dce7d9
 0
 ```
@@ -577,7 +577,7 @@ sha256:c61505dce7d9
 A build of `learn/x:1`: `c61505dce7d9`. No dangling images.
 
 ```console runnable
-$ cd /root/lab/sv && docker tag alpine:3.22 learn/x:1; docker image ls --filter dangling=true --format '{{.Repository}}:{{.Tag}} {{.ID}}'
+$ cd /home/learner/lab/sv && docker tag alpine:3.22 learn/x:1; docker image ls --filter dangling=true --format '{{.Repository}}:{{.Tag}} {{.ID}}'
 <none>:<none> c61505dce7d9
 ```
 
@@ -588,7 +588,7 @@ $ cd /root/lab/sv && docker tag alpine:3.22 learn/x:1; docker image ls --filter 
 "Remove all dangling images. If `-a` is specified, also remove all images not referenced by any container" (from the docs).
 
 ```console runnable
-$ cd /root/lab/sv && docker build -q -t learn/z:1 . | cut -c1-19 && docker save learn/z:1 -o z.tar && tar -xOf z.tar blobs/sha256/$(docker image inspect -f '{{.Id}}' learn/z:1 | cut -c8-) | jq -c '.manifests[] | {digest: .digest[7:19], mediaType, type: .annotations["vnd.docker.reference.type"]}'
+$ cd /home/learner/lab/sv && docker build -q -t learn/z:1 . | cut -c1-19 && docker save learn/z:1 -o z.tar && tar -xOf z.tar blobs/sha256/$(docker image inspect -f '{{.Id}}' learn/z:1 | cut -c8-) | jq -c '.manifests[] | {digest: .digest[7:19], mediaType, type: .annotations["vnd.docker.reference.type"]}'
 sha256:44c409a502e0
 {"digest":"91500b65b959","mediaType":"application/vnd.oci.image.manifest.v1+json","type":null}
 {"digest":"5e8cb1bd2b21","mediaType":"application/vnd.oci.image.manifest.v1+json","type":"attestation-manifest"}
@@ -616,7 +616,7 @@ Total reclaimed space: 12.46kB
 ### -a and filters
 
 ```console runnable
-$ cd /root/lab/sv && docker build -q -t learn/p:1 . >/dev/null && sed -i 's/one/two/' Dockerfile && docker build -q -t learn/p:1 . >/dev/null && docker image ls -a --filter dangling=true --format '{{.Repository}}:{{.Tag}} {{.ID}} {{.Size}}'
+$ cd /home/learner/lab/sv && docker build -q -t learn/p:1 . >/dev/null && sed -i 's/one/two/' Dockerfile && docker build -q -t learn/p:1 . >/dev/null && docker image ls -a --filter dangling=true --format '{{.Repository}}:{{.Tag}} {{.ID}} {{.Size}}'
 ```
 
 `learn/p:1`, built twice from a `Dockerfile` with `LABEL lab=prune`. No dangling images, as above.
@@ -762,15 +762,15 @@ pattern: '^docker image prune (-a -f|-f -a|-af|-fa|--all --force|--force --all) 
 ```task
 id: save-load
 title: Move an image through a file
-goal: Save `learn/snapshot:1.0` to `/root/lab/m03/snapshot.tar`, remove the image from your store, then load it back from the file and run it.
+goal: Save `learn/snapshot:1.0` to `~/lab/m03/snapshot.tar`, remove the image from your store, then load it back from the file and run it.
 hints:
   - "`docker rmi learn/snapshot:1.0` may complain that a container uses it. Remove `snap-src` first."
 setup: |
   docker image inspect learn/snapshot:1.0 >/dev/null 2>&1 || { docker rm -f snap-src >/dev/null 2>&1; docker run --name snap-src alpine:3.22 sh -c 'echo "committed layer" > /snapshot.txt' && docker commit -c 'CMD ["cat", "/snapshot.txt"]' snap-src learn/snapshot:1.0 >/dev/null; }
-  mkdir -p /root/lab/m03
+  mkdir -p /home/learner/lab/m03
 checks:
   - name: snapshot.tar is an image archive
-    run: tar -tf /root/lab/m03/snapshot.tar | grep -c -E '^(index|manifest)\.json$'
+    run: tar -tf /home/learner/lab/m03/snapshot.tar | grep -c -E '^(index|manifest)\.json$'
     match: '[12]'
   - name: The image was loaded back and runs
     run: docker run --rm learn/snapshot:1.0
@@ -779,11 +779,11 @@ checks:
     run: docker events --since 60m --until "$(( $(date +%s) + 1 ))" --filter type=image --filter event=load --format '{{.Action}}' | head -1
     expect: load
 solution: |
-  mkdir -p /root/lab/m03
-  docker save -o /root/lab/m03/snapshot.tar learn/snapshot:1.0
+  mkdir -p /home/learner/lab/m03
+  docker save -o /home/learner/lab/m03/snapshot.tar learn/snapshot:1.0
   docker rm -f snap-src
   docker rmi learn/snapshot:1.0
-  docker load -i /root/lab/m03/snapshot.tar
+  docker load -i /home/learner/lab/m03/snapshot.tar
   docker run --rm learn/snapshot:1.0
 ```
 
@@ -825,7 +825,7 @@ hints:
   - "Without `-a`, `docker image prune` removes dangling images only."
 setup: |
   docker rmi -f learn/dang:1 learn/keep:1 >/dev/null 2>&1
-  mkdir -p /root/lab/m03/dang && cd /root/lab/m03/dang
+  mkdir -p /home/learner/lab/m03/dang && cd /home/learner/lab/m03/dang
   printf 'FROM alpine:3.22\nRUN echo dang > /v\n' > Dockerfile && docker build -q -t learn/dang:1 . >/dev/null
   docker tag alpine:3.22 learn/dang:1
   printf 'FROM alpine:3.22\nRUN echo keep > /v\n' > Dockerfile && docker build -q -t learn/keep:1 . >/dev/null
@@ -845,34 +845,34 @@ solution: |
 id: bundle-script
 title: Bundle images for an offline machine
 prompt: |
-  Write a script that saves `alpine:3.22` and `busybox:latest` into **one gzip-compressed** archive at `/root/lab/m03/bundle.tar.gz`, pulling them first if they are missing. The checker then loads the archive to prove it works.
-file: /root/lab/m03/bundle.sh
+  Write a script that saves `alpine:3.22` and `busybox:latest` into **one gzip-compressed** archive at `~/lab/m03/bundle.tar.gz`, pulling them first if they are missing. The checker then loads the archive to prove it works.
+file: /home/learner/lab/m03/bundle.sh
 lang: shell
 starter: |
   #!/bin/sh
   set -e
-  mkdir -p /root/lab/m03
+  mkdir -p /home/learner/lab/m03
 lint:
   - name: Uses docker save
     match: 'docker (image )?save'
   - name: Compresses with gzip
     match: 'gzip'
-before: rm -f /root/lab/m03/bundle.tar.gz; sh /root/lab/m03/bundle.sh >/dev/null 2>&1
+before: rm -f /home/learner/lab/m03/bundle.tar.gz; sh /home/learner/lab/m03/bundle.sh >/dev/null 2>&1
 checks:
   - name: bundle.tar.gz is valid gzip
-    run: gzip -t /root/lab/m03/bundle.tar.gz && echo gzip-ok
+    run: gzip -t /home/learner/lab/m03/bundle.tar.gz && echo gzip-ok
     expect: gzip-ok
   - name: It holds both images
-    run: gzip -dc /root/lab/m03/bundle.tar.gz | tar -xOf - manifest.json | jq -r '.[].RepoTags[]' | sort | tr '\n' ' '
+    run: gzip -dc /home/learner/lab/m03/bundle.tar.gz | tar -xOf - manifest.json | jq -r '.[].RepoTags[]' | sort | tr '\n' ' '
     expect: alpine:3.22 busybox:latest
   - name: docker load accepts it
-    run: docker load -i /root/lab/m03/bundle.tar.gz | grep -c '^Loaded image'
+    run: docker load -i /home/learner/lab/m03/bundle.tar.gz | grep -c '^Loaded image'
     expect: "2"
 solution: |
   #!/bin/sh
   set -e
-  mkdir -p /root/lab/m03
+  mkdir -p /home/learner/lab/m03
   docker pull -q alpine:3.22 >/dev/null
   docker pull -q busybox:latest >/dev/null
-  docker save alpine:3.22 busybox:latest | gzip > /root/lab/m03/bundle.tar.gz
+  docker save alpine:3.22 busybox:latest | gzip > /home/learner/lab/m03/bundle.tar.gz
 ```

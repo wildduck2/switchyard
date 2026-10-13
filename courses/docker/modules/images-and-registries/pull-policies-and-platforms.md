@@ -140,7 +140,7 @@ A Compose service's `pull_policy` "defines the decisions Compose makes when it s
 Every one of them, with Compose v5.5.1:
 
 ```console runnable
-$ cd /root/lab/pp && cat compose.yaml && docker compose up 2>&1 | tail -2; echo "exit ${PIPESTATUS[0]}"
+$ cd /home/learner/lab/pp && cat compose.yaml && docker compose up 2>&1 | tail -2; echo "exit ${PIPESTATUS[0]}"
 name: pp
 services:
   never:
@@ -155,7 +155,7 @@ exit 1
 `never`, with no `busybox:1.36` here: `No such image`, and `docker compose up` exits 1.
 
 ```console runnable
-$ cd /root/lab/pp && sed -i 's/pull_policy: never/pull_policy: missing/' compose.yaml && docker compose up 2>&1 | grep -E 'Pull|never-1'
+$ cd /home/learner/lab/pp && sed -i 's/pull_policy: never/pull_policy: missing/' compose.yaml && docker compose up 2>&1 | grep -E 'Pull|never-1'
  Image busybox:1.36 Pulling
  821d9dafb26d Pulling fs layer 0B
  821d9dafb26d Pull complete 0B
@@ -173,7 +173,7 @@ never-1 exited with code 0
 `missing`: pulled (`Image busybox:1.36 Pulling`, then `Pulled`), then the container ran and printed `never` (the service is still called `never`, from the first test).
 
 ```console runnable
-$ cd /root/lab/pp && sed -i 's/pull_policy: missing/pull_policy: always/' compose.yaml && docker compose up 2>&1 | grep -E 'Pull|never-1'
+$ cd /home/learner/lab/pp && sed -i 's/pull_policy: missing/pull_policy: always/' compose.yaml && docker compose up 2>&1 | grep -E 'Pull|never-1'
  Image busybox:1.36 Pulling
  Image busybox:1.36 Pulled
 Attaching to never-1
@@ -187,7 +187,7 @@ never-1 exited with code 0
 `always`: `Pulling` and `Pulled` again, although the image was pulled seconds ago. No layer lines this time: the registry had nothing new.
 
 ```console runnable
-$ cd /root/lab/pp && sed -i 's/pull_policy: always/pull_policy: daily/' compose.yaml && docker compose up 2>&1 | grep -E 'Pull|never-1'; docker compose up 2>&1 | grep -E 'Pull|never-1'
+$ cd /home/learner/lab/pp && sed -i 's/pull_policy: always/pull_policy: daily/' compose.yaml && docker compose up 2>&1 | grep -E 'Pull|never-1'; docker compose up 2>&1 | grep -E 'Pull|never-1'
 Attaching to never-1
  Container pp-never-1 Starting
 never-1  | never
@@ -205,14 +205,14 @@ never-1 exited with code 0
 `daily`, twice: no pull either time. The last pull was seconds ago, less than 24 hours.
 
 ```console runnable
-$ cd /root/lab/pp && sed -i 's/pull_policy: daily/pull_policy: sometimes/' compose.yaml && docker compose up 2>&1 | tail -1
-validating /root/lab/pp/compose.yaml: services.never.pull_policy 'sometimes' does not match pattern '^(always|never|build|if_not_present|missing|refresh|daily|weekly|every_([0-9]+[wdhms])+)$'
+$ cd /home/learner/lab/pp && sed -i 's/pull_policy: daily/pull_policy: sometimes/' compose.yaml && docker compose up 2>&1 | tail -1
+validating /home/learner/lab/pp/compose.yaml: services.never.pull_policy 'sometimes' does not match pattern '^(always|never|build|if_not_present|missing|refresh|daily|weekly|every_([0-9]+[wdhms])+)$'
 ```
 
 `sometimes` isn't a value: Compose validates the file and prints the full list it accepts as a regular expression. Two values aren't in the docs' list: **`if_not_present`** (the alias) and **`refresh`**.
 
 ```console runnable
-$ cd /root/lab/pp && sed -i 's/pull_policy: refresh/pull_policy: every_5s/' compose.yaml && docker compose up 2>&1 | grep -E 'Pull|Image'; echo ---; docker compose up 2>&1 | grep -E 'Pull|Image'; sleep 6; echo '--- 6s later'; docker compose up 2>&1 | grep -E 'Pull|Image'
+$ cd /home/learner/lab/pp && sed -i 's/pull_policy: refresh/pull_policy: every_5s/' compose.yaml && docker compose up 2>&1 | grep -E 'Pull|Image'; echo ---; docker compose up 2>&1 | grep -E 'Pull|Image'; sleep 6; echo '--- 6s later'; docker compose up 2>&1 | grep -E 'Pull|Image'
 ---
 --- 6s later
  Image busybox:1.36 Pulling
@@ -222,7 +222,7 @@ $ cd /root/lab/pp && sed -i 's/pull_policy: refresh/pull_policy: every_5s/' comp
 `refresh` pulled on both runs, like `always`.
 
 ```console runnable
-$ cd /root/lab/pp && sed -i 's/pull_policy: every_5s/pull_policy: build/' compose.yaml && docker compose up 2>&1 | tail -2
+$ cd /home/learner/lab/pp && sed -i 's/pull_policy: every_5s/pull_policy: build/' compose.yaml && docker compose up 2>&1 | tail -2
  Container pp-web-1 Started
 
 web-1 exited with code 0
@@ -231,7 +231,7 @@ web-1 exited with code 0
 `every_5s`: the first two runs didn't pull, because the `refresh` pull a moment ago was under 5 seconds old. Six seconds later it pulled. Compose remembers when it last pulled each image.
 
 ```console runnable
-$ cd /root/lab/pp && docker compose down 2>&1 | tail -1; docker image ls --tree alpine:3.22 | grep -c s390x; docker pull -q --platform linux/s390x alpine:3.22; docker image inspect --platform linux/s390x -f '{{.Os}}/{{.Architecture}}' alpine:3.22; docker image ls --tree alpine:3.22 | grep -E 'arm64|s390x'
+$ cd /home/learner/lab/pp && docker compose down 2>&1 | tail -1; docker image ls --tree alpine:3.22 | grep -c s390x; docker pull -q --platform linux/s390x alpine:3.22; docker image inspect --platform linux/s390x -f '{{.Os}}/{{.Architecture}}' alpine:3.22; docker image ls --tree alpine:3.22 | grep -E 'arm64|s390x'
  Network pp_default Removed
 1
 docker.io/library/alpine:3.22
@@ -243,7 +243,7 @@ linux/s390x
 `build` on a service with no `build:` section: there's nothing to build, and Compose started the container from the local image.
 
 ```console runnable
-$ cd /root/lab/pp && sed -i 's/pull_policy: sometimes/pull_policy: never/' compose.yaml && docker compose up --pull always 2>&1 | grep -E 'Pull|never-1'; docker compose down 2>&1 | tail -1
+$ cd /home/learner/lab/pp && sed -i 's/pull_policy: sometimes/pull_policy: never/' compose.yaml && docker compose up --pull always 2>&1 | grep -E 'Pull|never-1'; docker compose down 2>&1 | tail -1
  Image busybox:1.36 Pulling
  Image busybox:1.36 Pulled
 Attaching to never-1
@@ -262,7 +262,7 @@ never-1 exited with code 0
 The docs say "the `latest` tag is always pulled even when the `missing` pull policy is used". Tested:
 
 ```console runnable
-$ cd /root/lab/pp && cat compose.yaml && docker compose up 2>&1 | grep -E 'Pull|Image'; echo ---; docker compose up 2>&1 | grep -E 'Pull|Image'
+$ cd /home/learner/lab/pp && cat compose.yaml && docker compose up 2>&1 | grep -E 'Pull|Image'; echo ---; docker compose up 2>&1 | grep -E 'Pull|Image'
 name: pp
 services:
   web:
@@ -275,7 +275,7 @@ services:
 `image: busybox` is `busybox:latest`, and `busybox:latest` is already here. Two runs with `pull_policy: missing`: no `Pulling` line either time. On Compose v5.5.1, `latest` isn't pulled when it's present.
 
 ```console runnable
-$ cd /root/lab/pp && sed -i 's/image: busybox/image: busybox:1.36/' compose.yaml && docker compose up 2>&1 | grep -E 'Pull|Image'; echo ---; docker compose up 2>&1 | grep -E 'Pull|Image'
+$ cd /home/learner/lab/pp && sed -i 's/image: busybox/image: busybox:1.36/' compose.yaml && docker compose up 2>&1 | grep -E 'Pull|Image'; echo ---; docker compose up 2>&1 | grep -E 'Pull|Image'
  Image busybox:1.36 Pulling
  821d9dafb26d Pulling fs layer 0B
  821d9dafb26d Pull complete 0B
@@ -510,7 +510,7 @@ store apart with `ctr`. The flag is accepted, changes nothing on this Engine, an
 recognising as a graph-driver leftover rather than a knob to reach for.
 
 ```console runnable
-$ cd /root/lab/pp && sed -i 's/pull_policy: missing/pull_policy: refresh/' compose.yaml && docker compose up 2>&1 | grep -E 'Pull|Image'; echo ---; docker compose up 2>&1 | grep -E 'Pull|Image'
+$ cd /home/learner/lab/pp && sed -i 's/pull_policy: missing/pull_policy: refresh/' compose.yaml && docker compose up 2>&1 | grep -E 'Pull|Image'; echo ---; docker compose up 2>&1 | grep -E 'Pull|Image'
  Image busybox:1.36 Pulling
  Image busybox:1.36 Pulled
 ---
@@ -581,42 +581,42 @@ pattern: '^docker (image rm|rmi) ((--platform[ =]linux/amd64) (--force|-f)|(--fo
 id: pull-never
 title: Refuse to pull
 goal: |
-  Make sure `busybox:1.36` is **not** in your local image store. Then try to run it with a pull policy that forbids pulling, and save the exit code of `docker run` to `/root/lab/m03/pull-never-exit.txt`.
+  Make sure `busybox:1.36` is **not** in your local image store. Then try to run it with a pull policy that forbids pulling, and save the exit code of `docker run` to `~/lab/m03/pull-never-exit.txt`.
 hints:
-  - "`docker run --pull never busybox:1.36 true; echo $? > /root/lab/m03/pull-never-exit.txt`"
-setup: docker rmi busybox:1.36 >/dev/null 2>&1; mkdir -p /root/lab/m03; true
+  - "`docker run --pull never busybox:1.36 true; echo $? > ~/lab/m03/pull-never-exit.txt`"
+setup: docker rmi busybox:1.36 >/dev/null 2>&1; mkdir -p /home/learner/lab/m03; true
 checks:
   - name: The run failed with Docker's own exit code
-    run: cat /root/lab/m03/pull-never-exit.txt
+    run: cat /home/learner/lab/m03/pull-never-exit.txt
     expect: "125"
   - name: busybox:1.36 was not pulled
     run: docker image ls -q busybox:1.36 | wc -l
     expect: "0"
 solution: |
   docker rmi busybox:1.36 2>/dev/null
-  mkdir -p /root/lab/m03
-  docker run --pull never busybox:1.36 true; echo $? > /root/lab/m03/pull-never-exit.txt
+  mkdir -p /home/learner/lab/m03
+  docker run --pull never busybox:1.36 true; echo $? > /home/learner/lab/m03/pull-never-exit.txt
 ```
 
 ```task
 id: native-platform
 title: Match the daemon's platform
-goal: Pull `redis:alpine` quietly, then write the platform of the image you got, as `os/architecture`, to `/root/lab/m03/platform.txt`. It should match your daemon's platform.
+goal: Pull `redis:alpine` quietly, then write the platform of the image you got, as `os/architecture`, to `~/lab/m03/platform.txt`. It should match your daemon's platform.
 hints:
   - "`docker image inspect -f '{{.Os}}/{{.Architecture}}' redis:alpine`"
 checks:
   - name: platform.txt holds os/architecture
-    run: cat /root/lab/m03/platform.txt
+    run: cat /home/learner/lab/m03/platform.txt
     match: 'linux/(amd64|arm64|arm|386|ppc64le|s390x|riscv64)'
   - name: It is the daemon's own platform, and the image's
     run: |
-      a=$(cat /root/lab/m03/platform.txt); b=$(docker version -f '{{.Server.Os}}/{{.Server.Arch}}'); c=$(docker image inspect -f '{{.Os}}/{{.Architecture}}' redis:alpine)
+      a=$(cat /home/learner/lab/m03/platform.txt); b=$(docker version -f '{{.Server.Os}}/{{.Server.Arch}}'); c=$(docker image inspect -f '{{.Os}}/{{.Architecture}}' redis:alpine)
       [ "$a" = "$b" ] && [ "$a" = "$c" ] && echo match
     expect: match
 solution: |
   docker pull -q redis:alpine
-  mkdir -p /root/lab/m03
-  docker image inspect -f '{{.Os}}/{{.Architecture}}' redis:alpine > /root/lab/m03/platform.txt
+  mkdir -p /home/learner/lab/m03
+  docker image inspect -f '{{.Os}}/{{.Architecture}}' redis:alpine > /home/learner/lab/m03/platform.txt
 ```
 
 ```task
