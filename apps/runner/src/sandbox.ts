@@ -36,9 +36,14 @@ export const LABEL = "dev.switchyard"
 /**
  * The Docker Hub cache for profiles with `mirror: true`. The registry image comes from
  * GitHub's registry so starting the cache never spends Docker Hub's pull limit, and the
- * cache lives in a volume that outlasts every sandbox.
+ * cache lives in a volume that outlasts every sandbox. The image is pinned by its digest, so a
+ * start never pulls a newer one.
  */
-const MIRROR = { image: "ghcr.io/distribution/distribution:3", volume: "switchyard-mirror", alias: "mirror" }
+export const MIRROR = {
+  image: "ghcr.io/distribution/distribution:3@sha256:d106962e6fe3fa69c178cec77eeeee5edb626b8df6535b7bd6b95e658a0a5ca9",
+  volume: "switchyard-mirror",
+  alias: "mirror",
+}
 
 export class SandboxError extends Error {
   constructor(
@@ -793,7 +798,7 @@ export class Sandbox extends EventEmitter {
    */
   private async startMirror(profile: string, network: string): Promise<string | undefined> {
     try {
-      const have = await this.docker.json("GET", `/images/${encodeURIComponent(MIRROR.image)}/json`).catch(() => null)
+      const have = await this.docker.json("GET", `/images/${encodeURIComponent(imageRef(MIRROR.image))}/json`).catch(() => null)
       if (!have) await this.pullBase(MIRROR.image)
       await this.docker.json("POST", "/volumes/create", { body: { Name: MIRROR.volume, Labels: { [LABEL]: "mirror" } } })
       const env = ["REGISTRY_PROXY_REMOTEURL=https://registry-1.docker.io", "REGISTRY_LOG_LEVEL=warn", "OTEL_TRACES_EXPORTER=none"]
@@ -802,7 +807,7 @@ export class Sandbox extends EventEmitter {
       if (user && token) env.push(`REGISTRY_PROXY_USERNAME=${user}`, `REGISTRY_PROXY_PASSWORD=${token}`)
       const created = await this.docker.json<{ Id: string }>("POST", `/containers/create?name=switchyard-${profile}-${MIRROR.alias}`, {
         body: {
-          Image: MIRROR.image,
+          Image: imageRef(MIRROR.image),
           Env: env,
           Labels: { [LABEL]: "mirror", [`${LABEL}.profile`]: profile },
           HostConfig: { NetworkMode: network, Mounts: [{ Type: "volume", Source: MIRROR.volume, Target: "/var/lib/registry" }] },

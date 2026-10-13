@@ -22,7 +22,22 @@ prepare:
       # the image's own user goes, so the learner below is 1000, the first user a fresh server's
       # installer makes
       if id ubuntu >/dev/null 2>&1; then userdel ubuntu && rm -rf /home/ubuntu; fi
-      echo "Updating Ubuntu's package lists"
+      # Ubuntu's archive as it stood at one moment, from its snapshot service, for every suite: this
+      # build, every add-on and every apt-get in a node install the same versions, so the lessons'
+      # outputs never change under them. 26.04's main archive carries arm64 as well. The snapshot is
+      # https, and the image has no CA certificates yet: they come first from the release itself,
+      # which never changes after it ships
+      snapshot=20261012T220000Z
+      src() {
+        printf 'Types: deb\nURIs: %s\nSuites: %s\nComponents: main universe restricted multiverse\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' \
+          "$1" "$2" >/etc/apt/sources.list.d/ubuntu.sources
+      }
+      echo "Installing the CA certificates from Ubuntu 26.04's release"
+      src http://archive.ubuntu.com/ubuntu resolute
+      apt-get update -q
+      apt-get install -y -q --no-install-recommends ca-certificates
+      echo "Updating Ubuntu's package lists from its snapshot of $snapshot"
+      src "https://snapshot.ubuntu.com/ubuntu/$snapshot" "resolute resolute-updates resolute-backports resolute-security"
       apt-get update -q
       # GNU coreutils in place of the Rust ones 26.04 ships, so ls, cp and the rest behave and print
       # as the lessons show them. APT's solver removes nothing it was not asked to, so the switch

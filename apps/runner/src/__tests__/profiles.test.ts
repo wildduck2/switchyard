@@ -92,6 +92,22 @@ it("loads the linux base: Ubuntu by its digest, privileged with a volume for Doc
   expect(p.stop).toStartWith("command -v docker >/dev/null || exit 0\n")
 })
 
+it("installs the linux base's packages from Ubuntu's snapshot of one moment, so every build, add-on and apt-get in a node gets the same versions", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const system = (l.profile.prepare as PrepareStage[]).find((s) => s.name === "system")?.run ?? ""
+  // the CA certificates the https snapshot needs come first, from the release, which never changes
+  const boot = system.indexOf("src http://archive.ubuntu.com/ubuntu resolute\n")
+  const snap = system.indexOf('src "https://snapshot.ubuntu.com/ubuntu/$snapshot" "resolute resolute-updates resolute-backports resolute-security"\n')
+  expect(system).toContain("snapshot=20261012T220000Z\n")
+  expect(boot).toBeGreaterThan(-1)
+  expect(system.indexOf("apt-get install -y -q --no-install-recommends ca-certificates\n")).toBeGreaterThan(boot)
+  expect(snap).toBeGreaterThan(system.indexOf("apt-get install -y -q --no-install-recommends ca-certificates\n"))
+  // every other install comes after the switch, and the sources stay in the image for the nodes
+  expect(system.indexOf("coreutils-from-gnu")).toBeGreaterThan(snap)
+  expect(system).not.toContain("ubuntu.sources.bak")
+  expect(system).not.toMatch(/ports\.ubuntu\.com/)
+})
+
 it("builds the linux base without Docker, which its add-on installs, and says so when a Docker command runs", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
   expect(prepareScript(l.profile)).not.toMatch(/docker-ce|download\.docker\.com|docker\.docker/)
