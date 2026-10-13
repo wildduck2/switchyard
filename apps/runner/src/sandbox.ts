@@ -963,7 +963,7 @@ export class Sandbox extends EventEmitter {
   /**
    * write a file on a node, creating its folder, as root, so a setup can write anywhere; under the
    * profile's user's home, what it makes is the user's. Through the node's shell, not the archive
-   * API, which does not see mounts made inside the node, such as the Docker profile's /home
+   * API, which does not see mounts made inside the node, such as one a lesson makes in the user's home
    */
   async write(file: string, content: string, opts: { mode?: number; node?: number } = {}) {
     if (!file.startsWith("/")) throw new Error("Path must be absolute")

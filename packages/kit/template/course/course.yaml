@@ -14,7 +14,7 @@ description: >-
 
 # The sandbox lessons run in. `none` means reading, quizzes and checklists only.
 # A course with hands-on tasks names a profile from sandboxes/, for example:
-#   sandbox: { profile: docker, nodes: 1 }
+#   sandbox: { profile: linux, nodes: 1 }
 # Modules and lessons can override it, for example `sandbox: { nodes: 3 }` on one module.
 sandbox: none
 

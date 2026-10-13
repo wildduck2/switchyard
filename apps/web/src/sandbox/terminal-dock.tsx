@@ -35,9 +35,8 @@ function IconAction({ label, onClick, children, disabled }: { label: string; onC
   )
 }
 
-/** what Reset and Recreate do, in the active profile's terms */
-function resetCopy(profile?: ProfileInfo) {
-  const docker = profile?.name === "docker"
+/** what Reset and Recreate do, in the active profile's terms: with Docker on, pulled images stay */
+function resetCopy(profile: ProfileInfo | undefined, docker: boolean) {
   const name = profile ? `the ${profile.title} sandbox` : "the sandbox"
   return {
     reset: {
@@ -111,7 +110,7 @@ export function TerminalDock({
   const term = termId(node, as)
   const busy = sb.sandbox.phase === "resetting" || sb.sandbox.phase === "starting" || sb.sandbox.phase === "building"
   const reset = (mode: "soft" | "hard") => runner.reset(mode).catch(() => {})
-  const copy = resetCopy(sb.profile)
+  const copy = resetCopy(sb.profile, !!sb.sandbox.addons?.some((a) => a.name === "docker"))
   const pick = (n: number) => {
     setTab(n)
     saveNode(n)

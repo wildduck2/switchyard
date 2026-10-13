@@ -54,8 +54,8 @@ describe("parsePorts", () => {
 })
 
 describe("shipped profiles", () => {
-  it("the docker profile parses", () => {
-    const p = readProfiles(`${import.meta.dir}/../../../..`).get("docker")
+  it("the linux profile parses", () => {
+    const p = readProfiles(`${import.meta.dir}/../../../..`).get("linux")
     expect(p?.nodes.max).toBe(3)
     expect(p?.entrypoint).toEqual(["/usr/local/bin/sandbox-dockerd", "supervise"])
     expect(p?.mirror).toBe(true)

@@ -14,7 +14,7 @@ const whole = (v: unknown, min: number, max: number): v is number => typeof v ==
 export function parseSandboxSpec(v: unknown, file: string, line: number | null): SandboxSpec | undefined {
   if (v === undefined || v === null) return undefined
   if (v === "none") return "none"
-  if (typeof v !== "object" || Array.isArray(v)) throw new ContentError(file, line, `sandbox must be "none" or a mapping like { profile: docker, nodes: 1 }`)
+  if (typeof v !== "object" || Array.isArray(v)) throw new ContentError(file, line, `sandbox must be "none" or a mapping like { profile: linux, nodes: 1 }`)
   const o = v as Obj
   for (const k of Object.keys(o)) if (!KEYS.has(k)) throw new ContentError(file, line, `sandbox: unknown key "${k}"`)
   const spec: Exclude<SandboxSpec, "none"> = {}
@@ -50,7 +50,7 @@ export function mergeSandbox(
   if (spec === undefined) return base
   if (spec === "none") return null
   const profile = spec.profile ?? base?.profile
-  if (!profile) throw new ContentError(file, line, "sandbox needs a profile, for example { profile: docker }")
+  if (!profile) throw new ContentError(file, line, "sandbox needs a profile, for example { profile: linux }")
   const limits = profiles.get(profile)
   if (!limits) throw new ContentError(file, line, `unknown sandbox profile "${profile}". Known: ${[...profiles.keys()].join(", ") || "none"}`)
   // switching profile starts from that profile's defaults, not the other one's numbers

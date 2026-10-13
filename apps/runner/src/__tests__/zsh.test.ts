@@ -26,10 +26,7 @@ const OMZ = "https://github.com/ohmyzsh/ohmyzsh/archive/083c339e0622bfc144b66ebf
 const OMZ_SHA = "cb7965be44c410d99f734748db512d29c3c618b94dd4390045db7d42679c3ba6"
 
 // each sandbox's user, the terminal's: their ~/.zshrc, and the plugins for the tools they have
-const USERS = [
-  { profile: "linux", rc: "home/learner/.zshrc", plugins: "git docker rust", theme: "home/learner/.oh-my-zsh/custom/themes/switchyard.zsh-theme" },
-  { profile: "docker", rc: "root/.zshrc", plugins: "git docker", theme: "root/.oh-my-zsh/custom/themes/switchyard.zsh-theme" },
-]
+const USERS = [{ profile: "linux", rc: "home/learner/.zshrc", plugins: "git docker rust", theme: "home/learner/.oh-my-zsh/custom/themes/switchyard.zsh-theme" }]
 
 for (const u of USERS) {
   it(`gives the ${u.profile} sandbox's user Oh My Zsh's own ~/.zshrc: its theme, updates off, and plugins ${u.plugins}`, () => {
@@ -126,7 +123,7 @@ for (const t of RCS) {
 }
 
 it("keeps the bash prompt and history out of zsh, which draws its own and keeps its own", () => {
-  for (const name of ["linux", "docker"]) {
+  for (const name of ["linux"]) {
     // as zsh runs /etc/profile on a login: the theme's prompt and ~/.zsh_history follow
     const r = zsh(
       `emulate sh -c '. "$1"'; /usr/bin/env | /usr/bin/grep -E '^(PS1|HISTFILE)=' || print -r -- none`,
@@ -138,7 +135,7 @@ it("keeps the bash prompt and history out of zsh, which draws its own and keeps 
     expect(`${name} ${r.stdout}${r.stderr}`).toBe(`${name} none\n`)
   }
   // and bash, as before, shows the user and host
-  const r = Bun.spawnSync(["/bin/sh", "-c", '. "$1"; printf %s "$PS1"', "sh", fileAt("docker", "etc/profile.d/switchyard.sh")], {
+  const r = Bun.spawnSync(["/bin/sh", "-c", '. "$1"; printf %s "$PS1"', "sh", fileAt("linux", "etc/profile.d/switchyard.sh")], {
     env: { PATH: "/usr/bin:/bin", SWITCHYARD_MOTD: "1" },
   })
   expect(r.stdout.toString()).toContain("@\\h")
@@ -152,17 +149,4 @@ it("installs the whole of Oh My Zsh, pinned, where its installer would, for the 
   expect(s).toContain("chmod -R go-w /home/learner/.oh-my-zsh\n")
   expect(s).toContain("chown -R learner: /home/learner/.oh-my-zsh /home/learner/.zshenv /home/learner/.zprofile /home/learner/.zshrc")
   expect(s).not.toContain("/usr/share/oh-my-zsh")
-})
-
-it("opens the Docker sandbox's terminal in zsh, with Oh My Zsh pinned and checked, for root", () => {
-  const p = profile("docker").profile
-  const s = prepareScript(p)
-  expect(p.shell).toEqual(["zsh", "-l"])
-  expect(s).toContain("apk add bash bash-completion zsh ")
-  expect(s).toContain(`omz=$(fetch ${OMZ})`)
-  expect(s).toContain(`echo "${OMZ_SHA}  $omz" | sha256sum -c >/dev/null`)
-  expect(s).toContain('mkdir -p /root/.oh-my-zsh && tar -xzof "$omz" --strip-components=1 -C /root/.oh-my-zsh && chmod -R go-w /root/.oh-my-zsh\n')
-  // root's login shell is left as it is, so `ssh node2 <command>` runs as before
-  expect(s).not.toContain("chsh")
-  expect(text("docker", "root/.zshrc")).toContain('export ZSH="$HOME/.oh-my-zsh"\n')
 })

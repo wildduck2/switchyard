@@ -321,3 +321,25 @@ it("kills the processes of users the lessons added and the learner's rootless da
     fs.rmSync(d, { recursive: true, force: true })
   }
 })
+
+it("sets up a login shell as the Docker course's machine did: the Hub cache for Model Runner, no telemetry, ssh -n", () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "sy-tools-sh-"))
+  try {
+    // the name `mirror` resolves as in a node; ssh prints what it was given
+    fs.writeFileSync(path.join(bin, "getent"), "#!/bin/sh\necho '172.19.0.2      mirror'\n", { mode: 0o755 })
+    fs.writeFileSync(path.join(bin, "ssh"), '#!/bin/sh\necho "ssh $*"\n', { mode: 0o755 })
+    const file = path.join(tools().dir, "files/etc/profile.d/docker-tools.sh")
+    const r = Bun.spawnSync(
+      ["/bin/sh", "-c", '. "$1"; echo "$MODEL_RUNNER_REGISTRY_MIRRORS $TELEMETRY_ENABLED"; ssh node2 docker info </dev/null', "sh", file],
+      {
+        env: { PATH: `${bin}:/usr/bin:/bin` },
+        stderr: "pipe",
+      },
+    )
+    // with its input not a terminal, as in a script, ssh is left as it is
+    expect(`${r.stdout}${r.stderr}`).toBe("http://172.19.0.2:5000 false\nssh node2 docker info\n")
+    expect(fs.readFileSync(file, "utf8")).toContain('if [ "$words" -gt 1 ]; then command ssh -n "$@"; else command ssh "$@"; fi')
+  } finally {
+    fs.rmSync(bin, { recursive: true, force: true })
+  }
+})
