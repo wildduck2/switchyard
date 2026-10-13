@@ -699,6 +699,7 @@ modules:
     part: Production and orchestration
     title: "Production practices"
     outcome: "Ship images and containers that are healthy, small, well-tagged, signal-aware, bounded in resources, and cleaned up."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: healthchecks
         title: "Healthchecks"

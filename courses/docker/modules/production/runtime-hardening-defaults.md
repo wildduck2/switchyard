@@ -258,9 +258,9 @@ With the `local` driver, `LogPath` is empty and the files are Docker's own forma
 ```console runnable
 $ docker inspect -f '{{printf "%q" .LogPath}}' prod-redis
 ""
-$ ls -l /var/lib/docker/containers/$(docker inspect -f '{{.Id}}' prod-redis)/local-logs
+$ sudo ls -l /var/lib/docker/containers/$(docker inspect -f '{{.Id}}' prod-redis)/local-logs
 total 24
--rw-r-----    1 root     root         24481 Sep 30 09:27 container.log
+-rw-r----- 1 root root 24481 Sep 30 09:27 container.log
 ```
 
 ## Changing a running container
@@ -584,17 +584,17 @@ prompt: |
   Write a Compose file for the project `prodstack` with one service `cache` from `redis:alpine` that has: restart unless stopped, a 128m memory limit, 0.5 CPUs, at most 100 processes, a read-only root filesystem, Docker's init, a 20 second stop grace period, a named volume `cache-data` at `/data`, the `local` log driver with `max-size` 5m, and a `redis-cli ping` healthcheck every 5 seconds.
 
   The checker starts it with `docker compose up -d --wait` and inspects the container.
-file: /root/lab/m11/prodstack/compose.yaml
+file: /home/learner/lab/m11/prodstack/compose.yaml
 lang: yaml
 starter: |
   name: prodstack
   services:
     cache:
       image: redis:alpine
-before: cd /root/lab/m11/prodstack 2>/dev/null && docker compose down -v >/dev/null 2>&1; true
+before: cd /home/learner/lab/m11/prodstack 2>/dev/null && docker compose down -v >/dev/null 2>&1; true
 checks:
   - name: It starts and becomes healthy
-    run: cd /root/lab/m11/prodstack && timeout 60 docker compose up -d --wait >/dev/null 2>&1 && docker inspect -f '{{.State.Health.Status}}' prodstack-cache-1
+    run: cd /home/learner/lab/m11/prodstack && timeout 60 docker compose up -d --wait >/dev/null 2>&1 && docker inspect -f '{{.State.Health.Status}}' prodstack-cache-1
     expect: healthy
   - name: Restart, limits and filesystem
     run: docker inspect -f '{{.HostConfig.RestartPolicy.Name}} {{.HostConfig.Memory}} {{.HostConfig.NanoCpus}} {{.HostConfig.PidsLimit}} {{.HostConfig.ReadonlyRootfs}}' prodstack-cache-1

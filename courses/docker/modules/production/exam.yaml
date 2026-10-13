@@ -498,12 +498,12 @@ questions:
     explain: "`docker buildx du` splits Shared and Private; `docker system df` counts only the private part as reclaimable."
 
 practical:
-  intro: Starting resets the sandbox. Work under /root/lab/m11/exam.
+  intro: Starting resets the sandbox. Work under ~/lab/m11/exam.
   tasks:
     - id: p-web
       title: A healthy, versioned, quickly stopping image
       goal: |
-        In `/root/lab/m11/exam/web`, write a Dockerfile `FROM nginx:alpine` that adds a healthcheck fetching `http://127.0.0.1/` every **3 seconds**, and the label `org.opencontainers.image.version=2.0.0`. Build it as `exam-web:2.0.0` and run it in the background as `exam-web` on port **8133**. Wait until it is healthy.
+        In `~/lab/m11/exam/web`, write a Dockerfile `FROM nginx:alpine` that adds a healthcheck fetching `http://127.0.0.1/` every **3 seconds**, and the label `org.opencontainers.image.version=2.0.0`. Build it as `exam-web:2.0.0` and run it in the background as `exam-web` on port **8133**. Wait until it is healthy.
       checks:
         - name: exam-web is healthy
           run: docker inspect -f '{{.State.Health.Status}}' exam-web
@@ -516,12 +516,12 @@ practical:
           run: s=$(date +%s); docker stop exam-web >/dev/null; e=$(date +%s); echo "$(docker inspect -f '{{.State.ExitCode}}' exam-web) $(( e - s < 5 ))"
           expect: 0 1
       solution: |
-        mkdir -p /root/lab/m11/exam/web && cd /root/lab/m11/exam/web
+        mkdir -p /home/learner/lab/m11/exam/web && cd /home/learner/lab/m11/exam/web
         printf 'FROM nginx:alpine\nLABEL org.opencontainers.image.version=2.0.0\nHEALTHCHECK --interval=3s --timeout=2s --retries=3 CMD wget -qO- http://127.0.0.1/ >/dev/null || exit 1\n' > Dockerfile
         docker build -t exam-web:2.0.0 .
         docker run -d --name exam-web -p 8133:80 exam-web:2.0.0
         sleep 5
-        cd /root
+        cd /home/learner
 
     - id: p-release
       title: Release 3.1.0

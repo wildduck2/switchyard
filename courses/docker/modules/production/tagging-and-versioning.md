@@ -582,7 +582,7 @@ pattern: '^docker (image )?push (--all-tags|-a) localhost:5000/shop-api$'
 id: shop-api
 title: A release with three tags
 goal: |
-  The button below starts `registry:3` on port 5000. In `/root/lab/m11/shop-api`, write a Dockerfile `FROM alpine:3.22` that labels the image with `org.opencontainers.image.version` from a build argument `VERSION` and prints `shop-api` by default. Build version **1.4.2** tagged `localhost:5000/shop-api:1.4.2`, `:1.4` and `:1`, and push all tags at once.
+  The button below starts `registry:3` on port 5000. In `~/lab/m11/shop-api`, write a Dockerfile `FROM alpine:3.22` that labels the image with `org.opencontainers.image.version` from a build argument `VERSION` and prints `shop-api` by default. Build version **1.4.2** tagged `localhost:5000/shop-api:1.4.2`, `:1.4` and `:1`, and push all tags at once.
 setup: |
   docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
   docker start registry >/dev/null; sleep 1
@@ -596,21 +596,21 @@ checks:
       1,1.4,1.4.2
       1
 solution: |
-  mkdir -p /root/lab/m11/shop-api && cd /root/lab/m11/shop-api
+  mkdir -p /home/learner/lab/m11/shop-api && cd /home/learner/lab/m11/shop-api
   printf 'FROM alpine:3.22\nARG VERSION=dev\nLABEL org.opencontainers.image.version=$VERSION\nCMD ["echo", "shop-api"]\n' > Dockerfile
   docker build --build-arg VERSION=1.4.2 -t localhost:5000/shop-api:1.4.2 -t localhost:5000/shop-api:1.4 -t localhost:5000/shop-api:1 .
   docker push --all-tags localhost:5000/shop-api
-  cd /root
+  cd /home/learner
 ```
 
 ```exercise
 id: release-script
 title: A release script
 prompt: |
-  Write `release.sh VERSION`, for versions like `2.3.1`. It builds the Dockerfile in `/root/lab/m11/release` with the build argument `VERSION`, tags the image `localhost:5000/notes:X.Y.Z`, `:X.Y` and `:X`, and pushes all of them.
+  Write `release.sh VERSION`, for versions like `2.3.1`. It builds the Dockerfile in `~/lab/m11/release` with the build argument `VERSION`, tags the image `localhost:5000/notes:X.Y.Z`, `:X.Y` and `:X`, and pushes all of them.
 
   The checker releases 2.3.1, then 2.4.0, and checks where each tag points.
-file: /root/lab/m11/release.sh
+file: /home/learner/lab/m11/release.sh
 lang: shell
 starter: |
   #!/bin/sh
@@ -621,13 +621,13 @@ lint:
   - name: Uses the build argument
     match: '--build-arg[ =]VERSION'
 before: |
-  mkdir -p /root/lab/m11/release && cd /root/lab/m11/release
+  mkdir -p /home/learner/lab/m11/release && cd /home/learner/lab/m11/release
   printf 'FROM alpine:3.22\nARG VERSION=dev\nLABEL org.opencontainers.image.version=$VERSION\nRUN echo $VERSION > /version\nCMD ["cat", "/version"]\n' > Dockerfile
   docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
   docker start registry >/dev/null; sleep 1
 checks:
   - name: Releasing 2.3.1 and then 2.4.0 works
-    run: sh /root/lab/m11/release.sh 2.3.1 >/dev/null 2>&1 && sh /root/lab/m11/release.sh 2.4.0 >/dev/null 2>&1 && curl -s localhost:5000/v2/notes/tags/list | jq -r '.tags | sort | join(",")'
+    run: sh /home/learner/lab/m11/release.sh 2.3.1 >/dev/null 2>&1 && sh /home/learner/lab/m11/release.sh 2.4.0 >/dev/null 2>&1 && curl -s localhost:5000/v2/notes/tags/list | jq -r '.tags | sort | join(",")'
     expect: 2,2.3,2.3.1,2.4,2.4.0
   - name: 2 and 2.4 point to 2.4.0, 2.3 stays at 2.3.1
     run: for t in 2 2.4 2.3; do docker run --rm --pull always localhost:5000/notes:$t 2>/dev/null; done
@@ -643,7 +643,7 @@ solution: |
   minor="${v%.*}"
   major="${v%%.*}"
   r=localhost:5000/notes
-  docker build --build-arg VERSION="$v" -t "$r:$v" -t "$r:$minor" -t "$r:$major" /root/lab/m11/release
+  docker build --build-arg VERSION="$v" -t "$r:$v" -t "$r:$minor" -t "$r:$major" /home/learner/lab/m11/release
   docker push "$r:$v"
   docker push "$r:$minor"
   docker push "$r:$major"
