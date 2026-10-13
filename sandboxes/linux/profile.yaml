@@ -122,7 +122,8 @@ prepare:
       chown -R learner: /home/learner/.oh-my-zsh /home/learner/.zshenv /home/learner/.zprofile /home/learner/.zshrc
   - name: tidy
     run: |
-      install -d -o learner -g learner /home/learner/lab
+      # ~/.local/share is a volume of the node's (below), which takes its owner from here
+      install -d -o learner -g learner /home/learner/lab /home/learner/.local /home/learner/.local/share
       # the Debian Rust image's leftovers in the build cache, which nothing builds from any more: its
       # apt folder, and its downloads by name, since the Docker course's downloads share that folder
       if [ -d "$SWITCHYARD_CACHE/apt" ]; then
@@ -141,7 +142,9 @@ workdir: /home/learner/lab
 resources: { memory: 2048, cpus: 2 }
 nodes: { default: 1, max: 3 }
 ports: [8080-8089, 9090]
-volumes: [/var/lib/docker]
+# overlayfs cannot stack on the node's own overlay root: Docker's data, and a rootless daemon's in
+# ~/.local/share/docker
+volumes: [/var/lib/docker, /home/learner/.local/share]
 mirror: true
 editor: { port: 8090 }
 ready:

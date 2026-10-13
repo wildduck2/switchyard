@@ -42,11 +42,11 @@ The script lags the benchmark. Its current release, 1.6.0, follows CIS Docker Be
 
 ## Running docker-bench-security
 
-The sandbox has the script in `/opt/docker-bench-security`, at a fixed commit; on another host, `git clone https://github.com/docker/docker-bench-security.git`. It reads its checks from the folder it is in and writes its log there, so run it from that folder, as root, with bash:
+The sandbox has the script in `/opt/docker-bench-security`, at a fixed commit; on another host, `git clone https://github.com/docker/docker-bench-security.git`. It reads its checks from the folder it is in and writes its log there, and only root may write there, so run it from that folder with `sudo` and bash:
 
 ```console
-# cd /opt/docker-bench-security
-# bash docker-bench-security.sh -b
+$ cd /opt/docker-bench-security
+$ sudo bash docker-bench-security.sh -b
 # Docker Bench for Security v1.6.0
 # Based on the CIS Docker Benchmark 1.6.0.
 ...
@@ -56,7 +56,7 @@ The sandbox has the script in `/opt/docker-bench-security`, at a fixed commit; o
 [PASS] 2.3 - Ensure the logging level is set to 'info' (Scored)
 ...
 [INFO] Checks: 86
-[INFO] Score: 3
+[INFO] Score: 0
 ```
 
 A whole run takes about a second. Each line has one of four results:
@@ -85,7 +85,7 @@ The README runs the script with `sh`. It is written for bash, though, and under 
 
 A WARN is not always a finding and a PASS is not always safety. Three kinds of result need a second look.
 
-**Checks that do not apply to this host.** The sandbox has no audit daemon and no systemd, so section 1 warns about audit rules (1.1.3 to 1.1.11) and section 3 prints `File not found` for `docker.service` and `docker.socket`. On a real host these are findings: add `auditctl` rules such as `-w /usr/bin/dockerd -k docker`, and check the owners and modes of the unit files. 5.2 warns about AppArmor on every container, and the kernel the sandbox runs on has no AppArmor. 5.9 warns about every published port, asking a person to confirm each one is needed.
+**Checks that do not apply to this host.** The sandbox has no audit daemon, so section 1 warns about audit rules for the Docker files it finds, 1.1.3 to 1.1.18. On a real host these are findings: add `auditctl` rules such as `-w /usr/bin/dockerd -k docker`. 5.2 warns about AppArmor on every container, and the kernel the sandbox runs on has no AppArmor. 5.9 warns about every published port, asking a person to confirm each one is needed.
 
 **Checks that test less than their title says.** Each check is a short shell function in `tests/`, and some pass on less than you would expect:
 
@@ -102,11 +102,11 @@ A check with nothing to look at passes too: `-i` with a pattern that matches no 
 **Checks the script gets wrong.** On Engine 29 a run starts with lines like `error: no such object: 13.4MB`. The script takes image IDs from the third column of `docker images`, which Engine 29 turned into DISK USAGE. A plain run lists images with `docker images -q` and checks them properly; with `-i` or `-x` it reads the sizes and checks no image at all. The Docker CLI's `imagesFormat` setting gives it the old columns back, for one run:
 
 ```sh runnable
-mkdir -p /root/lab/cis/cli
-cat > /root/lab/cis/cli/config.json <<'EOF'
+mkdir -p /home/learner/lab/cis/cli
+cat > /home/learner/lab/cis/cli/config.json <<'EOF'
 { "imagesFormat": "table {{.Repository}}:{{.Tag}}\t{{.Size}}\t{{.ID}}" }
 EOF
-DOCKER_CONFIG=/root/lab/cis/cli bash docker-bench-security.sh -b -c check_4_6 -i unprivileged
+sudo DOCKER_CONFIG=/home/learner/lab/cis/cli bash docker-bench-security.sh -b -c check_4_6 -i unprivileged
 ```
 
 ## A real report, read against this host
@@ -122,14 +122,15 @@ IMAGE                           ID             DISK USAGE   CONTENT SIZE   EXTRA
 alpine:latest                   294b683cb724       13.6MB         4.28MB
 ```
 
-Third field is `DISK USAGE`, and the script hands each one to `docker inspect`. Six times in one
-run:
+Third field is `DISK USAGE`, and the script hands each one to `docker inspect`. Once for every
+image, in one run:
 
 ```console
+error: no such object: 13.4MB
 error: no such object: 13.6MB
-error: no such object: 12.9MB
-error: no such object: 2.21MB
-error: no such object: 358MB
+error: no such object: 6.14MB
+error: no such object: 6.22MB
+…
 ```
 
 Those are sizes where object IDs should be. Nothing in the message says so, which is what makes
@@ -139,30 +140,35 @@ the bug expensive: the run continues and section 4 reports on no images at all.
 
 The lesson above says section 1 warns about audit rules. More precisely, the ones that **warn** are
 the paths that exist and have no audit rule, while the ones that report `File not found` are the
-systemd units a sandbox does not have - and those come out as `[INFO]`, not `[WARN]`:
+paths this node does not have - and those come out as `[INFO]`, not `[WARN]`:
 
 ```console
-[WARN] 1.1.3 - Ensure auditing is configured for the Docker daemon (Automated)
-[WARN] 1.1.4 - Ensure auditing is configured for Docker files and directories -/run/containerd (Automated)
-[WARN] 1.1.5 - Ensure auditing is configured for Docker files and directories - /var/lib/docker (Automated)
-[WARN] 1.1.6 - Ensure auditing is configured for Docker files and directories - /etc/docker (Automated)
-[INFO] 1.1.7 - Ensure auditing is configured for Docker files and directories - docker.service (Automated)
+[WARN] 1.1.9 - Ensure auditing is configured for Docker files and directories - docker.socket (Automated)
+[WARN] 1.1.10 - Ensure auditing is configured for Docker files and directories - /etc/default/docker (Automated)
+[WARN] 1.1.11 - Ensure auditing is configured for Dockerfiles and directories - /etc/docker/daemon.json (Automated)
+[WARN] 1.1.12 - 1.1.12 Ensure auditing is configured for Dockerfiles and directories - /etc/containerd/config.toml (Automated)
+[INFO] 1.1.13 - Ensure auditing is configured for Docker files and directories - /etc/sysconfig/docker (Automated)
 [INFO]        * File not found
-[WARN] 1.1.8 - Ensure auditing is configured for Docker files and directories - containerd.sock (Automated)
-[INFO] 1.1.9 - Ensure auditing is configured for Docker files and directories - docker.socket (Automated)
-[INFO]        * File not found
+[WARN] 1.1.14 - Ensure auditing is configured for Docker files and directories - /usr/bin/containerd (Automated)
+[INFO] 1.1.15 - Ensure auditing is configured for Docker files and directories - /usr/bin/containerd-shim (Automated)
+[INFO]         * File not found
+[INFO] 1.1.16 - Ensure auditing is configured for Docker files and directories - /usr/bin/containerd-shim-runc-v1 (Automated)
+[INFO]         * File not found
 ```
 
 That split is worth noticing, because `[INFO] File not found` is not a pass. The check had nothing
-to look at and said so, and a host that really does use systemd would get a WARN there instead.
-Section 3 is the same story for the whole section:
+to look at and said so: `/etc/sysconfig/docker` is where Red Hat hosts keep the daemon's options,
+and this node's containerd has only the `runc-v2` shim. A host that has those files would get a
+WARN there instead. `docker.socket` warns although nothing on the node runs systemd: the docker-ce
+package puts its units in `/lib/systemd/system`, and the checks look only for the files. Section 3
+reads the same files:
 
 ```console
-[INFO] 3.1 - Ensure that the docker.service file ownership is set to root:root (Automated)
-[INFO]      * File not found
-[INFO] 3.2 - Ensure that docker.service file permissions are appropriately set (Automated)
-[INFO]      * File not found
+[PASS] 3.1 - Ensure that the docker.service file ownership is set to root:root (Automated)
+[PASS] 3.2 - Ensure that docker.service file permissions are appropriately set (Automated)
 [PASS] 3.5 - Ensure that the /etc/docker directory ownership is set to root:root (Automated)
+[INFO] 3.21 - Ensure that the /etc/sysconfig/docker file permissions are set to 644 or more restrictively (Automated)
+[INFO]       * File not found
 ```
 
 ### The daemon section against a known daemon.json
@@ -277,10 +283,10 @@ Most of section 2 is `daemon.json`, and earlier lessons covered every key it ask
 On a fresh node the section scores −1, which is what seven warnings against eleven passes comes to:
 
 ```console
-# bash docker-bench-security.sh -b -c docker_daemon_configuration
+$ sudo bash docker-bench-security.sh -b -c docker_daemon_configuration
 [INFO] Checks: 18
 [INFO] Score: -1
-# grep -E '^\[WARN\] 2\.' /tmp/d0.log
+$ grep -E '^\[WARN\] 2\.' /tmp/d0.log
 [WARN] 2.2 - Ensure network traffic is restricted between containers on the default bridge (Scored)
 [WARN] 2.9 - Enable user namespace support (Scored)
 [WARN] 2.12 - Ensure that authorization for Docker client commands is enabled (Scored)
@@ -294,11 +300,11 @@ Seven warnings, and the table above says which lesson covers each. Merge four of
 
 ```sh runnable
 jq '. + {"icc": false, "no-new-privileges": true, "live-restore": true, "userland-proxy": false}' \
-  /etc/docker/daemon.json > /tmp/daemon.json && cp /tmp/daemon.json /etc/docker/daemon.json
+  /etc/docker/daemon.json > /tmp/daemon.json && sudo cp /tmp/daemon.json /etc/docker/daemon.json
 ```
 
 ```console
-# bash docker-bench-security.sh -b -c check_2_2,check_2_14,check_2_15,check_2_16
+$ sudo bash docker-bench-security.sh -b -c check_2_2,check_2_14,check_2_15,check_2_16
 [PASS] 2.2 - Ensure network traffic is restricted between containers on the default bridge (Scored)
 [PASS] 2.14 - Ensure containers are restricted from acquiring new privileges (Scored)
 [WARN] 2.15 - Ensure live restore is enabled (Scored)
@@ -308,35 +314,35 @@ jq '. + {"icc": false, "no-new-privileges": true, "live-restore": true, "userlan
 Three pass although the daemon has not changed: they read `daemon.json`. 2.15 asks `docker info`, which knows only what the running daemon does. Ask the daemon the same three questions and it disagrees with the bench on every one:
 
 ```console
-# docker info -f '{{json .SecurityOptions}}'
+$ docker info -f '{{json .SecurityOptions}}'
 ["name=seccomp,profile=builtin","name=cgroupns"]
-# docker network inspect bridge -f '{{index .Options "com.docker.network.bridge.enable_icc"}}'
+$ docker network inspect bridge -f '{{index .Options "com.docker.network.bridge.enable_icc"}}'
 true
-# docker info -f 'live-restore={{.LiveRestoreEnabled}}'
+$ docker info -f 'live-restore={{.LiveRestoreEnabled}}'
 live-restore=false
 ```
 
 No `no-new-privileges` in the security options, `enable_icc` still `true`, live-restore off. Three PASSes describing a host that does not exist yet. Then the restart:
 
 ```console
-# sandbox-dockerd restart
-# docker info -f '{{json .SecurityOptions}}'
+$ sudo sandbox-dockerd restart
+$ docker info -f '{{json .SecurityOptions}}'
 ["name=seccomp,profile=builtin","name=cgroupns","name=no-new-privileges"]
-# docker info -f 'live-restore={{.LiveRestoreEnabled}}'
+$ docker info -f 'live-restore={{.LiveRestoreEnabled}}'
 live-restore=true
-# docker network inspect bridge -f '{{index .Options "com.docker.network.bridge.enable_icc"}}'
+$ docker network inspect bridge -f '{{index .Options "com.docker.network.bridge.enable_icc"}}'
 false
 ```
 
 All three flipped, and `bridge` picked up `enable_icc=false` even though the network already existed — the daemon applies the setting when it builds the default bridge at startup. Now the section reads differently:
 
 ```console
-# bash docker-bench-security.sh -b -c check_2_2,check_2_14,check_2_15,check_2_16
+$ sudo bash docker-bench-security.sh -b -c check_2_2,check_2_14,check_2_15,check_2_16
 [PASS] 2.2 - Ensure network traffic is restricted between containers on the default bridge (Scored)
 [PASS] 2.14 - Ensure containers are restricted from acquiring new privileges (Scored)
 [PASS] 2.15 - Ensure live restore is enabled (Scored)
 [PASS] 2.16 - Ensure Userland Proxy is Disabled (Scored)
-# bash docker-bench-security.sh -b -c docker_daemon_configuration
+$ sudo bash docker-bench-security.sh -b -c docker_daemon_configuration
 [INFO] Checks: 18
 [INFO] Score: 7
 [WARN] 2.9 - Enable user namespace support (Scored)
@@ -363,8 +369,8 @@ explain: "2.2, 2.14 and 2.16 pass when `daemon.json` has the value. `docker info
 Section 5 checks every running container. A plain `nginx:alpine` published with `-p 8080:80`, on the host hardened above, warns about ten checks:
 
 ```console
-# docker run -d --name web -p 8080:80 nginx:alpine
-# bash docker-bench-security.sh -b -c container_runtime,check_4_1 -i web
+$ docker run -d --name web -p 8080:80 nginx:alpine
+$ sudo bash docker-bench-security.sh -b -c container_runtime,check_4_1 -i web
 [WARN] 5.2 - Ensure that, if applicable, an AppArmor Profile is enabled (Automated)
 [WARN]      * No AppArmorProfile Found: web
 [WARN] 5.3 - Ensure that, if applicable, SELinux security options are set (Automated)
@@ -407,7 +413,7 @@ The other seven, and 4.1, are each a flag from earlier modules:
 `nginx:alpine` runs as root and binds port 80. `nginxinc/nginx-unprivileged:alpine` is the same server, running as user 101 on port 8080 and writing only to `/tmp`, which makes 4.1 and 5.13 a matter of choosing the image and a tmpfs rather than a fight with the image. Every flag from the table at once:
 
 ```console
-# docker run -d --name hard \
+$ docker run -d --name hard \
     -p 127.0.0.1:8080:8080 \
     -m 128m --cpus 0.5 --pids-limit 100 \
     --read-only --tmpfs /tmp --tmpfs /var/cache/nginx --tmpfs /var/run \
@@ -415,18 +421,18 @@ The other seven, and 4.1, are each a flag from earlier modules:
     --health-cmd 'wget -q -O- http://127.0.0.1:8080/ >/dev/null || exit 1' \
     --health-interval 10s \
     nginxinc/nginx-unprivileged:alpine
-# docker ps --filter name=hard --format '{{.Status}}'
+$ docker ps --filter name=hard --format '{{.Status}}'
 Up 10 seconds (healthy)
-# docker exec hard id
+$ docker exec hard id
 uid=101(nginx) gid=101(nginx) groups=101(nginx)
-# curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/
+$ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/
 200
 ```
 
 Still serving, still healthy, not root. The three tmpfs mounts are what `--read-only` costs: nginx writes its cache, its pid file and its temporary files, and a read-only root filesystem without them fails to start. Then the bench:
 
 ```console
-# bash docker-bench-security.sh -b -c container_runtime,check_4_1 -i hard
+$ sudo bash docker-bench-security.sh -b -c container_runtime,check_4_1 -i hard
 [PASS] 4.1 - Ensure that a user for the container has been created (Automated)
 [PASS] 5.11 - Ensure that the memory usage for containers is limited (Automated)
 [PASS] 5.12 - Ensure that CPU priority is set appropriately on containers (Automated)
@@ -454,17 +460,17 @@ Some warnings are decisions rather than mistakes, and a run full of known warnin
 - **4.5, content trust.** Docker Content Trust is being retired, and its signing service at notary.docker.io shuts down on December 8, 2026. The sandbox's Docker CLI 29 has already dropped it, so 4.5's remedy cannot be followed even if you wanted to:
 
   ```console
-  # docker trust
+  $ docker trust
   docker: unknown command: docker trust
 
   Run 'docker --help' for more information
-  # docker trust >/dev/null 2>&1; echo "exit=$?"
+  $ docker trust >/dev/null 2>&1; echo "exit=$?"
   exit=1
-  # docker pull --disable-content-trust alpine:3.22
+  $ docker pull --disable-content-trust alpine:3.22
   Flag --disable-content-trust has been deprecated, support for docker content trust was removed
   3.22: Pulling from library/alpine
   Status: Image is up to date for alpine:3.22
-  # DOCKER_CONTENT_TRUST=1 docker pull alpine:3.22
+  $ DOCKER_CONTENT_TRUST=1 docker pull alpine:3.22
   Status: Downloaded newer image for alpine:3.22
   ```
 
@@ -474,17 +480,17 @@ Some warnings are decisions rather than mistakes, and a run full of known warnin
 `-l` writes a JSON copy of the report, which a pipeline can read:
 
 ```console
-# bash docker-bench-security.sh -b -c docker_daemon_configuration -e check_2_9,check_2_12 -l /root/lab/cis/daemon.log >/dev/null 2>&1
-# jq -c '{checks, score}' /root/lab/cis/daemon.log.json
+$ sudo bash docker-bench-security.sh -b -c docker_daemon_configuration -e check_2_9,check_2_12 -l /home/learner/lab/cis/daemon.log >/dev/null 2>&1
+$ jq -c '{checks, score}' /home/learner/lab/cis/daemon.log.json
 {"checks":16,"score":9}
-# jq -r '.tests[].results[] | select(.result == "WARN") | .id' /root/lab/cis/daemon.log.json
+$ jq -r '.tests[].results[] | select(.result == "WARN") | .id' /home/learner/lab/cis/daemon.log.json
 2.13
 ```
 
 `jq -e` is what turns that into a gate: it exits non-zero when the result is `false`, so the report fails the job while any warning is left.
 
 ```console
-# jq -e '[.tests[].results[] | select(.result == "WARN")] | length == 0' /root/lab/cis/daemon.log.json; echo "exit=$?"
+$ jq -e '[.tests[].results[] | select(.result == "WARN")] | length == 0' /home/learner/lab/cis/daemon.log.json; echo "exit=$?"
 false
 exit=1
 ```
@@ -493,18 +499,18 @@ exit=1
 
 ```command
 id: runtime-without-ports
-question: "From the script's folder, run the container runtime checks except 5.9, with bash."
+question: "From the script's folder, run the container runtime checks except 5.9, with sudo and bash."
 accept:
-  - bash docker-bench-security.sh -c container_runtime -e check_5_9
-  - bash docker-bench-security.sh -e check_5_9 -c container_runtime
-  - bash ./docker-bench-security.sh -c container_runtime -e check_5_9
-pattern: '^bash (\./)?docker-bench-security\.sh (-b )?(-c container_runtime -e check_5_9|-e check_5_9 -c container_runtime)( -b)?$'
+  - sudo bash docker-bench-security.sh -c container_runtime -e check_5_9
+  - sudo bash docker-bench-security.sh -e check_5_9 -c container_runtime
+  - sudo bash ./docker-bench-security.sh -c container_runtime -e check_5_9
+pattern: '^sudo bash (\./)?docker-bench-security\.sh (-b )?(-c container_runtime -e check_5_9|-e check_5_9 -c container_runtime)( -b)?$'
 ```
 
 ```mistakes
 - **Running the script from another folder.** It reads its checks from `./tests`; `cd` into its folder first.
 - **Running it with a `sh` that is not bash.** Some checks misread their input; use `bash`.
-- **Trusting a PASS before the restart.** 2.2, 2.14 and 2.16 read `daemon.json`; check `docker info` after `sandbox-dockerd restart`.
+- **Trusting a PASS before the restart.** 2.2, 2.14 and 2.16 read `daemon.json`; check `docker info` after `sudo sandbox-dockerd restart`.
 - **Reading a PASS as proof.** 5.3 passes for any security option — `no-new-privileges` alone flips it, with no SELinux anywhere — and 2.13 for any log driver but `json-file`; read the function in `tests/`.
 - **Reading a container WARN as the container's fault.** 5.26 passes for a container that asked for nothing, because the daemon sets `no-new-privileges`. Fix section 2 first and section 5 gets shorter on its own.
 - **Chasing a score.** Leave out the exceptions you have written down with `-e`, and look for new warnings instead.
@@ -520,13 +526,13 @@ goal: |
   On node 1:
 
   - make checks 2.2, 2.14, 2.15 and 2.16 of docker-bench-security pass, with the daemon running with the fixes, not only `daemon.json`; keep everything else in the file
-  - save a report of the daemon section to `/root/lab/cis/daemon.log`, so that `daemon.log.json` sits beside it, with 2.9, 2.12 and 2.13 as its only warnings
+  - save a report of the daemon section to `~/lab/cis/daemon.log`, so that `daemon.log.json` sits beside it, with 2.9, 2.12 and 2.13 as its only warnings
 hints:
-  - "The keys are `icc`, `no-new-privileges`, `live-restore` and `userland-proxy`; merge them in with `jq '. + {...}'`, then `sandbox-dockerd restart`."
-  - "Run the script from `/opt/docker-bench-security` with `bash`, `-c docker_daemon_configuration` and `-l`."
+  - "The keys are `icc`, `no-new-privileges`, `live-restore` and `userland-proxy`; merge them in with `jq '. + {...}'`, then `sudo sandbox-dockerd restart`."
+  - "Run the script from `/opt/docker-bench-security` with `sudo bash`, `-c docker_daemon_configuration` and `-l`."
 checks:
   - name: The four checks pass
-    run: cd /opt/docker-bench-security && bash docker-bench-security.sh -b -c check_2_2,check_2_14,check_2_15,check_2_16 2>/dev/null | grep -E '^\[(PASS|WARN)\] 2' | cut -d' ' -f1,2
+    run: cd /opt/docker-bench-security && sudo bash docker-bench-security.sh -b -c check_2_2,check_2_14,check_2_15,check_2_16 2>/dev/null | grep -E '^\[(PASS|WARN)\] 2' | cut -d' ' -f1,2
     expect: |-
       [PASS] 2.2
       [PASS] 2.14
@@ -542,13 +548,13 @@ checks:
     run: docker info -f '{{.RegistryConfig.Mirrors}}'
     expect: "[http://mirror:5000/]"
   - name: The report's only warnings are 2.9, 2.12 and 2.13
-    run: jq -r '[.tests[].results[] | select(.result == "WARN") | .id] | join(" ")' /root/lab/cis/daemon.log.json
+    run: jq -r '[.tests[].results[] | select(.result == "WARN") | .id] | join(" ")' /home/learner/lab/cis/daemon.log.json
     expect: 2.9 2.12 2.13
 solution: |
-  jq '. + {"icc": false, "no-new-privileges": true, "live-restore": true, "userland-proxy": false}' /etc/docker/daemon.json > /tmp/daemon.json && cp /tmp/daemon.json /etc/docker/daemon.json
-  sandbox-dockerd restart
-  mkdir -p /root/lab/cis
-  cd /opt/docker-bench-security && bash docker-bench-security.sh -b -c docker_daemon_configuration -l /root/lab/cis/daemon.log
+  jq '. + {"icc": false, "no-new-privileges": true, "live-restore": true, "userland-proxy": false}' /etc/docker/daemon.json > /tmp/daemon.json && sudo cp /tmp/daemon.json /etc/docker/daemon.json
+  sudo sandbox-dockerd restart
+  mkdir -p /home/learner/lab/cis
+  cd /opt/docker-bench-security && sudo bash docker-bench-security.sh -b -c docker_daemon_configuration -l /home/learner/lab/cis/daemon.log
 ```
 
 ```exercise
@@ -562,7 +568,7 @@ prompt: |
   - has a health check that runs every 5 seconds and passes
 
   `nginxinc/nginx-unprivileged:alpine` serves the same page as `nginx:alpine`, as user 101 on port 8080, writing only to `/tmp`. The checker runs `docker compose up -d` in the file's folder.
-file: /root/lab/web/compose.yaml
+file: /home/learner/lab/web/compose.yaml
 lang: yaml
 starter: |
   services:
@@ -576,27 +582,27 @@ lint:
   - name: web has a health check
     match: 'healthcheck:'
 before: |
-  cd /root/lab/web && docker compose down >/dev/null 2>&1; true
+  cd /home/learner/lab/web && docker compose down >/dev/null 2>&1; true
 checks:
   - name: web serves its page on 127.0.0.1:8080
-    run: cd /root/lab/web && docker compose up -d >/dev/null 2>&1; sleep 2; curl -s -o /dev/null -w '%{http_code} ' http://127.0.0.1:8080/; docker compose port web 8080
+    run: cd /home/learner/lab/web && docker compose up -d >/dev/null 2>&1; sleep 2; curl -s -o /dev/null -w '%{http_code} ' http://127.0.0.1:8080/; docker compose port web 8080
     expect: 200 127.0.0.1:8080
   - name: web runs as a user other than root, read-only, without new privileges
-    run: cd /opt/docker-bench-security && bash docker-bench-security.sh -b -c check_4_1,check_5_13,check_5_14,check_5_26 -i web 2>/dev/null | grep -E '^\[(PASS|WARN)\] [0-9]' | cut -d' ' -f1,2
+    run: cd /opt/docker-bench-security && sudo bash docker-bench-security.sh -b -c check_4_1,check_5_13,check_5_14,check_5_26 -i web 2>/dev/null | grep -E '^\[(PASS|WARN)\] [0-9]' | cut -d' ' -f1,2
     expect: |-
       [PASS] 4.1
       [PASS] 5.13
       [PASS] 5.14
       [PASS] 5.26
   - name: web has memory, CPU and PIDs limits and a health check
-    run: cd /opt/docker-bench-security && bash docker-bench-security.sh -b -c check_5_11,check_5_12,check_5_27,check_5_29 -i web 2>/dev/null | grep -E '^\[(PASS|WARN)\] [0-9]' | cut -d' ' -f1,2
+    run: cd /opt/docker-bench-security && sudo bash docker-bench-security.sh -b -c check_5_11,check_5_12,check_5_27,check_5_29 -i web 2>/dev/null | grep -E '^\[(PASS|WARN)\] [0-9]' | cut -d' ' -f1,2
     expect: |-
       [PASS] 5.11
       [PASS] 5.12
       [PASS] 5.27
       [PASS] 5.29
   - name: The health check passes
-    run: cd /root/lab/web && for i in $(seq 1 20); do s=$(docker inspect -f '{{.State.Health.Status}}' $(docker compose ps -q web) 2>/dev/null); [ "$s" = healthy ] && break; sleep 1; done; echo $s
+    run: cd /home/learner/lab/web && for i in $(seq 1 20); do s=$(docker inspect -f '{{.State.Health.Status}}' $(docker compose ps -q web) 2>/dev/null); [ "$s" = healthy ] && break; sleep 1; done; echo $s
     expect: healthy
 solution: |
   services:

@@ -906,7 +906,7 @@ checks:
     run: '[ "$(docker inspect -f "{{.State.Pid}}" keeper)" = "$(cat /home/learner/lab/uth/keeper.pid)" ] && docker inspect -f "{{.State.Running}}" keeper'
     expect: "true"
 solution: |
-  jq '. + {"live-restore": true}' /etc/docker/daemon.json > /tmp/daemon.json && sudo mv /tmp/daemon.json /etc/docker/daemon.json
+  jq '. + {"live-restore": true}' /etc/docker/daemon.json > /tmp/daemon.json && sudo cp /tmp/daemon.json /etc/docker/daemon.json
   sudo sandbox-dockerd reload
   sudo sandbox-dockerd restart
 ```

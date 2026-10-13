@@ -114,3 +114,16 @@ it("empties the learner's lab on a reset, and gives it back to them", () => {
   expect(reset).toContain("find /home/learner/lab /tmp -mindepth 1 -delete")
   expect(reset).toContain("install -d -o learner -g learner /home/learner/lab")
 })
+
+it("gives daemon.json back to root on a reset, since a copy moved over it with sudo mv stays the learner's", () => {
+  const docker = linux().addons.find((a) => a.addon.name === "docker")?.addon
+  expect(docker?.reset).toContain("chown root:root /etc/docker/daemon.json")
+})
+
+it("keeps the learner's ~/.local/share on a volume of its own, where a rootless daemon's overlayfs can mount", () => {
+  // overlayfs cannot stack on the node's own overlay root; ~/.local/share/docker is a rootless
+  // daemon's data root
+  expect(linux().profile.volumes).toContain("/home/learner/.local/share")
+  // a new volume copies the folder's owner from the image
+  expect(prepareScript(linux().profile)).toContain("install -d -o learner -g learner /home/learner/lab /home/learner/.local /home/learner/.local/share")
+})

@@ -49,20 +49,34 @@ The last lesson moved the whole daemon out of root. `userns-remap` keeps `docker
 
 The docs: "The remapping itself is handled by two files: `/etc/subuid` and `/etc/subgid`." Each line gives a user a range: a name or UID, the first ID and the count. The docs' example, `testuser:231072:65536`: "UID `231072` is mapped within the namespace (within the container, in this case) as UID `0` (`root`). UID `231073` is mapped as UID `1`, and so forth."
 
-`"userns-remap": "default"` uses a user called `dockremap`. The sandbox's image already has it, as root on node 1:
+`"userns-remap": "default"` uses a user called `dockremap`. Ubuntu has none, and the only ranges on node 1 are yours:
 
 ```console runnable
-$ grep dockremap /etc/passwd /etc/group /etc/subuid /etc/subgid; id dockremap
-/etc/passwd:dockremap:x:100:101::/home/dockremap:/sbin/nologin
-/etc/group:dockremap:x:101:dockremap
-/etc/subuid:dockremap:165536:65536
-/etc/subgid:dockremap:165536:65536
-uid=100(dockremap) gid=101(dockremap) groups=101(dockremap),101(dockremap)
+$ grep -c dockremap /etc/passwd /etc/group; cat /etc/subuid /etc/subgid; id dockremap
+/etc/passwd:0
+/etc/group:0
+learner:100000:65536
+learner:100000:65536
+id: 'dockremap': no such user
 ```
 
-- **`dockremap:x:100:101::/home/dockremap:/sbin/nologin`**: a system user, UID 100, primary group 101, no login shell. Its home does not exist; nothing uses it.
-- **`dockremap:x:101:dockremap`**: a group of the same name, with the user listed as a member too, which is why `id` prints `101(dockremap)` twice.
-- **`dockremap:165536:65536`** in both files: host IDs 165536 to 231071, for container IDs 0 to 65535.
+- **`/etc/passwd:0`**, **`/etc/group:0`**: no user and no group `dockremap`.
+- **`learner:100000:65536`** in both files: your range, host IDs 100000 to 165535, the one rootless mode used in the last lesson.
+
+With `default`, Docker creates `dockremap` itself when it is missing, and picks its range from 100000 up, avoiding only root's own lines: on this node, yours (below). Create it yourself, with the flags Docker uses, and the range after yours:
+
+```console runnable
+$ sudo adduser --system --shell /bin/false --no-create-home --disabled-login --disabled-password --group dockremap && sudo usermod -v 165536-231071 -w 165536-231071 dockremap && grep dockremap /etc/passwd /etc/group /etc/subuid /etc/subgid; id dockremap
+/etc/passwd:dockremap:x:100:103::/nonexistent:/bin/false
+/etc/group:dockremap:x:103:
+/etc/subuid:dockremap:165536:65536
+/etc/subgid:dockremap:165536:65536
+uid=100(dockremap) gid=103(dockremap) groups=103(dockremap)
+```
+
+- **`adduser --system … --group dockremap`**: Ubuntu's `adduser`: a system user, UID 100, with a group of its own, GID 103, the login shell `/bin/false` and the home `/nonexistent`. A system user gets no ranges.
+- **`usermod -v 165536-231071 -w 165536-231071`**: `-v` adds a range of subordinate UIDs, `-w` of GIDs, first to last.
+- **`dockremap:165536:65536`** in both files: host IDs 165536 to 231071, for container IDs 0 to 65535, right after yours.
 
 `getsubids`, from the shadow tools, reads the same files the way the kernel's helpers do:
 
@@ -83,17 +97,20 @@ Before, the node's daemon uses the containerd image store, in `/var/lib/docker`,
 ```console runnable
 $ docker image ls --format '{{.Repository}}:{{.Tag}}' | sort -u; docker info -f '{{.Driver}} {{.DockerRootDir}} {{json .SecurityOptions}}'
 alpine:3.22
+alpine:latest
+busybox:1.37
 busybox:latest
+debian:bookworm-slim
 nginx:alpine
-registry:3
-traefik/whoami:v1.11
+postgres:16-alpine
+python:3.12-alpine
 overlayfs /var/lib/docker ["name=seccomp,profile=builtin","name=cgroupns"]
 ```
 
 Add the key to `/etc/docker/daemon.json`, keeping what is there:
 
 ```console runnable
-$ jq '. + {"userns-remap": "default"}' /etc/docker/daemon.json > /tmp/daemon.json && cp /tmp/daemon.json /etc/docker/daemon.json && cat /etc/docker/daemon.json
+$ jq '. + {"userns-remap": "default"}' /etc/docker/daemon.json > /tmp/daemon.json && sudo cp /tmp/daemon.json /etc/docker/daemon.json && cat /etc/docker/daemon.json
 {
   "hosts": [
     "unix:///var/run/docker.sock"
@@ -108,10 +125,10 @@ $ jq '. + {"userns-remap": "default"}' /etc/docker/daemon.json > /tmp/daemon.jso
 - **`jq '. + {"userns-remap": "default"}'`**: the file's object, with one key added. `jq` cannot edit in place, so it writes a copy that `cp` puts back.
 - **`"hosts"`**, **`"registry-mirrors"`**: the sandbox's settings, kept.
 
-Restart the daemon. In the sandbox that is `sandbox-dockerd restart`; on a host with systemd, `sudo systemctl restart docker`. Its log, from the start (node 1's log was emptied just before):
+Restart the daemon. In the sandbox that is `sudo sandbox-dockerd restart`; on a host with systemd, `sudo systemctl restart docker`. Its log, from the start (node 1's log was emptied just before):
 
 ```console runnable
-$ sandbox-dockerd restart && sandbox-dockerd logs 300 | grep -E 'User namespaces|userns remapping|msg="Docker daemon"' | grep -o 'level=.*'
+$ sudo sandbox-dockerd restart && sandbox-dockerd logs 300 | grep -E 'User namespaces|userns remapping|msg="Docker daemon"' | grep -o 'level=.*'
 level=info msg="User namespaces: ID ranges will be mapped to subuid/subgid ranges of: dockremap"
 level=warning msg="userns remapping enabled, disabling containerd snapshotter"
 level=info msg="User namespaces: ID ranges will be mapped to subuid/subgid ranges of: dockremap"
@@ -170,23 +187,23 @@ $ docker info 2>/dev/null | sed -n -e '/Storage Driver/,/userxattr/p' -e '/Secur
 ## The data root
 
 ```console runnable
-$ docker image ls; ls -ld /var/lib/docker /var/lib/docker/165536.165536; ls -l /var/lib/docker/165536.165536
+$ docker image ls; sudo ls -ld /var/lib/docker /var/lib/docker/165536.165536; sudo ls -l /var/lib/docker/165536.165536
 IMAGE   ID             DISK USAGE   CONTENT SIZE   EXTRA
-drwx--x---   14 root     165536        4096 Oct  6 00:13 /var/lib/docker
-drwx--x---   13 root     165536        4096 Oct  6 00:13 /var/lib/docker/165536.165536
+drwx--x--- 15 root 165536 4096 Oct 13 12:03 /var/lib/docker
+drwx--x--- 13 root 165536 4096 Oct 13 12:03 /var/lib/docker/165536.165536
 total 48
-drwx--x--x    4 root     root          4096 Oct  6 00:13 buildkit
-drwx------    3 root     root          4096 Oct  6 00:13 containerd
-drwx--x---    2 root     165536        4096 Oct  6 00:13 containers
--rw-------    1 root     root            36 Oct  6 00:13 engine-id
-drwx------    3 root     root          4096 Oct  6 00:13 image
-drwxr-x---    3 root     root          4096 Oct  6 00:13 network
-drwx--x---    3 root     165536        4096 Oct  6 00:13 overlay2
-drwx------    4 root     root          4096 Oct  6 00:13 plugins
-drwx------    2 root     root          4096 Oct  6 00:13 runtimes
-drwx------    2 root     root          4096 Oct  6 00:13 swarm
-drwx------    2 root     root          4096 Oct  6 00:13 tmp
-drwx-----x    2 root     root          4096 Oct  6 00:13 volumes
+drwx--x--x 4 root root   4096 Oct 13 12:03 buildkit
+drwx------ 3 root root   4096 Oct 13 12:03 containerd
+drwx--x--- 2 root 165536 4096 Oct 13 12:03 containers
+-rw------- 1 root root     36 Oct 13 12:03 engine-id
+drwx------ 3 root root   4096 Oct 13 12:03 image
+drwxr-x--- 3 root root   4096 Oct 13 12:03 network
+drwx--x--- 3 root 165536 4096 Oct 13 12:03 overlay2
+drwx------ 4 root root   4096 Oct 13 12:03 plugins
+drwx------ 2 root root   4096 Oct 13 12:03 runtimes
+drwx------ 2 root root   4096 Oct 13 12:03 swarm
+drwx------ 2 root root   4096 Oct 13 12:03 tmp
+drwx-----x 2 root root   4096 Oct 13 12:03 volumes
 ```
 
 - **`docker image ls`**: only the header. The node's images are still in `/var/lib/docker`, but this daemon reads `/var/lib/docker/165536.165536`. The docs: "Enabling `userns-remap` effectively masks existing image and container layers, as well as other Docker objects within `/var/lib/docker/`." Containers, volumes and networks are masked the same way.
@@ -221,7 +238,7 @@ The docs' example listing shows the subdirectory owned by `231072 231072` with m
 containerd moves too. dockerd starts its own containerd with a configuration file in its exec root:
 
 ```console runnable
-$ grep -E '^(root|state)' /var/run/docker/containerd/containerd.toml
+$ sudo grep -E '^(root|state)' /var/run/docker/containerd/containerd.toml
 root = '/var/lib/docker/165536.165536/containerd/daemon'
 state = '/var/run/docker/containerd/daemon'
 ```
@@ -241,11 +258,11 @@ docker.io/library/nginx:alpine
 The daemon changes the owner of every file as it unpacks a layer. The one layer of `alpine:3.22`, on the node:
 
 ```console runnable
-$ d=$(docker image inspect -f '{{.GraphDriver.Data.UpperDir}}' alpine:3.22); echo $d; ls -ln $d/etc/passwd $d/etc/shadow $d/bin/busybox
-/var/lib/docker/165536.165536/overlay2/509824d81566f172ae032de34f21839ba42da911aa9a07344f52ca02f0ccca01/diff
--rwxr-xr-x    1 165536   165536      919304 Nov 21  2025 /var/lib/docker/165536.165536/overlay2/509824d81566f172ae032de34f21839ba42da911aa9a07344f52ca02f0ccca01/diff/bin/busybox
--rw-r--r--    1 165536   165536         702 Mar 25  2025 /var/lib/docker/165536.165536/overlay2/509824d81566f172ae032de34f21839ba42da911aa9a07344f52ca02f0ccca01/diff/etc/passwd
--rw-r-----    1 165536   165578         260 Sep 17 17:35 /var/lib/docker/165536.165536/overlay2/509824d81566f172ae032de34f21839ba42da911aa9a07344f52ca02f0ccca01/diff/etc/shadow
+$ d=$(docker image inspect -f '{{.GraphDriver.Data.UpperDir}}' alpine:3.22); echo $d; sudo ls -ln $d/etc/passwd $d/etc/shadow $d/bin/busybox
+/var/lib/docker/165536.165536/overlay2/e81fb43dbaf7da72d75176cc30625141a69d8160fef687d8032cf8ee5ea63864/diff
+-rwxr-xr-x 1 165536 165536 919304 Nov 21  2025 /var/lib/docker/165536.165536/overlay2/e81fb43dbaf7da72d75176cc30625141a69d8160fef687d8032cf8ee5ea63864/diff/bin/busybox
+-rw-r--r-- 1 165536 165536    702 Mar 25  2025 /var/lib/docker/165536.165536/overlay2/e81fb43dbaf7da72d75176cc30625141a69d8160fef687d8032cf8ee5ea63864/diff/etc/passwd
+-rw-r----- 1 165536 165578    260 Sep 17 17:35 /var/lib/docker/165536.165536/overlay2/e81fb43dbaf7da72d75176cc30625141a69d8160fef687d8032cf8ee5ea63864/diff/etc/shadow
 ```
 
 - **`GraphDriver.Data.UpperDir`**: the directory of the image's top layer.
@@ -275,10 +292,10 @@ Two containers, one as root and one as `--user 1000:1000`:
 
 ```console runnable
 $ docker run -d --name as-root alpine:3.22 sleep 600 && docker run -d --name as-1000 --user 1000:1000 alpine:3.22 sleep 600 && ps -eo user,group,pid,comm | grep -w sleep
-bc2427edd95b2e94f66847731dbed5d800287aa02eeeabbafd90da2715335e93
-8cb7c9fb0e321649c997ee6e63d691ecf208d0b762ba2ddc77b12948fdebd2d4
-165536   165536   20728 sleep
-166536   166536   20788 sleep
+cb77a8c11a5a4dfb7003c8b6ae7408a36c2a42824920e221cfdbe35f8c1ef18d
+9c375d9af2d1e2d001aab7ca925c1f7e3085db4b6f930eee41d2dc047831f567
+165536   165536    189067 sleep
+166536   166536    189125 sleep
 ```
 
 - **`165536 165536 … sleep`**: root in a container.
@@ -287,11 +304,11 @@ bc2427edd95b2e94f66847731dbed5d800287aa02eeeabbafd90da2715335e93
 containerd, in the remapped root, keeps them in a namespace named after the range:
 
 ```console runnable
-$ ctr namespaces ls; ctr -n moby-165536.165536 containers ls -q | cut -c1-12
-NAME               LABELS
-moby-165536.165536
-8cb7c9fb0e32
-bc2427edd95b
+$ sudo ctr namespaces ls; sudo ctr -n moby-165536.165536 containers ls -q | cut -c1-12
+NAME               LABELS 
+moby-165536.165536        
+9c375d9af2d1
+cb77a8c11a5a
 ```
 
 - **`moby-165536.165536`**: the only containerd namespace in this containerd. A daemon without remapping uses `moby`.
@@ -321,31 +338,31 @@ From the source (`daemon/daemon.go`, `RemapContainerdNamespaces`):
 Their user namespaces and credentials, from `/proc` on the node:
 
 ```console runnable
-$ for c in as-root as-1000; do p=$(docker inspect -f '{{.State.Pid}}' $c); echo "$c $(readlink /proc/$p/ns/user)"; grep -E '^(Uid|Gid|CapEff)' /proc/$p/status; done; echo "node1 $(readlink /proc/1/ns/user)"
-as-root user:[4026533785]
+$ for c in as-root as-1000; do p=$(docker inspect -f '{{.State.Pid}}' $c); echo "$c $(sudo readlink /proc/$p/ns/user)"; grep -E '^(Uid|Gid|CapEff)' /proc/$p/status; done; echo "node1 $(sudo readlink /proc/1/ns/user)"
+as-root user:[4026533786]
 Uid:	165536	165536	165536	165536
 Gid:	165536	165536	165536	165536
 CapEff:	00000000a80425fb
-as-1000 user:[4026533784]
+as-1000 user:[4026533785]
 Uid:	166536	166536	166536	166536
 Gid:	166536	166536	166536	166536
 CapEff:	0000000000000000
 node1 user:[4026531837]
 ```
 
-- **`user:[4026533785]`** and **`user:[4026533784]`**: each container has a user namespace of its own, with the same map. node 1's own processes are in **`user:[4026531837]`**, the initial one.
+- **`user:[4026533786]`** and **`user:[4026533785]`**: each container has a user namespace of its own, with the same map. node 1's own processes are in **`user:[4026531837]`**, the initial one.
 - **`Uid: 165536 165536 165536 165536`**: the real, effective, saved and filesystem UIDs, as the node sees them.
 - **`CapEff: 00000000a80425fb`**: root in a container has Docker's default capabilities, but in its own user namespace. They count for what that namespace owns: its mount, network and other namespaces, and files whose owners are mapped in it. **`0000000000000000`**: UID 1000 has none.
 
 ```console runnable
-$ lsns -t user
-        NS TYPE NPROCS   PID USER   COMMAND
-4026531837 user     12     1 root   /sbin/docker-init -- /usr/local/bin/sandbox-dockerd supervise
-4026533784 user      1 20788 166536 sleep 600
-4026533785 user      1 20728 165536 sleep 600
+$ sudo lsns -t user
+        NS TYPE  NPROCS    PID USER   COMMAND
+4026531837 user      13      1 root   /sbin/docker-init -- /usr/local/bin/sandbox-dockerd supervise
+4026533785 user       1 189125 166536 sleep 600
+4026533786 user       1 189067 165536 sleep 600
 ```
 
-- **`NPROCS 12`**: the initial user namespace, with node 1's processes.
+- **`NPROCS 13`**: the initial user namespace, with node 1's processes.
 - One namespace per container, and **`USER`** is the host UID, 165536 or 166536.
 
 ```quiz
@@ -382,7 +399,7 @@ The daemon is still root, so cgroups work as without remapping:
 $ docker run --rm --memory 64m alpine:3.22 cat /sys/fs/cgroup/memory.max; docker top as-root
 67108864
 UID                 PID                 PPID                C                   STIME               TTY                 TIME                CMD
-165536              20728               20706               0                   00:13               ?                   00:00:00            sleep 600
+165536              189067              189044              0                   12:03               ?                   00:00:00            sleep 600
 ```
 
 - **`67108864`**: `--memory 64m` set `memory.max`, unlike rootless mode without systemd.
@@ -393,13 +410,13 @@ Builds run remapped too:
 ```console runnable
 $ printf 'FROM alpine:3.22\nRUN id && cat /proc/self/uid_map && touch /built\n' | docker build --progress plain --no-cache -t remap-test - 2>&1 | grep -E '^#5 ' ; docker run --rm remap-test ls -ln /built
 #5 [2/2] RUN id && cat /proc/self/uid_map && touch /built
-#5 0.057 uid=0(root) gid=0(root) groups=0(root),1(bin),2(daemon),3(sys),4(adm),6(disk),10(wheel),11(floppy),20(dialout),26(tape),27(video)
-#5 0.057          0     165536      65536
+#5 0.116 uid=0(root) gid=0(root) groups=0(root),1(bin),2(daemon),3(sys),4(adm),6(disk),10(wheel),11(floppy),20(dialout),26(tape),27(video)
+#5 0.117          0     165536      65536
 #5 DONE 0.1s
--rw-r--r--    1 0        0                0 Oct  6 00:13 /built
+-rw-r--r--    1 0        0                0 Oct 13 12:03 /built
 ```
 
-- **`#5 0.080  0  165536  65536`**: the `RUN` step's own `uid_map`. BuildKit runs it in the same kind of user namespace.
+- **`#5 0.117  0  165536  65536`**: the `RUN` step's own `uid_map`. BuildKit runs it in the same kind of user namespace.
 - **`0  0  /built`**: the file the step created, root's in the image.
 
 ## Files and volumes
@@ -407,21 +424,21 @@ $ printf 'FROM alpine:3.22\nRUN id && cat /proc/self/uid_map && touch /built\n' 
 A bind-mounted host folder keeps its host owner. The docs: "if volumes are mounted from the host, file ownership must be pre-arranged if you need read or write access to the volume contents."
 
 ```console runnable
-$ mkdir -p /root/lab/u && ls -ldn /root/lab/u && docker run --rm -v /root/lab/u:/u alpine:3.22 sh -c 'ls -ldn /u; touch /u/f'
-drwxr-xr-x    2 0        0             4096 Oct  6 00:13 /root/lab/u
-drwxr-xr-x    2 65534    65534         4096 Oct  6 00:13 /u
+$ mkdir -p /home/learner/lab/u && ls -ldn /home/learner/lab/u && docker run --rm -v /home/learner/lab/u:/u alpine:3.22 sh -c 'ls -ldn /u; touch /u/f'
+drwxr-xr-x 2 1000 1000 4096 Oct 13 12:03 /home/learner/lab/u
+drwxr-xr-x    2 65534    65534         4096 Oct 13 12:03 /u
 touch: /u/f: Permission denied
 ```
 
-- **`0 0`** on the node: root's folder, mode `755`.
-- **`65534 65534`** in the container: host UID 0 is outside the range, so the container sees the overflow ID, `nobody`. user_namespaces(7): "an unmapped user ID is converted to the overflow user ID (group ID); the default value for the overflow user ID (group ID) is 65534."
+- **`1000 1000`** on the node: your folder, mode `755`.
+- **`65534 65534`** in the container: host UID 1000 is outside the range, so the container sees the overflow ID, `nobody`. user_namespaces(7): "an unmapped user ID is converted to the overflow user ID (group ID); the default value for the overflow user ID (group ID) is 65534."
 - **`touch: /u/f: Permission denied`**: container root is 165536, and for this folder that is "others", with `r-x`. `CAP_DAC_OVERRIDE` does not help: it works only on files whose owner and group are mapped in the container's namespace.
 
 The same for a single file:
 
 ```console runnable
 $ docker run --rm -v /etc/hostname:/h alpine:3.22 sh -c 'ls -ln /h; echo x >> /h'
--rw-r--r--    1 65534    65534            6 Oct  5 18:22 /h
+-rw-r--r--    1 65534    65534            6 Oct 13 09:23 /h
 sh: can't create /h: Permission denied
 ```
 
@@ -430,11 +447,11 @@ sh: can't create /h: Permission denied
 For a folder a container should write, give it to the range. The container sees it as its own root's:
 
 ```console runnable
-$ chown 165536:165536 /root/lab/u && docker run --rm -v /root/lab/u:/u alpine:3.22 sh -c 'touch /u/f; ls -ln /u' && ls -ln /root/lab/u
+$ sudo chown 165536:165536 /home/learner/lab/u && docker run --rm -v /home/learner/lab/u:/u alpine:3.22 sh -c 'touch /u/f; ls -ln /u' && ls -ln /home/learner/lab/u
 total 0
--rw-r--r--    1 0        0                0 Oct  6 00:13 f
+-rw-r--r--    1 0        0                0 Oct 13 12:03 f
 total 0
--rw-r--r--    1 165536   165536           0 Oct  6 00:13 f
+-rw-r--r-- 1 165536 165536 0 Oct 13 12:03 f
 ```
 
 - **`0 0`** in the container, **`165536 165536`** on the node: the same file, through the map.
@@ -442,24 +459,24 @@ total 0
 A container that runs as another user needs that user's host ID:
 
 ```console runnable
-$ mkdir /root/lab/u/app && chown 166536:166536 /root/lab/u/app && docker run --rm --user 1000 -v /root/lab/u:/u alpine:3.22 sh -c 'touch /u/app/g && ls -ln /u/app; touch /u/g'
+$ sudo mkdir /home/learner/lab/u/app && sudo chown 166536:166536 /home/learner/lab/u/app && docker run --rm --user 1000 -v /home/learner/lab/u:/u alpine:3.22 sh -c 'touch /u/app/g && ls -ln /u/app; touch /u/g'
 total 0
--rw-r--r--    1 1000     0                0 Oct  6 00:13 g
+-rw-r--r--    1 1000     0                0 Oct 13 12:03 g
 touch: /u/g: Permission denied
 ```
 
-- **`chown 166536:166536 /root/lab/u/app`**: container UID 1000 is 166536 on the node.
+- **`sudo mkdir`**, **`sudo chown 166536:166536`**: `~/lab/u` belongs to 165536 now, so only root may create in it. Container UID 1000 is 166536 on the node.
 - **`1000 0`**: `g`'s owner is UID 1000, group 0. `--user 1000` without a group runs with GID 0, which is 165536 on the node.
 - **`touch: /u/g: Permission denied`**: `/u` is container root's, mode `755`, and UID 1000 is "others".
 
 Volumes need nothing:
 
 ```console runnable
-$ docker volume create data >/dev/null && docker run --rm -v data:/data alpine:3.22 sh -c 'ls -ldn /data; touch /data/f' && ls -ldn /var/lib/docker/165536.165536/volumes /var/lib/docker/165536.165536/volumes/data/_data /var/lib/docker/165536.165536/volumes/data/_data/f
-drwxr-xr-x    2 0        0             4096 Oct  6 00:13 /data
-drwx-----x    3 0        0             4096 Oct  6 00:13 /var/lib/docker/165536.165536/volumes
-drwxr-xr-x    2 165536   165536        4096 Oct  6 00:13 /var/lib/docker/165536.165536/volumes/data/_data
--rw-r--r--    1 165536   165536           0 Oct  6 00:13 /var/lib/docker/165536.165536/volumes/data/_data/f
+$ docker volume create data >/dev/null && docker run --rm -v data:/data alpine:3.22 sh -c 'ls -ldn /data; touch /data/f' && sudo ls -ldn /var/lib/docker/165536.165536/volumes /var/lib/docker/165536.165536/volumes/data/_data /var/lib/docker/165536.165536/volumes/data/_data/f
+drwxr-xr-x    2 0        0             4096 Oct 13 12:03 /data
+drwx-----x 3      0      0 4096 Oct 13 12:03 /var/lib/docker/165536.165536/volumes
+drwxr-xr-x 2 165536 165536 4096 Oct 13 12:03 /var/lib/docker/165536.165536/volumes/data/_data
+-rw-r--r-- 1 165536 165536    0 Oct 13 12:03 /var/lib/docker/165536.165536/volumes/data/_data/f
 ```
 
 - **`0 0`** in the container: a new volume belongs to container root.
@@ -469,10 +486,10 @@ drwxr-xr-x    2 165536   165536        4096 Oct  6 00:13 /var/lib/docker/165536.
 A new volume mounted over image content gets a copy of it, with the image's owners, shifted:
 
 ```console runnable
-$ docker run --rm -v html:/usr/share/nginx/html nginx:alpine true && ls -ln /var/lib/docker/165536.165536/volumes/html/_data
+$ docker run --rm -v html:/usr/share/nginx/html nginx:alpine true && sudo ls -ln /var/lib/docker/165536.165536/volumes/html/_data
 total 8
--rw-r--r--    1 165536   165536         497 Sep 15 14:18 50x.html
--rw-r--r--    1 165536   165536         896 Sep 15 14:18 index.html
+-rw-r--r-- 1 165536 165536 497 Sep 15 14:18 50x.html
+-rw-r--r-- 1 165536 165536 896 Sep 15 14:18 index.html
 ```
 
 - **`165536 165536`** for `50x.html` and `index.html`: root's files in `nginx:alpine`.
@@ -534,11 +551,11 @@ exit 125
 ```console runnable
 $ docker run --rm --uts host alpine:3.22 hostname; docker run --rm --cgroupns host alpine:3.22 cat /proc/self/cgroup
 node1
-0::/docker/d990d17f34e4fe48c9e2426bb12a09c8acd7ba69164a1a799563519895cc1db1
+0::/docker/3e8cd321d1ba1dc4666878aea0940f67b2d338417839b1d0cacf05e425e505f0
 ```
 
 - **`--uts host`**: **`node1`**, the node's hostname. It works; the container cannot change it.
-- **`--cgroupns host`**: **`0::/docker/e9f645c1…`**, the container's cgroup by its full path from the node's root.
+- **`--cgroupns host`**: **`0::/docker/3e8cd321…`**, the container's cgroup by its full path from the node's root.
 
 Sharing another container's namespaces works, both of them remapped:
 
@@ -547,7 +564,7 @@ $ docker run --rm --pid container:as-root alpine:3.22 ps; docker run --rm --netw
 PID   USER     TIME  COMMAND
     1 root      0:00 sleep 600
    13 root      0:00 ps
-11: eth0@if1291: <BROADCAST,MULTICAST,UP,LOWER_UP,M-DOWN> mtu 1500 qdisc noqueue state UP
+11: eth0@if758: <BROADCAST,MULTICAST,UP,LOWER_UP,M-DOWN> mtu 1500 qdisc noqueue state UP 
     inet 172.17.0.2/16 brd 172.17.255.255 scope global eth0
        valid_lft forever preferred_lft forever
 ```
@@ -630,10 +647,10 @@ In Compose, the same is `userns_mode: host`.
 
 `userns-remap` also takes a user. The docs: "You can address the user and group by ID or name. You only need to specify the group name or ID if it is different from the user name or ID." Their list of forms, for a `testuser` with UID and GID 1001: `testuser`, `testuser:testuser`, `1001`, `1001:1001`, `testuser:1001` and `1001:testuser`.
 
-The user needs to exist, with ranges in both files. On node 1, with `userns-remap` removed from `daemon.json` and the daemon stopped (`sandbox-dockerd stop`), a user `remap` with six ranges of UIDs and one of GIDs:
+The user needs to exist, with ranges in both files. On node 1, with `userns-remap` removed from `daemon.json` and the daemon stopped (`sudo sandbox-dockerd stop`), a user `remap` with six ranges of UIDs and one of GIDs:
 
 ```console runnable
-$ adduser -D -H remap && printf 'remap:300000:1000\nremap:310000:1000\nremap:320000:1000\nremap:330000:1000\nremap:340000:1000\nremap:350000:60536\n' >> /etc/subuid && echo remap:300000:65536 >> /etc/subgid && getsubids remap && getsubids -g remap
+$ sudo useradd --system remap && printf 'remap:300000:1000\nremap:310000:1000\nremap:320000:1000\nremap:330000:1000\nremap:340000:1000\nremap:350000:60536\n' | sudo tee -a /etc/subuid >/dev/null && echo remap:300000:65536 | sudo tee -a /etc/subgid >/dev/null && getsubids remap && getsubids -g remap
 0: remap 300000 1000
 1: remap 310000 1000
 2: remap 320000 1000
@@ -643,14 +660,15 @@ $ adduser -D -H remap && printf 'remap:300000:1000\nremap:310000:1000\nremap:320
 0: remap 300000 65536
 ```
 
-- **`adduser -D -H remap`**: BusyBox's `adduser`: no password (`-D`), no home (`-H`). It makes a group `remap` too, and touches neither `/etc/subuid` nor `/etc/subgid`.
+- **`useradd --system remap`**: a system user, with a group `remap` of its own, and no ranges. For a regular user, `useradd` would add the next free range itself, by `SUB_UID_MIN` and `SUB_UID_COUNT` in `/etc/login.defs`.
+- **`| sudo tee -a /etc/subuid >/dev/null`**: `>>` would open the file in your own shell, as you. `tee` runs as root and appends (`-a`); `>/dev/null` drops the copy it prints.
 - **`0: remap 300000 1000`** … **`5: remap 350000 60536`**: six UID ranges, 65,536 IDs in all.
 - **`0: remap 300000 65536`**: one GID range.
 
 The docs: "Docker uses only the first five mappings, in accordance with the kernel's limitation of only five entries in `/proc/self/uid_map` and `/proc/self/gid_map`." Turn it on:
 
 ```console runnable
-$ jq '. + {"userns-remap": "remap"}' /etc/docker/daemon.json > /tmp/daemon.json && cp /tmp/daemon.json /etc/docker/daemon.json && sandbox-dockerd start && docker info -f '{{.DockerRootDir}} {{.Driver}}' && docker pull -q alpine:3.22
+$ jq '. + {"userns-remap": "remap"}' /etc/docker/daemon.json > /tmp/daemon.json && sudo cp /tmp/daemon.json /etc/docker/daemon.json && sudo sandbox-dockerd start && docker info -f '{{.DockerRootDir}} {{.Driver}}' && docker pull -q alpine:3.22
 /var/lib/docker/300000.300000 overlay2
 docker.io/library/alpine:3.22
 ```
@@ -719,7 +737,7 @@ $ docker run -d --name hi --user 5500:5500 alpine:3.22 sleep 300 >/dev/null && p
 The group part of the value is checked and then not used for the map. `users` has no line in `/etc/subgid`:
 
 ```console runnable
-$ grep -c '^users:' /etc/subgid; jq '.["userns-remap"] = "remap:users"' /etc/docker/daemon.json > /tmp/daemon.json && cp /tmp/daemon.json /etc/docker/daemon.json && sandbox-dockerd restart && docker info -f '{{.DockerRootDir}}' && docker run --rm alpine:3.22 cat /proc/self/gid_map
+$ grep -c '^users:' /etc/subgid; jq '.["userns-remap"] = "remap:users"' /etc/docker/daemon.json > /tmp/daemon.json && sudo cp /tmp/daemon.json /etc/docker/daemon.json && sudo sandbox-dockerd restart && docker info -f '{{.DockerRootDir}}' && docker run --rm alpine:3.22 cat /proc/self/gid_map
 0
 /var/lib/docker/300000.300000
          0     300000      65536
@@ -730,19 +748,19 @@ $ grep -c '^users:' /etc/subgid; jq '.["userns-remap"] = "remap:users"' /etc/doc
 
 ## When it does not start
 
-Every bad value stops the daemon as it starts, before it does anything else. With node 1's daemon stopped (`sandbox-dockerd stop`), `dockerd` run by hand prints the error and exits. `daemon.json` must not have the key at the same time:
+Every bad value stops the daemon as it starts, before it does anything else. With node 1's daemon stopped (`sudo sandbox-dockerd stop`), `sudo dockerd` run by hand prints the error and exits. `daemon.json` must not have the key at the same time:
 
 ```console runnable
-$ sandbox-dockerd stop; dockerd --userns-remap=dockremap
-unable to configure the Docker daemon with file /etc/docker/daemon.json: the following directives are specified both as a flag and in the configuration file: userns-remap: (from flag: dockremap, from file: default)
+$ sudo sandbox-dockerd stop; sudo dockerd --userns-remap=dockremap
+unable to configure the Docker daemon with file /etc/docker/daemon.json: the following directives are specified both as a flag and in the configuration file: userns-remap: (from flag: dockremap, from file: remap:users)
 ```
 
-- **`the following directives are specified both as a flag and in the configuration file: userns-remap: (from flag: dockremap, from file: default)`**. The dockerd reference: "You can't set options in `daemon.json` that have already been set on daemon startup as a flag."
+- **`the following directives are specified both as a flag and in the configuration file: userns-remap: (from flag: dockremap, from file: remap:users)`**. The dockerd reference: "You can't set options in `daemon.json` that have already been set on daemon startup as a flag."
 
 With the key removed from the file:
 
 ```console runnable
-$ jq 'del(.["userns-remap"])' /etc/docker/daemon.json > /tmp/daemon.json && cp /tmp/daemon.json /etc/docker/daemon.json; dockerd --userns-remap=nouser
+$ jq 'del(.["userns-remap"])' /etc/docker/daemon.json > /tmp/daemon.json && sudo cp /tmp/daemon.json /etc/docker/daemon.json; sudo dockerd --userns-remap=nouser
 Error during uid lookup for "nouser": getent unable to find entry "nouser" in passwd database
 ```
 
@@ -751,47 +769,48 @@ Error during uid lookup for "nouser": getent unable to find entry "nouser" in pa
 A user with no ranges:
 
 ```console runnable
-$ adduser -D -H remap && id remap && dockerd --userns-remap=remap
-uid=1000(remap) gid=1000(remap) groups=1000(remap)
-time="2026-10-06T00:14:39.076276170Z" level=info msg="User namespaces: ID ranges will be mapped to subuid/subgid ranges of: remap"
-error creating ID mappings: no subuid ranges found for user "remap"
+$ sudo useradd --system noranges && id noranges && sudo dockerd --userns-remap=noranges
+uid=993(noranges) gid=993(noranges) groups=993(noranges)
+time="2026-10-13T12:03:50.180630046Z" level=info msg="User namespaces: ID ranges will be mapped to subuid/subgid ranges of: noranges"
+error creating ID mappings: no subuid ranges found for user "noranges"
 ```
 
-- **`User namespaces: ID ranges will be mapped to subuid/subgid ranges of: remap`**: the user and group resolved.
-- **`error creating ID mappings: no subuid ranges found for user "remap"`**.
+- **`uid=993(noranges) gid=993(noranges)`**: a system user and its group, and, as for `remap`, no ranges.
+- **`User namespaces: ID ranges will be mapped to subuid/subgid ranges of: noranges`**: the user and group resolved.
+- **`error creating ID mappings: no subuid ranges found for user "noranges"`**.
 
 A range in `/etc/subuid` and none in `/etc/subgid`:
 
 ```console runnable
-$ echo remap:300000:65536 >> /etc/subuid && dockerd --userns-remap=remap
-time="2026-10-06T00:14:39.091924295Z" level=info msg="User namespaces: ID ranges will be mapped to subuid/subgid ranges of: remap"
-error creating ID mappings: no subuid ranges found for user "remap"
+$ echo noranges:400000:65536 | sudo tee -a /etc/subuid >/dev/null && sudo dockerd --userns-remap=noranges
+time="2026-10-13T12:03:50.198318796Z" level=info msg="User namespaces: ID ranges will be mapped to subuid/subgid ranges of: noranges"
+error creating ID mappings: no subuid ranges found for user "noranges"
 ```
 
-- The same message, **`no subuid ranges`**: it is `/etc/subgid` that has no line for `remap`. Check both files.
+- The same message, **`no subuid ranges`**: it is `/etc/subgid` that has no line for `noranges`. Check both files.
 
 A user whose primary group has another name:
 
 ```console runnable
-$ adduser -D -H -G users remap2 && id remap2 && dockerd --userns-remap=remap2
-uid=1001(remap2) gid=100(users) groups=100(users),100(users)
+$ sudo useradd --system -g users remap2 && id remap2 && sudo dockerd --userns-remap=remap2
+uid=992(remap2) gid=100(users) groups=100(users)
 Error during gid lookup for "remap2": getent unable to find entry "remap2" in group database
 ```
 
-- **`adduser -D -H -G users remap2`**: BusyBox puts `remap2` in the existing group `users` (GID 100) and makes no group `remap2`.
+- **`useradd --system -g users remap2`**: `remap2`'s primary group is the existing `users` (GID 100), and no group `remap2` is made.
 - **`Error during gid lookup for "remap2"`**: without `:group`, Docker looks up a group with the user's name.
 
 ```console runnable
-$ dockerd --userns-remap=remap:4242; dockerd --userns-remap=remap:nogroup; dockerd --userns-remap=remap:remap:remap
+$ sudo dockerd --userns-remap=noranges:4242; sudo dockerd --userns-remap=noranges:nogroup; sudo dockerd --userns-remap=noranges:noranges:noranges
 Gid 4242 has no entry in /etc/passwd: getent unable to find entry "4242" in group database
-time="2026-10-06T00:14:39.144038337Z" level=info msg="User namespaces: ID ranges will be mapped to subuid/subgid ranges of: remap"
-error creating ID mappings: no subuid ranges found for user "remap"
-Invalid user/group specification in --userns-remap: "remap:remap:remap"
+time="2026-10-13T12:03:50.250573130Z" level=info msg="User namespaces: ID ranges will be mapped to subuid/subgid ranges of: noranges"
+error creating ID mappings: no subuid ranges found for user "noranges"
+Invalid user/group specification in --userns-remap: "noranges:noranges:noranges"
 ```
 
 - **`Gid 4242 has no entry in /etc/passwd`**: a numeric group that does not exist. The message says `/etc/passwd`; the lookup was in the group database, as its second half says.
-- **`remap:nogroup`**: no error about the group, because Alpine has one called `nogroup` (`nogroup:x:65533:` in `/etc/group`). The group resolved, and the ranges failed as before. A group that does not exist stops it earlier, with `Error during groupname lookup for` and its name (from the source, below).
-- **`Invalid user/group specification in --userns-remap: "remap:remap:remap"`**: more than one colon.
+- **`noranges:nogroup`**: no error about the group, because Ubuntu has one called `nogroup` (`nogroup:x:65534:` in `/etc/group`). The group resolved, and the ranges failed as before. A group that does not exist stops it earlier, with `Error during groupname lookup for` and its name (from the source, below).
+- **`Invalid user/group specification in --userns-remap: "noranges:noranges:noranges"`**: more than one colon.
 
 The parser (from the source, `daemon/daemon_unix.go`):
 
@@ -838,8 +857,8 @@ func parseRemappedRoot(usergrp string) (string, string, error) {
 And the containerd image store asked for explicitly:
 
 ```console runnable
-$ printf '{"features": {"containerd-snapshotter": true}}' > /root/snap.json && dockerd --config-file /root/snap.json --userns-remap=dockremap
-time="2026-10-06T00:14:39.171537462Z" level=info msg="User namespaces: ID ranges will be mapped to subuid/subgid ranges of: dockremap"
+$ printf '{"features": {"containerd-snapshotter": true}}' > ~/snap.json && sudo dockerd --config-file ~/snap.json --userns-remap=dockremap
+time="2026-10-13T12:03:50.280857963Z" level=info msg="User namespaces: ID ranges will be mapped to subuid/subgid ranges of: dockremap"
 containerd-snapshotter is explicitly enabled, but is not compatible with userns remapping. Please disable userns remapping or containerd-snapshotter
 ```
 
@@ -847,52 +866,29 @@ containerd-snapshotter is explicitly enabled, but is not compatible with userns 
 
 ## "default" without dockremap
 
-The docs: "If you specify `default`, a user and group `dockremap` is created and used for this purpose." On node 1, with `dockremap` removed from all five files (they were put back afterwards):
+The docs: "If you specify `default`, a user and group `dockremap` is created and used for this purpose." Remove yours and let the daemon make it. `snap.json` stops it right after:
 
 ```console runnable
-$ sed -i '/^dockremap:/d' /etc/passwd /etc/group /etc/shadow /etc/subuid /etc/subgid && dockerd --userns-remap=default 2>&1 | cut -c1-400
-Error during "dockremap" user creation: error adding user "dockremap": cannot add user; no useradd/adduser binary found
+$ sudo userdel dockremap && sudo dockerd --config-file ~/snap.json --userns-remap=default
+time="2026-10-13T12:03:50.339998213Z" level=info msg="User namespaces: ID ranges will be mapped to subuid/subgid ranges of: dockremap"
+containerd-snapshotter is explicitly enabled, but is not compatible with userns remapping. Please disable userns remapping or containerd-snapshotter
 ```
 
-- **`cannot add user; no useradd/adduser binary found`**: node 1 has an `adduser`.
+- **`ranges of: dockremap`**, then the snapshotter's error: the daemon created `dockremap` for `default`, then stopped on `snap.json`, before it made a data root.
 
 ```console runnable
-$ id dockremap; command -v useradd usermod
-id: unknown user dockremap
+$ grep dockremap /etc/passwd /etc/group /etc/subuid /etc/subgid; getsubids learner
+/etc/passwd:dockremap:x:100:103::/nonexistent:/bin/false
+/etc/group:dockremap:x:103:
+/etc/subuid:dockremap:100000:65536
+/etc/subgid:dockremap:100000:65536
+0: learner 100000 65536
 ```
 
-- **`id: unknown user dockremap`**: nothing was created. `command -v` prints nothing: no `useradd`, no `usermod`.
+- **`dockremap:x:100:103::/nonexistent:/bin/false`**: the user you made, by the same command.
+- **`dockremap:100000:65536`** in both files, and **`0: learner 100000 65536`**: Docker gave `dockremap` your range. Its containers' root would be host UID 100000, which is UID 1 in the containers of your rootless daemon.
 
-```console runnable
-$ ls -l /usr/sbin/adduser /usr/bin/getent
--rwxr-xr-x    1 root     root         67528 Apr 11 09:33 /usr/bin/getent
-lrwxrwxrwx    1 root     root            12 Sep 17 17:32 /usr/sbin/adduser -> /bin/busybox
-```
-
-- **`/usr/sbin/adduser -> /bin/busybox`**: Alpine's `adduser` is a BusyBox applet. `getent` is a real binary.
-
-Docker refuses a command that resolves to a binary of another name (from the source, `daemon/internal/usergroup/utils_unix.go`):
-
-```go
-func resolveBinary(binname string) (string, error) {
-	binaryPath, err := exec.LookPath(binname)
-	if err != nil {
-		return "", err
-	}
-	resolvedPath, err := filepath.EvalSymlinks(binaryPath)
-	if err != nil {
-		return "", err
-	}
-	// only return no error if the final resolved binary basename
-	// matches what was searched for
-	if filepath.Base(resolvedPath) == binname {
-		return resolvedPath, nil
-	}
-	return "", fmt.Errorf("Binary %q does not resolve to a binary of that name in $PATH (%q)", binname, resolvedPath)
-}
-```
-
-- **`filepath.Base(resolvedPath) == binname`**: `busybox` is not `adduser`. The flags Docker passes are Debian's `adduser`'s or shadow's `useradd`'s, which BusyBox would not accept anyway (from the source, `daemon/internal/usergroup/add_linux.go`):
+How it made the user (from the source, `daemon/internal/usergroup/add_linux.go`):
 
 ```go
 func addUser(name string) error {
@@ -921,7 +917,9 @@ func addUser(name string) error {
 }
 ```
 
-Once the user exists, Docker gives it ranges with `usermod`, also from shadow:
+- **`case "adduser"`**: Ubuntu has Debian's `adduser`, and Docker runs it with the flags you used above.
+
+Once the user exists, Docker gives it ranges with `usermod`, from shadow:
 
 ```go
 	if len(ranges) == 0 {
@@ -938,17 +936,22 @@ Once the user exists, Docker gives it ranges with `usermod`, also from shadow:
 	}
 ```
 
-- **`findNextUIDRange()`**: the first free block of 65,536 from 100000 up, avoiding the ranges in `/etc/subuid` of the user that runs the daemon, root, and no one else's (`CurrentUserSubUIDs` in `moby/sys/user`). Check the result against the other users' lines.
+- **`findNextUIDRange()`**: the first free block of 65,536 from 100000 up, avoiding the ranges in `/etc/subuid` of the user that runs the daemon, root, and no one else's (`CurrentUserSubUIDs` in `moby/sys/user`). Root has none here, so 100000 looked free.
 
-The docs' warning: "Some distributions do not automatically add the new group to the `/etc/subuid` and `/etc/subgid` files. If that's the case, you may have to manually edit these files and assign non-overlapping ranges." On Alpine, or any host without shadow's tools, create `dockremap` and its ranges by hand, as the sandbox's image did.
+The docs' warning: "Some distributions do not automatically add the new group to the `/etc/subuid` and `/etc/subgid` files. If that's the case, you may have to manually edit these files and assign non-overlapping ranges." Put yours back:
+
+```console runnable
+$ sudo userdel dockremap && sudo adduser --system --shell /bin/false --no-create-home --disabled-login --disabled-password --group dockremap && sudo usermod -v 165536-231071 -w 165536-231071 dockremap && getsubids dockremap
+0: dockremap 165536 65536
+```
 
 ## "root"
 
-A value that resolves to root does not remap, but it is not the same as no value:
+A value that resolves to root does not remap, but it is not the same as no value. With the log emptied again:
 
 ```console runnable
-$ ls -d /var/lib/docker/overlay2; jq '.["userns-remap"] = "root"' /etc/docker/daemon.json > /tmp/daemon.json && cp /tmp/daemon.json /etc/docker/daemon.json && sandbox-dockerd restart && sandbox-dockerd logs 300 | grep -E 'User namespaces|userns remapping|msg="Docker daemon"' | grep -o 'level=.*'
-ls: /var/lib/docker/overlay2: No such file or directory
+$ sudo ls -d /var/lib/docker/overlay2; jq '.["userns-remap"] = "root"' /etc/docker/daemon.json > /tmp/daemon.json && sudo cp /tmp/daemon.json /etc/docker/daemon.json && sudo sandbox-dockerd restart && sandbox-dockerd logs 300 | grep -E 'User namespaces|userns remapping|msg="Docker daemon"' | grep -o 'level=.*'
+ls: cannot access '/var/lib/docker/overlay2': No such file or directory
 level=warning msg="User namespaces: root cannot be remapped with itself; user namespaces are OFF"
 level=warning msg="userns remapping enabled, disabling containerd snapshotter"
 level=warning msg="User namespaces: root cannot be remapped with itself; user namespaces are OFF"
@@ -956,15 +959,15 @@ level=warning msg="User namespaces: root cannot be remapped with itself; user na
 level=info msg="Docker daemon" commit=464cd50 containerd-snapshotter=false storage-driver=overlay2 version=29.8.1
 ```
 
-- **`ls: /var/lib/docker/overlay2: No such file or directory`**: before.
+- **`ls: cannot access '/var/lib/docker/overlay2': No such file or directory`**: before.
 - **`User namespaces: root cannot be remapped with itself; user namespaces are OFF`**, three times.
 - **`userns remapping enabled, disabling containerd snapshotter`**, and **`storage-driver=overlay2`**: the image store still changes.
 
 ```console runnable
-$ docker info -f '{{.Driver}} {{.DockerRootDir}} {{json .SecurityOptions}}'; docker image ls -q | wc -l; ls /var/lib/docker/overlay2
+$ docker info -f '{{.Driver}} {{.DockerRootDir}} {{json .SecurityOptions}}'; docker image ls -q | wc -l; sudo ls /var/lib/docker/overlay2
 overlay2 /var/lib/docker/0.0 ["name=seccomp,profile=builtin","name=cgroupns"]
 0
-ls: /var/lib/docker/overlay2: No such file or directory
+ls: cannot access '/var/lib/docker/overlay2': No such file or directory
 ```
 
 - **`overlay2 /var/lib/docker/0.0`**: a data root named after UID and GID 0, with the graph driver, and no `userns` in the security options.
@@ -987,34 +990,34 @@ From the source (`daemon/daemon_unix.go`, `setupRemappedRoot`):
 Remove the key and restart:
 
 ```console runnable
-$ jq 'del(.["userns-remap"])' /etc/docker/daemon.json > /tmp/daemon.json && cp /tmp/daemon.json /etc/docker/daemon.json && sandbox-dockerd restart && docker info -f '{{.Driver}} {{.DockerRootDir}}'; docker image ls -q | wc -l
+$ jq 'del(.["userns-remap"])' /etc/docker/daemon.json > /tmp/daemon.json && sudo cp /tmp/daemon.json /etc/docker/daemon.json && sudo sandbox-dockerd restart && docker info -f '{{.Driver}} {{.DockerRootDir}}'; docker image ls -q | wc -l
 overlayfs /var/lib/docker
-8
+9
 ```
 
 - **`overlayfs /var/lib/docker`**: the containerd image store and the original data root.
-- **`8`**: the node's eight image references, five tags and three pinned by digest, are back. The docs: "if you disable `userns-remap` you can't access any of the resources created while it was enabled."
+- **`9`**: the node's nine image references, eight tags and `nginx:alpine` pinned by digest, are back. The docs: "if you disable `userns-remap` you can't access any of the resources created while it was enabled."
 
 The data roots stay on disk:
 
 ```console runnable
-$ ls -ld /var/lib/docker /var/lib/docker/*.*; du -sh /var/lib/docker/*.*
-drwx--x---   16 root     root          4096 Oct  6 00:15 /var/lib/docker
-drwx--x---   13 root     root          4096 Oct  6 00:15 /var/lib/docker/0.0
-drwx--x---   13 root     165536        4096 Oct  6 00:13 /var/lib/docker/165536.165536
-drwx--x---   13 root     300000        4096 Oct  6 00:15 /var/lib/docker/300000.300000
-340.0K	/var/lib/docker/0.0
-73.9M	/var/lib/docker/165536.165536
-9.3M	/var/lib/docker/300000.300000
+$ sudo sh -c 'ls -ld /var/lib/docker /var/lib/docker/*.*; du -sh /var/lib/docker/*.*'
+drwx--x--- 17 root root   4096 Oct 13 12:03 /var/lib/docker
+drwx--x--- 13 root root   4096 Oct 13 12:03 /var/lib/docker/0.0
+drwx--x--- 13 root 165536 4096 Oct 13 12:03 /var/lib/docker/165536.165536
+drwx--x--- 13 root 300000 4096 Oct 13 12:03 /var/lib/docker/300000.300000
+344K	/var/lib/docker/0.0
+75M	/var/lib/docker/165536.165536
+9.5M	/var/lib/docker/300000.300000
 ```
 
 - **`drwx--x---  root root  /var/lib/docker`**: the group is root's again, set by the same `MkdirAllAndChown` with GID 0.
-- **`165536.165536`**, **`300000.300000`**, **`0.0`**: one per value tried, with **`73.9M`** of images and containers in the first. They come back if remapping is turned on with the same range.
+- **`165536.165536`**, **`300000.300000`**, **`0.0`**: one per value tried, with **`75M`** of images and containers in the first. They come back if remapping is turned on with the same range.
 
 To free the space for good:
 
 ```console runnable
-$ rm -rf /var/lib/docker/165536.165536 /var/lib/docker/300000.300000 && ls /var/lib/docker
+$ sudo rm -rf /var/lib/docker/165536.165536 /var/lib/docker/300000.300000 && sudo ls /var/lib/docker
 0.0
 buildkit
 containerd
@@ -1031,7 +1034,7 @@ volumes
 ```
 
 ```console runnable
-$ rm -rf /var/lib/docker/0.0 && ls /var/lib/docker
+$ sudo rm -rf /var/lib/docker/0.0 && sudo ls /var/lib/docker
 buildkit
 containerd
 containers
@@ -1058,12 +1061,12 @@ pattern: '^docker (container )?run (--rm --userns[= ]host|--userns[= ]host --rm)
 
 ```mistakes
 - **Expecting the old images after turning remapping on.** They are in `/var/lib/docker`, and the remapped daemon uses `/var/lib/docker/<uid>.<gid>`.
-- **Making a bind-mounted folder world-writable so a remapped container can write it.** Give it to the range with `chown 165536:165536` (container root) or the range's start plus the container user's UID.
+- **Making a bind-mounted folder world-writable so a remapped container can write it.** Give it to the range with `sudo chown 165536:165536` (container root) or the range's start plus the container user's UID.
 - **Using the rootless formula.** With `userns-remap`, container UID *n* is the range's start plus *n*, across several ranges in the files' order.
 - **Reaching for `--privileged` or `--network=host` on a remapped daemon.** Add `--userns=host`, and know that the container then runs as the host's root, with image files owned by the range.
 - **Expecting `docker exec --userns=host`.** `docker exec` has no such flag; the process joins the container's namespaces.
 - **Explicitly turning on the containerd image store with remapping.** The daemon refuses to start.
-- **Relying on `"default"` on a host without shadow's `useradd` and `usermod`.** Create `dockremap` and its ranges yourself.
+- **Relying on `"default"` to pick a free range.** Docker avoids only root's ranges, and here it gave `dockremap` yours. Create `dockremap` and its ranges yourself.
 - **Reading "no subuid ranges" as a problem in `/etc/subuid` only.** The same message covers a missing line in `/etc/subgid`.
 - **Replacing `daemon.json` with only the new key.** Keep the settings that are there, such as the sandbox's mirror.
 - **A range that overlaps another user's.** Docker does not check, and two users' containers would then share host UIDs.
@@ -1079,19 +1082,19 @@ goal: |
 
   - create a user `remap`, with its own group, and give it the subordinate UID and GID range `300000:65536`
   - make the daemon remap containers to `remap`, keeping everything else in `daemon.json`, and restart it
-  - run a container `writer` from `alpine:3.22` with `/root/lab/userns/data` mounted at `/data`, running `sh -c 'echo hi > /data/hello; sleep infinity'`
+  - run a container `writer` from `alpine:3.22` with `~/lab/userns/data` mounted at `/data`, running `sh -c 'echo hi > /data/hello; sleep infinity'`
 
   The container must be able to write the folder without the folder being writable by everyone.
 hints:
-  - "`adduser -D -H remap` creates the user and a group of the same name. Append `remap:300000:65536` to `/etc/subuid` and to `/etc/subgid`."
-  - "`jq '. + {\"userns-remap\": \"remap\"}'` on `/etc/docker/daemon.json`, then `sandbox-dockerd restart`."
-  - "Container root is host UID 300000: `chown 300000:300000 /root/lab/userns/data`."
+  - "`sudo useradd --system remap` creates the user and a group of the same name, and no ranges. Append `remap:300000:65536` to `/etc/subuid` and to `/etc/subgid`: `echo remap:300000:65536 | sudo tee -a /etc/subuid /etc/subgid`."
+  - "`jq '. + {\"userns-remap\": \"remap\"}'` on `/etc/docker/daemon.json`, then `sudo sandbox-dockerd restart`."
+  - "Container root is host UID 300000: `sudo chown 300000:300000 ~/lab/userns/data`."
 setup: |
   docker rm -f -v writer >/dev/null 2>&1
-  deluser remap 2>/dev/null; delgroup remap 2>/dev/null
-  sed -i '/^remap:/d' /etc/subuid /etc/subgid
-  sandbox-dockerd config-reset >/dev/null 2>&1
-  rm -rf /root/lab/userns /var/lib/docker/300000.300000
+  sudo userdel remap 2>/dev/null; sudo groupdel remap 2>/dev/null
+  sudo sed -i '/^remap:/d' /etc/subuid /etc/subgid
+  sudo sandbox-dockerd config-reset >/dev/null 2>&1
+  sudo rm -rf /home/learner/lab/userns /var/lib/docker/300000.300000
   true
 checks:
   - name: The daemon remaps to remap's range
@@ -1106,19 +1109,18 @@ checks:
     run: docker exec writer cat /proc/self/uid_map | tr -s ' ' | sed 's/^ //'
     expect: 0 300000 65536
   - name: hello belongs to 300000 on the host, and the folder is not world-writable
-    run: stat -c '%u %g' /root/lab/userns/data/hello && cat /root/lab/userns/data/hello && stat -c '%A' /root/lab/userns/data | cut -c9
+    run: stat -c '%u %g' /home/learner/lab/userns/data/hello && cat /home/learner/lab/userns/data/hello && stat -c '%A' /home/learner/lab/userns/data | cut -c9
     expect: |-
       300000 300000
       hi
       -
 solution: |
-  adduser -D -H remap
-  echo remap:300000:65536 >> /etc/subuid
-  echo remap:300000:65536 >> /etc/subgid
-  jq '. + {"userns-remap": "remap"}' /etc/docker/daemon.json > /tmp/daemon.json && cp /tmp/daemon.json /etc/docker/daemon.json
-  sandbox-dockerd restart
-  mkdir -p /root/lab/userns/data && chown 300000:300000 /root/lab/userns/data
-  docker run -d --name writer -v /root/lab/userns/data:/data alpine:3.22 sh -c 'echo hi > /data/hello; sleep infinity'
+  sudo useradd --system remap
+  echo remap:300000:65536 | sudo tee -a /etc/subuid /etc/subgid
+  jq '. + {"userns-remap": "remap"}' /etc/docker/daemon.json > /tmp/daemon.json && sudo cp /tmp/daemon.json /etc/docker/daemon.json
+  sudo sandbox-dockerd restart
+  mkdir -p /home/learner/lab/userns/data && sudo chown 300000:300000 /home/learner/lab/userns/data
+  docker run -d --name writer -v /home/learner/lab/userns/data:/data alpine:3.22 sh -c 'echo hi > /data/hello; sleep infinity'
 ```
 
 ```exercise
@@ -1128,7 +1130,7 @@ prompt: |
   A monitoring agent must see the host's processes and network, and the daemon remaps containers. Write a Compose file with one service, `agent`, from `alpine:3.22`, running `sleep infinity` in the host's PID and network namespaces.
 
   The checker turns on `userns-remap` if it is off, then runs `docker compose up -d` in the file's folder.
-file: /root/lab/userns/agent/compose.yaml
+file: /home/learner/lab/userns/agent/compose.yaml
 lang: yaml
 starter: |
   services:
@@ -1142,15 +1144,20 @@ lint:
     match: 'network_mode:\s*"?host'
 before: |
   if ! docker info -f '{{json .SecurityOptions}}' 2>/dev/null | grep -q name=userns; then
-    jq '. + {"userns-remap": "default"}' /etc/docker/daemon.json > /tmp/daemon.json && cp /tmp/daemon.json /etc/docker/daemon.json && sandbox-dockerd restart >/dev/null
+    # dockremap with the range the lesson gives it: Docker's own pick would be the learner's
+    if ! id dockremap >/dev/null 2>&1; then
+      sudo adduser --system --shell /bin/false --no-create-home --disabled-login --disabled-password --group dockremap >/dev/null 2>&1
+      sudo usermod -v 165536-231071 -w 165536-231071 dockremap
+    fi
+    jq '. + {"userns-remap": "default"}' /etc/docker/daemon.json > /tmp/daemon.json && sudo cp /tmp/daemon.json /etc/docker/daemon.json && sudo sandbox-dockerd restart >/dev/null
   fi
-  cd /root/lab/userns/agent && docker compose down >/dev/null 2>&1; true
+  cd /home/learner/lab/userns/agent && docker compose down >/dev/null 2>&1; true
 checks:
   - name: agent runs in the host's PID and network namespaces
-    run: cd /root/lab/userns/agent && docker compose up -d >/dev/null 2>&1; docker inspect -f '{{.HostConfig.PidMode}} {{.HostConfig.NetworkMode}} {{.State.Running}}' $(docker compose ps -q agent)
+    run: cd /home/learner/lab/userns/agent && docker compose up -d >/dev/null 2>&1; docker inspect -f '{{.HostConfig.PidMode}} {{.HostConfig.NetworkMode}} {{.State.Running}}' $(docker compose ps -q agent)
     expect: host host true
   - name: It runs with the host's user IDs
-    run: cd /root/lab/userns/agent && cat /proc/$(docker inspect -f '{{.State.Pid}}' $(docker compose ps -q agent))/uid_map | tr -s ' ' | sed 's/^ //'
+    run: cd /home/learner/lab/userns/agent && cat /proc/$(docker inspect -f '{{.State.Pid}}' $(docker compose ps -q agent))/uid_map | tr -s ' ' | sed 's/^ //'
     expect: 0 0 4294967295
 solution: |
   services:

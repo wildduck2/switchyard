@@ -61,13 +61,13 @@ This one, `plugin.py`, handles the three calls a plugin gets: `Plugin.Activate`,
 @include shared/policy.py
 ```
 
-The task below writes both to `/root/lab/authz`. The socket's name, `no-privileged.sock`, is the plugin's name:
+The task below writes both to `~/lab/authz`. The socket's name, `no-privileged.sock`, is the plugin's name, and only root may listen in `/run/docker/plugins`, so the plugin runs with `sudo`:
 
 ```sh runnable
-cd /root/lab/authz
-nohup python3 plugin.py >> plugin.log 2>&1 &
-jq '. + {"authorization-plugins": ["no-privileged"]}' /etc/docker/daemon.json > /tmp/daemon.json && cp /tmp/daemon.json /etc/docker/daemon.json
-sandbox-dockerd restart
+cd /home/learner/lab/authz
+sudo nohup python3 plugin.py >> plugin.log 2>&1 &
+jq '. + {"authorization-plugins": ["no-privileged"]}' /etc/docker/daemon.json > /tmp/daemon.json && sudo cp /tmp/daemon.json /etc/docker/daemon.json
+sudo sandbox-dockerd restart
 ```
 
 ```console runnable
@@ -112,7 +112,7 @@ FIELDS = ("Privileged", "Binds", "Mounts", "CapAdd", "PidMode", "NetworkMode", "
 
 def decide(method, path, body):
     host = body.get("HostConfig") or {}
-    with open("/root/lab/authz/seen.jsonl", "a") as f:
+    with open("/home/learner/lab/authz/seen.jsonl", "a") as f:
         f.write(json.dumps({
             "m": method, "p": path,
             "top": {k: body[k] for k in ("Privileged",) if body.get(k)},
@@ -247,9 +247,9 @@ The daemon cannot check a request without the plugin, so it refuses it:
 **A running daemon** retries the plugin with a growing backoff, up to the 30-second timeout (`defaultTimeOut` in `pkg/plugins`), then fails the request. A plugin that dies leaves its socket behind, so the dial is refused:
 
 ```console runnable
-$ ls -l /run/docker/plugins/
+$ sudo ls -l /run/docker/plugins/
 total 0
-srwxr-xr-x    1 root     root             0 Oct  8 12:07 no-privileged.sock
+srwxr-xr-x 1 root root 0 Oct 13 12:11 no-privileged.sock
 $ docker run --rm alpine:3.22 true
 Error response from daemon: plugin no-privileged failed with error: Post "http://plugin.moby.localhost/AuthZPlugin.AuthZReq": dial unix /run/docker/plugins/no-privileged.sock: connect: connection refused
 ```
@@ -266,10 +266,10 @@ Nothing runs. That is the right behaviour — a check that cannot be made is not
 **A starting daemon** does not start at all, and `--validate` will not warn you first:
 
 ```console runnable
-$ dockerd --config-file /etc/docker/daemon.json --validate
+$ sudo dockerd --config-file /etc/docker/daemon.json --validate
 configuration OK
-$ dockerd --config-file /etc/docker/daemon.json
-time="2026-10-08T12:08:43.794605095Z" level=info msg="Daemon shutdown complete" error="failed to validate authorization plugin: plugin \"no-privileged\" not found"
+$ sudo dockerd --config-file /etc/docker/daemon.json
+time="2026-10-13T12:12:46.257569003Z" level=info msg="Daemon shutdown complete" error="failed to validate authorization plugin: plugin \"no-privileged\" not found"
 failed to validate authorization plugin: plugin "no-privileged" not found
 ```
 
@@ -279,7 +279,7 @@ failed to validate authorization plugin: plugin "no-privileged" not found
 
 ```console runnable
 $ docker run --rm alpine:3.22 true
-authorization denied by plugin no-privileged: policy error: SyntaxError("expected ':'", ('<string>', 1, 31, 'def decide(method, path, body)\n', 1, 32))
+Error response from daemon: authorization denied by plugin no-privileged: policy error: SyntaxError("expected ':'", ('<string>', 1, 31, 'def decide(method, path, body)\n', 1, 32))
 ```
 
 Fail-closed, and the exception in the message, which is as much as a plugin can usefully do with an error it cannot interpret.
@@ -318,15 +318,15 @@ pattern: '^docker (system )?info (-f|--format)[= ]?(''\{\{ ?json \.Plugins\.Auth
 id: enable-plugin
 title: Turn on an authorization plugin
 goal: |
-  `/root/lab/authz` holds the plugin from this lesson, `plugin.py`, and its rules, `policy.py`, which refuse privileged containers. On node 1:
+  `~/lab/authz` holds the plugin from this lesson, `plugin.py`, and its rules, `policy.py`, which refuse privileged containers. On node 1:
 
-  - start the plugin in the background with `python3`, appending its output to `/root/lab/authz/plugin.log`
+  - start the plugin in the background as root with `sudo` and `python3`, appending its output to `~/lab/authz/plugin.log`
   - make the daemon use it, keeping everything else in `daemon.json`, and restart the daemon so `docker info` lists it
   - run a container `app` from `alpine:3.22` running `sleep infinity`
 setup: |
   @include shared/plugin.sh
 hints:
-  - "`nohup python3 plugin.py >> plugin.log 2>&1 &` keeps it running after the command returns."
+  - "`sudo nohup python3 plugin.py >> plugin.log 2>&1 &` keeps it running after the command returns. Only root may listen in `/run/docker/plugins`."
   - "The key is `authorization-plugins`, a list of names; the socket `no-privileged.sock` gives the plugin's name."
   - "Start the plugin first: a daemon that cannot reach a listed plugin does not start."
 checks:
@@ -340,16 +340,16 @@ checks:
     run: docker run --rm --privileged alpine:3.22 true 2>&1 | grep -o 'authorization denied by plugin.*'
     expect: "authorization denied by plugin no-privileged: privileged containers are not allowed"
   - name: app runs, and the plugin logged its creation
-    run: docker inspect -f '{{.State.Running}}' app && grep -q '^POST /v[0-9.]*/containers/create allowed' /root/lab/authz/plugin.log && echo logged
+    run: docker inspect -f '{{.State.Running}}' app && grep -q '^POST /v[0-9.]*/containers/create allowed' /home/learner/lab/authz/plugin.log && echo logged
     expect: |-
       true
       logged
 solution: |
-  cd /root/lab/authz
-  nohup python3 plugin.py >> plugin.log 2>&1 &
+  cd /home/learner/lab/authz
+  sudo nohup python3 plugin.py >> plugin.log 2>&1 &
   sleep 1
-  jq '. + {"authorization-plugins": ["no-privileged"]}' /etc/docker/daemon.json > /tmp/daemon.json && cp /tmp/daemon.json /etc/docker/daemon.json
-  sandbox-dockerd restart
+  jq '. + {"authorization-plugins": ["no-privileged"]}' /etc/docker/daemon.json > /tmp/daemon.json && sudo cp /tmp/daemon.json /etc/docker/daemon.json
+  sudo sandbox-dockerd restart
   docker run -d --name app alpine:3.22 sleep infinity
 ```
 
@@ -363,7 +363,7 @@ prompt: |
   - bind mounts from anywhere but `/srv` and the folders below it, whether they come from `-v` or `--mount`; `/srv/../etc` is not below `/srv`
 
   Named volumes, ordinary `exec` and everything else stay allowed. The checker runs the plugin with your `policy.py`, turns it on and tries each case.
-file: /root/lab/authz/policy.py
+file: /home/learner/lab/authz/policy.py
 lang: python
 starter: |
   @include shared/policy.py
@@ -372,17 +372,17 @@ lint:
     match: exec
 before: |
   @include shared/plugin.sh
-  cd /root/lab/authz
+  cd /home/learner/lab/authz
   # a fresh plugin process, detached from this script
-  ss -xlpn | awk '$5 == "/run/docker/plugins/no-privileged.sock"' | grep -o 'pid=[0-9]*' | cut -d= -f2 | xargs -r kill
-  rm -f /run/docker/plugins/no-privileged.sock
-  setsid nohup python3 plugin.py >> plugin.log 2>&1 </dev/null &
+  sudo ss -xlpn | awk '$5 == "/run/docker/plugins/no-privileged.sock"' | grep -o 'pid=[0-9]*' | cut -d= -f2 | xargs -r sudo kill
+  sudo rm -f /run/docker/plugins/no-privileged.sock
+  sudo setsid nohup python3 plugin.py >> plugin.log 2>&1 </dev/null &
   for i in $(seq 1 25); do [ -S /run/docker/plugins/no-privileged.sock ] && break; sleep 0.2; done
   if ! jq -e '."authorization-plugins" | index("no-privileged")' /etc/docker/daemon.json >/dev/null 2>&1; then
-    jq '. + {"authorization-plugins": ["no-privileged"]}' /etc/docker/daemon.json > /tmp/daemon.json && cp /tmp/daemon.json /etc/docker/daemon.json
-    sandbox-dockerd reload
+    jq '. + {"authorization-plugins": ["no-privileged"]}' /etc/docker/daemon.json > /tmp/daemon.json && sudo cp /tmp/daemon.json /etc/docker/daemon.json
+    sudo sandbox-dockerd reload
   fi
-  mkdir -p /srv/data
+  sudo mkdir -p /srv/data
   docker rm -f target >/dev/null 2>&1
   docker run -d --name target alpine:3.22 sleep infinity >/dev/null; true
 checks:

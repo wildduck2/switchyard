@@ -54,6 +54,13 @@ it("installs each tool at the version the lessons were captured with, every down
   expect(s).toContain("apt-mark hold skopeo")
 })
 
+it("puts rootless mode beside the docker CLI, where its setup tool looks for it", () => {
+  // dockerd-rootless-setuptool.sh runs "$BIN/docker context create", BIN being its own folder
+  expect(tools().addon.install).toContain("--strip-components=1 -C /usr/bin")
+  for (const p of ["/usr/bin/rootlesskit", "/usr/bin/dockerd-rootless.sh", "/usr/bin/dockerd-rootless-setuptool.sh"])
+    expect(`${p} ${tools().addon.remove.includes(p)}`).toBe(`${p} true`)
+})
+
 it("puts back everything it installed when it is turned off", () => {
   const r = tools().addon.remove
   for (const p of [
@@ -262,6 +269,7 @@ it("resets what the Docker course's lessons make beyond Docker's objects, in the
     "/home/learner/.kube",
     "/home/learner/.cache/act",
     "/home/learner/.local/share/docker",
+    "/home/learner/.local/share/docker-data",
     "/root/.docker",
     "/root/.kube",
   ])
@@ -285,7 +293,7 @@ it("kills the processes of users the lessons added and the learner's rootless da
       [1, 0, "/sbin/docker-init"],
       [10, 0, "/usr/bin/dockerd"],
       [20, 1000, "/usr/bin/zsh"],
-      [21, 1000, "/usr/local/bin/rootlesskit"],
+      [21, 1000, "/usr/bin/rootlesskit"],
       [22, 1000, "/usr/bin/dockerd"],
       [23, 1000, "/usr/bin/containerd-shim-runc-v2"],
       [24, 1000, "/usr/bin/node"],

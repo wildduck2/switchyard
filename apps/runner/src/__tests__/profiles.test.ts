@@ -70,7 +70,7 @@ it("hashes a staged prepare by its stages, and refuses a stage that copies in a 
   }
 })
 
-it("loads the linux base: Ubuntu by its digest, privileged with a volume for Docker's data, VS Code in node 1", () => {
+it("loads the linux base: Ubuntu by its digest, privileged with volumes for Docker's data and the learner's, VS Code in node 1", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
   const p = l.profile
   expect(p.base).toBe("ubuntu:26.04@sha256:f144425ff09be612d6d9ad965196e9cdc23dae1f42110a8a11a3e9a8198759f7")
@@ -79,7 +79,7 @@ it("loads the linux base: Ubuntu by its digest, privileged with a volume for Doc
   expect(p.shell).toEqual(["zsh", "-l"])
   expect(p.user).toBe("learner")
   expect(p.workdir).toBe("/home/learner/lab")
-  expect(p.volumes).toEqual(["/var/lib/docker"])
+  expect(p.volumes).toEqual(["/var/lib/docker", "/home/learner/.local/share"])
   expect(p.mirror).toBe(true)
   expect(p.editor).toEqual({ port: 8090 })
   expect(p.nodes).toEqual({ default: 1, max: 3 })

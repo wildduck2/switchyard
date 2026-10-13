@@ -1524,7 +1524,7 @@ checks:
     expect: still running
 solution: |
   jq '. + {"live-restore": true}' /etc/docker/daemon.json > /tmp/daemon.json
-  sudo mv /tmp/daemon.json /etc/docker/daemon.json
+  sudo cp /tmp/daemon.json /etc/docker/daemon.json
   sudo sandbox-dockerd reload
 ```
 
