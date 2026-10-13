@@ -1,0 +1,748 @@
+id: structs-and-methods-exam
+title: "[[structs-and-methods]] exam: Structs and methods"
+intro: |
+  The practical part asks you to guard a span's invariant behind private fields and a checking constructor, derive what a release needs to be sorted and kept in a set, and write a `Display` for money that honors width, then a receipt built with `writeln!`.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-shorthand
+    question: "In `fn build(email: String) -> User { User { email, active: true } }`, what does `email,` inside the literal mean?"
+    options:
+      - text: "`email: email`: the field takes the parameter of the same name"
+        correct: true
+      - "The field `email` keeps its default value"
+      - "The parameter is copied into the field and stays usable"
+      - "It declares a new field called `email`"
+    explain: "Field init shorthand: when a variable has the field's name, `email` alone stands for `email: email`. The `String` moves into the struct."
+
+  - id: e-mut-whole
+    question: "How do you make only the `email` field of a `User` instance changeable?"
+    options:
+      - text: "You cannot: the binding is `mut` or not, and that covers every field"
+        correct: true
+      - "Declare the field as `mut email: String` in the struct"
+      - "Write `User { mut email: …, … }` in the literal"
+      - "Wrap the instance in parentheses: `let (mut user)`"
+    explain: "Mutability belongs to the variable, not to fields. Assigning to a field of a non-`mut` binding is E0594."
+
+  - id: e-update-moves
+    question: "`User` has `active: bool`, `username: String`, `email: String` and `sign_in_count: u64`. After `let user2 = User { email: String::from(\"b@x\"), ..user1 };`, what of `user1` can still be used?"
+    options:
+      - text: "`user1.email`, `user1.active` and `user1.sign_in_count`, but not `user1` as a whole"
+        correct: true
+      - "Nothing: the update moved all of `user1`"
+      - "All of it: struct update syntax copies every field"
+      - "Only `user1.username`"
+    explain: "The update moved `username`, a `String`, out of `user1`, and copied the `bool` and `u64`. `user1.email` was not used, so it is still there. `user1` as a whole is partly moved."
+
+  - id: e-update-last
+    question: "Where does `..base` go in a struct literal?"
+    options:
+      - text: "Last, after the fields that are given, with no comma after it"
+        correct: true
+      - "First, so that the fields after it override it"
+      - "Anywhere, as long as it appears once"
+      - "Only inside a function called `new`"
+    explain: "The base comes at the end and takes every field not listed. A comma after it is an error."
+
+  - id: e-unit-size
+    question: "How many bytes does a value of `struct AlwaysEqual;` take?"
+    options:
+      - text: "0"
+        correct: true
+      - "1"
+      - "8"
+      - "It depends on the methods in its `impl` blocks"
+    explain: "A unit-like struct has no fields, so there is nothing to store. Methods are code, not data, and never add to a value's size."
+
+  - id: e-user-size
+    question: "`User` holds two `String`s, a `u64` and a `bool`: 24 + 24 + 8 + 1 = 57 bytes of fields. Why is `size_of::<User>()` 64?"
+    options:
+      - text: "The size is rounded up to a multiple of the struct's 8-byte alignment, so 7 bytes of padding follow the `bool`"
+        correct: true
+      - "A `bool` takes 8 bytes"
+      - "The compiler adds a hidden 7-byte header"
+      - "Each `String` is 28 bytes"
+    explain: "An array of `User`s must keep every element's `String`s 8-aligned, so the size is a multiple of 8. The `bool` sits at offset 56, and 57 to 63 are padding."
+
+  - id: e-repr-c
+    question: "`struct Packet { tag: u8, id: u64, flag: u8 }` is 16 bytes, and the same struct with `#[repr(C)]` is 24. Why?"
+    options:
+      - text: "Rust may reorder fields to save padding; `repr(C)` keeps the declared order, so padding goes after `tag` and after `flag`"
+        correct: true
+      - "`repr(C)` adds an 8-byte header for C code"
+      - "`repr(C)` stores each `u8` in 8 bytes"
+      - "The default layout compresses the fields"
+    explain: "The default layout put `id` at offset 0 and both `u8`s after it. In C order, `tag` at 0 needs 7 bytes of padding before `id` at 8, and `flag` at 16 needs 7 after it."
+
+  - id: e-ref-field
+    question: "`struct User { username: &str }` fails with E0106. What does it need?"
+    options:
+      - text: "A lifetime parameter, `struct User<'a> { username: &'a str }`, or an owned `String` instead"
+        correct: true
+      - "`mut` on the field"
+      - "`pub` on the field"
+      - "`#[derive(Clone)]`"
+    explain: "A reference in a struct must say how long it borrows for. The usual fix is to own the data with `String`."
+
+  - id: e-display-missing
+    question: "`println!(\"{}\", rect)` with a plain struct `Rectangle` fails with E0277. Why?"
+    options:
+      - text: "`{}` needs `Display`, which a struct has only if you implement it"
+        correct: true
+      - "`{}` needs `Debug`, which must be derived"
+      - "Structs cannot be printed at all"
+      - "It needs `&rect` instead of `rect`"
+    explain: "`{}` is `Display`, written by hand. `{:?}` is `Debug`, which `#[derive(Debug)]` provides."
+
+  - id: e-dbg-stderr
+    question: "What does `dbg!(&rect)` print, and where?"
+    options:
+      - text: "To standard error: the file and line, the expression, and its value in pretty `Debug` format"
+        correct: true
+      - "To standard output, like `println!(\"{:?}\", rect)`"
+      - "Nothing in a debug build; it only prints in release builds"
+      - "To a log file in `target/`"
+    explain: "`dbg!` writes to stderr, so `cargo run 2>/dev/null` hides it. It also prints in release builds."
+
+  - id: e-dbg-moves
+    question: "`dbg!(rect);` followed by `println!(\"{}\", rect.width)` fails with E0382. Why?"
+    options:
+      - text: "`dbg!` takes ownership of its argument and returns it; `dbg!(&rect)` would only borrow"
+        correct: true
+      - "`dbg!` drops every variable it prints"
+      - "`rect.width` is private after `dbg!`"
+      - "`dbg!` must be the last line of `main`"
+    explain: "`dbg!(x)` moves `x` in and hands it back as its value. Pass a reference, or keep the returned value: `let rect = dbg!(rect);`."
+
+  - id: e-autoref
+    question: "`area` takes `&self`, and `rect` is a `Rectangle`, not a reference. What does `rect.area()` do?"
+    options:
+      - text: "Rust adds the `&` itself: the call is `Rectangle::area(&rect)`"
+        correct: true
+      - "It moves `rect` into `area`"
+      - "It fails with E0308, expected a reference"
+      - "It copies `rect` and passes the copy"
+    explain: "Method calls reference and dereference the receiver automatically to match `self`, `&self` or `&mut self`."
+
+  - id: e-mut-receiver
+    question: "`let r = Rectangle { width: 3, height: 4 }; r.scale(2);` where `scale` takes `&mut self`. What happens?"
+    options:
+      - text: "E0596: `r` cannot be borrowed as mutable; it needs `let mut r`"
+        correct: true
+      - "It compiles: methods may always change their receiver"
+      - "E0382: `r` was moved into `scale`"
+      - "It compiles, and `scale` changes a copy"
+    explain: "A `&mut self` method borrows the receiver mutably, which needs a `mut` binding."
+
+  - id: e-self-receiver
+    question: "A method takes `self`, not `&self`. What happens to a `String`-holding struct it is called on?"
+    options:
+      - text: "It moves into the method, and using it afterwards is E0382"
+        correct: true
+      - "The method borrows it for the length of the call"
+      - "The method gets a copy"
+      - "It is dropped before the method runs"
+    explain: "`self` takes ownership. Such methods suit conversions like `into_…` that consume the value."
+
+  - id: e-assoc-call
+    question: "`impl Rectangle { fn square(size: u32) -> Self { … } }` has no `self` parameter. How is it called?"
+    options:
+      - text: "`Rectangle::square(3)`"
+        correct: true
+      - "`rect.square(3)`"
+      - "`square(3)`"
+      - "`Rectangle.square(3)`"
+    explain: "An associated function without `self` is called on the type with `::`, as `String::from` is."
+
+  - id: e-assoc-as-method
+    question: "`rect.square(3)` fails. Which error, and why?"
+    options:
+      - text: "E0599: `square` is an associated function, not a method, so it cannot be called on a value"
+        correct: true
+      - "E0308: `square` expects a `Rectangle`"
+      - "E0382: `rect` was moved"
+      - "E0616: `square` is private"
+    explain: "The help line suggests `Rectangle::square(3)`. Only functions with a `self` parameter are methods."
+
+  - id: e-impl-foreign
+    question: "`impl String { fn shout(&self) -> String { … } }` in your crate fails with E0116. Why?"
+    options:
+      - text: "Inherent methods can be added only in the crate that defines the type"
+        correct: true
+      - "`String` already has a method called `shout`"
+      - "`impl` blocks need `pub` for standard library types"
+      - "Methods on `String` must take `self`"
+    explain: "For a type from another crate, define a trait and implement it, or wrap the type in a newtype."
+
+  - id: e-copy-which
+    question: "Which of these structs can derive `Clone` and `Copy`?"
+    options:
+      - text: "`struct P { x: i32, y: i32, on: bool }`"
+        correct: true
+      - "`struct T { id: u32, title: String }`"
+      - "`struct V { items: Vec<u8> }`"
+      - "`struct B { data: Box<i32> }`"
+    explain: "`Copy` needs every field to be `Copy`. `String`, `Vec` and `Box` own heap memory, and deriving `Copy` for them is E0204."
+
+  - id: e-nan
+    question: "`#[derive(PartialEq)] struct R { v: f64 }`. What is `R { v: f64::NAN } == R { v: f64::NAN }`?"
+    options:
+      - text: "`false`"
+        correct: true
+      - "`true`: the two values are written the same way"
+      - "A compile error: floats cannot be compared"
+      - "A panic at run time"
+    explain: "The derived `==` compares the fields, and NaN is not equal to anything, itself included."
+
+  - id: e-eq-float
+    question: "Why does `#[derive(PartialEq, Eq)]` fail on a struct with an `f64` field?"
+    options:
+      - text: "`f64` is not `Eq`: NaN breaks the rule that every value equals itself"
+        correct: true
+      - "`Eq` cannot be derived together with `PartialEq`"
+      - "`Eq` can only be derived on structs with one field"
+      - "`f64` is not `PartialEq` either"
+    explain: "The derive checks each field's type with `AssertParamIsEq`, and E0277 names `f64: Eq`."
+
+  - id: e-order-fields
+    question: "`#[derive(PartialEq, PartialOrd)] struct V { patch: u32, minor: u32, major: u32 }`. Is `V { patch: 4, minor: 9, major: 1 } < V { patch: 0, minor: 10, major: 1 }`?"
+    options:
+      - text: "No: `patch` is declared first, and 4 is more than 0"
+        correct: true
+      - "Yes: version 1.9.4 comes before 1.10.0"
+      - "Yes: the derived order compares `major` first"
+      - "It does not compile without `Ord`"
+    explain: "A derived ordering compares fields in declaration order. Declare `major`, `minor`, `patch` to get version order."
+
+  - id: e-sort-ord
+    question: "`readings.sort()` fails on a `Vec<Reading>` whose struct derives `PartialEq` and `PartialOrd`. Why?"
+    options:
+      - text: "`sort` requires `T: Ord`, and `Reading` is only `PartialOrd`"
+        correct: true
+      - "`sort` requires `Clone`"
+      - "Vectors of structs cannot be sorted"
+      - "`sort` needs the vector to be declared `mut`, and nothing else"
+    explain: "`Ord` promises an answer for every pair. A struct with an `f64` field cannot be `Ord`; sort it with `sort_by` instead."
+
+  - id: e-hashset
+    question: "What must a struct derive to be stored in a `HashSet`?"
+    options:
+      - text: "`PartialEq`, `Eq` and `Hash`"
+        correct: true
+      - "`Hash` alone"
+      - "`PartialOrd` and `Ord`"
+      - "`Clone` and `Hash`"
+    explain: "A set hashes a value to find it, then compares with `Eq` to tell apart values with the same hash."
+
+  - id: e-default
+    question: "`#[derive(Debug, Default)] struct S { width: u32, title: String, verbose: bool }`. What does `{:?}` print for `S::default()`?"
+    options:
+      - text: "`S { width: 0, title: \"\", verbose: false }`"
+        correct: true
+      - "`S { width: 1, title: \"default\", verbose: false }`"
+      - "Nothing: `S::default()` does not compile without a `new`"
+      - "`S`"
+    explain: "Each field takes its own type's default: 0, an empty `String`, `false`. With `..Default::default()`, a literal fills in the fields it does not list."
+
+  - id: e-private-literal
+    question: "`mod shapes { pub struct Range { low: u32, high: u32 } }`. What happens when `main` writes `shapes::Range { low: 1, high: 2 }`?"
+    options:
+      - text: "E0451: the fields are private outside `shapes`"
+        correct: true
+      - "It compiles: the struct is `pub`"
+      - "E0603: the struct is private"
+      - "E0616: the fields cannot be read"
+    explain: "`pub struct` makes the type visible; each field is private unless it is `pub` too. A literal outside the module cannot name private fields."
+
+  - id: e-newtype
+    question: "A module has `pub struct Username(String);` and `pub fn new(name: &str) -> Username`. What does `Username(String::new())` in `main` give?"
+    options:
+      - text: "E0423: a tuple struct with private fields cannot be built outside its module"
+        correct: true
+      - "An empty `Username`"
+      - "E0308: expected `&str`"
+      - "A panic from `new`"
+    explain: "The tuple struct's constructor is as private as its field. Outside the module, `Username::new` is the only way in."
+
+  - id: e-invariant
+    question: "Why keep `Range`'s fields private, behind a `Range::new` that checks `low <= high`?"
+    options:
+      - text: "Then every `Range` passes the check, and every method can rely on `low <= high`"
+        correct: true
+      - "Private fields make the struct smaller"
+      - "Private fields are faster to read"
+      - "Public fields cannot hold `u32`s"
+    explain: "With public fields, any code could build `Range { low: 10, high: 3 }`, and `len` would overflow far from the mistake."
+
+  - id: e-borrowed-field
+    question: "`struct Word<'a> { text: &'a str }`. A `Word` is made from a `String` declared in an inner block, and used after the block. What happens?"
+    options:
+      - text: "E0597: the `String` does not live long enough"
+        correct: true
+      - "It compiles: the `Word` keeps the text alive"
+      - "It compiles, and the text is copied into the `Word`"
+      - "E0106: missing lifetime"
+    explain: "A borrowing struct cannot outlive what it borrows. An owning `Word { text: String }` has no such tie."
+
+  - id: e-captured-expr
+    question: "`println!(\"{rect.width}\")` fails to compile. Why?"
+    options:
+      - text: "Only a plain variable name can be captured; field access is not supported inside the braces"
+        correct: true
+      - "`rect` must be passed by reference"
+      - "Fields need `{:?}`"
+      - "Captured identifiers need `Display` on the struct"
+    explain: "Pass the expression as an argument, `println!(\"{}\", rect.width)`, or put it in a local variable first."
+
+  - id: e-zero-pad
+    question: "What does `format!(\"{:08}\", -42)` return?"
+    options:
+      - text: "`-0000042`"
+        correct: true
+      - "`00000-42`"
+      - "`-42` with five spaces before it"
+      - "`000000-42`"
+    explain: "The `0` flag pads with zeros after the sign, and the width counts the sign: 8 characters in all."
+
+  - id: e-round
+    question: "What does `format!(\"{:.0} {:.0}\", 2.5, 3.5)` return?"
+    options:
+      - text: "`2 4`"
+        correct: true
+      - "`3 4`"
+      - "`2 3`"
+      - "`2.5 3.5`"
+    explain: "Formatting rounds half to even: an exact half goes to the even digit."
+
+  - id: e-pad
+    question: "A `Display` implementation should honor `{:>10}` and `{:^10}`. How should `fmt` end?"
+    options:
+      - text: "`f.pad(&text)`, with `text` built first"
+        correct: true
+      - "`write!(f, \"{}\", text)`: `write!` applies the width"
+      - "Nothing extra: width works for every `Display`"
+      - "`println!(\"{:>10}\", text)`"
+    explain: "`write!` sends text straight into the `Formatter` and ignores the spec. `pad` applies width, fill and alignment."
+
+  - id: e-writeln-trait
+    question: "`writeln!(report, \"{name}\")` on a `String` fails with E0599, cannot write into `String`. What fixes it?"
+    options:
+      - text: "`use std::fmt::Write;`"
+        correct: true
+      - "`use std::io::Write;`"
+      - "`let mut report`"
+      - "`report.to_string()`"
+    explain: "`writeln!` calls `write_fmt`, a method of the `fmt::Write` trait, which must be in scope. `io::Write` is for files and streams."
+
+  - id: e-fmt-semicolon
+    question: "A `fmt` method's body is `write!(f, \"{}x{}\", self.width, self.height);` with a semicolon. What happens?"
+    options:
+      - text: "E0308: the body returns `()` where `fmt::Result` is expected"
+        correct: true
+      - "It compiles and prints nothing"
+      - "It compiles; the semicolon is ignored"
+      - "A panic when the value is printed"
+    explain: "The semicolon makes `write!` a statement, so there is no tail expression. Remove it."
+
+  - id: e-cmd-explain
+    question: "Print the error index's explanation of E0451, a private field in a struct literal, in the terminal."
+    accept:
+      - rustc --explain E0451
+    pattern: '^rustc --explain E0451$'
+    explain: "The same text as the error's page at doc.rust-lang.org/error_codes."
+
+  - id: e-cmd-hide-dbg
+    question: "Run the package quietly, showing what it prints to standard output but not what `dbg!` writes."
+    accept:
+      - cargo run -q 2>/dev/null
+      - cargo run --quiet 2>/dev/null
+    pattern: '^cargo run (-q|--quiet) 2> ?/dev/null$'
+    explain: "`dbg!` and Cargo's progress lines go to standard error, and `2>/dev/null` discards it."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. The checks build your packages without a network, as the lessons' checks did.
+  tasks:
+    - id: p-span
+      title: Guard a span
+      goal: |
+        `~/lab/exam_span` is a library whose `Span` covers the positions from `start` up to, but not including, `end`, in `src/lib.rs`. Its fields are public, `new` checks nothing, and two methods are left to write. Make it so:
+
+        - the fields are private, with getters `start()` and `end()`;
+        - `Span::new(start, end)` panics when `start` is above `end`;
+        - `contains(n)` says whether `n` is in the span: `Span::new(2, 5)` contains 2, 3 and 4, but not 5;
+        - `merge(&other)` returns the smallest span covering both: `Span::new(2, 5).merge(&Span::new(8, 10))` runs from 2 to 10.
+
+        Keep `len` and `is_empty`, and keep the library free of Clippy warnings.
+      hints:
+        - "`assert!(start <= end, \"…\")` in `new` refuses a backwards span."
+        - "Clippy prefers `(self.start..self.end).contains(&n)` to two comparisons."
+        - "`a.min(b)` and `a.max(b)` pick the smaller and the larger of two numbers. Build the merged span with `Span::new`."
+      folder: /home/learner/lab/exam_span
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_span/src/lib.rs ]; then
+          lib /home/learner/lab/exam_span
+          cat > /home/learner/lab/exam_span/src/lib.rs <<'RS'
+        /// A span of positions from `start` up to, but not including, `end`.
+        pub struct Span {
+            pub start: u32,
+            pub end: u32,
+        }
+
+        impl Span {
+            /// A span from `start` to `end`.
+            pub fn new(start: u32, end: u32) -> Span {
+                Span { start, end }
+            }
+
+            /// How many positions the span covers.
+            pub fn len(&self) -> u32 {
+                self.end - self.start
+            }
+
+            /// Whether the span covers no positions.
+            pub fn is_empty(&self) -> bool {
+                self.start == self.end
+            }
+
+            /// Whether `n` is in the span.
+            pub fn contains(&self, n: u32) -> bool {
+                todo!("is {n} in the span")
+            }
+
+            /// The smallest span that covers both `self` and `other`.
+            pub fn merge(&self, other: &Span) -> Span {
+                todo!("merge with the span from {} to {}", other.start, other.end)
+            }
+        }
+        RS
+        fi
+      checks:
+        - name: new checks its arguments, and the getters return them
+          run: |
+            sy-test /home/learner/lab/exam_span <<'RS'
+            use exam_span::Span;
+            #[test]
+            fn new_and_getters() {
+                let s = Span::new(2, 5);
+                assert_eq!((s.start(), s.end(), s.len()), (2, 5, 3));
+                assert!(!s.is_empty());
+                assert!(Span::new(4, 4).is_empty());
+            }
+            #[test]
+            #[should_panic]
+            fn backwards() {
+                Span::new(5, 2);
+            }
+            RS
+          expect: ok
+        - name: contains and merge
+          run: |
+            sy-test /home/learner/lab/exam_span <<'RS'
+            use exam_span::Span;
+            #[test]
+            fn contains() {
+                let s = Span::new(2, 5);
+                assert!(s.contains(2));
+                assert!(s.contains(4));
+                assert!(!s.contains(5));
+                assert!(!s.contains(1));
+                assert!(!Span::new(3, 3).contains(3));
+            }
+            #[test]
+            fn merge() {
+                let m = Span::new(2, 5).merge(&Span::new(8, 10));
+                assert_eq!((m.start(), m.end()), (2, 10));
+                let m = Span::new(8, 10).merge(&Span::new(2, 5));
+                assert_eq!((m.start(), m.end()), (2, 10));
+                let m = Span::new(1, 9).merge(&Span::new(3, 4));
+                assert_eq!((m.start(), m.end()), (1, 9));
+            }
+            RS
+          expect: ok
+        - name: The fields are private
+          run: grep -c -E 'pub(\([a-z]+\))? +(start|end) *:' /home/learner/lab/exam_span/src/lib.rs
+          expect: "0"
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_span
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_span
+        cat > src/lib.rs <<'RS'
+        /// A span of positions from `start` up to, but not including, `end`.
+        pub struct Span {
+            start: u32,
+            end: u32,
+        }
+
+        impl Span {
+            /// A span from `start` to `end`. Panics if `start` is above `end`.
+            pub fn new(start: u32, end: u32) -> Span {
+                assert!(start <= end, "start {start} is above end {end}");
+                Span { start, end }
+            }
+
+            pub fn start(&self) -> u32 {
+                self.start
+            }
+
+            pub fn end(&self) -> u32 {
+                self.end
+            }
+
+            /// How many positions the span covers.
+            pub fn len(&self) -> u32 {
+                self.end - self.start
+            }
+
+            /// Whether the span covers no positions.
+            pub fn is_empty(&self) -> bool {
+                self.start == self.end
+            }
+
+            /// Whether `n` is in the span.
+            pub fn contains(&self, n: u32) -> bool {
+                (self.start..self.end).contains(&n)
+            }
+
+            /// The smallest span that covers both `self` and `other`.
+            pub fn merge(&self, other: &Span) -> Span {
+                Span::new(self.start.min(other.start), self.end.max(other.end))
+            }
+        }
+        RS
+        cargo build
+
+    - id: p-releases
+      title: Sortable releases
+      goal: |
+        `~/lab/exam_releases` is a library with a `Release`: a name and a version, `major` and `minor`. Code that uses it needs to print releases with `{:?}`, clone them, compare them with `==`, keep them in a `HashSet`, and sort them with `sort()` in version order: by `major`, then `minor`, then, for the same version, by name. Give `Release` all of that with `derive`, writing no `impl` of your own, and keep `Release::new` as it is.
+      hints:
+        - "`sort` and `max` need `Ord`, which needs `PartialOrd` and `Eq`, which need `PartialEq`. A `HashSet` needs `Eq` and `Hash`."
+        - "A derived order compares the fields in the order they are declared. Which field should come first?"
+      folder: /home/learner/lab/exam_releases
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_releases/src/lib.rs ]; then
+          lib /home/learner/lab/exam_releases
+          cat > /home/learner/lab/exam_releases/src/lib.rs <<'RS'
+        /// A release of a program: its name and its version number.
+        pub struct Release {
+            pub name: String,
+            pub major: u32,
+            pub minor: u32,
+        }
+
+        impl Release {
+            pub fn new(name: &str, major: u32, minor: u32) -> Release {
+                Release {
+                    name: String::from(name),
+                    major,
+                    minor,
+                }
+            }
+        }
+        RS
+        fi
+      checks:
+        - name: releases print, clone, compare and go in a HashSet
+          run: |
+            sy-test /home/learner/lab/exam_releases <<'RS'
+            use exam_releases::Release;
+            #[test]
+            fn copies_and_compares() {
+                let r = Release::new("a", 1, 2);
+                let c = r.clone();
+                assert_eq!(r, c);
+                assert_ne!(r, Release::new("a", 1, 3));
+                assert!(format!("{r:?}").starts_with("Release"));
+                let mut seen = std::collections::HashSet::new();
+                seen.insert(r);
+                seen.insert(c);
+                seen.insert(Release::new("b", 1, 2));
+                assert_eq!(seen.len(), 2);
+            }
+            RS
+          expect: ok
+        - name: releases sort by major, minor, then name
+          run: |
+            sy-test /home/learner/lab/exam_releases <<'RS'
+            use exam_releases::Release;
+            #[test]
+            fn sorts_by_version_then_name() {
+                let mut v = vec![
+                    Release::new("b", 1, 2),
+                    Release::new("a", 1, 10),
+                    Release::new("c", 0, 9),
+                    Release::new("a", 1, 2),
+                ];
+                v.sort();
+                let want = vec![
+                    Release::new("c", 0, 9),
+                    Release::new("a", 1, 2),
+                    Release::new("b", 1, 2),
+                    Release::new("a", 1, 10),
+                ];
+                assert_eq!(v, want);
+                assert_eq!(v.iter().max(), Some(&Release::new("a", 1, 10)));
+                assert!(Release::new("z", 0, 1) < Release::new("a", 1, 0));
+            }
+            RS
+          expect: ok
+        - name: No impl written by hand
+          run: grep -c -E '^impl.* for Release' /home/learner/lab/exam_releases/src/lib.rs
+          expect: "0"
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_releases
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_releases
+        cat > src/lib.rs <<'RS'
+        /// A release of a program: its name and its version number.
+        #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        pub struct Release {
+            pub major: u32,
+            pub minor: u32,
+            pub name: String,
+        }
+
+        impl Release {
+            pub fn new(name: &str, major: u32, minor: u32) -> Release {
+                Release {
+                    name: String::from(name),
+                    major,
+                    minor,
+                }
+            }
+        }
+        RS
+        cargo build
+
+    - id: p-money
+      title: Money and a receipt
+      goal: |
+        `~/lab/exam_money` is a library with a `Money` that holds an amount in cents. Write its `Display` and the `receipt` function in `src/lib.rs`:
+
+        - `Money` displays as dollars and cents: 1205 cents is `$12.05`, 5 is `$0.05`, 0 is `$0.00`, and a negative amount has a minus sign before the dollar sign, so -350 is `-$3.50`.
+        - Its `Display` honors width, fill and alignment: `format!("[{:>8}]", Money::new(1205))` is `[  $12.05]`.
+        - `receipt(items)` returns one line per item, each ending in a newline: the name left-aligned in 10 columns, then the amount right-aligned in 10. Build it with `writeln!`. No items give an empty `String`.
+
+        Keep the library free of Clippy warnings.
+      hints:
+        - "Split the amount with `/ 100` and `% 100` on its absolute value, `cents.abs()`, and print the cents with `{:02}`."
+        - "Build the text with `format!`, then end `fmt` with `f.pad(&text)`, which applies the width."
+        - "`writeln!` into a `String` needs `use std::fmt::Write;`. Inside `receipt`, `{amount:>10}` uses your `Display`, padding included."
+      folder: /home/learner/lab/exam_money
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_money/src/lib.rs ]; then
+          lib /home/learner/lab/exam_money
+          cat > /home/learner/lab/exam_money/src/lib.rs <<'RS'
+        use std::fmt;
+
+        /// An amount of money in cents. A negative amount is a debt.
+        pub struct Money {
+            cents: i64,
+        }
+
+        impl Money {
+            pub fn new(cents: i64) -> Money {
+                Money { cents }
+            }
+        }
+
+        impl fmt::Display for Money {
+            fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                write!(f, "{} cents", self.cents)
+            }
+        }
+
+        /// One line per item: the name left-aligned in 10 columns, then the amount right-aligned in 10.
+        pub fn receipt(items: &[(&str, Money)]) -> String {
+            todo!("a receipt for {} items", items.len())
+        }
+        RS
+        fi
+      checks:
+        - name: Money displays as dollars and cents
+          run: |
+            sy-test /home/learner/lab/exam_money <<'RS'
+            use exam_money::Money;
+            #[test]
+            fn dollars_and_cents() {
+                assert_eq!(Money::new(1205).to_string(), "$12.05");
+                assert_eq!(Money::new(5).to_string(), "$0.05");
+                assert_eq!(Money::new(0).to_string(), "$0.00");
+                assert_eq!(Money::new(-350).to_string(), "-$3.50");
+                assert_eq!(Money::new(100000).to_string(), "$1000.00");
+            }
+            RS
+          expect: ok
+        - name: Money honors width, fill and alignment
+          run: |
+            sy-test /home/learner/lab/exam_money <<'RS'
+            use exam_money::Money;
+            #[test]
+            fn width_and_alignment() {
+                assert_eq!(format!("[{:>8}]", Money::new(1205)), "[  $12.05]");
+                assert_eq!(format!("[{:<8}]", Money::new(1205)), "[$12.05  ]");
+                assert_eq!(format!("[{:*^10}]", Money::new(1205)), "[**$12.05**]");
+            }
+            RS
+          expect: ok
+        - name: receipt lines up names and amounts
+          run: |
+            sy-test /home/learner/lab/exam_money <<'RS'
+            use exam_money::{receipt, Money};
+            #[test]
+            fn receipt_lines() {
+                let items = [("coffee", Money::new(350)), ("cake", Money::new(1205))];
+                assert_eq!(receipt(&items), "coffee         $3.50\ncake          $12.05\n");
+                assert_eq!(receipt(&[]), "");
+            }
+            RS
+          expect: ok
+        - name: receipt is built with writeln!
+          run: grep -c 'writeln!' /home/learner/lab/exam_money/src/lib.rs
+          match: '^[1-9]'
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_money
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_money
+        cat > src/lib.rs <<'RS'
+        use std::fmt;
+        use std::fmt::Write;
+
+        /// An amount of money in cents. A negative amount is a debt.
+        pub struct Money {
+            cents: i64,
+        }
+
+        impl Money {
+            pub fn new(cents: i64) -> Money {
+                Money { cents }
+            }
+        }
+
+        impl fmt::Display for Money {
+            fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                let sign = if self.cents < 0 { "-" } else { "" };
+                let cents = self.cents.abs();
+                f.pad(&format!("{sign}${}.{:02}", cents / 100, cents % 100))
+            }
+        }
+
+        /// One line per item: the name left-aligned in 10 columns, then the amount right-aligned in 10.
+        pub fn receipt(items: &[(&str, Money)]) -> String {
+            let mut out = String::new();
+            for (name, amount) in items {
+                writeln!(out, "{name:<10}{amount:>10}").unwrap();
+            }
+            out
+        }
+        RS
+        cargo build

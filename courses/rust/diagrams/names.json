@@ -1,1 +1,14 @@
-["integer-ranges", "toolchain-map", "string-layout", "string-move", "reference-layout", "borrow-timeline", "slice-layout", "struct-layout", "method-receivers"]
+[
+  "integer-ranges",
+  "toolchain-map",
+  "string-layout",
+  "string-move",
+  "reference-layout",
+  "borrow-timeline",
+  "slice-layout",
+  "struct-layout",
+  "method-receivers",
+  "enum-layout",
+  "pattern-places",
+  "module-files"
+]
