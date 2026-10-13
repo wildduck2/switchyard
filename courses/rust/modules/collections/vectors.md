@@ -292,7 +292,7 @@ len 6 capacity 10
 ```
 
 - `capacity()` is how many elements the vector has room for before it needs more memory. The std docs: "This is not to be confused with the length of a vector, which specifies the number of actual elements within the vector."
-- `vec![1, 2, 3, 4, 5]` made room for exactly 5, so the sixth element didn't fit. The push asked for a bigger block, with room for 10. A bigger block is usually somewhere else, so the five elements are copied there and the old block is freed.
+- `vec![1, 2, 3, 4, 5]` made room for exactly 5, so the sixth element didn't fit, and the push asked for a block with room for 10. Unless the memory right after the old block is free, the bigger block is somewhere else: the five elements are copied there and the old block is freed.
 - The Book: "adding a new element onto the end of the vector might require allocating new memory and copying the old elements to the new space, if there isn't enough room to put all the elements next to each other where the vector is currently stored. In that case, the reference to the first element would be pointing to deallocated memory. The borrowing rules prevent programs from ending up in that situation."
 - The compiler doesn't know which push will need more room, so it refuses any push while a reference into the vector is in use. The fixes are the usual ones for E0502: finish with the reference before the push, or clone the value out. The next lesson watches the capacity grow.
 
