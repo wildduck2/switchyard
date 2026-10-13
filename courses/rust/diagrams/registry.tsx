@@ -2,6 +2,7 @@ import type { ComponentType } from "react"
 
 import { EnumLayout, PatternPlaces } from "./enums"
 import { IntegerRanges } from "./integers"
+import { ModuleFiles } from "./modules"
 import { BorrowTimeline, ReferenceLayout, SliceLayout, StringLayout, StringMove } from "./ownership"
 import { MethodReceivers, StructLayout } from "./structs"
 import { ToolchainMap } from "./toolchain"
@@ -21,5 +22,6 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "method-receivers": MethodReceivers,
   "enum-layout": EnumLayout,
   "pattern-places": PatternPlaces,
+  "module-files": ModuleFiles,
   "toolchain-map": ToolchainMap,
 }

@@ -9,5 +9,6 @@
   "struct-layout",
   "method-receivers",
   "enum-layout",
-  "pattern-places"
+  "pattern-places",
+  "module-files"
 ]
