@@ -60,3 +60,48 @@ export function StringLayout({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** let s2 = s1: the three fields are copied to s2, the heap buffer is not, and s1 can no longer be used */
+export function StringMove({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 770 260"
+      label="After let s2 = s1, the stack holds two Strings. s1, greyed out and marked moved, keeps no usable fields. s2 has ptr, len 5 and capacity 5, and its pointer leads to the one heap buffer, h e l l o. Only s2 frees it."
+      caption={caption}
+    >
+      <Text x={252} y={24} bold size={14}>
+        Stack
+      </Text>
+      <Text x={635} y={24} bold size={14}>
+        Heap
+      </Text>
+      <Box x={30} y={44} w={212} h={170} tone="muted" dashed label="s1: String (moved)" mono align="top" />
+      <Field x={40} y={80} name="ptr" value="–" tone="muted" />
+      <Field x={40} y={122} name="len" value="–" tone="muted" />
+      <Field x={40} y={164} name="capacity" value="–" tone="muted" />
+      <Box x={262} y={44} w={212} h={170} tone="plain" dashed label="s2: String" mono align="top" />
+      <Field x={272} y={80} name="ptr" value="•" />
+      <Field x={272} y={122} name="len" value="5" />
+      <Field x={272} y={164} name="capacity" value="5" />
+      <Arrow
+        points={[
+          [440, 97],
+          [494, 97],
+          [494, 120],
+          [518, 120],
+        ]}
+        tone="strong"
+      />
+      <Bytes x={520} y={100} text="hello" />
+      <Text x={136} y={240} size={12} muted>
+        cannot be used, not dropped
+      </Text>
+      <Text x={368} y={240} size={12} muted>
+        the owner: drops the buffer
+      </Text>
+      <Text x={635} y={170} size={12} muted>
+        one buffer, one owner
+      </Text>
+    </Figure>
+  )
+}
