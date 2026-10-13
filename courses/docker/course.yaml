@@ -581,6 +581,7 @@ modules:
     part: Security and supply chain
     title: "Security"
     outcome: "Reduce a container's privileges and exposure with non-root users, capabilities, read-only filesystems, seccomp, secrets handling, and supply-chain checks."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: security-model
         title: "The Docker security model"
@@ -607,6 +608,7 @@ modules:
     part: Security and supply chain
     title: "Engine hardening"
     outcome: "Harden the Engine itself, not just individual containers: run it without root, remap container users, set safe daemon defaults, and check a host against the CIS benchmark."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: rootless-mode
         title: "Rootless mode"

@@ -266,7 +266,7 @@ explain: "The captured run printed `CapEff: 000001ffffffffff` and then `unshare(
 
 ## The profile Docker actually loads
 
-The daemon doesn't hand runc a profile file. It builds an OCI runtime spec, `config.json`, whose `linux.seccomp` section is the exact filter runc installs. On the lab node, dockerd runs its own containerd, which keeps each container's spec in a bundle directory under this path:
+The daemon doesn't hand runc a profile file. It builds an OCI runtime spec, `config.json`, whose `linux.seccomp` section is the exact filter runc installs. On the lab node, dockerd runs its own containerd, which keeps each container's spec in a bundle directory under this path. `/run/docker` belongs to root, so reading the bundles takes `sudo`:
 
 ```bash runnable
 B=/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby
@@ -277,7 +277,7 @@ B=/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby
 ```console runnable
 $ docker run -d --name sc-a alpine:3.22 sleep 1d
 828094e7acc68fc60a171de2dca78a7f250534e5482579359ae8888d14d9a02c
-$ ls $B/$(docker inspect -f '{{.Id}}' sc-a)
+$ sudo ls $B/$(docker inspect -f '{{.Id}}' sc-a)
 bootstrap.json
 config.json
 init.pid
@@ -289,7 +289,7 @@ runtime
 s
 shim-binary-path
 work
-$ jq '.linux.seccomp | {defaultAction, defaultErrnoRet, architectures, flags, rules: (.syscalls | length)}' $B/$(docker inspect -f '{{.Id}}' sc-a)/config.json
+$ sudo jq '.linux.seccomp | {defaultAction, defaultErrnoRet, architectures, flags, rules: (.syscalls | length)}' $B/$(docker inspect -f '{{.Id}}' sc-a)/config.json
 {
   "defaultAction": "SCMP_ACT_ERRNO",
   "defaultErrnoRet": 1,
@@ -316,7 +316,7 @@ $ jq '.linux.seccomp | {defaultAction, defaultErrnoRet, architectures, flags, ru
 Here are the 14 rules, one per line, with the first name of each and how many names it has:
 
 ```console runnable
-$ jq -c '.linux.seccomp.syscalls[] | {first: .names[0], names: (.names | length), action, errnoRet, args}' $B/$(docker inspect -f '{{.Id}}' sc-a)/config.json
+$ sudo jq -c '.linux.seccomp.syscalls[] | {first: .names[0], names: (.names | length), action, errnoRet, args}' $B/$(docker inspect -f '{{.Id}}' sc-a)/config.json
 {"first":"accept","names":361,"action":"SCMP_ACT_ALLOW","errnoRet":null,"args":null}
 {"first":"process_vm_readv","names":3,"action":"SCMP_ACT_ALLOW","errnoRet":null,"args":null}
 {"first":"socket","names":1,"action":"SCMP_ACT_ALLOW","errnoRet":null,"args":[{"index":0,"value":38,"op":"SCMP_CMP_LT"}]}
@@ -345,7 +345,7 @@ $ jq -c '.linux.seccomp.syscalls[] | {first: .names[0], names: (.names | length)
 The 361 names are one list for every CPU, so some of them don't exist on this one:
 
 ```console runnable
-$ jq -r '.linux.seccomp.syscalls[0].names[]' $B/$(docker inspect -f '{{.Id}}' sc-a)/config.json | grep -xE 'mkdir|mkdirat|open|openat|fork|reboot|mount|unshare'
+$ sudo jq -r '.linux.seccomp.syscalls[0].names[]' $B/$(docker inspect -f '{{.Id}}' sc-a)/config.json | grep -xE 'mkdir|mkdirat|open|openat|fork|reboot|mount|unshare'
 fork
 mkdir
 mkdirat
@@ -360,15 +360,15 @@ openat
 The built-in profile is `default.json` from the moby/profiles repository. Moby's `go.mod` pins `github.com/moby/profiles/seccomp v0.2.3`:
 
 ```console runnable
-$ curl -fsSLo /root/lab/default.json https://raw.githubusercontent.com/moby/profiles/seccomp/v0.2.3/seccomp/default.json
-$ jq '{defaultAction, defaultErrnoRet, archMap: (.archMap | length), rules: (.syscalls | length)}' /root/lab/default.json
+$ curl -fsSLo /home/learner/lab/default.json https://raw.githubusercontent.com/moby/profiles/seccomp/v0.2.3/seccomp/default.json
+$ jq '{defaultAction, defaultErrnoRet, archMap: (.archMap | length), rules: (.syscalls | length)}' /home/learner/lab/default.json
 {
   "defaultAction": "SCMP_ACT_ERRNO",
   "defaultErrnoRet": 1,
   "archMap": 9,
   "rules": 33
 }
-$ jq -c '.archMap[1]' /root/lab/default.json
+$ jq -c '.archMap[1]' /home/learner/lab/default.json
 {"architecture":"SCMP_ARCH_AARCH64","subArchitectures":["SCMP_ARCH_ARM"]}
 ```
 
@@ -377,7 +377,7 @@ The file has 33 rules and 9 architecture entries. Only one entry is used: the on
 Most of the 33 rules have conditions:
 
 ```console runnable
-$ jq -c '.syscalls[] | select(.includes or .excludes) | {first: .names[0], names: (.names | length), includes, excludes}' /root/lab/default.json
+$ jq -c '.syscalls[] | select(.includes or .excludes) | {first: .names[0], names: (.names | length), includes, excludes}' /home/learner/lab/default.json
 {"first":"process_vm_readv","names":3,"includes":{"minKernel":"4.8"},"excludes":null}
 {"first":"sync_file_range2","names":2,"includes":{"arches":["ppc64le"]},"excludes":null}
 {"first":"arm_fadvise64_64","names":6,"includes":{"arches":["arm","arm64"]},"excludes":null}
@@ -489,9 +489,9 @@ That is 14 rules. The other 19 are dropped:
 To check that the built-in profile is exactly this file, pass the file itself and compare the two specs:
 
 ```console runnable
-$ docker run -d --name sc-b --security-opt seccomp=/root/lab/default.json alpine:3.22 sleep 1d
+$ docker run -d --name sc-b --security-opt seccomp=/home/learner/lab/default.json alpine:3.22 sleep 1d
 abfb84600af7b7fb6657382c16a0bfdc380ac4ea4480889f07ded6e80f1e4920
-$ cmp <(jq -S .linux.seccomp $B/$(docker inspect -f '{{.Id}}' sc-a)/config.json) <(jq -S .linux.seccomp $B/$(docker inspect -f '{{.Id}}' sc-b)/config.json) && echo identical
+$ cmp <(sudo jq -S .linux.seccomp $B/$(docker inspect -f '{{.Id}}' sc-a)/config.json) <(sudo jq -S .linux.seccomp $B/$(docker inspect -f '{{.Id}}' sc-b)/config.json) && echo identical
 identical
 ```
 
@@ -504,11 +504,11 @@ $ docker run -d --name sc-c --cap-add SYS_ADMIN alpine:3.22 sleep 1d
 edd4f817008b04e3c32a67bb32ae47d5eb7cc863797a7831a79bc37e14ff59ae
 $ docker run -d --name sc-d --cap-drop ALL alpine:3.22 sleep 1d
 fb260f3f6258f58dc3bd2f8741ab70307390ca43cc932413124eaae334ec994a
-$ for c in sc-a sc-c sc-d; do echo "$c $(jq -c '.linux.seccomp | [(.syscalls | length), ([.syscalls[].names[]] | length)]' $B/$(docker inspect -f '{{.Id}}' $c)/config.json)"; done
+$ for c in sc-a sc-c sc-d; do echo "$c $(sudo jq -c '.linux.seccomp | [(.syscalls | length), ([.syscalls[].names[]] | length)]' $B/$(docker inspect -f '{{.Id}}' $c)/config.json)"; done
 sc-a [14,381]
 sc-c [13,405]
 sc-d [13,380]
-$ diff <(jq -c '.linux.seccomp.syscalls[].names' $B/$(docker inspect -f '{{.Id}}' sc-a)/config.json) <(jq -c '.linux.seccomp.syscalls[].names' $B/$(docker inspect -f '{{.Id}}' sc-c)/config.json)
+$ diff <(sudo jq -c '.linux.seccomp.syscalls[].names' $B/$(docker inspect -f '{{.Id}}' sc-a)/config.json) <(sudo jq -c '.linux.seccomp.syscalls[].names' $B/$(docker inspect -f '{{.Id}}' sc-c)/config.json)
 --- /dev/fd/63
 +++ /dev/fd/62
 @@ -9,6 +9,5 @@
@@ -529,7 +529,7 @@ Each pair is [rules, names]. `SYS_ADMIN` takes 381 names to 405:
 `--cap-drop ALL` goes the other way:
 
 ```console runnable
-$ diff <(jq -c '.linux.seccomp.syscalls[].names' $B/$(docker inspect -f '{{.Id}}' sc-a)/config.json) <(jq -c '.linux.seccomp.syscalls[].names' $B/$(docker inspect -f '{{.Id}}' sc-d)/config.json)
+$ diff <(sudo jq -c '.linux.seccomp.syscalls[].names' $B/$(docker inspect -f '{{.Id}}' sc-a)/config.json) <(sudo jq -c '.linux.seccomp.syscalls[].names' $B/$(docker inspect -f '{{.Id}}' sc-d)/config.json)
 --- /dev/fd/63
 +++ /dev/fd/62
 @@ -11,4 +11,3 @@
@@ -570,7 +570,7 @@ explain: "The diff of the two specs shows one 26-name rule replacing two rules: 
 A refused call and a missing capability look the same: both return EPERM. To see who answered, the lab uses a small probe image:
 
 ```console runnable
-$ cat /root/lab/probe/Dockerfile
+$ cat /home/learner/lab/probe/Dockerfile
 FROM alpine:3.22
 RUN apk add --no-cache python3 musl-dev strace util-linux-misc
 COPY --chmod=755 sc /usr/local/bin/sc
@@ -581,7 +581,7 @@ COPY --chmod=755 sc /usr/local/bin/sc
 - `strace` and `util-linux-misc` (for `setarch` and util-linux's `unshare`) are used later.
 
 ```console runnable
-$ cat /root/lab/probe/sc
+$ cat /home/learner/lab/probe/sc
 #!/usr/bin/env python3
 # sc NAME[,ARG...] ...: make each system call in a fresh child process
 # and print what the kernel answered.
@@ -616,7 +616,7 @@ for spec in sys.argv[1:]:
 The parent reports a child that a signal killed. Each call runs in a fresh child, so the side effect of one call (a new user namespace, say) can't change the answer to the next.
 
 ```console runnable
-$ docker build -q -t lab/probe /root/lab/probe
+$ docker build -q -t lab/probe /home/learner/lab/probe
 sha256:4ecaac8364af8afc882a85857c45e446d52af275ba779781266006dc6d4dcff3
 $ docker run --rm lab/probe sc unshare,0x10000000 mount,0,0,0,0,0 reboot,0,0,0,0 keyctl,0 add_key,0,0,0,0,0 bpf,-1,0,0 io_uring_setup,0,0 kcmp,1,1,0,0,0 settimeofday,0,0 acct,0 socket,38,5,0 clone3,0,0 chroot,0
 unshare,0x10000000         -1 EPERM (Operation not permitted)
@@ -642,8 +642,8 @@ Almost everything says EPERM. Two answers stand out:
 To find out which EPERMs are the filter's, copy the profile and change only its default errno to one that none of these calls returns by itself. 42 is `ENOMSG`, "No message of desired type":
 
 ```console runnable
-$ jq '.defaultErrnoRet = 42' /root/lab/default.json > /root/lab/marker.json
-$ docker run --rm --security-opt seccomp=/root/lab/marker.json lab/probe sc unshare,0x10000000 mount,0,0,0,0,0 reboot,0,0,0,0 keyctl,0 add_key,0,0,0,0,0 bpf,-1,0,0 io_uring_setup,0,0 kcmp,1,1,0,0,0 settimeofday,0,0 acct,0 socket,38,5,0 clone3,0,0 chroot,0
+$ jq '.defaultErrnoRet = 42' /home/learner/lab/default.json > /home/learner/lab/marker.json
+$ docker run --rm --security-opt seccomp=/home/learner/lab/marker.json lab/probe sc unshare,0x10000000 mount,0,0,0,0,0 reboot,0,0,0,0 keyctl,0 add_key,0,0,0,0,0 bpf,-1,0,0 io_uring_setup,0,0 kcmp,1,1,0,0,0 settimeofday,0,0 acct,0 socket,38,5,0 clone3,0,0 chroot,0
 unshare,0x10000000         -1 ENOMSG (No message of desired type)
 mount,0,0,0,0,0            -1 ENOMSG (No message of desired type)
 reboot,0,0,0,0             -1 ENOMSG (No message of desired type)
@@ -709,9 +709,9 @@ explain: "Only calls that fall through to the default action change to errno 42.
 `reboot` needs two things: the `CAP_SYS_BOOT` rule in the profile, and the capability itself. Here are all four combinations:
 
 ```console runnable
-$ docker run --rm --security-opt seccomp=/root/lab/marker.json lab/probe sc reboot,0,0,0,0
+$ docker run --rm --security-opt seccomp=/home/learner/lab/marker.json lab/probe sc reboot,0,0,0,0
 reboot,0,0,0,0             -1 ENOMSG (No message of desired type)
-$ docker run --rm --cap-add SYS_BOOT --security-opt seccomp=/root/lab/marker.json lab/probe sc reboot,0,0,0,0
+$ docker run --rm --cap-add SYS_BOOT --security-opt seccomp=/home/learner/lab/marker.json lab/probe sc reboot,0,0,0,0
 reboot,0,0,0,0             -1 EINVAL (Invalid argument)
 $ docker run --rm --security-opt seccomp=unconfined lab/probe sc reboot,0,0,0,0
 reboot,0,0,0,0             -1 EPERM (Operation not permitted)
@@ -747,7 +747,7 @@ root
 `--cap-add SYS_ADMIN` also works, and that is the trap. It doesn't just add `unshare`. It adds 26 calls to the profile, plus the broadest capability Linux has:
 
 ```console runnable
-$ docker run --rm --cap-add SYS_ADMIN --security-opt seccomp=/root/lab/marker.json lab/probe sc unshare,0x10000000 mount,0,0,0,0,0 setns,-1,0 bpf,-1,0,0 clone3,0,0 keyctl,0
+$ docker run --rm --cap-add SYS_ADMIN --security-opt seccomp=/home/learner/lab/marker.json lab/probe sc unshare,0x10000000 mount,0,0,0,0,0 setns,-1,0 bpf,-1,0,0 clone3,0,0 keyctl,0
 unshare,0x10000000         0
 mount,0,0,0,0,0            -1 EFAULT (Bad address)
 setns,-1,0                 -1 EBADF (Bad file descriptor)
@@ -784,7 +784,7 @@ Conditions in one rule must all hold. Separate rules for the same call act as al
 ```console runnable
 $ docker run --rm lab/probe setarch $(uname -m) -R true
 setarch: failed to set personality to aarch64: Operation not permitted
-$ docker run --rm --security-opt seccomp=/root/lab/marker.json lab/probe setarch $(uname -m) -R true
+$ docker run --rm --security-opt seccomp=/home/learner/lab/marker.json lab/probe setarch $(uname -m) -R true
 setarch: failed to set personality to aarch64: No message of desired type
 ```
 
@@ -800,7 +800,7 @@ $ docker run --rm lab/probe setarch --uname-2.6 uname -r
 With `UNAME26`, kernel 6.12 reports itself as 2.6.72, for old programs that can't parse a newer version. `PER_LINUX32` also passes the filter, but this kernel refuses it itself:
 
 ```console runnable
-$ docker run --rm --security-opt seccomp=/root/lab/marker.json lab/probe setarch linux32 true
+$ docker run --rm --security-opt seccomp=/home/learner/lab/marker.json lab/probe setarch linux32 true
 setarch: failed to set personality to linux32: Invalid argument
 $ zcat /proc/config.gz | grep -E 'CONFIG_COMPAT[= ]'
 # CONFIG_COMPAT is not set
@@ -813,7 +813,7 @@ EINVAL, not ENOMSG, so the kernel said no. This kernel was built without 32-bit 
 The three `socket` rules leave out two address families:
 
 ```console runnable
-$ docker run --rm --security-opt seccomp=/root/lab/marker.json lab/probe sc socket,1,1,0 socket,2,1,0 socket,38,5,0 socket,39,2,0 socket,40,1,0 socket,41,2,0
+$ docker run --rm --security-opt seccomp=/home/learner/lab/marker.json lab/probe sc socket,1,1,0 socket,2,1,0 socket,38,5,0 socket,39,2,0 socket,40,1,0 socket,41,2,0
 socket,1,1,0               3
 socket,2,1,0               3
 socket,38,5,0              -1 ENOMSG (No message of desired type)
@@ -863,7 +863,7 @@ $ printf '%#x\n' 2114060288
 `flags & mask == 0` allows every `clone` that creates no namespace: all forks and threads. Anything with a namespace flag, even `CLONE_NEWUSER`, which needs no capability, is refused:
 
 ```console runnable
-$ docker run --rm --security-opt seccomp=/root/lab/marker.json lab/probe sc clone,0x10000011,0,0,0,0 clone,0x40000011,0,0,0,0 clone3,0,0
+$ docker run --rm --security-opt seccomp=/home/learner/lab/marker.json lab/probe sc clone,0x10000011,0,0,0,0 clone,0x40000011,0,0,0,0 clone3,0,0
 clone,0x10000011,0,0,0,0   -1 ENOMSG (No message of desired type)
 clone,0x40000011,0,0,0,0   -1 ENOMSG (No message of desired type)
 clone3,0,0                 -1 ENOSYS (Function not implemented)
@@ -946,14 +946,14 @@ $ docker run --rm lab/probe grep -E '__NR_(mkdir|mkdirat|open|openat|fork|clone)
 A profile of your own replaces the default one. It doesn't add to it. The smallest useful one allows everything except creating directories:
 
 ```console runnable
-$ cat /root/lab/m10/no-mkdir.json
+$ cat /home/learner/lab/m10/no-mkdir.json
 {
   "defaultAction": "SCMP_ACT_ALLOW",
   "syscalls": [
     { "names": ["mkdir", "mkdirat"], "action": "SCMP_ACT_ERRNO" }
   ]
 }
-$ docker run --rm --security-opt seccomp=/root/lab/m10/no-mkdir.json alpine:3.22 sh -c 'mkdir /tmp/x; echo rc=$?; touch /tmp/f && echo touch-ok'
+$ docker run --rm --security-opt seccomp=/home/learner/lab/m10/no-mkdir.json alpine:3.22 sh -c 'mkdir /tmp/x; echo rc=$?; touch /tmp/f && echo touch-ok'
 mkdir: can't create directory '/tmp/x': Operation not permitted
 rc=1
 touch-ok
@@ -962,7 +962,7 @@ touch-ok
 The daemon never sees the file. The CLI reads it, compacts the JSON and sends the text as the option's value:
 
 ```console runnable
-$ docker run -d --name sc-nomkdir --security-opt seccomp=/root/lab/m10/no-mkdir.json alpine:3.22 sleep 1d
+$ docker run -d --name sc-nomkdir --security-opt seccomp=/home/learner/lab/m10/no-mkdir.json alpine:3.22 sleep 1d
 cd34fe61401650e40b59e60a344bef634a751d49582a9a4db9fa5239513b1b9b
 $ docker inspect -f '{{range .HostConfig.SecurityOpt}}{{println .}}{{end}}' sc-nomkdir
 seccomp={"defaultAction":"SCMP_ACT_ALLOW","syscalls":[{"names":["mkdir","mkdirat"],"action":"SCMP_ACT_ERRNO"}]}
@@ -1016,7 +1016,7 @@ So a relative path is resolved where you type the command:
 > The Docker CLI resolves a relative profile path from the working directory where you invoke `docker`. The CLI reads the profile and sends its contents to the daemon, so the profile must be available on the client host when the client and daemon run on separate hosts. (from the docs)
 
 ```console runnable
-$ cd /root/lab/m10 && docker run --rm --security-opt seccomp=no-mkdir.json alpine:3.22 mkdir /tmp/x
+$ cd /home/learner/lab/m10 && docker run --rm --security-opt seccomp=no-mkdir.json alpine:3.22 mkdir /tmp/x
 mkdir: can't create directory '/tmp/x': Operation not permitted
 $ cd / && docker run --rm --security-opt seccomp=no-mkdir.json alpine:3.22 mkdir /tmp/x
 docker: opening seccomp profile (no-mkdir.json) failed: open no-mkdir.json: no such file or directory
@@ -1027,20 +1027,20 @@ Run 'docker run --help' for more information
 Compose also reads the file itself. A relative path counts from the project directory, not from where you run the command. The lab put a copy of the profile next to the Compose file:
 
 ```bash runnable
-cp /root/lab/m10/no-mkdir.json /root/lab/cp/profiles/
+cp /home/learner/lab/m10/no-mkdir.json /home/learner/lab/cp/profiles/
 ```
 
 The project is run from `/`:
 
 ```console runnable
-$ cat /root/lab/cp/compose.yaml
+$ cat /home/learner/lab/cp/compose.yaml
 services:
   app:
     image: alpine:3.22
     command: mkdir /tmp/x
     security_opt:
       - seccomp=./profiles/no-mkdir.json
-$ cd / && docker compose -f /root/lab/cp/compose.yaml up
+$ cd / && docker compose -f /home/learner/lab/cp/compose.yaml up
  Network cp_default Creating
  Network cp_default Creating
  Network cp_default Created
@@ -1055,7 +1055,7 @@ app-1  | mkdir: can't create directory '/tmp/x': Operation not permitted
 app-1 exited with code 1
 $ docker inspect -f '{{json .HostConfig.SecurityOpt}}' cp-app-1
 ["seccomp={\"defaultAction\":\"SCMP_ACT_ALLOW\",\"syscalls\":[{\"names\":[\"mkdir\",\"mkdirat\"],\"action\":\"SCMP_ACT_ERRNO\"}]}"]
-$ docker compose -f /root/lab/cp/compose.yaml down
+$ docker compose -f /home/learner/lab/cp/compose.yaml down
  Container cp-app-1 Stopping
  Container cp-app-1 Stopped
  Container cp-app-1 Removing
@@ -1095,9 +1095,9 @@ That block shows every key at once, not a working profile. `architectures` and `
 `errnoRet` picks the error a rule returns. A profile can make a refusal look like anything:
 
 ```console runnable
-$ cat /root/lab/m10/enospc.json
+$ cat /home/learner/lab/m10/enospc.json
 {"defaultAction":"SCMP_ACT_ALLOW","syscalls":[{"names":["mkdirat"],"action":"SCMP_ACT_ERRNO","errnoRet":28}]}
-$ docker run --rm --security-opt seccomp=/root/lab/m10/enospc.json alpine:3.22 mkdir /tmp/x
+$ docker run --rm --security-opt seccomp=/home/learner/lab/m10/enospc.json alpine:3.22 mkdir /tmp/x
 mkdir: can't create directory '/tmp/x': No space left on device
 ```
 
@@ -1106,9 +1106,9 @@ The disk isn't full. When an error makes no sense, check the profile.
 A misspelled name is skipped, like a name that doesn't exist on the CPU:
 
 ```console runnable
-$ cat /root/lab/m10/typo.json
+$ cat /home/learner/lab/m10/typo.json
 {"defaultAction":"SCMP_ACT_ALLOW","syscalls":[{"names":["mkdirat","no_such_call"],"action":"SCMP_ACT_ERRNO"}]}
-$ docker run --rm --security-opt seccomp=/root/lab/m10/typo.json alpine:3.22 mkdir /tmp/x
+$ docker run --rm --security-opt seccomp=/home/learner/lab/m10/typo.json alpine:3.22 mkdir /tmp/x
 mkdir: can't create directory '/tmp/x': Operation not permitted
 ```
 
@@ -1117,21 +1117,21 @@ mkdir: can't create directory '/tmp/x': Operation not permitted
 `includes` and `excludes` work in your profiles just as in the default one:
 
 ```console runnable
-$ cat /root/lab/m10/kernel7.json
+$ cat /home/learner/lab/m10/kernel7.json
 {"defaultAction":"SCMP_ACT_ALLOW","syscalls":[{"names":["mkdirat"],"action":"SCMP_ACT_ERRNO","includes":{"minKernel":"7.0"}}]}
-$ docker run --rm --security-opt seccomp=/root/lab/m10/kernel7.json alpine:3.22 sh -c 'mkdir /tmp/x && echo created'
+$ docker run --rm --security-opt seccomp=/home/learner/lab/m10/kernel7.json alpine:3.22 sh -c 'mkdir /tmp/x && echo created'
 created
-$ cat /root/lab/m10/kernel6.json
+$ cat /home/learner/lab/m10/kernel6.json
 {"defaultAction":"SCMP_ACT_ALLOW","syscalls":[{"names":["mkdirat"],"action":"SCMP_ACT_ERRNO","includes":{"minKernel":"6"}}]}
-$ docker run --rm --security-opt seccomp=/root/lab/m10/kernel6.json alpine:3.22 true
+$ docker run --rm --security-opt seccomp=/home/learner/lab/m10/kernel6.json alpine:3.22 true
 docker: Error response from daemon: Decoding seccomp profile failed: invalid kernel version: "6", expected "<kernel>.<major>"
 
 Run 'docker run --help' for more information
-$ cat /root/lab/m10/unless-admin.json
+$ cat /home/learner/lab/m10/unless-admin.json
 {"defaultAction":"SCMP_ACT_ALLOW","syscalls":[{"names":["mkdirat"],"action":"SCMP_ACT_ERRNO","excludes":{"caps":["CAP_SYS_ADMIN"]}}]}
-$ docker run --rm --security-opt seccomp=/root/lab/m10/unless-admin.json alpine:3.22 mkdir /tmp/x
+$ docker run --rm --security-opt seccomp=/home/learner/lab/m10/unless-admin.json alpine:3.22 mkdir /tmp/x
 mkdir: can't create directory '/tmp/x': Operation not permitted
-$ docker run --rm --cap-add SYS_ADMIN --security-opt seccomp=/root/lab/m10/unless-admin.json alpine:3.22 sh -c 'mkdir /tmp/x && echo created'
+$ docker run --rm --cap-add SYS_ADMIN --security-opt seccomp=/home/learner/lab/m10/unless-admin.json alpine:3.22 sh -c 'mkdir /tmp/x && echo created'
 created
 ```
 
@@ -1142,8 +1142,8 @@ created
 ### An empty profile is no profile
 
 ```console runnable
-$ echo '{}' > /root/lab/m10/empty.json
-$ docker run --rm --security-opt seccomp=/root/lab/m10/empty.json alpine:3.22 grep -E '^Seccomp' /proc/1/status
+$ echo '{}' > /home/learner/lab/m10/empty.json
+$ docker run --rm --security-opt seccomp=/home/learner/lab/m10/empty.json alpine:3.22 grep -E '^Seccomp' /proc/1/status
 Seccomp:	0
 Seccomp_filters:	0
 ```
@@ -1162,24 +1162,24 @@ Seccomp_filters:	0
 The CLI checks that the file exists and is JSON. Its errors start with `docker:`. `zero.json` is an empty file:
 
 ```bash runnable
-printf '' > /root/lab/m10/zero.json
+printf '' > /home/learner/lab/m10/zero.json
 ```
 
 ```console runnable
-$ docker run --rm --security-opt seccomp=/root/lab/m10/zero.json alpine:3.22 true
-docker: compacting json for seccomp profile (/root/lab/m10/zero.json) failed: unexpected end of JSON input
+$ docker run --rm --security-opt seccomp=/home/learner/lab/m10/zero.json alpine:3.22 true
+docker: compacting json for seccomp profile (/home/learner/lab/m10/zero.json) failed: unexpected end of JSON input
 
 Run 'docker run --help' for more information
-$ cat /root/lab/m10/broken.json
+$ cat /home/learner/lab/m10/broken.json
 {
   "defaultAction": "SCMP_ACT_ALLOW",
 }
-$ docker run --rm --security-opt seccomp=/root/lab/m10/broken.json alpine:3.22 true
-docker: compacting json for seccomp profile (/root/lab/m10/broken.json) failed: invalid character '}' looking for beginning of object key string
+$ docker run --rm --security-opt seccomp=/home/learner/lab/m10/broken.json alpine:3.22 true
+docker: compacting json for seccomp profile (/home/learner/lab/m10/broken.json) failed: invalid character '}' looking for beginning of object key string
 
 Run 'docker run --help' for more information
-$ docker run --rm --security-opt seccomp=/root/lab/m10/nope.json alpine:3.22 true
-docker: opening seccomp profile (/root/lab/m10/nope.json) failed: open /root/lab/m10/nope.json: no such file or directory
+$ docker run --rm --security-opt seccomp=/home/learner/lab/m10/nope.json alpine:3.22 true
+docker: opening seccomp profile (/home/learner/lab/m10/nope.json) failed: open /home/learner/lab/m10/nope.json: no such file or directory
 
 Run 'docker run --help' for more information
 $ docker run --rm --security-opt seccomp= alpine:3.22 true
@@ -1191,15 +1191,15 @@ Run 'docker run --help' for more information
 The daemon checks the structure. Its errors start with `Error response from daemon`:
 
 ```console runnable
-$ cat /root/lab/m10/both.json
+$ cat /home/learner/lab/m10/both.json
 {"defaultAction":"SCMP_ACT_ALLOW","architectures":["SCMP_ARCH_AARCH64"],"archMap":[{"architecture":"SCMP_ARCH_AARCH64","subArchitectures":null}],"syscalls":[]}
-$ docker run --rm --security-opt seccomp=/root/lab/m10/both.json alpine:3.22 true
+$ docker run --rm --security-opt seccomp=/home/learner/lab/m10/both.json alpine:3.22 true
 docker: Error response from daemon: both 'architectures' and 'archMap' are specified in the seccomp profile, use either 'architectures' or 'archMap'
 
 Run 'docker run --help' for more information
-$ cat /root/lab/m10/name-names.json
+$ cat /home/learner/lab/m10/name-names.json
 {"defaultAction":"SCMP_ACT_ALLOW","syscalls":[{"name":"mkdirat","names":["mkdirat"],"action":"SCMP_ACT_ERRNO"}]}
-$ docker run --rm --security-opt seccomp=/root/lab/m10/name-names.json alpine:3.22 true
+$ docker run --rm --security-opt seccomp=/home/learner/lab/m10/name-names.json alpine:3.22 true
 docker: Error response from daemon: both 'name' and 'names' are specified in the seccomp profile, use either 'name' or 'names'
 
 Run 'docker run --help' for more information
@@ -1212,7 +1212,7 @@ runc checks the actions. Its errors are shown in [Every action](#every-action). 
 `--privileged` with a profile of your own applies the profile:
 
 ```console runnable
-$ docker run --rm --privileged --security-opt seccomp=/root/lab/m10/no-mkdir.json alpine:3.22 sh -c 'grep -E ^Seccomp: /proc/1/status; mkdir /tmp/x'
+$ docker run --rm --privileged --security-opt seccomp=/home/learner/lab/m10/no-mkdir.json alpine:3.22 sh -c 'grep -E ^Seccomp: /proc/1/status; mkdir /tmp/x'
 Seccomp:	2
 mkdir: can't create directory '/tmp/x': Operation not permitted
 $ docker run --rm --privileged --security-opt seccomp=builtin alpine:3.22 true
@@ -1262,17 +1262,17 @@ explain: "The CLI opens the file and sends its content, so only the client's wor
 
 ## Every action
 
-Each profile below allows everything and gives `mkdirat` one action. On an arm64 CPU, `mkdirat` is the only call that creates a directory. `exec 2>&1` puts the shell's own messages in the same stream as the output, so they appear in order.
+Each profile below allows everything and gives `mkdirat` one action. On an arm64 CPU, `mkdirat` is the only call that creates a directory. `exec 2>&1` puts the shell's own messages in the same stream as the output, so they appear in order. Reading the kernel log takes root on the node (`kernel.dmesg_restrict` is `1`), so `dmesg` runs with `sudo`.
 
 ### KILL and KILL_PROCESS
 
 ```console runnable
-$ cat /root/lab/m10/act-kill.json; echo
+$ cat /home/learner/lab/m10/act-kill.json; echo
 {"defaultAction":"SCMP_ACT_ALLOW","syscalls":[{"names":["mkdirat"],"action":"SCMP_ACT_KILL"}]}
-$ docker run --rm --security-opt seccomp=/root/lab/m10/act-kill.json alpine:3.22 sh -c 'exec 2>&1; mkdir /tmp/x; echo rc=$?'
+$ docker run --rm --security-opt seccomp=/home/learner/lab/m10/act-kill.json alpine:3.22 sh -c 'exec 2>&1; mkdir /tmp/x; echo rc=$?'
 Bad system call
 rc=159
-$ dmesg | grep type=1326 | tail -1
+$ sudo dmesg | grep type=1326 | tail -1
 [14099.183450] audit: type=1326 audit(1790785624.989:250): auid=4294967295 uid=0 gid=0 ses=4294967295 pid=18095 comm="mkdir" exe="/bin/busybox" sig=31 arch=c00000b7 syscall=34 compat=0 ip=0xffffbc89fa24 code=0x0
 ```
 
@@ -1285,17 +1285,17 @@ $ dmesg | grep type=1326 | tail -1
   - **`code=0x0`**: the filter's answer, where `0x0` means kill the thread.
 
 ```console runnable
-$ docker run --rm --security-opt seccomp=/root/lab/m10/act-kill-process.json alpine:3.22 sh -c 'exec 2>&1; mkdir /tmp/x; echo rc=$?'
+$ docker run --rm --security-opt seccomp=/home/learner/lab/m10/act-kill-process.json alpine:3.22 sh -c 'exec 2>&1; mkdir /tmp/x; echo rc=$?'
 Bad system call
 rc=159
-$ dmesg | grep type=1326 | tail -1
+$ sudo dmesg | grep type=1326 | tail -1
 [14099.388526] audit: type=1326 audit(1790785625.194:251): auid=4294967295 uid=0 gid=0 ses=4294967295 pid=18177 comm="mkdir" exe="/bin/busybox" sig=31 arch=c00000b7 syscall=34 compat=0 ip=0xffffa8bb1a24 code=0x80000000
 ```
 
 Same result, with `code=0x80000000`, the kill-process answer. `mkdir` has a single thread, so killing the thread and killing the process are the same thing. A threaded program shows the difference:
 
 ```console runnable
-$ cat /root/lab/m10/thr.py
+$ cat /home/learner/lab/m10/thr.py
 import ctypes, os, threading
 libc = ctypes.CDLL(None)
 def worker():
@@ -1307,11 +1307,11 @@ t.start()
 t.join(2)
 print("main: still here, worker alive:", t.is_alive(), flush=True)
 os._exit(0)
-$ docker run --rm -v /root/lab/m10/thr.py:/thr.py:ro --security-opt seccomp=/root/lab/m10/act-kill-thread.json lab/probe python3 /thr.py; echo exit=$?
+$ docker run --rm -v /home/learner/lab/m10/thr.py:/thr.py:ro --security-opt seccomp=/home/learner/lab/m10/act-kill-thread.json lab/probe python3 /thr.py; echo exit=$?
 worker: calling mkdirat
 main: still here, worker alive: True
 exit=0
-$ docker run --rm -v /root/lab/m10/thr.py:/thr.py:ro --security-opt seccomp=/root/lab/m10/act-kill-process.json lab/probe python3 /thr.py; echo exit=$?
+$ docker run --rm -v /home/learner/lab/m10/thr.py:/thr.py:ro --security-opt seccomp=/home/learner/lab/m10/act-kill-process.json lab/probe python3 /thr.py; echo exit=$?
 worker: calling mkdirat
 exit=159
 ```
@@ -1322,7 +1322,7 @@ exit=159
 ### TRAP
 
 ```console runnable
-$ docker run --rm --security-opt seccomp=/root/lab/m10/act-trap.json alpine:3.22 sh -c 'exec 2>&1; mkdir /tmp/x; echo rc=$?'
+$ docker run --rm --security-opt seccomp=/home/learner/lab/m10/act-trap.json alpine:3.22 sh -c 'exec 2>&1; mkdir /tmp/x; echo rc=$?'
 Bad system call
 rc=159
 ```
@@ -1330,13 +1330,13 @@ rc=159
 `TRAP` sends `SIGSYS` without killing anything. A program that doesn't handle the signal dies from it, just as with KILL. A program that handles it keeps running:
 
 ```console runnable
-$ cat /root/lab/m10/trap.py
+$ cat /home/learner/lab/m10/trap.py
 import ctypes, signal
 libc = ctypes.CDLL(None, use_errno=True)
 signal.signal(signal.SIGSYS, lambda sig, frame: print("handler: got", signal.Signals(sig).name, flush=True))
 ret = libc.mkdirat(-100, b"/tmp/x", 0o755)
 print("mkdirat returned", ret, "errno", ctypes.get_errno(), flush=True)
-$ docker run --rm -v /root/lab/m10/trap.py:/trap.py:ro --security-opt seccomp=/root/lab/m10/act-trap.json lab/probe python3 /trap.py
+$ docker run --rm -v /home/learner/lab/m10/trap.py:/trap.py:ro --security-opt seccomp=/home/learner/lab/m10/act-trap.json lab/probe python3 /trap.py
 handler: got SIGSYS
 mkdirat returned -1 errno 100
 ```
@@ -1346,7 +1346,7 @@ The handler ran, and then the program went on. The call itself didn't run: `mkdi
 ### TRACE
 
 ```console runnable
-$ docker run --rm --security-opt seccomp=/root/lab/m10/act-trace.json alpine:3.22 mkdir /tmp/x
+$ docker run --rm --security-opt seccomp=/home/learner/lab/m10/act-trace.json alpine:3.22 mkdir /tmp/x
 mkdir: can't create directory '/tmp/x': Function not implemented
 ```
 
@@ -1355,29 +1355,29 @@ mkdir: can't create directory '/tmp/x': Function not implemented
 ### LOG
 
 ```console runnable
-$ docker run --rm --security-opt seccomp=/root/lab/m10/act-log.json alpine:3.22 sh -c 'mkdir /tmp/x && ls -d /tmp/x'
+$ docker run --rm --security-opt seccomp=/home/learner/lab/m10/act-log.json alpine:3.22 sh -c 'mkdir /tmp/x && ls -d /tmp/x'
 /tmp/x
-$ dmesg | grep type=1326 | tail -1
+$ sudo dmesg | grep type=1326 | tail -1
 [14102.437619] audit: type=1326 audit(1790785628.244:254): auid=4294967295 uid=0 gid=0 ses=4294967295 pid=18710 comm="mkdir" exe="/bin/busybox" sig=0 arch=c00000b7 syscall=34 compat=0 ip=0xffff80ed3a24 code=0x7ffc0000
 ```
 
 The call ran, and a record was written with `code=0x7ffc0000` (log). An ERRNO refusal writes nothing. After this run, the last record is still the one above:
 
 ```console runnable
-$ docker run --rm --security-opt seccomp=/root/lab/m10/no-mkdir.json alpine:3.22 mkdir /tmp/x
+$ docker run --rm --security-opt seccomp=/home/learner/lab/m10/no-mkdir.json alpine:3.22 mkdir /tmp/x
 mkdir: can't create directory '/tmp/x': Operation not permitted
-$ dmesg | grep type=1326 | tail -1
+$ sudo dmesg | grep type=1326 | tail -1
 [14102.437619] audit: type=1326 audit(1790785628.244:254): auid=4294967295 uid=0 gid=0 ses=4294967295 pid=18710 comm="mkdir" exe="/bin/busybox" sig=0 arch=c00000b7 syscall=34 compat=0 ip=0xffff80ed3a24 code=0x7ffc0000
 ```
 
 The filter flag `SECCOMP_FILTER_FLAG_LOG` records ERRNO, TRAP and TRACE answers too:
 
 ```console runnable
-$ cat /root/lab/m10/errno-logged.json; echo
+$ cat /home/learner/lab/m10/errno-logged.json; echo
 {"defaultAction":"SCMP_ACT_ALLOW","flags":["SECCOMP_FILTER_FLAG_LOG"],"syscalls":[{"names":["mkdirat"],"action":"SCMP_ACT_ERRNO"}]}
-$ docker run --rm --security-opt seccomp=/root/lab/m10/errno-logged.json alpine:3.22 mkdir /tmp/x
+$ docker run --rm --security-opt seccomp=/home/learner/lab/m10/errno-logged.json alpine:3.22 mkdir /tmp/x
 mkdir: can't create directory '/tmp/x': Operation not permitted
-$ dmesg | grep type=1326 | tail -1
+$ sudo dmesg | grep type=1326 | tail -1
 [14102.784819] audit: type=1326 audit(1790785628.591:255): auid=4294967295 uid=0 gid=0 ses=4294967295 pid=18899 comm="mkdir" exe="/bin/busybox" sig=0 arch=c00000b7 syscall=34 compat=0 ip=0xffff88e3fa24 code=0x50000
 ```
 
@@ -1388,24 +1388,24 @@ $ dmesg | grep type=1326 | tail -1
 A profile whose default is `SCMP_ACT_LOG` allows every call and records each one. In theory, that lists everything a program needs:
 
 ```console runnable
-$ cat /root/lab/m10/log-all.json; echo
+$ cat /home/learner/lab/m10/log-all.json; echo
 {"defaultAction":"SCMP_ACT_LOG","syscalls":[]}
 ```
 
 ```console runnable
-$ docker run --rm --security-opt seccomp=/root/lab/m10/log-all.json alpine:3.22 hostname
+$ docker run --rm --security-opt seccomp=/home/learner/lab/m10/log-all.json alpine:3.22 hostname
 8f3cbd82eb33
-$ dmesg | grep type=1326 | grep 'runc:\[2:INIT\]' | tail -1
+$ sudo dmesg | grep type=1326 | grep 'runc:\[2:INIT\]' | tail -1
 [14152.252882] audit: type=1326 audit(1790785678.060:461): auid=4294967295 uid=0 gid=0 ses=4294967295 pid=21594 comm="runc:[2:INIT]" exe="/runc" sig=0 arch=c00000b7 syscall=25 compat=0 ip=0xffffb3980140 code=0x7ffc0000
-$ dmesg | grep type=1326 | grep 'comm="hostname"' | grep -o 'syscall=[0-9]*' | sort | uniq -c
+$ sudo dmesg | grep type=1326 | grep 'comm="hostname"' | grep -o 'syscall=[0-9]*' | sort | uniq -c
 ```
 
 - The records that did print belong to `runc:[2:INIT]`, runc's own process inside the container. runc installs the filter shortly before it starts your command, so its own last calls pass through the filter too. The last one printed is `fcntl`, number 25 on arm64.
 - Not one record of `hostname` itself made it.
 
 ```console runnable
-$ docker run --rm --security-opt seccomp=/root/lab/m10/act-log.json alpine:3.22 mkdir /tmp/y
-$ dmesg | grep -E 'kauditd_printk_skb|type=1326' | tail -2
+$ docker run --rm --security-opt seccomp=/home/learner/lab/m10/act-log.json alpine:3.22 mkdir /tmp/y
+$ sudo dmesg | grep -E 'kauditd_printk_skb|type=1326' | tail -2
 [14158.482663] kauditd_printk_skb: 186 callbacks suppressed
 [14158.482672] audit: type=1326 audit(1790785684.290:648): auid=4294967295 uid=0 gid=0 ses=4294967295 pid=21820 comm="mkdir" exe="/bin/busybox" sig=0 arch=c00000b7 syscall=34 compat=0 ip=0xffff92ca7a24 code=0x7ffc0000
 ```
@@ -1435,18 +1435,18 @@ $ docker run --rm lab/probe strace -f -c hostname
 ### NOTIFY and invalid actions
 
 ```console runnable
-$ docker run --rm --security-opt seccomp=/root/lab/m10/act-notify.json alpine:3.22 true
+$ docker run --rm --security-opt seccomp=/home/learner/lab/m10/act-notify.json alpine:3.22 true
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: seccomp listenerPath is not set
 
 Run 'docker run --help' for more information
-$ cat /root/lab/m10/notify-listener.json; echo
+$ cat /home/learner/lab/m10/notify-listener.json; echo
 {"defaultAction":"SCMP_ACT_ALLOW","listenerPath":"/run/seccomp-agent.sock","syscalls":[{"names":["mkdirat"],"action":"SCMP_ACT_NOTIFY"}]}
-$ docker run --rm --security-opt seccomp=/root/lab/m10/notify-listener.json alpine:3.22 true; echo rc=$?
+$ docker run --rm --security-opt seccomp=/home/learner/lab/m10/notify-listener.json alpine:3.22 true; echo rc=$?
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: failed to connect with seccomp agent specified in the seccomp profile: dial unix /run/seccomp-agent.sock: connect: no such file or directory
 
 Run 'docker run --help' for more information
 rc=127
-$ docker run --rm --security-opt seccomp=/root/lab/m10/act-deny.json alpine:3.22 true
+$ docker run --rm --security-opt seccomp=/home/learner/lab/m10/act-deny.json alpine:3.22 true
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: string SCMP_ACT_DENY is not a valid action for seccomp
 
 Run 'docker run --help' for more information
@@ -1732,10 +1732,10 @@ explain: "The CLI sends empty MaskedPaths and ReadonlyPaths. /proc/kcore became 
 `RUN` steps run under a seccomp filter as well:
 
 ```console runnable
-$ cat /root/lab/bd/Dockerfile
+$ cat /home/learner/lab/bd/Dockerfile
 FROM alpine:3.22
 RUN grep -E "^Seccomp:" /proc/self/status && unshare -U true
-$ docker build --no-cache --progress plain /root/lab/bd 2>&1 | grep -E '^#5 |^ERROR'
+$ docker build --no-cache --progress plain /home/learner/lab/bd 2>&1 | grep -E '^#5 |^ERROR'
 #5 [2/2] RUN grep -E "^Seccomp:" /proc/self/status && unshare -U true
 #5 0.085 Seccomp:	2
 #5 0.085 unshare: unshare(0x10000000): Operation not permitted
@@ -1808,12 +1808,12 @@ solution: |
 id: allow-unshare
 title: Allow one missing call
 goal: |
-  A program in `alpine:3.22` needs to create user namespaces (`unshare -U true`), and the default profile refuses that. Save Docker's default profile, `https://raw.githubusercontent.com/moby/profiles/seccomp/v0.2.3/seccomp/default.json`, and build `/root/lab/m10/allow-unshare.json` from it with one more rule that allows `unshare`.
+  A program in `alpine:3.22` needs to create user namespaces (`unshare -U true`), and the default profile refuses that. Save Docker's default profile, `https://raw.githubusercontent.com/moby/profiles/seccomp/v0.2.3/seccomp/default.json`, and build `~/lab/m10/allow-unshare.json` from it with one more rule that allows `unshare`.
 
   Run `ns-maker` (`alpine:3.22`, `sleep 1d`) with that profile. Don't add capabilities, don't use `--privileged`, and don't turn seccomp off.
 checks:
   - name: The profile is still an allowlist
-    run: jq -r .defaultAction /root/lab/m10/allow-unshare.json
+    run: jq -r .defaultAction /home/learner/lab/m10/allow-unshare.json
     expect: SCMP_ACT_ERRNO
   - name: ns-maker uses a profile of its own
     run: docker inspect -f '{{range .HostConfig.SecurityOpt}}{{.}}{{end}}' ns-maker | cut -c1-41
@@ -1825,10 +1825,10 @@ checks:
     run: docker exec ns-maker sh -c 'unshare -U true && echo userns-ok'
     expect: userns-ok
 solution: |
-  mkdir -p /root/lab/m10
-  curl -fsSLo /root/lab/m10/default.json https://raw.githubusercontent.com/moby/profiles/seccomp/v0.2.3/seccomp/default.json
-  jq '.syscalls += [{"names": ["unshare"], "action": "SCMP_ACT_ALLOW"}]' /root/lab/m10/default.json > /root/lab/m10/allow-unshare.json
-  docker run -d --name ns-maker --security-opt seccomp=/root/lab/m10/allow-unshare.json alpine:3.22 sleep 1d
+  mkdir -p /home/learner/lab/m10
+  curl -fsSLo /home/learner/lab/m10/default.json https://raw.githubusercontent.com/moby/profiles/seccomp/v0.2.3/seccomp/default.json
+  jq '.syscalls += [{"names": ["unshare"], "action": "SCMP_ACT_ALLOW"}]' /home/learner/lab/m10/default.json > /home/learner/lab/m10/allow-unshare.json
+  docker run -d --name ns-maker --security-opt seccomp=/home/learner/lab/m10/allow-unshare.json alpine:3.22 sleep 1d
 ```
 
 This is exactly what the default profile protects against. With `unshare` allowed, root in `ns-maker` can create a user namespace, and inside it create network and mount namespaces too. That exposes more of the kernel. Allow it only for programs that need it, such as sandboxing tools.
@@ -1840,7 +1840,7 @@ prompt: |
   Write a seccomp profile that allows every system call **except** the ones that create directories, which must fail with an error. Other file operations, such as creating files, must keep working.
 
   The checker runs `alpine:3.22` with your profile.
-file: /root/lab/m10/no-mkdir.json
+file: /home/learner/lab/m10/no-mkdir.json
 lang: json
 starter: |
   {
@@ -1849,13 +1849,13 @@ starter: |
   }
 checks:
   - name: The profile is valid JSON
-    run: jq -r .defaultAction /root/lab/m10/no-mkdir.json
+    run: jq -r .defaultAction /home/learner/lab/m10/no-mkdir.json
     expect: SCMP_ACT_ALLOW
   - name: mkdir fails
-    run: docker run --rm --security-opt seccomp=/root/lab/m10/no-mkdir.json alpine:3.22 sh -c 'mkdir /tmp/x 2>&1; echo rc=$?'
+    run: docker run --rm --security-opt seccomp=/home/learner/lab/m10/no-mkdir.json alpine:3.22 sh -c 'mkdir /tmp/x 2>&1; echo rc=$?'
     match: '.*Operation not permitted\nrc=1'
   - name: Creating files still works
-    run: docker run --rm --security-opt seccomp=/root/lab/m10/no-mkdir.json alpine:3.22 sh -c 'touch /tmp/f && echo files-ok'
+    run: docker run --rm --security-opt seccomp=/home/learner/lab/m10/no-mkdir.json alpine:3.22 sh -c 'touch /tmp/f && echo files-ok'
     expect: files-ok
 solution: |
   {

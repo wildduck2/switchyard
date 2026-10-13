@@ -59,7 +59,7 @@ USER <UID>[:<GID>]
 "The `USER` instruction sets the user name (or UID) and optionally the user group (or GID) to use as the default user and group for the remainder of the current stage. The specified user is used for `RUN` instructions and at runtime runs the relevant `ENTRYPOINT` and `CMD` commands" (from the docs).
 
 ```console runnable
-$ cd /root/lab/nr/web && cat Dockerfile && docker build -q -t nonroot-web:1.0 . >/dev/null && echo built
+$ cd /home/learner/lab/nr/web && cat Dockerfile && docker build -q -t nonroot-web:1.0 . >/dev/null && echo built
 FROM python:3.12-alpine
 RUN adduser -D -u 10001 app
 WORKDIR /srv
@@ -138,7 +138,7 @@ sh: can't create /etc/passwd: Permission denied
 ### Users and groups are numbers
 
 ```console runnable
-$ cd /root/lab/nr/grp && cat Dockerfile && docker build -q -t grp:1 . >/dev/null && docker run --rm grp:1 id
+$ cd /home/learner/lab/nr/grp && cat Dockerfile && docker build -q -t grp:1 . >/dev/null && docker run --rm grp:1 id
 FROM alpine:3.22
 RUN adduser -D -u 10001 app && addgroup app wheel
 USER app
@@ -148,7 +148,7 @@ uid=10001(app) gid=10001(app) groups=10(wheel),10001(app)
 Here `app` is also a member of `wheel` (`addgroup app wheel` adds it in `/etc/group`). With `USER app`, the process gets the primary group from `/etc/passwd` (`gid=10001`) and every group that lists `app` in `/etc/group`: `10(wheel)`.
 
 ```console runnable
-$ cd /root/lab/nr/grp && diff Dockerfile Dockerfile.group; docker build -q -f Dockerfile.group -t grp:2 . >/dev/null && docker run --rm grp:2 id
+$ cd /home/learner/lab/nr/grp && diff Dockerfile Dockerfile.group; docker build -q -f Dockerfile.group -t grp:2 . >/dev/null && docker run --rm grp:2 id
 --- Dockerfile
 +++ Dockerfile.group
 @@ -1,3 +1,3 @@
@@ -162,7 +162,7 @@ uid=10001(app) gid=10001(app) groups=10001(app)
 With `USER app:app`, `wheel` is gone. "Note that when specifying a group for the user, the user will have *only* the specified group membership. Any other configured group memberships will be ignored" (from the docs).
 
 ```console runnable
-$ cd /root/lab/nr/grp && cat Dockerfile.uid && docker build --progress plain --no-cache -f Dockerfile.uid -t grp:3 . 2>&1 | grep -A2 'RUN id' | tail -2; docker run --rm grp:3 sh -c 'id; touch /x'
+$ cd /home/learner/lab/nr/grp && cat Dockerfile.uid && docker build --progress plain --no-cache -f Dockerfile.uid -t grp:3 . 2>&1 | grep -A2 'RUN id' | tail -2; docker run --rm grp:3 sh -c 'id; touch /x'
 FROM alpine:3.22
 USER 4242
 RUN id
@@ -196,7 +196,7 @@ RUN groupadd -r postgres && useradd --no-log-init -r -g postgres postgres
 - `--no-log-init`: don't add the user to the `lastlog` and `faillog` databases.
 
 ```console runnable
-$ cd /root/lab/nr/deb && cat Dockerfile && docker build -q -t pg-user:1 . >/dev/null && docker run --rm pg-user:1 sh -c 'id; grep postgres /etc/passwd'
+$ cd /home/learner/lab/nr/deb && cat Dockerfile && docker build -q -t pg-user:1 . >/dev/null && docker run --rm pg-user:1 sh -c 'id; grep postgres /etc/passwd'
 FROM debian:bookworm-slim
 RUN groupadd -r postgres && useradd --no-log-init -r -g postgres postgres
 USER postgres
@@ -207,7 +207,7 @@ postgres:x:999:999::/home/postgres:/bin/sh
 `postgres` got UID and GID 999: the top of the system range.
 
 ```console runnable
-$ cd /root/lab/nr/deb && diff Dockerfile Dockerfile.other; docker build -q -f Dockerfile.other -t pg-user:2 . >/dev/null && docker run --rm pg-user:2 id
+$ cd /home/learner/lab/nr/deb && diff Dockerfile Dockerfile.other; docker build -q -f Dockerfile.other -t pg-user:2 . >/dev/null && docker run --rm pg-user:2 id
 --- Dockerfile
 +++ Dockerfile.other
 @@ -1,3 +1,4 @@
@@ -244,7 +244,7 @@ The docs also say: "Avoid installing or using `sudo` as it has unpredictable TTY
 ## Order in the Dockerfile
 
 ```console runnable
-$ cd /root/lab/nr/own && cat Dockerfile.apk; docker build --progress plain -f Dockerfile.apk -t own:apk . 2>&1 | grep -E '^#[0-9]+ [0-9.]+ ERROR|^ERROR' | head -3
+$ cd /home/learner/lab/nr/own && cat Dockerfile.apk; docker build --progress plain -f Dockerfile.apk -t own:apk . 2>&1 | grep -E '^#[0-9]+ [0-9.]+ ERROR|^ERROR' | head -3
 FROM alpine:3.22
 RUN adduser -D -u 10001 app
 USER app
@@ -257,7 +257,7 @@ ERROR: failed to build: failed to solve: process "/bin/sh -c apk add --no-cache 
 `USER app` before `apk add`: the build fails with exit code 99, `Unable to lock database: Permission denied`. `USER` applies to `RUN` too, so everything that needs root goes before it.
 
 ```console runnable
-$ cd /root/lab/nr/own && cat Dockerfile.good; docker build -q -f Dockerfile.good -t own:good . >/dev/null && docker run --rm own:good sh -c 'id -un; ls -ld /srv /srv/data; ls -l /srv/data'
+$ cd /home/learner/lab/nr/own && cat Dockerfile.good; docker build -q -f Dockerfile.good -t own:good . >/dev/null && docker run --rm own:good sh -c 'id -un; ls -ld /srv /srv/data; ls -l /srv/data'
 FROM alpine:3.22
 RUN apk add --no-cache curl \
  && adduser -D -u 10001 app \
@@ -289,7 +289,7 @@ RUN /bin/sh -c apk add --no-cache curl  && a…
 "If the `WORKDIR` doesn't exist, it will be created even if it's not used in any subsequent Dockerfile instruction" (from the docs). Who owns it depends on the order:
 
 ```console runnable
-$ cd /root/lab/nr/own && cat Dockerfile.wd; docker build -q -f Dockerfile.wd -t own:wd . >/dev/null && docker run --rm own:wd ls -ld /srv /srv/data /srv/data/x
+$ cd /home/learner/lab/nr/own && cat Dockerfile.wd; docker build -q -f Dockerfile.wd -t own:wd . >/dev/null && docker run --rm own:wd ls -ld /srv /srv/data /srv/data/x
 FROM alpine:3.22
 RUN adduser -D -u 10001 app
 USER app
@@ -303,7 +303,7 @@ drwxr-xr-x    1 app      app           4096 Oct  5 01:37 /srv/data
 `USER app` **before** `WORKDIR /srv/data`: BuildKit created `/srv/data` owned by `app`, and the `touch` worked. The parent it had to create on the way, `/srv`, belongs to root.
 
 ```console runnable
-$ cd /root/lab/nr/own && diff Dockerfile.wd Dockerfile.wd2; docker build -q -f Dockerfile.wd2 -t own:wd2 . 2>&1 | grep -E 'touch:|exit code'
+$ cd /home/learner/lab/nr/own && diff Dockerfile.wd Dockerfile.wd2; docker build -q -f Dockerfile.wd2 -t own:wd2 . 2>&1 | grep -E 'touch:|exit code'
 --- Dockerfile.wd
 +++ Dockerfile.wd2
 @@ -1,5 +1,5 @@
@@ -323,7 +323,7 @@ ERROR: failed to build: failed to solve: process "/bin/sh -c touch /srv/data/x" 
 "Sets ownership of copied files. Without this flag, files are created with UID and GID of 0" (from the docs). "If you omit the group, either as `--chown=<user>` or `--chown=<user>:`, a username uses the primary GID from its `/etc/passwd` entry. A numeric UID uses the same numeric value for the GID, without looking up `/etc/passwd`" (from the docs).
 
 ```console runnable
-$ cd /root/lab/nr/own && cat Dockerfile && docker build -q -t own:1 . >/dev/null && docker run --rm own:1 ls -ln /srv /srv/conf
+$ cd /home/learner/lab/nr/own && cat Dockerfile && docker build -q -t own:1 . >/dev/null && docker run --rm own:1 ls -ln /srv /srv/conf
 FROM alpine:3.22
 RUN adduser -D -u 10001 app
 WORKDIR /srv
@@ -364,8 +364,8 @@ Every form, after `adduser -D -u 10001 app`, with `ls -ln` for numbers:
 `--chown` costs nothing extra: the files are written with that owner in the `COPY` layer. A separate `RUN chown` is another story:
 
 ```console runnable
-$ cd /root/lab/nr/size && ls -l blob.bin; for f in run flag; do docker build -q -f Dockerfile.$f -t size:$f . >/dev/null; echo "== $f"; docker history --format '{{.Size}}\t{{.CreatedBy}}' size:$f | head -3; done
--rw-r--r--    1 root     root      20000000 Oct  5 01:42 blob.bin
+$ cd /home/learner/lab/nr/size && ls -l blob.bin; for f in run flag; do docker build -q -f Dockerfile.$f -t size:$f . >/dev/null; echo "== $f"; docker history --format '{{.Size}}\t{{.CreatedBy}}' size:$f | head -3; done
+-rw-r--r-- 1 learner learner 20000000 Oct  5 01:42 blob.bin
 == run
 20MB	RUN /bin/sh -c chown -R app:app /srv # build…
 20MB	COPY blob.bin /srv/ # buildkit
@@ -391,7 +391,7 @@ The image with `RUN chown` is 40 MB bigger: with the containerd image store, the
 The docs say: "When using names instead of numeric IDs, BuildKit resolves them using `/etc/passwd` and `/etc/group` in the container's root filesystem. If these files are missing or don't contain the specified names, the build fails." On BuildKit v0.33.0 it doesn't:
 
 ```console runnable
-$ cd /root/lab/nr/own && cat Dockerfile.bad; docker build -q -f Dockerfile.bad -t own:bad . 2>&1 | tail -3
+$ cd /home/learner/lab/nr/own && cat Dockerfile.bad; docker build -q -f Dockerfile.bad -t own:bad . 2>&1 | tail -3
 FROM alpine:3.22
 COPY --chown=ghost:ghost a.txt /srv/
 sha256:491ec471a6d5e6b8b65746f522f909078d78275cf598c28718b6146ad7a6e687
@@ -400,7 +400,7 @@ sha256:491ec471a6d5e6b8b65746f522f909078d78275cf598c28718b6146ad7a6e687
 `COPY --chown=ghost:ghost` in an image with no `ghost`: the build succeeds and prints the image ID.
 
 ```console runnable
-$ cd /root/lab/nr/own && docker build -q -f Dockerfile.bad -t own:bad . >/dev/null && docker run --rm own:bad ls -ln /srv
+$ cd /home/learner/lab/nr/own && docker build -q -f Dockerfile.bad -t own:bad . >/dev/null && docker run --rm own:bad ls -ln /srv
 total 4
 -rw-r--r--    1 0        0                6 Oct  5 01:37 a.txt
 ```
@@ -408,7 +408,7 @@ total 4
 And the file belongs to `0 0`, root.
 
 ```console runnable
-$ cd /root/lab/nr/own && cat Dockerfile.ghost; docker build -q -f Dockerfile.ghost -t own:ghost . >/dev/null && docker run --rm own:ghost ls -ln /srv
+$ cd /home/learner/lab/nr/own && cat Dockerfile.ghost; docker build -q -f Dockerfile.ghost -t own:ghost . >/dev/null && docker run --rm own:ghost ls -ln /srv
 # syntax=docker/dockerfile:1
 FROM alpine:3.22
 COPY --chown=ghost:ghost a.txt /srv/
@@ -439,7 +439,7 @@ The same with the newest Dockerfile frontend, `# syntax=docker/dockerfile:1`. Th
 `us` starts at zero. A name is looked up in `/etc/passwd`, and only if a line matches do the UID and GID change; no match leaves `0` and no error. A numeric ID (`UserOpt_ByID`) sets both UID and GID to that number. A typo in `--chown` gives you root-owned files without a warning, so check the result with `ls -ln`, or use numbers.
 
 ```console runnable
-$ cd /root/lab/nr/own && cat Dockerfile.link; docker build -q -f Dockerfile.link -t own:link . >/dev/null && docker run --rm own:link ls -ln /srv
+$ cd /home/learner/lab/nr/own && cat Dockerfile.link; docker build -q -f Dockerfile.link -t own:link . >/dev/null && docker run --rm own:link ls -ln /srv
 FROM alpine:3.22
 RUN adduser -D -u 10001 app
 COPY --link --chown=app:app a.txt /srv/named.txt
@@ -643,7 +643,7 @@ exec "$@"
 `gosu USER COMMAND` switches to the user and replaces itself with the command. Alpine's equivalent is `su-exec`:
 
 ```console runnable
-$ cd /root/lab/nr/gate && cat entrypoint.sh Dockerfile && docker build -q -t gate . >/dev/null && echo built
+$ cd /home/learner/lab/nr/gate && cat entrypoint.sh Dockerfile && docker build -q -t gate . >/dev/null && echo built
 #!/bin/sh
 set -e
 if [ "$(id -u)" = 0 ]; then
@@ -663,15 +663,15 @@ built
 - Otherwise it just runs the command.
 
 ```console runnable
-$ mkdir -p /root/lab/nr/gate/hostdata && ls -ldn /root/lab/nr/gate/hostdata && docker run --rm -v /root/lab/nr/gate/hostdata:/data gate; ls -ldn /root/lab/nr/gate/hostdata
-drwxr-xr-x    2 0        0             4096 Oct  5 01:39 /root/lab/nr/gate/hostdata
+$ mkdir -p /home/learner/lab/nr/gate/hostdata && ls -ldn /home/learner/lab/nr/gate/hostdata && docker run --rm -v /home/learner/lab/nr/gate/hostdata:/data gate; ls -ldn /home/learner/lab/nr/gate/hostdata
+drwxr-xr-x 2 1000 1000 4096 Oct  5 01:39 /home/learner/lab/nr/gate/hostdata
 uid=10001(app) gid=10001(app) groups=10001(app)
 total 4
 -rw-r--r--    1 10001    10001            3 Oct  5 01:39 f
-drwxr-xr-x    2 10001    10001         4096 Oct  5 01:39 /root/lab/nr/gate/hostdata
+drwxr-xr-x 2 10001 10001 4096 Oct  5 01:39 /home/learner/lab/nr/gate/hostdata
 ```
 
-A bind-mounted folder owned by root, and the command, as `app`, can write to it. Note the last line: **the node's folder now belongs to 10001**. The entrypoint changed ownership on the host.
+A bind-mounted folder owned by you (UID 1000, from `mkdir`), and the command, as `app`, can write to it. Note the last line: **the node's folder now belongs to 10001**. The entrypoint changed ownership on the host.
 
 ```console runnable
 $ docker run -d --name gated gate sleep 1d >/dev/null; docker top gated -o user,pid,args; docker exec gated grep -E '^(Uid|CapEff)' /proc/1/status
@@ -691,7 +691,7 @@ uid=10001(app) gid=10001(app) groups=10001(app)
 `--user 10001` skips the root branch entirely, so the script just runs the command.
 
 ```console runnable
-$ docker run --rm --user 10001 -v /root/lab/nr/gate/fresh:/data gate; echo "exit $?"
+$ docker run --rm --user 10001 -v /home/learner/lab/nr/gate/fresh:/data gate; echo "exit $?"
 uid=10001(app) gid=10001(app) groups=10001(app)
 sh: can't create /data/f: Permission denied
 total 0
@@ -709,7 +709,7 @@ Storage mounted into a container has its own owner, and the image's `USER` doesn
 ### Named volumes
 
 ```console runnable
-$ cd /root/lab/nr/vol && cat Dockerfile && docker build -q -t vol-own . >/dev/null && docker run --rm -v owndata:/data vol-own
+$ cd /home/learner/lab/nr/vol && cat Dockerfile && docker build -q -t vol-own . >/dev/null && docker run --rm -v owndata:/data vol-own
 FROM alpine:3.22
 RUN adduser -D -u 10001 app && mkdir /data && chown app:app /data
 USER app
@@ -755,7 +755,7 @@ total 4
 The copy happens only once, into an **empty** volume. Later containers, even from other images, find the files and owner as they were left.
 
 ```console runnable
-$ cd /root/lab/nr/vol2 && docker run --rm -v keep:/data vol-own; diff Dockerfile Dockerfile.v2; docker build -q -f Dockerfile.v2 -t vol-own:v2 . >/dev/null && docker run --rm -v keep:/data vol-own:v2
+$ cd /home/learner/lab/nr/vol2 && docker run --rm -v keep:/data vol-own; diff Dockerfile Dockerfile.v2; docker build -q -f Dockerfile.v2 -t vol-own:v2 . >/dev/null && docker run --rm -v keep:/data vol-own:v2
 total 4
 -rw-r--r--    1 10001    10001            3 Oct  5 01:39 f
 --- Dockerfile
@@ -774,27 +774,27 @@ Which is the trap of the next version: the image's `app` became 10002, the volum
 ### Bind mounts
 
 ```console runnable
-$ docker run --rm -v /root/lab/nr/vol/created:/data vol-own; ls -ldn /root/lab/nr/vol/created
+$ docker run --rm -v /home/learner/lab/nr/vol/created:/data vol-own; ls -ldn /home/learner/lab/nr/vol/created
 sh: can't create /data/f: Permission denied
-drwxr-xr-x    2 0        0             4096 Oct  5 01:39 /root/lab/nr/vol/created
+drwxr-xr-x 2 0 0 4096 Oct  5 01:39 /home/learner/lab/nr/vol/created
 ```
 
 A bind mount shows the node's folder as it is. `-v` created the missing folder, owned by root, and `app` can't write.
 
 ```console runnable
-$ mkdir -p /root/lab/nr/vol/mine && chown 10001:10001 /root/lab/nr/vol/mine && docker run --rm -v /root/lab/nr/vol/mine:/data vol-own
+$ mkdir -p /home/learner/lab/nr/vol/mine && sudo chown 10001:10001 /home/learner/lab/nr/vol/mine && docker run --rm -v /home/learner/lab/nr/vol/mine:/data vol-own
 total 4
 -rw-r--r--    1 10001    10001            3 Oct  5 01:39 f
 ```
 
-Create the folder and give it to the container's UID on the host: `chown 10001:10001`. Now it works, and the files it writes belong to 10001 on the host.
+Create the folder and give it to the container's UID on the host: `sudo chown 10001:10001`, since only root can give a file away. Now it works, and the files it writes belong to 10001 on the host.
 
 ```console runnable
-$ mkdir -p /root/lab/nr/vol/shared && docker run --rm --user 0:0 -v /root/lab/nr/vol/shared:/out alpine:3.22 touch /out/by-root; docker run --rm --user 4321:4321 -v /root/lab/nr/vol/shared:/out alpine:3.22 sh -c 'touch /out/by-4321'; chmod 777 /root/lab/nr/vol/shared; docker run --rm --user 4321:4321 -v /root/lab/nr/vol/shared:/out alpine:3.22 touch /out/by-4321; ls -ln /root/lab/nr/vol/shared
+$ mkdir -p /home/learner/lab/nr/vol/shared && docker run --rm --user 0:0 -v /home/learner/lab/nr/vol/shared:/out alpine:3.22 touch /out/by-root; docker run --rm --user 4321:4321 -v /home/learner/lab/nr/vol/shared:/out alpine:3.22 sh -c 'touch /out/by-4321'; chmod 777 /home/learner/lab/nr/vol/shared; docker run --rm --user 4321:4321 -v /home/learner/lab/nr/vol/shared:/out alpine:3.22 touch /out/by-4321; ls -ln /home/learner/lab/nr/vol/shared
 touch: /out/by-4321: Permission denied
 total 0
--rw-r--r--    1 4321     4321             0 Oct  5 01:39 by-4321
--rw-r--r--    1 0        0                0 Oct  5 01:39 by-root
+-rw-r--r-- 1 4321 4321 0 Oct  5 01:39 by-4321
+-rw-r--r-- 1    0    0 0 Oct  5 01:39 by-root
 ```
 
 Any UID works the same way: root writes `by-root`, UID 4321 is refused until the folder is opened to everyone (`chmod 777`), then writes `by-4321`, owned by 4321 on the node. `777` lets every user on the host write there too: prefer giving the folder to the container's UID, or `--user` matching the folder's owner (`--user "$(id -u):$(id -g)"` is the common form for tools that write into your project folder).
@@ -820,7 +820,7 @@ Without options, a tmpfs from `--tmpfs` is root's, mode `1777` (`drwxrwxrwt`, li
 ## Compose
 
 ```console runnable
-$ cd /root/lab/nr/cmp && cat compose.yaml && docker compose -p nrc up 2>&1 | grep 'app-1  |'
+$ cd /home/learner/lab/nr/cmp && cat compose.yaml && docker compose -p nrc up 2>&1 | grep 'app-1  |'
 services:
   app:
     image: alpine:3.22
@@ -842,7 +842,7 @@ app-1  | scratch writable
 `user: "10001:10001"` is `--user`, `group_add` is `--group-add`, and the `tmpfs` entry takes the same options. The named volume `appdata` is mounted on `/data`, a folder `alpine:3.22` doesn't have: the new volume is root's and the write fails, the same rule as above. The tmpfs, created for 10001, works.
 
 ```console runnable
-$ cd /root/lab/nr/cmp && docker compose -p nrc config | sed -n '/user:/p;/group_add:/,/- "2000"/p'; docker inspect -f '{{.Config.User}} {{json .HostConfig.GroupAdd}}' nrc-app-1
+$ cd /home/learner/lab/nr/cmp && docker compose -p nrc config | sed -n '/user:/p;/group_add:/,/- "2000"/p'; docker inspect -f '{{.Config.User}} {{json .HostConfig.GroupAdd}}' nrc-app-1
     group_add:
       - "2000"
     user: 10001:10001
@@ -852,7 +852,7 @@ $ cd /root/lab/nr/cmp && docker compose -p nrc config | sed -n '/user:/p;/group_
 `docker compose config` shows the service's `user` and `group_add`, and the container records the same `User` and `GroupAdd` as `docker run` would.
 
 ```console runnable
-$ cd /root/lab/nr/cmp && docker compose -p nrc down -v 2>&1 | tail -1
+$ cd /home/learner/lab/nr/cmp && docker compose -p nrc down -v 2>&1 | tail -1
  Network nrc_default Removed
 ```
 
@@ -985,7 +985,7 @@ pattern: '^docker (container )?exec ((-it|-ti|-i -t) (-u|--user)[ =](0|root)|(-u
 id: nonroot-web
 title: A web server that isn't root
 goal: |
-  In `/root/lab/m10/nonroot`, create `index.html` containing `<h1>non-root</h1>` and the Dockerfile from this lesson. Build it as `nonroot-web:1.0` and run it in the background as `nr`, published on host port **8127** (container port 8000).
+  In `~/lab/m10/nonroot`, create `index.html` containing `<h1>non-root</h1>` and the Dockerfile from this lesson. Build it as `nonroot-web:1.0` and run it in the background as `nr`, published on host port **8127** (container port 8000).
 checks:
   - name: The image runs as user 10001
     run: docker image inspect -f '{{.Config.User}}' nonroot-web:1.0; docker run --rm nonroot-web:1.0 id -u
@@ -997,22 +997,24 @@ checks:
       10001
     within: 20
 solution: |
-  mkdir -p /root/lab/m10/nonroot && cd /root/lab/m10/nonroot
+  mkdir -p /home/learner/lab/m10/nonroot && cd /home/learner/lab/m10/nonroot
   echo '<h1>non-root</h1>' > index.html
   printf 'FROM python:3.12-alpine\nRUN adduser -D -u 10001 app\nWORKDIR /srv\nCOPY --chown=app:app index.html .\nUSER app\nCMD ["python", "-m", "http.server", "8000"]\n' > Dockerfile
   docker build -t nonroot-web:1.0 .
   docker run -d --name nr -p 8127:8000 nonroot-web:1.0
-  cd /root
+  cd /home/learner
 ```
 
 ```task
 id: shared-dir
 title: A host folder for one UID
 goal: |
-  Create `/root/lab/m10/share` on the node, owned by UID and GID **4321** with mode **750**. Then run `alpine:3.22` in the background as `sharer` (`sleep 1d`), as user `4321:4321`, with the folder mounted at `/share`, and use it to create `/share/ok`.
+  Create `~/lab/m10/share` on the node, owned by UID and GID **4321** with mode **750**. Then run `alpine:3.22` in the background as `sharer` (`sleep 1d`), as user `4321:4321`, with the folder mounted at `/share`, and use it to create `/share/ok`.
+hints:
+  - "Only root can give a folder to another UID: `sudo chown`, then `sudo chmod`, since the folder is no longer yours."
 checks:
   - name: The folder belongs to 4321 with mode 750
-    run: stat -c '%u:%g %a' /root/lab/m10/share
+    run: stat -c '%u:%g %a' /home/learner/lab/m10/share
     expect: "4321:4321 750"
   - name: sharer runs as 4321:4321
     run: docker inspect -f '{{.Config.User}}' sharer; docker exec sharer id -u
@@ -1020,13 +1022,13 @@ checks:
       4321:4321
       4321
   - name: ok was written by the container's user
-    run: stat -c '%u:%g' /root/lab/m10/share/ok
+    run: sudo stat -c '%u:%g' /home/learner/lab/m10/share/ok
     expect: "4321:4321"
 solution: |
-  mkdir -p /root/lab/m10/share
-  chown 4321:4321 /root/lab/m10/share
-  chmod 750 /root/lab/m10/share
-  docker run -d --name sharer --user 4321:4321 -v /root/lab/m10/share:/share alpine:3.22 sleep 1d
+  mkdir -p /home/learner/lab/m10/share
+  sudo chown 4321:4321 /home/learner/lab/m10/share
+  sudo chmod 750 /home/learner/lab/m10/share
+  docker run -d --name sharer --user 4321:4321 -v /home/learner/lab/m10/share:/share alpine:3.22 sleep 1d
   docker exec sharer touch /share/ok
 ```
 
@@ -1037,7 +1039,7 @@ prompt: |
   This image runs as root and writes uploads to `/data`. Change it so that it runs as a user `app` with UID **10001**, can still write to `/data`, including a **new named volume** mounted there, and can no longer write to `/app`.
 
   The checker builds it as `uploader:check` and runs it with a fresh volume.
-file: /root/lab/m10/uploader/Dockerfile
+file: /home/learner/lab/m10/uploader/Dockerfile
 lang: dockerfile
 starter: |
   FROM alpine:3.22
@@ -1050,7 +1052,7 @@ lint:
 before: docker volume rm -f uploads-check >/dev/null 2>&1; true
 checks:
   - name: It runs as 10001
-    run: cd /root/lab/m10/uploader && docker build -q -t uploader:check . >/dev/null && docker run --rm uploader:check id -u
+    run: cd /home/learner/lab/m10/uploader && docker build -q -t uploader:check . >/dev/null && docker run --rm uploader:check id -u
     expect: "10001"
   - name: It writes to a fresh named volume at /data
     run: docker run --rm -v uploads-check:/data uploader:check

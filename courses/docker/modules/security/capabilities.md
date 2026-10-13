@@ -78,7 +78,7 @@ Each process (each thread, in fact) has five sets of capabilities (from the man 
 The kernel shows all five in `/proc/PID/status`, as hexadecimal bitmasks: bit 0 is `CHOWN`, bit 1 `DAC_OVERRIDE`, and so on. A small Python script, kept on the node at `/root/caps.py`, turns them into names:
 
 ```console runnable
-$ cat /root/caps.py
+$ cat ~/caps.py
 import sys
 NAMES = ("CHOWN DAC_OVERRIDE DAC_READ_SEARCH FOWNER FSETID KILL SETGID SETUID SETPCAP "
          "LINUX_IMMUTABLE NET_BIND_SERVICE NET_BROADCAST NET_ADMIN NET_RAW IPC_LOCK IPC_OWNER "
@@ -114,7 +114,7 @@ CapAmb:	0000000000000000
 PID 1 in a default container, root, from the `busybox` image. `CapInh` and `CapAmb` are empty; `CapPrm`, `CapEff` and `CapBnd` are the same mask, `a80425fb`:
 
 ```console runnable
-$ docker run --rm busybox grep Cap /proc/1/status | python3 /root/caps.py
+$ docker run --rm busybox grep Cap /proc/1/status | python3 ~/caps.py
 CapInh: 0000000000000000  0 -
 CapPrm: 00000000a80425fb 14 CHOWN,DAC_OVERRIDE,FOWNER,FSETID,KILL,SETGID,SETUID,SETPCAP,NET_BIND_SERVICE,NET_RAW,SYS_CHROOT,MKNOD,AUDIT_WRITE,SETFCAP
 CapEff: 00000000a80425fb 14 CHOWN,DAC_OVERRIDE,FOWNER,FSETID,KILL,SETGID,SETUID,SETPCAP,NET_BIND_SERVICE,NET_RAW,SYS_CHROOT,MKNOD,AUDIT_WRITE,SETFCAP
@@ -448,7 +448,7 @@ The first run printed `0 0`: success, no error. Without `SETPCAP`: `-1` and `Ope
 ## A non-root user has none
 
 ```console runnable
-$ docker run --rm --user 1000 busybox grep Cap /proc/1/status | python3 /root/caps.py
+$ docker run --rm --user 1000 busybox grep Cap /proc/1/status | python3 ~/caps.py
 CapInh: 0000000000000000  0 -
 CapPrm: 0000000000000000  0 -
 CapEff: 0000000000000000  0 -
@@ -465,7 +465,7 @@ With `--user 1000`, `CapPrm` and `CapEff` are empty: zero capabilities. Only the
 `P` is the process before, `P'` after, `F` the program file's capabilities. For a non-root user running a normal program, `F` is empty and so are `P(inheritable)` and `P(ambient)` (Docker sets neither), so `P'(permitted)` is empty. "if a process with nonzero user IDs performs an execve(2) then any capabilities that are present in its permitted and effective sets will be cleared" (from the man page). Root is the exception: when the real or effective UID is 0, the file's sets "are notionally considered to be all ones", so root gets everything in its bounding set.
 
 ```console runnable
-$ docker run --rm --user 1000 --cap-add NET_ADMIN busybox grep Cap /proc/1/status | python3 /root/caps.py
+$ docker run --rm --user 1000 --cap-add NET_ADMIN busybox grep Cap /proc/1/status | python3 ~/caps.py
 CapInh: 0000000000000000  0 -
 CapPrm: 0000000000000000  0 -
 CapEff: 0000000000000000  0 -
@@ -496,7 +496,7 @@ Even `--cap-add ALL` leaves user 1000 with `CapEff` empty; only the bounding set
 A program file can carry capabilities in an extended attribute, `security.capability`, set with `setcap` (and `SETFCAP`). `capdemo:1` has one such file:
 
 ```console runnable
-$ cat /root/capimg/Dockerfile
+$ cat ~/capimg/Dockerfile
 FROM alpine:3.22
 RUN apk add --no-cache libcap-utils sudo python3 \
  && adduser -D -u 1000 app \
@@ -530,7 +530,7 @@ Received 2 response(s) (0 request(s), 0 broadcast(s))
 The image's normal `arping`, run as `app`: `socket(AF_PACKET,2,0): Operation not permitted`. The same applet from the file with capabilities: it worked (two answers this time). The capabilities came from the file:
 
 ```console runnable
-$ docker run --rm --user app capdemo:1 /opt/raw/busybox grep Cap /proc/self/status | python3 /root/caps.py
+$ docker run --rm --user app capdemo:1 /opt/raw/busybox grep Cap /proc/self/status | python3 ~/caps.py
 CapInh: 0000000000000000  0 -
 CapPrm: 0000000000002400  2 NET_BIND_SERVICE,NET_RAW
 CapEff: 0000000000002400  2 NET_BIND_SERVICE,NET_RAW
@@ -586,7 +586,7 @@ The file with `NET_BIND_SERVICE` did it: `/opt/raw/busybox nc` listens on `:::80
 ## --cap-add and --cap-drop
 
 ```console runnable
-$ docker run --rm --cap-drop ALL busybox grep Cap /proc/1/status | python3 /root/caps.py
+$ docker run --rm --cap-drop ALL busybox grep Cap /proc/1/status | python3 ~/caps.py
 CapInh: 0000000000000000  0 -
 CapPrm: 0000000000000000  0 -
 CapEff: 0000000000000000  0 -
@@ -597,21 +597,21 @@ CapAmb: 0000000000000000  0 -
 `--cap-drop ALL` empties all five sets, bounding included: nothing run in this container can ever gain a capability, not even through `sudo` or file capabilities.
 
 ```console runnable
-$ docker run --rm --cap-drop ALL --cap-add CHOWN --cap-add net_bind_service busybox grep CapEff /proc/1/status | python3 /root/caps.py
+$ docker run --rm --cap-drop ALL --cap-add CHOWN --cap-add net_bind_service busybox grep CapEff /proc/1/status | python3 ~/caps.py
 CapEff: 0000000000000401  2 CHOWN,NET_BIND_SERVICE
 ```
 
 `--cap-drop ALL --cap-add CHOWN --cap-add net_bind_service`: exactly those two, `401` (bits 0 and 10). The name was written in lower case and without `CAP_`; both are accepted.
 
 ```console runnable
-$ docker run --rm --cap-add ALL --cap-drop MKNOD busybox grep CapEff /proc/1/status | python3 /root/caps.py
+$ docker run --rm --cap-add ALL --cap-drop MKNOD busybox grep CapEff /proc/1/status | python3 ~/caps.py
 CapEff: 000001fff7ffffff 40 CHOWN,DAC_OVERRIDE,DAC_READ_SEARCH,FOWNER,FSETID,KILL,SETGID,SETUID,SETPCAP,LINUX_IMMUTABLE,NET_BIND_SERVICE,NET_BROADCAST,NET_ADMIN,NET_RAW,IPC_LOCK,IPC_OWNER,SYS_MODULE,SYS_RAWIO,SYS_CHROOT,SYS_PTRACE,SYS_PACCT,SYS_ADMIN,SYS_BOOT,SYS_NICE,SYS_RESOURCE,SYS_TIME,SYS_TTY_CONFIG,LEASE,AUDIT_WRITE,AUDIT_CONTROL,SETFCAP,MAC_OVERRIDE,MAC_ADMIN,SYSLOG,WAKE_ALARM,BLOCK_SUSPEND,AUDIT_READ,PERFMON,BPF,CHECKPOINT_RESTORE
 ```
 
 The docs' example: "to allow a container to use all capabilities except for `MKNOD`" (from the docs), `--cap-add=ALL --cap-drop=MKNOD`. Forty, everything but `MKNOD`.
 
 ```console runnable
-$ docker run --rm --cap-drop CAP_NET_RAW --cap-drop chown busybox grep CapEff /proc/1/status | python3 /root/caps.py
+$ docker run --rm --cap-drop CAP_NET_RAW --cap-drop chown busybox grep CapEff /proc/1/status | python3 ~/caps.py
 CapEff: 00000000a80405fa 12 DAC_OVERRIDE,FOWNER,FSETID,KILL,SETGID,SETUID,SETPCAP,NET_BIND_SERVICE,SYS_CHROOT,MKNOD,AUDIT_WRITE,SETFCAP
 ```
 
@@ -697,7 +697,7 @@ The order of the checks is the whole behaviour:
 Where the flags appear on the command line doesn't matter:
 
 ```console runnable
-$ docker run --rm --cap-add CHOWN --cap-drop ALL busybox grep CapEff /proc/1/status | python3 /root/caps.py
+$ docker run --rm --cap-add CHOWN --cap-drop ALL busybox grep CapEff /proc/1/status | python3 ~/caps.py
 CapEff: 0000000000000001  1 CHOWN
 ```
 
@@ -762,7 +762,7 @@ add=null drop=null priv=false
 `HostConfig.CapAdd` keeps the names **normalized**, `CAP_CHOWN` and `CAP_KILL`, from `cap_chown` and `Kill`; `CapDrop` keeps `ALL`. A container started without the flags has `null` in both: the default set isn't written into the container, it's computed by the daemon at every start.
 
 ```console runnable
-$ docker exec capped grep CapEff /proc/self/status | python3 /root/caps.py; docker exec --privileged capped grep CapEff /proc/self/status | python3 /root/caps.py
+$ docker exec capped grep CapEff /proc/self/status | python3 ~/caps.py; docker exec --privileged capped grep CapEff /proc/self/status | python3 ~/caps.py
 CapEff: 0000000000000021  2 CHOWN,KILL
 CapEff: 000001ffffffffff 41 CHOWN,DAC_OVERRIDE,DAC_READ_SEARCH,FOWNER,FSETID,KILL,SETGID,SETUID,SETPCAP,LINUX_IMMUTABLE,NET_BIND_SERVICE,NET_BROADCAST,NET_ADMIN,NET_RAW,IPC_LOCK,IPC_OWNER,SYS_MODULE,SYS_RAWIO,SYS_CHROOT,SYS_PTRACE,SYS_PACCT,SYS_ADMIN,SYS_BOOT,SYS_NICE,SYS_RESOURCE,SYS_TIME,SYS_TTY_CONFIG,MKNOD,LEASE,AUDIT_WRITE,AUDIT_CONTROL,SETFCAP,MAC_OVERRIDE,MAC_ADMIN,SYSLOG,WAKE_ALARM,BLOCK_SUSPEND,AUDIT_READ,PERFMON,BPF,CHECKPOINT_RESTORE
 ```
@@ -902,7 +902,7 @@ exit 1
 `date -s` failed: no `SYS_TIME`. Don't add it to try: the wall clock isn't in a namespace, so a container with `SYS_TIME` sets the **host's** clock, for every container and the host itself. Linux does have time namespaces, but they don't cover it: "Time namespaces virtualize the values of two system clocks: CLOCK_MONOTONIC... [and] CLOCK_BOOTTIME" (from the man page, *time_namespaces(7)*), both "nonsettable"; `date -s` sets `CLOCK_REALTIME`, which has one value for the whole machine.
 
 ```console runnable
-$ docker run -d --name tns alpine:3.22 sleep 1d >/dev/null; ID=$(docker inspect -f '{{.Id}}' tns); jq -c '.linux.namespaces' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$ID/config.json
+$ docker run -d --name tns alpine:3.22 sleep 1d >/dev/null; ID=$(docker inspect -f '{{.Id}}' tns); sudo jq -c '.linux.namespaces' /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$ID/config.json
 [{"type":"mount"},{"type":"network"},{"type":"time"},{"type":"uts"},{"type":"pid"},{"type":"ipc"},{"type":"cgroup"}]
 ```
 
@@ -1092,7 +1092,7 @@ And it opens. That, with `SYS_ADMIN`, is what the FUSE example needs.
 
 ```console runnable
 $ ls -l /dev/hwrng
-crw-rw-rw-    1 root     root       10, 183 Oct  5 01:09 /dev/hwrng
+crw-rw-rw- 1 root root 10, 183 Oct 13 09:23 /dev/hwrng
 ```
 
 Character device 10, 183.
@@ -1228,7 +1228,7 @@ $ docker run -d --name dev1 --device /dev/hwrng:/dev/rng:r --device-cgroup-rule 
 "In other words, the container can then do almost everything that the host can do. This flag exists to allow special use-cases, like running Docker within Docker" (from the docs). Each point, measured:
 
 ```console runnable
-$ docker run --rm --privileged busybox grep CapEff /proc/1/status | python3 /root/caps.py
+$ docker run --rm --privileged busybox grep CapEff /proc/1/status | python3 ~/caps.py
 CapEff: 000001ffffffffff 41 CHOWN,DAC_OVERRIDE,DAC_READ_SEARCH,FOWNER,FSETID,KILL,SETGID,SETUID,SETPCAP,LINUX_IMMUTABLE,NET_BIND_SERVICE,NET_BROADCAST,NET_ADMIN,NET_RAW,IPC_LOCK,IPC_OWNER,SYS_MODULE,SYS_RAWIO,SYS_CHROOT,SYS_PTRACE,SYS_PACCT,SYS_ADMIN,SYS_BOOT,SYS_NICE,SYS_RESOURCE,SYS_TIME,SYS_TTY_CONFIG,MKNOD,LEASE,AUDIT_WRITE,AUDIT_CONTROL,SETFCAP,MAC_OVERRIDE,MAC_ADMIN,SYSLOG,WAKE_ALARM,BLOCK_SUSPEND,AUDIT_READ,PERFMON,BPF,CHECKPOINT_RESTORE
 ```
 
@@ -1437,7 +1437,7 @@ $ docker info -f '{{json .SecurityOptions}}'
 Before: the daemon's security options are the built-in seccomp profile and cgroup namespaces.
 
 ```console runnable
-$ jq '. + {"no-new-privileges": true}' /root/daemon.json.bak > /etc/docker/daemon.json && cat /etc/docker/daemon.json
+$ jq '. + {"no-new-privileges": true}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && cat /etc/docker/daemon.json
 {
   "hosts": [
     "unix:///var/run/docker.sock"
@@ -1449,7 +1449,7 @@ $ jq '. + {"no-new-privileges": true}' /root/daemon.json.bak > /etc/docker/daemo
 }
 ```
 
-`jq '. + {...}'` adds the key to a copy of the original file. Then the daemon is restarted (on the node: `sandbox-dockerd restart`; on a systemd host: `sudo systemctl restart docker`).
+`jq '. + {...}'` adds the key to the file as it is and writes the result to `/tmp/d.json`; `/etc/docker` belongs to root, so `sudo mv` puts it in place. Then the daemon is restarted (on the node: `sudo sandbox-dockerd restart`; on a systemd host: `sudo systemctl restart docker`).
 
 ```console runnable
 $ docker info -f '{{json .SecurityOptions}}'
@@ -1482,12 +1482,12 @@ $ docker run --rm busybox grep NoNewPrivs /proc/1/status
 NoNewPrivs:	0
 ```
 
-Back on the original `daemon.json` (restored with `sandbox-dockerd config-reset` and a restart), new containers start with `NoNewPrivs: 0` again.
+Back on the original `daemon.json` (restored with `sudo sandbox-dockerd config-reset` and a restart), new containers start with `NoNewPrivs: 0` again.
 
 ## Compose
 
 ```console runnable
-$ cd /root/capcompose && cat compose.yaml && docker compose up -d 2>&1 | grep -v -i pull
+$ cd ~/capcompose && cat compose.yaml && docker compose up -d 2>&1 | grep -v -i pull
 services:
   app:
     image: busybox
@@ -1518,7 +1518,7 @@ services:
 `cap_drop` and `cap_add` take lists, as in `[ALL]`; `security_opt` takes the same strings as `--security-opt`; `privileged: true` is `--privileged`. `user: "1000"` is quoted so YAML keeps it a string.
 
 ```console runnable
-$ cd /root/capcompose && docker compose config | sed -n '/^services:/,/^networks:/p'
+$ cd ~/capcompose && docker compose config | sed -n '/^services:/,/^networks:/p'
 services:
   app:
     cap_add:
@@ -1548,7 +1548,7 @@ networks:
 `docker compose config` prints the model with each list in block form.
 
 ```console runnable
-$ cd /root/capcompose && docker compose exec app grep -E '^(CapBnd|NoNewPrivs)' /proc/1/status; docker compose exec tools grep CapEff /proc/1/status; docker inspect -f '{{.Name}} add={{json .HostConfig.CapAdd}} drop={{json .HostConfig.CapDrop}} opt={{json .HostConfig.SecurityOpt}} priv={{.HostConfig.Privileged}}' $(docker compose ps -q)
+$ cd ~/capcompose && docker compose exec app grep -E '^(CapBnd|NoNewPrivs)' /proc/1/status; docker compose exec tools grep CapEff /proc/1/status; docker inspect -f '{{.Name}} add={{json .HostConfig.CapAdd}} drop={{json .HostConfig.CapDrop}} opt={{json .HostConfig.SecurityOpt}} priv={{.HostConfig.Privileged}}' $(docker compose ps -q)
 CapBnd:	0000000000000400
 NoNewPrivs:	1
 CapEff:	000001ffffffffff
@@ -1559,7 +1559,7 @@ CapEff:	000001ffffffffff
 `app`: the bounding set is `400`, `NET_BIND_SERVICE` only, and `NoNewPrivs: 1`; `CapEff` would be empty, since `app` runs as user 1000. `tools`: all 41. In `docker inspect`, `app` has `CAP_NET_BIND_SERVICE` (normalized), `ALL` and the security option as written; `tools` is privileged with the daemon's `label=disable`.
 
 ```console runnable
-$ cd /root/capcompose && docker compose down 2>&1 | tail -1
+$ cd ~/capcompose && docker compose down 2>&1 | tail -1
  Network capcompose_default Removed
 ```
 
@@ -1776,7 +1776,7 @@ prompt: |
   Write `pinger.sh`, which replaces any container named `pinger` with a new one from `busybox` running `sleep 1d`, from which the image's `ping` works, with **the smallest possible capability set** and privilege escalation disabled.
 
   The checker runs the script, reads the capabilities, and pings from inside.
-file: /root/lab/m10/pinger.sh
+file: /home/learner/lab/m10/pinger.sh
 lang: shell
 starter: |
   #!/bin/sh
@@ -1786,7 +1786,7 @@ lint:
     match: '--cap-drop[ =]ALL'
 checks:
   - name: The script starts pinger
-    run: sh /root/lab/m10/pinger.sh >/dev/null 2>&1; docker inspect -f '{{.State.Running}}' pinger
+    run: sh /home/learner/lab/m10/pinger.sh >/dev/null 2>&1; docker inspect -f '{{.State.Running}}' pinger
     expect: "true"
   - name: Only NET_RAW is effective, and no new privileges
     run: docker exec pinger grep -E '^(CapEff|NoNewPrivs):' /proc/1/status
