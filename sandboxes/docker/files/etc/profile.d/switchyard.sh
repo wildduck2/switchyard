@@ -1,6 +1,9 @@
 # Switchyard sandbox shell setup
-# root is "learner" at the prompt; another user, such as one a lesson creates, shows as itself
-if [ "$(id -u)" = 0 ]; then
+# root is "learner" at the prompt; another user, such as one a lesson creates, shows as itself.
+# zsh, the terminal's, draws its own prompt, from Oh My Zsh's theme, and keeps ~/.zsh_history
+if [ -n "$ZSH_VERSION" ]; then
+  :
+elif [ "$(id -u)" = 0 ]; then
   export PS1='\[\e[1;32m\]learner@\h\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\$ '
   export HISTFILE=/root/.bash_history
 else

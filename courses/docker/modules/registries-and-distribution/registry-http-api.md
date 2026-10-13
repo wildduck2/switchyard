@@ -1116,9 +1116,9 @@ checks:
     expect: closed
 solution: |
   cd /root/lab/reg
-  status=$(curl -si "$(cat upload.url)" | tr -d '\r')
-  loc=$(echo "$status" | awk 'tolower($1) == "location:" {print $2}')
-  have=$(echo "$status" | awk 'tolower($1) == "range:" {split($2, r, "-"); print r[2] + 1}')
+  answer=$(curl -si "$(cat upload.url)" | tr -d '\r')
+  loc=$(echo "$answer" | awk 'tolower($1) == "location:" {print $2}')
+  have=$(echo "$answer" | awk 'tolower($1) == "range:" {split($2, r, "-"); print r[2] + 1}')
   tail -c +$((have + 1)) blob.bin > rest.bin
   loc=$(curl -si -X PATCH -H 'Content-Type: application/octet-stream' -H "Content-Range: $have-24" --data-binary @rest.bin "$loc" | tr -d '\r' | awk 'tolower($1) == "location:" {print $2}')
   curl -s -X PUT "$loc&digest=sha256:$(sha256sum blob.bin | cut -d' ' -f1)"

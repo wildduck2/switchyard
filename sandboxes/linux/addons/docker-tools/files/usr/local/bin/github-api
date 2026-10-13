@@ -1,0 +1,32 @@
+#!/usr/bin/env node
+// A stand-in for the GitHub REST API on 127.0.0.1:8099, for workflows that act runs on this
+// node (~/.actrc points GITHUB_API_URL at it). It answers the one call Docker's actions
+// make there, GET /repos/{owner}/{repo}, which docker/metadata-action reads for the default
+// branch and the image's title, source and url labels. The docker-tools add-on starts it with
+// each node.
+const http = require("node:http")
+
+http
+  .createServer((req, res) => {
+    const m = req.method === "GET" && req.url.match(/^\/repos\/([^/]+)\/([^/?]+)\/?(\?|$)/)
+    res.setHeader("content-type", "application/json; charset=utf-8")
+    if (!m) {
+      res.statusCode = 404
+      res.end(JSON.stringify({ message: "Not Found" }))
+      return
+    }
+    const [, owner, name] = m
+    res.end(
+      JSON.stringify({
+        name,
+        full_name: `${owner}/${name}`,
+        owner: { login: owner },
+        private: false,
+        html_url: `https://github.com/${owner}/${name}`,
+        description: null,
+        default_branch: "main",
+        license: null,
+      }),
+    )
+  })
+  .listen(8099, "127.0.0.1")

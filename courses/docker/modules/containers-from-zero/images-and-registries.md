@@ -526,7 +526,7 @@ $ curl -s http://mirror:5000/v2/_catalog | jq -c .
 `/v2/_catalog` lists its **repositories**: `library/alpine`, `library/busybox`, `library/nginx` and the others the course has pulled, plus `docker/dockerfile` and `docker/buildkit-syft-scanner` from the `docker` namespace. Registry, then repositories, then (inside each) tags.
 
 ```console runnable
-$ curl -s -H 'Accept: application/vnd.oci.image.index.v1+json' -H 'Accept: application/vnd.docker.distribution.manifest.list.v2+json' -D /root/h.txt http://mirror:5000/v2/library/busybox/manifests/latest | sha256sum; grep -i -E '^(content-type|docker-content-digest)' /root/h.txt; docker image inspect -f '{{index .RepoDigests 0}}' busybox
+$ curl -s -H 'Accept: application/vnd.oci.image.index.v1+json' -H 'Accept: application/vnd.docker.distribution.manifest.list.v2+json' -D /tmp/h.txt http://mirror:5000/v2/library/busybox/manifests/latest | sha256sum; grep -i -E '^(content-type|docker-content-digest)' /tmp/h.txt; docker image inspect -f '{{index .RepoDigests 0}}' busybox
 fd7dc98638c8e305f4dc34e979f1c0fdfdcaeb0fbf8fcff77ae834b6da3d7e6e  -
 Content-Type: application/vnd.oci.image.index.v1+json
 Docker-Content-Digest: sha256:fd7dc98638c8e305f4dc34e979f1c0fdfdcaeb0fbf8fcff77ae834b6da3d7e6e
@@ -585,25 +585,25 @@ solution: |
 id: nginx-history
 title: Read an image's history
 goal: |
-  Pull `nginx:alpine`, then save the build steps behind its layers, one per line and not truncated, to `/root/lab/m01/nginx-history.txt`.
+  Pull `nginx:alpine`, then save the build steps behind its layers, one per line and not truncated, to `~/lab/m01/nginx-history.txt`.
 hints:
   - "`docker image history` has `--no-trunc` and `--format '{{.CreatedBy}}'`."
-  - "Create the folder with `mkdir -p /root/lab/m01` if it does not exist yet."
+  - "Create the folder with `mkdir -p ~/lab/m01` if it does not exist yet."
 checks:
   - name: The file lists nginx's build steps, including its default command
-    run: grep -c 'CMD \["nginx"' /root/lab/m01/nginx-history.txt
+    run: grep -c 'CMD \["nginx"' /home/learner/lab/m01/nginx-history.txt
     match: '[1-9]\d*'
 solution: |
-  mkdir -p /root/lab/m01
+  mkdir -p /home/learner/lab/m01
   docker pull nginx:alpine
-  docker image history --no-trunc --format '{{.CreatedBy}}' nginx:alpine > /root/lab/m01/nginx-history.txt
+  docker image history --no-trunc --format '{{.CreatedBy}}' nginx:alpine > /home/learner/lab/m01/nginx-history.txt
 ```
 
 ```task
 id: pin-digest
 title: Write down the exact image
 goal: |
-  Save the digest name of your local `busybox:latest`, in the form `busybox@sha256:…`, to `/root/lab/m01/busybox.digest`. That name will mean this exact image even after the tag moves.
+  Save the digest name of your local `busybox:latest`, in the form `busybox@sha256:…`, to `~/lab/m01/busybox.digest`. That name will mean this exact image even after the tag moves.
 hints:
   - "`docker image inspect` has the field `RepoDigests`, a list."
   - "`{{index .RepoDigests 0}}` picks its first entry."
@@ -611,7 +611,7 @@ setup: docker pull -q busybox:latest >/dev/null 2>&1
 checks:
   - name: The file holds busybox's digest name
     run: |
-      d=$(cat /root/lab/m01/busybox.digest 2>/dev/null)
+      d=$(cat /home/learner/lab/m01/busybox.digest 2>/dev/null)
       # a missing file and a missing image both read as "", and comparing them would pass
       # before the learner had written anything, so insist on the shape before comparing
       case "$d" in
@@ -621,8 +621,8 @@ checks:
       [ "$d" = "$(docker image inspect -f '{{index .RepoDigests 0}}' busybox:latest)" ] && echo match
     expect: match
 solution: |
-  mkdir -p /root/lab/m01
-  docker image inspect -f '{{index .RepoDigests 0}}' busybox:latest > /root/lab/m01/busybox.digest
+  mkdir -p /home/learner/lab/m01
+  docker image inspect -f '{{index .RepoDigests 0}}' busybox:latest > /home/learner/lab/m01/busybox.digest
 ```
 
 ```task

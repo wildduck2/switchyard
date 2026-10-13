@@ -27,7 +27,7 @@ it("makes the learner, with a sudo that asks no password, and the docker group b
   const s = prepareScript(linux().profile)
   expect(s).toContain(" manpages sudo ")
   expect(s).toContain("groupadd --system docker")
-  expect(s).toContain("useradd --create-home --uid 1000 --shell /bin/bash --groups sudo,docker learner")
+  expect(s).toContain("useradd --create-home --uid 1000 --shell /usr/bin/zsh --groups sudo,docker learner")
   expect(s).toContain("printf 'learner ALL=(ALL:ALL) NOPASSWD: ALL\\n' >/etc/sudoers.d/learner")
   expect(s).toContain("chmod 440 /etc/sudoers.d/learner")
   expect(s).toContain("install -d -o learner -g learner /home/learner/lab")
@@ -44,6 +44,42 @@ it("prompts as Ubuntu does, with whoever is at it", () => {
     env: { PATH: "/usr/bin:/bin", SWITCHYARD_MOTD: "1" },
   })
   expect(r.stdout.toString()).toBe("\\[\\e[01;32m\\]\\u@\\h\\[\\e[00m\\]:\\[\\e[01;34m\\]\\w\\[\\e[00m\\]\\$ ")
+})
+
+/** zsh, the Mac's, with the file sourced the way a login sources it, then `cmd` */
+const zsh = (file: string, cmd: string, env: Record<string, string> = {}) =>
+  Bun.spawnSync(["/bin/zsh", "-f", "-c", `source "$1"; ${cmd}`, "zsh", file], { env: { PATH: "/usr/bin:/bin", ...env }, stderr: "pipe" })
+
+it("opens the terminal in zsh, the learner's and root's login shell", () => {
+  const p = linux().profile
+  const s = prepareScript(p)
+  expect(p.shell).toEqual(["zsh", "-l"])
+  expect(s).toMatch(/ manpages sudo zsh /)
+  expect(s).toContain("chsh -s /usr/bin/zsh root")
+  for (const name of ["home/learner/.zshenv", "home/learner/.zprofile", "home/learner/.zshrc", "root/.zprofile", "root/.zshrc"]) {
+    const r = Bun.spawnSync(["/bin/zsh", "-n", fileAt(name)], { stderr: "pipe" })
+    expect(`${name} ${r.exitCode} ${r.stderr.toString()}`).toBe(`${name} 0 `)
+  }
+})
+
+it("runs /etc/profile on a zsh login, as bash does, for the PATH the add-ons set and the line the terminal opens on", () => {
+  for (const name of ["home/learner/.zprofile", "root/.zprofile"]) expect(text(name)).toContain("emulate sh -c '. /etc/profile'\n")
+  // Ubuntu's /etc/zsh/zshrc sets up completion, which Oh My Zsh does itself
+  expect(text("home/learner/.zshenv")).toContain("skip_global_compinit=1\n")
+})
+
+it("prompts root, in the Admin terminal, as Ubuntu prompts it, without Oh My Zsh", () => {
+  const r = zsh(fileAt("root/.zshrc"), 'print -r -- "$PROMPT"; [[ -o nomatch ]] || print nomatch-off')
+  expect(`${r.stdout}${r.stderr}`).toBe("%B%F{green}%n@%m%f%b:%B%F{blue}%~%f%b%# \nnomatch-off\n")
+  expect(text("root/.zshrc")).not.toContain("oh-my-zsh")
+})
+
+it("opens VS Code's terminal in zsh as well, where Oh My Zsh's rust plugin completes Rust's commands", () => {
+  const settings = JSON.parse(text("usr/local/share/sandbox/vscode/linux.json"))
+  expect(settings["terminal.integrated.defaultProfile.linux"]).toBe("zsh")
+  expect(settings["terminal.integrated.profiles.linux"]).toEqual({ zsh: { path: "/usr/bin/zsh", args: ["-l"] } })
+  const rust = linux().addons.find((a) => a.addon.name === "rust")?.addon
+  expect(`${rust?.install}${rust?.remove}`).not.toContain("vendor-completions")
 })
 
 // these tests run as a user, never root: as root the script would go on to control a daemon

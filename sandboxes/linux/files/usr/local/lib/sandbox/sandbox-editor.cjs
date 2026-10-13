@@ -50,7 +50,7 @@ const VSCODE = {
     ...["--disable-workspace-trust", "--telemetry-level", "off"],
   ],
   /** what a login as the learner sets */
-  env: { HOME: "/home/learner", USER: "learner", LOGNAME: "learner", SHELL: "/bin/bash" },
+  env: { HOME: "/home/learner", USER: "learner", LOGNAME: "learner", SHELL: "/usr/bin/zsh" },
 }
 /** the editor's font, from the node's fonts-jetbrains-mono: the faces the page names, and nothing else */
 const FONTS = "/usr/share/fonts/truetype/jetbrains-mono"

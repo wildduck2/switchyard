@@ -110,6 +110,11 @@ esac
 case "${1:-}" in
   supervise)
     nest
+    # add-ons' services, such as sshd, start with every node, including one started from a
+    # snapshot where nothing was installed
+    for f in /usr/local/lib/sandbox/start.d/*; do
+      [ -x "$f" ] && "$f" >>/var/log/sandbox-start.log 2>&1 </dev/null &
+    done
     echo $$ >"$PIDFILE"
     rm -f "$HOLD" "$FAILED"
     # node 1, the one the runner gives a token, runs VS Code, as this script's own child, so a

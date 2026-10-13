@@ -218,7 +218,7 @@ On their own: `STOPSIGNAL` works (`Config.StopSignal` is `SIGINT`), `MAINTAINER`
 "By default, the container being committed and its processes will be paused while the image is committed. This reduces the likelihood of encountering data corruption during the process of creating the commit. If this behavior is undesired, set the `--pause` option to false" (from the docs).
 
 ```console runnable
-$ echo default:; cat /root/ev_default.txt; echo no-pause:; cat /root/ev_no-pause.txt
+$ echo default:; cat ~/ev_default.txt; echo no-pause:; cat ~/ev_no-pause.txt
 default:
 pause
 commit

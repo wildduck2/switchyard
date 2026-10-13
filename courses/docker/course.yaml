@@ -89,6 +89,7 @@ modules:
     part: Foundations
     title: "Containers from zero"
     outcome: "Explain what containers, images, and registries are, and run, inspect, stop, and remove containers with confidence."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: what-is-a-container
         title: "What a container is"
@@ -116,6 +117,7 @@ modules:
     part: Foundations
     title: "Configuring containers at run time"
     outcome: "Control a container's command, environment, ports, restart behavior, resources, identity and devices with `docker run` flags, and read from the daemon's source what each flag really does."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: command-and-entrypoint-overrides
         title: "Override the command and entrypoint"
@@ -143,6 +145,7 @@ modules:
     part: Foundations
     title: "Images and registries"
     outcome: "Find, pull, inspect, tag, push, save, and remove images, and reference them by tag or by digest."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: image-layers-and-history
         title: "Layers and history"
@@ -166,6 +169,7 @@ modules:
     part: Foundations
     title: "Under the hood"
     outcome: "Explain and reproduce by hand what Docker does to run a container: the component chain, the OCI specs, namespaces, cgroups and overlay filesystems."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: engine-architecture
         title: "The Engine's moving parts"

@@ -22,7 +22,22 @@ prepare:
       # the image's own user goes, so the learner below is 1000, the first user a fresh server's
       # installer makes
       if id ubuntu >/dev/null 2>&1; then userdel ubuntu && rm -rf /home/ubuntu; fi
-      echo "Updating Ubuntu's package lists"
+      # Ubuntu's archive as it stood at one moment, from its snapshot service, for every suite: this
+      # build, every add-on and every apt-get in a node install the same versions, so the lessons'
+      # outputs never change under them. 26.04's main archive carries arm64 as well. The snapshot is
+      # https, and the image has no CA certificates yet: they come first from the release itself,
+      # which never changes after it ships
+      snapshot=20261012T220000Z
+      src() {
+        printf 'Types: deb\nURIs: %s\nSuites: %s\nComponents: main universe restricted multiverse\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' \
+          "$1" "$2" >/etc/apt/sources.list.d/ubuntu.sources
+      }
+      echo "Installing the CA certificates from Ubuntu 26.04's release"
+      src http://archive.ubuntu.com/ubuntu resolute
+      apt-get update -q
+      apt-get install -y -q --no-install-recommends ca-certificates
+      echo "Updating Ubuntu's package lists from its snapshot of $snapshot"
+      src "https://snapshot.ubuntu.com/ubuntu/$snapshot" "resolute resolute-updates resolute-backports resolute-security"
       apt-get update -q
       # GNU coreutils in place of the Rust ones 26.04 ships, so ls, cp and the rest behave and print
       # as the lessons show them. APT's solver removes nothing it was not asked to, so the switch
@@ -45,14 +60,16 @@ prepare:
       echo "Installing the everyday tools"
       apt-get install -y -q --no-install-recommends \
         ca-certificates curl wget git jq nano vim neovim less tree htop procps psmisc iproute2 iputils-ping \
-        bind9-dnsutils netcat-openbsd rsync unzip zip xz-utils zstd file python3 bash-completion man-db manpages sudo \
+        bind9-dnsutils netcat-openbsd rsync unzip zip xz-utils zstd file python3 bash-completion man-db manpages sudo zsh \
         fonts-jetbrains-mono
       # the learner: uid 1000, in sudo, which asks them for no password in their own sandbox, and in
       # docker, made here so a terminal opened before the Docker add-on comes on can use it: a
       # process has only the groups it started with. Their .hushlogin keeps bash's sudo hint quiet,
-      # and their .cache is theirs before an add-on puts anything in it
+      # and their .cache is theirs before an add-on puts anything in it. zsh is their login shell
+      # and root's, so su, sudo -i and VS Code open the shell the terminal does
       groupadd --system docker
-      useradd --create-home --uid 1000 --shell /bin/bash --groups sudo,docker learner
+      useradd --create-home --uid 1000 --shell /usr/bin/zsh --groups sudo,docker learner
+      chsh -s /usr/bin/zsh root
       printf 'learner ALL=(ALL:ALL) NOPASSWD: ALL\n' >/etc/sudoers.d/learner
       chmod 440 /etc/sudoers.d/learner
       runuser -u learner -- sh -c 'touch ~/.hushlogin && mkdir -p ~/.cache'
@@ -92,6 +109,17 @@ prepare:
       rm -rf /opt/vscode-extensions/lhacenmed.cursor-noir-1.0.1/node_modules
       # what installing them logged: VS Code starts logs of its own in each node
       rm -rf /home/learner/.openvscode-server/data/logs
+  - name: shell
+    files: [home/learner/, root/.zprofile, root/.zshrc]
+    run: |
+      # Oh My Zsh for the learner, as its installer sets it up: the whole of it, pinned, in
+      # ~/.oh-my-zsh, writable by them alone, and its template as ~/.zshrc. Root's zsh starts bare
+      echo "Installing Oh My Zsh"
+      f=$(get https://github.com/ohmyzsh/ohmyzsh/archive/083c339e0622bfc144b66ebf1a2e8dbe7d2ada0d.tar.gz cb7965be44c410d99f734748db512d29c3c618b94dd4390045db7d42679c3ba6)
+      mkdir -p /home/learner/.oh-my-zsh
+      tar -xzf "$f" -C /home/learner/.oh-my-zsh --strip-components=1 --no-same-owner
+      chmod -R go-w /home/learner/.oh-my-zsh
+      chown -R learner: /home/learner/.oh-my-zsh /home/learner/.zshenv /home/learner/.zprofile /home/learner/.zshrc
   - name: tidy
     run: |
       install -d -o learner -g learner /home/learner/lab
@@ -107,12 +135,12 @@ prepare:
 files: files/
 entrypoint: [/usr/local/bin/sandbox-dockerd, supervise]
 privileged: true
-shell: [bash, -l]
+shell: [zsh, -l]
 user: learner
 workdir: /home/learner/lab
 resources: { memory: 2048, cpus: 2 }
 nodes: { default: 1, max: 3 }
-ports: [8080-8089]
+ports: [8080-8089, 9090]
 volumes: [/var/lib/docker]
 mirror: true
 editor: { port: 8090 }
@@ -120,3 +148,11 @@ ready:
   run: sandbox-ready && . /etc/os-release && echo "Ubuntu $VERSION_ID"
   timeout: 90
 reset: sandbox-reset
+# before a node is removed, which kills every process in it at once, NFS servers and their
+# clients alike: the containers that use NFS volumes first, while the servers they mount still
+# answer. A process that exits once its hard-mounted server is gone waits for it forever
+stop: |
+  command -v docker >/dev/null || exit 0
+  for v in $(docker volume ls -q 2>/dev/null); do
+    case "$(docker volume inspect -f '{{.Options.type}}' "$v" 2>/dev/null)" in nfs*) docker ps -q --filter volume="$v" ;; esac
+  done | sort -u | xargs -r docker rm -f >/dev/null 2>&1

@@ -1,0 +1,6 @@
+#!/bin/sh
+# The docker-tools add-on's services, started with every node, after each reset and by its
+# install: sshd, for ssh from the other nodes, and the GitHub API stand-in that act's workflows
+# ask. Each starts only when it is not running, so this runs again safely
+pgrep -x -P 1 sshd >/dev/null || { mkdir -p /run/sshd && /usr/sbin/sshd -E /var/log/sshd.log; }
+curl -sf -o /dev/null -m 2 127.0.0.1:8099/repos/lab/app || { setsid github-api >>/var/log/github-api.log 2>&1 </dev/null & }

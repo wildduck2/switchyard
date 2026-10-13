@@ -627,21 +627,21 @@ solution: |
 id: wait-code
 title: Wait for a result
 goal: |
-  Run a container named `job` in the background, from `alpine`, whose command is `sh -c 'sleep 2; exit 7'`. Use `docker wait` to wait for it and save the exit code it prints to `/root/lab/m01/job.txt`.
+  Run a container named `job` in the background, from `alpine`, whose command is `sh -c 'sleep 2; exit 7'`. Use `docker wait` to wait for it and save the exit code it prints to `~/lab/m01/job.txt`.
 hints:
   - "`docker wait NAME` blocks until the container stops, then prints its exit code."
-  - "Create the folder first with `mkdir -p /root/lab/m01`."
+  - "Create the folder first with `mkdir -p ~/lab/m01`."
 checks:
   - name: job exited with 7
     run: docker inspect -f '{{.State.ExitCode}}' job
     expect: "7"
   - name: job.txt holds the exit code
-    run: cat /root/lab/m01/job.txt
+    run: cat /home/learner/lab/m01/job.txt
     expect: "7"
 solution: |
-  mkdir -p /root/lab/m01
+  mkdir -p /home/learner/lab/m01
   docker run -d --name job alpine sh -c 'sleep 2; exit 7'
-  docker wait job > /root/lab/m01/job.txt
+  docker wait job > /home/learner/lab/m01/job.txt
 ```
 
 ```task
@@ -671,7 +671,7 @@ prompt: |
   Write a script that removes **every container created from `alpine`**, running or not, and leaves all other containers alone. Use `docker ps` with `-a`, `-q` and `--filter ancestor=alpine` to find them.
 
   Press **Save to sandbox and check**: the checker first creates a running `alpine` container, a stopped one and a `busybox` one called `keep-me`, then runs your script and looks at what is left.
-file: /root/lab/m01/cleanup.sh
+file: /home/learner/lab/m01/cleanup.sh
 lang: shell
 starter: |
   #!/bin/sh
@@ -688,7 +688,7 @@ before: |
   docker create --name alp-stop alpine true >/dev/null
 checks:
   - name: Your script runs
-    run: sh /root/lab/m01/cleanup.sh >/dev/null 2>&1; echo done
+    run: sh /home/learner/lab/m01/cleanup.sh >/dev/null 2>&1; echo done
     expect: done
   - name: No alpine containers are left
     run: docker ps -aq --filter ancestor=alpine | wc -l

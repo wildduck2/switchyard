@@ -156,7 +156,7 @@ describe("the editor's gate", () => {
       "/opt/openvscode-server/node",
       "/opt/openvscode-server/out/server-main.js",
     ])
-    expect(gate.vscode.env).toEqual({ HOME: "/home/learner", USER: "learner", LOGNAME: "learner", SHELL: "/bin/bash" })
+    expect(gate.vscode.env).toEqual({ HOME: "/home/learner", USER: "learner", LOGNAME: "learner", SHELL: "/usr/bin/zsh" })
     expect(gate.vscode.args).toContain("--connection-token-file")
     expect(gate.vscode.args.join(" ")).toContain("--host 127.0.0.1 --port 8091")
     expect(gate.vscode.args.join(" ")).toContain("--default-folder /home/learner/lab")

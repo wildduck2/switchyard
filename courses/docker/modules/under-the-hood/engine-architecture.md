@@ -81,34 +81,36 @@ Container `web` runs nginx with `-p 8080:80`. Every process on the node, as a tr
 
 ```console runnable
 $ ps -e -o pid,ppid,args --forest | grep -v -e u1.sh -e 'ps -e' -e 'grep -v'
-  PID  PPID COMMAND
-    1     0 /sbin/docker-init -- /usr/local/bin/sandbox-dockerd supervise
-    7     1  \_ /bin/sh /usr/local/bin/sandbox-dockerd supervise
- 4490     7  |   \_ docker-init -- dockerd
- 4505  4490  |       \_ dockerd
- 4513  4505  |           \_ /usr/local/bin/containerd --config /var/run/docker/containerd/containerd.toml
- 5821  4505  |           \_ /usr/local/bin/docker-proxy -proto tcp -host-ip 0.0.0.0 -host-port 8080 -container-ip 172.17.0.2 -container-port 80 -use-listen-fd
- 5826  4505  |           \_ /usr/local/bin/docker-proxy -proto tcp -host-ip :: -host-port 8080 -container-ip 172.17.0.2 -container-port 80 -use-listen-fd
-   16     1  \_ sshd: /usr/sbin/sshd -E /var/log/sshd.log [listener] 0 of 10-100 startups
-   19     1  \_ node /usr/local/bin/github-api
- 5782     1  \_ /usr/local/bin/containerd-shim-runc-v2 -namespace moby -id b2cc34b57b313080f36c867231d02c7f2b1954b1e7d1a89b948b77e9408aa600 -address /var/run/docker/containerd/containerd.sock
- 5806  5782      \_ nginx: master process nginx -g daemon off;
- 5868  5806          \_ nginx: worker process
- 5869  5806          \_ nginx: worker process
- 5870  5806          \_ nginx: worker process
- 5871  5806          \_ nginx: worker process
+    PID    PPID COMMAND
+      1       0 /sbin/docker-init -- /usr/local/bin/sandbox-dockerd supervise
+      7       1 /bin/sh /usr/local/bin/sandbox-dockerd supervise
+     20       7  \_ /bin/sh /usr/local/bin/sandbox-editor supervise
+     25      20  |   \_ /opt/openvscode-server/node /usr/local/lib/sandbox/sandbox-editor.cjs
+     69      25  |       \_ /opt/openvscode-server/node /opt/openvscode-server/out/server-main.js --host 127.0.0.1 --port 8091 …
+   4505       7  \_ dockerd
+   4513    4505      \_ /usr/bin/containerd --config /var/run/docker/containerd/containerd.toml
+   5821    4505      \_ /usr/bin/docker-proxy -proto tcp -host-ip 0.0.0.0 -host-port 8080 -container-ip 172.17.0.2 -container-port 80 -use-listen-fd
+   5826    4505      \_ /usr/bin/docker-proxy -proto tcp -host-ip :: -host-port 8080 -container-ip 172.17.0.2 -container-port 80 -use-listen-fd
+     49       1 sshd: /usr/sbin/sshd -E /var/log/sshd.log [listener] 0 of 10-100 startups
+     54       1 node /usr/local/bin/github-api
+   5782       1 /usr/bin/containerd-shim-runc-v2 -namespace moby -id b2cc34b57b313080f36c867231d02c7f2b1954b1e7d1a89b948b77e9408aa600 -address /var/run/docker/containerd/containerd.sock
+   5806    5782  \_ nginx: master process nginx -g daemon off;
+   5868    5806      \_ nginx: worker process
+   5869    5806      \_ nginx: worker process
+   5870    5806      \_ nginx: worker process
+   5871    5806      \_ nginx: worker process
 ```
 
 Read it from the top:
 
-- **`docker-init -- /usr/local/bin/sandbox-dockerd supervise`**, PID 1: the node's own init. The sandbox node is itself a container, and `sandbox-dockerd` is the script that starts dockerd and restarts it when a lesson asks. On a server, PID 1 is systemd.
-- **`dockerd`** (4505): the Engine, started under a `docker-init` of its own.
+- **`docker-init -- /usr/local/bin/sandbox-dockerd supervise`**, PID 1: the node's own init. The sandbox node is itself a container, and `sandbox-dockerd` is the script that starts dockerd and restarts it when a lesson asks. On a server, PID 1 is systemd. `ps --forest` prints PID 1's children without the `\_` branch.
+- **`dockerd`** (4505): the Engine, a child of `sandbox-dockerd`.
 - **`containerd --config /var/run/docker/containerd/containerd.toml`** (4513): a child of dockerd. When no containerd is configured, dockerd starts its own with a configuration file it writes. Docker's Linux packages run containerd as a systemd service of its own instead, and `docker.service` points dockerd at it with `--containerd=/run/containerd/containerd.sock` (*systemd and upgrades* in [[engine-administration]]).
 - **`docker-proxy ... -host-port 8080 -container-ip 172.17.0.2 -container-port 80`**: two, one for IPv4 (`0.0.0.0`) and one for IPv6 (`::`). They are dockerd's children; *Publishing a port* in [[containers-from-zero]] reads their flags.
 - **`containerd-shim-runc-v2 -namespace moby -id b2cc34b5... -address ...`** (5782): the shim. Its parent is **PID 1**, not containerd: it detaches as it starts, which is what lets containerd and dockerd stop without taking the container down. `-namespace moby` is the containerd namespace Docker uses, `-id` the full container ID, `-address` containerd's socket.
 - **`nginx: master process`** (5806): the container's first process, a child of the shim. Inside the container it is PID 1. Its four workers are its children.
 - **runc** is missing. It set the container up, started nginx and exited.
-- **`sshd`** and **`node /usr/local/bin/github-api`** are the sandbox's own services.
+- **`sandbox-editor`** with VS Code's server under it, **`sshd`** and **`node /usr/local/bin/github-api`** are the sandbox's own services.
 
 `docker version` names the version of each piece:
 
@@ -139,7 +141,7 @@ runc {"Address":"/var/run/docker/containerd/containerd.sock","Namespaces":{"Cont
 The configuration dockerd wrote for its containerd:
 
 ```console runnable
-$ cat /var/run/docker/containerd/containerd.toml
+$ sudo cat /var/run/docker/containerd/containerd.toml
 version = 2
 root = '/var/lib/docker/containerd/daemon'
 state = '/var/run/docker/containerd/daemon'
@@ -175,18 +177,18 @@ max_send_message_size = 16777216
 The sockets on the node:
 
 ```console runnable
-$ ls -l /var/run/docker.sock /var/run/docker/containerd/
-srw-rw----    1 root     docker           0 Oct  5 16:28 /var/run/docker.sock
+$ sudo ls -l /var/run/docker.sock /var/run/docker/containerd/
+srw-rw---- 1 root docker    0 Oct  5 16:28 /var/run/docker.sock
 
 /var/run/docker/containerd/:
 total 16
-drwxr-xr-x    2 root     root          4096 Oct  5 16:30 b2cc34b57b313080f36c867231d02c7f2b1954b1e7d1a89b948b77e9408aa600
-srw-rw----    1 root     root             0 Oct  5 16:28 containerd-debug.sock
--rw-r--r--    1 root     root             4 Oct  5 16:28 containerd.pid
-srw-rw----    1 root     root             0 Oct  5 16:28 containerd.sock
-srw-rw----    1 root     root             0 Oct  5 16:28 containerd.sock.ttrpc
--rw-------    1 root     root           590 Oct  5 16:28 containerd.toml
-drwx--x--x    5 root     root          4096 Oct  5 02:14 daemon
+drwxr-xr-x 2 root root 4096 Oct  5 16:30 b2cc34b57b313080f36c867231d02c7f2b1954b1e7d1a89b948b77e9408aa600
+srw-rw---- 1 root root    0 Oct  5 16:28 containerd-debug.sock
+-rw-r--r-- 1 root root    4 Oct  5 16:28 containerd.pid
+srw-rw---- 1 root root    0 Oct  5 16:28 containerd.sock
+srw-rw---- 1 root root    0 Oct  5 16:28 containerd.sock.ttrpc
+-rw------- 1 root root  590 Oct  5 16:28 containerd.toml
+drwx--x--x 5 root root 4096 Oct  5 02:14 daemon
 ```
 
 - **`srw-rw---- root docker /var/run/docker.sock`**: dockerd's API socket. The `s` is a socket; members of the group `docker` can write to it, which is the same as being root ([[security]]).
@@ -194,17 +196,17 @@ drwx--x--x    5 root     root          4096 Oct  5 02:14 daemon
 - **`containerd-debug.sock`**, **`containerd.pid`**, **`containerd.toml`**: the debug socket, the PID file dockerd watches, and the file above.
 - **`b2cc34b5...`**: a folder named after the container ID. It holds the container's output pipes, read further on.
 
-Each shim has its own socket, written in its bundle's `bootstrap.json` (the container ID was saved in `/root/lab/uth/web.id`):
+Each shim has its own socket, written in its bundle's `bootstrap.json` (the container ID was saved in `~/lab/uth/web.id`):
 
 ```console runnable
-$ cat /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(cat /root/lab/uth/web.id)/bootstrap.json; echo
+$ sudo cat /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(cat /home/learner/lab/uth/web.id)/bootstrap.json; echo
 {"version":3,"address":"unix:///run/containerd/s/499b9f66c530fd4981ad087c7a2907f4d1a69ae68f433760ffe85daff4eac731","protocol":"ttrpc"}
 ```
 
 **`unix:///run/containerd/s/499b9f66...`**, protocol **`ttrpc`**, **`version` 3** of the shim protocol. containerd sends the shim its orders over this socket: start, kill, exec, delete. Who listens on each socket, from `ss`, the socket statistics tool (`-x` Unix sockets, `-l` listening, `-p` the process):
 
 ```console runnable
-$ ss -xlp | grep -E 'docker.sock|containerd|/s/' | awk '{print $5, $NF}' | cut -c1-120
+$ sudo ss -xlp | grep -E 'docker.sock|containerd|/s/' | awk '{print $5, $NF}' | cut -c1-120
 /var/run/docker/containerd/containerd.sock.ttrpc users:(("containerd",pid=4513,fd=4))
 /var/run/docker/containerd/containerd.sock users:(("containerd",pid=4513,fd=11))
 /var/run/docker/containerd/containerd-debug.sock users:(("containerd",pid=4513,fd=12))
@@ -215,7 +217,7 @@ $ ss -xlp | grep -E 'docker.sock|containerd|/s/' | awk '{print $5, $NF}' | cut -
 **`containerd`** (4513) listens on its three sockets, **`containerd-shim`** (5782) on its own, **`dockerd`** (4505) on `docker.sock`. One shim socket per running container:
 
 ```console runnable
-$ ss -xlp | grep -E '/s/' | wc -l; ls /run/containerd/s/
+$ ss -xl | grep -E '/s/' | wc -l; sudo ls /run/containerd/s/
 1
 499b9f66c530fd4981ad087c7a2907f4d1a69ae68f433760ffe85daff4eac731
 ```
@@ -235,18 +237,17 @@ Put together:
 dockerd logs each API request in debug mode. A copy of the original `daemon.json` was saved as `daemon.orig`; debug goes on with a reload, so nothing restarts:
 
 ```console runnable
-$ jq '. + {"debug": true}' /root/lab/uth/daemon.orig > /etc/docker/daemon.json && sandbox-dockerd reload; sleep 1; docker info --format '{{.Debug}}'
+$ jq '. + {"debug": true}' /home/learner/lab/uth/daemon.orig | sudo tee /etc/docker/daemon.json >/dev/null && sudo sandbox-dockerd reload; sleep 1; docker info --format '{{.Debug}}'
 true
 ```
 
 At the same time, containerd's own event stream was recorded in the background:
 
 ```bash runnable
-export CONTAINERD_ADDRESS=/var/run/docker/containerd/containerd.sock
-ctr -n moby events > /root/lab/uth/events.txt &
+sudo ctr -n moby events > /home/learner/lab/uth/events.txt &
 ```
 
-`ctr` is containerd's command-line client, and `CONTAINERD_ADDRESS` points it at dockerd's containerd. Then one short container:
+`ctr` is containerd's command-line client; the sandbox's `ctr` points at dockerd's containerd (*Talking to containerd directly* shows how). Its socket and the folders under `/run/docker` and `/run/containerd` are root's, so `ctr`, `runc` and `ls` on them run with `sudo` in this lesson. Then one short container:
 
 ```console runnable
 $ docker run --rm --name once alpine:3.22 echo hello
@@ -256,7 +257,7 @@ hello
 What the CLI asked dockerd, from the log, with the container ID cut to `<id>`:
 
 ```console runnable
-$ tail -n +$(($(cat /root/lab/uth/n)+1)) /var/log/dockerd.log | sed -nE 's/.*msg="handling ([A-Z]+) request".*request-url="?([^" ]*).*/\1 \2/p' | sed -E 's/[0-9a-f]{64}/<id>/'
+$ tail -n +$(($(cat /home/learner/lab/uth/n)+1)) /var/log/dockerd.log | sed -nE 's/.*msg="handling ([A-Z]+) request".*request-url="?([^" ]*).*/\1 \2/p' | sed -E 's/[0-9a-f]{64}/<id>/'
 HEAD /_ping
 HEAD /_ping
 POST /v1.56/containers/create?name=once
@@ -274,7 +275,7 @@ POST /v1.56/containers/<id>/start
 The same run in Docker's events:
 
 ```console runnable
-$ docker events --since $(cat /root/lab/uth/t0) --until $(date -u +%Y-%m-%dT%H:%M:%S) --format '{{.Type}} {{.Action}} {{.Actor.Attributes.name}}'
+$ docker events --since $(cat /home/learner/lab/uth/t0) --until $(date -u +%Y-%m-%dT%H:%M:%S) --format '{{.Type}} {{.Action}} {{.Actor.Attributes.name}}'
 container create once
 container attach once
 network connect bridge
@@ -287,7 +288,7 @@ container destroy once
 **`create`**, **`attach`**, **`network connect bridge`**, **`start`**, then **`network disconnect`**, **`die`** and **`destroy`**, the last because of `--rm`. And one layer down, in containerd's:
 
 ```console runnable
-$ awk '{print $5, $6}' /root/lab/uth/events.txt
+$ awk '{print $5, $6}' /home/learner/lab/uth/events.txt
 moby /snapshot/prepare
 moby /snapshot/commit
 moby /snapshot/prepare
@@ -309,7 +310,7 @@ moby /snapshot/remove
 Three of those events in full:
 
 ```console runnable
-$ grep -E '/tasks/(create|start|exit) ' /root/lab/uth/events.txt | cut -d' ' -f7- | sed -E 's/[0-9a-f]{64}/<id>/g'
+$ grep -E '/tasks/(create|start|exit) ' /home/learner/lab/uth/events.txt | cut -d' ' -f7- | sed -E 's/[0-9a-f]{64}/<id>/g'
 {"container_id":"<id>","bundle":"/var/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/<id>","io":{"stdout":"/var/run/docker/containerd/<id>/<id>-stdout","stderr":"/var/run/docker/containerd/<id>/<id>-stderr"},"pid":6153}
 {"container_id":"<id>","pid":6153}
 {"container_id":"<id>","id":"<id>","pid":6153,"exited_at":{"seconds":1791217813,"nanos":555413551}}
@@ -323,7 +324,7 @@ $ grep -E '/tasks/(create|start|exit) ' /root/lab/uth/events.txt | cut -d' ' -f7
 dockerd's side of the conversation is in its log under `module=libcontainerd`, its containerd client:
 
 ```console runnable
-$ tail -n +$(($(cat /root/lab/uth/n)+1)) /var/log/dockerd.log | grep -E 'module=libcontainerd' | sed -E 's/^time="[^"]*" //; s/[0-9a-f]{64}/<id>/g'
+$ tail -n +$(($(cat /home/learner/lab/uth/n)+1)) /var/log/dockerd.log | grep -E 'module=libcontainerd' | sed -E 's/^time="[^"]*" //; s/[0-9a-f]{64}/<id>/g'
 level=debug msg="bundle dir created" bundle=/var/run/docker/containerd/<id> module=libcontainerd namespace=moby root=/var/lib/docker/rootfs/overlayfs/<id>
 level=debug msg=event module=libcontainerd namespace=moby topic=/tasks/create
 level=debug msg=event module=libcontainerd namespace=moby topic=/tasks/start
@@ -339,7 +340,7 @@ level=info msg="received task-delete event from containerd" container=<id> modul
 `ctr` lists the namespaces and what each holds:
 
 ```console runnable
-$ ctr namespaces ls; for ns in moby moby_history; do echo "$ns: $(ctr -n $ns containers ls -q | wc -l) containers, $(ctr -n $ns images ls -q | wc -l) images, $(ctr -n $ns content ls -q | wc -l) blobs"; done
+$ sudo ctr namespaces ls; for ns in moby moby_history; do echo "$ns: $(sudo ctr -n $ns containers ls -q | wc -l) containers, $(sudo ctr -n $ns images ls -q | wc -l) images, $(sudo ctr -n $ns content ls -q | wc -l) blobs"; done
 NAME         LABELS
 moby
 moby_history
@@ -352,7 +353,7 @@ moby_history: 0 containers, 0 images, 0 blobs
 Containers and tasks:
 
 ```console runnable
-$ ctr -n moby containers ls; ctr -n moby tasks ls; docker inspect -f '{{.State.Pid}}' web
+$ sudo ctr -n moby containers ls; sudo ctr -n moby tasks ls; docker inspect -f '{{.State.Pid}}' web
 CONTAINER                                                           IMAGE                             RUNTIME
 b2cc34b57b313080f36c867231d02c7f2b1954b1e7d1a89b948b77e9408aa600    docker.io/library/nginx:alpine    io.containerd.runc.v2
 TASK                                                                PID     STATUS
@@ -366,7 +367,7 @@ b2cc34b57b313080f36c867231d02c7f2b1954b1e7d1a89b948b77e9408aa600    5806    RUNN
 The container's record:
 
 ```console runnable
-$ ctr -n moby containers info $(cat /root/lab/uth/web.id) | jq -c '{Runtime: .Runtime.Name, Snapshotter, SnapshotKey, Image, labels: (.Labels|keys)}'
+$ sudo ctr -n moby containers info $(cat /home/learner/lab/uth/web.id) | jq -c '{Runtime: .Runtime.Name, Snapshotter, SnapshotKey, Image, labels: (.Labels|keys)}'
 {"Runtime":"io.containerd.runc.v2","Snapshotter":"","SnapshotKey":"","Image":"docker.io/library/nginx:alpine","labels":["com.docker/engine.bundle.path"]}
 ```
 
@@ -381,10 +382,10 @@ $ ctr -n moby containers info $(cat /root/lab/uth/web.id) | jq -c '{Runtime: .Ru
 The folder named after the container holds two files:
 
 ```console runnable
-$ ls -l /var/run/docker/containerd/$(cat /root/lab/uth/web.id)/ | sed -E 's/[0-9a-f]{64}/<id>/g'
+$ sudo ls -l /var/run/docker/containerd/$(cat /home/learner/lab/uth/web.id)/ | sed -E 's/[0-9a-f]{64}/<id>/g'
 total 0
-prwx------    1 root     root             0 Oct  5 16:37 <id>-stderr
-prwx------    1 root     root             0 Oct  5 16:37 <id>-stdout
+prwx------ 1 root root 0 Oct  5 16:37 <id>-stderr
+prwx------ 1 root root 0 Oct  5 16:37 <id>-stdout
 ```
 
 **`prwx------`**: the `p` means a named pipe, a FIFO. The container's stdout and stderr flow into them through the shim, and dockerd reads them and hands each line to the logging driver.
@@ -392,7 +393,7 @@ prwx------    1 root     root             0 Oct  5 16:37 <id>-stdout
 runc keeps the state of each container in the folder dockerd gave it, `/run/docker/runtime-runc/moby`, and can report it:
 
 ```console runnable
-$ runc --root /run/docker/runtime-runc/moby state $(cat /root/lab/uth/web.id) | sed -E 's/[0-9a-f]{64}/<id>/g'; echo
+$ sudo runc --root /run/docker/runtime-runc/moby state $(cat /home/learner/lab/uth/web.id) | sed -E 's/[0-9a-f]{64}/<id>/g'; echo
 {
   "ociVersion": "1.3.0",
   "id": "<id>",
@@ -412,7 +413,7 @@ $ runc --root /run/docker/runtime-runc/moby state $(cat /root/lab/uth/web.id) | 
 Without `--root`, runc looks in its default folder. With a container `web` running (the first line is nginx's stop signal, used further down):
 
 ```console runnable
-$ docker image inspect -f '{{.Config.StopSignal}}' nginx:alpine; runc list; echo "runc list: $?"
+$ docker image inspect -f '{{.Config.StopSignal}}' nginx:alpine; sudo runc list; echo "runc list: $?"
 SIGQUIT
 ID          PID         STATUS      BUNDLE      CREATED     OWNER
 runc list: 0
@@ -421,7 +422,7 @@ runc list: 0
 **`runc list`** prints only its header, and exits 0: nothing there. Docker's folder has the container:
 
 ```console runnable
-$ runc --root /run/docker/runtime-runc/moby list | cut -c1-14,65-
+$ sudo runc --root /run/docker/runtime-runc/moby list | cut -c1-14,65-
 ID               PID         STATUS      BUNDLE                                                                                                                              CREATED                          OWNER
 ae05dc4fb090c2   11343       running     /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/ae05dc4fb090c26fa8ea6816f4e8cbc5c2579f7ea58fecbe11db046443bf9e7a   2026-10-05T16:43:04.064525422Z   root
 ```
@@ -429,7 +430,7 @@ ae05dc4fb090c2   11343       running     /run/docker/containerd/daemon/io.contai
 **`ae05dc4fb090c2`** is the start of a container ID, then the PID, the status and the bundle. `runc ps` lists the container's processes from its cgroup; `docker top` gives the same:
 
 ```console runnable
-$ runc --root /run/docker/runtime-runc/moby ps $(cat /root/lab/uth/web.id); docker top web -o pid,ppid,user,args
+$ sudo runc --root /run/docker/runtime-runc/moby ps $(cat /home/learner/lab/uth/web.id); docker top web -o pid,ppid,user,args
 UID        PID  PPID  C STIME TTY          TIME CMD
 root      8234  8210  3 16:37 ?        00:00:00 nginx: master process nginx -g daemon off;
 101       8299  8234  0 16:37 ?        00:00:00 nginx: worker process
@@ -481,15 +482,15 @@ Each layer can be stopped on its own. `kill -STOP` freezes a process without end
 ### Freezing dockerd
 
 ```console runnable
-$ kill -STOP $(cat /var/run/docker.pid); grep State /proc/$(cat /var/run/docker.pid)/status; wget -qO- -T 3 http://localhost:8080 | grep -o '<title>.*</title>'; timeout 5 docker ps; echo "docker ps: $?"; kill -CONT $(cat /var/run/docker.pid)
+$ sudo kill -STOP $(cat /var/run/docker.pid); grep State /proc/$(cat /var/run/docker.pid)/status; wget -qO- -T 3 http://localhost:8080 | grep -o '<title>.*</title>'; timeout 5 docker ps; echo "docker ps: $?"; sudo kill -CONT $(cat /var/run/docker.pid)
 State:	T (stopped)
 <title>Welcome to nginx!</title>
-docker ps: 143
+docker ps: 124
 ```
 
 - **`State: T (stopped)`**: dockerd is frozen.
 - **`<title>Welcome to nginx!</title>`**: the container still serves on port 8080. The `docker-proxy` processes are separate programs, and they kept forwarding.
-- **`docker ps: 143`**: the CLI waited for an answer that never came, and `timeout` ended it after 5 seconds. 143 is 128 + 15, killed by signal 15, `SIGTERM`.
+- **`docker ps: 124`**: the CLI waited for an answer that never came, and `timeout` ended it after 5 seconds. 124 is the exit code `timeout` gives when the time runs out.
 
 Resumed, dockerd answers as if nothing happened:
 
@@ -503,18 +504,18 @@ web Up 5 seconds
 A container `short` runs `sh -c 'sleep 4; exit 7'`, and containerd is frozen while it ends:
 
 ```console runnable
-$ C=$(pgrep -x containerd); kill -STOP $C; date +%T; grep State /proc/$C/status; wget -qO- -T 3 http://localhost:8080 | grep -o '<title>.*</title>'; timeout 5 docker ps; echo "docker ps: $?"; sleep 3; date +%T; ps -o pid,ppid,stat,args | grep -E '[s]leep 4|[s]him.*'$(cut -c1-12 /root/lab/uth/short.id) | cut -c1-100; kill -CONT $C
+$ C=$(pgrep -x containerd); sudo kill -STOP $C; date +%T; grep State /proc/$C/status; wget -qO- -T 3 http://localhost:8080 | grep -o '<title>.*</title>'; timeout 5 docker ps; echo "docker ps: $?"; sleep 3; date +%T; ps -e -o pid,ppid,stat,args | grep -E '[s]leep 4|[s]him.*'$(cut -c1-12 /home/learner/lab/uth/short.id) | cut -c1-100; sudo kill -CONT $C
 16:37:52
 State:	T (stopped)
 <title>Welcome to nginx!</title>
-docker ps: 143
+docker ps: 124
 16:38:00
- 8397     1 Sl   /usr/local/bin/containerd-shim-runc-v2 -namespace moby -id b6be3ef8a41ba4435c7878c9
+   8397       1 Sl   /usr/bin/containerd-shim-runc-v2 -namespace moby -id efac1521910f2d87d9f5506e9c
 ```
 
 - **`16:37:52`** to **`16:38:00`**: containerd was frozen for 8 seconds.
 - **`<title>Welcome to nginx!</title>`**: running containers do not need containerd.
-- **`docker ps: 143`**: `docker ps` waited too. On the containerd image store, listing containers asks the image service whether each container's image name still resolves to the same image (from the source, `daemon/list.go`):
+- **`docker ps: 124`**: `docker ps` waited too. On the containerd image store, listing containers asks the image service whether each container's image name still resolves to the same image (from the source, `daemon/list.go`):
 
 ```go
 	// If these match, there's nothing to refresh.
@@ -528,12 +529,12 @@ docker ps: 143
 
 `GetImage` reads containerd's image store, and containerd was frozen.
 
-- **`containerd-shim-runc-v2 ... -id b6be3ef8...`** with no `sleep 4` line: `short`'s process ended at about 16:37:55, and its shim is still there, holding the exit status for a containerd that could not take it.
+- **`containerd-shim-runc-v2 ... -id efac1521...`** with no `sleep 4` line: `short`'s process ended at about 16:37:55, and its shim is still there, holding the exit status for a containerd that could not take it.
 
 After the resume:
 
 ```console runnable
-$ timeout 20 docker inspect -f '{{.State.Status}} {{.State.ExitCode}} {{.State.FinishedAt}}' short; grep /tasks/exit /root/lab/uth/events.txt | cut -d' ' -f2,7- | sed -E 's/[0-9a-f]{64}/<id>/g'
+$ timeout 20 docker inspect -f '{{.State.Status}} {{.State.ExitCode}} {{.State.FinishedAt}}' short; grep /tasks/exit /home/learner/lab/uth/events.txt | cut -d' ' -f2,7- | sed -E 's/[0-9a-f]{64}/<id>/g'
 exited 7 2026-10-05T16:37:55.309573417Z
 16:37:55.310305542 {"container_id":"<id>","id":"<id>","pid":8423,"exit_status":7,"exited_at":{"seconds":1791218275,"nanos":309573417}}
 ```
@@ -547,12 +548,12 @@ exited 7 2026-10-05T16:37:55.309573417Z
 A second nginx container, `victim`; its shim is killed with `SIGKILL`:
 
 ```console runnable
-$ P=$(docker inspect -f '{{.State.Pid}}' victim); S=$(ps -o ppid= -p $P | tr -d ' '); echo "nginx $P, shim $S"; kill -9 $S; sleep 3; docker inspect -f '{{.State.Status}} {{.State.ExitCode}} {{.State.Error}}' victim; ctr -n moby tasks ls; ps -o pid,ppid,args | grep '[n]ginx: master'
+$ P=$(docker inspect -f '{{.State.Pid}}' victim); S=$(ps -o ppid= -p $P | tr -d ' '); echo "nginx $P, shim $S"; sudo kill -9 $S; sleep 3; docker inspect -f '{{.State.Status}} {{.State.ExitCode}} {{.State.Error}}' victim; sudo ctr -n moby tasks ls; ps -e -o pid,ppid,args | grep '[n]ginx: master'
 nginx 8574, shim 8549
 exited 137
 TASK                                                                PID     STATUS
 c61d290eae032c5c729c7ae9f04f681d9f5a5586721ebd83e23a8f102d21177b    8234    RUNNING
- 8234  8210 nginx: master process nginx -g daemon off;
+   8234    8210 nginx: master process nginx -g daemon off;
 ```
 
 - **`exited 137`**: the container is gone. 137 is 128 + 9, `SIGKILL`.
@@ -562,7 +563,7 @@ c61d290eae032c5c729c7ae9f04f681d9f5a5586721ebd83e23a8f102d21177b    8234    RUNN
 containerd noticed and cleaned up:
 
 ```console runnable
-$ tail -n +$(($(cat /root/lab/uth/n)+1)) /var/log/dockerd.log | sed -E 's/^time="[^"]*" //; s/[0-9a-f]{64}/<id>/g' | cut -c1-170
+$ tail -n +$(($(cat /home/learner/lab/uth/n)+1)) /var/log/dockerd.log | sed -E 's/^time="[^"]*" //; s/[0-9a-f]{64}/<id>/g' | cut -c1-170
 level=info msg="shim disconnected" id=<id> namespace=moby
 level=info msg="cleaning up after shim disconnected" id=<id> namespace=moby
 level=info msg="cleaning up dead shim" id=<id> namespace=moby
@@ -574,17 +575,17 @@ level=warning msg="failed to delete container from containerd" container=<id> er
 **`shim disconnected`**, **`cleaning up dead shim`**: containerd lost the ttrpc connection, then killed the container's processes and deleted its runc state. dockerd got the task delete and marked the container exited. The two warnings are dockerd asking about a task that containerd had already deleted.
 
 ```console runnable
-$ ls -l /run/containerd/s/ | sed -E 's/[0-9a-f]{64}/<hash>/'; ss -xl | grep -c /run/containerd/s/
+$ sudo ls -l /run/containerd/s/ | sed -E 's/[0-9a-f]{64}/<hash>/'; ss -xl | grep -c /run/containerd/s/
 total 0
-srw-------    1 root     root             0 Oct  5 16:37 <hash>
-srw-------    1 root     root             0 Oct  5 16:38 <hash>
+srw------- 1 root root 0 Oct  5 16:37 <hash>
+srw------- 1 root root 0 Oct  5 16:38 <hash>
 1
 ```
 
 Two socket files, but only **1** listening: the dead shim left its socket behind in `/run/containerd/s`. The container can start again, with a new shim and a new socket:
 
 ```console runnable
-$ docker start victim >/dev/null; docker inspect -f '{{.State.Status}} {{.State.Pid}}' victim; ls /run/containerd/s/ | wc -l
+$ docker start victim >/dev/null; docker inspect -f '{{.State.Status}} {{.State.Pid}}' victim; sudo ls /run/containerd/s/ | wc -l
 running 8726
 2
 ```
@@ -596,14 +597,14 @@ The shim is the container's lifeline: when it dies, so does the container.
 containerd is killed; the loop waits until a new one answers:
 
 ```console runnable
-$ C=$(pgrep -x containerd); kill -9 $C; T0=$(date +%s); for i in $(seq 1 60); do N=$(pgrep -x containerd); [ -n "$N" ] && [ "$N" != "$C" ] && ctr version >/dev/null 2>&1 && break; sleep 0.5; done; echo "containerd $C killed, containerd $N serving after $(($(date +%s)-T0)) s"
+$ C=$(pgrep -x containerd); sudo kill -9 $C; T0=$(date +%s); for i in $(seq 1 60); do N=$(pgrep -x containerd); [ -n "$N" ] && [ "$N" != "$C" ] && sudo ctr version >/dev/null 2>&1 && break; sleep 0.5; done; echo "containerd $C killed, containerd $N serving after $(($(date +%s)-T0)) s"
 containerd 7852 killed, containerd 8855 serving after 10 s
 ```
 
 **`serving after 10 s`**. The container did not notice:
 
 ```console runnable
-$ ctr -n moby tasks ls; timeout 20 docker inspect -f '{{.State.Pid}}' web; wget -qO- -T 3 http://localhost:8080 | grep -o '<title>.*</title>'
+$ sudo ctr -n moby tasks ls; timeout 20 docker inspect -f '{{.State.Pid}}' web; wget -qO- -T 3 http://localhost:8080 | grep -o '<title>.*</title>'
 TASK                                                                PID     STATUS
 c61d290eae032c5c729c7ae9f04f681d9f5a5586721ebd83e23a8f102d21177b    8234    RUNNING
 8234
@@ -633,13 +634,13 @@ exec works after 6 more s
 Six more failures, then **`exec works after 6 more s`**. dockerd's log tells the whole story:
 
 ```console runnable
-$ tail -n +$(($(cat /root/lab/uth/n)+1)) /var/log/dockerd.log | grep -v -e 'loading plugin' -e 'skip loading plugin' | sed -E 's/^time="[^"]*" //; s/[0-9a-f]{64}/<id>/g' | cut -c1-170
-level=error msg="containerd did not exit successfully" binary=/usr/local/bin/containerd error="signal: killed" module=supervisor pid=7852
+$ tail -n +$(($(cat /home/learner/lab/uth/n)+1)) /var/log/dockerd.log | grep -v -e 'loading plugin' -e 'skip loading plugin' | sed -E 's/^time="[^"]*" //; s/[0-9a-f]{64}/<id>/g' | cut -c1-170
+level=error msg="containerd did not exit successfully" binary=/usr/bin/containerd error="signal: killed" module=supervisor pid=7852
 level=error msg="Failed to get event" error="rpc error: code = Unavailable desc = error reading from server: EOF" module=libcontainerd namespace=moby
 level=info msg="Waiting for containerd to be ready to restart event processing" module=libcontainerd namespace=moby
 level=error msg="Failed to get event" error="rpc error: code = Unavailable desc = error reading from server: EOF" module=libcontainerd namespace=plugins.moby
 level=info msg="Waiting for containerd to be ready to restart event processing" module=libcontainerd namespace=plugins.moby
-level=info msg="started new containerd process" address=/var/run/docker/containerd/containerd.sock binary=/usr/local/bin/containerd module=supervisor pid=8855
+level=info msg="started new containerd process" address=/var/run/docker/containerd/containerd.sock binary=/usr/bin/containerd module=supervisor pid=8855
 level=warning msg="Configuration migrated from version 2, use `containerd config migrate` to avoid migration" t="92µs"
 level=info msg="starting containerd" revision=1294c24a7da8e5a793ed378161673abe94118892 version=v2.3.5
 level=warning msg="failed check for fsverity support" error="enable fsverity failed: operation not supported" path=/var/lib/docker/containerd/daemon/io.containerd.content
@@ -745,45 +746,45 @@ func (c *Client) IsServing(ctx context.Context) (bool, error) {
 ```task
 id: find-shim
 title: Find a container's shim
-goal: "Container **web** is running. Write the PID of its shim, the process that is web's parent on the node, to `/root/lab/uth/shim.pid`."
+goal: "Container **web** is running. Write the PID of its shim, the process that is web's parent on the node, to `~/lab/uth/shim.pid`."
 hints:
   - "`docker inspect -f '{{.State.Pid}}' web` gives web's main process as the node sees it."
   - "`ps -o ppid= -p <pid>` prints a process's parent."
 setup: |
-  mkdir -p /root/lab/uth
+  mkdir -p /home/learner/lab/uth
   docker rm -f web >/dev/null 2>&1
   docker run -d --name web nginx:alpine >/dev/null
 checks:
   - name: The file holds web's parent PID
-    run: '[ "$(cat /root/lab/uth/shim.pid)" = "$(awk ''{print $4}'' /proc/$(docker inspect -f "{{.State.Pid}}" web)/stat)" ] && echo match'
+    run: '[ "$(cat /home/learner/lab/uth/shim.pid)" = "$(awk ''{print $4}'' /proc/$(docker inspect -f "{{.State.Pid}}" web)/stat)" ] && echo match'
     expect: match
   - name: That process is containerd-shim-runc-v2
-    run: tr '\0' ' ' < /proc/$(cat /root/lab/uth/shim.pid)/cmdline
-    match: '/usr/local/bin/containerd-shim-runc-v2 .*'
+    run: tr '\0' ' ' < /proc/$(cat /home/learner/lab/uth/shim.pid)/cmdline
+    match: '/usr/bin/containerd-shim-runc-v2 .*'
 solution: |
-  ps -o ppid= -p $(docker inspect -f '{{.State.Pid}}' web) | tr -d ' ' > /root/lab/uth/shim.pid
+  ps -o ppid= -p $(docker inspect -f '{{.State.Pid}}' web) | tr -d ' ' > /home/learner/lab/uth/shim.pid
 ```
 
 ```task
 id: shim-socket
 title: Find a shim's socket
-goal: "Container **api** is running. Write the path of the Unix socket its shim listens on, such as `/run/containerd/s/...`, without `unix://`, to `/root/lab/uth/shim.sock`."
+goal: "Container **api** is running. Write the path of the Unix socket its shim listens on, such as `/run/containerd/s/...`, without `unix://`, to `~/lab/uth/shim.sock`."
 hints:
   - "The bundle is `/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/<full container ID>`."
-  - "Its `bootstrap.json` has the shim's `address`. `jq -r .address` prints it."
+  - "Its `bootstrap.json` has the shim's `address`. `sudo jq -r .address` prints it; the folder is root's."
 setup: |
-  mkdir -p /root/lab/uth
+  mkdir -p /home/learner/lab/uth
   docker rm -f api >/dev/null 2>&1
   docker run -d --name api nginx:alpine >/dev/null
 checks:
   - name: The file holds api's shim address
-    run: '[ "unix://$(cat /root/lab/uth/shim.sock)" = "$(jq -r .address /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker inspect -f "{{.Id}}" api)/bootstrap.json)" ] && echo match'
+    run: '[ "unix://$(cat /home/learner/lab/uth/shim.sock)" = "$(sudo jq -r .address /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker inspect -f "{{.Id}}" api)/bootstrap.json)" ] && echo match'
     expect: match
   - name: A shim listens on it
-    run: ss -xlp | grep -F "$(cat /root/lab/uth/shim.sock) " | grep -o '"containerd-shim"'
+    run: sudo ss -xlp | grep -F "$(cat /home/learner/lab/uth/shim.sock) " | grep -o '"containerd-shim"'
     expect: '"containerd-shim"'
 solution: |
-  jq -r .address /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker inspect -f '{{.Id}}' api)/bootstrap.json | sed 's|^unix://||' > /root/lab/uth/shim.sock
+  sudo jq -r .address /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/$(docker inspect -f '{{.Id}}' api)/bootstrap.json | sed 's|^unix://||' > /home/learner/lab/uth/shim.sock
 ```
 
 ## Restarting the daemon without stopping containers
@@ -791,7 +792,7 @@ solution: |
 "By default, when the Docker daemon terminates, it shuts down running containers" (from the docs). With the default configuration:
 
 ```console runnable
-$ docker info --format '{{.LiveRestoreEnabled}}'; sandbox-dockerd restart; docker ps -a --format '{{.Names}} {{.Status}}'
+$ docker info --format '{{.LiveRestoreEnabled}}'; sudo sandbox-dockerd restart; docker ps -a --format '{{.Names}} {{.Status}}'
 false
 web Exited (0) 2 seconds ago
 ```
@@ -801,38 +802,38 @@ web Exited (0) 2 seconds ago
 **Live restore** keeps containers running while the daemon is away: "You can configure the daemon so that containers remain running if the daemon becomes unavailable. This functionality is called _live restore_" (from the docs). The setting is `"live-restore": true`, and a reload applies it:
 
 ```console runnable
-$ jq '. + {"live-restore": true}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json && sandbox-dockerd reload; sleep 1; docker info --format '{{.LiveRestoreEnabled}}'
+$ jq '. + {"live-restore": true}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd reload; sleep 1; docker info --format '{{.LiveRestoreEnabled}}'
 true
 ```
 
 In the sandbox, `sandbox-dockerd` controls the daemon the way `systemctl` does on a server: `sandbox-dockerd reload` is `systemctl reload docker` (a `SIGHUP` to dockerd), and `stop`, `start` and `restart` match too. With `web` started again, the daemon is stopped:
 
 ```console runnable
-$ docker inspect -f '{{.State.Pid}} {{.NetworkSettings.Networks.bridge.IPAddress}}' web; sandbox-dockerd stop
+$ docker inspect -f '{{.State.Pid}} {{.NetworkSettings.Networks.bridge.IPAddress}}' web; sudo sandbox-dockerd stop
 9847 172.17.0.2
 ```
 
 ```console runnable
 $ ps -e -o pid,ppid,args --forest | grep -E '[d]ockerd|[c]ontainerd|[n]ginx: master|[d]ocker-proxy' | cut -c1-110
-    1     0 /sbin/docker-init -- /usr/local/bin/sandbox-dockerd supervise
-    7     1  \_ /bin/sh /usr/local/bin/sandbox-dockerd supervise
- 9823     1  \_ /usr/local/bin/containerd-shim-runc-v2 -namespace moby -id c099623b2125890b62a66df4e38aa4354ca
- 9847  9823      \_ nginx: master process nginx -g daemon off;
+      1       0 /sbin/docker-init -- /usr/local/bin/sandbox-dockerd supervise
+      7       1 /bin/sh /usr/local/bin/sandbox-dockerd supervise
+   9823       1 /usr/bin/containerd-shim-runc-v2 -namespace moby -id c099623b2125890b62a66df4e38aa4354ca
+   9847    9823  \_ nginx: master process nginx -g daemon off;
 ```
 
 dockerd and the containerd it started are gone, and so are both `docker-proxy` processes, which were dockerd's children. The shim (9823, its parent PID 1) and **`nginx: master process`** (9847) still run. Which address still answers:
 
 ```console runnable
-$ wget -qO- -T 3 http://localhost:8080 | grep -o '<title>.*</title>'; wget -qO- -T 3 http://172.17.0.2 | grep -o '<title>.*</title>'
-wget: can't connect to remote host: Connection refused
+$ curl -sS -m 3 http://localhost:8080 | grep -o '<title>.*</title>'; curl -sS -m 3 http://172.17.0.2 | grep -o '<title>.*</title>'
+curl: (7) Failed to connect to localhost port 8080 after 0 ms: Could not connect to server
 <title>Welcome to nginx!</title>
 ```
 
-- **`localhost:8080`**: **`Connection refused`**. The published port went with `docker-proxy`.
+- **`localhost:8080`**: **`Could not connect to server`**. The published port went with `docker-proxy`. (`curl -sS` here, not `wget -q`: GNU `wget -q` says nothing when it fails.)
 - **`172.17.0.2`**: the container's own address on the bridge still answers. The network stays; only the paths dockerd runs are gone.
 
 ```console runnable
-$ sandbox-dockerd start; docker inspect -f '{{.State.Pid}} {{.State.Status}}' web; wget -qO- -T 3 http://localhost:8080 | grep -o '<title>.*</title>'
+$ sudo sandbox-dockerd start; docker inspect -f '{{.State.Pid}} {{.State.Status}}' web; wget -qO- -T 3 http://localhost:8080 | grep -o '<title>.*</title>'
 9847 running
 <title>Welcome to nginx!</title>
 ```
@@ -842,7 +843,7 @@ $ sandbox-dockerd start; docker inspect -f '{{.State.Pid}} {{.State.Status}}' we
 Both daemons decide. The stopping one keeps containers only if its own configuration has live restore. The starting one checks again: `config-reset` puts back the default `daemon.json` and restarts:
 
 ```console runnable
-$ sandbox-dockerd config-reset; docker info --format '{{.LiveRestoreEnabled}}'; docker inspect -f '{{.State.Pid}} {{.State.Status}}' web
+$ sudo sandbox-dockerd config-reset; docker info --format '{{.LiveRestoreEnabled}}'; docker inspect -f '{{.State.Pid}} {{.State.Status}}' web
 false
 0 exited
 ```
@@ -879,18 +880,18 @@ To turn live restore on without downtime, reload first, then restart. *Restartin
 ```task
 id: live-restore
 title: Restart the daemon under a running container
-goal: "Container **keeper** runs `sleep 3000`. Turn on live restore in `/etc/docker/daemon.json`, then restart dockerd with `sandbox-dockerd restart`. keeper must keep running as the same process."
+goal: "Container **keeper** runs `sleep 3000`. Turn on live restore in `/etc/docker/daemon.json`, then restart dockerd with `sudo sandbox-dockerd restart`. keeper must keep running as the same process."
 hints:
   - "`jq '. + {\"live-restore\": true}'` adds the key and keeps the rest of the file."
-  - "A restart runs the old configuration's shutdown. Apply the change with `sandbox-dockerd reload` first."
+  - "A restart runs the old configuration's shutdown. Apply the change with `sudo sandbox-dockerd reload` first."
   - "If keeper stopped, press the button to prepare the task again: it starts a new keeper."
 setup: |
-  mkdir -p /root/lab/uth
-  sandbox-dockerd config-reset
+  mkdir -p /home/learner/lab/uth
+  sudo sandbox-dockerd config-reset
   docker rm -f keeper >/dev/null 2>&1
   docker run -d --name keeper alpine sleep 3000 >/dev/null
-  docker inspect -f '{{.State.Pid}}' keeper > /root/lab/uth/keeper.pid
-  cat /var/run/docker.pid > /root/lab/uth/dockerd.pid
+  docker inspect -f '{{.State.Pid}}' keeper > /home/learner/lab/uth/keeper.pid
+  cat /var/run/docker.pid > /home/learner/lab/uth/dockerd.pid
 checks:
   - name: daemon.json turns live restore on
     run: jq -r '."live-restore"' /etc/docker/daemon.json
@@ -899,15 +900,15 @@ checks:
     run: docker info -f '{{.LiveRestoreEnabled}}'
     expect: "true"
   - name: dockerd was restarted
-    run: '[ "$(cat /var/run/docker.pid)" != "$(cat /root/lab/uth/dockerd.pid)" ] && echo restarted'
+    run: '[ "$(cat /var/run/docker.pid)" != "$(cat /home/learner/lab/uth/dockerd.pid)" ] && echo restarted'
     expect: restarted
   - name: keeper runs as the same process as before
-    run: '[ "$(docker inspect -f "{{.State.Pid}}" keeper)" = "$(cat /root/lab/uth/keeper.pid)" ] && docker inspect -f "{{.State.Running}}" keeper'
+    run: '[ "$(docker inspect -f "{{.State.Pid}}" keeper)" = "$(cat /home/learner/lab/uth/keeper.pid)" ] && docker inspect -f "{{.State.Running}}" keeper'
     expect: "true"
 solution: |
-  jq '. + {"live-restore": true}' /etc/docker/daemon.json > /tmp/daemon.json && mv /tmp/daemon.json /etc/docker/daemon.json
-  sandbox-dockerd reload
-  sandbox-dockerd restart
+  jq '. + {"live-restore": true}' /etc/docker/daemon.json > /tmp/daemon.json && sudo mv /tmp/daemon.json /etc/docker/daemon.json
+  sudo sandbox-dockerd reload
+  sudo sandbox-dockerd restart
 ```
 
 ## The API underneath

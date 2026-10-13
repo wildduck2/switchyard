@@ -137,11 +137,11 @@ tick 5
 tick 6
 tick 7
 tick 8
-exit 143
+exit 124
 running
 ```
 
-`-f` (`--follow`) keeps the stream open and prints new lines as they come: `tick 5` (from `-n 1`), then 6, 7 and 8 live. `timeout 3` ended it after 3 seconds (`143`: BusyBox's `timeout` reports that it sent `SIGTERM`, 128 + 15). The container is still `running`: stopping `docker logs` never touches the container. At a terminal, `Ctrl-C` does the same.
+`-f` (`--follow`) keeps the stream open and prints new lines as they come: `tick 5` (from `-n 1`), then 6, 7 and 8 live. `timeout 3` ended it after 3 seconds (`124` is how `timeout` reports that time ran out and it sent `SIGTERM`). The container is still `running`: stopping `docker logs` never touches the container. At a terminal, `Ctrl-C` does the same.
 
 ### Two streams
 
@@ -163,10 +163,10 @@ json-file
 json-file /var/lib/docker/containers/6b4e42681c527ceee3d4cda21394433e2295ace5c051eaae6e0e297d0162ac70/6b4e42681c527ceee3d4cda21394433e2295ace5c051eaae6e0e297d0162ac70-json.log
 ```
 
-The logging driver here is **`json-file`**, the default, and `LogPath` is its file on the host: `/var/lib/docker/containers/<id>/<id>-json.log`.
+The logging driver here is **`json-file`**, the default, and `LogPath` is its file on the host: `/var/lib/docker/containers/<id>/<id>-json.log`. Everything under `/var/lib/docker` belongs to `root`, so reading it takes `sudo`.
 
 ```console runnable
-$ cat $(docker inspect -f '{{.LogPath}}' streams)
+$ sudo cat $(docker inspect -f '{{.LogPath}}' streams)
 {"log":"to-stdout\n","stream":"stdout","time":"2026-10-05T03:21:14.129637676Z"}
 {"log":"to-stderr\n","stream":"stderr","time":"2026-10-05T03:21:14.129641218Z"}
 ```
@@ -488,35 +488,35 @@ solution: docker exec ticker sh -c 'echo inside > /tmp/exec.txt'
 id: errors-only
 title: Keep only the errors
 goal: |
-  The button below starts a container named `noisy` that writes to both of its output streams. Save **only** what it wrote to standard error to `/root/lab/m01/errors.txt`.
+  The button below starts a container named `noisy` that writes to both of its output streams. Save **only** what it wrote to standard error to `~/lab/m01/errors.txt`.
 setup: docker rm -f noisy >/dev/null 2>&1; docker run -d --name noisy alpine sh -c 'for i in 1 2 3; do echo "ok $i"; echo "fail $i" >&2; done' >/dev/null; sleep 1
 hints:
   - "`docker logs` writes the container's stderr to its own stderr."
   - "`2>&1 >/dev/null` swaps them: stderr into the pipe or file, stdout away."
 checks:
   - name: errors.txt holds the three error lines and nothing else
-    run: cat /root/lab/m01/errors.txt
+    run: cat /home/learner/lab/m01/errors.txt
     match: 'fail 1\nfail 2\nfail 3'
 solution: |
-  mkdir -p /root/lab/m01
-  docker logs noisy 2>/root/lab/m01/errors.txt >/dev/null
+  mkdir -p /home/learner/lab/m01
+  docker logs noisy 2>/home/learner/lab/m01/errors.txt >/dev/null
 ```
 
 ```task
 id: exec-as-user
 title: Run a command as another user
 goal: |
-  With `ticker` running, use `docker exec` to run `id -un` in it as the user `nobody`, and save what it prints to `/root/lab/m01/whoami.txt`.
+  With `ticker` running, use `docker exec` to run `id -un` in it as the user `nobody`, and save what it prints to `~/lab/m01/whoami.txt`.
 hints:
   - "`-u` (`--user`) sets the user for one exec."
 checks:
   - name: whoami.txt says nobody
-    run: cat /root/lab/m01/whoami.txt
+    run: cat /home/learner/lab/m01/whoami.txt
     expect: nobody
   - name: ticker is still running
     run: docker inspect -f '{{.State.Running}}' ticker
     expect: "true"
 solution: |
-  mkdir -p /root/lab/m01
-  docker exec -u nobody ticker id -un > /root/lab/m01/whoami.txt
+  mkdir -p /home/learner/lab/m01
+  docker exec -u nobody ticker id -un > /home/learner/lab/m01/whoami.txt
 ```

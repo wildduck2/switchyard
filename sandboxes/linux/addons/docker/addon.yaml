@@ -15,8 +15,9 @@ install: |
     'Signed-By: /etc/apt/keyrings/docker.asc' >/etc/apt/sources.list.d/docker.sources
   echo "Installing Docker Engine 29.8.1"
   v=1~ubuntu.26.04~resolute
+  # util-linux-extra has pivot_root, which the lessons that build a container by hand run
   packages install docker-ce=5:29.8.1-$v docker-ce-cli=5:29.8.1-$v containerd.io=2.3.5-$v \
-    docker-buildx-plugin=0.37.1-$v docker-compose-plugin=5.5.1-$v
+    docker-buildx-plugin=0.37.1-$v docker-compose-plugin=5.5.1-$v util-linux-extra
   # held, so an upgrade in a node keeps the versions the lessons were written with
   apt-mark hold docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin >/dev/null
   case $(uname -m) in
@@ -33,7 +34,7 @@ install: |
 remove: |
   # dockerd stops while its command is still there; an install that failed early left none
   if command -v dockerd >/dev/null; then sandbox-dockerd stop; fi
-  packages remove docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  packages remove docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin util-linux-extra
   rm -f /etc/apt/keyrings/docker.asc /etc/apt/sources.list.d/docker.sources
   # what dockerd and containerd mounted, the deepest first, and then their state (containerd's
   # among it in /opt, where it makes folders for its plugins), sockets and log.
@@ -53,6 +54,15 @@ remove: |
 files: files/
 ready: { run: "docker version --format '{{.Server.Version}}'", timeout: 90 }
 reset: |
+  # an authorization plugin that stopped answering makes every request wait about 45 s before it
+  # fails, and one that answers may refuse what follows: the default daemon.json before anything
+  jq -e '."authorization-plugins" // empty' /etc/docker/daemon.json >/dev/null 2>&1 && sandbox-dockerd config-reset >/dev/null 2>&1
+  # containers that use NFS volumes first, while the servers they mount, often containers
+  # beside them, still answer: a process that exits once its hard-mounted server is gone waits
+  # for it forever, and its container cannot be removed
+  for v in $(docker volume ls -q 2>/dev/null); do
+    case "$(docker volume inspect -f '{{.Options.type}}' "$v" 2>/dev/null)" in nfs*) docker ps -q --filter volume="$v" ;; esac
+  done | sort -u | xargs -r docker rm -f >/dev/null 2>&1
   # Docker's default configuration first, so what follows cleans the default data root, and a
   # daemon that a broken daemon.json kept from starting comes back
   sandbox-dockerd config-reset >/dev/null 2>&1

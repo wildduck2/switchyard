@@ -51,7 +51,7 @@ Docker-Distribution-Api-Version: registry/2.0
 ## Tag for the registry, then push
 
 ```console runnable
-$ cd /root/lab/tp && docker build -q -t learn/app:1 . >/dev/null && docker image inspect -f {{.RepoTags}} learn/app:1
+$ cd /home/learner/lab/tp && docker build -q -t learn/app:1 . >/dev/null && docker image inspect -f {{.RepoTags}} learn/app:1
 [learn/app:1]
 ```
 
@@ -200,7 +200,7 @@ localhost:5000/learn/app
 `--all-tags` (`-a`) "push all tags of an image to the repository" (from the docs): every local tag of `localhost:5000/learn/app`, here `1`, `1.0` and `latest`. `-q` (`--quiet`) prints only the repository name. The registry now has three tags.
 
 ```console runnable
-$ cd /root/lab/tp && sed -i 's/v1/v2/' Dockerfile && docker build -q -t localhost:5000/learn/app:1 . >/dev/null && docker push -q localhost:5000/learn/app:1 && docker rmi localhost:5000/learn/app:1 learn/app:1 >/dev/null; docker run --rm localhost:5000/learn/app:1
+$ cd /home/learner/lab/tp && sed -i 's/v1/v2/' Dockerfile && docker build -q -t localhost:5000/learn/app:1 . >/dev/null && docker push -q localhost:5000/learn/app:1 && docker rmi localhost:5000/learn/app:1 learn/app:1 >/dev/null; docker run --rm localhost:5000/learn/app:1
 localhost:5000/learn/app:1
 Unable to find image 'localhost:5000/learn/app:1' locally
 1: Pulling from learn/app
@@ -440,9 +440,9 @@ solution: |
 id: same-digest
 title: One digest, two repositories
 goal: |
-  With the registry from *Push to your registry* running, push `learn/snapshot:1.0` to the same registry as `localhost:5000/mirror/snapshot:1.0` too. Then save the `Docker-Content-Digest` header the registry returns for `mirror/snapshot:1.0` (just the `sha256:…` value) to `/root/lab/m03/digest.txt`.
+  With the registry from *Push to your registry* running, push `learn/snapshot:1.0` to the same registry as `localhost:5000/mirror/snapshot:1.0` too. Then save the `Docker-Content-Digest` header the registry returns for `mirror/snapshot:1.0` (just the `sha256:…` value) to `~/lab/m03/digest.txt`.
 setup: |
-  mkdir -p /root/lab/m03; rm -f /root/lab/m03/digest.txt
+  mkdir -p /home/learner/lab/m03; rm -f /home/learner/lab/m03/digest.txt
   docker image inspect learn/snapshot:1.0 >/dev/null 2>&1 || { docker rm -f snap-src >/dev/null 2>&1; docker run --name snap-src alpine:3.22 sh -c 'echo "committed layer" > /snapshot.txt' && docker commit -c 'CMD ["cat", "/snapshot.txt"]' snap-src learn/snapshot:1.0 >/dev/null; }
   docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
   docker start registry >/dev/null; sleep 1
@@ -454,17 +454,17 @@ checks:
   - name: digest.txt holds the digest of mirror/snapshot:1.0
     run: |
       d=$(curl -s -I -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/mirror/snapshot/manifests/1.0 | tr -d '\r' | awk -F': ' 'tolower($1) == "docker-content-digest" {print $2}')
-      [ -n "$d" ] && [ "$(cat /root/lab/m03/digest.txt)" = "$d" ] && echo match
+      [ -n "$d" ] && [ "$(cat /home/learner/lab/m03/digest.txt)" = "$d" ] && echo match
     expect: match
   - name: It's the same digest as learn/snapshot:1.0
     run: |
       d=$(curl -s -I -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/learn/snapshot/manifests/1.0 | tr -d '\r' | awk -F': ' 'tolower($1) == "docker-content-digest" {print $2}')
-      [ "$(cat /root/lab/m03/digest.txt)" = "$d" ] && echo same
+      [ "$(cat /home/learner/lab/m03/digest.txt)" = "$d" ] && echo same
     expect: same
 solution: |
   docker tag learn/snapshot:1.0 localhost:5000/mirror/snapshot:1.0
   docker push localhost:5000/mirror/snapshot:1.0
-  curl -s -I -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/mirror/snapshot/manifests/1.0 | tr -d '\r' | awk -F': ' 'tolower($1) == "docker-content-digest" {print $2}' > /root/lab/m03/digest.txt
+  curl -s -I -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/mirror/snapshot/manifests/1.0 | tr -d '\r' | awk -F': ' 'tolower($1) == "docker-content-digest" {print $2}' > /home/learner/lab/m03/digest.txt
 ```
 
 ```exercise
@@ -474,7 +474,7 @@ prompt: |
   Write a script that publishes `learn/snapshot:1.0` to the registry at `localhost:5000` as version `$1` **and** as `latest`. For example, `sh publish.sh 2.0` must leave both `localhost:5000/learn/snapshot:2.0` and `localhost:5000/learn/snapshot:latest` in the registry, pointing to the same image.
 
   Stop at the first error, so a failed push is never reported as success.
-file: /root/lab/m03/publish.sh
+file: /home/learner/lab/m03/publish.sh
 lang: shell
 starter: |
   #!/bin/sh
@@ -492,7 +492,7 @@ before: |
   docker image inspect learn/snapshot:1.0 >/dev/null 2>&1 || { docker rm -f snap-src >/dev/null 2>&1; docker run --name snap-src alpine:3.22 sh -c 'echo "committed layer" > /snapshot.txt' >/dev/null && docker commit -c 'CMD ["cat", "/snapshot.txt"]' snap-src learn/snapshot:1.0 >/dev/null; }
   docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
   docker start registry >/dev/null; sleep 1
-  sh /root/lab/m03/publish.sh 2.0 >/dev/null 2>&1
+  sh /home/learner/lab/m03/publish.sh 2.0 >/dev/null 2>&1
 checks:
   - name: The registry has tags 2.0 and latest
     run: curl -s localhost:5000/v2/learn/snapshot/tags/list | jq -r '[.tags[] | select(. == "2.0" or . == "latest")] | sort | join(" ")'
@@ -504,7 +504,7 @@ checks:
       [ -n "$a" ] && [ "$a" = "$b" ] && echo same
     expect: same
   - name: It fails when the push fails
-    run: docker stop registry >/dev/null; if sh /root/lab/m03/publish.sh 9.9 >/dev/null 2>&1; then r=reported-success; else r=failed; fi; docker start registry >/dev/null; echo $r
+    run: docker stop registry >/dev/null; if sh /home/learner/lab/m03/publish.sh 9.9 >/dev/null 2>&1; then r=reported-success; else r=failed; fi; docker start registry >/dev/null; echo $r
     expect: failed
 solution: |
   #!/bin/sh

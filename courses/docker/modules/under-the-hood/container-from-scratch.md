@@ -1,12 +1,12 @@
 ---
 id: container-from-scratch
 title: A container from scratch
-summary: "Put the last four lessons together: an exported root filesystem, new namespaces, pivot_root and a cgroup make a container with no Docker in sight. See what chroot leaves shared, why pivot_root says Resource busy, what an empty /dev does, and why memory.max alone does not kill. Then hand the same job to runc and read what its default bundle adds, and find Docker's containers in runc's own list."
+summary: "Put the last four lessons together: an exported root filesystem, new namespaces, pivot_root and a cgroup make a container with no Docker in sight. See what chroot leaves shared, why pivot_root says Device or resource busy, what an empty /dev does, and why memory.max alone does not kill. Then hand the same job to runc and read what its default bundle adds, and find Docker's containers in runc's own list."
 minutes: 42
 objectives:
   - "Export a root filesystem from an image, and explain the files Docker's -init layer leaves in it"
   - "Show what chroot changes and what it leaves shared with the node"
-  - "Switch roots with pivot_root inside a new mount namespace, and explain its Resource busy failures"
+  - "Switch roots with pivot_root inside a new mount namespace, and explain its Device or resource busy failures"
   - "Write a start script that becomes PID 1 of new namespaces, and run it inside a cgroup"
   - "Explain why a container needs its own /dev, and why a memory limit needs swap limited too"
   - "Run, exec into, pause, kill and delete a container with runc, and read what its default config.json adds"
@@ -56,7 +56,7 @@ Build one from those four with nothing but `unshare`, `mount` and `pivot_root`, 
 `docker export` writes a container's whole filesystem as one tar stream, every layer merged. `docker create` makes a container to export without starting it:
 
 ```console runnable
-$ cd /root/lab/scratch; mkdir rootfs; c=$(docker create alpine:3.22); docker export $c | tar -xC rootfs; docker rm $c > /dev/null; ls -A rootfs; du -sh rootfs; ls -l rootfs/.dockerenv rootfs/etc/hostname rootfs/etc/resolv.conf; ls rootfs/proc rootfs/sys | wc -l
+$ cd /home/learner/lab/scratch; mkdir rootfs; c=$(docker create alpine:3.22); docker export $c | sudo tar -xC rootfs; docker rm $c > /dev/null; ls -A rootfs; sudo du -sh rootfs; ls -l rootfs/.dockerenv rootfs/etc/hostname rootfs/etc/resolv.conf; ls rootfs/proc rootfs/sys | wc -l
 .dockerenv
 bin
 dev
@@ -76,9 +76,9 @@ tmp
 usr
 var
 8.8M	rootfs
--rwxr-xr-x    1 root     root             0 Oct  5 17:21 rootfs/.dockerenv
--rwxr-xr-x    1 root     root             0 Oct  5 17:21 rootfs/etc/hostname
--rwxr-xr-x    1 root     root             0 Oct  5 17:21 rootfs/etc/resolv.conf
+-rwxr-xr-x 1 root root 0 Oct  5 17:21 rootfs/.dockerenv
+-rwxr-xr-x 1 root root 0 Oct  5 17:21 rootfs/etc/hostname
+-rwxr-xr-x 1 root root 0 Oct  5 17:21 rootfs/etc/resolv.conf
 3
 ```
 
@@ -91,7 +91,7 @@ var
 `chroot` changes the directory a process resolves `/` against. That is all it does: "This call changes an ingredient in the pathname resolution process and does nothing else. In particular, it is not intended to be used for any kind of security purpose, neither to fully sandbox a process nor to restrict filesystem system calls" (from the man page, `chroot(2)`).
 
 ```console runnable
-$ chroot /root/lab/scratch/rootfs /bin/sh -c 'cat /etc/alpine-release; hostname; ls /proc | wc -l; ps'; echo "exit $?"
+$ sudo chroot /home/learner/lab/scratch/rootfs /bin/sh -c 'cat /etc/alpine-release; hostname; ls /proc | wc -l; ps'; echo "exit $?"
 3.22.6
 node1
 0
@@ -106,8 +106,8 @@ exit 0
 The same process, seen from the node:
 
 ```console runnable
-$ chroot /root/lab/scratch/rootfs /bin/sleep 4100 & P=$!; sleep 0.5; readlink /proc/$P/root; for n in mnt uts ipc pid net cgroup; do [ $(readlink /proc/$P/ns/$n) = $(readlink /proc/self/ns/$n) ] && echo "$n: the node's"; done; cat /proc/$P/cgroup; kill $P
-/root/lab/scratch/rootfs
+$ sudo chroot /home/learner/lab/scratch/rootfs /bin/sleep 4100 & sleep 0.5; P=$(pgrep -xf '/bin/sleep 4100'); sudo readlink /proc/$P/root; for n in mnt uts ipc pid net cgroup; do [ $(sudo readlink /proc/$P/ns/$n) = $(readlink /proc/self/ns/$n) ] && echo "$n: the node's"; done; cat /proc/$P/cgroup; sudo kill $P
+/home/learner/lab/scratch/rootfs
 mnt: the node's
 uts: the node's
 ipc: the node's
@@ -117,23 +117,23 @@ cgroup: the node's
 0::/init
 ```
 
-- **`/root/lab/scratch/rootfs`**: `/proc/<pid>/root` is the process's root directory, a path in the node's tree.
+- **`~/lab/scratch/rootfs`**: `/proc/<pid>/root` is the process's root directory, a path in the node's tree.
 - **`mnt`, `uts`, `ipc`, `pid`, `net`, `cgroup`: the node's**: every namespace link is the same as the shell's own.
 - **`0::/init`**: the node's cgroup, with no limits of its own.
 
 Mount `/proc` inside the chroot:
 
 ```console runnable
-$ chroot /root/lab/scratch/rootfs /bin/sh -c 'mount -t proc proc /proc; ps | wc -l; wc -l < /proc/mounts'; grep scratch /proc/mounts; umount /root/lab/scratch/rootfs/proc; grep -c scratch /proc/mounts
+$ sudo chroot /home/learner/lab/scratch/rootfs /bin/sh -c 'mount -t proc proc /proc; ps | wc -l; wc -l < /proc/mounts'; grep scratch /proc/mounts; sudo umount /home/learner/lab/scratch/rootfs/proc; grep -c scratch /proc/mounts
 14
 1
-proc /root/lab/scratch/rootfs/proc proc rw,relatime 0 0
+proc /home/learner/lab/scratch/rootfs/proc proc rw,relatime 0 0
 0
 ```
 
 - **`14`**: `ps` now prints a header and **13** processes, every process on the node.
 - **`1`**: the chroot's `/proc/mounts` has one line. It lists only mounts under the process's root, so the node's other mounts are hidden, not gone.
-- **`proc /root/lab/scratch/rootfs/proc`** in the node's `/proc/mounts`: the mount was made in the node's mount namespace, at the path the chroot calls `/proc`.
+- **`proc ~/lab/scratch/rootfs/proc`** in the node's `/proc/mounts`: the mount was made in the node's mount namespace, at the path the chroot calls `/proc`.
 - **`0`** after `umount`: removed again from the node.
 
 A chroot shares everything except the meaning of `/`. Isolation comes from namespaces, and the root switch that works with them is `pivot_root`.
@@ -152,25 +152,25 @@ A chroot shares everything except the meaning of `/`. Isolation comes from names
 Try it on the plain directory first:
 
 ```console runnable
-$ cd /root/lab/scratch/rootfs; unshare --mount sh -c 'mkdir -p .oldroot; pivot_root . .oldroot'; echo "exit $?"
-pivot_root: failed to change root from `.' to `.oldroot': Resource busy
+$ cd /home/learner/lab/scratch/rootfs; sudo unshare --mount sh -c 'mkdir -p .oldroot; pivot_root . .oldroot'; echo "exit $?"
+pivot_root: failed to change root from `.' to `.oldroot': Device or resource busy
 exit 1
 ```
 
-**`Resource busy`**, exit **1**: `rootfs` is a directory on the node's root mount, the `EBUSY` case: "new_root or put_old is on the current root mount" (from the man page).
+**`Device or resource busy`**, exit **1**: `rootfs` is a directory on the node's root mount, the `EBUSY` case: "new_root or put_old is on the current root mount" (from the man page).
 
 Bind-mount it onto itself, still from inside it:
 
 ```console runnable
-$ cd /root/lab/scratch/rootfs; unshare --mount sh -c 'mount --bind /root/lab/scratch/rootfs /root/lab/scratch/rootfs; pivot_root . .oldroot'; echo "exit $?"
-pivot_root: failed to change root from `.' to `.oldroot': Resource busy
+$ cd /home/learner/lab/scratch/rootfs; sudo unshare --mount sh -c 'mount --bind /home/learner/lab/scratch/rootfs /home/learner/lab/scratch/rootfs; pivot_root . .oldroot'; echo "exit $?"
+pivot_root: failed to change root from `.' to `.oldroot': Device or resource busy
 exit 1
 ```
 
-The same **`Resource busy`**. The shell's working directory was opened before the bind mount, so `.` still means the directory underneath it, on the root mount. The mount is a new layer on top of that path, and only a fresh `cd` enters it:
+The same **`Device or resource busy`**. The shell's working directory was opened before the bind mount, so `.` still means the directory underneath it, on the root mount. The mount is a new layer on top of that path, and only a fresh `cd` enters it:
 
 ```console runnable
-$ cd /root/lab/scratch/rootfs; unshare --mount sh -c 'mount --bind /root/lab/scratch/rootfs /root/lab/scratch/rootfs; cd /root/lab/scratch/rootfs; pivot_root . .oldroot; echo "exit $?"; cd /; ls /; ls -d /.oldroot/var/lib/docker; wc -l < /.oldroot/proc/mounts; umount -l /.oldroot; ls /.oldroot | wc -l'; grep -c scratch /proc/mounts
+$ cd /home/learner/lab/scratch/rootfs; sudo unshare --mount sh -c 'mount --bind /home/learner/lab/scratch/rootfs /home/learner/lab/scratch/rootfs; cd /home/learner/lab/scratch/rootfs; pivot_root . .oldroot; echo "exit $?"; cd /; ls /; ls -d /.oldroot/var/lib/docker; wc -l < /.oldroot/proc/mounts; umount -l /.oldroot; ls /.oldroot | wc -l'; grep -c scratch /proc/mounts
 exit 0
 bin
 dev
@@ -221,12 +221,12 @@ explain: "chroot changes how one process resolves `/`, and its mounts land in th
 `unshare` creates the namespaces, but some code has to run inside them before the real program: bind-mount the root, pivot, mount `/proc`, drop the old root, set the hostname. runc does the same in its short-lived `runc init`. As a shell script:
 
 ```console runnable
-$ cat /root/lab/scratch/start.sh
+$ cat /home/learner/lab/scratch/start.sh
 #!/bin/sh
 # PID 1 of the new namespaces, still on the node's filesystem
 set -e
-mount --bind /root/lab/scratch/rootfs /root/lab/scratch/rootfs
-cd /root/lab/scratch/rootfs
+mount --bind /home/learner/lab/scratch/rootfs /home/learner/lab/scratch/rootfs
+cd /home/learner/lab/scratch/rootfs
 mkdir -p .oldroot
 pivot_root . .oldroot
 cd /
@@ -251,15 +251,15 @@ title: Write the container's init
 prompt: |
   Write `start.sh`. `unshare` will run it as PID 1 of new mount, UTS, IPC, network and PID namespaces, still on the node's filesystem. It must:
 
-  1. make `/root/lab/scratch/rootfs` a mount point by bind-mounting it onto itself, and change into it;
+  1. make `~/lab/scratch/rootfs` a mount point by bind-mounting it onto itself, and change into it;
   2. `pivot_root` into it, keeping the old root in `.oldroot`;
   3. mount a fresh `/proc`;
   4. unmount the old root (lazily, with `umount -l`) and remove its directory;
   5. set the hostname to **scratch**;
   6. replace itself with the command it was given, with `exec "$@"`.
 
-  The checks run it like this: `unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh <command>`
-file: /root/lab/scratch/start.sh
+  The checks run it like this: `unshare --mount --uts --ipc --net --pid --fork ~/lab/scratch/start.sh <command>`
+file: /home/learner/lab/scratch/start.sh
 lang: shell
 starter: |
   #!/bin/sh
@@ -273,38 +273,38 @@ lint:
   - name: Hands over to the command with exec "$@"
     match: 'exec "\$@"'
 setup: |
-  if [ ! -e /root/lab/scratch/rootfs/bin/busybox ]; then
-    mkdir -p /root/lab/scratch/rootfs
-    c=$(docker create alpine:3.22); docker export $c | tar -xC /root/lab/scratch/rootfs; docker rm -v $c >/dev/null
+  if [ ! -e /home/learner/lab/scratch/rootfs/bin/busybox ]; then
+    mkdir -p /home/learner/lab/scratch/rootfs
+    c=$(docker create alpine:3.22); docker export $c | sudo tar -xC /home/learner/lab/scratch/rootfs; docker rm -v $c >/dev/null
   fi
-  echo inside > /root/lab/scratch/rootfs/etc/scratch-marker
+  echo inside > /home/learner/lab/scratch/rootfs/etc/scratch-marker
 checks:
   - name: The command runs as PID 1 on host scratch
-    run: unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sh -c 'echo $$ $(hostname)'
+    run: sudo unshare --mount --uts --ipc --net --pid --fork /home/learner/lab/scratch/start.sh sh -c 'echo $$ $(hostname)'
     expect: 1 scratch
   - name: Its root is the alpine rootfs
-    run: unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh cat /etc/scratch-marker
+    run: sudo unshare --mount --uts --ipc --net --pid --fork /home/learner/lab/scratch/start.sh cat /etc/scratch-marker
     expect: inside
   - name: Only the new root and /proc are mounted, so the old root is gone
-    run: unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh cat /proc/mounts | wc -l
+    run: sudo unshare --mount --uts --ipc --net --pid --fork /home/learner/lab/scratch/start.sh cat /proc/mounts | wc -l
     expect: "2"
   - name: ps sees nothing but itself
-    run: unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh ps | wc -l
+    run: sudo unshare --mount --uts --ipc --net --pid --fork /home/learner/lab/scratch/start.sh ps | wc -l
     expect: "2"
   - name: The node's mounts and hostname are untouched
-    run: echo "$(grep -c /root/lab/scratch/rootfs /proc/mounts) $([ "$(hostname)" = "$(cat /etc/hostname)" ] && echo same)"
+    run: echo "$(grep -c /home/learner/lab/scratch/rootfs /proc/mounts) $([ "$(hostname)" = "$(cat /etc/hostname)" ] && echo same)"
     expect: 0 same
 solution: |
   #!/bin/sh
   # PID 1 of the new namespaces, still on the node's filesystem
   set -e
-  mount --bind /root/lab/scratch/rootfs /root/lab/scratch/rootfs
-  cd /root/lab/scratch/rootfs
+  sudo mount --bind /home/learner/lab/scratch/rootfs /home/learner/lab/scratch/rootfs
+  cd /home/learner/lab/scratch/rootfs
   mkdir -p .oldroot
-  pivot_root . .oldroot
+  sudo pivot_root . .oldroot
   cd /
-  mount -t proc proc /proc
-  umount -l /.oldroot
+  sudo mount -t proc proc /proc
+  sudo umount -l /.oldroot
   rmdir /.oldroot
   hostname scratch
   exec "$@"
@@ -313,7 +313,7 @@ solution: |
 Run a shell command through it:
 
 ```console runnable
-$ unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sh -c 'echo "PID $$ on $(hostname)"; ps; cut -d" " -f1-3 /proc/mounts; ip link show lo; ip route | wc -l; ls -a /; ls -l /dev'
+$ sudo unshare --mount --uts --ipc --net --pid --fork /home/learner/lab/scratch/start.sh sh -c 'echo "PID $$ on $(hostname)"; ps; cut -d" " -f1-3 /proc/mounts; ip link show lo; ip route | wc -l; ls -a /; ls -l /dev'
 PID 1 on scratch
 PID   USER     TIME  COMMAND
     1 root      0:00 sh -c echo "PID $$ on $(hostname)"; ps; cut -d" " -f1-3 /proc/mounts; ip link show lo; ip route | wc -l; ls -a /; ls -l /dev
@@ -357,7 +357,7 @@ drwxr-xr-x    2 root     root          4096 Oct  5 17:21 shm
 - **`console`**, **`pts`**, **`shm`**: `/dev` holds only the empty `-init` placeholders.
 
 ```console runnable
-$ hostname; grep -c scratch /proc/mounts; ls -a /root/lab/scratch/rootfs | grep -c oldroot
+$ hostname; grep -c scratch /proc/mounts; ls -a /home/learner/lab/scratch/rootfs | grep -c oldroot
 node1
 0
 0
@@ -370,15 +370,15 @@ node1
 An empty `/dev` is not harmless:
 
 ```console runnable
-$ unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sh -c 'echo hi > /dev/null; ls -l /dev/null; cat /dev/null'; ls -l /root/lab/scratch/rootfs/dev/null; rm /root/lab/scratch/rootfs/dev/null
+$ sudo unshare --mount --uts --ipc --net --pid --fork /home/learner/lab/scratch/start.sh sh -c 'echo hi > /dev/null; ls -l /dev/null; cat /dev/null'; ls -l /home/learner/lab/scratch/rootfs/dev/null; sudo rm /home/learner/lab/scratch/rootfs/dev/null
 -rw-r--r--    1 root     root             3 Oct  5 17:21 /dev/null
 hi
--rw-r--r--    1 root     root             3 Oct  5 17:21 /root/lab/scratch/rootfs/dev/null
+-rw-r--r-- 1 root root 3 Oct  5 17:21 /home/learner/lab/scratch/rootfs/dev/null
 ```
 
 - **`-rw-r--r-- ... 3 ... /dev/null`**: `echo hi > /dev/null` created a regular file, since there is no device to write to.
 - **`hi`**: and reading it back returns the data.
-- The same 3-byte file in **`/root/lab/scratch/rootfs/dev/null`** on the node: written into the image's files. Programs that send output to `/dev/null` would fill the root filesystem.
+- The same 3-byte file in **`~/lab/scratch/rootfs/dev/null`** on the node: written into the image's files. Programs that send output to `/dev/null` would fill the root filesystem.
 
 A Docker container's `/dev`, for comparison:
 
@@ -431,13 +431,13 @@ explain: "This is why the runtime spec lists the devices every container must ge
 A process can be moved into a cgroup before `unshare` runs, and everything it starts is born inside. `sh -c 'echo $$ > …/cgroup.procs; exec unshare …'` writes the shell's own PID, then replaces the shell with `unshare`, which keeps that PID:
 
 ```console runnable
-$ mkdir /sys/fs/cgroup/scratch; echo 32M > /sys/fs/cgroup/scratch/memory.max; cat /sys/fs/cgroup/scratch/memory.max; sh -c 'echo $$ > /sys/fs/cgroup/scratch/cgroup.procs; exec unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001' > /dev/null 2>&1 & sleep 1; cat /sys/fs/cgroup/scratch/cgroup.procs; ps -o pid,ppid,args --forest -p $(cat /sys/fs/cgroup/scratch/cgroup.procs | tr '\n' ',' | sed 's/,$//')
+$ sudo mkdir /sys/fs/cgroup/scratch; echo 32M | sudo tee /sys/fs/cgroup/scratch/memory.max >/dev/null; cat /sys/fs/cgroup/scratch/memory.max; sudo sh -c 'echo $$ > /sys/fs/cgroup/scratch/cgroup.procs; exec unshare --mount --uts --ipc --net --pid --fork /home/learner/lab/scratch/start.sh sleep 4001' > /dev/null 2>&1 & sleep 1; cat /sys/fs/cgroup/scratch/cgroup.procs; ps -o pid,ppid,args --forest -p $(cat /sys/fs/cgroup/scratch/cgroup.procs | tr '\n' ',' | sed 's/,$//')
 33554432
 28601
 28603
-  PID  PPID COMMAND
-28601 28598 unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001
-28603 28601  \_ sleep 4001
+    PID    PPID COMMAND
+  28601   28598 unshare --mount --uts --ipc --net --pid --fork /home/learner/lab/scratch/start.sh sleep 4001
+  28603   28601  \_ sleep 4001
 ```
 
 - **`33554432`**: `32M` in bytes.
@@ -445,16 +445,16 @@ $ mkdir /sys/fs/cgroup/scratch; echo 32M > /sys/fs/cgroup/scratch/memory.max; ca
 - **`28601 28598 unshare …`** and **`28603 28601 \_ sleep 4001`**: `--fork` made `sleep` a child, and `start.sh` became `sleep` with `exec`.
 
 ```console runnable
-$ P=$(pgrep -xf 'sleep 4001'); lsns -p $P; grep NSpid /proc/$P/status; cat /proc/$P/cgroup; nsenter -t $P -u hostname; readlink /proc/$P/root
+$ P=$(pgrep -xf 'sleep 4001'); sudo lsns -p $P; grep NSpid /proc/$P/status; cat /proc/$P/cgroup; sudo nsenter -t $P -u hostname; sudo readlink /proc/$P/root
         NS TYPE   NPROCS   PID USER COMMAND
 4026531837 user       13     1 root /sbin/docker-init -- /usr/local/bin/sandbox-dockerd supervise
 4026533377 cgroup     13     1 root /sbin/docker-init -- /usr/local/bin/sandbox-dockerd supervise
 4026533506 time       13     1 root /sbin/docker-init -- /usr/local/bin/sandbox-dockerd supervise
-4026533510 mnt         2 28601 root ├─unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001
-4026533511 uts         2 28601 root ├─unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001
-4026533512 ipc         2 28601 root ├─unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001
+4026533510 mnt         2 28601 root ├─unshare --mount --uts --ipc --net --pid --fork /home/learner/lab/scratch/start.sh sleep 4001
+4026533511 uts         2 28601 root ├─unshare --mount --uts --ipc --net --pid --fork /home/learner/lab/scratch/start.sh sleep 4001
+4026533512 ipc         2 28601 root ├─unshare --mount --uts --ipc --net --pid --fork /home/learner/lab/scratch/start.sh sleep 4001
 4026533513 pid         1 28603 root │ └─sleep 4001
-4026533640 net         2 28601 root └─unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001
+4026533640 net         2 28601 root └─unshare --mount --uts --ipc --net --pid --fork /home/learner/lab/scratch/start.sh sleep 4001
 NSpid:	28603	1
 0::/scratch
 scratch
@@ -471,7 +471,7 @@ scratch
 Now a process that needs more than 32 MiB, a 64,000,000-byte string kept in a shell variable:
 
 ```console runnable
-$ sh -c 'echo $$ > /sys/fs/cgroup/scratch/cgroup.procs; exec unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sh -c "x=\$(yes | head -c 64000000); echo \${#x}"'; echo "exit $?"; grep -E '^(oom|oom_kill) ' /sys/fs/cgroup/scratch/memory.events; cat /sys/fs/cgroup/scratch/memory.swap.max /sys/fs/cgroup/scratch/memory.swap.peak
+$ sudo sh -c 'echo $$ > /sys/fs/cgroup/scratch/cgroup.procs; exec unshare --mount --uts --ipc --net --pid --fork /home/learner/lab/scratch/start.sh sh -c "x=\$(yes | head -c 64000000); echo \${#x}"'; echo "exit $?"; grep -E '^(oom|oom_kill) ' /sys/fs/cgroup/scratch/memory.events; cat /sys/fs/cgroup/scratch/memory.swap.max /sys/fs/cgroup/scratch/memory.swap.peak
 63999999
 exit 0
 oom 0
@@ -487,8 +487,8 @@ max
 With swap set to 0:
 
 ```console runnable
-$ echo 0 > /sys/fs/cgroup/scratch/memory.swap.max; sh -c 'echo $$ > /sys/fs/cgroup/scratch/cgroup.procs; exec unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sh -c "x=\$(yes | head -c 64000000); echo \${#x}"'; echo "exit $?"; grep -E '^(oom|oom_kill) ' /sys/fs/cgroup/scratch/memory.events
-bash: line 1: 28729 Killed                     sh -c 'echo $$ > /sys/fs/cgroup/scratch/cgroup.procs; exec unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sh -c "x=\$(yes | head -c 64000000); echo \${#x}"'
+$ echo 0 | sudo tee /sys/fs/cgroup/scratch/memory.swap.max >/dev/null; sudo sh -c 'echo $$ > /sys/fs/cgroup/scratch/cgroup.procs; exec unshare --mount --uts --ipc --net --pid --fork /home/learner/lab/scratch/start.sh sh -c "x=\$(yes | head -c 64000000); echo \${#x}"'; echo "exit $?"; grep -E '^(oom|oom_kill) ' /sys/fs/cgroup/scratch/memory.events
+bash: line 1: 28729 Killed                     sudo sh -c 'echo $$ > /sys/fs/cgroup/scratch/cgroup.procs; exec unshare --mount --uts --ipc --net --pid --fork /home/learner/lab/scratch/start.sh sh -c "x=\$(yes | head -c 64000000); echo \${#x}"'
 exit 137
 oom 2
 oom_kill 1
@@ -519,9 +519,9 @@ oom_kill 1
 - **`oom 2`**: the cgroup hit its limit twice. **`oom_kill 1`**: one process killed.
 
 ```console runnable
-$ echo 1 > /sys/fs/cgroup/scratch/cgroup.kill; sleep 0.5; cat /sys/fs/cgroup/scratch/cgroup.procs | wc -l; rmdir /sys/fs/cgroup/scratch; ls -d /sys/fs/cgroup/scratch
+$ echo 1 | sudo tee /sys/fs/cgroup/scratch/cgroup.kill >/dev/null; sleep 0.5; cat /sys/fs/cgroup/scratch/cgroup.procs | wc -l; sudo rmdir /sys/fs/cgroup/scratch; ls -d /sys/fs/cgroup/scratch
 0
-ls: /sys/fs/cgroup/scratch: No such file or directory
+ls: cannot access '/sys/fs/cgroup/scratch': No such file or directory
 ```
 
 **`0`** processes after `cgroup.kill`, then `rmdir` removes the cgroup (**No such file or directory** afterwards).
@@ -529,19 +529,19 @@ ls: /sys/fs/cgroup/scratch: No such file or directory
 ```task
 id: scratch-container
 title: Run it as a container
-goal: "Start `sleep 4001` in the background as a container of your own: new mount, UTS, IPC, network and PID namespaces, the root filesystem `/root/lab/scratch/rootfs`, hostname **scratch**, inside the cgroup `/sys/fs/cgroup/scratch` with a memory limit of **32M**."
+goal: "Start `sleep 4001` in the background as a container of your own: new mount, UTS, IPC, network and PID namespaces, the root filesystem `~/lab/scratch/rootfs`, hostname **scratch**, inside the cgroup `/sys/fs/cgroup/scratch` with a memory limit of **32M**."
 hints:
-  - "`sh -c 'echo $$ > /sys/fs/cgroup/scratch/cgroup.procs; exec unshare … /root/lab/scratch/start.sh sleep 4001' &`"
+  - "`sudo sh -c 'echo $$ > /sys/fs/cgroup/scratch/cgroup.procs; exec unshare … ~/lab/scratch/start.sh sleep 4001' &`"
 setup: |
-  if [ ! -e /root/lab/scratch/rootfs/bin/busybox ]; then
-    mkdir -p /root/lab/scratch/rootfs
-    c=$(docker create alpine:3.22); docker export $c | tar -xC /root/lab/scratch/rootfs; docker rm -v $c >/dev/null
+  if [ ! -e /home/learner/lab/scratch/rootfs/bin/busybox ]; then
+    mkdir -p /home/learner/lab/scratch/rootfs
+    c=$(docker create alpine:3.22); docker export $c | sudo tar -xC /home/learner/lab/scratch/rootfs; docker rm -v $c >/dev/null
   fi
-  if [ ! -x /root/lab/scratch/start.sh ]; then
-    printf '%s\n' '#!/bin/sh' 'set -e' 'mount --bind /root/lab/scratch/rootfs /root/lab/scratch/rootfs' 'cd /root/lab/scratch/rootfs' \
+  if [ ! -x /home/learner/lab/scratch/start.sh ]; then
+    printf '%s\n' '#!/bin/sh' 'set -e' 'mount --bind /home/learner/lab/scratch/rootfs /home/learner/lab/scratch/rootfs' 'cd /home/learner/lab/scratch/rootfs' \
       'mkdir -p .oldroot' 'pivot_root . .oldroot' 'cd /' 'mount -t proc proc /proc' 'umount -l /.oldroot' 'rmdir /.oldroot' \
-      'hostname scratch' 'exec "$@"' > /root/lab/scratch/start.sh
-    chmod +x /root/lab/scratch/start.sh
+      'hostname scratch' 'exec "$@"' > /home/learner/lab/scratch/start.sh
+    chmod +x /home/learner/lab/scratch/start.sh
   fi
 checks:
   - name: sleep 4001 is PID 1 of its own PID namespace
@@ -552,12 +552,12 @@ checks:
   - name: Its hostname is scratch
     run: |
       P=$(for p in $(pgrep -x sleep); do [ "$(tr '\0' ' ' < /proc/$p/cmdline)" = "sleep 4001 " ] && echo $p; done | head -1)
-      nsenter -t $P -u hostname
+      sudo nsenter -t $P -u hostname
     expect: scratch
-  - name: Its root is /root/lab/scratch/rootfs
+  - name: Its root is ~/lab/scratch/rootfs
     run: |
       P=$(for p in $(pgrep -x sleep); do [ "$(tr '\0' ' ' < /proc/$p/cmdline)" = "sleep 4001 " ] && echo $p; done | head -1)
-      [ -n "$P" ] && [ "$(stat -Lc %d:%i /proc/$P/root)" = "$(stat -c %d:%i /root/lab/scratch/rootfs)" ] && echo same
+      [ -n "$P" ] && [ "$(sudo stat -Lc %d:%i /proc/$P/root)" = "$(stat -c %d:%i /home/learner/lab/scratch/rootfs)" ] && echo same
     expect: same
   - name: It is in the cgroup scratch, limited to 32M
     run: |
@@ -565,9 +565,9 @@ checks:
       echo "$(cat /proc/$P/cgroup) $(cat /sys/fs/cgroup/scratch/memory.max)"
     expect: 0::/scratch 33554432
 solution: |
-  mkdir -p /sys/fs/cgroup/scratch
-  echo 32M > /sys/fs/cgroup/scratch/memory.max
-  sh -c 'echo $$ > /sys/fs/cgroup/scratch/cgroup.procs; exec unshare --mount --uts --ipc --net --pid --fork /root/lab/scratch/start.sh sleep 4001' > /dev/null 2>&1 &
+  sudo mkdir -p /sys/fs/cgroup/scratch
+  echo 32M | sudo tee /sys/fs/cgroup/scratch/memory.max >/dev/null
+  sudo sh -c 'echo $$ > /sys/fs/cgroup/scratch/cgroup.procs; exec unshare --mount --uts --ipc --net --pid --fork /home/learner/lab/scratch/start.sh sleep 4001' > /dev/null 2>&1 &
 ```
 
 ## The same, with runc
@@ -575,7 +575,7 @@ solution: |
 runc does this job for Docker, driven by a bundle's `config.json` instead of a script. *The OCI specs, by hand* reads that file field by field and walks `runc create`, `start`, `kill` and `delete`; here, the default `runc spec` file against the script, and runc's everyday commands.
 
 ```console runnable
-$ mkdir -p /root/lab/tiny/rootfs && cd /root/lab/tiny && c=$(docker create alpine:3.22) && docker export $c | tar -xC rootfs && docker rm $c > /dev/null; runc spec; ls; jq -c '{ociVersion, root, hostname}' config.json; jq -c '.process | {terminal, args, cwd, env, user}' config.json
+$ mkdir -p /home/learner/lab/tiny/rootfs && cd /home/learner/lab/tiny && c=$(docker create alpine:3.22) && docker export $c | sudo tar -xC rootfs && docker rm $c > /dev/null; runc spec; ls; jq -c '{ociVersion, root, hostname}' config.json; jq -c '.process | {terminal, args, cwd, env, user}' config.json
 config.json
 rootfs
 {"ociVersion":"1.3.0","root":{"path":"rootfs","readonly":true},"hostname":"runc"}
@@ -589,7 +589,7 @@ rootfs
 - **`"env"`** with `PATH` and `TERM=xterm`, **`"user":{"uid":0,"gid":0}`**, **`"cwd":"/"`**.
 
 ```console runnable
-$ cd /root/lab/tiny; jq -c '.process | {bounding: .capabilities.bounding, effective: .capabilities.effective, rlimits, noNewPrivileges}' config.json; jq -c '[.linux.namespaces[].type]' config.json; jq -r '.mounts[] | "\(.destination) \(.type) \(.options // [] | join(","))"' config.json
+$ cd /home/learner/lab/tiny; jq -c '.process | {bounding: .capabilities.bounding, effective: .capabilities.effective, rlimits, noNewPrivileges}' config.json; jq -c '[.linux.namespaces[].type]' config.json; jq -r '.mounts[] | "\(.destination) \(.type) \(.options // [] | join(","))"' config.json
 {"bounding":["CAP_AUDIT_WRITE","CAP_KILL","CAP_NET_BIND_SERVICE"],"effective":["CAP_AUDIT_WRITE","CAP_KILL","CAP_NET_BIND_SERVICE"],"rlimits":[{"type":"RLIMIT_NOFILE","hard":1024,"soft":1024}],"noNewPrivileges":true}
 ["pid","network","ipc","uts","mount","cgroup"]
 /proc proc
@@ -607,7 +607,7 @@ $ cd /root/lab/tiny; jq -c '.process | {bounding: .capabilities.bounding, effect
 - The mounts: **`/proc`**; **`/dev tmpfs`** with `size=65536k` (64 MiB); **`/dev/pts devpts`** with `newinstance`, a devpts instance of its own, apart from the node's terminals; **`/dev/shm tmpfs`**; **`/dev/mqueue mqueue`**; **`/sys sysfs ... ro`**; **`/sys/fs/cgroup cgroup ... ro`**. The `/dev` the script lacked.
 
 ```console runnable
-$ cd /root/lab/tiny; jq -c '.linux | {maskedPaths, readonlyPaths, resources}' config.json
+$ cd /home/learner/lab/tiny; jq -c '.linux | {maskedPaths, readonlyPaths, resources}' config.json
 {"maskedPaths":["/proc/acpi","/proc/asound","/proc/kcore","/proc/keys","/proc/latency_stats","/proc/timer_list","/proc/timer_stats","/proc/sched_debug","/sys/firmware","/proc/scsi"],"readonlyPaths":["/proc/bus","/proc/fs","/proc/irq","/proc/sys","/proc/sysrq-trigger"],"resources":{"devices":[{"allow":false,"access":"rwm"}]}}
 ```
 
@@ -618,7 +618,7 @@ $ cd /root/lab/tiny; jq -c '.linux | {maskedPaths, readonlyPaths, resources}' co
 ### runc run
 
 ```console runnable
-$ cd /root/lab/tiny; runc run -d tiny; echo "exit $?"; runc list
+$ cd /home/learner/lab/tiny; sudo runc run -d tiny; echo "exit $?"; sudo runc list
 time="2026-10-05T17:21:47Z" level=error msg="runc run failed: cannot allocate tty if runc will detach without setting console socket"
 exit 1
 ID          PID         STATUS      BUNDLE      CREATED     OWNER
@@ -629,24 +629,24 @@ ID          PID         STATUS      BUNDLE      CREATED     OWNER
 Turn off the terminal, give it a command and a hostname:
 
 ```console runnable
-$ cd /root/lab/tiny; jq '.process.terminal = false | .process.args = ["sleep", "3600"] | .hostname = "tiny"' config.json > config.tmp && mv config.tmp config.json; runc run -d tiny > /dev/null 2>&1 < /dev/null; echo "exit $?"; runc list
+$ cd /home/learner/lab/tiny; jq '.process.terminal = false | .process.args = ["sleep", "3600"] | .hostname = "tiny"' config.json > config.tmp && mv config.tmp config.json; sudo runc run -d tiny > /dev/null 2>&1 < /dev/null; echo "exit $?"; sudo runc list
 exit 0
-ID          PID         STATUS      BUNDLE           CREATED                          OWNER
-tiny        29593       running     /root/lab/tiny   2026-10-05T17:21:47.983822011Z   root
+ID          PID         STATUS      BUNDLE                   CREATED                          OWNER
+tiny        29593       running     /home/learner/lab/tiny   2026-10-05T17:21:47.983822011Z   root
 ```
 
 - **`exit 0`**: `runc run -d` returned once the container was running.
-- **`tiny  29593  running  /root/lab/tiny  2026-10-05T…  root`**: ID, PID on the node, status, bundle, creation time, owner.
+- **`tiny  29593  running  ~/lab/tiny  2026-10-05T…  root`**: ID, PID on the node, status, bundle, creation time, owner.
 
 ```console runnable
-$ runc state tiny; echo
+$ sudo runc state tiny; echo
 {
   "ociVersion": "1.3.0",
   "id": "tiny",
   "pid": 29593,
   "status": "running",
-  "bundle": "/root/lab/tiny",
-  "rootfs": "/root/lab/tiny/rootfs",
+  "bundle": "/home/learner/lab/tiny",
+  "rootfs": "/home/learner/lab/tiny/rootfs",
   "created": "2026-10-05T17:21:47.983822011Z",
   "owner": ""
 }
@@ -655,9 +655,9 @@ $ runc state tiny; echo
 The state the runtime spec defines: **`ociVersion`**, **`id`**, **`pid`**, **`status`**, **`bundle`**, plus runc's **`rootfs`**, **`created`** and **`owner`**.
 
 ```console runnable
-$ P=$(runc state tiny | jq .pid); ps -o pid,ppid,args -p $P; cat /proc/$P/cgroup; cat /sys/fs/cgroup/tiny/cgroup.procs; ls /run/runc/tiny
-  PID  PPID COMMAND
-29593     1 sleep 3600
+$ P=$(sudo runc state tiny | jq .pid); ps -o pid,ppid,args -p $P; cat /proc/$P/cgroup; cat /sys/fs/cgroup/tiny/cgroup.procs; sudo ls /run/runc/tiny
+    PID    PPID COMMAND
+  29593       1 sleep 3600
 0::/tiny
 29593
 state.json
@@ -685,7 +685,7 @@ explain: "One other thing that run showed: with `\"terminal\": true` a detached 
 ### runc exec
 
 ```console runnable
-$ runc exec tiny ps; runc exec tiny hostname; runc exec tiny ip -o link | cut -d' ' -f2; runc exec tiny touch /x; echo "exit $?"; runc exec tiny ls /dev
+$ sudo runc exec tiny ps; sudo runc exec tiny hostname; sudo runc exec tiny ip -o link | cut -d' ' -f2; sudo runc exec tiny touch /x; echo "exit $?"; sudo runc exec tiny ls /dev
 PID   USER     TIME  COMMAND
     1 root      0:00 sleep 3600
     7 root      0:00 ps
@@ -726,7 +726,7 @@ zero
 - **`core`** … **`zero`**: the same `/dev` as the Docker container's, built by runc on its `/dev` tmpfs.
 
 ```console runnable
-$ runc exec tiny grep -E '^(CapEff|NoNewPrivs|Seccomp):' /proc/1/status; runc exec tiny cat /proc/kcore; echo "exit $?"; runc exec tiny grep -E ' /proc/(kcore|keys|sys|bus) ' /proc/mounts; runc exec tiny cat /proc/1/cgroup
+$ sudo runc exec tiny grep -E '^(CapEff|NoNewPrivs|Seccomp):' /proc/1/status; sudo runc exec tiny cat /proc/kcore; echo "exit $?"; sudo runc exec tiny grep -E ' /proc/(kcore|keys|sys|bus) ' /proc/mounts; sudo runc exec tiny cat /proc/1/cgroup
 CapEff:	0000000020000420
 NoNewPrivs:	1
 Seccomp:	0
@@ -756,9 +756,9 @@ tmpfs /proc/keys tmpfs rw,nosuid,size=65536k,mode=755 0 0
 - **`0::/`**: inside its cgroup namespace, the container's own cgroup is the root.
 
 ```console runnable
-$ runc ps tiny; runc events --stats tiny | jq -c '.data | {pids: .pids.current, memory: .memory.usage.usage, cpu_ns: .cpu.usage.total}'
-UID        PID  PPID  C STIME TTY          TIME CMD
-root     29593     1  0 17:21 ?        00:00:00 sleep 3600
+$ sudo runc ps tiny; sudo runc events --stats tiny | jq -c '.data | {pids: .pids.current, memory: .memory.usage.usage, cpu_ns: .cpu.usage.total}'
+UID          PID    PPID  C STIME TTY          TIME CMD
+root       29593       1  0 17:21 ?        00:00:00 sleep 3600
 {"pids":1,"memory":1396736,"cpu_ns":20753000}
 ```
 
@@ -766,7 +766,7 @@ root     29593     1  0 17:21 ?        00:00:00 sleep 3600
 - **`runc events --stats`**: one sample of the cgroup's counters, **`pids`** 1, **`memory`** in bytes, **`cpu_ns`** of CPU time.
 
 ```console runnable
-$ runc pause tiny; runc list | tail -1 | tr -s ' ' | cut -d' ' -f1-3; cat /sys/fs/cgroup/tiny/cgroup.freeze; runc resume tiny; runc list | tail -1 | tr -s ' ' | cut -d' ' -f1-3
+$ sudo runc pause tiny; sudo runc list | tail -1 | tr -s ' ' | cut -d' ' -f1-3; cat /sys/fs/cgroup/tiny/cgroup.freeze; sudo runc resume tiny; sudo runc list | tail -1 | tr -s ' ' | cut -d' ' -f1-3
 tiny 29593 paused
 1
 tiny 29593 running
@@ -775,7 +775,7 @@ tiny 29593 running
 **`paused`** with **`cgroup.freeze`** at **`1`**: `runc pause` freezes the cgroup, as `docker pause` does (*Cgroups by hand*). `runc resume` sets it back to `running`.
 
 ```console runnable
-$ runc delete tiny; echo "exit $?"; runc kill tiny KILL; sleep 0.5; runc list | tail -1 | tr -s ' ' | cut -d' ' -f1-3; runc delete tiny; runc list; ls -d /sys/fs/cgroup/tiny /run/runc/tiny
+$ sudo runc delete tiny; echo "exit $?"; sudo runc kill tiny KILL; sleep 0.5; sudo runc list | tail -1 | tr -s ' ' | cut -d' ' -f1-3; sudo runc delete tiny; sudo runc list; sudo ls -d /sys/fs/cgroup/tiny /run/runc/tiny
 time="2026-10-05T17:21:48Z" level=error msg="cannot delete container tiny that is not stopped: running"
 exit 1
 tiny 0 stopped
@@ -793,7 +793,7 @@ ls: /run/runc/tiny: No such file or directory
 dockerd's runc keeps its state under its own root:
 
 ```console runnable
-$ docker run -d --name box alpine:3.22 sleep 3000 > /dev/null; id=$(docker inspect -f '{{.Id}}' box); runc --root /var/run/docker/runtime-runc/moby list | sed "s/$id/<id>/g" | tr -s ' '
+$ docker run -d --name box alpine:3.22 sleep 3000 > /dev/null; id=$(docker inspect -f '{{.Id}}' box); sudo runc --root /var/run/docker/runtime-runc/moby list | sed "s/$id/<id>/g" | tr -s ' '
 ID PID STATUS BUNDLE CREATED OWNER
 <id> 29935 running /run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/<id> 2026-10-05T17:21:48.649287762Z root
 ```
@@ -802,49 +802,49 @@ ID PID STATUS BUNDLE CREATED OWNER
 - **`/run/docker/containerd/daemon/io.containerd.runtime.v2.task/moby/<id>`**: the bundle, written by containerd in the `moby` namespace.
 
 ```console runnable
-$ id=$(docker inspect -f '{{.Id}}' box); P=$(runc --root /var/run/docker/runtime-runc/moby state $id | jq .pid); ps -o pid,ppid,args -p $P,$(ps -o ppid= -p $P) | sed "s/$id/<id>/g"; ls /var/run/docker/runtime-runc/moby/$id; docker rm -f -v box > /dev/null
-  PID  PPID COMMAND
-29935 29911 sleep 3000
-29911     1 /usr/local/bin/containerd-shim-runc-v2 -namespace moby -id <id> -address /var/run/docker/containerd/containerd.sock
+$ id=$(docker inspect -f '{{.Id}}' box); P=$(sudo runc --root /var/run/docker/runtime-runc/moby state $id | jq .pid); ps -o pid,ppid,args -p $P,$(ps -o ppid= -p $P | tr -d ' ') | sed "s/$id/<id>/g"; sudo ls /var/run/docker/runtime-runc/moby/$id; docker rm -f -v box > /dev/null
+    PID    PPID COMMAND
+  29911       1 /usr/bin/containerd-shim-runc-v2 -namespace moby -id <id> -address /var/run/docker/containerd/containerd.sock
+  29935   29911 sleep 3000
 state.json
 ```
 
 - **`sleep 3000`** with PPID **29911**: the container's process.
-- **`29911 1 /usr/local/bin/containerd-shim-runc-v2 -namespace moby -id <id> -address /var/run/docker/containerd/containerd.sock`**: its parent is the shim, containerd's process for this one container (*The Engine's moving parts*). The shim's own parent is PID 1.
+- **`29911 1 /usr/bin/containerd-shim-runc-v2 -namespace moby -id <id> -address /var/run/docker/containerd/containerd.sock`**: its parent is the shim, containerd's process for this one container (*The Engine's moving parts*). The shim's own parent is PID 1.
 - **`state.json`**: the same record as `tiny`'s.
 
 ```task
 id: runc-bundle
 title: Your own bundle
-goal: "Make an OCI bundle at `/root/lab/tiny` from an exported `alpine:3.22` root filesystem, and run it with runc as container **tiny**, running `sleep 3600` in the background with the hostname **tiny**."
+goal: "Make an OCI bundle at `~/lab/tiny` from an exported `alpine:3.22` root filesystem, and run it with runc as container **tiny**, running `sleep 3600` in the background with the hostname **tiny**."
 hints:
   - "`runc spec` in the bundle directory writes config.json."
   - "`runc run -d` needs `process.terminal` set to false."
 setup: |
-  runc delete -f tiny >/dev/null 2>&1
-  rm -rf /root/lab/tiny
+  sudo runc delete -f tiny >/dev/null 2>&1
+  sudo rm -rf /home/learner/lab/tiny
   true
 checks:
-  - name: tiny is running from /root/lab/tiny
-    run: runc state tiny | jq -r '"\(.status) \(.bundle)"'
-    expect: running /root/lab/tiny
+  - name: tiny is running from ~/lab/tiny
+    run: sudo runc state tiny | jq -r '"\(.status) \(.bundle)"'
+    expect: running /home/learner/lab/tiny
   - name: It runs sleep 3600 as its PID 1
-    run: runc exec tiny cat /proc/1/cmdline | tr '\0' ' '
+    run: sudo runc exec tiny cat /proc/1/cmdline | tr '\0' ' '
     expect: sleep 3600
   - name: Its hostname is tiny
-    run: runc exec tiny hostname
+    run: sudo runc exec tiny hostname
     expect: tiny
 solution: |
-  mkdir -p /root/lab/tiny/rootfs && cd /root/lab/tiny
-  c=$(docker create alpine:3.22); docker export $c | tar -xC rootfs; docker rm -v $c
+  mkdir -p /home/learner/lab/tiny/rootfs && cd /home/learner/lab/tiny
+  c=$(docker create alpine:3.22); docker export $c | sudo tar -xC rootfs; docker rm -v $c
   runc spec
   jq '.process.terminal = false | .process.args = ["sleep", "3600"] | .hostname = "tiny"' config.json > config.tmp && mv config.tmp config.json
-  runc run -d tiny > /dev/null 2>&1 < /dev/null
-  cd /root/lab
+  sudo runc run -d tiny > /dev/null 2>&1 < /dev/null
+  cd /home/learner/lab
 ```
 
 ```mistakes Common mistakes
-- **pivot_root: Resource busy.** Either the new root is not a mount point, or the shell is still in the directory beneath the bind mount. Bind-mount, then `cd` again.
+- **pivot_root: Device or resource busy.** Either the new root is not a mount point, or the shell is still in the directory beneath the bind mount. Bind-mount, then `cd` again.
 - **Running the script without unshare --mount.** The bind mount and the pivot would happen in the node's mount namespace. Always start it through `unshare --mount`.
 - **Treating chroot as isolation.** It changes how `/` resolves and nothing else: namespaces, mounts, hostname and cgroup stay the node's.
 - **Forgetting /dev.** An exported rootfs has no device nodes; writes to `/dev/null` land in the image's files.

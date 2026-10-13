@@ -76,7 +76,7 @@ it("loads the linux base: Ubuntu by its digest, privileged with a volume for Doc
   expect(p.base).toBe("ubuntu:26.04@sha256:f144425ff09be612d6d9ad965196e9cdc23dae1f42110a8a11a3e9a8198759f7")
   expect(p.entrypoint).toEqual(["/usr/local/bin/sandbox-dockerd", "supervise"])
   expect(p.privileged).toBe(true)
-  expect(p.shell).toEqual(["bash", "-l"])
+  expect(p.shell).toEqual(["zsh", "-l"])
   expect(p.user).toBe("learner")
   expect(p.workdir).toBe("/home/learner/lab")
   expect(p.volumes).toEqual(["/var/lib/docker"])
@@ -84,10 +84,28 @@ it("loads the linux base: Ubuntu by its digest, privileged with a volume for Doc
   expect(p.editor).toEqual({ port: 8090 })
   expect(p.nodes).toEqual({ default: 1, max: 3 })
   expect(p.resources).toEqual({ memory: 2048, cpus: 2 })
-  expect(p.ports).toEqual(Array.from({ length: 10 }, (_, i) => 8080 + i))
+  // 9090 too, where the Docker course's lessons publish Prometheus and the like
+  expect(p.ports).toEqual([...Array.from({ length: 10 }, (_, i) => 8080 + i), 9090])
   expect(p.ready.run).toStartWith("sandbox-ready && ")
   expect(p.reset).toBe("sandbox-reset")
-  expect(p.stop).toBeUndefined()
+  // the NFS containers go before the node, and a node without Docker skips it
+  expect(p.stop).toStartWith("command -v docker >/dev/null || exit 0\n")
+})
+
+it("installs the linux base's packages from Ubuntu's snapshot of one moment, so every build, add-on and apt-get in a node gets the same versions", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const system = (l.profile.prepare as PrepareStage[]).find((s) => s.name === "system")?.run ?? ""
+  // the CA certificates the https snapshot needs come first, from the release, which never changes
+  const boot = system.indexOf("src http://archive.ubuntu.com/ubuntu resolute\n")
+  const snap = system.indexOf('src "https://snapshot.ubuntu.com/ubuntu/$snapshot" "resolute resolute-updates resolute-backports resolute-security"\n')
+  expect(system).toContain("snapshot=20261012T220000Z\n")
+  expect(boot).toBeGreaterThan(-1)
+  expect(system.indexOf("apt-get install -y -q --no-install-recommends ca-certificates\n")).toBeGreaterThan(boot)
+  expect(snap).toBeGreaterThan(system.indexOf("apt-get install -y -q --no-install-recommends ca-certificates\n"))
+  // every other install comes after the switch, and the sources stay in the image for the nodes
+  expect(system.indexOf("coreutils-from-gnu")).toBeGreaterThan(snap)
+  expect(system).not.toContain("ubuntu.sources.bak")
+  expect(system).not.toMatch(/ports\.ubuntu\.com/)
 })
 
 it("builds the linux base without Docker, which its add-on installs, and says so when a Docker command runs", () => {
@@ -118,7 +136,18 @@ it("ships the linux base's commands executable, and its settings as JSON", () =>
     "usr/local/lib/sandbox/vsix",
   ])
     expect(`${name} ${file(name)?.mode.toString(8)}`).toBe(`${name} 755`)
-  for (const name of ["usr/local/lib/sandbox/sandbox-editor.cjs", "etc/profile.d/switchyard.sh", "etc/switchyard/motd", "root/.bashrc"])
+  for (const name of [
+    "usr/local/lib/sandbox/sandbox-editor.cjs",
+    "etc/profile.d/switchyard.sh",
+    "etc/switchyard/motd",
+    "root/.bashrc",
+    "root/.zprofile",
+    "root/.zshrc",
+    "home/learner/.zshenv",
+    "home/learner/.zprofile",
+    "home/learner/.zshrc",
+    "home/learner/.oh-my-zsh/custom/themes/switchyard.zsh-theme",
+  ])
     expect(`${name} ${file(name)?.mode.toString(8)}`).toBe(`${name} 644`)
   // the learner's terminal opens on one line, the system's name, as a login on Ubuntu starts with it
   expect(new TextDecoder().decode(file("etc/switchyard/motd")?.content)).toBe("Ubuntu 26.04 LTS\n")
@@ -126,7 +155,7 @@ it("ships the linux base's commands executable, and its settings as JSON", () =>
   const settings = json("usr/local/share/sandbox/vscode/linux.json")
   expect(settings).toMatchObject({
     "workbench.startupEditor": "none",
-    "terminal.integrated.defaultProfile.linux": "bash",
+    "terminal.integrated.defaultProfile.linux": "zsh",
     "remote.autoForwardPorts": false,
   })
   // every save formats the file: VS Code formats a save it makes as the editor loses focus, to
@@ -191,10 +220,11 @@ it("gives the linux base the Docker add-on: the pinned engine and extension, hel
   expect(d.addon.ready).toEqual({ run: "docker version --format '{{.Server.Version}}'", timeout: 90 })
   expect(d.addon.memory).toBeUndefined()
   expect(d.addon.install).toContain("docker-ce=5:29.8.1-$v docker-ce-cli=5:29.8.1-$v containerd.io=2.3.5-$v")
-  expect(d.addon.install).toContain("docker-buildx-plugin=0.37.1-$v docker-compose-plugin=5.5.1-$v")
+  expect(d.addon.install).toContain("docker-buildx-plugin=0.37.1-$v docker-compose-plugin=5.5.1-$v util-linux-extra")
   expect(d.addon.install).toContain("apt-mark hold docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin")
   expect(d.addon.install).toContain("/0.18.0/file/docker.docker-0.18.0@linux-$a.vsix")
-  expect(d.addon.remove).toContain("packages remove docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin")
+  // pivot_root, for the lessons that build a container by hand: Ubuntu ships it apart from util-linux
+  expect(d.addon.remove).toContain("packages remove docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin util-linux-extra")
   expect(d.addon.remove).toContain("vsix remove docker.docker")
   // the learner's client settings go with root's, and the group docker stays: it is the base's
   expect(d.addon.remove).toContain(" /root/.docker /home/learner/.docker")
@@ -211,12 +241,14 @@ it("gives the linux base the Docker add-on: the pinned engine and extension, hel
 
 it("writes every add-on's scripts as plain sh and its settings as JSON, and the clean test skips the folders that change on their own", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
-  expect(l.addons.map((a) => a.addon.name)).toEqual(["docker", "rust"])
+  expect(l.addons.map((a) => a.addon.name)).toEqual(["docker", "docker-tools", "rust"])
   for (const la of l.addons) {
     const a = la.addon
     const scripts = { install: a.install, remove: a.remove, reset: a.reset ?? "", ready: a.ready.run }
     for (const [what, script] of Object.entries(scripts)) expect(`${a.name} ${what}: ${syntax(["-c", `set -e\n${script}`])}`).toBe(`${a.name} ${what}: 0`)
-    for (const f of la.files.filter((f) => f.mode === 0o755 || f.name.endsWith(".sh")))
+    // the programs written in sh; github-api is node's
+    const sh = (f: (typeof la.files)[number]) => new TextDecoder().decode(f.content.subarray(0, 10)) === "#!/bin/sh\n"
+    for (const f of la.files.filter((f) => (f.mode === 0o755 && sh(f)) || f.name.endsWith(".sh")))
       expect(`${f.name}: ${syntax([path.join(la.dir, a.files ?? "", f.name)])}`).toBe(`${f.name}: 0`)
     for (const f of la.files.filter((f) => f.name.endsWith(".json"))) expect(() => JSON.parse(new TextDecoder().decode(f.content))).not.toThrow()
   }
@@ -371,15 +403,24 @@ it("keeps an add-on's package lists in its cache with its packages, and takes of
   }
 })
 
-it("builds the linux base in three stages: every package in the first, with apt's lists in the build cache, then VS Code, then the rest", () => {
+it("builds the linux base in four stages: every package in the first, with apt's lists in the build cache, then VS Code, then the shell, then the rest", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
-  const [system, editor, tidy, ...more] = stagesOf(l)
-  expect([system?.name, editor?.name, tidy?.name, more.length]).toEqual(["system", "editor", "tidy", 0])
-  // a change to a setting or a command builds the last stage alone, and a new VS Code the last two
+  const [system, editor, shell, tidy, ...more] = stagesOf(l)
+  expect([system?.name, editor?.name, shell?.name, tidy?.name, more.length]).toEqual(["system", "editor", "shell", "tidy", 0])
+  // a change to a setting or a command builds the last stage alone, the shell's files the last
+  // two, and a new VS Code the last three
   expect(system.files.map((f) => f.name)).toEqual(["usr/local/lib/sandbox/minimized"])
   expect(editor.files.map((f) => f.name)).toEqual(["usr/local/lib/sandbox/get", "usr/local/lib/sandbox/vsix"])
+  expect(shell.files.map((f) => f.name)).toEqual([
+    "home/learner/.oh-my-zsh/custom/themes/switchyard.zsh-theme",
+    "home/learner/.zprofile",
+    "home/learner/.zshenv",
+    "home/learner/.zshrc",
+    "root/.zprofile",
+    "root/.zshrc",
+  ])
   expect(tidy.files.map((f) => f.name)).toContain("usr/local/share/sandbox/vscode/linux.json")
-  for (const s of [editor, tidy]) expect(`${s.name}: ${/\bapt-get\b|^\s*apt /m.test(s.script)}`).toBe(`${s.name}: false`)
+  for (const s of [editor, shell, tidy]) expect(`${s.name}: ${/\bapt-get\b|^\s*apt /m.test(s.script)}`).toBe(`${s.name}: false`)
   // apt's package lists and packages go to the build cache while the stage runs, and never into
   // the image: a build fetches only the lists that changed
   const run = system.script

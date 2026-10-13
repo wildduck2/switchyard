@@ -175,7 +175,7 @@ questions:
       - The UTS namespace is read-only once created
       - Only PID 1 may set the hostname
       - The hostname comes from the image and cannot change
-    explain: From the node, `nsenter -t PID -u hostname renamed` works, because the node's shell keeps its capabilities.
+    explain: From the node, `sudo nsenter -t PID -u hostname renamed` works, because root on the node keeps its capabilities.
 
   - id: e-netns-alive
     question: What keeps a network namespace alive with no process in it?
@@ -478,32 +478,32 @@ questions:
     explain: "ctr sets only the memory limit; docker run -m also limits swap."
 
 practical:
-  intro: Starting resets the sandbox. Work under /root/lab/exam.
+  intro: Starting resets the sandbox. Work under ~/lab/exam.
   tasks:
     - id: p-shim
       title: Find a container's processes
       goal: |
-        Container `exam-web` runs nginx. Without `docker top`, write two files in `/root/lab/exam`:
+        Container `exam-web` runs nginx. Without `docker top`, write two files in `~/lab/exam`:
 
         - `main.pid`: the host PID of the container's main process
         - `shim.pid`: the PID of the shim that is its parent
       setup: |
-        mkdir -p /root/lab/exam
+        mkdir -p /home/learner/lab/exam
         docker rm -f exam-web >/dev/null 2>&1
         docker run -d --name exam-web nginx:alpine >/dev/null
       checks:
         - name: main.pid is the container's main process
-          run: '[ "$(cat /root/lab/exam/main.pid)" = "$(docker inspect -f "{{.State.Pid}}" exam-web)" ] && echo match'
+          run: '[ "$(cat /home/learner/lab/exam/main.pid)" = "$(docker inspect -f "{{.State.Pid}}" exam-web)" ] && echo match'
           expect: match
         - name: shim.pid is its parent, a containerd-shim-runc-v2
           run: |
-            S=$(cat /root/lab/exam/shim.pid)
+            S=$(cat /home/learner/lab/exam/shim.pid)
             [ "$S" = "$(awk '{print $4}' /proc/$(docker inspect -f '{{.State.Pid}}' exam-web)/stat)" ] && basename "$(tr '\0' '\n' < /proc/$S/cmdline | head -1)"
           expect: containerd-shim-runc-v2
       solution: |
         P=$(docker inspect -f '{{.State.Pid}}' exam-web)
-        echo $P > /root/lab/exam/main.pid
-        awk '{print $4}' /proc/$P/stat > /root/lab/exam/shim.pid
+        echo $P > /home/learner/lab/exam/main.pid
+        awk '{print $4}' /proc/$P/stat > /home/learner/lab/exam/shim.pid
 
     - id: p-cgroup
       title: A cgroup by hand
@@ -526,75 +526,75 @@ practical:
           run: for p in $(cat /sys/fs/cgroup/limits/cgroup.procs); do tr '\0' ' ' < /proc/$p/cmdline; echo; done | grep -c '^sleep 3100 $'
           match: '[1-9][0-9]*'
       solution: |
-        mkdir /sys/fs/cgroup/limits
-        echo 24M > /sys/fs/cgroup/limits/memory.max
-        echo "10000 100000" > /sys/fs/cgroup/limits/cpu.max
-        echo 20 > /sys/fs/cgroup/limits/pids.max
-        sh -c 'echo $$ > /sys/fs/cgroup/limits/cgroup.procs; exec sleep 3100' > /dev/null 2>&1 &
+        sudo mkdir /sys/fs/cgroup/limits
+        echo 24M | sudo tee /sys/fs/cgroup/limits/memory.max >/dev/null
+        echo "10000 100000" | sudo tee /sys/fs/cgroup/limits/cpu.max >/dev/null
+        echo 20 | sudo tee /sys/fs/cgroup/limits/pids.max >/dev/null
+        sudo sh -c 'echo $$ > /sys/fs/cgroup/limits/cgroup.procs; exec sleep 3100' > /dev/null 2>&1 &
 
     - id: p-overlay
       title: Three layers
       goal: |
-        `/root/lab/exam/fs` is a tmpfs holding the layers `base`, `app` and `conf`, and empty `upper`, `work` and `merged` directories. Mount an overlay on `merged` with **conf on top, then app, then base**. Then, through `merged` only:
+        `~/lab/exam/fs` is a tmpfs holding the layers `base`, `app` and `conf`, and empty `upper`, `work` and `merged` directories. Mount an overlay on `merged` with **conf on top, then app, then base**. Then, through `merged` only:
 
         - delete `os-release`
         - create `owner.txt` containing `exam`
       setup: |
-        umount /root/lab/exam/fs/merged 2>/dev/null
-        umount /root/lab/exam/fs 2>/dev/null
-        rm -rf /root/lab/exam/fs
-        mkdir -p /root/lab/exam/fs && mount -t tmpfs tmpfs /root/lab/exam/fs
-        cd /root/lab/exam/fs && mkdir base app conf upper work merged
+        sudo umount /home/learner/lab/exam/fs/merged 2>/dev/null
+        sudo umount /home/learner/lab/exam/fs 2>/dev/null
+        sudo rm -rf /home/learner/lab/exam/fs
+        mkdir -p /home/learner/lab/exam/fs && sudo mount -t tmpfs tmpfs /home/learner/lab/exam/fs
+        cd /home/learner/lab/exam/fs && mkdir base app conf upper work merged
         echo "os=alpine" > base/os-release; echo "level=base" > base/settings.conf
         echo 'echo app' > app/run.sh; echo "level=app" > app/settings.conf
         echo "level=conf" > conf/settings.conf
       checks:
         - name: merged is an overlay of conf, app and base, in that order
-          run: awk '$2 == "/root/lab/exam/fs/merged" {print $3; print $4}' /proc/mounts | tr ',' '\n' | grep -E '^(overlay|lowerdir=.*)$'
-          match: 'overlay\nlowerdir=(/root/lab/exam/fs/)?conf:(/root/lab/exam/fs/)?app:(/root/lab/exam/fs/)?base'
+          run: awk '$2 == "/home/learner/lab/exam/fs/merged" {print $3; print $4}' /proc/mounts | tr ',' '\n' | grep -E '^(overlay|lowerdir=.*)$'
+          match: 'overlay\nlowerdir=(/home/learner/lab/exam/fs/)?conf:(/home/learner/lab/exam/fs/)?app:(/home/learner/lab/exam/fs/)?base'
         - name: os-release is whited out in upper, and still in base
-          run: echo "$(stat -c %F /root/lab/exam/fs/upper/os-release) $(cat /root/lab/exam/fs/base/os-release)"
+          run: echo "$(stat -c %F /home/learner/lab/exam/fs/upper/os-release) $(cat /home/learner/lab/exam/fs/base/os-release)"
           expect: character special file os=alpine
         - name: owner.txt landed in upper
-          run: cat /root/lab/exam/fs/upper/owner.txt
+          run: cat /home/learner/lab/exam/fs/upper/owner.txt
           expect: exam
       solution: |
-        cd /root/lab/exam/fs
-        mount -t overlay overlay -o lowerdir=conf:app:base,upperdir=upper,workdir=work merged
+        cd /home/learner/lab/exam/fs
+        sudo mount -t overlay overlay -o lowerdir=conf:app:base,upperdir=upper,workdir=work merged
         rm merged/os-release
         echo exam > merged/owner.txt
-        cd /root/lab
+        cd /home/learner/lab
 
     - id: p-runc
       title: A bundle with a limit
       goal: |
-        Make an OCI bundle at `/root/lab/exam/bundle` from an exported `alpine` root filesystem, and run it with runc as container **exam-runc**, in the background, with:
+        Make an OCI bundle at `~/lab/exam/bundle` from an exported `alpine` root filesystem, and run it with runc as container **exam-runc**, in the background, with:
 
         - the command `sleep 3600`
         - the hostname **exam**
         - a memory limit of **32 MiB**, set in its config.json
       setup: |
-        mkdir -p /root/lab/exam
+        mkdir -p /home/learner/lab/exam
         docker pull -q alpine >/dev/null
       checks:
-        - name: exam-runc is running from /root/lab/exam/bundle
-          run: runc state exam-runc | jq -r '"\(.status) \(.bundle)"'
-          expect: running /root/lab/exam/bundle
+        - name: exam-runc is running from ~/lab/exam/bundle
+          run: sudo runc state exam-runc | jq -r '"\(.status) \(.bundle)"'
+          expect: running /home/learner/lab/exam/bundle
         - name: Its hostname is exam
-          run: runc exec exam-runc hostname
+          run: sudo runc exec exam-runc hostname
           expect: exam
         - name: Its cgroup allows 32 MiB
           run: |
-            P=$(runc state exam-runc | jq .pid)
+            P=$(sudo runc state exam-runc | jq .pid)
             cat /sys/fs/cgroup$(cut -d: -f3 /proc/$P/cgroup)/memory.max
           expect: "33554432"
       solution: |
-        mkdir -p /root/lab/exam/bundle/rootfs && cd /root/lab/exam/bundle
-        c=$(docker create alpine); docker export $c | tar -xC rootfs; docker rm $c
+        mkdir -p /home/learner/lab/exam/bundle/rootfs && cd /home/learner/lab/exam/bundle
+        c=$(docker create alpine); docker export $c | sudo tar -xC rootfs; docker rm $c
         runc spec
         jq '.process.terminal = false | .process.args = ["sleep", "3600"] | .hostname = "exam" | .linux.resources.memory.limit = 33554432' config.json > config.tmp && mv config.tmp config.json
-        runc run -d exam-runc > /dev/null 2>&1 < /dev/null
-        cd /root/lab
+        sudo runc run -d exam-runc > /dev/null 2>&1 < /dev/null
+        cd /home/learner/lab
 
     - id: p-ctr
       title: nginx on containerd alone
@@ -602,26 +602,26 @@ practical:
         Run Docker's `nginx:alpine` image with containerd directly, as container **exam-task** in the containerd namespace **exam**, in the background with its default command, with:
 
         - a memory limit of **48 MiB**
-        - its output written to `/root/lab/exam/nginx.log`
+        - its output written to `~/lab/exam/nginx.log`
       setup: |
-        mkdir -p /root/lab/exam
+        mkdir -p /home/learner/lab/exam
         docker pull -q nginx:alpine >/dev/null
       checks:
         - name: The task exam-task is running in exam
-          run: ctr -n exam tasks ls | awk '$1 == "exam-task" {print $3}'
+          run: sudo ctr -n exam tasks ls | awk '$1 == "exam-task" {print $3}'
           expect: RUNNING
         - name: It runs nginx from nginx:alpine
-          run: ctr -n exam containers info exam-task | jq -r .Image; ctr -n exam tasks exec --exec-id check exam-task cat /proc/1/cmdline | tr '\0' ' '
+          run: sudo ctr -n exam containers info exam-task | jq -r .Image; sudo ctr -n exam tasks exec --exec-id check exam-task cat /proc/1/cmdline | tr '\0' ' '
           expect: |-
             docker.io/library/nginx:alpine
             nginx: master process nginx -g daemon off;
         - name: Its cgroup allows 48 MiB
           run: cat /sys/fs/cgroup/exam/exam-task/memory.max
           expect: "50331648"
-        - name: nginx's startup messages are in /root/lab/exam/nginx.log
-          run: grep -c docker-entrypoint /root/lab/exam/nginx.log
+        - name: nginx's startup messages are in ~/lab/exam/nginx.log
+          run: grep -c docker-entrypoint /home/learner/lab/exam/nginx.log
           match: '[1-9][0-9]*'
           within: 10
       solution: |
-        docker save nginx:alpine | ctr -n exam images import -
-        ctr -n exam run -d --log-uri file:///root/lab/exam/nginx.log --memory-limit 50331648 docker.io/library/nginx:alpine exam-task
+        docker save nginx:alpine | sudo ctr -n exam images import -
+        sudo ctr -n exam run -d --log-uri file:///home/learner/lab/exam/nginx.log --memory-limit 50331648 docker.io/library/nginx:alpine exam-task

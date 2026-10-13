@@ -15,7 +15,7 @@ prepare: |
     [ -s "$f" ] || { curl -fsSL --retry 5 --retry-all-errors --speed-limit 1024 --speed-time 60 -C - -o "$f.part" "$1" && mv "$f.part" "$f"; }
     touch "$f" && echo "$f"
   }
-  apk add bash bash-completion curl jq tree nano less ncurses procps openssh iproute2 util-linux-misc attr nftables tcpdump conntrack-tools bind-tools rsync \
+  apk add bash bash-completion zsh curl jq tree nano less ncurses procps openssh iproute2 util-linux-misc attr nftables tcpdump conntrack-tools bind-tools rsync \
     python3 py3-docker-py py3-paramiko apache2-utils crane oras-cli skopeo slirp4netns >/dev/null
   # rootless mode: rootlesskit and dockerd-rootless.sh, from the release that matches the Engine
   engine=$(dockerd --version | sed -E 's/^Docker version ([0-9.]+).*/\1/')
@@ -109,6 +109,11 @@ prepare: |
   echo "$kt  $kitgz" | sha256sum -c >/dev/null && tar -xzof "$kitgz" -C /usr/local/bin kit-tck
   mkdir -p /root/lab /usr/share/bash-completion/completions
   docker completion bash > /usr/share/bash-completion/completions/docker 2>/dev/null || true
+  # Oh My Zsh for root's zsh, the terminal's, as its installer sets it up: the whole of it, pinned
+  # and checked, in ~/.oh-my-zsh, writable by root alone, and its template as ~/.zshrc
+  omz=$(fetch https://github.com/ohmyzsh/ohmyzsh/archive/083c339e0622bfc144b66ebf1a2e8dbe7d2ada0d.tar.gz)
+  echo "cb7965be44c410d99f734748db512d29c3c618b94dd4390045db7d42679c3ba6  $omz" | sha256sum -c >/dev/null
+  mkdir -p /root/.oh-my-zsh && tar -xzof "$omz" --strip-components=1 -C /root/.oh-my-zsh && chmod -R go-w /root/.oh-my-zsh
   # ssh between nodes (ssh node2 …, docker -H ssh://node2). The keys are made here, for each
   # build, and never kept in the repo; every node shares them because they share the image.
   ssh-keygen -A >/dev/null
@@ -128,7 +133,7 @@ prepare: |
 files: files/
 entrypoint: [/usr/local/bin/sandbox-dockerd, supervise]
 privileged: true
-shell: [bash, -l]
+shell: [zsh, -l]
 workdir: /root/lab
 resources: { memory: 2048, cpus: 2 }
 nodes: { default: 1, max: 3 }

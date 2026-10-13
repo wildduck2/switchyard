@@ -650,7 +650,7 @@ $ docker run -d --name meta-demo -l my-label --label tier=backend --label tier=f
 The docs' own example of a label file:
 
 ```console runnable
-$ printf '%s\n' 'com.example.label1="a label"' '' '# this is a comment' 'com.example.label2=another\ label' 'com.example.label3' > /root/lab/labels; cat /root/lab/labels; docker run --name lf --label-file /root/lab/labels alpine:3.22 true; docker inspect -f '{{json .Config.Labels}}' lf
+$ printf '%s\n' 'com.example.label1="a label"' '' '# this is a comment' 'com.example.label2=another\ label' 'com.example.label3' > /home/learner/lab/labels; cat /home/learner/lab/labels; docker run --name lf --label-file /home/learner/lab/labels alpine:3.22 true; docker inspect -f '{{json .Config.Labels}}' lf
 com.example.label1="a label"
 
 # this is a comment
@@ -936,7 +936,7 @@ prompt: |
   Write a script that removes **every container labelled `env=staging`**, whether running or stopped, and nothing else. It must not fail when there is nothing to remove.
 
   The checker creates two staging containers (one running, one stopped), one labelled `env=prod`, and one without labels, then runs your script twice.
-file: /root/lab/m02/cleanup-staging.sh
+file: /home/learner/lab/m02/cleanup-staging.sh
 lang: shell
 starter: |
   #!/bin/sh
@@ -952,7 +952,7 @@ before: |
   docker run --name stg-2 --label env=staging alpine:3.22 true >/dev/null
   docker run -d --name prod-1 --label env=prod alpine:3.22 sleep 1d >/dev/null
   docker run -d --name plain-1 alpine:3.22 sleep 1d >/dev/null
-  sh /root/lab/m02/cleanup-staging.sh >/dev/null 2>&1
+  sh /home/learner/lab/m02/cleanup-staging.sh >/dev/null 2>&1
 checks:
   - name: No staging containers are left
     run: docker ps -aq --filter label=env=staging | wc -l
@@ -961,7 +961,7 @@ checks:
     run: docker ps -a --filter name=prod-1 --filter name=plain-1 --format '{{.Names}}' | sort | tr '\n' ' '
     expect: plain-1 prod-1
   - name: A second run with nothing to remove still succeeds
-    run: sh /root/lab/m02/cleanup-staging.sh >/dev/null 2>&1 && echo ok
+    run: sh /home/learner/lab/m02/cleanup-staging.sh >/dev/null 2>&1 && echo ok
     expect: ok
 solution: |
   #!/bin/sh
