@@ -1,8 +1,8 @@
 # a three-node swarm with node1 as its manager; engines an earlier task stopped start again,
 # and a node that left joins again
-mkdir -p /root/lab/release
-sandbox-dockerd start >/dev/null
-for n in node2 node3; do ssh -n $n sandbox-dockerd start >/dev/null; done
+mkdir -p /home/learner/lab/release
+sudo sandbox-dockerd start >/dev/null
+for n in node2 node3; do ssh -n $n sudo sandbox-dockerd start >/dev/null; done
 # --advertise-addr names the interface, since a user-defined network from an earlier lesson
 # leaves a second address behind and a bare init then refuses to choose
 [ "$(docker info -f '{{.Swarm.LocalNodeState}}')" = active ] || docker swarm init --advertise-addr eth0 >/dev/null

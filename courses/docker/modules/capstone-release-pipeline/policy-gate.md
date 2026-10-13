@@ -52,7 +52,7 @@ Each rule stops a different mistake:
 #!/bin/sh
 # gate.sh IMAGE@DIGEST: exits 0 only for a release that may be deployed
 ref=$1
-key=/root/lab/release/cosign.pub
+key=/home/learner/lab/release/cosign.pub
 case $ref in
   *@sha256:*) ;;
   *) echo "refused: $ref is not pinned by digest"; exit 1 ;;
@@ -75,7 +75,7 @@ It is a POSIX shell script: the nodes' `/bin/sh` is BusyBox, and a CI runner's i
 ### The reference and the key
 
 - **`ref=$1`** takes the first argument, the image to check.
-- **`key=/root/lab/release/cosign.pub`** is an absolute path, so the gate works from any directory.
+- **`key=/home/learner/lab/release/cosign.pub`** is an absolute path, so the gate works from any directory.
 
 ### Pinned by digest
 
@@ -169,16 +169,16 @@ Four images in the registry must be refused, and release 1 must pass. The button
 | `old:1` | Alpine 3.19.0, signed, with an SBOM | fixable vulnerabilities |
 
 ```console runnable
-$ cd /root/lab/release
+$ cd /home/learner/lab/release
 $ d1=$(crane digest 127.0.0.1:5000/status:1)
 $ ./gate.sh 127.0.0.1:5000/status:1; echo "exit $?"
 refused: 127.0.0.1:5000/status:1 is not pinned by digest
 exit 1
 $ ./gate.sh 127.0.0.1:5000/unsigned@$(crane digest 127.0.0.1:5000/unsigned:1); echo "exit $?"
-refused: 127.0.0.1:5000/unsigned@sha256:9570fb9d24312b82dd2ea6cb2243723ccfccfad9ad3e281463e761899eff6250 has no signature from /root/lab/release/cosign.pub
+refused: 127.0.0.1:5000/unsigned@sha256:9570fb9d24312b82dd2ea6cb2243723ccfccfad9ad3e281463e761899eff6250 has no signature from /home/learner/lab/release/cosign.pub
 exit 1
 $ ./gate.sh 127.0.0.1:5000/forged@$d1; echo "exit $?"
-refused: 127.0.0.1:5000/forged@sha256:f6bab195f0b80dcdc44b092f3cce92051be61a0e1bd68909c2acc0c5eb58d550 has no signature from /root/lab/release/cosign.pub
+refused: 127.0.0.1:5000/forged@sha256:f6bab195f0b80dcdc44b092f3cce92051be61a0e1bd68909c2acc0c5eb58d550 has no signature from /home/learner/lab/release/cosign.pub
 exit 1
 $ ./gate.sh 127.0.0.1:5000/nosbom@$(crane digest 127.0.0.1:5000/nosbom:1); echo "exit $?"
 refused: 127.0.0.1:5000/nosbom@sha256:f029a03a5d1b7548464a6cdfbad935de8d4e50688b8e5b9feac093d2351bb30c has no SBOM
@@ -364,10 +364,10 @@ explain: "A later scan with `--skip-db-update` uses it."
 id: write-gate
 title: Write the gate
 goal: |
-  The button below brings back release 1, signed, pushes the four images of this lesson, removes `gate.sh`, and downloads Trivy's database. Write `/root/lab/release/gate.sh`, executable, which takes one image reference and:
+  The button below brings back release 1, signed, pushes the four images of this lesson, removes `gate.sh`, and downloads Trivy's database. Write `~/lab/release/gate.sh`, executable, which takes one image reference and:
 
   - refuses a reference that is **not pinned by digest**
-  - refuses an image with **no signature from `/root/lab/release/cosign.pub`**
+  - refuses an image with **no signature from `~/lab/release/cosign.pub`**
   - refuses an image with **no SBOM**
   - refuses an image with a **fixable HIGH or CRITICAL** vulnerability on **any** of its platforms, scanning the registry with the database already downloaded
   - exits `0` for anything else, and non-zero when it refuses
@@ -382,37 +382,37 @@ setup: |
   @include shared/build.sh
   @include shared/release.sh
   @include shared/suspects.sh
-  rm -f /root/lab/release/gate.sh
+  rm -f /home/learner/lab/release/gate.sh
   trivy image -q --download-db-only
 checks:
   - name: gate.sh is executable
-    run: '[ -x /root/lab/release/gate.sh ] && echo executable'
+    run: '[ -x /home/learner/lab/release/gate.sh ] && echo executable'
     expect: executable
   - name: It refuses status:1, a tag
-    run: cd /root/lab/release && out=$(./gate.sh 127.0.0.1:5000/status:1 2>&1); rc=$?; echo "$rc $(printf '%s' "$out" | grep -c 'not pinned by digest')"
+    run: cd /home/learner/lab/release && out=$(./gate.sh 127.0.0.1:5000/status:1 2>&1); rc=$?; echo "$rc $(printf '%s' "$out" | grep -c 'not pinned by digest')"
     expect: "1 1"
   - name: It refuses unsigned:1, which has no signature
-    run: cd /root/lab/release && out=$(./gate.sh 127.0.0.1:5000/unsigned@$(crane digest 127.0.0.1:5000/unsigned:1) 2>&1); rc=$?; echo "$rc $(printf '%s' "$out" | grep -c 'has no signature from')"
+    run: cd /home/learner/lab/release && out=$(./gate.sh 127.0.0.1:5000/unsigned@$(crane digest 127.0.0.1:5000/unsigned:1) 2>&1); rc=$?; echo "$rc $(printf '%s' "$out" | grep -c 'has no signature from')"
     expect: "1 1"
   - name: It refuses forged:1, signed with a key that is not the team's
-    run: cd /root/lab/release && out=$(./gate.sh 127.0.0.1:5000/forged@$(crane digest 127.0.0.1:5000/forged:1) 2>&1); rc=$?; echo "$rc $(printf '%s' "$out" | grep -c 'has no signature from')"
+    run: cd /home/learner/lab/release && out=$(./gate.sh 127.0.0.1:5000/forged@$(crane digest 127.0.0.1:5000/forged:1) 2>&1); rc=$?; echo "$rc $(printf '%s' "$out" | grep -c 'has no signature from')"
     expect: "1 1"
   - name: It refuses nosbom:1, which has no SBOM
-    run: cd /root/lab/release && out=$(./gate.sh 127.0.0.1:5000/nosbom@$(crane digest 127.0.0.1:5000/nosbom:1) 2>&1); rc=$?; echo "$rc $(printf '%s' "$out" | grep -c 'has no SBOM')"
+    run: cd /home/learner/lab/release && out=$(./gate.sh 127.0.0.1:5000/nosbom@$(crane digest 127.0.0.1:5000/nosbom:1) 2>&1); rc=$?; echo "$rc $(printf '%s' "$out" | grep -c 'has no SBOM')"
     expect: "1 1"
   - name: It refuses old:1, which has fixable HIGH vulnerabilities
-    run: cd /root/lab/release && out=$(./gate.sh 127.0.0.1:5000/old@$(crane digest 127.0.0.1:5000/old:1) 2>&1); rc=$?; echo "$rc $(printf '%s' "$out" | grep -c 'fixable HIGH or CRITICAL vulnerabilities on')"
+    run: cd /home/learner/lab/release && out=$(./gate.sh 127.0.0.1:5000/old@$(crane digest 127.0.0.1:5000/old:1) 2>&1); rc=$?; echo "$rc $(printf '%s' "$out" | grep -c 'fixable HIGH or CRITICAL vulnerabilities on')"
     expect: "1 1"
   - name: It passes release 1 by digest, from any directory
-    run: cd / && out=$(/root/lab/release/gate.sh 127.0.0.1:5000/status@$(crane digest 127.0.0.1:5000/status:1) 2>&1); rc=$?; echo "$rc $(printf '%s' "$out" | grep -c '^passed')"
+    run: cd / && out=$(/home/learner/lab/release/gate.sh 127.0.0.1:5000/status@$(crane digest 127.0.0.1:5000/status:1) 2>&1); rc=$?; echo "$rc $(printf '%s' "$out" | grep -c '^passed')"
     expect: "0 1"
 solution: |
-  cd /root/lab/release
+  cd /home/learner/lab/release
   cat > gate.sh <<'EOF'
   #!/bin/sh
   # gate.sh IMAGE@DIGEST: exits 0 only for a release that may be deployed
   ref=$1
-  key=/root/lab/release/cosign.pub
+  key=/home/learner/lab/release/cosign.pub
   case $ref in
     *@sha256:*) ;;
     *) echo "refused: $ref is not pinned by digest"; exit 1 ;;
@@ -430,5 +430,5 @@ solution: |
   echo "passed: $ref"
   EOF
   chmod +x gate.sh
-  cd /root
+  cd /home/learner
 ```

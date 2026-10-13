@@ -8,6 +8,6 @@
 # always a leftover; only run this with the stack down.
 for n in node1 node2 node3; do
   for l in $(ssh -n "$n" ip -o link show type vxlan 2>/dev/null | awk -F': ' '/state DOWN/ {print $2}'); do
-    ssh -n "$n" ip link delete "$l" 2>/dev/null
+    ssh -n "$n" sudo ip link delete "$l" 2>/dev/null
   done
 done

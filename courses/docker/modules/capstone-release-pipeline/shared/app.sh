@@ -1,6 +1,6 @@
-# the service, status, as the brief gives it: main.go and go.mod in /root/lab/release/app
-mkdir -p /root/lab/release/app
-cat > /root/lab/release/app/main.go <<'EOF'
+# the service, status, as the brief gives it: main.go and go.mod in /home/learner/lab/release/app
+mkdir -p /home/learner/lab/release/app
+cat > /home/learner/lab/release/app/main.go <<'EOF'
 package main
 
 import (
@@ -66,4 +66,4 @@ func main() {
 	fmt.Println("stopped")
 }
 EOF
-printf 'module status\n\ngo 1.27\n' > /root/lab/release/app/go.mod
+printf 'module status\n\ngo 1.27\n' > /home/learner/lab/release/app/go.mod

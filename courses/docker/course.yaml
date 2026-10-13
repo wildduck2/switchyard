@@ -981,7 +981,7 @@ modules:
     part: Capstones
     title: "Capstone: a release pipeline to a swarm"
     outcome: "Ship a signed, attested, multi-platform release through your own registry to a three-node swarm, deploy it by digest with updates that drop no request, and keep serving through a bad release and a lost node, using everything from [[bake]] to [[swarm-operations]]."
-    sandbox: { nodes: 3 }
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 3 }
     lessons:
       - id: brief
         title: "Brief"

@@ -1,10 +1,10 @@
 # checkpoint 4: gate.sh from "The policy gate", and the scanner database
-cd /root/lab/release
+cd /home/learner/lab/release
 [ -s gate.sh ] || cat > gate.sh <<'GATE'
 #!/bin/sh
 # gate.sh IMAGE@DIGEST: exits 0 only for a release that may be deployed
 ref=$1
-key=/root/lab/release/cosign.pub
+key=/home/learner/lab/release/cosign.pub
 case $ref in
   *@sha256:*) ;;
   *) echo "refused: $ref is not pinned by digest"; exit 1 ;;

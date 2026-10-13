@@ -1,5 +1,5 @@
 # checkpoint 2: the Dockerfile and the Bake file from "Bake the release"
-cd /root/lab/release
+cd /home/learner/lab/release
 [ -s app/Dockerfile ] || cat > app/Dockerfile <<'EOF'
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 ARG TARGETOS TARGETARCH VERSION=dev HEALTHY=true

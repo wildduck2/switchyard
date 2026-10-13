@@ -143,7 +143,7 @@ services:
 ## Deploying
 
 ```console runnable
-$ cd /root/lab/release
+$ cd /home/learner/lab/release
 $ export DIGEST=$(jq -r '.status["containerimage.digest"]' meta.json)
 $ ./gate.sh 127.0.0.1:5000/status@$DIGEST && docker stack deploy -d=false -c stack.yaml status
 passed: 127.0.0.1:5000/status@sha256:f6bab195f0b80dcdc44b092f3cce92051be61a0e1bd68909c2acc0c5eb58d550
@@ -299,7 +299,7 @@ explain: "`docker stack deploy` is detached by default."
 id: deploy-release
 title: Deploy release 1
 goal: |
-  The button below brings back release 1, signed, the gate, and removes the stack `status` and `stack.yaml`. In `/root/lab/release`, write `stack.yaml` and deploy it as the stack **status**:
+  The button below brings back release 1, signed, the gate, and removes the stack `status` and `stack.yaml`. In `~/lab/release`, write `stack.yaml` and deploy it as the stack **status**:
 
   - the service **status** runs `127.0.0.1:5000/status` by a digest taken from the variable **DIGEST**, and refuses to deploy when it is unset or empty
   - **3** replicas, port **8090** published to **8080**, a stop grace period of **10s**
@@ -320,7 +320,7 @@ setup: |
   @include shared/gate.sh
   docker stack rm status >/dev/null 2>&1
   for i in $(seq 1 30); do docker network ls -q --filter name=status_default | grep -q . || break; sleep 1; done
-  rm -f /root/lab/release/stack.yaml
+  rm -f /home/learner/lab/release/stack.yaml
 checks:
   - name: All three nodes are ready to be scheduled on
     # Placement is decided ONCE, when the service is created, and only across nodes the manager
@@ -380,12 +380,12 @@ checks:
       release 1
   - name: stack.yaml refuses to deploy without DIGEST, and puts DIGEST after @
     run: |-
-      cd /root/lab/release && { docker stack config -c stack.yaml >/dev/null 2>&1 && echo "no DIGEST needed" || echo "DIGEST required"; DIGEST=sha256:0123 docker stack config -c stack.yaml 2>/dev/null | grep -o 'image: .*'; }
+      cd /home/learner/lab/release && { docker stack config -c stack.yaml >/dev/null 2>&1 && echo "no DIGEST needed" || echo "DIGEST required"; DIGEST=sha256:0123 docker stack config -c stack.yaml 2>/dev/null | grep -o 'image: .*'; }
     expect: |-
       DIGEST required
       image: 127.0.0.1:5000/status@sha256:0123
 solution: |
-  cd /root/lab/release
+  cd /home/learner/lab/release
   cat > stack.yaml <<'EOF'
   services:
     status:
@@ -410,5 +410,5 @@ solution: |
   EOF
   export DIGEST=$(crane digest 127.0.0.1:5000/status:1)
   ./gate.sh 127.0.0.1:5000/status@$DIGEST && docker stack deploy -d=false -c stack.yaml status
-  cd /root
+  cd /home/learner
 ```
