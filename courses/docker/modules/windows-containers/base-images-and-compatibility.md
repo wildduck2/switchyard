@@ -246,7 +246,7 @@ The `jq` program skips the attestation entries, whose platform is `unknown/unkno
 A Windows image cannot run `RUN` on Linux, as the Dockerfile lesson shows, but BuildKit can still build one that only copies files onto a base. That is enough to build a single tag that has both Linux and Windows entries. The Dockerfile picks its base by the target OS:
 
 ```console runnable
-$ cd /root/lab/win/multi
+$ cd /home/learner/lab/win/multi
 $ cat Dockerfile
 FROM alpine:3.22 AS base-linux
 FROM mcr.microsoft.com/windows/nanoserver:ltsc2022 AS base-windows
@@ -336,7 +336,7 @@ hello from one tag
 The same trick with a different build argument builds for two Windows releases. `buildx` accepts an OS version inside the platform, as `os(version)/arch`:
 
 ```console runnable
-$ cd /root/lab/win/two
+$ cd /home/learner/lab/win/two
 $ cat Dockerfile
 FROM mcr.microsoft.com/windows/nanoserver:ltsc2022 AS base-10.0.20348
 FROM mcr.microsoft.com/windows/nanoserver:ltsc2025 AS base-10.0.26100
@@ -458,7 +458,7 @@ placeholder: "mcr.microsoft.com/…"
 id: one-tag-two-oses
 title: One tag for Linux and Windows
 goal: |
-  In `/root/lab/win/multi` there is a `hello.txt`. Write a `Dockerfile` there and build an image tagged `hello-multi` that has two entries:
+  In `~/lab/win/multi` there is a `hello.txt`. Write a `Dockerfile` there and build an image tagged `hello-multi` that has two entries:
 
   - one for this node's own platform, based on `alpine:3.22`
   - one for `windows/amd64`, based on `mcr.microsoft.com/windows/nanoserver:ltsc2022`
@@ -470,8 +470,8 @@ hints:
   - "The first build pulls Nano Server, about 120 MB, which takes a minute."
 setup: |
   docker rmi -f hello-multi >/dev/null 2>&1 || true
-  rm -rf /root/lab/win/multi && mkdir -p /root/lab/win/multi
-  echo 'hello from one tag' > /root/lab/win/multi/hello.txt
+  rm -rf /home/learner/lab/win/multi && mkdir -p /home/learner/lab/win/multi
+  echo 'hello from one tag' > /home/learner/lab/win/multi/hello.txt
 checks:
   - name: The tag has a Windows entry on Windows Server 2022
     run: docker image inspect --platform windows/amd64 hello-multi --format '{{.Os}}/{{.Architecture}} {{.OsVersion}}'
@@ -489,7 +489,7 @@ checks:
     run: docker run --rm hello-multi cat /hello.txt
     expect: hello from one tag
 solution: |
-  cd /root/lab/win/multi
+  cd /home/learner/lab/win/multi
   cat > Dockerfile <<'EOF'
   FROM alpine:3.22 AS base-linux
   FROM mcr.microsoft.com/windows/nanoserver:ltsc2022 AS base-windows

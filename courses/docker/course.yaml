@@ -875,6 +875,7 @@ modules:
     part: Desktop, workflows and platforms
     title: "Windows containers"
     outcome: "Understand how Windows containers work and differ from Linux ones, choose base images and isolation that match the host, build Windows images even from Linux, and run them with the right networks, storage, identity and Engine."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: how-windows-containers-work
         title: "How Windows containers work"
