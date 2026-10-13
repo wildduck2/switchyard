@@ -730,8 +730,10 @@ nc: bad address 'db'
 exit 1
 ```
 
+By address, with the counters of Docker's rules for internal networks. The firewall is root's, so `iptables` runs with `sudo`:
+
 ```console runnable
-$ iptables -Z DOCKER-INTERNAL; docker exec web nc -z -v -w 2 10.82.0.2 6379; echo exit $?; iptables -L DOCKER-INTERNAL -v -n | grep 10.82
+$ sudo iptables -Z DOCKER-INTERNAL; docker exec web nc -z -v -w 2 10.82.0.2 6379; echo exit $?; sudo iptables -L DOCKER-INTERNAL -v -n | grep 10.82
 nc: 10.82.0.2 (10.82.0.2:6379): Operation timed out
 exit 1
     2   120 DROP       all  --  *      br-45a508febcec !10.82.0.0/24         0.0.0.0/0
@@ -824,7 +826,7 @@ default via 10.82.0.1 dev eth0
 `all.forwarding` is the same switch as `ip_forward`. web now sends traffic for backnet to app's frontnet address, and db sends its answers for frontnet to app's backnet address.
 
 ```console runnable
-$ iptables -t raw -Z PREROUTING; docker exec web wget -qO- -T 2 http://10.82.0.2; echo exit $?; iptables -t raw -L PREROUTING -v -n | grep 10.82.0.2
+$ sudo iptables -t raw -Z PREROUTING; docker exec web wget -qO- -T 2 http://10.82.0.2; echo exit $?; sudo iptables -t raw -L PREROUTING -v -n | grep 10.82.0.2
 wget: download timed out
 exit 1
     2   120 DROP       all  --  !br-c9cfe7e54c17 *       0.0.0.0/0            10.82.0.2
@@ -842,7 +844,7 @@ net.bridge.bridge-nf-call-iptables = 1
 `net.bridge.bridge-nf-call-iptables = 1` makes the kernel pass packets crossing a Linux bridge through iptables as well. On the node it is on, and this experiment turns it off for a moment:
 
 ```console runnable
-$ sysctl -w net.bridge.bridge-nf-call-iptables=0; docker exec web wget -qO- -T 2 http://10.82.0.2 | grep -o '<title>.*</title>'
+$ sudo sysctl -w net.bridge.bridge-nf-call-iptables=0; docker exec web wget -qO- -T 2 http://10.82.0.2 | grep -o '<title>.*</title>'
 net.bridge.bridge-nf-call-iptables = 0
 <title>Welcome to nginx!</title>
 ```
@@ -864,7 +866,7 @@ exit 1
 `--sysctl net.ipv4.ip_forward=0` set the switch in app's namespace when the container started, and app dropped what it was asked to forward. The setting went back to 1 afterwards:
 
 ```console runnable
-$ sysctl -w net.bridge.bridge-nf-call-iptables=1
+$ sudo sysctl -w net.bridge.bridge-nf-call-iptables=1
 net.bridge.bridge-nf-call-iptables = 1
 ```
 
@@ -977,7 +979,7 @@ The embedded DNS server still answers names on the network, but a name it has to
 The gateway address is the node's own address on this network, so services on the node are reachable. A small web server on the node, listening on every address (`0.0.0.0`) on port 7070:
 
 ```console runnable
-$ cat /root/lab/index.html; python3 -m http.server 7070 --directory /root/lab >/dev/null 2>&1 & sleep 1; ss -ltn | grep 7070
+$ cat /home/learner/lab/index.html; python3 -m http.server 7070 --directory /home/learner/lab >/dev/null 2>&1 & sleep 1; ss -ltn | grep 7070
 hello-from-node
 LISTEN 0      5            0.0.0.0:7070       0.0.0.0:*
 ```
@@ -999,7 +1001,7 @@ And the node reaches the containers directly by address, through its route to th
 ### The firewall rules
 
 ```console runnable
-$ iptables -S DOCKER-FORWARD; iptables -S DOCKER-INTERNAL
+$ sudo iptables -S DOCKER-FORWARD; sudo iptables -S DOCKER-INTERNAL
 -N DOCKER-FORWARD
 -A DOCKER-FORWARD -j DOCKER-CT
 -A DOCKER-FORWARD -j DOCKER-INTERNAL
@@ -1021,14 +1023,14 @@ $ iptables -S DOCKER-FORWARD; iptables -S DOCKER-INTERNAL
 The last rule of `DOCKER-FORWARD` accepts traffic between containers of the network (`-i` and `-o` the same bridge). The node's own traffic to and from the gateway address never passes through `FORWARD`, which is why both directions with the node work.
 
 ```console runnable
-$ iptables -t nat -S POSTROUTING | grep -E '172\.18|MASQ'
+$ sudo iptables -t nat -S POSTROUTING | grep -E '172\.18|MASQ'
 -A POSTROUTING -s 172.17.0.0/16 ! -o docker0 -j MASQUERADE
 ```
 
 No `MASQUERADE` rule for `172.18.0.0/16`: only the default bridge's subnet has one at this point. Nothing from the internal network is meant to leave, so there is nothing to rewrite.
 
 ```console runnable
-$ docker network create othernet >/dev/null; iptables -Z DOCKER-INTERNAL; docker run --rm --network othernet busybox wget -qO- -T 2 http://172.18.0.2; echo exit $?; iptables -L DOCKER-INTERNAL -v -n
+$ docker network create othernet >/dev/null; sudo iptables -Z DOCKER-INTERNAL; docker run --rm --network othernet busybox wget -qO- -T 2 http://172.18.0.2; echo exit $?; sudo iptables -L DOCKER-INTERNAL -v -n
 wget: download timed out
 exit 1
 Chain DOCKER-INTERNAL (1 references)
@@ -1049,7 +1051,7 @@ exit 7
 ```
 
 ```console runnable
-$ iptables -t nat -S DOCKER | grep -c 8095; iptables -S DOCKER | grep -c 'dport 80 '; tail -n 4 /var/log/dockerd.log | cut -c1-200
+$ sudo iptables -t nat -S DOCKER | grep -c 8095; sudo iptables -S DOCKER | grep -c 'dport 80 '; tail -n 4 /var/log/dockerd.log | cut -c1-200
 0
 0
 time="2026-10-01T11:14:26.657992136Z" level=info msg="cleaning up dead shim" id=2e9079399915063d910412864d7e013580fe0e20c595a60366cc794f3b03e9b2 namespace=moby
@@ -1485,16 +1487,16 @@ hints:
 setup: |
   docker rm -f -v api >/dev/null 2>&1
   docker network rm backend front >/dev/null 2>&1
-  mkdir -p /root/lab
+  mkdir -p /home/learner/lab
   docker network create --internal backend >/dev/null
   docker run -d --name api --network backend -p 8096:80 nginx:alpine >/dev/null
-  docker inspect -f '{{.Id}}' api > /root/lab/.api-id
+  docker inspect -f '{{.Id}}' api > /home/learner/lab/.api-id
 checks:
   - name: Port 8096 answers with nginx
     run: curl -s -m 3 http://127.0.0.1:8096 | grep -o '<title>.*</title>'
     expect: <title>Welcome to nginx!</title>
   - name: It is the same container
-    run: '[ "$(docker inspect -f "{{.Id}}" api)" = "$(cat /root/lab/.api-id)" ] && echo same'
+    run: '[ "$(docker inspect -f "{{.Id}}" api)" = "$(cat /home/learner/lab/.api-id)" ] && echo same'
     expect: same
   - name: api is still on backend, which is still internal
     run: docker inspect -f '{{if .NetworkSettings.Networks.backend}}on-backend{{end}}' api; docker network inspect -f '{{.Internal}}' backend
@@ -1547,7 +1549,7 @@ prompt: |
   - `db`: `redis:alpine` on backnet3
 
   Each run replaces the three containers. The checker runs it twice, then tests who can reach whom.
-file: /root/lab/m07/topology.sh
+file: /home/learner/lab/m07/topology.sh
 lang: shell
 starter: |
   #!/bin/sh
@@ -1561,7 +1563,7 @@ before: |
   true
 checks:
   - name: The script runs twice without errors
-    run: sh /root/lab/m07/topology.sh >/dev/null 2>&1 && sh /root/lab/m07/topology.sh >/dev/null 2>&1 && echo twice-ok
+    run: sh /home/learner/lab/m07/topology.sh >/dev/null 2>&1 && sh /home/learner/lab/m07/topology.sh >/dev/null 2>&1 && echo twice-ok
     expect: twice-ok
   - name: web reaches app over HTTP
     run: docker exec web wget -qO- -T 3 http://app

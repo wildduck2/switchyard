@@ -111,19 +111,19 @@ $ curl -s localhost:80
 <p>It works!</p>
 </body>
 </html>
-$ netstat -tlnp | grep ':80 '
-tcp        0      0 :::80                   :::*                    LISTEN      1429/httpd
+$ sudo ss -tlnp | grep ':80 '
+LISTEN 0      511                *:80               *:*    users:(("httpd",pid=124418,fd=4),("httpd",pid=124417,fd=4),("httpd",pid=124416,fd=4),("httpd",pid=124397,fd=4))
 $ docker top hostnet -o pid,comm
 PID                 COMMAND
-1429                httpd
-1443                httpd
-1444                httpd
-1445                httpd
+124397              httpd
+124416              httpd
+124417              httpd
+124418              httpd
 ```
 
 - httpd listens on port 80, and that is the node's port 80: `curl localhost:80` on the node gets the page, with no `-p` anywhere.
-- `netstat -tlnp` lists listening TCP sockets with their process. `:::80` is port 80 on every address, owned by process `1429`, `httpd`.
-- `docker top` shows the container's processes with the node's process IDs: `1429` is the first httpd, the one holding the socket.
+- `ss -tlnp` lists listening TCP sockets (`-t` TCP, `-l` listening, `-n` numbers instead of names) with the processes holding them (`-p`). It runs with `sudo` because the httpd processes are not the learner's, and `ss` names other users' processes only for root. `*:80` is port 80 on every address, held by four `httpd` processes: `124397`, `124416`, `124417` and `124418`. `511` is the backlog, the queue of connections waiting to be accepted.
+- `docker top` shows the container's processes with the node's process IDs, the same four: `124397` is the first httpd, the parent that opened the socket, and the other three are its workers, which share it.
 
 Docker's own view of it:
 
@@ -177,10 +177,10 @@ With `hostnet` running, the node's list is the same as before. Starting `web` on
 "It doesn't require network address translation (NAT), and no "userland-proxy" is created for each port" (from the docs). The proxy is a real process. Publish a port on the bridge and look:
 
 ```console runnable
-$ docker run -d --name web -p 8081:80 httpd:alpine >/dev/null; ps -o pid,args | grep [d]ocker-proxy
- 2822 /usr/local/bin/docker-proxy -proto tcp -host-ip 0.0.0.0 -host-port 8081 -container-ip 172.17.0.2 -container-port 80 -use-listen-fd
- 2829 /usr/local/bin/docker-proxy -proto tcp -host-ip :: -host-port 8081 -container-ip 172.17.0.2 -container-port 80 -use-listen-fd
-$ docker rm -f web >/dev/null; ps -o pid,args | grep -c [d]ocker-proxy
+$ docker run -d --name web -p 8081:80 httpd:alpine >/dev/null; ps -eo pid,args | grep [d]ocker-proxy
+ 124806 /usr/bin/docker-proxy -proto tcp -host-ip 0.0.0.0 -host-port 8081 -container-ip 172.17.0.2 -container-port 80 -use-listen-fd
+ 124811 /usr/bin/docker-proxy -proto tcp -host-ip :: -host-port 8081 -container-ip 172.17.0.2 -container-port 80 -use-listen-fd
+$ docker rm -f web >/dev/null; ps -eo pid,args | grep -c [d]ocker-proxy
 0
 ```
 
@@ -209,7 +209,7 @@ PID   COMMAND
    92 ps
 ```
 
-The UTS namespace (hostname), the PID namespace and the mount namespace all have different numbers from the node's. Inside `hostnet`, httpd is PID `1`, while the node knows it as `1429`.
+The UTS namespace (hostname), the PID namespace and the mount namespace all have different numbers from the node's. Inside `hostnet`, httpd is PID `1`, while the node knows it as `124397`.
 
 ### The hostname
 

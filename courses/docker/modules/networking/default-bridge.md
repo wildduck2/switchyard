@@ -423,13 +423,13 @@ explain: "On the default bridge, names only come from legacy links, which write 
 
 ## Going out: masquerading
 
-A container's packets for other networks go to docker0, and the node forwards them. The mirror is on the node's network:
+A container's packets for other networks go to docker0, and the node forwards them. The mirror is on the node's network. The firewall's rules are root's to read, so `iptables` runs with `sudo`:
 
 ```console runnable
 $ getent hosts mirror; ip -br addr show eth0
-172.19.0.2        mirror  mirror
+172.19.0.2      mirror
 eth0@if101       UP             172.19.0.3/16
-$ iptables -t nat -S POSTROUTING
+$ sudo iptables -t nat -S POSTROUTING
 -P POSTROUTING ACCEPT
 -A POSTROUTING -s 172.17.0.0/16 ! -o docker0 -j MASQUERADE
 -A POSTROUTING -d 127.0.0.11/32 -j DOCKER_POSTROUTING
@@ -442,18 +442,18 @@ The registry answered `{}`. The first rule in the NAT table's `POSTROUTING` chai
 The kernel's connection tracking shows the rewrite:
 
 ```console runnable
-$ conntrack -L -p tcp --dport 5000 2>/dev/null | grep 'src=172.17'
+$ sudo conntrack -L -p tcp --dport 5000 2>/dev/null | grep 'src=172.17'
 tcp      6 119 TIME_WAIT src=172.17.0.3 dst=172.19.0.2 sport=46010 dport=5000 src=172.19.0.2 dst=172.19.0.3 sport=5000 dport=46010 [ASSURED] mark=0 use=1
 ```
 
 `tcp 6` is the protocol and its number, `119` the seconds before the entry expires, `TIME_WAIT` the TCP state. Then two tuples: the connection as it was sent (`src=172.17.0.3 dst=172.19.0.2`, db-b to the registry) and the reply as it is expected (`src=172.19.0.2 dst=172.19.0.3`). The reply goes to `172.19.0.3`, the node, not to db-b: the registry saw the node's address. `[ASSURED]` means traffic went both ways.
 
-Traffic to the node's **own** address isn't rewritten. With a Python web server listening on the node's `172.19.0.3:8899` and logging to `/root/lab/db/http.log` (started with `python3 -m http.server 8899 --bind 172.19.0.3 > /root/lab/db/http.log 2>&1 &`):
+Traffic to the node's **own** address isn't rewritten. With a Python web server listening on the node's `172.19.0.3:8899` and logging to `~/lab/db/http.log` (started with `python3 -m http.server 8899 --bind 172.19.0.3 > ~/lab/db/http.log 2>&1 &`):
 
 ```console runnable
-$ docker exec db-b wget -qO- http://172.19.0.3:8899/ > /dev/null; tail -n 1 /root/lab/db/http.log
+$ docker exec db-b wget -qO- http://172.19.0.3:8899/ > /dev/null; tail -n 1 /home/learner/lab/db/http.log
 172.17.0.3 - - [30/Sep/2026 18:39:50] "GET / HTTP/1.1" 200 -
-$ iptables -t nat -L POSTROUTING -v -n
+$ sudo iptables -t nat -L POSTROUTING -v -n
 Chain POSTROUTING (policy ACCEPT 0 packets, 0 bytes)
  pkts bytes target     prot opt in     out     source               destination
     1    60 MASQUERADE  all  --  *      !docker0  172.17.0.0/16        0.0.0.0/0
@@ -883,15 +883,15 @@ That's the second check in `setupLinkedContainers` above, which names the target
 
 Links used to put the target's details into the recipient's environment. Not any more: web's environment, printed with its hosts file above, had only `HOME`, `HOSTNAME` and `PATH`.
 
-The docs: "Legacy-link environment variables were deprecated in Docker Engine 28.4, are disabled by default in Docker Engine 29.0, and are scheduled for removal in Docker Engine 30.0. In Docker Engine 29.x, set `DOCKER_KEEP_DEPRECATED_LEGACY_LINKS_ENV_VARS=1` in the `dockerd` process environment and restart the daemon to temporarily re-enable them" (from the docs). The check is the `os.Getenv` in `setupLinkedContainers` above. To see what old applications expected, the daemon was started by hand with the variable set (on a systemd host it would go into a drop-in's `Environment=` line):
+The docs: "Legacy-link environment variables were deprecated in Docker Engine 28.4, are disabled by default in Docker Engine 29.0, and are scheduled for removal in Docker Engine 30.0. In Docker Engine 29.x, set `DOCKER_KEEP_DEPRECATED_LEGACY_LINKS_ENV_VARS=1` in the `dockerd` process environment and restart the daemon to temporarily re-enable them" (from the docs). The check is the `os.Getenv` in `setupLinkedContainers` above. To see what old applications expected, the daemon was started by hand, as root, with the variable set (on a systemd host it would go into a drop-in's `Environment=` line):
 
 ```bash runnable
-sandbox-dockerd stop
-DOCKER_TLS_CERTDIR= DOCKER_KEEP_DEPRECATED_LEGACY_LINKS_ENV_VARS=1 dockerd-entrypoint.sh dockerd >> /var/log/dockerd.log 2>&1 &
+sudo sandbox-dockerd stop
+sudo sh -c 'DOCKER_KEEP_DEPRECATED_LEGACY_LINKS_ENV_VARS=1 dockerd >> /var/log/dockerd.log 2>&1 &'
 ```
 
 ```console runnable
-$ tr '\0' '\n' < /proc/$(cat /var/run/docker.pid)/environ | grep LEGACY
+$ sudo cat /proc/$(cat /var/run/docker.pid)/environ | tr '\0' '\n' | grep ^DOCKER_KEEP
 DOCKER_KEEP_DEPRECATED_LEGACY_LINKS_ENV_VARS=1
 $ docker run -d --name db-e -e DB_PASSWORD=labsecret --expose 8000-8002 --expose 53/udp nginx:alpine > /dev/null; docker inspect db-e -f '{{json .Config.ExposedPorts}}'
 {"53/udp":{},"80/tcp":{},"8000/tcp":{},"8001/tcp":{},"8002/tcp":{}}
@@ -1048,10 +1048,15 @@ MY_DB_PORT=tcp://172.17.0.4:80
 MY_DB_NAME=/sharp_wescoff/my-db
 ```
 
-Afterwards the daemon was restarted the normal way, and the variable was gone again:
+Afterwards the hand-started daemon was stopped and the usual one started again, and the variable was gone:
+
+```bash runnable
+sudo kill $(cat /var/run/docker.pid); while [ -e /var/run/docker.pid ]; do sleep 0.5; done
+sudo sandbox-dockerd start
+```
 
 ```console runnable
-$ sandbox-dockerd status; tr '\0' '\n' < /proc/$(cat /var/run/docker.pid)/environ | grep -c LEGACY
+$ sudo sandbox-dockerd status; sudo cat /proc/$(cat /var/run/docker.pid)/environ | tr '\0' '\n' | grep -c ^DOCKER_KEEP
 running, pid 8779
 0
 ```
@@ -1101,7 +1106,7 @@ pattern: '^docker (container )?rm (--link|-l) /web/db$'
 The default bridge is rebuilt each time the daemon starts, and gets a new ID:
 
 ```console runnable
-$ network_id_before=$(docker network ls -q -f name=^bridge$); sandbox-dockerd restart; echo $network_id_before $(docker network ls -q -f name=^bridge$)
+$ network_id_before=$(docker network ls -q -f name=^bridge$); sudo sandbox-dockerd restart; echo $network_id_before $(docker network ls -q -f name=^bridge$)
 8b740183f6e1 19473791cef9
 ```
 
@@ -1240,7 +1245,7 @@ $ docker exec db-b wget -qO- http://172.19.0.2:5000/v2/; echo
 Container to container is cut: wget times out after 3 seconds (`-T 3`) and ping loses every packet. The node still reaches the container, and the container still reaches other networks. The filter rules that mention docker0:
 
 ```console runnable
-$ iptables -S | grep docker0
+$ sudo iptables -S | grep docker0
 -A DOCKER ! -i docker0 -o docker0 -j DROP
 -A DOCKER-BRIDGE -o docker0 -j DOCKER
 -A DOCKER-CT -o docker0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
@@ -1269,7 +1274,7 @@ PING db (172.17.0.2): 56 data bytes
 --- db ping statistics ---
 1 packets transmitted, 0 packets received, 100% packet loss
 rc=1
-$ iptables -S | grep -E '172\.17\.0\.(2|4)'
+$ sudo iptables -S | grep -E '172\.17\.0\.(2|4)'
 -A DOCKER -s 172.17.0.4/32 -d 172.17.0.2/32 -i docker0 -o docker0 -p tcp -m tcp --dport 80 -j ACCEPT
 -A DOCKER -s 172.17.0.2/32 -d 172.17.0.4/32 -i docker0 -o docker0 -p tcp -m tcp --sport 80 -j ACCEPT
 ```
@@ -1356,14 +1361,14 @@ docker0 and p1 on the default bridge are at 1400, p2 on lab-net at 1500. Lower t
 **`ip-masq: false`**:
 
 ```console runnable
-$ iptables -t nat -S POSTROUTING
+$ sudo iptables -t nat -S POSTROUTING
 -P POSTROUTING ACCEPT
 -A POSTROUTING -s 172.18.0.0/16 ! -o br-b31386c96268 -j MASQUERADE
 -A POSTROUTING -d 127.0.0.11/32 -j DOCKER_POSTROUTING
 $ docker exec p1 wget -T 3 -qO- http://172.19.0.2:5000/v2/; echo rc=$?
 wget: download timed out
 rc=1
-$ conntrack -L -p tcp --dport 5000 2>/dev/null | grep 'src=172.17'
+$ sudo conntrack -L -p tcp --dport 5000 2>/dev/null | grep 'src=172.17'
 tcp      6 108 TIME_WAIT src=172.17.0.3 dst=172.19.0.2 sport=56730 dport=5000 src=172.19.0.2 dst=172.19.0.3 sport=5000 dport=56730 [ASSURED] mark=0 use=1
 tcp      6 116 SYN_SENT src=172.17.0.2 dst=172.19.0.2 sport=49206 dport=5000 [UNREPLIED] src=172.19.0.2 dst=172.17.0.2 sport=5000 dport=49206 mark=0 use=1
 $ docker exec p2 wget -T 3 -qO- http://172.19.0.2:5000/v2/; echo
@@ -1403,7 +1408,7 @@ $ cat /etc/docker/daemon.json
 A reload isn't enough:
 
 ```console runnable
-$ sandbox-dockerd reload; sleep 1; tail -n 1 /var/log/dockerd.log | cut -c1-110; ip -4 addr show docker0 | grep inet
+$ sudo sandbox-dockerd reload; sleep 1; tail -n 1 /var/log/dockerd.log | cut -c1-110; ip -4 addr show docker0 | grep inet
 time="2026-09-30T18:43:17.738195708Z" level=info msg="Reloaded configuration" config="{\"pidfile\":\"/var/run/
     inet 172.17.0.1/16 brd 172.17.255.255 scope global docker0
 ```
@@ -1411,7 +1416,7 @@ time="2026-09-30T18:43:17.738195708Z" level=info msg="Reloaded configuration" co
 The daemon logs `Reloaded configuration`, and docker0 keeps `172.17.0.1/16`: none of these keys can be reloaded. A restart applies them:
 
 ```console runnable
-$ sandbox-dockerd restart; ip -4 addr show docker0 | grep inet; ip route | grep docker0
+$ sudo sandbox-dockerd restart; ip -4 addr show docker0 | grep inet; ip route | grep docker0
     inet 192.168.1.1/24 brd 192.168.1.255 scope global docker0
 192.168.1.0/24 dev docker0 proto kernel scope link src 192.168.1.1 linkdown
 $ docker network inspect bridge -f '{{json .IPAM}}' | jq .
@@ -1465,7 +1470,7 @@ $ docker inspect g1 -f '{{.NetworkSettings.Networks.bridge.Gateway}}'
 docker0 answers at `.1`. `ip neigh` is the container's ARP table: `.1` is `REACHABLE` with docker0's MAC, `.254` is `FAILED` after 6 probes. Nothing on the bridge has that address. `default-gateway` doesn't create a router; it tells containers to use one that already exists on the bridge's subnet, which only makes sense when the bridge is connected to such a network, typically a bridge you manage yourself. Taken as-is, the docs' example cuts every container off. Without that key:
 
 ```console runnable
-$ sandbox-dockerd restart; docker run --rm alpine:3.22 sh -c 'ip route; wget -T 3 -qO- http://172.19.0.2:5000/v2/'; echo
+$ sudo sandbox-dockerd restart; docker run --rm alpine:3.22 sh -c 'ip route; wget -T 3 -qO- http://172.19.0.2:5000/v2/'; echo
 default via 192.168.1.1 dev eth0
 192.168.1.0/24 dev eth0 scope link  src 192.168.1.2
 {}
@@ -1493,7 +1498,7 @@ explain: "Leave default-gateway out unless a real router answers at that address
 Take `bip` and everything else back out of daemon.json and restart:
 
 ```console runnable
-$ cat /etc/docker/daemon.json; sandbox-dockerd restart; ip -4 addr show docker0 | grep inet; docker network inspect bridge -f '{{json .IPAM.Config}}'
+$ cat /etc/docker/daemon.json; sudo sandbox-dockerd restart; ip -4 addr show docker0 | grep inet; docker network inspect bridge -f '{{json .IPAM.Config}}'
 {
   "hosts": [
     "unix:///var/run/docker.sock"
@@ -1511,7 +1516,7 @@ $ docker run --rm alpine:3.22 ip -o -4 addr show eth0
 The default bridge stays on `192.168.1.0/24`. Even deleting the device doesn't help:
 
 ```console runnable
-$ sandbox-dockerd stop; ip link delete docker0; sandbox-dockerd start; ip -4 addr show docker0 | grep inet; docker network inspect bridge -f '{{json .IPAM.Config}}'
+$ sudo sandbox-dockerd stop; sudo ip link delete docker0; sudo sandbox-dockerd start; ip -4 addr show docker0 | grep inet; docker network inspect bridge -f '{{json .IPAM.Config}}'
     inet 192.168.1.1/24 brd 192.168.1.255 scope global docker0
 [{"Subnet":"192.168.1.0/24","Gateway":"192.168.1.1"}]
 ```
@@ -1538,17 +1543,17 @@ and `selectBIP` reads whatever address docker0 has. docker0 kept `192.168.1.1/24
 The dependable way back is to say what you want, restart, and then remove the key:
 
 ```console runnable
-$ cat /etc/docker/daemon.json; ip -4 addr show docker0 | grep inet; ls -l /var/lib/docker/network/files/
+$ cat /etc/docker/daemon.json; ip -4 addr show docker0 | grep inet; sudo ls -l /var/lib/docker/network/files/
 {
   "hosts": ["unix:///var/run/docker.sock"],
   "registry-mirrors": ["http://mirror:5000"]
 }
     inet 192.168.1.1/24 brd 192.168.1.255 scope global docker0
 total 64
--rw-r--r--    1 root     root         65536 Sep 30 18:43 local-kv.db
-$ jq '. + {"bip": "172.17.0.1/16"}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json && sandbox-dockerd restart; ip -4 addr show docker0 | grep inet
+-rw-r--r-- 1 root root 65536 Sep 30 18:43 local-kv.db
+$ jq '. + {"bip": "172.17.0.1/16"}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; ip -4 addr show docker0 | grep inet
     inet 172.17.0.1/16 brd 172.17.255.255 scope global docker0
-$ sandbox-dockerd config-reset; ip -4 addr show docker0 | grep inet; docker network inspect bridge -f '{{json .IPAM.Config}}'
+$ sudo sandbox-dockerd config-reset; ip -4 addr show docker0 | grep inet; docker network inspect bridge -f '{{json .IPAM.Config}}'
     inet 172.17.0.1/16 brd 172.17.255.255 scope global docker0
 [{"Subnet":"172.17.0.0/16","Gateway":"172.17.0.1"}]
 ```
@@ -1568,7 +1573,7 @@ bridge
 host
 lab-net
 none
-$ sandbox-dockerd stop; rm /var/lib/docker/network/files/local-kv.db; ip link delete docker0; sandbox-dockerd start; ip -4 addr show docker0 | grep inet; docker network ls --format '{{.Name}}'
+$ sudo sandbox-dockerd stop; sudo rm /var/lib/docker/network/files/local-kv.db; sudo ip link delete docker0; sudo sandbox-dockerd start; ip -4 addr show docker0 | grep inet; docker network ls --format '{{.Name}}'
     inet 172.18.0.1/16 brd 172.18.255.255 scope global docker0
 bridge
 host
@@ -1594,13 +1599,13 @@ none
 `br-5003e77b20b6` is a user network's bridge (`br-` and the first 12 characters of a network ID) that no network owns any more. It must have been lab-net's: lab-net was the only user network, created while docker0 was on 192.168.1.1, so the first free pool, `172.17.0.0/16`, was open to it. Its record went with the file, and its device stayed. With 172.17 taken, the new docker0 moved on to the next pool. Delete the orphan, and point docker0 back with `bip`:
 
 ```console runnable
-$ ip link delete br-5003e77b20b6; ip -o link show type bridge | cut -d: -f2
+$ sudo ip link delete br-5003e77b20b6; ip -o link show type bridge | cut -d: -f2
  docker0
 ```
 
 ```bash runnable
-jq '. + {"bip": "172.17.0.1/16"}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json && sandbox-dockerd restart
-sandbox-dockerd config-reset
+jq '. + {"bip": "172.17.0.1/16"}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart
+sudo sandbox-dockerd config-reset
 ```
 
 ```quiz
@@ -1621,9 +1626,9 @@ explain: "Set bip to the address you want, restart, then remove it."
 `"bridge": "br-lab"` tells the daemon to use a Linux bridge you created, with the address you gave it, instead of docker0:
 
 ```console runnable
-$ ip link add br-lab type bridge && ip addr add 10.99.0.1/24 dev br-lab && ip link set br-lab up && ip -4 addr show br-lab | grep inet
+$ sudo ip link add br-lab type bridge && sudo ip addr add 10.99.0.1/24 dev br-lab && sudo ip link set br-lab up && ip -4 addr show br-lab | grep inet
     inet 10.99.0.1/24 scope global br-lab
-$ jq '. + {"bridge": "br-lab"}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json && sandbox-dockerd restart; docker network inspect bridge -f '{{json .IPAM.Config}} {{index .Options "com.docker.network.bridge.name"}}'
+$ jq '. + {"bridge": "br-lab"}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; docker network inspect bridge -f '{{json .IPAM.Config}} {{index .Options "com.docker.network.bridge.name"}}'
 [{"Subnet":"10.99.0.0/24","Gateway":"10.99.0.1"}] br-lab
 $ docker run --rm alpine:3.22 sh -c 'ip -o -4 addr show eth0; ip route'; ip link show docker0 | head -n 1; bridge link show | grep -c br-lab
 11: eth0    inet 10.99.0.2/24 brd 10.99.0.255 scope global eth0\       valid_lft forever preferred_lft forever
@@ -1656,10 +1661,10 @@ func getDefaultBridgeName(cfg config.BridgeConfig) (bridgeName string, userManag
 So `bip` and `bridge` can't be combined, but `dockerd --validate` doesn't know that:
 
 ```console runnable
-$ jq '. + {"bip": "10.99.0.1/24"}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json && dockerd --validate; echo rc=$?
+$ jq '. + {"bip": "10.99.0.1/24"}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && dockerd --validate; echo rc=$?
 configuration OK
 rc=0
-$ sandbox-dockerd restart; echo rc=$?; grep -c 'mutually exclusive' /var/log/dockerd.log
+$ sudo sandbox-dockerd restart; echo rc=$?; grep -c 'mutually exclusive' /var/log/dockerd.log
 dockerd exited as it started, three times. See: sandbox-dockerd logs
 rc=1
 6
@@ -1695,7 +1700,7 @@ The daemon refuses to start. Each attempt logs the message twice, once as the er
 `"bridge": "none"`:
 
 ```console runnable
-$ jq '. + {"bridge": "none"}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json && sandbox-dockerd restart; docker network ls; ip link show docker0
+$ jq '. + {"bridge": "none"}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; docker network ls; ip link show docker0
 NETWORK ID     NAME      DRIVER    SCOPE
 e3a1328b11fc   host      host      local
 2cbd14bdcf81   none      null      local
@@ -1732,13 +1737,13 @@ On a node where every container gets an explicit network, `bridge: none` makes a
 `dockerd --validate` loads the configuration and runs the checks that come with loading it, such as unknown keys, conflicts with flags and invalid log levels (*Daemon logs and debugging* covers it). The bridge's own checks run later, when the daemon starts and builds the network, so bridge settings that parse but can't work pass:
 
 ```console runnable
-$ echo '{"bip": "192.168.1.1"}' > /root/lab/db/a.json; dockerd --validate --config-file /root/lab/db/a.json; echo rc=$?
+$ echo '{"bip": "192.168.1.1"}' > /home/learner/lab/db/a.json; dockerd --validate --config-file /home/learner/lab/db/a.json; echo rc=$?
 configuration OK
 rc=0
-$ echo '{"icc": false, "iptables": false}' > /root/lab/db/a.json; dockerd --validate --config-file /root/lab/db/a.json; echo rc=$?
+$ echo '{"icc": false, "iptables": false}' > /home/learner/lab/db/a.json; dockerd --validate --config-file /home/learner/lab/db/a.json; echo rc=$?
 configuration OK
 rc=0
-$ echo '{"bip": "192.168.1.1/24", "fixed-cidr": "10.0.0.0/24"}' > /root/lab/db/a.json; dockerd --validate --config-file /root/lab/db/a.json; echo rc=$?
+$ echo '{"bip": "192.168.1.1/24", "fixed-cidr": "10.0.0.0/24"}' > /home/learner/lab/db/a.json; dockerd --validate --config-file /home/learner/lab/db/a.json; echo rc=$?
 configuration OK
 rc=0
 ```
@@ -1746,10 +1751,10 @@ rc=0
 All three say `configuration OK`. Each added to the real daemon.json:
 
 ```console runnable
-$ jq '. + {"bip": "192.168.1.1"}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json && sandbox-dockerd restart; tail -n 1 /var/log/dockerd.log
+$ jq '. + {"bip": "192.168.1.1"}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; tail -n 1 /var/log/dockerd.log
 dockerd exited as it started, three times. See: sandbox-dockerd logs
 failed to start daemon: Error initializing network controller: parse bip failed: invalid CIDR address: 192.168.1.1
-$ jq '. + {"icc": false, "iptables": false}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json && sandbox-dockerd restart; tail -n 1 /var/log/dockerd.log
+$ jq '. + {"icc": false, "iptables": false}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; tail -n 1 /var/log/dockerd.log
 dockerd exited as it started, three times. See: sandbox-dockerd logs
 failed to start daemon: You specified --iptables=false with --icc=false. ICC=false uses iptables to function. Please set --icc or --iptables to true
 ```
@@ -1760,7 +1765,7 @@ failed to start daemon: You specified --iptables=false with --icc=false. ICC=fal
 The third starts, and fails later:
 
 ```console runnable
-$ jq '. + {"bip": "192.168.1.1/24", "fixed-cidr": "10.0.0.0/24"}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json && sandbox-dockerd restart; docker network inspect bridge -f '{{json .IPAM.Config}}'
+$ jq '. + {"bip": "192.168.1.1/24", "fixed-cidr": "10.0.0.0/24"}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; docker network inspect bridge -f '{{json .IPAM.Config}}'
 [{"Subnet":"192.168.1.0/24","IPRange":"10.0.0.0/24","Gateway":"192.168.1.1"}]
 $ docker run --rm alpine:3.22 sh -c 'ip -o -4 addr show eth0; ip route'; echo rc=$?
 docker: Error response from daemon: failed to set up container networking: add-any, range '10.0.0.0/24' is not in subnet '192.168.1.0/24'
@@ -1776,9 +1781,9 @@ The network was created with a range, `10.0.0.0/24`, outside its subnet, `192.16
 To finish, the node was put back:
 
 ```console runnable
-$ jq '. + {"bip": "172.17.0.1/16"} | del(.["fixed-cidr"])' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json && sandbox-dockerd restart; ip -4 addr show docker0 | grep inet
+$ jq '. + {"bip": "172.17.0.1/16"} | del(.["fixed-cidr"])' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart; ip -4 addr show docker0 | grep inet
     inet 172.17.0.1/16 brd 172.17.255.255 scope global docker0
-$ sandbox-dockerd config-reset; cat /etc/docker/daemon.json; ip -4 addr show docker0 | grep inet; docker network inspect bridge -f '{{json .IPAM.Config}}'
+$ sudo sandbox-dockerd config-reset; cat /etc/docker/daemon.json; ip -4 addr show docker0 | grep inet; docker network inspect bridge -f '{{json .IPAM.Config}}'
 {
   "hosts": ["unix:///var/run/docker.sock"],
   "registry-mirrors": ["http://mirror:5000"]
@@ -1829,13 +1834,13 @@ pattern: '^docker (container )?inspect (-f|--format)[ =](''|")\{\{ ?\.NetworkSet
 id: net-a
 title: Reach an unpublished container
 goal: |
-  Run `nginx:alpine` in the background as `net-a` with **no** published ports. Save its IP address on the default bridge into `/root/lab/m07/net-a-ip.txt`, and load its page from your shell with that address.
+  Run `nginx:alpine` in the background as `net-a` with **no** published ports. Save its IP address on the default bridge into `~/lab/m07/net-a-ip.txt`, and load its page from your shell with that address.
 hints:
-  - "`mkdir -p /root/lab/m07 && docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' net-a > /root/lab/m07/net-a-ip.txt`"
-  - "`curl -s http://$(cat /root/lab/m07/net-a-ip.txt)/`"
+  - "`mkdir -p ~/lab/m07 && docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' net-a > ~/lab/m07/net-a-ip.txt`"
+  - "`curl -s http://$(cat ~/lab/m07/net-a-ip.txt)/`"
 checks:
   - name: The saved IP is net-a's, and it serves nginx
-    run: ip=$(cat /root/lab/m07/net-a-ip.txt); [ -n "$ip" ] && [ "$ip" = "$(docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' net-a)" ] && curl -s "http://$ip/" | grep -o 'Welcome to nginx!' | head -1
+    run: ip=$(cat /home/learner/lab/m07/net-a-ip.txt); [ -n "$ip" ] && [ "$ip" = "$(docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' net-a)" ] && curl -s "http://$ip/" | grep -o 'Welcome to nginx!' | head -1
     expect: Welcome to nginx!
     within: 20
   - name: Nothing is published
@@ -1843,9 +1848,9 @@ checks:
     expect: "0"
 solution: |
   docker run -d --name net-a nginx:alpine
-  mkdir -p /root/lab/m07
-  docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' net-a > /root/lab/m07/net-a-ip.txt
-  curl -s "http://$(cat /root/lab/m07/net-a-ip.txt)/"
+  mkdir -p /home/learner/lab/m07
+  docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' net-a > /home/learner/lab/m07/net-a-ip.txt
+  curl -s "http://$(cat /home/learner/lab/m07/net-a-ip.txt)/"
 ```
 
 ```task
@@ -1854,51 +1859,51 @@ title: Addresses work, names don't
 goal: |
   Start `alpine:3.22` in the background as `net-b`, running `sleep 1d`, on the default bridge. From inside `net-b`:
 
-  - fetch net-a's page **by IP** with `wget -qO-` and save the output on the host as `/root/lab/m07/by-ip.html`
-  - ask Docker's DNS address for net-a with `nslookup net-a 127.0.0.11`, and save everything it prints, output and errors, as `/root/lab/m07/by-name.txt`
+  - fetch net-a's page **by IP** with `wget -qO-` and save the output on the host as `~/lab/m07/by-ip.html`
+  - ask Docker's DNS address for net-a with `nslookup net-a 127.0.0.11`, and save everything it prints, output and errors, as `~/lab/m07/by-name.txt`
 
   The button below starts `net-a` if it isn't running.
 hints:
-  - "`docker exec net-b wget -qO- http://$(cat /root/lab/m07/net-a-ip.txt) > /root/lab/m07/by-ip.html`"
-  - "`docker exec net-b nslookup net-a 127.0.0.11 > /root/lab/m07/by-name.txt 2>&1`"
+  - "`docker exec net-b wget -qO- http://$(cat ~/lab/m07/net-a-ip.txt) > ~/lab/m07/by-ip.html`"
+  - "`docker exec net-b nslookup net-a 127.0.0.11 > ~/lab/m07/by-name.txt 2>&1`"
 setup: |
-  mkdir -p /root/lab/m07
+  mkdir -p /home/learner/lab/m07
   docker inspect net-a >/dev/null 2>&1 || docker run -d --name net-a nginx:alpine >/dev/null
   docker start net-a >/dev/null
-  docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' net-a > /root/lab/m07/net-a-ip.txt
-  rm -f /root/lab/m07/by-ip.html /root/lab/m07/by-name.txt
+  docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' net-a > /home/learner/lab/m07/net-a-ip.txt
+  rm -f /home/learner/lab/m07/by-ip.html /home/learner/lab/m07/by-name.txt
 checks:
   - name: net-b is on the default bridge
     run: docker inspect net-b -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' | xargs
     expect: bridge
   - name: by-ip.html has the nginx page
-    run: grep -o 'Welcome to nginx!' /root/lab/m07/by-ip.html | head -1
+    run: grep -o 'Welcome to nginx!' /home/learner/lab/m07/by-ip.html | head -1
     expect: Welcome to nginx!
   - name: by-name.txt shows nothing answers at 127.0.0.11
-    run: grep -q -E 'Connection refused|no servers could be reached' /root/lab/m07/by-name.txt && echo no dns
+    run: grep -q -E 'Connection refused|no servers could be reached' /home/learner/lab/m07/by-name.txt && echo no dns
     expect: no dns
 solution: |
   docker run -d --name net-b alpine:3.22 sleep 1d
-  docker exec net-b wget -qO- "http://$(cat /root/lab/m07/net-a-ip.txt)" > /root/lab/m07/by-ip.html
-  docker exec net-b nslookup net-a 127.0.0.11 > /root/lab/m07/by-name.txt 2>&1
-  cat /root/lab/m07/by-name.txt
+  docker exec net-b wget -qO- "http://$(cat /home/learner/lab/m07/net-a-ip.txt)" > /home/learner/lab/m07/by-ip.html
+  docker exec net-b nslookup net-a 127.0.0.11 > /home/learner/lab/m07/by-name.txt 2>&1
+  cat /home/learner/lab/m07/by-name.txt
 ```
 
 ```task
 id: link-alias
 title: A name for an old app
 goal: |
-  An old application expects its web server at the name `db`. Without creating a network, start `alpine:3.22` in the background as `web`, running `sleep 1d`, so that inside it the name `db` means `net-a`. Then fetch `http://db/` from inside `web` and save the page on the host as `/root/lab/m07/via-link.html`.
+  An old application expects its web server at the name `db`. Without creating a network, start `alpine:3.22` in the background as `web`, running `sleep 1d`, so that inside it the name `db` means `net-a`. Then fetch `http://db/` from inside `web` and save the page on the host as `~/lab/m07/via-link.html`.
 
   The button below starts `net-a` if it isn't running.
 hints:
   - "`--link NAME:ALIAS` on `docker run`; ignore the deprecation warning."
-  - "`docker exec web wget -qO- http://db/ > /root/lab/m07/via-link.html`"
+  - "`docker exec web wget -qO- http://db/ > ~/lab/m07/via-link.html`"
 setup: |
-  mkdir -p /root/lab/m07
+  mkdir -p /home/learner/lab/m07
   docker inspect net-a >/dev/null 2>&1 || docker run -d --name net-a nginx:alpine >/dev/null
   docker start net-a >/dev/null
-  rm -f /root/lab/m07/via-link.html
+  rm -f /home/learner/lab/m07/via-link.html
 checks:
   - name: web links to net-a under the alias db
     run: docker inspect -f '{{.HostConfig.Links}}' web
@@ -1907,11 +1912,11 @@ checks:
     run: '[ "$(docker exec web grep -w db /etc/hosts | cut -f1)" = "$(docker inspect -f ''{{.NetworkSettings.Networks.bridge.IPAddress}}'' net-a)" ] && echo same'
     expect: same
   - name: via-link.html has the nginx page
-    run: grep -o 'Welcome to nginx!' /root/lab/m07/via-link.html | head -1
+    run: grep -o 'Welcome to nginx!' /home/learner/lab/m07/via-link.html | head -1
     expect: Welcome to nginx!
 solution: |
   docker run -d --name web --link net-a:db alpine:3.22 sleep 1d
-  docker exec web wget -qO- http://db/ > /root/lab/m07/via-link.html
+  docker exec web wget -qO- http://db/ > /home/learner/lab/m07/via-link.html
 ```
 
 ```task
@@ -1923,17 +1928,17 @@ hints:
   - "`docker network create app-net`, then `docker network connect` and `docker network disconnect`."
   - "Connect first, then disconnect `bridge`."
 setup: |
-  mkdir -p /root/lab/m07
+  mkdir -p /home/learner/lab/m07
   docker rm -f -v legacy >/dev/null 2>&1
   docker network rm app-net >/dev/null 2>&1
   docker run -d --name legacy nginx:alpine >/dev/null
-  docker inspect -f '{{.State.StartedAt}}' legacy > /root/lab/m07/.legacy-started
+  docker inspect -f '{{.State.StartedAt}}' legacy > /home/learner/lab/m07/.legacy-started
 checks:
   - name: legacy is on app-net only
     run: docker inspect legacy -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' | xargs
     expect: app-net
   - name: legacy has been running since the setup
-    run: '[ "$(docker inspect -f ''{{.State.Running}} {{.State.StartedAt}}'' legacy)" = "true $(cat /root/lab/m07/.legacy-started)" ] && echo same run'
+    run: '[ "$(docker inspect -f ''{{.State.Running}} {{.State.StartedAt}}'' legacy)" = "true $(cat /home/learner/lab/m07/.legacy-started)" ] && echo same run'
     expect: same run
   - name: A container on app-net reaches it by name
     run: docker run --rm --network app-net alpine:3.22 wget -qO- http://legacy/ | grep -o 'Welcome to nginx!' | head -1
@@ -1952,11 +1957,11 @@ goal: |
   Configure the default bridge so that new containers on it get their addresses from `172.17.5.0/24` only, while docker0 keeps `172.17.0.1/16` and the subnet stays `172.17.0.0/16`. Also set its MTU to 1400. Use `/etc/docker/daemon.json`, and apply it with `sandbox-dockerd restart`.
 hints:
   - "`fixed-cidr` is the range containers get addresses from; `bip` isn't needed, since docker0 already has the address you want."
-  - "`jq '. + {\"fixed-cidr\": \"172.17.5.0/24\", \"mtu\": 1400}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json`"
+  - "`jq '. + {\"fixed-cidr\": \"172.17.5.0/24\", \"mtu\": 1400}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json`"
 setup: |
-  sandbox-dockerd config-reset >/dev/null 2>&1
-  sandbox-dockerd start >/dev/null
-  if ! ip -4 addr show docker0 2>/dev/null | grep -q 'inet 172.17.0.1/16'; then jq '. + {"bip": "172.17.0.1/16"}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json && sandbox-dockerd restart >/dev/null; sandbox-dockerd config-reset >/dev/null 2>&1; fi
+  sudo sandbox-dockerd config-reset >/dev/null 2>&1
+  sudo sandbox-dockerd start >/dev/null
+  if ! ip -4 addr show docker0 2>/dev/null | grep -q 'inet 172.17.0.1/16'; then jq '. + {"bip": "172.17.0.1/16"}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json && sudo sandbox-dockerd restart >/dev/null; sudo sandbox-dockerd config-reset >/dev/null 2>&1; fi
   docker pull -q alpine:3.22 >/dev/null
 checks:
   - name: The network has the range, the subnet and the gateway
@@ -1972,8 +1977,8 @@ checks:
     run: ip -4 addr show docker0 | grep -o 'inet [0-9./]*'
     expect: inet 172.17.0.1/16
 solution: |
-  jq '. + {"fixed-cidr": "172.17.5.0/24", "mtu": 1400}' /etc/docker/daemon.json > /tmp/d.json && mv /tmp/d.json /etc/docker/daemon.json
-  sandbox-dockerd restart
+  jq '. + {"fixed-cidr": "172.17.5.0/24", "mtu": 1400}' /etc/docker/daemon.json > /tmp/d.json && sudo mv /tmp/d.json /etc/docker/daemon.json
+  sudo sandbox-dockerd restart
   docker run --rm alpine:3.22 ip -o -4 addr show eth0
 ```
 
