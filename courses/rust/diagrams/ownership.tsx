@@ -105,3 +105,53 @@ export function StringMove({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** let r = &s1: r holds the address of s1, on the stack, whose pointer leads to the text on the heap */
+export function ReferenceLayout({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 770 260"
+      label="On the stack, r of type &String holds one field, a pointer, with an arrow to s1. s1, a String, has ptr, len 5 and capacity 5, and its pointer leads to the heap buffer h e l l o. r borrows s1; s1 owns the buffer."
+      caption={caption}
+    >
+      <Text x={252} y={24} bold size={14}>
+        Stack
+      </Text>
+      <Text x={635} y={24} bold size={14}>
+        Heap
+      </Text>
+      <Box x={30} y={44} w={212} h={86} tone="plain" dashed label="r: &String" mono align="top" />
+      <Field x={40} y={80} name="ptr" value="•" />
+      <Arrow
+        points={[
+          [208, 97],
+          [260, 97],
+        ]}
+        tone="strong"
+      />
+      <Box x={262} y={44} w={212} h={170} tone="plain" dashed label="s1: String" mono align="top" />
+      <Field x={272} y={80} name="ptr" value="•" />
+      <Field x={272} y={122} name="len" value="5" />
+      <Field x={272} y={164} name="capacity" value="5" />
+      <Arrow
+        points={[
+          [440, 97],
+          [494, 97],
+          [494, 120],
+          [518, 120],
+        ]}
+        tone="strong"
+      />
+      <Bytes x={520} y={100} text="hello" />
+      <Text x={136} y={156} size={12} muted>
+        borrows s1, drops nothing
+      </Text>
+      <Text x={368} y={240} size={12} muted>
+        the owner
+      </Text>
+      <Text x={635} y={170} size={12} muted>
+        s1's buffer
+      </Text>
+    </Figure>
+  )
+}
