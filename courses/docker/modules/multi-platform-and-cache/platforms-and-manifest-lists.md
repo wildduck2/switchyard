@@ -327,45 +327,45 @@ $ tar xOf armv7.tar index.json | jq -c '.manifests[] | {mediaType, annotations}'
 id: platform-list
 title: The platforms of an image
 goal: |
-  Write every platform `alpine:3.22` is published for into `/root/lab/mp/platforms.txt`, one per line, in the order the index lists them, written as the index writes them (for example `linux/arm64/v8`). Leave out the attestation entries.
+  Write every platform `alpine:3.22` is published for into `~/lab/mp/platforms.txt`, one per line, in the order the index lists them, written as the index writes them (for example `linux/arm64/v8`). Leave out the attestation entries.
 hints:
   - "`docker buildx imagetools inspect alpine:3.22` prints a `Platform:` line for every entry."
   - "`awk '/Platform:/ && $2 != \"unknown/unknown\" {print $2}'` keeps the platforms of the images."
-setup: mkdir -p /root/lab/mp && rm -f /root/lab/mp/platforms.txt
+setup: mkdir -p /home/learner/lab/mp && rm -f /home/learner/lab/mp/platforms.txt
 checks:
   - name: platforms.txt lists the images' platforms, in the index's order
     run: |
       docker buildx imagetools inspect alpine:3.22 | awk '/Platform:/ && $2 != "unknown/unknown" {print $2}' > /tmp/want.txt
-      cmp -s /tmp/want.txt /root/lab/mp/platforms.txt && echo same
+      cmp -s /tmp/want.txt /home/learner/lab/mp/platforms.txt && echo same
     expect: same
   - name: No attestation entries are listed
-    run: grep -c unknown /root/lab/mp/platforms.txt
+    run: grep -c unknown /home/learner/lab/mp/platforms.txt
     expect: "0"
 solution: |
-  docker buildx imagetools inspect alpine:3.22 | awk '/Platform:/ && $2 != "unknown/unknown" {print $2}' > /root/lab/mp/platforms.txt
+  docker buildx imagetools inspect alpine:3.22 | awk '/Platform:/ && $2 != "unknown/unknown" {print $2}' > /home/learner/lab/mp/platforms.txt
 ```
 
 ```task
 id: offline-armv7
 title: An image for a device without internet
 goal: |
-  A Raspberry Pi running a 32-bit OS, platform `linux/arm/v7`, has no internet access. Save **only** its platform of `busybox:1.37` to `/root/lab/mp/busybox-armv7.tar`, ready for `docker load` on the Pi.
+  A Raspberry Pi running a 32-bit OS, platform `linux/arm/v7`, has no internet access. Save **only** its platform of `busybox:1.37` to `~/lab/mp/busybox-armv7.tar`, ready for `docker load` on the Pi.
 hints:
   - "`docker save --platform` writes one platform, but only one this host already holds."
   - "`docker pull --platform linux/arm/v7 busybox:1.37` fetches it; it does not need emulation."
 setup: |
-  mkdir -p /root/lab/mp && rm -f /root/lab/mp/busybox-armv7.tar
+  mkdir -p /home/learner/lab/mp && rm -f /home/learner/lab/mp/busybox-armv7.tar
   docker image rm --force --platform linux/arm/v7 busybox:1.37 >/dev/null 2>&1; true
 checks:
   - name: The archive holds one image, for linux/arm/v7
-    run: tar -xOf /root/lab/mp/busybox-armv7.tar index.json | jq -r '.manifests[] | select(.platform) | .platform.os + "/" + .platform.architecture + "/" + .platform.variant'
+    run: tar -xOf /home/learner/lab/mp/busybox-armv7.tar index.json | jq -r '.manifests[] | select(.platform) | .platform.os + "/" + .platform.architecture + "/" + .platform.variant'
     expect: linux/arm/v7
   - name: It loads as busybox:1.37
-    run: tar -xOf /root/lab/mp/busybox-armv7.tar manifest.json | jq -r '.[].RepoTags[]'
+    run: tar -xOf /home/learner/lab/mp/busybox-armv7.tar manifest.json | jq -r '.[].RepoTags[]'
     expect: busybox:1.37
 solution: |
   docker pull -q --platform linux/arm/v7 busybox:1.37
-  docker save --platform linux/arm/v7 -o /root/lab/mp/busybox-armv7.tar busybox:1.37
+  docker save --platform linux/arm/v7 -o /home/learner/lab/mp/busybox-armv7.tar busybox:1.37
 ```
 
 ```task

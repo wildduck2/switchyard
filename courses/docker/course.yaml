@@ -258,6 +258,7 @@ modules:
     part: Building images
     title: "Multi-platform builds and cache"
     outcome: "Build and publish images for several platforms, and make builds fast with the right driver and cache backend."
+    sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
     lessons:
       - id: platforms-and-manifest-lists
         title: "Platforms and image indexes"

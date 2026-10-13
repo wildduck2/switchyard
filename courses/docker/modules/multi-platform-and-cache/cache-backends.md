@@ -289,12 +289,12 @@ $ docker buildx build --progress=plain --cache-from localhost:5000/learn/cached:
 `type=local` writes an OCI layout directory, for CI systems that save and restore directories between runs:
 
 ```sh runnable
-docker build -t learn/cached:1 --cache-to type=local,dest=/root/lab/mp/cache/.bk,mode=max .
-docker build -t learn/cached:1 --cache-from type=local,src=/root/lab/mp/cache/.bk .
+docker build -t learn/cached:1 --cache-to type=local,dest=/home/learner/lab/mp/cache/.bk,mode=max .
+docker build -t learn/cached:1 --cache-from type=local,src=/home/learner/lab/mp/cache/.bk .
 ```
 
 ```console runnable
-$ ls /root/lab/mp/cache/.bk
+$ ls /home/learner/lab/mp/cache/.bk
 blobs  index.json  ingest  oci-layout
 $ jq -c '{mediaType: .manifests[0].mediaType, annotations: (.manifests[0].annotations | keys)}' .bk/index.json
 {"mediaType":"application/vnd.oci.image.manifest.v1+json","annotations":["org.opencontainers.image.ref.name"]}
@@ -385,7 +385,7 @@ pattern: '^docker (buildx )?build --cache-to[ =]type=local,(dest=/tmp/cache,mode
 id: registry-max
 title: A cache for every stage
 goal: |
-  The button below creates the project in `/root/lab/mp/cache` and starts `registry:3` on port 5000. Build it as `learn/cached:1`, and export the cache of **every stage** to `localhost:5000/learn/cached:buildcache`.
+  The button below creates the project in `~/lab/mp/cache` and starts `registry:3` on port 5000. Build it as `learn/cached:1`, and export the cache of **every stage** to `localhost:5000/learn/cached:buildcache`.
 
   The checker copies the project, changes `app.txt`, empties the build cache and builds with your cache imported. The 8-second step must not run.
 hints:
@@ -393,7 +393,7 @@ hints:
 setup: |
   docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null; docker start registry >/dev/null
   for i in 1 2 3 4 5 6 7 8 9 10; do curl -sf localhost:5000/v2/ >/dev/null && break; sleep 1; done
-  mkdir -p /root/lab/mp/cache && cd /root/lab/mp/cache
+  mkdir -p /home/learner/lab/mp/cache && cd /home/learner/lab/mp/cache
   echo deps-1 > deps.txt; echo app-1 > app.txt
   printf 'FROM alpine:3.22 AS build\nCOPY deps.txt /\nRUN sleep 8 && cp /deps.txt /deps.out\nCOPY app.txt /\nRUN cat /deps.out /app.txt > /app.out\n\nFROM alpine:3.22\nCOPY --from=build /app.out /app.out\nCMD ["cat", "/app.out"]\n' > Dockerfile
 checks:
@@ -402,15 +402,15 @@ checks:
     expect: application/vnd.buildkit.cacheconfig.v0
   - name: With only that cache, a changed app.txt skips the 8-second step
     run: |
-      rm -rf /tmp/cc && cp -r /root/lab/mp/cache /tmp/cc && echo changed > /tmp/cc/app.txt
+      rm -rf /tmp/cc && cp -r /home/learner/lab/mp/cache /tmp/cc && echo changed > /tmp/cc/app.txt
       docker builder prune -af >/dev/null
       s=$(date +%s); docker build -q --cache-from type=registry,ref=localhost:5000/learn/cached:buildcache /tmp/cc >/dev/null 2>&1; e=$(( $(date +%s) - s ))
       [ "$e" -lt 6 ] && echo "under 6s" || echo "took ${e}s"
     expect: under 6s
 solution: |
-  cd /root/lab/mp/cache
+  cd /home/learner/lab/mp/cache
   docker build -t learn/cached:1 --cache-to type=registry,ref=localhost:5000/learn/cached:buildcache,mode=max .
-  cd /root
+  cd ~
 ```
 
 ```task
@@ -423,7 +423,7 @@ hints:
 setup: |
   docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null; docker start registry >/dev/null
   for i in 1 2 3 4 5 6 7 8 9 10; do curl -sf localhost:5000/v2/ >/dev/null && break; sleep 1; done
-  mkdir -p /root/lab/mp/cache && cd /root/lab/mp/cache
+  mkdir -p /home/learner/lab/mp/cache && cd /home/learner/lab/mp/cache
   [ -f Dockerfile ] || { echo deps-1 > deps.txt; echo app-1 > app.txt; printf 'FROM alpine:3.22 AS build\nCOPY deps.txt /\nRUN sleep 8 && cp /deps.txt /deps.out\nCOPY app.txt /\nRUN cat /deps.out /app.txt > /app.out\n\nFROM alpine:3.22\nCOPY --from=build /app.out /app.out\nCMD ["cat", "/app.out"]\n' > Dockerfile; }
 checks:
   - name: The pushed image's config holds the cache description
@@ -438,7 +438,7 @@ checks:
       curl -s $r/blobs/$c | jq 'has("moby.buildkit.cache.v0")'
     expect: "true"
 solution: |
-  cd /root/lab/mp/cache
+  cd /home/learner/lab/mp/cache
   docker build -t localhost:5000/learn/cached:inline --push --cache-to type=inline .
-  cd /root
+  cd ~
 ```

@@ -177,7 +177,7 @@ The stand-in's registry plays the part of Docker Hub's login, with the made-up a
 ```console runnable
 $ echo labtoken | docker login localhost:5055 -u lab-user --password-stdin
 
-WARNING! Your credentials are stored unencrypted in '/root/.docker/config.json'.
+WARNING! Your credentials are stored unencrypted in '/home/learner/.docker/config.json'.
 Configure a credential helper to remove this warning. See
 https://docs.docker.com/go/credential-store/
 
@@ -198,7 +198,7 @@ Buildx prints the new builder's name. The cloud driver names it itself, in the s
 The stand-in logs one line per request: which server, the method and path, the credentials sent (passwords masked as `***`), and the status it answered. The log was empty before the `docker login`:
 
 ```console runnable
-$ cat /root/lab/bc/cloudsrv.log
+$ cat /home/learner/lab/bc/cloudsrv.log
 registry GET /v2/ auth=- -> 401
 registry GET /v2/ auth=Basic lab-user:*** -> 200
 hub POST /v2/auth/token auth=- -> 200 identifier=lab-user
@@ -328,7 +328,7 @@ CMD ["cat", "/arch"]
 The stand-in's log is emptied first, so that it shows only this build:
 
 ```console runnable
-$ : > /root/lab/bc/cloudsrv.log
+$ : > /home/learner/lab/bc/cloudsrv.log
 $ docker buildx build --builder cloud-acme-default -t lab/app:1 --progress plain .
 #0 building with "cloud-acme-default" instance using cloud driver
 
@@ -387,7 +387,7 @@ aarch64
 The stand-in saw the pull:
 
 ```console runnable
-$ cat /root/lab/bc/cloudsrv.log
+$ cat /home/learner/lab/bc/cloudsrv.log
 registry GET /v2/ auth=- -> 401
 auth GET /token?service=build.docker.com&scope=builder:acme/default_linux-arm64:build auth=Basic lab-user:*** -> 200
 registry HEAD /v2/acme/default_linux-arm64/manifests/sha256:1447f9bbdd2326cf95887c131a9a5ff323403ce1cdd67fd6b99242faa9677364 auth=Bearer bc-acme-default_linux-arm64 -> 200 application/vnd.oci.image.manifest.v1+json
@@ -405,7 +405,7 @@ In the source, the Engine pulls the reference `<registry>/<builder>@<digest>`, t
 
 ```console runnable
 $ echo "RUN echo v2 > /version" >> Dockerfile
-$ : > /root/lab/bc/cloudsrv.log
+$ : > /home/learner/lab/bc/cloudsrv.log
 $ docker buildx build --builder cloud-acme-default -t lab/app:2 --progress plain .
 #0 building with "cloud-acme-default" instance using cloud driver
 
@@ -445,7 +445,7 @@ $ docker buildx build --builder cloud-acme-default -t lab/app:2 --progress plain
 `#5` is `CACHED`: the builder kept the `uname` layer from the first build. The cloud pull fetched one layer, `c86e0be8b705`, and the registry log agrees:
 
 ```console runnable
-$ grep registry /root/lab/bc/cloudsrv.log
+$ grep registry /home/learner/lab/bc/cloudsrv.log
 registry GET /v2/ auth=- -> 401
 registry HEAD /v2/acme/default_linux-arm64/manifests/sha256:f7106d6042e03ad21ebc0a4bd9057d9064f41db1adbe34851a30d361712cc7a1 auth=Bearer bc-acme-default_linux-arm64 -> 200 application/vnd.oci.image.manifest.v1+json
 registry GET /v2/acme/default_linux-arm64/manifests/sha256:f7106d6042e03ad21ebc0a4bd9057d9064f41db1adbe34851a30d361712cc7a1 auth=Bearer bc-acme-default_linux-arm64 -> 200 application/vnd.oci.image.manifest.v1+json
@@ -1054,8 +1054,8 @@ FROM scratch
 COPY . /src
 $ head -c 50000000 /dev/urandom > big.bin; ls -l
 total 48836
--rw-r--r--    1 root     root            25 Sep 30 11:34 Dockerfile
--rw-r--r--    1 root     root      50000000 Sep 30 11:34 big.bin
+-rw-r--r-- 1 learner learner       25 Oct 13 09:02 Dockerfile
+-rw-r--r-- 1 learner learner 50000000 Oct 13 09:02 big.bin
 $ docker buildx build --builder cloud-acme-default --output type=cacheonly --progress plain . 2>&1 | grep "transferring context"
 #2 transferring context: 2B done
 #3 transferring context: 50.01MB 0.8s done
@@ -1087,12 +1087,12 @@ $ docker buildx build --builder cloud-acme-default --output type=cacheonly --pro
 
 ## Shared means shared
 
-A cloud builder belongs to the organization, and everything it keeps is the team's. The sandbox adds a teammate: `DOCKER_CONFIG=/root/mate` gives the CLI a second configuration directory, as a second laptop would have, where the made-up user `lab-mate` signs in and connects to the same builder.
+A cloud builder belongs to the organization, and everything it keeps is the team's. The sandbox adds a teammate: `DOCKER_CONFIG=~/mate` gives the CLI a second configuration directory, as a second laptop would have, where the made-up user `lab-mate` signs in and connects to the same builder.
 
 ```console runnable
-$ echo labtoken2 | DOCKER_CONFIG=/root/mate docker login localhost:5055 -u lab-mate --password-stdin 2>&1 | tail -1
+$ echo labtoken2 | DOCKER_CONFIG=/home/learner/mate docker login localhost:5055 -u lab-mate --password-stdin 2>&1 | tail -1
 Login Succeeded
-$ DOCKER_CONFIG=/root/mate docker buildx create --driver cloud --driver-opt "$STANDIN" acme/default
+$ DOCKER_CONFIG=/home/learner/mate docker buildx create --driver cloud --driver-opt "$STANDIN" acme/default
 cloud-acme-default
 ```
 
@@ -1101,7 +1101,7 @@ cloud-acme-default
 The teammate's `docker buildx history ls` lists every build on the builder, all of them from `lab-user`. Its first rows, from the 25 it printed:
 
 ```console runnable
-$ DOCKER_CONFIG=/root/mate docker buildx history ls --builder cloud-acme-default
+$ DOCKER_CONFIG=/home/learner/mate docker buildx history ls --builder cloud-acme-default
 BUILD ID                    NAME      STATUS      CREATED AT               DURATION
 xze94ztr09pqxab5p9llilylr             Completed   Less than a second ago   0.8s
 71w1uwbxlwl9p1mopzk8djd1h             Completed   1 second ago             0.0s
@@ -1132,7 +1132,7 @@ $ TOKEN=from-a-secret docker buildx build --builder cloud-acme-default --platfor
 The Dockerfile checks already warn about the argument: `SecretsUsedInArgOrEnv`. The teammate inspects that build:
 
 ```console runnable
-$ DOCKER_CONFIG=/root/mate docker buildx history inspect --builder cloud-acme-default
+$ DOCKER_CONFIG=/home/learner/mate docker buildx history inspect --builder cloud-acme-default
 Ref:		xze94ztr09pqxab5p9llilylr
 Dockerfile:	Dockerfile
 Platforms:	linux/arm64
@@ -1201,7 +1201,7 @@ Both clients see the same cache:
 $ docker buildx du --builder cloud-acme-default | tail -2
 Reclaimable:	76.61MB
 Total:		76.61MB
-$ DOCKER_CONFIG=/root/mate docker buildx du --builder cloud-acme-default | tail -2
+$ DOCKER_CONFIG=/home/learner/mate docker buildx du --builder cloud-acme-default | tail -2
 Reclaimable:	76.61MB
 Total:		76.61MB
 ```
@@ -1209,7 +1209,7 @@ Total:		76.61MB
 So the teammate's first build of the project is already cached:
 
 ```console runnable
-$ DOCKER_CONFIG=/root/mate docker buildx build --builder cloud-acme-default -t lab/app:mate --progress plain . 2>&1 | grep -A1 "RUN "
+$ DOCKER_CONFIG=/home/learner/mate docker buildx build --builder cloud-acme-default -t lab/app:mate --progress plain . 2>&1 | grep -A1 "RUN "
 #5 [2/3] RUN uname -m > /arch
 #5 CACHED
 --
@@ -1224,7 +1224,7 @@ Both `RUN` steps `CACHED`, for a client that never built the project. For a team
 "You don't need to manage Docker Build Cloud cache manually. The system manages it for you through garbage collection. Old cache is automatically removed if you hit your storage limit. You can check your current cache state using the `docker buildx du` command" (from the docs). And `docker buildx prune` "works like pruning the cache for any other builder" (from the docs), with the warning that "Pruning a cloud builder's cache also removes the cache for other team members using the same builder". The teammate prunes:
 
 ```console runnable
-$ DOCKER_CONFIG=/root/mate docker buildx prune --builder cloud-acme-default -af | tail -1
+$ DOCKER_CONFIG=/home/learner/mate docker buildx prune --builder cloud-acme-default -af | tail -1
 Total:	76.62MB
 $ docker buildx du --builder cloud-acme-default | tail -2
 Reclaimable:	0B
@@ -1348,7 +1348,7 @@ $ docker buildx ls
 NAME/NODE     DRIVER/ENDPOINT   STATUS    BUILDKIT   PLATFORMS
 default*      docker
  \_ default    \_ default       running   v0.33.0    linux/amd64 (+2), linux/arm64, linux/ppc64le, linux/s390x, (2 more)
-$ DOCKER_CONFIG=/root/mate docker buildx ls
+$ DOCKER_CONFIG=/home/learner/mate docker buildx ls
 NAME/NODE            DRIVER/ENDPOINT                        STATUS    BUILDKIT   PLATFORMS
 cloud-acme-default   cloud
  \_ linux-arm64       \_ cloud://acme/default_linux-arm64   running   v0.32.2    linux/amd64 (+2), linux/arm64*, linux/arm (+2), linux/ppc64le, (3 more)

@@ -218,9 +218,9 @@ That "local storage" has a shape on disk worth seeing: one directory per list, o
 manifest, each named after its reference with `:` and `/` flattened to `-` and `_`:
 
 ```console runnable
-$ find /root/.docker/manifests -type f | sort
-/root/.docker/manifests/localhost-5000_lab_mf-multi/localhost-5000_lab_mf-amd64
-/root/.docker/manifests/localhost-5000_lab_mf-multi/localhost-5000_lab_mf-arm64
+$ find /home/learner/.docker/manifests -type f | sort
+/home/learner/.docker/manifests/localhost-5000_lab_mf-multi/localhost-5000_lab_mf-amd64
+/home/learner/.docker/manifests/localhost-5000_lab_mf-multi/localhost-5000_lab_mf-arm64
 ```
 
 Which is what makes `--purge` concrete - `-p, --purge  Remove the local manifest list after push`:
@@ -228,9 +228,9 @@ Which is what makes `--purge` concrete - `-p, --purge  Remove the local manifest
 ```console runnable
 $ docker manifest push --insecure --purge localhost:5000/lab/mf:multi
 sha256:c97f697890db7fa3c72c01f96d9950f52135d329d9da7497b69c9961163e7e42
-$ find /root/.docker/manifests -type f | wc -l
+$ find /home/learner/.docker/manifests -type f | wc -l
 0
-$ ls /root/.docker/manifests | wc -l
+$ ls /home/learner/.docker/manifests | wc -l
 0
 $ docker buildx imagetools inspect --raw localhost:5000/lab/mf:multi | grep -c architecture
 2
@@ -246,7 +246,7 @@ Without the flag the local list survives its own push, and the push can be repea
 ```console runnable
 $ docker manifest push --insecure localhost:5000/lab/mf:keep
 sha256:c97f697890db7fa3c72c01f96d9950f52135d329d9da7497b69c9961163e7e42
-$ find /root/.docker/manifests -type f | wc -l
+$ find /home/learner/.docker/manifests -type f | wc -l
 2
 $ docker manifest push --insecure localhost:5000/lab/mf:keep
 sha256:c97f697890db7fa3c72c01f96d9950f52135d329d9da7497b69c9961163e7e42
@@ -378,7 +378,7 @@ The edit lives in the local file until then, which is where to look if you are u
 is about to carry:
 
 ```console runnable
-$ grep -o '"architecture":"[a-z0-9]*"' /root/.docker/manifests/localhost-5000_lab_ann-two/localhost-5000_lab_ann-amd64
+$ grep -o '"architecture":"[a-z0-9]*"' /home/learner/.docker/manifests/localhost-5000_lab_ann-two/localhost-5000_lab_ann-amd64
 "architecture":"s390x"
 ```
 
@@ -548,7 +548,7 @@ setup: |
   docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
   docker start registry >/dev/null
   for i in 1 2 3 4 5; do curl -s localhost:5000/v2/ >/dev/null && break; sleep 1; done
-  mkdir -p /root/lab/mp/hi && cd /root/lab/mp/hi
+  mkdir -p /home/learner/lab/mp/hi && cd /home/learner/lab/mp/hi
   [ -f id.txt ] || head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n' > id.txt
   printf 'FROM alpine:3.22\nCOPY id.txt /\nCMD ["uname", "-m"]\n' > Dockerfile
   for a in amd64 arm64; do docker build -q --platform linux/$a -t localhost:5000/learn/hi:$a --push . >/dev/null 2>&1; done
@@ -577,7 +577,7 @@ setup: |
   docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
   docker start registry >/dev/null
   for i in 1 2 3 4 5; do curl -s localhost:5000/v2/ >/dev/null && break; sleep 1; done
-  mkdir -p /root/lab/mp/hi && cd /root/lab/mp/hi
+  mkdir -p /home/learner/lab/mp/hi && cd /home/learner/lab/mp/hi
   [ -f id.txt ] || head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n' > id.txt
   printf 'FROM alpine:3.22\nCOPY id.txt /\nCMD ["uname", "-m"]\n' > Dockerfile
   for a in amd64 arm64; do docker buildx imagetools inspect localhost:5000/learn/hi:$a >/dev/null 2>&1 || docker build -q --platform linux/$a -t localhost:5000/learn/hi:$a --push . >/dev/null 2>&1; done
@@ -608,7 +608,7 @@ setup: |
   docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
   docker start registry >/dev/null
   for i in 1 2 3 4 5; do curl -s localhost:5000/v2/ >/dev/null && break; sleep 1; done
-  mkdir -p /root/lab/mp/hi && cd /root/lab/mp/hi
+  mkdir -p /home/learner/lab/mp/hi && cd /home/learner/lab/mp/hi
   [ -f id.txt ] || head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n' > id.txt
   printf 'FROM alpine:3.22\nCOPY id.txt /\nCMD ["uname", "-m"]\n' > Dockerfile
   docker buildx imagetools inspect localhost:5000/learn/hi:1 >/dev/null 2>&1 || docker build -q --platform linux/amd64,linux/arm64,linux/arm/v7 -t localhost:5000/learn/hi:1 --push . >/dev/null 2>&1

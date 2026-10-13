@@ -1127,7 +1127,7 @@ $ jq .builder /etc/docker/daemon.json
     "defaultKeepStorage": "10GB"
   }
 }
-$ sandbox-dockerd restart && g
+$ sudo sandbox-dockerd restart && g
 GC Policy rule#0:
  All:            false
  Filters:        type==source.local type==exec.cachemount type==source.git.checkout
@@ -1161,7 +1161,7 @@ $ jq .builder /etc/docker/daemon.json
     "defaultMinFreeSpace": "20GB"
   }
 }
-$ sandbox-dockerd restart && g
+$ sudo sandbox-dockerd restart && g
 GC Policy rule#0:
  All:            false
  Filters:        type==source.local type==exec.cachemount type==source.git.checkout
@@ -1193,7 +1193,7 @@ $ jq -c .builder.gc.policy[] /etc/docker/daemon.json
 {"reservedSpace":"20GB","keepDuration":["1440h"]}
 {"reservedSpace":"20GB"}
 {"reservedSpace":"20GB","all":true}
-$ sandbox-dockerd restart && g
+$ sudo sandbox-dockerd restart && g
 GC Policy rule#0:
  All:            false
  Filters:        type==source.local,type=exec.cachemount,type=source.git.checkout
@@ -1218,7 +1218,7 @@ Two things went wrong, and the Engine said nothing about either.
 - **The filter cannot be parsed.** The Engine splits each filter item at its first `=`, and makes `==` of it: key `type`, value `source.local,type=exec.cachemount,type=source.git.checkout`. At the first GC pass, BuildKit fails on the second `=`:
 
 ```console runnable
-$ docker build -q -t gc:1 . >/dev/null; sleep 3; sandbox-dockerd logs 40 | grep -i "gc error" | sed -E "s/^time=\"[^\"]+\" //" | cut -c1-260
+$ docker build -q -t gc:1 . >/dev/null; sleep 3; sudo sandbox-dockerd logs 40 | grep -i "gc error" | sed -E "s/^time=\"[^\"]+\" //" | cut -c1-260
 level=error msg="gc error: filters: parse error: [type==source.local,type >|=|< exec.cachemount,type=source.git.checkout]: unsupported operator \"=\": invalid argument\nfailed to parse prune filters [type==source.local,type=exec.cachemount,type=source.git.chec
 ```
 
@@ -1233,7 +1233,7 @@ $ jq -c .builder.gc.policy[] /etc/docker/daemon.json
 {"filter":["type=source.local","until=48h"],"maxUsedSpace":"512MB"}
 {"filter":["until=1440h"],"reservedSpace":"20GB","maxUsedSpace":"50GB"}
 {"reservedSpace":"20GB","maxUsedSpace":"50GB","all":true}
-$ sandbox-dockerd restart && g
+$ sudo sandbox-dockerd restart && g
 GC Policy rule#0:
  All:            false
  Filters:        type==source.local
@@ -1259,7 +1259,7 @@ The odd tails, like `0.00000525s`, come from how the Engine reads `until`. It ta
 ```console runnable
 $ jq -c .builder.gc.policy[] /etc/docker/daemon.json
 {"filter":["type=source.local","type=exec.cachemount"],"maxUsedSpace":"512MB"}
-$ sandbox-dockerd restart; sandbox-dockerd logs 5 | grep -iE "error|fail" | sed -E "s/^time=\"[^\"]+\" //" | cut -c1-200
+$ sudo sandbox-dockerd restart; sudo sandbox-dockerd logs 5 | grep -iE "error|fail" | sed -E "s/^time=\"[^\"]+\" //" | cut -c1-200
 dockerd exited as it started, three times. See: sandbox-dockerd logs
 …
 level=info msg="Daemon shutdown complete" error="error initializing buildkit: error creating buildkit instance: filters expect only one value"
@@ -1273,7 +1273,7 @@ So `daemon.json` cannot say "contexts or cache mounts" in one rule the way the b
 ```console runnable
 $ jq -c .builder.gc.policy[] /etc/docker/daemon.json
 {"filter":["type==source.local"],"maxUsedSpace":"512MB"}
-$ sandbox-dockerd restart && g
+$ sudo sandbox-dockerd restart && g
 GC Policy rule#0:
  All:            false
  Filters:        type===source.local
@@ -1287,14 +1287,14 @@ GC Policy rule#0:
 ```console runnable
 $ jq -c .builder /etc/docker/daemon.json
 {"gc":{"enabled":false}}
-$ sandbox-dockerd restart && docker buildx inspect default | grep -c 'GC Policy'
+$ sudo sandbox-dockerd restart && docker buildx inspect default | grep -c 'GC Policy'
 0
 ```
 
 The node's `daemon.json` was then put back:
 
 ```console runnable
-$ sandbox-dockerd config-reset; jq -c . /etc/docker/daemon.json; docker buildx inspect default | grep -A4 "rule#0"
+$ sudo sandbox-dockerd config-reset; jq -c . /etc/docker/daemon.json; docker buildx inspect default | grep -A4 "rule#0"
 {"hosts":["unix:///var/run/docker.sock"],"registry-mirrors":["http://mirror:5000"]}
 GC Policy rule#0:
  All:            false
@@ -1359,13 +1359,13 @@ goal: |
   1. delete build contexts (`source.local` records) not used for **1 hour**;
   2. keep **all** of the cache, shared and internal records included, under **1 GiB**.
 
-  Write the configuration to `/root/lab/gc/tidy.toml`. Leave `default` as the selected builder.
+  Write the configuration to `~/lab/gc/tidy.toml`. Leave `default` as the selected builder.
 hints:
   - "Two `[[worker.oci.gcpolicy]]` blocks: one with `filters = [\"type==source.local\"]` and `keepDuration = \"1h\"`, one with `all = true` and `maxUsedSpace = \"1GB\"`."
-  - "`docker buildx create --name tidy --driver docker-container --buildkitd-config /root/lab/gc/tidy.toml --bootstrap`"
+  - "`docker buildx create --name tidy --driver docker-container --buildkitd-config ~/lab/gc/tidy.toml --bootstrap`"
 setup: |
   docker buildx rm tidy >/dev/null 2>&1; docker buildx use default
-  mkdir -p /root/lab/gc
+  mkdir -p /home/learner/lab/gc
 checks:
   - name: tidy uses the docker-container driver and is running
     run: docker buildx inspect tidy | awk '/^Driver:/{d=$2} /^Status:/{s=$2} END{print d, s}'
@@ -1383,7 +1383,7 @@ checks:
     run: docker buildx inspect | awk '/^Name:/{print $2; exit}'
     expect: default
 solution: |
-  cat > /root/lab/gc/tidy.toml <<'EOF'
+  cat > /home/learner/lab/gc/tidy.toml <<'EOF'
   [worker.oci]
     gc = true
 
@@ -1395,14 +1395,14 @@ solution: |
     all = true
     maxUsedSpace = "1GB"
   EOF
-  docker buildx create --name tidy --driver docker-container --buildkitd-config /root/lab/gc/tidy.toml --bootstrap
+  docker buildx create --name tidy --driver docker-container --buildkitd-config /home/learner/lab/gc/tidy.toml --bootstrap
 ```
 
 ```task
 id: cap-cache
 title: What a plain prune is allowed to take
 goal: |
-  The button below empties the default builder's cache and builds `/root/lab/gc/Dockerfile.big` with `-o type=cacheonly`, so the build leaves cache records and no image: `alpine:3.22` and four 3 MB layers on top of it, **seven records** in all.
+  The button below empties the default builder's cache and builds `~/lab/gc/Dockerfile.big` with `-o type=cacheonly`, so the build leaves cache records and no image: `alpine:3.22` and four 3 MB layers on top of it, **seven records** in all.
 
   Run **one** prune, without `--all`, that takes everything it is allowed to take. All five `regular` records must survive it.
 hints:
@@ -1411,12 +1411,12 @@ hints:
   - "`docker buildx prune -f`"
 setup: |
   docker buildx use default
-  mkdir -p /root/lab/gc && cd /root/lab/gc
+  mkdir -p /home/learner/lab/gc && cd /home/learner/lab/gc
   printf 'FROM alpine:3.22\nRUN head -c 3000000 /dev/urandom > /1\nRUN head -c 3000000 /dev/urandom > /2\nRUN head -c 3000000 /dev/urandom > /3\nRUN head -c 3000000 /dev/urandom > /4\n' > Dockerfile.big
   docker pull -q alpine:3.22 >/dev/null 2>&1
   docker buildx prune -af >/dev/null
   docker build -q -f Dockerfile.big --build-arg X=$(cat /proc/sys/kernel/random/uuid) --no-cache -o type=cacheonly . >/dev/null 2>&1
-  cd /root
+  cd ~
 checks:
   - name: Neither source.local record is left
     run: docker buildx du --format '{{.Type}}' | grep -c '^source.local$'

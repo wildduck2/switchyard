@@ -504,8 +504,8 @@ title: A mirror that is really used
 prompt: |
   The builder `fast` should pull Docker Hub images through this sandbox's mirror at `mirror:5000`, which speaks plain HTTP. With this `buildkitd.toml`, its builds work, but they quietly go to Docker Hub. Fix the file.
 
-  The checker creates `fast` again from your file, with `--driver-opt network=host`, builds `/root/lab/mp/drv/Dockerfile.bb` through it, and reads the builder's log.
-file: /root/lab/mp/drv/buildkitd.toml
+  The checker creates `fast` again from your file, with `--driver-opt network=host`, builds `~/lab/mp/drv/Dockerfile.bb` through it, and reads the builder's log.
+file: /home/learner/lab/mp/drv/buildkitd.toml
 lang: toml
 starter: |
   [registry."docker.io"]
@@ -515,13 +515,13 @@ lint:
     match: '^\s*http\s*=\s*true'
 setup: docker pull -q moby/buildkit:buildx-stable-1 >/dev/null
 before: |
-  cd /root/lab/mp/drv
+  cd /home/learner/lab/mp/drv
   printf 'FROM busybox:1.36\nRUN echo built > /stamp\nCMD ["cat","/stamp"]\n' > Dockerfile.bb
   docker buildx rm fast >/dev/null 2>&1
   docker buildx create --name fast --driver docker-container --driver-opt network=host --buildkitd-config buildkitd.toml --bootstrap >/dev/null 2>&1
 checks:
   - name: A build through fast works
-    run: cd /root/lab/mp/drv && docker buildx build --builder fast -q --no-cache -f Dockerfile.bb . >/dev/null 2>&1 && echo built
+    run: cd /home/learner/lab/mp/drv && docker buildx build --builder fast -q --no-cache -f Dockerfile.bb . >/dev/null 2>&1 && echo built
     expect: built
   - name: BuildKit did not skip the mirror
     run: docker logs buildx_buildkit_fast0 2>&1 | grep -c 'trying next host'
@@ -565,7 +565,7 @@ solution: |
 id: remote
 title: Build on your own BuildKit
 goal: |
-  Start `moby/buildkit:v0.33.0` as a privileged container named `remote-bk` on the host network, listening on `tcp://127.0.0.1:1234`. Connect a builder named `remote` to it with the `remote` driver, and build `/root/lab/mp/remote` through it into `drv:remote` in `docker images`.
+  Start `moby/buildkit:v0.33.0` as a privileged container named `remote-bk` on the host network, listening on `tcp://127.0.0.1:1234`. Connect a builder named `remote` to it with the `remote` driver, and build `~/lab/mp/remote` through it into `drv:remote` in `docker images`.
 hints:
   - "`docker run -d --name remote-bk --privileged --network host moby/buildkit:v0.33.0 --addr tcp://127.0.0.1:1234`"
   - "`docker buildx create --name remote --driver remote tcp://127.0.0.1:1234`"
@@ -573,8 +573,8 @@ hints:
 setup: |
   docker rm -f remote-bk >/dev/null 2>&1; docker buildx rm remote >/dev/null 2>&1
   docker pull -q moby/buildkit:v0.33.0 >/dev/null
-  mkdir -p /root/lab/mp/remote
-  printf 'FROM busybox:1.36\nRUN echo remote > /stamp\nCMD ["cat","/stamp"]\n' > /root/lab/mp/remote/Dockerfile
+  mkdir -p /home/learner/lab/mp/remote
+  printf 'FROM busybox:1.36\nRUN echo remote > /stamp\nCMD ["cat","/stamp"]\n' > /home/learner/lab/mp/remote/Dockerfile
   true
 checks:
   - name: remote-bk runs BuildKit v0.33.0 on the host network
@@ -595,5 +595,5 @@ solution: |
   docker run -d --name remote-bk --privileged --network host moby/buildkit:v0.33.0 --addr tcp://127.0.0.1:1234
   sleep 2
   docker buildx create --name remote --driver remote tcp://127.0.0.1:1234 --bootstrap
-  docker buildx build --builder remote --load -t drv:remote /root/lab/mp/remote
+  docker buildx build --builder remote --load -t drv:remote /home/learner/lab/mp/remote
 ```

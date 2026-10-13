@@ -358,38 +358,38 @@ placeholder: docker build …
 id: platform-args
 title: The arguments of every platform
 goal: |
-  `/root/lab/mp/args/Dockerfile` writes the platform arguments into `args.txt`, as in this lesson. Build it for `linux/amd64`, `linux/arm/v7` and `linux/riscv64`, exporting the files, not an image, into `/root/lab/mp/args/out`.
+  `~/lab/mp/args/Dockerfile` writes the platform arguments into `args.txt`, as in this lesson. Build it for `linux/amd64`, `linux/arm/v7` and `linux/riscv64`, exporting the files, not an image, into `~/lab/mp/args/out`.
 hints:
   - "`-o out` exports the final stage's files, with one folder per platform."
 setup: |
-  mkdir -p /root/lab/mp/args && rm -rf /root/lab/mp/args/out
-  printf 'FROM --platform=$BUILDPLATFORM alpine:3.22 AS gen\nARG BUILDPLATFORM TARGETPLATFORM TARGETOS TARGETARCH TARGETVARIANT\nRUN echo "$BUILDPLATFORM $TARGETPLATFORM $TARGETOS $TARGETARCH $TARGETVARIANT" > /args.txt\n\nFROM scratch\nCOPY --from=gen /args.txt /\n' > /root/lab/mp/args/Dockerfile
+  mkdir -p /home/learner/lab/mp/args && rm -rf /home/learner/lab/mp/args/out
+  printf 'FROM --platform=$BUILDPLATFORM alpine:3.22 AS gen\nARG BUILDPLATFORM TARGETPLATFORM TARGETOS TARGETARCH TARGETVARIANT\nRUN echo "$BUILDPLATFORM $TARGETPLATFORM $TARGETOS $TARGETARCH $TARGETVARIANT" > /args.txt\n\nFROM scratch\nCOPY --from=gen /args.txt /\n' > /home/learner/lab/mp/args/Dockerfile
 checks:
   - name: out has one args.txt per platform, with its TARGETPLATFORM
-    run: for p in linux_amd64 linux_arm_v7 linux_riscv64; do awk '{print $2}' /root/lab/mp/args/out/$p/args.txt; done
+    run: for p in linux_amd64 linux_arm_v7 linux_riscv64; do awk '{print $2}' /home/learner/lab/mp/args/out/$p/args.txt; done
     expect: |-
       linux/amd64
       linux/arm/v7
       linux/riscv64
   - name: BUILDPLATFORM is this Engine's platform in every one
     run: |
-      awk '{print $1}' /root/lab/mp/args/out/*/args.txt | sort -u > /tmp/bp.txt
+      awk '{print $1}' /home/learner/lab/mp/args/out/*/args.txt | sort -u > /tmp/bp.txt
       docker version -f '{{.Server.Os}}/{{.Server.Arch}}' | cmp -s - /tmp/bp.txt && echo same
     expect: same
 solution: |
-  cd /root/lab/mp/args
+  cd /home/learner/lab/mp/args
   docker build --platform linux/amd64,linux/arm/v7,linux/riscv64 -o out .
-  cd /root
+  cd ~
 ```
 
 ```exercise
 id: cross-go
 title: One binary per platform
 prompt: |
-  This Dockerfile cross-compiles the Go program in `/root/lab/mp/hello` for amd64 and arm64, and both builds are fast. But both images get the same binary. Fix it, keeping the compiler on the build platform.
+  This Dockerfile cross-compiles the Go program in `~/lab/mp/hello` for amd64 and arm64, and both builds are fast. But both images get the same binary. Fix it, keeping the compiler on the build platform.
 
   The checker builds `hello:cross` for `linux/amd64,linux/arm64` and reads the machine type of each image's binary, without running it.
-file: /root/lab/mp/hello/Dockerfile
+file: /home/learner/lab/mp/hello/Dockerfile
 lang: dockerfile
 starter: |
   FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
@@ -405,12 +405,12 @@ lint:
     match: '^FROM --platform=\$(BUILDPLATFORM|\{BUILDPLATFORM\}) golang'
 setup: docker pull -q golang:1.27-alpine >/dev/null
 before: |
-  mkdir -p /root/lab/mp/hello && cd /root/lab/mp/hello
+  mkdir -p /home/learner/lab/mp/hello && cd /home/learner/lab/mp/hello
   printf 'package main\n\nimport (\n\t"fmt"\n\t"runtime"\n)\n\nfunc main() {\n\tfmt.Printf("hello from %%s/%%s\\n", runtime.GOOS, runtime.GOARCH)\n}\n' > main.go
   printf 'module hello\n\ngo 1.27\n' > go.mod
 checks:
   - name: hello:cross builds for linux/amd64 and linux/arm64
-    run: cd /root/lab/mp/hello && docker build -q --platform linux/amd64,linux/arm64 -t hello:cross . >/dev/null 2>&1 && echo built
+    run: cd /home/learner/lab/mp/hello && docker build -q --platform linux/amd64,linux/arm64 -t hello:cross . >/dev/null 2>&1 && echo built
     expect: built
     within: 120
   - name: "The amd64 image has an x86-64 binary (003e), the arm64 one an AArch64 binary (00b7)"
