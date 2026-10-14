@@ -19,5 +19,7 @@
   "longest-regions",
   "iterator-pipeline",
   "box-list",
-  "rc-counts"
+  "rc-counts",
+  "rc-cycle",
+  "weak-tree"
 ]

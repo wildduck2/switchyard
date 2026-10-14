@@ -56,7 +56,7 @@ export function BoxList({ caption }: { caption?: string }) {
 }
 
 /** one RcInner allocation: the strong count, the weak count, then the List it holds */
-function RcInnerValue({ x, y, strong, value }: { x: number; y: number; strong: number; value?: string }) {
+function RcInnerValue({ x, y, strong, value, strongTone }: { x: number; y: number; strong: number; value?: string; strongTone?: "warning" | "danger" }) {
   return (
     <g>
       <Text x={x + 24} y={y - 12} mono size={12} muted>
@@ -70,7 +70,7 @@ function RcInnerValue({ x, y, strong, value }: { x: number; y: number; strong: n
           Cons
         </Text>
       )}
-      <Box x={x} y={y} w={48} h={40} r={4} tone={strong > 1 ? "warning" : "muted"} label={String(strong)} mono />
+      <Box x={x} y={y} w={48} h={40} r={4} tone={strongTone ?? (strong > 1 ? "warning" : "muted")} label={String(strong)} mono />
       <Box x={x + 48} y={y} w={48} h={40} r={4} tone="muted" label="1" mono />
       {value === undefined ? (
         <Box x={x + 96} y={y} w={96} h={40} r={4} tone="muted" label="Nil" mono />
@@ -158,6 +158,182 @@ export function RcCounts({ caption }: { caption?: string }) {
       </Text>
       <Text x={30} y={364} anchor="start" muted>
         weak starts at 1, one count all the strong pointers share; Rc::weak_count subtracts it and reports 0.
+      </Text>
+    </Figure>
+  )
+}
+
+/** Listing 15-26 once main has ended: two RcInner<List> allocations that point at each other, strong 1 each */
+export function RcCycle({ caption }: { caption?: string }) {
+  const heap = [330, 690]
+  return (
+    <Figure
+      viewBox="0 0 990 350"
+      label="The lists of Listing 15-26 once main has ended. On the stack, a and b have been dropped. On the heap are two allocations: a's, an RcInner with a strong count of 1, a weak count of 1 and Cons(5, pointer), and b's, strong 1, weak 1, Cons(10, pointer). a's pointer leads to b's allocation and b's pointer leads back to a's. Dropping b and then a took each strong count from 2 to 1; the 1 left in each is the other allocation's pointer, so neither count reaches 0 and neither allocation is freed: 80 bytes, 40 each."
+      caption={caption}
+    >
+      <Text x={130} y={24} bold size={14}>
+        Stack
+      </Text>
+      <Text x={616} y={24} bold size={14}>
+        Heap
+      </Text>
+      <Box x={20} y={40} w={220} h={210} tone="plain" dashed />
+      <Box x={262} y={40} w={708} h={210} tone="plain" dashed label="two allocations no variable reaches" align="top" />
+      <Text x={40} y={84} anchor="start" mono size={13}>
+        a: Rc&lt;List&gt;
+      </Text>
+      <Box x={60} y={98} w={140} h={36} r={4} tone="muted" dashed label="dropped" />
+      <Text x={40} y={168} anchor="start" mono size={13}>
+        b: Rc&lt;List&gt;
+      </Text>
+      <Box x={60} y={182} w={140} h={36} r={4} tone="muted" dashed label="dropped" />
+      <Text x={heap[0] + 96} y={98} mono size={12} muted>
+        a&apos;s allocation
+      </Text>
+      <Text x={heap[1] + 96} y={98} mono size={12} muted>
+        b&apos;s allocation
+      </Text>
+      <RcInnerValue x={heap[0]} y={140} strong={1} value="5" strongTone="danger" />
+      <RcInnerValue x={heap[1]} y={140} strong={1} value="10" strongTone="danger" />
+      <Arrow
+        points={[
+          [heap[0] + 168, 160],
+          [heap[1] - 2, 160],
+        ]}
+        tone="danger"
+      />
+      <Arrow
+        points={[
+          [heap[1] + 168, 180],
+          [heap[1] + 168, 222],
+          [heap[0] - 30, 222],
+          [heap[0] - 30, 170],
+          [heap[0] - 2, 170],
+        ]}
+        tone="danger"
+      />
+      <Text x={30} y={290} anchor="start" muted>
+        b and then a were dropped at the end of main, and each strong count went from 2 to 1, not to 0.
+      </Text>
+      <Text x={30} y={314} anchor="start" muted>
+        The 1 left in each is the other allocation&apos;s pointer. Nothing frees either: 40 bytes each, 80 in all.
+      </Text>
+    </Figure>
+  )
+}
+
+/** one RcInner<Node> of Listing 15-29: the two counts, then value, parent and children */
+function NodeInner({
+  x,
+  y,
+  strong,
+  weak,
+  value,
+  parent,
+  kids,
+  labelsBelow,
+}: {
+  x: number
+  y: number
+  strong: number
+  weak: number
+  value: string
+  parent: string
+  kids: string
+  labelsBelow?: boolean
+}) {
+  const cols = [
+    { w: 48, name: "strong", label: String(strong), tone: strong > 1 ? ("warning" as const) : ("muted" as const) },
+    { w: 48, name: "weak", label: String(weak), tone: weak > 1 ? ("accent" as const) : ("muted" as const) },
+    { w: 48, name: "value", label: value, tone: "plain" as const },
+    { w: 104, name: "parent", label: parent, tone: parent === "•" ? ("accent" as const) : ("muted" as const) },
+    { w: 104, name: "children", label: kids, tone: kids === "[]" ? ("muted" as const) : ("accent" as const) },
+  ]
+  let left = x
+  return (
+    <g>
+      {cols.map((c) => {
+        const at = left
+        left += c.w
+        return (
+          <g key={c.name}>
+            <Text x={at + c.w / 2} y={labelsBelow ? y + 56 : y - 10} mono size={12} muted>
+              {c.name}
+            </Text>
+            <Box x={at} y={y} w={c.w} h={40} r={4} tone={c.tone} label={c.label} mono />
+          </g>
+        )
+      })}
+    </g>
+  )
+}
+
+/** Listing 15-29 inside the inner scope: branch owns leaf through children, leaf points back through a Weak */
+export function WeakTree({ caption }: { caption?: string }) {
+  const X = 300
+  const rows = [118, 268]
+  const parentX = X + 144 + 52
+  const childrenX = X + 144 + 104 + 52
+  return (
+    <Figure
+      viewBox="0 0 990 440"
+      label="Listing 15-29 inside the inner scope. On the stack, branch and leaf are each an Rc<Node>, one pointer. On the heap, branch's allocation holds strong 1, weak 2, value 5, a parent that is Weak::new, and children holding one Rc, which points to leaf's allocation. Leaf's allocation holds strong 2, weak 1, value 3, a parent that is a Weak pointing back to branch's allocation, and no children. The Rc pointers are counted in strong, the Weak in weak: branch's weak field is 2, the 1 every allocation starts with plus leaf.parent, so Rc::weak_count reports 1."
+      caption={caption}
+    >
+      <Text x={130} y={24} bold size={14}>
+        Stack
+      </Text>
+      <Text x={616} y={24} bold size={14}>
+        Heap
+      </Text>
+      <Box x={20} y={40} w={220} h={320} tone="plain" dashed />
+      <Box x={262} y={40} w={708} h={320} tone="plain" dashed label="two RcInner<Node> allocations" align="top" />
+      <Text x={40} y={rows[0] - 14} anchor="start" mono size={13}>
+        branch: Rc&lt;Node&gt;
+      </Text>
+      <Box x={120} y={rows[0]} w={60} h={40} r={4} tone="accent" label="•" mono />
+      <Text x={40} y={rows[1] - 14} anchor="start" mono size={13}>
+        leaf: Rc&lt;Node&gt;
+      </Text>
+      <Box x={120} y={rows[1]} w={60} h={40} r={4} tone="accent" label="•" mono />
+      <Box x={X - 14} y={rows[0] - 30} w={380} h={82} r={6} tone="plain" />
+      <Box x={X - 14} y={rows[1] - 12} w={380} h={82} r={6} tone="plain" />
+      <NodeInner x={X} y={rows[0]} strong={1} weak={2} value="5" parent="Weak::new" kids="[•]" />
+      <NodeInner x={X} y={rows[1]} strong={2} weak={1} value="3" parent="•" kids="[]" labelsBelow />
+      {rows.map((y) => (
+        <Arrow
+          key={y}
+          points={[
+            [150, y + 20],
+            [X - 16, y + 20],
+          ]}
+          tone="strong"
+        />
+      ))}
+      <Arrow
+        points={[
+          [childrenX, rows[0] + 27],
+          [childrenX, rows[1] - 14],
+        ]}
+        tone="strong"
+        label="Rc"
+        labelAt={[childrenX + 22, 214]}
+      />
+      <Arrow
+        points={[
+          [parentX, rows[1] + 13],
+          [parentX, rows[0] + 54],
+        ]}
+        dashed
+        label="Weak"
+        labelAt={[parentX - 34, 214]}
+      />
+      <Text x={30} y={394} anchor="start" muted>
+        Solid arrows are Rc pointers, counted in strong; the dashed one, leaf.parent, is a Weak, counted in weak.
+      </Text>
+      <Text x={30} y={418} anchor="start" muted>
+        At the inner {"}"}, branch&apos;s strong count reaches 0: Node 5 and its children go, and leaf is back to 1.
       </Text>
     </Figure>
   )
