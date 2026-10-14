@@ -8,7 +8,7 @@ import { IntegerRanges } from "./integers"
 import { IteratorPipeline } from "./iterators"
 import { LongestRegions } from "./lifetimes"
 import { ModuleFiles } from "./modules"
-import { BoxList } from "./pointers"
+import { BoxList, RcCounts } from "./pointers"
 import { BorrowTimeline, ReferenceLayout, SliceLayout, StringLayout, StringMove } from "./ownership"
 import { MethodReceivers, StructLayout } from "./structs"
 import { ToolchainMap } from "./toolchain"
@@ -37,5 +37,6 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "longest-regions": LongestRegions,
   "iterator-pipeline": IteratorPipeline,
   "box-list": BoxList,
+  "rc-counts": RcCounts,
   "toolchain-map": ToolchainMap,
 }

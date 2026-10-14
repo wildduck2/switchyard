@@ -18,5 +18,6 @@
   "monomorphization",
   "longest-regions",
   "iterator-pipeline",
-  "box-list"
+  "box-list",
+  "rc-counts"
 ]
