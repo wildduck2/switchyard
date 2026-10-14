@@ -395,7 +395,7 @@ Some("grace") Some(2) None
 Some(12)
 ```
 
-- `find(|name| name.len() > 4)` returns `Some("grace")`, the first name longer than four letters. Its closure gets a reference to each item, as `filter`'s does, so `name` is a `&&str` here: "this leads to a possibly confusing situation where the argument is a double reference".
+- `find(|name| name.len() > 4)` returns `Some("grace")`, the first name longer than four letters. Its closure gets a reference to each item, as `filter`'s does, so `name` is a `&&&str`: a reference to the item, which is a reference to one of the array's `&str`s. The docs on `find` warn of this: "this leads to a possibly confusing situation where the argument is a double reference", and an array of `&str`s adds a third. `name.len()` works all the same: a method call follows the references.
 - `position` returns `Some(2)` for ferris, counting from 0, and `None` for a name that isn't there. Its closure gets the item itself, like `any`'s.
 - `find_map` is `find` and `map` in one: the first `Some` its closure returns, here the first word that parses, `Some(12)`.
 - All three stop at the first item that passes, as `any` does.

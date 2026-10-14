@@ -747,7 +747,7 @@ $ cargo run -q
 ```
 
 - `rules` is a `Vec` of pairs, a name and a `Box<dyn Fn(&str) -> bool>`. The three closures have three types, and the boxes give them one.
-- `"long enough"` uses `min`, with `move`. `Box<dyn Fn(&str) -> bool>` without a lifetime means `+ 'static`, as [[lifetimes]] showed for `Box<dyn Debug>`, so the closure has to own what it captures.
+- `"long enough"` uses `min`, with `move`. Here the `move` could go: in a `let` inside a function, rustc works out how long the boxes may borrow for. In a function's signature, a struct's field or a type alias, a `Box<dyn Fn(&str) -> bool>` without a lifetime means `+ 'static`, as [[lifetimes]] showed for `Box<dyn Debug>`, and there the closure has to own what it captures.
 - `rule(input)` calls a boxed closure as if it were a function: `Box<F>` implements `Fn` when `F` does.
 - `"ferris"` passes every rule, `"a b"` has a space, and `""` is empty and shorter than 3.
 
@@ -786,6 +786,7 @@ $ cargo run -q
 ```
 
 - `type Rule = Box<dyn Fn(&str) -> bool>;` names the box, and `Vec<(&str, Rule)>` is short enough for Clippy. The program is the same, and prints the same.
+- A type alias is one of the places where the box means `+ 'static`, so `"long enough"` needs its `move` now. Without it, the build stops with E0597, "`min` does not live long enough".
 
 ## Check yourself
 
