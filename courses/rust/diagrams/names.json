@@ -13,5 +13,6 @@
   "module-files",
   "vec-growth",
   "utf8-bytes",
-  "hash-buckets"
+  "hash-buckets",
+  "question-mark-chain"
 ]

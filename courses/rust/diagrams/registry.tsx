@@ -2,6 +2,7 @@ import type { ComponentType } from "react"
 
 import { HashBuckets, Utf8Bytes, VecGrowth } from "./collections"
 import { EnumLayout, PatternPlaces } from "./enums"
+import { QuestionMarkChain } from "./errors"
 import { IntegerRanges } from "./integers"
 import { ModuleFiles } from "./modules"
 import { BorrowTimeline, ReferenceLayout, SliceLayout, StringLayout, StringMove } from "./ownership"
@@ -27,5 +28,6 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "vec-growth": VecGrowth,
   "utf8-bytes": Utf8Bytes,
   "hash-buckets": HashBuckets,
+  "question-mark-chain": QuestionMarkChain,
   "toolchain-map": ToolchainMap,
 }
