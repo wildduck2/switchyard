@@ -122,6 +122,11 @@ install: |
   # home, are the learner's
   install -d -o learner -g learner /var/cache/sy-grade
   chown learner: $h/.gdbinit $h/.lldbinit
+  # sy, the course's own Cargo registry: Cargo's settings for it in the learner's home, and its
+  # service, in this node now; every node starts it itself from here on
+  printf '[registries.sy]\nindex = "sparse+http://127.0.0.1:3500/index/"\n' |
+    install -m 644 -o learner -g learner /dev/stdin $h/.cargo/config.toml
+  /usr/local/lib/sandbox/start.d/rust
   # every rustup proxy and installed tool on the PATH a check runs with, which has no login shell,
   # and the one VS Code runs with; the list tells the reset which programs are the install's
   for b in $h/.cargo/bin/*; do ln -sf "$b" /usr/local/bin/; done
@@ -144,6 +149,11 @@ install: |
   rm -rf "$e"
   sandbox-editor restart
 remove: |
+  # the registry's service first, found by its command line, and what it kept. The runner has
+  # deleted its files by now
+  pkill -x -f 'python3 /usr/local/lib/sandbox/sy-registry' || true
+  rmdir /usr/local/lib/sandbox/start.d 2>/dev/null || true
+  rm -rf /var/lib/sy-registry /var/log/sy-registry.log
   # the links on the PATH, by the list the install wrote, the completions and the two programs
   if [ -f /usr/local/share/sandbox/cargo-bin ]; then
     while read -r b; do rm -f "/usr/local/bin/$b"; done </usr/local/share/sandbox/cargo-bin
@@ -176,4 +186,8 @@ reset: |
   runuser -u learner -- rustup override unset --nonexistent >/dev/null 2>&1
   # programs the learner installed with cargo install; the install's own stay
   for b in /home/learner/.cargo/bin/*; do grep -qx "${b##*/}" /usr/local/share/sandbox/cargo-bin || rm -f "$b"; done
+  # what was published to the course's registry, and what Cargo kept of it. The base's reset then
+  # starts the registry again, with only its fixtures
+  pkill -x -f 'python3 /usr/local/lib/sandbox/sy-registry'
+  rm -rf /var/lib/sy-registry /home/learner/.cargo/registry/*/127.0.0.1-*
 memory: 2560
