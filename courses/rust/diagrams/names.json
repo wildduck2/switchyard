@@ -17,5 +17,6 @@
   "question-mark-chain",
   "monomorphization",
   "longest-regions",
-  "iterator-pipeline"
+  "iterator-pipeline",
+  "box-list"
 ]
