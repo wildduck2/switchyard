@@ -156,7 +156,7 @@ async function terminal(node: number) {
   const term = termId(node)
   if (terms.has(term)) return term
   terms.set(term, "")
-  send({ t: "term.start", term, node, as: "user", cols: 160, rows: 50 })
+  send({ t: "term.start", term, node, cols: 160, rows: 50 })
   await settle(term, 30_000)
   send({ t: "term.input", term, data: PLAIN_PROMPT })
   await atPrompt(term, 10_000)
