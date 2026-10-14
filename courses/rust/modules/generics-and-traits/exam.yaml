@@ -1,0 +1,897 @@
+id: generics-and-traits-exam
+title: "[[generics-and-traits]] exam: Generics and traits"
+intro: |
+  The practical part asks you to loosen a generic type's bounds and give it `Display` and `From`, to move two length types' conversions into `From` and `TryFrom`, and to give a ticket an order of its own and a text form that `parse` reads back.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: g-gen-e0369-help
+    question: "`fn largest<T>(list: &[T]) -> &T` compares two items with `>`, and the build fails with E0369. What does the help suggest?"
+    options:
+      - text: "Restricting `T` with `PartialOrd`: `fn largest<T: PartialOrd>`"
+        correct: true
+      - "Changing `T` to `i32`, since `>` only compares numbers"
+      - "Dereferencing both items, since `>` can't compare references"
+      - "Deriving `PartialOrd` on `T`"
+    explain: "E0369: \"binary operation `>` cannot be applied to type `&T`\". A `T` with no bound could be any type, and the bound promises that every `T` can be compared."
+
+  - id: g-gen-point-two-types
+    question: "`struct Point<T> { x: T, y: T }`. Why is `Point { x: 5, y: 4.0 }` an error?"
+    options:
+      - text: "One parameter means one type: `x: 5` makes `T` an integer, and `4.0` is a float (E0308)"
+        correct: true
+      - "A struct literal can't work out a type parameter, so it must be written `Point::<f64>`"
+      - "It isn't: `5` is converted to `5.0`, and `T` is `f64`"
+      - "A generic struct can't hold numbers"
+    explain: "E0308: \"expected integer, found floating-point number\". Two fields of different types need two parameters: `struct Point<T, U> { x: T, y: U }`."
+
+  - id: g-gen-kept-e0282
+    question: "`enum Change<T> { Added(T), Removed(T), Kept }`. Why is `let nothing = Change::Kept;`, with nothing else using `nothing`'s type, an error?"
+    options:
+      - text: "The compiler can't work out `T`, and every value needs one concrete type, if only for its size (E0282)"
+        correct: true
+      - "`Kept` holds no `T`, so it can't be a variant of a generic enum"
+      - "A variant without data must be written `Change::Kept()`"
+      - "It isn't: `nothing` is a `Change<()>`"
+    explain: "E0282: \"type annotations needed for `Change<_>`\". `let nothing: Change<u32> = Change::Kept;` settles it."
+
+  - id: g-gen-turbofish-why
+    question: "Why does `\"42\".parse::<i64>()` need the `::` before `<i64>`?"
+    options:
+      - text: "In an expression, a bare `<` after `parse` would read as less-than"
+        correct: true
+      - "`::` marks `i64` as a type from the standard library"
+      - "`parse` has two type parameters, and `::` skips the first"
+      - "It doesn't: `\"42\".parse<i64>()` means the same"
+    explain: "The Reference: \"The :: token is required before the opening < for generic arguments to avoid ambiguity with the less-than operator.\" It's called the turbofish."
+
+  - id: g-gen-impl-declares
+    question: "`impl Point<T> { fn x(&self) -> &T { &self.x } }` fails with E0425, \"cannot find type `T` in this scope\". What's missing?"
+    options:
+      - text: "`<T>` after `impl`, which declares `T` before `Point<T>` uses it"
+        correct: true
+      - "A bound on `T`, such as `T: Copy`"
+      - "`pub` before `fn x`"
+      - "A `where` clause that names `T`"
+    explain: "`impl<T> Point<T>` declares `T`, then uses it. Without the declaration, the compiler looks for a type named `T`, and finds none."
+
+  - id: g-gen-release-inlined
+    question: "In a debug build, `nm -C` lists `largest::<char>` and `largest::<i32>`. In a release build of the same program, it lists `main` and no `largest` at all. Why?"
+    options:
+      - text: "Each copy knew its exact types, and the optimizer put its code into `main`, where it's called"
+        correct: true
+      - "A release build makes one copy for every type, under a name `nm` can't decode"
+      - "A release build strips the symbols of every generic function"
+      - "A release build calls `largest` through a trait object instead"
+    explain: "The duplication the source avoided happened in the compiler. The Book: \"When the code runs, it performs just as it would if we had duplicated each definition by hand.\""
+
+  - id: g-trait-call-inside
+    question: "`lib.rs` defines `Summary` and `pub fn notify<T: Summary>(item: &T)`, whose body calls `item.summarize()`. `main.rs` imports `notify` and `SocialPost`, but not `Summary`. Does `notify(&post)` compile?"
+    options:
+      - text: "Yes: `summarize` is called inside `notify`, in `lib.rs`, where `Summary` is in scope"
+        correct: true
+      - "No: E0599, since `Summary` must be imported wherever its methods run"
+      - "No: a generic function from another module needs its bounds' traits imported too"
+      - "Only if `notify` is marked `#[inline]`"
+    explain: "A trait must be in scope where its method is called. `main.rs` calls `notify`, a plain function, and `notify`'s body calls `summarize` where the trait is."
+
+  - id: g-trait-empty-impl
+    question: "`impl Summary for Tweet {}` fails with E0046. What does that say about `Summary`?"
+    options:
+      - text: "It has a method with no default body, which every impl must write"
+        correct: true
+      - "`Tweet` must derive `Summary` instead"
+      - "An impl block can't be empty"
+      - "`Summary` isn't in scope"
+    explain: "E0046: \"not all trait items implemented, missing: …\". An empty impl is fine for a trait whose methods all have defaults."
+
+  - id: g-trait-e0053
+    question: "The trait declares `fn summarize(&self) -> String;`, and the impl writes `fn summarize(&self) -> &str`. Which error is it?"
+    options:
+      - text: "E0053: the method has an incompatible type for the trait"
+        correct: true
+      - "E0407: the method isn't a member of the trait"
+      - "E0046: the impl is missing `summarize`"
+      - "None: a `&str` converts into a `String`"
+    explain: "E0053: \"method `summarize` has an incompatible type for trait\", and the help says to change the output type to match the trait. An impl's signature must be the trait's."
+
+  - id: g-trait-required-anyway
+    question: "`Summary` requires `summarize_author` and has a default `summarize` that calls it. `NewsArticle` overrides `summarize`, and nothing calls its `summarize_author`. Can its impl leave `summarize_author` out?"
+    options:
+      - text: "No: a method with no default is required of every implementor, called or not (E0046)"
+        correct: true
+      - "Yes: the override replaced the only call to it"
+      - "Yes, with `#[allow(unused)]` on the impl"
+      - "No, because an override must call every required method"
+    explain: "The trait decides what's required, not the program. Without `summarize_author`, the impl is E0046, \"not all trait items implemented\"."
+
+  - id: g-trait-vec-allowed
+    question: "Why can the `aggregator` crate write `impl Summary for Vec<SocialPost>`, though `Vec` belongs to the standard library?"
+    options:
+      - text: "`Summary` is defined in `aggregator`, and a crate may implement its own trait for any type"
+        correct: true
+      - "`SocialPost` is local, and a local type inside `Vec` makes `Vec` local"
+      - "The standard library allows any trait on `Vec`"
+      - "It can't: E0117, `Vec` is foreign"
+    explain: "The Book: \"We can also implement Summary on Vec<T> in our aggregator crate because the trait Summary is local to our aggregator crate.\" `Display` for a `Vec` is what the crate can't write."
+
+  - id: g-trait-help-lists
+    question: "`notify<T: Summary>(item: &T)` is called as `notify(&42)`. What does the compiler report?"
+    options:
+      - text: "E0277, \"the trait bound `{integer}: Summary` is not satisfied\", with a list of the types that implement `Summary`"
+        correct: true
+      - "E0308: expected `&T`, found `&{integer}`"
+      - "E0599: no method `summarize` on `{integer}`"
+      - "Nothing: an integer gets the trait's default methods"
+    explain: "The help lists the impls for `NewsArticle` and `SocialPost`, and the note points at the bound that was broken, `T: Summary` in `notify`'s signature."
+
+  - id: g-bound-two-impls
+    question: "`fn notify(item1: &impl Summary, item2: &impl Summary)`. Can a caller pass a `Post` and an `Article`?"
+    options:
+      - text: "Yes: each `impl Summary` is a type parameter of its own"
+        correct: true
+      - "No: both must be one type, as with `<T: Summary>`"
+      - "Only if `Post` and `Article` implement `Summary` the same way"
+      - "No: `impl Trait` can appear only once in a signature"
+    explain: "The Reference calls `impl Trait` in a parameter an anonymous type parameter, and there are two. `<T: Summary>(item1: &T, item2: &T)` makes them one type: E0308 for a `Post` and an `Article`."
+
+  - id: g-bound-plus-e0277
+    question: "`fn headline(item: &(impl Summary + Display))` is called with a `Post` that implements `Summary` only. What happens?"
+    options:
+      - text: "E0277: `Post` doesn't implement `std::fmt::Display`"
+        correct: true
+      - "E0599: no method `fmt` on `Post`"
+      - "It compiles: one bound of the two is enough"
+      - "E0107: the wrong number of generic arguments"
+    explain: "`+` asks for both traits. The note points at the bound that failed, `Display`, and the help at `struct Post`, the type without the impl."
+
+  - id: g-bound-where-layout
+    question: "`fn some_function<T: Display + Clone, U: Clone + Debug>(t: &T, u: &U) -> i32`. What changes when the bounds move into a `where` clause?"
+    options:
+      - text: "Only the layout: the name, the parameters and the return type sit together, and the bounds mean the same"
+        correct: true
+      - "The bounds are checked when the function runs"
+      - "The bounds become optional for callers"
+      - "Callers can no longer use a turbofish"
+    explain: "The Book: \"This function’s signature is less cluttered: The function name, parameter list, and return type are close together, similar to a function without lots of trait bounds.\""
+
+  - id: g-bound-who-chooses
+    question: "In `fn make() -> impl Summary` and in `fn notify(item: &impl Summary)`, who chooses the concrete type?"
+    options:
+      - text: "`make` chooses its return type, and `notify`'s caller chooses the argument's type"
+        correct: true
+      - "The caller, in both"
+      - "The function, in both"
+      - "Neither: the type is chosen when the program runs"
+    explain: "The Reference, on a return type: \"the function chooses the return type, but only promises that it will implement Trait.\" In a parameter, `impl Summary` is a type parameter that each call fills in."
+
+  - id: g-bound-iterator-type
+    question: "`fn evens(limit: u32) -> impl Iterator<Item = u32>` returns `(0..limit).step_by(2)`, whose type is `StepBy<Range<u32>>`. What does `impl Iterator<Item = u32>` gain over naming that type?"
+    options:
+      - text: "The signature and the callers stay the same when the chain of adapters, and so the type, changes"
+        correct: true
+      - "Speed: an `impl Iterator` runs faster than a `StepBy`"
+      - "The function can return a different iterator type on each call"
+      - "Nothing: it's another name for `Vec<u32>`"
+    explain: "Each adapter wraps the one before it, so a longer chain has a longer type. The caller sees an iterator of `u32`s, and one function still returns one type."
+
+  - id: g-bound-implicit-sized
+    question: "Which bound does every type parameter have without your writing it?"
+    options:
+      - text: "`Sized`: the type's size must be known at compile time, unless the bounds say `?Sized`"
+        correct: true
+      - "`Copy`"
+      - "`Clone`"
+      - "`Debug`"
+    explain: "The Reference: \"Type parameters (except Self in traits) are Sized by default\". That's why `shout(\"hello\")`, with `T` as `str`, needed `T: Display + ?Sized`."
+
+  - id: g-bound-breaking-change
+    question: "A library changes `pub fn notify<T: Summary>(item: &T)` to `pub fn notify(item: &impl Summary)`. Which callers break?"
+    options:
+      - text: "The ones that gave the type with a turbofish, such as `notify::<Post>(&post)`"
+        correct: true
+      - "None: the two forms are one feature"
+      - "Every caller, since the function's type changed"
+      - "Callers that pass a reference"
+    explain: "The Reference: \"Changing a parameter from either one to the other can constitute a breaking change for the callers of a function, since this changes the number of generic arguments.\" A turbofish on `impl Trait` is E0107."
+
+  - id: g-coh-display-not-tostring
+    question: "You want `to_string()` on your type. Why implement `Display` rather than `ToString`?"
+    options:
+      - text: "`Display` gives `ToString` through std's blanket impl, and `{}` in `format!` too"
+        correct: true
+      - "`ToString` is private to the standard library"
+      - "Implementing `ToString` breaks the orphan rule, E0117"
+      - "`ToString` can only be derived"
+    explain: "`impl<T: fmt::Display + ?Sized> ToString for T`, in `alloc/src/string.rs`, gives `to_string` to every type with `Display`. `ToString` alone would give no `{}`."
+
+  - id: g-coh-local-no-overlap
+    question: "The crate has `impl<T: Display> Shout for T`, and its own `struct Siren;`, which has no `Display`. Can it add `impl Shout for Siren`?"
+    options:
+      - text: "Yes: a `Display` for `Siren` could only be written in this crate, so the two impls can't overlap later"
+        correct: true
+      - "No: E0119, as for `Vec<char>`"
+      - "No: a trait with a blanket impl can't have other impls"
+      - "Yes, but only if `Siren` derives `Debug`"
+    explain: "For `Vec<char>`, the note said std \"may add a new impl\" of `Display` in a future version. No other crate can implement `Display` for `Siren`, so the compiler knows the blanket impl doesn't cover it."
+
+  - id: g-coh-vec-of-local
+    question: "`Celsius` is your type. Why is `impl fmt::Display for Vec<Celsius>` E0117?"
+    options:
+      - text: "The impl's type is a `Vec`, which is foreign; `Celsius` as its argument doesn't make it local"
+        correct: true
+      - "`Display` can only be implemented for structs"
+      - "`Vec<Celsius>` already has a `Display` from std"
+      - "It isn't: one local type anywhere in the impl is enough"
+    explain: "The Reference's glossary: \"struct Foo is considered local, but Vec<Foo> is not. LocalType<ForeignType> is local.\" A newtype, `struct Temps(Vec<Celsius>)`, is local."
+
+  - id: g-coh-from-for-f64
+    question: "Why does `impl From<Celsius> for f64` compile in the crate that defines `Celsius`, though `From` and `f64` are both std's?"
+    options:
+      - text: "`Celsius`, a type argument of the trait, is local, and no uncovered type parameter comes before it"
+        correct: true
+      - "`f64` is a primitive, and primitives are exempt from the orphan rule"
+      - "`From` is the one foreign trait that may be implemented for any type"
+      - "It doesn't: it must be `impl From<f64> for Celsius`"
+    explain: "The rule for `impl Trait<T1..=Tn> for T0` asks for a local type among `T0` to `Tn`. Here `T0` is `f64`, and `T1` is `Celsius`."
+
+  - id: g-coh-newtype-methods
+    question: "`struct Names(Vec<String>)` implements `Display`. What does `names.len()` do?"
+    options:
+      - text: "It's an error: `Names` has none of `Vec`'s methods, and `names.0.len()` reaches the `Vec`"
+        correct: true
+      - "It calls `Vec::len` through the wrapper"
+      - "It returns 1, the number of fields"
+      - "It returns the length of the `Display` text"
+    explain: "The Book: the downside is that the new type \"doesn’t have the methods of the value it’s holding.\" At run time, the wrapper costs nothing."
+
+  - id: g-coh-covered-t
+    question: "`struct Wrapper<T>(Vec<T>);` is local. Does `impl<T: fmt::Debug> fmt::Display for Wrapper<T>` break the orphan rule?"
+    options:
+      - text: "No: `T` appears inside a local type, `Wrapper<T>`, so it's covered"
+        correct: true
+      - "Yes: E0210, `T` is a type parameter"
+      - "Yes: E0117, `Vec` is foreign"
+      - "No, but only because `Debug` is a std trait"
+    explain: "E0210 is for an uncovered `T`, as in `impl<T: Shout> fmt::Display for T`, and its message names the fix: \"type parameter `T` must be used as an argument to some local type (e.g., `MyStruct<T>`)\"."
+
+  - id: g-conv-one-way
+    question: "With `impl From<Celsius> for Fahrenheit`, which line doesn't compile?"
+    options:
+      - text: "`let c: Celsius = f.into();`, with `f` a `Fahrenheit`"
+        correct: true
+      - "`let f: Fahrenheit = c.into();`, with `c` a `Celsius`"
+      - "`let f = Fahrenheit::from(c);`"
+      - "`let f: Fahrenheit = Fahrenheit::from(Celsius(100.0));`"
+    explain: "`From<Celsius> for Fahrenheit` converts one way. The other is E0277, \"the trait bound `Celsius: From<Fahrenheit>` is not satisfied\", \"required for `Fahrenheit` to implement `Into<Celsius>`\"."
+
+  - id: g-conv-into-source
+    question: "Where does `Celsius`'s `into()` come from, once `impl From<Celsius> for Fahrenheit` is written?"
+    options:
+      - text: "From the blanket impl in `core`, `Into<U> for T where U: From<T>`, whose `into` calls `U::from(self)`"
+        correct: true
+      - "The compiler writes an `Into` impl next to every `From` impl"
+      - "From `#[derive(Into)]`, which `From` turns on"
+      - "From the reflexive `impl<T> From<T> for T`"
+    explain: "\"From implies Into\", in `core/src/convert/mod.rs`. Implement `From`, and `Into` comes with it; an `Into` impl alone gives no `From`."
+
+  - id: g-conv-into-string-args
+    question: "`User::new(name: impl Into<String>)`. Which arguments compile?"
+    options:
+      - text: "`\"Ada\"`, `String::from(\"Grace\")` and `'K'`"
+        correct: true
+      - "Only `String::from(\"Grace\")`"
+      - "`\"Ada\"` and `String::from(\"Grace\")`, but not `'K'`"
+      - "Only `\"Ada\"`: a `String` would have to be borrowed"
+    explain: "`String` implements `From<&str>`, `From<char>` and, by the reflexive impl, `From<String>`. The `&str` is copied, the `String` is returned as it is, and the `char` becomes a one-character string."
+
+  - id: g-conv-try-from-u8
+    question: "`let big: u16 = 300;` What are `u8::try_from(big)` and `big as u8`?"
+    options:
+      - text: "`Err(TryFromIntError(PosOverflow))`, and 44: the cast keeps the lowest 8 bits"
+        correct: true
+      - "`Ok(255)` and 255: both clamp to the largest `u8`"
+      - "A panic, and 44"
+      - "`Err(TryFromIntError(PosOverflow))`, and a panic"
+    explain: "300 is 256 + 44. The `TryFrom` docs: it \"informs the programmer when a type conversion could go bad and lets them decide how to handle it.\""
+
+  - id: g-conv-try-into-free
+    question: "`impl TryFrom<i32> for Percent` is written. Does `let p: Result<Percent, _> = 50.try_into();` compile?"
+    options:
+      - text: "Yes: a blanket impl gives `i32` a `TryInto<Percent>`, as `Into` comes with `From`"
+        correct: true
+      - "No: `TryInto` must be implemented as well"
+      - "No: `try_into` only converts between number types"
+      - "Only after `use std::convert::TryInto;`"
+    explain: "`TryInto` comes with `TryFrom`, and it's in the prelude: the lesson's `big.try_into()` needed no `use`."
+
+  - id: g-conv-asref-path
+    question: "`fs::read_to_string` is declared `fn read_to_string<P: AsRef<Path>>(path: P)`. Why does it take a `&str`, a `String` and a `PathBuf`?"
+    options:
+      - text: "All three implement `AsRef<Path>`: each lends itself as a `&Path`, without a copy"
+        correct: true
+      - "It converts each into a `PathBuf` with `From`"
+      - "`Path` is another name for `str`"
+      - "It takes them as `Box<dyn Display>`"
+    explain: "`AsRef` is \"a cheap reference-to-reference conversion\". Inside the function, `path.as_ref()` is a `&Path`, whatever `P` is."
+
+  - id: g-conv-borrow-map
+    question: "A `HashMap<String, u32>` can be searched with `map.get(\"ada\")`, a `&str`. Which trait makes that work, and what does it promise?"
+    options:
+      - text: "`Borrow`: `String` implements `Borrow<str>`, and a `String` hashes and compares the same as the `str` it borrows as"
+        correct: true
+      - "`AsRef`: a `String` can lend a `&str`, with no promise about hashing"
+      - "`From`: the map turns the `&str` into a `String` for the lookup"
+      - "`Display`: the map compares the keys' text"
+    explain: "The docs: \"Borrow also requires that Hash, Eq and Ord for a borrowed value are equivalent to those of the owned value.\" A map relies on that when it hashes a `&str` to find a `String` key."
+
+  - id: g-std-enum-default
+    question: "`#[derive(Default)] enum Level { Debug, Info, Warn }` doesn't compile. What does it need?"
+    options:
+      - text: "`#[default]` on the unit variant that `Level::default()` should return"
+        correct: true
+      - "A `Default` impl for each variant"
+      - "Nothing more: the first variant is the default"
+      - "Nothing it can have: `Default` can only be derived for structs"
+    explain: "The `Default` docs: \"When using #[derive(Default)] on an enum, you need to choose which unit variant will be default. You do this by placing the #[default] attribute on the variant.\""
+
+  - id: g-std-default-no-bound
+    question: "`#[derive(Default)] struct Queue<T> { items: Vec<T> }` has a default only when `T` has one. How does every `Queue<T>` get a default?"
+    options:
+      - text: "An `impl<T> Default for Queue<T>` written by hand, returning `Queue { items: Vec::new() }`"
+        correct: true
+      - "`T: Default` in the struct's definition"
+      - "A derived `Default` on every `T` the program uses"
+      - "`#[default]` on the field"
+    explain: "A derive sees only the declaration, so it asks for `T: Default` on every parameter, the \"imperfect derives\" that the help names. An empty `Vec<T>` needs nothing from `T`, and the impl written by hand says so."
+
+  - id: g-std-f64-not-eq
+    question: "Why does `f64` implement `PartialEq` but not `Eq`?"
+    options:
+      - text: "`NaN == NaN` is `false`, and `Eq` promises `a == a` for every value"
+        correct: true
+      - "Floats can't be compared exactly, so `==` on them is only a warning"
+      - "`Eq` needs `Hash`, and a float can't be hashed"
+      - "`Eq` is only for integers and strings"
+    explain: "`Eq` adds one rule to `PartialEq`, \"reflexive: a == a\", and no methods, since \"This property cannot be checked by the compiler\". A `Meters(f64)` can't be `Eq` either, which keeps it out of a `HashSet`."
+
+  - id: g-std-partial-cmp-body
+    question: "A type implements `Ord` by hand. What should its `partial_cmp` be?"
+    options:
+      - text: "`Some(self.cmp(other))`, so the order is written once"
+        correct: true
+      - "A copy of `cmp`'s body, wrapped in `Some`"
+      - "A derived `PartialOrd`, which compares the fields in order"
+      - "`None`, since `Ord` already gives the order"
+    explain: "A copy of the body is Clippy's `non_canonical_partial_ord_impl`, and a derived `PartialOrd` beside a hand-written `Ord` is `derive_ord_xor_partial_ord`: two orders that can disagree."
+
+  - id: g-std-fromstr-err
+    question: "`impl FromStr for Version` has `type Err = String;`. What is `Err`?"
+    options:
+      - text: "An associated type: the error type that `from_str`, and so `parse`, returns for `Version`"
+        correct: true
+      - "A variant of `Result`, renamed for `FromStr`"
+      - "The type of the text that `from_str` reads"
+      - "An error type that every `FromStr` impl shares"
+    explain: "`FromStr` has one method, `from_str`, and one associated type, `Err`, as `TryFrom` has `Error`. Each impl picks its own."
+
+  - id: g-std-from-str-scope
+    question: "`\"1.4\".parse::<Version>()` compiles, and `Version::from_str(\"1.4\")` in the same file doesn't. What's missing?"
+    options:
+      - text: "`use std::str::FromStr;`: `from_str` is a trait's method, and the trait isn't in scope"
+        correct: true
+      - "A second `FromStr` impl, for `from_str`"
+      - "`from_str` takes a `String`, not a `&str`"
+      - "`from_str` is private to the standard library"
+    explain: "A trait's methods can be called only where the trait is in scope. `parse` is a method of `str` itself, and calls `FromStr::from_str` from inside std."
+
+  - id: g-const-copies
+    question: "`fn sum<const N: usize>(values: [i32; N])` is called with arrays of 0, 3 and 5 elements. What does `nm -C` show in the debug binary?"
+    options:
+      - text: "Three copies: `sum::<0>`, `sum::<3>` and `sum::<5>`"
+        correct: true
+      - "One `sum`, which reads `N` from the array when it runs"
+      - "One copy per call, however many calls have the same length"
+      - "No `sum`: a const generic function is always inlined"
+    explain: "A const parameter is monomorphized like a type parameter: one copy for each value used, with that `N` built in."
+
+  - id: g-const-bytes-inside
+    question: "`struct Buffer<const N: usize> { bytes: [u8; N], len: usize }`. Where are a `Buffer<64>`'s bytes?"
+    options:
+      - text: "Inside the struct: a `Buffer<64>` is 72 bytes, the array and the `usize`, with nothing on the heap"
+        correct: true
+      - "On the heap, as a `Vec<u8>`'s are"
+      - "In one array shared by every `Buffer<64>`"
+      - "Nowhere until the first `push`"
+    explain: "`size_of::<Buffer<64>>()` is 72, and `size_of::<Buffer<2>>()` is 16: 2 bytes, 8 for the `usize`, and 6 of padding."
+
+  - id: g-const-standalone
+    question: "Inside `fn f<const N: usize>()`, which line is an error?"
+    options:
+      - text: "`let a = [0; N + 1];`"
+        correct: true
+      - "`let a = [0; N];`"
+      - "`let total = N * 2;`"
+      - "`println!(\"{N}\");`"
+    explain: "\"generic parameters may not be used in const operations\": in a type or an array repeat expression, `N` must stand alone. In an ordinary expression, `N` is a value like any other."
+
+  - id: g-const-default-board
+    question: "`struct Board<const SIZE: usize = 8>`. What is `chess` in `let chess: Board = Board::new();`?"
+    options:
+      - text: "A `Board<8>`: `Board` without an argument takes the default"
+        correct: true
+      - "An error: `SIZE` must always be given"
+      - "A `Board<0>`"
+      - "A board whose size is chosen when the program runs"
+    explain: "A const parameter takes a default after `=`, as a type parameter can. `Board::<19>::new()` gives the argument, and `impl<const SIZE: usize> Board<SIZE>` covers every size, 8 included."
+
+  - id: g-const-slice-to-array
+    question: "`let head: [u8; 2] = packet[..2].try_into().unwrap();` What decides the array's length?"
+    options:
+      - text: "The annotation `[u8; 2]`: `[u8; N]` implements `TryFrom<&[u8]>`, and the annotation makes `N` 2"
+        correct: true
+      - "The slice `packet[..2]`, whose length the compiler knows"
+      - "`unwrap`, which counts the elements"
+      - "Nothing: an array's length is checked only when it's read"
+    explain: "The slice's length is checked when the program runs: two bytes into a `[u8; 4]` is an `Err` with a `TryFromSliceError`."
+
+  - id: g-cmd-explain-e0119
+    question: "Print rustc's full explanation of E0119, the error for two impls of one trait that overlap."
+    accept:
+      - rustc --explain E0119
+    pattern: '^rustc --explain E0119$'
+    explain: "The same text as the error's page at doc.rust-lang.org/error_codes."
+
+  - id: g-cmd-sysroot
+    question: "Print the folder of the toolchain in use, its sysroot, under which the lessons searched the standard library's source."
+    accept:
+      - rustc --print sysroot
+    pattern: '^rustc --print[ =]sysroot$'
+    explain: "The source is in `lib/rustlib/src/rust/library` inside it, and `alloc/src/string.rs` there holds the blanket impl of `ToString`."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. The checks build your packages without a network, as the lessons' checks did.
+  tasks:
+    - id: p-pairs
+      title: A pair of anything
+      goal: |
+        `~/lab/exam_pairs` is a library with `Pair<T>`, two values of one type. Its one `impl` block asks every `T` for `PartialOrd + fmt::Display`, so `Pair::new` won't take a type without them, and its `show` method does the job of `Display`. Rework it:
+
+        - `new` and `swap` work for any `T`
+        - `largest` asks only for `PartialOrd`, so a pair of `f64`s or of `Option`s has it, and it still returns `first` when the two are equal
+        - `show` is gone: `Pair<T>` implements `Display` whenever `T` does, printing `(1, 2)`, so a pair of pairs prints `((1, 2), (3, 4))`
+        - `Pair::from((1, 2))` and `('a', 'b').into()` make pairs from tuples
+      hints:
+        - "An `impl<T> Pair<T>` block with no bound holds the methods every `Pair` has. A second block, `impl<T: PartialOrd> Pair<T>`, holds `largest`."
+        - "`impl<T: fmt::Display> fmt::Display for Pair<T>` asks for `Display` only where it's used, and `to_string` comes with it, from the blanket impl."
+        - "`impl<T> From<(T, T)> for Pair<T>` gives `into()` too. A pattern in the parameter takes the tuple apart: `fn from((first, second): (T, T)) -> Self`."
+      folder: /home/learner/lab/exam_pairs
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_pairs/src/lib.rs ]; then
+          lib /home/learner/lab/exam_pairs
+          cat > /home/learner/lab/exam_pairs/src/lib.rs <<'RS'
+        use std::fmt;
+
+        #[derive(Debug, Clone, PartialEq)]
+        pub struct Pair<T> {
+            pub first: T,
+            pub second: T,
+        }
+
+        impl<T: PartialOrd + fmt::Display> Pair<T> {
+            pub fn new(first: T, second: T) -> Self {
+                Pair { first, second }
+            }
+
+            pub fn swap(self) -> Self {
+                Pair {
+                    first: self.second,
+                    second: self.first,
+                }
+            }
+
+            pub fn largest(&self) -> &T {
+                if self.second > self.first {
+                    &self.second
+                } else {
+                    &self.first
+                }
+            }
+
+            pub fn show(&self) -> String {
+                format!("({}, {})", self.first, self.second)
+            }
+        }
+        RS
+          (cd /home/learner/lab/exam_pairs && cargo generate-lockfile --offline -q)
+        fi
+      checks:
+        - name: Pair passes the tests
+          run: |
+            sy-test /home/learner/lab/exam_pairs <<'RS'
+            use exam_pairs::Pair;
+            use std::ptr;
+
+            #[derive(Debug, PartialEq)]
+            struct Opaque(u8);
+
+            #[test]
+            fn new_and_swap_take_any_type() {
+                let p = Pair::new(Opaque(1), Opaque(2)).swap();
+                assert_eq!(p.first, Opaque(2));
+                assert_eq!(p.second, Opaque(1));
+            }
+
+            #[test]
+            fn largest_needs_partial_ord_only() {
+                assert_eq!(*Pair::new(1.5, 2.5).largest(), 2.5);
+                assert_eq!(*Pair::new(7, 3).largest(), 7);
+                assert_eq!(*Pair::new(Some(2), None).largest(), Some(2));
+                let tie = Pair::new(4, 4);
+                assert!(ptr::eq(tie.largest(), &tie.first));
+            }
+
+            #[test]
+            fn display() {
+                assert_eq!(Pair::new(1, 2).to_string(), "(1, 2)");
+                assert_eq!(format!("{}", Pair::new("a", "b")), "(a, b)");
+                let nested = Pair::new(Pair::new(1, 2), Pair::new(3, 4));
+                assert_eq!(nested.to_string(), "((1, 2), (3, 4))");
+            }
+
+            #[test]
+            fn from_a_tuple() {
+                assert_eq!(Pair::from((1, 2)), Pair::new(1, 2));
+                let p: Pair<char> = ('a', 'b').into();
+                assert_eq!(p, Pair::new('a', 'b'));
+            }
+            RS
+          expect: ok
+        - name: show is gone
+          run: grep -c 'fn show' /home/learner/lab/exam_pairs/src/lib.rs
+          expect: "0"
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_pairs
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_pairs
+        cat > src/lib.rs <<'RS'
+        use std::fmt;
+
+        #[derive(Debug, Clone, PartialEq)]
+        pub struct Pair<T> {
+            pub first: T,
+            pub second: T,
+        }
+
+        impl<T> Pair<T> {
+            pub fn new(first: T, second: T) -> Self {
+                Pair { first, second }
+            }
+
+            pub fn swap(self) -> Self {
+                Pair {
+                    first: self.second,
+                    second: self.first,
+                }
+            }
+        }
+
+        impl<T: PartialOrd> Pair<T> {
+            pub fn largest(&self) -> &T {
+                if self.second > self.first {
+                    &self.second
+                } else {
+                    &self.first
+                }
+            }
+        }
+
+        impl<T: fmt::Display> fmt::Display for Pair<T> {
+            fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                write!(f, "({}, {})", self.first, self.second)
+            }
+        }
+
+        impl<T> From<(T, T)> for Pair<T> {
+            fn from((first, second): (T, T)) -> Self {
+                Pair { first, second }
+            }
+        }
+        RS
+        cargo build
+
+    - id: p-units
+      title: Lengths that convert
+      goal: |
+        `~/lab/exam_units` is a library with two lengths, `Meters` and `Feet`, and three functions: `feet_to_meters`, `meters(value)`, which checks that an `f64` can be a length, and `add`, which takes two `Meters`. Move the conversions into the standard library's traits:
+
+        - `Meters::from(Feet(10.0))` is 3.048 meters, a foot being 0.3048 meters, and `Feet(1.0).into()` works as well
+        - `Meters::try_from(value)` returns `Err(LengthError::NotFinite)` for `f64::NAN`, `f64::INFINITY` and `f64::NEG_INFINITY`, `Err(LengthError::Negative)` for any other number below 0, and `Ok` with the `Meters` otherwise, and `value.try_into()` works as well
+        - `add(a, b)` takes anything that converts into `Meters`, so `add(Meters(1.0), Feet(10.0))` is 4.048 meters
+        - `feet_to_meters` and `meters` are gone, and no `Into` or `TryInto` impl is written by hand
+      hints:
+        - "`impl From<Feet> for Meters` gives `Feet` an `into()` as well, from the blanket impl of `Into`."
+        - "`impl TryFrom<f64> for Meters` names its error with `type Error = LengthError;`, and `try_from` returns `Result<Self, Self::Error>`. `is_finite()` is `false` for NaN and both infinities."
+        - "`a: impl Into<Meters>` takes `Meters` too: every type converts into itself, by `impl<T> From<T> for T`."
+      folder: /home/learner/lab/exam_units
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_units/src/lib.rs ]; then
+          lib /home/learner/lab/exam_units
+          cat > /home/learner/lab/exam_units/src/lib.rs <<'RS'
+        #[derive(Debug, Clone, Copy, PartialEq)]
+        pub struct Meters(pub f64);
+
+        #[derive(Debug, Clone, Copy, PartialEq)]
+        pub struct Feet(pub f64);
+
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum LengthError {
+            Negative,
+            NotFinite,
+        }
+
+        pub fn feet_to_meters(feet: Feet) -> Meters {
+            Meters(feet.0 * 0.3048)
+        }
+
+        pub fn meters(value: f64) -> Result<Meters, LengthError> {
+            if !value.is_finite() {
+                return Err(LengthError::NotFinite);
+            }
+            if value < 0.0 {
+                return Err(LengthError::Negative);
+            }
+            Ok(Meters(value))
+        }
+
+        pub fn add(a: Meters, b: Meters) -> Meters {
+            Meters(a.0 + b.0)
+        }
+        RS
+          (cd /home/learner/lab/exam_units && cargo generate-lockfile --offline -q)
+        fi
+      checks:
+        - name: Meters converts with From and TryFrom
+          run: |
+            sy-test /home/learner/lab/exam_units <<'RS'
+            use exam_units::{Feet, LengthError, Meters, add};
+
+            fn close(m: Meters, expected: f64) -> bool {
+                (m.0 - expected).abs() < 1e-9
+            }
+
+            #[test]
+            fn feet_convert_into_meters() {
+                assert!(close(Meters::from(Feet(10.0)), 3.048));
+                let m: Meters = Feet(1.0).into();
+                assert!(close(m, 0.3048));
+            }
+
+            #[test]
+            fn try_from_checks_the_number() {
+                assert_eq!(Meters::try_from(2.5), Ok(Meters(2.5)));
+                assert_eq!(Meters::try_from(0.0), Ok(Meters(0.0)));
+                assert_eq!(Meters::try_from(-1.0), Err(LengthError::Negative));
+                assert_eq!(Meters::try_from(f64::NAN), Err(LengthError::NotFinite));
+                assert_eq!(Meters::try_from(f64::INFINITY), Err(LengthError::NotFinite));
+                assert_eq!(Meters::try_from(f64::NEG_INFINITY), Err(LengthError::NotFinite));
+                let m: Result<Meters, LengthError> = 4.0_f64.try_into();
+                assert_eq!(m, Ok(Meters(4.0)));
+            }
+
+            #[test]
+            fn add_takes_either_length() {
+                assert!(close(add(Meters(1.0), Meters(2.0)), 3.0));
+                assert!(close(add(Meters(1.0), Feet(10.0)), 4.048));
+                assert!(close(add(Feet(10.0), Feet(10.0)), 6.096));
+            }
+            RS
+          expect: ok
+        - name: feet_to_meters and meters are gone
+          run: grep -c -E 'fn (feet_to_meters|meters) *\(' /home/learner/lab/exam_units/src/lib.rs
+          expect: "0"
+        - name: No Into or TryInto impl is written by hand
+          run: grep -c -E '^ *impl(<[^>]*>)? *(Try)?Into<' /home/learner/lab/exam_units/src/lib.rs
+          expect: "0"
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_units
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_units
+        cat > src/lib.rs <<'RS'
+        #[derive(Debug, Clone, Copy, PartialEq)]
+        pub struct Meters(pub f64);
+
+        #[derive(Debug, Clone, Copy, PartialEq)]
+        pub struct Feet(pub f64);
+
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum LengthError {
+            Negative,
+            NotFinite,
+        }
+
+        impl From<Feet> for Meters {
+            fn from(feet: Feet) -> Self {
+                Meters(feet.0 * 0.3048)
+            }
+        }
+
+        impl TryFrom<f64> for Meters {
+            type Error = LengthError;
+
+            fn try_from(value: f64) -> Result<Self, Self::Error> {
+                if !value.is_finite() {
+                    return Err(LengthError::NotFinite);
+                }
+                if value < 0.0 {
+                    return Err(LengthError::Negative);
+                }
+                Ok(Meters(value))
+            }
+        }
+
+        pub fn add(a: impl Into<Meters>, b: impl Into<Meters>) -> Meters {
+            Meters(a.into().0 + b.into().0)
+        }
+        RS
+        cargo build
+
+    - id: p-tickets
+      title: The support queue
+      goal: |
+        `~/lab/exam_tickets` is a library with `Ticket`, an id and a severity from 1 to 5, and `TicketError`. `Ticket` derives its order, so a sort goes by id, and it displays as `#42 (severity 3)`. Make tickets sort the way a support queue wants them, and read them from text:
+
+        - a sort puts the highest severity first, and the lowest id first among tickets of one severity, and `<` agrees: a ticket that sorts first is less
+        - `==` stays true exactly when `cmp` returns `Equal`
+        - a ticket displays as `42/3`, its id and its severity, and `"42/3".parse::<Ticket>()` reads that back
+        - `parse` returns `Err(TicketError::Format)` for text that isn't two parts around one `/`, `Number` for a part that isn't a number, and `Severity` for a severity outside 1 to 5
+      hints:
+        - "`Ord` written by hand needs `PartialOrd` written by hand too, as `Some(self.cmp(other))`: a derived `PartialOrd` would still compare the ids first."
+        - "`other.severity.cmp(&self.severity)` puts the higher severity first, and `.then(…)` breaks a tie with the ids."
+        - "`impl FromStr for Ticket` with `type Err = TicketError;`. `split_once('/')` returns `None` for text without a `/`, and the part after the first `/` mustn't hold another. `map_err(|_| TicketError::Number)` turns a `ParseIntError` into your error."
+      folder: /home/learner/lab/exam_tickets
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_tickets/src/lib.rs ]; then
+          lib /home/learner/lab/exam_tickets
+          cat > /home/learner/lab/exam_tickets/src/lib.rs <<'RS'
+        use std::fmt;
+
+        #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+        pub struct Ticket {
+            pub id: u32,
+            pub severity: u8,
+        }
+
+        impl fmt::Display for Ticket {
+            fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                write!(f, "#{} (severity {})", self.id, self.severity)
+            }
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum TicketError {
+            Format,
+            Number,
+            Severity,
+        }
+        RS
+          (cd /home/learner/lab/exam_tickets && cargo generate-lockfile --offline -q)
+        fi
+      checks:
+        - name: Ticket passes the tests
+          run: |
+            sy-test /home/learner/lab/exam_tickets <<'RS'
+            use exam_tickets::{Ticket, TicketError};
+
+            fn t(id: u32, severity: u8) -> Ticket {
+                Ticket { id, severity }
+            }
+
+            #[test]
+            fn highest_severity_first_then_lowest_id() {
+                let mut queue = vec![t(7, 2), t(4, 1), t(9, 5), t(1, 2), t(3, 5)];
+                queue.sort();
+                let order: Vec<(u32, u8)> = queue.iter().map(|x| (x.id, x.severity)).collect();
+                assert_eq!(order, [(3, 5), (9, 5), (1, 2), (7, 2), (4, 1)]);
+            }
+
+            #[test]
+            fn less_than_agrees() {
+                assert!(t(1, 5) < t(1, 4));
+                assert!(t(9, 5) < t(1, 4));
+                assert!(t(1, 3) < t(2, 3));
+                assert!(t(2, 3) == t(2, 3));
+                assert!(t(2, 3) != t(2, 4));
+            }
+
+            #[test]
+            fn display_and_parse() {
+                assert_eq!(t(42, 3).to_string(), "42/3");
+                assert_eq!("42/3".parse::<Ticket>(), Ok(t(42, 3)));
+                let back: Ticket = t(7, 5).to_string().parse().unwrap();
+                assert_eq!(back, t(7, 5));
+            }
+
+            #[test]
+            fn bad_text() {
+                for text in ["42", "", "42/3/1", "42-3"] {
+                    assert_eq!(text.parse::<Ticket>(), Err(TicketError::Format), "{text:?}");
+                }
+                for text in ["x/3", "42/high", "42/", "/3", "-1/3"] {
+                    assert_eq!(text.parse::<Ticket>(), Err(TicketError::Number), "{text:?}");
+                }
+                for text in ["42/0", "42/6"] {
+                    assert_eq!(text.parse::<Ticket>(), Err(TicketError::Severity), "{text:?}");
+                }
+            }
+            RS
+          expect: ok
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_tickets
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_tickets
+        cat > src/lib.rs <<'RS'
+        use std::cmp::Ordering;
+        use std::fmt;
+        use std::str::FromStr;
+
+        #[derive(Debug, Clone, PartialEq, Eq)]
+        pub struct Ticket {
+            pub id: u32,
+            pub severity: u8,
+        }
+
+        impl Ord for Ticket {
+            fn cmp(&self, other: &Ticket) -> Ordering {
+                other
+                    .severity
+                    .cmp(&self.severity)
+                    .then(self.id.cmp(&other.id))
+            }
+        }
+
+        impl PartialOrd for Ticket {
+            fn partial_cmp(&self, other: &Ticket) -> Option<Ordering> {
+                Some(self.cmp(other))
+            }
+        }
+
+        impl fmt::Display for Ticket {
+            fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                write!(f, "{}/{}", self.id, self.severity)
+            }
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum TicketError {
+            Format,
+            Number,
+            Severity,
+        }
+
+        impl FromStr for Ticket {
+            type Err = TicketError;
+
+            fn from_str(s: &str) -> Result<Ticket, TicketError> {
+                let (id, severity) = s.split_once('/').ok_or(TicketError::Format)?;
+                if severity.contains('/') {
+                    return Err(TicketError::Format);
+                }
+                let id = id.parse().map_err(|_| TicketError::Number)?;
+                let severity = severity.parse().map_err(|_| TicketError::Number)?;
+                if !(1..=5).contains(&severity) {
+                    return Err(TicketError::Severity);
+                }
+                Ok(Ticket { id, severity })
+            }
+        }
+        RS
+        cargo build
