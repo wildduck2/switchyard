@@ -1,7 +1,9 @@
 import { afterEach, expect, it } from "bun:test"
+import net from "node:net"
 
 import type { SandboxInfo } from "@switchyard/kit/protocol"
 
+import { freePort } from "../editor"
 import { imageTag, type LoadedProfile } from "../profiles"
 import { Sandbox, type SandboxError } from "../sandbox"
 import { memoryStore, type Wanted } from "../settings"
@@ -348,6 +350,39 @@ it("sweeps the add-ons' cache in node 1 after a start, keeping the folder of eve
   const sweeps = docker.execs.filter((e) => e.Cmd.includes("/var/cache/switchyard"))
   expect(sweeps.map((e) => docker.containers.get(e.container)?.name)).toEqual(["switchyard-linux-1"])
   expect(sweeps[0]?.Cmd.slice(-3)).toEqual(["/var/cache/switchyard", "docker", "rust"])
+})
+
+it("publishes node 1's ports on the runner's address, and keeps the editor's on 127.0.0.1, which the runner reaches it on", async () => {
+  const port = await freePort()
+  const docker = new FakeDocker()
+  const sandbox = new Sandbox(docker, addonRepo({ linux: `${LINUX}editor: { port: 8090 }\n` }), { ports: [port], host: "0.0.0.0" }, () => {}, memoryStore({}))
+  await sandbox.ensure({ profile: "linux", nodes: 1 })
+  const editor = sandbox.info.editor
+  const node1 = docker.byName("switchyard-linux-1")
+  if (!editor || !node1) throw new Error("the sandbox has no editor")
+  expect((node1.body.HostConfig as { PortBindings: object }).PortBindings).toEqual({
+    [`${port}/tcp`]: [{ HostIp: "0.0.0.0", HostPort: String(port) }],
+    "8090/tcp": [{ HostIp: "127.0.0.1", HostPort: String(editor.port) }],
+  })
+  expect(sandbox.info.ports).toEqual([port])
+  await sandbox.destroy()
+})
+
+it("leaves out a port that is busy on this machine's loopback, even when it publishes on every network", async () => {
+  const port = await freePort()
+  const busy = net.createServer().listen(port, "127.0.0.1")
+  await new Promise((r) => busy.once("listening", r))
+  try {
+    const docker = new FakeDocker()
+    const logs: string[] = []
+    const sandbox = new Sandbox(docker, addonRepo(), { ports: [port], host: "0.0.0.0" }, (l) => logs.push(l), memoryStore({}))
+    await sandbox.ensure({ profile: "linux", nodes: 1 })
+    expect(sandbox.info.ports).toEqual([])
+    expect(logs).toContain(`Port ${port} is busy on this machine; it will not be published from the sandbox`)
+    await sandbox.destroy()
+  } finally {
+    busy.close()
+  }
 })
 
 it("gives node 1 the editor's port on 127.0.0.1 and a new token, in a file only root reads", async () => {

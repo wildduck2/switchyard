@@ -1,6 +1,10 @@
 import { expect, it } from "bun:test"
+import { spawnSync } from "node:child_process"
 import { EventEmitter } from "node:events"
+import fs from "node:fs"
 import net from "node:net"
+import os from "node:os"
+import path from "node:path"
 
 import { PROTOCOL, type ServerMsg, STOPPED } from "@switchyard/kit/protocol"
 
@@ -60,6 +64,76 @@ it("lets in a socket whose Host its check takes, such as the runner's URL", asyn
   try {
     expect(await firstAnswer(port, `sandbox.example.test:${port}`)).toBe("welcome")
     expect(await firstAnswer(port, `other.example.test:${port}`)).toStartWith("closed")
+  } finally {
+    server.stop(true)
+  }
+})
+
+/** a certificate for 127.0.0.1 that lasts a day, made with openssl; null where there is none */
+function selfSigned(): { cert: string; key: string; dir: string } | null {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "switchyard-tls-"))
+  const cert = path.join(dir, "cert.pem")
+  const key = path.join(dir, "key.pem")
+  const made = spawnSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-keyout",
+      key,
+      "-out",
+      cert,
+      "-days",
+      "1",
+      "-subj",
+      "/CN=127.0.0.1",
+      "-addext",
+      "subjectAltName=IP:127.0.0.1",
+    ],
+    { stdio: "ignore" },
+  )
+  if (made.status === 0) return { cert, key, dir }
+  fs.rmSync(dir, { recursive: true, force: true })
+  return null
+}
+
+it.skipIf(spawnSync("openssl", ["version"]).status !== 0)("serves https and wss from the given PEM files, and its refusals name an https URL", async () => {
+  const tls = selfSigned()
+  if (!tls) throw new Error("openssl made no certificate")
+  const port = await freePort()
+  const logs: string[] = []
+  const server = startServer(idleSandbox(), { port, tls, token: "t", origins: [], version: "0", idleMinutes: 0 }, (l) => logs.push(l))
+  try {
+    const res = await fetch(`https://127.0.0.1:${port}/health`, { tls: { rejectUnauthorized: false } } as RequestInit)
+    expect(await res.json()).toMatchObject({ ok: true, protocol: PROTOCOL })
+    const answer = (host: string) =>
+      new Promise<string>((resolve) => {
+        const ws = new WebSocket(`wss://127.0.0.1:${port}/`, { headers: { Host: host }, tls: { rejectUnauthorized: false } } as unknown as string[])
+        ws.onopen = () => ws.send(JSON.stringify({ t: "hello", token: "t", protocol: PROTOCOL }))
+        ws.onmessage = (e) => {
+          resolve((JSON.parse(String(e.data)) as ServerMsg).t)
+          ws.close()
+        }
+        ws.onclose = (e) => resolve(`closed ${e.code}`)
+      })
+    expect(await answer(`127.0.0.1:${port}`)).toBe("welcome")
+    expect(await answer(`evil.test:${port}`)).toStartWith("closed")
+    expect(logs.at(-1)).toEndWith(`start the runner with --url https://evil.test:${port}`)
+  } finally {
+    server.stop(true)
+    fs.rmSync(tls.dir, { recursive: true, force: true })
+  }
+})
+
+it("listens on the address it is given", async () => {
+  const port = await freePort()
+  const server = startServer(idleSandbox(), { port, host: "0.0.0.0", token: "t", origins: [], version: "0", idleMinutes: 0 }, () => {})
+  try {
+    expect(server.hostname).toBe("0.0.0.0")
+    expect((await fetch(`http://127.0.0.1:${port}/health`)).status).toBe(200)
   } finally {
     server.stop(true)
   }

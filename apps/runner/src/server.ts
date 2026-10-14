@@ -14,6 +14,10 @@ import { type Sandbox, SandboxError, type Shell } from "./sandbox"
 
 export interface ServerOptions {
   port: number
+  /** the address to listen on (default 127.0.0.1) */
+  host?: string
+  /** PEM files to serve https and wss from */
+  tls?: { cert: string; key: string }
   /** whether a request's Host header names this runner (default: its loopback names at `port`) */
   hostOk?: (host: string | null) => boolean
   token: string
@@ -225,8 +229,9 @@ export function startServer(sandbox: Sandbox, opts: ServerOptions, log: (s: stri
   const hostOk = opts.hostOk ?? ((host: string | null) => hostIn(host, loopbackHosts(opts.port)))
 
   return Bun.serve<SocketData>({
-    hostname: "127.0.0.1",
+    hostname: opts.host ?? "127.0.0.1",
     port: opts.port,
+    tls: opts.tls && { cert: Bun.file(opts.tls.cert), key: Bun.file(opts.tls.key) },
     fetch(req, server) {
       const url = new URL(req.url)
       const host = req.headers.get("host")
@@ -247,7 +252,9 @@ export function startServer(sandbox: Sandbox, opts: ServerOptions, log: (s: stri
         const origin = req.headers.get("origin")
         if (!hostOk(host)) {
           const name = printable(host ?? "")
-          log(`Refused a connection for host ${name || "(none)"}. If that is this machine, start the runner with --url http://${name}`)
+          log(
+            `Refused a connection for host ${name || "(none)"}. If that is this machine, start the runner with --url ${opts.tls ? "https" : "http"}://${name}`,
+          )
           return new Response("Forbidden", { status: 403 })
         }
         if (!originOk(origin, opts.origins)) {

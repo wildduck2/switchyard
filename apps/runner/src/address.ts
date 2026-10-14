@@ -5,6 +5,7 @@
  * runner on a network, for a page on another machine, and `--url` names it when a proxy or a
  * tunnel stands in front of it, or a VM's public address is not one of its own.
  */
+import fs from "node:fs"
 import { isIP } from "node:net"
 import os from "node:os"
 
@@ -29,7 +30,7 @@ export function interfaceAddresses(ifaces: NodeJS.Dict<os.NetworkInterfaceInfo[]
 export const isLoopback = (host: string) => host === "localhost" || host === "::1" || /^127\./.test(host)
 const isAnyAddress = (host: string) => host === "0.0.0.0" || host === "::"
 /** a host as a URL writes it: an IPv6 address in brackets */
-const urlHost = (host: string) => (host.includes(":") ? `[${host}]` : host)
+export const urlHost = (host: string) => (host.includes(":") ? `[${host}]` : host)
 
 /** an origin's host in lower case, an IPv6 address without its brackets; null for no URL */
 function hostnameOf(origin: string): string | null {
@@ -114,4 +115,65 @@ export function hostCheck(o: { host: string; port: number; url: string }, addres
 export function pairLink(appUrl: string, token: string, url: string): string {
   const link = `${appUrl.replace(/\/$/, "")}/#/sandbox?pair=${token}`
   return url === DEFAULT_RUNNER_URL ? link : `${link}&runner=${encodeURIComponent(url)}`
+}
+
+/** where the runner listens, the URL browsers use for it, and the PEM files it serves TLS from */
+export interface Listen {
+  host: string
+  port: number
+  url: string
+  tls?: { cert: string; key: string }
+}
+
+/** a file the runner can read */
+function canRead(file: string): boolean {
+  try {
+    fs.accessSync(file, fs.constants.R_OK)
+    return fs.statSync(file).isFile()
+  } catch {
+    return false
+  }
+}
+
+/** the options as the runner uses them; a mistake throws one line that names the option */
+export function resolveListen(
+  o: { host?: string; port: number; url?: string; tlsCert?: string; tlsKey?: string; origins: string[] },
+  addresses: Iface[] = interfaceAddresses(),
+  readable: (file: string) => boolean = canRead,
+): Listen {
+  if (!Number.isInteger(o.port) || o.port < 1 || o.port > 65535) throw new Error("--port must be a port number from 1 to 65535")
+  const host = parseHost(o.host ?? "127.0.0.1")
+  if (!o.tlsCert !== !o.tlsKey) throw new Error("--tls-cert and --tls-key go together: give both, or neither")
+  let tls: Listen["tls"]
+  if (o.tlsCert && o.tlsKey) {
+    for (const [option, file] of [
+      ["--tls-cert", o.tlsCert],
+      ["--tls-key", o.tlsKey],
+    ]) {
+      if (!readable(file)) throw new Error(`Cannot read ${file}, the file ${option} names`)
+    }
+    tls = { cert: o.tlsCert, key: o.tlsKey }
+  }
+  const url = o.url ? parseUrl(o.url) : defaultUrl({ host, port: o.port, tls: !!tls, origins: o.origins, addresses })
+  return tls ? { host, port: o.port, url, tls } : { host, port: o.port, url }
+}
+
+/** what the start-up output shows: the URL, and where the runner listens when the URL does not say */
+export function listeningLine(l: Listen): string {
+  if (isAnyAddress(l.host)) return `${l.url} (all networks)`
+  const u = new URL(l.url)
+  const port = Number(u.port || (u.protocol === "https:" ? 443 : 80))
+  return hostnameOf(l.url) === l.host.toLowerCase() && port === l.port ? l.url : `${l.url} (on ${urlHost(l.host)}:${l.port})`
+}
+
+/** the warning for a runner that a network reaches without TLS; null when nothing crosses one in the clear */
+export function exposureWarning(l: Listen): string | null {
+  if (isLoopback(l.host) || l.tls) return null
+  const where = isAnyAddress(l.host) ? "every network this machine is on" : l.host
+  return [
+    `The runner listens on ${where} without TLS.`,
+    "Anyone there who has the pairing code can use the sandbox, and the code, the terminals and",
+    "the editor cross the network unencrypted. That is fine on a home network you trust. On any",
+    "other, give the runner --tls-cert and --tls-key, or put an HTTPS proxy in front of it.",
+  ].join("\n")
 }

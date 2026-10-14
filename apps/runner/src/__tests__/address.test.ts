@@ -2,7 +2,20 @@ import { describe, expect, it } from "bun:test"
 
 import { DEFAULT_RUNNER_URL } from "@switchyard/kit/protocol"
 
-import { allowedHosts, defaultUrl, hostCheck, hostOk, type Iface, loopbackHosts, pairLink, parseHost, parseUrl } from "../address"
+import {
+  allowedHosts,
+  defaultUrl,
+  exposureWarning,
+  hostCheck,
+  hostOk,
+  type Iface,
+  listeningLine,
+  loopbackHosts,
+  pairLink,
+  parseHost,
+  parseUrl,
+  resolveListen,
+} from "../address"
 
 /** a laptop on a home network and a VPN */
 const LAN: Iface[] = [
@@ -158,5 +171,62 @@ describe("pairLink", () => {
     expect(pairLink("https://switchyard.vercel.app", "c0de", "http://127.0.0.1:4840")).toBe(
       "https://switchyard.vercel.app/#/sandbox?pair=c0de&runner=http%3A%2F%2F127.0.0.1%3A4840",
     )
+  })
+})
+
+describe("resolveListen", () => {
+  const readable = (f: string) => f.endsWith(".pem")
+  const at = (o: Partial<Parameters<typeof resolveListen>[0]>) => resolveListen({ port: 4839, origins: [], ...o }, LAN, readable)
+
+  it("is 127.0.0.1 and its URL when nothing is said", () => {
+    expect(at({})).toEqual({ host: "127.0.0.1", port: 4839, url: DEFAULT_RUNNER_URL })
+  })
+
+  it("on a network, has the URL a browser elsewhere uses, and --url wins over it", () => {
+    expect(at({ host: "0.0.0.0", origins: ["http://192.168.1.28:5173"] })).toEqual({ host: "0.0.0.0", port: 4839, url: "http://192.168.1.28:4839" })
+    expect(at({ host: "0.0.0.0", url: "https://sandbox.example.com/" }).url).toBe("https://sandbox.example.com")
+    expect(at({ url: "https://sandbox.example.com" })).toEqual({ host: "127.0.0.1", port: 4839, url: "https://sandbox.example.com" })
+  })
+
+  it("serves TLS from both files, at an https URL", () => {
+    expect(at({ host: "192.168.1.28", tlsCert: "cert.pem", tlsKey: "key.pem" })).toEqual({
+      host: "192.168.1.28",
+      port: 4839,
+      url: "https://192.168.1.28:4839",
+      tls: { cert: "cert.pem", key: "key.pem" },
+    })
+  })
+
+  it("names the option that is wrong", () => {
+    expect(() => at({ tlsCert: "cert.pem" })).toThrow("--tls-cert and --tls-key go together: give both, or neither")
+    expect(() => at({ tlsKey: "key.pem" })).toThrow("--tls-cert and --tls-key go together")
+    expect(() => at({ tlsCert: "cert.pem", tlsKey: "missing.key" })).toThrow("Cannot read missing.key")
+    expect(() => at({ host: "mybox.local" })).toThrow("--host must be an IP address")
+    expect(() => at({ url: "sandbox.example.com" })).toThrow("--url must be")
+    expect(() => at({ port: 0 })).toThrow("--port must be a port number from 1 to 65535")
+    expect(() => at({ port: Number("80a") })).toThrow("--port must be a port number from 1 to 65535")
+  })
+})
+
+describe("listeningLine", () => {
+  it("is the URL alone when the runner listens where the URL says", () => {
+    expect(listeningLine({ host: "127.0.0.1", port: 4839, url: DEFAULT_RUNNER_URL })).toBe(DEFAULT_RUNNER_URL)
+    expect(listeningLine({ host: "192.168.1.28", port: 4839, url: "http://192.168.1.28:4839" })).toBe("http://192.168.1.28:4839")
+  })
+
+  it("says when the runner listens on every network, or somewhere the URL does not name", () => {
+    expect(listeningLine({ host: "0.0.0.0", port: 4839, url: "http://192.168.1.28:4839" })).toBe("http://192.168.1.28:4839 (all networks)")
+    expect(listeningLine({ host: "127.0.0.1", port: 4839, url: "https://sandbox.example.com" })).toBe("https://sandbox.example.com (on 127.0.0.1:4839)")
+  })
+})
+
+describe("exposureWarning", () => {
+  it("warns of a runner on a network without TLS, and only then", () => {
+    expect(exposureWarning({ host: "0.0.0.0", port: 4839, url: "http://192.168.1.28:4839" })).toContain("pairing code")
+    expect(exposureWarning({ host: "192.168.1.28", port: 4839, url: "http://192.168.1.28:4839" })).toContain("--tls-cert")
+    expect(exposureWarning({ host: "127.0.0.1", port: 4839, url: DEFAULT_RUNNER_URL })).toBeNull()
+    // behind an HTTPS proxy on this machine, nothing crosses a network in the clear
+    expect(exposureWarning({ host: "127.0.0.1", port: 4839, url: "https://sandbox.example.com" })).toBeNull()
+    expect(exposureWarning({ host: "0.0.0.0", port: 4839, url: "https://192.168.1.28:4839", tls: { cert: "c.pem", key: "k.pem" } })).toBeNull()
   })
 })

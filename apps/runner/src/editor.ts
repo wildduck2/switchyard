@@ -5,13 +5,13 @@
 import crypto from "node:crypto"
 import net from "node:net"
 
-/** whether nothing listens on `port` on 127.0.0.1 */
-export function portFree(port: number) {
+/** whether nothing listens on `port` at `host` */
+export function portFree(port: number, host = "127.0.0.1") {
   return new Promise<boolean>((resolve) => {
     const s = net.createServer()
     s.once("error", () => resolve(false))
     s.once("listening", () => s.close(() => resolve(true)))
-    s.listen(port, "127.0.0.1")
+    s.listen(port, host)
   })
 }
 
