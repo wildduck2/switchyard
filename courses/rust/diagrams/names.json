@@ -16,5 +16,10 @@
   "hash-buckets",
   "question-mark-chain",
   "monomorphization",
-  "longest-regions"
+  "longest-regions",
+  "iterator-pipeline",
+  "box-list",
+  "rc-counts",
+  "rc-cycle",
+  "weak-tree"
 ]

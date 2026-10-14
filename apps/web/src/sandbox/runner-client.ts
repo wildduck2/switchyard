@@ -20,6 +20,7 @@ import {
 
 import { shallowEqual } from "@/lib/shallow"
 import { nodeReadyIn, pairingChange, sandboxReady } from "./runner-state"
+import { terminalFocus } from "./terminal-focus"
 import { Terms } from "./terms"
 
 type RunnerStatus = "unpaired" | "connecting" | "connected" | "offline" | "denied"
@@ -318,10 +319,11 @@ class RunnerClient {
   resize(term: string, cols: number, rows: number) {
     this.terms.resize(term, cols, rows)
   }
-  /** type a command into a node's shell and run it */
+  /** type a command into a node's shell and run it; the learner's next keys go there too */
   run(cmd: string, node = 1) {
     window.dispatchEvent(new CustomEvent("switchyard:terminal", { detail: { node } }))
     const term = termId(node)
+    terminalFocus.ask(term)
     this.startTerminal(term)
     // Ctrl-U clears whatever is half typed, then the command
     this.input(term, `\x15${cmd.replace(/\n/g, "\r")}\r`)

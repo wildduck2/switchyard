@@ -1,10 +1,10 @@
 ---
 id: lifetime-bounds
 title: Lifetime bounds
-summary: "A signature can hold several lifetimes. Naming only the one the result uses, as in `fn longest_word<'s>(words: &[&'s str]) -> &'s str`, leaves the caller free to drop the rest. Bounds relate lifetimes: `'b: 'a` says `'b` lasts at least as long as `'a`, and `T: 'a` says every reference in `T` does. E0309 asks for `T: 'a` when a value of type `T` is kept for `'a`. The compiler infers the bounds a type needs, so `struct Ref<'a, T>(&'a T)` needs none written. A trait takes a lifetime parameter when its implementors borrow from a method's input, and `thread::scope`'s `'env: 'scope` is what lets scoped threads borrow."
+summary: "A struct can hold several lifetimes, one per borrow, as in `struct Search<'t, 'w> { text: &'t str, word: &'w str }`, so that a method can return data with the one lifetime it comes from. Bounds relate lifetimes: `'b: 'a` says `'b` lasts at least as long as `'a`, and `T: 'a` says every reference in `T` does. E0309 asks for `T: 'a` when a value of type `T` is kept for `'a`. The compiler infers the bounds a type needs, so `struct Ref<'a, T>(&'a T)` needs none written. A trait takes a lifetime parameter when its implementors borrow from a method's input, and `thread::scope`'s `'env: 'scope` is what lets scoped threads borrow."
 minutes: 40
 objectives:
-  - "Give a signature two lifetimes when its result borrows from only one of its references, and name only that one"
+  - "Give a struct a lifetime parameter per borrow when its methods return data from only one of them, and name only that one in the `impl` header"
   - "Read and write `'b: 'a`, and tell when one shared lifetime says the same"
   - "Add the `T: 'a` that E0309 asks for when a value of a generic type is kept for `'a`, and leave out the bounds the compiler infers"
   - "Put a lifetime parameter on a trait whose implementors borrow from their input, and read `thread::scope`'s `'scope` and `'env`"
@@ -32,126 +32,117 @@ resources:
     note: "`Scope<'scope, 'env: 'scope>`, and `spawn`'s `F: 'scope`, where `thread::spawn` has `F: 'static`."
 ---
 
-## Two lifetimes in one signature
+## Two lifetimes in one struct
 
-Each signature so far had one lifetime, written or elided. A reference to a slice of `&str` holds two, and a function that returns one of the strings has to say which one it borrows from. In a new package, `outlives`:
+The lesson on elision gave `longest_word` two lifetimes and named only one: `fn longest_word<'a>(words: &[&'a str]) -> &'a str`. A struct can't leave one out: each reference field names a lifetime. When two fields name the same one, they share it. A `Search` looks for a word in a text, in a new package, `outlives`:
 
 ```console runnable
 $ cargo new outlives
     Creating binary (application) `outlives` package
 note: see more `Cargo.toml` keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 $ cat src/main.rs
-fn longest_word(words: &[&str]) -> &str {
-    let mut best = words[0];
-    for &word in words {
-        if word.len() > best.len() {
-            best = word;
+struct Search<'a> {
+    text: &'a str,
+    word: &'a str,
+}
+
+impl<'a> Search<'a> {
+    fn after_word(&self) -> Option<&'a str> {
+        for line in self.text.lines() {
+            if let Some((_, rest)) = line.split_once(self.word) {
+                return Some(rest.trim());
+            }
         }
+        None
     }
-    best
 }
 
 fn main() {
-    let words = vec!["a", "quick", "fox"];
-    println!("{}", longest_word(&words));
-}
-$ cargo build
-   Compiling outlives v0.1.0 (/home/learner/lab/outlives)
-error[E0106]: missing lifetime specifier
- --> src/main.rs:1:36
-  |
-1 | fn longest_word(words: &[&str]) -> &str {
-  |                        -------     ^ expected named lifetime parameter
-  |
-  = help: this function's return type contains a borrowed value, but the signature does not say which one of `words`'s 2 lifetimes it is borrowed from
-help: consider introducing a named lifetime parameter
-  |
-1 | fn longest_word<'a>(words: &'a [&'a str]) -> &'a str {
-  |                ++++         ++   ++           ++
-
-For more information about this error, try `rustc --explain E0106`.
-error: could not compile `outlives` (bin "outlives") due to 1 previous error
-```
-
-- E0106, with a reason this module hasn't shown yet: "the signature does not say which one of `words`'s 2 lifetimes it is borrowed from".
-- `&[&str]` is a reference to a slice of references. The slice is borrowed for one lifetime, and the strings in it for another. Rule 1 gives each a parameter of its own, and rule 2 needs exactly one, so the output gets none.
-- The help uses one `'a` for all three: `fn longest_word<'a>(words: &'a [&'a str]) -> &'a str`.
-
-With the help taken, this `main` prints `quick`. Another caller collects the words into a vector of its own:
-
-```console runnable
-$ cat src/main.rs
-fn longest_word<'a>(words: &'a [&'a str]) -> &'a str {
-    let mut best = words[0];
-    for &word in words {
-        if word.len() > best.len() {
-            best = word;
+    let text = String::from("error: disk full\nwarning: low memory\nerror: no network");
+    let mut found = Vec::new();
+    for level in ["warning", "error"] {
+        let word = format!("{level}:");
+        let search = Search {
+            text: &text,
+            word: &word,
+        };
+        if let Some(message) = search.after_word() {
+            found.push(message);
         }
     }
-    best
-}
-
-fn pick(text: &str) -> &str {
-    let words: Vec<&str> = text.split_whitespace().collect();
-    longest_word(&words)
-}
-
-fn main() {
-    println!("{}", pick("a quick brown fox"));
+    println!("{found:?}");
 }
 $ cargo build
    Compiling outlives v0.1.0 (/home/learner/lab/outlives)
-error[E0515]: cannot return value referencing local variable `words`
-  --> src/main.rs:13:5
+error[E0597]: `word` does not live long enough
+  --> src/main.rs:24:19
    |
-13 |     longest_word(&words)
-   |     ^^^^^^^^^^^^^------^
-   |     |            |
-   |     |            `words` is borrowed here
-   |     returns a value referencing data owned by the current function
+19 |     let mut found = Vec::new();
+   |         --------- variable `found` declared here
+20 |     for level in ["warning", "error"] {
+21 |         let word = format!("{level}:");
+   |             ---- binding `word` declared here
+...
+24 |             word: &word,
+   |                   ^^^^^ borrowed value does not live long enough
+...
+29 |     }
+   |     - `word` dropped here while still borrowed
+30 |     println!("{found:?}");
+   |                ----- borrow later used here
+   |
+   = note: `found` is a collection that stores borrowed references, but `word` does not live long enough to be stored in it
+   = help: buffer reuse with borrowed references requires unsafe code or restructuring
 
-For more information about this error, try `rustc --explain E0515`.
+For more information about this error, try `rustc --explain E0597`.
 error: could not compile `outlives` (bin "outlives") due to 1 previous error
 ```
 
-- `pick` splits `text` into a `Vec<&str>` and returns the longest word, a slice of `text`.
-- E0515, "cannot return value referencing local variable `words`". With one `'a`, the result has the slice's lifetime too, and the slice is `words`, a vector that `pick` drops when it returns.
+- `Search<'a>` holds two references with one lifetime. `after_word` returns the rest of the first line that holds the word, a slice of `text`, as `Option<&'a str>`, with the struct's lifetime, as the lesson on structs with references advised.
+- `main` makes `word` with `format!` in each turn of the loop, and `found` keeps the messages that `after_word` returns.
+- E0597, "`word` does not live long enough". `search` borrows `word` for `'a`, and the messages in `found` have the same `'a`. `word` is dropped at the end of each turn, and `found` is used after the loop.
+- The note names the pattern: "`found` is a collection that stores borrowed references, but `word` does not live long enough to be stored in it". The messages are slices of `text`, but the signature ties them to `word` too. The help's "restructuring" here is a second lifetime.
 
-The result is one of the strings, copied out of the slice, so only the strings' lifetime belongs on it:
+A lifetime per field, and the method's result names the text's:
 
 ```console runnable
-$ grep -n "fn longest_word" src/main.rs
-1:fn longest_word<'s>(words: &[&'s str]) -> &'s str {
+$ head -16 src/main.rs
+struct Search<'t, 'w> {
+    text: &'t str,
+    word: &'w str,
+}
+
+impl<'t, 'w> Search<'t, 'w> {
+    fn after_word(&self) -> Option<&'t str> {
+        for line in self.text.lines() {
+            if let Some((_, rest)) = line.split_once(self.word) {
+                return Some(rest.trim());
+            }
+        }
+        None
+    }
+}
+
 $ cargo run -q
-quick
+["low memory", "disk full"]
 ```
 
-- `words: &[&'s str]` names the strings' lifetime, `'s`, and leaves the slice's elided. Rule 1 still gives the slice a lifetime of its own, and nothing ties it to the result.
-- `-> &'s str`: the result is valid as long as the strings are, whatever happens to the slice. `pick`'s result borrows `text`, as its own signature says, and it prints `quick`.
+- `Search<'t, 'w>` has two lifetime parameters: `'t` for `text`, and `'w` for `word`. They're declared and used as `'a` was, separated by a comma.
+- `after_word` returns `Option<&'t str>`. A message comes from `text`, and `'w` has no part in it, so each `word` can be dropped after its search while `found` keeps the messages: `low memory` for `warning:`, then `disk full`, from the first line with `error:`.
+- `impl<'t, 'w> Search<'t, 'w>` declares both, because the type has two.
 
-That signature has two lifetime parameters, and one of them is written. Writing both:
+No method names `'w`, so the header can leave it out:
 
 ```console runnable
-$ grep -n "fn longest_word" src/main.rs
-1:fn longest_word<'w, 's>(words: &'w [&'s str]) -> &'s str {
+$ grep -n "^impl" src/main.rs
+6:impl<'t> Search<'t, '_> {
 $ cargo clippy -q
-warning: the following explicit lifetimes could be elided: 'w
- --> src/main.rs:1:17
-  |
-1 | fn longest_word<'w, 's>(words: &'w [&'s str]) -> &'s str {
-  |                 ^^              ^^
-  |
-  = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_lifetimes
-  = note: `#[warn(clippy::needless_lifetimes)]` on by default
-help: elide the lifetimes
-  |
-1 - fn longest_word<'w, 's>(words: &'w [&'s str]) -> &'s str {
-1 + fn longest_word<'s>(words: &[&'s str]) -> &'s str {
-  |
+$ cargo run -q
+["low memory", "disk full"]
 ```
 
-- Clippy's `needless_lifetimes`: "the following explicit lifetimes could be elided: 'w". `'w` appears once, on an input, so leaving it out gives the same signature.
-- The help is the version before: `fn longest_word<'s>(words: &[&'s str]) -> &'s str`. Name a lifetime when the result or another reference shares it, and leave the others elided.
+- `impl<'t> Search<'t, '_>`: `'t` is declared because `after_word` names it, and `'_` stands for the word's lifetime, as `impl ImportantExcerpt<'_>` did in the lesson on structs with references.
+- Clippy has nothing to say, and the program prints the same.
 
 ## One lifetime that outlives another
 
@@ -681,7 +672,7 @@ v is still here: [1, 2, 3]
 
 | Written | Read |
 | --- | --- |
-| `fn f<'s>(words: &[&'s str]) -> &'s str` | the result borrows the strings, not the slice |
+| `struct Search<'t, 'w>` | two borrows, each with a lifetime of its own |
 | `'b: 'a` | `'b` lasts at least as long as `'a` |
 | `T: 'a` | every reference in `T` outlives `'a`, and a type with none meets it |
 | `trait FromLine<'a>` | an implementation may tie `Self` to the `'a` of a method's input |
@@ -689,29 +680,29 @@ v is still here: [1, 2, 3]
 ## Check yourself
 
 ```quiz
-id: two-lifetimes-pick
-question: "With `fn longest_word<'a>(words: &'a [&'a str]) -> &'a str`, why can't `pick` return `longest_word(&words)` for its own `Vec<&str>` of words from `text`?"
+id: search-shared-lifetime
+question: "With `struct Search<'a> { text: &'a str, word: &'a str }` and `fn after_word(&self) -> Option<&'a str>`, why can't `found` keep the messages after each `word` is dropped?"
 options:
-  - text: "The shared `'a` gives the result the borrow of `words` as well, and `pick` drops `words` when it returns"
+  - text: "One `'a` covers both borrows, so a message has the word's lifetime as well as the text's, though it's a slice of the text"
     correct: true
-  - text: "The words in the vector are copies, so they don't point into `text`"
-    why: "They're slices of `text`. Only the signature ties them to the vector."
-  - text: "A function can't return a `&str` it got from a vector"
-    why: "It can, with `fn longest_word<'s>(words: &[&'s str]) -> &'s str`."
-explain: "E0515, \"cannot return value referencing local variable `words`\"."
+  - text: "The messages are copied from `word`"
+    why: "They're slices of `text`. Only the signature ties them to `word`."
+  - text: "A struct can't hold two references"
+    why: "It can, with one lifetime or two."
+explain: "E0597, \"`word` does not live long enough\". `struct Search<'t, 'w>` gives each borrow its own lifetime."
 ```
 
 ```quiz
-id: name-the-strings
-question: "Which signature lets a caller use the result after the slice is gone?"
+id: impl-two-lifetimes
+question: "`struct Search<'t, 'w>` has methods that name `'t`, and none that names `'w`. Which header can their `impl` block have?"
 options:
-  - text: "`fn longest_word<'s>(words: &[&'s str]) -> &'s str`"
+  - text: "`impl<'t> Search<'t, '_>`, and `impl<'t, 'w> Search<'t, 'w>` works too"
     correct: true
-  - text: "`fn longest_word<'a>(words: &'a [&'a str]) -> &'a str`"
-    why: "The result has the slice's lifetime too."
-  - text: "`fn longest_word(words: &[&str]) -> &str`"
-    why: "E0106: two input lifetimes, and the output doesn't say which one."
-explain: "The slice's lifetime stays elided, and only the strings' is tied to the result. `fn longest_word<'w, 's>(words: &'w [&'s str]) -> &'s str` means the same, and Clippy asks to elide `'w`."
+  - text: "`impl<'t> Search<'t>`"
+    why: "The type has two lifetime parameters, and the header must give both, if only as `'_`."
+  - text: "`impl Search<'_, '_>`"
+    why: "Then no method could name `'t` in its signature."
+explain: "A lifetime that no method names can be the placeholder, `'_`, as in `impl ImportantExcerpt<'_>`."
 ```
 
 ```quiz
@@ -812,7 +803,7 @@ goal: |
   - `words(text)` returns every word of `text`, in order
   - a word borrows the text, not the cursor, so it can be used after the cursor is gone
 hints:
-  - "The words are slices of the text, as `longest_word`'s result was one of the strings. Name only the text's lifetime: `rest: &mut &'s str`, and `Option<&'s str>` for the result."
+  - "The words are slices of the text, as `after_word`'s messages were slices of `text` alone. Name only the text's lifetime: `rest: &mut &'s str`, and `Option<&'s str>` for the result."
   - "With `&'a mut &'a str`, the borrow of `rest` has to last as long as the text. Behind a `&mut`, the compiler can't shorten the text's lifetime to fit, so the loop can't borrow `rest` again."
   - "Clippy's `needless_lifetimes` flags a lifetime that's named on the `&mut` and used nowhere else. Leave that one elided."
 folder: /home/learner/lab/crates/cursor
