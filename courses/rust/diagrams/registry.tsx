@@ -12,6 +12,7 @@ import { BoxList, CowLayout, RcCounts, RcCycle, WeakTree } from "./pointers"
 import { BorrowTimeline, ReferenceLayout, SliceLayout, StringLayout, StringMove } from "./ownership"
 import { MethodReceivers, StructLayout } from "./structs"
 import { ToolchainMap } from "./toolchain"
+import { TraitObjectLayout } from "./traits"
 
 /**
  * The diagrams lessons can show with a ```diagram <name>``` block. Add a component here and
@@ -41,5 +42,6 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "rc-cycle": RcCycle,
   "weak-tree": WeakTree,
   "cow-layout": CowLayout,
+  "trait-object-layout": TraitObjectLayout,
   "toolchain-map": ToolchainMap,
 }

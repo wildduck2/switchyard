@@ -22,5 +22,6 @@
   "rc-counts",
   "rc-cycle",
   "weak-tree",
-  "cow-layout"
+  "cow-layout",
+  "trait-object-layout"
 ]
