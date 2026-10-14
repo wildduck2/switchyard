@@ -1,0 +1,1159 @@
+id: closures-and-iterators-exam
+title: "[[closures-and-iterators]] exam: Closures and iterators"
+intro: |
+  The practical part asks you to keep a closure in a struct and return closures from functions, to give a ring buffer's iterator both ends, an exact length and a `for` loop, and to answer questions about an access log with iterator chains alone.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: ci-clo-return-block
+    question: "`let add_one = |x: u32| -> u32 x + 1;` What does rustc say?"
+    options:
+      - text: "error: expected `{`, found `x`: with a return type written, the body has to be a block, `-> u32 { x + 1 }`"
+        correct: true
+      - "Nothing: it compiles, and `add_one(1)` is 2"
+      - "E0308: `x + 1` isn't a `u32`"
+      - "E0282: the closure needs its type written"
+    explain: "The label: \"explicit return type requires closure body to be enclosed in braces\", and the help wraps `x + 1` in `{ }`. Without the `-> u32`, the body can be any expression."
+
+  - id: ci-clo-unused-closure
+    question: "`fn main() { let add_one = |x| x + 1; }`, and nothing calls `add_one`. What happens?"
+    options:
+      - text: "E0284, type annotations needed: no call settles the type of `x`"
+        correct: true
+      - "It compiles, with a warning that `add_one` is unused"
+      - "It compiles: `x` is an `i32`, like the `1`"
+      - "E0308: a closure has to be called in the function that makes it"
+    explain: "A closure's parameter types come from how it's used. With no use, the help asks for one: `|x: /* Type */| x + 1`."
+
+  - id: ci-clo-moved-at-creation
+    question: "`name` is a `String`. `let consume = || { let owned = name; println!(\"consumed {owned}\"); };`, then `println!(\"{name}\");`, then `consume();`. What happens?"
+    options:
+      - text: "E0382, borrow of moved value: the closure took `name` when it was made, before the `println!`"
+        correct: true
+      - "It compiles: `name` moves when `consume` runs, after the `println!`"
+      - "It compiles: the closure borrows `name` until it's called"
+      - "E0502: the closure and the `println!` borrow `name` at once"
+    explain: "\"value moved into closure here\" points at the `||`. The body moves `name`, so the closure captures it by value, and a closure captures where it's written."
+
+  - id: ci-clo-size-two-refs
+    question: "`list` is a `Vec<i32>` and `names` a `Vec<String>`. `let both = || list.len() + names.len();` What does `size_of_val(&both)` print, and what does it print with `move` before the `||`?"
+    options:
+      - text: "16, two references; with `move`, 48, the two `Vec`s themselves"
+        correct: true
+      - "0 both times: a closure is code, not data"
+      - "16 both times: `move` doesn't change what's stored"
+      - "48 both times: a closure always holds what it uses"
+    explain: "A closure is like a struct of its captures. Without `move` it borrows, 8 bytes a reference on this machine. A `Vec` is a pointer, a capacity and a length, 24 bytes, and its elements stay on the heap."
+
+  - id: ci-clo-method-borrows-all
+    question: "`let name = &player.name;`, and `name` is printed on the last line of `main`. Which closure can add to `player.score` before that?"
+    options:
+      - text: "`|points: u32| player.score += points`, which captures only `player.score`"
+        correct: true
+      - "`|points: u32| player.add(points)`, where `add(&mut self, points: u32)` changes only the score"
+      - "`|points: u32| { let p = &mut player; p.score += points; }`"
+      - "None of them: a closure borrows all of every variable it uses"
+    explain: "Since the 2021 edition, a closure captures the places it uses, here one field. A method call needs what its signature asks for, `&mut player`, all of it, and so does `&mut player` in the body: both are E0502, while `name` still reads `player.name`."
+
+  - id: ci-clo-move-only-reads
+    question: "`let contains = move |needle| haystack.contains(needle);` The body only reads `haystack`, a `Vec<i32>`. Can `main` print `haystack.len()` after that line?"
+    options:
+      - text: "No: E0382, `move` moved `haystack` into the closure, whatever the body needs"
+        correct: true
+      - "Yes: the body only reads it, so the closure borrows it"
+      - "Yes: `move` copies the `Vec`"
+      - "Yes, after the last call to `contains`"
+    explain: "`move` makes the closure take ownership of every variable it uses. To keep `haystack` in `main` as well, move a clone into the closure."
+
+  - id: ci-clo-when-move
+    question: "When does a closure need `move`?"
+    options:
+      - text: "When it has to outlive the variables it uses, as when it's passed to `thread::spawn` or returned from a function"
+        correct: true
+      - "Whenever its body changes a captured variable"
+      - "Whenever it captures a value that isn't `Copy`"
+      - "Whenever it's stored in a variable"
+    explain: "Without `move`, both of those are E0373, \"closure may outlive the current function\". A closure that stays in the function that made it can borrow, and change things through a `&mut`."
+
+  - id: ci-fn-move-stays-fn
+    question: "`let show = move || println!(\"hello, {name}\");` is passed to `fn call_twice<F: Fn()>(f: F)`, which calls it twice. What happens?"
+    options:
+      - text: "The greeting prints twice: the closure only reads `name`, so it's `Fn`, `move` or not"
+        correct: true
+      - "E0525: a `move` closure only implements `FnOnce`"
+      - "E0382: the first call moves `name` out of the closure"
+      - "It compiles only if `name` is `Copy`"
+    explain: "`move` decides how the closure captures, here by value. What the body does with its captures decides the traits: a body that only reads them is `Fn`."
+
+  - id: ci-fn-once-any-closure
+    question: "`fn call_once<F: FnOnce() -> String>(f: F) -> String` calls `f()` twice. `main` passes `|| String::from(\"hi\")`, which captures nothing. What happens?"
+    options:
+      - text: "E0382, use of moved value: `f`, in `call_once`: \"`FnOnce` closures can only be called once\""
+        correct: true
+      - "It compiles: this closure moves nothing out, so it can be called twice"
+      - "E0525, at the call in `main`"
+      - "It compiles, and panics at the second call"
+    explain: "The body is checked against the bound, not against the closures callers pass. For all `call_once` knows, `f` gives up what it captured, so the first call moves it."
+
+  - id: ci-fn-mut-param
+    question: "`fn call_twice_mut<F: FnMut()>(f: F)` calls `f()` twice, and gets E0596, \"cannot borrow `f` as mutable\". Which change compiles?"
+    options:
+      - text: "`mut f: F`: calling an `FnMut` changes it"
+        correct: true
+      - "Calling it as `(&f)()`"
+      - "`let f = f.clone();` before the calls"
+      - "The bound `FnOnce()` instead"
+    explain: "`(&f)()` is E0596 again, \"cannot borrow data in a `&` reference as mutable\". `F` has no `clone` without a `Clone` bound, E0599. With `FnOnce`, the second call is E0382."
+
+  - id: ci-fn-item-size
+    question: "`fn add_one(x: i32) -> i32`. What does `size_of_val(&add_one)` print, and `size_of_val(&pointer)` for `let pointer: fn(i32) -> i32 = add_one;`?"
+    options:
+      - text: "0 and 8: the function item's type names the function, and a `fn` pointer holds its address"
+        correct: true
+      - "8 and 8: both hold the function's address"
+      - "0 and 0: neither holds data"
+      - "8 and 16: a `fn` pointer holds an address and a length"
+    explain: "Each function has a function item type of its own, so its value needs no address. A `fn(i32) -> i32` can be any function with that signature, so it stores which one, in 8 bytes on this machine."
+
+  - id: ci-fn-adder-copy
+    question: "`fn make_adder(n: i32) -> impl Fn(i32) -> i32 { |x| x + n }`. `n` is an `i32`, which is `Copy`. What happens?"
+    options:
+      - text: "E0373: without `move`, the closure borrows `n`, `Copy` or not, and `n` is gone when `make_adder` returns"
+        correct: true
+      - "It compiles: the closure copies `n`, since `i32` is `Copy`"
+      - "E0106: the return type needs a lifetime"
+      - "E0308: a closure can't be returned as `impl Fn`"
+    explain: "\"closure may outlive the current function, but it borrows `n`, which is owned by the current function\", and the help adds `move`. With it, the closure holds a copy of `n` of its own."
+
+  - id: ci-fn-box-field-static
+    question: "`struct Checker { rules: Vec<Box<dyn Fn(&str) -> bool>> }`. In `main`, after `let min = 3;`, a `Checker` is made with the rule `Box::new(|s: &str| s.len() >= min)`. What happens?"
+    options:
+      - text: "E0597, `min` does not live long enough: in a field, the box means `+ 'static`, so the closure has to own `min`, with `move`"
+        correct: true
+      - "It compiles: `min` lives to the end of `main`, as long as the `Checker`"
+      - "E0373: the closure may outlive `main`"
+      - "E0277: a closure can't be put in a `Box`"
+    explain: "The note: \"due to object lifetime defaults, `Box<dyn for<'a> Fn(&'a str) -> bool>` actually means `Box<(dyn for<'a> Fn(&'a str) -> bool + 'static)>`\". The same box in the type of a `let` leaves the lifetime to be inferred, and there the closure compiles without `move`."
+
+  - id: ci-fn-if-coerce
+    question: "`let op = if add { |a: i32, b: i32| a + b } else { |a: i32, b: i32| a - b };` Neither closure captures anything. What happens?"
+    options:
+      - text: "It compiles: both coerce to the same `fn(i32, i32) -> i32`, so the `if` has one type"
+        correct: true
+      - "E0308: no two closures have the same type"
+      - "It compiles only with `Box::new` around each closure"
+      - "E0282: `op` needs its type written"
+    explain: "A closure that captures nothing can become a `fn` pointer. Make one of them use a local `bonus`, and it's E0308, \"no two closures, even if identical, have the same type\", with the help to box them."
+
+  - id: ci-it-for-moves
+    question: "`words` is a `Vec<String>`. `for w in words { … }`, then `println!(\"{}\", words.len());`. What happens?"
+    options:
+      - text: "E0382: the loop called `into_iter()` on `words`, which takes `self`, so the vector is gone"
+        correct: true
+      - "It prints the length: a `for` loop borrows what it runs over"
+      - "It prints 0: the loop took the items out"
+      - "E0502: the loop still borrows `words`"
+    explain: "\"`words` moved due to this implicit call to `.into_iter()`\". `for w in &words` borrows instead, and gives a `&String` each time."
+
+  - id: ci-it-copy-out
+    question: "`let first: i32 = scores.iter().next().unwrap();` gets E0308, expected `i32`, found `&{integer}`. Which line compiles, with `first` still an `i32`?"
+    options:
+      - text: "`let first: i32 = *scores.iter().next().unwrap();`"
+        correct: true
+      - "`let first: i32 = scores.iter().next().unwrap() as i32;`"
+      - "`let first: i32 = scores.next().unwrap();`"
+      - "`let mut first: i32 = scores.iter().next().unwrap();`"
+    explain: "`*` copies the `i32` out of the reference. `as` doesn't follow references: E0606, \"casting `&i32` as `i32` is invalid\". A `Vec` has no `next`, E0599."
+
+  - id: ci-it-for-continues
+    question: "`Counter` gives 1 to 5. `let mut counter = Counter::new();`, two calls to `counter.next()`, then `for n in counter { println!(\"{n}\"); }`. What does the loop print?"
+    options:
+      - text: "3, 4 and 5: the loop takes `counter` as it is and carries on"
+        correct: true
+      - "1 to 5: a `for` loop starts over"
+      - "Nothing: the two calls used the counter up"
+      - "Nothing: E0382, `next` moved `counter`"
+    explain: "An iterator keeps its place in itself. `next` takes `&mut self`, so the two calls moved `counter` on, and the loop calls `next` on it from there."
+
+  - id: ci-it-six-calls
+    question: "A `for` loop runs over a `Counter` that gives 1 to 5. How many times does it call `next`?"
+    options:
+      - text: "Six: the sixth returns `None`, and the loop ends without running its body"
+        correct: true
+      - "Five, one for each item"
+      - "Once, to get the items as a list"
+      - "Seven: once more, to check that `None` stays `None`"
+    explain: "The loop calls `next` until it returns `None`. A `println!` in `next` shows each call."
+
+  - id: ci-it-map-keys
+    question: "`for (name, count) in stock.iter_mut()`, over a `HashMap<&str, i32>`. Which can the body do?"
+    options:
+      - text: "`*count += 10`, and not `*name = \"plums\"`: the keys come behind `&` references"
+        correct: true
+      - "Both: `iter_mut` gives a `&mut` to each key and each value"
+      - "Neither: a map can't be changed while a loop runs over it"
+      - "`*name = \"plums\"`, and not `*count += 10`"
+    explain: "`iter_mut` gives `(&K, &mut V)` pairs. Assigning to a key is E0594: a key decides where its pair is stored, by its hash."
+
+  - id: ci-it-provided
+    question: "`impl Iterator for Counter` writes `type Item` and `next`, and nothing else. Where does `Counter::new().sum()` come from?"
+    options:
+      - text: "`sum` is one of the methods `Iterator` provides, built on `next`, and every implementation gets them"
+        correct: true
+      - "Nowhere: E0046, `sum` has to be written too"
+      - "From `#[derive(Iterator)]` on `Counter`"
+      - "From `IntoIterator`, which every struct implements"
+    explain: "`next` is the one required method. The trait's page lists 75, `map`, `filter`, `sum` and `collect` among them."
+
+  - id: ci-ad-filter-map-parse
+    question: "What does `[\"3\", \"seven\", \"11\", \"-2\", \"4.5\"].iter().filter_map(|w| w.parse().ok()).collect::<Vec<i32>>()` give?"
+    options:
+      - text: "`[3, 11, -2]`"
+        correct: true
+      - "`[3, 11, -2, 4]`"
+      - "`[3, 11]`"
+      - "E0282: nothing says what `parse` parses"
+    explain: "Collecting into a `Vec<i32>` makes `parse` parse `i32`s. `\"seven\"` isn't a number and `\"4.5\"` isn't an `i32`, so their closures return `None` and they're skipped."
+
+  - id: ci-ad-flatten-results
+    question: "What does `[\"3\", \"seven\", \"11\", \"-2\", \"4.5\"].iter().map(|w| w.parse::<i32>()).flatten().collect::<Vec<i32>>()` give?"
+    options:
+      - text: "`[3, 11, -2]`: a `Result` is iterable, with one item for `Ok` and none for `Err`"
+        correct: true
+      - "`[3]`: `flatten` stops at the first `Err`"
+      - "`[3, 11, -2, 4]`"
+      - "E0277: a `Result` isn't iterable"
+    explain: "Clippy suggests `flatten` for a `filter` that keeps the `Ok`s followed by a `map` that unwraps them. To stop at the first error instead, collect into a `Result<Vec<i32>, _>`."
+
+  - id: ci-ad-skip-while
+    question: "Which items does `[1, 2, 5, 1].iter().skip_while(|&&r| r < 3)` give?"
+    options:
+      - text: "5 and 1: once the closure returns `false`, the rest come through without it"
+        correct: true
+      - "5"
+      - "1 and 2"
+      - "1, 2 and 1"
+    explain: "`skip_while` is the other half of `take_while`: it drops items while its closure returns `true`. The closure never sees the last 1; `filter(|&&r| r >= 3)` would drop it."
+
+  - id: ci-ad-next-if
+    question: "`let mut it = \"12+3\".chars().peekable();` Three calls to `it.next_if(|c| c.is_ascii_digit())`, then `it.next()`. What do they return?"
+    options:
+      - text: "`Some('1')`, `Some('2')`, `None`, then `Some('+')`"
+        correct: true
+      - "`Some('1')`, `Some('2')`, `None`, then `Some('3')`"
+      - "`Some('1')`, `Some('2')`, `Some('3')`, then `None`"
+      - "`Some('1')`, `Some('2')`, `None`, then `None`"
+    explain: "`next_if` takes the next item only if its closure accepts it. At the `+` it returns `None` and leaves the `+` for `next`."
+
+  - id: ci-ad-chain-type
+    question: "`v` is a `Vec<i32>`. What's the type of `v.iter().map(|x| x * 10).filter(|x| *x > 15)`?"
+    options:
+      - text: "`Filter<Map<std::slice::Iter<'_, i32>, …>, …>`, with a closure's own type in each `…`"
+        correct: true
+      - "`Map<Filter<std::slice::Iter<'_, i32>, …>, …>`"
+      - "`Vec<i32>`"
+      - "`dyn Iterator<Item = i32>`"
+    explain: "Each adapter returns a struct that holds the iterator before it, so the last adapter is on the outside. Nothing has run yet: the chain does nothing until something calls `next`."
+
+  - id: ci-ad-return-chain
+    question: "Why does a function that returns `v.iter().map(|x| x * 10)` write its return type as `impl Iterator<Item = i32>`?"
+    options:
+      - text: "The `Map` holds a closure, and a closure's type has no name to write"
+        correct: true
+      - "`Map` is private to the standard library"
+      - "A function can't return a value that borrows its argument"
+      - "`impl Iterator` makes the chain run faster"
+    explain: "Without a closure in it, a chain's type can be written out, like `StepBy<Range<u32>>`. With one, `impl Iterator` says what the type implements, and the compiler knows the rest."
+
+  - id: ci-co-min-ties
+    question: "`let players = [(\"ada\", 90), (\"grace\", 60), (\"ferris\", 90), (\"bob\", 60)];` What do `players.iter().min_by_key(|p| p.1)` and `players.iter().rev().max_by_key(|p| p.1)` return?"
+    options:
+      - text: "grace's pair, then ada's"
+        correct: true
+      - "bob's pair, then ferris's"
+      - "grace's pair, then ferris's"
+      - "bob's pair, then ada's"
+    explain: "On a tie, `min_by_key` returns the first and `max_by_key` the last. `rev()` turns the order round, so the last 90 is ada's."
+
+  - id: ci-co-any-leaves-rest
+    question: "`let mut it = [18, 22, 31, 25].iter();` After `it.any(|&t| t > 30)`, what does `it.next()` return?"
+    options:
+      - text: "`Some(&25)`: `any` takes `&mut self` and stopped at 31, so the rest is still there"
+        correct: true
+      - "`None`: `any` used the iterator up"
+      - "`Some(&18)`: `any` looked without taking anything"
+      - "Nothing: E0382, `any` took the iterator by value"
+    explain: "`any` stops at the first item its closure returns `true` for. `sum`, `count` and `collect` take `self`, and run to the end."
+
+  - id: ci-co-empty
+    question: "`v` is an empty `Vec<i32>`. What do `v.iter().sum::<i32>()` and `v.iter().max()` return?"
+    options:
+      - text: "`0` and `None`"
+        correct: true
+      - "`None` and `None`"
+      - "`0` and `Some(0)`"
+      - "Both panic"
+    explain: "On no items, `sum` returns 0, \"the additive identity\" of the type. `max` returns an `Option`, since there may be nothing to pick."
+
+  - id: ci-co-reduce
+    question: "On `[3, 4, 5].iter().copied()`, how does `reduce(|acc, p| acc + p)` differ from `fold(0, |acc, p| acc + p)`?"
+    options:
+      - text: "`reduce` starts from the first item and returns `Some(12)`; on no items it returns `None`, where `fold` returns its 0"
+        correct: true
+      - "They're the same: both return 12, and 0 on no items"
+      - "`reduce` starts from the back: `((5 + 4) + 3)`"
+      - "`reduce` returns each step: `[3, 7, 12]`"
+    explain: "`fold` returns its starting value when there are no items. `reduce` has no starting value but the first item. `scan` is the one that gives each step."
+
+  - id: ci-co-hashmap-repeat
+    question: "`let m: HashMap<&str, i32> = [(\"ada\", 1), (\"grace\", 2), (\"ada\", 3)].into_iter().collect();` What are `m[\"ada\"]` and `m.len()`?"
+    options:
+      - text: "3 and 2: each pair is inserted in turn, and a key keeps the value it came with last"
+        correct: true
+      - "1 and 2: a key keeps the value it came with first"
+      - "4 and 2: the values of a key are added up"
+      - "It panics at the second `\"ada\"`"
+    explain: "`collect` into a `HashMap` inserts each pair as `insert` would, and `insert` replaces the value of a key that's already there."
+
+  - id: ci-co-option-vec
+    question: "What does `[\"ab\", \"\", \"c\"].iter().map(|s| s.chars().next()).collect::<Option<Vec<char>>>()` return?"
+    options:
+      - text: "`None`: `\"\"` has no first character, and one `None` makes the whole result `None`"
+        correct: true
+      - "`Some(['a', 'c'])`"
+      - "`Some(['a', ' ', 'c'])`"
+      - "`[Some('a'), None, Some('c')]`"
+    explain: "Collecting into an `Option<Vec<_>>` works like collecting into a `Result<Vec<_>, _>`: one `None` and the result is `None`. On `[\"ab\", \"c\"]` it's `Some(['a', 'c'])`. A `Vec<Option<char>>` would keep every item."
+
+  - id: ci-co-find-arg
+    question: "`let names = [\"ada\", \"grace\", \"ferris\"];` What's the type of `name` in `names.iter().find(|name| name.len() > 4)`?"
+    options:
+      - text: "`&&&str`: `iter()` gives `&&str` items, and `find`'s closure gets a reference to each"
+        correct: true
+      - "`&&str`"
+      - "`&str`"
+      - "`String`"
+    explain: "`find` hands its closure `&Self::Item`, as `filter` does. `position`'s closure gets the item itself, a `&&str` here. `name.len()` works through any number of references: a method call follows them."
+
+  - id: ci-mo-chars-hint
+    question: "What does `\"héllo\".chars().size_hint()` return?"
+    options:
+      - text: "`(2, Some(6))`: the string is 6 bytes, and a character takes 1 to 4"
+        correct: true
+      - "`(5, Some(5))`"
+      - "`(6, Some(6))`"
+      - "`(0, None)`"
+    explain: "`chars()` knows how many bytes are left, not how many characters: `é` takes two bytes. 6 bytes hold at least 2 characters and at most 6."
+
+  - id: ci-mo-chain-len
+    question: "`a = [1, 2]` and `b = [3]`. What do `a.iter().chain(b.iter()).size_hint()` and `a.iter().chain(b.iter()).len()` give?"
+    options:
+      - text: "`(3, Some(3))`, and `len` is E0599: `Chain` isn't an `ExactSizeIterator`"
+        correct: true
+      - "`(3, Some(3))` and 3"
+      - "`(0, Some(3))`, and `len` is E0599"
+      - "`(2, Some(2))` and 2, from `a` alone"
+    explain: "The hint adds the two sides. `Chain` still has no `len`: two lengths added together could be more than a `usize` holds. `count()` counts the items."
+
+  - id: ci-mo-enumerate-rev
+    question: "What does `[1, 2, 3].iter().enumerate().rev().next()` return?"
+    options:
+      - text: "`Some((2, &3))`: the numbers count from the front, so the last item is 2"
+        correct: true
+      - "`Some((0, &3))`"
+      - "`Some((2, &1))`"
+      - "E0277: `Enumerate` can't go backwards"
+    explain: "`enumerate().rev()` needs `ExactSizeIterator` as well as `DoubleEndedIterator`: to number the last item, it has to know how many there are."
+
+  - id: ci-mo-intoiter-name
+    question: "`impl<'a> IntoIterator for &'a Playlist` wants to hand out `self.songs.iter().map(|s| s.as_str())`. Which `IntoIter` compiles on stable Rust?"
+    options:
+      - text: "`type IntoIter = Box<dyn Iterator<Item = &'a str> + 'a>;`, with `Box::new` around the chain"
+        correct: true
+      - "`type IntoIter = impl Iterator<Item = &'a str>;`"
+      - "`type IntoIter = Map<std::slice::Iter<'a, String>, _>;`"
+      - "None: leave the line out, and rustc infers it from `into_iter`"
+    explain: "`impl Trait` in an associated type is E0658, unstable. `_` is E0121, \"the placeholder `_` is not allowed within types on item signatures for associated types\". Leaving it out is E0046."
+
+  - id: ci-mo-fromiterator
+    question: "What does `let p: Playlist = names.into_iter().map(String::from).collect();` need?"
+    options:
+      - text: "`impl FromIterator<String> for Playlist`"
+        correct: true
+      - "`impl IntoIterator for Playlist`"
+      - "`impl From<Vec<String>> for Playlist`"
+      - "Nothing: `collect` builds any struct that has one `Vec` field"
+    explain: "`collect` builds any type that implements `FromIterator` for its items: \"By implementing `FromIterator` for a type, you define how it will be created from an iterator.\" `IntoIterator` goes the other way."
+
+  - id: ci-lv-release-keeps-checks
+    question: "Which of these does a `--release` build still do, with the profile's defaults?"
+    options:
+      - text: "Panic when an index is out of bounds"
+        correct: true
+      - "Panic when `i32` arithmetic overflows"
+      - "Keep debug information for a debugger"
+      - "Call `next` for each item of a `for` loop over a slice"
+    explain: "The `release` profile sets `overflow-checks = false` and `debug = false`, and inlines the loop's `next`. Bounds checks stay, though the compiler may move one before the loop."
+
+  - id: ci-lv-one-check
+    question: "`dot_index(a, b)` adds up `a[i] * b[i]` for each `i` in `0..a.len()`. How many bounds checks does its release build make?"
+    options:
+      - text: "One, before the loop, of `b.len()` against the last index; `a[i]` needs none"
+        correct: true
+      - "Two for each item, `a[i]` and `b[i]`"
+      - "One for each item, for `b[i]`"
+      - "None: a release build doesn't check bounds"
+    explain: "`i` comes from `0..a.len()`, so `a[i]` is in bounds. The loop would panic at index `b.len()`, and a panic before the loop starts looks the same from outside. With the check out of the loop, the loop is vectorized."
+
+  - id: ci-lv-asm-up-to-date
+    question: "`cargo rustc --release -- --emit asm=q.s` wrote `q.s`. You delete `q.s` and run the same command again. What happens?"
+    options:
+      - text: "Cargo prints only `Finished`, and there's no `q.s`: the package is up to date, so rustc doesn't run"
+        correct: true
+      - "rustc writes `q.s` again"
+      - "Cargo sees that `q.s` is missing and compiles again"
+      - "An error: `q.s` not found"
+    explain: "Cargo looks at the sources and the arguments, not at files that `--emit` wrote. `touch src/lib.rs`, or other arguments after `--`, makes it compile again."
+
+  - id: ci-lv-asm-default-path
+    question: "Where does `cargo rustc --release -- --emit asm` write the assembly, with no `=` and path after `asm`?"
+    options:
+      - text: "Into `target/release/deps`, named after the crate with a hash, ending in `.s`"
+        correct: true
+      - "Next to `Cargo.toml`, named after the crate"
+      - "To the terminal"
+      - "Into `target/release`, as `asm.s`"
+    explain: "\"Each emit type can optionally be followed by `=` to specify an explicit output path that only applies to the output of that type.\" With `asm=q.s`, run from the package's folder, the file goes next to `Cargo.toml`."
+
+  - id: ci-lv-early-stop
+    question: "A loop that returns the index of the first negative number, and `v.iter().position(|&x| x < 0)`. What did their release builds look like?"
+    options:
+      - text: "Nearly the same instructions, and neither vectorized"
+        correct: true
+      - "The loop vectorized, and `position` didn't"
+      - "`position` vectorized, and the loop didn't"
+      - "Both vectorized, 10 `.4s` lines each"
+    explain: "Neither form vectorized a loop that can stop at any item. `position` costs nothing over the loop, and gains nothing either."
+
+  - id: ci-lv-stroustrup
+    question: "The Book calls iterators a zero-cost abstraction, after Bjarne Stroustrup's rule for C++. What does the rule say?"
+    options:
+      - text: "What you don't use, you don't pay for; and what you do use, you couldn't hand code any better"
+        correct: true
+      - "An abstraction costs nothing to compile"
+      - "Code with iterators is always faster than code with loops"
+      - "An abstraction is free when its debug build is as fast as its release build"
+    explain: "The Book: \"In many cases, Rust code using iterators compiles to the same assembly you’d write by hand.\" In many cases, not all: `step_by` on a slice's iterator and a `for` loop over a `chain` took one item at a time."
+
+  - id: ci-lv-other-machine
+    question: "On an x86-64 machine, a release build's assembly has no `.4s` lines. What does that say about vectorizing?"
+    options:
+      - text: "Nothing: `.4s` is aarch64's way of writing four 32-bit numbers in a vector register, and x86-64 has other registers and instructions, like `xmm0` and `paddd`"
+        correct: true
+      - "That nothing in it is vectorized"
+      - "That the build wasn't optimized after all"
+      - "That iterators are slower on x86-64"
+    explain: "Assembly is written for one kind of processor. Compare two versions on the same machine and the same compiler, and look for that machine's vector instructions."
+
+  - id: ci-lv-bench-noise
+    question: "The Book's benchmark prints `bench_search_for ... 19,620,300 ns/iter (+/- 915,700)` and `bench_search_iter ... 19,234,900 ns/iter (+/- 657,200)`. What can you take from it?"
+    options:
+      - text: "That the two are about as fast: the difference is smaller than the spread between runs"
+        correct: true
+      - "That the iterator is 2% faster"
+      - "That the loop is faster, since its spread is larger"
+      - "That iterators are always as fast as loops"
+    explain: "A timing depends on the machine, on what else it's doing, and on the input. The assembly gives an answer that's the same on every build of the same code with the same compiler."
+
+  - id: ci-cmd-explain-e0373
+    question: "Print rustc's full explanation of E0373, the error for a closure that may outlive a variable it borrows."
+    accept:
+      - rustc --explain E0373
+    pattern: '^rustc --explain [Ee]0373$'
+    explain: "It starts: \"A captured variable in a closure may not live long enough.\""
+
+  - id: ci-cmd-emit-mir
+    question: "From inside a package, write the MIR of its release build to a file named `out.mir`."
+    accept:
+      - cargo rustc --release -- --emit mir=out.mir
+    pattern: '^cargo rustc (--release|-r) -- --emit[ =]mir=out\.mir$'
+    explain: "What comes after `--` goes to the rustc that compiles the package's own code. MIR is rustc's mid-level intermediate representation, the code as rustc has it before it makes machine code."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. The checks build your packages without a network, as the lessons' checks did.
+  tasks:
+    - id: p-memo
+      title: Closures kept and returned
+      goal: |
+        `~/lab/exam_memo` keeps a closure in a struct, returns closures from functions, and keeps closures in a list. It doesn't build, and `get` isn't written. Make each of these work:
+
+        - `Memo::new(f)` keeps `f`, and `get(n)` returns `f(n)`: it calls `f` the first time `n` is asked for, and remembers the answer after that. `f` may change what it captures, such as a list of the calls made
+        - `counter(start)` returns a closure that returns `start`, then `start + 1`, and so on, one more on each call. Each counter counts on its own
+        - `pipeline(steps)` returns a closure that applies the steps in order: the first to its argument, and each one after that to what the one before returned. With no steps, it returns its argument
+      hints:
+        - "A closure that pushes to a captured `Vec` is `FnMut`, not `Fn`. The bound is on the struct and on its `impl`."
+        - "`self.f(n)` looks for a method named `f`: E0599, \"field, not a method\". Call the field: `(self.f)(n)`. `self.seen.entry(n).or_insert_with(…)` runs its closure only when `n` isn't there yet."
+        - "`counter` and `pipeline` return closures that borrow their locals, E0373. `move` gives each closure its own."
+      folder: /home/learner/lab/exam_memo
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_memo/src/lib.rs ]; then
+          lib /home/learner/lab/exam_memo
+          cat > /home/learner/lab/exam_memo/src/lib.rs <<'RS'
+        //! A closure kept in a struct, a closure made by a function, and closures kept in a list.
+
+        use std::collections::HashMap;
+
+        /// Remembers what `f` returned for each argument, so that `f` runs once for each.
+        pub struct Memo<F: Fn(u64) -> u64> {
+            f: F,
+            seen: HashMap<u64, u64>,
+        }
+
+        impl<F: Fn(u64) -> u64> Memo<F> {
+            pub fn new(f: F) -> Self {
+                Memo {
+                    f,
+                    seen: HashMap::new(),
+                }
+            }
+
+            /// `f(n)`, worked out by `f` the first time `n` is asked for, and remembered after that.
+            pub fn get(&mut self, n: u64) -> u64 {
+                todo!()
+            }
+        }
+
+        /// A closure that returns `start`, then `start + 1`, and so on, one more on each call.
+        pub fn counter(start: u32) -> impl FnMut() -> u32 {
+            let mut next = start;
+            || {
+                next += 1;
+                next - 1
+            }
+        }
+
+        /// A closure that applies `steps` in order: the first to its argument, the next to what that
+        /// returned, and so on.
+        pub fn pipeline(steps: Vec<Box<dyn Fn(i32) -> i32>>) -> impl Fn(i32) -> i32 {
+            |x| steps.iter().fold(x, |acc, step| step(acc))
+        }
+        RS
+          (cd /home/learner/lab/exam_memo && cargo generate-lockfile --offline -q)
+        fi
+      checks:
+        - name: the closures pass the tests
+          run: |
+            sy-test /home/learner/lab/exam_memo <<'RS'
+            use exam_memo::{Memo, counter, pipeline};
+
+            #[test]
+            fn memo_returns_what_f_returns() {
+                let mut squares = Memo::new(|n| n * n);
+                assert_eq!(squares.get(4), 16);
+                assert_eq!(squares.get(5), 25);
+                assert_eq!(squares.get(4), 16);
+            }
+
+            #[test]
+            fn memo_calls_f_once_for_each_argument() {
+                let mut calls = Vec::new();
+                let mut doubles = Memo::new(|n| {
+                    calls.push(n);
+                    n * 2
+                });
+                assert_eq!(doubles.get(3), 6);
+                assert_eq!(doubles.get(3), 6);
+                assert_eq!(doubles.get(7), 14);
+                assert_eq!(doubles.get(3), 6);
+                drop(doubles);
+                assert_eq!(calls, [3, 7]);
+            }
+
+            #[test]
+            fn counter_counts_up_from_start() {
+                let mut next = counter(7);
+                assert_eq!(next(), 7);
+                assert_eq!(next(), 8);
+                assert_eq!(next(), 9);
+            }
+
+            #[test]
+            fn each_counter_counts_on_its_own() {
+                let mut a = counter(0);
+                let mut b = counter(100);
+                assert_eq!(a(), 0);
+                assert_eq!(a(), 1);
+                assert_eq!(b(), 100);
+                assert_eq!(a(), 2);
+            }
+
+            #[test]
+            fn pipeline_applies_the_steps_in_order() {
+                let steps: Vec<Box<dyn Fn(i32) -> i32>> = vec![Box::new(|x| x + 1), Box::new(|x| x * 10)];
+                let run = pipeline(steps);
+                assert_eq!(run(2), 30);
+                assert_eq!(run(0), 10);
+            }
+
+            #[test]
+            fn a_pipeline_of_no_steps_returns_its_argument() {
+                let run = pipeline(Vec::new());
+                assert_eq!(run(42), 42);
+            }
+            RS
+          expect: ok
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_memo
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_memo
+        cat > src/lib.rs <<'RS'
+        //! A closure kept in a struct, a closure made by a function, and closures kept in a list.
+
+        use std::collections::HashMap;
+
+        /// Remembers what `f` returned for each argument, so that `f` runs once for each.
+        pub struct Memo<F: FnMut(u64) -> u64> {
+            f: F,
+            seen: HashMap<u64, u64>,
+        }
+
+        impl<F: FnMut(u64) -> u64> Memo<F> {
+            pub fn new(f: F) -> Self {
+                Memo {
+                    f,
+                    seen: HashMap::new(),
+                }
+            }
+
+            /// `f(n)`, worked out by `f` the first time `n` is asked for, and remembered after that.
+            pub fn get(&mut self, n: u64) -> u64 {
+                *self.seen.entry(n).or_insert_with(|| (self.f)(n))
+            }
+        }
+
+        /// A closure that returns `start`, then `start + 1`, and so on, one more on each call.
+        pub fn counter(start: u32) -> impl FnMut() -> u32 {
+            let mut next = start;
+            move || {
+                next += 1;
+                next - 1
+            }
+        }
+
+        /// A closure that applies `steps` in order: the first to its argument, the next to what that
+        /// returned, and so on.
+        pub fn pipeline(steps: Vec<Box<dyn Fn(i32) -> i32>>) -> impl Fn(i32) -> i32 {
+            move |x| steps.iter().fold(x, |acc, step| step(acc))
+        }
+        RS
+        cargo build
+
+    - id: p-ring
+      title: A ring buffer's iterator
+      goal: |
+        `~/lab/exam_ring` keeps the last few items in a `Ring`: up to `cap` of them, and once it's full, each new item takes the place of the oldest. `ring.iter()` returns an `Iter`, whose `next` isn't written. `Iter` and `iter()` are yours to change; the rest of `Ring` stays as it is. Finish the iterator:
+
+        - `next` gives the items oldest first, as references into the ring, and `None` after the newest
+        - the iterator goes both ways: `rev()` gives the newest first, and `next` and `next_back` stop where they meet, with each item given once
+        - `len()` returns how many items are left to give
+        - `for item in &ring` runs over the items, oldest first
+        - the items can be used after the iterator is gone
+      hints:
+        - "Give `Iter` two counts of places after the oldest item: `front`, which starts at 0, and `back`, which starts at the number of items. The oldest is at `start`, and the item `i` places after it is at `(start + i) % items.len()`."
+        - "`next_back` belongs to `impl DoubleEndedIterator`. `len` comes from an empty `impl ExactSizeIterator`, once `size_hint` returns the exact count, `(left, Some(left))`."
+        - "`impl<'a, T> IntoIterator for &'a Ring<T>`, with `type Item = &'a T` and `type IntoIter = Iter<'a, T>`, and an `into_iter` that calls `iter`. A `&'a T` borrows the ring, not the `Iter`, so it outlives the iterator."
+      folder: /home/learner/lab/exam_ring
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_ring/src/lib.rs ]; then
+          lib /home/learner/lab/exam_ring
+          cat > /home/learner/lab/exam_ring/src/lib.rs <<'RS'
+        //! The last few readings: a ring keeps up to `cap` items, and once it's full, each new item takes
+        //! the place of the oldest.
+
+        /// Up to `cap` items, oldest first.
+        pub struct Ring<T> {
+            /// The items in the order they were stored in. Once the ring is full, the oldest is at
+            /// `start`, and the newer ones follow it, going round to index 0 after the last index.
+            items: Vec<T>,
+            start: usize,
+            cap: usize,
+        }
+
+        impl<T> Ring<T> {
+            /// An empty ring that keeps up to `cap` items. Panics if `cap` is 0.
+            pub fn new(cap: usize) -> Self {
+                assert!(cap > 0, "a ring keeps at least one item");
+                Ring {
+                    items: Vec::with_capacity(cap),
+                    start: 0,
+                    cap,
+                }
+            }
+
+            /// Adds `item` as the newest, in place of the oldest when the ring is full.
+            pub fn push(&mut self, item: T) {
+                if self.items.len() < self.cap {
+                    self.items.push(item);
+                } else {
+                    self.items[self.start] = item;
+                    self.start = (self.start + 1) % self.cap;
+                }
+            }
+
+            /// The items, oldest first.
+            pub fn iter(&self) -> Iter<'_, T> {
+                Iter { ring: self }
+            }
+        }
+
+        /// The items of a `Ring`, oldest first.
+        pub struct Iter<'a, T> {
+            ring: &'a Ring<T>,
+        }
+
+        impl<'a, T> Iterator for Iter<'a, T> {
+            type Item = &'a T;
+
+            fn next(&mut self) -> Option<&'a T> {
+                todo!()
+            }
+        }
+        RS
+          (cd /home/learner/lab/exam_ring && cargo generate-lockfile --offline -q)
+        fi
+      checks:
+        - name: the ring's iterator passes the tests
+          run: |
+            sy-test /home/learner/lab/exam_ring <<'RS'
+            use exam_ring::Ring;
+
+            fn ring_of(cap: usize, items: &[i32]) -> Ring<i32> {
+                let mut ring = Ring::new(cap);
+                for &item in items {
+                    ring.push(item);
+                }
+                ring
+            }
+
+            #[test]
+            fn oldest_first() {
+                let ring = ring_of(4, &[1, 2, 3]);
+                assert_eq!(ring.iter().copied().collect::<Vec<_>>(), [1, 2, 3]);
+            }
+
+            #[test]
+            fn oldest_first_once_full() {
+                let ring = ring_of(3, &[1, 2, 3, 4, 5]);
+                assert_eq!(ring.iter().copied().collect::<Vec<_>>(), [3, 4, 5]);
+                assert_eq!(ring.iter().copied().collect::<Vec<_>>(), [3, 4, 5]);
+            }
+
+            #[test]
+            fn newest_first_with_rev() {
+                let ring = ring_of(3, &[1, 2, 3, 4, 5]);
+                assert_eq!(ring.iter().rev().copied().collect::<Vec<_>>(), [5, 4, 3]);
+            }
+
+            #[test]
+            fn both_ends_meet_once() {
+                let ring = ring_of(3, &[1, 2, 3, 4, 5]);
+                let mut it = ring.iter();
+                assert_eq!(it.next(), Some(&3));
+                assert_eq!(it.next_back(), Some(&5));
+                assert_eq!(it.next_back(), Some(&4));
+                assert_eq!(it.next(), None);
+                assert_eq!(it.next_back(), None);
+            }
+
+            #[test]
+            fn len_counts_what_is_left() {
+                let ring = ring_of(3, &[1, 2, 3, 4, 5]);
+                let mut it = ring.iter();
+                assert_eq!(it.len(), 3);
+                it.next();
+                assert_eq!(it.len(), 2);
+                it.next_back();
+                assert_eq!(it.len(), 1);
+                it.next();
+                assert_eq!(it.len(), 0);
+                assert_eq!(ring.iter().enumerate().rev().next(), Some((2, &5)));
+            }
+
+            #[test]
+            fn an_empty_ring() {
+                let ring: Ring<String> = Ring::new(2);
+                assert_eq!(ring.iter().len(), 0);
+                assert_eq!(ring.iter().next(), None);
+                assert_eq!(ring.iter().next_back(), None);
+            }
+
+            #[test]
+            fn a_for_loop_over_a_reference() {
+                let ring = ring_of(2, &[7, 8, 9]);
+                let mut seen = Vec::new();
+                for x in &ring {
+                    seen.push(*x);
+                }
+                assert_eq!(seen, [8, 9]);
+            }
+
+            #[test]
+            fn items_outlive_the_iterator() {
+                let ring = ring_of(3, &[1, 2, 3, 4]);
+                let newest = {
+                    let mut it = ring.iter();
+                    it.next_back()
+                };
+                assert_eq!(newest, Some(&4));
+            }
+
+            #[test]
+            fn items_that_are_not_copy() {
+                let mut ring = Ring::new(2);
+                for word in ["ada", "grace", "ferris"] {
+                    ring.push(String::from(word));
+                }
+                let words: Vec<&String> = ring.iter().collect();
+                assert_eq!(words, ["grace", "ferris"]);
+            }
+            RS
+          expect: ok
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_ring
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_ring
+        cat > src/lib.rs <<'RS'
+        //! The last few readings: a ring keeps up to `cap` items, and once it's full, each new item takes
+        //! the place of the oldest.
+
+        /// Up to `cap` items, oldest first.
+        pub struct Ring<T> {
+            /// The items in the order they were stored in. Once the ring is full, the oldest is at
+            /// `start`, and the newer ones follow it, going round to index 0 after the last index.
+            items: Vec<T>,
+            start: usize,
+            cap: usize,
+        }
+
+        impl<T> Ring<T> {
+            /// An empty ring that keeps up to `cap` items. Panics if `cap` is 0.
+            pub fn new(cap: usize) -> Self {
+                assert!(cap > 0, "a ring keeps at least one item");
+                Ring {
+                    items: Vec::with_capacity(cap),
+                    start: 0,
+                    cap,
+                }
+            }
+
+            /// Adds `item` as the newest, in place of the oldest when the ring is full.
+            pub fn push(&mut self, item: T) {
+                if self.items.len() < self.cap {
+                    self.items.push(item);
+                } else {
+                    self.items[self.start] = item;
+                    self.start = (self.start + 1) % self.cap;
+                }
+            }
+
+            /// The items, oldest first.
+            pub fn iter(&self) -> Iter<'_, T> {
+                Iter {
+                    ring: self,
+                    front: 0,
+                    back: self.items.len(),
+                }
+            }
+        }
+
+        /// The items of a `Ring`, oldest first.
+        pub struct Iter<'a, T> {
+            ring: &'a Ring<T>,
+            /// How many places after the oldest the next item from the front is.
+            front: usize,
+            /// One place after the next item from the back.
+            back: usize,
+        }
+
+        impl<'a, T> Iter<'a, T> {
+            /// The item `i` places after the oldest.
+            fn at(&self, i: usize) -> &'a T {
+                let ring = self.ring;
+                &ring.items[(ring.start + i) % ring.items.len()]
+            }
+        }
+
+        impl<'a, T> Iterator for Iter<'a, T> {
+            type Item = &'a T;
+
+            fn next(&mut self) -> Option<&'a T> {
+                if self.front == self.back {
+                    return None;
+                }
+                let item = self.at(self.front);
+                self.front += 1;
+                Some(item)
+            }
+
+            fn size_hint(&self) -> (usize, Option<usize>) {
+                let left = self.back - self.front;
+                (left, Some(left))
+            }
+        }
+
+        impl<T> DoubleEndedIterator for Iter<'_, T> {
+            fn next_back(&mut self) -> Option<Self::Item> {
+                if self.front == self.back {
+                    return None;
+                }
+                self.back -= 1;
+                Some(self.at(self.back))
+            }
+        }
+
+        impl<T> ExactSizeIterator for Iter<'_, T> {}
+
+        impl<'a, T> IntoIterator for &'a Ring<T> {
+            type Item = &'a T;
+            type IntoIter = Iter<'a, T>;
+
+            fn into_iter(self) -> Iter<'a, T> {
+                self.iter()
+            }
+        }
+        RS
+        cargo build
+
+    - id: p-requests
+      title: An access log, in chains
+      goal: |
+        `~/lab/exam_requests` reads a web server's access log, one request a line: `METHOD PATH STATUS BYTES`. `parse_line` is written. Write the other four as iterator chains, with no `for`, `while` or `loop`:
+
+        - `parse(text)` returns every request, skipping blank lines, or `Err` with `line N: LINE` for the first line that isn't one, where `N` counts the lines from 1, blank ones included
+        - `bytes_by_path(requests)` adds up the bytes sent for each path
+        - `largest(requests)` returns the request that sent the most bytes, the first of them on a tie, or `None` when there are no requests
+        - `distinct_paths(requests)` returns each path once, in the order each was first asked for
+      hints:
+        - "Number the lines with `enumerate` before the blank ones are filtered out, so the numbers stay the file's. `ok_or_else` turns `parse_line`'s `Option` into a `Result`, and `collect` into a `Result<Vec<_>, _>` stops at the first `Err`."
+        - "`fold` from an empty `HashMap`, with `*map.entry(path).or_insert(0) += bytes`. `max_by_key` returns the last of equal items, so turn the iterator round first with `rev()`; `copied()` turns the `Option<&Request>` into an `Option<Request>`."
+        - "A `HashSet`'s `insert` returns `false` for a value it holds already, so `filter(|path| seen.insert(*path))` keeps each path the first time it comes."
+      folder: /home/learner/lab/exam_requests
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_requests/src/lib.rs ]; then
+          lib /home/learner/lab/exam_requests
+          cat > /home/learner/lab/exam_requests/src/lib.rs <<'RS'
+        //! A web server's access log, one request a line: `METHOD PATH STATUS BYTES`.
+
+        use std::collections::HashMap;
+
+        /// A line of the log, borrowing its words from the log's text.
+        #[derive(Debug, Clone, Copy, PartialEq)]
+        pub struct Request<'a> {
+            pub method: &'a str,
+            pub path: &'a str,
+            pub status: u16,
+            pub bytes: u64,
+        }
+
+        /// One line as a `Request`, or `None` if it isn't four words with a number in each of the last
+        /// two.
+        pub fn parse_line(line: &str) -> Option<Request<'_>> {
+            let mut words = line.split_whitespace();
+            let request = Request {
+                method: words.next()?,
+                path: words.next()?,
+                status: words.next()?.parse().ok()?,
+                bytes: words.next()?.parse().ok()?,
+            };
+            match words.next() {
+                Some(_) => None,
+                None => Some(request),
+            }
+        }
+
+        /// Every request in `text`, skipping blank lines, or `Err("line N: LINE")` for the first line
+        /// that isn't one, counting lines from 1.
+        pub fn parse(text: &str) -> Result<Vec<Request<'_>>, String> {
+            todo!()
+        }
+
+        /// The bytes sent for each path, added up.
+        pub fn bytes_by_path<'a>(requests: &[Request<'a>]) -> HashMap<&'a str, u64> {
+            todo!()
+        }
+
+        /// The request that sent the most bytes, the first of them on a tie, or `None` if there are
+        /// none.
+        pub fn largest<'a>(requests: &[Request<'a>]) -> Option<Request<'a>> {
+            todo!()
+        }
+
+        /// The paths asked for, each once, in the order they were first asked for.
+        pub fn distinct_paths<'a>(requests: &[Request<'a>]) -> Vec<&'a str> {
+            todo!()
+        }
+        RS
+          (cd /home/learner/lab/exam_requests && cargo generate-lockfile --offline -q)
+        fi
+      checks:
+        - name: the log functions pass the tests
+          run: |
+            sy-test /home/learner/lab/exam_requests <<'RS'
+            use exam_requests::{Request, bytes_by_path, distinct_paths, largest, parse};
+
+            const LOG: &str = "GET /index.html 200 512
+            GET /missing 404 0
+
+            POST /login 302 128
+            GET /index.html 200 512
+            GET /about.html 200 512
+            ";
+
+            #[test]
+            fn parses_each_line() {
+                let requests = parse(LOG).unwrap();
+                assert_eq!(requests.len(), 5);
+                assert_eq!(
+                    requests[1],
+                    Request {
+                        method: "GET",
+                        path: "/missing",
+                        status: 404,
+                        bytes: 0
+                    }
+                );
+                assert_eq!(requests[2].method, "POST");
+            }
+
+            #[test]
+            fn the_first_bad_line_by_its_number() {
+                assert_eq!(
+                    parse("GET / 200 1\n\nGET /x 2OO 5\nPUT\n"),
+                    Err(String::from("line 3: GET /x 2OO 5"))
+                );
+                assert_eq!(
+                    parse("GET / 200 1 extra"),
+                    Err(String::from("line 1: GET / 200 1 extra"))
+                );
+            }
+
+            #[test]
+            fn blank_lines_are_skipped() {
+                assert_eq!(parse(""), Ok(Vec::new()));
+                assert_eq!(parse("\n   \n"), Ok(Vec::new()));
+            }
+
+            #[test]
+            fn bytes_add_up_for_each_path() {
+                let requests = parse(LOG).unwrap();
+                let bytes = bytes_by_path(&requests);
+                assert_eq!(bytes.len(), 4);
+                assert_eq!(bytes["/index.html"], 1024);
+                assert_eq!(bytes["/missing"], 0);
+                assert_eq!(bytes["/login"], 128);
+                assert_eq!(bytes["/about.html"], 512);
+            }
+
+            #[test]
+            fn the_largest_is_the_first_on_a_tie() {
+                let requests = parse(LOG).unwrap();
+                assert_eq!(largest(&requests).map(|r| r.path), Some("/index.html"));
+                assert_eq!(largest(&requests[1..]).map(|r| r.path), Some("/index.html"));
+                assert_eq!(largest(&requests[4..]).map(|r| r.path), Some("/about.html"));
+                assert_eq!(largest(&requests[1..2]).map(|r| r.path), Some("/missing"));
+                assert_eq!(largest(&[]), None);
+            }
+
+            #[test]
+            fn each_path_once_in_order() {
+                let requests = parse(LOG).unwrap();
+                assert_eq!(
+                    distinct_paths(&requests),
+                    ["/index.html", "/missing", "/login", "/about.html"]
+                );
+                assert_eq!(distinct_paths(&[]), Vec::<&str>::new());
+            }
+            RS
+          expect: ok
+        - name: no for, while or loop
+          run: |
+            loops=$(sed 's://.*$::' /home/learner/lab/exam_requests/src/lib.rs | grep -n -E '\bfor\b.*\bin\b|\bwhile\b|\bloop\b')
+            if [ -n "$loops" ]; then echo "Write these as iterator chains:"; echo "$loops"; else echo chains; fi
+          expect: chains
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_requests
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_requests
+        cat > src/lib.rs <<'RS'
+        //! A web server's access log, one request a line: `METHOD PATH STATUS BYTES`.
+
+        use std::collections::{HashMap, HashSet};
+
+        /// A line of the log, borrowing its words from the log's text.
+        #[derive(Debug, Clone, Copy, PartialEq)]
+        pub struct Request<'a> {
+            pub method: &'a str,
+            pub path: &'a str,
+            pub status: u16,
+            pub bytes: u64,
+        }
+
+        /// One line as a `Request`, or `None` if it isn't four words with a number in each of the last
+        /// two.
+        pub fn parse_line(line: &str) -> Option<Request<'_>> {
+            let mut words = line.split_whitespace();
+            let request = Request {
+                method: words.next()?,
+                path: words.next()?,
+                status: words.next()?.parse().ok()?,
+                bytes: words.next()?.parse().ok()?,
+            };
+            match words.next() {
+                Some(_) => None,
+                None => Some(request),
+            }
+        }
+
+        /// Every request in `text`, skipping blank lines, or `Err("line N: LINE")` for the first line
+        /// that isn't one, counting lines from 1.
+        pub fn parse(text: &str) -> Result<Vec<Request<'_>>, String> {
+            text.lines()
+                .enumerate()
+                .filter(|(_, line)| !line.trim().is_empty())
+                .map(|(i, line)| parse_line(line).ok_or_else(|| format!("line {}: {line}", i + 1)))
+                .collect()
+        }
+
+        /// The bytes sent for each path, added up.
+        pub fn bytes_by_path<'a>(requests: &[Request<'a>]) -> HashMap<&'a str, u64> {
+            requests.iter().fold(HashMap::new(), |mut bytes, r| {
+                *bytes.entry(r.path).or_insert(0) += r.bytes;
+                bytes
+            })
+        }
+
+        /// The request that sent the most bytes, the first of them on a tie, or `None` if there are
+        /// none.
+        pub fn largest<'a>(requests: &[Request<'a>]) -> Option<Request<'a>> {
+            requests.iter().rev().max_by_key(|r| r.bytes).copied()
+        }
+
+        /// The paths asked for, each once, in the order they were first asked for.
+        pub fn distinct_paths<'a>(requests: &[Request<'a>]) -> Vec<&'a str> {
+            let mut seen = HashSet::new();
+            requests
+                .iter()
+                .map(|r| r.path)
+                .filter(|path| seen.insert(*path))
+                .collect()
+        }
+        RS
+        cargo build
