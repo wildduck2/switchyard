@@ -7,17 +7,18 @@ import { browserStore, isRecord, readJson, type Store, writeJson } from "@/lib/s
 export type EditorInfo = NonNullable<SandboxInfo["editor"]>
 
 /**
- * The editor's address on the learner's machine, opening `folder` when given.
+ * The editor's address, on the runner at `base`, opening `folder` when given. The runner passes
+ * everything under the token on to VS Code, so the editor is wherever the runner is.
  *
  * The token is the path's first part. The gate in front of VS Code checks it there and serves VS
  * Code under it, so the page needs no cookie, which a browser does not send a frame on another site.
  */
-export function editorUrl(e: EditorInfo, folder?: string): string {
+export function editorUrl(base: string, e: EditorInfo, folder?: string): string {
   const q = new URLSearchParams()
   if (folder) q.set("folder", folder)
   // VS Code's welcome page would cover the files on every first load
   q.set("payload", JSON.stringify([["skipWelcome", "true"]]))
-  return `http://127.0.0.1:${e.port}/${e.token}/?${q}`
+  return `${base}/${e.token}/?${q}`
 }
 
 /** what the dock does with the editor */

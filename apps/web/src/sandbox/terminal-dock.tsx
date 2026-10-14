@@ -183,7 +183,7 @@ export function TerminalDock({
             </span>
           </Confirm>
           {showEditor && editor ? (
-            <EditorTabLink editor={editor} folder={ed.folder} />
+            <EditorTabLink base={sb.url} editor={editor} folder={ed.folder} />
           ) : (
             <IconAction label="Clear the screen" onClick={() => runner.clearBuffer(term)}>
               <EraserIcon className="size-3.5" />
@@ -211,7 +211,7 @@ export function TerminalDock({
           {/* invisible, not unmounted, when a terminal shows: VS Code keeps its files and its language servers' state */}
           {editor && ed.opened && (
             <div className={cn("absolute inset-0", !showEditor && "invisible")}>
-              <EditorFrame editor={editor} folder={ed.folder} />
+              <EditorFrame base={sb.url} editor={editor} folder={ed.folder} />
             </div>
           )}
         </div>

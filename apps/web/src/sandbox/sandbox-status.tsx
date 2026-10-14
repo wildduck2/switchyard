@@ -4,9 +4,10 @@ import { useState } from "react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/ui/button"
 import { Input } from "@/ui/input"
-import { DEFAULT_RUNNER_PORT, type ProfileInfo } from "@switchyard/kit/protocol"
+import type { ProfileInfo } from "@switchyard/kit/protocol"
 import { type RunnerState, runner, useRunner } from "@/sandbox/runner-client"
 import { nodeReadyIn, sandboxReady } from "@/sandbox/runner-state"
+import { pastedPairing, shownHost } from "@/sandbox/runner-url"
 
 export type Tone = "ok" | "busy" | "off" | "bad"
 
@@ -18,9 +19,16 @@ export function describe(s: RunnerState): { tone: Tone; word: string; label: str
   if (s.status === "unpaired")
     return { tone: "off", word: "Not set up", label: "Sandbox not set up", detail: "Start the runner on your machine and pair this browser." }
   if (s.status === "denied") return { tone: "bad", word: "Refused", label: "Pairing refused", detail: s.deniedReason ?? "The runner rejected this browser." }
+  if (s.status === "blocked")
+    return {
+      tone: "bad",
+      word: "Blocked",
+      label: "Runner blocked",
+      detail: `This page is on https, so the browser will not let it reach the runner at ${s.url}. Start the runner with --tls-cert and --tls-key and open the pair link it prints, or bring it to this machine with an SSH tunnel.`,
+    }
   if (s.status === "offline")
-    return { tone: "off", word: "Offline", label: "Runner not reachable", detail: `Nothing answers on 127.0.0.1:${s.port}. Is the runner running?` }
-  if (s.status === "connecting") return { tone: "busy", word: "Connecting", label: "Connecting", detail: `Looking for the runner on 127.0.0.1:${s.port}` }
+    return { tone: "off", word: "Offline", label: "Runner not reachable", detail: `Nothing answers on ${shownHost(s.url)}. Is the runner running?` }
+  if (s.status === "connecting") return { tone: "busy", word: "Connecting", label: "Connecting", detail: `Looking for the runner on ${shownHost(s.url)}` }
   const { nodes } = s.sandbox
   switch (s.sandbox.phase) {
     case "ready": {
@@ -66,7 +74,7 @@ export function useSandboxState() {
     ready: sandboxReady(s),
     profile: activeProfile(s),
     status: s.status,
-    port: s.port,
+    url: s.url,
     paired: s.paired,
     version: s.version,
     profiles: s.profiles,
@@ -114,21 +122,45 @@ export function RunnerCommand() {
   return <CommandLine text={local ? "bunx switchyard-runner" : `bunx switchyard-runner --origin ${origin}`} />
 }
 
-/** the pairing code's field */
+/** the runner command for Docker on another machine, folded away under the one for this machine */
+export function RemoteRunnerCommand() {
+  const origin = typeof window !== "undefined" ? window.location.origin : ""
+  return (
+    <details className="text-sm text-muted-foreground">
+      <summary className="w-fit cursor-pointer hover:text-foreground">Docker on another machine?</summary>
+      <div className="mt-2 flex flex-col gap-2">
+        <p className="leading-6">
+          Start the runner there with this, then open the pair link it prints in this browser.
+          {origin.startsWith("https:") && " This page is on https, so that runner needs TLS too: add --tls-cert and --tls-key."}
+        </p>
+        <CommandLine text={`bunx switchyard-runner --host 0.0.0.0 --origin ${origin}`} />
+      </div>
+    </details>
+  )
+}
+
+/** the field for the pairing code, or the whole pair link */
 export function PairForm() {
-  const port = useRunner((x) => x.port)
+  const url = useRunner((x) => x.url)
   const [code, setCode] = useState("")
+  const pairing = pastedPairing(code, url)
   return (
     <form
       className="flex gap-2"
       onSubmit={(e) => {
         e.preventDefault()
-        if (code.trim()) runner.pair(code.trim(), port || DEFAULT_RUNNER_PORT)
+        if (pairing) runner.offer(pairing)
         setCode("")
       }}
     >
-      <Input value={code} onChange={(e) => setCode(e.currentTarget.value)} placeholder="Pairing code" className="h-9 font-mono" aria-label="Pairing code" />
-      <Button type="submit" disabled={!code.trim()}>
+      <Input
+        value={code}
+        onChange={(e) => setCode(e.currentTarget.value)}
+        placeholder="Pairing code or link"
+        className="h-9 font-mono"
+        aria-label="Pairing code or pair link"
+      />
+      <Button type="submit" disabled={!pairing}>
         <PlugZapIcon />
         Pair
       </Button>

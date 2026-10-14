@@ -1,5 +1,6 @@
 import type { RunnerState } from "./runner-client"
 import type { SandboxPhase } from "@switchyard/kit/protocol"
+import { isLoopbackUrl, type Pairing } from "./runner-url"
 
 /** the runner is connected and its sandbox is up */
 export const sandboxReady = (s: RunnerState) => s.status === "connected" && s.sandbox.phase === "ready"
@@ -18,9 +19,6 @@ export function dockView(s: { status: RunnerState["status"]; sandbox: { phase: S
   return s.sandbox.phase === "ready" ? "work" : "progress"
 }
 
-/** a pairing as the page saves it */
-export type Pairing = { port: number; token: string }
-
 /**
  * What another tab's change to the saved pairing means for this one: pair with what it saved, as
  * when the learner opened the runner's pair link in a new tab; forget the runner, as when they told
@@ -28,5 +26,11 @@ export type Pairing = { port: number; token: string }
  */
 export function pairingChange(mine: Pairing | null, theirs: Pairing | null): "pair" | "unpair" | null {
   if (!theirs) return mine ? "unpair" : null
-  return mine?.token === theirs.token && mine.port === theirs.port ? null : "pair"
+  return mine?.token === theirs.token && mine.url === theirs.url ? null : "pair"
 }
+
+/**
+ * Whether a pair link waits for the learner's yes. A runner on another machine would get this
+ * browser's terminals, so a link to one asks first, unless it is the runner the page has already.
+ */
+export const asksFirst = (link: Pairing, saved: Pairing | null) => !isLoopbackUrl(link.url) && saved?.url !== link.url

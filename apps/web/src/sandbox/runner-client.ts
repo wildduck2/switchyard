@@ -1,13 +1,13 @@
 /**
- * Browser side of the sandbox runner connection. One shared WebSocket to the runner on
- * 127.0.0.1, used by the terminals (one per node), task checks and resets.
+ * Browser side of the sandbox runner connection. One shared WebSocket to the runner, on 127.0.0.1
+ * or at the address its pair link gave, used by the terminals (one per node), task checks and resets.
  */
 import { useRef, useSyncExternalStore } from "react"
 
 import type { ExecResult } from "@switchyard/kit/grading"
 import {
   type ClientMsg,
-  DEFAULT_RUNNER_PORT,
+  DEFAULT_RUNNER_URL,
   type ErrorCode,
   PROTOCOL,
   type ProfileInfo,
@@ -19,16 +19,21 @@ import {
 } from "@switchyard/kit/protocol"
 
 import { shallowEqual } from "@/lib/shallow"
-import { nodeReadyIn, pairingChange, sandboxReady } from "./runner-state"
+import { asksFirst, nodeReadyIn, pairingChange, sandboxReady } from "./runner-state"
+import { blocked, type Pairing, savedPairing, socketUrl } from "./runner-url"
 import { terminalFocus } from "./terminal-focus"
 import { Terms } from "./terms"
 
-type RunnerStatus = "unpaired" | "connecting" | "connected" | "offline" | "denied"
+/** `blocked` is a runner the browser will not let this page reach: a plain one elsewhere, from a page on https */
+type RunnerStatus = "unpaired" | "connecting" | "connected" | "offline" | "denied" | "blocked"
 
 export interface RunnerState {
   status: RunnerStatus
-  port: number
+  /** the runner's URL: http://127.0.0.1:4839 unless a pair link named another */
+  url: string
   paired: boolean
+  /** a pair link to a runner on another machine, waiting for the learner's yes */
+  offer?: Pairing
   version?: string
   profiles: ProfileInfo[]
   sandbox: SandboxInfo
@@ -52,11 +57,6 @@ const STORE = "switchyard.runner"
 /** the last requirement asked for, so a restarted runner comes back with the same sandbox */
 const REQ_STORE = "switchyard.runner.req"
 
-interface Saved {
-  port: number
-  token: string
-}
-
 function readJson<T>(key: string): T | null {
   try {
     return JSON.parse(localStorage.getItem(key) ?? "null") as T | null
@@ -65,9 +65,8 @@ function readJson<T>(key: string): T | null {
   }
 }
 
-function readSaved(): Saved | null {
-  const s = readJson<Saved>(STORE)
-  return s?.token ? s : null
+function readSaved(): Pairing | null {
+  return savedPairing(readJson<unknown>(STORE))
 }
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }
@@ -87,7 +86,7 @@ class RunnerClient {
 
   state: RunnerState = {
     status: this.saved ? "connecting" : "unpaired",
-    port: this.saved?.port ?? DEFAULT_RUNNER_PORT,
+    url: this.saved?.url ?? DEFAULT_RUNNER_URL,
     paired: !!this.saved,
     profiles: [],
     sandbox: STOPPED,
@@ -108,7 +107,7 @@ class RunnerClient {
       if (e.key !== STORE && e.key !== null) return
       const theirs = readSaved()
       const change = pairingChange(this.saved, theirs)
-      if (change === "pair" && theirs) this.pair(theirs.token, theirs.port)
+      if (change === "pair" && theirs) this.pair(theirs.token, theirs.url)
       if (change === "unpair") this.unpair()
     })
   }
@@ -129,13 +128,22 @@ class RunnerClient {
   }
 
   /* ---------- pairing ---------- */
-  pair(token: string, port = DEFAULT_RUNNER_PORT) {
-    if (this.saved?.token === token.trim() && this.saved.port === port && this.ws) return
-    this.saved = { token: token.trim(), port }
+  pair(token: string, url = this.state.url) {
+    this.set({ offer: undefined })
+    if (this.saved?.token === token.trim() && this.saved.url === url && this.ws) return
+    this.saved = { token: token.trim(), url }
     localStorage.setItem(STORE, JSON.stringify(this.saved))
-    this.set({ paired: true, port, deniedReason: undefined })
+    this.set({ paired: true, url, deniedReason: undefined })
     this.disconnect()
     this.connect()
+  }
+  /** a pair link or a pasted one: a runner on this machine pairs at once, one elsewhere waits for the learner's yes */
+  offer(p: Pairing) {
+    if (asksFirst(p, this.saved)) this.set({ offer: p })
+    else this.pair(p.token, p.url)
+  }
+  declineOffer() {
+    this.set({ offer: undefined })
   }
   unpair() {
     localStorage.removeItem(STORE)
@@ -148,10 +156,15 @@ class RunnerClient {
   connect() {
     if (!this.saved || this.ws) return
     clearTimeout(this.retryTimer)
+    // the browser would refuse the socket every time, so the page says why and stops trying
+    if (blocked(window.location.protocol, this.saved.url)) {
+      this.set({ status: "blocked" })
+      return
+    }
     this.set({ status: this.state.status === "connected" ? "connected" : "connecting" })
     let ws: WebSocket
     try {
-      ws = new WebSocket(`ws://127.0.0.1:${this.saved.port}/`)
+      ws = new WebSocket(socketUrl(this.saved.url))
     } catch {
       this.scheduleRetry()
       return
