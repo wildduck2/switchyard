@@ -9,7 +9,10 @@ root=${root%/Cargo.toml}
 # the copy and its target folder live as long as the project, so a second run builds only the change
 work=/var/cache/sy-grade/$(printf %s "$root" | sha256sum | cut -c1-16)
 mkdir -p "$work/copy" "$work/target"
-rsync -a --delete --exclude /target --exclude /.git "$root/" "$work/copy/"
+# by content, not size and time: rsync -a skips a file whose size and second match the copy's. And
+# without -t, a file that changed gets the time of the copy, newer than the last build, so cargo
+# rebuilds it
+rsync -rlpD --checksum --delete --exclude /target --exclude /.git "$root/" "$work/copy/"
 rel=${dir#"$root"}
 mkdir -p "$work/copy$rel/tests"
 cat > "$work/copy$rel/tests/zz_grade.rs"

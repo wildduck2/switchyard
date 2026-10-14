@@ -1,0 +1,806 @@
+id: collections-exam
+title: "[[collections]] exam: Collections"
+intro: |
+  The practical part asks you to find the median of sensor readings without the NaNs, to count the most frequent words of a text in any case and without punctuation, and to give a scheduler's jobs an order that a `BinaryHeap` hands out by priority and then by arrival.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-vec-new-alone
+    question: "`let v = Vec::new();` is the only line in `main`. Why doesn't it compile?"
+    options:
+      - text: "Nothing says what type the elements are: E0282, type annotations needed"
+        correct: true
+      - "`Vec::new` needs a capacity"
+      - "An empty vector has to be declared `mut`"
+      - "`Vec` has to be imported from `std::vec` first"
+    explain: "`let v: Vec<i32> = Vec::new();` names the element type, and so does a later `push` on a `mut` vector. `vec![1, 2, 3]` infers it from the values."
+
+  - id: e-vec-index-past-end
+    question: "`let v = vec![1, 2, 3];` What happens on `let x = v[3];`?"
+    options:
+      - text: "The program panics: index 3 is past the end"
+        correct: true
+      - "`x` is `None`"
+      - "It doesn't compile: the compiler sees the bad index"
+      - "`x` is 0"
+    explain: "Indexing checks the index when the program runs, and panics on a bad one. `v.get(3)` returns `None` instead."
+
+  - id: e-vec-push-while-borrowed
+    question: "Why can't a program `push` onto a vector while it holds a reference to one of the vector's elements?"
+    options:
+      - text: "The push may move the elements to a bigger block, and the reference would point to freed memory"
+        correct: true
+      - "A vector allows only one reference at a time"
+      - "`push` needs the vector to be empty"
+      - "Any change to any vector ends every reference"
+    explain: "E0502: `push` borrows the vector mutably while the shared borrow is alive. Use the reference before the push, or copy the value out."
+
+  - id: e-vec-double-each
+    question: "Which loop doubles every element of `let mut v = vec![1, 2, 3];`?"
+    options:
+      - text: "`for x in &mut v { *x *= 2; }`"
+        correct: true
+      - "`for x in &v { *x *= 2; }`"
+      - "`for x in &mut v { x *= 2; }`"
+      - "`for mut x in v { x *= 2; }`"
+    explain: "`&mut v` hands out a `&mut i32` for each element, and `*x` is the element itself. A loop over `v` takes the elements out, so doubling `x` changes a copy and the vector is gone."
+
+  - id: e-vec-loop-by-value
+    question: "`names` is a `Vec<String>`. What happens to it in `for name in names { println!(\"{name}\"); }`?"
+    options:
+      - text: "The loop takes the vector: each `String` moves into `name`, and `names` can't be used after the loop"
+        correct: true
+      - "Nothing: a `for` loop always borrows"
+      - "The loop clones each `String` into `name`"
+      - "It doesn't compile: a `Vec<String>` can only be looped over by reference"
+    explain: "Loop over `&names` to read the elements and keep the vector."
+
+  - id: e-vec-mixed-row
+    question: "A spreadsheet row holds whole numbers, decimals and text. How can one `Vec` hold all three?"
+    options:
+      - text: "Make an enum with a variant for each kind, and a `Vec` of the enum"
+        correct: true
+      - "Declare it as `Vec<_>`, and the compiler accepts any mix"
+      - "A `Vec` can hold values of different types as long as they fit in 8 bytes"
+      - "Put three vectors inside one `vec!`"
+    explain: "A vector's elements all have one type. An enum is one type whose variants carry different data, and a `match` handles every kind."
+
+  - id: e-vec-drop
+    question: "A `Vec<String>` goes out of scope. What happens to its strings?"
+    options:
+      - text: "They are dropped with it, and their text freed, along with the vector's own block"
+        correct: true
+      - "They stay alive until `main` ends"
+      - "Only the vector's block is freed, and the strings leak"
+      - "They have to be dropped one by one before the vector"
+    explain: "Dropping a vector drops each element, then frees the block that held them."
+
+  - id: e-vec-stack-part
+    question: "What does a `Vec<i32>` keep on the stack?"
+    options:
+      - text: "A pointer to its heap block, its length and its capacity: 24 bytes on a 64-bit machine"
+        correct: true
+      - "All of its elements"
+      - "A pointer and a length; the capacity is stored on the heap"
+      - "Its first element and a pointer to the rest"
+    explain: "The elements are on the heap, so a `Vec<String>` is 24 bytes too."
+
+  - id: e-vec-full-push
+    question: "A vector's length and capacity are both 4. What happens on `push`?"
+    options:
+      - text: "It reallocates to a larger capacity, 8 in the lessons, and then adds the element"
+        correct: true
+      - "It panics: the vector is full"
+      - "It overwrites the last element"
+      - "It returns an error that the caller must handle"
+    explain: "Growing by doubling makes `push` cheap on average, amortized O(1). `with_capacity` and `reserve` avoid the reallocations when the size is known ahead."
+
+  - id: e-vec-truncate
+    question: "A vector holds 10 elements. What does `v.truncate(2)` do?"
+    options:
+      - text: "Drops all but the first 2 elements, and keeps the capacity"
+        correct: true
+      - "Keeps the last 2 elements"
+      - "Shrinks the capacity to 2"
+      - "Panics, since 2 is less than the length"
+    explain: "`truncate` keeps the first `len` elements. `shrink_to_fit` gives unused memory back."
+
+  - id: e-vec-retain
+    question: "What is `v` after `let mut v = vec![1, 2, 3, 4, 5]; v.retain(|x| x % 2 == 1);`?"
+    options:
+      - text: "`[1, 3, 5]`"
+        correct: true
+      - "`[2, 4]`"
+      - "`[1, 2, 3, 4, 5]`: `retain` returns a new vector"
+      - "`[true, false, true, false, true]`"
+    explain: "`retain` keeps the elements the closure returns `true` for, in order, and removes the rest in place."
+
+  - id: e-vec-drain
+    question: "`v` is `[10, 20, 30, 40]`. What do `taken` and `v` hold after `let taken: Vec<i32> = v.drain(1..3).collect();`?"
+    options:
+      - text: "`taken` is `[20, 30]`, and `v` is `[10, 40]`"
+        correct: true
+      - "`taken` is `[20, 30]`, and `v` is unchanged"
+      - "`taken` is `[10, 20, 30]`, and `v` is `[40]`"
+      - "`taken` is `[20, 30, 40]`, and `v` is `[10]`"
+    explain: "`drain` removes a range from the vector and hands the removed elements out. `1..3` is indexes 1 and 2."
+
+  - id: e-vec-sort-unstable
+    question: "What does `sort_unstable` give up, compared with `sort`?"
+    options:
+      - text: "Equal elements may end up in another order than they started in"
+        correct: true
+      - "The result may not be sorted"
+      - "It only works on vectors of numbers"
+      - "It may panic on large vectors"
+    explain: "In exchange it is generally faster and doesn't allocate. For numbers, where equal elements can't be told apart, nothing is lost."
+
+  - id: e-vec-binary-search-unsorted
+    question: "What does `binary_search` do on a vector that isn't sorted?"
+    options:
+      - text: "It returns an unspecified answer, and may say a value that is there is missing"
+        correct: true
+      - "It sorts the vector first"
+      - "It panics"
+      - "It falls back to checking every element"
+    explain: "The std docs: \"If the slice is not sorted, the returned result is unspecified and meaningless.\" No error and no panic, just a wrong answer."
+
+  - id: e-vec-chunks
+    question: "What does `[1, 2, 3, 4, 5].chunks(2)` hand out?"
+    options:
+      - text: "`[1, 2]`, `[3, 4]`, `[5]`"
+        correct: true
+      - "`[1, 2]`, `[2, 3]`, `[3, 4]`, `[4, 5]`"
+      - "`[1, 2]`, `[3, 4]`, and the 5 is left out"
+      - "`[1, 3, 5]`, `[2, 4]`"
+    explain: "The last chunk is shorter when the length isn't a multiple of the size. `windows(2)` hands out the overlapping pairs, and `chunks_exact(2)` leaves the 5 out."
+
+  - id: e-vec-sort-floats
+    question: "`readings` is a `Vec<f64>`. Which line sorts it?"
+    options:
+      - text: "`readings.sort_by(|a, b| a.total_cmp(b));`"
+        correct: true
+      - "`readings.sort();`"
+      - "`readings.sort_unstable();`"
+      - "`readings.sort_by_key(|x| *x);`"
+    explain: "`f64` isn't `Ord`, because of NaN, and the other three need `Ord`. `total_cmp` gives every `f64`, NaN included, a place in one order."
+
+  - id: e-str-len-bytes
+    question: "What does `\"héllo\".len()` return?"
+    options:
+      - text: "6: `é` takes 2 bytes"
+        correct: true
+      - "5"
+      - "10"
+      - "It doesn't compile: `len` needs a `String`"
+    explain: "`len` counts bytes. `chars().count()` counts the chars, here 5."
+
+  - id: e-str-plus-moves
+    question: "`a` and `b` are `String`s. After `let c = a + \"-\" + &b;`, which of the three can be used?"
+    options:
+      - text: "`b` and `c`: `a` moved into `c`"
+        correct: true
+      - "`a`, `b` and `c`"
+      - "`c` only"
+      - "`a` and `c`"
+    explain: "`+` takes its left side by value and reuses its buffer. The right side is a `&str` it copies from."
+
+  - id: e-str-format-keeps
+    question: "`s1`, `s2` and `s3` are `String`s. Which expression builds `tic-tac-toe` from them and leaves all three usable?"
+    options:
+      - text: "`format!(\"{s1}-{s2}-{s3}\")`"
+        correct: true
+      - "`s1 + \"-\" + &s2 + \"-\" + &s3`"
+      - "`[s1, s2, s3].join(\"-\")`"
+      - "`s1.push_str(&s2)`"
+    explain: "`format!` only borrows its arguments and returns a new `String`. The array of `String`s moves all three into it."
+
+  - id: e-str-slice-inside-char
+    question: "`let s = String::from(\"Здравствуйте\");` What does `&s[0..1]` do?"
+    options:
+      - text: "Panics: byte 1 is inside the first char, which takes 2 bytes"
+        correct: true
+      - "Returns `\"З\"`"
+      - "Returns the first byte as a `&str`"
+      - "Doesn't compile: a `String` can't be sliced"
+    explain: "Slices count bytes, and must start and end on char boundaries. `s.get(0..1)` returns `None` instead of panicking."
+
+  - id: e-str-grapheme
+    question: "The word `\"नमस्ते\"` is 18 bytes. How many chars does `chars()` hand out, and how many letters does a reader see?"
+    options:
+      - text: "6 chars, and 4 letters: two chars are marks that belong to the letter before them"
+        correct: true
+      - "18 chars, and 6 letters"
+      - "6 chars, and 6 letters"
+      - "4 chars, and 4 letters"
+    explain: "A char is a Unicode scalar value. Letters as a reader sees them are grapheme clusters, which std doesn't split; crates such as unicode-segmentation do."
+
+  - id: e-str-crab-bytes
+    question: "How many bytes does UTF-8 use for `🦀`, U+1F980?"
+    options:
+      - text: "4"
+        correct: true
+      - "1"
+      - "2"
+      - "8"
+    explain: "Code points above U+FFFF take four bytes: the first starts with `11110`, and the three after it with `10`."
+
+  - id: e-str-from-utf8
+    question: "What does `String::from_utf8(vec![0xff, 0x41])` return?"
+    options:
+      - text: "An `Err`: 0xff never appears in UTF-8"
+        correct: true
+      - "`Ok(\"ÿA\")`"
+      - "`Ok(\"�A\")`"
+      - "It panics"
+    explain: "`String::from_utf8_lossy` would put U+FFFD, �, in place of the bad byte instead."
+
+  - id: e-str-split-whitespace
+    question: "What does `\"  a  b \".split_whitespace().count()` return?"
+    options:
+      - text: "2"
+        correct: true
+      - "6"
+      - "4"
+      - "7"
+    explain: "`split_whitespace` skips whitespace at both ends and every run of it in between. `split(' ')` would hand out 6 pieces, four of them empty."
+
+  - id: e-str-split-once
+    question: "What does `\"key=value=x\".split_once('=')` return?"
+    options:
+      - text: "`Some((\"key\", \"value=x\"))`"
+        correct: true
+      - "`Some((\"key\", \"value\"))`"
+      - "`[\"key\", \"value\", \"x\"]`"
+      - "`None`, because there are two `=`"
+    explain: "`split_once` splits at the first match only, and `rsplit_once` at the last."
+
+  - id: e-str-trim-borrows
+    question: "What does `\"  hi \\n\".trim()` return?"
+    options:
+      - text: "`\"hi\"`, a slice of the original string"
+        correct: true
+      - "`\"hi\"`, a new `String`"
+      - "`\"hi \\n\"`"
+      - "`\"  hi\"`"
+    explain: "`trim` removes whitespace, newlines included, from both ends, and borrows the rest: nothing is copied."
+
+  - id: e-str-replace
+    question: "`let s = String::from(\"a-b-c\");` What does `s.replace('-', \"+\")` do?"
+    options:
+      - text: "Returns a new `String`, `\"a+b+c\"`, and leaves `s` as it was"
+        correct: true
+      - "Changes `s` to `\"a+b+c\"`"
+      - "Returns `\"a+b-c\"`: it replaces the first match only"
+      - "Returns a `&str` borrowed from `s`"
+    explain: "`replace` replaces every match. `replacen` replaces the first n."
+
+  - id: e-str-parse
+    question: "Which line parses `\"42\"` into an `i32`?"
+    options:
+      - text: "`let n: i32 = \"42\".parse().unwrap();`"
+        correct: true
+      - "`let n = \"42\".parse().unwrap();`"
+      - "`let n = i32::from(\"42\");`"
+      - "`let n = \"42\" as i32;`"
+    explain: "`parse` needs its target type, from an annotation or a turbofish, `\"42\".parse::<i32>()`, and returns a `Result`."
+
+  - id: e-str-char-indices
+    question: "What does `\"aé!\".char_indices()` hand out?"
+    options:
+      - text: "`(0, 'a')`, `(1, 'é')`, `(3, '!')`"
+        correct: true
+      - "`(0, 'a')`, `(1, 'é')`, `(2, '!')`"
+      - "`(1, 'a')`, `(2, 'é')`, `(3, '!')`"
+      - "Each byte with its index"
+    explain: "The index is the byte where each char starts. `é` takes two bytes, so `!` starts at 3."
+
+  - id: e-str-join
+    question: "What does `[\"a\", \"b\", \"c\"].join(\", \")` return?"
+    options:
+      - text: "`\"a, b, c\"`"
+        correct: true
+      - "`\"a, b, c, \"`"
+      - "`[\"a, \", \"b, \", \"c\"]`"
+      - "Nothing: `join` is only a method of `String`"
+    explain: "`join` puts the separator between the pieces only. `concat` joins them with nothing in between."
+
+  - id: e-map-get-default
+    question: "`scores` is a `HashMap<String, i32>`. Which expression reads Blue's score as an `i32`, and 0 when Blue isn't there?"
+    options:
+      - text: "`scores.get(\"Blue\").copied().unwrap_or(0)`"
+        correct: true
+      - "`scores[\"Blue\"]`"
+      - "`scores.get(\"Blue\").unwrap()`"
+      - "`*scores.get(\"Blue\")`"
+    explain: "`get` returns an `Option<&i32>`, `copied` makes it an `Option<i32>`, and `unwrap_or` supplies the default. Indexing and `unwrap` panic on a missing key."
+
+  - id: e-map-random-order
+    question: "Why do a `HashMap`'s pairs come out in another order on each run of a program?"
+    options:
+      - text: "Each map seeds its hasher at random, so the keys land in other buckets each run"
+        correct: true
+      - "The map sorts its pairs by when they were inserted"
+      - "Iterating starts from a random bucket"
+      - "The map reorders its pairs in the background"
+    explain: "The random seed protects against HashDoS. Sort the pairs, or use a `BTreeMap`, when the order matters."
+
+  - id: e-map-borrowed-keys
+    question: "A `HashMap<&str, usize>` gets a key borrowed from a `String` made in an inner block, and the map is used after that block. What happens?"
+    options:
+      - text: "E0597: the `String` doesn't live long enough"
+        correct: true
+      - "Nothing: the map copies the text of each key"
+      - "E0382: use of a moved value"
+      - "The program panics when the block ends"
+    explain: "A map of `&str` keys borrows them, so their `String`s must outlive it. A map that owns `String` keys has no such limit."
+
+  - id: e-map-count
+    question: "`counts` is a `HashMap<char, u32>`. Which line adds 1 to the count for `c`, starting from 0 when `c` is new?"
+    options:
+      - text: "`*counts.entry(c).or_insert(0) += 1;`"
+        correct: true
+      - "`counts[&c] += 1;`"
+      - "`counts.insert(c, counts[&c] + 1);`"
+      - "`counts.entry(c).or_insert(0) += 1;`"
+    explain: "`or_insert` returns a `&mut u32` to the value in the map, and `*` changes it there. A map can't be assigned through an index, E0594, and `+=` on the reference itself is E0368."
+
+  - id: e-map-and-modify
+    question: "What does `m.entry(\"x\").and_modify(|v| *v += 1).or_insert(10);` do?"
+    options:
+      - text: "Adds 1 when `x` is in the map, and inserts 10 when it isn't"
+        correct: true
+      - "Adds 1, and then sets the value to 10"
+      - "Always sets `x` to 10"
+      - "Inserts 11 when `x` isn't in the map"
+    explain: "`and_modify` runs only on an occupied entry, and `or_insert` only on a vacant one."
+
+  - id: e-map-load-factor
+    question: "A `HashMap` has 8 buckets. How many keys does it take before the next insert moves every key into 16 buckets?"
+    options:
+      - text: "7"
+        correct: true
+      - "8"
+      - "4"
+      - "16"
+    explain: "The map keeps some buckets free so that probing stays short: 8 buckets hold at most 7 keys, as the capacities in the hash maps lesson showed."
+
+  - id: e-map-remove
+    question: "`scores` holds `\"Blue\": 10`. What do two `scores.remove(\"Blue\")` calls in a row return?"
+    options:
+      - text: "`Some(10)`, then `None`"
+        correct: true
+      - "`true`, then `false`"
+      - "`10`, then a panic"
+      - "`Some(10)` both times"
+    explain: "`remove` returns the value it took out, as an `Option`. `retain` removes every pair a closure rejects."
+
+  - id: e-btree-range
+    question: "`m` is a `BTreeMap` with the keys 1, 5, 10 and 20. Which keys does `m.range(5..20)` hand out?"
+    options:
+      - text: "5 and 10"
+        correct: true
+      - "5, 10 and 20"
+      - "10 only"
+      - "All four, sorted"
+    explain: "A range includes its start and stops before its end; `5..=20` would include 20."
+
+  - id: e-btree-first
+    question: "Which call gives a `BTreeMap`'s smallest key together with its value?"
+    options:
+      - text: "`first_key_value()`"
+        correct: true
+      - "`get(0)`"
+      - "`iter().last()`"
+      - "`pop()`"
+    explain: "`last_key_value()` gives the largest. Both return `None` for an empty map."
+
+  - id: e-set-intersection
+    question: "`a` is the `HashSet` `{1, 2, 3}`, and `b` is `{3, 4}`. What does `a.intersection(&b)` hand out?"
+    options:
+      - text: "A reference to 3"
+        correct: true
+      - "1, 2, 3 and 4"
+      - "1 and 2"
+      - "1, 2 and 4"
+    explain: "The intersection is the values in both sets. `union` is the values in either, `difference` those only in `a`, and `symmetric_difference` those in exactly one."
+
+  - id: e-vecdeque-queue
+    question: "Which pair of `VecDeque` methods makes it a queue, first in, first out?"
+    options:
+      - text: "`push_back` to add, `pop_front` to take"
+        correct: true
+      - "`push_back` to add, `pop_back` to take"
+      - "`insert(0, x)` to add, `remove(0)` to take"
+      - "`push_front` to add, `pop_front` to take"
+    explain: "Adding at one end and taking from the other keeps the order of arrival, and both ends are cheap in a `VecDeque`. Taking from the end you added to makes a stack."
+
+  - id: e-heap-smallest
+    question: "How does a `BinaryHeap` hand out its smallest value first?"
+    options:
+      - text: "Push the values wrapped in `std::cmp::Reverse`"
+        correct: true
+      - "Call `pop_min` instead of `pop`"
+      - "Make it with `BinaryHeap::new_min()`"
+      - "Sort it after every push"
+    explain: "`Reverse` turns the order around, so the largest `Reverse(x)` is the one with the smallest `x`."
+
+  - id: e-pick-taken-names
+    question: "A program checks, many times a second, whether a username is already taken, among a million names. Which collection fits?"
+    options:
+      - text: "A `HashSet<String>`"
+        correct: true
+      - "A `Vec<String>`, searched with `contains`"
+      - "A `VecDeque<String>`"
+      - "A `BinaryHeap<String>`"
+    explain: "A set answers `contains` in O(1) expected time. A `Vec` checks its elements one by one."
+
+  - id: e-key-derives
+    question: "A struct is to be a `HashMap` key. Which derive does it need?"
+    options:
+      - text: "`#[derive(PartialEq, Eq, Hash)]`"
+        correct: true
+      - "`#[derive(Hash)]` alone"
+      - "`#[derive(PartialOrd, Ord)]`"
+      - "`#[derive(Clone, Copy)]`"
+    explain: "The map needs `Eq` and `Hash`, and `Eq` builds on `PartialEq`. A `BTreeMap` key needs `Ord` instead."
+
+  - id: e-key-prices
+    question: "A program needs a map keyed by prices such as 2.50 and 3.75. Which key type works?"
+    options:
+      - text: "`u64`, holding the price in cents"
+        correct: true
+      - "`f64`"
+      - "`f32`"
+      - "`&f64`"
+    explain: "Floats have no `Eq`, `Hash` or `Ord`. `(price * 100.0).round() as u64` gives an exact whole number of cents."
+
+  - id: e-key-hash-rule
+    question: "Two keys are `==`. What must be true of their hashes?"
+    options:
+      - text: "They are equal"
+        correct: true
+      - "They differ"
+      - "Nothing: hashes and `==` are unrelated"
+      - "They are equal only if `Hash` was derived"
+    explain: "`k1 == k2 -> hash(k1) == hash(k2)`. Otherwise a lookup checks the wrong bucket."
+
+  - id: e-key-half-derived
+    question: "A type implements `Ord` by hand and derives `PartialOrd`. What happens?"
+    options:
+      - text: "Clippy reports `derive_ord_xor_partial_ord`, and `<` can disagree with `sort`"
+        correct: true
+      - "The compiler rejects the derive"
+      - "The derived `PartialOrd` calls the hand-written `cmp`"
+      - "Nothing: the derived order always matches"
+    explain: "The derived `partial_cmp` compares the fields from top to bottom. Write it as `Some(self.cmp(other))` instead."
+
+  - id: e-key-borrow
+    question: "Why can a `HashSet<String>` be searched with `contains(\"rust\")`?"
+    options:
+      - text: "A `String` can be borrowed as a `str`, and the two hash and compare alike"
+        correct: true
+      - "`contains` turns the `&str` into a `String` first"
+      - "`&str` and `String` are the same type"
+      - "Any set can be searched with a `&str`"
+    explain: "That is the `Borrow` trait. A key type whose `==` ignores case must not be borrowable as `str`, since `str`'s hash doesn't ignore case."
+
+  - id: e-cmd-explain-e0282
+    question: "Print rustc's full explanation of E0282, the error for `let v = Vec::new();` when nothing says what the vector holds."
+    accept:
+      - rustc --explain E0282
+    pattern: '^rustc --explain E0282$'
+    explain: "The explanation lists the places a type annotation can go, such as the `let` or a turbofish."
+
+  - id: e-cmd-clippy
+    question: "Run Clippy, Rust's linter, on the current package."
+    accept:
+      - cargo clippy
+      - cargo clippy -q
+    pattern: '^cargo clippy( -q| --quiet)?$'
+    explain: "Clippy caught a derived `Hash` next to a hand-written `PartialEq`, which `cargo build` accepts."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. The checks build your packages without a network, as the lessons' checks did.
+  tasks:
+    - id: p-median
+      title: The median reading
+      goal: |
+        `~/lab/exam_sensors` is a library with one function left as `todo!()`: `median` returns the median of some sensor readings. A broken sensor reads NaN, and those readings don't count. Sort the rest: the median is the middle one, or the mean of the two middle ones when there is an even number of them. With no reading left, it is `None`.
+      hints:
+        - "`readings.to_vec()` copies the slice into a `Vec<f64>` you can change, and `retain(|x| !x.is_nan())` drops the NaNs."
+        - "`f64` isn't `Ord`, so sort with `sort_by(|a, b| a.total_cmp(b))`."
+        - "With `len` readings left, the middle is index `len / 2`. When `len` is even, the other middle one is just before it."
+      folder: /home/learner/lab/exam_sensors
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_sensors/src/lib.rs ]; then
+          lib /home/learner/lab/exam_sensors
+          cat > /home/learner/lab/exam_sensors/src/lib.rs <<'RS'
+        /// The median of `readings`, without the NaNs: the middle reading once they are sorted, or
+        /// the mean of the two middle ones when there is an even number of them. `None` when no
+        /// reading is left.
+        pub fn median(readings: &[f64]) -> Option<f64> {
+            todo!("the median of {readings:?}")
+        }
+        RS
+        fi
+      checks:
+        - name: median passes the tests
+          run: |
+            sy-test /home/learner/lab/exam_sensors <<'RS'
+            use exam_sensors::median;
+
+            #[test]
+            fn odd_count() {
+                assert_eq!(median(&[3.0, 1.0, 2.0]), Some(2.0));
+                assert_eq!(median(&[7.5]), Some(7.5));
+            }
+
+            #[test]
+            fn even_count() {
+                assert_eq!(median(&[4.0, 1.0, 3.0, 2.0]), Some(2.5));
+                assert_eq!(median(&[-1.0, 10.0]), Some(4.5));
+            }
+
+            #[test]
+            fn nans_do_not_count() {
+                assert_eq!(median(&[f64::NAN, 5.0, 1.0, f64::NAN, 3.0]), Some(3.0));
+                assert_eq!(median(&[f64::NAN, 2.0, 4.0]), Some(3.0));
+            }
+
+            #[test]
+            fn nothing_left() {
+                assert_eq!(median(&[]), None);
+                assert_eq!(median(&[f64::NAN, f64::NAN]), None);
+            }
+            RS
+          expect: ok
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_sensors
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_sensors
+        cat > src/lib.rs <<'RS'
+        /// The median of `readings`, without the NaNs: the middle reading once they are sorted, or
+        /// the mean of the two middle ones when there is an even number of them. `None` when no
+        /// reading is left.
+        pub fn median(readings: &[f64]) -> Option<f64> {
+            let mut sorted = readings.to_vec();
+            sorted.retain(|x| !x.is_nan());
+            if sorted.is_empty() {
+                return None;
+            }
+            sorted.sort_by(|a, b| a.total_cmp(b));
+            let mid = sorted.len() / 2;
+            if sorted.len() % 2 == 1 {
+                Some(sorted[mid])
+            } else {
+                Some((sorted[mid - 1] + sorted[mid]) / 2.0)
+            }
+        }
+        RS
+        cargo build
+
+    - id: p-top-words
+      title: The most frequent words
+      goal: |
+        `~/lab/exam_words` is a library with one function left as `todo!()`: `top_words` returns the `n` most frequent words of a text, each with its count. Words are split on whitespace and lose any char that isn't a letter or a digit at either end, and case doesn't matter, so `The` and `the,` are one word, `the`, and a lone `—` is no word at all. The most frequent word comes first, and words with the same count go in alphabetical order. A text with fewer than `n` words gives them all.
+      hints:
+        - "`word.trim_matches(|c: char| !c.is_alphanumeric())` strips the chars that aren't letters or digits from both ends, and `to_lowercase()` gives a lowercase `String`. Skip a word that ends up empty."
+        - "Count in a `HashMap<String, usize>` with `*counts.entry(word).or_insert(0) += 1;`."
+        - "Collect the pairs into a `Vec`, sort them with `sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)))`, and `truncate(n)`."
+      folder: /home/learner/lab/exam_words
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_words/src/lib.rs ]; then
+          lib /home/learner/lab/exam_words
+          cat > /home/learner/lab/exam_words/src/lib.rs <<'RS'
+        /// The `n` most frequent words in `text`, with their counts. Words are split on whitespace,
+        /// lose any char that isn't a letter or a digit at either end, and are lowercased: "The" and
+        /// "the," are one word. The most frequent come first, and words with the same count in
+        /// alphabetical order.
+        pub fn top_words(text: &str, n: usize) -> Vec<(String, usize)> {
+            todo!("the top {n} words of {text:?}")
+        }
+        RS
+        fi
+      checks:
+        - name: top_words passes the tests
+          run: |
+            sy-test /home/learner/lab/exam_words <<'RS'
+            use exam_words::top_words;
+
+            fn pairs(list: &[(&str, usize)]) -> Vec<(String, usize)> {
+                list.iter().map(|(word, n)| (word.to_string(), *n)).collect()
+            }
+
+            #[test]
+            fn counts_in_any_case() {
+                let text = "the cat and the hat. The end!";
+                assert_eq!(top_words(text, 2), pairs(&[("the", 3), ("and", 1)]));
+            }
+
+            #[test]
+            fn equal_counts_in_alphabetical_order() {
+                let expected = pairs(&[("a", 2), ("b", 2), ("c", 1)]);
+                assert_eq!(top_words("b a c b a", 3), expected);
+            }
+
+            #[test]
+            fn letters_beyond_ascii() {
+                assert_eq!(top_words("Café café, CAFÉ! — x", 1), pairs(&[("café", 3)]));
+            }
+
+            #[test]
+            fn fewer_words_than_asked() {
+                assert_eq!(top_words("(one)", 5), pairs(&[("one", 1)]));
+                assert_eq!(top_words("  ... ", 3), pairs(&[]));
+            }
+            RS
+          expect: ok
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_words
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_words
+        cat > src/lib.rs <<'RS'
+        use std::collections::HashMap;
+
+        /// The `n` most frequent words in `text`, with their counts. Words are split on whitespace,
+        /// lose any char that isn't a letter or a digit at either end, and are lowercased: "The" and
+        /// "the," are one word. The most frequent come first, and words with the same count in
+        /// alphabetical order.
+        pub fn top_words(text: &str, n: usize) -> Vec<(String, usize)> {
+            let mut counts: HashMap<String, usize> = HashMap::new();
+            for word in text.split_whitespace() {
+                let word = word.trim_matches(|c: char| !c.is_alphanumeric());
+                if !word.is_empty() {
+                    *counts.entry(word.to_lowercase()).or_insert(0) += 1;
+                }
+            }
+            let mut sorted: Vec<(String, usize)> = counts.into_iter().collect();
+            sorted.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+            sorted.truncate(n);
+            sorted
+        }
+        RS
+        cargo build
+
+    - id: p-scheduler
+      title: Jobs by priority
+      goal: |
+        `~/lab/exam_jobs` is a library for a scheduler. `schedule` pushes each job onto a `BinaryHeap<Job>` and pops them in turn: the heap hands out its largest `Job` first. The jobs should come out with the highest priority first, and jobs of equal priority in the order they came, by `seq`. `Job` derives its order instead, which compares the names first. Write `Ord` and `PartialOrd` for `Job` by hand, and keep `cmp` in agreement with `==`: two jobs are `Equal` only when all three fields are. `schedule` itself needs no change.
+      hints:
+        - "Take `PartialOrd` and `Ord` out of the derive, and keep `PartialEq` and `Eq`."
+        - "The heap pops the largest first, so a higher priority must compare `Greater`: `self.priority.cmp(&other.priority)`. An earlier job must also compare `Greater`, so compare the `seq`s the other way round: `.then_with(|| other.seq.cmp(&self.seq))`."
+        - "End with `.then_with(|| self.name.cmp(&other.name))`, so that jobs with different names are never `Equal`, and write `partial_cmp` as `Some(self.cmp(other))`."
+      folder: /home/learner/lab/exam_jobs
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_jobs/src/lib.rs ]; then
+          lib /home/learner/lab/exam_jobs
+          cat > /home/learner/lab/exam_jobs/src/lib.rs <<'RS'
+        use std::collections::BinaryHeap;
+
+        /// A job waiting to run: its name, its priority, and its place in the line, which counts up
+        /// from 0 in the order the jobs came.
+        #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+        pub struct Job {
+            pub name: String,
+            pub priority: u8,
+            pub seq: usize,
+        }
+
+        /// The names of `jobs`, each a name and a priority, in the order a `BinaryHeap<Job>` hands
+        /// them out: the highest priority first, and jobs with the same priority in the order they
+        /// came.
+        pub fn schedule(jobs: &[(&str, u8)]) -> Vec<String> {
+            let mut heap = BinaryHeap::new();
+            for (seq, &(name, priority)) in jobs.iter().enumerate() {
+                heap.push(Job {
+                    name: name.to_string(),
+                    priority,
+                    seq,
+                });
+            }
+            let mut order = Vec::new();
+            while let Some(job) = heap.pop() {
+                order.push(job.name);
+            }
+            order
+        }
+        RS
+        fi
+      checks:
+        - name: Job and schedule pass the tests
+          run: |
+            sy-test /home/learner/lab/exam_jobs <<'RS'
+            use exam_jobs::{schedule, Job};
+            use std::cmp::Ordering;
+
+            fn job(name: &str, priority: u8, seq: usize) -> Job {
+                Job {
+                    name: name.to_string(),
+                    priority,
+                    seq,
+                }
+            }
+
+            #[test]
+            fn the_highest_priority_first() {
+                let order = schedule(&[("backup", 1), ("deploy", 9), ("email", 5)]);
+                assert_eq!(order, ["deploy", "email", "backup"]);
+            }
+
+            #[test]
+            fn equal_priorities_in_order_of_arrival() {
+                let order = schedule(&[("c", 2), ("a", 2), ("b", 2), ("urgent", 7)]);
+                assert_eq!(order, ["urgent", "c", "a", "b"]);
+            }
+
+            #[test]
+            fn cmp_agrees_with_eq() {
+                assert_eq!(job("a", 3, 0).cmp(&job("a", 3, 0)), Ordering::Equal);
+                assert_ne!(job("a", 3, 0).cmp(&job("b", 3, 0)), Ordering::Equal);
+                assert!(job("x", 9, 5) > job("y", 1, 0));
+                assert!(job("x", 4, 0) > job("y", 4, 1));
+                assert_eq!(job("x", 4, 0).partial_cmp(&job("y", 4, 1)), Some(Ordering::Greater));
+            }
+            RS
+          expect: ok
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_jobs
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_jobs
+        cat > src/lib.rs <<'RS'
+        use std::cmp::Ordering;
+        use std::collections::BinaryHeap;
+
+        /// A job waiting to run: its name, its priority, and its place in the line, which counts up
+        /// from 0 in the order the jobs came.
+        #[derive(Debug, PartialEq, Eq)]
+        pub struct Job {
+            pub name: String,
+            pub priority: u8,
+            pub seq: usize,
+        }
+
+        impl Ord for Job {
+            fn cmp(&self, other: &Job) -> Ordering {
+                self.priority
+                    .cmp(&other.priority)
+                    .then_with(|| other.seq.cmp(&self.seq))
+                    .then_with(|| self.name.cmp(&other.name))
+            }
+        }
+
+        impl PartialOrd for Job {
+            fn partial_cmp(&self, other: &Job) -> Option<Ordering> {
+                Some(self.cmp(other))
+            }
+        }
+
+        /// The names of `jobs`, each a name and a priority, in the order a `BinaryHeap<Job>` hands
+        /// them out: the highest priority first, and jobs with the same priority in the order they
+        /// came.
+        pub fn schedule(jobs: &[(&str, u8)]) -> Vec<String> {
+            let mut heap = BinaryHeap::new();
+            for (seq, &(name, priority)) in jobs.iter().enumerate() {
+                heap.push(Job {
+                    name: name.to_string(),
+                    priority,
+                    seq,
+                });
+            }
+            let mut order = Vec::new();
+            while let Some(job) = heap.pop() {
+                order.push(job.name);
+            }
+            order
+        }
+        RS
+        cargo build

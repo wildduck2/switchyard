@@ -10,5 +10,9 @@
   "method-receivers",
   "enum-layout",
   "pattern-places",
-  "module-files"
+  "module-files",
+  "vec-growth",
+  "utf8-bytes",
+  "hash-buckets",
+  "question-mark-chain"
 ]

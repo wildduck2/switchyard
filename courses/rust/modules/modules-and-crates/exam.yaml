@@ -1,0 +1,801 @@
+id: modules-and-crates-exam
+title: "[[modules-and-crates]] exam: Packages, crates and modules"
+intro: |
+  The practical part asks you to split a one-file program into a library with its module in a file of its own and a binary that uses it, to give a library a flat public API and a `prelude` module, and to repair a package whose files, imports and re-exports are broken, without touching its binary.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-package-crates
+    question: "`cargo new shop` makes `src/main.rs`, and you add `src/lib.rs`. What does the package build?"
+    options:
+      - text: "Two crates, a binary and a library, both named `shop`"
+        correct: true
+      - "One crate named `shop`, with two crate roots"
+      - "Two crates, `shop` and `shop_lib`"
+      - "One binary: `src/lib.rs` is ignored until `Cargo.toml` lists it"
+    explain: "Cargo finds `src/main.rs` and `src/lib.rs` by convention, and each is the root of a crate named after the package."
+
+  - id: e-crate-root
+    question: "What is a crate root?"
+    options:
+      - text: "The source file the compiler starts from, which is the crate's root module"
+        correct: true
+      - "The `Cargo.toml` that names the crate"
+      - "The `src` folder"
+      - "The first module the crate declares"
+    explain: "One run of `rustc` gets one crate root, such as `src/main.rs` or `src/lib.rs`, and builds one crate from it and the files it declares."
+
+  - id: e-library-count
+    question: "How many crates of each kind can one package have?"
+    options:
+      - text: "At most one library, and any number of binaries"
+        correct: true
+      - "Exactly one library and exactly one binary"
+      - "Any number of libraries, and at most one binary"
+      - "One crate of either kind"
+    explain: "The library has the package's name; binaries come from `src/main.rs`, `src/bin/*.rs` and `[[bin]]` sections."
+
+  - id: e-hyphen
+    question: "The package `word-count` has a library with `pub fn count`. How does its `src/main.rs` call it?"
+    options:
+      - text: "`word_count::count(…)`"
+        correct: true
+      - "`word-count::count(…)`"
+      - "`crate::count(…)`"
+      - "`count(…)`, since the two crates are in one package"
+    explain: "A hyphen can't be in a Rust name, so the crate name has an underscore. The binary is another crate, so `crate::` would be the binary itself."
+
+  - id: e-inner-attribute
+    question: "`src/lib.rs` starts with `use std::fmt;` and then `#![warn(missing_docs)]`. What happens?"
+    options:
+      - text: "An error: an inner attribute is not permitted after an item"
+        correct: true
+      - "The lint applies to the whole library"
+      - "The lint applies only to the items after it"
+      - "The lint applies to the `use` declaration only"
+    explain: "Inner attributes, `#![…]`, annotate the item they are inside and must come before its first item. Move the line to the top."
+
+  - id: e-private-default
+    question: "`mod kitchen { fn cook() {} }` is at the crate root, and a root function calls `kitchen::cook()`. What happens?"
+    options:
+      - text: "E0603: `cook` is private to `kitchen`"
+        correct: true
+      - "It compiles: the root module can see everything in the crate"
+      - "E0433: `kitchen` can't be found"
+      - "It compiles with a warning that `cook` should be `pub`"
+    explain: "Items are private by default: visible in their own module and its children, not in the parent."
+
+  - id: e-child-sees-ancestor
+    question: "`fn prices()` at the crate root has no `pub`. A function in `mod kitchen` calls `super::prices()`. What happens?"
+    options:
+      - text: "It compiles: a module can use the private items of its ancestors"
+        correct: true
+      - "E0603: `prices` is private"
+      - "E0433: `super` can't be used in a function"
+      - "It compiles only with `pub(super)` on `prices`"
+    explain: "Privacy hides a module's items from the outside, not from the modules inside it."
+
+  - id: e-private-field-literal
+    question: "`pub struct Account { pub owner: String, balance: u64 }` is in `mod bank`. Code outside `bank` writes `Account { owner, balance: 0 }`. What happens?"
+    options:
+      - text: "E0451: `balance` is private, so outside code can't build the struct"
+        correct: true
+      - "It compiles: the struct is `pub`"
+      - "It compiles, but `balance` can't be read later"
+      - "E0616: `balance` can't be read"
+    explain: "A struct with a private field can only be built inside its module, so the module has to provide a constructor such as `Account::open`."
+
+  - id: e-private-field-read
+    question: "The same `Account`, made by `bank::Account::open(\"ana\")`. Outside `bank`, which line compiles?"
+    options:
+      - text: "`println!(\"{}\", account.owner);`"
+        correct: true
+      - "`println!(\"{}\", account.balance);`"
+      - "`account.balance += 5;`"
+      - "`let Account { owner, balance } = account;`"
+    explain: "`owner` is public. Reading or writing `balance` from outside is E0616, and a pattern that names it is refused too."
+
+  - id: e-enum-variants
+    question: "`pub enum Size { Small, Large }` is in `mod menu`. What can code outside `menu` use?"
+    options:
+      - text: "Both variants, `menu::Size::Small` and `menu::Size::Large`"
+        correct: true
+      - "Only the type; each variant needs its own `pub`"
+      - "Nothing, until the variants are marked `pub`"
+      - "The variants, but only inside a `match`"
+    explain: "A public enum's variants are public too; a variant can't be given `pub` at all."
+
+  - id: e-pub-crate-binary
+    question: "A library has `pub(crate) fn audit()` at its root. The package's `src/main.rs` calls `shop::audit()`. What happens?"
+    options:
+      - text: "E0603: `pub(crate)` means visible within the library crate, and the binary is another crate"
+        correct: true
+      - "It compiles: the binary is in the same package"
+      - "It compiles, with a warning"
+      - "E0433: `shop` can't be found"
+    explain: "Visibility is about crates, not packages. Only `pub` reaches the binary."
+
+  - id: e-pub-in
+    question: "Inside `crate::kitchen::oven`, a function is marked `pub(in crate::dining)`. What happens?"
+    options:
+      - text: "E0742: a visibility can only be restricted to an ancestor module"
+        correct: true
+      - "It compiles, and only `crate::dining` can call the function"
+      - "It compiles, and the function is public in the whole crate"
+      - "E0603 at every call"
+    explain: "`pub(in path)` widens an item's visibility up its own line of parents, such as `crate::kitchen`; it can't point at another branch of the tree."
+
+  - id: e-pub-super
+    question: "`fn card_fee` is in `crate::front::payments`. Which visibility lets `crate::front::hosting` call it, but not the crate root?"
+    options:
+      - text: "`pub(super)`"
+        correct: true
+      - "`pub(crate)`"
+      - "`pub(self)`"
+      - "No `pub` at all"
+    explain: "`pub(super)` makes it visible in `crate::front`, the parent, and so in all of `front`'s children, `hosting` among them."
+
+  - id: e-absolute-path
+    question: "Which path to `hosting::seat` is absolute?"
+    options:
+      - text: "`crate::front_of_house::hosting::seat()`"
+        correct: true
+      - "`front_of_house::hosting::seat()`"
+      - "`self::front_of_house::hosting::seat()`"
+      - "`super::hosting::seat()`"
+    explain: "An absolute path starts at the crate root, with `crate::` inside the crate or a crate's name from outside it."
+
+  - id: e-super-super
+    question: "In `crate::a::b`, which call is the same as `crate::c::f()`?"
+    options:
+      - text: "`super::super::c::f()`"
+        correct: true
+      - "`super::c::f()`"
+      - "`self::c::f()`"
+      - "`c::f()`"
+    explain: "The first `super` goes from `b` to `a`, the second from `a` to the crate root, which holds `c`."
+
+  - id: e-moving-code
+    question: "`eat` and `kitchen` are both at the crate root, and `eat` calls `kitchen::cook()`. You move both into a new module `dining`. Does the call still compile?"
+    options:
+      - text: "Yes: a relative path still works when the caller and the callee move together"
+        correct: true
+      - "No: it must become `crate::dining::kitchen::cook()`"
+      - "No: it must become `super::kitchen::cook()`"
+      - "Only if `kitchen` is `pub`"
+    explain: "`kitchen::cook()` starts at `eat`'s own module. A `crate::kitchen::cook()` call would have broken instead."
+
+  - id: e-e0433-e0425
+    question: "`kitchen::oven::bake()` fails, and `kitchen` has no module `oven`. Which error do you get?"
+    options:
+      - text: "E0433: a module in the middle of the path can't be found"
+        correct: true
+      - "E0425: the function `bake` can't be found"
+      - "E0603: `oven` is private"
+      - "E0583: the file for `oven` is missing"
+    explain: "E0433 is for a path segment before the last; E0425 is for the last one, the function or value itself."
+
+  - id: e-path-through-type
+    question: "Inside `impl Order { … }`, what does `Self::new(0)` call?"
+    options:
+      - text: "`Order::new`, the associated function of the type being implemented"
+        correct: true
+      - "A function `new` in the current module"
+      - "`self.new(0)`, a method on the value"
+      - "Nothing: `Self` only works in a type position"
+    explain: "`Self` is the type of the `impl` block, so `Self::new` is a path through that type."
+
+  - id: e-use-block
+    question: "`use std::collections::HashMap;` is inside the body of `fn load`. Where can `HashMap` be written without its path?"
+    options:
+      - text: "Only inside `load`'s body"
+        correct: true
+      - "Anywhere in the module, once `load` has been called"
+      - "Anywhere in the file"
+      - "Inside `load` and in the modules it calls"
+    explain: "A `use` binds a name in the block or module it is in, like a `let` binds a variable."
+
+  - id: e-use-idiom
+    question: "Which import follows the idiom for a function?"
+    options:
+      - text: "`use crate::kitchen::oven;` and then `oven::bake()`"
+        correct: true
+      - "`use crate::kitchen::oven::bake;` and then `bake()`"
+      - "`use crate::kitchen::oven::*;` and then `bake()`"
+      - "`use crate::kitchen;` and then `kitchen::oven::bake()`"
+    explain: "The parent module in the call shows the function isn't local. Types, such as `HashMap`, are imported by their full path."
+
+  - id: e-use-as
+    question: "One module needs both `std::fmt::Result` and `std::io::Result` by short names. Which works?"
+    options:
+      - text: "`use std::fmt::Result;` and `use std::io::Result as IoResult;`"
+        correct: true
+      - "`use std::fmt::Result;` and `use std::io::Result;`"
+      - "`use std::{fmt, io}::Result;`"
+      - "`use std::*::Result;`"
+    explain: "Two imports can't bind the same name, E0252; `as` gives the second a different one."
+
+  - id: e-use-self
+    question: "What does `use std::io::{self, Write};` bring into scope?"
+    options:
+      - text: "The module `io` and the trait `Write`"
+        correct: true
+      - "Only `Write`; `self` is the current module"
+      - "Everything in `std::io`"
+      - "The module `std` and the trait `Write`"
+    explain: "`self` inside braces names the path before them, so this is `use std::io;` and `use std::io::Write;` in one line."
+
+  - id: e-glob-ambiguous
+    question: "`use a::*;` and `use b::*;` both bring in a function `run`, and the module calls `run()`. What happens?"
+    options:
+      - text: "E0659: `run` is ambiguous"
+        correct: true
+      - "The first glob wins"
+      - "The last glob wins"
+      - "E0252 at the second `use`"
+    explain: "Two globs may bring the same name; the error comes only where the name is used. An explicit `use a::run;` would settle it."
+
+  - id: e-pub-use
+    question: "A library `tools` has `mod internal { pub fn helper() {} }` and `pub use internal::helper;`. What can another crate call?"
+    options:
+      - text: "`tools::helper()`, but not `tools::internal::helper()`"
+        correct: true
+      - "Both paths"
+      - "Neither: `helper` is inside a private module"
+      - "`tools::internal::helper()` only"
+    explain: "A re-export gives the item a new public path; its original path keeps its privacy."
+
+  - id: e-reexport-crate-only
+    question: "`pub use kitchen::cook;` fails with E0364. What is the likely cause?"
+    options:
+      - text: "`cook` is `pub(crate)`, so it can't be re-exported to other crates"
+        correct: true
+      - "`kitchen` is a private module"
+      - "`cook` is imported twice"
+      - "`pub use` only works at the crate root"
+    explain: "A re-export can't make an item more visible than the item itself."
+
+  - id: e-child-file
+    question: "`src/lib.rs` says `mod util;`, and `src/util.rs` says `pub mod config;`. Where is `config`'s body?"
+    options:
+      - text: "`src/util/config.rs`, or the older `src/util/config/mod.rs`"
+        correct: true
+      - "`src/config.rs`"
+      - "`src/util.rs`, below the declaration"
+      - "Any `config.rs` under `src`"
+    explain: "Each ancestor module is a folder, so `crate::util::config` is in `src/util/`."
+
+  - id: e-e0583
+    question: "`mod front_of_house;` is in `src/lib.rs`, and neither `src/front_of_house.rs` nor `src/front_of_house/mod.rs` exists. Which error do you get?"
+    options:
+      - text: "E0583: file not found for module `front_of_house`"
+        correct: true
+      - "E0761: the file is found at both paths"
+      - "E0433: `front_of_house` can't be found"
+      - "No error: an empty module is assumed"
+    explain: "The help line names the two files the compiler tried."
+
+  - id: e-e0761
+    question: "`src/net.rs` and `src/net/mod.rs` both exist, and `src/lib.rs` says `mod net;`. What happens?"
+    options:
+      - text: "E0761: the file for `net` is found at both paths"
+        correct: true
+      - "`src/net.rs` is used, since it is the newer name"
+      - "`src/net/mod.rs` is used, since it is in a folder"
+      - "Both files are compiled into `net`"
+    explain: "One module has one file. Delete or rename one of them."
+
+  - id: e-undeclared-file
+    question: "`src/helpers.rs` exists, full of syntax errors, and no file says `mod helpers;`. What does `cargo build` say about it?"
+    options:
+      - text: "Nothing: the file isn't part of the crate"
+        correct: true
+      - "A syntax error, since Cargo compiles every file in `src`"
+      - "A warning about an unused file"
+      - "E0583"
+    explain: "The compiler reads a file only when a `mod` declaration asks for it."
+
+  - id: e-mod-twice
+    question: "In a package `notes`, both `src/lib.rs` and `src/main.rs` say `mod parser;`. What is true?"
+    options:
+      - text: "`src/parser.rs` is compiled into both crates, and the binary's `parser::Note` is a different type from `notes::parser::Note`"
+        correct: true
+      - "The second declaration reuses the module the first one loaded"
+      - "E0761: `parser` is declared twice"
+      - "E0583 in the binary"
+    explain: "`mod` is not an include. Declare the file once, in the library, and have the binary `use notes::parser;`."
+
+  - id: e-path-attribute
+    question: "`src/lib.rs` has `#[path = \"rooms/kitchen.rs\"]` above `mod back_of_house;`. What is true?"
+    options:
+      - text: "The module is `back_of_house`, and its body is in `src/rooms/kitchen.rs`"
+        correct: true
+      - "The module is `kitchen`, in `src/rooms/kitchen.rs`"
+      - "The body is in `rooms/kitchen.rs` next to `Cargo.toml`"
+      - "The module is `rooms::kitchen`"
+    explain: "The attribute picks the file, relative to the folder of the file with the declaration; the module's name comes from the declaration."
+
+  - id: e-prelude-member
+    question: "Which line fails, in a module with no `use` declarations?"
+    options:
+      - text: "`let v: self::Vec<u8> = Vec::new();`"
+        correct: true
+      - "`let v: Vec<u8> = Vec::new();`"
+      - "`let v: std::vec::Vec<u8> = Vec::new();`"
+      - "`let v = Vec::<u8>::new();`"
+    explain: "Prelude names are a fallback for lookups, not items of the module, so `self::Vec` finds nothing."
+
+  - id: e-edition-prelude
+    question: "A package with `edition = \"2018\"` calls `u8::try_from(x)` without a `use`, and gets E0599. What fixes it without a `use`?"
+    options:
+      - text: "Setting `edition = \"2021\"` or later in `Cargo.toml`"
+        correct: true
+      - "Updating the compiler with rustup"
+      - "Writing `u8::TryFrom(x)`"
+      - "Adding `extern crate std;`"
+    explain: "The crate's edition picks its prelude, and `TryFrom` and `TryInto` joined it in 2021."
+
+  - id: e-shadow-prelude
+    question: "A module has `type Result<T> = std::result::Result<T, String>;`. Which signature in that module compiles?"
+    options:
+      - text: "`fn parse(s: &str) -> Result<u16>`"
+        correct: true
+      - "`fn parse(s: &str) -> Result<u16, String>`"
+      - "`fn parse(s: &str) -> self::Result<u16, String>`"
+      - "None: an alias can't reuse a prelude name"
+    explain: "The module's own `Result` shadows the prelude's and takes one parameter; the two-parameter one is still `std::result::Result`."
+
+  - id: e-constructor-function
+    question: "`struct Meters(f64);`. Why does `[1.0, 2.0].into_iter().map(Meters)` compile?"
+    options:
+      - text: "A tuple struct's name is also its constructor, a function in the value namespace"
+        correct: true
+      - "`map` converts numbers into any struct with one field"
+      - "`Meters` is a macro"
+      - "It doesn't: the closure `|v| Meters(v)` is required"
+    explain: "The type is in the type namespace and its constructor in the value namespace, under the same name."
+
+  - id: e-local-shadows
+    question: "`fn total(p: &[f64]) -> f64` is defined, and `main` has `let total = total(&a);` followed by `let b = total(&c);`. What happens?"
+    options:
+      - text: "E0618 on the second line: `total` is now the `f64` variable"
+        correct: true
+      - "Both calls work: variables and functions never collide"
+      - "E0428: `total` is defined twice"
+      - "E0618 on the first line"
+    explain: "Local variables and functions share the value namespace, and the variable shadows the function from the line after its `let`."
+
+  - id: e-module-and-fn
+    question: "A module has `mod tax { … }` and `fn tax(amount: f64) -> f64`. What happens?"
+    options:
+      - text: "It compiles: a module is in the type namespace and a function in the value namespace"
+        correct: true
+      - "E0428: `tax` is defined twice"
+      - "The function hides the module"
+      - "It compiles only if the module is private"
+    explain: "E0428 is for two items in the same namespace, such as a struct and an enum with the same name."
+
+  - id: e-debug-trait
+    question: "`impl Debug for Point { … }`, with no `use`, fails with E0404. Why?"
+    options:
+      - text: "The prelude has the derive macro `Debug` but not the trait; write `impl std::fmt::Debug for Point`"
+        correct: true
+      - "A type must derive `Debug` before it can implement it by hand"
+      - "Traits from `std` can't be implemented for your own types"
+      - "`Debug` must be imported with `extern crate`"
+    explain: "The macro is in the macro namespace; `impl … for` needs a trait, and the trait isn't in scope."
+
+  - id: e-extern-prelude
+    question: "Why can `src/main.rs` call `names::greet()` from its package's library with no `use` or declaration?"
+    options:
+      - text: "Cargo passes the library to `rustc` with `--extern names=…`, which puts `names` in the extern prelude"
+        correct: true
+      - "The binary includes `src/lib.rs` as a module"
+      - "Every crate in the same folder is in scope"
+      - "The 2024 prelude contains the package's name"
+    explain: "`cargo build -v` shows the flag; dependencies from `Cargo.toml` reach the extern prelude the same way."
+
+  - id: e-extern-crate
+    question: "`use alloc::rc::Rc;` fails, saying to add `extern crate alloc`. Why does `alloc` need it when `std` doesn't?"
+    options:
+      - text: "Cargo doesn't pass `alloc` with `--extern`, and `std` and `core` are always in the extern prelude"
+        correct: true
+      - "`alloc` must be added to `Cargo.toml` first"
+      - "`alloc` only works in the 2015 edition"
+      - "`Rc` is private in `alloc`"
+    explain: "`extern crate alloc;` at the crate root adds it to the extern prelude. Since 2018, other crates rarely need `extern crate`."
+
+  - id: e-leading-colons
+    question: "A binary has its own `mod names { … }`, and its package's library is also `names`. Which path reaches the library?"
+    options:
+      - text: "`::names::greet()`"
+        correct: true
+      - "`names::greet()`"
+      - "`crate::names::greet()`"
+      - "`self::names::greet()`"
+    explain: "A local item hides a crate with the same name, and a leading `::` always names an external crate."
+
+  - id: e-cmd-bin
+    question: "In a package with several binaries, run the one built from `src/bin/report.rs`."
+    accept:
+      - cargo run --bin report
+    pattern: '^cargo run --bin report$'
+    explain: "A file in `src/bin` makes a binary named after the file, and `--bin` picks it."
+
+  - id: e-cmd-verbose
+    question: "Build the current package and print each `rustc` command Cargo runs, with flags such as `--extern`."
+    accept:
+      - cargo build -v
+      - cargo build --verbose
+    pattern: '^cargo build (-v|--verbose)$'
+    explain: "Without `-v`, Cargo prints only the Compiling and Finished lines."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. The checks build your packages without a network, as the lessons' checks did.
+  tasks:
+    - id: p-bank
+      title: A bank in a library
+      goal: |
+        `~/lab/exam_bank` is one binary, with its module `accounts` inline in `src/main.rs`. Make it a package with a library and a binary:
+
+        - the library's crate root, `src/lib.rs`, declares `pub mod accounts;`, and the module's body is in `src/accounts.rs`;
+        - `src/main.rs` declares no modules and uses the library's `Account`, through `exam_bank::accounts`;
+        - `balance_cents` stays private, so other crates can only change a balance with `deposit`.
+
+        The program must still print `ana has 13.25`.
+      hints:
+        - "Move everything between `mod accounts {` and its closing brace into `src/accounts.rs`, without the braces."
+        - "`src/lib.rs` is one line, `pub mod accounts;`."
+        - "In `src/main.rs`, replace the module with `use exam_bank::accounts::Account;` and call `Account::open`."
+      folder: /home/learner/lab/exam_bank
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_bank/src/main.rs ]; then
+          lib /home/learner/lab/exam_bank
+          cat > /home/learner/lab/exam_bank/src/main.rs <<'RS'
+        mod accounts {
+            pub struct Account {
+                pub owner: String,
+                balance_cents: u64,
+            }
+
+            impl Account {
+                pub fn open(owner: &str) -> Account {
+                    Account {
+                        owner: owner.to_string(),
+                        balance_cents: 0,
+                    }
+                }
+
+                pub fn deposit(&mut self, cents: u64) {
+                    self.balance_cents += cents;
+                }
+
+                pub fn balance(&self) -> String {
+                    let (whole, cents) = (self.balance_cents / 100, self.balance_cents % 100);
+                    format!("{whole}.{cents:02}")
+                }
+            }
+        }
+
+        fn main() {
+            let mut account = accounts::Account::open("ana");
+            account.deposit(1250);
+            account.deposit(75);
+            println!("{} has {}", account.owner, account.balance());
+        }
+        RS
+        fi
+      checks:
+        - name: cargo run prints the balance
+          run: sy-run /home/learner/lab/exam_bank
+          expect: ana has 13.25
+        - name: the library and its module each have a file
+          run: cd /home/learner/lab/exam_bank && find src -type f | sort
+          expect: |
+            src/accounts.rs
+            src/lib.rs
+            src/main.rs
+        - name: src/main.rs declares no modules
+          run: grep -c -E '^\s*(pub )?mod ' /home/learner/lab/exam_bank/src/main.rs
+          expect: "0"
+        - name: another crate can open an account and deposit
+          run: |
+            sy-test /home/learner/lab/exam_bank <<'RS'
+            use exam_bank::accounts::Account;
+            #[test]
+            fn deposits() {
+                let mut account = Account::open("bo");
+                account.deposit(5);
+                account.deposit(100);
+                assert_eq!(account.balance(), "1.05");
+                assert_eq!(account.owner, "bo");
+            }
+            RS
+          expect: ok
+        - name: another crate can't read balance_cents
+          run: |
+            sy-test /home/learner/lab/exam_bank <<'RS' | grep -q E0616 && echo private || echo "balance_cents is reachable from another crate"
+            use exam_bank::accounts::Account;
+            #[test]
+            fn reads() {
+                let account = Account::open("bo");
+                assert_eq!(account.balance_cents, 0);
+            }
+            RS
+          expect: private
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_bank
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_bank
+        cat > src/accounts.rs <<'RS'
+        pub struct Account {
+            pub owner: String,
+            balance_cents: u64,
+        }
+
+        impl Account {
+            pub fn open(owner: &str) -> Account {
+                Account {
+                    owner: owner.to_string(),
+                    balance_cents: 0,
+                }
+            }
+
+            pub fn deposit(&mut self, cents: u64) {
+                self.balance_cents += cents;
+            }
+
+            pub fn balance(&self) -> String {
+                let (whole, cents) = (self.balance_cents / 100, self.balance_cents % 100);
+                format!("{whole}.{cents:02}")
+            }
+        }
+        RS
+        cat > src/lib.rs <<'RS'
+        pub mod accounts;
+        RS
+        cat > src/main.rs <<'RS'
+        use exam_bank::accounts::Account;
+
+        fn main() {
+            let mut account = Account::open("ana");
+            account.deposit(1250);
+            account.deposit(75);
+            println!("{} has {}", account.owner, account.balance());
+        }
+        RS
+        cargo build
+
+    - id: p-geometry
+      title: A flat API with a prelude
+      goal: |
+        `~/lab/exam_geometry` is a library whose types are reached as `exam_geometry::shapes::circle::Circle` and `exam_geometry::shapes::square::Square`. Give it a flat public API instead:
+
+        - `exam_geometry::Circle` and `exam_geometry::Square` name the two types;
+        - a public module `prelude` re-exports both, so a user can write `use exam_geometry::prelude::*;`;
+        - `shapes` becomes private, so the long paths no longer work in other crates.
+
+        Keep the types and their `area` methods as they are.
+      hints:
+        - "Remove the `pub` from `pub mod shapes`; the modules inside it can stay `pub`."
+        - "`pub use shapes::circle::Circle;` at the crate root gives the type a short public path; do the same for `Square`."
+        - "`pub mod prelude { pub use crate::{Circle, Square}; }`"
+      folder: /home/learner/lab/exam_geometry
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_geometry/src/lib.rs ]; then
+          lib /home/learner/lab/exam_geometry
+          cat > /home/learner/lab/exam_geometry/src/lib.rs <<'RS'
+        pub mod shapes {
+            pub mod circle {
+                pub struct Circle {
+                    pub r: f64,
+                }
+
+                impl Circle {
+                    pub fn area(&self) -> f64 {
+                        std::f64::consts::PI * self.r * self.r
+                    }
+                }
+            }
+
+            pub mod square {
+                pub struct Square {
+                    pub side: f64,
+                }
+
+                impl Square {
+                    pub fn area(&self) -> f64 {
+                        self.side * self.side
+                    }
+                }
+            }
+        }
+        RS
+        fi
+      checks:
+        - name: Circle and Square are at the crate root
+          run: |
+            sy-test /home/learner/lab/exam_geometry <<'RS'
+            use exam_geometry::{Circle, Square};
+            #[test]
+            fn flat() {
+                assert_eq!(Square { side: 3.0 }.area(), 9.0);
+                assert!((Circle { r: 1.0 }.area() - std::f64::consts::PI).abs() < 1e-9);
+            }
+            RS
+          expect: ok
+        - name: the prelude brings both in
+          run: |
+            sy-test /home/learner/lab/exam_geometry <<'RS'
+            use exam_geometry::prelude::*;
+            #[test]
+            fn prelude() {
+                let total = Circle { r: 2.0 }.area() + Square { side: 2.0 }.area();
+                assert!((total - (4.0 * std::f64::consts::PI + 4.0)).abs() < 1e-9);
+            }
+            RS
+          expect: ok
+        - name: another crate can't reach shapes
+          run: |
+            sy-test /home/learner/lab/exam_geometry <<'RS' | grep -q E0603 && echo private || echo "shapes is still reachable from another crate"
+            use exam_geometry::shapes::circle::Circle;
+            #[test]
+            fn long_path() {
+                assert_eq!(Circle { r: 0.0 }.area(), 0.0);
+            }
+            RS
+          expect: private
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_geometry
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_geometry
+        cat > src/lib.rs <<'RS'
+        mod shapes {
+            pub mod circle {
+                pub struct Circle {
+                    pub r: f64,
+                }
+
+                impl Circle {
+                    pub fn area(&self) -> f64 {
+                        std::f64::consts::PI * self.r * self.r
+                    }
+                }
+            }
+
+            pub mod square {
+                pub struct Square {
+                    pub side: f64,
+                }
+
+                impl Square {
+                    pub fn area(&self) -> f64 {
+                        self.side * self.side
+                    }
+                }
+            }
+        }
+
+        pub use shapes::circle::Circle;
+        pub use shapes::square::Square;
+
+        pub mod prelude {
+            pub use crate::{Circle, Square};
+        }
+        RS
+        cargo build
+
+    - id: p-inventory
+      title: Repair the inventory
+      goal: |
+        `~/lab/exam_inventory` is a library with a private module `store`, which has a child module `report`, and a binary that prints a summary. It doesn't build: a file is in the wrong place, a type is used without an import, and the binary imports `exam_inventory::report`, which doesn't exist. Make it build and print:
+
+        ```
+        milk: 2, tea: 4
+        4 tea
+        ```
+
+        Don't change `src/main.rs`, and keep `store` private: give `report` a public path with a re-export instead.
+      hints:
+        - "`cargo build` names the file it looked for, `src/store/report.rs`; move the file there."
+        - "`store.rs` uses `HashMap`, which is not in the prelude: `use std::collections::HashMap;`."
+        - "In `src/lib.rs`, `pub use store::report;` makes the module reachable as `exam_inventory::report`."
+      folder: /home/learner/lab/exam_inventory
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_inventory/src/lib.rs ]; then
+          lib /home/learner/lab/exam_inventory
+          cat > /home/learner/lab/exam_inventory/src/lib.rs <<'RS'
+        mod store;
+
+        pub use store::Inventory;
+        RS
+          cat > /home/learner/lab/exam_inventory/src/store.rs <<'RS'
+        pub mod report;
+
+        #[derive(Default)]
+        pub struct Inventory {
+            items: HashMap<String, u32>,
+        }
+
+        impl Inventory {
+            pub fn add(&mut self, name: &str, count: u32) {
+                *self.items.entry(name.to_string()).or_insert(0) += count;
+            }
+
+            pub fn count(&self, name: &str) -> u32 {
+                self.items.get(name).copied().unwrap_or(0)
+            }
+
+            pub fn names(&self) -> Vec<&str> {
+                let mut names: Vec<&str> = self.items.keys().map(String::as_str).collect();
+                names.sort();
+                names
+            }
+        }
+        RS
+          cat > /home/learner/lab/exam_inventory/src/report.rs <<'RS'
+        use super::Inventory;
+
+        pub fn summary(inventory: &Inventory) -> String {
+            let lines: Vec<String> = inventory
+                .names()
+                .into_iter()
+                .map(|name| format!("{name}: {}", inventory.count(name)))
+                .collect();
+            lines.join(", ")
+        }
+        RS
+          cat > /home/learner/lab/exam_inventory/src/main.rs <<'RS'
+        use exam_inventory::{Inventory, report};
+
+        fn main() {
+            let mut stock = Inventory::default();
+            stock.add("tea", 3);
+            stock.add("milk", 2);
+            stock.add("tea", 1);
+            println!("{}", report::summary(&stock));
+            println!("{} tea", stock.count("tea"));
+        }
+        RS
+        fi
+      checks:
+        - name: cargo run prints the summary
+          run: sy-run /home/learner/lab/exam_inventory
+          expect: |
+            milk: 2, tea: 4
+            4 tea
+        - name: every file is where its module's path puts it
+          run: cd /home/learner/lab/exam_inventory && find src -type f | sort
+          expect: |
+            src/lib.rs
+            src/main.rs
+            src/store.rs
+            src/store/report.rs
+        - name: src/main.rs still imports report from the library
+          run: grep -c -F 'use exam_inventory::{Inventory, report};' /home/learner/lab/exam_inventory/src/main.rs
+          expect: "1"
+        - name: store stays private
+          run: grep -c -E '^mod store;' /home/learner/lab/exam_inventory/src/lib.rs
+          expect: "1"
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_inventory
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_inventory
+        mkdir -p src/store
+        mv src/report.rs src/store/report.rs
+        sed -i '/^pub mod report;/i use std::collections::HashMap;' src/store.rs
+        sed -i 's/^pub mod report;/\npub mod report;/' src/store.rs
+        cat > src/lib.rs <<'RS'
+        mod store;
+
+        pub use store::{Inventory, report};
+        RS
+        cargo build

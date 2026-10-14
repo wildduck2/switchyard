@@ -354,6 +354,17 @@ it("gives the linux base the Rust add-on in place of the rust profile: the pinne
   })
 })
 
+it("copies the project for sy-test by content and stamps changed files now, so an edit that keeps a file's size within the same second is still graded", () => {
+  const r = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons.find((a) => a.addon.name === "rust")
+  if (!r) throw new Error("the rust add-on is missing")
+  const sytest = new TextDecoder().decode(r.files.find((f) => f.name === "usr/local/bin/sy-test")?.content ?? new Uint8Array())
+  // rsync -a skips a file whose size and whole-second mtime match the copy's, and keeps the source's
+  // mtime, which cargo can take for an old build input; --checksum compares content, and without -t a
+  // copied file gets the time of the copy
+  expect(sytest).toContain('rsync -rlpD --checksum --delete --exclude /target --exclude /.git "$root/" "$work/copy/"')
+  expect(sytest).not.toMatch(/^rsync -a\b/m)
+})
+
 it("keeps the base's GNU coreutils when Rust comes on: a C toolchain without build-essential, which in 26.04 pulls in the Rust ones", () => {
   const r = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons.find((a) => a.addon.name === "rust")
   if (!r) throw new Error("the rust add-on is missing")
