@@ -14,5 +14,6 @@
   "vec-growth",
   "utf8-bytes",
   "hash-buckets",
-  "question-mark-chain"
+  "question-mark-chain",
+  "monomorphization"
 ]
