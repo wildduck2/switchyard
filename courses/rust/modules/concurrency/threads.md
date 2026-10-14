@@ -544,7 +544,7 @@ joined: it panicked
 ```
 
 - `thread::current()` is the `Thread` the code is running on. The main thread is named `main`, and its `ThreadId` is `ThreadId(1)`. Ids are unique within the process, and never reused.
-- `available_parallelism` is "an estimate of the default amount of parallelism a program should use", here 2, the number of cores the sandbox has. More threads than that still run, taking turns on those cores.
+- `available_parallelism` is "an estimate of the default amount of parallelism a program should use", here 2. The machine under the sandbox has 4 CPUs, but the sandbox's quota is two CPUs' worth of time, and on Linux `available_parallelism` takes such a quota into account. More threads than that still run, taking turns.
 - `.name("loader".to_string())` named the thread, and `current().name()` read it back inside it: `Some("loader")`, with its own id, `ThreadId(2)`.
 - The thread's panic message names it: `thread 'loader' (7946) panicked at src/main.rs:13:19`. In a program with many threads, the name says which one failed. The panic went to `join` as an `Err`, and `main` printed `it panicked`.
 
