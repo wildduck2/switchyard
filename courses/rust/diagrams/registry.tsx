@@ -1,5 +1,6 @@
 import type { ComponentType } from "react"
 
+import { FeatureUnification, VersionChoice } from "./cargo"
 import { HashBuckets, Utf8Bytes, VecGrowth } from "./collections"
 import { EnumLayout, PatternPlaces } from "./enums"
 import { QuestionMarkChain } from "./errors"
@@ -46,4 +47,6 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "trait-object-layout": TraitObjectLayout,
   "toolchain-map": ToolchainMap,
   "test-targets": TestTargets,
+  "version-choice": VersionChoice,
+  "feature-unification": FeatureUnification,
 }

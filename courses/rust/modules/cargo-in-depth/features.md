@@ -524,6 +524,10 @@ swatch v0.1.0 (/home/learner/lab/swatch)
 - `cargo tree -e features -i swatch` shows where each of them comes from: `css` from `poster`, `default` from `border`, `names` from `default`. `(command-line)` marks the package Cargo was asked to build.
 - A consequence: "features should be additive. That is, enabling a feature should not disable functionality, and it should usually be safe to enable any combination of features." A feature that took something out of `swatch` would take it out for `border` too, because `poster` asked for it.
 
+```diagram feature-unification
+One swatch in the build, with every feature poster and border ask for.
+```
+
 The resolver unifies features between the packages in a build, with three exceptions in resolver "2" and later: "Features enabled on platform-specific dependencies for target architectures not currently being built are ignored", "Build-dependencies and proc-macros do not share features with normal dependencies", and "Dev-dependencies do not activate features unless building a Cargo target that needs them (like tests or examples)." In those cases a crate can be built twice, with different features.
 
 ## Check yourself

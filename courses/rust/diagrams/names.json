@@ -24,5 +24,7 @@
   "weak-tree",
   "cow-layout",
   "trait-object-layout",
-  "test-targets"
+  "test-targets",
+  "version-choice",
+  "feature-unification"
 ]

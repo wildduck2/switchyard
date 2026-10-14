@@ -142,6 +142,10 @@ $ for r in '1.0.0' '1.1' '1' '0.1' '0.1.0' '~1.0' '1.*' '=1.0.0' '>=0.2, <1.1' '
 - `>=0.2, <1.1` got `1.0.1`: comparisons, and every requirement in a list separated by commas has to hold.
 - `*` got `2.0.0`, the newest version, but not `2.1.0-beta.1`.
 
+```diagram version-choice
+The newest version in each requirement's range, without the yanked one and the pre-release.
+```
+
 A caret requirement is the one to write. The Cargo Book recommends: "When in doubt, use the default version requirement operator." It warns against an upper bound below the next major version in a library: "avoid ">=2.0, <2.4", "2.0.*", or ~2.0), as other packages in the dependency tree may require a newer version, leading to an unresolvable error".
 
 ## When no version matches
