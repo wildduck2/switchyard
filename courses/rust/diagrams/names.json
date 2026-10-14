@@ -16,5 +16,6 @@
   "hash-buckets",
   "question-mark-chain",
   "monomorphization",
-  "longest-regions"
+  "longest-regions",
+  "iterator-pipeline"
 ]

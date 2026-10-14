@@ -5,6 +5,7 @@ import { EnumLayout, PatternPlaces } from "./enums"
 import { QuestionMarkChain } from "./errors"
 import { Monomorphization } from "./generics"
 import { IntegerRanges } from "./integers"
+import { IteratorPipeline } from "./iterators"
 import { LongestRegions } from "./lifetimes"
 import { ModuleFiles } from "./modules"
 import { BorrowTimeline, ReferenceLayout, SliceLayout, StringLayout, StringMove } from "./ownership"
@@ -33,5 +34,6 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "question-mark-chain": QuestionMarkChain,
   monomorphization: Monomorphization,
   "longest-regions": LongestRegions,
+  "iterator-pipeline": IteratorPipeline,
   "toolchain-map": ToolchainMap,
 }
