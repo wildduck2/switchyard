@@ -3,12 +3,11 @@ import "@xterm/xterm/css/xterm.css"
 import { FitAddon } from "@xterm/addon-fit"
 import { WebLinksAddon } from "@xterm/addon-web-links"
 import { type ITheme, Terminal as XTerm } from "@xterm/xterm"
-import { useEffect, useRef } from "react"
-
-import { termId } from "@switchyard/kit/protocol"
+import { useEffect, useRef, useSyncExternalStore } from "react"
 
 import { cn } from "@/lib/utils"
 import { runner } from "@/sandbox/runner-client"
+import { terminalFocus } from "@/sandbox/terminal-focus"
 import { XTERM_OPTIONS } from "@/sandbox/terminal-options"
 
 let probe: CanvasRenderingContext2D | null = null
@@ -98,9 +97,13 @@ function viewOf(term: string): View {
   return v
 }
 
-/** xterm.js view onto a node's shell (`node1`…) */
-export function Terminal({ term, className }: { term: string; className?: string }) {
+/**
+ * xterm.js view onto a node's shell (`node1`…). It takes the keyboard focus when the learner asks
+ * to type in it, once it shows: `shown` is false while the editor covers it.
+ */
+export function Terminal({ term, shown = true, className }: { term: string; shown?: boolean; className?: string }) {
   const host = useRef<HTMLDivElement>(null)
+  const asked = useSyncExternalStore(terminalFocus.subscribe, terminalFocus.asked)
 
   useEffect(() => {
     const el = host.current
@@ -123,18 +126,17 @@ export function Terminal({ term, className }: { term: string; className?: string
 
     const ro = new ResizeObserver(() => requestAnimationFrame(doFit))
     ro.observe(el)
-    const focus = (e: Event) => {
-      const d = (e as CustomEvent<{ node?: number; term?: string }>).detail
-      if ((d?.term ?? termId(d?.node ?? 1)) === term) v.xterm.focus()
-    }
-    window.addEventListener("switchyard:terminal", focus)
 
     return () => {
       ro.disconnect()
-      window.removeEventListener("switchyard:terminal", focus)
       v.box.remove()
     }
   }, [term])
+
+  // after the effect above, which makes the view: a switch to another node's tab makes it then
+  useEffect(() => {
+    if (asked && shown && terminalFocus.take(term)) views.get(term)?.xterm.focus()
+  }, [asked, shown, term])
 
   return <div ref={host} className={cn("h-full min-h-0 w-full overflow-hidden bg-card px-3 py-2 [&_.xterm-viewport]:!bg-transparent", className)} />
 }

@@ -17,6 +17,7 @@ import { EditorFrame, EditorTabLink } from "./editor-frame"
 import { dockView } from "./runner-state"
 import { SetupProgress } from "./setup-progress"
 import { lessonSandboxHref } from "./setup"
+import { terminalFocus } from "./terminal-focus"
 
 const Terminal = lazy(() => import("./terminal").then((m) => ({ default: m.Terminal })))
 
@@ -106,10 +107,12 @@ export function TerminalDock({
   const busy = sb.sandbox.phase === "resetting" || sb.sandbox.phase === "starting" || sb.sandbox.phase === "building"
   const reset = (mode: "soft" | "hard") => runner.reset(mode).catch(() => {})
   const copy = resetCopy(sb.profile, !!sb.sandbox.addons?.some((a) => a.name === "docker"))
+  // a terminal's tab, picked, takes the keyboard too: the learner types without a click into it first
   const pick = (n: number) => {
     setTab(n)
     saveNode(n)
     editorStore.hide()
+    terminalFocus.ask(termId(n))
   }
 
   // "Run" on a code block switches to the node it runs on, whose terminal it types into
@@ -202,7 +205,7 @@ export function TerminalDock({
         <div className="relative min-h-0 flex-1">
           <div className={cn("absolute inset-0", showEditor && "invisible")}>
             <Suspense fallback={<div className="h-full bg-card" />}>
-              <Terminal key={term} term={term} />
+              <Terminal key={term} term={term} shown={!showEditor} />
             </Suspense>
           </div>
           {/* invisible, not unmounted, when a terminal shows: VS Code keeps its files and its language servers' state */}
