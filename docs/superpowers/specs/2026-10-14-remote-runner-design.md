@@ -90,8 +90,9 @@ alone) is forwarded to `http://127.0.0.1:<editor host port>` with the same path 
 - WebSocket: the runner upgrades the browser's connection and opens one to the gate. That one gets
   the browser's headers minus hop-by-hop and `Sec-WebSocket-*` ones, so `Host`, `Origin` and the
   cookies are kept. What the browser sends before the gate answers is queued. After that, text
-  passes as text and binary as binary, both ways. Closing either side closes the other, with its
-  code when the code may be sent and 1011 otherwise.
+  passes as text and binary as binary, both ways. Closing either side closes the other with the
+  same code when that code may be sent (1000 or 3000-4999). Otherwise the gate's side gets 1000,
+  as for a closed tab's 1001, and the browser's side gets 1011, as for a gate that went away.
 - A gate that doesn't answer gets 502 for HTTP, and 1011 for a WebSocket.
 
 The gate in node 1 is unchanged and stays published on the runner machine's 127.0.0.1 only.

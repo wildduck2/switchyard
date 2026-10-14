@@ -8,6 +8,7 @@ import type { Server, ServerWebSocket } from "bun"
 
 import { nodeOfTerm, PROTOCOL, type ServerMsg } from "@switchyard/kit/protocol"
 import { hostOk as hostIn, loopbackHosts } from "./address"
+import { closeTunnel, openTunnel, proxyRequest, type Tunnel, tunnelFor, tunnelMessage, underToken } from "./editor-proxy"
 import { parseClientMsg } from "./messages"
 import { type Sandbox, SandboxError, type Shell } from "./sandbox"
 
@@ -35,6 +36,10 @@ interface Session {
   /** input typed while a terminal is still opening */
   pending: Map<string, string[]>
 }
+
+/** what a socket carries: the app's own session, or a tunnel to the editor */
+type SocketData = Session | { tunnel: Tunnel }
+type TunnelSocket = ServerWebSocket<{ tunnel: Tunnel }>
 
 const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/
 
@@ -65,7 +70,7 @@ function sameToken(a: string, b: string) {
   return x.length === y.length && crypto.timingSafeEqual(x, y)
 }
 
-export function startServer(sandbox: Sandbox, opts: ServerOptions, log: (s: string) => void): Server<Session> {
+export function startServer(sandbox: Sandbox, opts: ServerOptions, log: (s: string) => void): Server<SocketData> {
   const clients = new Set<ServerWebSocket<Session>>()
   // Enough to cover a whole image prepare, because that output is now the thing a page shows
   // while it waits, and a browser that opens or reloads mid-build should see what has happened
@@ -219,16 +224,26 @@ export function startServer(sandbox: Sandbox, opts: ServerOptions, log: (s: stri
 
   const hostOk = opts.hostOk ?? ((host: string | null) => hostIn(host, loopbackHosts(opts.port)))
 
-  return Bun.serve<Session>({
+  return Bun.serve<SocketData>({
     hostname: "127.0.0.1",
     port: opts.port,
     fetch(req, server) {
       const url = new URL(req.url)
       const host = req.headers.get("host")
+      const upgrade = req.headers.get("upgrade")?.toLowerCase() === "websocket"
+      // VS Code, under its token: the origin check is not for it, since its own page, on the
+      // runner's origin, opens these sockets
+      const editor = sandbox.info.editor
+      if (editor && underToken(url.pathname, editor.token)) {
+        if (!hostOk(host)) return new Response("Forbidden", { status: 403 })
+        if (!upgrade) return proxyRequest(req, `http://127.0.0.1:${editor.port}`)
+        if (server.upgrade(req, { data: { tunnel: tunnelFor(req, `ws://127.0.0.1:${editor.port}`) } })) return undefined
+        return new Response("Upgrade failed", { status: 400 })
+      }
       if (url.pathname === "/health" && hostOk(host)) {
         return Response.json({ ok: true, name: "switchyard-runner", version: opts.version, protocol: PROTOCOL }, { headers: { "Cache-Control": "no-store" } })
       }
-      if (req.headers.get("upgrade")?.toLowerCase() === "websocket") {
+      if (upgrade && url.pathname === "/") {
         const origin = req.headers.get("origin")
         if (!hostOk(host)) {
           const name = printable(host ?? "")
@@ -248,10 +263,18 @@ export function startServer(sandbox: Sandbox, opts: ServerOptions, log: (s: stri
     websocket: {
       maxPayloadLength: 4 * 1024 * 1024,
       open(ws) {
-        ws.data.authTimer = setTimeout(() => !ws.data.authed && ws.close(4001, "no hello"), 5000)
+        if ("tunnel" in ws.data) return openTunnel(ws as TunnelSocket)
+        const app = ws as ServerWebSocket<Session>
+        app.data.authTimer = setTimeout(() => !app.data.authed && app.close(4001, "no hello"), 5000)
       },
-      message: onMessage,
-      close: onClose,
+      message(ws, m) {
+        if ("tunnel" in ws.data) return tunnelMessage(ws as TunnelSocket, m)
+        onMessage(ws as ServerWebSocket<Session>, m)
+      },
+      close(ws, code, reason) {
+        if ("tunnel" in ws.data) return closeTunnel(ws as TunnelSocket, code, reason)
+        onClose(ws as ServerWebSocket<Session>)
+      },
     },
   })
 }
