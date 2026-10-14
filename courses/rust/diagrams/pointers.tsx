@@ -338,3 +338,122 @@ export function WeakTree({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** a string's bytes, one cell each */
+function ByteCells({ x, y, text }: { x: number; y: number; text: string }) {
+  const cells = [...text].map((c, i) => ({ c, at: x + i * 36 }))
+  return (
+    <g>
+      {cells.map(({ c, at }) => (
+        <Box key={at} x={at} y={y} w={36} h={40} r={2} tone="plain" label={c} mono />
+      ))}
+    </g>
+  )
+}
+
+/** lowercase("rust") and lowercase("Rust"): a Cow::Borrowed pointing at the bytes it was given, and a Cow::Owned with a buffer of its own */
+export function CowLayout({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 990 460"
+      label="The lesson's lowercase function, called twice. First with tag pointing at the string literal rust, stored in the executable: it returns Cow::Borrowed, which holds what a &str holds, a length of 4 and a pointer, and points at the same four bytes as tag. Then with tag pointing at the literal Rust: it returns Cow::Owned, which holds a String, a capacity of 4, a length of 4 and a pointer to a new heap allocation holding rust, which to_lowercase made. The literal Rust is not changed."
+      caption={caption}
+    >
+      <Text x={180} y={24} bold size={14}>
+        Stack
+      </Text>
+      <Text x={540} y={24} bold size={14}>
+        In the executable
+      </Text>
+      <Text x={865} y={24} bold size={14}>
+        Heap
+      </Text>
+      <Box x={20} y={40} w={320} h={350} tone="plain" dashed />
+      <Box x={440} y={40} w={200} h={350} tone="plain" dashed label="string literals" align="top" />
+      <Box x={760} y={40} w={210} h={350} tone="plain" dashed label="one allocation" align="top" />
+      <Text x={36} y={68} anchor="start" mono size={13} muted>
+        {'lowercase("rust")'}
+      </Text>
+      <Text x={224} y={90} mono size={12} muted>
+        len
+      </Text>
+      <Text x={272} y={90} mono size={12} muted>
+        ptr
+      </Text>
+      <Text x={36} y={121} anchor="start" mono size={13}>
+        tag: &amp;str
+      </Text>
+      <Box x={200} y={98} w={48} h={36} r={4} tone="plain" label="4" mono />
+      <Box x={248} y={98} w={48} h={36} r={4} tone="accent" label="•" mono />
+      <Text x={36} y={183} anchor="start" mono size={13}>
+        lower: Borrowed
+      </Text>
+      <Box x={200} y={160} w={48} h={36} r={4} tone="plain" label="4" mono />
+      <Box x={248} y={160} w={48} h={36} r={4} tone="accent" label="•" mono />
+      <ByteCells x={468} y={128} text="rust" />
+      <Arrow
+        points={[
+          [272, 116],
+          [390, 116],
+          [390, 140],
+          [466, 140],
+        ]}
+        tone="strong"
+      />
+      <Arrow
+        points={[
+          [272, 178],
+          [410, 178],
+          [410, 156],
+          [466, 156],
+        ]}
+        tone="strong"
+      />
+      <Text x={36} y={236} anchor="start" mono size={13} muted>
+        {'lowercase("Rust")'}
+      </Text>
+      <Text x={36} y={285} anchor="start" mono size={13}>
+        tag: &amp;str
+      </Text>
+      <Box x={200} y={262} w={48} h={36} r={4} tone="plain" label="4" mono />
+      <Box x={248} y={262} w={48} h={36} r={4} tone="accent" label="•" mono />
+      <Text x={176} y={314} mono size={12} muted>
+        cap
+      </Text>
+      <Text x={224} y={314} mono size={12} muted>
+        len
+      </Text>
+      <Text x={272} y={314} mono size={12} muted>
+        ptr
+      </Text>
+      <Text x={36} y={345} anchor="start" mono size={13}>
+        lower: Owned
+      </Text>
+      <Box x={152} y={322} w={48} h={36} r={4} tone="plain" label="4" mono />
+      <Box x={200} y={322} w={48} h={36} r={4} tone="plain" label="4" mono />
+      <Box x={248} y={322} w={48} h={36} r={4} tone="accent" label="•" mono />
+      <ByteCells x={468} y={260} text="Rust" />
+      <ByteCells x={794} y={320} text="rust" />
+      <Arrow
+        points={[
+          [272, 280],
+          [466, 280],
+        ]}
+        tone="strong"
+      />
+      <Arrow
+        points={[
+          [272, 340],
+          [792, 340],
+        ]}
+        tone="strong"
+      />
+      <Text x={30} y={420} anchor="start" muted>
+        Borrowed holds what a &amp;str holds, and points at the bytes it was given: nothing is copied.
+      </Text>
+      <Text x={30} y={444} anchor="start" muted>
+        Owned holds a String, with a buffer of its own that to_lowercase made. The literal Rust is left as it was.
+      </Text>
+    </Figure>
+  )
+}

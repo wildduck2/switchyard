@@ -5,7 +5,7 @@ import { describe } from "../sandbox-status"
 
 const state = (over: Partial<RunnerState> & { phase?: RunnerState["sandbox"]["phase"] }): RunnerState => ({
   status: over.status ?? "connected",
-  port: 7681,
+  url: over.url ?? "http://127.0.0.1:7681",
   paired: true,
   profiles: [],
   wanted: {},
@@ -19,6 +19,19 @@ group("describe's word", () => {
     expect(describe(state({ status: "denied" })).word).toBe("Refused")
     expect(describe(state({ status: "offline" })).word).toBe("Offline")
     expect(describe(state({ status: "connecting" })).word).toBe("Connecting")
+    expect(describe(state({ status: "blocked" })).word).toBe("Blocked")
+  })
+
+  it("names the runner by the host it is looked for at", () => {
+    expect(describe(state({ status: "offline" })).detail).toBe("Nothing answers on 127.0.0.1:7681. Is the runner running?")
+    expect(describe(state({ status: "connecting", url: "http://192.168.1.28:4839" })).detail).toBe("Looking for the runner on 192.168.1.28:4839")
+  })
+
+  it("says why a runner the browser will not reach is blocked, and what to do", () => {
+    const d = describe(state({ status: "blocked", url: "http://192.168.1.28:4839" }))
+    expect(d).toMatchObject({ tone: "bad", label: "Runner blocked" })
+    expect(d.detail).toContain("http://192.168.1.28:4839")
+    expect(d.detail).toContain("--tls-cert")
   })
 
   it("names the sandbox's phase once the runner answers", () => {

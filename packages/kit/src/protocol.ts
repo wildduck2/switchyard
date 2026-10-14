@@ -1,10 +1,12 @@
 /**
- * Wire protocol between the web app and the local sandbox runner (apps/runner).
- * JSON messages over one WebSocket on 127.0.0.1.
+ * Wire protocol between the web app and the sandbox runner (apps/runner).
+ * JSON messages over one WebSocket, on 127.0.0.1 unless the runner was started on a network.
  */
 
-export const PROTOCOL = 5
+export const PROTOCOL = 6
 export const DEFAULT_RUNNER_PORT = 4839
+/** where the page looks for the runner unless its pairing names another address */
+export const DEFAULT_RUNNER_URL = `http://127.0.0.1:${DEFAULT_RUNNER_PORT}`
 /** the longest one exec may run; setup scripts get all of it, since they may pull images or download tools */
 export const MAX_EXEC_MS = 300_000
 
@@ -79,7 +81,7 @@ export interface SandboxInfo {
   /** MiB per node */
   memory?: number
   nodes: NodeInfo[]
-  /** node 1 ports published on the learner's 127.0.0.1 */
+  /** node 1's ports, published on the runner's machine: on 127.0.0.1, or on the address it listens on */
   ports: number[]
   /** VS Code in node 1: its port on the learner's 127.0.0.1 and the token its address needs; sent only to paired pages */
   editor?: { port: number; token: string }

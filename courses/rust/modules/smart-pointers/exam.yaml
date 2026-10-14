@@ -1,0 +1,1153 @@
+id: smart-pointers-exam
+title: "[[smart-pointers]] exam: Smart pointers"
+intro: |
+  The practical part asks you to give a recursive type a box and walk it, to give folders in a tree a parent they don't own, and to make a tag that closes itself when it's dropped, text that's copied only when it has to be, and a value worked out once.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: sp-bx-sizes
+    question: "On a 64-bit machine, what do `size_of::<Box<dyn Fn()>>()` and `size_of::<Option<Box<i32>>>()` return?"
+    options:
+      - text: "16 and 8"
+        correct: true
+      - "8 and 16"
+      - "8 and 8"
+      - "16 and 16"
+    explain: "A box of a trait object is two addresses: the value's and its vtable's. A box is never null, so `Option` keeps `None` as the null address and needs no tag: `Option<Box<i32>>` is 8 bytes, as `Box<i32>` is."
+
+  - id: sp-bx-partial-move
+    question: "`let pair = Box::new((String::from(\"left\"), String::from(\"right\")));` and then `let left = pair.0;`. Which line can come next?"
+    options:
+      - text: "`println!(\"{left} {}\", pair.1);`, which prints `left right`"
+        correct: true
+      - "`println!(\"{left} {pair:?}\");`"
+      - "`let again = pair.0;`"
+      - "None of them: `pair.0` can't move out of a box, E0507"
+    explain: "A box lets you move out of what it holds, as `*b` does, and a field at a time too. `pair.1` is still there. `{pair:?}` borrows all of `pair`: E0382, \"borrow of partially moved value: `pair`\"."
+
+  - id: sp-bx-option-self
+    question: "`struct Dir { name: String, parent: Option<Dir> }` What does rustc say?"
+    options:
+      - text: "E0072, recursive type `Dir` has infinite size, and it suggests `parent: Option<Box<Dir>>`"
+        correct: true
+      - "Nothing: an `Option` is a pointer, null for `None`"
+      - "Nothing: an `Option` keeps its value on the heap"
+      - "E0277: `Dir` doesn't implement `Sized`"
+    explain: "An `Option<Dir>` holds a whole `Dir` when it's `Some`, so a `Dir` would hold itself. The help: \"insert some indirection (e.g., a `Box`, `Rc`, or `&`) to break the cycle\". The null pointer is a box's: `Option<Box<Dir>>` is 8 bytes."
+
+  - id: sp-bx-vec-children
+    question: "`struct Node { value: i32, children: Vec<Node> }` What happens?"
+    options:
+      - text: "It compiles, and a `Node` is 32 bytes however many children it has"
+        correct: true
+      - "E0072: `children` has to be a `Vec<Box<Node>>`"
+      - "E0072: a struct can't name itself in a field"
+      - "It compiles, and a `Node` grows with each child pushed"
+    explain: "A `Vec` keeps its elements on the heap and holds a pointer, a capacity and a length, 24 bytes: the indirection is there already. 4 bytes of `value` and 4 of padding make 32."
+
+  - id: sp-bx-push-take
+    question: "A stack's `head` is an `Option<Box<Node>>`. `fn push(&mut self, value: i32) { self.head = Some(Box::new(Node { value, next: self.head })); }` fails. Which body compiles?"
+    options:
+      - text: "`let next = self.head.take(); self.head = Some(Box::new(Node { value, next }));`"
+        correct: true
+      - "`self.head = Some(Box::new(Node { value, next: *self.head }));`"
+      - "`self.head = Some(Box::new(Node { value, next: &self.head }));`"
+      - "`self.head = Some(Box::new(Node { value, next: self.head.clone() }));`, with `Node` as it is"
+    explain: "E0507, \"cannot move out of `self.head` which is behind a mutable reference\": the head can't leave `self` while `self` is only borrowed. `take` moves it out and leaves `None` in its place. `clone` would need `Node: Clone`."
+
+  - id: sp-de-two-stars
+    question: "`MyBox<T>` implements `Deref<Target = T>`, and `y` is `MyBox::new(MyBox::new(5))`. Which assertion compiles?"
+    options:
+      - text: "`assert_eq!(5, **y);`"
+        correct: true
+      - "`assert_eq!(5, *y);`"
+      - "`assert_eq!(5, y);`"
+      - "None of them: `*` can't be used twice on one value"
+    explain: "Each `*` goes one level down: `*y` is the inner `MyBox<i32>`, and `**y` is the `5`. With `*y` alone, E0277: \"can't compare `{integer}` with `MyBox<{integer}>`\"."
+
+  - id: sp-de-for-loop
+    question: "`struct Stack(Vec<i32>)` implements `Deref<Target = Vec<i32>>`, and `s` is a `Stack`. Which line doesn't compile?"
+    options:
+      - text: "`for x in &s {}`"
+        correct: true
+      - "`for x in s.iter() {}`"
+      - "`let n = s.len();`"
+      - "`let first = s.first();`"
+    explain: "A `for` loop hands `&s` to `IntoIterator::into_iter`, a generic function, and deref coercion only happens where the type wanted is known: E0277, \"`&Stack` is not an iterator\". A method call looks through `Deref` to `Vec` and the slice, so the other three find their methods."
+
+  - id: sp-de-match-str
+    question: "`name` is a `String`. Which `match` can have the arm `\"admin\" => …`?"
+    options:
+      - text: "`match &*name`"
+        correct: true
+      - "`match &name`"
+      - "`match name`"
+      - "`match name.clone()`"
+    explain: "`*name` goes through `String`'s `Deref` to a `str`, and `&` borrows it: a `&str`, the type of `\"admin\"`. A pattern isn't a place where coercion happens, so `&name` stays a `&String`: E0308, \"expected `&String`, found `&str`\". For `match name`, rustc's help is `name.as_str()`."
+
+  - id: sp-de-mut-fn
+    question: "`MyBox<String>` implements `Deref` and not `DerefMut`. `fn shout(s: &mut String)`, and `m` is a `let mut` `MyBox<String>`. What does `shout(&mut m);` do?"
+    options:
+      - text: "E0596, cannot borrow data in dereference of `MyBox<String>` as mutable"
+        correct: true
+      - "It compiles: `m` is `mut`, so `&mut m` becomes a `&mut String`"
+      - "E0308: no coercion is tried for a `&mut`"
+      - "It compiles, and `shout` changes a copy of the `String`"
+    explain: "From `&mut MyBox<String>` to `&mut String` takes `DerefMut`. The help: \"trait `DerefMut` is required to modify through a dereference, but it is not implemented for `MyBox<String>`\"."
+
+  - id: sp-de-mut-to-shared
+    question: "`m` is a `let mut` `MyBox<String>`, with `Deref` and `DerefMut`. `fn read(s: &str) -> usize` returns `s.len()`. What does `read(&mut m)` do?"
+    options:
+      - text: "It compiles and returns the length: a `&mut` coerces to a `&` through `Deref`"
+        correct: true
+      - "E0308: `read` wants a `&str`, and `&mut m` is a mutable reference"
+      - "E0596: `read` would borrow `m` mutably"
+      - "It compiles only when `read` takes `&mut str`"
+    explain: "It's the third of deref coercion's three cases: \"From &mut T to &U when T: Deref<Target=U>\". A mutable borrow can always stand in for a shared one; a shared one never coerces to a mutable one."
+
+  - id: sp-de-two-impls
+    question: "`struct Name(String)` has `impl Deref for Name` with `Target = String`. A second `impl Deref for Name`, with `Target = str`, is added. What does rustc say?"
+    options:
+      - text: "E0119, conflicting implementations of trait `Deref` for type `Name`"
+        correct: true
+      - "Nothing: `*name` takes the target the code around it needs"
+      - "Nothing: the second `impl` replaces the first"
+      - "E0207: `Target` isn't constrained"
+    explain: "`Target` is an associated type, so a type implements `Deref` once, and `*name` has one meaning. To lend both, `deref` returns `&String`, and coercion goes on from `&String` to `&str`."
+
+  - id: sp-dr-assign
+    question: "`Noisy` prints `drop` and its name when it's dropped. `let mut x = Noisy(\"one\");`, then `x = Noisy(\"two\");`, then `println!(\"end of main\");`, and `main` ends. What prints?"
+    options:
+      - text: "`drop one`, `end of main`, `drop two`"
+        correct: true
+      - "`end of main`, `drop two`, `drop one`"
+      - "`end of main`, `drop two`: the old value is forgotten"
+      - "`end of main`, `drop one`, `drop two`"
+    explain: "Assigning to a variable that holds a value drops the old value then and there. `x` holds `two` until the end of `main`."
+
+  - id: sp-dr-vec-order
+    question: "`let _x = Noisy(\"x\"); let _v = vec![Noisy(\"a\"), Noisy(\"b\"), Noisy(\"c\")]; let _y = Noisy(\"y\");`, and `main` ends. In what order are they dropped?"
+    options:
+      - text: "y, a, b, c, x"
+        correct: true
+      - "y, c, b, a, x"
+      - "x, a, b, c, y"
+      - "c, b, a, y, x"
+    explain: "Variables are dropped in the reverse of the order they were declared in: `_y`, `_v`, `_x`. A `Vec` drops its elements first to last."
+
+  - id: sp-dr-temporary
+    question: "In which line is the `Noisy` dropped only at the end of the block?"
+    options:
+      - text: "`let r = &Noisy(\"kept\");`"
+        correct: true
+      - "`let n = Noisy(\"temp\").0.len();`"
+      - "`println!(\"{}\", Noisy(\"shown\").0);`"
+      - "`let _ = Noisy(\"ignored\");`"
+    explain: "A temporary is dropped at the end of its statement, unless a `let` borrows it: temporary lifetime extension keeps it as long as `r`. `let _ =` binds nothing, so that value is dropped at once."
+
+  - id: sp-dr-copy
+    question: "`#[derive(Clone, Copy)] struct Ticket(u32);` and `impl Drop for Ticket`. What does rustc say?"
+    options:
+      - text: "E0184: `Copy` can't be implemented for a type that has a destructor"
+        correct: true
+      - "Nothing: each copy's `drop` runs when the copy goes out of scope"
+      - "Nothing: a `Copy` value is never dropped, so `drop` never runs"
+      - "E0040: `Drop` can't be implemented for a type that derives traits"
+    explain: "\"the trait `Copy` cannot be implemented for this type; the type has a destructor\". A copy is the same bytes again, and for a type that owns something, two destructors would free it twice."
+
+  - id: sp-dr-explicit
+    question: "`x` implements `Drop`, and `main` calls `x.drop();`. What does rustc say?"
+    options:
+      - text: "E0040, explicit use of destructor method, with the help to write `drop(x)`"
+        correct: true
+      - "Nothing: it runs the destructor early"
+      - "E0599: no method named `drop`"
+      - "Nothing, and `x` is dropped twice"
+    explain: "`Drop::drop` takes `&mut self`, so `x` would still be there after it, to be dropped again at the end of the scope. `drop(x)`, from the prelude, takes `x` by value."
+
+  - id: sp-dr-abort
+    question: "`main` holds `let _guard = Noisy(\"guard\");` and then indexes past the end of an empty `Vec`. In which case does `drop guard` print?"
+    options:
+      - text: "With the default `panic = \"unwind\"`: the panic unwinds `main`'s frame and drops what it holds"
+        correct: true
+      - "With `panic = \"abort\"` in `[profile.dev]`"
+      - "Neither: a panic never runs destructors"
+      - "Both"
+    explain: "Unwinding runs the destructors of each frame it leaves: `drop guard` prints after the panic's message, and the exit status is 101. With `panic = \"abort\"`, the process ends at the panic: no destructors, and exit status 134."
+
+  - id: sp-rc-count-fn
+    question: "`fn count(list: Rc<String>) -> usize { Rc::strong_count(&list) }`. With `let a = Rc::new(String::from(\"shared\"));`, `let inside = count(Rc::clone(&a));`. What are `inside` and `Rc::strong_count(&a)` after that?"
+    options:
+      - text: "2 and 1"
+        correct: true
+      - "2 and 2"
+      - "1 and 1"
+      - "1 and 2"
+    explain: "Inside `count` there are two owners, `a` and `list`. `list` is dropped when `count` returns, and the count goes back to 1."
+
+  - id: sp-rc-ptr-eq
+    question: "`let a = Rc::new(5); let b = Rc::new(5); let c = Rc::clone(&a);` What does `println!(\"{} {} {}\", a == b, Rc::ptr_eq(&a, &b), Rc::ptr_eq(&a, &c));` print?"
+    options:
+      - text: "`true false true`"
+        correct: true
+      - "`false false true`"
+      - "`true true true`"
+      - "`false false false`"
+    explain: "`==` on two `Rc`s compares the values they point at. `Rc::ptr_eq` compares the addresses: `a` and `c` share one allocation, and `b` has its own."
+
+  - id: sp-rc-get-mut
+    question: "`let mut a = Rc::new(5); let b = Rc::clone(&a);` What does `Rc::get_mut(&mut a)` return, and what does it return after `drop(b)`?"
+    options:
+      - text: "`None`, and then `Some`, with a `&mut` to the 5"
+        correct: true
+      - "`Some` both times"
+      - "It panics, and then `Some`"
+      - "`None` both times: an `Rc` never lends a `&mut`"
+    explain: "`get_mut` lends a `&mut` only when it's the one `Rc` there is, with no `Weak` either, and `None` otherwise. An `.unwrap()` on that `None` panics: \"called `Option::unwrap()` on a `None` value\"."
+
+  - id: sp-rc-into-inner
+    question: "`let a = Rc::new(String::from(\"x\")); let b = Rc::clone(&a);` What does `Rc::into_inner(a)` return, and what's `Rc::strong_count(&b)` after it?"
+    options:
+      - text: "`None`, and 1: `a` is gone either way"
+        correct: true
+      - "`Some(\"x\")`, a clone, and 1"
+      - "`None`, and 2: `a` is handed back"
+      - "It panics, since `b` still points at the string"
+    explain: "`into_inner` takes the `Rc` by value, and only the last owner gets the value back. Any other gets `None`, and its `Rc` is dropped: `Rc::into_inner(b)` then returns `Some(\"x\")`. `try_unwrap` is the one that hands the `Rc` back, in an `Err`."
+
+  - id: sp-rc-drop-order
+    question: "`let a = Rc::new(Noisy(\"shared\")); let b = Rc::clone(&a); drop(a); println!(\"a dropped\"); drop(b); println!(\"b dropped\");` What prints?"
+    options:
+      - text: "`a dropped`, `drop shared`, `b dropped`"
+        correct: true
+      - "`drop shared`, `a dropped`, `b dropped`"
+      - "`drop shared`, `a dropped`, `drop shared`, `b dropped`"
+      - "`a dropped`, `b dropped`, `drop shared`"
+    explain: "Dropping an `Rc` takes one off the count. The value is dropped with its last owner, `b`."
+
+  - id: sp-rf-same-statement
+    question: "`let v = RefCell::new(vec![1, 2]);` What does `v.borrow_mut().push(v.borrow().len());` do?"
+    options:
+      - text: "It panics: \"RefCell already mutably borrowed\""
+        correct: true
+      - "It pushes 2"
+      - "E0502: `v` is borrowed mutably and immutably in one statement"
+      - "It pushes 3, the length after the push"
+    explain: "The receiver comes first: `borrow_mut()` returns a `RefMut` that lives to the end of the statement, and the argument's `borrow()` finds it. The compiler doesn't see it; `RefCell` checks when the program runs. `let n = v.borrow().len();` on a line of its own ends that borrow first."
+
+  - id: sp-rf-cell-hits
+    question: "`struct Page { hits: Cell<u32> }`. Which body of `fn hit(&self)` compiles?"
+    options:
+      - text: "`self.hits.set(self.hits.get() + 1);`"
+        correct: true
+      - "`self.hits += 1;`"
+      - "`*self.hits.get_mut() += 1;`"
+      - "`self.hits.get() += 1;`"
+    explain: "A `Cell` hands out copies with `get` and takes a new value with `set`; it never lends a reference to what it holds. `+=` is E0368, \"binary assignment operation `+=` cannot be applied to type `Cell<u32>`\". `get_mut` needs `&mut self`: E0596. `get()` is a value, not a place: E0067, \"invalid left-hand side of assignment\"."
+
+  - id: sp-rf-try-borrow-mut
+    question: "`let c = RefCell::new(5); let r = c.borrow();` While `r` lives, what does `c.try_borrow_mut()` return?"
+    options:
+      - text: "An `Err`, which prints as `RefCell already borrowed`"
+        correct: true
+      - "`Ok`: the `try_` methods wait for the borrow to end"
+      - "`None`"
+      - "It panics, as `borrow_mut` would"
+    explain: "The `try_` methods return what `borrow_mut` and `borrow` would panic with. `c.borrow_mut()` here panics with the same words: \"RefCell already borrowed\"."
+
+  - id: sp-rf-rc-refcell
+    question: "`let shared = Rc::new(RefCell::new(0)); let a = Rc::clone(&shared); *a.borrow_mut() += 10;` What's `*shared.borrow()` now?"
+    options:
+      - text: "10"
+        correct: true
+      - "0: `a` changed a copy of its own"
+      - "It panics: two `Rc`s can't both borrow the cell"
+      - "E0596: `a` isn't `mut`"
+    explain: "Both `Rc`s point at one `RefCell`. `borrow_mut` takes `&self`, so `a` needn't be `mut`, and its `RefMut` is dropped at the end of the statement, before `shared` borrows."
+
+  - id: sp-rf-mock
+    question: "Why does the mock messenger keep the messages it's sent in a `RefCell<Vec<String>>`?"
+    options:
+      - text: "The trait's `send` takes `&self`, and a `RefCell` lets the mock push through a `&self`"
+        correct: true
+      - "A `Vec` can't be a field of a struct that implements a trait"
+      - "`RefCell` makes the mock safe to share between the test threads"
+      - "`RefCell` checks the messages when the test compiles"
+    explain: "Making `send` take `&mut self` would change the trait for every type that implements it, for the sake of a test. With a `RefCell`, the borrow rules are checked when the program runs."
+
+  - id: sp-cy-counts
+    question: "`let a = Rc::new(5); let w1 = Rc::downgrade(&a); let w2 = Weak::clone(&w1); let s = w1.upgrade().unwrap();` What are `Rc::strong_count(&a)` and `Rc::weak_count(&a)`?"
+    options:
+      - text: "2 and 2"
+        correct: true
+      - "1 and 2"
+      - "2 and 1"
+      - "3 and 2"
+    explain: "`upgrade` returns a new `Rc`, `s`, so there are two strong owners, `a` and `s`. `w1` and `w2` are the two `Weak`s: `upgrade` doesn't use `w1` up."
+
+  - id: sp-cy-scope
+    question: "`let w: Weak<Noisy>;`, then a block: `let a = Rc::new(Noisy(\"a\")); w = Rc::downgrade(&a);`. After the block, what are `w.upgrade().is_none()` and `w.strong_count()`?"
+    options:
+      - text: "`true` and 0, and `drop a` printed at the end of the block"
+        correct: true
+      - "`false` and 1: the `Weak` keeps the `Noisy` alive"
+      - "`true` and 1"
+      - "It doesn't compile: `w` outlives `a`"
+    explain: "A `Weak` doesn't own the value, so the value goes with its last `Rc`. The `Weak` still points at the allocation, which keeps the counts, and `upgrade` finds the strong count at 0."
+
+  - id: sp-cy-weak-new
+    question: "`let w: Weak<i32> = Weak::new();` What do `w.upgrade()`, `w.strong_count()` and `w.weak_count()` return?"
+    options:
+      - text: "`None`, 0 and 0"
+        correct: true
+      - "`None`, 0 and 1"
+      - "`Some(0)`, 1 and 1"
+      - "It panics: there's no value to point at"
+    explain: "`Weak::new` allocates nothing: it's the `Weak` for a parent that isn't there yet, as the tree's leaf starts with. With no allocation there are no counts to read, so both are 0, the weak one too."
+
+  - id: sp-cy-leak
+    question: "In Listing 15-26, `a` and `b` point at each other. `List` is given a `Drop` that prints its number. What does it print at the end of `main`?"
+    options:
+      - text: "Nothing: each list is held by the other, so neither count gets to 0"
+        correct: true
+      - "`drop 10`, then `drop 5`"
+      - "`drop 5`, then `drop 10`"
+      - "`drop 10` only"
+    explain: "Dropping `b` takes its count from 2 to 1, and dropping `a` takes its count from 2 to 1. A count of 1 drops nothing, and the program ends with both lists on the heap."
+
+  - id: sp-cy-break
+    question: "Before the end of that `main`, `if let Some(link) = a.tail() { *link.borrow_mut() = Rc::new(Nil); }` is added. What prints now?"
+    options:
+      - text: "`drop 10`, then `drop 5`"
+        correct: true
+      - "Nothing: the cycle was made, and it stays"
+      - "`drop 5`, then `drop 10`"
+      - "It panics: `a`'s tail is borrowed already"
+    explain: "`a`'s tail no longer points at `b`, so `b` has one owner, the variable. `b` is dropped first, as it was declared last: `drop 10`, and with it its tail, an `Rc` of `a`, which leaves `a` one owner. Then `a`: `drop 5`."
+
+  - id: sp-ol-once
+    question: "`let cell = OnceCell::new();`, and a loop runs three times: `let v = cell.get_or_init(|| { println!(\"init\"); 42 }); println!(\"{v}\");`. What prints?"
+    options:
+      - text: "`init` once, then `42` three times"
+        correct: true
+      - "`init` and `42`, three times each"
+      - "`42` three times: the closure's `println!` doesn't run"
+      - "It panics the second time round: the cell is set already"
+    explain: "`get_or_init` runs the closure only while the cell is empty. After that it returns a reference to what's in it."
+
+  - id: sp-ol-reentrant
+    question: "`cell` is an empty `OnceCell<i32>`. What does `let v = cell.get_or_init(|| *cell.get_or_init(|| 2) + 1);` do?"
+    options:
+      - text: "It panics: \"reentrant init\""
+        correct: true
+      - "`v` is 3"
+      - "`v` is 2"
+      - "It doesn't compile: the outer closure borrows `cell`"
+    explain: "The inner call sets the cell to 2, and then the outer closure returns 3 for a cell that's set already. `OnceCell` panics rather than overwrite a value that a reference may point at."
+
+  - id: sp-ol-oncelock-set
+    question: "`static PORT: OnceLock<u16> = OnceLock::new();` `main` calls `PORT.set(80)`, `PORT.set(81)` and `PORT.get()`. What do the three return?"
+    options:
+      - text: "`Ok(())`, `Err(81)` and `Some(80)`"
+        correct: true
+      - "`Ok(())`, `Ok(())` and `Some(81)`"
+      - "`Ok(())`, and then a panic"
+      - "`Ok(())`, `Err(80)` and `Some(80)`"
+    explain: "A `OnceLock` is set once. `set` on a lock that's set hands back the value it was given, in an `Err`."
+
+  - id: sp-ol-cow-strip
+    question: "`fn strip(s: &str) -> Cow<'_, str>` returns `Cow::Owned(s.replace(' ', \"\"))` when `s` has a space, and `Cow::Borrowed(s)` when it hasn't. What do `strip(\"ab\")` and `strip(\"a b\")` return?"
+    options:
+      - text: "A `Borrowed` and an `Owned`, which both print `ab`"
+        correct: true
+      - "An `Owned` both times"
+      - "A `Borrowed` both times: `replace` borrows"
+      - "A `Borrowed` of `ab` and a `Borrowed` of `a b`"
+    explain: "Only the string that changes is made anew. A `Cow<str>` implements `Display` and `Deref<Target = str>`, so a caller uses either one as a `&str`, and needn't know which it got."
+
+  - id: sp-ol-to-mut-once
+    question: "`Item`'s `clone` prints `clone` and its number. `let items = [Item(1), Item(2)]; let mut c = Cow::Borrowed(&items[..]);`, then `c.to_mut().push(Item(3));` and `c.to_mut().push(Item(4));`. What prints?"
+    options:
+      - text: "`clone 1` and `clone 2`, once"
+        correct: true
+      - "`clone 1` and `clone 2`, twice"
+      - "Nothing: `push` doesn't clone"
+      - "`clone 1`, `clone 2` and `clone 3`"
+    explain: "The first `to_mut` finds a `Borrowed` slice: it clones it into a `Vec`, and `c` is `Owned` from then on. The second finds it `Owned` and lends the `Vec` as it is."
+
+  - id: sp-ol-cow-return
+    question: "`fn shout(s: &str) -> Cow<'_, str> { s.to_uppercase() }` What does rustc say?"
+    options:
+      - text: "E0308, expected `Cow<'_, str>`, found `String`, with the help to add `.into()`"
+        correct: true
+      - "Nothing: a `String` coerces to a `Cow`"
+      - "E0515: it returns a value that references `s`"
+      - "E0106: the `Cow` needs a named lifetime"
+    explain: "A returned value isn't converted with `From` on its own. The help: \"call `Into::into` on this expression to convert `String` into `Cow<'_, str>`\", which makes it a `Cow::Owned`."
+
+  - id: sp-cmd-explain-e0015
+    question: "Print rustc's full explanation of E0015, the error for a `static` whose value calls a function that isn't `const`."
+    accept:
+      - rustc --explain E0015
+    pattern: '^rustc --explain [Ee]0015$'
+    explain: "It starts: \"A non-`const` function was called in a `const` context.\" `LazyLock` gets around it: `LazyLock::new` is a `const fn` that only keeps the closure."
+
+  - id: sp-cmd-valgrind-reachable
+    question: "`tree` is built. Run `target/debug/tree` under Valgrind, with each still-reachable block shown with the calls that allocated it."
+    accept:
+      - valgrind --leak-check=full --show-leak-kinds=reachable target/debug/tree
+    pattern: '^valgrind (--leak-check=full --show-leak-kinds=(reachable|all)|--show-leak-kinds=(reachable|all) --leak-check=full) (\./)?target/debug/tree$'
+    explain: "`--leak-check=full` shows each block, and `--show-leak-kinds=reachable` adds the still-reachable ones, which it leaves out by default. A program that leaks nothing has two: the runtime's record of the main thread, 4 and 544 bytes, made in `set_current_info` before `main` runs."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. The checks build your packages without a network, as the lessons' checks did.
+  tasks:
+    - id: p-tree
+      title: A tree of boxes
+      goal: |
+        `~/lab/exam_tree` is a binary search tree of numbers: each node keeps the numbers smaller than its own in its left subtree and the larger ones in its right. It doesn't build, and its methods aren't written. Make the tree build, and write:
+
+        - `insert(value)` adds the number and returns `true`, or returns `false` when the tree has it already
+        - `contains(value)` says whether the tree has the number, looking down one side at each node
+        - `len()` is how many numbers the tree holds, and `to_vec()` returns them from the smallest to the largest
+        - `depth()` is how many nodes the longest path down from the root goes through: 0 for an empty tree, and 1 for a tree of one number
+      hints:
+        - "A `Tree` holds an `Option<Node>`, and a `Node` holds two `Tree`s: E0072. A box breaks the cycle: `root: Option<Box<Node>>`."
+        - "`match &mut self.root` gives `None` or a `&mut Box<Node>`. In the `None` arm, `self.root = Some(Box::new(Node { … }))`. `value.cmp(&node.value)` says which side to go down."
+        - "`to_vec` is the left subtree's numbers, then the node's, then the right subtree's. A helper that takes `&mut Vec<i32>` pushes them all into one `Vec`."
+      folder: /home/learner/lab/exam_tree
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_tree/src/lib.rs ]; then
+          lib /home/learner/lab/exam_tree
+          cat > /home/learner/lab/exam_tree/src/lib.rs <<'RS'
+        //! A binary search tree of numbers: each node keeps the smaller numbers on its left and the
+        //! larger ones on its right.
+
+        /// A tree of numbers, each one at most once. An empty tree has no root.
+        #[derive(Debug, Default)]
+        pub struct Tree {
+            root: Option<Node>,
+        }
+
+        #[derive(Debug)]
+        struct Node {
+            value: i32,
+            left: Tree,
+            right: Tree,
+        }
+
+        impl Tree {
+            pub fn new() -> Self {
+                Tree::default()
+            }
+
+            /// Adds `value` and returns `true`, or returns `false` when the tree has it already.
+            pub fn insert(&mut self, value: i32) -> bool {
+                todo!()
+            }
+
+            pub fn contains(&self, value: i32) -> bool {
+                todo!()
+            }
+
+            /// How many numbers the tree holds.
+            pub fn len(&self) -> usize {
+                todo!()
+            }
+
+            pub fn is_empty(&self) -> bool {
+                self.root.is_none()
+            }
+
+            /// The numbers from the smallest to the largest.
+            pub fn to_vec(&self) -> Vec<i32> {
+                todo!()
+            }
+
+            /// How many nodes the longest path down from the root goes through: 0 for an empty tree.
+            pub fn depth(&self) -> usize {
+                todo!()
+            }
+        }
+        RS
+          (cd /home/learner/lab/exam_tree && cargo generate-lockfile --offline -q)
+        fi
+      checks:
+        - name: the tree passes the tests
+          run: |
+            sy-test /home/learner/lab/exam_tree <<'RS'
+            use exam_tree::Tree;
+
+            fn tree_of(values: &[i32]) -> Tree {
+                let mut tree = Tree::new();
+                for &v in values {
+                    tree.insert(v);
+                }
+                tree
+            }
+
+            #[test]
+            fn an_empty_tree_holds_nothing() {
+                let tree = Tree::new();
+                assert!(tree.is_empty());
+                assert_eq!(tree.len(), 0);
+                assert_eq!(tree.depth(), 0);
+                assert!(!tree.contains(1));
+                assert_eq!(tree.to_vec(), Vec::<i32>::new());
+            }
+
+            #[test]
+            fn insert_adds_each_number_once() {
+                let mut tree = Tree::new();
+                assert!(tree.insert(5));
+                assert!(tree.insert(3));
+                assert!(tree.insert(8));
+                assert!(!tree.insert(3));
+                assert!(!tree.insert(5));
+                assert_eq!(tree.len(), 3);
+                assert!(!tree.is_empty());
+            }
+
+            #[test]
+            fn contains_finds_numbers_on_both_sides() {
+                let tree = tree_of(&[50, 30, 70, 20, 40, 60, 80]);
+                for v in [50, 30, 70, 20, 40, 60, 80] {
+                    assert!(tree.contains(v), "{v} is in the tree");
+                }
+                for v in [10, 35, 55, 90] {
+                    assert!(!tree.contains(v), "{v} isn't in the tree");
+                }
+            }
+
+            #[test]
+            fn len_counts_both_sides() {
+                assert_eq!(tree_of(&[50, 30, 70, 20, 40, 60, 80]).len(), 7);
+                assert_eq!(tree_of(&[1, 2, 3, 4]).len(), 4);
+                assert_eq!(tree_of(&[4, 3, 2, 1]).len(), 4);
+            }
+
+            #[test]
+            fn to_vec_runs_from_the_smallest_to_the_largest() {
+                let tree = tree_of(&[50, 30, 70, 20, 40, 60, 80, 30]);
+                assert_eq!(tree.to_vec(), [20, 30, 40, 50, 60, 70, 80]);
+            }
+
+            #[test]
+            fn depth_counts_the_nodes_on_the_longest_path() {
+                assert_eq!(tree_of(&[2, 1, 3]).depth(), 2);
+                assert_eq!(tree_of(&[1, 2, 3, 4, 5]).depth(), 5);
+                assert_eq!(tree_of(&[5, 4, 3, 2, 1]).depth(), 5);
+                assert_eq!(tree_of(&[3, 1, 2, 5, 4, 6, 7]).depth(), 4);
+            }
+
+            #[test]
+            fn a_thousand_numbers_in_a_mixed_order() {
+                let mut tree = Tree::new();
+                // 389 and 1000 have no factor in common, so this gives every number below 1000 once
+                for i in 0..1000 {
+                    assert!(tree.insert(i * 389 % 1000));
+                }
+                assert_eq!(tree.len(), 1000);
+                assert_eq!(tree.to_vec(), (0..1000).collect::<Vec<_>>());
+                assert!(tree.contains(999) && !tree.contains(1000));
+            }
+            RS
+          expect: ok
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_tree
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_tree
+        cat > src/lib.rs <<'RS'
+        //! A binary search tree of numbers: each node keeps the smaller numbers on its left and the
+        //! larger ones on its right.
+
+        use std::cmp::Ordering;
+
+        /// A tree of numbers, each one at most once. An empty tree has no root.
+        #[derive(Debug, Default)]
+        pub struct Tree {
+            root: Option<Box<Node>>,
+        }
+
+        #[derive(Debug)]
+        struct Node {
+            value: i32,
+            left: Tree,
+            right: Tree,
+        }
+
+        impl Tree {
+            pub fn new() -> Self {
+                Tree::default()
+            }
+
+            /// Adds `value` and returns `true`, or returns `false` when the tree has it already.
+            pub fn insert(&mut self, value: i32) -> bool {
+                match &mut self.root {
+                    None => {
+                        self.root = Some(Box::new(Node {
+                            value,
+                            left: Tree::new(),
+                            right: Tree::new(),
+                        }));
+                        true
+                    }
+                    Some(node) => match value.cmp(&node.value) {
+                        Ordering::Less => node.left.insert(value),
+                        Ordering::Greater => node.right.insert(value),
+                        Ordering::Equal => false,
+                    },
+                }
+            }
+
+            pub fn contains(&self, value: i32) -> bool {
+                match &self.root {
+                    None => false,
+                    Some(node) => match value.cmp(&node.value) {
+                        Ordering::Less => node.left.contains(value),
+                        Ordering::Greater => node.right.contains(value),
+                        Ordering::Equal => true,
+                    },
+                }
+            }
+
+            /// How many numbers the tree holds.
+            pub fn len(&self) -> usize {
+                self.root
+                    .as_ref()
+                    .map_or(0, |node| 1 + node.left.len() + node.right.len())
+            }
+
+            pub fn is_empty(&self) -> bool {
+                self.root.is_none()
+            }
+
+            /// The numbers from the smallest to the largest.
+            pub fn to_vec(&self) -> Vec<i32> {
+                let mut out = Vec::new();
+                self.collect(&mut out);
+                out
+            }
+
+            fn collect(&self, out: &mut Vec<i32>) {
+                if let Some(node) = &self.root {
+                    node.left.collect(out);
+                    out.push(node.value);
+                    node.right.collect(out);
+                }
+            }
+
+            /// How many nodes the longest path down from the root goes through: 0 for an empty tree.
+            pub fn depth(&self) -> usize {
+                self.root
+                    .as_ref()
+                    .map_or(0, |node| 1 + node.left.depth().max(node.right.depth()))
+            }
+        }
+        RS
+        cargo build
+
+    - id: p-folders
+      title: Folders that know their parent
+      goal: |
+        `~/lab/exam_folders` keeps folders in a tree. Each folder owns the folders in it, and knows the folder it's in, its parent. It builds, but a folder owns its parent too, so a tree of folders is never dropped, and `path` and `children` aren't written. Make these work:
+
+        - `Folder::add(&parent, child)` puts `child` in `parent`: `parent.children()` has it, and `child.parent()` is `parent`
+        - a folder doesn't own its parent: when the last `Rc` of the top folder is dropped, every folder in the tree is dropped, and a folder whose parent is gone has no parent
+        - `children()` returns the names of the folders in this one, in the order they were put in it
+        - `path()` returns the names from the top folder down to this one, joined by `/`: `home/ana/notes`
+      hints:
+        - "A child that holds its parent with an `Rc` makes a cycle: the parent owns the child, and the child the parent. Hold the parent with a `Weak`: `RefCell<Weak<Folder>>`, which starts as `Weak::new()`."
+        - "`Rc::downgrade(&parent)` makes the `Weak`, and `upgrade()` gives an `Rc` back, or `None` once the parent is gone."
+        - "`path` climbs: start with this folder's name, and push each parent's name while `parent()` returns one, then turn the list round and `join(\"/\")`."
+      folder: /home/learner/lab/exam_folders
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_folders/src/lib.rs ]; then
+          lib /home/learner/lab/exam_folders
+          cat > /home/learner/lab/exam_folders/src/lib.rs <<'RS'
+        //! Folders in a tree: each folder owns the folders in it, and knows the folder it's in.
+
+        use std::cell::RefCell;
+        use std::rc::Rc;
+
+        pub struct Folder {
+            pub name: String,
+            parent: RefCell<Option<Rc<Folder>>>,
+            children: RefCell<Vec<Rc<Folder>>>,
+        }
+
+        impl Folder {
+            /// A folder in no folder, with no folders in it.
+            pub fn new(name: &str) -> Rc<Folder> {
+                Rc::new(Folder {
+                    name: name.to_string(),
+                    parent: RefCell::new(None),
+                    children: RefCell::new(Vec::new()),
+                })
+            }
+
+            /// Puts `child` in `parent`.
+            pub fn add(parent: &Rc<Folder>, child: Rc<Folder>) {
+                *child.parent.borrow_mut() = Some(Rc::clone(parent));
+                parent.children.borrow_mut().push(child);
+            }
+
+            /// The folder this one is in, while there is one.
+            pub fn parent(&self) -> Option<Rc<Folder>> {
+                self.parent.borrow().clone()
+            }
+
+            /// The names of the folders this one is in, from the top down, and its own, joined by `/`:
+            /// `home/ana/notes`.
+            pub fn path(&self) -> String {
+                todo!()
+            }
+
+            /// The names of the folders in this one, in the order they were put in it.
+            pub fn children(&self) -> Vec<String> {
+                todo!()
+            }
+        }
+        RS
+          (cd /home/learner/lab/exam_folders && cargo generate-lockfile --offline -q)
+        fi
+      checks:
+        - name: the folders pass the tests
+          run: |
+            sy-test /home/learner/lab/exam_folders <<'RS'
+            use std::rc::Rc;
+
+            use exam_folders::Folder;
+
+            /// home, with ana in it, with notes in that
+            fn home() -> (Rc<Folder>, Rc<Folder>, Rc<Folder>) {
+                let home = Folder::new("home");
+                let ana = Folder::new("ana");
+                let notes = Folder::new("notes");
+                Folder::add(&home, Rc::clone(&ana));
+                Folder::add(&ana, Rc::clone(&notes));
+                (home, ana, notes)
+            }
+
+            #[test]
+            fn a_new_folder_is_in_nothing_and_holds_nothing() {
+                let top = Folder::new("top");
+                assert!(top.parent().is_none());
+                assert_eq!(top.children(), Vec::<String>::new());
+                assert_eq!(top.path(), "top");
+            }
+
+            #[test]
+            fn add_links_the_folder_and_the_one_it_is_in() {
+                let (home, ana, notes) = home();
+                assert_eq!(home.children(), ["ana"]);
+                assert_eq!(ana.children(), ["notes"]);
+                assert!(Rc::ptr_eq(&ana.parent().expect("ana is in home"), &home));
+                assert!(Rc::ptr_eq(&notes.parent().expect("notes is in ana"), &ana));
+            }
+
+            #[test]
+            fn children_keep_the_order_they_were_put_in() {
+                let top = Folder::new("top");
+                for name in ["b", "a", "c"] {
+                    Folder::add(&top, Folder::new(name));
+                }
+                assert_eq!(top.children(), ["b", "a", "c"]);
+            }
+
+            #[test]
+            fn path_runs_from_the_top_down() {
+                let (home, ana, notes) = home();
+                assert_eq!(home.path(), "home");
+                assert_eq!(ana.path(), "home/ana");
+                assert_eq!(notes.path(), "home/ana/notes");
+            }
+
+            #[test]
+            fn a_folder_does_not_own_the_one_it_is_in() {
+                let (home, ana, _notes) = home();
+                assert_eq!(Rc::strong_count(&home), 1);
+                assert_eq!(Rc::weak_count(&home), 1);
+                assert_eq!(Rc::strong_count(&ana), 2);
+                assert_eq!(Rc::weak_count(&ana), 1);
+            }
+
+            #[test]
+            fn a_folder_whose_parent_is_gone_is_in_nothing() {
+                let top = Folder::new("top");
+                let kept = Folder::new("kept");
+                Folder::add(&top, Rc::clone(&kept));
+                drop(top);
+                assert!(kept.parent().is_none());
+                assert_eq!(kept.path(), "kept");
+            }
+
+            #[test]
+            fn dropping_the_top_folder_drops_every_folder_in_it() {
+                let (home, ana, notes) = home();
+                let (weak_ana, weak_notes) = (Rc::downgrade(&ana), Rc::downgrade(&notes));
+                drop(ana);
+                drop(notes);
+                assert!(weak_notes.upgrade().is_some(), "home still holds them");
+                drop(home);
+                assert!(weak_ana.upgrade().is_none());
+                assert!(weak_notes.upgrade().is_none());
+            }
+            RS
+          expect: ok
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_folders
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_folders
+        cat > src/lib.rs <<'RS'
+        //! Folders in a tree: each folder owns the folders in it, and knows the folder it's in.
+
+        use std::cell::RefCell;
+        use std::rc::{Rc, Weak};
+
+        pub struct Folder {
+            pub name: String,
+            parent: RefCell<Weak<Folder>>,
+            children: RefCell<Vec<Rc<Folder>>>,
+        }
+
+        impl Folder {
+            /// A folder in no folder, with no folders in it.
+            pub fn new(name: &str) -> Rc<Folder> {
+                Rc::new(Folder {
+                    name: name.to_string(),
+                    parent: RefCell::new(Weak::new()),
+                    children: RefCell::new(Vec::new()),
+                })
+            }
+
+            /// Puts `child` in `parent`.
+            pub fn add(parent: &Rc<Folder>, child: Rc<Folder>) {
+                *child.parent.borrow_mut() = Rc::downgrade(parent);
+                parent.children.borrow_mut().push(child);
+            }
+
+            /// The folder this one is in, while there is one.
+            pub fn parent(&self) -> Option<Rc<Folder>> {
+                self.parent.borrow().upgrade()
+            }
+
+            /// The names of the folders this one is in, from the top down, and its own, joined by `/`:
+            /// `home/ana/notes`.
+            pub fn path(&self) -> String {
+                let mut names = vec![self.name.clone()];
+                let mut up = self.parent();
+                while let Some(folder) = up {
+                    names.push(folder.name.clone());
+                    up = folder.parent();
+                }
+                names.reverse();
+                names.join("/")
+            }
+
+            /// The names of the folders in this one, in the order they were put in it.
+            pub fn children(&self) -> Vec<String> {
+                self.children
+                    .borrow()
+                    .iter()
+                    .map(|child| child.name.clone())
+                    .collect()
+            }
+        }
+        RS
+        cargo build
+
+    - id: p-html
+      title: Tags that close themselves
+      goal: |
+        `~/lab/exam_html` writes bits of HTML. It doesn't build. Make these work:
+
+        - `escape(text)` writes `&`, `<` and `>` as `&amp;`, `&lt;` and `&gt;`, and returns a `Cow<str>`: the text itself, borrowed, when there's nothing in it to escape, and a new `String` only when there is
+        - `Tag::open(&mut html, "p")` writes `<p>` into `html`, `text` writes escaped text into the tag, and `child` opens a tag in it. Each tag writes its end, `</p>`, when it's dropped, so tags in tags close innermost first
+        - `page.slug()` is the title's words in lower case, joined by `-`. It's made the first time it's asked for and kept after that, and two slugs from one page can be held at once
+        - `set_title` changes the title, and the slug after it follows the new title
+      hints:
+        - "`slug` can't return a `&str` from inside a `RefCell`: the `RefMut` is dropped when the method returns, E0515. A `OnceCell<String>` is set once and lends a `&String` through `&self` from then on; `get_or_init` sets it."
+        - "`set_title` takes `&mut self`, so it can put a new, empty `OnceCell` in the field."
+        - "`Cow::Borrowed(text)` or `Cow::Owned(string)`: `text.contains(['&', '<', '>'])` says which. `impl Drop for Tag<'_>` writes the end tag."
+      folder: /home/learner/lab/exam_html
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_html/src/lib.rs ]; then
+          lib /home/learner/lab/exam_html
+          cat > /home/learner/lab/exam_html/src/lib.rs <<'RS'
+        //! Bits of HTML: text made safe to put in a page, tags that close themselves, and a page whose
+        //! address is worked out once.
+
+        use std::cell::RefCell;
+
+        /// `text` with `&`, `<` and `>` written as `&amp;`, `&lt;` and `&gt;`, so that a browser shows
+        /// them and doesn't read them as HTML.
+        pub fn escape(text: &str) -> String {
+            let mut out = String::with_capacity(text.len());
+            for c in text.chars() {
+                match c {
+                    '&' => out.push_str("&amp;"),
+                    '<' => out.push_str("&lt;"),
+                    '>' => out.push_str("&gt;"),
+                    c => out.push(c),
+                }
+            }
+            out
+        }
+
+        /// An open tag: it writes `<name>` when it's made, and `</name>` when it's dropped.
+        pub struct Tag<'a> {
+            out: &'a mut String,
+            name: &'static str,
+        }
+
+        impl<'a> Tag<'a> {
+            pub fn open(out: &'a mut String, name: &'static str) -> Tag<'a> {
+                out.push('<');
+                out.push_str(name);
+                out.push('>');
+                Tag { out, name }
+            }
+
+            /// Writes `text` in the tag, escaped.
+            pub fn text(&mut self, text: &str) {
+                self.out.push_str(&escape(text));
+            }
+
+            /// Opens a tag in this one.
+            pub fn child(&mut self, name: &'static str) -> Tag<'_> {
+                Tag::open(self.out, name)
+            }
+        }
+
+        /// A page. Its slug, the last part of its address, is made from its title.
+        pub struct Page {
+            title: String,
+            slug: RefCell<Option<String>>,
+        }
+
+        impl Page {
+            pub fn new(title: &str) -> Page {
+                Page {
+                    title: title.to_string(),
+                    slug: RefCell::new(None),
+                }
+            }
+
+            pub fn title(&self) -> &str {
+                &self.title
+            }
+
+            /// The title's words in lower case, joined by `-`: "Smart Pointers, Part 2!" is
+            /// `smart-pointers-part-2`. It's made the first time it's asked for, and kept.
+            pub fn slug(&self) -> &str {
+                let mut slug = self.slug.borrow_mut();
+                slug.get_or_insert_with(|| slugify(&self.title))
+            }
+
+            /// Changes the title, and the slug with it.
+            pub fn set_title(&mut self, title: &str) {
+                self.title = title.to_string();
+            }
+        }
+
+        /// The words of `title`, the runs of letters and digits, in lower case and joined by `-`
+        fn slugify(title: &str) -> String {
+            title
+                .split(|c: char| !c.is_alphanumeric())
+                .filter(|word| !word.is_empty())
+                .map(str::to_lowercase)
+                .collect::<Vec<_>>()
+                .join("-")
+        }
+        RS
+          (cd /home/learner/lab/exam_html && cargo generate-lockfile --offline -q)
+        fi
+      checks:
+        - name: the HTML passes the tests
+          run: |
+            sy-test /home/learner/lab/exam_html <<'RS'
+            use std::borrow::Cow;
+
+            use exam_html::{Page, Tag, escape};
+
+            #[test]
+            fn escape_writes_the_three_as_entities() {
+                assert_eq!(escape("1 < 2 && 3 > 2"), "1 &lt; 2 &amp;&amp; 3 &gt; 2");
+                assert_eq!(escape("&lt;"), "&amp;lt;");
+            }
+
+            #[test]
+            fn escape_lends_text_with_nothing_to_escape() {
+                assert!(matches!(escape("plain text"), Cow::Borrowed("plain text")));
+                assert!(matches!(escape(""), Cow::Borrowed("")));
+                assert!(matches!(escape("a < b"), Cow::Owned(_)));
+            }
+
+            #[test]
+            fn a_tag_closes_when_it_is_dropped() {
+                let mut html = String::new();
+                {
+                    let mut p = Tag::open(&mut html, "p");
+                    p.text("fish & chips");
+                }
+                assert_eq!(html, "<p>fish &amp; chips</p>");
+            }
+
+            #[test]
+            fn tags_in_tags_close_innermost_first() {
+                let mut html = String::new();
+                {
+                    let mut ul = Tag::open(&mut html, "ul");
+                    for item in ["Box<T>", "Rc<T>"] {
+                        let mut li = ul.child("li");
+                        li.text(item);
+                    }
+                    let mut li = ul.child("li");
+                    let mut b = li.child("b");
+                    b.text("Weak<T>");
+                }
+                assert_eq!(
+                    html,
+                    "<ul><li>Box&lt;T&gt;</li><li>Rc&lt;T&gt;</li><li><b>Weak&lt;T&gt;</b></li></ul>"
+                );
+            }
+
+            #[test]
+            fn the_slug_is_the_title_s_words_in_lower_case() {
+                assert_eq!(Page::new("Smart Pointers, Part 2!").slug(), "smart-pointers-part-2");
+                assert_eq!(Page::new("  Rc<RefCell<T>>  ").slug(), "rc-refcell-t");
+                assert_eq!(Page::new("Deref").slug(), "deref");
+            }
+
+            #[test]
+            fn two_slugs_can_be_held_at_once() {
+                let page = Page::new("Interior mutability");
+                let first = page.slug();
+                let second = page.slug();
+                assert_eq!(first, "interior-mutability");
+                assert_eq!(first, second);
+            }
+
+            #[test]
+            fn set_title_changes_the_slug_too() {
+                let mut page = Page::new("Draft");
+                assert_eq!(page.slug(), "draft");
+                page.set_title("Reference cycles");
+                assert_eq!(page.title(), "Reference cycles");
+                assert_eq!(page.slug(), "reference-cycles");
+            }
+            RS
+          expect: ok
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_html
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_html
+        cat > src/lib.rs <<'RS'
+        //! Bits of HTML: text made safe to put in a page, tags that close themselves, and a page whose
+        //! address is worked out once.
+
+        use std::borrow::Cow;
+        use std::cell::OnceCell;
+
+        /// `text` with `&`, `<` and `>` written as `&amp;`, `&lt;` and `&gt;`, so that a browser shows
+        /// them and doesn't read them as HTML.
+        pub fn escape(text: &str) -> Cow<'_, str> {
+            if !text.contains(['&', '<', '>']) {
+                return Cow::Borrowed(text);
+            }
+            let mut out = String::with_capacity(text.len() + 8);
+            for c in text.chars() {
+                match c {
+                    '&' => out.push_str("&amp;"),
+                    '<' => out.push_str("&lt;"),
+                    '>' => out.push_str("&gt;"),
+                    c => out.push(c),
+                }
+            }
+            Cow::Owned(out)
+        }
+
+        /// An open tag: it writes `<name>` when it's made, and `</name>` when it's dropped.
+        pub struct Tag<'a> {
+            out: &'a mut String,
+            name: &'static str,
+        }
+
+        impl<'a> Tag<'a> {
+            pub fn open(out: &'a mut String, name: &'static str) -> Tag<'a> {
+                out.push('<');
+                out.push_str(name);
+                out.push('>');
+                Tag { out, name }
+            }
+
+            /// Writes `text` in the tag, escaped.
+            pub fn text(&mut self, text: &str) {
+                self.out.push_str(&escape(text));
+            }
+
+            /// Opens a tag in this one.
+            pub fn child(&mut self, name: &'static str) -> Tag<'_> {
+                Tag::open(self.out, name)
+            }
+        }
+
+        impl Drop for Tag<'_> {
+            fn drop(&mut self) {
+                self.out.push_str("</");
+                self.out.push_str(self.name);
+                self.out.push('>');
+            }
+        }
+
+        /// A page. Its slug, the last part of its address, is made from its title.
+        pub struct Page {
+            title: String,
+            slug: OnceCell<String>,
+        }
+
+        impl Page {
+            pub fn new(title: &str) -> Page {
+                Page {
+                    title: title.to_string(),
+                    slug: OnceCell::new(),
+                }
+            }
+
+            pub fn title(&self) -> &str {
+                &self.title
+            }
+
+            /// The title's words in lower case, joined by `-`: "Smart Pointers, Part 2!" is
+            /// `smart-pointers-part-2`. It's made the first time it's asked for, and kept.
+            pub fn slug(&self) -> &str {
+                self.slug.get_or_init(|| slugify(&self.title))
+            }
+
+            /// Changes the title, and the slug with it.
+            pub fn set_title(&mut self, title: &str) {
+                self.title = title.to_string();
+                self.slug = OnceCell::new();
+            }
+        }
+
+        /// The words of `title`, the runs of letters and digits, in lower case and joined by `-`
+        fn slugify(title: &str) -> String {
+            title
+                .split(|c: char| !c.is_alphanumeric())
+                .filter(|word| !word.is_empty())
+                .map(str::to_lowercase)
+                .collect::<Vec<_>>()
+                .join("-")
+        }
+        RS
+        cargo build

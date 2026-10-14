@@ -10,8 +10,10 @@ import { Button } from "@/ui/button"
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/ui/resizable"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/ui/sidebar"
 import { getCourse } from "@/content"
-import { DEFAULT_RUNNER_PORT, type SandboxReq } from "@switchyard/kit/protocol"
+import type { SandboxReq } from "@switchyard/kit/protocol"
 import { runner, useRunner } from "@/sandbox/runner-client"
+import { linkPairing } from "@/sandbox/runner-url"
+import { PairOffer } from "@/sandbox/pair-offer"
 import { openEditor } from "@/sandbox/editor"
 import { sandboxReady } from "@/sandbox/runner-state"
 import { lessonSandboxHref } from "@/sandbox/setup"
@@ -135,13 +137,14 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
   const layout = useDefaultLayout({ id: "switchyard.dock", panelIds: docked ? DOCKED : UNDOCKED, storage: DOCK_LAYOUT, onlySaveAfterUserInteractions: true })
   useShortcuts({ search: () => setSearching(true), help: () => setHelping(true), terminal: terminal ? () => setOpen(!open) : undefined })
 
-  // #/sandbox?pair=TOKEN pairs this browser with the runner
+  // #/sandbox?pair=TOKEN&runner=URL pairs this browser with the runner, once the learner says yes
+  // to one on another machine
   useEffect(() => {
-    const pair = query.get("pair")
-    if (pair) {
-      runner.pair(pair, Number(query.get("port")) || DEFAULT_RUNNER_PORT)
+    if (query.get("pair")) {
+      const p = linkPairing(query)
+      if (p) runner.offer(p)
       // the code leaves the address; a lesson's sandbox and the way back stay
-      setQuery({ pair: null, port: null })
+      setQuery({ pair: null, port: null, runner: null })
     }
   }, [query])
 
@@ -241,6 +244,7 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
       </SidebarInset>
       <SearchPalette open={searching} onOpenChange={setSearching} />
       <ShortcutsDialog open={helping} onOpenChange={setHelping} />
+      <PairOffer />
     </SidebarProvider>
   )
 }

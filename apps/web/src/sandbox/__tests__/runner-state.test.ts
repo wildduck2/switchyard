@@ -1,11 +1,11 @@
 import { describe, expect, it } from "bun:test"
 
 import type { RunnerState } from "../runner-client"
-import { dockView, nodeReadyIn, pairingChange, sandboxReady } from "../runner-state"
+import { asksFirst, dockView, nodeReadyIn, pairingChange, sandboxReady } from "../runner-state"
 
 const state = (over: Partial<RunnerState> & { phase?: RunnerState["sandbox"]["phase"]; nodes?: RunnerState["sandbox"]["nodes"] }): RunnerState => ({
   status: over.status ?? "connected",
-  port: 7681,
+  url: "http://127.0.0.1:7681",
   paired: true,
   profiles: [],
   wanted: {},
@@ -47,14 +47,29 @@ describe("dockView", () => {
 })
 
 describe("pairingChange", () => {
-  const a = { port: 4839, token: "aaaa" }
+  const a = { url: "http://127.0.0.1:4839", token: "aaaa" }
 
   it("pairs this tab with what another tab saved, and forgets what another tab forgot", () => {
     expect(pairingChange(null, a)).toBe("pair")
     expect(pairingChange(a, { ...a, token: "bbbb" })).toBe("pair")
-    expect(pairingChange(a, { ...a, port: 4840 })).toBe("pair")
+    expect(pairingChange(a, { ...a, url: "http://192.168.1.28:4839" })).toBe("pair")
     expect(pairingChange(a, { ...a })).toBeNull()
     expect(pairingChange(a, null)).toBe("unpair")
     expect(pairingChange(null, null)).toBeNull()
+  })
+})
+
+describe("asksFirst", () => {
+  const link = (url: string) => ({ url, token: "bbbb" })
+
+  it("pairs a link to a runner on this machine at once", () => {
+    expect(asksFirst(link("http://127.0.0.1:4839"), null)).toBe(false)
+    expect(asksFirst(link("http://localhost:4840"), { url: "http://192.168.1.28:4839", token: "aaaa" })).toBe(false)
+  })
+
+  it("asks before a link sends this browser's terminals to another machine, unless that runner is the one it has", () => {
+    expect(asksFirst(link("http://192.168.1.28:4839"), null)).toBe(true)
+    expect(asksFirst(link("https://sandbox.example.com"), { url: "http://127.0.0.1:4839", token: "aaaa" })).toBe(true)
+    expect(asksFirst(link("http://192.168.1.28:4839"), { url: "http://192.168.1.28:4839", token: "aaaa" })).toBe(false)
   })
 })

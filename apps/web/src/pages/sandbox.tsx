@@ -18,13 +18,14 @@ import { Button } from "@/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip"
 import type { SandboxReq } from "@switchyard/kit/protocol"
 import { type RunnerError, runner } from "@/sandbox/runner-client"
+import { portsHost, shownHost } from "@/sandbox/runner-url"
 import { Confirm } from "@/blocks/confirm"
 import { StateBadge } from "@/blocks/state-badge"
 import { editorUrl, openEditor } from "@/sandbox/editor"
 import { AddonsPanel, MACHINE } from "@/sandbox/addons-panel"
 import { NodesTable, type Spec, SpecGrid } from "@/sandbox/machine-specs"
 import { SandboxGate } from "@/sandbox/sandbox-gate"
-import { PairForm, RunnerCommand, useRunnerLogs, useSandboxState } from "@/sandbox/sandbox-status"
+import { PairForm, RemoteRunnerCommand, RunnerCommand, useRunnerLogs, useSandboxState } from "@/sandbox/sandbox-status"
 import { backHref, sandboxReqFromQuery, setupView } from "@/sandbox/setup"
 import { SetupProgress } from "@/sandbox/setup-progress"
 import { SetupItem } from "@/sandbox/setup-steps"
@@ -93,18 +94,22 @@ function Steps({ req }: { req: SandboxReq | null }) {
         n={1}
         state={v.runner}
         title="Start the runner"
-        summary={sb.version ? `Runner ${sb.version} on 127.0.0.1:${sb.port}` : `The runner answers on 127.0.0.1:${sb.port}`}
+        summary={sb.version ? `Runner ${sb.version} on ${shownHost(sb.url)}` : `The runner answers on ${shownHost(sb.url)}`}
       >
         <p className="text-sm leading-6 text-muted-foreground">
           Have Docker running on your machine, then start the runner. It downloads on first use and needs Bun 1.3 or newer.
         </p>
         <RunnerCommand />
+        <RemoteRunnerCommand />
         {/* paired already, so the runner is what is missing; it says so through every retry, connecting or offline */}
-        {sb.paired && (
-          <p className="text-sm leading-6 text-muted-foreground">
-            Nothing answers on 127.0.0.1:{sb.port} yet. This page connects by itself once the runner is up.
-          </p>
-        )}
+        {sb.paired &&
+          (sb.status === "blocked" ? (
+            <p className="text-sm leading-6 text-destructive">{sb.detail}</p>
+          ) : (
+            <p className="text-sm leading-6 text-muted-foreground">
+              Nothing answers on {shownHost(sb.url)} yet. This page connects by itself once the runner is up.
+            </p>
+          ))}
       </SetupItem>
       <SetupItem
         n={2}
@@ -120,7 +125,7 @@ function Steps({ req }: { req: SandboxReq | null }) {
         }
       >
         <p className="text-sm leading-6 text-muted-foreground">
-          Open the pair link the runner prints, in this tab or a new one, or paste its pairing code here.
+          Open the pair link the runner prints, in this tab or a new one, or paste the link or its pairing code here.
         </p>
         {sb.status === "denied" && <p className="text-sm text-destructive">{sb.detail}</p>}
         <PairForm />
@@ -189,7 +194,7 @@ function Machine() {
       label: "Runner",
       value: (
         <>
-          {sb.version} <span className="font-normal text-muted-foreground">on 127.0.0.1:{sb.port}</span>
+          {sb.version} <span className="font-normal text-muted-foreground">on {shownHost(sb.url)}</span>
         </>
       ),
       tint: "bg-sky-500/10 text-sky-600 dark:text-sky-400",
@@ -210,7 +215,7 @@ function Machine() {
       : []),
     {
       icon: NetworkIcon,
-      label: "Ports on localhost",
+      label: `Ports on ${portsHost(sb.url)}`,
       value: sb.sandbox.ports.length ? (
         <span className="font-mono text-[13px]">{portRanges(sb.sandbox.ports)}</span>
       ) : (
@@ -244,7 +249,7 @@ function Machine() {
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button asChild size="icon" className="rounded-s-none border-s border-primary-foreground/20">
-                  <a href={editorUrl(editor)} target="_blank" rel="noreferrer" aria-label="Open the editor in a new tab">
+                  <a href={editorUrl(sb.url, editor)} target="_blank" rel="noreferrer" aria-label="Open the editor in a new tab">
                     <ExternalLinkIcon />
                   </a>
                 </Button>
@@ -319,7 +324,7 @@ export function SandboxPage({ query }: { query: URLSearchParams }) {
         {/* a lesson's sandbox starts once the runner answers, and the page asks before it replaces another */}
         <SandboxGate req={req} quiet>
           {!answered ? (
-            <p className="text-sm text-muted-foreground">Looking for the runner on 127.0.0.1:{sb.port}…</p>
+            <p className="text-sm text-muted-foreground">Looking for the runner on {shownHost(sb.url)}…</p>
           ) : machine ? (
             <Machine />
           ) : (

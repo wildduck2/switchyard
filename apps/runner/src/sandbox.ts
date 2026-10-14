@@ -9,20 +9,11 @@ import { EventEmitter } from "node:events"
 import path from "node:path"
 
 import type { Profile } from "@switchyard/kit/profile"
-import type {
-  AddonStatus,
-  ErrorCode,
-  ExecResult,
-  NodeInfo,
-  ProfileInfo,
-  SandboxInfo,
-  SandboxPhase,
-  SandboxReq,
-  SetupStep,
-} from "@switchyard/kit/protocol"
+import type { AddonStatus, ErrorCode, ExecResult, NodeInfo, ProfileInfo, SandboxInfo, SandboxPhase, SandboxReq, SetupStep } from "@switchyard/kit/protocol"
 import { MAX_EXEC_MS, STOPPED } from "@switchyard/kit/protocol"
 import { type Account, accountEnv, accountOf, ownerOf, ROOT, WRITE_SCRIPT } from "./accounts"
 import { ADDON_CACHE, addonEnv, cacheSweep, installScript, type LoadedAddon } from "./addons"
+import { isLoopback } from "./address"
 import { type Docker, DockerError, demux, imageRef, pullParams, type RawStream, refName, streamDemux, tarFiles } from "./docker"
 import { editorHostPort, newEditorToken, portFree } from "./editor"
 import { imageTag, type LoadedProfile, type ProfileFile } from "./profiles"
@@ -59,6 +50,8 @@ export interface Overrides {
   memory?: number
   cpus?: number
   ports?: number[]
+  /** the address node 1's ports are published on: the runner's own (default 127.0.0.1) */
+  host?: string
 }
 
 export interface Shell {
@@ -825,10 +818,13 @@ export class Sandbox extends EventEmitter {
     const a = this.running
     const p = a.lp.profile
     const first = n === 1
+    const host = this.overrides.host ?? "127.0.0.1"
     if (first) {
       a.ports = []
+      // a port busy on loopback is busy for the learner too, even where a bind to every network
+      // would still be allowed next to it
       for (const x of this.overrides.ports ?? p.ports) {
-        if (await portFree(x)) a.ports.push(x)
+        if ((await portFree(x)) && (isLoopback(host) || (await portFree(x, host)))) a.ports.push(x)
         else this.log(`Port ${x} is busy on this machine; it will not be published from the sandbox`)
       }
       if (p.editor) {
@@ -837,8 +833,9 @@ export class Sandbox extends EventEmitter {
       }
     }
     const ports = first ? a.ports : []
+    // the editor stays on 127.0.0.1, where the runner reaches it for a browser on any machine
     const bindings: Record<string, { HostIp: string; HostPort: string }[]> = Object.fromEntries(
-      ports.map((x) => [`${x}/tcp`, [{ HostIp: "127.0.0.1", HostPort: String(x) }]]),
+      ports.map((x) => [`${x}/tcp`, [{ HostIp: host, HostPort: String(x) }]]),
     )
     if (first && p.editor && a.editor) bindings[`${p.editor.port}/tcp`] = [{ HostIp: "127.0.0.1", HostPort: String(a.editor.port) }]
     const name = `switchyard-${p.name}-${n}`
