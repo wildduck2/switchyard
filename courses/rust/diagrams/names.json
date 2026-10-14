@@ -15,5 +15,6 @@
   "utf8-bytes",
   "hash-buckets",
   "question-mark-chain",
-  "monomorphization"
+  "monomorphization",
+  "longest-regions"
 ]

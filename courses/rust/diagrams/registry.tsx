@@ -5,6 +5,7 @@ import { EnumLayout, PatternPlaces } from "./enums"
 import { QuestionMarkChain } from "./errors"
 import { Monomorphization } from "./generics"
 import { IntegerRanges } from "./integers"
+import { LongestRegions } from "./lifetimes"
 import { ModuleFiles } from "./modules"
 import { BorrowTimeline, ReferenceLayout, SliceLayout, StringLayout, StringMove } from "./ownership"
 import { MethodReceivers, StructLayout } from "./structs"
@@ -31,5 +32,6 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "hash-buckets": HashBuckets,
   "question-mark-chain": QuestionMarkChain,
   monomorphization: Monomorphization,
+  "longest-regions": LongestRegions,
   "toolchain-map": ToolchainMap,
 }
