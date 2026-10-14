@@ -23,5 +23,6 @@
   "rc-cycle",
   "weak-tree",
   "cow-layout",
-  "trait-object-layout"
+  "trait-object-layout",
+  "test-targets"
 ]

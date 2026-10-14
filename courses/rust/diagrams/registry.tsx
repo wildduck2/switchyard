@@ -11,6 +11,7 @@ import { ModuleFiles } from "./modules"
 import { BoxList, CowLayout, RcCounts, RcCycle, WeakTree } from "./pointers"
 import { BorrowTimeline, ReferenceLayout, SliceLayout, StringLayout, StringMove } from "./ownership"
 import { MethodReceivers, StructLayout } from "./structs"
+import { TestTargets } from "./testing"
 import { ToolchainMap } from "./toolchain"
 import { TraitObjectLayout } from "./traits"
 
@@ -44,4 +45,5 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "cow-layout": CowLayout,
   "trait-object-layout": TraitObjectLayout,
   "toolchain-map": ToolchainMap,
+  "test-targets": TestTargets,
 }

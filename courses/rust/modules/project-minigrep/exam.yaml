@@ -1,0 +1,611 @@
+id: project-minigrep-exam
+title: "[[project-minigrep]] exam: Project: minigrep"
+intro: |
+  The practical part asks you to rebuild a small `head` program the way minigrep was built: a `Config` built from an iterator of arguments and an environment variable, a `run` that returns errors, messages on standard error and an exit status; and to add an inverted search to a library, test first, with tests that catch wrong versions of it.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: af-skip-count
+    question: "`cargo run -- a b c` runs a program that prints `env::args().skip(1).count()`. What does it print?"
+    options:
+      - text: "`3`"
+        correct: true
+      - "`4`"
+      - "`5`"
+      - "`0`"
+    explain: "The first argument is the program's path, which `skip(1)` leaves out. `--` is Cargo's: it ends Cargo's options and isn't passed on. The program saw `a`, `b` and `c`."
+
+  - id: af-double-dash
+    question: "`cargo run -- -- x`: what arguments does the program get after its path?"
+    options:
+      - text: "`--` and `x`"
+        correct: true
+      - "`x` only"
+      - "One argument, `-- x`"
+      - "None: Cargo stops with `unexpected argument`"
+    explain: "The first `--` ends Cargo's options, and everything after it goes to the program, a second `--` too. A program that reads options of its own would see that `--` and could treat it as the end of its options."
+
+  - id: af-read-dir
+    question: "`fs::read_to_string(\"src\")`, where `src` is a folder, returns what?"
+    options:
+      - text: "An `Err` whose message is `Is a directory (os error 21)`"
+        correct: true
+      - "`Ok` with the names of the files in the folder"
+      - "`Ok(\"\")`"
+      - "Nothing: it panics"
+    explain: "The error's kind is `IsADirectory`. In minigrep's `run`, `?` would return it, and `main` would print `Application error: Is a directory (os error 21)`."
+
+  - id: rf-if-let
+    question: "Why does `main` handle `run`'s result with `if let Err(e) = run(config)`, not with `unwrap_or_else`?"
+    options:
+      - text: "`run` returns `()` when it succeeds: there's no value to keep, only an error to detect"
+        correct: true
+      - "`unwrap_or_else`'s closure can't call `process::exit`"
+      - "A `Result` whose error is a `Box<dyn Error>` has no `unwrap_or_else`"
+      - "`if let` also prints the `Ok` value"
+    explain: "\"Because run returns () in the success case, we only care about detecting an error, so we don't need unwrap_or_else to return the unwrapped value, which would only be ().\" `Config::build` returns a `Config`, which `unwrap_or_else` gives back."
+
+  - id: rf-question-mark
+    question: "`run` has `let contents = fs::read_to_string(config.file_path)?;`, and the file is missing. What happens?"
+    options:
+      - text: "`run` returns at once, with the `io::Error` in a `Box<dyn Error>`"
+        correct: true
+      - "The program panics with the error"
+      - "`contents` is an empty string, and `run` goes on"
+      - "The process exits with status 1 from inside `run`"
+    explain: "`?` returns an `Err` from the function, converted into the function's error type. `main` gets it, prints `Application error: No such file or directory (os error 2)` and exits."
+
+  - id: rf-private
+    question: "`src/main.rs` calls `minigrep::search(...)`, and `search` in `src/lib.rs` has no `pub`. What does `cargo build` say?"
+    options:
+      - text: "`error[E0603]: function search is private`"
+        correct: true
+      - "`error[E0425]: cannot find function search`"
+      - "Nothing: the library and the binary are one crate"
+      - "A warning, and the build succeeds"
+    explain: "The library and the binary are two crates of one package. The binary uses the library like any other crate, through its public items. The build also warns that the private `search` is never used."
+
+  - id: td-lines-count
+    question: "`\"one\\ntwo\\n\".lines().count()` is what?"
+    options:
+      - text: "`2`"
+        correct: true
+      - "`3`"
+      - "`1`"
+      - "`0`"
+    explain: "A line ending at the end of the text doesn't start an empty line: `lines` gives `[\"one\", \"two\"]`. An empty line between two others is a line: `\"one\\n\\ntwo\"` has 3."
+
+  - id: td-first-only
+    question: "Which test fails for a `search` that returns only the first line that matches?"
+    options:
+      - text: "A test whose text has two matching lines, and that expects both"
+        correct: true
+      - "The Book's `one_result` test"
+      - "A test whose text has no matching line"
+      - "A test that checks the result isn't empty"
+    explain: "With one matching line, the first is all of them. A wrong implementation is caught only by a case where it gives a different answer."
+
+  - id: td-lifetime
+    question: "Why is `search`'s result, `Vec<&'a str>`, tied to `contents` and not to `query`?"
+    options:
+      - text: "The returned slices point into `contents`"
+        correct: true
+      - "`query` is copied into each result"
+      - "`contents` is the longer string"
+      - "The elision rules always choose the last parameter"
+    explain: "The lifetime says what the result borrows. With `'a` on `query` too, a caller couldn't drop its query before it was done with the results, and got E0597."
+
+  - id: td-passes-first
+    question: "In TDD, a new test passes the first time it runs, before any new code. What does that say?"
+    options:
+      - text: "It hasn't been seen to fail, so it may not test the new behavior at all"
+        correct: true
+      - "Nothing: passing is the goal"
+      - "The test is too slow"
+      - "`cargo test` skipped it"
+    explain: "The first step is a test that fails for the reason you expect. Listing 12-16's `vec![]` made the test fail on its assertion, which showed it checked what `search` returns."
+
+  - id: ev-var-empty
+    question: "`IGNORE_CASE` is set to the empty string. What does `env::var(\"IGNORE_CASE\")` return?"
+    options:
+      - text: "`Ok(\"\")`"
+        correct: true
+      - "`Err(NotPresent)`"
+      - "`Err(NotUnicode(\"\"))`"
+      - "`None`"
+    explain: "Set to nothing is set, so `is_ok()` is `true` and minigrep ignores case. `Err(NotPresent)` is for a variable that isn't set."
+
+  - id: ev-var-os
+    question: "`IGNORE_CASE` holds bytes that aren't UTF-8. Which expression is `true`?"
+    options:
+      - text: "`env::var_os(\"IGNORE_CASE\").is_some()`"
+        correct: true
+      - "`env::var(\"IGNORE_CASE\").is_ok()`"
+      - "`env::var(\"IGNORE_CASE\") == Err(env::VarError::NotPresent)`"
+      - "`env::var(\"IGNORE_CASE\").is_err() && env::var_os(\"IGNORE_CASE\").is_none()`"
+    explain: "`env::var` returns `Err(NotUnicode(\"caf\\xE9\"))`, with the value it couldn't make a `String` of. `var_os` returns the bytes as an `OsString`, so it's `Some`."
+
+  - id: ev-lowercase-once
+    question: "`search_case_insensitive` lowercases `query` once, before the loop. What changes if each line does `line.to_lowercase().contains(&query.to_lowercase())` instead?"
+    options:
+      - text: "Not the results: the query is lowercased again for each line"
+        correct: true
+      - "It doesn't compile: `query` is a `&str`"
+      - "Lines that match only in lowercase are missed"
+      - "The results are lowercased"
+    explain: "`query.to_lowercase()` makes the same `String` each time. Once, before the loop, is enough."
+
+  - id: ev-export-scope
+    question: "After `export IGNORE_CASE=1` in a shell, which commands get the variable?"
+    options:
+      - text: "Every command that shell runs after it, until `unset IGNORE_CASE`"
+        correct: true
+      - "Only the next command"
+      - "Every process on the machine"
+      - "Only `cargo`, which keeps it from minigrep"
+    explain: "A program gets a copy of its parent's environment when it starts. `IGNORE_CASE=1 cargo run ...` sets it for that one command."
+
+  - id: ev-argument-wins
+    question: "minigrep's third argument wins over `IGNORE_CASE`, as in the lesson's last task. What does `IGNORE_CASE=1 minigrep to poem.txt --match-case` do?"
+    options:
+      - text: "Matches case: the argument wins"
+        correct: true
+      - "Ignores case: the variable is set"
+      - "Fails: the two disagree"
+      - "Ignores the argument: only three arguments are read"
+    explain: "An argument is written for one run, and a variable may have been exported long before. `Config::build` reads `IGNORE_CASE` only when there's no third argument."
+
+  - id: se-stderr-file
+    question: "After Listing 12-24, minigrep runs without arguments as `minigrep 2> err.txt`. What's on the screen?"
+    options:
+      - text: "Nothing: the message is in `err.txt`"
+        correct: true
+      - "`Problem parsing arguments: not enough arguments`"
+      - "The message, and a copy of it in `err.txt`"
+      - "`exit 1`"
+    explain: "`eprintln!` writes to standard error, stream 2, and `2>` sent it to the file. The exit status is still 1."
+
+  - id: se-pipe-status
+    question: "With grep's exit codes, `minigrep monomorphization poem.txt | wc -l; echo $?` prints `0`, then what?"
+    options:
+      - text: "`0`: `$?` is the status of the pipeline's last command, `wc`"
+        correct: true
+      - "`1`: minigrep found nothing"
+      - "`2`"
+      - "Nothing: the pipeline stops after minigrep's 1"
+    explain: "A pipeline's status is its last command's, so minigrep's 1 is lost. Bash's `set -o pipefail` makes a pipeline fail when any of its commands does."
+
+  - id: se-exit-256
+    question: "A program calls `process::exit(256)` on Linux. What does `echo $?` print after it?"
+    options:
+      - text: "`0`"
+        correct: true
+      - "`256`"
+      - "`255`"
+      - "`1`"
+    explain: "The std documentation: \"On most Unix-like platforms, only the eight least-significant bits are considered.\" 256 is `0x100`, whose low eight bits are 0: it reads as success."
+
+  - id: se-eprintln-use
+    question: "What does the std documentation say `eprintln!` is for?"
+    options:
+      - text: "Error and progress messages"
+        correct: true
+      - "Any output the user should see"
+      - "Panic messages only"
+      - "Output longer than one line"
+    explain: "\"Use eprintln! only for error and progress messages. Use println! instead for the primary output of your program.\" Cargo's `Compiling` and `Running` lines are progress messages, on stderr."
+
+  - id: se-why-two
+    question: "With grep's exit codes, why does a missing argument exit with 2, not 1?"
+    options:
+      - text: "It's an error: 1 means the search ran and found nothing"
+        correct: true
+      - "Exit statuses above 1 are for missing arguments only"
+      - "`process::exit` can't return 1 from `unwrap_or_else`"
+      - "`Config::build` returns 2"
+    explain: "`grep --help`: \"Exit status is 0 if any line is selected, 1 otherwise; if any error occurs and -q is not given, the exit status is 2.\" A script can then tell \"not found\" from \"didn't run\"."
+
+  - id: it-only-name
+    question: "Listing 13-20's `Config::build` gets an iterator with only the program's name. What does it return?"
+    options:
+      - text: "`Err(\"Didn't get a query string\")`"
+        correct: true
+      - "`Err(\"Didn't get a file path\")`"
+      - "Nothing: it panics, as there's no `args[1]`"
+      - "`Ok`, with an empty query"
+    explain: "The first `next` takes the name. The second returns `None`, and the `match` returns the error. `next` keeps returning `None` after the end."
+
+  - id: it-no-clone
+    question: "Why does Listing 13-20 need no `clone`?"
+    options:
+      - text: "`next` gives each `String` by value, and `build` owns the iterator, so the `String`s move into `Config`"
+        correct: true
+      - "`Config` holds `&str`s into the arguments"
+      - "`env::args` gives `&String`s, which are copied"
+      - "`match` clones the value it matches"
+    explain: "With `&[String]`, `build` borrowed the strings and had to copy them. Owning the iterator, it owns each item `next` returns."
+
+  - id: it-filter-type
+    question: "In `contents.lines().filter(|line| line.contains(query))`, what's the type of `line`?"
+    options:
+      - text: "`&&str`"
+        correct: true
+      - "`&str`"
+      - "`String`"
+      - "`&String`"
+    explain: "`filter` gives its closure a reference to each item, and the items are `&str`. `line.contains` works anyway: method calls follow references."
+
+  - id: it-unused
+    question: "`search` returns an `impl Iterator` with a `filter`. A caller writes `search(\"frog\", text);` and never uses the result. How many lines does the closure check?"
+    options:
+      - text: "None, and the compiler warns: `unused implementer of Iterator that must be used`"
+        correct: true
+      - "All of them, then the iterator is dropped"
+      - "The first line only"
+      - "None, with no warning"
+    explain: "\"iterators are lazy and do nothing unless consumed\". With an `eprintln!` in the closure, nothing was printed by it."
+
+  - id: it-collect-type
+    question: "`let found = search(\"frog\", text).collect();`, with nothing else using `found`'s type. What does the compiler say?"
+    options:
+      - text: "`error[E0283]: type annotations needed`"
+        correct: true
+      - "Nothing: `found` is a `Vec<&str>`"
+      - "`error[E0599]`: an `impl Iterator` has no `collect`"
+      - "Nothing: `found` is the iterator"
+    explain: "`collect` makes any type that implements `FromIterator`. The help suggests `let found: Vec<_> = ...`."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. The checks build your packages without a network, as the lessons' checks did.
+  tasks:
+    - id: p-head
+      title: A head program, built the module's way
+      goal: |
+        `~/lab/exam_head` prints the first lines of a file, `exam_head FILE [COUNT]`, and `lines.txt` has 12 lines to try it on. Its `main` indexes the arguments and unwraps, so any mistake is a panic. Rewrite it:
+
+        - `src/lib.rs` has `pub struct Config { pub file_path: String, pub count: usize }` and `Config::build(args: impl Iterator<Item = String>, head_lines: Option<String>) -> Result<Config, String>`. `args` is what `env::args()` gives, the program's name first, and `head_lines` is the value of `HEAD_LINES`, if it's set. The count is COUNT if it's given, else `HEAD_LINES` if it's set, else 10; `HEAD_LINES` isn't looked at when COUNT is given. The errors: `missing file` without FILE, and `COUNT must be a number, not <COUNT>` or `HEAD_LINES must be a number, not <value>` when they aren't a `usize`.
+        - `src/lib.rs` also has `pub fn head(contents: &str, count: usize) -> impl Iterator<Item = &str>`: the first `count` lines, one at a time.
+        - `src/main.rs` passes `env::args()` and `env::var("HEAD_LINES").ok()` to `Config::build`, reads the file and prints its first lines. Any error is printed on standard error as `exam_head: <message>`, and exits with status 2. A file that can't be read gives its error's message: `exam_head: No such file or directory (os error 2)`.
+      hints:
+        - "`args.next();` skips the program's name, and `match args.next()` gives `Some(file)` or `None`."
+        - "`match (args.next(), head_lines)` has the three cases of the count."
+        - "`value.parse::<usize>().map_err(|_| format!(...))?` turns a parse error into the message."
+        - "`contents.lines().take(count)`"
+      folder: /home/learner/lab/exam_head
+      setup: |
+        @include shared/exam.sh
+        if [ ! -e /home/learner/lab/exam_head/Cargo.toml ]; then
+          expkg /home/learner/lab/exam_head
+          cat > /home/learner/lab/exam_head/src/main.rs <<'RS'
+        use std::env;
+        use std::fs;
+
+        fn main() {
+            let args: Vec<String> = env::args().collect();
+            let contents = fs::read_to_string(&args[1]).unwrap();
+            let count: usize = args[2].parse().unwrap();
+
+            for line in contents.lines().take(count) {
+                println!("{line}");
+            }
+        }
+        RS
+          seq 12 | sed 's/^/line /' > /home/learner/lab/exam_head/lines.txt
+        fi
+      checks:
+        - name: COUNT, then HEAD_LINES, then 10 choose how many lines
+          run: |
+            cd /home/learner/lab/exam_head || exit 1
+            cargo build -q 2>/dev/null || { cargo build 2>&1 | grep -E -A5 '^error' | head -12; exit 1; }
+            unset HEAD_LINES; b=./target/debug/exam_head
+            $b lines.txt 2
+            $b lines.txt 0 | wc -l
+            $b lines.txt | wc -l
+            export HEAD_LINES=3; $b lines.txt | wc -l; $b lines.txt 1 | wc -l
+            export HEAD_LINES=lots; $b lines.txt 1 | wc -l
+          expect: |
+            line 1
+            line 2
+            0
+            10
+            3
+            1
+            1
+          timeout: 120
+        - name: Errors are on stderr, as exam_head and the message, with status 2
+          run: |
+            cd /home/learner/lab/exam_head || exit 1
+            cargo build -q 2>/dev/null || { cargo build 2>&1 | grep -E -A5 '^error' | head -12; exit 1; }
+            unset HEAD_LINES; b=./target/debug/exam_head
+            e() { out=$("$@" 2>/dev/null); s=$?; err=$("$@" 2>&1 >/dev/null); echo "[$out] $s $err"; }
+            e $b; e $b lines.txt two; e $b no-such-file.txt
+            export HEAD_LINES=lots; e $b lines.txt
+          expect: |
+            [] 2 exam_head: missing file
+            [] 2 exam_head: COUNT must be a number, not two
+            [] 2 exam_head: No such file or directory (os error 2)
+            [] 2 exam_head: HEAD_LINES must be a number, not lots
+          timeout: 120
+        - name: Config::build and head are as the task says
+          run: |
+            sy-test /home/learner/lab/exam_head <<'RS'
+            use exam_head::{Config, head};
+
+            fn args(list: &[&str]) -> std::vec::IntoIter<String> {
+                list.iter().map(|s| s.to_string()).collect::<Vec<_>>().into_iter()
+            }
+
+            #[test]
+            fn count_from_the_argument_the_variable_or_10() {
+                let c = Config::build(args(&["exam_head", "f.txt", "4"]), Some("7".to_string())).unwrap();
+                assert_eq!((c.file_path.as_str(), c.count), ("f.txt", 4));
+                let c = Config::build(args(&["exam_head", "f.txt"]), Some("7".to_string())).unwrap();
+                assert_eq!(c.count, 7, "without COUNT, HEAD_LINES=7");
+                let c = Config::build(args(&["exam_head", "f.txt"]), None).unwrap();
+                assert_eq!(c.count, 10, "without COUNT or HEAD_LINES");
+                let c = Config::build(args(&["exam_head", "f.txt", "2"]), Some("x".to_string())).unwrap();
+                assert_eq!(c.count, 2, "HEAD_LINES isn't looked at when COUNT is given");
+            }
+
+            #[test]
+            fn errors() {
+                assert_eq!(Config::build(args(&["exam_head"]), None).err(), Some("missing file".to_string()));
+                assert_eq!(
+                    Config::build(args(&["exam_head", "f.txt", "-1"]), None).err(),
+                    Some("COUNT must be a number, not -1".to_string())
+                );
+                assert_eq!(
+                    Config::build(args(&["exam_head", "f.txt"]), Some("x".to_string())).err(),
+                    Some("HEAD_LINES must be a number, not x".to_string())
+                );
+            }
+
+            #[test]
+            fn build_takes_any_iterator() {
+                let c = Config::build(["exam_head", "g.txt"].into_iter().map(String::from), None).unwrap();
+                assert_eq!(c.file_path, "g.txt");
+            }
+
+            #[test]
+            fn head_gives_the_lines_one_at_a_time() {
+                let mut lines = head("a\nb\nc", 2);
+                assert_eq!(lines.next(), Some("a"));
+                assert_eq!(lines.next(), Some("b"));
+                assert_eq!(lines.next(), None);
+                assert_eq!(head("a\nb", 5).collect::<Vec<_>>(), ["a", "b"]);
+                assert_eq!(head("a\nb", 0).count(), 0);
+            }
+            RS
+          expect: ok
+          timeout: 120
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_head
+          expect: ok
+          timeout: 120
+      solution: |
+        cd /home/learner/lab/exam_head
+        cat > src/lib.rs <<'RS'
+        pub struct Config {
+            pub file_path: String,
+            pub count: usize,
+        }
+
+        impl Config {
+            /// Builds a `Config` from the program's arguments, its name first, and the value of
+            /// `HEAD_LINES` if it's set. COUNT, the second argument, wins over `HEAD_LINES`.
+            pub fn build(
+                mut args: impl Iterator<Item = String>,
+                head_lines: Option<String>,
+            ) -> Result<Config, String> {
+                args.next();
+
+                let file_path = match args.next() {
+                    Some(arg) => arg,
+                    None => return Err(String::from("missing file")),
+                };
+
+                let count = match (args.next(), head_lines) {
+                    (Some(count), _) => parse_count("COUNT", count)?,
+                    (None, Some(lines)) => parse_count("HEAD_LINES", lines)?,
+                    (None, None) => 10,
+                };
+
+                Ok(Config { file_path, count })
+            }
+        }
+
+        fn parse_count(name: &str, value: String) -> Result<usize, String> {
+            value
+                .parse()
+                .map_err(|_| format!("{name} must be a number, not {value}"))
+        }
+
+        /// The first `count` lines of `contents`.
+        pub fn head(contents: &str, count: usize) -> impl Iterator<Item = &str> {
+            contents.lines().take(count)
+        }
+        RS
+        cat > src/main.rs <<'RS'
+        use std::env;
+        use std::error::Error;
+        use std::fs;
+        use std::process;
+
+        use exam_head::{Config, head};
+
+        fn main() {
+            let config = Config::build(env::args(), env::var("HEAD_LINES").ok()).unwrap_or_else(|err| {
+                eprintln!("exam_head: {err}");
+                process::exit(2);
+            });
+
+            if let Err(e) = run(config) {
+                eprintln!("exam_head: {e}");
+                process::exit(2);
+            }
+        }
+
+        fn run(config: Config) -> Result<(), Box<dyn Error>> {
+            let contents = fs::read_to_string(config.file_path)?;
+
+            for line in head(&contents, config.count) {
+                println!("{line}");
+            }
+
+            Ok(())
+        }
+        RS
+        cargo run -q -- lines.txt 3
+
+    - id: p-invert
+      title: An inverted search, test first
+      goal: |
+        `~/lab/exam_invert` is a library with the Book's `search`. Add `pub fn search_inverted<'a>(query: &str, contents: &'a str) -> Vec<&'a str>`, test first: it returns every line of `contents` that doesn't contain `query`, in order, as it is, the empty ones too. Write it with iterator adapters, with no `for`, `push` or `let mut`.
+
+        Its tests, in `mod tests` of `src/lib.rs`, pass, and each of these wrong versions fails at least one: it returns the lines that do contain the query; it leaves out the empty lines; it trims the lines; it stops at the first line that contains the query; it ignores case.
+      hints:
+        - "`search` with a `!` in the closure."
+        - "One text can catch all five: the query in its first line, an empty line, a line with spaces around it, and the query in capitals."
+      folder: /home/learner/lab/exam_invert
+      setup: |
+        @include shared/exam.sh
+        if [ ! -e /home/learner/lab/exam_invert/Cargo.toml ]; then
+          expkg /home/learner/lab/exam_invert
+          cat > /home/learner/lab/exam_invert/src/lib.rs <<'RS'
+        pub fn search<'a>(query: &str, contents: &'a str) -> Vec<&'a str> {
+            contents
+                .lines()
+                .filter(|line| line.contains(query))
+                .collect()
+        }
+
+        #[cfg(test)]
+        mod tests {
+            use super::*;
+
+            #[test]
+            fn one_result() {
+                let query = "duct";
+                let contents = "\
+        Rust:
+        safe, fast, productive.
+        Pick three.";
+
+                assert_eq!(vec!["safe, fast, productive."], search(query, contents));
+            }
+        }
+        RS
+        fi
+      checks:
+        - name: the tests pass
+          run: |
+            cd /home/learner/lab/exam_invert || exit 1
+            if out=$(cargo test --offline -q 2>&1); then echo ok; else printf '%s\n' "$out" | grep -E '^error|panicked|left:|right:' | head -n 8; fi
+          expect: ok
+          timeout: 120
+        - name: search_inverted keeps every other line, as it is
+          run: |
+            sy-test /home/learner/lab/exam_invert <<'RS'
+            use exam_invert::{search, search_inverted};
+
+            #[test]
+            fn signature() {
+                let f: for<'a> fn(&str, &'a str) -> Vec<&'a str> = search_inverted;
+                let _ = f;
+            }
+
+            #[test]
+            fn every_other_line_as_it_is() {
+                assert_eq!(search_inverted("og", "frog\n\n  Cat  \nbog\nDOG\n  log"), vec!["", "  Cat  ", "DOG"]);
+                assert_eq!(search_inverted("x", "a\nb\n"), vec!["a", "b"]);
+                assert!(search_inverted("", "a\nb").is_empty());
+            }
+
+            #[test]
+            fn search_is_as_it_was() {
+                assert_eq!(search("og", "frog\ncat"), vec!["frog"]);
+            }
+            RS
+          expect: ok
+          timeout: 120
+        - name: the tests catch each wrong search_inverted
+          run: |
+            @include shared/exam.sh
+            exmutants /home/learner/lab/exam_invert search_inverted <<'RS'
+            #### search_inverted returns the lines that contain the query
+            pub fn search_inverted<'a>(query: &str, contents: &'a str) -> Vec<&'a str> {
+                contents.lines().filter(|line| line.contains(query)).collect()
+            }
+            #### search_inverted leaves out the empty lines
+            pub fn search_inverted<'a>(query: &str, contents: &'a str) -> Vec<&'a str> {
+                contents.lines().filter(|line| !line.is_empty() && !line.contains(query)).collect()
+            }
+            #### search_inverted trims the lines
+            pub fn search_inverted<'a>(query: &str, contents: &'a str) -> Vec<&'a str> {
+                contents.lines().map(|line| line.trim()).filter(|line| !line.contains(query)).collect()
+            }
+            #### search_inverted stops at the first line that contains the query
+            pub fn search_inverted<'a>(query: &str, contents: &'a str) -> Vec<&'a str> {
+                contents.lines().take_while(|line| !line.contains(query)).collect()
+            }
+            #### search_inverted ignores case
+            pub fn search_inverted<'a>(query: &str, contents: &'a str) -> Vec<&'a str> {
+                contents.lines().filter(|line| !line.to_lowercase().contains(&query.to_lowercase())).collect()
+            }
+            RS
+          expect: ok
+          timeout: 300
+        - name: No for, push or let mut in the library's functions
+          run: |
+            cd /home/learner/lab/exam_invert && { sed '/^#\[cfg(test)\]/,$d' src/lib.rs | grep -n -E '\bfor\b|push|let mut' || echo none; }
+          expect: none
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_invert
+          expect: ok
+          timeout: 120
+      solution: |
+        cd /home/learner/lab/exam_invert
+        cat > src/lib.rs <<'RS'
+        pub fn search<'a>(query: &str, contents: &'a str) -> Vec<&'a str> {
+            contents
+                .lines()
+                .filter(|line| line.contains(query))
+                .collect()
+        }
+
+        pub fn search_inverted<'a>(query: &str, contents: &'a str) -> Vec<&'a str> {
+            contents
+                .lines()
+                .filter(|line| !line.contains(query))
+                .collect()
+        }
+
+        #[cfg(test)]
+        mod tests {
+            use super::*;
+
+            #[test]
+            fn one_result() {
+                let query = "duct";
+                let contents = "\
+        Rust:
+        safe, fast, productive.
+        Pick three.";
+
+                assert_eq!(vec!["safe, fast, productive."], search(query, contents));
+            }
+
+            #[test]
+            fn inverted_keeps_every_other_line() {
+                let contents = "a frog\n  toad  \n\nFrog\nthe frog pond\nnewt";
+
+                assert_eq!(
+                    vec!["  toad  ", "", "Frog", "newt"],
+                    search_inverted("frog", contents)
+                );
+            }
+        }
+        RS
+        cargo test

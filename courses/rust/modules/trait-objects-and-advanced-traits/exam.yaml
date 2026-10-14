@@ -1,0 +1,1071 @@
+id: trait-objects-and-advanced-traits-exam
+title: "[[trait-objects-and-advanced-traits]] exam: Trait objects and advanced traits"
+intro: |
+  The practical part asks you to give amounts of money a type of their own, with operators, parsing and printing; to make a shell whose commands are trait objects, functions and closures; and to replace an order kept in one type with a type per step, so a step out of order doesn't compile.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: to-pointer-sizes
+    question: "On a 64-bit machine, what do `size_of::<Rc<dyn Draw>>()` and `size_of::<&[Box<dyn Draw>]>()` return?"
+    options:
+      - text: "16 and 16"
+        correct: true
+      - "8 and 16"
+      - "16 and 32"
+      - "8 and 8"
+    explain: "An `Rc<dyn Draw>` is a fat pointer, as a `Box<dyn Draw>` is: the value's address and its vtable's. A `&[Box<dyn Draw>]` is a fat pointer too, an address and a length, whatever its elements are. Both are two words."
+
+  - id: to-generic-screen
+    question: "`struct Screen<T: Draw> { components: Vec<T> }`, and a `Screen` built with a `Button` and then a `SelectBox`, which both implement `Draw`. What does rustc say?"
+    options:
+      - text: "E0308, expected `Button`, found `SelectBox`: `T` is one type for the whole `Screen`"
+        correct: true
+      - "Nothing: each element is coerced to a `T: Draw`"
+      - "E0277: `SelectBox` doesn't implement `Draw`"
+      - "E0038: `Draw` isn't dyn compatible"
+    explain: "A type parameter stands for one type at a time. The first element made `T` a `Button`, so the `Vec` holds `Button`s only. The Book: \"A generic type parameter can be substituted with only one concrete type at a time, whereas trait objects allow for multiple concrete types to fill in for the trait object at runtime.\""
+
+  - id: to-screen-lifetime
+    question: "`Label<'a>` holds a `&'a str`. `main` puts a `Label` that borrows its `name` on a `Screen`, in a `Box`. Which `Screen` compiles?"
+    options:
+      - text: "`struct Screen<'a> { components: Vec<Box<dyn Draw + 'a>> }`"
+        correct: true
+      - "`struct Screen { components: Vec<Box<dyn Draw>> }`"
+      - "`struct Screen { components: Vec<Box<dyn Draw + '_>> }`"
+      - "`struct Screen<'a> { components: Vec<Box<dyn Draw>> }`"
+    explain: "In a struct's field, `Box<dyn Draw>` means `Box<dyn Draw + 'static>`: E0597, \"coercion requires that `name` is borrowed for `'static`\". `'_` can't be used in a field, E0106, and a `'a` that no field uses is E0392, with the E0597 still there. `dyn Draw + 'a` lets the boxed values borrow for `'a`."
+
+  - id: to-size-of-val
+    question: "`item` is a `&dyn Draw` that points at a `Button`, which holds two `u32`s and a `String`. What do `size_of_val(&item)` and `size_of_val(item)` return?"
+    options:
+      - text: "16 and 32"
+        correct: true
+      - "16 and 16"
+      - "8 and 32"
+      - "32 and 32"
+    explain: "`&item` is a reference to the fat pointer, so `size_of_val` measures the pointer: 16 bytes. `item` points at the `Button`, whose type isn't known there: `size_of_val` reads its size, 32, from the vtable, which holds its alignment, 8, too."
+
+  - id: to-dyn-required
+    question: "In a package of edition 2024, what does rustc say about `fn show(item: &Draw)`, where `Draw` is a trait?"
+    options:
+      - text: "E0782, expected a type, found a trait, with helps for `fn show<T: Draw>(item: &T)`, `&impl Draw` and `&dyn Draw`"
+        correct: true
+      - "A warning, `bare_trait_objects`, and it builds"
+      - "Nothing: `&Draw` is short for `&impl Draw`"
+      - "E0277: `Draw` isn't `Sized`"
+    explain: "Since the 2021 edition, `dyn` is required. The first help makes `show` generic, the second takes `&impl Draw`, the same with no name for the type, and the third, \"alternatively, use a trait object\", adds `dyn`, for dynamic dispatch."
+
+  - id: dc-generic-method
+    question: "`trait Store { fn put<T: Display>(&mut self, value: T); fn len(&self) -> usize; }`. Which change lets `Box<dyn Store>` compile, with `store.len()` still callable on it?"
+    options:
+      - text: "`where Self: Sized` on `put`"
+        correct: true
+      - "`where Self: Sized` on the trait, after `trait Store`"
+      - "`fn put<T: Display + ?Sized>(&mut self, value: &T);`"
+      - "`#[derive(Clone)]` on the types that implement it"
+    explain: "A generic method is a copy per type it's called with, so it has no one slot in the vtable. `where Self: Sized` on `put` leaves it out of the vtable, and `len` stays callable. On the trait, the bound makes `Sized` a supertrait: E0038, \"...because it requires `Self: Sized`\". With `?Sized`, `put` is still generic: \"...because method `put` has generic type parameters\"."
+
+  - id: dc-which-method
+    question: "`Shape` has `fn area(&self) -> f64;`. Which method can be added to it, with `Box<dyn Shape>` still compiling?"
+    options:
+      - text: "`fn consume(self) -> String;`"
+        correct: true
+      - "`fn twin(&self) -> Self;`"
+      - "`fn same(&self, other: &Self) -> bool;`"
+      - "`fn unit() -> Self;`"
+    explain: "A method that takes `self` by value doesn't stop a trait from being dyn compatible: it can't be called on a `dyn Shape`, E0161, and that's all. The other three are E0038: `Self` in the return type, `Self` in a parameter, and an associated function with no `self` parameter."
+
+  - id: dc-box-receiver
+    question: "`for shape in shapes`, over a `Vec<Box<dyn Shape>>`, calls `shape.into_label()`, which uses the shape up. Which declaration of `into_label` compiles?"
+    options:
+      - text: "`fn into_label(self: Box<Self>) -> String;`"
+        correct: true
+      - "`fn into_label(self) -> String;`"
+      - "`fn into_label(self: Vec<Self>) -> String;`"
+      - "None of them: a trait object's method can't take the value"
+    explain: "`self: Box<Self>` takes the box, which has a size, and the call goes through the vtable. With `self`, the call is E0161, \"cannot move a value of type `dyn Shape`\". A `Vec<Self>` isn't a receiver: E0307, \"invalid `self` parameter type\"."
+
+  - id: dc-assoc-const
+    question: "`trait Shape { const SIDES: u32 = 0; fn area(&self) -> f64; }`, and `Square` sets `SIDES` to 4. What does `let shape: Box<dyn Shape> = Box::new(Square(2.0));` give?"
+    options:
+      - text: "E0038, \"...because it contains associated const `SIDES`\". A method, `fn sides(&self) -> u32`, works"
+        correct: true
+      - "A `Box<dyn Shape>`: the constant has a default, so nothing is missing"
+      - "A `Box<dyn Shape>` whose `SIDES` is 4"
+      - "E0038, because `area` takes `&self`"
+    explain: "A constant isn't stored in the vtable, with a default or without one, so a trait with one isn't dyn compatible. A method is: `shape.sides()` returns 4 through the vtable."
+
+  - id: dc-orphan-box
+    question: "`Shape` is a trait of this crate, with a `box_clone` method. Which impl does the orphan rule allow?"
+    options:
+      - text: "`impl Clone for Box<dyn Shape>`"
+        correct: true
+      - "`impl Clone for Vec<Box<dyn Shape>>`"
+      - "`impl Default for Rc<dyn Shape>`"
+      - "`impl fmt::Display for Box<Vec<f64>>`"
+    explain: "`Box` is a fundamental type: a `Box` of a local type counts as local, and `dyn Shape` is local. `Vec` and `Rc` aren't fundamental, and a `Box` of a foreign type is foreign, so the other three impls of a foreign trait for a foreign type are E0117."
+
+  - id: oop-encapsulation
+    question: "`AveragedCollection`'s `list` and `average` fields are private. Which change to its library can't break a crate that uses it?"
+    options:
+      - text: "Keeping the numbers in a `HashSet<i32>` in place of a `Vec<i32>`"
+        correct: true
+      - "Making `average()` return an `Option<f64>`"
+      - "Renaming `remove` to `pop`"
+      - "Making `new` private"
+    explain: "Other crates reach the struct only through its public methods, so the fields can change freely. A public method's name, return type and visibility are what other crates call, and changing them breaks those calls."
+
+  - id: oop-default-post
+    question: "Why would `#[derive(Default)]` be wrong for the state pattern's `Post`, with its `state: Option<Box<dyn State>>`?"
+    options:
+      - text: "`Post::default()` has `state: None`, and `content()` panics on its `unwrap`"
+        correct: true
+      - "It doesn't compile: `Box<dyn State>` has no `Default`"
+      - "It makes a post that starts as `Published`"
+      - "It doesn't compile: a derive can't set private fields"
+    explain: "An `Option` defaults to `None`, so the derive compiles. The post is in no state at all, and `self.state.as_ref().unwrap()` panics: \"called `Option::unwrap()` on a `None` value\". An `impl Default` that calls `new` makes a draft."
+
+  - id: oop-private-literal
+    question: "In the types version, `Post`, a published post, has one field, `content`, which is private. Outside its module, what does `blog::Post { content: String::from(\"hi\") }` give?"
+    options:
+      - text: "E0451, field `content` of struct `Post` is private"
+        correct: true
+      - "A `Post` that's published without being approved"
+      - "A warning that `content` is never read"
+      - "E0599: `Post` has no function by that name"
+    explain: "A struct literal needs every field to be visible. With `content` private, a `Post` can only come from a method, and the one that returns it is `PendingReviewPost::approve`."
+
+  - id: oop-compile-time
+    question: "Which design makes `post.approve()` on a draft fail to compile?"
+    options:
+      - text: "A type per state: a `DraftPost` has no `approve`, E0599"
+        correct: true
+      - "The state pattern: `Draft`'s `approve` returns `self`"
+      - "An enum `State`, matched in each method of `Post`"
+      - "All three: `approve` on a draft is checked at compile time"
+    explain: "In the state pattern and the enum version, the call compiles and does nothing at run time. With a type per state, a `DraftPost` has no method by that name: \"no method named `approve` found for struct `DraftPost`\"."
+
+  - id: oop-replace-state
+    question: "`Post`'s state is a `Box<dyn State>`, with no `Option`, and `State::request_review(self: Box<Self>)` consumes it. Which body of `Post::request_review(&mut self)` compiles?"
+    options:
+      - text: "`let state = std::mem::replace(&mut self.state, Box::new(Draft {})); self.state = state.request_review();`"
+        correct: true
+      - "`self.state = self.state.request_review();`"
+      - "`let s = &self.state; self.state = s.request_review();`"
+      - "`self.state = Box::clone(&self.state).request_review();`"
+    explain: "The box can't be moved out of a `Post` that's only borrowed, whether through `self` or through `s`: E0507. `mem::replace` puts a placeholder in the field and returns the old box, which can be consumed. A `Box<dyn State>` isn't `Clone`: E0277, ``the trait bound `dyn State: Clone` is not satisfied``."
+
+  - id: at-commutative
+    question: "`Point` has `impl Mul<i32> for Point`, and `p * 3` works. What does `3 * p` give?"
+    options:
+      - text: "E0277, cannot multiply `{integer}` by `Point`: it takes `impl Mul<Point> for i32`"
+        correct: true
+      - "The same `Point` as `p * 3`: `*` is commutative"
+      - "E0369: `Point` doesn't implement `Mul`"
+      - "E0117: the orphan rule refuses a `Mul` with an `i32` on the left"
+    explain: "The left operand picks the impl: `3 * p` is `Mul::mul(3, p)`, and `i32` has no `Mul<Point>`. The orphan rule allows `impl Mul<Point> for i32`, since a local type, `Point`, is among the trait's type arguments."
+
+  - id: at-ref-operands
+    question: "`Signal` holds a `Vec<f64>`, and its only `Add` impl is `impl Add<&Signal> for &Signal`. Which line compiles?"
+    options:
+      - text: "`let sum = &a + &b;`"
+        correct: true
+      - "`let sum = a + b;`"
+      - "`let sum = a + &b;`"
+      - "`let sum = &a + b;`"
+    explain: "The impl has a `&Signal` on each side. `a + b` and `a + &b` are E0369: no `Add` impl has a `Signal` on the left. `&a + b` is E0308, expected `&Signal`, found `Signal`: the impl was found, and it takes a reference on the right."
+
+  - id: at-index-row
+    question: "`Grid` implements `Index<usize>` with `type Output = [f64]`: a row. Which line compiles?"
+    options:
+      - text: "`let row = &grid[1];`"
+        correct: true
+      - "`let row = grid[1];`"
+      - "`let row: Vec<f64> = grid[1];`"
+      - "`let row: &[f64] = grid[1];`"
+    explain: "`grid[1]` is `*grid.index(1)`, a place of type `[f64]`, whose size isn't known at compile time. A variable can't hold it, E0277, and it isn't a `Vec<f64>` or a `&[f64]`, E0308. `&grid[1]` borrows it, a `&[f64]`."
+
+  - id: at-add-assign
+    question: "What does rustc say about `type Output = Point;` in `impl AddAssign for Point`?"
+    options:
+      - text: "E0437: type `Output` is not a member of trait `AddAssign`"
+        correct: true
+      - "Nothing: it's the type of `p += q`"
+      - "Nothing: it's required, as it is for `Add`"
+      - "E0308: `add_assign` returns `()`"
+    explain: "`add_assign(&mut self, other)` changes the left operand in place and returns nothing, so `AddAssign` has no `Output`. `p += q` is an assignment, of type `()`."
+
+  - id: at-from-str
+    question: "`impl FromStr for Cents { type Err = BadAmount; … }`. What is the type of `\"1.50\".parse::<Cents>()`?"
+    options:
+      - text: "`Result<Cents, BadAmount>`"
+        correct: true
+      - "`Option<Cents>`"
+      - "`Result<Cents, ParseIntError>`"
+      - "`Cents`, with a panic for text that isn't an amount"
+    explain: "`parse::<F>()` returns `Result<F, F::Err>`, and `Err` is the associated type that the impl chose. `let () = parsed;` makes rustc say so: ``this expression has type `Result<Cents, BadAmount>` ``."
+
+  - id: ds-qualified-call
+    question: "`Dog` has an inherent `baby_name()` that returns `\"Spot\"`, and implements `Animal`, whose `baby_name()` returns `\"puppy\"`. Which call returns `\"puppy\"`?"
+    options:
+      - text: "`<Dog as Animal>::baby_name()`"
+        correct: true
+      - "`Dog::baby_name()`"
+      - "`Animal::baby_name()`"
+      - "`Animal::<Dog>::baby_name()`"
+    explain: "`Dog::baby_name()` finds the inherent function first: `Spot`. `Animal::baby_name()` is E0790: nothing says which type's impl to use. `Animal` has no type parameters, so `Animal::<Dog>` is E0107, \"trait takes 0 generic arguments\". `<Dog as Animal>` names the type and the trait."
+
+  - id: ds-supertrait-missing
+    question: "`trait OutlinePrint: fmt::Display`, and `impl OutlinePrint for Point {}` for a `Point` with no `Display`. What does rustc say?"
+    options:
+      - text: "E0277, `Point` doesn't implement `std::fmt::Display`, at the `impl`"
+        correct: true
+      - "Nothing, until `outline_print` is called"
+      - "E0277 inside the default `outline_print`, at `self.to_string()`"
+      - "Nothing: the supertrait's methods get default bodies"
+    explain: "A supertrait is a requirement on every type that implements the trait, and rustc checks it at the `impl`: \"unsatisfied trait bound\". Inside the trait's default body, `self.to_string()` is fine: every `OutlinePrint` is a `Display`."
+
+  - id: ds-orphan
+    question: "`struct Wrapper(Vec<String>);`, and `OutlinePrint` is a trait of this crate. Which impl is E0117?"
+    options:
+      - text: "`impl fmt::Display for Vec<String>`"
+        correct: true
+      - "`impl fmt::Display for Wrapper`"
+      - "`impl From<Wrapper> for Vec<String>`"
+      - "`impl OutlinePrint for Vec<String>`"
+    explain: "The orphan rule refuses an impl of a foreign trait for a foreign type: `Display` and `Vec` are both the standard library's. Each of the others has something local: `Wrapper` as the type, `Wrapper` as `From`'s type argument, or a local trait."
+
+  - id: ds-auto-deref
+    question: "`Shout` is implemented for `str` only, with `fn shout(&self) -> String`. Why does `s.shout()` compile for `s: String`?"
+    options:
+      - text: "Method lookup dereferences the `String` to a `str`, then borrows it: a `&str`, the receiver of `str`'s `shout`"
+        correct: true
+      - "A `String` is coerced to a `str` wherever a `str` is expected"
+      - "Every trait implemented for `str` is implemented for `String` too"
+      - "It doesn't: E0599, no method named `shout` found for `String`"
+    explain: "For `s.shout()`, rustc tries `String`, `&String` and `&mut String`, then dereferences through `String`'s `Deref<Target = str>` and tries `str`, `&str` and `&mut str`. It finds the method at `&str`: `HI!` for `\"hi\"`."
+
+  - id: ds-two-candidates
+    question: "`Human` implements `Pilot` and `Wizard`, which both have `fn fly(&self)`, and has no `fly` of its own. What does `person.fly()` give?"
+    options:
+      - text: "E0034, multiple applicable items in scope"
+        correct: true
+      - "`Pilot`'s `fly`, the first impl"
+      - "`Wizard`'s `fly`, the last impl"
+      - "E0599, no method named `fly`"
+    explain: "With no inherent `fly`, both trait methods are candidates, and neither wins: \"multiple `fly` found\". `Pilot::fly(&person)` or `<Human as Wizard>::fly(&person)` names one."
+
+  - id: ad-never-body
+    question: "Which body fits `fn stop() -> !`?"
+    options:
+      - text: "`std::process::exit(1)`"
+        correct: true
+      - "`loop { break; }`"
+      - "`for _ in 0.. {}`"
+      - "`return;`"
+    explain: "`exit` returns `!`: it ends the process. A `loop` with a `break` ends, so its type is `()`: E0308. A `for` loop's type is `()`, even over a range with no end: E0308. `return;` returns `()`: E0069."
+
+  - id: ad-box-sizes
+    question: "On a 64-bit machine, what do `size_of::<Box<str>>()` and `size_of::<Box<[u8; 4]>>()` return?"
+    options:
+      - text: "16 and 8"
+        correct: true
+      - "8 and 8"
+      - "16 and 16"
+      - "8 and 12"
+    explain: "`str` is dynamically sized, so a pointer to it carries the length: two words. `[u8; 4]` has its length in its type, and a size, 4 bytes, so a `Box` of it is one address."
+
+  - id: ad-sized-param
+    question: "`fn show<T: Display>(value: &T)`. Why is `show(\"hello\")` an error?"
+    options:
+      - text: "`T` would be `str`, which isn't `Sized`: E0277. `T: Display + ?Sized` fixes it"
+        correct: true
+      - "`str` doesn't implement `Display`"
+      - "A string literal can't be passed where a `&T` is expected"
+      - "It isn't: it prints `[hello]`"
+    explain: "`\"hello\"` is a `&str`, so `&T` makes `T` a `str`, and a type parameter is `Sized` unless it says otherwise: \"required by an implicit `Sized` bound in `show`\". `value` is a reference, which has a size whatever `T` is, so with `?Sized` it prints `[hello]`."
+
+  - id: ad-newtype-ops
+    question: "`struct Meters(f64);`, with no impls. Which line compiles?"
+    options:
+      - text: "`let total = Meters(1.0).0 + 2.0;`"
+        correct: true
+      - "`let total = Meters(1.0) + 2.0;`"
+      - "`let total = Meters(1.0) + Meters(2.0);`"
+      - "`let total: Meters = 1.0;`"
+    explain: "A newtype has none of its field's traits: `+` on a `Meters` is E0369 until it implements `Add`. A float isn't a `Meters`, E0308, and the help wraps it, `Meters(1.0)`. `.0` reads the `f64` inside."
+
+  - id: ad-alias
+    question: "`type Callback = Box<dyn Fn(i32) -> i32>;` and `fn apply(f: Callback, x: i32) -> i32 { f(x) }`. `f` is declared as a `Box<dyn Fn(i32) -> i32>` holding `|x| x + 1`. What does `apply(f, 2)` do?"
+    options:
+      - text: "Returns 3: `Callback` is another name for the same type"
+        correct: true
+      - "E0308, expected `Callback`, found `Box<dyn Fn(i32) -> i32>`"
+      - "It needs `f.into()`"
+      - "It needs `f as Callback`"
+    explain: "A type alias makes no new type. `Callback` and `Box<dyn Fn(i32) -> i32>` are the same type, so a value of one goes where the other is expected, as a newtype's wouldn't."
+
+  - id: af-coerce-fn-pointer
+    question: "Which closure can be stored in `let f: fn(i32) -> i32`?"
+    options:
+      - text: "`|x| x * 2`"
+        correct: true
+      - "`move |x| x * factor`, where `factor` is a local variable"
+      - "`|x| { count += 1; x }`, where `count` is a local variable"
+      - "All three: each takes an `i32` and returns one"
+    explain: "A closure that captures nothing is coerced to a function pointer. One that captures has data that a plain pointer can't carry: E0308, \"closures can only be coerced to `fn` types if they do not capture any variables\"."
+
+  - id: af-fn-traits
+    question: "`fn twice(f: impl Fn(i32) -> i32, x: i32) -> i32 { f(f(x)) }`. Which can be passed as `f`?"
+    options:
+      - text: "All three: `double`, a function; `i32::abs`, a method; and `|x| x + n`, a closure that captures `n`"
+        correct: true
+      - "Only the closure"
+      - "`double` and `i32::abs`, not the closure"
+      - "`double` and the closure, not `i32::abs`"
+    explain: "Functions and methods implement all three closure traits, and a closure that only reads what it captures is `Fn`. `twice(double, 3)` is 12, `twice(i32::abs, -3)` is 3, and with `n` at 10, `twice(|x| x + n, 3)` is 23."
+
+  - id: af-two-closures
+    question: "`fn make(n: i32, double: bool) -> impl Fn(i32) -> i32 { if double { move |x| x * n } else { move |x| x + n } }`. What does rustc say?"
+    options:
+      - text: "E0308, `if` and `else` have incompatible types: two closures are two types. Returning a `Box<dyn Fn(i32) -> i32>` works"
+        correct: true
+      - "Nothing: both closures implement `Fn(i32) -> i32`"
+      - "Nothing: both are coerced to `fn(i32) -> i32`"
+      - "E0373: the closures may outlive `n`"
+    explain: "`impl Fn` stands for one type, and \"no two closures, even if identical, have the same type\". Two closures that capture nothing would be coerced to one `fn` pointer type, and compile; these capture `n`. rustc's help boxes each closure and returns `Box<dyn Fn(i32) -> i32>`."
+
+  - id: af-fnmut-call
+    question: "`fn counter() -> impl FnMut() -> u32` returns a closure that adds 1 to a captured `n` and returns it. What does `let c = counter(); println!(\"{}\", c());` give?"
+    options:
+      - text: "E0596, cannot borrow `c` as mutable: it takes `let mut c`"
+        correct: true
+      - "It prints `1`"
+      - "It prints `0`"
+      - "E0525: the closure is `FnMut`, not `Fn`"
+    explain: "Calling an `FnMut` borrows it mutably, since the call changes what it captured. The help adds the `mut`: `let mut c = counter();`, and the first call returns 1."
+
+  - id: cmd-explain-e0038
+    question: "Print rustc's long explanation of E0038, the error for a trait object of a trait that isn't dyn compatible."
+    accept:
+      - rustc --explain E0038
+    pattern: '^rustc --explain [Ee]0038$'
+    explain: "It starts: \"For any given trait `Trait` there may be a related _type_ called the _trait object type_ which is typically written as `dyn Trait`.\" Then it has a section for each rule, with code that breaks it: `Self: Sized`, `Self` in a parameter or the return type, generic methods, no receiver, associated constants."
+
+  - id: cmd-sysroot
+    question: "Print the folder the Rust toolchain is installed in, which has the standard library's source under `lib/rustlib/src`."
+    accept:
+      - rustc --print sysroot
+    pattern: '^rustc --print[ =]sysroot$'
+    explain: "In the sandbox it's `/home/learner/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu`. Under it, `lib/rustlib/src/rust/library` has `alloc`, `core` and `std`, where the lessons found `vec!`, `Add` and `Index`."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. The checks build your packages without a network, as the lessons' checks did.
+  tasks:
+    - id: p-money
+      title: Money with operators
+      goal: |
+        `~/lab/exam_money` keeps amounts of money in cents, as `Cents`, an alias of `i64`. So a quantity can be added to an amount, and nothing prints an amount in dollars. Make `Cents` a struct, `Cents(pub i64)`, and give it:
+
+        - `+` and `-` between two amounts, `+=`, and `*` by a quantity, an `i64`, on the right. A quantity can't be added to an amount: `Cents(100) + 3` doesn't compile
+        - `sum()` over an iterator of amounts. `total(lines)` returns the sum of each line's price times its quantity, as it does now
+        - `Display`: a `-` for a negative amount, a `$`, the dollars, a `.` and two digits of cents: `$12.05`, `$0.07`, `-$0.50`
+        - `FromStr`, with the file's `BadAmount` as its error. An amount is an optional `-`, an optional `$`, at least one digit of dollars, and then nothing, or a `.` and exactly two digits. `"12"` is `Cents(1200)`, and `"1.5"`, `"+1"` and `"$-1"` are `Err(BadAmount)`
+      hints:
+        - "`#[derive(Debug, Clone, Copy, PartialEq)]` on `Cents`: the tests compare amounts with `assert_eq!`, and the operators take their operands by value."
+        - "Each operator is a trait in `std::ops`: `Add` and `Sub` with `type Output = Cents`, `Mul<i64>` for a quantity on the right, and `AddAssign` for `+=`, which has no `Output`."
+        - "`std::iter::Sum` has one method, `fn sum<I: Iterator<Item = Cents>>(iter: I) -> Cents`. A `fold` that starts from `Cents(0)` adds them up, and `total`'s `.sum()` then works on `Cents`."
+        - "`{:02}` pads a number to two digits: `07`. `unsigned_abs()` gives the size of a negative amount, so the `-` can go before the `$`."
+        - "In `from_str`, `strip_prefix('-')` and then `strip_prefix('$')` take off the sign and the dollar sign, and `split_once('.')` splits the dollars from the cents. Check that both are digits, `bytes().all(|b| b.is_ascii_digit())`, before `parse`: `\"+1\".parse::<i64>()` is `Ok(1)`."
+      folder: /home/learner/lab/exam_money
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_money/src/lib.rs ]; then
+          lib /home/learner/lab/exam_money
+          cat > /home/learner/lab/exam_money/src/lib.rs <<'RS'
+        //! Amounts of money, kept as a whole number of cents so that sums are exact.
+
+        /// An amount of money in cents: 1205 is $12.05.
+        pub type Cents = i64;
+
+        /// The error for text that isn't an amount.
+        #[derive(Debug, PartialEq)]
+        pub struct BadAmount;
+
+        /// The total of a bill: each line is a price and a quantity.
+        pub fn total(lines: &[(Cents, i64)]) -> Cents {
+            lines
+                .iter()
+                .map(|&(price, quantity)| price * quantity)
+                .sum()
+        }
+        RS
+          (cd /home/learner/lab/exam_money && cargo generate-lockfile --offline -q)
+        fi
+      checks:
+        - name: the amounts pass the tests
+          run: |
+            sy-test /home/learner/lab/exam_money <<'RS'
+            use exam_money::{BadAmount, Cents, total};
+
+            #[test]
+            fn adds_and_subtracts() {
+                assert_eq!(Cents(1205) + Cents(95), Cents(1300));
+                assert_eq!(Cents(500) - Cents(750), Cents(-250));
+                let mut sum = Cents(100);
+                sum += Cents(25);
+                assert_eq!(sum, Cents(125));
+            }
+
+            #[test]
+            fn a_price_times_a_quantity() {
+                assert_eq!(Cents(250) * 3, Cents(750));
+                assert_eq!(Cents(199) * 0, Cents(0));
+            }
+
+            #[test]
+            fn sums_an_iterator() {
+                let prices = vec![Cents(100), Cents(250), Cents(5)];
+                assert_eq!(prices.into_iter().sum::<Cents>(), Cents(355));
+                assert_eq!(Vec::<Cents>::new().into_iter().sum::<Cents>(), Cents(0));
+            }
+
+            #[test]
+            fn totals_a_bill() {
+                assert_eq!(total(&[(Cents(250), 2), (Cents(199), 3), (Cents(1000), 1)]), Cents(2097));
+                assert_eq!(total(&[]), Cents(0));
+            }
+
+            #[test]
+            fn prints_dollars_and_cents() {
+                assert_eq!(Cents(1205).to_string(), "$12.05");
+                assert_eq!(Cents(7).to_string(), "$0.07");
+                assert_eq!(Cents(0).to_string(), "$0.00");
+                assert_eq!(Cents(-50).to_string(), "-$0.50");
+                assert_eq!(Cents(-123456).to_string(), "-$1234.56");
+            }
+
+            #[test]
+            fn parses_amounts() {
+                assert_eq!("12.05".parse(), Ok(Cents(1205)));
+                assert_eq!("$12.05".parse(), Ok(Cents(1205)));
+                assert_eq!("12".parse(), Ok(Cents(1200)));
+                assert_eq!("-$0.50".parse(), Ok(Cents(-50)));
+                assert_eq!("-3".parse(), Ok(Cents(-300)));
+            }
+
+            #[test]
+            fn refuses_what_isnt_an_amount() {
+                for text in ["", "$", "-", "1.5", "1.505", "12.", ".50", "+1", "$-1", "1,000", "abc", "1.5x"] {
+                    assert_eq!(text.parse::<Cents>(), Err(BadAmount), "{text:?}");
+                }
+            }
+
+            #[test]
+            fn prints_what_it_parses() {
+                for text in ["$12.05", "$0.07", "-$0.50", "$1000.00"] {
+                    assert_eq!(text.parse::<Cents>().unwrap().to_string(), text);
+                }
+            }
+            RS
+          expect: ok
+        - name: a quantity can't be added to an amount
+          run: |
+            sy-test /home/learner/lab/exam_money <<'RS' | grep -q 'error\[E0308\]' && echo refused || echo "a quantity still adds to an amount"
+            #[test]
+            fn quantity_plus_amount() {
+                let _ = exam_money::Cents(100) + 3;
+            }
+            RS
+          expect: refused
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_money
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_money
+        cat > src/lib.rs <<'RS'
+        //! Amounts of money, kept as a whole number of cents so that sums are exact.
+
+        use std::fmt;
+        use std::iter::Sum;
+        use std::ops::{Add, AddAssign, Mul, Sub};
+        use std::str::FromStr;
+
+        /// An amount of money in cents: `Cents(1205)` is $12.05.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+        pub struct Cents(pub i64);
+
+        /// The error for text that isn't an amount.
+        #[derive(Debug, PartialEq)]
+        pub struct BadAmount;
+
+        impl Add for Cents {
+            type Output = Cents;
+
+            fn add(self, other: Cents) -> Cents {
+                Cents(self.0 + other.0)
+            }
+        }
+
+        impl Sub for Cents {
+            type Output = Cents;
+
+            fn sub(self, other: Cents) -> Cents {
+                Cents(self.0 - other.0)
+            }
+        }
+
+        /// A price times a quantity.
+        impl Mul<i64> for Cents {
+            type Output = Cents;
+
+            fn mul(self, quantity: i64) -> Cents {
+                Cents(self.0 * quantity)
+            }
+        }
+
+        impl AddAssign for Cents {
+            fn add_assign(&mut self, other: Cents) {
+                self.0 += other.0;
+            }
+        }
+
+        impl Sum for Cents {
+            fn sum<I: Iterator<Item = Cents>>(amounts: I) -> Cents {
+                amounts.fold(Cents(0), Add::add)
+            }
+        }
+
+        /// `$12.05`, and `-$0.50` for a negative amount.
+        impl fmt::Display for Cents {
+            fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                let sign = if self.0 < 0 { "-" } else { "" };
+                let cents = self.0.unsigned_abs();
+                write!(f, "{sign}${}.{:02}", cents / 100, cents % 100)
+            }
+        }
+
+        /// `12.05`, `$12.05`, `12` or `-$0.50`: a `-` for a negative amount, a `$` if wanted, the
+        /// dollars, then no cents, or a `.` and two digits.
+        impl FromStr for Cents {
+            type Err = BadAmount;
+
+            fn from_str(text: &str) -> Result<Cents, BadAmount> {
+                let (sign, rest) = match text.strip_prefix('-') {
+                    Some(rest) => (-1, rest),
+                    None => (1, text),
+                };
+                let rest = rest.strip_prefix('$').unwrap_or(rest);
+                let (dollars, cents) = rest.split_once('.').unwrap_or((rest, "00"));
+                let digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+                if !digits(dollars) || cents.len() != 2 || !digits(cents) {
+                    return Err(BadAmount);
+                }
+                let dollars: i64 = dollars.parse().map_err(|_| BadAmount)?;
+                let cents: i64 = cents.parse().map_err(|_| BadAmount)?;
+                Ok(Cents(sign * (dollars * 100 + cents)))
+            }
+        }
+
+        /// The total of a bill: each line is a price and a quantity.
+        pub fn total(lines: &[(Cents, i64)]) -> Cents {
+            lines
+                .iter()
+                .map(|&(price, quantity)| price * quantity)
+                .sum()
+        }
+        RS
+        cargo build
+
+    - id: p-shell
+      title: A shell of trait objects
+      goal: |
+        `~/lab/exam_shell` has a `Shell` that keeps commands by name, each a `Box<dyn Command>`. Its `add` and `run` aren't written, and its commands don't do what they should. Make these work:
+
+        - `add(name, command)` adds a command, in place of the command of that name if there is one. A function or a closure that takes the words, a `&[&str]`, and returns a `String` is a command too: `shell.add("echo", echo)`
+        - `run(line)` runs the command that the line's first word names, with the words after it, however many spaces are between them, and returns what it printed: an empty `String` for a line with no words, and `unknown command: NAME` for a name with no command
+        - `Count` prints `1` the first time it's run, then `2`, and so on, each `Count` on its own
+        - `joiner(separator)` returns a command that joins the words with `separator`, and keeps working after `separator` is dropped
+      hints:
+        - "One blanket impl makes every function and closure of that shape a command: `impl<F: FnMut(&[&str]) -> String> Command for F`, whose `run` calls `self(args)`."
+        - "`add` boxes the command: `Box::new(command)` is coerced to a `Box<dyn Command>`, which the `'static` in `impl Command + 'static` allows. `iter_mut().find(…)` finds a command of the same name to replace."
+        - "In `run`, `split_whitespace()` skips the extra spaces, and `split_first()` on the words gives the name and the rest, or `None` for a line with no words."
+        - "`joiner`'s closure borrows `separator`, and in Rust 2024 the returned `impl FnMut` captures its lifetime. Copy it into a `String`, `move` that into the closure, and add `+ use<>` to the return type."
+        - "`Count`'s `run` returns the count without adding 1 to it first."
+      folder: /home/learner/lab/exam_shell
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_shell/src/lib.rs ]; then
+          lib /home/learner/lab/exam_shell
+          cat > /home/learner/lab/exam_shell/src/lib.rs <<'RS'
+        //! A shell that runs commands by name.
+
+        /// A command: it gets the words after its name, and returns what it prints.
+        pub trait Command {
+            fn run(&mut self, args: &[&str]) -> String;
+        }
+
+        /// Counts the times it's run: `1`, then `2`, and so on.
+        #[derive(Default)]
+        pub struct Count {
+            runs: u32,
+        }
+
+        impl Command for Count {
+            fn run(&mut self, _args: &[&str]) -> String {
+                self.runs.to_string()
+            }
+        }
+
+        /// The words, joined by spaces.
+        pub fn echo(args: &[&str]) -> String {
+            args.join(" ")
+        }
+
+        /// A command that joins the words with `separator`.
+        pub fn joiner(separator: &str) -> impl FnMut(&[&str]) -> String {
+            move |args| args.join(separator)
+        }
+
+        /// Commands by name.
+        #[derive(Default)]
+        pub struct Shell {
+            commands: Vec<(String, Box<dyn Command>)>,
+        }
+
+        impl Shell {
+            /// Adds `command` as `name`, in place of the command of that name if there is one.
+            pub fn add(&mut self, name: &str, command: impl Command + 'static) {
+                todo!()
+            }
+
+            /// Runs the command that the line's first word names, with the words after it, and returns
+            /// what it printed.
+            pub fn run(&mut self, line: &str) -> String {
+                todo!()
+            }
+        }
+        RS
+          (cd /home/learner/lab/exam_shell && cargo generate-lockfile --offline -q)
+        fi
+      checks:
+        - name: the shell passes the tests
+          run: |
+            sy-test /home/learner/lab/exam_shell <<'RS'
+            use exam_shell::{Count, Shell, echo, joiner};
+
+            #[test]
+            fn runs_a_function_by_name() {
+                let mut shell = Shell::default();
+                shell.add("echo", echo);
+                assert_eq!(shell.run("echo hello   world"), "hello world");
+                assert_eq!(shell.run("  echo  "), "");
+            }
+
+            #[test]
+            fn an_empty_line_or_an_unknown_name() {
+                let mut shell = Shell::default();
+                shell.add("echo", echo);
+                assert_eq!(shell.run(""), "");
+                assert_eq!(shell.run("   "), "");
+                assert_eq!(shell.run("cd /tmp"), "unknown command: cd");
+            }
+
+            #[test]
+            fn each_count_keeps_its_own() {
+                let mut shell = Shell::default();
+                shell.add("a", Count::default());
+                shell.add("b", Count::default());
+                let printed = ["a", "a", "b", "a"].map(|line| shell.run(line));
+                assert_eq!(printed, ["1", "2", "1", "3"]);
+            }
+
+            #[test]
+            fn a_closure_that_keeps_a_total() {
+                let mut shell = Shell::default();
+                let mut total = 0;
+                shell.add("add", move |args: &[&str]| {
+                    total += args.iter().map(|n| n.parse::<i32>().unwrap()).sum::<i32>();
+                    total.to_string()
+                });
+                assert_eq!(shell.run("add 1 2"), "3");
+                assert_eq!(shell.run("add 10"), "13");
+            }
+
+            #[test]
+            fn a_joiner_outlives_its_separator() {
+                let separator = String::from(", ");
+                let join = joiner(&separator);
+                drop(separator);
+                let mut shell = Shell::default();
+                shell.add("join", join);
+                assert_eq!(shell.run("join a b c"), "a, b, c");
+            }
+
+            #[test]
+            fn a_name_added_twice_runs_the_new_command() {
+                let mut shell = Shell::default();
+                shell.add("say", echo);
+                shell.add("say", joiner("+"));
+                assert_eq!(shell.run("say 1 2"), "1+2");
+                shell.add("other", echo);
+                assert_eq!(shell.run("say 3 4"), "3+4");
+            }
+            RS
+          expect: ok
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_shell
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_shell
+        cat > src/lib.rs <<'RS'
+        //! A shell that runs commands by name.
+
+        /// A command: it gets the words after its name, and returns what it prints.
+        pub trait Command {
+            fn run(&mut self, args: &[&str]) -> String;
+        }
+
+        /// A function or a closure that takes the words and returns a `String` is a command.
+        impl<F: FnMut(&[&str]) -> String> Command for F {
+            fn run(&mut self, args: &[&str]) -> String {
+                self(args)
+            }
+        }
+
+        /// Counts the times it's run: `1`, then `2`, and so on.
+        #[derive(Default)]
+        pub struct Count {
+            runs: u32,
+        }
+
+        impl Command for Count {
+            fn run(&mut self, _args: &[&str]) -> String {
+                self.runs += 1;
+                self.runs.to_string()
+            }
+        }
+
+        /// The words, joined by spaces.
+        pub fn echo(args: &[&str]) -> String {
+            args.join(" ")
+        }
+
+        /// A command that joins the words with `separator`.
+        pub fn joiner(separator: &str) -> impl FnMut(&[&str]) -> String + use<> {
+            let separator = separator.to_string();
+            move |args| args.join(&separator)
+        }
+
+        /// Commands by name.
+        #[derive(Default)]
+        pub struct Shell {
+            commands: Vec<(String, Box<dyn Command>)>,
+        }
+
+        impl Shell {
+            fn command(&mut self, name: &str) -> Option<&mut Box<dyn Command>> {
+                self.commands
+                    .iter_mut()
+                    .find(|(n, _)| n == name)
+                    .map(|(_, command)| command)
+            }
+
+            /// Adds `command` as `name`, in place of the command of that name if there is one.
+            pub fn add(&mut self, name: &str, command: impl Command + 'static) {
+                match self.command(name) {
+                    Some(old) => *old = Box::new(command),
+                    None => self.commands.push((name.to_string(), Box::new(command))),
+                }
+            }
+
+            /// Runs the command that the line's first word names, with the words after it, and returns
+            /// what it printed.
+            pub fn run(&mut self, line: &str) -> String {
+                let words: Vec<&str> = line.split_whitespace().collect();
+                let Some((name, args)) = words.split_first() else {
+                    return String::new();
+                };
+                match self.command(name) {
+                    Some(command) => command.run(args),
+                    None => format!("unknown command: {name}"),
+                }
+            }
+        }
+        RS
+        cargo build
+
+    - id: p-order
+      title: An order, a type per step
+      goal: |
+        `~/lab/exam_order` keeps an order in one type, `Order`, with the step it's at in a field. A step out of order compiles, and does nothing or the wrong thing: an `Order` that hasn't been paid for can be shipped. Replace it with a type per step, so that a step out of order doesn't compile:
+
+        - `Cart`, made with `Cart::default()`. `add(name, price)` adds an item, with a price in cents. `checkout()` returns `Ok` with a `Checkout`, or `Err` with the cart when it's empty
+        - `Checkout`: `total()` is the sum of the prices. `pay(amount)` returns `Ok` with a `Paid`, or `Err` with the checkout when `amount` is less than the total. `cancel()` returns the `Cart`, with its items
+        - `Paid`: `change()` is the amount paid less the total. `ship(tracking)` returns a `Shipped`
+        - `Shipped`: `tracking()`, and `items()`, the names of the items in the order they were added
+
+        Each step takes the value it's called on, so a `Checkout` can't be paid twice, and only a `Paid` has `ship`. Each type derives `Debug`.
+      hints:
+        - "Four structs, `Cart`, `Checkout`, `Paid` and `Shipped`, each with the items, a `Vec<(String, u32)>`. `Paid` keeps the change, and `Shipped` the tracking number. `#[derive(Debug)]` on each, and `Default` on `Cart` too."
+        - "A step takes `self` and returns the next type: `pub fn checkout(self) -> Result<Checkout, Cart>`. Taking `self` is what makes a second `pay` E0382."
+        - "`Err(self)` gives back the value the method was called on. `amount.checked_sub(self.total())` is `None` when the amount is short, and the change when it isn't."
+        - "`ship` goes on `Paid` only. `items()` maps each pair to `name.as_str()` and collects a `Vec<&str>`."
+      folder: /home/learner/lab/exam_order
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_order/src/lib.rs ]; then
+          lib /home/learner/lab/exam_order
+          cat > /home/learner/lab/exam_order/src/lib.rs <<'RS'
+        //! An order that goes from a cart to a checkout, is paid, then shipped.
+
+        #[derive(Debug, PartialEq)]
+        enum Step {
+            Cart,
+            Checkout,
+            Paid,
+            Shipped,
+        }
+
+        /// An order, and the step it's at.
+        #[derive(Debug)]
+        pub struct Order {
+            step: Step,
+            items: Vec<(String, u32)>,
+            change: u32,
+            tracking: String,
+        }
+
+        impl Default for Order {
+            fn default() -> Order {
+                Order {
+                    step: Step::Cart,
+                    items: Vec::new(),
+                    change: 0,
+                    tracking: String::new(),
+                }
+            }
+        }
+
+        impl Order {
+            /// Adds an item, a name and a price in cents.
+            pub fn add(&mut self, name: &str, price: u32) {
+                self.items.push((name.to_string(), price));
+            }
+
+            /// Goes to the checkout, if the cart has items.
+            pub fn checkout(&mut self) {
+                if self.step == Step::Cart && !self.items.is_empty() {
+                    self.step = Step::Checkout;
+                }
+            }
+
+            /// The sum of the prices.
+            pub fn total(&self) -> u32 {
+                self.items.iter().map(|(_, price)| price).sum()
+            }
+
+            /// Pays with `amount`, if it's the checkout and that's enough.
+            pub fn pay(&mut self, amount: u32) {
+                if self.step == Step::Checkout && amount >= self.total() {
+                    self.change = amount - self.total();
+                    self.step = Step::Paid;
+                }
+            }
+
+            /// What's left of the amount paid after the total.
+            pub fn change(&self) -> u32 {
+                self.change
+            }
+
+            pub fn ship(&mut self, tracking: &str) {
+                self.tracking = tracking.to_string();
+                self.step = Step::Shipped;
+            }
+
+            pub fn tracking(&self) -> &str {
+                &self.tracking
+            }
+        }
+        RS
+          (cd /home/learner/lab/exam_order && cargo generate-lockfile --offline -q)
+        fi
+      checks:
+        - name: the order passes the tests
+          run: |
+            sy-test /home/learner/lab/exam_order <<'RS'
+            use exam_order::{Cart, Checkout, Paid, Shipped};
+
+            fn cart() -> Cart {
+                let mut cart = Cart::default();
+                cart.add("tea", 450);
+                cart.add("cup", 1200);
+                cart
+            }
+
+            #[test]
+            fn from_cart_to_shipped() {
+                let checkout: Checkout = cart().checkout().unwrap();
+                assert_eq!(checkout.total(), 1650);
+                let paid: Paid = checkout.pay(2000).unwrap();
+                assert_eq!(paid.change(), 350);
+                let shipped: Shipped = paid.ship("TRK-1");
+                assert_eq!(shipped.tracking(), "TRK-1");
+                assert_eq!(shipped.items(), ["tea", "cup"]);
+            }
+
+            #[test]
+            fn an_empty_cart_stays_a_cart() {
+                let mut cart: Cart = Cart::default().checkout().unwrap_err();
+                cart.add("pen", 99);
+                assert_eq!(cart.checkout().unwrap().total(), 99);
+            }
+
+            #[test]
+            fn too_little_gives_the_checkout_back() {
+                let checkout = cart().checkout().unwrap();
+                let checkout: Checkout = checkout.pay(1649).unwrap_err();
+                assert_eq!(checkout.total(), 1650);
+                assert_eq!(checkout.pay(1650).unwrap().change(), 0);
+            }
+
+            #[test]
+            fn a_cancelled_checkout_is_the_cart_again() {
+                let mut cart: Cart = cart().checkout().unwrap().cancel();
+                cart.add("spoon", 300);
+                assert_eq!(cart.checkout().unwrap().total(), 1950);
+            }
+
+            #[test]
+            fn items_in_the_order_added() {
+                let mut cart = Cart::default();
+                for name in ["c", "a", "b"] {
+                    cart.add(name, 1);
+                }
+                let shipped = cart.checkout().unwrap().pay(3).unwrap().ship("x");
+                assert_eq!(shipped.items(), ["c", "a", "b"]);
+            }
+            RS
+          expect: ok
+        - name: only a paid order can be shipped
+          run: |
+            sy-test /home/learner/lab/exam_order <<'RS' | grep -q 'error\[E0599\]' && echo refused || echo "a checkout can still be shipped"
+            #[test]
+            fn ship_a_checkout() {
+                let checkout = exam_order::Cart::default().checkout().unwrap();
+                checkout.ship("x");
+            }
+            RS
+          expect: refused
+        - name: a checkout is paid once
+          run: |
+            sy-test /home/learner/lab/exam_order <<'RS' | grep -q 'error\[E0382\]' && echo refused || echo "a checkout can still be paid twice"
+            #[test]
+            fn pay_twice() {
+                let checkout = exam_order::Cart::default().checkout().unwrap();
+                let _ = checkout.pay(10);
+                let _ = checkout.pay(10);
+            }
+            RS
+          expect: refused
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_order
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_order
+        cat > src/lib.rs <<'RS'
+        //! An order that goes from a cart to a checkout, is paid, then shipped. Each step is its own type,
+        //! so a step out of order doesn't compile.
+
+        /// The items picked so far, each a name and a price in cents.
+        #[derive(Debug, Default)]
+        pub struct Cart {
+            items: Vec<(String, u32)>,
+        }
+
+        /// A cart being paid for.
+        #[derive(Debug)]
+        pub struct Checkout {
+            items: Vec<(String, u32)>,
+        }
+
+        /// An order that's paid for.
+        #[derive(Debug)]
+        pub struct Paid {
+            items: Vec<(String, u32)>,
+            change: u32,
+        }
+
+        /// An order on its way.
+        #[derive(Debug)]
+        pub struct Shipped {
+            items: Vec<(String, u32)>,
+            tracking: String,
+        }
+
+        impl Cart {
+            pub fn add(&mut self, name: &str, price: u32) {
+                self.items.push((name.to_string(), price));
+            }
+
+            /// Goes to the checkout, or gives the cart back if it's empty.
+            pub fn checkout(self) -> Result<Checkout, Cart> {
+                if self.items.is_empty() {
+                    Err(self)
+                } else {
+                    Ok(Checkout { items: self.items })
+                }
+            }
+        }
+
+        impl Checkout {
+            /// The sum of the prices.
+            pub fn total(&self) -> u32 {
+                self.items.iter().map(|(_, price)| price).sum()
+            }
+
+            /// Pays with `amount`, or gives the checkout back if that's less than the total.
+            pub fn pay(self, amount: u32) -> Result<Paid, Checkout> {
+                match amount.checked_sub(self.total()) {
+                    Some(change) => Ok(Paid {
+                        items: self.items,
+                        change,
+                    }),
+                    None => Err(self),
+                }
+            }
+
+            /// Goes back to the cart, with its items.
+            pub fn cancel(self) -> Cart {
+                Cart { items: self.items }
+            }
+        }
+
+        impl Paid {
+            /// What's left of the amount paid after the total.
+            pub fn change(&self) -> u32 {
+                self.change
+            }
+
+            pub fn ship(self, tracking: &str) -> Shipped {
+                Shipped {
+                    items: self.items,
+                    tracking: tracking.to_string(),
+                }
+            }
+        }
+
+        impl Shipped {
+            pub fn tracking(&self) -> &str {
+                &self.tracking
+            }
+
+            /// The items' names, in the order they were added.
+            pub fn items(&self) -> Vec<&str> {
+                self.items.iter().map(|(name, _)| name.as_str()).collect()
+            }
+        }
+        RS
+        cargo build
