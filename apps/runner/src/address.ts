@@ -123,6 +123,19 @@ export interface Listen {
   port: number
   url: string
   tls?: { cert: string; key: string }
+  /** the --origin that put the runner on every network, when neither --host nor --url said where */
+  origin?: string
+}
+
+/** the first origin at one of this machine's network addresses: the app served from here to that network */
+function networkOrigin(origins: string[], addresses: Iface[]): string | null {
+  const mine = new Set(addresses.filter((a) => !a.internal).map((a) => a.address.toLowerCase()))
+  return (
+    origins.find((origin) => {
+      const host = hostnameOf(origin)
+      return !!host && !isLoopback(host) && mine.has(host)
+    }) ?? null
+  )
 }
 
 /** a file the runner can read */
@@ -142,7 +155,12 @@ export function resolveListen(
   readable: (file: string) => boolean = canRead,
 ): Listen {
   if (!Number.isInteger(o.port) || o.port < 1 || o.port > 65535) throw new Error("--port must be a port number from 1 to 65535")
-  const host = parseHost(o.host ?? "127.0.0.1")
+  // An --origin at one of this machine's network addresses is the app served from here to that
+  // network, and a browser on another machine of it reaches the runner only there. So when
+  // neither --host nor --url says where, the runner listens on every network, as --host 0.0.0.0
+  // does, or :: for an IPv6 origin
+  const lan = o.host === undefined && o.url === undefined ? networkOrigin(o.origins, addresses) : null
+  const host = lan ? (hostnameOf(lan)?.includes(":") ? "::" : "0.0.0.0") : parseHost(o.host ?? "127.0.0.1")
   if (!o.tlsCert !== !o.tlsKey) throw new Error("--tls-cert and --tls-key go together: give both, or neither")
   let tls: Listen["tls"]
   if (o.tlsCert && o.tlsKey) {
@@ -155,12 +173,13 @@ export function resolveListen(
     tls = { cert: o.tlsCert, key: o.tlsKey }
   }
   const url = o.url ? parseUrl(o.url) : defaultUrl({ host, port: o.port, tls: !!tls, origins: o.origins, addresses })
-  return tls ? { host, port: o.port, url, tls } : { host, port: o.port, url }
+  const listen: Listen = tls ? { host, port: o.port, url, tls } : { host, port: o.port, url }
+  return lan ? { ...listen, origin: lan } : listen
 }
 
 /** what the start-up output shows: the URL, and where the runner listens when the URL does not say */
 export function listeningLine(l: Listen): string {
-  if (isAnyAddress(l.host)) return `${l.url} (all networks)`
+  if (isAnyAddress(l.host)) return `${l.url} (all networks${l.origin ? `, for the app at ${l.origin}` : ""})`
   const u = new URL(l.url)
   const port = Number(u.port || (u.protocol === "https:" ? 443 : 80))
   return hostnameOf(l.url) === l.host.toLowerCase() && port === l.port ? l.url : `${l.url} (on ${urlHost(l.host)}:${l.port})`

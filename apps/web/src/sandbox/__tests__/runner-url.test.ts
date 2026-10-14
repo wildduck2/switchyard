@@ -2,7 +2,19 @@ import { describe, expect, it } from "bun:test"
 
 import { DEFAULT_RUNNER_URL } from "@switchyard/kit/protocol"
 
-import { blocked, isLoopbackUrl, linkPairing, pastedPairing, portsHost, runnerUrl, savedPairing, shownHost, socketUrl } from "../runner-url"
+import {
+  blocked,
+  fieldPairing,
+  isLoopbackUrl,
+  linkPairing,
+  pastedPairing,
+  portsHost,
+  runnerUrl,
+  savedPairing,
+  servingRunnerUrl,
+  shownHost,
+  socketUrl,
+} from "../runner-url"
 
 const CODE = "Abc123_-Abc123_-Abc123_-"
 const LAN = "http://192.168.1.28:4839"
@@ -86,6 +98,48 @@ describe("pastedPairing", () => {
   it("is null for nothing, or a link without a code", () => {
     expect(pastedPairing("   ", LAN)).toBeNull()
     expect(pastedPairing("http://192.168.1.28:5173/#/sandbox", LAN)).toBeNull()
+  })
+})
+
+describe("servingRunnerUrl", () => {
+  it("is the runner's port on the machine that served the page, for a page on http from another machine", () => {
+    expect(servingRunnerUrl("http://192.168.1.28:5173")).toBe(LAN)
+    expect(servingRunnerUrl("http://[fd00::28]:5173")).toBe("http://[fd00::28]:4839")
+    expect(servingRunnerUrl("http://mybox.local:5173")).toBe("http://mybox.local:4839")
+  })
+
+  it("is null for a page on this machine, or on https", () => {
+    for (const page of ["http://localhost:5173", "http://127.0.0.1:5173", "http://[::1]:5173", "https://switchyard.vercel.app", "https://192.168.1.28:5173"]) {
+      expect(servingRunnerUrl(page)).toBeNull()
+    }
+  })
+})
+
+describe("fieldPairing", () => {
+  const PAGE = "http://192.168.1.28:5173"
+  const yes = async () => true
+  const no = async () => false
+
+  it("sends a code alone to the runner on the machine that served the page, when one answers there", async () => {
+    expect(await fieldPairing(` ${CODE} `, DEFAULT_RUNNER_URL, PAGE, yes)).toEqual({ token: CODE, url: LAN })
+  })
+
+  it("keeps the runner the page knows when nothing answers there, or the page is on this machine or on https", async () => {
+    expect(await fieldPairing(CODE, DEFAULT_RUNNER_URL, PAGE, no)).toEqual({ token: CODE, url: DEFAULT_RUNNER_URL })
+    expect(await fieldPairing(CODE, DEFAULT_RUNNER_URL, "http://localhost:5173", yes)).toEqual({ token: CODE, url: DEFAULT_RUNNER_URL })
+    expect(await fieldPairing(CODE, DEFAULT_RUNNER_URL, "https://switchyard.vercel.app", yes)).toEqual({ token: CODE, url: DEFAULT_RUNNER_URL })
+  })
+
+  it("asks nothing for a runner the page was paired with, or a link, which names its runner", async () => {
+    const asked: string[] = []
+    const spy = async (url: string) => {
+      asked.push(url)
+      return true
+    }
+    expect(await fieldPairing(CODE, "http://10.8.0.2:4839", PAGE, spy)).toEqual({ token: CODE, url: "http://10.8.0.2:4839" })
+    expect(await fieldPairing(`${PAGE}/#/sandbox?pair=${CODE}`, DEFAULT_RUNNER_URL, PAGE, spy)).toEqual({ token: CODE, url: DEFAULT_RUNNER_URL })
+    expect(await fieldPairing("   ", DEFAULT_RUNNER_URL, PAGE, spy)).toBeNull()
+    expect(asked).toEqual([])
   })
 })
 

@@ -7,7 +7,7 @@ import { Input } from "@/ui/input"
 import type { ProfileInfo } from "@switchyard/kit/protocol"
 import { type RunnerState, runner, useRunner } from "@/sandbox/runner-client"
 import { nodeReadyIn, sandboxReady } from "@/sandbox/runner-state"
-import { pastedPairing, shownHost } from "@/sandbox/runner-url"
+import { fieldPairing, pastedPairing, runnerAnswers, shownHost } from "@/sandbox/runner-url"
 
 export type Tone = "ok" | "busy" | "off" | "bad"
 
@@ -149,8 +149,9 @@ export function PairForm() {
       className="flex gap-2"
       onSubmit={(e) => {
         e.preventDefault()
-        if (pairing) runner.offer(pairing)
         setCode("")
+        // a code alone may be for the runner beside the course on the machine that served this page
+        void fieldPairing(code, url, window.location.origin, runnerAnswers).then((p) => p && runner.offer(p))
       }}
     >
       <Input

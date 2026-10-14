@@ -3,8 +3,12 @@
  *
  *   bun run runner                    start on ws://127.0.0.1:4839
  *   bun run runner --origin https://your-app.vercel.app
- *   bun run runner --host 0.0.0.0 --origin http://192.168.1.20:5173
- *                                     for a browser on another machine of the network
+ *   bun run runner --origin http://192.168.1.20:5173
+ *                                     the app served from this machine, at its address on a
+ *                                     network: the runner listens on the network too, for a
+ *                                     browser on another machine of it
+ *   bun run runner --host 0.0.0.0 --origin https://your-app.vercel.app
+ *                                     the same for an app served from anywhere else
  *
  * Starts sandboxes from the profiles in sandboxes/ on this machine and lets the Switchyard
  * web app open terminals in them, run task checks and reset them. Ctrl-C removes them.
@@ -34,8 +38,9 @@ Usage: bunx switchyard-runner [options]        (or "bun run runner" in a checkou
 
 Options:
   --port <n>          port to listen on (default ${DEFAULT_RUNNER_PORT})
-  --host <address>    address to listen on (default 127.0.0.1). 0.0.0.0 listens on every
-                      network this machine is on, for a browser on another machine.
+  --host <address>    address to listen on (default 127.0.0.1, or every network when an
+                      --origin is this machine's own address on one). 0.0.0.0 listens on
+                      every network this machine is on, for a browser on another machine.
   --url <url>         the address browsers use for the runner, http(s)://host[:port], when
                       a proxy or a tunnel stands in front of it, or a VM's public address is
                       not one of its own (default: from --host)

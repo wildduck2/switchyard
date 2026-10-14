@@ -196,6 +196,41 @@ describe("resolveListen", () => {
     expect(at({ url: "https://sandbox.example.com" })).toEqual({ host: "127.0.0.1", port: 4839, url: "https://sandbox.example.com" })
   })
 
+  it("with no --host or --url, listens on every network when an --origin is this machine's address on one", () => {
+    // the app served from this machine to a network: a browser on another machine of it opens the
+    // app at that address, and reaches the runner only if it listens there too
+    expect(at({ origins: ["http://192.168.1.28:5173"] })).toEqual({
+      host: "0.0.0.0",
+      port: 4839,
+      url: "http://192.168.1.28:4839",
+      origin: "http://192.168.1.28:5173",
+    })
+    expect(at({ origins: ["https://switchyard.vercel.app", "http://10.8.0.2:5173"] })).toEqual({
+      host: "0.0.0.0",
+      port: 4839,
+      url: "http://10.8.0.2:4839",
+      origin: "http://10.8.0.2:5173",
+    })
+    const v6: Iface[] = [...LAN, { address: "2001:db8::20", internal: false, family: "IPv6" }]
+    expect(resolveListen({ port: 4839, origins: ["http://[2001:db8::20]:5173"] }, v6, readable)).toEqual({
+      host: "::",
+      port: 4839,
+      url: "http://[2001:db8::20]:4839",
+      origin: "http://[2001:db8::20]:5173",
+    })
+  })
+
+  it("stays on loopback for an origin on another machine or this one's loopback, and wherever --host or --url says", () => {
+    const elsewhere = ["http://192.168.1.99:5173", "https://switchyard.vercel.app", "http://localhost:5173", "http://127.0.0.1:5173"]
+    expect(at({ origins: elsewhere })).toEqual({ host: "127.0.0.1", port: 4839, url: DEFAULT_RUNNER_URL })
+    expect(at({ host: "127.0.0.1", origins: ["http://192.168.1.28:5173"] })).toEqual({ host: "127.0.0.1", port: 4839, url: DEFAULT_RUNNER_URL })
+    expect(at({ url: "https://sandbox.example.com", origins: ["http://192.168.1.28:5173"] })).toEqual({
+      host: "127.0.0.1",
+      port: 4839,
+      url: "https://sandbox.example.com",
+    })
+  })
+
   it("serves TLS from both files, at an https URL", () => {
     expect(at({ host: "192.168.1.28", tlsCert: "cert.pem", tlsKey: "key.pem" })).toEqual({
       host: "192.168.1.28",
@@ -225,6 +260,12 @@ describe("listeningLine", () => {
   it("says when the runner listens on every network, or somewhere the URL does not name", () => {
     expect(listeningLine({ host: "0.0.0.0", port: 4839, url: "http://192.168.1.28:4839" })).toBe("http://192.168.1.28:4839 (all networks)")
     expect(listeningLine({ host: "127.0.0.1", port: 4839, url: "https://sandbox.example.com" })).toBe("https://sandbox.example.com (on 127.0.0.1:4839)")
+  })
+
+  it("names the app's address that put the runner on every network", () => {
+    expect(listeningLine({ host: "0.0.0.0", port: 4839, url: "http://192.168.1.28:4839", origin: "http://192.168.1.28:5173" })).toBe(
+      "http://192.168.1.28:4839 (all networks, for the app at http://192.168.1.28:5173)",
+    )
   })
 })
 

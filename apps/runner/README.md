@@ -26,7 +26,7 @@ always accepted, so no `--origin` is needed.
 | | |
 | --- | --- |
 | `--port <n>` | port to listen on (default 4839) |
-| `--host <address>` | address to listen on (default `127.0.0.1`). `0.0.0.0` listens on every network the machine is on; see [Running it on another machine](#running-it-on-another-machine) |
+| `--host <address>` | address to listen on (default `127.0.0.1`, or every network when an `--origin` is this machine's own address on one). `0.0.0.0` listens on every network the machine is on; see [Running it on another machine](#running-it-on-another-machine) |
 | `--url <url>` | the address browsers use for the runner, `http(s)://host[:port]`, when a proxy or a tunnel stands in front of it, or a VM's public address is not one of its own. Default: the `--host` address; with `0.0.0.0`, the `--origin`'s address when that is this machine, else its first network address |
 | `--tls-cert <file>`, `--tls-key <file>` | serve `https` and `wss` from these PEM files; both or neither |
 | `--origin <url>` | also accept the app from this origin, repeatable |
@@ -60,7 +60,13 @@ bunx switchyard-runner --host 0.0.0.0 --origin http://192.168.1.20:5173
 
 `--host 0.0.0.0` listens on every network the machine is on, and `--origin` is the course's
 address as the other machine opens it. Open the pair link the runner prints in that machine's
-browser.
+browser, or open the course there and paste the pairing code: a page served over `http` from
+another machine of the network looks for the runner on that machine first.
+
+When the course is served from the runner's own machine, as `bun run dev` serves it, `--origin`
+with that machine's address is enough: an origin at one of the machine's own network addresses
+puts the runner on every network by itself, and the start-up output says so. `--host 127.0.0.1`
+keeps it on this machine alone.
 
 - macOS may ask whether the runner may accept incoming connections. Allow it.
 - A course opened over `https` cannot reach a plain `http` runner on another machine: the browser

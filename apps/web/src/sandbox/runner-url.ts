@@ -3,7 +3,7 @@
  * 127.0.0.1 on the browser's own machine. A runner started with --host or --url is somewhere
  * else, and its pair link says where.
  */
-import { DEFAULT_RUNNER_URL } from "@switchyard/kit/protocol"
+import { DEFAULT_RUNNER_PORT, DEFAULT_RUNNER_URL } from "@switchyard/kit/protocol"
 
 import { isRecord } from "@/lib/stored"
 
@@ -66,6 +66,45 @@ export function pastedPairing(text: string, url: string): Pairing | null {
   // the link's query is in its hash: #/sandbox?pair=…
   const hash = link.hash
   return linkPairing(new URLSearchParams(hash.includes("?") ? hash.slice(hash.indexOf("?") + 1) : link.search))
+}
+
+/**
+ * The runner on the machine this page came from, for a page served over plain http from another
+ * machine of the network: the course's dev server there, with a runner started beside it, which
+ * listens on that network when its --origin is the course's address. Null for a page on this
+ * machine, or on https, as the hosted course is, with no runner beside it
+ */
+export function servingRunnerUrl(page: string): string | null {
+  const u = new URL(page)
+  if (u.protocol !== "http:") return null
+  const url = `http://${u.hostname}:${DEFAULT_RUNNER_PORT}`
+  return isLoopbackUrl(url) ? null : url
+}
+
+/**
+ * Where what the pairing field was given goes. A link names its runner. A code alone goes to the
+ * runner the page knows, or, while that is only the default on the browser's own machine, to the
+ * one on the machine that served this page when something answers there: the course and the
+ * runner started side by side on one machine, and the course opened on another
+ */
+export async function fieldPairing(text: string, known: string, page: string, answers: (url: string) => Promise<boolean>): Promise<Pairing | null> {
+  const pairing = pastedPairing(text, known)
+  if (!pairing || known !== DEFAULT_RUNNER_URL || !/^[\w-]+$/.test(text.trim())) return pairing
+  const serving = servingRunnerUrl(page)
+  return serving && (await answers(serving)) ? { ...pairing, url: serving } : pairing
+}
+
+/**
+ * Something answers http at a runner's address. The request is no-cors, so it reads nothing, and
+ * it fails only when nothing is there, or nothing answers within `ms`
+ */
+export async function runnerAnswers(url: string, ms = 1500): Promise<boolean> {
+  try {
+    await fetch(`${url}/health`, { mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(ms) })
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** the runner's socket: ws for an http runner, wss for an https one */
