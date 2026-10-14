@@ -4,8 +4,9 @@ import net from "node:net"
 
 import { PROTOCOL, type ServerMsg, STOPPED } from "@switchyard/kit/protocol"
 
+import { hostCheck } from "../address"
 import type { Sandbox, Shell } from "../sandbox"
-import { hostOk, originOk, protocolAdvice, startServer } from "../server"
+import { originOk, protocolAdvice, startServer } from "../server"
 
 const freePort = () =>
   new Promise<number>((resolve) => {
@@ -15,13 +16,56 @@ const freePort = () =>
     })
   })
 
-it("checks host and origin", () => {
-  expect(hostOk("127.0.0.1:4839", 4839)).toBe(true)
-  expect(hostOk("localhost:4839", 4839)).toBe(true)
-  expect(hostOk("[::1]:4839", 4839)).toBe(true)
-  expect(hostOk("evil.test:4839", 4839)).toBe(false)
-  expect(hostOk("127.0.0.1:4840", 4839)).toBe(false)
-  expect(hostOk(null, 4839)).toBe(false)
+/** a sandbox with nothing running, for tests of the connection itself */
+const idleSandbox = () =>
+  Object.assign(new EventEmitter(), {
+    info: STOPPED,
+    profilesInfo: () => [],
+    wanted: () => ({}),
+    openShell: async () => {
+      throw new Error("no shell")
+    },
+    exec: async () => ({ code: 0, stdout: "", stderr: "" }),
+  }) as unknown as Sandbox
+
+/** a socket to the runner on 127.0.0.1 that says it is for `host`; resolves to its first message, or how it closed */
+const firstAnswer = (port: number, host: string) =>
+  new Promise<string>((resolve) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/`, { headers: { Host: host } } as unknown as string[])
+    ws.onopen = () => ws.send(JSON.stringify({ t: "hello", token: "t", protocol: PROTOCOL }))
+    ws.onmessage = (e) => {
+      resolve((JSON.parse(String(e.data)) as ServerMsg).t)
+      ws.close()
+    }
+    ws.onclose = (e) => resolve(`closed ${e.code}`)
+  })
+
+it("refuses a socket whose Host names something else, and says how to allow a name that is this machine", async () => {
+  const port = await freePort()
+  const logs: string[] = []
+  const server = startServer(idleSandbox(), { port, token: "t", origins: [], version: "0", idleMinutes: 0 }, (l) => logs.push(l))
+  try {
+    expect(await firstAnswer(port, `evil.test:${port}`)).toStartWith("closed")
+    expect(logs).toEqual([`Refused a connection for host evil.test:${port}. If that is this machine, start the runner with --url http://evil.test:${port}`])
+    expect(await firstAnswer(port, `127.0.0.1:${port}`)).toBe("welcome")
+  } finally {
+    server.stop(true)
+  }
+})
+
+it("lets in a socket whose Host its check takes, such as the runner's URL", async () => {
+  const port = await freePort()
+  const hostOk = hostCheck({ host: "0.0.0.0", port, url: `http://sandbox.example.test:${port}` }, () => [])
+  const server = startServer(idleSandbox(), { port, hostOk, token: "t", origins: [], version: "0", idleMinutes: 0 }, () => {})
+  try {
+    expect(await firstAnswer(port, `sandbox.example.test:${port}`)).toBe("welcome")
+    expect(await firstAnswer(port, `other.example.test:${port}`)).toStartWith("closed")
+  } finally {
+    server.stop(true)
+  }
+})
+
+it("checks the origin", () => {
   expect(originOk(null, [])).toBe(true)
   expect(originOk("http://localhost:5173", [])).toBe(true)
   expect(originOk("https://switchyard.vercel.app", ["https://switchyard.vercel.app"])).toBe(true)

@@ -1,10 +1,12 @@
 /**
- * Wire protocol between the web app and the local sandbox runner (apps/runner).
- * JSON messages over one WebSocket on 127.0.0.1.
+ * Wire protocol between the web app and the sandbox runner (apps/runner).
+ * JSON messages over one WebSocket, on 127.0.0.1 unless the runner was started on a network.
  */
 
-export const PROTOCOL = 5
+export const PROTOCOL = 6
 export const DEFAULT_RUNNER_PORT = 4839
+/** where the page looks for the runner unless its pairing names another address */
+export const DEFAULT_RUNNER_URL = `http://127.0.0.1:${DEFAULT_RUNNER_PORT}`
 /** the longest one exec may run; setup scripts get all of it, since they may pull images or download tools */
 export const MAX_EXEC_MS = 300_000
 

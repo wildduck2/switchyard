@@ -1,17 +1,20 @@
 /**
- * Local WebSocket server the web app talks to. Listens on 127.0.0.1 only, checks the
- * Host and Origin headers before upgrading, and requires the pairing token before
- * anything else.
+ * The WebSocket server the web app talks to. Listens on 127.0.0.1 unless told otherwise, checks
+ * the Host and Origin headers before upgrading, and requires the pairing token before anything
+ * else.
  */
 import crypto from "node:crypto"
 import type { Server, ServerWebSocket } from "bun"
 
 import { nodeOfTerm, PROTOCOL, type ServerMsg } from "@switchyard/kit/protocol"
+import { hostOk as hostIn, loopbackHosts } from "./address"
 import { parseClientMsg } from "./messages"
 import { type Sandbox, SandboxError, type Shell } from "./sandbox"
 
 export interface ServerOptions {
   port: number
+  /** whether a request's Host header names this runner (default: its loopback names at `port`) */
+  hostOk?: (host: string | null) => boolean
   token: string
   /** extra allowed browser origins besides localhost */
   origins: string[]
@@ -35,10 +38,8 @@ interface Session {
 
 const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/
 
-/** the Host header names this runner, so a DNS-rebinding page cannot reach it */
-export function hostOk(host: string | null, port: number): boolean {
-  return !!host && new RegExp(`^(localhost|127\\.0\\.0\\.1|\\[::1\\]):${port}$`).test(host)
-}
+/** a header's value fit for the runner's log: printable, and not too long */
+const printable = (s: string) => s.replace(/[^\x20-\x7e]/g, "?").slice(0, 200)
 
 /** no Origin (a CLI such as verify), a local page, or an origin the learner allowed */
 export function originOk(origin: string | null, allowed: string[]): boolean {
@@ -216,19 +217,26 @@ export function startServer(sandbox: Sandbox, opts: ServerOptions, log: (s: stri
     }
   }
 
+  const hostOk = opts.hostOk ?? ((host: string | null) => hostIn(host, loopbackHosts(opts.port)))
+
   return Bun.serve<Session>({
     hostname: "127.0.0.1",
     port: opts.port,
     fetch(req, server) {
       const url = new URL(req.url)
       const host = req.headers.get("host")
-      if (url.pathname === "/health" && hostOk(host, opts.port)) {
+      if (url.pathname === "/health" && hostOk(host)) {
         return Response.json({ ok: true, name: "switchyard-runner", version: opts.version, protocol: PROTOCOL }, { headers: { "Cache-Control": "no-store" } })
       }
       if (req.headers.get("upgrade")?.toLowerCase() === "websocket") {
         const origin = req.headers.get("origin")
-        if (!hostOk(host, opts.port) || !originOk(origin, opts.origins)) {
-          log(`Refused a connection from origin ${origin ?? "(none)"}. Allow it with --origin ${origin ?? ""}`)
+        if (!hostOk(host)) {
+          const name = printable(host ?? "")
+          log(`Refused a connection for host ${name || "(none)"}. If that is this machine, start the runner with --url http://${name}`)
+          return new Response("Forbidden", { status: 403 })
+        }
+        if (!originOk(origin, opts.origins)) {
+          log(`Refused a connection from origin ${printable(origin ?? "(none)")}. Allow it with --origin ${printable(origin ?? "")}`)
           return new Response("Forbidden", { status: 403 })
         }
         const data: Session = { origin, authed: false, shells: new Map(), starting: new Set(), closing: new Set(), pending: new Map() }
