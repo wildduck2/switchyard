@@ -81,7 +81,7 @@ export interface SandboxInfo {
   /** MiB per node */
   memory?: number
   nodes: NodeInfo[]
-  /** node 1 ports published on the learner's 127.0.0.1 */
+  /** node 1's ports, published on the runner's machine: on 127.0.0.1, or on the address it listens on */
   ports: number[]
   /** VS Code in node 1: its port on the learner's 127.0.0.1 and the token its address needs; sent only to paired pages */
   editor?: { port: number; token: string }

@@ -71,7 +71,7 @@ function readSaved(): Pairing | null {
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }
 
-class RunnerClient {
+export class RunnerClient {
   private ws: WebSocket | null = null
   private saved = readSaved()
   private listeners = new Set<() => void>()
@@ -131,9 +131,11 @@ class RunnerClient {
   pair(token: string, url = this.state.url) {
     this.set({ offer: undefined })
     if (this.saved?.token === token.trim() && this.saved.url === url && this.ws) return
+    // another runner: the sandbox this page knows, its editor's token too, is the last one's
+    const another = url !== this.state.url ? { status: "connecting" as const, sandbox: STOPPED } : {}
     this.saved = { token: token.trim(), url }
     localStorage.setItem(STORE, JSON.stringify(this.saved))
-    this.set({ paired: true, url, deniedReason: undefined })
+    this.set({ paired: true, url, deniedReason: undefined, ...another })
     this.disconnect()
     this.connect()
   }
@@ -174,13 +176,10 @@ class RunnerClient {
     ws.onopen = () => this.send({ t: "hello", token, protocol: PROTOCOL })
     ws.onmessage = (e) => this.onMessage(JSON.parse(String(e.data)) as ServerMsg)
     ws.onclose = (ev) => {
-      if (this.ws === ws) this.ws = null
-      this.terms.disconnected()
-      for (const p of this.pending.values()) {
-        clearTimeout(p.timer)
-        p.reject(new RunnerError("The sandbox connection closed."))
-      }
-      this.pending.clear()
+      // a socket this page let go of, for another runner or none: disconnect() did what follows
+      if (this.ws !== ws) return
+      this.ws = null
+      this.dropped()
       // a runner on another protocol version closes with 4004
       if (ev.code === 4004)
         this.set({
@@ -199,8 +198,19 @@ class RunnerClient {
   disconnect() {
     clearTimeout(this.retryTimer)
     const ws = this.ws
+    if (!ws) return
     this.ws = null
-    ws?.close()
+    this.dropped()
+    ws.close()
+  }
+  /** the socket is gone: its terminals are cut off, and what was asked of it gets no answer */
+  private dropped() {
+    this.terms.disconnected()
+    for (const p of this.pending.values()) {
+      clearTimeout(p.timer)
+      p.reject(new RunnerError("The sandbox connection closed."))
+    }
+    this.pending.clear()
   }
   private scheduleRetry() {
     if (!this.saved) return

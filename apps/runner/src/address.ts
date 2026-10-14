@@ -63,15 +63,15 @@ export function parseUrl(raw: string): string {
 }
 
 /**
- * The URL browsers use when `--url` does not say. On every network, that is the address the app
- * is served from when the app is on this machine, as it is on a LAN with the dev server, or else
- * the machine's first network address.
+ * The URL browsers use when `--url` does not say: the one address the runner listens on, or, on
+ * every network, the address the app is served from when the app is on this machine, as it is on
+ * a LAN with the dev server, or else the machine's first network address. 0.0.0.0 listens on
+ * IPv4 alone, so it never gives an IPv6 one; :: listens on both.
  */
 export function defaultUrl(o: { host: string; port: number; tls: boolean; origins: string[]; addresses: Iface[] }): string {
   const at = (host: string) => new URL(`${o.tls ? "https" : "http"}://${urlHost(host)}:${o.port}`).origin
-  if (isLoopback(o.host)) return at("127.0.0.1")
   if (!isAnyAddress(o.host)) return at(o.host)
-  const mine = new Set(o.addresses.map((a) => a.address.toLowerCase()))
+  const mine = new Set(o.addresses.filter((a) => o.host === "::" || a.family === "IPv4").map((a) => a.address.toLowerCase()))
   for (const origin of o.origins) {
     const host = hostnameOf(origin)
     if (host && !isLoopback(host) && mine.has(host)) return at(host)

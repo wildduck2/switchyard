@@ -66,9 +66,10 @@ describe("parseUrl", () => {
 describe("defaultUrl", () => {
   const base = { port: 4839, tls: false, origins: [] as string[], addresses: LAN }
 
-  it("is 127.0.0.1 when the runner listens on loopback", () => {
+  it("is the loopback address the runner listens on: 127.0.0.1, unless --host gave another", () => {
     expect(defaultUrl({ ...base, host: "127.0.0.1" })).toBe(DEFAULT_RUNNER_URL)
-    expect(defaultUrl({ ...base, host: "::1" })).toBe(DEFAULT_RUNNER_URL)
+    expect(defaultUrl({ ...base, host: "::1" })).toBe("http://[::1]:4839")
+    expect(defaultUrl({ ...base, host: "127.0.0.2" })).toBe("http://127.0.0.2:4839")
   })
 
   it("is the one address the runner listens on, an IPv6 one in brackets", () => {
@@ -84,6 +85,13 @@ describe("defaultUrl", () => {
   it("on every network, is the first network address when the app is elsewhere", () => {
     expect(defaultUrl({ ...base, host: "0.0.0.0" })).toBe("http://192.168.1.28:4839")
     expect(defaultUrl({ ...base, host: "0.0.0.0", origins: ["https://switchyard.vercel.app", "http://localhost:5173"] })).toBe("http://192.168.1.28:4839")
+  })
+
+  it("on every network, is an address the runner listens on: 0.0.0.0 is IPv4 alone, :: is both", () => {
+    const v6: Iface[] = [...LAN, { address: "2001:db8::20", internal: false, family: "IPv6" }]
+    const origins = ["http://[2001:db8::20]:5173"]
+    expect(defaultUrl({ ...base, host: "0.0.0.0", addresses: v6, origins })).toBe("http://192.168.1.28:4839")
+    expect(defaultUrl({ ...base, host: "::", addresses: v6, origins })).toBe("http://[2001:db8::20]:4839")
   })
 
   it("on every network, is 127.0.0.1 on a machine with no network", () => {

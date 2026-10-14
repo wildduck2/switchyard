@@ -1,0 +1,123 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "bun:test"
+
+import { type ClientMsg, PROTOCOL, STOPPED, type ServerMsg } from "@switchyard/kit/protocol"
+
+import { RunnerClient } from "../runner-client"
+
+/** a browser's WebSocket, driven by the test: the runner answers when the test says so */
+class FakeSocket {
+  static OPEN = 1
+  static all: FakeSocket[] = []
+  readyState = 0
+  sent: ClientMsg[] = []
+  onopen: (() => void) | null = null
+  onmessage: ((e: { data: string }) => void) | null = null
+  onclose: ((e: { code: number }) => void) | null = null
+  constructor(readonly url: string) {
+    FakeSocket.all.push(this)
+  }
+  send(data: string) {
+    this.sent.push(JSON.parse(data) as ClientMsg)
+  }
+  /** the page lets go of it; a browser fires the close event some time later */
+  close() {
+    this.readyState = 2
+  }
+  open() {
+    this.readyState = 1
+    this.onopen?.()
+  }
+  message(m: ServerMsg) {
+    this.onmessage?.({ data: JSON.stringify(m) })
+  }
+  /** the close event, at last */
+  closed(code = 1000) {
+    this.readyState = 3
+    this.onclose?.({ code })
+  }
+}
+
+const EDITOR_A = "editorTokenOfRunnerA000000000000"
+const EDITOR_B = "editorTokenOfRunnerB000000000000"
+const welcome = (token: string): ServerMsg => ({
+  t: "welcome",
+  protocol: PROTOCOL,
+  version: "0.0.0-test",
+  profiles: [],
+  wanted: {},
+  sandbox: { ...STOPPED, phase: "ready", profile: "linux", editor: { port: 9000, token } },
+})
+
+const g = globalThis as unknown as Record<string, unknown>
+const NAMES = ["WebSocket", "window", "document", "localStorage"]
+const before = new Map(NAMES.map((k) => [k, g[k]]))
+const store = new Map<string, string>()
+beforeAll(() => {
+  const listen = { addEventListener() {}, dispatchEvent() {} }
+  Object.assign(g, {
+    WebSocket: FakeSocket,
+    window: { ...listen, location: { protocol: "http:" } },
+    document: { ...listen, visibilityState: "visible" },
+    localStorage: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => store.set(k, v),
+      removeItem: (k: string) => store.delete(k),
+    },
+  })
+})
+afterAll(() => {
+  for (const [k, v] of before) g[k] = v
+})
+beforeEach(() => {
+  store.clear()
+  FakeSocket.all = []
+})
+
+/** a client paired with runner A, which has welcomed it */
+function pairedWithA() {
+  const client = new RunnerClient()
+  client.pair("codeA", "https://a.example")
+  const a = FakeSocket.all.at(-1) as FakeSocket
+  a.open()
+  a.message(welcome(EDITOR_A))
+  expect(client.getState().status).toBe("connected")
+  return { client, a }
+}
+
+describe("RunnerClient, paired with another runner", () => {
+  it("forgets the last runner's sandbox, its editor's token too, while it connects to the new one", () => {
+    const { client } = pairedWithA()
+    client.pair("codeB", "https://b.example")
+    expect(client.getState().url).toBe("https://b.example")
+    expect(client.getState().status).toBe("connecting")
+    expect(client.getState().sandbox.editor).toBeUndefined()
+  })
+
+  it("pays no heed to the last runner's socket closing after the new one has welcomed it", async () => {
+    const { client, a } = pairedWithA()
+    client.pair("codeB", "https://b.example")
+    const b = FakeSocket.all.at(-1) as FakeSocket
+    b.open()
+    b.message(welcome(EDITOR_B))
+    let settled = false
+    const reset = client.reset("soft").finally(() => {
+      settled = true
+    })
+    a.closed()
+    await Promise.resolve()
+    expect(client.getState().status).toBe("connected")
+    expect(client.getState().sandbox.editor?.token).toBe(EDITOR_B)
+    expect(settled).toBe(false)
+    // the reset went to B, and B answers it
+    const asked = b.sent.find((m) => m.t === "reset") as { id: number }
+    b.message({ t: "result", id: asked.id, ok: true, data: null })
+    await reset
+  })
+
+  it("stays unpaired when the socket it let go of closes", () => {
+    const { client, a } = pairedWithA()
+    client.unpair()
+    a.closed()
+    expect(client.getState().status).toBe("unpaired")
+  })
+})

@@ -40,11 +40,12 @@ Mistakes are refused at start-up with one line each. The cases are a `--url` tha
 ### The default URL
 
 - Scheme: `https` with TLS, else `http`. Port: `--port`.
-- A loopback `--host` (`127.0.0.1`, `localhost`, `::1`) gives `127.0.0.1`.
-- A single address gives that address. IPv6 is written in brackets.
+- A single address gives that address, a loopback one too: `127.0.0.1` for `localhost`, `[::1]`
+  for `::1`. IPv6 is written in brackets.
 - `0.0.0.0` or `::` gives the host of an `--origin` that is one of this machine's addresses. That
-  is the common LAN case, with the app served from this machine. Failing that, it gives the
-  machine's first non-internal IPv4 address, and failing that, `127.0.0.1`.
+  is the common LAN case, with the app served from this machine. `0.0.0.0` listens on IPv4 alone,
+  so it takes only an IPv4 one; `::` listens on both. Failing that, it gives the machine's first
+  non-internal IPv4 address, and failing that, `127.0.0.1`.
 
 ### The Host check
 
