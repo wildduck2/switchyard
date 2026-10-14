@@ -1,0 +1,794 @@
+id: lifetimes-exam
+title: "[[lifetimes]] exam: Lifetimes"
+intro: |
+  The practical part asks you to give functions that return a piece of their input the lifetimes they need, to make a tokenizer hand out slices of its text instead of copies, and to fix three functions that break the rules of `'static`: threads that borrow, a word that's always valid, and boxes that hold borrowed values.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: l-why-drop-input
+    question: "`fn trimmed(text: &str) -> &str` returns `text.trim()`. `main` runs `let name = trimmed(&input);`, then `drop(input);`, then prints `name`. What does the compiler report?"
+    options:
+      - text: "E0505: `drop(input)` moves `input` while `name` still borrows it"
+        correct: true
+      - "E0597: `input` doesn't live to the end of `main`"
+      - "Nothing: `trimmed` copied the text into `name`"
+      - "E0106: `trimmed` needs a lifetime parameter"
+    explain: "E0505, \"cannot move out of `input` because it is borrowed\". One reference in and one out: the signature tells `main` that `name` borrows from the argument, until `name`'s last use."
+
+  - id: l-why-trim-points
+    question: "`trimmed(&input)` returns `text.trim()`, where `input` is the `String` `\"  ferris  \"`. Where does the result point?"
+    options:
+      - text: "Into `input`'s heap buffer, past the two spaces: no bytes are copied"
+        correct: true
+      - "To a new string that `trim` allocated"
+      - "Into a copy of `input` on `trimmed`'s stack"
+      - "Into the program's binary, like a string literal"
+    explain: "`trim` returns a slice of `text` without the whitespace around it. That's why the result's lifetime is the argument's."
+
+  - id: l-why-body-not-read
+    question: "If `longest`'s body returned `x` in both branches, would `fn longest(x: &str, y: &str) -> &str` compile?"
+    options:
+      - text: "No: E0106 comes from the signature, which still doesn't say whether the result borrows from `x` or `y`"
+        correct: true
+      - "Yes: the compiler sees that only `x` is returned"
+      - "Yes, with a warning that `y` is never returned"
+      - "No: a function with two `&str` parameters can't return a `&str`"
+    explain: "Callers see only the signature, and the compiler fills in lifetimes from the signature alone. `fn longest<'a>(x: &'a str, y: &str) -> &'a str` would compile, and say that only `x` is borrowed."
+
+  - id: l-why-e0621-points
+    question: "E0106 points at `longest`'s signature. Where does E0621, \"explicit lifetime required in the type of `y`\", point, for `fn longest<'a>(x: &'a str, y: &str) -> &'a str` with the usual body?"
+    options:
+      - text: "At the `y` the body returns: \"lifetime `'a` required\""
+        correct: true
+      - "At the call in `main`"
+      - "At `<'a>`, which declares one lifetime too few"
+      - "At the `x` the body returns"
+    explain: "The body is held to the signature: the result must be valid for `'a`, and `y` has a lifetime of its own. The help adds `'a` to `y`'s type."
+
+  - id: l-why-each-call
+    question: "`main` calls `longest<'a>` twice: once with two `String`s and once with two string literals. How is `'a` chosen?"
+    options:
+      - text: "The compiler picks one at each call, as it picks `T` at each call of a generic function"
+        correct: true
+      - "Once, where `longest` is declared, for every call"
+      - "`main` must write it: `longest::<'a>(…)`"
+      - "It's `'static` at both calls, since `main` runs for the whole program"
+    explain: "Callers never write lifetimes. The Book: \"some scope can be substituted for `'a` that will satisfy this signature\", and each call gets the one that fits it."
+
+  - id: l-ann-e0261-count
+    question: "`fn first(items: &'a [i32]) -> &'a i32`, with no `<'a>`. How many errors does `cargo build` report?"
+    options:
+      - text: "Two E0261s, one for each use of `'a`"
+        correct: true
+      - "One E0261, for the missing declaration"
+      - "One E0106, since the result's lifetime isn't declared"
+      - "None: the first use of `'a` declares it"
+    explain: "\"use of undeclared lifetime name `'a`\", at both uses, and each help adds `<'a>` after `first`."
+
+  - id: l-ann-names
+    question: "`fn before<…>(text: &… str, sep: &str) -> &… str` slices `text`. Which name can its lifetime parameter have?"
+    options:
+      - text: "`'text`: any identifier after the apostrophe"
+        correct: true
+      - "Only `'a`, the name for a function's first lifetime"
+      - "`'static`, since the result is returned"
+      - "`text`, without the apostrophe, after the parameter it names"
+    explain: "Names are usually short and lowercase, like `'a`, and a longer one helps when there are several. `'static` is taken: it's the lifetime of the whole program."
+
+  - id: l-ann-larger-output
+    question: "`larger<'a>(a: &'a mut i32, b: &'a mut i32) -> &'a mut i32` returns whichever points to the larger number. With `x = 3` and `y = 7`: `let big = larger(&mut x, &mut y); *big += 10; println!(\"x = {x}, y = {y}\");`. What's printed?"
+    options:
+      - text: "`x = 3, y = 17`"
+        correct: true
+      - "`x = 13, y = 7`"
+      - "`x = 3, y = 7`, since `big` is a copy"
+      - "Nothing: E0502, since `x` and `y` are still borrowed at the `println!`"
+    explain: "`big` points to `y`, and `*big += 10` writes through it. `big` isn't used after that, so `'a` has ended at the `println!`, and both can be read."
+
+  - id: l-ann-e0502-fix
+    question: "`let big = larger(&mut x, &mut y);`, then `println!(\"x is {x}\");`, then `*big += 10;` fails with E0502. Which change compiles, with `larger` as it is?"
+    options:
+      - text: "Print `x` after `*big += 10`, `big`'s last use"
+        correct: true
+      - "Print a clone: `println!(\"x is {}\", x.clone());`"
+      - "Pass `&x` instead of `&mut x`"
+      - "Write `big`'s type in `main`: `let big: &mut i32 = …`"
+    explain: "`'a` runs from the call to `big`'s last use, and `x` is mutably borrowed throughout: `x.clone()` reads `x` too, E0502 again, and `&x` isn't the `&mut i32` that `larger` takes, E0308."
+
+  - id: l-ann-owned-cost
+    question: "`fn longest(x: &str, y: &str) -> String` returns a copy of the longer text. Compared with `-> &'a str`, what does it cost, and what does it give?"
+    options:
+      - text: "A copy and an allocation on every call; in return, the caller can drop either input whenever it likes"
+        correct: true
+      - "Nothing extra: a `String` is a pointer, like a `&str`"
+      - "It needs a lifetime as well: `String<'a>`"
+      - "The caller must still keep both inputs alive while it uses the result"
+    explain: "An owned result borrows nothing, so no lifetime ties it to the arguments, and Listing 10-23's caller compiles."
+
+  - id: l-elide-add-words
+    question: "`fn add_words(bag: &mut Vec<&str>, text: &str)` pushes the words of `text` into `bag`, and fails: \"argument requires that `'1` must outlive `'2`\". Which signature compiles?"
+    options:
+      - text: "`fn add_words<'a>(bag: &mut Vec<&'a str>, text: &'a str)`"
+        correct: true
+      - "`fn add_words<'a>(bag: &'a mut Vec<&str>, text: &'a str)`"
+      - "`fn add_words(bag: &mut Vec<&'_ str>, text: &'_ str)`"
+      - "`fn add_words<'a>(bag: &'a mut Vec<&'a str>, text: &str)`"
+    explain: "Rule 1 gives each elided input lifetime, `'_` included, a distinct one. The words of `text` go into the vector, so its elements and `text` need one name; the `&mut` keeps its own, since the vector is only borrowed for the call."
+
+  - id: l-elide-invariant
+    question: "In `add_words`, why can't the compiler shorten the lifetime of the `&str`s in `bag` to fit `text`?"
+    options:
+      - text: "`bag` is behind a `&mut`, and mutable references are invariant over their type parameter: the element type stays as the caller made it"
+        correct: true
+      - "A `Vec` can only hold `&'static str`s"
+      - "A lifetime can never be shortened"
+      - "`text` is a `String`, which has no lifetime"
+    explain: "The notes: \"requirement occurs because of a mutable reference to `Vec<&str>`\", \"mutable references are invariant over their type parameter\". A later module covers variance."
+
+  - id: l-elide-literal-any
+    question: "`fn word_at(text: &str, n: usize) -> &str` returns `\"\"` when `text` has no `n`th word. Why may it return a literal, when the result should borrow `text`?"
+    options:
+      - text: "A string literal is a `&'static str`, valid for any lifetime, `text`'s included"
+        correct: true
+      - "`\"\"` is empty, so it borrows nothing"
+      - "Rule 2 doesn't apply to literals"
+      - "It may not: E0515, the literal belongs to `word_at`"
+    explain: "A `&'static str` can be used where a shorter lifetime is asked for, so the `\"\"` keeps the signature's promise."
+
+  - id: l-elide-get-str
+    question: "What do the elision rules make of `fn get_str() -> &str`?"
+    options:
+      - text: "Nothing: there's no input lifetime for the output to take, so it's E0106"
+        correct: true
+      - "Rule 2 gives the output `'static`"
+      - "Rule 1 gives the output a fresh lifetime of its own"
+      - "Rule 3 gives the output the caller's lifetime"
+    explain: "The Reference: \"there are no parameters to infer from\". Rule 1 is for inputs only, and rules 2 and 3 need an input lifetime to hand out."
+
+  - id: l-elide-2018-idioms
+    question: "`elided-lifetimes-in-paths` is `allow` by default. Which line turns it on for a whole crate, with the other 2018 idiom lints?"
+    options:
+      - text: "`#![warn(rust_2018_idioms)]` at the top of the crate"
+        correct: true
+      - "`#![warn(mismatched_lifetime_syntaxes)]` at the top of the crate"
+      - "`edition = \"2018\"` in `Cargo.toml`"
+      - "`#[warn(elided_lifetimes)]` on each function"
+    explain: "`rustc -W help` lists the `rust-2018-idioms` group, with `elided-lifetimes-in-paths` and `explicit-outlives-requirements` in it."
+
+  - id: l-elide-hidden-input
+    question: "`struct Word<'a>` borrows. With `elided_lifetimes_in_paths` turned on, which signature does it flag that `mismatched_lifetime_syntaxes` leaves alone?"
+    options:
+      - text: "`fn show(word: Word) -> usize`: a hidden lifetime in an input, with nothing to clash with"
+        correct: true
+      - "`fn first_word(line: &str) -> Word<'_>`"
+      - "`fn first(items: &[i32]) -> &i32`"
+      - "`fn count(line: &str) -> usize`"
+    explain: "\"hidden lifetime parameters in types are deprecated\": that lint flags every type whose lifetime nothing shows, inputs included. `mismatched_lifetime_syntaxes` fires when one lifetime is shown in one place and hidden in another."
+
+  - id: l-struct-field-elision
+    question: "`struct ImportantExcerpt { part: &str }` fails with E0106. Why doesn't an elision rule fill in the lifetime?"
+    options:
+      - text: "Elision is for function signatures: a field has nothing to take a lifetime from"
+        correct: true
+      - "A struct can't hold a reference"
+      - "Elision covers only `&mut` fields"
+      - "A field's reference must be `'static`, and that's never elided"
+    explain: "The Book: \"we would need to add a lifetime annotation on every reference in the struct's definition.\" The help declares `<'a>` on the struct and writes `part: &'a str`."
+
+  - id: l-struct-holder
+    question: "`struct Chapter { title: String, excerpt: ImportantExcerpt<'a> }` doesn't compile. What does it need?"
+    options:
+      - text: "A lifetime parameter of its own, `struct Chapter<'a>`: the lifetime spreads to everything that holds the borrow"
+        correct: true
+      - "Nothing helps: an `ImportantExcerpt` can't be a field of another struct"
+      - "`excerpt: ImportantExcerpt<'static>`, the only lifetime a nested field can have"
+      - "`title: &'a str`, so that `Chapter` holds a reference of its own"
+    explain: "`'a` is used without being declared, E0261. A `Chapter<'a>` can't outlive the text its excerpt borrows."
+
+  - id: l-struct-shortened
+    question: "Inside `impl<'a> ImportantExcerpt<'a>`, `fn announce_and_return_part(&self, announcement: &str) -> &str` returns `self.part`, a `&'a str`. Rule 3 gives the result the lifetime of the borrow of `self`. Why does that compile?"
+    options:
+      - text: "A borrow of the struct can't outlast `'a`, so a `&'a str` lives long enough, and it's shortened to fit"
+        correct: true
+      - "Rule 3 gives the result `'a`, the struct's lifetime"
+      - "The result takes `announcement`'s lifetime, by rule 2"
+      - "It doesn't: E0621, \"lifetime `'a` required\""
+    explain: "The struct itself can't outlive `'a`, so neither can a borrow of it. `-> &'a str` would also let callers keep the part after the excerpt is gone."
+
+  - id: l-struct-a-promise
+    question: "`fn part(&self) -> &'a str` lets callers keep the part after the excerpt is gone. What can `part` never do once its signature says that?"
+    options:
+      - text: "Return something the struct owns, such as a slice of a `String` field"
+        correct: true
+      - "Be called twice on one excerpt"
+      - "Be called on an excerpt that something else borrows too"
+      - "Return a slice of the borrowed text shorter than the whole field"
+    explain: "A `&'a str` must point into what the struct borrows. Write `&str`, rule 3's choice, when the result points into data the struct owns."
+
+  - id: l-struct-hidden-impl
+    question: "`fn show(excerpt: &ImportantExcerpt) -> usize` hides the struct's lifetime, and compiles without a warning. What does `impl ImportantExcerpt { … }` get?"
+    options:
+      - text: "E0726, \"implicit elided lifetime not allowed here\": in an `impl` header, a hidden lifetime is an error"
+        correct: true
+      - "The same as the function: it compiles"
+      - "E0106, missing lifetime specifier"
+      - "It compiles, and the methods get `'static`"
+    explain: "The help writes `impl ImportantExcerpt<'_>`, with the placeholder lifetime: \"indicate the anonymous lifetime\"."
+
+  - id: l-struct-enum
+    question: "Can an enum variant hold a borrowed `&str`?"
+    options:
+      - text: "Yes, with a lifetime parameter on the enum: `enum Token<'a> { Word(&'a str), Number(i64) }`"
+        correct: true
+      - "No: only structs take lifetime parameters"
+      - "Yes, with no lifetime written: a variant's lifetime is elided"
+      - "Only a `&'static str`"
+    explain: "Enums take lifetime parameters the way structs do, and every use of `Token` has one, written or elided."
+
+  - id: l-struct-own-or-borrow
+    question: "Which of these should own its data rather than borrow it?"
+    options:
+      - text: "Settings loaded at startup and kept for the whole run"
+        correct: true
+      - "A tokenizer that walks one line inside a loop"
+      - "An excerpt made and printed inside one function"
+      - "The pieces `split(',')` returns while one line is read"
+    explain: "A struct that borrows is a view: cheap to make, and tied to its source. Records kept in a list, settings loaded at startup and data sent to another thread own theirs. When in doubt, own."
+
+  - id: l-static-item-drop
+    question: "Is a `static` item dropped when the program ends?"
+    options:
+      - text: "No: static items don't call `drop` at the end of the program"
+        correct: true
+      - "Yes, after `main` returns, in reverse order of declaration"
+      - "Yes, when the last reference to it is dropped"
+      - "Only a `static mut` is"
+    explain: "The Reference: \"Static items have the static lifetime, which outlives all other lifetimes in a Rust program. Static items do not call drop at the end of the program.\""
+
+  - id: l-static-const-vs-static
+    question: "`static LEVELS: [&str; 4]` and a `const` with the same value. What's the difference?"
+    options:
+      - text: "The static is one allocation that every reference points to; the constant is copied into each place that uses it"
+        correct: true
+      - "A constant can hold references, and a static can't"
+      - "The static's references have the `'static` lifetime, and the constant's don't"
+      - "The static is filled in when `main` starts, the constant at compile time"
+    explain: "The Reference: \"All references and raw pointers to the static refer to the same allocation.\" Both declarations give their references an implicit `'static` lifetime."
+
+  - id: l-static-mut
+    question: "What does every access to a `static mut` need?"
+    options:
+      - text: "An `unsafe` block"
+        correct: true
+      - "A `Mutex` around it"
+      - "A `&'static mut` reference"
+      - "Nothing more than a `static` needs"
+    explain: "E0133, \"use of mutable static is unsafe and requires unsafe block\": a `static mut` can be changed from anywhere, and the compiler can't check those accesses. A later module, on unsafe Rust, covers it."
+
+  - id: l-static-after-move
+    question: "After `let handle = thread::spawn(move || println!(\"{v:?}\"));`, can `main` print `v` before `handle.join()`?"
+    options:
+      - text: "No: `move` moved `v` into the closure, and it's the thread's now"
+        correct: true
+      - "Yes: the closure only reads `v`"
+      - "Yes, once the thread has printed it"
+      - "Yes: a `Vec<i32>` is `Copy`, so the closure got a copy"
+    explain: "E0382, \"borrow of moved value: `v`\". The closure owns `v`, which is how it meets `'static`. To keep `v` in `main` too, give the thread a clone, made before the `spawn`."
+
+  - id: l-static-e0521-copy
+    question: "`fn sum_on_thread(numbers: &[i32]) -> i32` hands `numbers` to `thread::spawn` and gets E0521. Which change compiles, still with `thread::spawn`, for a caller that passes a local `Vec`?"
+    options:
+      - text: "`let numbers = numbers.to_vec();` before the `spawn`, so the thread owns a copy"
+        correct: true
+      - "`numbers: &'static [i32]`"
+      - "`move` before the closure"
+      - "`handle.join()` before the function returns"
+    explain: "\"borrowed data escapes outside of function\": `numbers` lives for a lifetime the caller picked, and `spawn` needs `'static`. With `&'static [i32]` the caller's `&numbers` is E0597. The copy costs an allocation, and `thread::scope` avoids it."
+
+  - id: l-bound-where
+    question: "`fn remember<'a, 'b: 'a>(seen: &mut Vec<&'a str>, word: &'b str)`. How else can the bound be written?"
+    options:
+      - text: "In a `where` clause: `where 'b: 'a`"
+        correct: true
+      - "In a `where` clause: `where 'a: 'b`"
+      - "`<'a + 'b>`"
+      - "On the parameter: `word: &'b: 'a str`"
+    explain: "A lifetime bound is written like a trait bound, after the parameter or in a `where` clause. `'a: 'b` says the opposite: `'a` outlives `'b`."
+
+  - id: l-bound-shared-enough
+    question: "`remember`'s help asked for `'b: 'a`. Would `fn remember<'a>(seen: &mut Vec<&'a str>, word: &'a str)` accept the same calls?"
+    options:
+      - text: "Yes: a `&str` that lives longer than `'a` is shortened to `'a` at the call"
+        correct: true
+      - "No: `word` would have to live exactly as long as the words in `seen`"
+      - "No: one lifetime can't be named on two parameters"
+      - "Only when `word` is a string literal"
+    explain: "In a function, `'b: 'a` often says what one lifetime says, in more words. The bound pays off when the rest of the signature needs `'b` apart."
+
+  - id: l-bound-only-lifetimes
+    question: "Which bounds does a function's signature imply, without them being written?"
+    options:
+      - text: "The lifetime bounds its parameter and output types need, like `T: 'a` for `t: &'a T`, and never trait bounds"
+        correct: true
+      - "Trait bounds, such as `T: Debug` when the body prints `{t:?}`"
+      - "Every bound the body needs, lifetime or trait"
+      - "None: every bound is written"
+    explain: "The Reference: \"Implied bounds are added for all parameters and outputs of functions\", and \"Only lifetime bounds are implied, trait bounds still have to be explicitly added.\" `Report::add` takes `item: T`, a value, so nothing there implied `T: 'a`."
+
+  - id: l-bound-impl-wider
+    question: "`trait FromLine<'a>` declares `fn from_line(line: &'a str) -> Option<Self>`. `impl FromLine<'_> for u32` writes `fn from_line(line: &str) -> Option<Self>`. Is that allowed?"
+    options:
+      - text: "Yes: it takes a line of any lifetime, more than the trait asks for"
+        correct: true
+      - "No: E0308, an implementation's signature must match the trait's exactly"
+      - "No: `u32` can't implement a trait with a lifetime parameter"
+      - "Only as `impl<'a> FromLine<'a> for u32<'a>`"
+    explain: "An implementation may accept more than the trait asks, and not less. A number borrows nothing from its line, so its header writes `'_`."
+
+  - id: l-bound-env-scope
+    question: "`pub struct Scope<'scope, 'env: 'scope>`. What does `'env: 'scope` say?"
+    options:
+      - text: "What the scoped threads borrow lasts at least as long as the scope"
+        correct: true
+      - "The scope lasts at least as long as what the threads borrow"
+      - "The scoped threads must own everything they use"
+      - "`'env` is `'static`"
+    explain: "`'scope` is the time during which threads may be spawned and still be running, and `'env` the lifetime of whatever they borrow. `s.spawn` asks for `F: 'scope`, where `thread::spawn` asks for `F: 'static`."
+
+  - id: l-bound-parse-all
+    question: "Why does `fn parse_all<'a, T: FromLine<'a>>(text: &'a str) -> Vec<T>` give `text` the trait's lifetime?"
+    options:
+      - text: "Each line of `text` goes to `T::from_line`, which takes a `&'a str`, so an `Entry` can keep borrowing from `text`"
+        correct: true
+      - "So that the `Vec` it returns is `'static`"
+      - "A function with a trait bound must name a lifetime"
+      - "So that numbers parsed as `u32` borrow from `text` too"
+    explain: "`text.lines()` gives `&'a str` lines. The type of the result picks the implementation: a `Vec<Entry<'_>>` borrows from `text`, and a `Vec<u32>` owns its numbers."
+
+  - id: l-cmd-explain-e0597
+    question: "Print rustc's full explanation of E0597, the error for a value that's dropped while something still borrows it."
+    accept:
+      - rustc --explain E0597
+    pattern: '^rustc --explain [Ee]0597$'
+    explain: "The same text as the error's page at doc.rust-lang.org/error_codes."
+
+  - id: l-cmd-outlives-lint
+    question: "Run Clippy quietly on the package in the current folder, with rustc's lint `explicit-outlives-requirements` turned on as a warning for this run only."
+    accept:
+      - cargo clippy -q -- -W explicit-outlives-requirements
+    pattern: '^cargo clippy( -q| --quiet)? -- -W explicit[-_]outlives[-_]requirements$'
+    explain: "Flags after `--` go to the compiler. The lint finds outlives bounds the compiler would infer anyway, such as the `T: 'a` in `struct Ref<'a, T: 'a>(&'a T);`."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. The checks build your packages without a network, as the lessons' checks did.
+  tasks:
+    - id: p-lookup
+      title: Lookups that borrow
+      goal: |
+        `~/lab/exam_lookup` is a library of four functions that each return a piece of their input. Three of the signatures are E0106, "missing lifetime specifier", so the crate doesn't build. Give each signature the lifetimes it needs, and no more; the bodies are right:
+
+        - `longer(a, b)` returns the longer of `a` and `b`, or `a` when they're the same length
+        - `value_of(text, key)` returns the value of `key` in `text`, a list of `key=value` lines, or `None`, and the value can be used after `key` is gone
+        - `word_or(words, index, fallback)` returns the word at `index`, or `fallback` when there's none, and the word can be used after the list of words is gone
+        - `first_line(text)` returns the first line of `text`, without its line ending, and still has no lifetime written
+      hints:
+        - "`longer` can return either argument, so both are tied to the result, as in `longest`."
+        - "`value_of`'s result is a slice of `text` alone: name the lifetime of `text` and the result, and leave `key` elided. `word_or` returns one of the words or `fallback`, never the slice that lists the words: `words: &[&'s str]`."
+        - "`first_line` has one input lifetime, and rule 2 gives it to the output. Clippy's `needless_lifetimes` flags a lifetime written there."
+      folder: /home/learner/lab/exam_lookup
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_lookup/src/lib.rs ]; then
+          lib /home/learner/lab/exam_lookup
+          cat > /home/learner/lab/exam_lookup/src/lib.rs <<'RS'
+        /// The longer of `a` and `b`, or `a` when they're the same length.
+        pub fn longer(a: &str, b: &str) -> &str {
+            if b.len() > a.len() { b } else { a }
+        }
+
+        /// The value of `key` in `text`, a list of `key=value` lines, or `None`.
+        pub fn value_of(text: &str, key: &str) -> Option<&str> {
+            let prefix = format!("{key}=");
+            for line in text.lines() {
+                if let Some(value) = line.strip_prefix(&prefix) {
+                    return Some(value);
+                }
+            }
+            None
+        }
+
+        /// The word at `index` in `words`, or `fallback` when there's none.
+        pub fn word_or(words: &[&str], index: usize, fallback: &str) -> &str {
+            words.get(index).copied().unwrap_or(fallback)
+        }
+
+        /// The first line of `text`, without its line ending, or `""` for an empty text.
+        pub fn first_line(text: &str) -> &str {
+            text.lines().next().unwrap_or("")
+        }
+        RS
+          (cd /home/learner/lab/exam_lookup && cargo generate-lockfile --offline -q)
+        fi
+      checks:
+        - name: the lookups pass the tests
+          run: |
+            sy-test /home/learner/lab/exam_lookup <<'RS'
+            use exam_lookup::{first_line, longer, value_of, word_or};
+
+            #[test]
+            fn the_longer_string() {
+                assert_eq!(longer("hello", "hi"), "hello");
+                assert_eq!(longer("hi", "hello"), "hello");
+                assert_eq!(longer("ab", "cd"), "ab");
+            }
+
+            #[test]
+            fn a_value_outlives_its_key() {
+                let text = String::from("name=ferris\nage=8");
+                let value;
+                {
+                    let key = String::from("age");
+                    value = value_of(&text, &key);
+                }
+                assert_eq!(value, Some("8"));
+                assert_eq!(value_of(&text, "name"), Some("ferris"));
+                assert_eq!(value_of(&text, "nam"), None);
+                assert_eq!(value_of(&text, "colour"), None);
+            }
+
+            #[test]
+            fn a_word_outlives_the_list() {
+                let text = String::from("alpha beta gamma");
+                let fallback = String::from("none");
+                let (second, tenth);
+                {
+                    let words: Vec<&str> = text.split_whitespace().collect();
+                    second = word_or(&words, 1, &fallback);
+                    tenth = word_or(&words, 9, &fallback);
+                }
+                assert_eq!((second, tenth), ("beta", "none"));
+            }
+
+            #[test]
+            fn the_first_line() {
+                assert_eq!(first_line("one\ntwo"), "one");
+                assert_eq!(first_line("only\r\n"), "only");
+                assert_eq!(first_line(""), "");
+            }
+            RS
+          expect: ok
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_lookup
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_lookup
+        cat > src/lib.rs <<'RS'
+        /// The longer of `a` and `b`, or `a` when they're the same length.
+        pub fn longer<'a>(a: &'a str, b: &'a str) -> &'a str {
+            if b.len() > a.len() { b } else { a }
+        }
+
+        /// The value of `key` in `text`, a list of `key=value` lines, or `None`.
+        pub fn value_of<'t>(text: &'t str, key: &str) -> Option<&'t str> {
+            let prefix = format!("{key}=");
+            for line in text.lines() {
+                if let Some(value) = line.strip_prefix(&prefix) {
+                    return Some(value);
+                }
+            }
+            None
+        }
+
+        /// The word at `index` in `words`, or `fallback` when there's none.
+        pub fn word_or<'s>(words: &[&'s str], index: usize, fallback: &'s str) -> &'s str {
+            words.get(index).copied().unwrap_or(fallback)
+        }
+
+        /// The first line of `text`, without its line ending, or `""` for an empty text.
+        pub fn first_line(text: &str) -> &str {
+            text.lines().next().unwrap_or("")
+        }
+        RS
+        cargo build
+
+    - id: p-tokens
+      title: Tokens that borrow the text
+      goal: |
+        `~/lab/exam_tokens` splits text into tokens with a `Tokenizer`, which copies the text into a `String` and hands out each token as a new `String`. Make it borrow the text instead, so that nothing is copied:
+
+        - `Tokenizer::new(text)` keeps a reference to `text`, and `next_token()` returns the next token, a slice of `text`, or `None` at the end
+        - a token is a run of letters and digits, or a single character of any other kind, and whitespace only separates tokens, as now
+        - `rest()` returns what's left of the text, the whitespace before the next token included
+        - the tokens and `rest()` can be used after the tokenizer is gone
+        - `tokenize(text)` returns every token of `text`, in order
+      hints:
+        - "`pub struct Tokenizer<'a> { rest: &'a str }` and `impl<'a> Tokenizer<'a>`, as with `Fields` in the lesson on structs with references."
+        - "`next_token(&mut self) -> Option<&'a str>`: a token borrows the text, not the tokenizer. With `Option<&str>`, rule 3 ties it to the borrow of `self`, and a second call can't be made while the first token is kept."
+        - "`text.split_at(end)` cuts a `&str` in two, both halves slices of it. `tokenize(text: &str) -> Vec<&str>` needs no lifetime written: rule 2 gives the output the lifetime of `text`."
+      folder: /home/learner/lab/exam_tokens
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_tokens/src/lib.rs ]; then
+          lib /home/learner/lab/exam_tokens
+          cat > /home/learner/lab/exam_tokens/src/lib.rs <<'RS'
+        /// Splits text into tokens: runs of letters and digits, and single characters of any other
+        /// kind. Whitespace separates tokens and is never part of one.
+        pub struct Tokenizer {
+            rest: String,
+        }
+
+        impl Tokenizer {
+            pub fn new(text: &str) -> Self {
+                Tokenizer {
+                    rest: text.to_string(),
+                }
+            }
+
+            /// The next token, or `None` at the end of the text.
+            pub fn next_token(&mut self) -> Option<String> {
+                let text = self.rest.trim_start();
+                let first = text.chars().next()?;
+                let mut end = first.len_utf8();
+                if first.is_alphanumeric() {
+                    end = text.len();
+                    for (i, c) in text.char_indices() {
+                        if !c.is_alphanumeric() {
+                            end = i;
+                            break;
+                        }
+                    }
+                }
+                let token = text[..end].to_string();
+                self.rest = text[end..].to_string();
+                Some(token)
+            }
+        }
+        RS
+          (cd /home/learner/lab/exam_tokens && cargo generate-lockfile --offline -q)
+        fi
+      checks:
+        - name: the tokenizer passes the tests
+          run: |
+            sy-test /home/learner/lab/exam_tokens <<'RS'
+            use exam_tokens::{Tokenizer, tokenize};
+
+            #[test]
+            fn the_tokens_of_a_line() {
+                assert_eq!(
+                    tokenize("let x2 = add(1, 22);"),
+                    ["let", "x2", "=", "add", "(", "1", ",", "22", ")", ";"]
+                );
+                assert_eq!(tokenize("été+ü"), ["été", "+", "ü"]);
+                assert!(tokenize(" \n\t ").is_empty());
+            }
+
+            #[test]
+            fn tokens_outlive_the_tokenizer() {
+                let text = String::from("sum(a, b)");
+                let (first, second);
+                {
+                    let mut tokens = Tokenizer::new(&text);
+                    first = tokens.next_token();
+                    second = tokens.next_token();
+                }
+                assert_eq!((first, second), (Some("sum"), Some("(")));
+            }
+
+            #[test]
+            fn what_is_left_outlives_the_tokenizer() {
+                let text = String::from("a + b");
+                let rest;
+                {
+                    let mut tokens = Tokenizer::new(&text);
+                    tokens.next_token();
+                    rest = tokens.rest();
+                }
+                assert_eq!(rest, " + b");
+            }
+
+            #[test]
+            fn a_token_is_a_slice_of_the_text() {
+                let text = String::from("  hello world");
+                let token = Tokenizer::new(&text).next_token().unwrap();
+                assert_eq!(token, "hello");
+                assert_eq!(token.as_ptr(), text[2..].as_ptr());
+            }
+            RS
+          expect: ok
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_tokens
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_tokens
+        cat > src/lib.rs <<'RS'
+        /// Splits text into tokens: runs of letters and digits, and single characters of any other
+        /// kind. Whitespace separates tokens and is never part of one.
+        pub struct Tokenizer<'a> {
+            rest: &'a str,
+        }
+
+        impl<'a> Tokenizer<'a> {
+            pub fn new(text: &'a str) -> Self {
+                Tokenizer { rest: text }
+            }
+
+            /// The next token, or `None` at the end of the text.
+            pub fn next_token(&mut self) -> Option<&'a str> {
+                let text = self.rest.trim_start();
+                let first = text.chars().next()?;
+                let mut end = first.len_utf8();
+                if first.is_alphanumeric() {
+                    end = text.len();
+                    for (i, c) in text.char_indices() {
+                        if !c.is_alphanumeric() {
+                            end = i;
+                            break;
+                        }
+                    }
+                }
+                let (token, rest) = text.split_at(end);
+                self.rest = rest;
+                Some(token)
+            }
+
+            /// What's left of the text, the whitespace before the next token included.
+            pub fn rest(&self) -> &'a str {
+                self.rest
+            }
+        }
+
+        /// Every token of `text`, in order.
+        pub fn tokenize(text: &str) -> Vec<&str> {
+            let mut tokens = Tokenizer::new(text);
+            let mut found = Vec::new();
+            while let Some(token) = tokens.next_token() {
+                found.push(token);
+            }
+            found
+        }
+        RS
+        cargo build
+
+    - id: p-counts
+      title: Threads, words and boxes
+      goal: |
+        `~/lab/exam_counts` doesn't build: each of its three functions breaks a rule of `'static`. Fix each one:
+
+        - `count_words(texts)` counts the words of each text on a thread of its own, and returns the counts in order. The threads borrow the texts, without copying them; with `thread::spawn`, which needs `'static`, that's E0521
+        - `amount(count)` returns `none` for 0, `one` for 1 and `many` otherwise, and the word can be kept for as long as the caller likes; without a lifetime, that's E0106
+        - `boxed_all(items)` boxes every item as a `Box<dyn Display>`, in order, and takes borrowed items, such as `&name` for a local `name`, as well as owned ones; with `T: Display` alone, that's E0310
+      hints:
+        - "Inside `thread::scope(|s| { … })`, `s.spawn` starts a thread that may borrow anything that outlives the scope, and `scope` returns what its closure returns. `move` moves each `text`, a `&&str`, into its thread."
+        - "Every word `amount` returns is a string literal."
+        - "`Box<dyn Display>` in a signature means `Box<dyn Display + 'static>`. Name a lifetime for the boxes, and bound `T` by it: `boxed_all<'a, T: Display + 'a>(items: Vec<T>) -> Vec<Box<dyn Display + 'a>>`."
+      folder: /home/learner/lab/exam_counts
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_counts/src/lib.rs ]; then
+          lib /home/learner/lab/exam_counts
+          cat > /home/learner/lab/exam_counts/src/lib.rs <<'RS'
+        use std::fmt::Display;
+        use std::thread;
+
+        /// The number of words in each of `texts`, in order, each counted on a thread of its own.
+        pub fn count_words(texts: &[&str]) -> Vec<usize> {
+            let mut handles = Vec::new();
+            for text in texts {
+                handles.push(thread::spawn(move || text.split_whitespace().count()));
+            }
+            let mut counts = Vec::new();
+            for handle in handles {
+                counts.push(handle.join().unwrap());
+            }
+            counts
+        }
+
+        /// A word for a count: `none`, `one` or `many`.
+        pub fn amount(count: usize) -> &str {
+            match count {
+                0 => "none",
+                1 => "one",
+                _ => "many",
+            }
+        }
+
+        /// Every item, boxed, to be displayed later.
+        pub fn boxed_all<T: Display>(items: Vec<T>) -> Vec<Box<dyn Display>> {
+            let mut boxes: Vec<Box<dyn Display>> = Vec::new();
+            for item in items {
+                boxes.push(Box::new(item));
+            }
+            boxes
+        }
+        RS
+          (cd /home/learner/lab/exam_counts && cargo generate-lockfile --offline -q)
+        fi
+      checks:
+        - name: exam_counts passes the tests
+          run: |
+            sy-test /home/learner/lab/exam_counts <<'RS'
+            use exam_counts::{amount, boxed_all, count_words};
+
+            #[test]
+            fn words_counted_in_order() {
+                let owned = String::from("a b c d");
+                let texts = ["one two", "", owned.as_str(), "single"];
+                assert_eq!(count_words(&texts), [2, 0, 4, 1]);
+                assert!(count_words(&[]).is_empty());
+            }
+
+            #[test]
+            fn an_amount_is_static() {
+                let word: &'static str = amount(0);
+                assert_eq!(word, "none");
+                assert_eq!(amount(1), "one");
+                assert_eq!(amount(7), "many");
+            }
+
+            #[test]
+            fn boxes_of_borrowed_values() {
+                let name = String::from("ferris");
+                let count = 3;
+                let boxes = boxed_all(vec![&name, &name]);
+                assert_eq!(boxes.len(), 2);
+                assert_eq!(boxes[1].to_string(), "ferris");
+                let numbers = boxed_all(vec![&count]);
+                assert_eq!(numbers[0].to_string(), "3");
+            }
+
+            #[test]
+            fn boxes_of_owned_values() {
+                let boxes = boxed_all(vec![1, 2, 3]);
+                assert_eq!(boxes.len(), 3);
+                assert_eq!(boxes[2].to_string(), "3");
+            }
+            RS
+          expect: ok
+        - name: count_words starts scoped threads
+          run: grep -q 'scope(' /home/learner/lab/exam_counts/src/lib.rs && echo scoped
+          expect: scoped
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_counts
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_counts
+        cat > src/lib.rs <<'RS'
+        use std::fmt::Display;
+        use std::thread;
+
+        /// The number of words in each of `texts`, in order, each counted on a thread of its own.
+        pub fn count_words(texts: &[&str]) -> Vec<usize> {
+            thread::scope(|s| {
+                let mut handles = Vec::new();
+                for text in texts {
+                    handles.push(s.spawn(move || text.split_whitespace().count()));
+                }
+                let mut counts = Vec::new();
+                for handle in handles {
+                    counts.push(handle.join().unwrap());
+                }
+                counts
+            })
+        }
+
+        /// A word for a count: `none`, `one` or `many`.
+        pub fn amount(count: usize) -> &'static str {
+            match count {
+                0 => "none",
+                1 => "one",
+                _ => "many",
+            }
+        }
+
+        /// Every item, boxed, to be displayed later.
+        pub fn boxed_all<'a, T: Display + 'a>(items: Vec<T>) -> Vec<Box<dyn Display + 'a>> {
+            let mut boxes: Vec<Box<dyn Display + 'a>> = Vec::new();
+            for item in items {
+                boxes.push(Box::new(item));
+            }
+            boxes
+        }
+        RS
+        cargo build
