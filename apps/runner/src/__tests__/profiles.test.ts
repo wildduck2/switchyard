@@ -1,0 +1,513 @@
+import { expect, it } from "bun:test"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+
+import { findProfileRoot, findRoot } from "@switchyard/kit/fs"
+import type { PrepareStage, Profile } from "@switchyard/kit/profile"
+import { type LoadedProfile, loadProfiles, profileHash } from "../profiles"
+import { stagesOf } from "../stages"
+import { addonRepo, cleanRepos, LINUX, linuxOf, STAGED, stagedRepo } from "./addon-repo"
+
+/** the profile's prepare as one script: its stages' scripts, in order */
+const prepareScript = (p: Profile) => (typeof p.prepare === "string" ? p.prepare : p.prepare.map((s) => s.run).join("\n"))
+
+/** `sh -n`: the exit status and what it said, or "0" for a script that parses */
+const syntax = (args: string[]) => {
+  const r = Bun.spawnSync(["sh", "-n", ...args], { stdout: "pipe", stderr: "pipe" })
+  return `${r.exitCode} ${r.stderr.toString().trim()}`.trim()
+}
+
+it("loads the one machine there is, Linux", () => {
+  expect([...loadProfiles(findRoot(import.meta.dir)).keys()]).toEqual(["linux"])
+})
+
+it("hashes the recipe and the files", () => {
+  const d = loadProfiles(findRoot(import.meta.dir)).get("linux")
+  if (!d) throw new Error("the linux profile is missing")
+  expect(d.hash).toMatch(/^[0-9a-f]{12}$/)
+  expect(d.files.find((f) => f.name === "usr/local/bin/sandbox-dockerd")?.mode).toBe(0o755)
+  expect(d.files.find((f) => f.name === "etc/profile.d/switchyard.sh")?.mode).toBe(0o644)
+  expect(profileHash(d.profile, d.files)).toBe(d.hash)
+  const changed = [...d.files.slice(1), { ...d.files[0], content: new TextEncoder().encode("x") }]
+  expect(profileHash(d.profile, changed)).not.toBe(d.hash)
+  expect(profileHash({ ...d.profile, prepare: "echo" }, d.files)).not.toBe(d.hash)
+  expect(
+    profileHash(
+      d.profile,
+      d.files.map((f, i) => (i === 0 ? { ...f, mode: 0o600 } : f)),
+    ),
+  ).not.toBe(d.hash)
+})
+
+it("run from source, reads the checkout's profiles, never a copy a build left in the package", () => {
+  // what src/index.ts resolves; the bundle in dist/ finds the copy build.ts puts beside it
+  expect(findProfileRoot(path.join(import.meta.dir, ".."))).toBe(findRoot(import.meta.dir))
+})
+
+const get = (m: Map<string, LoadedProfile>, name: string) => {
+  const lp = m.get(name)
+  if (!lp) throw new Error(`the ${name} profile is missing`)
+  return lp
+}
+
+it("hashes the volumes a profile keeps, and leaves a profile without any as it was", () => {
+  try {
+    const d = linuxOf(addonRepo({ linux: LINUX.replace("volumes: [/var/lib/docker]\n", "") }))
+    expect(d.profile.volumes).toEqual([])
+    expect(profileHash({ ...d.profile, volumes: ["/var/lib/docker"] }, d.files)).not.toBe(d.hash)
+    expect(profileHash({ ...d.profile, volumes: [] }, d.files)).toBe(d.hash)
+  } finally {
+    cleanRepos()
+  }
+})
+
+it("hashes a staged prepare by its stages, and refuses a stage that copies in a file the profile does not have", () => {
+  try {
+    const lp = linuxOf(stagedRepo())
+    expect(profileHash(lp.profile, lp.files)).toBe(lp.hash)
+    const [system, editor, tidy] = lp.profile.prepare as PrepareStage[]
+    expect(profileHash({ ...lp.profile, prepare: [system, { ...editor, run: "echo other" }, tidy] }, lp.files)).not.toBe(lp.hash)
+    expect(profileHash({ ...lp.profile, prepare: [system, { ...editor, files: [] }, tidy] }, lp.files)).not.toBe(lp.hash)
+    expect(() => stagedRepo({ linux: STAGED.replace("sandbox/get]", "sandbox/gte]") })).toThrow(
+      "the editor stage copies in usr/local/lib/sandbox/gte, which is not in the profile's files",
+    )
+    expect(() => stagedRepo({ linux: STAGED.replace("sandbox/get]", "sandbox/]") })).not.toThrow()
+    expect(() => stagedRepo({ linux: STAGED.replace("sandbox/get]", "sandbox/tools/]") })).toThrow("usr/local/lib/sandbox/tools/, which is not")
+  } finally {
+    cleanRepos()
+  }
+})
+
+it("loads the linux base: Ubuntu by its digest, privileged with volumes for Docker's data and the learner's, VS Code in node 1", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const p = l.profile
+  expect(p.base).toBe("ubuntu:26.04@sha256:f144425ff09be612d6d9ad965196e9cdc23dae1f42110a8a11a3e9a8198759f7")
+  expect(p.entrypoint).toEqual(["/usr/local/bin/sandbox-dockerd", "supervise"])
+  expect(p.privileged).toBe(true)
+  expect(p.shell).toEqual(["zsh", "-l"])
+  expect(p.user).toBe("learner")
+  expect(p.workdir).toBe("/home/learner/lab")
+  expect(p.volumes).toEqual(["/var/lib/docker", "/home/learner/.local/share"])
+  expect(p.mirror).toBe(true)
+  expect(p.editor).toEqual({ port: 8090 })
+  expect(p.nodes).toEqual({ default: 1, max: 3 })
+  expect(p.resources).toEqual({ memory: 2048, cpus: 2 })
+  // 9090 too, where the Docker course's lessons publish Prometheus and the like
+  expect(p.ports).toEqual([...Array.from({ length: 10 }, (_, i) => 8080 + i), 9090])
+  expect(p.ready.run).toStartWith("sandbox-ready && ")
+  expect(p.reset).toBe("sandbox-reset")
+  // the NFS containers go before the node, and a node without Docker skips it
+  expect(p.stop).toStartWith("command -v docker >/dev/null || exit 0\n")
+})
+
+it("installs the linux base's packages from Ubuntu's snapshot of one moment, so every build, add-on and apt-get in a node gets the same versions", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const system = (l.profile.prepare as PrepareStage[]).find((s) => s.name === "system")?.run ?? ""
+  // the CA certificates the https snapshot needs come first, from the release, which never changes
+  const boot = system.indexOf("src http://archive.ubuntu.com/ubuntu resolute\n")
+  const snap = system.indexOf('src "https://snapshot.ubuntu.com/ubuntu/$snapshot" "resolute resolute-updates resolute-backports resolute-security"\n')
+  expect(system).toContain("snapshot=20261012T220000Z\n")
+  expect(boot).toBeGreaterThan(-1)
+  expect(system.indexOf("apt-get install -y -q --no-install-recommends ca-certificates\n")).toBeGreaterThan(boot)
+  expect(snap).toBeGreaterThan(system.indexOf("apt-get install -y -q --no-install-recommends ca-certificates\n"))
+  // every other install comes after the switch, and the sources stay in the image for the nodes
+  expect(system.indexOf("coreutils-from-gnu")).toBeGreaterThan(snap)
+  expect(system).not.toContain("ubuntu.sources.bak")
+  expect(system).not.toMatch(/ports\.ubuntu\.com/)
+})
+
+it("builds the linux base without Docker, which its add-on installs, and says so when a Docker command runs", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  expect(prepareScript(l.profile)).not.toMatch(/docker-ce|download\.docker\.com|docker\.docker/)
+  expect(prepareScript(l.profile)).toMatch(/ zstd /)
+  expect(l.files.map((f) => f.name).filter((n) => n.startsWith("etc/docker/"))).toEqual([])
+  // a PATH with no dockerd on it, as in a node before the add-on is on; nothing else runs before the check
+  const script = path.join(l.dir, l.profile.files ?? "", "usr/local/bin/sandbox-dockerd")
+  for (const cmd of ["restart", "stop", "start", "reload", "status", "config-reset", "logs"]) {
+    const r = Bun.spawnSync(["/bin/sh", script, cmd], { env: { PATH: "/nonexistent" }, stdout: "pipe", stderr: "pipe" })
+    expect(`${cmd} ${r.exitCode} ${r.stderr.toString().trim()}`).toBe(`${cmd} 1 Docker is not installed. Turn on the Docker add-on on the sandbox page.`)
+  }
+})
+
+it("ships the linux base's commands executable, and its settings as JSON", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const file = (name: string) => l.files.find((f) => f.name === name)
+  for (const name of [
+    "usr/local/bin/sandbox-dockerd",
+    "usr/local/bin/sandbox-editor",
+    "usr/local/bin/sandbox-ready",
+    "usr/local/bin/sandbox-reset",
+    "usr/local/lib/sandbox/get",
+    "usr/local/lib/sandbox/minimized",
+    "usr/local/lib/sandbox/packages",
+    "usr/local/lib/sandbox/stash",
+    "usr/local/lib/sandbox/vsix",
+  ])
+    expect(`${name} ${file(name)?.mode.toString(8)}`).toBe(`${name} 755`)
+  for (const name of [
+    "usr/local/lib/sandbox/sandbox-editor.cjs",
+    "etc/profile.d/switchyard.sh",
+    "etc/switchyard/motd",
+    "root/.bashrc",
+    "root/.zprofile",
+    "root/.zshrc",
+    "home/learner/.zshenv",
+    "home/learner/.zprofile",
+    "home/learner/.zshrc",
+    "home/learner/.oh-my-zsh/custom/themes/switchyard.zsh-theme",
+  ])
+    expect(`${name} ${file(name)?.mode.toString(8)}`).toBe(`${name} 644`)
+  // the learner's terminal opens on one line, the system's name, as a login on Ubuntu starts with it
+  expect(new TextDecoder().decode(file("etc/switchyard/motd")?.content)).toBe("Ubuntu 26.04 LTS\n")
+  const json = (name: string) => JSON.parse(new TextDecoder().decode(file(name)?.content ?? new Uint8Array()))
+  const settings = json("usr/local/share/sandbox/vscode/linux.json")
+  expect(settings).toMatchObject({
+    "workbench.startupEditor": "none",
+    "terminal.integrated.defaultProfile.linux": "zsh",
+    "remote.autoForwardPorts": false,
+  })
+  // every save formats the file: VS Code formats a save it makes as the editor loses focus, to
+  // the terminal, another file or the page around it, and never one it makes after a delay
+  expect(settings).toMatchObject({ "editor.formatOnSave": true, "files.autoSave": "onFocusChange" })
+  // the add-ons pin their extensions, and VS Code would otherwise swap in the marketplace's latest
+  expect(settings).toMatchObject({ "extensions.autoUpdate": false, "extensions.autoCheckUpdates": false })
+  // Docker's settings are its add-on's, and VS Code's machine settings are what sandbox-editor merges
+  expect(Object.keys(settings)).not.toContain("docker.lsp.telemetry")
+  // the font VS Code draws code in on each system, the Mac's Menlo first, then Windows' and Linux's,
+  // and JetBrains Mono with its ligatures where the browser has none of them, which the editor's
+  // gate serves from Ubuntu's package; the terminal's is the editor's. VS Code's own weight and
+  // line height, at 16 px, the size the owner reads code at: VS Code gives Linux 14, and a
+  // browser on a Mac the Mac's 12
+  expect(settings).toMatchObject({
+    "editor.fontFamily": "Menlo, Monaco, Consolas, 'Droid Sans Mono', 'JetBrains Mono', 'Courier New', monospace",
+    "editor.fontLigatures": true,
+    "editor.fontSize": 16,
+    "terminal.integrated.fontSize": 16,
+  })
+  for (const k of ["editor.fontWeight", "editor.lineHeight", "terminal.integrated.fontFamily", "terminal.integrated.lineHeight"])
+    expect(Object.keys(settings)).not.toContain(k)
+  expect(prepareScript(l.profile)).toMatch(/ fonts-jetbrains-mono$/m)
+  // one theme, Cursor's dark one, pinned, whatever the browser asks for; its package carries
+  // node_modules its themes never load
+  expect(settings["workbench.colorTheme"]).toBe("Cursor Dark")
+  for (const k of ["window.autoDetectColorScheme", "workbench.preferredDarkColorTheme", "workbench.preferredLightColorTheme"])
+    expect(Object.keys(settings)).not.toContain(k)
+  expect(prepareScript(l.profile)).toContain("vsix https://open-vsx.org/api/LhacenMed/cursor-noir/1.0.1/file/LhacenMed.cursor-noir-1.0.1.vsix")
+  expect(prepareScript(l.profile)).toContain("rm -rf /opt/vscode-extensions/lhacenmed.cursor-noir-1.0.1/node_modules")
+  expect(prepareScript(l.profile)).not.toContain("tokyo-night")
+  expect(file("root/.openvscode-server/data/Machine/settings.json")).toBeUndefined()
+})
+
+it("writes the linux base's scripts and its prepare as plain sh, which is dash in the image", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const scripts = l.files.filter((f) => f.mode === 0o755 || f.name.endsWith(".sh") || f.name === "root/.bashrc").map((f) => f.name)
+  expect(scripts).toEqual([
+    "etc/profile.d/switchyard.sh",
+    "root/.bashrc",
+    "usr/local/bin/sandbox-dockerd",
+    "usr/local/bin/sandbox-editor",
+    "usr/local/bin/sandbox-ready",
+    "usr/local/bin/sandbox-reset",
+    "usr/local/lib/sandbox/get",
+    "usr/local/lib/sandbox/minimized",
+    "usr/local/lib/sandbox/packages",
+    "usr/local/lib/sandbox/stash",
+    "usr/local/lib/sandbox/vsix",
+  ])
+  for (const name of scripts) expect(`${name}: ${syntax([path.join(l.dir, l.profile.files ?? "", name)])}`).toBe(`${name}: 0`)
+  for (const s of stagesOf(l)) expect(`${s.name}: ${syntax(["-c", `set -e\n${s.script}`])}`).toBe(`${s.name}: 0`)
+})
+
+it("gives the linux base the Docker add-on: the pinned engine and extension, held, and its two files", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const d = l.addons.find((a) => a.addon.name === "docker")
+  if (!d) throw new Error("the docker add-on is missing")
+  expect(d.profile).toBe("linux")
+  expect(d.hash).toMatch(/^[0-9a-f]{12}$/)
+  expect(d.addon.title).toBe("Docker")
+  expect(d.addon.ready).toEqual({ run: "docker version --format '{{.Server.Version}}'", timeout: 90 })
+  expect(d.addon.memory).toBeUndefined()
+  expect(d.addon.install).toContain("docker-ce=5:29.8.1-$v docker-ce-cli=5:29.8.1-$v containerd.io=2.3.5-$v")
+  expect(d.addon.install).toContain("docker-buildx-plugin=0.37.1-$v docker-compose-plugin=5.5.1-$v util-linux-extra")
+  expect(d.addon.install).toContain("apt-mark hold docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin")
+  expect(d.addon.install).toContain("/0.18.0/file/docker.docker-0.18.0@linux-$a.vsix")
+  // pivot_root, for the lessons that build a container by hand: Ubuntu ships it apart from util-linux
+  expect(d.addon.remove).toContain("packages remove docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin util-linux-extra")
+  expect(d.addon.remove).toContain("vsix remove docker.docker")
+  // the learner's client settings go with root's, and the group docker stays: it is the base's
+  expect(d.addon.remove).toContain(" /root/.docker /home/learner/.docker")
+  expect(d.addon.remove).not.toContain("groupdel")
+  expect(d.addon.reset).toContain("docker image prune -f")
+  expect(d.files.map((f) => `${f.name} ${f.mode.toString(8)}`)).toEqual([
+    "etc/docker/daemon.default.json 644",
+    "usr/local/share/sandbox/vscode/docker.json 644",
+  ])
+  const json = (name: string) => JSON.parse(new TextDecoder().decode(d.files.find((f) => f.name === name)?.content ?? new Uint8Array()))
+  expect(json("etc/docker/daemon.default.json")).toEqual({ hosts: ["unix:///var/run/docker.sock"], "registry-mirrors": ["http://mirror:5000"] })
+  expect(json("usr/local/share/sandbox/vscode/docker.json")).toEqual({ "docker.lsp.telemetry": "off" })
+})
+
+it("writes every add-on's scripts as plain sh and its settings as JSON, and the clean test skips the folders that change on their own", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  expect(l.addons.map((a) => a.addon.name)).toEqual(["docker", "docker-tools", "rust"])
+  for (const la of l.addons) {
+    const a = la.addon
+    const scripts = { install: a.install, remove: a.remove, reset: a.reset ?? "", ready: a.ready.run }
+    for (const [what, script] of Object.entries(scripts)) expect(`${a.name} ${what}: ${syntax(["-c", `set -e\n${script}`])}`).toBe(`${a.name} ${what}: 0`)
+    // the programs written in sh; github-api is node's
+    const sh = (f: (typeof la.files)[number]) => new TextDecoder().decode(f.content.subarray(0, 10)) === "#!/bin/sh\n"
+    for (const f of la.files.filter((f) => (f.mode === 0o755 && sh(f)) || f.name.endsWith(".sh")))
+      expect(`${f.name}: ${syntax([path.join(la.dir, a.files ?? "", f.name)])}`).toBe(`${f.name}: 0`)
+    for (const f of la.files.filter((f) => f.name.endsWith(".json"))) expect(() => JSON.parse(new TextDecoder().decode(f.content))).not.toThrow()
+  }
+  const manifest = path.join(l.dir, "manifest.sh")
+  expect(syntax([manifest])).toBe("0")
+  const text = fs.existsSync(manifest) ? fs.readFileSync(manifest, "utf8") : ""
+  expect([...text.matchAll(/-path (\S+)/g)].map((m) => m[1])).toEqual([
+    "/proc",
+    "/sys",
+    "/dev",
+    "/run",
+    "/tmp",
+    "/var/log",
+    "/var/cache",
+    "/var/lib/apt/lists",
+    "/home/learner/.openvscode-server",
+    "/home/learner/lab",
+    "/var/lib/docker",
+  ])
+  expect(text).toContain("-name *-old -o -regex /etc/[^/]*-")
+})
+
+it("leaves the machine as it was when Docker comes off: no stale priorities for a hold to copy, VS Code's list in one form, containerd's folders gone", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  // the Ubuntu image's own list of available packages, which `apt-mark hold` copies priorities from
+  // into dpkg's status: cleared after the base's last install, so nothing fills it again
+  const prepare = prepareScript(l.profile)
+  expect(prepare.lastIndexOf("\ndpkg --clear-avail\n")).toBeGreaterThan(prepare.lastIndexOf("apt-get install"))
+  // VS Code writes each location with or without the paths it worked out, as it happens to
+  const vsix = new TextDecoder().decode(l.files.find((f) => f.name === "usr/local/lib/sandbox/vsix")?.content ?? new Uint8Array())
+  expect(vsix).toContain(`jq -cj 'map(.location |= del(.fsPath, .external) | .identifier |= del(.uuid))'`)
+  expect(l.addons.find((a) => a.addon.name === "docker")?.addon.remove).toContain(" /opt/containerd ")
+})
+
+it("gives the linux base the Rust add-on in place of the rust profile: the pinned toolchains and tools, a stash, the graders and VS Code's Rust settings", () => {
+  const m = loadProfiles(findRoot(import.meta.dir))
+  expect(m.has("rust")).toBe(false)
+  const r = get(m, "linux").addons.find((a) => a.addon.name === "rust")
+  if (!r) throw new Error("the rust add-on is missing")
+  expect(r.addon.title).toBe("Rust")
+  expect(r.addon.memory).toBe(2560)
+  expect(r.addon.ready).toEqual({ run: "runuser -u learner -- rustc --version | cut -d' ' -f2", timeout: 120 })
+  expect(r.addon.install).toContain("rustup/archive/1.29.1/")
+  // the learner's: rustup with no toolchain, then each toolchain installed as the learner
+  expect(r.addon.install).toContain("--default-toolchain none")
+  expect(r.addon.install).toContain("toolchain install --no-self-update 1.99.0")
+  expect(r.addon.install).toContain("toolchain install --no-self-update nightly-2026-10-11")
+  expect(r.addon.install).toContain("if stash restore $keep; then")
+  // a stash of root's Rust, from before the learner, seeds the first install, so nothing downloads again
+  expect(r.addon.install).toContain("stash seed 's,^root/,home/learner/,'")
+  expect(r.addon.install).toContain("stash save $keep")
+  expect(r.addon.install).toContain("install -d -o learner -g learner /var/cache/sy-grade")
+  expect(r.addon.install).not.toMatch(/nvim|neovim/i)
+  expect(r.addon.install).not.toContain("/root/")
+  expect(r.addon.remove).toContain("rm -rf /home/learner/.rustup /home/learner/.cargo /home/learner/.cache/miri")
+  expect(r.addon.reset).not.toContain("/root/")
+  expect(r.addon.reset).toContain("rustup override unset --path")
+  expect(r.files.map((f) => `${f.name} ${f.mode.toString(8)}`)).toEqual([
+    "etc/profile.d/rust.sh 644",
+    "home/learner/.gdbinit 644",
+    "home/learner/.lldbinit 644",
+    "opt/sy-crates/Cargo.lock 644",
+    "opt/sy-crates/Cargo.toml 644",
+    "opt/sy-crates/src/lib.rs 644",
+    "usr/local/bin/sy-build 755",
+    "usr/local/bin/sy-lint 755",
+    "usr/local/bin/sy-run 755",
+    "usr/local/bin/sy-test 755",
+    "usr/local/lib/sandbox/rust-projects/extension/extension.js 644",
+    "usr/local/lib/sandbox/rust-projects/extension/package.json 644",
+    "usr/local/lib/sandbox/rust-projects/extension/projects.js 644",
+    "usr/local/share/sandbox/vscode/rust.json 644",
+  ])
+  // its own VS Code extension, packed in the node and installed as the pinned ones are, which keeps
+  // rust-analyzer to every project and lone .rs file in the open folders
+  const manifest = r.files.find((f) => f.name === "usr/local/lib/sandbox/rust-projects/extension/package.json")
+  expect(JSON.parse(new TextDecoder().decode(manifest?.content ?? new Uint8Array()))).toMatchObject({
+    publisher: "switchyard",
+    name: "rust-projects",
+    main: "./extension.js",
+    extensionKind: ["workspace"],
+  })
+  expect(r.addon.install).toContain('(cd /usr/local/lib/sandbox/rust-projects && zip -qr "$e/rust-projects.vsix" extension)')
+  expect(r.addon.install).toContain('vsix "$e/rust-projects.vsix"')
+  expect(r.addon.remove).toContain("vsix remove switchyard.rust-projects")
+  const vsix = new TextDecoder().decode(get(m, "linux").files.find((f) => f.name === "usr/local/lib/sandbox/vsix")?.content ?? new Uint8Array())
+  expect(vsix).toContain('if [ -f "$1" ]; then f=$1; else f=$(/usr/local/lib/sandbox/get "$@"); fi')
+  const settings = r.files.find((f) => f.name === "usr/local/share/sandbox/vscode/rust.json")
+  expect(JSON.parse(new TextDecoder().decode(settings?.content ?? new Uint8Array()))).toEqual({
+    "rust-analyzer.server.path": "/home/learner/.cargo/bin/rust-analyzer",
+    "rust-analyzer.check.command": "clippy",
+    "[rust]": { "editor.defaultFormatter": "rust-lang.rust-analyzer" },
+    "[toml]": { "editor.defaultFormatter": "tamasfe.even-better-toml" },
+  })
+})
+
+it("copies the project for sy-test by content and stamps changed files now, so an edit that keeps a file's size within the same second is still graded", () => {
+  const r = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons.find((a) => a.addon.name === "rust")
+  if (!r) throw new Error("the rust add-on is missing")
+  const sytest = new TextDecoder().decode(r.files.find((f) => f.name === "usr/local/bin/sy-test")?.content ?? new Uint8Array())
+  // rsync -a skips a file whose size and whole-second mtime match the copy's, and keeps the source's
+  // mtime, which cargo can take for an old build input; --checksum compares content, and without -t a
+  // copied file gets the time of the copy
+  expect(sytest).toContain('rsync -rlpD --checksum --delete --exclude /target --exclude /.git "$root/" "$work/copy/"')
+  expect(sytest).not.toMatch(/^rsync -a\b/m)
+})
+
+it("keeps the base's GNU coreutils when Rust comes on: a C toolchain without build-essential, which in 26.04 pulls in the Rust ones", () => {
+  const r = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons.find((a) => a.addon.name === "rust")
+  if (!r) throw new Error("the rust add-on is missing")
+  for (const script of [r.addon.install, r.addon.remove]) {
+    expect(script).not.toMatch(/^\s*(packages install|set --) .*\bbuild-essential\b/m)
+    expect(script).toContain("gcc g++ make libc6-dev pkg-config libssl-dev gdb lldb valgrind musl-tools ripgrep")
+  }
+})
+
+/** a folder of commands that log how they were called to $LOG, and print what `out` gives them */
+function stubs(out: Record<string, string> = {}) {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "sy-bin-"))
+  for (const name of ["apt-get", "apt-mark", "dpkg-query"])
+    fs.writeFileSync(path.join(bin, name), `#!/bin/sh\necho "${name} $*" >>"$LOG"\n${out[name] ?? ""}\n`, { mode: 0o755 })
+  return bin
+}
+
+it("keeps an add-on's package lists in its cache with its packages, and takes off what only it pulled in by the archive's priorities", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const helper = path.join(l.dir, l.profile.files ?? "", "usr/local/lib/sandbox/packages")
+  const bin = stubs({ "dpkg-query": "printf 'docker-ce installed\\nnever-there not-installed\\n'" })
+  const cache = fs.mkdtempSync(path.join(os.tmpdir(), "sy-cache-"))
+  try {
+    const log = path.join(cache, "log")
+    const env = { PATH: `${bin}:${process.env.PATH}`, SANDBOX_CACHE: cache, LOG: log }
+    for (const args of [
+      ["install", "docker-ce"],
+      ["remove", "docker-ce", "never-there"],
+    ]) {
+      const r = Bun.spawnSync(["sh", helper, ...args], { env, stdout: "pipe", stderr: "pipe" })
+      expect(`${args[0]} ${r.exitCode} ${r.stderr.toString().trim()}`.trim()).toBe(`${args[0]} 0`)
+    }
+    // the lists stay in the cache, as the packages do, so the next time fetches only what changed
+    // since; dpkg keeps the priority each package's own control file gave it, which can say
+    // required where the archive says important, and apt never autoremoves a required package,
+    // so a remove goes by the archive's, from lists fetched first
+    const apt = `apt-get -o Dir::Cache::archives=${cache}/apt/ -o Dir::State::Lists=${cache}/lists/`
+    expect(
+      fs
+        .readFileSync(log, "utf8")
+        .split("\n")
+        .filter((x) => /^apt-(get|mark) /.test(x)),
+    ).toEqual([
+      `${apt} update -q`,
+      `${apt} install -y -q --no-install-recommends docker-ce`,
+      `${apt} autoclean -q`,
+      `${apt} update -q`,
+      "apt-mark unhold docker-ce",
+      `${apt} purge -y -q --allow-change-held-packages docker-ce`,
+      `${apt} autoremove -y -q --purge`,
+    ])
+    for (const d of ["apt/partial", "lists/partial"]) expect(fs.existsSync(path.join(cache, d))).toBe(true)
+  } finally {
+    fs.rmSync(bin, { recursive: true, force: true })
+    fs.rmSync(cache, { recursive: true, force: true })
+  }
+})
+
+it("builds the linux base in four stages: every package in the first, with apt's lists in the build cache, then VS Code, then the shell, then the rest", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const [system, editor, shell, tidy, ...more] = stagesOf(l)
+  expect([system?.name, editor?.name, shell?.name, tidy?.name, more.length]).toEqual(["system", "editor", "shell", "tidy", 0])
+  // a change to a setting or a command builds the last stage alone, the shell's files the last
+  // two, and a new VS Code the last three
+  expect(system.files.map((f) => f.name)).toEqual(["usr/local/lib/sandbox/minimized"])
+  expect(editor.files.map((f) => f.name)).toEqual(["usr/local/lib/sandbox/get", "usr/local/lib/sandbox/vsix"])
+  expect(shell.files.map((f) => f.name)).toEqual([
+    "home/learner/.oh-my-zsh/custom/themes/switchyard.zsh-theme",
+    "home/learner/.zprofile",
+    "home/learner/.zshenv",
+    "home/learner/.zshrc",
+    "root/.zprofile",
+    "root/.zshrc",
+  ])
+  expect(tidy.files.map((f) => f.name)).toContain("usr/local/share/sandbox/vscode/linux.json")
+  for (const s of [editor, shell, tidy]) expect(`${s.name}: ${/\bapt-get\b|^\s*apt /m.test(s.script)}`).toBe(`${s.name}: false`)
+  // apt's package lists and packages go to the build cache while the stage runs, and never into
+  // the image: a build fetches only the lists that changed
+  const run = system.script
+  expect(run).toContain(`Dir::Cache::archives "%s/apt/";\\nDir::State::Lists "%s/lists/";`)
+  expect(run.indexOf(">/etc/apt/apt.conf.d/99-sandbox-cache")).toBeLessThan(run.indexOf("apt-get update"))
+  expect(run.lastIndexOf("rm -f /etc/apt/apt.conf.d/99-sandbox-cache")).toBeGreaterThan(run.lastIndexOf("apt-get"))
+  expect(prepareScript(l.profile)).not.toContain("/var/lib/apt/lists")
+})
+
+it("makes the linux base a full Ubuntu, not the minimized one its image is: every package's manuals, documentation and translations, and man", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const run = stagesOf(l)[0].script
+  const at = (text: string) => {
+    expect(run).toContain(text)
+    return run.indexOf(text)
+  }
+  // dpkg leaves nothing out of the packages installed after it, the image's own get theirs back
+  // once GNU coreutils has replaced the Rust ones, and man is man-db's in place of the stub that
+  // says the system was minimized
+  expect(at("rm -f /etc/dpkg/dpkg.cfg.d/excludes")).toBeLessThan(at('echo "Installing the everyday tools"'))
+  // the Rust coreutils go whole, the binaries with the package that put them in place, so none
+  // are installed again for their manuals
+  expect(at("coreutils-from-gnu coreutils-from-uutils- rust-coreutils-\n")).toBeLessThan(
+    at("minimized | xargs -r apt-get install -y -q --no-install-recommends --reinstall"),
+  )
+  expect(at("dpkg-divert --quiet --remove --rename /usr/bin/man")).toBeLessThan(at(" man-db manpages "))
+})
+
+it("names the packages a minimized Ubuntu left without their manuals, documentation or translations, once each, as dpkg records them", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const helper = path.join(l.dir, l.profile.files ?? "", "usr/local/lib/sandbox/minimized")
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "sy-bin-"))
+  // dpkg's own lines: a conffile and a changed file are not missing ones, and some files are named
+  // with ": " in them, as Perl's manuals are with "::", or with spaces
+  const dpkg = `#!/bin/sh
+case "$1" in
+--verify) cat <<'EOT'
+missing     /usr/share/doc/libgnutls30t64/NEWS.gz
+missing     /usr/share/doc/libgnutls30t64/AUTHORS.gz
+missing   c /etc/default/useradd
+??5??????   /usr/share/doc/bash/README
+missing     /usr/share/man/man3/Text::CharWidth.3pm.gz
+missing     /usr/share/locale/de/LC_MESSAGES/tar.mo
+missing     /usr/lib/os-release
+missing     /usr/share/doc/two packages/read me
+EOT
+  ;;
+-S)
+  shift
+  for f; do
+    case $f in
+    */libgnutls30t64/*) echo "libgnutls30t64:arm64: $f" ;;
+    */Text::*) echo "libtext-charwidth-perl: $f" ;;
+    */tar.mo) echo "tar: $f" ;;
+    "/usr/share/doc/two packages/read me") echo "diversion by other from: $f"; echo "first, second:arm64: $f" ;;
+    *) echo "dpkg-query: no path found matching pattern $f" >&2; status=1 ;;
+    esac
+  done
+  exit \${status:-0} ;;
+esac
+`
+  try {
+    fs.writeFileSync(path.join(bin, "dpkg"), dpkg, { mode: 0o755 })
+    const r = Bun.spawnSync(["sh", helper], { env: { PATH: `${bin}:${process.env.PATH}` }, stdout: "pipe", stderr: "pipe" })
+    expect(`${r.exitCode} ${r.stderr.toString().trim()}`.trim()).toBe("0")
+    expect(r.stdout.toString().trim().split("\n").sort()).toEqual(["first", "libgnutls30t64:arm64", "libtext-charwidth-perl", "second:arm64", "tar"])
+  } finally {
+    fs.rmSync(bin, { recursive: true, force: true })
+  }
+})

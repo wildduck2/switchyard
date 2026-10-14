@@ -1,0 +1,19 @@
+{
+  "workbench.startupEditor": "none",
+  "workbench.welcomePage.walkthroughs.openOnInstall": false,
+  "workbench.colorTheme": "Cursor Dark",
+  "editor.formatOnSave": true,
+  "editor.fontFamily": "Menlo, Monaco, Consolas, 'Droid Sans Mono', 'JetBrains Mono', 'Courier New', monospace",
+  "editor.fontLigatures": true,
+  "editor.fontSize": 16,
+  "files.autoSave": "onFocusChange",
+  "terminal.integrated.defaultProfile.linux": "zsh",
+  "terminal.integrated.profiles.linux": { "zsh": { "path": "/usr/bin/zsh", "args": ["-l"] } },
+  "terminal.integrated.fontSize": 16,
+  "remote.autoForwardPorts": false,
+  "extensions.ignoreRecommendations": true,
+  "extensions.autoUpdate": false,
+  "extensions.autoCheckUpdates": false,
+  "chat.disableAIFeatures": true,
+  "redhat.telemetry.enabled": false
+}

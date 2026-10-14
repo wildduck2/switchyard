@@ -1,0 +1,34 @@
+#!/bin/sh
+# The base's soft reset, run on every node after the add-ons' own resets. It ends every process a
+# lesson started; empties ~/lab, the learner's lab folder, and /tmp; starts the add-ons' services
+# again; and in node 1 starts VS Code again, so the browser forgets the old one's open files,
+# terminals and layout.
+set -u
+# VS Code stops first, so the sweep below takes its terminals and what they ran, and it holds
+# nothing in /tmp while that is emptied
+sandbox-editor stop
+# every process but PID 1, the entrypoint's tree (the editor's supervisor, and dockerd and
+# containerd while the Docker add-on is on), the exec roots `docker exec` starts with no parent
+# here (the terminals, and the shell that runs this reset), and this script with what it runs.
+# Without the entrypoint's pid nothing matches it, so nothing is killed
+ep=$(cat /run/sandbox-dockerd.pid 2>/dev/null)
+ps -e -o pid=,ppid= | awk -v ep="${ep:-0}" -v self="$$" '
+  { up[$1] = $2 }
+  END {
+    for (p in up) {
+      if (p == 1 || p == self || up[p] == 0 || up[p] == self) continue
+      q = p
+      for (i = 0; i < 64 && (q in up) && q != ep; i++) q = up[q]
+      if (q != ep) print p
+    }
+  }' | xargs -r kill -9 2>/dev/null
+# mounts a lesson made in the folders emptied next
+awk '$2 ~ "^/(home/learner/lab|tmp)(/|$)" {print $2}' /proc/mounts | sort -r | xargs -r -n1 umount -l
+find /home/learner/lab /tmp -mindepth 1 -delete 2>/dev/null
+install -d -o learner -g learner /home/learner/lab
+# the add-ons' services, which the sweep ended with the rest: a daemon's parent is PID 1, not the
+# entrypoint
+for f in /usr/local/lib/sandbox/start.d/*; do
+  [ -x "$f" ] && "$f" >>/var/log/sandbox-start.log 2>&1 </dev/null
+done
+sandbox-editor start

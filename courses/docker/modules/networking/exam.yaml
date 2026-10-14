@@ -1,0 +1,632 @@
+id: networking-exam
+title: "[[networking]] exam: Networking"
+intro: |
+  The practical part asks you to build networks and place containers on them, graded by who can reach whom.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-default-net
+    question: Which network does `docker run nginx` put the container on?
+    options:
+      - text: The default bridge network, `bridge`
+        correct: true
+      - "`host`"
+      - A new network named after the container
+      - "`none`"
+    explain: Without `--network`, containers join the default bridge.
+
+  - id: e-three-nets
+    question: Which three networks exist on every Docker host?
+    options:
+      - text: "`bridge`, `host` and `none`"
+        correct: true
+      - "`default`, `internal` and `external`"
+      - "`docker0`, `eth0` and `lo`"
+      - "`bridge`, `overlay` and `macvlan`"
+    explain: "`docker network ls` shows them on a fresh install."
+
+  - id: e-host-reach
+    question: nginx runs on a bridge network without `-p`. Can the Docker host itself load the page?
+    options:
+      - text: Yes, through the container's IP address
+        correct: true
+      - No, only with `-p`
+      - Only on localhost
+      - Only from another container
+    explain: The host routes to its own bridge networks. Other machines cannot.
+
+  - id: e-ip-template
+    question: Where does Docker Engine 29 report a container's IP on the default bridge?
+    options:
+      - text: "`.NetworkSettings.Networks.bridge.IPAddress`"
+        correct: true
+      - "`.NetworkSettings.IPAddress`"
+      - "`.Config.IPAddress`"
+      - "`.HostConfig.IP`"
+    explain: Addresses are per network. The old top-level field is gone.
+
+  - id: e-default-names
+    question: Why prefer a user-defined network over the default bridge for an app with several containers?
+    options:
+      - It is faster
+      - text: Containers resolve each other by name, and other applications are kept out
+        correct: true
+      - It allows publishing ports
+      - The default bridge has no internet access
+    explain: The default bridge has no name resolution and holds every container started without `--network`.
+
+  - id: e-db-stopped-ip
+    question: "What is a stopped container's IPAddress on the default bridge?"
+    options:
+      - text: "Empty: the address is released when it stops, and the next start gets the lowest free one"
+        correct: true
+      - "The address it had, reserved until it starts again"
+      - "The address it had, until the container is removed"
+      - "`0.0.0.0`"
+    explain: "`docker network inspect bridge` lists only running containers, and another container can take the freed address."
+
+  - id: e-db-disconnect
+    question: "Can a running container be taken off the default bridge?"
+    options:
+      - text: "Yes: `docker network connect` it to another network, then `docker network disconnect bridge` it"
+        correct: true
+      - "No, it must be stopped and recreated with other network options"
+      - "Only after `docker stop`"
+      - "Only with `--privileged`"
+    explain: "Both commands work on a running container in Docker 29. NetworkMode still reads `bridge`; the list of networks is what counts."
+
+  - id: e-db-link-hosts
+    question: "web runs with `--link db-a:db`. What does web's `/etc/hosts` line for it hold?"
+    options:
+      - text: "db-a's address, then `db`, db-a's hostname and `db-a`"
+        correct: true
+      - "db-a's address and `db` only"
+      - "Nothing: links work through Docker's DNS server"
+      - "web's own address under the name `db`"
+    explain: "The alias, the target's hostname and its name, and only in the recipient: db-a gets no line for web."
+
+  - id: e-db-link-stopped
+    question: "web links to db-a, and db-a is stopped. Which of these still works?"
+    options:
+      - text: "`docker stop web`"
+        correct: true
+      - "`docker restart web`"
+      - "`docker exec web true`"
+      - "`docker run --link db-a:db alpine true`"
+    explain: "Starting web, exec into web and a new container with the link all check that every link target runs. restart stops web and then fails to start it."
+
+  - id: e-db-link-env
+    question: "In Docker 29, a container is started with `--link db:db`. Which DB_ environment variables does it get?"
+    options:
+      - text: "None, unless dockerd runs with `DOCKER_KEEP_DEPRECATED_LEGACY_LINKS_ENV_VARS=1`"
+        correct: true
+      - "DB_PORT, DB_NAME and DB_ENV_ for every variable of db"
+      - "DB_NAME only"
+      - "Only the ones listed in db's `--expose`"
+    explain: "Link environment variables are off by default since Engine 29.0 and are removed in 30.0."
+
+  - id: e-db-gateway
+    question: "Which daemon.json key, copied from the docs' example without a router behind it, cuts containers on the default bridge off from everything outside their subnet?"
+    options:
+      - text: "`default-gateway`"
+        correct: true
+      - "`bip`"
+      - "`fixed-cidr`"
+      - "`mtu`"
+    explain: "Containers get a default route via that address. If nothing answers ARP for it, their packets never leave the bridge."
+
+  - id: e-db-bip-sticky
+    question: "You remove `bip` from daemon.json and restart. docker0 had `192.168.1.1/24`. What does it have now?"
+    options:
+      - text: "Still `192.168.1.1/24`"
+        correct: true
+      - "`172.17.0.1/16`"
+      - "No address until the next container starts"
+      - "The first pool of `default-address-pools`"
+    explain: "Without bip, the daemon uses the address the bridge already has. Set bip to what you want, restart, then remove it."
+
+  - id: e-db-validate
+    question: "Which daemon.json passes `dockerd --validate` but stops the daemon from starting?"
+    options:
+      - text: "`{\"bip\": \"192.168.1.1\"}`"
+        correct: true
+      - "`{\"bip\": \"192.168.1.1/24\"}`"
+      - "`{\"icc\": false}`"
+      - "`{\"mtu\": 1400}`"
+    explain: "bip needs a prefix length. --validate doesn't parse it; the start fails with parse bip failed: invalid CIDR address. icc false with iptables false behaves the same way."
+
+  - id: e-db-icc-link
+    question: "The daemon has `\"icc\": false`. web links to db (nginx, exposing 80/tcp). What can web reach on db?"
+    options:
+      - text: "TCP port 80 only"
+        correct: true
+      - "Every port, since links bypass icc"
+      - "Nothing, since icc blocks all traffic between containers"
+      - "Port 80 and ping"
+    explain: "The link adds ACCEPT rules for the target's exposed ports, both directions, and nothing else."
+
+  - id: e-embedded-dns
+    question: What is `127.0.0.11` inside a container on a user-defined network?
+    options:
+      - text: Docker's embedded DNS server
+        correct: true
+      - The host
+      - The gateway
+      - The container's own address
+    explain: It answers container names and aliases and forwards the rest.
+
+  - id: e-alias
+    question: What does `--network-alias backend` add?
+    options:
+      - text: An extra name other containers on that network can use to reach it
+        correct: true
+      - A new network named backend
+      - A hostname inside the container
+      - A published port
+    explain: Several containers can share an alias.
+
+  - id: e-cross-network
+    question: A container on network A tries the IP of a container on network B. What happens by default?
+    options:
+      - It connects
+      - text: The connection is blocked
+        correct: true
+      - It connects only to port 80
+      - It is redirected to the host
+    explain: Bridge networks are isolated from each other. Publish the port or share a network.
+
+  - id: e-net-exists
+    question: A script runs `docker network create appnet` twice. What happens the second time?
+    options:
+      - Nothing, it is ignored
+      - text: It fails with `network with name appnet already exists`
+        correct: true
+      - A second appnet is created
+      - The first network is replaced
+    explain: Guard it with `docker network inspect appnet || docker network create appnet`.
+
+  - id: e-connect
+    question: How do you add a running container `app` to the network `backnet`?
+    options:
+      - text: "`docker network connect backnet app`"
+        correct: true
+      - "`docker run --network backnet app`"
+      - "`docker network add app backnet`"
+      - Restart it with `--network backnet`
+    explain: "`disconnect` removes it again, without a restart."
+
+  - id: e-multi
+    question: "`app` is on appnet and backnet, `web` only on appnet, `db` only on backnet. Who can reach `db`?"
+    options:
+      - text: Only `app`
+        correct: true
+      - "`app` and `web`"
+      - Everyone
+      - Nobody
+    explain: A container must share a network with the target.
+
+  - id: e-internal
+    question: What does `--internal` change about a network?
+    options:
+      - text: Containers on it have no route to the outside world
+        correct: true
+      - Only internal DNS is used
+      - Containers on it cannot talk to each other
+      - It is only visible to root
+    explain: Containers attached to other normal networks can still get out through those.
+
+  - id: e-internal-publish
+    question: What happens to `-p 8080:80` on a container attached only to an internal network?
+    options:
+      - It is published as usual
+      - text: Nothing is published
+        correct: true
+      - The network becomes normal
+      - The container fails to start
+    explain: "Ports are published through the endpoint that gives the container its default route, and an internal network gives none. `-p` is accepted without a warning; connecting an ordinary network publishes the port."
+
+  - id: e-hostname
+    question: A container runs with `--name db1 --hostname primary` on a user-defined network. Which names can other containers on that network use to reach it?
+    options:
+      - "Only `primary`"
+      - "Only `db1`, or an alias"
+      - text: "`db1`, `primary` or its 12-character ID"
+        correct: true
+      - Only its IP
+    explain: "The embedded DNS server answers every entry in the endpoint's `DNSNames`: the container name, its aliases, the short ID and the hostname."
+
+  - id: e-add-host
+    question: What does `--add-host legacy:10.0.0.5` do?
+    options:
+      - text: Adds `10.0.0.5 legacy` to the container's `/etc/hosts`
+        correct: true
+      - Creates a DNS record on the network
+      - Connects the container to 10.0.0.5
+      - Publishes port 5
+    explain: A static entry, like editing /etc/hosts.
+
+  - id: e-host-gateway
+    question: How does a container on Linux reach a service listening on the Docker host?
+    options:
+      - text: "Through a name mapped to `host-gateway`, such as `--add-host host.docker.internal:host-gateway`"
+        correct: true
+      - Through `localhost`
+      - Through `127.0.0.11`
+      - It cannot
+    explain: localhost inside a container is the container itself.
+
+  - id: e-dns-flag
+    question: A container on a user-defined network runs with `--dns 10.0.0.53`. What is in its resolv.conf?
+    options:
+      - "`nameserver 10.0.0.53` only"
+      - text: "`nameserver 127.0.0.11`, which forwards outside names to 10.0.0.53"
+        correct: true
+      - Both nameservers
+      - The host's servers
+    explain: Container names keep working.
+
+  - id: e-hosts-restart
+    question: You append a line to `/etc/hosts` inside a running container, then restart it. What happens to the line?
+    options:
+      - text: It's gone; Docker writes the file again at every start
+        correct: true
+      - It stays, because the file lives in the writable layer
+      - It stays until the container is removed
+      - It's copied into the image
+    explain: "The three files are generated per start in the container's folder on the host and bind-mounted in. Use `--add-host` for lasting entries."
+
+  - id: e-bridge-dns
+    question: "The host's `/etc/resolv.conf` has only `nameserver 127.0.0.1`. Which servers does a new container on the default bridge use?"
+    options:
+      - "`127.0.0.1`"
+      - "`127.0.0.11`"
+      - text: "`8.8.8.8` and `8.8.4.4`"
+        correct: true
+      - None
+    explain: The legacy transform drops loopback servers and falls back to Google's public servers when none are left.
+
+  - id: e-hg-network
+    question: "With default daemon settings, what does `host-gateway` become for a container on a user-defined network with gateway `172.18.0.1`?"
+    options:
+      - "`172.18.0.1`"
+      - text: "The default bridge's address, `172.17.0.1` by default"
+        correct: true
+      - "`127.0.0.1`"
+      - "`host.docker.internal`"
+    explain: "host-gateway resolves to the daemon's host-gateway addresses (`host-gateway-ips`), which default to the default bridge's, whatever network the container is on."
+
+  - id: e-daemon-dns-merge
+    question: "daemon.json sets `dns-search` to `corp.test` and `dns-opts` to `timeout:2`. A container runs with `--dns-option ndots:1`. What does its resolv.conf get?"
+    options:
+      - text: "`search corp.test` and `options ndots:1`"
+        correct: true
+      - "`search corp.test` and `options timeout:2 ndots:1`"
+      - "No search line and `options ndots:1`"
+      - "`search corp.test` and `options timeout:2`"
+    explain: Each list (servers, search domains, options) comes from the container if it set one, otherwise from the daemon. Lists never merge.
+
+  - id: e-resolv-edited
+    question: "You overwrite `/etc/resolv.conf` in a container on the default bridge, then connect it to a user-defined network. Can it resolve container names on that network?"
+    options:
+      - "Yes, Docker adds `127.0.0.11` to the file"
+      - text: "No, Docker leaves an edited file alone until the container restarts"
+        correct: true
+      - Yes, the embedded DNS server intercepts every query
+      - Only after `docker network disconnect bridge`
+    explain: "Docker compares the file with `resolv.conf.hash` and skips edited files, so the container never gets `127.0.0.11`. A restart regenerates it."
+
+  - id: e-own-hosts
+    question: "A container runs with `-v ./myhosts:/etc/hosts --add-host extra:10.3.3.3`. What does its `/etc/hosts` hold?"
+    options:
+      - "Your file plus `10.3.3.3 extra`"
+      - text: Exactly your file; `--add-host` is ignored without a warning
+        correct: true
+      - Docker's generated file; the mount is ignored
+      - The run fails with a conflict
+    explain: "Your mount replaces Docker's file, and `HostsPath` points at it. Docker doesn't write to it, even on `network connect`."
+
+  - id: e-host-mode
+    question: What does `--network host` give a container?
+    options:
+      - text: The host's own network interfaces and ports, with no isolation
+        correct: true
+      - A copy of the host's network
+      - Access to the host's filesystem
+      - A published port for every exposed port
+    explain: No namespace of its own, no IP of its own.
+
+  - id: e-host-p
+    question: What happens to `-p 8080:80` with `--network host`?
+    options:
+      - text: It is discarded with a warning; the app binds host port 80 directly
+        correct: true
+      - It maps 8080 to 80 as usual
+      - The run fails
+      - Both 80 and 8080 are open
+    explain: There is nothing to map in host mode.
+
+  - id: e-host-conflict
+    question: Two containers with `--network host` both run a web server on port 80. What happens?
+    options:
+      - text: The second cannot bind to the port and exits
+        correct: true
+      - Docker assigns the second a different port
+      - They share the port
+      - Both run behind a load balancer
+    explain: They share the host's ports, just like two programs on the host.
+
+  - id: e-none
+    question: Which network interfaces are up in a container started with `--network none`?
+    options:
+      - text: Only loopback, `lo`
+        correct: true
+      - "`lo` and `eth0`"
+      - None at all
+      - The host's
+    explain: "Nothing gets in or out. Tunnel devices such as `tunl0` may be listed, because the kernel creates them in every namespace, but they stay down."
+
+  - id: e-host-uts
+    question: "Which namespaces does `docker run --network host` share with the host?"
+    options:
+      - text: "Only the network namespace; the hostname, processes and files stay the container's own"
+        correct: true
+      - "Network and UTS, so `--hostname` is refused"
+      - "Network and PID, so the container sees the host's processes"
+      - "All of them, like a process on the host"
+    explain: "The container gets the host's hostname but in a UTS namespace of its own, so `--hostname` works. `--uts host` would share the UTS namespace too, and then `--hostname` is refused."
+
+  - id: e-none-connect
+    question: "`docker network connect bridge job` fails for a container started with `--network none`. What works?"
+    options:
+      - text: "`docker network disconnect none job`, then `docker network connect bridge job`"
+        correct: true
+      - "`docker network connect --force bridge job`"
+      - "`docker update --network bridge job`"
+      - "Nothing; the container must be recreated"
+    explain: "`none` refuses to share a container with other networks. Once it is disconnected, the container can join any network while it runs."
+
+  - id: e-container-ns
+    question: "`sidecar` was started with `--network container:app`. `app` is restarted. What does `sidecar` see until it is restarted too?"
+    options:
+      - text: "Only loopback, in the old namespace that lost its interface"
+        correct: true
+      - "`app`'s new namespace"
+      - "Nothing, because it was stopped with `app`"
+      - "A new `eth0` on the default bridge"
+    explain: "A container joins another's namespace when it starts. The restarted `app` gets a new namespace; restarting `sidecar` joins it. `sidecar` cannot start at all while `app` is stopped."
+
+  - id: e-publish-need
+    question: The app container and the database share a user-defined network. Does the database need `-p 5432:5432`?
+    options:
+      - Yes, or the app cannot connect
+      - text: No; containers on a shared network reach each other's ports without publishing
+        correct: true
+      - Only for writes
+      - Only with IPv6
+    explain: Publishing is for clients outside the container's networks.
+
+  - id: e-publish-all
+    question: What does `-p 8080:80` listen on?
+    options:
+      - text: Every address of the host, so any machine that can reach the host
+        correct: true
+      - Only localhost
+      - Only the Docker bridge
+      - Only the container's IP
+    explain: Add `127.0.0.1:` in front to restrict it to the host.
+
+  - id: e-ufw
+    question: Why can a port published by Docker be reachable even though ufw denies it?
+    options:
+      - text: Docker's own firewall rules redirect published ports before ufw's rules are checked
+        correct: true
+      - ufw only filters UDP
+      - Docker disables ufw
+      - Published ports use IPv6 only
+    explain: "The DNAT rule in the nat table's PREROUTING sends the packet to the container's address, so it is forwarded and never enters INPUT, where ufw's rules are. Don't publish internal services, bind them to 127.0.0.1, or filter in DOCKER-USER."
+
+  - id: e-expose
+    question: What does `EXPOSE 5432` in an image do for security on its own?
+    options:
+      - Opens port 5432 to the world
+      - text: Nothing; it documents the port and is used by `-P`
+        correct: true
+      - Blocks every other port
+      - Publishes to localhost
+    explain: Only `-p` and `-P` publish.
+
+  - id: e-named-subnet
+    question: "The node's LAN is `172.19.0.0/16`. What does `docker network create --subnet 172.19.5.0/24 inlan` do?"
+    options:
+      - It fails because the subnet overlaps the LAN
+      - Docker picks another subnet instead
+      - text: "It creates the network, and the node's more specific route sends `172.19.5.x` into the new bridge instead of onto the LAN"
+        correct: true
+      - It creates the network without a route
+    explain: "Docker checks routes only when it picks a subnet itself. A subnet you name is accepted as given."
+
+  - id: e-opt-ignored
+    question: "What does the bridge driver do with an option key it doesn't know, such as a misspelled `-o com.docker.network.bridge.enable_icc_=false`?"
+    options:
+      - Refuses to create the network
+      - text: Ignores it, so the network is created with the default behaviour
+        correct: true
+      - Applies the closest known option
+      - Warns on stderr and applies it anyway
+    explain: "The key is stored in `Options` and nothing reads it. Check the result with `docker network inspect` and a test, not only the exit status."
+
+  - id: e-stopped-network-rm
+    question: "The only container on the network `jobs` has exited. What does `docker network prune -f` do with `jobs`?"
+    options:
+      - Keeps it, because a container still refers to it
+      - text: Removes it; a stopped container holds no endpoint on the network
+        correct: true
+      - Removes the container too
+      - Asks which container to move
+    explain: "The container keeps the old network's ID and fails to start with `network ... not found`, even after a network with the same name is created, until it is disconnected and connected again."
+
+  - id: e-route-by-name
+    question: "A container is on the ordinary networks `zeta` and `beta`, with no `gw-priority`. Which network's gateway is its default route?"
+    options:
+      - "The one given first with `--network`"
+      - text: "`beta`'s, the network whose name sorts first"
+        correct: true
+      - The newest network's
+      - Both, with equal weight
+    explain: "With equal priority, gateways and internal flags, the endpoints are sorted by network name. Set `gw-priority` to choose on purpose."
+
+  - id: e-gw-priority
+    question: "How do you make `frontnet` give a container its default route, whatever other networks it joins later with default settings?"
+    options:
+      - Name the network so it sorts first
+      - "Give `--network frontnet` first"
+      - text: "Connect it with `gw-priority=1` (`--network name=frontnet,gw-priority=1` or `docker network connect --gw-priority 1`)"
+        correct: true
+      - Make the other networks internal
+    explain: "The default priority is 0, and the highest wins. A negative priority keeps a network from ever giving the default route."
+
+  - id: e-internal-host-service
+    question: "A service on the host listens on `0.0.0.0:7070`. Can a container on an internal network reach it?"
+    options:
+      - No, internal networks reach nothing outside their subnet
+      - text: "Yes, at the network's gateway address, which belongs to the host; the isolated gateway mode removes that address"
+        correct: true
+      - Only if the port is published
+      - Only through the embedded DNS server
+    explain: "DOCKER-INTERNAL drops forwarded traffic. Traffic to the host's own gateway address is delivered locally and isn't forwarded."
+
+  - id: e-disconnect-last
+    question: "A running container is disconnected from its only network. What happens?"
+    options:
+      - The disconnect is refused
+      - The container is stopped
+      - It is put back on the default bridge
+      - text: It keeps running with only the loopback interface until it is connected to a network again
+        correct: true
+    explain: "A restart doesn't bring the old network back either: the container's network settings are empty."
+
+  - id: e-unpublished-other-host
+    question: "Another machine adds a route to a container subnet through the Docker host and connects to an unpublished port of a container there. What happens?"
+    options:
+      - It connects, because the route is correct
+      - text: "The packets are dropped by a raw-table rule for the container's address, so the connection times out"
+        correct: true
+      - The host answers with connection refused
+      - It works only for ping
+    explain: "Docker adds a `raw PREROUTING` rule per container that drops packets addressed to it which didn't arrive on its network's bridge. Only published ports, on the host's addresses, are reachable from outside."
+
+  - id: e-docker-user-dport
+    question: "web is published with `-p 8080:80`. A rule `iptables -I DOCKER-USER -p tcp --dport 8080 -j DROP` counts no packets. Why?"
+    options:
+      - DOCKER-USER sees only outgoing traffic
+      - text: "DNAT already changed the destination to the container's port 80; match the client's port with `-m conntrack --ctorigdstport 8080`"
+        correct: true
+      - The rule must use `-A`, not `-I`
+      - DOCKER-USER is ignored while ufw is running
+    explain: "`--dport 80` would match, but for port 80 of every container. `--ctorigdstport` reads the connection as the client sent it."
+
+  - id: e-docker-user-replies
+    question: "`iptables -I DOCKER-USER -i eth0 ! -s 192.0.2.2 -j DROP` keeps everyone but 192.0.2.2 away from published ports. What else breaks?"
+    options:
+      - Nothing
+      - Traffic between containers on the same network
+      - text: "The containers' own connections to other machines, whose replies arrive on eth0 from other addresses"
+        correct: true
+      - Access from the host itself
+    explain: "Add `-m state --state RELATED,ESTABLISHED -j ACCEPT` above it, as the docs say, or limit the drop to new connections with `-m conntrack --ctstate NEW`."
+
+  - id: e-ps-publish
+    question: "`docker run -d -p 80 nginx` got host port 32772. Which filter finds it?"
+    options:
+      - "`docker ps --filter publish=80`"
+      - text: "`docker ps --filter publish=32772`, or `--filter expose=80`"
+        correct: true
+      - "`docker ps --filter publish=0.0.0.0:32772`"
+      - "`docker ps --filter port=80`"
+    explain: "The daemon compares `publish` with the host port and `expose` with the container port. A value with `:` is refused."
+
+  - id: e-loopback-bind
+    question: "A container is published with `-p 127.0.0.1:8087:80`. What stops a machine on the same LAN from sending packets for `127.0.0.1:8087` to the host's MAC address?"
+    options:
+      - Nothing; that is why such ports are unsafe
+      - text: "A raw-table rule that drops packets for 127.0.0.1:8087 that didn't arrive on the loopback interface"
+        correct: true
+      - ufw
+      - The container's own firewall
+    explain: "Docker 28 and later add the rule. In older releases, hosts on the same L2 segment could reach ports published to localhost."
+
+practical:
+  intro: Starting resets the sandbox, so earlier containers and networks do not get in the way.
+  tasks:
+    - id: p-web-api
+      title: A private API behind a local-only web front
+      goal: |
+        Create a network `exam-net`. On it, run:
+
+        - `exam-api`: `httpd:alpine`, reachable on the network as `api`, **not** published
+        - `exam-web`: `nginx:alpine`, published on host port **8100** of `127.0.0.1` only
+      checks:
+        - name: exam-web reaches the API as api
+          run: docker exec exam-web wget -qO- -T 3 http://api
+          match: '[\s\S]*It works![\s\S]*'
+        - name: exam-web is published on 127.0.0.1:8100 only
+          run: docker port exam-web 80/tcp
+          expect: 127.0.0.1:8100
+        - name: exam-api is not published
+          run: docker port exam-api | wc -l
+          expect: "0"
+      solution: |
+        docker network create exam-net
+        docker run -d --name exam-api --network exam-net --network-alias api httpd:alpine
+        docker run -d --name exam-web --network exam-net -p 127.0.0.1:8100:80 nginx:alpine
+
+    - id: p-segment
+      title: A cache in a sealed network
+      goal: |
+        Create an **internal** network `exam-back`. Run `redis:alpine` as `exam-cache` on it alone. Run `alpine:3.22` as `exam-worker` (`sleep 1d`) on `exam-net` **and** `exam-back`. The button below creates `exam-net` if it is missing.
+      setup: docker network inspect exam-net >/dev/null 2>&1 || docker network create exam-net >/dev/null
+      checks:
+        - name: exam-worker reaches exam-cache on 6379
+          run: docker exec exam-worker sh -c 'nc -z -w 2 exam-cache 6379 && echo reachable'
+          expect: reachable
+        - name: exam-back is internal and holds exam-cache
+          run: docker network inspect -f '{{.Internal}}' exam-back; docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' exam-cache
+          expect: |-
+            true
+            exam-back
+        - name: A container on exam-net alone cannot reach exam-cache
+          run: docker run --rm --network exam-net alpine:3.22 sh -c 'nc -z -w 2 exam-cache 6379 >/dev/null 2>&1 && echo reached || echo blocked'
+          expect: blocked
+      solution: |
+        docker network inspect exam-net >/dev/null 2>&1 || docker network create exam-net
+        docker network create --internal exam-back
+        docker run -d --name exam-cache --network exam-back redis:alpine
+        docker run -d --name exam-worker --network exam-net alpine:3.22 sleep 1d
+        docker network connect exam-back exam-worker
+
+    - id: p-names-and-none
+      title: Names for one, no network for the other
+      goal: |
+        Run two `alpine:3.22` containers in the background, both running `sleep 1d`:
+
+        - `exam-probe` on `exam-net`, with the hostname `probe01` and a hosts entry that points `license-server` to `10.20.30.40`
+        - `exam-job` with **no networking** at all
+
+        The button below creates `exam-net` if it is missing.
+      setup: docker network inspect exam-net >/dev/null 2>&1 || docker network create exam-net >/dev/null
+      checks:
+        - name: exam-probe has the hostname, hosts entry and embedded DNS
+          run: docker exec exam-probe hostname; docker exec exam-probe awk '/license-server/{print $1}' /etc/hosts; docker exec exam-probe awk '/^nameserver/{print $2}' /etc/resolv.conf
+          expect: |-
+            probe01
+            10.20.30.40
+            127.0.0.11
+        - name: exam-job has only loopback
+          run: "docker exec exam-job ip -o link show up | cut -d: -f2 | tr -d ' '"
+          expect: lo
+      solution: |
+        docker network inspect exam-net >/dev/null 2>&1 || docker network create exam-net
+        docker run -d --name exam-probe --network exam-net --hostname probe01 --add-host license-server:10.20.30.40 alpine:3.22 sleep 1d
+        docker run -d --name exam-job --network none alpine:3.22 sleep 1d

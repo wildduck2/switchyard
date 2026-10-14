@@ -1,0 +1,579 @@
+id: multi-platform-and-cache-exam
+title: "[[multi-platform-and-cache]] exam: Multi-platform builds and cache"
+intro: |
+  The practical part asks you to publish a two-platform image without emulation, merge and promote images in a registry, export a cache that skips a build stage, and set up a builder with its own BuildKit configuration.
+passPercent: 80
+minutes: 28
+draw: 17
+
+questions:
+  - id: e-index
+    question: What does a multi-platform tag like `alpine:3.22` point to in a registry?
+    options:
+      - text: An image index that lists one image manifest per platform
+        correct: true
+      - One image whose layers hold every architecture's files
+      - A separate repository per architecture
+      - A Dockerfile that the client builds for its own platform
+    explain: The client reads the index and picks the manifest for its platform, or the one `--platform` names.
+
+  - id: e-no-match
+    question: An index lists only `linux/amd64`. On an arm64 host, what does `docker run` of it do without `--platform`?
+    options:
+      - It runs the amd64 image under emulation, with a warning
+      - text: "It fails with `no matching manifest for linux/arm64/v8`"
+        correct: true
+      - It builds an arm64 image from the amd64 one
+      - It pulls the amd64 image and exits without running
+    explain: "An index needs an entry for the platform asked for. `--platform linux/amd64` picks the amd64 image, which then runs under emulation with a warning."
+
+  - id: e-unknown-platform
+    question: "`docker buildx imagetools inspect` lists a manifest with the platform `unknown/unknown`. What is it?"
+    options:
+      - An image for an architecture Docker does not know
+      - A broken manifest that should be deleted
+      - text: An attestation, such as provenance, attached to one of the images
+        correct: true
+      - The index itself
+    explain: BuildKit stores attestations as extra manifests in the index, marked with the platform `unknown/unknown`.
+
+  - id: e-emulation
+    question: How does a builder on an amd64 machine run the `RUN` steps of a `linux/arm64` build?
+    options:
+      - text: The kernel's binfmt_misc hands arm64 programs to QEMU, which translates them
+        correct: true
+      - BuildKit rewrites the Dockerfile for amd64
+      - Docker Hub runs the arm64 steps remotely
+      - It cannot; `RUN` only works for the builder's own platform
+    explain: Docker Desktop and the `moby/buildkit` image bring QEMU; on other Linux hosts `tonistiigi/binfmt` installs it.
+
+  - id: e-buildplatform
+    question: "What does `FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build` achieve in a multi-platform build?"
+    options:
+      - text: The compiler runs natively on the builder's platform for every target, so nothing is emulated
+        correct: true
+      - The stage is skipped for other platforms
+      - The resulting binaries always match the builder's platform
+      - The image is only built for the build platform
+    explain: The stage runs natively, and `GOOS=$TARGETOS GOARCH=$TARGETARCH` makes the compiler write code for each target.
+
+  - id: e-missing-arg
+    question: "A build stage runs `GOARCH=$TARGETARCH go build` but never declares `ARG TARGETARCH`. What ends up in the amd64 image, built on an arm64 machine?"
+    options:
+      - An amd64 binary, as intended
+      - text: An arm64 binary, because `$TARGETARCH` is empty and Go builds for the machine it runs on
+        correct: true
+      - Nothing; the build fails with an undefined variable
+      - "`--check` reports the missing `ARG` and stops the build"
+    explain: Platform arguments reach a stage only after `ARG`. Without it the variable is empty, and no build check warns.
+
+  - id: e-goarm
+    question: "How do you pass the ARM version to Go for `linux/arm/v6` and `linux/arm/v7` targets?"
+    options:
+      - "`GOARM=$TARGETARCH`"
+      - text: "`GOARM=${TARGETVARIANT#v}`, after `ARG TARGETVARIANT`"
+        correct: true
+      - Go reads it from `TARGETPLATFORM` by itself
+      - "`--platform` sets `GOARM` automatically"
+    explain: "`TARGETVARIANT` is `v6` or `v7`, and Go wants `6` or `7`. Without it, Go builds for ARMv7, even for the v6 image."
+
+  - id: e-elf
+    question: How can you tell which CPU a binary in an image was built for, without running it?
+    options:
+      - text: Read the machine type in its ELF header, for example with `od` at byte 18
+        correct: true
+      - Run it with `--platform` and read the error
+      - Read the image's `Architecture` field
+      - Compare its size with the other platform's binary
+    explain: "The image's `Architecture` is only what the build said. The ELF header tells the truth: 003e is x86-64, 00b7 is AArch64."
+
+  - id: e-merge
+    question: "`hi:amd64` and `hi:arm64` were built on two machines and pushed. How do you publish both as `hi:1`?"
+    options:
+      - Pull both and run `docker build --platform linux/amd64,linux/arm64`
+      - text: "`docker buildx imagetools create -t REG/hi:1 REG/hi:amd64 REG/hi:arm64`"
+        correct: true
+      - "`docker tag` both images as `hi:1` and push"
+      - "`docker push --all-platforms hi:1`"
+    explain: imagetools writes a new index in the registry that lists both images, without pulling or rebuilding them.
+
+  - id: e-promote
+    question: A multi-platform image must move from a staging registry to production with every platform and the same digest. What do you use?
+    options:
+      - "`docker pull`, `docker tag` and `docker push`"
+      - text: "`docker buildx imagetools create -t PROD/app:1 STAGING/app:1`"
+        correct: true
+      - "`docker save` and `docker load`"
+      - A new build with `--push`
+    explain: "Pulling holds only your platform, so `docker push` sends just that one. imagetools copies registry to registry, and the index keeps its digest."
+
+  - id: e-annotation
+    question: "`docker buildx imagetools create --annotation org.opencontainers.image.source=…` fails with `\"\" annotations are not supported yet`. What fixes it?"
+    options:
+      - text: "Prefix the key with `index:`, the only place imagetools can write annotations"
+        correct: true
+      - Quote the value
+      - Use `--label` instead
+      - Add `--append`
+    explain: imagetools writes a new index and cannot change the manifests it lists, so annotations go on the index.
+
+  - id: e-s3
+    question: "The default builder fails with `unknown cache exporter: \"s3\"`. What is needed?"
+    options:
+      - The containerd image store
+      - A newer Docker Engine
+      - text: A builder with another driver, such as `docker-container`
+        correct: true
+      - "`--load`"
+    explain: The `docker` driver has no s3 or azblob cache in any configuration.
+
+  - id: e-pin-buildkit
+    question: How do you give a new `docker-container` builder BuildKit v0.33.0?
+    options:
+      - text: "`--driver-opt image=moby/buildkit:v0.33.0`"
+        correct: true
+      - "`--buildkit-version 0.33.0`"
+      - Update Docker Engine to the release that ships it
+      - "`--platform v0.33.0`"
+    explain: Without it, the builder runs `moby/buildkit:buildx-stable-1`, whatever version that is today.
+
+  - id: e-builder-mirror
+    question: "`daemon.json` names a registry mirror, but a `docker-container` builder still pulls from Docker Hub. Why?"
+    options:
+      - The mirror only works for `docker pull`
+      - text: The builder is its own BuildKit and reads its own `buildkitd.toml`, not `daemon.json`
+        correct: true
+      - Mirrors only work with `--push`
+      - The builder needs `--load`
+    explain: "Give the builder `--buildkitd-config` with a `[registry.\"docker.io\"]` mirror, and `http = true` for a plain-HTTP mirror."
+
+  - id: e-broken-mirror
+    question: A builder's mirror cannot be reached. What happens to its builds?
+    options:
+      - They fail with a connection error
+      - They wait until the mirror is back
+      - text: They succeed, pulling from Docker Hub, and only the builder's log shows the `trying next host` error
+        correct: true
+      - They use the Engine's cache instead
+    explain: BuildKit tries the mirror, then the registry itself, without failing the build.
+
+  - id: e-edit-toml
+    question: You edit the `buildkitd.toml` a running builder was created with. When does the builder use the new file?
+    options:
+      - Right away
+      - After `docker buildx stop` and the next build
+      - text: Only after you remove the builder and create it again
+        correct: true
+      - After `docker buildx use`
+    explain: Buildx copied the file into the builder at creation; `docker buildx inspect` prints that copy.
+
+  - id: e-keep-state
+    question: Which command removes the builder `ci` but keeps its build cache for the next builder called `ci`?
+    options:
+      - "`docker buildx stop ci`"
+      - text: "`docker buildx rm --keep-state ci`"
+        correct: true
+      - "`docker rm -f buildx_buildkit_ci0`"
+      - "`docker buildx prune --builder ci`"
+    explain: The cache lives in the volume `buildx_buildkit_ci0_state`, which `rm` deletes unless told to keep it.
+
+  - id: e-remote
+    question: You run `docker buildx rm remote` for a builder that uses the `remote` driver. What happens to the BuildKit daemon it pointed at?
+    options:
+      - Buildx stops and removes it
+      - text: It keeps running; Buildx only forgets the address
+        correct: true
+      - It is stopped but kept
+      - Its cache is emptied
+    explain: Buildx does not manage a remote daemon, so stopping it is up to you.
+
+  - id: e-ci-cold
+    question: Why does every build on a fresh CI runner run every step, even though nothing changed?
+    options:
+      - CI runners disable the build cache
+      - text: The build cache lives inside the builder, and a new runner's builder has none
+        correct: true
+      - Layers expire after a day
+      - The Dockerfile is sent without its cache keys
+    explain: Export the cache with `--cache-to` and import it with `--cache-from` to carry it between runners.
+
+  - id: e-min-max
+    question: A build stage installs dependencies and a small final stage copies the result. Which cache export skips the install step on the next runner?
+    options:
+      - "`--cache-to type=registry,ref=…` with the default mode"
+      - text: "`--cache-to type=registry,ref=…,mode=max`"
+        correct: true
+      - "`--cache-to type=inline`"
+      - "`--cache-to type=inline,mode=max`"
+    explain: "`mode=min` and inline cache only hold the final image's layers. `mode=max` exports every stage."
+
+  - id: e-missing-cache
+    question: What happens when `--cache-from` names a registry tag that does not exist?
+    options:
+      - The build fails
+      - text: BuildKit logs an error for the import and builds without the cache
+        correct: true
+      - BuildKit creates the tag
+      - BuildKit uses the local cache and says nothing
+    explain: So the first build of a branch works, and a typo in the ref only makes builds slow.
+
+  - id: e-gha
+    question: What does `--cache-to type=gha` do on a laptop, outside GitHub Actions?
+    options:
+      - It fails with a missing token
+      - It uploads to the repository's cache
+      - text: Nothing; Buildx skips it without a message
+        correct: true
+      - It writes a local directory instead
+    explain: The gha backend needs the token and URL that GitHub's actions provide.
+
+  - id: e-local-grows
+    question: A CI job exports `--cache-to type=local,dest=cache,mode=max` into the same directory on every run. What happens to the directory?
+    options:
+      - It is replaced on every run
+      - text: It keeps growing, because old blobs are never deleted
+        correct: true
+      - BuildKit prunes it to 10 GB
+      - The export fails when the directory exists
+    explain: Export to a new directory and replace the old one after the build.
+
+  - id: e-unknown-context
+    question: "A Dockerfile has `COPY --from=assets /dist /srv`, no stage is called `assets`, and the build has no `--build-context`. What happens?"
+    options:
+      - The step copies from the main context
+      - text: BuildKit looks for the image `docker.io/library/assets:latest` and fails with `not found`
+        correct: true
+      - The step is skipped
+      - The build asks for the directory
+    explain: A name that is neither a stage nor a named context is an image reference.
+
+  - id: e-swap-base
+    question: How do you build a Dockerfile full of `FROM alpine:3.22` on `alpine:3.21`, without editing it?
+    options:
+      - "`--build-arg alpine=3.21`"
+      - text: "`--build-context alpine:3.22=docker-image://alpine:3.21`"
+        correct: true
+      - "`--platform alpine:3.21`"
+      - "`--target alpine:3.21`"
+    explain: A named context whose name matches an image reference replaces that image everywhere in the Dockerfile.
+
+  - id: e-context-ignore
+    question: Which `.dockerignore` filters a local named context such as `--build-context docs=./docs`?
+    options:
+      - The main context's `.dockerignore`
+      - text: The one inside `./docs`
+        correct: true
+      - None; named contexts are never filtered
+      - Both, merged
+    explain: Each local context is sent on its own, with its own ignore file.
+
+  - id: e-compose-service
+    question: In Compose, how does one service's build use the image another service builds, always freshly built?
+    options:
+      - "`depends_on` with the other service"
+      - text: "`additional_contexts: {base: service:base}`"
+        correct: true
+      - "`image: base` in the build section"
+      - "`extends: base`"
+    explain: Compose builds `base` first and passes its image to the build as the context `base`.
+
+  - id: e-cloud-output
+    question: "You build `--platform linux/amd64,linux/arm64 -t acme/api:2` on a Build Cloud builder, with no other output option. Where is the image?"
+    options:
+      - In your local image store
+      - Pushed to Docker Hub
+      - text: Only in the cloud builder's cache
+        correct: true
+      - Nowhere; the build fails
+    explain: A multi-platform build on a remote builder needs `--push` to reach a registry.
+
+  - id: e-cloud-prune
+    question: A teammate runs `docker buildx prune` on the team's cloud builder. What happens?
+    options:
+      - Only their own cache records are removed
+      - text: The shared cache is cleared for everyone who uses that builder
+        correct: true
+      - Nothing; cloud builders cannot be pruned
+      - The builder is deleted
+    explain: The cache is the team's. Build Cloud collects old cache on its own.
+
+  - id: e-cloud-docker-build
+    question: "After `docker buildx use cloud-acme-default --global`, which builder does `docker build -t api .` use?"
+    options:
+      - text: "The `docker` builder of the current Docker context"
+        correct: true
+      - cloud-acme-default, because it was selected globally
+      - The builder that ran the last build
+      - None; the command fails until a builder is selected for the context
+    explain: "The Docker CLI sets `BUILDX_BUILDER` to the context's name for `docker build` unless `--builder` or `BUILDX_BUILDER` is given. `docker buildx build`, `docker buildx bake` and Compose use the selection."
+
+  - id: e-cloud-unset
+    question: "`docker buildx use cloud-acme-default --global` is in effect. Which command makes `docker buildx build` use the context's `docker` builder again?"
+    options:
+      - text: "`docker buildx use default`"
+        correct: true
+      - "`docker context use default`"
+      - "`docker buildx stop cloud-acme-default`"
+      - "`docker logout`"
+    explain: "A global choice holds in every context, so switching contexts does not undo it. `docker buildx use default` writes an empty, non-global choice to Buildx's `current` file."
+
+  - id: e-cloud-multi-load
+    question: "`docker buildx build --platform linux/amd64,linux/arm64 -t app --load .` on a Build Cloud builder fails. Why?"
+    options:
+      - text: "Each platform runs on its own node, and Buildx cannot load one image from two nodes"
+        correct: true
+      - Build Cloud cannot build arm64 images
+      - "`--load` needs `--push` as well"
+      - The local Engine lacks QEMU for amd64
+    explain: "The error is `oci for multi-node builds currently not supported`. Push a multi-platform image from the builder, or load one platform at a time."
+
+  - id: e-cloud-args
+    question: A build on the team's cloud builder needs an API token. Which way keeps the token's value out of the shared build history and the image's provenance?
+    options:
+      - text: "`--secret id=token,env=TOKEN` and a `RUN --mount=type=secret` in the Dockerfile"
+        correct: true
+      - "`--build-arg TOKEN=...` with `ARG TOKEN`"
+      - "`ENV TOKEN=...` in the Dockerfile"
+      - "`--label token=...`"
+    explain: "Build arguments are stored in the cache, shown by `docker buildx history inspect` to every user of the builder, and recorded in max provenance. Secret mounts are not."
+
+  - id: e-cloud-rm
+    question: "What does `docker buildx rm cloud-acme-default` do to the Build Cloud builder?"
+    options:
+      - text: "Nothing in the cloud: it deletes only your machine's connection to it"
+        correct: true
+      - It deletes the builder and its cache for the whole organization
+      - It clears the builder's cache but keeps the builder
+      - It stops the builder's two machines until the next build
+    explain: "The cloud driver's `Rm` and `Stop` do nothing remotely. Teammates keep using the builder; it is deleted in the Build Cloud dashboard."
+
+  - id: e-gc-plain-prune
+    question: "On the default builder, `docker builder prune -f` leaves the layers of a tagged image and the `docker/dockerfile` frontend in the cache. Why?"
+    options:
+      - text: "A prune without `--all` skips shared records, which an image still uses, and frontend and internal records"
+        correct: true
+      - Records younger than 48 hours are protected
+      - The frontend and the layers are still in use by the builder
+      - "`docker builder prune` only removes cache mounts"
+    explain: "Remove the image to unshare its layers, or add `--all`."
+
+  - id: e-gc-reserved
+    question: "A 25 MB cache whose biggest record is 13 MB is pruned with `--reserved-space 10mb` and no other limit. What is left?"
+    options:
+      - The whole cache
+      - About 10 MB
+      - text: Nothing
+        correct: true
+      - Only the 13 MB record
+    explain: "On its own, the reserved space becomes the target. Records are deleted whole until the cache is below 10 MiB, and the 13 MB record is over it by itself."
+
+  - id: e-gc-units
+    question: "How many bytes is `--max-used-space 5mb`?"
+    options:
+      - "5,000,000"
+      - text: "5,242,880"
+        correct: true
+      - "5,000,000, or 5,242,880 with `5MiB`"
+      - It depends on the builder's driver
+    explain: "Buildx, BuildKit and the Engine read sizes with `units.RAMInBytes`, which is binary whatever the letters. `du` prints decimal MB."
+
+  - id: e-gc-timing
+    question: "When does BuildKit run garbage collection?"
+    options:
+      - Every hour, on a timer
+      - Only when the disk is full
+      - text: "One second after it starts and one second after each build, at most once a minute"
+        correct: true
+      - Only when `docker buildx prune` runs
+    explain: "`throttle.After(time.Minute, c.gc)` runs a pass at once and merges later calls into one more pass a minute later. A builder nobody uses does not run GC again."
+
+  - id: e-gc-keepduration
+    question: "How do you give a `daemon.json` GC rule a keep duration of 7 days?"
+    options:
+      - "`\"keepDuration\": \"168h\"`"
+      - "`\"keepDuration\": [\"168h\"]`"
+      - text: "`\"filter\": [\"until=168h\"]`"
+        correct: true
+      - It cannot have one
+    explain: "`daemon.json` rules have `all`, `filter` and the three limits. `keepDuration` is ignored there, although the docs' example uses it; `until` in the filter becomes the rule's keep duration."
+
+  - id: e-gc-docs-filter
+    question: "A `daemon.json` rule has `\"filter\": [\"type=source.local,type=exec.cachemount\"]`. What happens?"
+    options:
+      - The rule deletes contexts and cache mounts
+      - The Engine refuses to start
+      - text: "Every GC pass fails to parse the filter and stops, so no rule runs"
+        correct: true
+      - Only the first type is used
+    explain: "The Engine turns it into `type==source.local,type=exec.cachemount`, and BuildKit refuses the bare `=`. A pass stops at the first failing rule. Two values for one key in separate items stop the Engine from starting instead."
+
+  - id: e-gc-standalone
+    question: "With no configuration, how much disk space may a `docker-container` builder's cache use before rules 1 to 3 delete, on a 500 GB disk?"
+    options:
+      - 60% of the disk, 300 GB
+      - 80% of the disk, 400 GB
+      - text: "100 GB: 80% of the disk, but at most 100 GB"
+        correct: true
+      - 20 GB
+    explain: "From BuildKit's source: reserved 10% up to 10 GB, maximum 80% up to 100 GB, free space 20%. The docs' table says 60%."
+
+  - id: e-gc-bool-filter
+    question: "Which command lists only the shared build cache records?"
+    options:
+      - "`docker buildx du --filter shared`"
+      - "`docker buildx du --filter shared=true`"
+      - text: "`docker buildx du --format '{{.ID}} {{.Shared}}' | grep true`"
+        correct: true
+      - "`docker buildx du --filter private!=true`"
+    explain: "Buildx refuses a bare `shared`, and `shared=true` matches nothing because BuildKit only tests the key's presence. Read the `.Shared` field instead."
+
+practical:
+  intro: Starting resets the sandbox, so earlier containers and builders do not get in the way. Each task has its own folder under ~/lab/mp/exam.
+  tasks:
+    - id: p-cross
+      title: Two platforms, no emulation
+      goal: |
+        The button below creates a Go program in `~/lab/mp/exam/hello` and starts `registry:3` as `registry` on port 5000. Write a Dockerfile there that:
+
+        - compiles the program in a `golang:1.27-alpine` stage that **runs on the build platform** and writes the binary for the **target** platform
+        - copies the binary to `/usr/local/bin/hello` in an `alpine:3.22` final stage, which runs `hello` by default
+
+        Build it for **linux/amd64 and linux/arm64** in one command and push it as `localhost:5000/mp/hello:1`.
+      hints:
+        - "`FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build`, then `ARG TARGETOS TARGETARCH`."
+      setup: |
+        docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
+        docker start registry >/dev/null
+        for i in 1 2 3 4 5 6 7 8 9 10; do curl -sf localhost:5000/v2/ >/dev/null && break; sleep 1; done
+        mkdir -p /home/learner/lab/mp/exam/hello && cd /home/learner/lab/mp/exam/hello
+        printf 'package main\n\nimport (\n\t"fmt"\n\t"runtime"\n)\n\nfunc main() {\n\tfmt.Printf("hello from %%s/%%s\\n", runtime.GOOS, runtime.GOARCH)\n}\n' > main.go
+        printf 'module hello\n\ngo 1.27\n' > go.mod
+        docker pull -q golang:1.27-alpine >/dev/null
+      checks:
+        - name: The compiler stage runs on the build platform
+          run: grep -cE '^FROM --platform=\$(BUILDPLATFORM|\{BUILDPLATFORM\}) golang' /home/learner/lab/mp/exam/hello/Dockerfile
+          expect: "1"
+        - name: The registry has linux/amd64 and linux/arm64 under hello:1
+          run: docker buildx imagetools inspect localhost:5000/mp/hello:1 | awk '/Platform:/ && $2 != "unknown/unknown" {print $2}' | sort | paste -sd' '
+          expect: linux/amd64 linux/arm64
+        - name: "The amd64 image has an x86-64 binary (003e), the arm64 one an AArch64 binary (00b7)"
+          run: for p in amd64 arm64; do c=$(docker create --platform linux/$p localhost:5000/mp/hello:1); docker cp $c:/usr/local/bin/hello - | tar -xO | od -An -tx2 -j18 -N2 | tr -d ' '; docker rm $c >/dev/null; done
+          expect: |-
+            003e
+            00b7
+        - name: The image runs hello by default
+          run: docker run --rm localhost:5000/mp/hello:1 | cut -d' ' -f1-2
+          expect: hello from
+      solution: |
+        cd /home/learner/lab/mp/exam/hello
+        cat > Dockerfile <<'EOF'
+        FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
+        ARG TARGETOS TARGETARCH
+        WORKDIR /src
+        COPY . .
+        RUN GOOS=$TARGETOS GOARCH=$TARGETARCH go build -o /hello .
+
+        FROM alpine:3.22
+        COPY --from=build /hello /usr/local/bin/hello
+        CMD ["hello"]
+        EOF
+        docker build --platform linux/amd64,linux/arm64 -t localhost:5000/mp/hello:1 --push .
+        cd ~
+
+    - id: p-promote
+      title: Merge, then promote
+      goal: |
+        The button below pushes `localhost:5000/mp/hi:amd64` and `localhost:5000/mp/hi:arm64`, one image each. Without building or pulling anything:
+
+        1. merge them into `localhost:5000/mp/hi:1`
+        2. copy `hi:1` to `localhost:5000/prod/hi:1`, keeping its digest
+      hints:
+        - "`docker buildx imagetools create -t NEW SOURCE…` does both."
+      setup: |
+        docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
+        docker start registry >/dev/null
+        for i in 1 2 3 4 5 6 7 8 9 10; do curl -sf localhost:5000/v2/ >/dev/null && break; sleep 1; done
+        mkdir -p /home/learner/lab/mp/exam/hi && cd /home/learner/lab/mp/exam/hi
+        [ -f id.txt ] || head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n' > id.txt
+        printf 'FROM alpine:3.22\nCOPY id.txt /\nCMD ["uname", "-m"]\n' > Dockerfile
+        for a in amd64 arm64; do docker build -q --platform linux/$a -t localhost:5000/mp/hi:$a --push . >/dev/null 2>&1; done
+      checks:
+        - name: mp/hi:1 lists the two pushed images
+          run: |
+            img() { docker buildx imagetools inspect --raw localhost:5000/mp/hi:$1 | jq -r '.manifests[] | select(.platform.os != "unknown") | .digest' | sort; }
+            { img amd64; img arm64; } | sort > /tmp/want.txt
+            img 1 | cmp -s - /tmp/want.txt && echo same
+          expect: same
+        - name: prod/hi:1 has the same digest as mp/hi:1
+          run: |
+            d() { docker buildx imagetools inspect localhost:5000/$1 --format '{{json .Manifest}}' | jq -r .digest; }
+            [ -n "$(d mp/hi:1)" ] && [ "$(d mp/hi:1)" = "$(d prod/hi:1)" ] && echo same
+          expect: same
+      solution: |
+        docker buildx imagetools create -t localhost:5000/mp/hi:1 localhost:5000/mp/hi:amd64 localhost:5000/mp/hi:arm64
+        docker buildx imagetools create -t localhost:5000/prod/hi:1 localhost:5000/mp/hi:1
+
+    - id: p-cache
+      title: A cache in a directory
+      goal: |
+        The button below creates `~/lab/mp/exam/cache`, whose build stage has an 8-second step that the final image does not contain. Build it as `mp/cache:1` and export the cache of **every stage** to the local directory `~/lab/mp/exam/cache-dir`.
+
+        The checker copies the project, changes `app.txt`, empties the build cache and builds with only your directory as cache. The 8-second step must not run.
+      hints:
+        - "`--cache-to type=local,dest=…,mode=max`"
+      setup: |
+        mkdir -p /home/learner/lab/mp/exam/cache && cd /home/learner/lab/mp/exam/cache
+        echo deps-1 > deps.txt; echo app-1 > app.txt
+        printf 'FROM alpine:3.22 AS build\nCOPY deps.txt /\nRUN sleep 8 && cp /deps.txt /deps.out\nCOPY app.txt /\nRUN cat /deps.out /app.txt > /app.out\n\nFROM alpine:3.22\nCOPY --from=build /app.out /app.out\nCMD ["cat", "/app.out"]\n' > Dockerfile
+      checks:
+        - name: cache-dir is an OCI layout
+          run: cat /home/learner/lab/mp/exam/cache-dir/oci-layout | jq -r .imageLayoutVersion
+          expect: 1.0.0
+        - name: With only that cache, a changed app.txt skips the 8-second step
+          run: |
+            rm -rf /tmp/ec && cp -r /home/learner/lab/mp/exam/cache /tmp/ec && echo changed > /tmp/ec/app.txt
+            docker builder prune -af >/dev/null
+            s=$(date +%s); docker build -q --cache-from type=local,src=/home/learner/lab/mp/exam/cache-dir /tmp/ec >/dev/null 2>&1; e=$(( $(date +%s) - s ))
+            [ "$e" -lt 6 ] && echo "under 6s" || echo "took ${e}s"
+          expect: under 6s
+      solution: |
+        cd /home/learner/lab/mp/exam/cache
+        docker build -t mp/cache:1 --cache-to type=local,dest=/home/learner/lab/mp/exam/cache-dir,mode=max .
+        cd ~
+
+    - id: p-builder
+      title: A builder behind a mirror
+      goal: |
+        Write `~/lab/mp/exam/buildkitd.toml` so that BuildKit pulls Docker Hub images through the mirror `mirror:5000`, which speaks plain HTTP. Create and start a builder named `exam` with the `docker-container` driver, the host's network and that file. Leave `default` as the selected builder.
+
+        Then build `~/lab/mp/exam/bb` (created by the button below) through `exam` into `mp/bb:1` in `docker images`.
+      hints:
+        - "`[registry.\"docker.io\"]` with `mirrors`, and `[registry.\"mirror:5000\"]` with `http = true`."
+        - "`--driver-opt network=host --buildkitd-config …`"
+        - The builder keeps its result unless you add `--load`.
+      setup: |
+        docker buildx rm exam >/dev/null 2>&1
+        mkdir -p /home/learner/lab/mp/exam/bb
+        printf 'FROM busybox:1.36\nRUN echo built > /stamp\nCMD ["cat","/stamp"]\n' > /home/learner/lab/mp/exam/bb/Dockerfile
+        docker pull -q moby/buildkit:buildx-stable-1 >/dev/null
+      checks:
+        - name: exam runs on the host network, with a mirror over plain HTTP
+          run: docker buildx inspect exam | grep -o 'network="host"'; docker buildx inspect exam | grep -cE "^ > (mirrors = \['mirror:5000'\]|http = true)"
+          expect: |-
+            network="host"
+            2
+        - name: default is still the selected builder
+          run: docker buildx inspect | awk '/^Name:/{print $2; exit}'
+          expect: default
+        - name: exam built something, and never skipped the mirror
+          run: docker buildx history ls --builder exam | grep -q Completed && docker logs buildx_buildkit_exam0 2>&1 | grep -c 'trying next host'
+          expect: "0"
+        - name: mp/bb:1 prints built
+          run: docker run --rm mp/bb:1
+          expect: built
+      solution: |
+        cd /home/learner/lab/mp/exam
+        printf '[registry."docker.io"]\n  mirrors = ["mirror:5000"]\n\n[registry."mirror:5000"]\n  http = true\n' > buildkitd.toml
+        docker buildx create --name exam --driver docker-container --driver-opt network=host --buildkitd-config buildkitd.toml --bootstrap
+        docker buildx build --builder exam --load -t mp/bb:1 bb
+        cd ~

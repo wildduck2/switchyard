@@ -1,0 +1,179 @@
+name: rust
+title: Rust
+description: >-
+  Rust 1.99.0 with rustup and Cargo, the nightly with Miri, the tools and crates the course uses,
+  and rust-analyzer, CodeLLDB and Even Better TOML for VS Code.
+  About 3.7 GB on disk.
+install: |
+  echo "Installing the compilers, debuggers and libraries the course uses"
+  # build-essential's C toolchain without build-essential itself, which in 26.04 depends on the
+  # Rust coreutils and so would swap out the base's GNU ones, for good: remove cannot swap them back
+  packages install gcc g++ make libc6-dev pkg-config libssl-dev gdb lldb valgrind musl-tools ripgrep
+  # bindgen loads libclang and clang's own headers, from the LLVM release Ubuntu's lldb comes from,
+  # without the static libraries in libclang-dev that bindgen never loads
+  llvm=$(dpkg-query -W -f '${Depends}' lldb | sed -n 's/.*lldb-\([0-9][0-9]*\).*/\1/p')
+  [ -n "$llvm" ] || { echo "Could not tell which LLVM release Ubuntu's lldb is" >&2; exit 1; }
+  packages install "libclang1-$llvm" "libclang-common-$llvm-dev"
+  # the pinned downloads for this machine's architecture, each with its SHA-256
+  case $(uname -m) in
+    aarch64) t=aarch64 a=arm64 \
+      ru=15f6e4ce9f583b929c996c91562bad6d4454f3281de858b02cdfdef615fac433 \
+      wt=ca14988c6da3d92512bd9c3bad6cbd06b1f5743b6911a9e709f1a6fa30637d7f \
+      sc=58531fa492d237c71b97d113a6d2a36209d96105956569cd0406aa66226ac928 \
+      ra=15fa4fd8fae141b0faeea72ad3bbcf870b8dc3ab568da7413c7c4be75e1ff8c1 \
+      cl=0887f67d440554617894266f80706b700907c36b95e6e49d23b95a0e05318101 ;;
+    x86_64) t=x86_64 a=x64 \
+      ru=dda7234360b7f578ca8b0ddcb80145646fa61a67c1720a5abc7051b35c9fcb71 \
+      wt=a4d6e9e3a5a60f527cf7793d674c48930c80c2e8977995b8a275cad3254b9322 \
+      sc=cacadafaa5cd27ae6d05a74a103266917ebab4c5e43c898360e177d4fbf06a65 \
+      ra=fb8db7cf9f3a8a17ba5a873fad70d650ad32900a8a8465489c2d98fdc389681c \
+      cl=1cd7f386598022b51a5b93b9ffa23e812b23f519cfe1833384ec4bef4bfd1be1 ;;
+    *) echo "There is no Rust add-on for $(uname -m)" >&2; exit 1 ;;
+  esac
+  gh=https://github.com
+  # rustup, Cargo and Miri are the learner's, in their home as on a workstation: every step that
+  # makes or runs them runs as the learner, whose rustup root cannot use
+  h=/home/learner
+  export PATH=$h/.cargo/bin:$PATH
+  as_learner() { runuser -u learner -- "$@"; }
+  # what the first install builds, kept in the add-on's stash: rustup's and Cargo's homes, Miri's
+  # sysroot and the two downloaded programs. Every later install, on any node and in any snapshot,
+  # restores them in seconds
+  keep="$h/.rustup $h/.cargo $h/.cache/miri /usr/local/bin/wasmtime /usr/local/bin/cargo-semver-checks"
+  if stash restore $keep; then
+    echo "Restored Rust 1.99.0, the nightly with Miri and the tools from the add-on's stash"
+  else
+    # nothing a broken stash half unpacked stays in the way
+    rm -rf $keep
+    # an earlier version's stash, from when Rust was root's, moved into the learner's home: each
+    # step below then finds what it would download, and fetches only what changed
+    if stash seed 's,^root/,home/learner/,'; then
+      echo "Starting from the stash of an earlier version of the add-on"
+      for p in $h/.rustup $h/.cargo $h/.cache/miri; do [ ! -e "$p" ] || chown -R learner: "$p"; done
+    else
+      rm -rf $keep
+    fi
+    w=$(as_learner mktemp -d)
+    # Rust: rustup from its pinned release, then the course's toolchain with its components and the
+    # musl and WASI targets. rustup checks every component against the release's manifest
+    if [ ! -x $h/.cargo/bin/rustup ]; then
+      echo "Installing rustup 1.29.1"
+      f=$(get "https://static.rust-lang.org/rustup/archive/1.29.1/$t-unknown-linux-gnu/rustup-init" $ru)
+      install -m 755 "$f" "$w/rustup-init"
+      as_learner "$w/rustup-init" -y -q --no-modify-path --profile minimal --default-toolchain none
+    fi
+    echo "Installing Rust 1.99.0"
+    as_learner rustup -q toolchain install --no-self-update 1.99.0 --profile minimal \
+      -c rustfmt -c clippy -c rust-src -c rust-analyzer -c llvm-tools -t $t-unknown-linux-musl -t wasm32-wasip2
+    as_learner rustup default 1.99.0
+    # rustup stays the pinned release: no command updates it on its own
+    as_learner rustup set auto-self-update disable
+    # one compile job per GiB the node can still use, so building the tools below never runs it
+    # out of memory. A node's limit is its cgroup's; a level build has none
+    m=$(awk '/^MemAvailable/ { print int($2 / 1024) }' /proc/meminfo)
+    l=$(cat /sys/fs/cgroup/memory.max 2>/dev/null || echo max)
+    if [ "$l" != max ] && [ $((l / 1048576)) -lt "$m" ]; then m=$((l / 1048576)); fi
+    j=$((m / 1024))
+    export CARGO_BUILD_JOBS=$((j < 1 ? 1 : j > $(nproc) ? $(nproc) : j))
+    # Miri runs on nightly only: one pinned nightly, installed under the name "nightly" so that
+    # `cargo +nightly miri test` works as Miri's own docs say, and its sysroot built now
+    if ! as_learner rustc +nightly --version 2>/dev/null | grep -qF "(6f5da406b 2026-10-10)"; then
+      echo "Installing the nightly toolchain with Miri"
+      rm -rf $h/.rustup/toolchains/nightly-$t-unknown-linux-gnu $h/.rustup/update-hashes/nightly-$t-unknown-linux-gnu
+      as_learner rustup -q toolchain install --no-self-update nightly-2026-10-11 --profile minimal -c miri -c rust-src
+      mv $h/.rustup/toolchains/nightly-2026-10-11-$t-unknown-linux-gnu $h/.rustup/toolchains/nightly-$t-unknown-linux-gnu
+      mv $h/.rustup/update-hashes/nightly-2026-10-11-$t-unknown-linux-gnu $h/.rustup/update-hashes/nightly-$t-unknown-linux-gnu
+      # Miri's sysroot is keyed on a hash that includes the times of the nightly's rust-src files.
+      # The stash and the snapshots keep file times to the second, so their fractions go now, or the
+      # first `miri run` after a restore sees another hash and builds the sysroot again
+      find "$(as_learner rustc +nightly --print sysroot)/lib/rustlib/src" -exec touch -h -d "@$(date +%s)" {} +
+    fi
+    as_learner cargo +nightly miri setup >/dev/null
+    # tools: wasmtime and cargo-semver-checks from their pinned releases; cargo-expand, cbindgen
+    # and the Tokio tutorial's mini-redis built from crates.io at pinned versions
+    echo "Installing wasmtime, cargo-semver-checks, cargo-expand, cbindgen and mini-redis"
+    case $(wasmtime --version 2>/dev/null) in
+      "wasmtime 49.0.2"*) ;;
+      *)
+        f=$(get "$gh/bytecodealliance/wasmtime/releases/download/v49.0.2/wasmtime-v49.0.2-$t-linux.tar.xz" $wt)
+        tar -xJf "$f" --strip-components=1 -C /usr/local/bin "wasmtime-v49.0.2-$t-linux/wasmtime"
+        ;;
+    esac
+    case $(cargo-semver-checks --version 2>/dev/null) in
+      "cargo-semver-checks 0.51.0") ;;
+      *)
+        f=$(get "$gh/obi1kenobi/cargo-semver-checks/releases/download/v0.51.0/cargo-semver-checks-$t-unknown-linux-gnu.tar.gz" $sc)
+        tar -xzf "$f" -C /usr/local/bin cargo-semver-checks
+        ;;
+    esac
+    for crate in cargo-expand@1.0.127 cbindgen@0.29.4 mini-redis@0.4.1; do
+      as_learner cargo install --list | grep -qxF "${crate%@*} v${crate#*@}:" ||
+        as_learner env CARGO_TARGET_DIR="$w/target" cargo install -q --locked "$crate"
+    done
+    # the course's crates, fetched now so that builds work offline (Cargo.lock pins them)
+    echo "Fetching the crates the course uses"
+    as_learner cargo fetch -q --locked --offline --manifest-path /opt/sy-crates/Cargo.toml 2>/dev/null ||
+      as_learner cargo fetch -q --locked --manifest-path /opt/sy-crates/Cargo.toml
+    rm -rf "$w"
+    echo "Keeping Rust in the add-on's stash"
+    stash save $keep
+  fi
+  # what the graders build, and the debuggers' settings the add-on's files put in the learner's
+  # home, are the learner's
+  install -d -o learner -g learner /var/cache/sy-grade
+  chown learner: $h/.gdbinit $h/.lldbinit
+  # every rustup proxy and installed tool on the PATH a check runs with, which has no login shell,
+  # and the one VS Code runs with; the list tells the reset which programs are the install's
+  for b in $h/.cargo/bin/*; do ln -sf "$b" /usr/local/bin/; done
+  ls $h/.cargo/bin >/usr/local/share/sandbox/cargo-bin
+  as_learner rustup completions bash >/usr/share/bash-completion/completions/rustup
+  as_learner rustup completions bash cargo >/usr/share/bash-completion/completions/cargo
+  # VS Code's Rust extensions, pinned: rust-analyzer's client (the server is the toolchain's),
+  # CodeLLDB for the debugger, and Even Better TOML for Cargo.toml
+  echo "Installing the rust-analyzer, CodeLLDB and Even Better TOML extensions"
+  vsix "https://open-vsx.org/api/rust-lang/rust-analyzer/linux-$a/0.3.3073/file/rust-lang.rust-analyzer-0.3.3073@linux-$a.vsix" $ra
+  vsix "$gh/vadimcn/codelldb/releases/download/v1.12.3/codelldb-linux-$a.vsix" $cl codelldb-1.12.3-linux-$a.vsix
+  vsix https://open-vsx.org/api/tamasfe/even-better-toml/0.21.2/file/tamasfe.even-better-toml-0.21.2.vsix \
+    f3dc44f1c551edef397a79f0f8c5db4066c6a547e210b5c3cec4400bf173b008
+  # and the add-on's own, packed here: rust-analyzer looks for projects only as it starts, and only
+  # in the open folder and one folder down, and a .rs file outside them gets errors. It keeps
+  # rust-analyzer to every project and lone .rs file in the open folders as they come and go
+  e=$(mktemp -d)
+  (cd /usr/local/lib/sandbox/rust-projects && zip -qr "$e/rust-projects.vsix" extension)
+  vsix "$e/rust-projects.vsix"
+  rm -rf "$e"
+  sandbox-editor restart
+remove: |
+  # the links on the PATH, by the list the install wrote, the completions and the two programs
+  if [ -f /usr/local/share/sandbox/cargo-bin ]; then
+    while read -r b; do rm -f "/usr/local/bin/$b"; done </usr/local/share/sandbox/cargo-bin
+  fi
+  rm -f /usr/local/share/sandbox/cargo-bin /usr/local/bin/wasmtime /usr/local/bin/cargo-semver-checks \
+    /usr/share/bash-completion/completions/rustup /usr/share/bash-completion/completions/cargo
+  # the toolchains, Cargo's home, Miri's sysroot, what the graders built, and the crates' folder,
+  # whose files the runner has deleted
+  rm -rf /home/learner/.rustup /home/learner/.cargo /home/learner/.cache/miri /var/cache/sy-grade /opt/sy-crates
+  # the packages, libclang among them when lldb says which release it is
+  set -- gcc g++ make libc6-dev pkg-config libssl-dev gdb lldb valgrind musl-tools ripgrep
+  llvm=$(dpkg-query -W -f '${Depends}' lldb 2>/dev/null | sed -n 's/.*lldb-\([0-9][0-9]*\).*/\1/p')
+  [ -z "$llvm" ] || set -- "$@" "libclang1-$llvm" "libclang-common-$llvm-dev"
+  packages remove "$@"
+  vsix remove rust-lang.rust-analyzer
+  vsix remove vadimcn.vscode-lldb
+  vsix remove tamasfe.even-better-toml
+  vsix remove switchyard.rust-projects
+  sandbox-editor restart
+files: files/
+ready: { run: "runuser -u learner -- rustc --version | cut -d' ' -f2", timeout: 120 }
+reset: |
+  # what the graders built
+  find /var/cache/sy-grade -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null
+  # the overrides the learner's rustup keeps for folders in ~/lab and /tmp, which the base's reset
+  # empties after this one, and for folders already gone
+  runuser -u learner -- rustup override list 2>/dev/null | awk '$1 ~ "^/(home/learner/lab|tmp)(/|$)" {print $1}' | while read -r d; do
+    runuser -u learner -- rustup override unset --path "$d" >/dev/null 2>&1 </dev/null
+  done
+  runuser -u learner -- rustup override unset --nonexistent >/dev/null 2>&1
+  # programs the learner installed with cargo install; the install's own stay
+  for b in /home/learner/.cargo/bin/*; do grep -qx "${b##*/}" /usr/local/share/sandbox/cargo-bin || rm -f "$b"; done
+memory: 2560

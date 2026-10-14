@@ -1,0 +1,95 @@
+#!/bin/sh
+# VS Code behind its gate, in node 1, the one node the runner writes a token to.
+#
+#   sandbox-editor              merge VS Code's settings, then run it and the gate in front of it until VS Code exits
+#   sandbox-editor supervise    keep them running; sandbox-dockerd supervise starts this in node 1
+#   sandbox-editor status       running, starting, stopped, or none in a node without an editor
+#   sandbox-editor stop         stop VS Code and keep it stopped
+#   sandbox-editor start        start it again after stop, and wait until it answers
+#   sandbox-editor restart      stop, then start
+set -u
+TOKEN=/etc/switchyard/editor-token
+LOG=/var/log/sandbox-editor.log
+PIDFILE=/run/sandbox-editor.pid
+# while this file exists, supervise does not start VS Code again
+HOLD=/run/sandbox-editor.stopped
+
+# true while VS Code answers through the gate. The token goes to curl on its input, never in its
+# arguments, where any process could read it
+answers() {
+  printf 'url = "http://127.0.0.1:8090/%s/version"\n' "$(cat "$TOKEN")" | curl -fsS -m 5 -o /dev/null -K - 2>/dev/null
+}
+
+case "${1:-}" in
+  "")
+    # VS Code runs as the learner: the token is theirs to read, and the machine's settings, the
+    # base's and each add-on's in name order, go in their data folder, so an add-on turned on or
+    # off changes them when VS Code starts again
+    chown learner: "$TOKEN"
+    runuser -u learner -- sh -c 'm=$HOME/.openvscode-server/data/Machine && mkdir -p "$m" &&
+      jq -s add /usr/local/share/sandbox/vscode/*.json >"$m/settings.json.new" && mv "$m/settings.json.new" "$m/settings.json"'
+    exec /opt/openvscode-server/node /usr/local/lib/sandbox/sandbox-editor.cjs
+    ;;
+  supervise)
+    rm -f "$HOLD"
+    while :; do
+      while [ -e "$HOLD" ]; do sleep 0.5; done
+      "$0" >>"$LOG" 2>&1 </dev/null &
+      echo $! >"$PIDFILE"
+      wait $!
+      rm -f "$PIDFILE"
+      sleep 1
+    done
+    ;;
+  status)
+    if [ ! -f "$TOKEN" ]; then
+      echo none
+    elif answers; then
+      echo running
+    elif [ -e "$HOLD" ]; then
+      echo stopped
+      exit 3
+    else
+      echo starting
+      exit 3
+    fi
+    ;;
+  stop)
+    [ -f "$TOKEN" ] || exit 0
+    touch "$HOLD"
+    # a start supervise began just before the hold has written its pid by now
+    sleep 1
+    pid=$(cat "$PIDFILE" 2>/dev/null) || exit 0
+    kill -TERM "$pid" 2>/dev/null || exit 0
+    i=0
+    while kill -0 "$pid" 2>/dev/null; do
+      i=$((i + 1))
+      # the gate ends with VS Code; one that hangs goes after 10 s, VS Code with it
+      if [ "$i" -eq 20 ]; then
+        pkill -KILL -P "$pid"
+        kill -KILL "$pid" 2>/dev/null
+      fi
+      sleep 0.5
+    done
+    ;;
+  start)
+    [ -f "$TOKEN" ] || exit 0
+    rm -f "$HOLD"
+    i=0
+    until answers; do
+      i=$((i + 1))
+      if [ "$i" -ge 120 ]; then
+        echo "VS Code did not answer within 60 s. See: $LOG" >&2
+        exit 1
+      fi
+      sleep 0.5
+    done
+    ;;
+  restart)
+    "$0" stop && exec "$0" start
+    ;;
+  *)
+    echo "usage: sandbox-editor [supervise|status|stop|start|restart]" >&2
+    exit 2
+    ;;
+esac

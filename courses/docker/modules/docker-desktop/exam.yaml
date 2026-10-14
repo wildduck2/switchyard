@@ -1,0 +1,411 @@
+id: docker-desktop-exam
+title: "[[docker-desktop]] exam: Docker Desktop"
+intro: |
+  The written part draws 15 questions from a pool of 38, on how Docker Desktop works, its licensing, installers and settings, its disk, file sharing, networking, built-in features, extensions, troubleshooting and backups, and you have 20 minutes. The practical part is a checklist you do on your own machine, with Docker Desktop.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-why-vm
+    question: "Why does Docker Desktop on a Mac or Windows run a Linux VM?"
+    options:
+      - text: "Linux containers share a Linux kernel, which macOS and Windows do not have"
+        correct: true
+      - "To make containers faster than on Linux"
+      - "Because the Docker CLI only runs on Linux"
+      - "To run each container in its own VM"
+    explain: "Containers are processes isolated by the Linux kernel's namespaces and cgroups. Docker Desktop runs one VM with a Linux kernel, and every container runs in it."
+
+  - id: e-server-side
+    question: "`docker info` on a Mac reports `Kernel Version`, `CPUs` and `Total Memory`. Of which machine?"
+    options:
+      - text: "Docker Desktop's VM"
+        correct: true
+      - "The Mac"
+      - "The container that ran last"
+      - "The average of the Mac and the VM"
+    explain: "Everything under Server comes from the Engine, which runs in the VM, so it describes the VM's kernel and the CPUs and memory given to it in Settings > Resources."
+
+  - id: e-context
+    question: "Which Docker context does Docker Desktop create on Mac and Linux, and where does it point?"
+    options:
+      - text: "desktop-linux, at the socket in ~/.docker/run/docker.sock"
+        correct: true
+      - "default, at tcp://localhost:2375"
+      - "docker-desktop, at /var/lib/docker"
+      - "desktop-vm, at an SSH address"
+    explain: "The desktop-linux context points at the user's socket. /var/run/docker.sock is a symlink to it, so tools that use the default path work too."
+
+  - id: e-sparse
+    question: "Docker.raw shows as 228 GB in Finder while `du -h` says 14G. What will a `docker system prune` change?"
+    options:
+      - text: "It can lower the 14G, the blocks actually used; the 228 GB maximum stays"
+        correct: true
+      - "It lowers the 228 GB maximum"
+      - "Nothing, until Docker Desktop is reinstalled"
+      - "It deletes Docker.raw and makes a new one"
+    explain: "Docker.raw is sparse: its apparent size is the disk image's maximum, and du counts the blocks written. Removing data frees blocks, and Docker Desktop returns them to the Mac."
+
+  - id: e-saver
+    question: "What does Resource Saver do by default?"
+    options:
+      - text: "Stops the VM after 5 minutes with no running containers, and wakes it when a command needs it, such as docker run"
+        correct: true
+      - "Limits each container to one CPU"
+      - "Deletes unused images after 5 minutes"
+      - "Pauses running containers when the Mac is on battery"
+    explain: "It saves the VM's memory while nothing runs. On Windows with WSL 2 it only pauses the Engine, and an enabled WSL integration keeps it from starting."
+
+  - id: e-settings-file
+    question: "Where are Docker Desktop's settings kept on a Mac?"
+    options:
+      - text: "~/Library/Group Containers/group.com.docker/settings-store.json"
+        correct: true
+      - "/etc/docker/daemon.json on the Mac"
+      - "~/.docker/config.json"
+      - "Inside Docker.raw"
+    explain: "settings-store.json holds Docker Desktop's settings. The Engine's own configuration is edited in Settings > Docker Engine, and the CLI's in ~/.docker/config.json."
+
+  - id: e-default-shares
+    question: "Which host folders does Docker Desktop for Mac share into the VM by default?"
+    options:
+      - text: "/Users, /Volumes, /private, /tmp and /var/folders"
+        correct: true
+      - "Every folder on the Mac"
+      - "Only the user's home folder"
+      - "None; each must be added"
+    explain: "These five are the default virtual file shares. A bind mount from any other folder fails with `mounts denied` until it is added in Settings > Resources > File sharing."
+
+  - id: e-sync-share
+    question: "What does a synchronized file share change for a bind mount of a large project?"
+    options:
+      - text: "Containers read and write a copy in the VM's ext4 cache, kept in sync with the host, instead of going to the host on every access"
+        correct: true
+      - "It copies the folder once when the container starts"
+      - "It makes the folder read-only in the container"
+      - "It shares the folder with other computers"
+    explain: "The sync engine keeps both sides in step, so containers read and write at the speed of a Linux file system. .syncignore at the share's root keeps paths such as node_modules out."
+
+  - id: e-case
+    question: "In this module's test on a Mac, a container ran `echo hi > test` and then `echo two > Test` in a bind-mounted folder. What did the folder hold afterwards?"
+    options:
+      - text: "One file, named test, containing two"
+        correct: true
+      - "Two files, test with hi and Test with two"
+      - "One file, named Test, containing hi"
+      - "Nothing; the second command failed and removed the first file"
+    explain: "The shared folder follows the Mac's file system, which is case-insensitive by default: Test opened test and replaced its contents, and the name kept the case it was created with."
+
+  - id: e-published-port
+    question: "A container runs on Docker Desktop with `-p 127.0.0.1:9095:8000`. Can the Mac reach the container's IP address, 172.17.0.2, directly?"
+    options:
+      - text: "No: the container's network is inside the VM, so use the published port on localhost"
+        correct: true
+      - "Yes, through the docker0 interface on the Mac"
+      - "Yes, but only with sudo"
+      - "Only on Apple silicon"
+    explain: "There is no docker0 interface on the Mac and no route into the VM's networks. The backend forwards published ports."
+
+  - id: e-gateway
+    question: "What does gateway.docker.internal resolve to in a container on Docker Desktop, by default?"
+    options:
+      - text: "192.168.65.1, the gateway of Docker Desktop's VM network"
+        correct: true
+      - "The host, like host.docker.internal"
+      - "127.0.0.1"
+      - "The container's default gateway, 172.17.0.1"
+    explain: "host.docker.internal is 192.168.65.254 and reaches the host through the backend; gateway.docker.internal is 192.168.65.1. Both are in the Docker subnet, 192.168.65.0/24."
+
+  - id: e-vpn
+    question: "After connecting to a VPN, containers cannot reach anything, while the Mac can. What is the likely cause?"
+    options:
+      - text: "The VPN routes a range that overlaps Docker Desktop's subnet, 192.168.65.0/24; change the Docker subnet"
+        correct: true
+      - "VPNs never work with Docker Desktop"
+      - "Containers need --network host behind a VPN"
+      - "The VPN blocks port 2375"
+    explain: "The backend makes containers' connections as an app on the host, so they follow the VPN's routes, unless the VPN's range overlaps Docker Desktop's own subnet."
+
+  - id: e-ssh-agent
+    question: "Where does a container find the host's SSH agent on Docker Desktop for Mac?"
+    options:
+      - text: "At /run/host-services/ssh-auth.sock, once you bind mount it and set SSH_AUTH_SOCK"
+        correct: true
+      - "At $SSH_AUTH_SOCK on the Mac, bind mounted as is"
+      - "At ~/.ssh/id_ed25519, which Docker Desktop copies in"
+      - "It cannot; use a build secret"
+    explain: "The Mac's socket path does not exist in the VM. Docker Desktop exposes the agent at /run/host-services/ssh-auth.sock, which only works when bind mounted."
+
+  - id: e-containerd-store
+    question: "Which feature needs the containerd image store, the default since Docker Desktop 4.34?"
+    options:
+      - text: "Loading a multi-platform image into the local image store"
+        correct: true
+      - "Running a container with a published port"
+      - "Using named volumes"
+      - "Running docker compose up"
+    explain: "The classic store keeps one platform per image and no indexes, so a multi-platform build with the default builder fails there."
+
+  - id: e-k8s-upgrade
+    question: "Docker Desktop was updated to a version with a newer Kubernetes. How does your existing cluster get it?"
+    options:
+      - text: "Reset the cluster, which deletes its workloads"
+        correct: true
+      - "It upgrades itself at the next start"
+      - "Run kubectl upgrade"
+      - "Remove kubectl and restart"
+    explain: "Clusters are not upgraded with Docker Desktop. Reset cluster, or docker desktop kubernetes reset-cluster, creates it again at the new version."
+
+  - id: e-k8s-images
+    question: "Your company blocks Docker Hub. What lets Docker Desktop's Kubernetes pull its images from your registry instead?"
+    options:
+      - text: "Mirroring the images listed by docker desktop kubernetes images and setting KubernetesImagesRepository"
+        correct: true
+      - "Setting registry-mirrors in daemon.json"
+      - "Running docker login to the registry"
+      - "Choosing kubeadm instead of kind"
+    explain: "KubernetesImagesRepository replaces the registry and namespace part of every image name, and the images must be there with the same names and tags."
+
+  - id: e-debug
+    question: "You run `docker debug` on a stopped container, install a tool with `install`, and edit a file in the container. What remains afterwards?"
+    options:
+      - text: "The tool, in your toolbox; the file edit is discarded"
+        correct: true
+      - "Both"
+      - "Neither"
+      - "The file edit; the tool is removed"
+    explain: "Tools installed with install stay in your own toolbox for later sessions. Changes to an image or a stopped container are thrown away; only running containers keep them."
+
+  - id: e-gpu
+    question: "Where does Docker Desktop support `--gpus=all` with NVIDIA GPUs?"
+    options:
+      - text: "On Windows with the WSL 2 backend and NVIDIA's WSL drivers"
+        correct: true
+      - "On every platform"
+      - "On Apple silicon Macs"
+      - "Only on Docker Desktop for Linux"
+    explain: "GPU support in Docker Desktop is GPU paravirtualization on WSL 2. On Linux without Docker Desktop, the NVIDIA Container Toolkit does it."
+
+  - id: e-usbip
+    question: "How does a container on Docker Desktop use a USB device plugged into the host?"
+    options:
+      - text: "A USB/IP server on the host shares it, a privileged container attaches it in the VM with usbip, and the device is passed to a container with --device"
+        correct: true
+      - "With --device=/dev/bus/usb from the Mac"
+      - "USB devices are shared automatically"
+      - "It is impossible"
+    explain: "The device belongs to the host. USB/IP carries it over the network to the VM, where it appears under /dev."
+
+  - id: e-ext-access
+    question: "What can a Docker extension do on your machine?"
+    options:
+      - text: "Anything the user running Docker Desktop can: run docker commands, run its programs, and read and write the user's files"
+        correct: true
+      - "Only draw a tab in the dashboard"
+      - "Only what the Marketplace review allowed"
+      - "Only run containers without mounts"
+    explain: "Extensions run with the user's permissions. Marketplace review is not a security audit, and CLI-installed extensions are not reviewed at all."
+
+  - id: e-ext-metadata
+    question: "What must every extension image have at the root of its file system?"
+    options:
+      - text: "metadata.json, with at least an icon"
+        correct: true
+      - "A Dockerfile"
+      - "compose.yaml"
+      - "An ENTRYPOINT"
+    explain: "metadata.json describes the ui, vm and host parts. An extension image is unpacked, not run, so it needs no entrypoint."
+
+  - id: e-private-mkt
+    question: "Which files does an administrator distribute for a private extensions marketplace?"
+    options:
+      - text: "admin-settings.json and the extension-marketplace folder made by extension-admin generate"
+        correct: true
+      - "extensions.txt only"
+      - "A private Docker Hub organization"
+      - "A new Docker Desktop installer"
+    explain: "extensions.txt is the input to generate. The output folder and admin-settings.json go to /Library/Application Support/com.docker.docker on a Mac, unless settings are managed in the Admin Console."
+
+  - id: e-engine-log
+    question: "On a Mac, where is the Engine's own log?"
+    options:
+      - text: "In the VM log, log/vm/init.log, as JSON lines whose component is command"
+        correct: true
+      - "In journalctl -u docker on the Mac"
+      - "In /var/log/docker.log on the Mac"
+      - "Only in the diagnostics bundle"
+    explain: "The Engine runs in the VM. Its entries, and containerd's, are in init.log beside the API proxy's."
+
+  - id: e-already-allocated
+    question: "`docker run -p 8080:80` fails with `Bind for 0.0.0.0:8080 failed: port is already allocated`. What do you run first?"
+    options:
+      - text: "docker ps --filter publish=8080, since another container holds it"
+        correct: true
+      - "lsof on the host, since a host program holds it"
+      - "Restart Docker Desktop"
+      - "Clean up data"
+    explain: "That message comes from the Engine. When a host program holds the port, the error is `ports are not available: … bind: address already in use` instead."
+
+  - id: e-bundle
+    question: "Why read a diagnostics bundle before uploading it?"
+    options:
+      - text: "It holds your processes, network configuration, hosts file and container details, and its ID identifies you"
+        correct: true
+      - "It may contain viruses"
+      - "Uploading deletes it"
+      - "It is encrypted and must be checked"
+    explain: "Gather without -upload into a file you choose, list it with unzip, and upload with upload -id only to Docker support."
+
+  - id: e-backup-order
+    question: "Before Clean up data, which backup keeps a database container's data in a named volume?"
+    options:
+      - text: "A tar of the volume made by a throwaway container that mounts it, plus docker image save for the images"
+        correct: true
+      - "docker container commit of the database container"
+      - "docker image save of the database image"
+      - "docker system df"
+    explain: "A commit and an image save never include volumes. Back up the volume separately, and restore it into a new volume with another container."
+
+  - kind: command
+    id: e-cmd-k8s-images
+    question: "List, as JSON, the images Docker Desktop's Kubernetes uses."
+    accept:
+      - docker desktop kubernetes images --format json
+      - docker desktop kubernetes images --format=json
+    pattern: '^docker desktop kubernetes images --format[ =]json$'
+    placeholder: docker desktop kubernetes …
+
+  - kind: command
+    id: e-cmd-logs
+    question: "Print the Docker Desktop log entries of the category com.docker.backend.apiproxy from the last hour."
+    accept:
+      - docker desktop logs -u com.docker.backend.apiproxy -S -1h
+      - docker desktop logs --unit com.docker.backend.apiproxy --since -1h
+      - docker desktop logs -S -1h -u com.docker.backend.apiproxy
+    pattern: '^docker desktop logs(?=.*(-u|--unit)[ =]com\.docker\.backend\.apiproxy)(?=.*(-S|--since)[ =])( ((-u|--unit)[ =]com\.docker\.backend\.apiproxy|(-S|--since)[ =]("-1h"|''-1h''|-1h))){2}$'
+    placeholder: docker desktop logs …
+
+  - id: e-free-use
+    question: "A company with 180 employees and $14 million in annual revenue wants Docker Desktop on its developers' machines. Is the free tier enough?"
+    options:
+      - "Yes: under 250 employees qualifies as a small business"
+      - text: "No. The small-business terms need fewer than 250 employees **and** less than $10 million in annual revenue, so this company needs Pro, Team or Business"
+        correct: true
+      - "Yes, as long as nobody signs in to a Docker account"
+      - "No, and Docker Engine on Linux would need the same subscription"
+    explain: "Both conditions must hold. Free use otherwise covers personal use, education and non-commercial open source. Docker Engine installed on its own carries no such terms, which is one reason servers run the Engine rather than Desktop."
+
+  - id: e-install-user-flag
+    question: "A Mac is installed from the terminal with `sudo /Volumes/Docker/Docker.app/Contents/MacOS/install --user=alex`. What does that flag buy, and what does it cost?"
+    options:
+      - "It installs into that user's home directory instead of `/Applications`, and costs nothing"
+      - text: "It makes the privileged changes during the install so `alex` is not asked for a password on first start, but only `alex` can then run Docker Desktop on that machine"
+        correct: true
+      - "It signs `alex` in to Docker Hub automatically, and costs a seat"
+      - "It grants `alex` membership in a docker group, with no restriction on other users"
+    explain: "The privileged work it does up front is removing an old `com.docker.vmnetd`, creating the links and checking that `localhost` resolves to `127.0.0.1`. `--accept-license` similarly skips the agreement prompt, and `--admin-settings` writes an `admin-settings.json` that locks settings but requires `--allowed-org`."
+
+  - id: e-windows-install-scope
+    question: "`\"Docker Desktop Installer.exe\" install --user` versus the same command without `--user`, run as an administrator. What differs?"
+    options:
+      - "Only the Start-menu entry; both install to `C:\\Program Files\\Docker\\Docker`"
+      - text: "`--user` installs for the current user into `%LOCALAPPDATA%\\Programs\\DockerDesktop` without administrator rights; without it, an administrator installs for all users into `C:\\Program Files\\Docker\\Docker`"
+        correct: true
+      - "`--user` installs the WSL 2 backend and the other installs Hyper-V"
+      - "`--user` is a dry run that reports what an all-users install would change"
+    explain: "In an all-users install, a user who is not the installing administrator must be in the `docker-users` group to use Hyper-V or Windows containers, added with `net localgroup docker-users <user> /add`. That membership is as powerful as administrator rights. Linux containers on WSL 2 need no such group."
+
+  - id: e-linux-user-service
+    question: "On Ubuntu, which command starts Docker Desktop?"
+    options:
+      - "`sudo systemctl start docker-desktop`, since it manages a VM"
+      - text: "`systemctl --user start docker-desktop`: it runs as a systemd user service, so starting, enabling at login and stopping need no `sudo`"
+        correct: true
+      - "`sudo service docker-desktop start`, as Desktop predates systemd on Linux"
+      - "`docker desktop start`, which is the only supported way on Linux"
+    explain: "The machine needs KVM, QEMU 5.2 or later, systemd, 4 GB of RAM and GNOME, KDE or MATE; nested virtualization is not supported. Credentials on Linux are kept by `pass`, so `docker login` cannot store a password until `gpg --generate-key` and `pass init <key id>` have run."
+
+  - id: e-tcc-not-permitted
+    question: "`ls ~/Library/Group\\ Containers/group.com.docker/` on a Mac answers `Operation not permitted`. What is wrong?"
+    options:
+      - "The folder belongs to root, so the command needs `sudo`"
+      - text: "macOS privacy protection is refusing the process; the folder's own permissions would allow it, and the terminal needs Full Disk Access"
+        correct: true
+      - "Docker Desktop is running and holds an exclusive lock on the folder"
+      - "The path is wrong: settings live in `~/.docker` on a Mac"
+    explain: "`Operation not permitted` rather than `Permission denied` is the giveaway. With Full Disk Access granted in System Settings > Privacy & Security, the same command lists `settings-store.json` beside Docker Desktop's own bookkeeping, which is not meant to be edited by hand."
+
+  - id: e-two-settings-files
+    question: "You need to add a registry mirror for Docker Desktop's Engine. Which file, and why not the other one?"
+    options:
+      - "`settings-store.json`, which holds every Docker Desktop setting including the Engine's"
+      - text: "`~/.docker/daemon.json`, what Settings > Docker Engine edits and Desktop passes to `dockerd`; `settings-store.json` holds the dashboard's own settings, not Engine configuration"
+        correct: true
+      - "Either: Docker Desktop merges the two at start"
+      - "`admin-settings.json`, the only file a mirror can be set in"
+    explain: "The split runs both ways: VM settings such as memory are not in `daemon.json`, and Engine settings such as `registry-mirrors` are not in `settings-store.json`. Any key from the `dockerd` reference works in `daemon.json`, and **Apply & restart** reloads the Engine. An organization can lock both through Settings Management."
+
+  - id: e-autopause-timeout
+    question: "Resource Saver's idle timeout must be 45 seconds, which the Settings dropdown does not offer. How do you set it?"
+    options:
+      - "It cannot be done: the dropdown's values are the only ones supported"
+      - text: "Put `autoPauseTimeoutSeconds` in `settings-store.json`; any value longer than 30 seconds works, and it takes effect without a restart"
+        correct: true
+      - "Pass `--auto-pause-timeout 45` to `docker desktop start`"
+      - "Set it in `daemon.json`, which owns every timing value"
+    explain: "The default is 5 minutes, and stopping the idle VM saves 2 GB or more of host memory. The cost is on the next command that needs the VM: `docker run` wakes it and takes about 3 to 10 seconds longer, after which commands run at normal speed. Commands that run no containers, such as `docker image ls`, may be answered without waking it at all."
+
+  - id: e-wsl-resources-absent
+    question: "On Windows with the WSL 2 backend, Settings > Resources > Advanced has no CPU or memory limit. Where are those limits set?"
+    options:
+      - "In `settings-store.json`, under a `resources` object"
+      - text: "In `.wslconfig`, because the VM belongs to WSL and is shared by every distribution rather than owned by Docker Desktop"
+        correct: true
+      - "Nowhere: the WSL 2 backend always takes the whole machine"
+      - "In the `docker-desktop` distribution's own `/etc/wsl.conf`"
+    explain: "The same ownership explains Resource Saver there: it only pauses the Engine inside the `docker-desktop` distribution, saving CPU but no memory, and WSL's `autoMemoryReclaim` is what reclaims memory instead."
+
+  - id: e-update-keeps-raw
+    question: "An update to Docker Desktop is applied. What happens to your images and volumes?"
+    options:
+      - "They are exported and re-imported, so large stores make updates slow"
+      - text: "They stay: an update replaces the app and the VM image `desktop.img`, but keeps the data disk `Docker.raw`"
+        correct: true
+      - "They are deleted, which is why the docs ask you to back up before updating"
+      - "They survive only if Resource Saver is off during the update"
+    explain: "Uninstalling is the destructive operation: it removes every container, image and volume on the machine. Removing `~/.docker` afterwards also removes the CLI's `config.json`, so a CLI you keep may still name Desktop's credential helper in `credsStore` or its context in `currentContext`."
+
+  - id: e-signout-window
+    question: "How long does a Docker Desktop sign-in last?"
+    options:
+      - "Until you sign out, or the subscription lapses"
+      - text: "90 days, or 30 days of inactivity, whichever comes first"
+        correct: true
+      - "30 days, renewed on every `docker pull`"
+      - "One year, matching the personal access token's maximum lifetime"
+    explain: "Signing in unlocks subscription features such as Enhanced Container Isolation and synchronized file shares, and raises Docker Hub's pull limits - so an automatic sign-out can look like a rate-limit or feature regression rather than an expired session."
+
+practical:
+  intro: Do these on your own machine, with Docker Desktop running. None of them resets or deletes your data; remove what you create.
+  checklist:
+    id: p-desktop
+    title: Docker Desktop on your machine
+    intro: Tick each one when you have done it and can explain its output.
+    items:
+      - id: p-version
+        text: "Run `docker version` and `docker context ls`, and explain which client, which Engine and which socket you use."
+      - id: p-disk
+        text: "Find your disk image file, compare its apparent size with `du`, and read `docker system df`."
+      - id: p-share
+        text: "Bind mount a folder that is not shared, read the error, share it, and check its mount in /proc/mounts in a container."
+      - id: p-network
+        text: "Serve a page on the host's 127.0.0.1, fetch it from a container with host.docker.internal, and find the process that holds a published port."
+      - id: p-features
+        text: "Run `docker desktop kubernetes status` and `docker debug` on an image without a shell."
+      - id: p-extension
+        text: "Validate a metadata.json with `docker extension validate`, first broken, then fixed."
+      - id: p-logs
+        text: "Cause a port conflict, then find it with `docker desktop logs` and in the Engine's log."
+      - id: p-backup
+        text: "Back up an image and a volume, delete them, restore them, and check the data."

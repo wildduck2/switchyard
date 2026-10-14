@@ -1,0 +1,940 @@
+id: buildkit-builds-exam
+title: "[[buildkit-builds]] exam: Advanced builds with BuildKit"
+intro: |
+  The practical part asks you to write three Dockerfiles that use multi-stage builds, build arguments, secrets and exporters, graded by what they produce.
+passPercent: 80
+minutes: 36
+draw: 28
+
+questions:
+  - id: e-buildx-buildkit
+    question: How do Buildx and BuildKit share the work of `docker build`?
+    options:
+      - text: Buildx is the client that sends the build; BuildKit is the server that runs it
+        correct: true
+      - Buildx builds images, BuildKit pushes them
+      - They are two names for the same program
+      - BuildKit is only used for multi-platform builds
+    explain: "`docker build` is a shorthand for `docker buildx build`, which talks to a BuildKit builder."
+
+  - id: e-default-builder
+    question: Where does the `default` builder's BuildKit run?
+    options:
+      - text: Inside the Docker daemon, using the `docker` driver
+        correct: true
+      - In a container named `buildx_buildkit_default0`
+      - On Docker Hub
+      - In a Kubernetes pod
+    explain: The `docker-container` driver is the one that starts a BuildKit container.
+
+  - id: e-container-load
+    question: You build with a `docker-container` builder and then cannot find the image in `docker image ls`. What was missing?
+    options:
+      - "`--no-cache`"
+      - text: "`--load` (or `--push` to send it to a registry)"
+        correct: true
+      - "`--platform`"
+      - "`--pull`"
+    explain: A container builder keeps results in its own cache unless you export them.
+
+  - id: e-buildx-use
+    question: What does `docker buildx use learnbuilder` change?
+    options:
+      - text: Later `docker buildx build` commands use `learnbuilder` unless told otherwise
+        correct: true
+      - Every later `docker build` uses `learnbuilder`
+      - It deletes the default builder
+      - It only affects the next build
+    explain: "Plain `docker build` always uses `default`, unless `--builder` or `BUILDX_BUILDER` names another. `--builder NAME` picks a builder for one build only."
+
+  - id: e-multi-run
+    question: Which step fails in an amd64 multi-platform build for `linux/arm64` without emulation?
+    options:
+      - "`COPY app.sh /`"
+      - text: "`RUN apk add curl`"
+        correct: true
+      - "`LABEL version=1`"
+      - "`ENV MODE=prod`"
+    explain: RUN executes arm64 programs, which needs QEMU or an arm64 builder.
+
+  - id: e-build-platform
+    question: What does `FROM --platform=$BUILDPLATFORM golang:1.25-alpine AS build` achieve in a multi-platform build?
+    options:
+      - text: The build stage runs natively on the build machine, and can cross-compile for each `TARGETARCH`
+        correct: true
+      - It forces every stage to amd64
+      - It disables multi-platform builds
+      - It pulls every platform of the Go image
+    explain: This avoids emulating the compiler for other CPUs.
+
+  - id: e-last-stage
+    question: Without `--target`, which stage of a multi-stage Dockerfile becomes the image?
+    options:
+      - The first
+      - The one named `final`
+      - text: The last
+        correct: true
+      - The largest
+    explain: "`--target NAME` picks another."
+
+  - id: e-skipped-stage
+    question: A `test` stage comes before `prod`, but `prod` never copies from it. What happens on `docker build .`?
+    options:
+      - text: BuildKit skips the `test` stage
+        correct: true
+      - The test stage runs first, then prod
+      - The build fails
+      - Both stages become images
+    explain: Only the stages the target depends on are built. Make the target copy from `test`, or build `--target test`.
+
+  - id: e-copy-from-image
+    question: What does `COPY --from=busybox:musl /bin/busybox /busybox` copy from?
+    options:
+      - A stage named busybox
+      - The build context
+      - text: The `busybox:musl` image, without needing a stage for it
+        correct: true
+      - The host's `/bin`
+    explain: "`--from` accepts a stage name, a stage number, or an image reference."
+
+  - id: e-scratch
+    question: Which program can run in an image built `FROM scratch` with a single `COPY`?
+    options:
+      - A shell script
+      - A dynamically linked binary
+      - text: A statically linked binary
+        correct: true
+      - Anything installed with apk
+    explain: Scratch has no shell and no libraries.
+
+  - id: e-global-arg
+    question: "`ARG VERSION=1.0` is declared before `FROM`. Why does `RUN echo $VERSION` inside the stage print an empty line?"
+    options:
+      - text: Global arguments are only visible to FROM lines until the stage declares `ARG VERSION` again
+        correct: true
+      - Build arguments never reach RUN
+      - The value needs quotes
+      - "`--build-arg` is required"
+    explain: Redeclare it without a value inside the stage to inherit the global default.
+
+  - id: e-stage-scope
+    question: An `ARG MODE` is declared in stage `build`. Is `$MODE` set in the next stage, which starts `FROM alpine:3.22`?
+    options:
+      - Yes, arguments carry over
+      - text: No, each stage has its own scope; declare it again there
+        correct: true
+      - Only if it has a default
+      - Only for RUN steps
+    explain: A new FROM starts a new scope. Only a stage that starts `FROM build` inherits `MODE`.
+
+  - id: e-targetarch
+    question: What must you write before using `$TARGETARCH` in a RUN step?
+    options:
+      - Nothing, it is always set
+      - text: "`ARG TARGETARCH` in that stage"
+        correct: true
+      - "`ENV TARGETARCH`"
+      - "`--build-arg TARGETARCH=amd64`"
+    explain: The automatic platform arguments live in the global scope.
+
+  - id: e-arg-env
+    question: How do you make a build argument's value visible to the running container?
+    options:
+      - Build arguments are always visible
+      - text: "`ENV APP_VERSION=$APP_VERSION` after `ARG APP_VERSION`"
+        correct: true
+      - "`LABEL APP_VERSION`"
+      - "`docker run --build-arg`"
+    explain: ARG exists only during the build. ENV is stored in the image configuration.
+
+  - id: e-cache-mount-image
+    question: Where do files written to a `RUN --mount=type=cache` target end up?
+    options:
+      - In the image layer of that step
+      - text: In the builder's cache, reused by later builds but never in the image
+        correct: true
+      - In the build context
+      - In `/run/secrets`
+    explain: That is why cache mounts keep images small and rebuilds fast.
+
+  - id: e-cache-empty
+    question: A CI runner starts fresh on every job. What does a cache mount give its builds?
+    options:
+      - The cache from the previous job
+      - text: An empty cache, so the step must work without it
+        correct: true
+      - A build error
+      - Docker Hub's shared cache
+    explain: Cache mounts live on the builder. Only layer cache can be exported to registries or CI caches.
+
+  - id: e-apt-locked
+    question: Why do apt cache mounts use `sharing=locked`?
+    options:
+      - To make them read-only
+      - text: So parallel builds wait for each other instead of corrupting apt's lock files
+        correct: true
+      - To hide them from the image
+      - Because apt needs root
+    explain: "`shared` lets concurrent builds use the cache at the same time."
+
+  - id: e-bind-mount
+    question: What does `RUN --mount=type=bind,source=big.csv,target=/data/big.csv ./index /data/big.csv` add to the image?
+    options:
+      - big.csv, in /data
+      - text: Only what `./index` writes outside the mount; big.csv is not copied
+        correct: true
+      - A volume
+      - Nothing, bind mounts disable RUN output
+    explain: The bind mount exists only during the step.
+
+  - id: e-arg-secret
+    question: Why is `--build-arg TOKEN=...` the wrong way to pass a token?
+    options:
+      - text: RUN steps that use it record the value in the image history
+        correct: true
+      - Build arguments are limited to 16 characters
+      - Tokens need the ENV instruction
+      - It is fine if the stage is not the last one
+    explain: "`docker image history --no-trunc` prints it. Use a secret mount."
+
+  - id: e-secret-path
+    question: Where does `RUN --mount=type=secret,id=npmrc` put the secret by default?
+    options:
+      - In `/root/.npmrc`
+      - text: In `/run/secrets/npmrc`, only while that step runs
+        correct: true
+      - In the environment of every step
+      - In the image configuration
+    explain: Use `target=` for another path or `env=` for an environment variable.
+
+  - id: e-secret-env
+    question: Which command passes the environment variable `GH_TOKEN` as the secret `gh`?
+    options:
+      - "`docker build --build-arg gh=$GH_TOKEN .`"
+      - text: "`docker build --secret id=gh,env=GH_TOKEN .`"
+        correct: true
+      - "`docker build --env GH_TOKEN .`"
+      - "`docker build --secret GH_TOKEN .`"
+    explain: "`src=` reads a file instead."
+
+  - id: e-secret-required
+    question: What does `required=true` add to a secret mount?
+    options:
+      - It encrypts the secret
+      - text: The build fails when the secret was not passed, instead of running without it
+        correct: true
+      - It keeps the secret in the image
+      - It makes the secret available to every stage
+    explain: Without it, a missing secret is just a missing file.
+
+  - id: e-secret-cache
+    question: You change a secret's value and rebuild. The step that uses it shows `CACHED`. Why?
+    options:
+      - text: Secret values are not part of the cache key
+        correct: true
+      - The secret was not passed
+      - Secrets are stored in layers
+      - "`--no-cache` is ignored for secrets"
+    explain: Change a build argument the step uses to force it to rerun.
+
+  - id: e-export-scratch
+    question: Why export from a `FROM scratch` stage with `--target` instead of the final `FROM alpine` stage?
+    options:
+      - Scratch builds faster
+      - text: The local exporter writes the stage's whole filesystem, so a scratch stage holds only your files
+        correct: true
+      - The local exporter only supports scratch
+      - Alpine images cannot be exported
+    explain: From an alpine stage you get `bin`, `etc`, `usr` and everything else.
+
+  - id: e-push-flag
+    question: What does `docker build -t localhost:5000/team/app:1 --push .` do?
+    options:
+      - Builds, then waits for a separate `docker push`
+      - text: Builds and pushes the result to the registry at localhost:5000 in one step
+        correct: true
+      - Pushes to Docker Hub
+      - Exports a tar file named app:1
+    explain: It is the image exporter with `push=true`.
+
+  - id: e-call-targets
+    question: "What does `docker build --call=targets .` do?"
+    options:
+      - text: Lists the Dockerfile's stages and their descriptions, without building
+        correct: true
+      - Builds every stage in turn
+      - Pushes each stage as its own image
+      - Checks the Dockerfile against the build rules
+    explain: "`--call=outline` lists a target's arguments and secrets; `--call=check` runs the checks."
+
+  - id: e-history-logs
+    question: A teammate's build on the shared builder failed an hour ago, and its output has scrolled away. How do you read it without building again?
+    options:
+      - text: "`docker buildx history ls --filter status=error`, then `docker buildx history logs <build ID>`"
+        correct: true
+      - "`docker logs` on the build container"
+      - "`docker image history` of the image"
+      - "`docker builder du --verbose`"
+    explain: The builder keeps a record of each build, with its full log.
+
+  - id: e-metadata-digest
+    question: "A pipeline must deploy exactly the image it built, not whatever the tag points to later. Where does it get the digest?"
+    options:
+      - text: "From the file `--metadata-file` writes, under `containerimage.digest`"
+        correct: true
+      - From `docker build`'s progress output
+      - From the Dockerfile's `FROM` line
+      - "From `docker buildx history ls`"
+    explain: The metadata file also names the image and the build record.
+
+  - id: e-debug-shell
+    question: "What does `docker buildx debug --on=error build .` give you when a `RUN` step fails?"
+    options:
+      - text: A shell in that step's filesystem, as the failed command left it
+        correct: true
+      - The step's log, in plain form
+      - A container from the last image that built successfully
+      - The build retried with `--no-cache`
+    explain: It is experimental, so it needs `BUILDX_EXPERIMENTAL=1`, and it needs a terminal.
+
+  - id: e-history-json
+    question: "A script reads `docker buildx history ls --format json` with `jq '.[0].ref'` and fails. Why?"
+    options:
+      - text: "The command prints one JSON object per line, not an array; use `jq -s '.[0].ref'` or `head -1 | jq .ref`"
+        correct: true
+      - "The keys are `ID` and `Name`, as in the reference"
+      - "JSON output needs `--no-trunc`"
+      - "`--format json` is only accepted by `history inspect`"
+    explain: "Each record is its own object with lower-case keys such as `ref`, `status` and `completed_steps`."
+
+  - id: e-history-filter-ge
+    question: "Which filter lists the builds that took longer than 30 seconds?"
+    options:
+      - text: "`--filter 'duration>30s'`"
+        correct: true
+      - "`--filter 'duration>=30s'`"
+      - "`--filter duration=30s`"
+      - "`--filter 'status!=success'`"
+    explain: "Only `<` and `>` work. The parser finds the `=` in `>=` first, so `duration>=30s` is rejected as an unsupported filter, and `=` is not allowed for durations."
+
+  - id: e-history-status-case
+    question: "`docker buildx history ls` shows two builds with STATUS `Error`, but `--filter status=Error` lists none. What lists them?"
+    options:
+      - text: "`--filter status=error`, plus `status=canceled` for builds that were interrupted"
+        correct: true
+      - "`--filter status=Error --no-trunc`"
+      - "`--filter 'status!=success'`"
+      - "`--filter status=failed`"
+    explain: "Filter values are lower case: running, completed, error and canceled. A build stopped with Ctrl-C shows Error in the table but matches `canceled`."
+
+  - id: e-history-rm-offset
+    question: "What does `docker buildx history rm ^1` do?"
+    options:
+      - text: "It fails with `lease \"ref_^1\": not found`; `rm` takes build IDs, not offsets"
+        correct: true
+      - "It removes the build before the latest one"
+      - "It removes the two latest builds"
+      - "It removes the build cache of that build"
+    explain: "Offsets work for inspect, logs, export and trace. For rm, use the ID from `history ls`; an unknown ID is removed silently with exit status 0."
+
+  - id: e-history-prune
+    question: "After `docker builder prune -af`, what happens to the builder's build records?"
+    options:
+      - text: "They stay; `docker buildx history rm` removes them"
+        correct: true
+      - "They are deleted with the cache"
+      - "Only failed records are kept"
+      - "Their logs are deleted but the records stay"
+    explain: "Prune removes build cache records. Build history is separate, and its logs and traces remain readable."
+
+  - id: e-jaeger-udp
+    question: "A builder has `--driver-opt env.JAEGER_TRACE=localhost:6831` and `network=host`, and Jaeger `all-in-one` 1.76 runs with `-p 6831:6831/udp`. No BuildKit trace arrives. What works instead?"
+    options:
+      - text: "`env.JAEGER_TRACE=http://localhost:14268/api/traces` or `env.OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317`, with that port published"
+        correct: true
+      - "`--progress=rawjson` on every build"
+      - "Setting JAEGER_TRACE in the client's environment only"
+      - "Switching the builder to the docker driver"
+    explain: "A host:port value makes BuildKit send UDP to a Jaeger agent, and current all-in-one images have none. A URL sends to the collector, and OTLP goes over gRPC by default."
+
+  - id: e-rollback-init
+    question: "In a `buildx debug` session, which monitor command restarts the shell on the files the failed step started from?"
+    options:
+      - text: "`rollback --init`"
+        correct: true
+      - "`rollback`"
+      - "`reload`"
+      - "`attach`"
+    explain: "`rollback` restarts on the files the failed command left; `--init` goes back to before the command ran. Both drop your own changes."
+
+  - id: e-metadata-failed
+    question: "What does `docker build --metadata-file build.json .` leave behind when the build fails?"
+    options:
+      - text: "No new build.json; an old one from an earlier run stays as it was"
+        correct: true
+      - "A build.json with an `error` key"
+      - "A build.json with an empty digest"
+      - "A build.json with the last cached layer's digest"
+    explain: "The file is written only for a result. Delete it before the build, or stop on the build's exit status, so a stale digest is never deployed."
+
+  - id: e-progress-var
+    question: "CI exports `BUILDKIT_PROGRESS=rawjson`, and one script runs `docker build --progress=plain .`. What does that build print?"
+    options:
+      - text: "Plain text: Buildx reads the variable only when `--progress` is left at `auto`"
+        correct: true
+      - JSON, because the environment wins over the flag
+      - Both formats, one after the other
+      - An error about two progress modes
+    explain: "The flag decides whenever it is given. Leave it out to let the variable choose."
+
+  - id: e-no-default-load
+    question: "A job sets `BUILDX_NO_DEFAULT_LOAD=yes`, yet builds still end up in the image store. Why?"
+    options:
+      - text: "The value is read with `strconv.ParseBool`, which rejects `yes`, so the variable is ignored"
+        correct: true
+      - The variable only affects Bake
+      - It only works on the `docker` driver
+      - "`yes` means the same as loading"
+    explain: "Use `1` or `true`. Values such as `yes` and `on` are not booleans to Go."
+
+  - id: e-git-dirty
+    question: "`BUILDX_GIT_LABELS=1` is set and the working tree has an uncommitted change. What does the image's revision label hold?"
+    options:
+      - text: "The commit hash alone; `-dirty` is appended only when `BUILDX_GIT_CHECK_DIRTY` is also true"
+        correct: true
+      - The commit hash with `-dirty`
+      - Nothing, because Buildx skips labels for a dirty tree
+      - The word `dirty`
+    explain: "The dirty check runs `git status`, which is why it is a separate switch."
+
+  - id: e-epoch-clamp
+    question: "`SOURCE_DATE_EPOCH` is 1700000000 (November 2023) and the output has `rewrite-timestamp=true`. A file the build adds is dated 2020. What time does it have in the layer?"
+    options:
+      - text: "Still 2020: `rewrite-timestamp` only lowers times that are later than the epoch"
+        correct: true
+      - The epoch, like every other file
+      - The time of the build
+      - "1970-01-01"
+    explain: "It clamps, it does not set. Only times after the epoch become the epoch."
+
+  - id: e-epoch-empty
+    question: "A workflow computes `SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct)` in a job that never ran `actions/checkout`. What happens?"
+    options:
+      - text: "`git log` fails, the variable is empty, and the build ignores an empty value without a warning, so the image carries the build's own time"
+        correct: true
+      - The build fails with an invalid epoch
+      - The epoch becomes 0, so every time is 1970
+      - Buildx reads the time from the Git context instead
+    explain: "Check out the repository first, or set `SOURCE_DATE_EPOCH: context` on the build action."
+
+  - id: e-repro-digest
+    question: "Two builds of the same commit with `SOURCE_DATE_EPOCH` and `rewrite-timestamp=true`, and Buildx's default provenance, give two different tag digests. What should you compare?"
+    options:
+      - text: "The platform's image manifest digest inside the index: the provenance attestation, and so the index, differs between runs"
+        correct: true
+      - The config digest only
+      - Nothing; the build is not reproducible
+      - The digest of the first layer
+    explain: "Even `mode=min` provenance records details of each run. Compare the image manifest, or build with `--provenance=false`."
+
+  - id: e-source-policy
+    question: "Which source policy action rewrites `docker-image://docker.io/library/alpine:3.22` to a reference with a fixed digest?"
+    options:
+      - text: "`CONVERT`, with the pinned reference as the rule's `updates`"
+        correct: true
+      - "`ALLOW`"
+      - "`DENY`"
+      - "`PIN`"
+    explain: "The rule's selector must match the full identifier; a rule that misses does nothing, silently."
+
+  - id: e-zstd-levels
+    question: "Measured on a real layer, which pair of `compression=zstd` levels always produces the same output?"
+    options:
+      - text: "6 and 9, both `SpeedBetterCompression` in klauspost's `EncoderLevelFromZstd`"
+        correct: true
+      - 5 and 6, as the docs' table says
+      - 9 and 22
+      - 0 and 3
+    explain: "Below 3 is fastest, 3 to 5 default, 6 to 9 better, 10 and above best."
+
+  - id: e-force-compression
+    question: "A build with `--output type=image,name=reg/app:1,push=true,compression=zstd` pushes gzip layers. What was missing?"
+    options:
+      - text: "`force-compression=true`: layers that already had a gzip blob, from the base image or the cache, keep it"
+        correct: true
+      - "`compression-level=3`"
+      - "`oci-mediatypes=true`"
+      - A `docker-container` builder
+    explain: "Only layers without a blob are compressed with what you ask for. With force, a blob of the requested algorithm is reused at whatever level it has."
+
+  - id: e-tag-name
+    question: "`docker buildx build -t reg/a:1 --output type=image,name=reg/b:1,push=true .` runs. What reaches the registry?"
+    options:
+      - text: "Only `reg/a:1`: when tags are given they replace `name=`, without a warning"
+        correct: true
+      - Both names
+      - Only `reg/b:1`
+      - Nothing; the build fails
+    explain: "For several names, repeat `-t`, or quote the `name` field: `'type=image,\"name=reg/a:1,reg/a:latest\",push=true'`."
+
+  - id: e-push-by-digest
+    question: "After `push-by-digest=true`, `crane ls` shows no tags for the repository. How do you find the image?"
+    options:
+      - text: "By the manifest digest, from `containerimage.digest` in the `--metadata-file`"
+        correct: true
+      - It was not pushed; push-by-digest only stores locally
+      - Under the tag `latest`
+      - By the config digest that `-q` printed
+    explain: "The docker driver refuses the option. Pushed digests are later joined under one tag with `docker buildx imagetools create`."
+
+  - id: e-oci-mediatypes
+    question: "`--output type=image,name=reg/app:1,push=true,oci-mediatypes=false` fails with `cannot export attestations`. How do you get a Docker v2 manifest?"
+    options:
+      - text: "Add `--provenance=false`, so there is no attestation that needs OCI media types"
+        correct: true
+      - Add `oci-artifact=false`
+      - Use `compression=gzip`
+      - It is impossible with BuildKit
+    explain: "At compatibility version 30, OCI media types are the default whatever the docs' tables say."
+
+  - id: e-annotation-store
+    question: "An image is built with `-t app:1 --annotation org.opencontainers.image.title=App` on the default builder and never pushed. What happens to the annotation?"
+    options:
+      - text: "It is dropped without an error: the Engine's image store does not keep annotations"
+        correct: true
+      - It becomes a label in the image config
+      - It is stored on the image manifest
+      - The build fails
+    explain: "Push the image, and read annotations back with `docker buildx imagetools inspect --raw`."
+
+  - id: e-secret-bare-id
+    question: "`API_TOKEN` is not set in your shell, and the current folder has a file named `API_TOKEN`. What does `docker build --secret id=API_TOKEN .` pass?"
+    options:
+      - text: The contents of the file `API_TOKEN`
+        correct: true
+      - An empty secret
+      - Nothing; the build fails because no source was given
+      - The literal text `API_TOKEN`
+    explain: "With no `src` and no `env`, the client reads the environment variable of that name when it is set, and otherwise a file named after the id."
+
+  - id: e-secret-empty-env
+    question: "`--secret id=npm,env=NPM_TOKEN` is passed, but `NPM_TOKEN` is not set. What does the step's `/run/secrets/npm` hold?"
+    options:
+      - text: Nothing; it is an empty file, and the build goes on
+        correct: true
+      - The build fails before it starts
+      - The file does not exist
+      - The text `NPM_TOKEN`
+    explain: "An explicit `env=` is read without checking that the variable exists, so the secret is empty. Check with `test -s` in the step."
+
+  - id: e-secret-provenance
+    question: What does max-mode provenance record about a build's secret mounts?
+    options:
+      - text: Each secret's id, and whether it was optional, but never its value
+        correct: true
+      - Each secret's value, base64-encoded
+      - Nothing at all
+      - Only the secrets marked `required=true`
+    explain: "The ids are under `buildDefinition.externalParameters.request.secrets`. Build argument values, in contrast, are recorded in max mode."
+
+  - id: e-ssh-key-file
+    question: "Which `--ssh` value gives a build a key without an SSH agent running?"
+    options:
+      - text: "`--ssh default=/path/to/private_key`, for a key with no passphrase"
+        correct: true
+      - "`--ssh default=/path/to/private_key.pub`"
+      - "`--ssh default` with `SSH_AUTH_SOCK` unset"
+      - "`--secret id=ssh,src=/path/to/private_key`"
+    explain: "Buildx reads the key file and serves it from its own agent. Public keys give `ssh: no key found`, and keys with a passphrase are refused."
+
+  - id: e-ssh-context
+    question: "`docker build ssh://git@git.example.com/acme-corp/app.git` has no `--ssh` flag. What happens?"
+    options:
+      - text: Buildx forwards the agent in `SSH_AUTH_SOCK` as `default` by itself
+        correct: true
+      - The clone fails because no key was forwarded
+      - Buildx copies `~/.ssh` into the build
+      - The builder uses its own SSH keys
+    explain: "When the context is an SSH Git address and no `--ssh` was given, Buildx adds `--ssh default`. With no agent, it fails with `make sure SSH_AUTH_SOCK is set`."
+
+  - id: e-add-ssh-hostkey
+    question: How is the server's host key checked when `ADD` fetches a repository over SSH?
+    options:
+      - text: The frontend scans the server's key at build time and trusts it, or turns checking off if the scan fails
+        correct: true
+      - Against the client's `~/.ssh/known_hosts`
+      - Against a `known_hosts` file in the build context
+      - "It fails with `Host key verification failed`"
+    explain: "So `ADD` over SSH trusts whichever server answers. To check the server, clone in `RUN` with a verified `known_hosts`, or pin the commit with `--checksum`."
+
+  - id: e-git-auth-token-header
+    question: "What `Authorization` header does BuildKit send for a Git fetch when the secret `GIT_AUTH_TOKEN` holds `abc`?"
+    options:
+      - text: "`basic` followed by the base64 of `x-access-token:abc`"
+        correct: true
+      - "`Bearer abc`"
+      - "`token abc`"
+      - "`abc`"
+    explain: "`GIT_AUTH_HEADER` is sent as it is, and the `HTTP_AUTH_TOKEN_<hostname>` secrets for plain `ADD` downloads become `Bearer <token>`."
+
+  - id: e-http-auth-host
+    question: "`ADD http://files.example.com:8080/tool.tgz /` needs a token. Which secret id does BuildKit use?"
+    options:
+      - text: "`HTTP_AUTH_TOKEN_files.example.com`"
+        correct: true
+      - "`HTTP_AUTH_TOKEN_files.example.com:8080`"
+      - "`GIT_AUTH_TOKEN.files.example.com:8080`"
+      - "`HTTP_AUTH_TOKEN`"
+    explain: "The HTTP source appends the hostname without the port. The Git source, in contrast, keeps the port in `GIT_AUTH_TOKEN.<host>`."
+
+  - id: e-cache-default-id
+    question: "Which cache mount shares its cache with `RUN --mount=type=cache,target=/cache ...` in another Dockerfile on the same builder?"
+    options:
+      - "`--mount=type=cache,target=/data,id=cache`"
+      - text: "`--mount=type=cache,target=/data,id=/cache`"
+        correct: true
+      - "`--mount=type=cache,target=/cache` with `--build-arg BUILDKIT_CACHE_MOUNT_NS=other`"
+      - None; caches are never shared between Dockerfiles
+    explain: "The default id is the target, and BuildKit prepends the namespace and a `/`, so both ids become `//cache`. `id=cache` becomes `/cache`, and a namespace makes `other//cache`."
+
+  - id: e-cache-no-cache
+    question: What does `docker build --no-cache` do to the build's cache mounts?
+    options:
+      - Nothing; cache mounts are separate from the layer cache
+      - text: It gives each one a new, empty folder, which later builds keep using
+        correct: true
+      - It makes them read-only for that build
+      - It deletes them after the build
+    explain: "`--no-cache-filter` does the same for the stages it names. To rerun a step and keep its cache, change a build argument it uses instead."
+
+  - id: e-cache-rename
+    question: "A step's cache mount changes from `id=deps-a` to `id=deps-b`. Nothing else changes. What does the next build do?"
+    options:
+      - Runs the step with an empty `deps-b` cache
+      - text: Reuses the step from the layer cache, so `deps-b` stays empty for now
+        correct: true
+      - Copies `deps-a` into `deps-b`
+      - Fails, because the id no longer matches
+    explain: "BuildKit leaves a chosen id and the sharing mode out of the step's cache key. Only the default id is kept in the key, so that adding it later does not cause a surprise rebuild."
+
+  - id: e-cache-prune
+    question: Does `docker builder prune -f`, with no filter, remove cache mounts?
+    options:
+      - text: Yes, every cache mount no build is using right now
+        correct: true
+      - No, only `--filter type=exec.cachemount` removes them
+      - No, cache mounts are kept until the builder is removed
+      - Only cache mounts older than 48 hours
+    explain: "Cache mounts are unused build cache like any other. The 48 hours belong to the first default garbage collection policy, not to prune."
+
+  - id: e-cache-export
+    question: "A CI job builds with a cache mount and `--cache-to type=registry,...,mode=max`. The next job, on a fresh runner, uses `--cache-from` and must rerun that step. What is in its cache mount?"
+    options:
+      - The previous job's cache mount, restored from the registry
+      - text: Nothing; exported build cache holds layers, not cache mounts
+        correct: true
+      - Only the files smaller than 500 KiB
+      - The previous job's cache mount, but read-only
+    explain: "The docs point to buildkit-cache-dance for carrying cache mount contents between CI runs."
+
+  - id: e-cache-uid
+    question: "A Dockerfile has `USER app` (UID 1000) and then `RUN --mount=type=cache,target=/home/app/.cache npm ci`. npm fails with Permission denied. What fixes it?"
+    options:
+      - "`sharing=private`"
+      - text: "`uid=1000,gid=1000` on the mount"
+        correct: true
+      - "`rw` on the mount"
+      - Running `chown` in an earlier step
+    explain: "A new cache folder belongs to root with mode 0755. `uid` and `gid` set the owner of a new cache; a `chown` in an earlier step changes the image, not the cache."
+
+  - id: e-apt-docker-clean
+    question: "An apt step uses cache mounts for `/var/cache/apt` and `/var/lib/apt` with `sharing=locked`, but every build downloads the packages again. Why?"
+    options:
+      - text: "The image's `/etc/apt/apt.conf.d/docker-clean` deletes the downloaded `.deb` files after each install"
+        correct: true
+      - "`sharing=locked` empties the cache after each build"
+      - apt ignores folders that are mounted
+      - Cache mounts do not work with Debian images
+    explain: "Remove `docker-clean` and set `Binary::apt::APT::Keep-Downloaded-Packages \"true\"` first, as the reference's apt example does."
+
+  - id: e-mount-order
+    question: "`RUN --mount=size=64m,type=tmpfs,target=/t make` fails with `unexpected key 'size' for mount type 'bind'`. Why?"
+    options:
+      - text: The options are read from left to right, and `size` came before `type=tmpfs`
+        correct: true
+      - tmpfs mounts have no size option
+      - "`64m` must be written in bytes"
+      - The target must be `/tmp`
+    explain: "Without a type the mount is `bind`, and `size` is only valid for tmpfs. Write `type=` first."
+
+  - id: e-bind-upload
+    question: "The only use of the context in a Dockerfile is `RUN --mount=type=bind,source=package.json,target=/app/package.json ...`. The folder also has a 3 GB `videos/` folder. What does the build upload?"
+    options:
+      - The whole folder
+      - text: Only package.json
+        correct: true
+      - Nothing; bind mounts read your disk directly
+      - Everything except what .gitignore lists
+    explain: "The frontend asks the client only for the paths the build uses, so the upload was a few bytes."
+
+  - id: e-tmpfs-default
+    question: How big can a `RUN --mount=type=tmpfs,target=/scratch` mount get when no `size` is given?
+    options:
+      - 64 MiB
+      - Unlimited
+      - text: The kernel's default for tmpfs, half of the memory
+        correct: true
+      - The size of the build context
+    explain: "BuildKit passes a size only when you set one. With `size=64m` the mount shows `size=65536k`."
+
+  - id: e-docker-build-selected
+    question: "`learnbuilder` is selected with `docker buildx use`, and no `--builder` or `BUILDX_BUILDER` is given. Which command builds with it?"
+    options:
+      - "`docker image build .`"
+      - "`docker bake`"
+      - text: "`docker buildx bake`"
+        correct: true
+      - "`docker build .`"
+    explain: "The Docker CLI forwards `docker build`, `docker image build`, `docker bake` and `docker builder …` to Buildx with `BUILDX_BUILDER` set to the current context. Only commands typed as `docker buildx …` (and Compose) read the selection."
+
+  - id: e-builder-precedence
+    question: "`BUILDX_BUILDER=a docker buildx build --builder b .` runs while `c` is selected. Which builder builds?"
+    options:
+      - "`a`"
+      - text: "`b`"
+        correct: true
+      - "`c`"
+      - "`default`"
+    explain: "`--builder` wins, then `BUILDX_BUILDER`, then the selection. The variable is only the flag's default value."
+
+  - id: e-compose-builder
+    question: "`learnbuilder` (docker-container) is selected. What does `docker compose build` do?"
+    options:
+      - Builds with `default`, like `docker build`
+      - Builds with `learnbuilder` and leaves the image in its cache, with a warning
+      - text: Builds with `learnbuilder` and loads the image into the image store
+        correct: true
+      - Fails, because Compose needs the `docker` driver
+    explain: "Compose builds through Buildx's Bake without the CLI shortcut, so it follows the selection, and it loads its results by itself: the output shows `importing to docker` and `sending tarball`."
+
+  - id: e-builder-prune-default
+    question: "`learnbuilder` is selected. Which builder's cache does `docker builder prune -af` empty?"
+    options:
+      - "`learnbuilder`'s"
+      - text: "`default`'s"
+        correct: true
+      - Every builder's
+      - None, it needs `--builder`
+    explain: "`docker builder …` is one of the CLI shortcuts that set `BUILDX_BUILDER` to the context. Use `docker buildx prune --builder learnbuilder` for the container builder."
+
+  - id: e-rm-default
+    question: "What does `docker buildx rm default` do?"
+    options:
+      - Removes the default builder and its cache
+      - Resets it to its first state
+      - text: "Fails: a context's builder cannot be removed, only the context with `docker context rm`"
+        correct: true
+      - Removes the selected builder instead
+    explain: "Every Docker context brings a `docker`-driver builder named after it. Buildx does not store it in `instances/`, so there is nothing to remove."
+
+  - id: e-builder-files
+    question: Where does Buildx record the builders you create and the selected one?
+    options:
+      - In the Docker daemon, next to the images
+      - text: "On the client, in `~/.docker/buildx`: `instances/` and `current`"
+        correct: true
+      - In each builder's state volume
+      - In `/etc/docker/daemon.json`
+    explain: "Builders are client-side. Another user or machine does not see them, and `docker buildx use` only rewrites `current`."
+
+  - id: e-builder-localhost
+    question: "A push to `localhost:5000` works from `default` but fails from a new `docker-container` builder with `connection refused`. What fixes it?"
+    options:
+      - "`--load` before `--push`"
+      - text: "Creating the builder with `--driver-opt network=host`"
+        correct: true
+      - "Adding `--network=host` to the build"
+      - Using `127.0.0.1:5000` instead
+    explain: "The push comes from BuildKit inside its container, where `localhost` and `127.0.0.1` are the container. `--network=host` on the build only affects `RUN` steps."
+
+  - id: e-ms-dup-name
+    question: Two stages are both named `build`. What does `COPY --from=build` read?
+    options:
+      - The first stage named `build`
+      - text: The last stage named `build`; the first one does not even run
+        correct: true
+      - Both, merged
+      - Nothing, the build fails with a parse error
+    explain: "The later stage replaces the earlier one by name. The build succeeds, and only `--check` reports `DuplicateStageName`."
+
+  - id: e-ms-source-root
+    question: "Stage `build` has `WORKDIR /src` and writes `/src/main.go`. Why does `COPY --from=build main.go .` fail with `\"/main.go\": not found`?"
+    options:
+      - text: The source path of `COPY --from` is resolved from the root of the source stage, not its `WORKDIR`
+        correct: true
+      - "`COPY --from` cannot copy `.go` files"
+      - The file is created after the copy runs
+      - "`WORKDIR` is not allowed in a build stage"
+    explain: "Use `src/main.go` or `/src/main.go`. The destination `.` is relative to the current stage's `WORKDIR`."
+
+  - id: e-ms-from-var
+    question: "`COPY --from=${FLAVOR} /which /which` fails. Which change keeps the choice in a build argument?"
+    options:
+      - "Quote it: `COPY --from=\"${FLAVOR}\"`"
+      - Declare `ARG FLAVOR` in the stage that copies
+      - text: "Declare `ARG FLAVOR` globally, add a stage `FROM ${FLAVOR} AS chosen`, and `COPY --from=chosen`"
+        correct: true
+      - Pass `--target ${FLAVOR}`
+    explain: "`--from` does not expand variables; `FROM` expands global arguments, so an empty stage becomes an alias for the chosen one."
+
+  - id: e-ms-legacy
+    question: "For stages `base`, `stage1` (FROM base) and `stage2` (FROM base), which stages does `DOCKER_BUILDKIT=0 docker build --target stage2 .` run?"
+    options:
+      - "`base` and `stage2`"
+      - text: "`base`, `stage1` and `stage2`, one after another"
+        correct: true
+      - "Only `stage2`"
+      - "`stage1` and `stage2` at the same time"
+    explain: "The legacy builder runs every instruction up to the target. BuildKit runs only the stages the target needs, and runs independent stages in parallel."
+
+  - id: e-ms-scratch-name
+    question: "A Dockerfile has `FROM alpine:3.22 AS scratch`, and later `FROM scratch` with one `COPY`. How many layers does the result have?"
+    options:
+      - "1, the `COPY` on the empty image"
+      - "0"
+      - text: "More than 1, because the later stage starts from the `scratch` stage, which is Alpine"
+        correct: true
+      - None, the name `scratch` is a parse error
+    explain: "A stage name shadows the image name. `ReservedStageName` warns about it."
+
+  - id: e-ms-export
+    question: What does `docker build --target export -o out .` produce when `export` is a stage `FROM scratch` with one `COPY`?
+    options:
+      - An image named `out`
+      - text: "The stage's files in the folder `out` on the client, and no image"
+        correct: true
+      - A tar archive called `out`
+      - The last stage as an image, plus the folder `out`
+    explain: "`-o out` means `--output type=local,dest=out`. Starting the stage from `scratch` keeps the folder to the build results alone."
+
+  - id: e-ms-targets-desc
+    question: "Which comment above `FROM base AS test` gives `test` a description in `docker build --call targets`?"
+    options:
+      - "`# runs the test suite`"
+      - "`# Test runs the test suite`"
+      - text: "`# test runs the test suite`"
+        correct: true
+      - "`# description: runs the test suite`"
+    explain: "The comment must start with the stage name, lowercase as the parser stores it, and a space. The description is the rest of the line."
+
+  - id: e-ms-image-id
+    question: "Why does `COPY --from=sha256:16bf… /bin/hello /hello` fail with BuildKit?"
+    options:
+      - The image must be pulled first
+      - text: "`--from` takes a stage, a named context or an image reference, and `sha256:…` is read as a repository called `sha256`"
+        correct: true
+      - Image IDs only work with `ADD`
+      - "`COPY --from` needs `--link` for image IDs"
+    explain: "Use a name and tag, or pin with a digest: `alpine:3.22@sha256:…`. Without the prefix, 64 hex characters are refused as a repository name."
+
+practical:
+  intro: Starting resets the sandbox, so earlier containers do not get in the way. Each task has its own folder under ~/lab/m05/exam.
+  tasks:
+    - id: p-publish
+      title: Test, build and publish
+      goal: |
+        The button below creates `~/lab/m05/exam/app` with `app.sh` and `test.sh`, and starts `registry:3` as `registry` on port 5000. Write a multi-stage Dockerfile based on `alpine:3.22` with:
+
+        - a stage `test` that runs `sh test.sh` on the two scripts
+        - a final stage with `app.sh` in `/app`, run by default with `sh app.sh`, that **depends on the test stage** so a plain build cannot skip it, and that does not contain `test.sh`
+        - a build argument `APP_VERSION` (default `dev`) that reaches the container as the environment variable `APP_VERSION`
+
+        Build it with `APP_VERSION=1.0.0` and push it as `localhost:5000/m05/app:1.0.0` in one command.
+      setup: |
+        mkdir -p /home/learner/lab/m05/exam/app && cd /home/learner/lab/m05/exam/app
+        printf 'echo "app $APP_VERSION"\n' > app.sh
+        printf '[ "$(APP_VERSION=t sh app.sh)" = "app t" ] && echo pass > /tests-passed\n' > test.sh
+        docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
+        docker start registry >/dev/null; sleep 1
+      checks:
+        - name: Pulled from the registry, it prints app 1.0.0
+          run: docker run --rm --pull always localhost:5000/m05/app:1.0.0
+          expect: app 1.0.0
+        - name: test.sh is not in the image
+          run: docker run --rm localhost:5000/m05/app:1.0.0 sh -c 'find / -name test.sh -not -path "/proc/*" 2>/dev/null | wc -l'
+          expect: "0"
+        - name: Breaking app.sh makes a plain build fail
+          run: cd /home/learner/lab/m05/exam/app && cp app.sh app.sh.bak && printf 'echo "broken"\n' > app.sh && if docker build -q -t m05-app:broken . >/dev/null 2>&1; then r=built-anyway; else r=failed; fi; mv app.sh.bak app.sh; echo $r
+          expect: failed
+      solution: |
+        cd /home/learner/lab/m05/exam/app
+        cat > Dockerfile <<'EOF'
+        FROM alpine:3.22 AS test
+        WORKDIR /src
+        COPY app.sh test.sh ./
+        RUN sh test.sh
+
+        FROM alpine:3.22
+        ARG APP_VERSION=dev
+        ENV APP_VERSION=$APP_VERSION
+        WORKDIR /app
+        COPY --from=test /tests-passed /tmp/tests-passed
+        COPY app.sh .
+        CMD ["sh", "app.sh"]
+        EOF
+        docker build --build-arg APP_VERSION=1.0.0 -t localhost:5000/m05/app:1.0.0 --push .
+        cd ~
+
+    - id: p-crossbuild
+      title: Files for two platforms, no emulation
+      goal: |
+        In `~/lab/m05/exam/cross`, write a Dockerfile whose stage `gen` writes the **target** architecture into `/arch` with a `RUN` step, and a `FROM scratch` stage `dist` that holds only `/arch`. Build `dist` for **linux/amd64 and linux/arm64** in one command and export it with the local exporter into `~/lab/m05/exam/cross/dist`.
+
+        The sandbox has no emulation for arm64, so the `RUN` step must not run as arm64.
+      hints:
+        - "`FROM --platform=$BUILDPLATFORM alpine:3.22 AS gen` and `ARG TARGETARCH`."
+      checks:
+        - name: Each platform folder names its architecture
+          run: cat /home/learner/lab/m05/exam/cross/dist/linux_amd64/arch /home/learner/lab/m05/exam/cross/dist/linux_arm64/arch | tr '\n' ' '
+          expect: amd64 arm64
+        - name: The export holds only the arch file
+          run: find /home/learner/lab/m05/exam/cross/dist -type f | sort | tr '\n' ' '
+          expect: /home/learner/lab/m05/exam/cross/dist/linux_amd64/arch /home/learner/lab/m05/exam/cross/dist/linux_arm64/arch
+      solution: |
+        mkdir -p /home/learner/lab/m05/exam/cross && cd /home/learner/lab/m05/exam/cross
+        cat > Dockerfile <<'EOF'
+        FROM --platform=$BUILDPLATFORM alpine:3.22 AS gen
+        ARG TARGETARCH
+        RUN echo "$TARGETARCH" > /arch
+
+        FROM scratch AS dist
+        COPY --from=gen /arch /
+        EOF
+        docker build --platform linux/amd64,linux/arm64 --target dist -o dist .
+        cd ~
+
+    - id: p-secret
+      title: A fingerprint, not the secret
+      goal: |
+        The button below creates `~/lab/m05/exam/secret/creds.txt`. In that folder, write a Dockerfile based on `alpine:3.22` whose `RUN` step receives `creds.txt` as the secret `creds`, **fails the build when the secret is missing**, and writes the SHA-256 hash of the secret (the hash only, 64 hex characters) to `/creds.sha`. Build it as `m05-secret:1`.
+      hints:
+        - "`sha256sum < /run/secrets/creds | cut -d' ' -f1 > /creds.sha`"
+        - "`required=true` on the mount."
+      setup: |
+        mkdir -p /home/learner/lab/m05/exam/secret && cd /home/learner/lab/m05/exam/secret
+        printf 'exam-token-9f8e7d6c5b' > creds.txt
+      checks:
+        - name: /creds.sha matches the hash of creds.txt
+          run: '[ "$(docker run --rm m05-secret:1 cat /creds.sha)" = "$(sha256sum < /home/learner/lab/m05/exam/secret/creds.txt | cut -d" " -f1)" ] && echo match'
+          expect: match
+        - name: The token is not in the history or configuration
+          run: docker image inspect m05-secret:1 >/dev/null && (docker image history --no-trunc m05-secret:1; docker image inspect m05-secret:1) | grep -c exam-token
+          expect: "0"
+        - name: Without the secret, the build fails
+          run: cd /home/learner/lab/m05/exam/secret && if docker build -q --no-cache -t m05-secret:nosecret . >/dev/null 2>&1; then echo built-anyway; else echo failed; fi
+          expect: failed
+      solution: |
+        cd /home/learner/lab/m05/exam/secret
+        printf '%s\n' 'FROM alpine:3.22' "RUN --mount=type=secret,id=creds,required=true sha256sum < /run/secrets/creds | cut -d' ' -f1 > /creds.sha" > Dockerfile
+        docker build --secret id=creds,src=creds.txt -t m05-secret:1 .
+        cd ~

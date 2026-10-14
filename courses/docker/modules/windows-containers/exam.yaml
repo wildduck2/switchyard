@@ -1,0 +1,644 @@
+id: windows-containers-exam
+title: "[[windows-containers]] exam: Windows containers"
+intro: |
+  Questions on how Windows containers work, base images and version compatibility, isolation, Windows Dockerfiles, networks, storage, domain identity and running a Windows Engine. The practical part asks you to build, on the Linux node, one tag for two Windows Server versions and a Windows image whose content comes from a Linux stage.
+passPercent: 80
+minutes: 35
+draw: 25
+
+questions:
+  - id: e-kernel
+    question: "A Nano Server container runs with process isolation on Windows Server 2025. What does the image bring, and what does it take from the host?"
+    options:
+      - "It brings its own kernel and takes only the network from the host"
+      - text: "It brings Windows' user mode system files, from `cmd.exe` to the registry hives, and runs on the host's kernel"
+        correct: true
+      - "It brings nothing but the app; every system file comes from the host through a read-only mount"
+      - "It brings a small Linux kernel that translates Windows calls"
+    explain: "Most of the APIs an app needs come from user mode libraries, so each image carries its own copy. Under process isolation the kernel is the host's, which is why the image's build must fit the host's."
+
+  - id: e-hcs
+    question: "What does a Windows Engine use where a Linux Engine uses `runc`?"
+    options:
+      - "`runc` built for Windows"
+      - text: "The Host Compute Service, reached through `hcsshim` (`com.docker.hcsshim.v1`) or containerd's `runhcs` shim (`io.containerd.runhcs.v1`)"
+        correct: true
+      - "The Host Network Service"
+      - "Hyper-V Manager's PowerShell module"
+    explain: "HCS is a Windows service with a C API. `hcsshim` is Microsoft's Go wrapper for it, and `runhcs` is a fork of `runc` that talks to HCS. HNS does the networks."
+
+  - id: e-cmd-pull
+    question: "On a Linux Engine, `docker pull mcr.microsoft.com/windows/nanoserver:ltsc2022` fails with `no matching manifest`. Pull the tag's Windows x86-64 entry anyway."
+    accept:
+      - docker pull --platform windows/amd64 mcr.microsoft.com/windows/nanoserver:ltsc2022
+      - docker image pull --platform windows/amd64 mcr.microsoft.com/windows/nanoserver:ltsc2022
+    pattern: '^docker (image )?pull --platform[ =]windows/amd64 mcr\.microsoft\.com/windows/nanoserver:ltsc2022$'
+    explain: "`docker pull` asks for the Engine's own platform unless `--platform` names another. The image store keeps files and JSON, so a Linux Engine stores a Windows image without complaint; it just cannot run it."
+
+  - id: e-passwd
+    question: "On a Linux Engine, `docker run --rm mcr.microsoft.com/windows/nanoserver:ltsc2022` fails with `unable to find user ContainerUser: no matching entries in passwd file`. What happened?"
+    options:
+      - "The image is damaged; pull it again"
+      - text: "The Engine resolves a user name through `/etc/passwd` in the image before starting anything, and a Windows image has none"
+        correct: true
+      - "`ContainerUser` must be created with `useradd` first"
+      - "runc started `cmd.exe`, which could not find the user"
+    explain: "It fails with exit code 125 before any process starts. With `-u 0` it gets one step further, to runc, which cannot execute `c:\\windows\\system32\\cmd.exe`, exit 127."
+
+  - id: e-layer-folders
+    question: "`docker export` of a Nano Server container on Linux gives a tar whose two big folders are `Files` and `UtilityVM`. What are they?"
+    options:
+      - text: "`Files` is the container's `C:` drive; `UtilityVM` holds what the small VM of Hyper-V isolation boots, with its own kernel and UEFI boot loader"
+        correct: true
+      - "`Files` holds the app and `UtilityVM` holds Docker's tools"
+      - "`Files` is the registry and `UtilityVM` the drivers"
+      - "Both are copies of Windows for the two architectures"
+    explain: "The utility VM's files are mostly hard links to those under `Files`, so they are stored once. A process-isolated container never uses them."
+
+  - id: e-acl-where
+    question: "Windows files carry ACLs, and a tar header has no field for them. Where does a Windows layer keep each file's security descriptor?"
+    options:
+      - "In a separate `acls.json` blob next to the layer"
+      - "In the image config's `Labels`"
+      - text: "In a PAX extended header of the file's tar entry, `MSWINDOWS.rawsd`, base64-encoded"
+        correct: true
+      - "Nowhere: Windows images have no permissions"
+    explain: "Other PAX headers carry the file attributes (`MSWINDOWS.fileattr`), the creation time and extended attributes. A Windows Engine restores them on NTFS; a Linux Engine ignores them."
+
+  - id: e-nano-lacks
+    question: "Which base image has no PowerShell, WMI or Windows servicing stack?"
+    options:
+      - text: "Nano Server"
+        correct: true
+      - "Server Core"
+      - "Windows Server"
+      - "Windows"
+    explain: "Nano Server has just enough API surface for .NET and modern open source frameworks. An image that needs PowerShell on it adds PowerShell 7, `pwsh`."
+
+  - id: e-gpu
+    question: "A Windows app needs GPU acceleration and the full Windows API. Which base image does Microsoft's guidance point to?"
+    options:
+      - "Nano Server"
+      - "Server Core"
+      - text: "Windows Server, `mcr.microsoft.com/windows/server`"
+        correct: true
+      - "`mcr.microsoft.com/windows:ltsc2022`"
+    explain: "Windows Server has GPU support and no limit on IIS connections. The `windows` image has no 2022 or 2025 tag."
+
+  - id: e-older-image
+    question: "A Windows Server 2025 host must run an image built on Windows Server 2019. How can it?"
+    options:
+      - "With process isolation, since revisions no longer need to match"
+      - text: "Only with Hyper-V isolation, whose utility VM boots the image's own kernel"
+        correct: true
+      - "It cannot run it in any mode"
+      - "Only after `docker image convert` to 2025"
+    explain: "Process isolation needs a build the host supports, by Microsoft's tables. Hyper-V isolation brings a matching kernel, so older images run."
+
+  - id: e-newer-image
+    question: "A Windows Server 2022 host pulls an image built on `nanoserver:ltsc2025`. What can it do?"
+    options:
+      - "Run it with process isolation"
+      - "Run it with Hyper-V isolation only"
+      - text: "Nothing: an image never runs on a host older than itself, in either mode"
+        correct: true
+      - "Run it after setting `os.version` in `daemon.json`"
+    explain: "HCS refuses with `The operating system of the container does not match the operating system of the host. (0xc0370101)`. Rebuild on `ltsc2022`, or run it on a 2025 host."
+
+  - id: e-osversion
+    question: "An image's `OsVersion` is `10.0.20348.5622`. What do `20348` and `5622` mean?"
+    options:
+      - text: "`20348` is the build, Windows Server 2022; `5622` is the revision, the monthly update it was built from"
+        correct: true
+      - "`20348` is the image's size in MB; `5622` its layer count"
+      - "`20348` is the revision; `5622` the build"
+      - "Both are Docker's internal counters"
+    explain: "Process isolation needs matching builds, by the compatibility tables. Since Windows Server 1809, host and image do not need matching revisions."
+
+  - id: e-latest
+    question: "`docker pull --platform windows/amd64 mcr.microsoft.com/windows/nanoserver` fails. Why?"
+    options:
+      - "Nano Server needs a login to MCR"
+      - text: "Without a tag, Docker asks for `latest`, and Microsoft stopped publishing `latest` for Windows base images on April 16, 2019"
+        correct: true
+      - "MCR only serves digests"
+      - "The repository name must end in `.exe`"
+    explain: "Name a release such as `ltsc2022`, or pin a KB tag, a full version like `10.0.20348.5622` or a digest for repeatable builds."
+
+  - id: e-arm64
+    question: "A 64-bit Arm machine running Windows Server 2025 pulls `mcr.microsoft.com/windows/nanoserver:ltsc2025`. Why does it not get an Arm image?"
+    options:
+      - "Windows has no Arm builds"
+      - text: "The `ltsc2025` list has only a `windows/amd64` entry; the Arm images are single manifests under their own tags, such as `ltsc2025-arm64`"
+        correct: true
+      - "Arm images are only for Hyper-V isolation"
+      - "The Engine must be started with `--arch arm64`"
+    explain: "`docker buildx imagetools inspect` shows a list's entries without pulling. For Arm, name the `-arm64` tag."
+
+  - id: e-targetos
+    question: "A Dockerfile has `FROM alpine:3.22 AS base-linux`, `FROM mcr.microsoft.com/windows/nanoserver:ltsc2022 AS base-windows` and `FROM base-${TARGETOS}`. What does `--platform linux/arm64,windows/amd64` build?"
+    options:
+      - "Both bases for each platform"
+      - text: "Each platform from its own base: `TARGETOS` is `linux` or `windows` for the platform being built, and BuildKit builds only the stages it reaches"
+        correct: true
+      - "An error: `FROM` cannot use a build argument"
+      - "Only the Linux entry, since RUN cannot run for Windows"
+    explain: "With only copies and metadata in the Windows stage, BuildKit on Linux builds both entries into one manifest list."
+
+  - id: e-cmd-two-versions
+    question: "In the current folder, build the tag `app` with one `--platform` flag listing Windows Server 2022 and Windows Server 2025 on x86-64, 2022 first, so each entry records its OS version."
+    accept:
+      - docker buildx build --platform "windows(10.0.20348)/amd64,windows(10.0.26100)/amd64" -t app .
+      - docker build --platform "windows(10.0.20348)/amd64,windows(10.0.26100)/amd64" -t app .
+      - docker buildx build -t app --platform "windows(10.0.20348)/amd64,windows(10.0.26100)/amd64" .
+    pattern: '^docker (buildx )?build (--platform[ =]("windows\(10\.0\.20348\)/amd64,windows\(10\.0\.26100\)/amd64"|''windows\(10\.0\.20348\)/amd64,windows\(10\.0\.26100\)/amd64'') (-t|--tag) app|(-t|--tag) app --platform[ =]("windows\(10\.0\.20348\)/amd64,windows\(10\.0\.26100\)/amd64"|''windows\(10\.0\.20348\)/amd64,windows\(10\.0\.26100\)/amd64'')) \.$'
+    explain: "The shell treats parentheses as syntax, so the platform list must be quoted. In the Dockerfile, `TARGETOSVERSION` is `10.0.20348` or `10.0.26100` and can pick a stage."
+
+  - id: e-linux-osversion
+    question: "On a Linux node, `docker image inspect --platform \"windows(10.0.26100)/amd64\" two --format '{{.OsVersion}}'` prints `10.0.20348`. Why?"
+    options:
+      - "The build put the wrong base in the 26100 entry"
+      - text: "A Linux Engine does not use `os.version`; it returned the first `windows/amd64` entry it found"
+        correct: true
+      - "`--platform` is ignored by `docker image inspect`"
+      - "The revision is missing from the platform"
+    explain: "A Windows Engine prefers the entry whose build matches its own. Test version matching on Windows hosts, or read the index and configs from `docker image save`."
+
+  - id: e-isolation-defaults
+    question: "Without `--isolation` or a daemon option, which isolation does a container get on Windows Server, and which on Windows 11?"
+    options:
+      - text: "`process` on Windows Server, `hyperv` on Windows 11"
+        correct: true
+      - "`hyperv` on both"
+      - "`process` on both"
+      - "`hyperv` on Windows Server, `process` on Windows 11"
+    explain: "`dockerd --exec-opt isolation=hyperv`, or `\"exec-opts\": [\"isolation=hyperv\"]` in `daemon.json`, changes the daemon's default."
+
+  - id: e-cmd-hyperv
+    question: "On a Windows Server 2025 host, run `mcr.microsoft.com/windows/servercore:ltsc2019` with `cmd`, interactively with a terminal, in the only isolation mode that can run it."
+    accept:
+      - docker run -it --isolation=hyperv mcr.microsoft.com/windows/servercore:ltsc2019 cmd
+      - docker run --isolation=hyperv -it mcr.microsoft.com/windows/servercore:ltsc2019 cmd
+      - docker run -it --isolation hyperv mcr.microsoft.com/windows/servercore:ltsc2019 cmd
+    pattern: '^docker (container )?run ((-it|-ti) --isolation[ =]hyperv|--isolation[ =]hyperv (-it|-ti)) mcr\.microsoft\.com/windows/servercore:ltsc2019 cmd(\.exe)?$'
+    explain: "Hyper-V isolation boots the image's own 2019 kernel in a utility VM. `docker inspect --format '{{json .HostConfig.Isolation}}'` then prints `\"hyperv\"`."
+
+  - id: e-isolation-linux
+    question: "What does `docker run --rm --isolation=hyperv alpine:3.22 true` do on a Linux Engine?"
+    options:
+      - "Runs alpine in a Hyper-V VM"
+      - "Ignores the flag and runs alpine"
+      - text: "Fails with `invalid isolation (hyperv): linux only supports 'default'`, exit code 125"
+        correct: true
+      - "The CLI refuses the flag before contacting the Engine"
+    explain: "`--isolation` exists on Linux with one value, `default`. `docker info --format '{{json .Isolation}}'` prints `\"\"` on Linux."
+
+  - id: e-boundary
+    question: "A platform will run customers' untrusted Windows containers on shared hosts. Which isolation does Microsoft call a security boundary?"
+    options:
+      - "Process isolation with ContainerUser"
+      - text: "Only Hyper-V isolation; process-isolated containers are not a security boundary"
+        correct: true
+      - "Both, if the host is patched"
+      - "Neither; use separate hosts"
+    explain: "Process-isolated Windows containers share the kernel, as Linux containers do. An escape through Hyper-V isolation goes through the Microsoft Security Response Center."
+
+  - id: e-memory
+    question: "A process-isolated container runs with `-m 2GB` on a host with 16 GB. What does an app inside read as total physical memory?"
+    options:
+      - "2 GB, the limit"
+      - text: "The host's full memory; the limit is enforced by the job object but not reported"
+        correct: true
+      - "Zero"
+      - "2 GB plus the utility VM's overhead"
+    explain: "Under Hyper-V isolation the utility VM is sized for the limit plus a minimal OS, and that size is reported. Under process isolation, tell the app its limit."
+
+  - id: e-cpu-count
+    question: "`docker run --rm --cpu-count 2 alpine:3.22 true` against a Linux Engine prints `\"--cpu-count\" is only supported on a Docker daemon running on windows, but the Docker daemon is running on linux`. Which program refused it?"
+    options:
+      - "dockerd, with `Error response from daemon`"
+      - text: "The CLI, before calling the Engine: it knows which flags are Windows only and asked the Engine its OS when it connected"
+        correct: true
+      - "runc"
+      - "containerd"
+    explain: "There is no `Error response from daemon`, and the exit code is 1. `--cpu-percent`, `--io-maxbandwidth` and `--io-maxiops` are refused the same way."
+
+  - id: e-stop-timeout
+    question: "How long does `docker stop` wait for a Windows container before killing it, by default?"
+    options:
+      - "10 seconds, as on Linux"
+      - text: "30 seconds"
+        correct: true
+      - "60 seconds"
+      - "It never kills a Windows container"
+    explain: "The `docker run` reference: 10 seconds for Linux containers, 30 seconds for Windows containers."
+
+  - id: e-escape-line
+    question: "A Dockerfile's first line is `FROM mcr.microsoft.com/windows/nanoserver:ltsc2022` and its second is `` # escape=` ``. What is the escape character for the rest of the file?"
+    options:
+      - "The backtick, from line 2 on"
+      - text: "Still `\\`: a parser directive must be the first line, so line 2 is an ordinary comment"
+        correct: true
+      - "The build fails with a syntax error"
+      - "Both characters"
+    explain: "Only `\\` and the backtick can be escape characters, and the directive must come before anything else in the file."
+
+  - id: e-exec-json
+    question: "Which line starts `C:\\app\\app.exe` correctly on Windows?"
+    options:
+      - "`ENTRYPOINT [\"C:\\app\\app.exe\"]`"
+      - text: "`ENTRYPOINT [\"C:\\\\app\\\\app.exe\"]`"
+        correct: true
+      - "`ENTRYPOINT ['C:\\app\\app.exe']`"
+      - "`ENTRYPOINT [C:/app/app.exe]`"
+    explain: "The exec form is JSON, so every backslash is doubled, whatever the escape directive. Anything that is not valid JSON, such as single quotes, is treated as shell form."
+
+  - id: e-add-archive
+    question: "A Windows Dockerfile has `ADD app.tar.gz C:/app/`. What ends up in `C:\\app`?"
+    options:
+      - "The unpacked files, as on Linux"
+      - text: "The archive itself: on Windows, ADD does not expand compressed packages"
+        correct: true
+      - "Nothing; ADD is not supported on Windows"
+      - "A folder named `app.tar.gz`"
+    explain: "Microsoft: on Linux ADD expands them on copy, and this functionality is not available in Windows. Unpack in a Linux stage and copy the result, or unpack in a RUN."
+
+  - id: e-workdir
+    question: "BuildKit builds a Windows stage with `WORKDIR C:\\site`. What does `docker image inspect --format '{{.Config.WorkingDir}}'` print?"
+    options:
+      - "`C:\\site`"
+      - text: "`\\site`: the drive letter is dropped, and Windows reads the path on the system drive"
+        correct: true
+      - "`/site`"
+      - "Nothing; WORKDIR is ignored for Windows"
+    explain: "The history shows the stored form, `WORKDIR /site`. `WORKDIR C:/site` records the same `\\site`."
+
+  - id: e-run-on-linux
+    question: "A Linux-only CI runner builds a Windows image whose Windows stage has `RUN powershell -Command Expand-Archive app.zip C:\\app`. What happens, and what is the fix?"
+    options:
+      - "It works slowly under emulation"
+      - text: "The RUN fails at `unable to find user ContainerUser`; do the work in a Linux stage started with `--platform=$BUILDPLATFORM` and `COPY --from` its result"
+        correct: true
+      - "It works if the runner registers QEMU"
+      - "It fails because the Dockerfile has no escape directive"
+    explain: "BuildKit on Linux runs a RUN as a Linux container. A Windows stage that only copies and sets metadata builds fine."
+
+  - id: e-cmd-shell
+    question: "Write the SHELL instruction that makes Windows PowerShell run each following shell-form RUN as `powershell -Command …`."
+    accept:
+      - 'SHELL ["powershell", "-Command"]'
+      - 'SHELL ["powershell", "-command"]'
+    pattern: '^SHELL \["powershell(\.exe)?", ?"-[cC]ommand"\]$'
+    explain: "SHELL must be JSON. Without it, each RUN starts `cmd /S /C` first, which then starts PowerShell."
+
+  - id: e-nat
+    question: "What is to Windows what the `bridge` network is to Linux?"
+    options:
+      - "`transparent`, on an external vSwitch"
+      - text: "The `nat` network the Engine creates on first start, on an internal vSwitch with WinNAT, from 172.16.0.0/16 by default"
+        correct: true
+      - "`host`"
+      - "`l2bridge`"
+    explain: "`-p` on nat becomes a WinNAT port mapping and a firewall rule that HNS writes. `fixed-cidr` in `daemon.json` changes the prefix."
+
+  - id: e-transparent
+    question: "On a physical Windows Server, containers must take addresses from the physical network, from its DHCP server. Which driver?"
+    options:
+      - "nat"
+      - text: "transparent"
+        correct: true
+      - "overlay"
+      - "l2tunnel"
+    explain: "transparent connects containers to the physical network through an external vSwitch. On a VM host it needs MAC address spoofing, and it is not supported on Azure VMs."
+
+  - id: e-outboundnat
+    question: "Containers on an `l2bridge` network cannot reach the outside world. Which option fixes it at network creation?"
+    options:
+      - "`--internal=false`"
+      - text: "`-o com.docker.network.windowsshim.enable_outboundnat=true`"
+        correct: true
+      - "`--ipv6`"
+      - "`-o com.docker.network.bridge.enable_ip_masquerade=true`"
+    explain: "By default l2bridge containers have no HNS OutboundNAT policy. `outboundnat_exceptions` lists destinations to leave un-NATed, such as other containers."
+
+  - id: e-encrypted
+    question: "A mixed swarm needs its overlay traffic to Windows nodes encrypted. What can Docker do?"
+    options:
+      - "`docker network create -d overlay --opt encrypted` works on Windows too"
+      - text: "Nothing: `--opt encrypted` is not supported on Windows, so the application must encrypt, for example with TLS"
+        correct: true
+      - "Use `--internal`"
+      - "Enable IPsec in `daemon.json`"
+    explain: "Other options Windows does not support: `--internal`, `--ipv6`, `--ip-range`, `--aux-address`, `--ipam-driver` and `--ipam-opt` on networks, and `--ip6` and `--dns-option` on containers."
+
+  - id: e-c-drive
+    question: "An installer inside a Windows container checks free space on `C:` and sees 20 GB, though the host has 2 TB free. Why, and how do you change it for one container?"
+    options:
+      - text: "`C:` reports a virtual free size of 20 GB for compatibility; `--storage-opt size=50GB` sets another"
+        correct: true
+      - "The image was built with a 20 GB disk; rebuild it"
+      - "The Engine's data root is full"
+      - "Windows containers cannot use more than 20 GB"
+    explain: "The scratch space is the container's writable layer on NTFS. `--storage-opt size=` maps to HCS's `StorageSandboxSize`."
+
+  - id: e-bind-acl
+    question: "A process-isolated Nano Server container must read `C:\\ContainerData` on the host. To whom do you grant read access on that folder?"
+    options:
+      - "ContainerUser"
+      - text: "Authenticated Users, because ContainerUser exists only inside the container"
+        correct: true
+      - "Everyone, with write access"
+      - "Nobody; bind mounts bypass ACLs"
+    explain: "Under process isolation the container's identity is used and file ACLs are honored. Under Hyper-V isolation, access goes through the utility VM, as LocalSystem."
+
+  - id: e-gmsa-stack
+    question: "A stack file's Windows service has `credential_spec: config: my_credential_spec`. How does the node that runs the task receive it?"
+    options:
+      - "As an environment variable"
+      - text: "The swarm delivers it as a config, and the task's container gets `--security-opt credentialspec=config://<config ID>`"
+        correct: true
+      - "It does not; only `docker compose up` sends it"
+      - "As a bind mount of the file from the manager"
+    explain: "`docker compose up` does not send `credential_spec` to the Engine at all. `docker run` takes `--security-opt \"credentialspec=file://spec.json\"` with the file in the Engine's CredentialSpecs folder."
+
+  - id: e-desktop-docker-users
+    question: "With Windows containers enabled in Docker Desktop, why is adding a colleague to `docker-users` a security decision?"
+    options:
+      - "It shares your Docker Hub login"
+      - text: "Windows containers run directly on the host, not in a VM, and access to the daemon is equivalent to administrative privileges on the host"
+        correct: true
+      - "It disables Enhanced Container Isolation"
+      - "It lets them change Desktop's settings only"
+    explain: "It is the same trade as the `docker` group on Linux. Teams that do not need Windows containers can install with `--no-windows-containers`."
+
+  - id: e-cmd-register
+    question: "On Windows Server, `dockerd.exe` from the static zip is on the PATH. Register it as a Windows service."
+    accept:
+      - dockerd --register-service
+      - dockerd.exe --register-service
+    pattern: '^dockerd(\.exe)? --register-service$'
+    explain: "It registers a service named `docker` that runs dockerd, without starting it: `Start-Service docker` does. `dockerd --unregister-service` removes it."
+
+  - id: e-cmd-validate
+    question: "Check `C:\\ProgramData\\docker\\config\\daemon.json` without starting the Engine, naming the file explicitly."
+    accept:
+      - dockerd --validate --config-file C:\ProgramData\docker\config\daemon.json
+      - dockerd.exe --validate --config-file C:\ProgramData\docker\config\daemon.json
+    pattern: '^dockerd(\.exe)? --validate --config-file[ =]("C:\\ProgramData\\[dD]ocker\\config\\daemon\.json"|C:\\ProgramData\\[dD]ocker\\config\\daemon\.json)$'
+    explain: "It prints `configuration OK`, or the JSON error with exit code 1, as for Microsoft's example with a comma after its last key."
+
+  - id: e-pipe-group
+    question: "A developer who is not an administrator cannot reach the Windows Engine's named pipe. Which `daemon.json` key lets members of a local group use it?"
+    options:
+      - "`\"hosts\": [\"npipe://\"]`"
+      - text: "`\"group\": \"docker\"`"
+        correct: true
+      - "`\"exec-opts\": [\"group=docker\"]`"
+      - "`\"userns-remap\": \"docker\"`"
+    explain: "By default only Administrators may use `\\\\.\\pipe\\docker_engine`. Members of the named group gain what the `docker-users` warning describes."
+
+  - id: e-event-log
+    question: "Where does a Windows Engine write its own log?"
+    options:
+      - "`C:\\ProgramData\\docker\\docker.log`"
+      - text: "To the Windows Application event log, source Docker"
+        correct: true
+      - "To journald"
+      - "Only to `docker logs`"
+    explain: "`Get-EventLog -LogName Application -Source Docker` reads it; `-D` or `\"debug\": true` adds debug entries."
+
+  - id: e-log-monitor
+    question: "An IIS container runs, but `docker logs` shows nothing. What is the usual cause and fix?"
+    options:
+      - "The logging driver is `none`; set `json-file`"
+      - text: "Windows apps log to ETW, the event log or files rather than stdout; run the app under Log Monitor, which copies those to stdout"
+        correct: true
+      - "`docker logs` is not supported for Windows containers"
+      - "IIS logs only with Hyper-V isolation"
+    explain: "Log Monitor goes into ENTRYPOINT or SHELL, with a configuration that names the sources to copy."
+
+  - id: e-swarm-build
+    question: "In a mixed swarm, a service of an `ltsc2025` image is scheduled on a Windows Server 2022 node and fails to start. Why did the scheduler pick that node?"
+    options:
+      - text: "Placement matches OS and architecture, not the Windows build; label nodes by build and add a constraint on the label"
+        correct: true
+      - "The scheduler picks nodes at random"
+      - "`os.version` is only checked with `--isolation=hyperv`"
+      - "Windows nodes ignore Placement.Platforms"
+    explain: "`docker service create` copies the index's platforms into `Placement.Platforms` without `os.version`. A label such as `winbuild=26100` and `--constraint node.labels.winbuild==26100` keep it on the right nodes."
+
+  - id: e-driver-discovery
+    question: "Two containers on the same Windows host must find each other by name. Which drivers give them that, according to Microsoft's service discovery table?"
+    options:
+      - "All five, since HNS runs the DNS for every driver"
+      - text: "`nat` and `overlay` have local discovery; `transparent` has none, and `l2bridge` only with kube-dns"
+        correct: true
+      - "Only `overlay`, because discovery is a swarm feature"
+      - "`transparent` and `l2bridge`, which share the host's own DNS"
+    explain: "It is the single most surprising row of that table: `transparent` puts containers on the physical network with real addresses and still gives them no way to resolve one another. A transparent network is for reaching things, not for finding them."
+
+  - id: e-ipam-by-driver
+    question: "Where does a container's IP address come from on a `transparent` network, compared with `nat`?"
+    options:
+      - "Both from HNS, which owns every Windows network's addressing"
+      - text: "`nat` gets dynamic allocation and assignment by the Host Network Service; `transparent` takes a static address or one from the physical network's own DHCP server"
+        correct: true
+      - "Both from the Docker daemon's IPAM driver, as on Linux"
+      - "`transparent` from HNS and `nat` from the daemon's embedded pool"
+    explain: "The four patterns in Microsoft's IPAM table: HNS for `nat` and `l2bridge`; static or external DHCP for `transparent`; Docker's swarm-managed prefixes assigned through HNS for `overlay`; and \"from plugin\" for `l2tunnel`. Which one applies decides who you ask when an address is wrong."
+
+  - id: e-windowsshim-interface
+    question: "`docker network create -d transparent -o com.docker.network.windowsshim.interface=\"Ethernet 2\" …` - what exactly goes in that value?"
+    options:
+      - "The adapter's description string, as Device Manager shows it"
+      - text: "The adapter's **Name** as PowerShell's `Get-NetAdapter` prints it, which is the physical adapter the external vSwitch binds to; several names separated by commas set up Switch Embedded Teaming"
+        correct: true
+      - "The adapter's MAC address, since names are not stable across reboots"
+      - "The vSwitch's name, which must already exist"
+    explain: "The option applies to every driver except `nat`, which needs no physical adapter. It is also why an adapter is a scarce resource: any given adapter can be bound to only one switch at a time."
+
+  - id: e-networkname-option
+    question: "What does `-o com.docker.network.windowsshim.networkname=<name>` do?"
+    options:
+      - "Renames the Docker network, as an alias to `docker network create <name>`"
+      - text: "Sets the name HNS gives the network, which otherwise differs from the name Docker uses - so the two tools can be made to agree"
+        correct: true
+      - "Sets the DNS suffix containers on the network receive"
+      - "Names the external vSwitch that the driver creates"
+    explain: "Without it you debug across two naming schemes: `docker network ls` shows one name and `Get-HnsNetwork` another for the same network. The option is purely for the humans and tools that have to correlate them."
+
+  - id: e-vlanid-trunk
+    question: "You set `-o com.docker.network.windowsshim.vlanid=42` on a transparent network and tagged traffic does not get through. What does Microsoft's page say to check?"
+    options:
+      - "That every container sets the same VLAN id in its own run command"
+      - text: "That the host's physical adapter is in **trunk** mode, so all tagged traffic reaches the vSwitch, with the container's endpoint port in access mode on the correct VLAN"
+        correct: true
+      - "That the VLAN id is below 1006, the Windows limit"
+      - "That the network uses `l2tunnel`, the only driver supporting VLANs outside Azure"
+    explain: "`vlanid` applies to `transparent` and `l2bridge`, and it sets the VLAN for every endpoint on the network rather than per container. The host-side trunk configuration is outside Docker entirely, which is why the failure looks like a Docker problem and is not one."
+
+  - id: e-no-host-network
+    question: "`docker run --network host` is not supported for Windows containers. What follows?"
+    options:
+      - "Nothing practical; `--network nat` behaves identically"
+      - text: "A Windows container always has its own IP stack, so there is no mode in which it shares the host's addresses and ports directly"
+        correct: true
+      - "Ports cannot be published at all, only mapped through NAT rules you write yourself"
+      - "The container shares the host's stack but Docker refuses to say so"
+    explain: "Two neighbours on the same unsupported list change designs as much: no `--internal`, so Docker cannot build you a network without outside access, and no `--opt encrypted`, so a Windows overlay carries VXLAN in the clear. `docker run` also rejects `--ip6` and `--dns-option`."
+
+  - id: e-ipv6-partial
+    question: "Which Windows network drivers support containers communicating over IPv6?"
+    options:
+      - "All of them from Windows Server 2022, when the host has IPv6 enabled"
+      - text: "`l2bridge` from Windows Server 2022, and `transparent` with self-assigned addresses needing no HNS services; NAT and overlay do not support it"
+        correct: true
+      - "Only `overlay`, which tunnels IPv6 inside VXLAN"
+      - "None: Windows containers are IPv4 only"
+    explain: "\"Partial\" is the accurate word, and the two that do not support it are the default driver and the swarm driver - which between them cover most deployments. A design that requires IPv6 end to end therefore constrains the driver first."
+
+  - id: e-firewall-by-isolation
+    question: "Which firewall filters a Windows container's traffic, and how does it differ by isolation mode?"
+    options:
+      - "The host's Windows Firewall in both modes, since the container has no firewall of its own"
+      - text: "Process-isolated containers use the host's Windows Firewall, enlightened with network namespaces, plus VFP; a Hyper-V isolated container has its own kernel and so runs its own instance of Windows Firewall inside the utility VM"
+        correct: true
+      - "VFP alone in both modes, with Windows Firewall bypassed for containers"
+      - "Process isolation uses VFP alone and Hyper-V isolation uses the host's firewall"
+    explain: "Where you change the defaults follows from that, and it is not uniform: Windows Firewall for process isolation on `transparent` and `nat`; both Windows Firewall and VFP for `l2bridge`, `l2tunnel` and `overlay`; VFP alone for Hyper-V isolation on those three. For Hyper-V isolation on `transparent` and `nat`, Microsoft's page says the default port ACLs currently cannot be reconfigured at all."
+
+  - id: e-timezone-virtualized
+    question: "A Windows container shows the wrong time zone. You fix it on the host. What happens?"
+    options:
+      - "The running container picks it up, since it reads the host's registry"
+      - text: "Nothing: the host's zone is inherited only when the container starts, and a later host change does not reach a running container"
+        correct: true
+      - "The container restarts to apply the new zone"
+      - "The container's zone is unaffected because Windows containers always run UTC"
+    explain: "Setting it inside is the fix - `tzutil /s \"<zone name>\"`, or PowerShell's `Set-TimeZone` - and it has a consequence: once set inside, the configuration is virtualized and the container stops referring to the host at all. It needs `SeTimeZonePrivilege`, which `ContainerAdministrator` has, and Nano Server ships neither tool. Linux containers take their zone from `TZ` or `/etc/localtime` in the image instead."
+
+  - id: e-placement-platforms
+    question: "`docker service create` from a Windows image on a Linux-only swarm leaves the task `Pending` with `no suitable node (unsupported platform on 1 node)`. Where did the platform requirement come from?"
+    options:
+      - "The service's default constraint, which matches the manager's own platform"
+      - text: "`service create` looked the tag up in the registry, pinned it to a digest, and copied the platforms out of the image's index into `Spec.TaskTemplate.Placement.Platforms`"
+        correct: true
+      - "The task tried to start on the node and reported the mismatch back to the scheduler"
+      - "The node refused the task, and the scheduler recorded the refusal as a platform constraint"
+    explain: "Nothing ever ran: the requirement was derived at create time, from the index, before scheduling. The digest pinning happens in the same step, which is why `service inspect` shows the image with a digest you never typed."
+
+  - id: e-multi-os-tag-constraint
+    question: "A stack deploys `hello-world:latest`, whose index has both Linux and Windows entries, to a mixed swarm. What is needed to control where it lands?"
+    options:
+      - "Nothing: the scheduler prefers the OS of the node with most free capacity"
+      - text: "An explicit constraint such as `node.platform.os == windows`, because a multi-OS index satisfies either kind of node and the task could otherwise land on either"
+        correct: true
+      - "A `platform:` key on the service, which Compose translates into a placement rule"
+      - "Separate services per OS, since one service cannot target a multi-OS image"
+    explain: "The derived `Placement.Platforms` only *excludes* nodes the image cannot run on, so a multi-OS image excludes nobody. In a stack file the constraint goes under `deploy.placement.constraints` as `- node.platform.os == windows`, and `node.platform.os` works without any labelling because every node already reports its platform."
+
+  - id: e-routing-mesh-dnsrr
+    question: "Microsoft's swarm page suggests publishing a Windows service with `--publish mode=host,target=80` and `--endpoint-mode dnsrr`. What is that working around?"
+    options:
+      - "A limit of 1024 published ports per Windows node"
+      - text: "The routing mesh, which Windows nodes support only from Windows Server 2019 - `mode=host` publishes each task on its own host port, and `dnsrr` makes the service name resolve to the tasks' addresses instead of a virtual IP, leaving an external load balancer to spread the traffic"
+        correct: true
+      - "The absence of overlay networking on Windows, which the routing mesh requires"
+      - "HNS's inability to allocate more than one endpoint per container"
+    explain: "The two halves go together: without the mesh there is no virtual IP worth resolving to, so `dnsrr` hands out the real task addresses and something outside the swarm does the balancing. The same page's other Windows limit is that data-plane encryption is unsupported."
+
+  - id: e-one-switch-per-adapter
+    question: "`docker swarm init` fails on a Windows Server host that already has a working transparent network, and the host has one network adapter. Why?"
+    options:
+      - "Swarm mode requires the `nat` driver, which a transparent network replaces"
+      - text: "Overlay and transparent networks each need an external vSwitch on a host adapter, and any given adapter can be bound to only one switch at a time - so the existing transparent network has already claimed the only one"
+        correct: true
+      - "A Windows host cannot be a swarm manager, only a worker"
+      - "The transparent network's DHCP addresses conflict with the swarm's managed prefixes"
+    explain: "A single-adapter host therefore has to choose. It also explains a confusing symptom order: the failure arrives at `swarm init` or at overlay creation, long after the transparent network that caused it was created and tested successfully."
+
+practical:
+  intro: Starting resets the sandbox. Work under ~/lab/exam.
+  tasks:
+    - id: p-two-versions
+      title: One tag for two Windows versions
+      goal: |
+        `~/lab/exam/two` has `app.txt`. Write a `Dockerfile` there and build the tag **exam-two** on this Linux node, so that the tag has one entry for each of:
+
+        - `windows(10.0.20348)/amd64`, built on `mcr.microsoft.com/windows/nanoserver:ltsc2022`
+        - `windows(10.0.26100)/amd64`, built on `mcr.microsoft.com/windows/nanoserver:ltsc2025`
+
+        Each entry copies `app.txt` to `C:\app\app.txt`, runs as `ContainerUser` and has the exec-form command `cmd /C type C:\app\app.txt`.
+      hints:
+        - "Name one stage per version, such as `base-10.0.20348`, and pick it with `FROM base-${TARGETOSVERSION}`."
+        - "Quote the platform list: `--platform \"windows(10.0.20348)/amd64,windows(10.0.26100)/amd64\"`. The first build downloads both Nano Server bases, which takes a minute or two."
+        - "In the exec form, the path is JSON: `\"C:\\\\app\\\\app.txt\"`."
+      setup: |
+        docker rmi -f exam-two >/dev/null 2>&1 || true
+        rm -rf /home/learner/lab/exam/two && mkdir -p /home/learner/lab/exam/two
+        echo "exam app v1" > /home/learner/lab/exam/two/app.txt
+      checks:
+        - name: each OS version entry was built on the matching base
+          run: |
+            cd /tmp && rm -rf exam-two.tar exam-two.d && docker image save exam-two -o exam-two.tar 2>/dev/null && mkdir -p exam-two.d && tar -xf exam-two.tar -C exam-two.d blobs && idx=$(docker image inspect exam-two --format '{{.Id}}' | cut -d: -f2) && jq -r '.manifests[] | select(.platform.os=="windows") | .platform["os.version"] + " " + .digest' exam-two.d/blobs/sha256/$idx | while read v d; do c=$(jq -r .config.digest exam-two.d/blobs/sha256/${d#sha256:}); echo "$v=$(jq -r '."os.version"' exam-two.d/blobs/sha256/${c#sha256:} | cut -d. -f1-3)"; done | sort | tr '\n' ' '; rm -rf exam-two.tar exam-two.d
+          expect: 10.0.20348=10.0.20348 10.0.26100=10.0.26100
+        - name: the command and user
+          run: docker image inspect --platform windows/amd64 exam-two --format '{{json .Config.Cmd}} {{.Config.User}}'
+          expect: '["cmd","/C","type","C:\\app\\app.txt"] ContainerUser'
+        - name: app.txt is at C:\app\app.txt
+          run: docker rm -f -v two-check >/dev/null 2>&1; docker create --name two-check exam-two >/dev/null 2>&1; docker export two-check 2>/dev/null | tar -xO Files/app/app.txt 2>/dev/null; docker rm -f -v two-check >/dev/null 2>&1
+          expect: exam app v1
+      solution: |
+        cd /home/learner/lab/exam/two
+        cat > Dockerfile <<'EOF'
+        FROM mcr.microsoft.com/windows/nanoserver:ltsc2022 AS base-10.0.20348
+        FROM mcr.microsoft.com/windows/nanoserver:ltsc2025 AS base-10.0.26100
+        FROM base-${TARGETOSVERSION}
+        COPY app.txt C:/app/app.txt
+        USER ContainerUser
+        CMD ["cmd", "/C", "type", "C:\\app\\app.txt"]
+        EOF
+        docker buildx build -q --platform "windows(10.0.20348)/amd64,windows(10.0.26100)/amd64" -t exam-two .
+
+    - id: p-linux-stage
+      title: A Windows image from a Linux stage
+      goal: |
+        In `~/lab/exam/web`, write a `Dockerfile` whose **first line** makes the backtick the escape character, and build **exam-web** for `windows/amd64` on this node:
+
+        - A Linux stage on the builder's own platform, from `alpine:3.22`, writes `index.html` containing `built for ` followed by the target platform, `built for windows/amd64`.
+        - The final stage, on `mcr.microsoft.com/windows/nanoserver:ltsc2022`, works in `C:\site`, copies `index.html` there, exposes port 8080, runs as `ContainerUser` and has the exec-form command `cmd /C type index.html`.
+      hints:
+        - "`FROM --platform=$BUILDPLATFORM alpine:3.22 AS gen` runs natively; declare `ARG TARGETPLATFORM` in it to read the target."
+        - "`COPY --from=gen /out/index.html .` after `WORKDIR C:\\site`."
+      setup: |
+        docker rmi -f exam-web >/dev/null 2>&1 || true
+        rm -rf /home/learner/lab/exam/web && mkdir -p /home/learner/lab/exam/web
+      checks:
+        - name: the escape directive is the first line
+          run: head -1 /home/learner/lab/exam/web/Dockerfile 2>/dev/null | tr -d '\r'
+          match: '#\s*escape\s*=\s*`\s*'
+        - name: a windows/amd64 image working in \site
+          run: docker image inspect exam-web --format '{{.Os}}/{{.Architecture}} {{.Config.WorkingDir}}'
+          expect: windows/amd64 \site
+        - name: port, user and command
+          run: docker image inspect exam-web --format '{{json .Config.ExposedPorts}} {{.Config.User}} {{json .Config.Cmd}}'
+          expect: '{"8080/tcp":{}} ContainerUser ["cmd","/C","type","index.html"]'
+        - name: index.html was written by the Linux stage for the target
+          run: docker rm -f -v web-check >/dev/null 2>&1; docker create --name web-check exam-web >/dev/null 2>&1; docker export web-check 2>/dev/null | tar -xO Files/site/index.html 2>/dev/null; docker rm -f -v web-check >/dev/null 2>&1
+          expect: built for windows/amd64
+      solution: |
+        cd /home/learner/lab/exam/web
+        cat > Dockerfile <<'EOF'
+        # escape=`
+        FROM --platform=$BUILDPLATFORM alpine:3.22 AS gen
+        ARG TARGETPLATFORM
+        RUN mkdir /out && echo "built for $TARGETPLATFORM" > /out/index.html
+
+        FROM mcr.microsoft.com/windows/nanoserver:ltsc2022
+        WORKDIR C:\site
+        COPY --from=gen /out/index.html .
+        EXPOSE 8080
+        USER ContainerUser
+        CMD ["cmd", "/C", "type", "index.html"]
+        EOF
+        docker buildx build -q --platform windows/amd64 -t exam-web .

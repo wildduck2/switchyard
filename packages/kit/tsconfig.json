@@ -1,0 +1,4 @@
+{
+  "extends": "@switchyard/tsconfig/bun.json",
+  "include": ["src", "cli"]
+}

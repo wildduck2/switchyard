@@ -1,0 +1,747 @@
+id: engine-hardening-exam
+title: "[[engine-hardening]] exam: Engine hardening"
+intro: |
+  The practical part asks you to remap container users, set safe daemon defaults and prove them with docker-bench-security, close a gap in an authorization policy, and run a container the bench does not flag.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: h-rootless-who
+    question: "In rootless mode, what runs as the ordinary user?"
+    options:
+      - text: "dockerd, containerd and the containers, inside a user namespace RootlessKit creates"
+        correct: true
+      - "Only the containers; dockerd stays root"
+      - "Only the docker CLI"
+      - "dockerd, while containerd and runc stay root"
+    explain: "Nothing of a rootless daemon is root on the host. That is the difference from userns-remap, where dockerd is root and only the containers are remapped."
+
+  - id: h-rootless-uid
+    question: "A rootless daemon runs as dev, UID 1000, with `dev:100000:65536` in /etc/subuid. Which host UID does container UID 101 get?"
+    options:
+      - text: "100100"
+        correct: true
+      - "100101"
+      - "1101"
+      - "1000"
+    explain: "Container root is dev itself, and UID 1 onward maps to the range from 100000, so UID n is 100000 + n − 1."
+
+  - id: h-rootless-config
+    question: "Where does a rootless daemon read its configuration?"
+    options:
+      - text: "`~/.config/docker/daemon.json`, in the user's home"
+        correct: true
+      - "`/etc/docker/daemon.json`, like any daemon"
+      - "`/run/user/1000/daemon.json`"
+      - "Nowhere; it only takes flags"
+    explain: "Each user's daemon has its own file, its own data root and its own socket under XDG_RUNTIME_DIR."
+
+  - id: h-rootless-memory
+    question: "A rootless daemon's `docker info` shows `Cgroup Driver: none`. What does `docker run --memory 64m` do?"
+    options:
+      - text: "Starts the container without a memory limit, while `docker inspect` shows 64 MiB"
+        correct: true
+      - "Fails with an error about cgroups"
+      - "Limits the whole rootless daemon to 64 MiB"
+      - "Limits the container through RootlessKit"
+    explain: "Without cgroup v2 and systemd, rootless mode accepts cgroup flags and ignores them."
+
+  - id: h-rootless-port
+    question: "A rootless daemon refuses `-p 80:80`. Which of these let it publish port 80?"
+    options:
+      - text: "`sudo setcap cap_net_bind_service=ep $(which rootlesskit)`, then restart the daemon"
+        correct: true
+      - text: "Setting `net.ipv4.ip_unprivileged_port_start=80` on the host"
+        correct: true
+      - "Running `docker run` with `sudo`"
+      - "Adding `--cap-add NET_BIND_SERVICE` to the container"
+    explain: "The user cannot bind ports below 1024 on the host; the container's capabilities do not change that. Or publish from 1024 up."
+
+  - id: h-rootless-root
+    question: "Does rootless mode stop root on the host from using dev's daemon?"
+    options:
+      - text: "No: it protects the host from the daemon, and root can still use `docker -H unix:///home/dev/.docker/run/docker.sock`"
+        correct: true
+      - "Yes: the socket accepts only dev"
+      - "Yes: RootlessKit hides the daemon from root"
+      - "No, but only while dev is logged in"
+    explain: "Rootless mode limits what the daemon can do to the host, not who can reach it."
+
+  - id: h-rootless-source-ip
+    question: "nginx runs on a rootless daemon behind `-p 8081:80`, on the default bridge, and logs 172.17.0.1 for every client. What makes it log the real client addresses, keeping it on the bridge?"
+    options:
+      - text: "`\"userland-proxy\": false` in `~/.config/docker/daemon.json`, then a restart of the daemon"
+        correct: true
+      - "`--cap-add NET_ADMIN` on the container"
+      - "`\"iptables\": false` in the daemon's configuration"
+      - "Publishing on `127.0.0.1:8081:80` instead"
+    explain: "RootlessKit delivers each connection to 127.0.0.1 in its namespace, where docker-proxy reconnects to nginx from the bridge's address. With the proxy off, a DNAT rule takes the connection and RootlessKit's builtin port driver (v3.0 or later) keeps the client's address."
+
+  - id: h-rootless-netns
+    question: "A rootless daemon was started by `dockerd-rootless.sh` with its defaults. Whose namespaces do you enter with `nsenter -U --preserve-credentials -n` to reach a container's IP address?"
+    options:
+      - text: "RootlessKit's child, whose PID is in `$XDG_RUNTIME_DIR/dockerd-rootless/child_pid`"
+        correct: true
+      - "dockerd's, whose PID is in `$XDG_RUNTIME_DIR/docker.pid`"
+      - "slirp4netns's"
+      - "None: the address is reachable from the host as it is"
+    explain: "With `--detach-netns`, dockerd stays in the host's network namespace, and joining that from the user's namespace fails with `Operation not permitted`. The containers live in the child's detached namespace."
+
+  - id: h-rootless-rm
+    question: "dev uninstalled rootless Docker, and `rm -rf ~/.local/share/docker` fails with `Permission denied` on a volume's files, owned by UID 100999. How does dev remove the directory?"
+    options:
+      - text: "`rootlesskit rm -rf ~/.local/share/docker`"
+        correct: true
+      - "`dockerd-rootless-setuptool.sh uninstall --force`"
+      - "`chown -R dev ~/.local/share/docker` first"
+      - "Only root can ever remove it"
+    explain: "The files belong to a subordinate UID, container UID 1000. RootlessKit runs `rm` as root of a user namespace with dev's mapping, where that UID is mapped and root may delete it. `uninstall` never removes data."
+
+  - id: h-rootless-nproc
+    question: "Without cgroups, the docs replace `--pids-limit=100` with `docker run --user 2000 --ulimit nproc=100`. Why does the `--user 2000` matter?"
+    options:
+      - text: "RLIMIT_NPROC counts every process of the real user ID, and container root is the daemon's user, whose daemon processes already count"
+        correct: true
+      - "Docker ignores `--ulimit` for container root"
+      - "UID 2000 is the only container UID a rootless daemon maps"
+      - "`nproc` limits threads for root and processes for everyone else"
+    explain: "Container UID 2000 is a subordinate host UID that runs nothing else, so the limit counts only that container's processes, and those of any other container running as 2000."
+
+  - id: h-rootless-unsupported
+    question: "Which of these does the docs' list of known limitations say rootless mode does not support?"
+    options:
+      - text: "Overlay networks"
+        correct: true
+      - text: "Exposing SCTP ports"
+        correct: true
+      - text: "AppArmor"
+        correct: true
+      - "Publishing TCP ports"
+    explain: "The docs list AppArmor, checkpoint, overlay networks and exposing SCTP ports. A swarm initializes, but its tasks on an overlay network are rejected, and an SCTP port fails with `no IP addresses specified`."
+
+  - id: h-remap-uid
+    question: "With `\"userns-remap\": \"default\"` and `dockremap:165536:65536`, which host UID runs a container's `--user 1000` process?"
+    options:
+      - text: "166536"
+        correct: true
+      - "166535"
+      - "1000"
+      - "165536"
+    explain: "With userns-remap, container UID n is the range's start plus n. The − 1 belongs to rootless mode."
+
+  - id: h-remap-images
+    question: "Right after turning on userns-remap, `docker image ls` is empty. Why?"
+    options:
+      - text: "The daemon uses a data root of its own for the range, `/var/lib/docker/165536.165536`; the old images wait in `/var/lib/docker`"
+        correct: true
+      - "Remapping deletes images that were pulled as root"
+      - "Images are hidden until each container is started again"
+      - "The containerd store needs a migration command"
+    explain: "Each range has its own data root, so images are pulled again, and come back when remapping is turned off."
+
+  - id: h-remap-refuses
+    question: "On a daemon with userns-remap, which of these are refused unless the container adds `--userns=host`?"
+    options:
+      - text: "`--pid=host`"
+        correct: true
+      - text: "`--network=host`"
+        correct: true
+      - text: "`--privileged`"
+        correct: true
+      - "`--uts=host`"
+    explain: "Sharing the host's PID or network namespace, or privileged mode, would hand the container the host's IDs. A hostname grants nothing."
+
+  - id: h-remap-optout
+    question: "What does `--userns=host` do on a daemon with userns-remap?"
+    options:
+      - text: "Runs that container without remapping, so its root is the host's root"
+        correct: true
+      - "Maps the container to the host user who ran docker"
+      - "Uses the host's /etc/subuid range for that container only"
+      - "Nothing; remapping cannot be skipped"
+    explain: "It is an exception for one container, and the one place where container root is root on the host again."
+
+  - id: h-remap-bind
+    question: "A remapped container's root must write a bind-mounted host folder. What is the right fix?"
+    options:
+      - text: "`sudo chown 165536:165536` the folder, giving it to the range's root"
+        correct: true
+      - "`chmod 777` the folder"
+      - "Run the container with `--user 0`"
+      - "Mount it with `:rw`"
+    explain: "Container root is host UID 165536; give the folder to it rather than to everyone."
+
+  - id: h-remap-store
+    question: "Which image store does a daemon with userns-remap use?"
+    options:
+      - text: "The classic `overlay2` store; the daemon logs that it is disabling the containerd snapshotter"
+        correct: true
+      - "The containerd image store, with remapped snapshots"
+      - "vfs, since overlay cannot remap"
+      - "Whatever the storage-driver key says, unchanged"
+    explain: "`docker info` shows Driver: overlay2 after the restart."
+
+  - id: h-remap-ranges
+    question: "`/etc/subuid` gives `remap` six ranges, in this order: `300000:1000`, `310000:1000`, `320000:1000`, `330000:1000`, `340000:1000` and `350000:60536`. On a daemon with `\"userns-remap\": \"remap\"` and a 6.12 kernel, which host UID runs a container's `--user 5500` process?"
+    options:
+      - text: "350500"
+        correct: true
+      - "305500"
+      - "The container fails: Docker uses only the first five ranges"
+      - "355500"
+    explain: "Each range continues the container IDs where the last one ended, so container UIDs 5000 and up are in the sixth range, from 350000: 350000 + 500. Kernels since 4.16 accept up to 340 lines in `uid_map`, and Docker passes them all."
+
+  - id: h-remap-subgid
+    question: "`userns-remap` is `remap`. `/etc/subuid` has `remap:300000:65536` and `/etc/subgid` has no line for `remap`. What does dockerd print as it fails to start?"
+    options:
+      - text: "`error creating ID mappings: no subuid ranges found for user \"remap\"`"
+        correct: true
+      - "`error creating ID mappings: no subgid ranges found for user \"remap\"`"
+      - "Nothing: it starts and maps GIDs one to one"
+      - "`Error during gid lookup for \"remap\"`"
+    explain: "The same function reads both files and its message always says subuid. Check `/etc/subgid` too."
+
+  - id: h-remap-root-value
+    question: "`daemon.json` sets `\"userns-remap\": \"root\"`. What does the daemon do?"
+    options:
+      - text: "Logs that user namespaces are OFF, yet still uses the `overlay2` graph driver, in `/var/lib/docker/0.0`"
+        correct: true
+      - "Runs exactly as with no `userns-remap` key"
+      - "Refuses to start"
+      - "Maps container root to host root through a user namespace"
+    explain: "An empty mapping turns the namespaces off, but the snapshotter switch and the data root only check that the key is set, and the root pair of an empty mapping is 0 and 0."
+
+  - id: h-remap-default-range
+    question: "On node 1, with no `dockremap` user and `learner:100000:65536` in /etc/subuid, `\"userns-remap\": \"default\"` makes Docker create `dockremap`. Which range does Docker give it?"
+    options:
+      - text: "`100000:65536`, the learner's own range"
+        correct: true
+      - "`165536:65536`, the first range after every other user's"
+      - "None: the daemon refuses to start until a range is added by hand"
+      - "`231072:65536`, after a gap of one range"
+    explain: "Docker takes the first block of 65,536 from 100000 up, avoiding only the ranges of root, the user that runs the daemon. Create `dockremap` yourself, with a range that overlaps no one's."
+
+  - id: h-remap-exec
+    question: "On a remapped daemon, which command runs a process in a container with the host's user IDs?"
+    options:
+      - text: "None of these: `docker exec` has no `--userns` flag; start the container with `--userns=host` instead"
+        correct: true
+      - "`docker exec --userns=host web id`"
+      - "`docker exec --privileged web id`"
+      - "`docker exec --user 0 web id`"
+    explain: "A process run with `docker exec` joins the container's own namespaces, its user namespace included. Only `docker run` and `docker create` take `--userns=host`."
+
+  - id: h-defaults-icc-scope
+    question: "`\"icc\": false` is set and the daemon restarted. Which containers can no longer reach each other directly?"
+    options:
+      - text: "Containers on the default bridge"
+        correct: true
+      - "Containers on every network, Compose's included"
+      - "Containers on networks created after the restart"
+      - "Only containers started with `--link`"
+    explain: "It is the default bridge's option; a network of your own needs `com.docker.network.bridge.enable_icc=false`."
+
+  - id: h-defaults-icc-still
+    question: "With `\"icc\": false`, how can a container on the default bridge still reach nginx in another container there?"
+    options:
+      - text: "Through a port nginx publishes, at the node's address"
+        correct: true
+      - "Through nginx's container address, over UDP"
+      - "Only by joining nginx's network namespace with `--network container:`"
+      - "It cannot reach it in any way"
+    explain: "The rule drops traffic between the containers' addresses on docker0; published ports go through the node."
+
+  - id: h-defaults-ip
+    question: "`\"ip\": \"127.0.0.1\"` is set. A Compose project publishes `8080:80` without an address. Where does it listen?"
+    options:
+      - text: "On every address, `0.0.0.0` and `[::]`: the key only reaches the default bridge"
+        correct: true
+      - "On 127.0.0.1 only"
+      - "On 127.0.0.1 for IPv4 and nowhere for IPv6"
+      - "Nowhere; Compose refuses a port without an address"
+    explain: "Compose networks are networks of their own; give them `host_binding_ipv4`, or write the address in `ports`."
+
+  - id: h-defaults-nnp-see
+    question: "The daemon sets `no-new-privileges`. Where do you see that a container got it?"
+    options:
+      - text: "`NoNewPrivs: 1` in `/proc/<pid>/status`, and `name=no-new-privileges` in `docker info`"
+        correct: true
+      - "In the container's `HostConfig.SecurityOpt`"
+      - "In `docker inspect`'s `Config.Env`"
+      - "Nowhere; it is not visible"
+    explain: "`docker inspect` shows only what the container asked for, so SecurityOpt stays empty."
+
+  - id: h-defaults-seccomp-missing
+    question: "`seccomp-profile` names a file that does not exist. What happens when the daemon restarts?"
+    options:
+      - text: "It does not start"
+        correct: true
+      - "It starts, and every container fails to start"
+      - "It starts with the builtin profile and a warning"
+      - "It starts, and containers run without seccomp"
+    explain: "A missing file stops the daemon; a file with broken JSON lets it start and fails every container."
+
+  - id: h-defaults-builtin
+    question: "The daemon's own seccomp profile breaks one container. What is the better opt-out?"
+    options:
+      - text: "`--security-opt seccomp=builtin`, which gives it Docker's default profile"
+        correct: true
+      - "`--security-opt seccomp=unconfined`"
+      - "`--privileged`"
+      - "`--cap-add ALL`"
+    explain: "`unconfined` removes the filter altogether; `builtin` goes back to Docker's default."
+
+  - id: h-defaults-restart
+    question: "After changing `no-new-privileges`, `icc`, `ip` or `seccomp-profile`, what applies them?"
+    options:
+      - text: "A restart of the daemon"
+        correct: true
+      - "A reload (SIGHUP)"
+      - "Recreating each container"
+      - "Nothing; they apply as soon as the file is saved"
+    explain: "None of these keys reload."
+
+  - id: h-authz-when
+    question: "When does the daemon ask an authorization plugin about a request?"
+    options:
+      - text: "Before handling it, with the request, and after, with the response"
+        correct: true
+      - "Only before handling it"
+      - "Only for requests that create containers"
+      - "Once per client connection"
+    explain: "AuthZReq carries method, URI and body; AuthZRes carries the response. Every plugin in the list must allow both."
+
+  - id: h-authz-gaps
+    question: "A policy refuses `POST /containers/create` when `HostConfig.Privileged` is true, and nothing else. What still gets through?"
+    options:
+      - text: "`docker exec --privileged` into a running container"
+        correct: true
+      - text: "`docker run -v /:/host`"
+        correct: true
+      - "`docker run --privileged`"
+      - text: "Builds, which reach the plugin as `/session` and `/grpc` with no body"
+        correct: true
+    explain: "Exec has its own endpoint and flag, binds are separate fields, and a build's steps never show up as container requests."
+
+  - id: h-authz-down-running
+    question: "The plugin process dies while the daemon runs. What happens to `docker ps`?"
+    options:
+      - text: "It fails, after a wait, with `connection refused` for the plugin's socket"
+        correct: true
+      - "It works, because the daemon allows requests when no plugin answers"
+      - "It works until the daemon restarts"
+      - "It hangs forever"
+    explain: "The daemon fails closed: every request needs the plugin. Supervise the plugin, and start it before dockerd."
+
+  - id: h-authz-down-start
+    question: "`daemon.json` lists a plugin whose socket nothing listens on. What happens when dockerd starts?"
+    options:
+      - text: "It does not start: `failed to validate authorization plugin`"
+        correct: true
+      - "It starts without the plugin and logs a warning"
+      - "It starts and refuses every request"
+      - "It starts and allows every request"
+    explain: "The daemon activates each plugin at start, so the plugin must be running first."
+
+  - id: h-authz-user
+    question: "Why is the request's `User` field empty when you use the Docker socket?"
+    options:
+      - text: "The daemon only fills it from a TLS client certificate; on the unix socket it does not know who is asking"
+        correct: true
+      - "The CLI leaves it out unless you pass `--user`"
+      - "Only root's requests carry a user"
+      - "The plugin must ask for it in its activation"
+    explain: "A policy per person needs TLS with client certificates, or a proxy in front of the socket."
+
+  - id: h-authz-paths
+    question: "A policy allows binds whose source starts with `/srv/`. Why must it normalize the path first?"
+    options:
+      - text: "A source like `/srv/../etc` starts with `/srv/` and is really `/etc`"
+        correct: true
+      - "The daemon sends paths in base64"
+      - "The daemon resolves symlinks before asking the plugin"
+      - "Paths arrive in lower case"
+    explain: "The plugin sees the path as written; `os.path.normpath` turns it into the folder it names."
+
+  - id: h-cis-run
+    question: "How do you run docker-bench-security from its checkout?"
+    options:
+      - text: "`cd` into its folder and run `bash docker-bench-security.sh` as root"
+        correct: true
+      - "`sh /opt/docker-bench-security/docker-bench-security.sh` from anywhere"
+      - "`docker scan --cis`"
+      - "`docker info --bench`"
+    explain: "It reads its checks from ./tests, and some checks misread their input under a sh that is not bash."
+
+  - id: h-cis-before-restart
+    question: "You add `\"no-new-privileges\": true` to daemon.json and run check 2.14 before restarting. It shows PASS. Why?"
+    options:
+      - text: "The check reads daemon.json, not what the running daemon does"
+        correct: true
+      - "The key applies without a restart"
+      - "The bench restarts the daemon before checking"
+      - "2.14 always passes on Engine 29"
+    explain: "2.2, 2.14 and 2.16 read the file; check `docker info` after the restart."
+
+  - id: h-cis-selinux
+    question: "A container on a host without SELinux passes 5.3, \"SELinux security options are set\". What did it most likely have?"
+    options:
+      - text: "Any `--security-opt`, such as `no-new-privileges`"
+        correct: true
+      - "An SELinux label that Docker added by itself"
+      - "Nothing; 5.3 is skipped without SELinux"
+      - "`--privileged`"
+    explain: "The check only tests that SecurityOpt is not empty."
+
+  - id: h-cis-empty
+    question: "`-i web` matches no image name, and check 4.6 shows PASS. What was checked?"
+    options:
+      - text: "No image at all: a check with nothing to look at passes"
+        correct: true
+      - "Every image on the host"
+      - "The image of the container named web"
+      - "Only images with a HEALTHCHECK"
+    explain: "Know what a PASS covered before trusting it."
+
+  - id: h-cis-score
+    question: "What is the bench's score good for?"
+    options:
+      - text: "Comparing two runs of the same host: scored PASS adds one, scored WARN takes one away"
+        correct: true
+      - "Comparing two hosts, since it is out of 100"
+      - "Proving compliance with the CIS benchmark"
+      - "Counting manual recommendations"
+    explain: "INFO and NOTE leave it alone, and the checks that apply differ from host to host."
+
+  - id: h-cis-exception
+    question: "Check 4.5 wants Docker Content Trust. What should you do about it today?"
+    options:
+      - text: "Record an exception and exclude it with `-e check_4_5`; verify images with cosign or Notation instead"
+        correct: true
+      - "Set `DOCKER_CONTENT_TRUST=1` on every host"
+      - "Ignore the whole container_images group"
+      - "Run the bench as a non-root user so the check is skipped"
+    explain: "Content trust is being retired and its signing service shuts down on December 8, 2026."
+
+  - id: h-cis-json
+    question: "Which option gives a CI job a report it can read with jq?"
+    options:
+      - text: "`-l FILE`, which also writes `FILE.json`"
+        correct: true
+      - "`-p`"
+      - "`-b`"
+      - "`-c json`"
+    explain: "`jq -e '[.tests[].results[] | select(.result == \"WARN\")] | length == 0'` then fails the job on any warning."
+
+  - id: h-lsm-default
+    question: "On an Ubuntu host with AppArmor, what confines a container started with no security options?"
+    options:
+      - text: "Docker's builtin seccomp profile and the `docker-default` AppArmor profile"
+        correct: true
+      - "Only the builtin seccomp profile"
+      - "Only `docker-default`"
+      - "Nothing until `--security-opt` is given"
+    explain: "Seccomp filters system calls and AppArmor the objects they reach; Docker applies both by default."
+
+  - id: h-lsm-privileged
+    question: "What does `--privileged` do to a container's AppArmor profile and SELinux labels?"
+    options:
+      - text: "AppArmor runs it unconfined, and SELinux labeling is turned off"
+        correct: true
+      - "It keeps docker-default and container_t"
+      - "It gets the daemon's own profile and label"
+      - "Nothing; privileged only adds capabilities"
+    explain: "`docker inspect` even shows `label=disable` in the container's SecurityOpt."
+
+  - id: h-lsm-z
+    question: "On a host with SELinux, two services must both write `./shared`. Which mount do they use?"
+    options:
+      - text: "`./shared:/shared:z`"
+        correct: true
+      - "`./shared:/shared:Z`"
+      - "`--mount type=bind,src=./shared,dst=/shared,z`"
+      - "`./shared:/shared` with `label=disable` on both"
+    explain: "`Z` gives the folder one container's categories; `z` shares it. `--mount` cannot relabel."
+
+  - id: h-lsm-socket
+    question: "On a host with SELinux, a monitoring container needs the Docker socket. What is the usual answer?"
+    options:
+      - text: "`--security-opt label=disable` for that container, since the socket must keep its label"
+        correct: true
+      - "`-v /var/run/docker.sock:/var/run/docker.sock:Z`"
+      - "`:z` on the socket"
+      - "Turning SELinux off on the host"
+    explain: "Relabeling the socket for one container would take it from the daemon and every other client."
+
+  - id: h-lsm-sandbox
+    question: "In the sandbox, `docker run --security-opt apparmor=my-profile alpine true` works though my-profile was never loaded. What does that prove?"
+    options:
+      - text: "Nothing: on a kernel without AppArmor, Docker stores the option and applies none of it"
+        correct: true
+      - "That my-profile is valid"
+      - "That Docker loaded my-profile from /etc/apparmor.d"
+      - "That the container is unconfined on every host"
+    explain: "Test profiles and labels on a host that runs the same module as production."
+
+  - id: h-lsm-template
+    question: "Why copy Docker's AppArmor template from the moby/profiles commit in your Engine's go.mod rather than from main?"
+    options:
+      - text: "A newer template may use fields the Engine does not provide, and then the profile fails to load"
+        correct: true
+      - "main is not licensed for production"
+      - "The daemon checks the template's checksum"
+      - "main's template is for SELinux"
+    explain: "The daemon logs `Failed to load default apparmor profile` and keeps the profile it loaded before."
+
+  - id: h-lsm-template-missing
+    question: "`apparmor-profile` names a template that does not exist, on a host without AppArmor. What happens when the daemon restarts?"
+    options:
+      - text: "It does not start: `opening AppArmor profile ... failed`"
+        correct: true
+      - "It starts, since the host has no AppArmor"
+      - "It starts and uses Docker's own template"
+      - "It starts and every container fails"
+    explain: "The daemon reads and parses the template at start on any host; only rendering and loading need AppArmor."
+
+  - id: h-eci-runtime
+    question: "With Enhanced Container Isolation on, which runtime does `docker inspect --format '{{.HostConfig.Runtime}}'` show?"
+    options:
+      - text: "`sysbox-runc`"
+        correct: true
+      - "`runc`"
+      - "`io.containerd.runc.v2`"
+      - "Whatever `--runtime` asked for"
+    explain: "ECI ignores `--runtime`, so a container cannot opt back into runc."
+
+  - id: h-eci-uidmap
+    question: "With ECI on, what does `cat /proc/self/uid_map` show in a container?"
+    options:
+      - text: "`0 100000 65536`, a range of its own"
+        correct: true
+      - "`0 0 4294967295`"
+      - "`0 1000 1`"
+      - "Nothing; the file is hidden"
+    explain: "Without ECI, container root is the VM's root, `0 0 4294967295`."
+
+  - id: h-eci-retag
+    question: "The socket allowlist has `docker:cli`. Someone tags their own image `docker:cli` and mounts the socket. What happens?"
+    options:
+      - text: "It is refused, because its digest does not match docker:cli's in the registry"
+        correct: true
+      - "It starts, because the name matches"
+      - "It starts, with every command blocked"
+      - "It starts only with `allowDerivedImages`"
+    explain: "Docker Desktop compares digests, not names."
+
+  - id: h-eci-wsl
+    question: "Where does ECI leave a gap that a developer can use to change the Engine's settings?"
+    options:
+      - text: "On the WSL 2 backend, where `wsl -d docker-desktop` opens a root shell in the VM"
+        correct: true
+      - "On the Hyper-V backend"
+      - "On macOS"
+      - "Nowhere, once ECI is locked"
+    explain: "Use the Hyper-V backend where it matters."
+
+  - id: h-eci-before
+    question: "ECI was turned on while containers were running. Which containers does it protect?"
+    options:
+      - text: "Only containers created after it was turned on"
+        correct: true
+      - "Every container, once each restarts"
+      - "Every container at once"
+      - "Only privileged containers"
+    explain: "Remove existing containers before turning it on."
+
+  - id: h-eci-restricted-mount
+    question: "With ECI on, `docker run -v /etc/docker/daemon.json:/mnt/daemon.json alpine` fails. Why?"
+    options:
+      - text: "The path is a restricted host mount: Sysbox refuses mounts of the VM's own configuration"
+        correct: true
+      - "The file does not exist in the Docker Desktop VM"
+      - "Bind mounts need `allowDerivedImages`"
+      - "Only read-only mounts of it are refused"
+    explain: "The error reads `can't mount /etc/docker/daemon.json because it's configured as a restricted host mount`. Folders you share from your own machine still mount normally; the VM's files do not."
+
+  - id: h-eci-derived
+    question: "A Paketo buildpack builds an ephemeral local image and runs it with the Docker socket. What makes that work under ECI?"
+    options:
+      - text: "`allowDerivedImages: true`, with the buildpack's base image in the allowlist and pulled locally"
+        correct: true
+      - "Adding the ephemeral image's name to `imageList`"
+      - "Nothing: local-only images can never mount the socket"
+      - "A `commandList` of type `allow`"
+    explain: "A derived image has no digest in any registry, so it is allowed by its parentage instead. It must be local only, the base must already be pulled, and validation adds up to a second to each container start."
+
+  - id: h-eci-build-driver
+    question: "Which Buildx driver is protected by ECI on every Docker Desktop version and backend?"
+    options:
+      - text: "`docker-container`"
+        correct: true
+      - "`docker`, the default"
+      - "`remote`"
+      - "None; builds are never protected"
+    explain: "The default `docker` driver is protected from Docker Desktop 4.30, except on WSL 2. `docker-container` always is, and is also the way to run a build that needs `--network=host` or the `network.host` and `security.insecure` entitlements, which ECI otherwise refuses."
+
+  - id: h-eci-k8s
+    question: "Which Docker Desktop Kubernetes provisioner runs its nodes in ECI-protected containers?"
+    options:
+      - text: "`kind`"
+        correct: true
+      - "`kubeadm`"
+      - "Both"
+      - "Neither; Kubernetes always runs unprotected"
+    explain: "With the legacy `kubeadm` provisioner a privileged pod can reach the VM. The `kind` provisioner runs each node in a protected container, and is faster and able to make multi-node clusters besides."
+
+  - id: h-eci-procfs
+    question: "A container started a second ago reads `/proc/uptime`. What does it see with ECI on, and what without?"
+    options:
+      - text: "Its own uptime with ECI, because Sysbox emulates the file per container; the VM's uptime without"
+        correct: true
+      - "The VM's uptime either way: `/proc/uptime` is not namespaced"
+      - "Its own uptime either way: the kernel namespaces it"
+      - "An empty file with ECI on"
+    explain: "The kernel does not namespace `/proc/uptime`, so without ECI the container reports how long the Docker Desktop VM has been up. Sysbox emulates parts of /proc and /sys per container, which both hides VM information and lets workloads that write non-namespaced `/proc/sys` values run safely."
+
+practical:
+  intro: Starting resets the sandbox. Preparing a task restores the node's default daemon.json, so check each task before you prepare the next. Work under ~/lab.
+  tasks:
+    - id: p-remap
+      title: Remapped containers, and one exception
+      goal: |
+        Turn on user namespace remapping with the default user, keeping the node's other settings; the node has a `dockremap` user with the range `165536:65536`. Then run **web** from `nginx:alpine`, publishing container port 80 on host port 8083, and **probe** from `alpine:3.22` running `sleep infinity` in the node's network namespace.
+      setup: |
+        sudo sandbox-dockerd config-reset >/dev/null 2>&1
+        sudo sandbox-dockerd start >/dev/null 2>&1
+        # dockremap with the range the lesson gives it: Docker's own pick would be the learner's
+        if ! id dockremap >/dev/null 2>&1; then
+          sudo adduser --system --shell /bin/false --no-create-home --disabled-login --disabled-password --group dockremap >/dev/null 2>&1
+          sudo usermod -v 165536-231071 -w 165536-231071 dockremap
+        fi
+        docker rm -f web probe >/dev/null 2>&1; true
+      checks:
+        - name: The daemon remaps and keeps the mirror
+          run: echo $(docker info -f '{{json .SecurityOptions}}' | grep -o name=userns) $(docker info -f '{{.RegistryConfig.Mirrors}}')
+          expect: name=userns [http://mirror:5000/]
+        - name: web's root is the first ID of dockremap's range
+          run: docker exec web cat /proc/1/uid_map | tr -s ' ' | sed 's/^ //'
+          expect: 0 165536 65536
+        - name: web answers on port 8083
+          run: curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8083/
+          expect: "200"
+        - name: probe shares the node's network, outside the remapping
+          run: docker inspect -f '{{.State.Running}} {{.HostConfig.NetworkMode}} {{.HostConfig.UsernsMode}}' probe
+          expect: true host host
+      solution: |
+        jq '. + {"userns-remap": "default"}' /etc/docker/daemon.json > /tmp/daemon.json && sudo cp /tmp/daemon.json /etc/docker/daemon.json
+        sudo sandbox-dockerd restart
+        docker run -d --name web -p 8083:80 nginx:alpine
+        docker run -d --name probe --userns=host --network host alpine:3.22 sleep infinity
+
+    - id: p-defaults
+      title: Safe defaults, proven by the bench
+      goal: |
+        Make these the daemon's defaults, keeping the node's other settings, and restart it:
+
+        - no container gains privileges through setuid programs
+        - containers on the default bridge cannot reach each other, and `-p` without an address publishes on `127.0.0.1`
+        - containers keep running while the daemon restarts
+        - containers log with the `local` driver
+
+        Then save docker-bench-security's report of the daemon section as `~/lab/cis/exam.log`, with `exam.log.json` beside it.
+      setup: |
+        sudo sandbox-dockerd config-reset >/dev/null 2>&1
+        sudo sandbox-dockerd start >/dev/null 2>&1
+        rm -rf /home/learner/lab/cis/exam.log /home/learner/lab/cis/exam.log.json; true
+      checks:
+        - name: The running daemon has the defaults and keeps the mirror
+          run: echo $(docker info -f '{{json .SecurityOptions}}' | grep -o name=no-new-privileges) $(docker info -f '{{.LiveRestoreEnabled}} {{.LoggingDriver}} {{.RegistryConfig.Mirrors}}')
+          expect: name=no-new-privileges true local [http://mirror:5000/]
+        - name: The default bridge drops traffic between containers and publishes on 127.0.0.1
+          run: docker network inspect bridge -f '{{index .Options "com.docker.network.bridge.enable_icc"}} {{index .Options "com.docker.network.bridge.host_binding_ipv4"}}'
+          expect: false 127.0.0.1
+        - name: The report's only warnings are 2.9, 2.12 and 2.16
+          run: jq -r '[.tests[].results[] | select(.result == "WARN") | .id] | join(" ")' /home/learner/lab/cis/exam.log.json
+          expect: 2.9 2.12 2.16
+      solution: |
+        jq '. + {"no-new-privileges": true, "icc": false, "ip": "127.0.0.1", "live-restore": true, "log-driver": "local"}' /etc/docker/daemon.json > /tmp/daemon.json && sudo cp /tmp/daemon.json /etc/docker/daemon.json
+        sudo sandbox-dockerd restart
+        mkdir -p /home/learner/lab/cis
+        cd /opt/docker-bench-security && bash docker-bench-security.sh -b -c docker_daemon_configuration -l /home/learner/lab/cis/exam.log
+
+    - id: p-authz
+      title: A policy for the node's namespaces
+      goal: |
+        The authorization plugin from "Authorization plugins" runs, with its policy in `~/lab/authz/policy.py`, which refuses privileged containers. Extend `decide` so that it also refuses containers that share the node's network or its PID namespace. Containers on networks of their own, such as **appnet**, stay allowed, and privileged containers stay refused.
+      setup: |
+        sudo sandbox-dockerd config-reset >/dev/null 2>&1
+        sudo sandbox-dockerd start >/dev/null 2>&1
+        rm -f /home/learner/lab/authz/policy.py
+        @include shared/plugin.sh
+        cd /home/learner/lab/authz
+        sudo ss -xlpn | awk '$5 == "/run/docker/plugins/no-privileged.sock"' | grep -o 'pid=[0-9]*' | cut -d= -f2 | xargs -r sudo kill
+        sudo rm -f /run/docker/plugins/no-privileged.sock
+        sudo setsid nohup python3 plugin.py >> plugin.log 2>&1 </dev/null &
+        for i in $(seq 1 25); do [ -S /run/docker/plugins/no-privileged.sock ] && break; sleep 0.2; done
+        jq '. + {"authorization-plugins": ["no-privileged"]}' /etc/docker/daemon.json > /tmp/daemon.json && sudo cp /tmp/daemon.json /etc/docker/daemon.json
+        sudo sandbox-dockerd reload >/dev/null 2>&1
+        docker network create appnet >/dev/null 2>&1; true
+      checks:
+        - name: Plain containers and containers on appnet are allowed
+          run: docker run --rm alpine:3.22 echo plain-ok 2>&1; docker run --rm --network appnet alpine:3.22 echo appnet-ok 2>&1
+          expect: |-
+            plain-ok
+            appnet-ok
+        - name: The node's network and PID namespace are refused
+          run: for o in "--network host" "--pid host"; do docker run --rm $o alpine:3.22 true 2>&1 | grep -q 'authorization denied by plugin' && echo refused || echo allowed; done
+          expect: |-
+            refused
+            refused
+        - name: Privileged containers are still refused
+          run: docker run --rm --privileged alpine:3.22 true 2>&1 | grep -q 'authorization denied by plugin' && echo refused || echo allowed
+          expect: refused
+      solution: |
+        cat > /home/learner/lab/authz/policy.py <<'EOF'
+        def decide(method, path, body):
+            """None allows the request; a string refuses it, and is what the client sees"""
+            if method == "POST" and path == "/containers/create":
+                host = body.get("HostConfig") or {}
+                if host.get("Privileged"):
+                    return "privileged containers are not allowed"
+                if host.get("NetworkMode") == "host" or host.get("PidMode") == "host":
+                    return "containers may not share the node's network or PIDs"
+            return None
+        EOF
+
+    - id: p-bench
+      title: A container the bench does not flag
+      goal: |
+        Run **api** with `docker run`, from `nginxinc/nginx-unprivileged:alpine`, serving on port 8084 of the node's loopback address only (the image listens on 8080), so that docker-bench-security's checks 4.1, 5.11, 5.12, 5.13, 5.14, 5.26, 5.27 and 5.29 pass for it. Its health check must pass, and it runs every 5 seconds.
+      setup: |
+        sudo sandbox-dockerd config-reset >/dev/null 2>&1
+        sudo sandbox-dockerd start >/dev/null 2>&1
+        docker rm -f api >/dev/null 2>&1; true
+      checks:
+        - name: api serves on 127.0.0.1:8084 only
+          run: curl -s -o /dev/null -w '%{http_code} ' http://127.0.0.1:8084/; docker port api 8080
+          expect: 200 127.0.0.1:8084
+        - name: The bench's checks pass for api
+          run: docker ps -q -f name=^api$ | grep -q . && cd /opt/docker-bench-security && bash docker-bench-security.sh -b -c check_4_1,check_5_11,check_5_12,check_5_13,check_5_14,check_5_26,check_5_27,check_5_29 -i api 2>/dev/null | grep -E '^\[(PASS|WARN)\] [0-9]' | cut -d' ' -f1,2
+          expect: |-
+            [PASS] 4.1
+            [PASS] 5.11
+            [PASS] 5.12
+            [PASS] 5.13
+            [PASS] 5.14
+            [PASS] 5.26
+            [PASS] 5.27
+            [PASS] 5.29
+        - name: The health check passes
+          run: for i in $(seq 1 20); do s=$(docker inspect -f '{{.State.Health.Status}}' api 2>/dev/null); [ "$s" = healthy ] && break; sleep 1; done; echo $s
+          expect: healthy
+      solution: |
+        docker run -d --name api --read-only --tmpfs /tmp -m 128m --cpus 0.5 --pids-limit 100 \
+          --security-opt no-new-privileges -p 127.0.0.1:8084:8080 \
+          --health-cmd 'wget -qO- http://127.0.0.1:8080/ >/dev/null || exit 1' --health-interval 5s \
+          nginxinc/nginx-unprivileged:alpine

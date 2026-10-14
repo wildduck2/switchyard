@@ -1,0 +1,547 @@
+id: capstone-release-pipeline-exam
+title: "[[capstone-release-pipeline]] exam: Capstone"
+intro: |
+  The theory part asks about the decisions behind the release pipeline: the registry, the build, the signature, the gate, the stack and the swarm that runs it. The practical part asks you to find three bugs that let a gate pass images it must refuse, and to fix a stack file and ship release 2 through the whole pipeline.
+passPercent: 80
+minutes: 30
+draw: 15
+
+questions:
+  - id: e-registry-name
+    question: "Why do the nodes pull from `127.0.0.1:5000` and not from `node1:5000`?"
+    options:
+      - text: "Engines speak plain HTTP to registries on 127.0.0.0/8, and the routing mesh makes 127.0.0.1:5000 the registry on every node; node1:5000 would need insecure-registries on each node"
+        correct: true
+      - "node1 is not a valid registry name"
+      - "Each node runs its own registry on 127.0.0.1"
+      - "Only the leader may be named in an image reference"
+    explain: "`--publish 5000:5000` puts the registry on the routing mesh, so every node listens on 5000 and forwards to its task on node1."
+
+  - id: e-registry-moves
+    question: "The registry's constraint `node.hostname==node1` is removed, and its task moves to node2. What does node2's task serve?"
+    options:
+      - text: "An empty registry: its named volume is created on node2, and the releases are in the volume on node1"
+        correct: true
+      - "The same releases, since swarm volumes are replicated"
+      - "Nothing: registries cannot move"
+      - "The releases, copied by the swarm when the task moved"
+    explain: "A named volume belongs to its node. Storage that any node reaches, such as S3, is what a registry needs to move."
+
+  - id: e-buildplatform
+    question: "Bake builds linux/amd64 and linux/arm64 on an arm64 node, with `FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build`. How is the amd64 binary made?"
+    options:
+      - text: "The arm64 golang image runs natively and cross-compiles, with GOOS and GOARCH set from TARGETOS and TARGETARCH"
+        correct: true
+      - "The amd64 golang image runs under emulation"
+      - "Bake sends the amd64 build to an amd64 node of the swarm"
+      - "Go detects the target platform from the image tag"
+    explain: "`$BUILDPLATFORM` pins the build stage to the builder's platform; the target platform only reaches the compiler, through the ARGs."
+
+  - id: e-scratch-user
+    question: "The final stage is `FROM scratch`. Why is its user `65532:65532` and not a name?"
+    options:
+      - text: "There is no /etc/passwd in the image to look a name up in, so a name would keep the container from starting"
+        correct: true
+      - "Names are not allowed in USER"
+      - "65532 is the only UID a swarm accepts"
+      - "A name would make the image run as root"
+    explain: "A numeric user needs no lookup, and is still not root."
+
+  - id: e-unknown
+    question: "The release's index lists `linux/amd64`, `linux/arm64` and two `unknown/unknown` manifests. What are the last two?"
+    options:
+      - text: "Attestation manifests, the SBOM and provenance of each platform, marked unknown so no Engine picks one to run"
+        correct: true
+      - "Manifests for platforms Bake could not detect"
+      - "Signatures pushed by cosign"
+      - "Empty manifests Bake adds for Windows"
+    explain: "Each points to its image manifest with the annotation `vnd.docker.reference.digest`."
+
+  - id: e-meta-json
+    question: "Where does the pipeline take the digest it signs, gates and deploys?"
+    options:
+      - text: "From meta.json, written by `--metadata-file`: the `containerimage.digest` of the target that was pushed"
+        correct: true
+      - "From `docker images`, after the build"
+      - "From the tag, with `crane digest status:2`, after the build"
+      - "From the provenance of the previous release"
+    explain: "A tag can move between the build and the signature; meta.json records what this build pushed."
+
+  - id: e-sign-where
+    question: "The registry has no referrers API. Where does `cosign sign` put the signature of `status@sha256:f6bab195…`?"
+    options:
+      - text: "In the same repository, under the tag `sha256-f6bab195…`, the fallback of the OCI distribution specification"
+        correct: true
+      - "In a repository named status-signatures"
+      - "In Rekor, the transparency log"
+      - "Inside the image's index, as a third manifest"
+    explain: "The tag holds an index whose manifest is the signature, with the signed image as its subject."
+
+  - id: e-sign-platform
+    question: "The pipeline signed the index. Why does `cosign verify` of the arm64 manifest's own digest say `no signatures found`?"
+    options:
+      - text: "A signature covers one digest, and the arm64 manifest has its own; `--recursive` would sign it too"
+        correct: true
+      - "arm64 images cannot be signed"
+      - "The signature expired"
+      - "cosign only verifies indexes"
+    explain: "An Engine pulling by the index digest runs what the index lists, so signing the index covers what the swarm deploys."
+
+  - id: e-annotation
+    question: "The signature carries `release=2`, and the gate could require it with `-a release=2`. Can someone with push access to the registry change it to `release=3`?"
+    options:
+      - text: "Not without the key: the annotation is inside the signed statement, and changing it breaks the signature"
+        correct: true
+      - "Yes, by editing the manifest's annotations"
+      - "Yes, by pushing a new tag"
+      - "Only if Rekor is off"
+    explain: "The manifest's own annotations are not signed; cosign checks the ones in the in-toto statement."
+
+  - id: e-tlog
+    question: "Why does every `cosign verify` of the pipeline pass `--insecure-ignore-tlog=true`?"
+    options:
+      - text: "The signatures were made with a signing configuration that lists no services, so they have no transparency log entry to check"
+        correct: true
+      - "The registry does not support transparency logs"
+      - "It makes verification faster"
+      - "The key has no password"
+    explain: "The bundle shows `tlogEntries: 0`. A signature made with cosign's defaults would have one, and would be public."
+
+  - id: e-forged
+    question: "`forged@sha256:f6bab195…` has the digest of release 1 and a valid signature, made with another key. Why does the gate refuse it?"
+    options:
+      - text: "cosign looks for signatures in the forged repository, where the only one does not verify with cosign.pub"
+        correct: true
+      - "The digest is on a deny list"
+      - "Trivy finds the copy vulnerable"
+      - "Copies have no SBOM"
+    explain: "The team's signature lives beside the digest in the status repository. Copying an image does not copy it."
+
+  - id: e-trivy-platform
+    question: "Why does the gate run Trivy once per platform, with `--platform`?"
+    options:
+      - text: "Given an index, Trivy scans linux/amd64 unless told otherwise, and fails on an image with no amd64 manifest"
+        correct: true
+      - "Trivy cannot read indexes"
+      - "To run the scans in parallel"
+      - "Trivy's database differs per platform"
+    explain: "A vulnerable package in the arm64 image alone would pass a scan of amd64."
+
+  - id: e-unfixed
+    question: "Why does the gate pass `--ignore-unfixed` to Trivy?"
+    options:
+      - text: "A vulnerability with no fixed version cannot be removed by a rebuild, so it should not block every release; it is triaged instead"
+        correct: true
+      - "Unfixed vulnerabilities are false positives"
+      - "Trivy cannot report them for Go binaries"
+      - "It skips the database update"
+    explain: "The gate blocks what the team can act on: a fix exists and the release does not have it."
+
+  - id: e-sbom-empty
+    question: "For `nosbom:1`, `docker buildx imagetools inspect --format '{{json .SBOM}}'` prints `{}`. What does the gate do with it?"
+    options:
+      - text: "`jq length` gives 0, which is not greater than 0, so the gate refuses it for having no SBOM"
+        correct: true
+      - "It passes: an empty SBOM is valid"
+      - "It crashes, because the output is not an array"
+      - "It asks Trivy to generate one"
+    explain: "A multi-platform release gives a map with one entry per platform; a single-platform image with an SBOM gives `{\"SPDX\": …}`."
+
+  - id: e-digest-required
+    question: "stack.yaml has `image: 127.0.0.1:5000/status@${DIGEST:?set DIGEST to the digest the gate passed}`. What does `docker stack deploy` do when DIGEST is not set?"
+    options:
+      - text: "Stops with that message, and deploys nothing"
+        correct: true
+      - "Deploys `127.0.0.1:5000/status@`, which fails on each node"
+      - "Deploys the latest tag"
+      - "Asks for the digest"
+    explain: "Without `:?`, the empty variable gives an invalid reference, and an error that says nothing about DIGEST."
+
+  - id: e-start-first
+    question: "An update of 3 replicas with `order: start-first` and `parallelism: 1`: how many healthy tasks serve during it?"
+    options:
+      - text: "At least 3: each new task is healthy before an old one stops"
+        correct: true
+      - "2, while each task is replaced"
+      - "Exactly 4 throughout"
+      - "None during the monitor period"
+    explain: "With `stop-first`, the default, one old task stops first, and 2 serve for a moment."
+
+  - id: e-one-failure
+    question: "With `failure_action: rollback`, `monitor: 15s` and `max_failure_ratio` at its default, the first new task fails its health check. What happens?"
+    options:
+      - text: "The update fails at once, and the swarm rolls the whole service back to the previous spec"
+        correct: true
+      - "The swarm tries the next task, and rolls back after three failures"
+      - "The update pauses until someone acts"
+      - "The failed task is restarted until it is healthy"
+    explain: "A `max_failure_ratio` of 0 means a single failure fails the update. `pause`, the default action, would stop halfway instead."
+
+  - id: e-rollback-seen
+    question: "How does a pipeline tell that `docker stack deploy -d=false` ended in a rollback?"
+    options:
+      - text: "By reading `docker service inspect --format '{{.UpdateStatus.State}}'`, which says rollback_completed; the command exits 0 either way"
+        correct: true
+      - "The command exits 1"
+      - "The command prints nothing"
+      - "The stack is removed"
+    explain: "Read it after the update ends: right after `-d=false` returns, the state can still be `updating`."
+
+  - id: e-gate-vs-health
+    question: "Release 3 fails every health check, yet the gate passed it. What kept it from serving?"
+    options:
+      - text: "Its task never became healthy, so it never joined the load balancer, and the update's failure rolled it back"
+        correct: true
+      - "The gate removed it from the registry"
+      - "The watcher refused its answers"
+      - "cosign refused to verify it"
+    explain: "The gate asks whether an image may run; the health check asks whether it works."
+
+  - id: e-promoted
+    question: "After `docker node promote node2 node3`, when do the new managers count towards the quorum?"
+    options:
+      - text: "When `docker node ls` shows them Reachable, having joined Raft; `.Spec.Role` says manager before that"
+        correct: true
+      - "At once, when the command returns"
+      - "After the next election"
+      - "After the Engine on each node restarts"
+    explain: "Here, promotion took about 30 seconds. Until then, `.ManagerStatus` is null."
+
+  - id: e-heartbeat
+    question: "node3's Engine stops. How do the managers find out, and what does `docker node inspect` then say?"
+    options:
+      - text: "Its heartbeats, every 5 seconds by default, stop; the node's status becomes down with the message `heartbeat failure`"
+        correct: true
+      - "node3 sends a goodbye message, and its status becomes drained"
+      - "The registry reports it"
+      - "They do not, until someone runs `docker node rm`"
+    explain: "`docker swarm update --dispatcher-heartbeat` sets the period."
+
+  - id: e-four-of-three
+    question: "While node3 is down, `docker service ls` shows `4/3`. Why?"
+    options:
+      - text: "Four tasks were last reported running: three on the nodes that are up and node3's, which cannot report that it stopped"
+        correct: true
+      - "The swarm keeps a spare task during failures"
+      - "The update scaled the service"
+      - "node2 runs two containers per task"
+    explain: "node3's task already has the desired state Shutdown; when node3 is back, it reports the task stopped."
+
+  - id: e-rebalance
+    question: "node3 is back and runs nothing. Why does `docker service update --force --update-order stop-first` spread the tasks where `--force` with start-first may not?"
+    options:
+      - text: "With stop-first, the old task stops counting before its replacement is placed, so the scheduler sends the new task to the node with the fewest"
+        correct: true
+      - "stop-first makes the scheduler ignore the manager"
+      - "start-first cannot place tasks on a node that was down"
+      - "stop-first moves the tasks back to their old nodes"
+    explain: "The scheduler picks the node with the fewest tasks of the service, then the fewest in all. With start-first, the old task still counts on its node."
+
+  - id: e-stale-vxlan
+    question: "node3's first task after its Engine restarted is rejected: `error creating vxlan interface: file exists`. What fixes it?"
+    options:
+      - text: "Deleting the VXLAN interface left in node3's own network namespace, `vx-<VNI>-<network ID>`, which nothing uses"
+        correct: true
+      - "Removing the overlay network"
+      - "Restarting the swarm with --force-new-cluster"
+      - "Demoting node3"
+    explain: "The overlay driver creates the interface in the node's namespace, then moves it into the network's; one left behind blocks the next."
+
+  - id: e-back-to-stack
+    question: "After `--update-order stop-first`, how is the service put back in line with stack.yaml without restarting its tasks?"
+    options:
+      - text: "`docker stack deploy` with DIGEST set to the digest that runs: the update config changes, and the task spec does not"
+        correct: true
+      - "`docker service rollback`"
+      - "`docker service update --force` again"
+      - "Removing the stack and deploying it again"
+    explain: "`docker stack deploy` keeps the service's ForceUpdate counter, so the same tasks keep running."
+
+  - id: e-cmd-bake
+    question: "Build release 2 from `docker-bake.hcl`, whose `VERSION` variable names the release, and write the results of the build to `meta.json`."
+    accept:
+      - VERSION=2 docker buildx bake --metadata-file meta.json
+      - VERSION=2 docker buildx bake --metadata-file=meta.json
+      - VERSION=2 docker buildx bake --metadata-file meta.json status
+      - VERSION=2 docker buildx bake --metadata-file=meta.json status
+    pattern: '^VERSION=2 docker buildx bake --metadata-file[ =]meta\.json( status| default)?$'
+    explain: "A Bake variable takes its value from the environment variable of the same name. The Bake file's output pushes, so no `--push` is needed."
+
+  - id: e-cmd-verify
+    question: "Verify `127.0.0.1:5000/status@$DIGEST` with `cosign.pub`, expecting no transparency log entry, and require the annotation `release=2`."
+    accept:
+      - cosign verify --key cosign.pub --insecure-ignore-tlog=true -a release=2 127.0.0.1:5000/status@$DIGEST
+      - cosign verify --key cosign.pub --insecure-ignore-tlog -a release=2 127.0.0.1:5000/status@$DIGEST
+      - cosign verify --insecure-ignore-tlog=true --key cosign.pub -a release=2 127.0.0.1:5000/status@$DIGEST
+      - cosign verify --key cosign.pub -a release=2 --insecure-ignore-tlog=true 127.0.0.1:5000/status@$DIGEST
+    pattern: '^(?=.* --key cosign\.pub )(?=.* --insecure-ignore-tlog(=true)? )(?=.* (-a|--annotations) release=2 )cosign verify( (--key cosign\.pub|--insecure-ignore-tlog(=true)?|(-a|--annotations) release=2)){3} 127\.0\.0\.1:5000/status@\$DIGEST$'
+    explain: "It exits 0 and prints the verified payloads only when a signature from that key carries release=2."
+
+  - id: e-cmd-promote
+    question: "Make node2 and node3 managers, in one command, from node1."
+    accept:
+      - docker node promote node2 node3
+      - docker node promote node3 node2
+    pattern: '^docker node promote (node2 node3|node3 node2)$'
+    explain: "`docker node update --role manager` does the same for one node at a time."
+
+  - id: e-cosign-password
+    question: "`cosign generate-key-pair` is run with `COSIGN_PASSWORD=lab-pass` set. What does the variable do, and what happens without it?"
+    options:
+      - "It seeds the key material, so the same password always makes the same key pair"
+      - text: "It is the password `cosign.key` is encrypted with; without it cosign asks for a password twice"
+        correct: true
+      - "It is the annotation written into every signature made with the key"
+      - "It unlocks the registry; the key itself is never encrypted"
+    explain: "`cosign.pub` is the public half, which anyone verifying gets - here the gate. In a real pipeline the private key lives in a secret store or a KMS and `COSIGN_PASSWORD` comes from a CI secret."
+
+  - id: e-offline-signing-config
+    question: "The team signs with `--signing-config offline.json`, built with `--no-default-fulcio --no-default-rekor --no-default-tsa --no-default-oidc`. What is the point of a file whose two remaining objects are empty?"
+    options:
+      - "The empty objects are a bug in cosign 3; the flags alone do the work"
+      - "It makes signing faster by skipping network calls that would succeed anyway"
+      - text: "`rekorTlogConfig` and `tsaConfig` hold how many logs and timestamp authorities a signature needs, so with no services listed there is nothing to satisfy"
+        correct: true
+      - "It tells the registry not to accept signatures from public services"
+    explain: "Each `--no-default-...` removes one public service: Fulcio, Rekor, a timestamp authority, and the OIDC issuer. A release in a private registry should not be published to a public log, and the gate then verifies with `--insecure-ignore-tlog=true`."
+
+  - id: e-sig-manifest-shape
+    question: "The signature's own manifest has a config of `application/vnd.oci.empty.v1+json`, 2 bytes long, with an `artifactType`. Why is the config empty?"
+    options:
+      - "The config is filled in later, when the signature is first verified"
+      - text: "There is no image to configure: the signature is the single layer, and `artifactType` says the manifest holds a Sigstore bundle"
+        correct: true
+      - "Its content moved to the annotations, which carry the signature instead"
+      - "An empty config is what marks the manifest as unsigned"
+    explain: "The bundle is a layer of `application/vnd.dev.sigstore.bundle.v0.3+json`. A registry with no referrers API keeps this manifest under the fallback tag instead of linking it to the subject."
+
+  - id: e-stop-grace
+    question: "stack.yaml sets `stop_grace_period: 10s`, which is also the default. Why write it down?"
+    options:
+      - "Without it the swarm would use the image's `STOPSIGNAL` timeout instead"
+      - "It is required whenever `stop_signal` is not set"
+      - text: "It records the decision next to the handler it depends on: the service gives requests in flight 5 seconds, so 10 leaves room to spare"
+        correct: true
+      - "Writing it makes the swarm send SIGTERM rather than SIGKILL"
+    explain: "`stop_grace_period` is the time between SIGTERM and SIGKILL. A value that merely matches the default still says that someone checked it against the code."
+
+  - id: e-image-healthcheck
+    question: "The stack file has no `healthcheck:` key, yet a new task stays in `starting` until it is healthy. Where does the check come from?"
+    options:
+      - "The swarm's default check, a TCP connection to the published port"
+      - "`docker stack deploy` adds one when `update_config` sets `monitor`"
+      - text: "The image's own `HEALTHCHECK`, which is where the check belongs - next to the binary it checks"
+        correct: true
+      - "The gate writes it into the stack file after Trivy passes"
+    explain: "A task runs only once it is healthy, and with `order: start-first` the old task is stopped only then. That is what keeps a release which never becomes healthy from ever replacing anything."
+
+  - id: e-restart-any-reason
+    question: "`restart_policy` has `condition` at its default. A task's container exits 0, on purpose. What does the swarm do?"
+    options:
+      - "Nothing: a clean exit is treated as the task finishing"
+      - text: "Restarts it 2 seconds later, because the policy restarts a container that stops for any reason, with `max_attempts` unlimited by default"
+        correct: true
+      - "Restarts it only if the health check was failing when it exited"
+      - "Marks the service `complete` and stops scheduling it"
+    explain: "The swarm starts the replacement on whichever node the scheduler picks, which is why a service can drift off the node it started on."
+
+  - id: e-scheduler-order
+    question: "A new task has to be placed. Among the nodes that can run it, how does the scheduler choose?"
+    options:
+      - "The node with the most free memory, then the most free CPU"
+      - "Round-robin over the nodes, in the order they joined"
+      - text: "Fewest tasks of this service first; among those, fewest tasks in all. A node with five or more failures of the service in the last five minutes goes last whatever its counts"
+        correct: true
+      - "The manager that is the leader, unless a constraint forbids it"
+    explain: "Eligible means ready, active, meeting the constraints and having the resources the task reserves. node1 always carries one task more in all here, the registry."
+
+  - id: e-start-first-counting
+    question: "An update with `order: start-first` leaves the tasks unevenly spread, with one node empty. Why can the scheduler not see that coming?"
+    options:
+      - "It places all the new tasks at once, before any counts change"
+      - "It ignores tasks of the service being updated"
+      - text: "A task counts on its node until its desired state passes `Running`, so the slot being replaced still counts on its old node and every node looks as busy as before"
+        correct: true
+      - "Counts are only refreshed every 30 seconds, so the update outruns them"
+    explain: "By the time slot 2's old task stopped, node1 had none left - but the decision had already been made. `--update-order stop-first` frees the slot first, which is why it spreads where `--force` with start-first may not."
+
+practical:
+  intro: Starting resets the sandbox and brings back the swarm, the registry, the keys, the Dockerfile, the Bake file and release 1, built and signed. That takes a minute or two. Work in ~/lab/release.
+  setup: |
+    @include shared/swarm.sh
+    @include shared/app.sh
+    @include shared/registry.sh
+    @include shared/build.sh
+    @include shared/release.sh
+  tasks:
+    - id: p-gate
+      title: A gate that lets everything through
+      goal: |
+        The button below pushes four images that must not be deployed: `unsigned:1`, `forged:1`, signed with another key, `nosbom:1` and `old:1`, which has fixable HIGH vulnerabilities. It also writes `~/lab/release/gate.sh`, a gate with the rules of the course, which passes all four.
+
+        Find its three bugs, and fix them, so that `./gate.sh IMAGE@DIGEST` refuses the four images and an image named by a tag, and still passes release 1 by its digest.
+      setup: |
+        @include shared/suspects.sh
+        cd /home/learner/lab/release
+        [ -s gate.sh ] || cat > gate.sh <<'GATE'
+        #!/bin/sh
+        # gate.sh IMAGE@DIGEST: exits 0 only for a release that may be deployed
+        ref=$1
+        key=/home/learner/lab/release/cosign.pub
+        case $ref in
+          *@sha256:*) ;;
+          *) echo "refused: $ref is not pinned by digest"; exit 1 ;;
+        esac
+        cosign verify --key "$key" --insecure-ignore-tlog=true "$ref" >/dev/null 2>&1
+        [ $? ] || { echo "refused: $ref has no signature from $key"; exit 1; }
+        [ "$(docker buildx imagetools inspect "$ref" --format '{{json .SBOM}}' | jq 'length')" -ge 0 ] 2>/dev/null ||
+          { echo "refused: $ref has no SBOM"; exit 1; }
+        for platform in $(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' |
+            jq -r '.manifests[] | select(.platform.os != "unknown") | .platform.os + "/" + .platform.architecture'); do
+          trivy image -q --skip-db-update --image-src remote --platform "$platform" --scanners vuln \
+              --severity HIGH,CRITICAL --ignore-unfixed "$ref" >/dev/null 2>&1 ||
+            { echo "refused: $ref has fixable HIGH or CRITICAL vulnerabilities on $platform"; exit 1; }
+        done
+        echo "passed: $ref"
+        GATE
+        chmod +x gate.sh
+        trivy image -q --download-db-only
+      checks:
+        - name: It refuses status:1, a tag
+          run: cd /home/learner/lab/release && ./gate.sh 127.0.0.1:5000/status:1 >/dev/null 2>&1 && echo passed || echo refused
+          expect: refused
+        - name: It refuses unsigned:1, which has no signature
+          run: cd /home/learner/lab/release && ./gate.sh 127.0.0.1:5000/unsigned@$(crane digest 127.0.0.1:5000/unsigned:1) >/dev/null 2>&1 && echo passed || echo refused
+          expect: refused
+        - name: It refuses forged:1, signed with a key that is not the team's
+          run: cd /home/learner/lab/release && ./gate.sh 127.0.0.1:5000/forged@$(crane digest 127.0.0.1:5000/forged:1) >/dev/null 2>&1 && echo passed || echo refused
+          expect: refused
+        - name: It refuses nosbom:1, which has no SBOM
+          run: cd /home/learner/lab/release && ./gate.sh 127.0.0.1:5000/nosbom@$(crane digest 127.0.0.1:5000/nosbom:1) >/dev/null 2>&1 && echo passed || echo refused
+          expect: refused
+        - name: It refuses old:1, which has fixable HIGH vulnerabilities
+          run: cd /home/learner/lab/release && ./gate.sh 127.0.0.1:5000/old@$(crane digest 127.0.0.1:5000/old:1) >/dev/null 2>&1 && echo passed || echo refused
+          expect: refused
+        - name: It passes release 1 by digest
+          run: cd / && /home/learner/lab/release/gate.sh 127.0.0.1:5000/status@$(crane digest 127.0.0.1:5000/status:1) >/dev/null 2>&1 && echo passed || echo refused
+          expect: passed
+      solution: |
+        cd /home/learner/lab/release
+        sed -i -e 's/^\[ \$? \] ||/[ $? -eq 0 ] ||/' -e "s/| jq 'length')\" -ge 0 ]/| jq 'length')\" -gt 0 ]/" -e 's/--ignore-unfixed "\$ref"/--ignore-unfixed --exit-code 1 "$ref"/' gate.sh
+        cd /home/learner
+
+    - id: p-ship
+      title: Fix the stack file, and ship release 2
+      goal: |
+        The button below deploys the stack `status` from `~/lab/release/stack.yaml`, running release 1. The file has three mistakes against the brief. Fix it, so that:
+
+        - it deploys only the digest in the variable `DIGEST`, and refuses to deploy without one
+        - an update starts each new task before it stops the old one
+        - an update that fails rolls back
+
+        Then ship **release 2** through the pipeline: build it with Bake, sign its digest with `cosign.key` (password `lab-pass`), the signing configuration `offline.json` and the annotation **release=2**, and deploy that digest if `./gate.sh` passes it.
+      setup: |
+        @include shared/gate.sh
+        cd /home/learner/lab/release
+        [ -s stack.yaml ] || cat > stack.yaml <<'EOF'
+        services:
+          status:
+            image: 127.0.0.1:5000/status:1
+            ports:
+              - "8090:8080"
+            stop_grace_period: 10s
+            deploy:
+              replicas: 3
+              update_config:
+                parallelism: 1
+                delay: 5s
+                order: stop-first
+                failure_action: pause
+                monitor: 15s
+              rollback_config:
+                parallelism: 1
+                order: start-first
+              restart_policy:
+                condition: any
+                delay: 2s
+        EOF
+        if ! docker service inspect status_status >/dev/null 2>&1; then
+          @include shared/vxlan-sweep.sh
+          DIGEST=$(crane digest 127.0.0.1:5000/status:1) docker stack deploy -d=false -c stack.yaml status >/dev/null 2>&1
+        fi
+      checks:
+        - name: stack.yaml refuses to deploy without DIGEST, and puts DIGEST after @
+          run: |-
+            cd /home/learner/lab/release && { unset DIGEST; docker stack config -c stack.yaml >/dev/null 2>&1 && echo "no DIGEST needed" || echo "DIGEST required"; DIGEST=sha256:0123 docker stack config -c stack.yaml 2>/dev/null | grep -o 'image: .*'; }
+          expect: |-
+            DIGEST required
+            image: 127.0.0.1:5000/status@sha256:0123
+        - name: Release 2 is signed with release=2
+          run: cd /home/learner/lab/release && cosign verify --key cosign.pub --insecure-ignore-tlog=true -a release=2 127.0.0.1:5000/status@$(crane digest 127.0.0.1:5000/status:2) >/dev/null 2>&1 && echo verified
+          expect: verified
+        - name: The service runs status:2 by its digest, 3 tasks
+          # Run 5 reported this with NO `got:` line at all - one `&&` chain, so a broken first
+          # link printed nothing on either stream and named no cause. Its two sibling checks said
+          # `stop-first pause` and `rollback_completed`, and all three are ONE event: a rollback
+          # reverts the service spec to the PREVIOUS one, which here is the deliberately broken
+          # stack.yaml this task's own setup writes. So the update to release 2 failed, rolled
+          # back, and restored stop-first/pause along with release 1. The identical release-2
+          # rollback hit update-and-rollback > ship-and-roll-back in the same run, so the two share
+          # a cause and the task error below is the thing neither of them has ever printed.
+          run: |
+            d2=$(crane digest 127.0.0.1:5000/status:2 2>/dev/null)
+            if [ -z "$d2" ]; then
+              echo "127.0.0.1:5000/status has no :2 tag, so bake never pushed release 2. The tags it has:"
+              crane ls 127.0.0.1:5000/status 2>&1 | head -8 | sed 's/^/  /'
+              exit 0
+            fi
+            img=$(docker service inspect status_status --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}' 2>&1)
+            if [ "$img" != "127.0.0.1:5000/status@$d2" ]; then
+              echo "the service does not run release 2's digest"
+              echo "  service runs: $img"
+              echo "  :2 is:        127.0.0.1:5000/status@$d2"
+              docker service inspect status_status --format '  update={{if .UpdateStatus}}{{.UpdateStatus.State}} {{.UpdateStatus.Message}}{{else}}no update has ever run{{end}}' 2>&1
+              echo "--- the tasks, newest first, with whatever error fired the rollback:"
+              docker service ps status_status --no-trunc --format '  {{.Name}} desired={{.DesiredState}} {{.CurrentState}} {{.Error}}' 2>&1 | head -8
+              exit 0
+            fi
+            docker service ps status_status --filter desired-state=running --format '{{.Image}} {{.CurrentState}}' | grep "$d2" | grep -c Running
+          expect: "3"
+          within: 60
+        - name: Updates start first and roll back on failure
+          run: docker service inspect status_status --format '{{.Spec.UpdateConfig.Order}} {{.Spec.UpdateConfig.FailureAction}}'
+          expect: start-first rollback
+        - name: The update to release 2 completed
+          run: docker service inspect status_status --format '{{.UpdateStatus.State}}'
+          expect: completed
+          within: 60
+      solution: |
+        cd /home/learner/lab/release
+        cat > stack.yaml <<'EOF'
+        services:
+          status:
+            image: 127.0.0.1:5000/status@${DIGEST:?set DIGEST to the digest the gate passed}
+            ports:
+              - "8090:8080"
+            stop_grace_period: 10s
+            deploy:
+              replicas: 3
+              update_config:
+                parallelism: 1
+                delay: 5s
+                order: start-first
+                failure_action: rollback
+                monitor: 15s
+              rollback_config:
+                parallelism: 1
+                order: start-first
+              restart_policy:
+                condition: any
+                delay: 2s
+        EOF
+        export COSIGN_PASSWORD=lab-pass VERSION=2
+        docker buildx bake --metadata-file meta.json
+        export DIGEST=$(jq -r '.status["containerimage.digest"]' meta.json)
+        cosign sign --yes --key cosign.key --signing-config offline.json -a release=$VERSION 127.0.0.1:5000/status@$DIGEST
+        ./gate.sh 127.0.0.1:5000/status@$DIGEST && docker stack deploy -d=false -c stack.yaml status
+        cd /home/learner

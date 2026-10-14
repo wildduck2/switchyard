@@ -1,0 +1,712 @@
+id: enums-and-patterns-exam
+title: "[[enums-and-patterns]] exam: Enums and patterns"
+intro: |
+  The practical part asks you to give a shape enum its area and a parser that refuses bad lines with `None`, to write a traffic light's transitions as one `match` on the state and the event, and to grade scores with range patterns and summarize them with slice patterns, without an `if`.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-variant-data
+    question: "Version four addresses are four `u8` values and version six addresses are a `String`. Which type holds either, with nothing else?"
+    options:
+      - text: "`enum IpAddr { V4(u8, u8, u8, u8), V6(String) }`"
+        correct: true
+      - "`struct IpAddr { kind: IpAddrKind, address: String }`"
+      - "`enum IpAddr { V4, V6 }`"
+      - "`struct IpAddr { v4: (u8, u8, u8, u8), v6: String }`"
+    explain: "Each variant can carry its own types and amounts of data. The structs force every address to hold fields it doesn't use, and the unit variants hold no address at all."
+
+  - id: e-variant-constructor
+    question: "`enum Message { Quit, Write(String) }`. What is `Message::Write` on its own, without parentheses?"
+    options:
+      - text: "A function that takes a `String` and returns a `Message`"
+        correct: true
+      - "A type, which a parameter can be declared with"
+      - "A `Message` holding an empty `String`"
+      - "Nothing: it is an error without parentheses"
+    explain: "A tuple variant's name is also its constructor function, so it can be passed where a function is expected, as in `.map(Message::Write)`."
+
+  - id: e-variant-not-type
+    question: "`fn stop(m: Message::Quit)` fails with E0573, expected type, found variant. What is the fix?"
+    options:
+      - text: "Take `m: Message` and check for `Message::Quit` inside with a `match` or `if let`"
+        correct: true
+      - "Write `m: &Message::Quit`"
+      - "Add `use Message::Quit;` above the function"
+      - "Derive `Debug` on `Message`"
+    explain: "A variant is a value of its enum, not a type of its own. Parameters can only have the enum's type."
+
+  - id: e-implicit-discriminant
+    question: "`enum Level { Low = 1, Mid, High = 10 }`. What is `Level::Mid as u8`?"
+    options:
+      - text: "2"
+        correct: true
+      - "1"
+      - "0"
+      - "It does not compile: every variant needs a value"
+    explain: "A variant without an explicit discriminant takes the previous one plus one."
+
+  - id: e-enum-size
+    question: "`size_of::<Shape>()` is 12. How many bytes do 100 `Shape::Point` values, which carry no data, take in a `Vec<Shape>`'s buffer?"
+    options:
+      - text: "1200"
+        correct: true
+      - "400, the tag of each"
+      - "0"
+      - "100"
+    explain: "Every value of an enum has the same size, room for the largest variant plus the tag, whichever variant it holds."
+
+  - id: e-cast
+    question: "Which cast compiles?"
+    options:
+      - text: "`Status::NotFound as u16`, where every variant of `Status` is a unit variant"
+        correct: true
+      - "`Message::Quit as i32`, where `Message` also has variants that carry data"
+      - "`Some(3) as i32`"
+      - "`Status::NotFound as String`"
+    explain: "`as` turns a field-less enum into its integer discriminant. An enum with data variants gives E0605, non-primitive cast."
+
+  - id: e-option-add
+    question: "`let x: i8 = 5; let y: Option<i8> = Some(5);`. What does `x + y` give?"
+    options:
+      - text: "E0277, cannot add `Option<i8>` to `i8`: the `None` case has to be handled first"
+        correct: true
+      - "`Some(10)`"
+      - "10"
+      - "A panic, if `y` is `None`"
+    explain: "An `Option<i8>` is not an `i8`. Rust makes you take the value out, and decide what `None` means, before using it."
+
+  - id: e-none-annotation
+    question: "`let nothing = None;` on its own fails with E0282. Why?"
+    options:
+      - text: "The compiler can't tell which `Option<T>` it is; `let nothing: Option<i32> = None;` fixes it"
+        correct: true
+      - "`None` must be written `Option::None`"
+      - "A variable can't start as `None`"
+      - "`None` needs a value, `None(0)`"
+    explain: "`Some(5)` tells the compiler `T` is a number, but `None` carries no value to infer from."
+
+  - id: e-lazy-fallback
+    question: "`load_default()` is slow. Which call runs it only when `opt` is `None`?"
+    options:
+      - text: "`opt.unwrap_or_else(|| load_default())`"
+        correct: true
+      - "`opt.unwrap_or(load_default())`"
+      - "`opt.expect(\"load_default\")`"
+      - "`opt.unwrap()`"
+    explain: "Arguments are evaluated before the call, so `unwrap_or` runs `load_default()` every time. `unwrap_or_else` takes a closure and calls it only for a `None`."
+
+  - id: e-take
+    question: "In a method with `&mut self`, how do you move the `String` out of `self.item: Option<String>` and leave `None` behind?"
+    options:
+      - text: "`self.item.take()`"
+        correct: true
+      - "`self.item.unwrap()`"
+      - "`self.item.as_ref()`"
+      - "`self.item = None` first, then read it"
+    explain: "`take` swaps a `None` in and returns what was there. `unwrap` would move out of a borrowed `self`: E0507."
+
+  - id: e-question-main
+    question: "`let first = list.first()?;` inside `fn main()` fails. Why?"
+    options:
+      - text: "`?` returns `None` early, and `main` returns `()`, not an `Option`: E0277"
+        correct: true
+      - "`first` returns a `Result`, and `?` only works on `Option`"
+      - "`?` needs `use std::ops::Try;`"
+      - "`?` panics on `None`"
+    explain: "`?` on an `Option` needs a function that returns an `Option`, so it has something to return."
+
+  - id: e-as-deref
+    question: "`name: Option<String>`. Which gives an `Option<&str>` without moving the `String` out of `name`?"
+    options:
+      - text: "`name.as_deref()`"
+        correct: true
+      - "`name.unwrap().as_str()`"
+      - "`name.take()`"
+      - "`&name`"
+    explain: "`as_deref` borrows the `String` and derefs it to `&str`. `&name` is an `&Option<String>`, a reference to the whole `Option`."
+
+  - id: e-exhaustive
+    question: "You add a variant to `enum Coin`. Which `match` on a coin fails with E0004?"
+    options:
+      - text: "One that names every old variant and has no `_` or catch-all name"
+        correct: true
+      - "One that ends with `_ => 0`"
+      - "One that ends with `other => other.value()`"
+      - "Every `match` on `Coin`, whatever its arms"
+    explain: "A catch-all covers the new variant silently; a `match` that named each variant is now missing one."
+
+  - id: e-arm-order
+    question: "`match n { _ => \"many\", 1 => \"one\" }`. What does the compiler say?"
+    options:
+      - text: "It warns that the `1` arm is unreachable: arms are tried in order and `_` fits everything"
+        correct: true
+      - "Nothing: the more specific arm wins"
+      - "E0004"
+      - "E0308"
+    explain: "The first arm that fits wins. Put the catch-all last."
+
+  - id: e-arm-types
+    question: "`let v = match coin { Coin::Penny => 1, Coin::Quarter => \"25\" };`. Why is it an error?"
+    options:
+      - text: "A `match` is an expression with one type, and the arms give an integer and a `&str`: E0308"
+        correct: true
+      - "A `match` can't be assigned to a variable"
+      - "`Coin::Quarter` needs braces"
+      - "The `match` is not exhaustive"
+    explain: "Every arm's value must have the same type, because the whole `match` evaluates to one of them."
+
+  - id: e-match-ref
+    question: "After `match msg { Message::Write(text) => …, _ => () }`, using `msg` fails with E0382. Which change keeps `msg` usable without cloning?"
+    options:
+      - text: "`match &msg { … }`, so `text` binds a `&String`"
+        correct: true
+      - "`Message::Write(_text) => …`"
+      - "Move the `_ => ()` arm first"
+      - "`match msg.clone() { … }`"
+    explain: "Matching a reference borrows instead of moving. `_text` still binds, so it still moves; `.clone()` works but copies the data."
+
+  - id: e-if-let
+    question: "Which `match` is `if let Some(max) = config { println!(\"{max}\"); }` short for?"
+    options:
+      - text: "`match config { Some(max) => println!(\"{max}\"), _ => () }`"
+        correct: true
+      - "`match config { Some(max) => println!(\"{max}\") }`"
+      - "`match config { None => (), max => println!(\"{max}\") }`"
+      - "`match config { _ => println!(\"{config:?}\") }`"
+    explain: "`if let` runs the block for one pattern and does nothing for the rest. Without the `_ => ()` arm, the `match` would fail with E0004."
+
+  - id: e-let-else-diverge
+    question: "Inside a `for` loop, which `else` block does `let Some(x) = opt else { … };` accept?"
+    options:
+      - text: "`{ continue; }`"
+        correct: true
+      - "`{ println!(\"none\"); }`"
+      - "`{ 0 }`"
+      - "An empty block, `{}`"
+    explain: "The `else` must diverge: `return`, `break`, `continue` or a panic. Anything that falls through is E0308, the `else` clause does not diverge."
+
+  - id: e-while-let
+    question: "`let mut stack = vec![1, 2, 3]; while let Some(top) = stack.pop() { print!(\"{top} \"); }`. What does it print?"
+    options:
+      - text: "`3 2 1 `"
+        correct: true
+      - "`1 2 3 `"
+      - "`3 `"
+      - "Nothing: `stack` is moved"
+    explain: "`pop` takes from the end and returns `None` when the vector is empty, which ends the loop."
+
+  - id: e-let-chain
+    question: "In edition 2024, which condition compiles?"
+    options:
+      - text: "`if let Some(a) = x && let Some(b) = y && a < b`"
+        correct: true
+      - "`if let Some(a) = x || let Some(b) = y`"
+      - "`if let Some(a) = x, let Some(b) = y`"
+      - "`if (let Some(a) = x) && (let Some(b) = y)`"
+    explain: "Let chains join `let` patterns and conditions with `&&`. `||` is not supported, since the bindings would not be certain to exist."
+
+  - id: e-for-pattern
+    question: "`for (index, value) in v.iter().enumerate()`. What is `(index, value)`?"
+    options:
+      - text: "An irrefutable pattern that takes each pair the loop produces apart"
+        correct: true
+      - "A tuple the loop builds and keeps"
+      - "Two loop variables, a special syntax of `for`"
+      - "A refutable pattern; pairs that don't fit are skipped"
+    explain: "The variable after `for` is a pattern, and it must fit every element: refutable ones are E0005."
+
+  - id: e-refutable-let
+    question: "`let Some(x) = opt;` fails with E0005. What does the error say?"
+    options:
+      - text: "The pattern is refutable, `None` is not covered, and `let` needs an irrefutable one"
+        correct: true
+      - "`x` is not declared"
+      - "`opt` is moved"
+      - "`Some` is not in scope"
+    explain: "The help offers `let Some(x) = opt else { todo!() };`; a `match` or an `if let` would also do."
+
+  - id: e-irrefutable-if-let
+    question: "`if let (a, b) = pair { … }`. What does the compiler do?"
+    options:
+      - text: "Compile it, with a warning that the pattern is irrefutable and the `if let` useless"
+        correct: true
+      - "Reject it with E0005"
+      - "Compile it silently"
+      - "Reject it with E0004"
+    explain: "The `irrefutable_let_patterns` warning suggests a plain `let`, since the pattern always fits."
+
+  - id: e-range
+    question: "Which scores does the arm `80..90 =>` take?"
+    options:
+      - text: "80 to 89"
+        correct: true
+      - "80 to 90"
+      - "81 to 89"
+      - "None: range patterns need `..=`"
+    explain: "`a..b` leaves the upper bound out, `a..=b` includes it. Open forms such as `90..` and `..60` work too."
+
+  - id: e-guard-exhaustive
+    question: "`match n { x if x < 0 => …, 0 => …, x if x > 0 => … }` on an `i32` fails with E0004. What is a fix the compiler can check?"
+    options:
+      - text: "Use ranges: `..0 => …, 0 => …, 1.. => …`"
+        correct: true
+      - "Add parentheses around each guard"
+      - "Change the last guard to `x if x >= 1`"
+      - "Swap the first and last arms"
+    explain: "Arms with guards don't count toward exhaustiveness, whatever the guards say. Range patterns do."
+
+  - id: e-at
+    question: "Which arm both tests that the id is between 3 and 7 and makes it available as `id`?"
+    options:
+      - text: "`Message::Hello { id: id @ 3..=7 } =>`"
+        correct: true
+      - "`Message::Hello { id: 3..=7 } =>`"
+      - "`Message::Hello { id } if 3..=7 =>`"
+      - "`Message::Hello { 3..=7 @ id } =>`"
+    explain: "`name @ pattern` binds the value while testing it. The range alone tests but binds nothing."
+
+  - id: e-underscore-name
+    question: "`let s = Some(String::from(\"hi\"));` then `if let Some(_s) = s {}`. Can `s` be printed afterwards?"
+    options:
+      - text: "No: `_s` binds the `String`, which moves it out of `s`"
+        correct: true
+      - "Yes: names that start with `_` never bind"
+      - "Yes, but only with `{s:?}`"
+      - "No: `if let` always consumes its value"
+    explain: "A leading underscore only silences the unused-variable warning. `Some(_)` would not bind, and `s` would stay whole."
+
+  - id: e-binding-mode
+    question: "`match &subject { Some(text) => …, None => … }` where `subject: Option<String>`. What is `text`?"
+    options:
+      - text: "A `&String`, since a non-reference pattern on a reference binds by reference"
+        correct: true
+      - "A `String`, moved out of `subject`"
+      - "An `Option<String>`"
+      - "It does not compile: the pattern must be `&Some(text)`"
+    explain: "The default binding mode becomes `ref` when a reference is matched by a non-reference pattern. Nothing moves."
+
+  - id: e-slice-empty
+    question: "`match numbers { [first, ..] => *first }` on a `&[i32]` fails with E0004. Which pattern is missing?"
+    options:
+      - text: "`&[]`, the empty slice"
+        correct: true
+      - "`[first]`, a slice of one"
+      - "`[.., last]`"
+      - "None: the error is about `*first`"
+    explain: "`[first, ..]` needs at least one element. A slice can be empty, so a `match` on one must say what happens then."
+
+  - id: e-or-binding
+    question: "`Some(x) | None => println!(\"{x}\")` fails with E0408. Why?"
+    options:
+      - text: "Every alternative of an or-pattern must bind the same names, and `None` binds no `x`"
+        correct: true
+      - "`|` is not allowed in `match` arms"
+      - "`None` must come first"
+      - "Or-patterns can't contain variants with data"
+    explain: "The arm's code uses `x` whichever alternative fit, so each one has to bind it."
+
+  - id: e-flags
+    question: "A `Job` is queued, running with a percentage, or failed with an error. What does `struct Job { running: bool, percent: u8, error: Option<String> }` allow that an enum would not?"
+    options:
+      - text: "Values that make no sense, such as running with an error"
+        correct: true
+      - "Values with a percentage"
+      - "Values that can be printed with `{:?}`"
+      - "Nothing: the two models allow the same values"
+    explain: "An enum with `Queued`, `Running { percent }` and `Failed { error }` gives each state only its data, so the bad combinations can't be written."
+
+  - id: e-transition-self
+    question: "A state machine's transition is `fn on(self, event: Event) -> State`. What does taking `self` by value give?"
+    options:
+      - text: "The old state is consumed, so it can't be used after the transition, and its data can move into the new state"
+        correct: true
+      - "A copy of the state for each event"
+      - "Nothing: `&self` would be the same"
+      - "It lets the method change the state in place"
+    explain: "With `self` by value, using the old state afterwards is E0382, and a `String` in it moves into the next state without a clone."
+
+  - id: e-catch-all
+    question: "A transition `match (self, event)` ends with `(state, _) => state`. You add a state. What does the compiler report about this `match`?"
+    options:
+      - text: "Nothing: the catch-all covers the new state, whether or not it should ignore every event"
+        correct: true
+      - "E0004 for the new state"
+      - "An unreachable-pattern warning"
+      - "E0005"
+    explain: "A catch-all is short but silent. A `match` that names every variant is the one the compiler brings back to you."
+
+  - id: e-parse-edge
+    question: "Why parse each input line into an enum before the rest of the program uses it?"
+    options:
+      - text: "Text is checked once, where it enters, and the rest of the program matches on variants the compiler can check"
+        correct: true
+      - "Enums take less memory than strings"
+      - "`match` can't compare strings"
+      - "Strings can't be passed between functions"
+    explain: "After parsing, a misspelled command is a parse error or a compile error, never a silent mismatch deep in the program."
+
+  - id: e-cmd-explain
+    question: "Print the error index's explanation of E0004, a `match` that does not cover every value, in the terminal."
+    accept:
+      - rustc --explain E0004
+    pattern: '^rustc --explain E0004$'
+    explain: "The same text as the error's page at doc.rust-lang.org/error_codes."
+
+  - id: e-cmd-clippy
+    question: "Run Clippy on the current package without Cargo's progress lines, to see lints such as `single_match`."
+    accept:
+      - cargo clippy -q
+      - cargo clippy --quiet
+    pattern: '^cargo clippy (-q|--quiet)$'
+    explain: "`-q` hides the Checking and Finished lines, so only the lints are printed."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. The checks build your packages without a network, as the lessons' checks did.
+  tasks:
+    - id: p-shapes
+      title: Shapes from text
+      goal: |
+        `~/lab/exam_shapes` is a library with a `Shape` enum in `src/lib.rs`: a circle with a radius, a rectangle with a width and a height, and a square with a side. Two functions are left as `todo!()`. Write them:
+
+        - `area(&self)` gives the shape's area: π r² for a circle (use `std::f64::consts::PI`), w × h for a rectangle and s² for a square;
+        - `parse_shape(line)` reads `circle R`, `rect W H` or `square S`, with any amount of whitespace between the words, and gives `None` for any other line, including a size that is not a number.
+
+        Keep the library free of Clippy warnings.
+      hints:
+        - "`match self { Shape::Circle { r } => …, Shape::Rect { w, h } => …, Shape::Square(s) => … }` binds each variant's data."
+        - "Cut the line into words with `split_whitespace`, collect them into a `Vec<&str>`, and match `words.as_slice()` against slice patterns such as `[\"rect\", w, h]`."
+        - "`w.parse().ok()?` turns the parse `Result` into an `Option` and returns `None` early when the word is not a number."
+      folder: /home/learner/lab/exam_shapes
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_shapes/src/lib.rs ]; then
+          lib /home/learner/lab/exam_shapes
+          cat > /home/learner/lab/exam_shapes/src/lib.rs <<'RS'
+        /// A shape on a plane.
+        #[derive(Debug, PartialEq)]
+        pub enum Shape {
+            Circle { r: f64 },
+            Rect { w: f64, h: f64 },
+            Square(f64),
+        }
+
+        impl Shape {
+            /// The shape's area.
+            pub fn area(&self) -> f64 {
+                todo!("the area of {self:?}")
+            }
+        }
+
+        /// Reads `circle R`, `rect W H` or `square S`. Any other line, or a size that is not a
+        /// number, gives `None`.
+        pub fn parse_shape(line: &str) -> Option<Shape> {
+            todo!("parse {line:?}")
+        }
+        RS
+        fi
+      checks:
+        - name: area gives each shape's area
+          run: |
+            sy-test /home/learner/lab/exam_shapes <<'RS'
+            use exam_shapes::Shape;
+            #[test]
+            fn area() {
+                assert!((Shape::Circle { r: 1.0 }.area() - std::f64::consts::PI).abs() < 1e-9);
+                assert_eq!(Shape::Rect { w: 2.0, h: 3.0 }.area(), 6.0);
+                assert_eq!(Shape::Square(4.0).area(), 16.0);
+            }
+            RS
+          expect: ok
+        - name: parse_shape reads good lines and refuses bad ones
+          run: |
+            sy-test /home/learner/lab/exam_shapes <<'RS'
+            use exam_shapes::{Shape, parse_shape};
+            #[test]
+            fn parses() {
+                assert_eq!(parse_shape("circle 2"), Some(Shape::Circle { r: 2.0 }));
+                assert_eq!(parse_shape("rect 3 4"), Some(Shape::Rect { w: 3.0, h: 4.0 }));
+                assert_eq!(parse_shape("  square   1.5 "), Some(Shape::Square(1.5)));
+            }
+            #[test]
+            fn refuses() {
+                assert_eq!(parse_shape("rect 3"), None);
+                assert_eq!(parse_shape("circle two"), None);
+                assert_eq!(parse_shape("rect 3 x"), None);
+                assert_eq!(parse_shape("hexagon 3"), None);
+                assert_eq!(parse_shape(""), None);
+            }
+            RS
+          expect: ok
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_shapes
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_shapes
+        cat > src/lib.rs <<'RS'
+        /// A shape on a plane.
+        #[derive(Debug, PartialEq)]
+        pub enum Shape {
+            Circle { r: f64 },
+            Rect { w: f64, h: f64 },
+            Square(f64),
+        }
+
+        impl Shape {
+            /// The shape's area.
+            pub fn area(&self) -> f64 {
+                match self {
+                    Shape::Circle { r } => std::f64::consts::PI * r * r,
+                    Shape::Rect { w, h } => w * h,
+                    Shape::Square(s) => s * s,
+                }
+            }
+        }
+
+        /// Reads `circle R`, `rect W H` or `square S`. Any other line, or a size that is not a
+        /// number, gives `None`.
+        pub fn parse_shape(line: &str) -> Option<Shape> {
+            let words: Vec<&str> = line.split_whitespace().collect();
+            match words.as_slice() {
+                ["circle", r] => Some(Shape::Circle { r: r.parse().ok()? }),
+                ["rect", w, h] => Some(Shape::Rect {
+                    w: w.parse().ok()?,
+                    h: h.parse().ok()?,
+                }),
+                ["square", s] => Some(Shape::Square(s.parse().ok()?)),
+                _ => None,
+            }
+        }
+        RS
+        cargo build
+
+    - id: p-traffic
+      title: A traffic light
+      goal: |
+        `~/lab/exam_traffic` is a library with a traffic light's states, `Light`, and its events, `Event`, in `src/lib.rs`. Write the two methods left as `todo!()`:
+
+        - `on(self, event)` gives the next state. `Timer` moves `Red` to `Green`, `Green` to `Yellow` and `Yellow` to `Red`, and leaves `Flashing` as it is. `Fault` makes any light `Flashing`. `Repair` turns `Flashing` into `Red` and leaves the other states as they are.
+        - `seconds(&self)` gives how long a state lasts: 30 for `Red`, 25 for `Green`, 5 for `Yellow`, and `None` for `Flashing`.
+
+        Keep the library free of Clippy warnings.
+      hints:
+        - "Match on both at once: `match (self, event) { … }`, one arm per transition."
+        - "`(_, Event::Fault) => Light::Flashing` covers a fault in every state; put it first."
+        - "A last arm `(light, _) => light` keeps the state for the events that do not apply. In `seconds`, name all four states."
+      folder: /home/learner/lab/exam_traffic
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_traffic/src/lib.rs ]; then
+          lib /home/learner/lab/exam_traffic
+          cat > /home/learner/lab/exam_traffic/src/lib.rs <<'RS'
+        /// The state of a traffic light.
+        #[derive(Debug, PartialEq)]
+        pub enum Light {
+            Red,
+            Green,
+            Yellow,
+            Flashing,
+        }
+
+        /// What can happen to a traffic light.
+        #[derive(Debug)]
+        pub enum Event {
+            Timer,
+            Fault,
+            Repair,
+        }
+
+        impl Light {
+            /// The light's state after `event`.
+            pub fn on(self, event: Event) -> Light {
+                todo!("the state after {event:?}")
+            }
+
+            /// How many seconds the light stays in this state, or `None` while it flashes.
+            pub fn seconds(&self) -> Option<u32> {
+                todo!("how long {self:?} lasts")
+            }
+        }
+        RS
+        fi
+      checks:
+        - name: on follows the timer, fault and repair rules
+          run: |
+            sy-test /home/learner/lab/exam_traffic <<'RS'
+            use exam_traffic::{Event, Light};
+            #[test]
+            fn timer_cycles() {
+                assert_eq!(Light::Red.on(Event::Timer), Light::Green);
+                assert_eq!(Light::Green.on(Event::Timer), Light::Yellow);
+                assert_eq!(Light::Yellow.on(Event::Timer), Light::Red);
+                assert_eq!(Light::Flashing.on(Event::Timer), Light::Flashing);
+            }
+            #[test]
+            fn fault_and_repair() {
+                for light in [Light::Red, Light::Green, Light::Yellow, Light::Flashing] {
+                    assert_eq!(light.on(Event::Fault), Light::Flashing);
+                }
+                assert_eq!(Light::Flashing.on(Event::Repair), Light::Red);
+                assert_eq!(Light::Green.on(Event::Repair), Light::Green);
+                assert_eq!(Light::Yellow.on(Event::Repair), Light::Yellow);
+            }
+            RS
+          expect: ok
+        - name: seconds gives each state's time
+          run: |
+            sy-test /home/learner/lab/exam_traffic <<'RS'
+            use exam_traffic::Light;
+            #[test]
+            fn seconds() {
+                assert_eq!(Light::Red.seconds(), Some(30));
+                assert_eq!(Light::Green.seconds(), Some(25));
+                assert_eq!(Light::Yellow.seconds(), Some(5));
+                assert_eq!(Light::Flashing.seconds(), None);
+            }
+            RS
+          expect: ok
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_traffic
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_traffic
+        cat > src/lib.rs <<'RS'
+        /// The state of a traffic light.
+        #[derive(Debug, PartialEq)]
+        pub enum Light {
+            Red,
+            Green,
+            Yellow,
+            Flashing,
+        }
+
+        /// What can happen to a traffic light.
+        #[derive(Debug)]
+        pub enum Event {
+            Timer,
+            Fault,
+            Repair,
+        }
+
+        impl Light {
+            /// The light's state after `event`.
+            pub fn on(self, event: Event) -> Light {
+                match (self, event) {
+                    (_, Event::Fault) => Light::Flashing,
+                    (Light::Flashing, Event::Repair) => Light::Red,
+                    (Light::Red, Event::Timer) => Light::Green,
+                    (Light::Green, Event::Timer) => Light::Yellow,
+                    (Light::Yellow, Event::Timer) => Light::Red,
+                    (light, _) => light,
+                }
+            }
+
+            /// How many seconds the light stays in this state, or `None` while it flashes.
+            pub fn seconds(&self) -> Option<u32> {
+                match self {
+                    Light::Red => Some(30),
+                    Light::Green => Some(25),
+                    Light::Yellow => Some(5),
+                    Light::Flashing => None,
+                }
+            }
+        }
+        RS
+        cargo build
+
+    - id: p-grades
+      title: Grades without an if
+      goal: |
+        `~/lab/exam_grades` is a library with two functions left as `todo!()` in `src/lib.rs`. Write them with patterns, not `if`:
+
+        - `letter(score)` gives `Some('A')` from 90 to 100, `'B'` from 80, `'C'` from 70, `'D'` from 60 and `'F'` below 60, and `None` above 100;
+        - `summary(scores)` gives `no scores` for an empty slice, `one score: 72` for a slice of one, and `4 scores, from 61 to 87` for more: the count, the first score and the last.
+
+        No `if` may be left in the file, and the library must be free of Clippy warnings.
+      hints:
+        - "Range patterns line up without gaps: `90..=100`, `80..90`, `70..80`, `60..70`, `..60`, and `101..` for the scores with no letter."
+        - "A `match` on the slice takes `[]`, `[only]` and `[first, .., last]`."
+        - "`scores.len()` gives the count in the last arm."
+      folder: /home/learner/lab/exam_grades
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_grades/src/lib.rs ]; then
+          lib /home/learner/lab/exam_grades
+          cat > /home/learner/lab/exam_grades/src/lib.rs <<'RS'
+        /// The letter for a score out of 100: A from 90, B from 80, C from 70, D from 60 and F
+        /// below that. A score above 100 has no letter.
+        pub fn letter(score: u32) -> Option<char> {
+            todo!("the letter for {score}")
+        }
+
+        /// A one-line summary of the scores, in the order they came.
+        pub fn summary(scores: &[u32]) -> String {
+            todo!("summarize {scores:?}")
+        }
+        RS
+        fi
+      checks:
+        - name: letter grades every score
+          run: |
+            sy-test /home/learner/lab/exam_grades <<'RS'
+            use exam_grades::letter;
+            #[test]
+            fn letters() {
+                let got: Vec<Option<char>> = [100, 90, 89, 80, 79, 70, 69, 60, 59, 0, 101, 500]
+                    .into_iter()
+                    .map(letter)
+                    .collect();
+                let want = [
+                    Some('A'), Some('A'), Some('B'), Some('B'), Some('C'), Some('C'),
+                    Some('D'), Some('D'), Some('F'), Some('F'), None, None,
+                ];
+                assert_eq!(got, want);
+            }
+            RS
+          expect: ok
+        - name: summary describes the slice
+          run: |
+            sy-test /home/learner/lab/exam_grades <<'RS'
+            use exam_grades::summary;
+            #[test]
+            fn summaries() {
+                assert_eq!(summary(&[]), "no scores");
+                assert_eq!(summary(&[72]), "one score: 72");
+                assert_eq!(summary(&[90, 55]), "2 scores, from 90 to 55");
+                assert_eq!(summary(&[61, 99, 40, 87]), "4 scores, from 61 to 87");
+            }
+            RS
+          expect: ok
+        - name: No if is left
+          run: grep -c -w if /home/learner/lab/exam_grades/src/lib.rs
+          expect: "0"
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_grades
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_grades
+        cat > src/lib.rs <<'RS'
+        /// The letter for a score out of 100: A from 90, B from 80, C from 70, D from 60 and F
+        /// below that. A score above 100 has no letter.
+        pub fn letter(score: u32) -> Option<char> {
+            match score {
+                90..=100 => Some('A'),
+                80..90 => Some('B'),
+                70..80 => Some('C'),
+                60..70 => Some('D'),
+                ..60 => Some('F'),
+                101.. => None,
+            }
+        }
+
+        /// A one-line summary of the scores, in the order they came.
+        pub fn summary(scores: &[u32]) -> String {
+            match scores {
+                [] => String::from("no scores"),
+                [only] => format!("one score: {only}"),
+                [first, .., last] => format!("{} scores, from {first} to {last}", scores.len()),
+            }
+        }
+        RS
+        cargo build

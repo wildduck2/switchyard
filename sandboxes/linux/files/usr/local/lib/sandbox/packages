@@ -1,0 +1,36 @@
+#!/bin/sh
+# packages install PACKAGE...: installs Ubuntu packages with apt, its package lists and downloads
+# kept in $SANDBOX_CACHE, so an add-on turned on again downloads only what changed since.
+# packages remove PACKAGE...: purges the ones installed, held ones too, and then what only they
+# pulled in.
+set -eu
+cache=${SANDBOX_CACHE:?}
+mkdir -p "$cache/apt/partial" "$cache/lists/partial"
+# apt with the cache's package lists and downloads, never the machine's own lists
+apt_get() { apt-get -o Dir::Cache::archives="$cache/apt/" -o Dir::State::Lists="$cache/lists/" "$@"; }
+case "${1:-}" in
+  install)
+    shift
+    apt_get update -q
+    apt_get install -y -q --no-install-recommends "$@"
+    # packages no longer in the lists leave the cache
+    apt_get autoclean -q
+    ;;
+  remove)
+    shift
+    # only the ones dpkg knows: purging a package that was never installed is an error
+    set -- $(dpkg-query -W -f='${Package} ${db:Status-Status}\n' "$@" 2>/dev/null | awk '$2 != "not-installed" {print $1}')
+    [ "$#" -gt 0 ] || exit 0
+    # the archive's priorities, which the install went by: without the lists apt goes by the ones
+    # dpkg kept from each package's own control file, where some say required, and it never
+    # autoremoves a required package
+    apt_get update -q || echo "Could not update the package lists: the remove goes by the ones the install fetched" >&2
+    apt-mark unhold "$@" >/dev/null
+    apt_get purge -y -q --allow-change-held-packages "$@"
+    apt_get autoremove -y -q --purge
+    ;;
+  *)
+    echo "usage: packages install|remove PACKAGE..." >&2
+    exit 2
+    ;;
+esac

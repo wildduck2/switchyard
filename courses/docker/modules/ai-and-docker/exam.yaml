@@ -1,0 +1,853 @@
+id: ai-and-docker-exam
+title: "[[ai-and-docker]] exam: AI and Docker"
+intro: |
+  Questions on Model Runner and its API, engines and configuration, packaged models, models in Compose, MCP servers through the Toolkit and the gateway, Docker Agent, local and cloud Docker Sandboxes with their secrets, workflows, kits and policies, the Sandboxes API, and Gordon. The practical part asks you to give two Compose services one model, push an agent team that uses a server from Docker's MCP catalog, and move a database password out of a container's configuration without losing its data.
+passPercent: 80
+minutes: 45
+draw: 25
+
+questions:
+  - id: e-runner-volume
+    question: "On Docker Engine you remove the `docker-model-runner` container and run `docker model install-runner` again. What happened to the models you had pulled?"
+    options:
+      - "They are gone: the store lived in the container's writable layer"
+      - text: "They are still there: the store is the named volume `docker-model-runner-models`, mounted at `/models`, which outlives the container"
+        correct: true
+      - "They are still there, because Model Runner keeps them in the Engine's image store beside images"
+      - "They are re-downloaded automatically at install from a cache on Docker Hub"
+    explain: "`docker inspect docker-model-runner` shows the mount `volume docker-model-runner-models /models` and `MODELS_PATH=/models`. The store inside the volume is laid out like an OCI image store, with `blobs/sha256/…`."
+
+  - id: e-runner-ports
+    question: "`docker inspect docker-model-runner` shows `{\"12434/tcp\":[{\"HostIp\":\"127.0.0.1\",…},{\"HostIp\":\"172.17.0.1\",…}]}`. What does each binding serve?"
+    options:
+      - text: "`127.0.0.1` lets programs on the host reach the API; `172.17.0.1` lets containers reach it at the default bridge's gateway address"
+        correct: true
+      - "`127.0.0.1` is for the CLI only, and `172.17.0.1` for every machine on the LAN"
+      - "Both are for containers: one for the default bridge, one for user-defined networks"
+      - "`172.17.0.1` is the runner's own container address"
+    explain: "Nothing listens on other addresses. `--host` (default `127.0.0.1`) changes the first binding, and `--port` (default 12434 on Engine) changes the port."
+
+  - id: e-cmd-pull
+    question: "Pull the SmolLM2 model from Docker Hub's `ai/` namespace at the tag `360M-Q4_K_M` into Model Runner's store."
+    accept:
+      - docker model pull ai/smollm2:360M-Q4_K_M
+      - docker model pull docker.io/ai/smollm2:360M-Q4_K_M
+    pattern: '^docker model pull (docker\.io/)?ai/smollm2:360M-Q4_K_M$'
+    explain: "`docker model pull` asks the runner to fetch the model; the tag carries the size and the quantization. `docker model ls` lists it afterwards as `docker.io/ai/smollm2:360M-Q4_K_M`."
+
+  - id: e-api-from-container
+    question: "On Docker Engine (no Desktop), a container on a user-defined network must call Model Runner by the name `model-runner.docker.internal`. Its request fails with curl's exit code 6. What fixes it?"
+    options:
+      - "Call `http://localhost:12434` from the container instead"
+      - text: "Start the container with `--add-host model-runner.docker.internal:host-gateway`, and call port 12434"
+        correct: true
+      - "Nothing on Engine can reach the runner from a user-defined network"
+      - "Publish port 12434 of the container with `-p 12434:12434`"
+    explain: "Exit code 6 is \"could not resolve host\": on an Engine the name means nothing until `/etc/hosts` maps it. With `host-gateway` it maps to `172.17.0.1`, where the runner is published. On Desktop the name resolves in every container, on port 80."
+
+  - id: e-api-base-urls
+    question: "An app uses the OpenAI SDK for one feature and the Anthropic SDK for another, both against Model Runner on the host. Which base URLs do the docs give?"
+    options:
+      - "`http://localhost:12434/engines/v1` for both"
+      - text: "`http://localhost:12434/engines/v1` for the OpenAI client, and the bare `http://localhost:12434` for the Anthropic client, which adds its own path"
+        correct: true
+      - "`http://localhost:12434/engines/v1` for OpenAI and `http://localhost:12434/api` for Anthropic"
+      - "`http://model-runner.docker.internal` for both"
+    explain: "The Anthropic dialect answers at `/anthropic/v1/messages`, which the Anthropic client builds by adding `/v1/messages` to the bare URL; `/api/…` is the Ollama dialect's, which Ollama clients add in the same way. `/v1/…` is an alias of `/engines/v1/…`."
+
+  - id: e-quant-memory
+    question: "About how much memory do the weights of an 8-billion-parameter model take at Q4_K_M, and at F16?"
+    options:
+      - "About 1 GB and 4 GB"
+      - text: "About 4.5 GB and 16 GB: parameters × bits ÷ 8 bytes"
+        correct: true
+      - "About 8 GB either way; quantization only changes speed"
+      - "About 32 GB and 64 GB"
+    explain: "Q4_K_M is about 4.5 bits a weight and F16 is 16. The docs recommend Q4_K_M as \"the best balance of quality and memory usage for most use cases\". A file can be a little larger than the arithmetic because some tensors stay at higher precision."
+
+  - id: e-keep-alive
+    question: "`docker model configure --keep-alive 0 ai/smollm2:360M-Q4_K_M -- --temp 0` runs. What does it do?"
+    options:
+      - "The model never unloads"
+      - text: "The model unloads as soon as each request ends, and it loads with `--temp 0` and the default context"
+        correct: true
+      - "Keep-alive returns to the five-minute default"
+      - "It adds the keep-alive to the settings configured before"
+    explain: "`0` unloads at once, `-1` never unloads, and a duration such as `10m` sets the time. A configure replaces the model's whole entry, so any context size set earlier is gone."
+
+  - id: e-package-path
+    question: "In the folder that holds `model.gguf`, `docker model package --gguf model.gguf lab/m:1` fails. Why, and what works?"
+    options:
+      - "The GGUF must be pushed to a registry first"
+      - text: "Every path it takes must be absolute (\"GGUF path must be absolute.\"); pass `\"$(pwd)/model.gguf\"`"
+        correct: true
+      - "The reference needs a registry host, such as `localhost:5000/lab/m:1`"
+      - "`--gguf` takes a URL, not a file"
+    explain: "The same holds for `--license` and `--chat-template`."
+
+  - id: e-package-layers
+    question: "A GGUF was packaged with `--license` and `--context-size 1024` and pushed. What does its manifest hold?"
+    options:
+      - text: "A config of type `application/vnd.docker.ai.model.config.v0.1+json`, which carries `context_size: 1024`, and two layers: `application/vnd.docker.ai.gguf.v3` and `application/vnd.docker.ai.license`"
+        correct: true
+      - "An image config and one gzipped tar layer with both files"
+      - "One layer for the GGUF; the license and the context size are annotations"
+      - "A Compose file that points at the GGUF"
+    explain: "A model is an OCI artifact of its own kind. `crane manifest` shows the media types and `crane config` the context size, which the runner passes to llama.cpp as `--ctx-size` when nothing else is configured."
+
+  - id: e-model-push-localhost
+    question: "Model Runner runs in its container, and a registry shares that container's network. From your shell you run `docker model push localhost:5000/lab/m:1`. Whose `localhost` is it?"
+    options:
+      - "Your shell's, because the CLI does the upload"
+      - text: "The runner's: push and pull are done by the runner, so `localhost` is the runner container itself"
+        correct: true
+      - "The Engine's, which forwards it to the registry"
+      - "Docker Hub's, since `localhost` is not a valid registry host for models"
+    explain: "`docker model package` uploads from the CLI's machine, but `push` and `pull` are requests to the runner, which talks to the registry from where it runs."
+
+  - id: e-compose-short-names
+    question: "A service lists `models: [embedding-model]`. What variables does it get?"
+    options:
+      - "`MODEL_URL` and `MODEL_NAME`"
+      - text: "`EMBEDDING_MODEL_URL` and `EMBEDDING_MODEL_MODEL`"
+        correct: true
+      - "`EMBEDDING-MODEL_URL` and `EMBEDDING-MODEL_MODEL`"
+      - "`OPENAI_BASE_URL` and `OPENAI_MODEL`"
+    explain: "The short syntax upper-cases the key and turns `-` into `_`, then adds `_URL` and `_MODEL`. The long syntax names them with `endpoint_var` and `model_var`. On an Engine the URL is `http://172.17.0.1:12434/v1/`."
+
+  - id: e-provider-setenv
+    question: "A provider service `store` prints `{\"type\":\"setenv\",\"message\":\"URL=http://store.example:9000/lab\"}` and `{\"type\":\"rawsetenv\",\"message\":\"STORE_TOKEN=t0k3n\"}` on `up`. What does a service that depends on `store` get?"
+    options:
+      - "`URL` and `STORE_TOKEN`"
+      - text: "`STORE_URL`, prefixed with the provider service's name, and `STORE_TOKEN` as it is"
+        correct: true
+      - "Nothing; provider messages only go to the log"
+      - "`STORE_URL` and `STORE_STORE_TOKEN`"
+    explain: "`setenv` is prefixed with the service's name; `rawsetenv` is passed unchanged, and if it collides with a variable the service already has, it wins and Compose logs a warning. Only services that depend on the provider get them."
+
+  - id: e-mcp-session
+    question: "You talk to an MCP server over stdio by hand. In what order do the messages go?"
+    options:
+      - "`tools/list`, then `initialize`, then `tools/call`"
+      - text: "`initialize` (with an id), the `notifications/initialized` notification (no id), then `tools/list` and `tools/call`"
+        correct: true
+      - "`tools/call` directly; the server lists its tools in the reply"
+      - "`notifications/initialized`, then `initialize`"
+    explain: "Each message is one JSON-RPC line on standard input. The server answers `initialize` with its protocol version, capabilities and name, and answers nothing to a notification, which has no `id`."
+
+  - id: e-gateway-run
+    question: "A catalog entry has `disableNetwork: true` and one secret, `shout.token` as `SHOUT_TOKEN`. Which describes the `docker run` the gateway uses for it by default?"
+    options:
+      - "`-v $HOME:$HOME -e SHOUT_TOKEN=<value> --network host`"
+      - text: "`--rm -i --init --security-opt no-new-privileges --cpus 1 --memory 2Gb --pull never`, the `docker-mcp` labels, `--network none` and a bare `-e SHOUT_TOKEN`"
+        correct: true
+      - "`--privileged -p 8811:8811 -e SHOUT_TOKEN`"
+      - "`-d --restart always` with the secret mounted from the host"
+    explain: "A bare `-e NAME` takes the value from the environment of the `docker` process the gateway starts, so the value never appears on a command line. There is no `-v`, no `-p`, no `--privileged` and none of your own environment."
+
+  - id: e-interceptor-exit
+    question: "A `before:exec` interceptor exits with status 1 for a call. What happens to the call?"
+    options:
+      - "It goes through; interceptors only log"
+      - text: "The call fails"
+        correct: true
+      - "The gateway retries it once"
+      - "The server is restarted"
+    explain: "Standard output from a before interceptor is returned instead of calling the tool, standard error is logged, and a non-zero exit fails the call. Printing nothing and exiting 0 lets the call through unchanged."
+
+  - id: e-agent-ref
+    question: "In an agent file, one toolset is `type: mcp` with `ref: docker:time`. What does `docker agent debug config` do with it, and what runs when the agent starts?"
+    options:
+      - "debug config pulls the `time` image; at start, the agent runs it with `docker run -i`"
+      - text: "debug config only prints the canonical file; at start, the MCP Gateway runs with `--servers time` and Docker's catalog, so the server gets the gateway's limits and secrets handling"
+        correct: true
+      - "debug config fails because `docker:` is not a URL scheme"
+      - "Nothing runs until a user approves the toolset"
+    explain: "`ref: docker:<name>` needs the `docker mcp` plugin. A toolset with `command:` and `args:` runs a command of your own instead."
+
+  - id: e-agent-push-again
+    question: "You pushed `team.yaml` with `docker agent share push`, then fixed a typo in the file. What does the registry hold?"
+    options:
+      - "The fixed file; the artifact points at the file on disk"
+      - text: "The canonical form of the file as it was when you pushed; push again to publish the fix"
+        correct: true
+      - "The original file with its comments, byte for byte"
+      - "Nothing; share push only validates"
+    explain: "The artifact's one layer is the canonical YAML, gzipped, with `artifactType` `application/vnd.docker.agent.config.v1+json`. Compare it with `docker agent debug config` of the file, not the file itself."
+
+  - id: e-cmd-agent-serve
+    question: "Serve the agent file `sysinfo.yaml` as an MCP server over streaming HTTP instead of standard input and output, accepting only requests with the Bearer token `labtoken`."
+    accept:
+      - docker agent serve mcp --http --auth-token labtoken sysinfo.yaml
+      - docker agent serve mcp --http --auth-token=labtoken sysinfo.yaml
+      - docker agent serve mcp --auth-token labtoken --http sysinfo.yaml
+    pattern: '^docker agent serve mcp (--http --auth-token[ =]labtoken|--auth-token[ =]labtoken --http) sysinfo\.yaml$'
+    explain: "It listens on `127.0.0.1:8081` by default, a request without the token gets 401, and `tools/list` shows the agent as one tool that takes a message."
+
+  - id: e-sbx-never
+    question: "Which of these can no sandbox policy allow?"
+    options:
+      - "Traffic to `registry.npmjs.org`"
+      - text: "The host's Docker daemon, the host filesystem outside the workspace and skills store, traffic between sandboxes, and ICMP"
+        correct: true
+      - "Pulling images inside the sandbox's own Engine"
+      - "An SSH connection into the sandbox"
+    explain: "The five layers are the hypervisor, the network, the sandbox's own Docker Engine, the workspace and credentials. The four items above are blocked for every sandbox."
+
+  - id: e-sbx-direct-mount
+    question: "An agent ran in a sandbox with a direct workspace mount. `git diff` shows only the changes you asked for. What should you still check before you commit?"
+    options:
+      - "Nothing; the hypervisor kept the agent's changes inside the VM"
+      - text: "`ls -la .git/hooks/` and files that run code on your host later, such as CI files, build scripts, IDE tasks and AI tool settings"
+        correct: true
+      - "Only `package-lock.json`"
+      - "The sandbox's logs"
+    explain: "Git hooks \"don't appear in `git diff` output\" (from the docs). A direct mount has no boundary, so treat the files like a pull request from an untrusted contributor, or use clone mode."
+
+  - id: e-sbx-ssh-agent
+    question: "Which channel from a local sandbox back to your host is open by default?"
+    options:
+      - text: "SSH agent forwarding: any process in the sandbox can ask the forwarded agent to sign, though keys stay on the host"
+        correct: true
+      - "Reading your clipboard"
+      - "The host's Docker socket"
+      - "Any port on your host's LAN"
+    explain: "`sbx settings set ssh.agentForwardingEnabled false` and a daemon restart turn it off. A sandbox can write text to your clipboard but not read it; image paste needs `clipboard.imagePaste`."
+
+  - id: e-secret-scope
+    question: "`github` is stored globally. You run `sbx secret set github --sandbox api` with another token, and later remove that sandbox-scoped secret. What does sandbox `api` use at each step?"
+    options:
+      - "The global token throughout, until the sandbox is recreated"
+      - text: "The sandbox-scoped token while it exists, then the global one again, without a restart"
+        correct: true
+      - "The sandbox-scoped token, then no token at all"
+      - "Whichever was stored last, for every sandbox"
+    explain: "Service secrets are global by default; a sandbox-scoped one wins over the global one. Changes \"take effect in existing local sandboxes without a restart\" (from the docs)."
+
+  - id: e-mcp-header
+    question: "`sbx mcp add tracker --url https://mcp.tracker.dev/mcp --header 'Authorization: Bearer abc123'` fails. Why?"
+    options:
+      - "Remote servers can't take headers"
+      - text: "A header must reference a `${placeholder}` resolved from the credential store, not a literal value; store it with `sbx secret set mcp:tracker:<placeholder>`"
+        correct: true
+      - "The URL must end in `/sse`"
+      - "`Authorization` is reserved for Docker's own sign-in"
+    explain: "The registration keeps `${token}` as typed; when a sandbox connects, the gateway reads `mcp:tracker:token` from the host's store and puts the value in the header."
+
+  - id: e-host-service
+    question: "An agent in a sandbox must call a dev API on your host at port 8000. Which pair works?"
+    options:
+      - "Point it at `http://127.0.0.1:8000`; no rule is needed"
+      - text: "Point it at `http://host.docker.internal:8000`, and allow `localhost:8000` in the network policy"
+        correct: true
+      - "Point it at `http://host.docker.internal:8000`, and allow `host.docker.internal:8000`"
+      - "Publish port 8000 with `sbx ports`"
+    explain: "`127.0.0.1` inside the sandbox is the sandbox. The proxy translates `host.docker.internal` to `localhost` before forwarding, so the rule names `localhost`."
+
+  - id: e-kit-arg-scope
+    question: "A sandbox uses two kits that both declare the argument `mode`: `./claude-team` and `docker.io/acme/lint:2.0.0`. Which sets it only for lint?"
+    options:
+      - "`--kit-arg mode=fix`"
+      - text: "`--kit-arg lint.mode=fix`"
+        correct: true
+      - "`--kit-arg docker.io/acme/lint.mode=fix`"
+      - "`--kit-arg lint:2.0.0.mode=fix`"
+    explain: "The handle of a published kit is the last part of its repository name. A prefixed value overrides an unprefixed one given to every kit."
+
+  - id: e-kit-tck-exit
+    question: "`kit-tck validate` prints `✓ conforms` with one warning. What is its exit status?"
+    options:
+      - text: "0: the status follows the verdict, warnings or not"
+        correct: true
+      - "1, because of the warning"
+      - "2, which means warnings"
+      - "It depends on `--strict`"
+    explain: "It exits 1 for `✗ does not conform` and 1 when it can't check at all. To gate on warnings, read `--format json` and test `.results[].summary.warned`."
+
+  - id: e-kit-requires-order
+    question: "Two mixins in a set ship `/etc/tool.conf`, and `b` requires `a`. Whose file does the sandbox get?"
+    options:
+      - "`a`'s, because the provider always wins"
+      - text: "`b`'s: `requires` puts the provider first, so the requirer's file lands on top"
+        correct: true
+      - "The build fails with a conflict"
+      - "Neither; conflicting files are dropped"
+    explain: "The build orders layers by dependencies, not by the order of `kits:`, and a collision isn't an error: the later layer silently replaces the earlier file. A path per kit avoids the question."
+
+  - id: e-v2-sign-digest
+    question: "You pushed a v2 kit `team/lint:1.0.0` with `--sign`, then pushed the same tag again without it. `sbx kit verify` says `kit is not signed`. Why?"
+    options:
+      - "Signatures expire after a push"
+      - text: "A signature signs one manifest digest, and every push makes a new digest, so the tag now names an unsigned manifest"
+        correct: true
+      - "The registry deletes signatures on overwrite"
+      - "`verify` only reads the first push of a tag"
+    explain: "Sign every push, and pin by digest when it matters. With `kit.requireSignature`, the unsigned manifest is refused."
+
+  - id: e-v2-order
+    question: "A v2 kit's install step runs a script it ships under `files/workspace/`, and creation fails with `No such file or directory`. Why?"
+    options:
+      - text: "`files/workspace/` is copied last, after install and startup; ship the script under `files/home/` and call it by absolute path"
+        correct: true
+      - "Scripts need the executable bit in the kit"
+      - "Install runs before the VM has a filesystem"
+      - "`files/` must be named `static/`"
+    explain: "The order is network and environment, `files/home/`, install, `setup.files`, startup, and `files/workspace/` last."
+
+  - id: e-policy-allows
+    question: "An org-wide policy allows `**.github.com`. You add a local allow for `registry.npmjs.org` and a local deny for `api.github.com`. Which can a sandbox reach?"
+    options:
+      - "`registry.npmjs.org` and `api.github.com`"
+      - text: "Other `github.com` subdomains only: `api.github.com` meets your deny, and `registry.npmjs.org` has no organization allow"
+        correct: true
+      - "Everything you allowed locally, plus the organization's list"
+      - "Nothing; local rules are ignored under an organization"
+    explain: "Under organization governance, only organization allows count, while every deny counts, whatever its source."
+
+  - id: e-policy-http
+    question: "A policy has a network allow for `api.example.com` and an HTTP allow for `GET /v1/**` there. An agent sends `DELETE /v1/items/7`. What happens?"
+    options:
+      - "It's refused, because only GET is allowed"
+      - text: "It goes through: a network allow is the ceiling, and only HTTP denies carve into it"
+        correct: true
+      - "It's held for approval"
+      - "The policy fails to load"
+    explain: "To allow reads alone, remove the network allow and keep the HTTP allow. `sbx policy check network` reports host-level decisions only."
+
+  - id: e-policy-fs-timing
+    question: "An admin narrows the organization's filesystem allow from `~/**` to `~/approved/**` while a sandbox with `~/work/app` as its workspace is running. When does that sandbox feel it?"
+    options:
+      - "On the next file the agent opens"
+      - text: "At the next workspace mount, so the developer should recreate the sandbox; network changes, by contrast, apply to the next request after the sync"
+        correct: true
+      - "Never; policies apply only to new organizations"
+      - "Immediately, the VM unmounts the workspace"
+    explain: "Filesystem policy is checked when a workspace is mounted, not on every access."
+
+  - id: e-cloud-default-ttl
+    question: "You create a cloud sandbox with no `--ttl` and no `--on-timeout`. What happens, and when?"
+    options:
+      - "It runs until you remove it"
+      - text: "It expires after one hour by default; the service stops it if it can be resumed and deletes it otherwise"
+        correct: true
+      - "It is deleted after 24 hours"
+      - "The CLI refuses to create it without `--ttl`"
+    explain: "`--ttl 0` is refused: \"--ttl must be a positive duration\". `restart` needs a TTL of at least `1h`, and volume-backed sandboxes require the `delete` action."
+
+  - id: e-cloud-backend
+    question: "You stored a GitHub token with `sbx secret set github`, then run `sbx --cloud create --name api claude`. Does the cloud sandbox get the token?"
+    options:
+      - "Yes; secrets sync to the cloud"
+      - text: "No: `--cloud` is another backend with its own secrets, policy, templates and volumes; set it with `sbx --cloud secret set`"
+        correct: true
+      - "Yes, but only for `git` operations"
+      - "Only if you sign in again"
+    explain: "`sbx move api --to cloud` also leaves managed secrets and host mounts behind."
+
+  - id: e-cloud-limits
+    question: "The Console refuses a new cloud sandbox with a storage limit. You have 10 running and 40 stopped sandboxes. What frees a slot?"
+    options:
+      - "Stopping a running sandbox"
+      - text: "Deleting a sandbox: stored counts all of them, running or not"
+        correct: true
+      - "Waiting for the next TTL"
+      - "Removing a volume"
+    explain: "A concurrency limit counts running sandboxes and yields to a stop or a delete; a storage limit only yields to a delete."
+
+  - id: e-sdk-receipt
+    question: "`sandbox.processes.start(…)` is retried with the same idempotency key after a timeout, and the reply says `receiptKind: \"replay\"`. What does that tell you?"
+    options:
+      - "The process ran twice"
+      - text: "The backend returned the retained result of the earlier accepted request; the process started once"
+        correct: true
+      - "The first request failed and this one is new"
+      - "The key expired"
+    explain: "`fresh` means the Process \"was assembled for this specific accepted request\" (from the spec). The same key on every attempt is what keeps a retry from starting a second process or creating a second sandbox."
+
+  - id: e-sdk-etag
+    question: "A program holds a sandbox handle read at etag `\"3\"`, stops the sandbox with it, and then calls `delete()` on that same old handle. What does the API answer?"
+    options:
+      - "204, the sandbox is deleted"
+      - text: "412: the `If-Match` etag no longer matches, because the stop changed the sandbox"
+        correct: true
+      - "404, since stopped sandboxes can't be found"
+      - "202, it waits for the etag to catch up"
+    explain: "Every action and wait returns a new handle with the new etag. Keep the newest or call `refresh()`. On delete, 202 means accepted and still `deleting`, and 204 means \"deletion is complete\" (from the docs)."
+
+  - id: e-gordon-window
+    question: "On Gordon's Base tier, you used about 40 questions between 03:10 and 03:50 UTC. When can you ask again, and how many are left that day?"
+    options:
+      - "At 07:50 UTC, four hours after the last question, with 100 left"
+      - text: "At 04:00 UTC, when the next fixed 4-hour window starts, with about 60 left until 00:00 UTC"
+        correct: true
+      - "At 00:00 UTC tomorrow"
+      - "Immediately, since limits are per conversation"
+    explain: "Windows are fixed: every 4 hours from 00:00 UTC, daily at 00:00 UTC, monthly on the first day. Base is about 40 per 4 hours, 100 per day and 180 per month; questions with more context, files or Docker operations cost more."
+
+  - id: e-gordon-admin
+    question: "Machines get an `admin-settings.json` with `\"enableDockerAI\": {\"locked\": true, \"value\": false}`. What changes for their users?"
+    options:
+      - "Gordon is off by default, and users can turn it on in Settings"
+      - text: "Gordon is off, and users can't turn it on in Desktop, the CLI or config files; the file's presence also enforces sign-in"
+        correct: true
+      - "Only the CLI plugin is disabled"
+      - "Nothing until the organization's Admin Console agrees"
+    explain: "With `locked: false`, the value is a default suggestion, ignored on existing installs where a user already chose. Business customers turn Gordon on with `\"Enabled\"` or `\"Always Enabled\"`; `\"User Defined\"` alone doesn't activate it."
+
+  - id: e-gordon-approve
+    question: "Gordon proposes a shell command, and you answer `a` at `[Y/n/a]`. What did you approve?"
+    options:
+      - "That one command"
+      - text: "That tool for the rest of the conversation, including later commands you haven't seen"
+        correct: true
+      - "All tools, for every future conversation"
+      - "Nothing; `a` aborts"
+    explain: "Answer `y` for one command. A deny rule, such as one for `docker volume rm`, blocks a command even with the shell tool approved, and the working directory is not a boundary."
+
+  - id: e-postgres-first-init
+    question: "A postgres container with its data in a volume is recreated with a new `POSTGRES_PASSWORD` value. What happens to the password?"
+    options:
+      - "The new one replaces the old at start"
+      - text: "Nothing: the image reads the password only when it initializes an empty data directory, so the old password still works and the new one doesn't"
+        correct: true
+      - "Both passwords work"
+      - "The container refuses to start"
+    explain: "To change it on existing data, run `ALTER USER` in the database. To keep it out of `docker inspect`, pass `POSTGRES_PASSWORD_FILE` pointing at a mounted file with the same password."
+
+  - id: e-eng-format-picks
+    question: "You want a model to run on vLLM instead of llama.cpp. What decides which engine Model Runner uses?"
+    options:
+      - "`docker model run --backend vllm`, which every version of the plugin accepts"
+      - text: "The model's format: GGUF goes to llama.cpp, Safetensors to vLLM, DDUF to Diffusers, so you run the variant built for the engine you want"
+        correct: true
+      - "A `backend` field in `docker model configure`, which rewrites the model in place"
+      - "The daemon picks whichever engine has a free GPU, and the choice cannot be influenced"
+    explain: "The docs show `docker model run ai/smollm2 --backend llama.cpp`, but plugin v1.2.6 answers `unknown flag: --backend`. Docker Hub publishes the vLLM variants with a `-vllm` suffix, such as `ai/smollm2-vllm`. In the API the engine can be named in the path instead, as `/engines/vllm/v1/chat/completions`."
+
+  - id: e-eng-vllm-cpu
+    question: "A Linux x86_64 server with no GPU needs the highest possible throughput. Can vLLM give it?"
+    options:
+      - "Yes, vLLM's batching is a CPU optimization and needs no GPU"
+      - text: "No. vLLM requires NVIDIA CUDA and never runs on the CPU alone, so this machine is limited to llama.cpp"
+        correct: true
+      - "Yes, with `--gpu none` on `install-runner`"
+      - "Only if the model is quantized to Q4_K_M first"
+    explain: "The docs' table gives vLLM `Linux x86_64 only`, `NVIDIA CUDA only` and `CPU inference: No`. llama.cpp is the only engine of the three that runs without a GPU, which is why it is the one this course's node has."
+
+  - id: e-eng-quant-size
+    question: "An 8-billion-parameter model is offered at both F16 and Q4_K_M. Roughly how much memory does each need for the weights?"
+    options:
+      - "About the same: quantization saves disk, not memory"
+      - text: "About 16 GB at F16 and about 4.5 GB at Q4_K_M, because the weights take roughly parameters × bits ÷ 8 bytes"
+        correct: true
+      - "About 8 GB at F16 and about 2 GB at Q4_K_M"
+      - "Q4_K_M needs more, because dequantizing each weight costs memory"
+    explain: "F16 is 16 bits per weight and Q4_K_M about 4.5. The docs recommend Q4_K_M as \"the best balance of quality and memory usage for most use cases\". The arithmetic is approximate because a quantization is a mix: SmolLM2's file reports `IQ2_XXS/Q4_K_M`, some tensors staying at higher precision."
+
+  - id: e-eng-ctx-default
+    question: "Nothing is configured for a model whose GGUF metadata says `llama.context_length: 8192`. The docs say llama.cpp defaults to 4,096 tokens. What context does the engine actually start with?"
+    options:
+      - "4,096, the documented default"
+      - text: "8,192: with no `--ctx-size` passed at all, llama.cpp took the model's own maximum, which `docker model logs` confirms as `n_ctx_slot = 8192`"
+        correct: true
+      - "2,048, the lowest of the docs' guidelines"
+      - "It refuses to start without an explicit context size"
+    explain: "The docs themselves add that \"the actual default varies by model\". The `backend args` log line shows the engine's command line had no `--ctx-size`, and the `load_model` line shows what it settled on. Read the logs rather than assume a default."
+
+  - id: e-eng-ctx-max
+    question: "What is the relationship between a model's maximum context and its configured context?"
+    options:
+      - "They are the same number under two names"
+      - text: "The maximum is fixed in the model's GGUF metadata; the configured size is what the engine is started with and must not exceed it"
+        correct: true
+      - "The configured size may exceed the maximum, and the engine pages the overflow to disk"
+      - "The maximum applies to the prompt and the configured size to the answer"
+    explain: "`docker model inspect` prints the maximum, as `\"llama.context_length\": \"8192\"`. The context holds the system prompt, the whole conversation and the answer being written, and the docs put each additional 1,000 tokens at roughly 100-500 MB of memory."
+
+  - id: e-eng-config-dashdash
+    question: "In `docker model configure --context-size 2048 ai/smollm2:360M-Q4_K_M -- --temp 0 --top-k 1`, what is the role of the bare `--`?"
+    options:
+      - "It ends the model name so the shell does not glob it"
+      - text: "It separates Model Runner's own options from runtime flags passed to the engine unchanged, here llama.cpp's `--temp` and `--top-k`"
+        correct: true
+      - "It resets any previously stored configuration before applying the new one"
+      - "It makes the settings apply to every model rather than this one"
+    explain: "`--context-size` reaches llama.cpp as its `--ctx-size`; everything after `--` arrives as written. `--temp 0 --top-k 1` is the docs' deterministic-output example, and a request's own `temperature` still overrides it. The stored settings are visible with `docker model configure show`."
+
+  - id: e-eng-keepalive
+    question: "A large model must stay in memory permanently, and a second model must be evicted the moment each request finishes. What two `--keep-alive` values do that?"
+    options:
+      - "`always` and `never`, the only two words the flag accepts besides a duration"
+      - text: "`-1` never unloads, and `0` unloads as soon as a request ends; the default without either is five minutes"
+        correct: true
+      - "`0` never unloads, and `-1` unloads immediately"
+      - "`infinite` and `none`"
+    explain: "`--keep-alive` otherwise takes a duration such as `5m` or `1h`. The trade-off is memory against latency: a long keep-alive holds memory other models may need, a short one makes the next request wait for a load, about 1.5 s for this small model and far longer for a large one on a GPU."
+
+  - id: e-eng-bench-duration
+    question: "`docker model bench --concurrency 1,2 --duration 10s` reports total times of 25 s and 34 s. Why is neither 10 s?"
+    options:
+      - "The durations include the model load, which is counted once per level"
+      - text: "`--duration` is when bench stops starting new requests; it then waits for the ones already in flight"
+        correct: true
+      - "Each level is run three times and the times are added"
+      - "The 10 s applies per request, not per level"
+    explain: "That is also why one request in the second level was cancelled: it was still running when the level ran out. By default bench measures concurrency 1, 2, 4 and 8, each for 30 s, with a 5-minute timeout per request and a 100-word prompt about whales; `--json` makes the result machine-readable."
+
+  - id: e-eng-bench-concurrency
+    question: "On this two-CPU node, bench reports 41.59 tokens/sec at concurrency 1 and 41.19 at concurrency 2. What does that say?"
+    options:
+      - "The benchmark is unreliable below 8 concurrent requests"
+      - text: "One request already used the whole machine, so a second adds nothing; concurrency pays off on a GPU, where one request leaves the hardware idle between steps"
+        correct: true
+      - "llama.cpp serializes requests and can never exceed one at a time"
+      - "The second request was rejected, so its tokens were not counted"
+    explain: "Rel. Speed divides each level's tokens per second by the fastest level's, making 0.99x here. Throughput under concurrency is exactly the number vLLM is built to push, which is why the docs send multiple concurrent requests and maximum throughput to vLLM and single-user local development to llama.cpp."
+
+  - id: e-eng-runner-flags
+    question: "You run `docker model reinstall-runner --port 12500`, find the CLI cannot reach the runner, and then run `docker model restart-runner` with no flags. Where is the runner listening?"
+    options:
+      - "12500, because the runner remembers the configuration it was installed with"
+      - text: "12434: every runner command builds the container from its own flags and the defaults, so the port is not carried over"
+        correct: true
+      - "Both ports, since restart adds a binding rather than replacing it"
+      - "Nowhere: a restart without `--port` leaves the container with no published port"
+    explain: "The runner on 12500 was working, but the CLI kept asking `localhost:12434`, so the reinstall reported `standalone model runner took too long to initialize` and `docker model status` failed on a refused connection. A runner on another port needs a Model Runner context pointing at it."
+
+  - id: e-eng-uninstall
+    question: "`docker model uninstall-runner` with no flags has run. What is left behind?"
+    options:
+      - "Nothing: the container, the runner images and the models volume are all gone"
+      - text: "The `docker/model-runner` image and the `docker-model-runner-models` volume, so a later `install-runner` finds the pulled models where they were"
+        correct: true
+      - "Only the volume; the image is always removed with the container"
+      - "A stopped container, which `start-runner` then starts again"
+    explain: "With no flags it behaves like `stop-runner`. `--images` also removes the runner images, `--models` the models volume, and `--backend vllm` only that engine. Taking Model Runner off an Engine completely is `docker model uninstall-runner --images --models`."
+
+  - id: e-eng-contexts
+    question: "Where does `docker model context create` store its contexts, and how do they relate to Docker contexts?"
+    options:
+      - "In `~/.docker/config.json`, as a section of the Docker context list"
+      - text: "In `~/.docker/model/contexts.json`, separately: a Model Runner context points the `docker model` CLI at a runner elsewhere and does not move `docker` itself"
+        correct: true
+      - "In the runner container's volume, so they travel with the models"
+      - "In `/etc/docker/daemon.json`, under `model-contexts`"
+    explain: "`docker model context ls` shows `default` with the host `(auto-detect)` and the description `Auto-detected Docker context`. A separate context is what reaches a runner moved to another port or another machine."
+
+  - id: e-eng-diffusers-path
+    question: "Diffusers is installed alongside llama.cpp. Which request generates an image, and where is the image in the answer?"
+    options:
+      - "`GET /engines/diffusers/v1/images/{prompt}`, which returns the PNG bytes directly"
+      - text: "`POST /engines/diffusers/v1/images/generations` with `model`, `prompt` and `size`, and the PNG arrives base64-encoded in `data[0].b64_json`"
+        correct: true
+      - "`POST /engines/v1/chat/completions` with an `image` role, since one API serves every engine"
+      - "`docker model run --image`, because image generation has no HTTP endpoint"
+    explain: "`size` is `WIDTHxHEIGHT`, as `512x512`. The docs decode it with `jq -r '.data[0].b64_json' | base64 -d > image.png`. All three engines can run at once, and `/engines/v1/…` without an engine name picks one per model."
+
+  - id: e-wf-clone-not-worktree
+    question: "In clone mode the agent commits to a branch inside the sandbox. What is your host repository to that clone, and how do the commits reach you?"
+    options:
+      - "A linked Git worktree, so the branch appears in `git branch` on the host at once"
+      - text: "A read-only copy at `/run/sandbox/source`; the commits come home over a `sandbox-<name>` remote served by a Git daemon in the sandbox, with `git fetch`"
+        correct: true
+      - "A bind mount the agent writes through, so the commits are already in your `.git`"
+      - "Unreachable: clone-mode commits can only leave the sandbox by being pushed to `origin`"
+    explain: "\"The sandbox clone is not a Git worktree linked to your host checkout\" (from the docs). The CLI copies your remotes, such as `origin` and `upstream`, into the clone, so the agent can also push and open the PR itself. Local-path remotes, `file://` URLs and filesystem paths, are left out because the sandbox cannot reach them."
+
+  - id: e-wf-git-daemon-port
+    question: "A clone-mode sandbox is stopped and started again. What happens to `git fetch sandbox-<name>` on the host?"
+    options:
+      - "It keeps failing until you delete and re-add the remote by hand"
+      - text: "It works: the restart gives the Git daemon a new ephemeral port and the CLI rewrites the remote's URL in your `.git/config`"
+        correct: true
+      - "It works, because the daemon is always on a fixed port"
+      - "It fetches, but only the branches that existed before the stop"
+    explain: "While the sandbox is stopped the daemon is down and the fetch fails. `sbx rm` removes the sandbox, the daemon, its port and the remote together, so fetch before you remove."
+
+  - id: e-wf-worktree-nogit
+    question: "You hand a sandbox a Git worktree created on the host with `git worktree add`. Why can the agent edit files but not commit?"
+    options:
+      - "Worktrees are mounted read-only, unlike a normal directory"
+      - text: "A worktree's `.git` is a file pointing back to the main repository's `.git` directory, which the sandbox does not mount"
+        correct: true
+      - "The sandbox strips the `git` binary in worktree mode"
+      - "Commits are blocked until the host runs `git worktree unlock`"
+    explain: "So the agent \"can't commit, branch, or check status\" (from the docs) and you commit from the host after reviewing. It buys branch isolation without clone mode's commitment at create time, and several worktrees with a sandbox each run tasks in parallel."
+
+  - id: e-wf-signing-key
+    question: "With your SSH agent forwarded into a sandbox, which `user.signingkey` lets the agent sign commits?"
+    options:
+      - "The host path to the private key, since the agent socket resolves it"
+      - text: "`key::` followed by a public key from `ssh-add -L`, which tells Git to sign with whichever agent key matches it"
+        correct: true
+      - "The key's fingerprint alone, with `gpg.format` left at its default"
+      - "None: signing requires the private key inside the sandbox"
+    explain: "With `git config --global gpg.format ssh` and `user.signingkey \"key::$(ssh-add -L | head -n 1)\"`, `git commit -S` works and \"the private key never leaves your host\" (from the docs). A signing key configured as a host path fails, because that path does not exist in the sandbox. The `git-ssh-sign` community kit in `docker/sbx-kits-contrib` applies this to every sandbox."
+
+  - id: e-wf-no-identities
+    question: "Inside a sandbox, `ssh-add -L` prints `The agent has no identities.` What does that tell you?"
+    options:
+      - "Agent forwarding is off, so nothing reached the sandbox"
+      - text: "Forwarding works - the socket is there and answering - but no key is loaded in the agent on your host"
+        correct: true
+      - "The forwarded agent holds keys the sandbox is not allowed to list"
+      - "The sandbox needs `ssh-keygen`, which its template omits"
+    explain: "Had forwarding itself been off, there would be no agent to answer. The fix is `ssh-add ~/.ssh/id_ed25519` on the host. The other checks are `sbx settings get ssh.agentForwardingEnabled` and `ssh.agentSocketPath`, with `sbx daemon restart` after changes."
+
+  - id: e-wf-allowed-signers
+    question: "`git log --show-signature` in a sandbox complains about `gpg.ssh.allowedSignersFile`. Are the commits signed?"
+    options:
+      - "No: the missing file means signing silently fell back to unsigned"
+      - text: "Yes. That setting is only about verifying signatures locally, not about making them"
+        correct: true
+      - "No, and the commits must be remade with `git commit --amend -S`"
+      - "Only the commits made before the file went missing are signed"
+    explain: "It is the one item on the troubleshooting list that is not a defect. Verification needs a file listing which keys you trust; the signature itself was made by the forwarded agent and travels with the commit."
+
+  - id: e-wf-publish-bind
+    question: "`sbx ports my-sandbox --publish 8080:3000` succeeds, but `http://localhost:8080` on the host gets no answer. What is the most likely cause?"
+    options:
+      - "The host port must match the sandbox port for loopback publishing"
+      - text: "The service inside is listening on `127.0.0.1` instead of every interface; most dev servers need a flag such as `--host 0.0.0.0`"
+        correct: true
+      - "Publishing after creation needs a sandbox restart to take effect"
+      - "`localhost` resolved to `::1`, which sandbox ports never serve"
+    explain: "The service must listen on `0.0.0.0` for IPv4 or `[::]` for both. The host side is `tcp4` by default precisely so that `http://localhost:8080/` works whichever address your resolver picks. An IPv6 host address such as `--publish [::1]:8080:3000` defaults to `tcp6`, and then the service must listen on `[::]` \"or a client arriving over `::1` has its connection accepted and then reset\" (from the docs)."
+
+  - id: e-wf-unpublish
+    question: "Sandbox port 3000 is published to host ports 8080 and 9090. What does `sbx ports my-sandbox --unpublish 3000` do?"
+    options:
+      - "Nothing: `--unpublish` needs the `HOST:SANDBOX` pair that was published"
+      - text: "Removes both, because naming the sandbox port alone removes every host port mapped to it"
+        correct: true
+      - "Removes the one the system chose and keeps the explicit one"
+      - "Removes host port 3000 only, if anything is mapped there"
+    explain: "Published ports survive restarts of the sandbox and the daemon. An explicit host port is reused on restart, and one the system picked changes every time; if an explicit port is taken at restart, the CLI or dashboard asks for another. Publishing on a stopped sandbox starts it."
+
+  - id: e-wf-host-internal
+    question: "An agent in a sandbox must reach a service on your host at port 11434, which it will address as `host.docker.internal`. What must the network policy allow?"
+    options:
+      - "`host.docker.internal:11434`, the name the request uses"
+      - text: "`localhost:11434`, because the sandbox proxy translates the name to `localhost` before forwarding the request"
+        correct: true
+      - "Nothing: traffic to the host bypasses the proxy and its policy"
+      - "The host's LAN address, since `host.docker.internal` is only a convenience alias"
+    explain: "\"The sandbox proxy translates `host.docker.internal` to `localhost` before forwarding the request, so you must add the `localhost` address with the specific port to your network policy allowlist\" (from the docs). So `sbx policy allow network localhost:11434` is what makes `curl http://host.docker.internal:11434` work. Inside the sandbox, `127.0.0.1` is the sandbox itself."
+
+  - id: e-wf-gh-command-secret
+    question: "`sbx secret set github --command 'gh auth token'` is configured. Where does that command run, and how fresh is the value?"
+    options:
+      - "Inside the sandbox at each use, so the sandbox needs `gh` and your login"
+      - text: "On the host, by the daemon, and the result is cached for 55 minutes unless `--refresh on-demand` makes it run on every use"
+        correct: true
+      - "On the host once at creation, and the value is then fixed for the sandbox's life"
+      - "In a helper container, which is why the token is readable in `docker inspect`"
+    explain: "\"The token is never stored in plaintext inside the sandbox\" (from the docs), and `gh pr create` and `gh issue list` work inside. The same `--command` shape serves any CLI that can print a credential; `--ref` instead reads one from 1Password with `op read` or from AWS Secrets Manager by ARN, again from the host."
+
+  - id: e-wf-ci-login
+    question: "A CI runner has no browser for the sandbox sign-in. How does the job authenticate, and what scope does the token need?"
+    options:
+      - "`sbx login --device-code`, polling until a human approves it"
+      - text: "`echo \"$DOCKER_PAT\" | sbx login --username <docker-id> --password-stdin`, with a personal access token of at least Read scope"
+        correct: true
+      - "No sign-in: sandboxes run unauthenticated in CI by design"
+      - "An SSH key added with `sbx login --identity`, since tokens cannot be scoped for sandboxes"
+    explain: "The runner still needs virtualization, like any machine running local sandboxes. Agent keys arrive either with `sbx secret import --all`, where `--force` overwrites an existing entry, or one at a time from the CI system's secret store with `sbx secret set anthropic -t \"...\"`; `-t` puts the value on the command line, which is why on your own machine the prompt or stdin is better."
+
+  - id: e-wf-force-exit
+    question: "Why does a sandbox script in CI pass `--force` to anything that might prompt?"
+    options:
+      - "`--force` suppresses the command's output, which CI logs cannot parse"
+      - text: "A script has no terminal to answer with, and declining a removal or required-restart prompt returns a non-zero exit code"
+        correct: true
+      - "Without it the command waits forever rather than failing"
+      - "`--force` is what makes the command idempotent, so re-runs succeed"
+    explain: "\"Declining a removal or required-restart prompt returns a non-zero exit code\" (from the docs), so an unanswerable prompt fails the job. `--force` is not a blanket fix for cleanup: `sbx mcp rm` fails for an unknown server even with `--force`, so cleanup that must not fail checks first."
+
+  - id: e-cmd-configure
+    question: "Store a 2,048-token context and a ten-minute keep-alive for the model `ai/smollm2:360M-Q4_K_M`, so the runner applies them every time it loads it."
+    accept:
+      - docker model configure --context-size 2048 --keep-alive 10m ai/smollm2:360M-Q4_K_M
+      - docker model config --context-size 2048 --keep-alive 10m ai/smollm2:360M-Q4_K_M
+    pattern: '^docker model (configure|config) --context-size 2048 --keep-alive 10m ai/smollm2:360M-Q4_K_M$'
+    explain: "`configure` stores settings per model; `config` is its alias. `--context-size` reaches llama.cpp as `--ctx-size`, which `docker model logs` then shows as `n_ctx_slot = 2048`. A model that was already loaded is evicted and loaded again, so `docker model ps` reports `Loading...`. Runtime flags for the engine itself would follow a bare `--`."
+
+  - id: e-cmd-policy-localhost
+    question: "A sandbox agent must reach a service on your host at port 11434. Add the one network rule that allows it."
+    accept:
+      - sbx policy allow network localhost:11434
+    pattern: '^sbx policy allow network localhost:11434$'
+    explain: "The agent addresses the service as `host.docker.internal:11434`, but the sandbox proxy translates that name to `localhost` before forwarding, so the allowlist entry names `localhost`. Inside the sandbox, `127.0.0.1` is the sandbox itself."
+
+practical:
+  intro: Starting resets the sandbox. Work under ~/lab/exam.
+  tasks:
+    - id: p-models
+      title: One model, two services
+      goal: |
+        In `~/lab/exam/ai`, write a `compose.yaml` and start it:
+
+        - A model `chat-model`, `ai/smollm2:360M-Q4_K_M`, with a context of 1024 tokens.
+        - Services `api` and `worker`, both from `alpine:3.22` running `sleep infinity`, both bound to `chat-model`.
+        - `api` uses the short syntax and gets Compose's own variable names. `worker` gets the model's URL in `AI_URL` and its name in `AI_NAME`.
+      hints:
+        - "Short syntax: `models: [chat-model]`. Long syntax: `models:`, then `chat-model:` with `endpoint_var:` and `model_var:`."
+        - "`context_size` goes on the model under the top-level `models:`."
+        - "`docker compose exec api env | grep MODEL` shows what `api` got."
+      setup: |
+        m=$(getent hosts mirror | awk '{print $1; exit}'); [ -n "$m" ] && export MODEL_RUNNER_REGISTRY_MIRRORS=http://$m:5000
+        docker model install-runner >/dev/null 2>&1
+        docker model pull ai/smollm2:360M-Q4_K_M >/dev/null 2>&1
+        docker model configure --context-size -1 ai/smollm2:360M-Q4_K_M >/dev/null 2>&1
+        mkdir -p /home/learner/lab/exam/ai
+        cd /home/learner/lab/exam/ai && docker compose down >/dev/null 2>&1
+        rm -f /home/learner/lab/exam/ai/compose.yaml
+      checks:
+        - name: api and worker are running
+          run: cd /home/learner/lab/exam/ai && docker compose ps --format '{{.Service}} {{.State}}' | sort
+          expect: |-
+            api running
+            worker running
+        - name: api has the short syntax's variables
+          run: cd /home/learner/lab/exam/ai && docker compose exec -T api sh -c 'echo "$CHAT_MODEL_URL $CHAT_MODEL_MODEL"'
+          expect: http://172.17.0.1:12434/v1/ ai/smollm2:360M-Q4_K_M
+        - name: worker has AI_URL and AI_NAME
+          run: cd /home/learner/lab/exam/ai && docker compose exec -T worker sh -c 'echo "$AI_URL $AI_NAME"'
+          expect: http://172.17.0.1:12434/v1/ ai/smollm2:360M-Q4_K_M
+        - name: Compose configured the model with a context of 1024
+          run: docker model configure show ai/smollm2:360M-Q4_K_M | jq -r '.[] | select(.Mode == "completion") | .Config["context-size"]'
+          expect: "1024"
+      solution: |
+        cd /home/learner/lab/exam/ai
+        cat > compose.yaml <<'EOF'
+        services:
+          api:
+            image: alpine:3.22
+            command: ["sleep", "infinity"]
+            models:
+              - chat-model
+          worker:
+            image: alpine:3.22
+            command: ["sleep", "infinity"]
+            models:
+              chat-model:
+                endpoint_var: AI_URL
+                model_var: AI_NAME
+        models:
+          chat-model:
+            model: ai/smollm2:360M-Q4_K_M
+            context_size: 1024
+        EOF
+        docker compose up -d
+
+    - id: p-agent-clock
+      title: A team with a catalog server, in a registry
+      goal: |
+        A registry runs at `localhost:5000`. Write `~/lab/exam/agents/clock.yaml`, a team with:
+
+        1. one model named `local`: provider `dmr`, model `ai/smollm2:360M-Q4_K_M`;
+        2. an agent `root` using `local`, with a description and instructions of your choice, whose only sub-agent is `clock`;
+        3. an agent `clock` using `local`, whose only toolset is the `time` server from Docker's MCP catalog, run through the MCP Gateway.
+
+        Push it as `localhost:5000/lab/agents/clock:v1`. No model needs to run.
+      hints:
+        - "A catalog server through the gateway is a toolset with `type: mcp` and `ref: docker:<server name>`."
+        - "`docker agent debug config ~/lab/exam/agents/clock.yaml` reports a misspelled field or a missing model or sub-agent."
+        - "`docker agent share push <file> <reference>`; push again after every change."
+      setup: |
+        docker rm -f -v registry >/dev/null 2>&1
+        docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
+        rm -rf /home/learner/lab/exam/agents
+        mkdir -p /home/learner/lab/exam/agents
+        until curl -sf localhost:5000/v2/ >/dev/null; do sleep 1; done
+      checks:
+        - name: The file is a valid agent configuration
+          run: docker agent debug config /home/learner/lab/exam/agents/clock.yaml >/dev/null 2>&1 && echo valid
+          expect: valid
+        - name: root hands work to clock only
+          run: docker agent debug config /home/learner/lab/exam/agents/clock.yaml 2>/dev/null | yq -o=json | jq -c '.agents.root.sub_agents'
+          expect: '["clock"]'
+        - name: Both agents use the local Model Runner model
+          run: docker agent debug config /home/learner/lab/exam/agents/clock.yaml 2>/dev/null | yq -o=json | jq -r '.models as $m | [.agents.root.model, .agents.clock.model] | map("\(.)=\($m[.].provider)/\($m[.].model)") | join(" ")'
+          expect: local=dmr/ai/smollm2:360M-Q4_K_M local=dmr/ai/smollm2:360M-Q4_K_M
+        - name: clock's one toolset is the catalog's time server
+          run: docker agent debug config /home/learner/lab/exam/agents/clock.yaml 2>/dev/null | yq -o=json | jq -c '.agents.clock.toolsets | map({type, ref})'
+          expect: '[{"type":"mcp","ref":"docker:time"}]'
+        - name: The registry holds the current file as an agent artifact
+          run: |
+            d=$(crane manifest --insecure localhost:5000/lab/agents/clock:v1 2>/dev/null | jq -r '.layers[0].digest')
+            t=$(crane manifest --insecure localhost:5000/lab/agents/clock:v1 2>/dev/null | jq -r .artifactType)
+            a=$(crane blob --insecure "localhost:5000/lab/agents/clock@$d" 2>/dev/null | gzip -dc 2>/dev/null)
+            b=$(docker agent debug config /home/learner/lab/exam/agents/clock.yaml 2>/dev/null)
+            [ -n "$a" ] && [ "$a" = "$b" ] && echo "$t current"
+          expect: application/vnd.docker.agent.config.v1+json current
+      solution: |
+        cat > /home/learner/lab/exam/agents/clock.yaml <<'Y'
+        agents:
+          root:
+            model: local
+            description: Coordinator
+            instruction: Ask the clock agent whenever a question needs the time.
+            sub_agents: [clock]
+          clock:
+            model: local
+            description: Tells the time
+            instruction: Use the time tools to answer.
+            toolsets:
+              - type: mcp
+                ref: docker:time
+        models:
+          local:
+            provider: dmr
+            model: ai/smollm2:360M-Q4_K_M
+        Y
+        docker agent share push /home/learner/lab/exam/agents/clock.yaml localhost:5000/lab/agents/clock:v1
+
+    - id: p-pg-password
+      title: A password out of sight, with the data kept
+      goal: |
+        The container `db` runs `postgres:16-alpine` with its data in the volume `exam-pg`. Its password was given in `POSTGRES_PASSWORD`, so `docker inspect db` shows it, and the database already holds a table `notes`.
+
+        Recreate `db` so that:
+
+        1. it runs `postgres:16-alpine` on the same volume, and `notes` keeps its row;
+        2. the password is in `~/lab/exam/pg/db-password`, readable by its owner only, mounted read-only at `/run/secrets/db-password` and named by `POSTGRES_PASSWORD_FILE`;
+        3. no other `POSTGRES_` variable is in its configuration;
+        4. the password in the file works for `postgres` over TCP.
+      hints:
+        - "`docker inspect db --format '{{range .Config.Env}}{{println .}}{{end}}'` lists what it was given."
+        - "The image reads the password only when it initializes an empty data directory. A new password in the file does nothing for existing data, unless you change it in the database too."
+        - "`(umask 077; …)` creates the file with mode 600. Stop the container with `docker stop` before removing it, so postgres shuts down cleanly."
+        - "Test it: `docker exec -e PGPASSWORD=\"$(cat ~/lab/exam/pg/db-password)\" db sh -c 'psql -h \"$(hostname -i)\" -U postgres -tAc \"SELECT t FROM notes\"'`."
+      setup: |
+        docker rm -f -v db >/dev/null 2>&1 || true
+        docker volume rm -f exam-pg >/dev/null 2>&1 || true
+        rm -rf /home/learner/lab/exam/pg && mkdir -p /home/learner/lab/exam/pg
+        docker run -d --name db -e POSTGRES_PASSWORD=exam-pass-7 -v exam-pg:/var/lib/postgresql/data postgres:16-alpine >/dev/null
+        until docker exec db sh -c 'pg_isready -q -h "$(hostname -i)"' 2>/dev/null; do sleep 1; done
+        docker exec db psql -q -U postgres -c "CREATE TABLE notes (t text); INSERT INTO notes VALUES ('kept')" >/dev/null
+      checks:
+        - name: db runs postgres:16-alpine
+          run: |
+            for i in $(seq 1 30); do docker exec db sh -c 'pg_isready -q -h "$(hostname -i)"' 2>/dev/null && break; sleep 1; done
+            docker inspect db --format '{{.Config.Image}} {{.State.Status}}' 2>&1
+          expect: postgres:16-alpine running
+        - name: The only POSTGRES_ variable names the file
+          run: docker inspect db --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | grep '^POSTGRES_'
+          expect: POSTGRES_PASSWORD_FILE=/run/secrets/db-password
+        - name: The file is mounted read-only beside the volume
+          run: docker inspect db --format '{{range .Mounts}}{{println .Type (or .Name .Source) .Destination .RW}}{{end}}' 2>/dev/null | grep . | sort
+          expect: |-
+            bind /home/learner/lab/exam/pg/db-password /run/secrets/db-password false
+            volume exam-pg /var/lib/postgresql/data true
+        - name: The file is not empty and only its owner can read it
+          run: '[ -s /home/learner/lab/exam/pg/db-password ] && stat -c %a /home/learner/lab/exam/pg/db-password'
+          expect: "600"
+        - name: The file's password works over TCP, and the data is kept
+          run: docker exec -e PGPASSWORD="$(cat /home/learner/lab/exam/pg/db-password 2>/dev/null)" db sh -c 'psql -h "$(hostname -i)" -U postgres -tAc "SELECT t FROM notes"' 2>&1
+          expect: kept
+      solution: |
+        cd /home/learner/lab/exam/pg
+        (umask 077; docker inspect db --format '{{range .Config.Env}}{{println .}}{{end}}' | sed -n 's/^POSTGRES_PASSWORD=//p' > db-password)
+        docker stop db && docker rm db
+        docker run -d --name db -e POSTGRES_PASSWORD_FILE=/run/secrets/db-password -v /home/learner/lab/exam/pg/db-password:/run/secrets/db-password:ro -v exam-pg:/var/lib/postgresql/data postgres:16-alpine

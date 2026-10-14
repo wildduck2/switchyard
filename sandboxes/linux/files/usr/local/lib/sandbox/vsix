@@ -1,0 +1,33 @@
+#!/bin/sh
+# vsix URL SHA-256 [NAME]: installs a pinned VS Code extension where VS Code in node 1 looks for
+# its extensions, /opt/vscode-extensions.
+# vsix FILE: installs one made in the node, such as an add-on's own extension.
+# vsix remove ID: removes the extension with that ID, such as docker.docker, if it is there.
+set -eu
+# VS Code's extension CLI, as the learner, whose VS Code rewrites the list as it runs
+code() { runuser -u learner -- /opt/openvscode-server/bin/openvscode-server --extensions-dir /opt/vscode-extensions "$@"; }
+# VS Code writes each extension's location into its list with or without the paths it worked out
+# from it, and its ID with or without the copy of its gallery ID the metadata already has, as it
+# happens to: always without, so the list an add-on leaves as it comes off is the one it found,
+# byte for byte
+tidy() {
+  l=/opt/vscode-extensions/extensions.json
+  [ -f "$l" ] || return 0
+  jq -cj 'map(.location |= del(.fsPath, .external) | .identifier |= del(.uuid))' "$l" >"$l.new" && mv "$l.new" "$l" && chown learner: "$l"
+}
+if [ "${1:-}" = remove ]; then
+  # the CLI takes it out of extensions.json and leaves its folder for VS Code's next start, and
+  # it fails for an ID that is not installed
+  if code --list-extensions | grep -qixF "$2"; then code --uninstall-extension "$2" >/dev/null; fi
+  find /opt/vscode-extensions -mindepth 1 -maxdepth 1 -type d -iname "$2-[0-9]*" -exec rm -rf {} +
+  tidy
+  exit 0
+fi
+if [ -f "$1" ]; then f=$1; else f=$(/usr/local/lib/sandbox/get "$@"); fi
+# the learner's CLI reads a copy in a folder of theirs: the download's, or the one an add-on packed
+# its own extension in, may be root's alone
+t=$(runuser -u learner -- mktemp -d)
+trap 'rm -rf "$t"' EXIT
+cp "$f" "$t/${f##*/}"
+code --install-extension "$t/${f##*/}"
+tidy

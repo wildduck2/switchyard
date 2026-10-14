@@ -1,0 +1,953 @@
+id: rust
+title: Rust from zero to pro
+icon: rust
+status: draft
+order: 2
+tagline: Ownership, traits, lifetimes, concurrency, async, macros and unsafe code, learned by writing Rust that your sandbox grades.
+level: Beginner to advanced
+description: >-
+  A hands-on course built on the official documentation at doc.rust-lang.org, with the Rust Book
+  as its spine. Every lesson explains one idea, shows it with the compiler's real output, then
+  checks code you write yourself, in VS Code with rust-analyzer in a private sandbox. Each module
+  ends with an exam: a timed theory part and a practical part graded in the sandbox.
+sandbox: { profile: linux, addons: [rust], nodes: 1 }
+resources:
+  - title: "The Rust Programming Language"
+    url: https://doc.rust-lang.org/book/
+    kind: book
+    note: "The Book: the official introduction, and the spine of this course. Most lessons link into it."
+  - title: "Rust by Example"
+    url: https://doc.rust-lang.org/rust-by-example/
+    kind: guide
+    note: "The same ground as the Book, as short runnable examples with little prose."
+  - title: "The Rust Reference"
+    url: https://doc.rust-lang.org/reference/
+    kind: reference
+    note: "The precise rules of the language: syntax, types, patterns, lifetimes and what counts as undefined behavior."
+  - title: "The standard library"
+    url: https://doc.rust-lang.org/std/
+    kind: reference
+    note: "Every type, trait and function in std, with examples. Search it with the S key."
+  - title: "The Cargo Book"
+    url: https://doc.rust-lang.org/cargo/
+    kind: docs
+    note: "Manifests, dependencies, features, workspaces, profiles and publishing, in full."
+  - title: "The Rustonomicon"
+    url: https://doc.rust-lang.org/nomicon/
+    kind: book
+    note: "The dark arts of unsafe Rust: layout, aliasing, variance, drop check and FFI."
+  - title: "Asynchronous Programming in Rust"
+    url: https://rust-lang.github.io/async-book/
+    kind: book
+    note: "The Async Book: futures, pinning, executors and async patterns, from the Rust project."
+  - title: "Tokio tutorial"
+    url: https://tokio.rs/tokio/tutorial
+    kind: guide
+    note: "Builds mini-redis step by step with the most used async runtime."
+  - title: "Rust API Guidelines"
+    url: https://rust-lang.github.io/api-guidelines/
+    kind: guide
+    note: "The checklist for designing crates that feel like std: naming, traits, docs and future-proofing."
+  - title: "The Rust Performance Book"
+    url: https://nnethercote.github.io/perf-book/
+    kind: book
+    note: "Profiling, allocation, inlining, build configuration and compile times."
+  - title: "Rust Playground"
+    url: https://play.rust-lang.org/
+    kind: tool
+    note: "Run a snippet on stable, beta or nightly in the browser, with Clippy, rustfmt and Miri a click away."
+  - title: "This Week in Rust"
+    url: https://this-week-in-rust.org/
+    kind: article
+    note: "A weekly digest of releases, articles, RFCs and jobs. The easiest way to keep up."
+  - title: "Rustlings"
+    url: https://github.com/rust-lang/rustlings
+    kind: lab
+    note: "Small exercises that make you read and fix compiler errors, chapter by chapter of the Book."
+  - title: "Exercism Rust track"
+    url: https://exercism.org/tracks/rust
+    kind: lab
+    note: "Free practice problems with mentors who review your solutions."
+  - title: "Comprehensive Rust"
+    url: https://google.github.io/comprehensive-rust/
+    kind: guide
+    note: "Google's multi-day Rust course for experienced programmers, with deep dives into Android, Chromium and concurrency."
+
+modules:
+  - id: getting-started
+    part: "Getting started"
+    title: "Getting started"
+    outcome: "Install and manage Rust toolchains, build and run programs with Cargo, read the compiler's messages, and work in VS Code with rust-analyzer."
+    lessons:
+      - id: what-rust-is
+        title: "What Rust is"
+        objective: "Compile hello world with `rustc` alone, run it, and map what rustc, Cargo, std, crates.io and rustup each do, and what Rust guarantees without a garbage collector."
+      - id: rustup-and-toolchains
+        title: "rustup and toolchains"
+        objective: "Manage toolchains with rustup: channels, components, profiles, targets, overrides, `rust-toolchain.toml` and the proxies, and read `rustup show`."
+      - id: hello-cargo
+        title: "Hello, Cargo!"
+        objective: "Create a package with `cargo new`, read `Cargo.toml`, `Cargo.lock`, `src/main.rs` and `target/` file by file, and use `build`, `run`, `check`, `clean` and `--release`."
+      - id: the-editor
+        title: "VS Code and rust-analyzer"
+        objective: "Use VS Code with rust-analyzer in the sandbox: the Explorer, Quick Open and the Command Palette, diagnostics and the Problems panel, hovers and inlay hints, go to definition, references, rename, completion, quick fixes, the Run and Debug lenses, and format on save."
+      - id: reading-compiler-errors
+        title: "Reading compiler errors"
+        objective: "Read a diagnostic part by part (code, spans, labels, notes, help), look a code up with `rustc --explain`, and fix five common errors from the message alone."
+      - id: guessing-game
+        title: "Project: a guessing game"
+        objective: "Build the Book's guessing game: read standard input, add the `rand` crate, compare with `match`, loop until the guess is right, and survive bad input."
+      - id: docs-and-dependencies
+        title: "Docs and dependencies"
+        objective: "Add and remove crates with `cargo add` and `cargo remove`, read their docs with `cargo doc --open`, and find answers in std's documentation offline with `rustup doc`."
+  - id: common-concepts
+    part: "Getting started"
+    title: "Common programming concepts"
+    outcome: "Use variables, types, functions, comments and control flow as rustc checks them, including integer overflow, numeric conversions and Rust's expression grammar."
+    lessons:
+      - id: variables-and-mutability
+        title: "Variables and mutability"
+        objective: "Declare bindings, make them mutable, shadow them, and tell `const` from `static` and `let` from `let mut` by the errors rustc gives."
+      - id: scalar-types
+        title: "Scalar types"
+        objective: "Use every integer and float type, `bool` and `char`, write literals in every base with suffixes and separators, and predict overflow in debug and release builds with the `wrapping_`, `checked_`, `saturating_` and `overflowing_` methods."
+      - id: compound-types
+        title: "Compound types"
+        objective: "Build, index and destructure tuples and arrays, and read the runtime panic for an index out of bounds against the compile-time error for a constant one."
+      - id: numeric-conversions
+        title: "Numeric conversions"
+        objective: "Convert numbers with `as` (truncation, sign changes, saturating float casts), with `From`, `TryFrom` and their `Into` forms, and parse strings with `parse::<T>()`."
+      - id: functions-and-comments
+        title: "Functions and comments"
+        objective: "Write functions with parameters and return types, tell statements from expressions, return a block's last expression, and write line, block and doc comments."
+      - id: control-flow
+        title: "Control flow"
+        objective: "Use `if` as an expression, `loop` with `break` values, `while`, `for` over ranges and collections, and loop labels."
+      - id: expressions-and-syntax
+        title: "Expressions and syntax"
+        objective: "Read Rust's syntax as the Reference defines it: keywords and raw identifiers, tokens and literals, operator precedence, block and assignment expressions, and destructuring assignment."
+  - id: ownership
+    part: "Ownership and data"
+    title: "Ownership"
+    outcome: "Predict moves, copies, borrows and drops in any program, and fix borrow-checker errors without cloning everything."
+    lessons:
+      - id: stack-and-heap
+        title: "Stack and heap"
+        objective: "Show where values live: stack frames, the heap allocations behind `Box`, `String` and `Vec`, sizes from `size_of`, and a `String`'s pointer, length and capacity."
+      - id: ownership-rules
+        title: "Ownership rules"
+        objective: "Apply the three ownership rules: moves on assignment and calls, `Copy` types, `clone`, and drop at the end of scope, traced with a `Drop` impl that prints."
+      - id: references-and-borrowing
+        title: "References and borrowing"
+        objective: "Borrow with `&` and `&mut`, follow the rule of one writer or many readers, and fix E0499, E0502 and E0506."
+      - id: borrow-scopes
+        title: "Borrow scopes"
+        objective: "Predict where a borrow ends under non-lexical lifetimes, use two-phase borrows such as `v.push(v.len())`, and restructure code the checker rejects."
+      - id: dangling-references
+        title: "Dangling references"
+        objective: "See why rustc refuses dangling references (E0106, E0515, E0597) and return owned values instead."
+      - id: slices
+        title: "Slices"
+        objective: "Use string and array slices and ranges, take `&str` rather than `&String` as a parameter, and read the panic for slicing inside a character."
+      - id: ownership-in-apis
+        title: "Ownership in APIs"
+        objective: "Pass and return ownership through functions, take `self`, `&self` or `&mut self`, and choose between borrowing, moving and cloning in a signature."
+  - id: structs-and-methods
+    part: "Ownership and data"
+    title: "Structs and methods"
+    outcome: "Model data with structs, implement methods and associated functions, derive the standard traits, and format values for people and for debugging."
+    lessons:
+      - id: defining-structs
+        title: "Defining structs"
+        objective: "Define named, tuple and unit structs, use field init shorthand and struct update syntax, and see which fields an update moves."
+      - id: a-program-with-structs
+        title: "A program with structs"
+        objective: "Refactor the Book's rectangle program from variables to a tuple to a struct, and print it with `{:?}`, `{:#?}` and `dbg!`."
+      - id: methods-and-associated-functions
+        title: "Methods and associated functions"
+        objective: "Write methods with each receiver and associated functions such as constructors, call them with automatic referencing, and split `impl` blocks."
+      - id: derivable-traits
+        title: "Derivable traits"
+        objective: "Derive `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`, `PartialOrd`, `Ord`, `Hash` and `Default`, and read why a derive is refused."
+      - id: invariants-and-privacy
+        title: "Invariants and privacy"
+        objective: "Keep fields private behind constructors and getters so a struct's invariants hold, and decide whether a struct owns its data or borrows it."
+      - id: formatting-and-display
+        title: "Formatting and display"
+        objective: "Implement `Display`, use the full format syntax (width, fill, alignment, precision, sign, named and positional arguments, captured identifiers), and write into strings with `write!`."
+  - id: enums-and-patterns
+    part: "Ownership and data"
+    title: "Enums and patterns"
+    outcome: "Model alternatives with enums and `Option`, and use every kind of pattern Rust has, wherever patterns are allowed."
+    lessons:
+      - id: defining-enums
+        title: "Defining enums"
+        objective: "Define enums with unit, tuple and struct variants, give them methods, and set explicit discriminants."
+      - id: option
+        title: "Option"
+        objective: "Replace null with `Option`, and use `map`, `and_then`, `unwrap_or`, `ok_or`, `take`, `as_ref` and `?` on it."
+      - id: match
+        title: "The match expression"
+        objective: "Write exhaustive matches, bind values in arms, use `_` and catch-all arms, and fix E0004 for a missing variant."
+      - id: if-let-and-let-else
+        title: "if let and let else"
+        objective: "Use `if let`, `else if let`, `let...else`, `while let` and let chains, and know when each reads better than `match`."
+      - id: pattern-places-and-refutability
+        title: "Pattern places and refutability"
+        objective: "Find every place a pattern appears (`let`, parameters, `for`, closures, `match`, `if let`) and tell refutable from irrefutable patterns by the errors."
+      - id: pattern-syntax
+        title: "Pattern syntax"
+        objective: "Use literal, range, `|`, struct, enum, tuple, slice and reference patterns, `..`, `@` bindings, match guards, and the default binding modes."
+      - id: modeling-with-enums
+        title: "Modeling with enums"
+        objective: "Model a state machine and a command parser with enums so that invalid states do not compile."
+  - id: modules-and-crates
+    part: "Ownership and data"
+    title: "Packages, crates and modules"
+    outcome: "Organize code into packages, crates and modules, control visibility, and lay out files the way Cargo and rustc expect."
+    lessons:
+      - id: packages-and-crates
+        title: "Packages and crates"
+        objective: "Tell packages, binary crates and library crates apart, build a package with a library and several binaries, and know what a crate root and its inner attributes are."
+      - id: modules-and-privacy
+        title: "Modules and privacy"
+        objective: "Define modules, read the module tree, and control access with `pub`, `pub(crate)`, `pub(super)` and `pub(in path)`."
+      - id: paths
+        title: "Paths"
+        objective: "Refer to items with absolute and relative paths, `crate::`, `self::` and `super::`, and fix E0433 and E0603."
+      - id: use-and-re-exports
+        title: "use and re-exports"
+        objective: "Bring paths into scope with `use`, `as`, nested and glob imports, and re-export with `pub use` to shape a public API."
+      - id: modules-in-files
+        title: "Modules in files"
+        objective: "Split modules into files and folders (`name.rs` against `name/mod.rs`) and read what rustc looks for when a file is missing."
+      - id: preludes-and-name-resolution
+        title: "Preludes and name resolution"
+        objective: "Know what the std and edition preludes bring in, how namespaces let a type and a function share a name, and how `extern crate` and paths are resolved."
+  - id: collections
+    part: "Ownership and data"
+    title: "Collections"
+    outcome: "Choose and use std's collections, handle UTF-8 text correctly, and use the entry API."
+    lessons:
+      - id: vectors
+        title: "Vectors"
+        objective: "Create, grow, read and iterate vectors, read the borrow error for pushing while holding a reference, and store several types through an enum."
+      - id: vec-in-depth
+        title: "Vec in depth"
+        objective: "Use capacity, `reserve`, `retain`, `dedup`, `drain`, `sort_by_key`, `binary_search`, `chunks` and `windows`, and watch reallocations happen."
+      - id: strings-and-utf8
+        title: "Strings and UTF-8"
+        objective: "Build and concatenate `String`s, see why indexing a string is refused, and walk its bytes and chars."
+      - id: string-apis
+        title: "String APIs"
+        objective: "Use `split`, `trim`, `find`, `replace`, `parse`, `char_indices` and case conversion, and convert between `String`, `&str`, `Vec<u8>` and `char`."
+      - id: hash-maps
+        title: "Hash maps"
+        objective: "Insert, read, update and iterate `HashMap`s, count and group with the entry API, and know who owns an inserted key."
+      - id: other-collections
+        title: "Other collections"
+        objective: "Use `BTreeMap`, `HashSet`, `BTreeSet`, `VecDeque` and `BinaryHeap`, and pick a collection by the cost of its operations."
+      - id: keys-hashing-and-ordering
+        title: "Keys: hashing and ordering"
+        objective: "Implement `Hash`, `Eq` and `Ord` consistently for map keys, and see what a map does when they disagree."
+  - id: error-handling
+    part: "Ownership and data"
+    title: "Error handling"
+    outcome: "Choose between panics and `Result`, propagate errors with `?`, design error types, and use thiserror and anyhow the way libraries and applications do."
+    lessons:
+      - id: panic
+        title: "Unrecoverable errors with panic!"
+        objective: "Trigger panics, read the message and `RUST_BACKTRACE` output, and choose unwinding or abort in the profile."
+      - id: result
+        title: "Recoverable errors with Result"
+        objective: "Handle `Result` with `match`, `unwrap`, `expect`, `unwrap_or_else` and `map_err`, and read the `#[must_use]` warning."
+      - id: question-mark
+        title: "The ? operator"
+        objective: "Propagate errors with `?`, see the `From` conversion it performs, use it in a `main` that returns `Result`, and use it on `Option`."
+      - id: custom-error-types
+        title: "Custom error types"
+        objective: "Write an error enum with `Display`, `Error`, `From` impls and a `source()` chain."
+      - id: box-dyn-error
+        title: "Box<dyn Error>"
+        objective: "Use `Box<dyn Error + Send + Sync>`, downcast it, and know when erasing the type is the right call."
+      - id: thiserror-and-anyhow
+        title: "thiserror and anyhow"
+        objective: "Derive a library's errors with thiserror, and add context to an application's errors with anyhow."
+      - id: panic-or-result
+        title: "To panic! or not to panic!"
+        objective: "Decide between `panic!` and `Result` for examples, tests, broken invariants and user input, and encode guarantees in types instead."
+  - id: generics-and-traits
+    part: "Abstraction"
+    title: "Generics and traits"
+    outcome: "Write generic functions and types, define and implement traits, and use bounds to say exactly what generic code needs."
+    lessons:
+      - id: generic-types
+        title: "Generic types"
+        objective: "Write generic functions, structs, enums and methods, and see monomorphization in the compiled binary."
+      - id: defining-traits
+        title: "Defining traits"
+        objective: "Define traits with required and default methods, implement them for your types, and call them through generic code."
+      - id: trait-bounds-and-impl-trait
+        title: "Trait bounds and impl Trait"
+        objective: "Constrain generics with bounds and `where` clauses, and use `impl Trait` in argument and return position."
+      - id: blanket-impls-and-coherence
+        title: "Blanket impls and coherence"
+        objective: "Write blanket impls, and explain the orphan rule and coherence errors E0117 and E0119."
+      - id: conversion-traits
+        title: "Conversion traits"
+        objective: "Implement `From`, `TryFrom`, `AsRef`, `AsMut`, `Borrow` and `ToOwned`, and use them for flexible parameters."
+      - id: common-std-traits
+        title: "Common std traits"
+        objective: "Implement `Default`, `Clone`, `PartialEq`, `Eq`, `PartialOrd`, `Ord`, `Hash` and `FromStr` correctly, with the laws each must keep."
+      - id: const-generics
+        title: "Const generics"
+        objective: "Use const generic parameters for array lengths and know their current limits."
+  - id: lifetimes
+    part: "Abstraction"
+    title: "Lifetimes"
+    outcome: "Annotate lifetimes where the compiler needs them, read lifetime errors, and design APIs around borrowed data."
+    lessons:
+      - id: why-lifetimes
+        title: "Why lifetimes"
+        objective: "See why a function that returns a reference needs a lifetime (E0106) and what the annotation promises."
+      - id: lifetime-annotations
+        title: "Lifetime annotations"
+        objective: "Annotate functions, read `'a` as a region of code, and fix E0597 and E0515 by changing the API, not by adding annotations."
+      - id: elision-rules
+        title: "Elision rules"
+        objective: "Apply the three elision rules to predict any signature's lifetimes, methods with `&self` included."
+      - id: structs-with-references
+        title: "Structs with references"
+        objective: "Hold references in structs, write their `impl` blocks, and know when to own the data instead."
+      - id: static
+        title: "'static"
+        objective: "Tell `&'static str` from `T: 'static`, and fix \"borrowed value does not live long enough\" when spawning threads."
+      - id: lifetime-bounds
+        title: "Lifetime bounds"
+        objective: "Use several lifetime parameters, `T: 'a` bounds, and lifetimes on traits and impls."
+  - id: closures-and-iterators
+    part: "Abstraction"
+    title: "Closures and iterators"
+    outcome: "Write closures and iterator pipelines fluently, implement `Iterator`, and know what they cost."
+    lessons:
+      - id: closures
+        title: "Closures"
+        objective: "Write closures, capture by reference, by mutable reference or by move, and read the capture errors."
+      - id: fn-traits
+        title: "The Fn traits"
+        objective: "Tell `Fn`, `FnMut` and `FnOnce` apart, accept closures as parameters, and return them as `impl Fn` or `Box<dyn Fn>`."
+      - id: iterator-trait
+        title: "The Iterator trait"
+        objective: "Implement `Iterator` for your own type, and use `iter`, `iter_mut` and `into_iter` on collections."
+      - id: adapters
+        title: "Adapters"
+        objective: "Chain `map`, `filter`, `filter_map`, `flat_map`, `enumerate`, `zip`, `take_while`, `skip`, `rev`, `peekable` and `scan`."
+      - id: consumers-and-collect
+        title: "Consumers and collect"
+        objective: "Consume iterators with `sum`, `count`, `fold`, `min_by_key`, `any`, `all`, `position` and `find`, and `collect` into `Vec`, `HashMap`, `String` and `Result`."
+      - id: more-iterator-tools
+        title: "More iterator tools"
+        objective: "Use `DoubleEndedIterator`, `ExactSizeIterator`, `iter::from_fn`, `successors`, `once`, `chain`, and `IntoIterator` for your own types."
+      - id: loops-vs-iterators
+        title: "Loops vs iterators"
+        objective: "Compare a loop and an iterator chain in a release build down to the machine code, and know when iterators cost nothing."
+  - id: smart-pointers
+    part: "Abstraction"
+    title: "Smart pointers"
+    outcome: "Use `Box`, `Rc`, `Cell`, `RefCell`, the once-cells and `Cow`, implement `Deref` and `Drop`, and avoid leaks from reference cycles."
+    lessons:
+      - id: box
+        title: "Box<T>"
+        objective: "Put values on the heap with `Box` and build a recursive type, fixing E0072."
+      - id: deref
+        title: "Deref"
+        objective: "Implement `Deref` and `DerefMut`, follow deref coercion through calls, and know where it does not apply."
+      - id: drop
+        title: "Drop"
+        objective: "Implement `Drop`, predict the drop order of locals, fields and temporaries, and drop early with `drop`."
+      - id: rc
+        title: "Rc<T>"
+        objective: "Share ownership with `Rc`, read its counts, and see why it is not `Send`."
+      - id: refcell
+        title: "RefCell<T> and interior mutability"
+        objective: "Mutate through shared references with `Cell` and `RefCell`, read the `BorrowMutError` panic, and combine `Rc<RefCell<T>>`."
+      - id: reference-cycles
+        title: "Reference cycles"
+        objective: "Leak memory with an `Rc` cycle, find it with strong and weak counts, and fix a tree with `Weak`."
+      - id: once-lazy-and-cow
+        title: "OnceCell, LazyLock and Cow"
+        objective: "Initialize once with `OnceCell`, `OnceLock`, `LazyCell` and `LazyLock`, and avoid copies with `Cow`."
+  - id: trait-objects-and-advanced-traits
+    part: "Abstraction"
+    title: "Trait objects and advanced traits"
+    outcome: "Use dynamic dispatch, and every advanced trait, type and function feature in the Book."
+    lessons:
+      - id: trait-objects
+        title: "Trait objects"
+        objective: "Store values of different types behind `dyn Trait` in `Box`, `&` and `Vec`, and weigh dynamic dispatch against generics."
+      - id: dyn-compatibility
+        title: "dyn compatibility"
+        objective: "Know which traits can be trait objects, read E0038, and keep a trait usable with `where Self: Sized`."
+      - id: oop-patterns
+        title: "Object-oriented patterns"
+        objective: "Relate objects, encapsulation and inheritance to Rust's structs and traits, implement the Book's blog post workflow with trait objects, then with types that encode its states, and compare the two."
+      - id: associated-types-and-operators
+        title: "Associated types and operators"
+        objective: "Use associated types and default type parameters, and overload operators with `std::ops`."
+      - id: disambiguation-and-supertraits
+        title: "Disambiguation and supertraits"
+        objective: "Call methods with fully qualified syntax, require supertraits, and implement external traits on external types with the newtype pattern."
+      - id: advanced-types
+        title: "Advanced types"
+        objective: "Use type aliases, the never type `!`, dynamically sized types and `?Sized` bounds."
+      - id: advanced-functions-and-closures
+        title: "Advanced functions and closures"
+        objective: "Pass function pointers, tell function items from `fn` pointer types, and return closures."
+  - id: testing
+    part: "Testing and Cargo"
+    title: "Testing"
+    outcome: "Write unit, integration, doc and property tests, control how they run, and test programs that use files and processes."
+    lessons:
+      - id: writing-tests
+        title: "Writing tests"
+        objective: "Write `#[test]` functions with `assert!`, `assert_eq!` and `assert_ne!`, custom messages, `#[should_panic(expected = …)]`, and tests that return `Result`."
+      - id: running-tests
+        title: "Running tests"
+        objective: "Run tests by name, on one thread, with output shown, ignored and included-ignored, and read `cargo test`'s report and exit status."
+      - id: test-organization
+        title: "Test organization"
+        objective: "Put unit tests in `#[cfg(test)]` modules, test private functions, write integration tests in `tests/`, and share helpers through `tests/common/mod.rs`."
+      - id: doc-tests
+        title: "Doc tests"
+        objective: "Write doc tests, hide setup lines, use `ignore`, `no_run`, `should_panic` and `compile_fail`, and run only the doc tests."
+      - id: property-testing
+        title: "Property testing"
+        objective: "Write property tests with proptest, read a shrunk failing case, and choose properties worth testing."
+      - id: testing-programs
+        title: "Testing programs"
+        objective: "Test file and process behaviour with temporary directories and by running the built binary from an integration test, keeping tests hermetic."
+      - id: coverage-and-test-doubles
+        title: "Coverage and test doubles"
+        objective: "Replace dependencies with test doubles through traits, and measure coverage with `-C instrument-coverage` and llvm-tools."
+  - id: project-minigrep
+    part: "Testing and Cargo"
+    title: "Project: minigrep"
+    outcome: "Build the Book's command-line search tool test-first, with modular code and clean error handling."
+    lessons:
+      - id: arguments-and-files
+        title: "Arguments and files"
+        objective: "Read command-line arguments with `std::env::args` and a file with `fs::read_to_string`."
+      - id: refactoring
+        title: "Refactoring"
+        objective: "Move the logic into a library with a `Config` type and a `run` function that returns `Result`."
+      - id: tdd-search
+        title: "Test-driven search"
+        objective: "Develop the `search` function test-first."
+      - id: environment-variables
+        title: "Environment variables"
+        objective: "Add case-insensitive search switched by an environment variable."
+      - id: stderr-and-exit-codes
+        title: "stderr and exit codes"
+        objective: "Print errors to standard error and exit with a non-zero status."
+      - id: minigrep-with-iterators
+        title: "minigrep with iterators"
+        objective: "Rewrite `Config::build` and `search` with iterators, as the Book's chapter 13 does."
+  - id: cargo-in-depth
+    part: "Testing and Cargo"
+    title: "Cargo in depth"
+    outcome: "Use Cargo the way large projects do: profiles, dependencies, resolution, features, workspaces, build scripts, registries and publishing."
+    lessons:
+      - id: release-profiles
+        title: "Release profiles"
+        objective: "Customize the dev and release profiles (`opt-level`, `debug`, `lto`, `codegen-units`, `panic`, `strip`), add a custom profile, and override profiles per package."
+      - id: dependencies
+        title: "Dependencies"
+        objective: "Specify dependencies by version requirement, git and path, add dev-, build- and target-specific dependencies, and patch or override one."
+      - id: lockfile-and-resolution
+        title: "Lockfile and resolution"
+        objective: "Read `Cargo.lock`, update with `cargo update -p` and `--precise`, read `cargo tree` with `-d` and `-i`, and predict SemVer resolution and the MSRV-aware resolver."
+      - id: features
+        title: "Features"
+        objective: "Define features and optional dependencies, choose default features, and predict feature unification across a build."
+      - id: workspaces
+        title: "Workspaces"
+        objective: "Build a workspace with one lockfile and target directory, workspace dependencies, and inherited package settings."
+      - id: build-scripts
+        title: "Build scripts"
+        objective: "Write a `build.rs` that generates code, sets `cfg` flags, prints `rerun-if-changed`, and links a native library."
+      - id: registries-and-publishing
+        title: "Registries and publishing"
+        objective: "Package and publish crates to the sandbox's own registry with complete metadata, yank a version, and vendor dependencies with source replacement."
+      - id: install-subcommands-and-config
+        title: "cargo install, subcommands and config"
+        objective: "Install binaries with `cargo install`, extend Cargo with a `cargo-*` subcommand, read `cargo metadata`, and configure Cargo with `.cargo/config.toml` and environment variables."
+  - id: concurrency
+    part: "Concurrency and async"
+    title: "Concurrency"
+    outcome: "Write correct multithreaded code with threads, channels, locks and atomics, and explain `Send` and `Sync`."
+    lessons:
+      - id: threads
+        title: "Threads"
+        objective: "Spawn and join threads, move data in with `move` closures (E0373), and borrow from the stack with scoped threads."
+      - id: message-passing
+        title: "Message passing"
+        objective: "Send values over `mpsc` channels from several producers, iterate the receiver, and handle disconnection."
+      - id: shared-state
+        title: "Shared state"
+        objective: "Share state with `Arc<Mutex<T>>` and `RwLock`, read lock poisoning, and avoid deadlocks."
+      - id: send-and-sync
+        title: "Send and Sync"
+        objective: "Explain `Send` and `Sync`, read E0277 for an `Rc` sent across threads, and know which std types are which."
+      - id: atomics-and-memory-ordering
+        title: "Atomics and memory ordering"
+        objective: "Use atomic types with `Relaxed`, `Acquire`, `Release` and `SeqCst`, and show why the ordering matters."
+      - id: condvars-barriers-and-park
+        title: "Condvars, barriers and park"
+        objective: "Coordinate threads with `Condvar`, `Barrier`, `OnceLock` and `thread::park`."
+      - id: rayon
+        title: "Rayon"
+        objective: "Parallelize iterators with rayon, and use `join` and `scope` for divide-and-conquer work."
+  - id: async-fundamentals
+    part: "Concurrency and async"
+    title: "Async fundamentals"
+    outcome: "Explain futures, async/await, pinning and executors, and write async code that is correct about blocking and cancellation."
+    lessons:
+      - id: futures-and-async-syntax
+        title: "Futures and async syntax"
+        objective: "Write async functions, blocks and closures, await them, and show that futures are lazy."
+      - id: concurrency-with-async
+        title: "Concurrency with async"
+        objective: "Run futures concurrently with `join` and `select`, over any number of futures, spawn tasks, and choose between threads and tasks."
+      - id: streams
+        title: "Streams"
+        objective: "Consume and produce streams, async iterators in sequence."
+      - id: the-future-trait
+        title: "The Future trait"
+        objective: "Implement `Future` by hand, return `Poll`, use the `Waker`, and see an `async fn` as the state machine rustc generates."
+      - id: pinning
+        title: "Pinning"
+        objective: "Explain why futures need `Pin`, use `Box::pin` and `pin!`, and implement `Unpin` knowingly."
+      - id: build-an-executor
+        title: "Build an executor"
+        objective: "Write a small single-threaded executor with a task queue and wakers."
+      - id: blocking-cancellation-and-starvation
+        title: "Blocking, cancellation and starvation"
+        objective: "Keep blocking calls off the executor, know what dropping a future does, write cancellation-safe code, and avoid starving other tasks."
+      - id: async-traits-and-send
+        title: "Async traits and Send"
+        objective: "Use `async fn` in traits and return-position `impl Trait`, and fix futures that are not `Send`."
+  - id: tokio
+    part: "Concurrency and async"
+    title: "Tokio"
+    outcome: "Build networked async services with tokio: tasks, shared state, channels, I/O, framing, `select!` and graceful shutdown."
+    lessons:
+      - id: hello-tokio
+        title: "Hello, Tokio"
+        objective: "Start a runtime with `#[tokio::main]`, choose the runtime flavour and worker count, and run the tutorial's first client."
+      - id: spawning
+        title: "Spawning"
+        objective: "Spawn tasks, move data into them, await `JoinHandle`s, and read the `'static` and `Send` errors."
+      - id: shared-state
+        title: "Shared state"
+        objective: "Share state across tasks with std and tokio mutexes, and choose between them."
+      - id: channels
+        title: "Channels"
+        objective: "Coordinate tasks with `mpsc`, `oneshot`, `broadcast` and `watch` channels."
+      - id: async-io
+        title: "Async I/O"
+        objective: "Read and write sockets with `AsyncRead` and `AsyncWrite`, split a stream, and copy between streams."
+      - id: framing
+        title: "Framing"
+        objective: "Parse a protocol from a byte stream with a buffer and the `bytes` crate."
+      - id: select-and-streams
+        title: "select! and streams"
+        objective: "Race branches with `tokio::select!`, add timeouts and test them with paused time, and process streams."
+      - id: graceful-shutdown
+        title: "Graceful shutdown"
+        objective: "Shut down on Ctrl-C with a cancellation token, track tasks with `JoinSet`, and drain work before exiting."
+  - id: project-web-server
+    part: "Concurrency and async"
+    title: "Project: a multithreaded web server"
+    outcome: "Build the Book's multithreaded web server, then an async version, with graceful shutdown and limits."
+    lessons:
+      - id: single-threaded-server
+        title: "A single-threaded server"
+        objective: "Listen on TCP, read an HTTP request line, and answer with a page or a 404."
+      - id: thread-pool
+        title: "A thread pool"
+        objective: "Design and build a `ThreadPool` whose workers take jobs from a channel."
+      - id: graceful-shutdown
+        title: "Graceful shutdown"
+        objective: "Implement `Drop` for the pool so that it finishes jobs and joins its workers."
+      - id: async-server
+        title: "An async server"
+        objective: "Rewrite the server on tokio and compare the two designs."
+      - id: limits-and-timeouts
+        title: "Limits and timeouts"
+        objective: "Cap request size and connections, add read timeouts, and test them with a slow client."
+  - id: declarative-macros
+    part: "Macros"
+    title: "Declarative macros"
+    outcome: "Write `macro_rules!` macros with every fragment type and repetition, and debug their expansion."
+    lessons:
+      - id: macro-basics
+        title: "Macro basics"
+        objective: "Write `macro_rules!` with patterns and transcribers, invoke it with `()`, `[]` and `{}`, and read the expansion with `cargo expand`."
+      - id: fragment-specifiers
+        title: "Fragment specifiers"
+        objective: "Use every fragment specifier and the follow-set rules that limit what may come after each."
+      - id: repetition
+        title: "Repetition"
+        objective: "Repeat with `$(…),*`, `+` and `?`, nest repetitions, and count."
+      - id: hygiene-and-scoping
+        title: "Hygiene and scoping"
+        objective: "Explain hygiene, use `$crate`, and control macro scope with textual order and `#[macro_export]`."
+      - id: macro-patterns
+        title: "Macro patterns"
+        objective: "Use internal rules, TT munchers and push-down accumulation, and stay inside the recursion limit."
+  - id: procedural-macros
+    part: "Macros"
+    title: "Procedural macros"
+    outcome: "Write derive, attribute and function-like procedural macros with syn and quote, with good errors and tests."
+    lessons:
+      - id: proc-macro-crates
+        title: "Proc-macro crates"
+        objective: "Create a `proc-macro` crate, receive a `TokenStream`, and print the tokens it holds."
+      - id: derive-macros
+        title: "Derive macros"
+        objective: "Write a derive macro with syn and quote that handles generics."
+      - id: attribute-macros
+        title: "Attribute macros"
+        objective: "Write an attribute macro that wraps a function."
+      - id: function-like-macros
+        title: "Function-like macros"
+        objective: "Write a function-like macro that parses its own syntax."
+      - id: spans-and-errors
+        title: "Spans and errors"
+        objective: "Report errors at the right spans with `syn::Error` and `compile_error!`."
+      - id: testing-macros
+        title: "Testing macros"
+        objective: "Test expansions and error messages with trybuild."
+  - id: types-and-layout
+    part: "The language in depth"
+    title: "Types and memory layout"
+    outcome: "Predict the size, alignment and layout of any type, convert between types correctly, and use `std::mem` and const evaluation."
+    lessons:
+      - id: size-and-alignment
+        title: "Size and alignment"
+        objective: "Measure `size_of` and `align_of`, find padding, and see fields reordered under `repr(Rust)`."
+      - id: repr-attributes
+        title: "repr attributes"
+        objective: "Use `repr(C)`, `repr(transparent)`, `repr(packed)`, `repr(align)` and primitive representations for enums."
+      - id: niches-and-zsts
+        title: "Niches and zero-sized types"
+        objective: "Show the niche optimization in `Option<&T>` and `Option<Box<T>>`, and use zero-sized and empty types."
+      - id: dsts-and-fat-pointers
+        title: "DSTs and fat pointers"
+        objective: "Measure the fat pointers of slices, `str` and `dyn Trait`, and build a custom dynamically sized type."
+      - id: conversions-in-depth
+        title: "Conversions in depth"
+        objective: "Know every coercion site and unsizing coercion, how the dot operator auto-references and dereferences, the full table of `as` casts, and why `transmute` is a last resort."
+      - id: mem-functions
+        title: "std::mem functions"
+        objective: "Use `mem::swap`, `replace`, `take`, `forget`, `discriminant` and `ManuallyDrop`."
+      - id: numbers-in-memory
+        title: "Numbers in memory"
+        objective: "Show two's complement and endianness with `to_le_bytes`, read float bits, and compare floats with `total_cmp`."
+      - id: const-evaluation
+        title: "Const evaluation"
+        objective: "Write `const fn`s, constant items and inline `const` blocks, and know what const evaluation allows and when it runs."
+  - id: advanced-lifetimes
+    part: "The language in depth"
+    title: "Advanced lifetimes"
+    outcome: "Reason about subtyping, variance, higher-ranked bounds and drop check, and fix the hardest lifetime errors."
+    lessons:
+      - id: subtyping-and-variance
+        title: "Subtyping and variance"
+        objective: "Explain covariance, contravariance and invariance, and see invariance reject an assignment through `&mut T`."
+      - id: higher-ranked-bounds
+        title: "Higher-ranked trait bounds"
+        objective: "Write `for<'a>` bounds for closures and traits that take references."
+      - id: drop-check
+        title: "Drop check"
+        objective: "See drop check reject a struct, and fix it by ordering fields or with `PhantomData`."
+      - id: phantom-data
+        title: "PhantomData"
+        objective: "Use `PhantomData` to express ownership, variance and unused type parameters."
+      - id: borrow-checker-limits
+        title: "Borrow checker limits"
+        objective: "Work around what the checker cannot see: disjoint fields, `split_at_mut`, the get-or-insert problem, and unbounded lifetimes from raw pointers."
+      - id: temporaries-and-scopes
+        title: "Temporaries and scopes"
+        objective: "Predict temporary lifetimes, lifetime extension, and the 2024 edition's scopes for `if let` and tail expressions."
+      - id: impl-trait-captures
+        title: "impl Trait captures"
+        objective: "Know which lifetimes `impl Trait` captures in edition 2024, and narrow them with `use<..>`."
+  - id: unsafe-rust
+    part: "The language in depth"
+    title: "Unsafe Rust"
+    outcome: "Write unsafe code that is sound: use its five abilities, avoid undefined behaviour, follow the aliasing rules, and prove code with Miri."
+    lessons:
+      - id: unsafe-superpowers
+        title: "Unsafe superpowers"
+        objective: "Use the five things `unsafe` allows, and show what it does not turn off."
+      - id: raw-pointers
+        title: "Raw pointers"
+        objective: "Create and dereference raw pointers, use `ptr::read`, `write` and `copy`, offset arithmetic, and null and dangling pointers."
+      - id: undefined-behavior
+        title: "Undefined behavior"
+        objective: "Recognize the behaviours the Reference calls undefined, and catch them with Miri."
+      - id: aliasing-and-miri
+        title: "Aliasing and Miri"
+        objective: "Explain the aliasing model behind Stacked and Tree Borrows, and run Miri on code that breaks it."
+      - id: safe-abstractions
+        title: "Safe abstractions"
+        objective: "Wrap unsafe code in a safe API with `SAFETY` comments, like `split_at_mut`, and keep it sound when a panic unwinds or a value leaks."
+      - id: uninitialized-memory
+        title: "Uninitialized memory"
+        objective: "Use `MaybeUninit` correctly, and know how drop flags track initialization."
+      - id: unsafe-traits-unions-and-statics
+        title: "Unsafe traits, unions and statics"
+        objective: "Implement `Send` and `Sync` by hand, use unions, and replace `static mut` with safe alternatives."
+      - id: inline-assembly
+        title: "Inline assembly"
+        objective: "Write inline assembly with `asm!` for the sandbox's architecture, and know its operand and safety rules."
+      - id: implementing-vec
+        title: "Implementing Vec"
+        objective: "Implement a simplified `Vec` with raw allocation, as the Rustonomicon does, and test it under Miri."
+  - id: ffi
+    part: "The language in depth"
+    title: "FFI: calling C and being called"
+    outcome: "Call C from Rust and Rust from C safely, with correct ownership, strings, callbacks and panics across the boundary."
+    lessons:
+      - id: calling-c
+        title: "Calling C"
+        objective: "Declare C functions in an `unsafe extern \"C\"` block, link a C library, and call it."
+      - id: building-c-with-cc
+        title: "Building C with cc"
+        objective: "Compile C sources from `build.rs` with the cc crate."
+      - id: rust-from-c
+        title: "Rust from C"
+        objective: "Export functions with `#[unsafe(no_mangle)] extern \"C\"`, build a `cdylib` and a `staticlib`, and generate a header with cbindgen."
+      - id: strings-and-ownership
+        title: "Strings and ownership"
+        objective: "Pass strings with `CString` and `CStr`, and hand ownership across with `Box::into_raw` and `from_raw`."
+      - id: callbacks-and-panics
+        title: "Callbacks and panics"
+        objective: "Pass Rust callbacks to C, and stop panics at the boundary with `catch_unwind` or `extern \"C-unwind\"`."
+      - id: bindgen
+        title: "bindgen"
+        objective: "Generate bindings for a C header with bindgen (an `optional` task, because bindgen needs libclang)."
+  - id: editions-and-stability
+    part: "The language in depth"
+    title: "Editions and stability"
+    outcome: "Understand editions, migrate code between them, and manage MSRV, stability and nightly features."
+    lessons:
+      - id: what-editions-are
+        title: "What editions are"
+        objective: "Explain editions, set one per crate, and build a project that mixes editions."
+      - id: editions-2015-to-2021
+        title: "Editions 2015 to 2021"
+        objective: "Walk the 2018 and 2021 changes: the path and module changes, `dyn`, disjoint closure captures, `IntoIterator` for arrays and the prelude additions."
+      - id: edition-2024
+        title: "Edition 2024"
+        objective: "Walk every 2024 change: the language (lifetime capture, `if let` and tail-expression scopes, match ergonomics reservations, unsafe extern blocks and attributes, `static mut` references, never type fallback, macro fragment specifiers, the reserved `gen` keyword and syntax), the standard library (prelude additions, `Box<[T]>` iteration, unsafe `set_var`), Cargo, rustdoc and rustfmt's style edition."
+      - id: migrating-with-cargo-fix
+        title: "Migrating with cargo fix"
+        objective: "Migrate a crate with `cargo fix --edition` and review what it changed."
+      - id: msrv-and-stability
+        title: "MSRV and stability"
+        objective: "Set `rust-version`, use the MSRV-aware resolver, and explain Rust's stability promise and release train."
+      - id: nightly-and-unstable
+        title: "Nightly and unstable features"
+        objective: "Use a nightly toolchain, turn on a feature gate, and know the role of the Unstable Book."
+  - id: tooling
+    part: "Tooling and production"
+    title: "Tooling"
+    outcome: "Use rustfmt, Clippy, rustdoc, rustc's options, a debugger and tracing like a professional."
+    lessons:
+      - id: rustfmt
+        title: "rustfmt"
+        objective: "Format with rustfmt, configure `rustfmt.toml`, and check formatting in CI."
+      - id: clippy
+        title: "Clippy"
+        objective: "Run Clippy, choose lint groups, configure lints in `Cargo.toml`'s `[lints]` and in `clippy.toml`, and allow a lint with a reason."
+      - id: rustc-lints-and-flags
+        title: "rustc lints and flags"
+        objective: "Use lint levels and diagnostic attributes, `-C` codegen options, `--emit`, `--print`, `RUSTFLAGS`, path remapping and the exploit mitigations rustc offers."
+      - id: writing-documentation
+        title: "Writing documentation"
+        objective: "Write doc comments with sections, examples and intra-doc links, crate-level docs and re-exports, and fix rustdoc's lints."
+      - id: debugging
+        title: "Debugging"
+        objective: "Debug with rust-gdb and rust-lldb in the terminal, and with CodeLLDB in VS Code: breakpoints, stepping, inspecting variables and backtraces."
+      - id: logging-and-tracing
+        title: "Logging and tracing"
+        objective: "Instrument code with the `log` facade and with `tracing` spans, events and subscribers."
+      - id: conditional-compilation
+        title: "Conditional compilation"
+        objective: "Use `cfg` attributes and `cfg!`, target-specific code, and `check-cfg`."
+  - id: performance
+    part: "Tooling and production"
+    title: "Performance"
+    outcome: "Measure before optimizing, then make Rust code faster with benchmarks, build settings, profilers and the Performance Book's techniques."
+    lessons:
+      - id: benchmarking
+        title: "Benchmarking"
+        objective: "Write criterion benchmarks, read their statistics, and keep the optimizer honest with `black_box`."
+      - id: build-configuration
+        title: "Build configuration"
+        objective: "Tune `opt-level`, LTO, codegen units, `panic = \"abort\"`, `target-cpu` and profile-guided optimization, and measure each."
+      - id: profiling
+        title: "Profiling"
+        objective: "Profile CPU time with Valgrind's callgrind and cachegrind, and heap use with dhat."
+      - id: heap-allocations
+        title: "Heap allocations"
+        objective: "Find and remove allocations with `with_capacity`, reused buffers and `Cow`, count them with a counting global allocator, and swap the global allocator."
+      - id: inlining-bounds-and-machine-code
+        title: "Inlining, bounds checks and machine code"
+        objective: "Control inlining, remove bounds checks safely, and confirm both in the generated assembly."
+      - id: std-types-hashing-and-io
+        title: "std types, hashing and I/O"
+        objective: "Choose faster hashers and the right std types, and buffer and lock standard I/O."
+      - id: compile-times
+        title: "Compile times"
+        objective: "Measure compile time with `cargo build --timings`, and reduce it with fewer and lighter dependencies and better profile settings."
+  - id: api-design
+    part: "Tooling and production"
+    title: "API design"
+    outcome: "Design crates that follow the Rust API Guidelines and can evolve without breaking their users."
+    lessons:
+      - id: naming-and-conventions
+        title: "Naming and conventions"
+        objective: "Apply the naming guidelines: casing, `as_`, `to_` and `into_` conversions, iterator methods and getters."
+      - id: interoperability
+        title: "Interoperability"
+        objective: "Implement the common traits and conversions, keep types `Send` and `Sync` where possible, and offer serde support behind a feature."
+      - id: flexibility-and-predictability
+        title: "Flexibility and predictability"
+        objective: "Use builders and newtypes, take generic parameters where they help, and return the types callers can use."
+      - id: type-safety
+        title: "Type safety"
+        objective: "Make invalid states unrepresentable, and use the typestate pattern for multi-step APIs."
+      - id: dependability-and-debuggability
+        title: "Dependability and debuggability"
+        objective: "Validate arguments, document errors and panics, and give every public type a useful `Debug`."
+      - id: future-proofing-and-semver
+        title: "Future-proofing and SemVer"
+        objective: "Use sealed traits, `#[non_exhaustive]` and private fields, follow Cargo's SemVer rules, check a release with cargo-semver-checks, and meet the guidelines' necessities: stable public dependencies and a permissive licence."
+  - id: cli-and-io
+    part: "Tooling and production"
+    title: "Command-line programs and I/O"
+    outcome: "Build robust command-line programs: arguments, files, paths, standard streams, child processes, exit codes, signals and configuration."
+    lessons:
+      - id: clap
+        title: "Arguments with clap"
+        objective: "Parse arguments with clap's derive API, with subcommands, defaults, validation and generated help."
+      - id: files-and-paths
+        title: "Files and paths"
+        objective: "Work with `Path`, `PathBuf` and `OsStr`, file system operations, metadata, permissions and directory walking."
+      - id: io-traits-and-buffering
+        title: "I/O traits and buffering"
+        objective: "Use `Read`, `Write` and `BufRead`, `BufReader` and `BufWriter`, and locked standard streams."
+      - id: serde
+        title: "Serde"
+        objective: "Serialize and deserialize JSON and TOML with serde's derives and attributes."
+      - id: processes-and-environment
+        title: "Processes and environment"
+        objective: "Run child processes with `std::process::Command`, connect pipes, read exit statuses, and pass environment variables."
+      - id: signals-exit-codes-and-output
+        title: "Signals, exit codes and output"
+        objective: "Handle Ctrl-C, choose exit codes, and write output for people (colour, progress) and for machines (JSON)."
+      - id: config-and-distribution
+        title: "Config and distribution"
+        objective: "Load configuration files, generate a man page and shell completions, and ship the tool with `cargo install` and a static musl binary."
+  - id: wasm-and-no-std
+    part: "Tooling and production"
+    title: "WebAssembly and no_std"
+    outcome: "Build Rust for targets without an operating system: `no_std` libraries and WebAssembly."
+    lessons:
+      - id: targets-and-cross-compilation
+        title: "Targets and cross-compilation"
+        objective: "Add targets with rustup and cross-compile, including a static musl binary."
+      - id: no-std-libraries
+        title: "no_std libraries"
+        objective: "Write a `#![no_std]` library on `core` and `alloc`, and see what `std` adds on top."
+      - id: wasm-with-wasi
+        title: "Wasm with WASI"
+        objective: "Compile to `wasm32-wasip2` and run the module with wasmtime."
+      - id: wasm-in-the-browser
+        title: "Wasm in the browser"
+        objective: "Build a browser module with wasm-bindgen (shown in `console` blocks, with an `optional` task)."
+      - id: embedded-overview
+        title: "Embedded overview"
+        objective: "Map the embedded landscape: PACs, HALs, `cortex-m-rt`, probe-rs and the Embedded Book (self-checked)."
+  - id: capstone-cli
+    part: "Capstones"
+    title: "Capstone: a command-line tool"
+    outcome: "Deliver a complete command-line tool from a written spec: design, tests, documentation, a lint-clean build, a release build and a published crate."
+    lessons:
+      - id: spec-and-design
+        title: "Spec and design"
+        objective: "Read the tool's spec and plan its crates, modules, types and errors."
+      - id: core-library
+        title: "The core library"
+        objective: "Implement the library test-first against the spec's examples."
+      - id: cli-layer
+        title: "The CLI layer"
+        objective: "Add the clap interface, configuration and output formats."
+      - id: errors-and-exit-codes
+        title: "Errors and exit codes"
+        objective: "Map every failure to a message and an exit code, and test them."
+      - id: tests-and-docs
+        title: "Tests and docs"
+        objective: "Reach the coverage the spec asks for, write the docs, and pass Clippy with `-D warnings`."
+      - id: release-and-publish
+        title: "Release and publish"
+        objective: "Tune the release profile and publish to the sandbox's registry."
+  - id: capstone-async-service
+    part: "Capstones"
+    title: "Capstone: an async service"
+    outcome: "Build a tokio key-value server with a wire protocol, persistence, limits, graceful shutdown, tracing and integration tests."
+    lessons:
+      - id: protocol-and-framing
+        title: "Protocol and framing"
+        objective: "Implement the spec's wire protocol with a framed codec and its tests."
+      - id: server-core
+        title: "The server core"
+        objective: "Accept connections and serve commands from shared state."
+      - id: persistence
+        title: "Persistence"
+        objective: "Persist data with an append-only log and recover it on start."
+      - id: concurrency-and-limits
+        title: "Concurrency and limits"
+        objective: "Cap connections and request sizes, and add timeouts."
+      - id: shutdown-and-observability
+        title: "Shutdown and observability"
+        objective: "Shut down gracefully, and instrument the server with tracing."
+      - id: client-and-integration-tests
+        title: "Client and integration tests"
+        objective: "Write a client crate and integration tests that start a real server."
+  - id: capstone-unsafe
+    part: "Capstones"
+    title: "Capstone: a safe API over unsafe code"
+    outcome: "Build a data structure with unsafe internals, prove it with Miri, and expose it to C."
+    lessons:
+      - id: design-and-invariants
+        title: "Design and invariants"
+        objective: "Choose the structure from the spec and write down its invariants."
+      - id: unsafe-core
+        title: "The unsafe core"
+        objective: "Implement the core with raw pointers and allocation."
+      - id: safe-api-and-iterators
+        title: "A safe API and iterators"
+        objective: "Wrap the core in a safe API with iterators."
+      - id: arc-by-hand
+        title: "Arc by hand"
+        objective: "Implement a minimal `Arc` with atomics, as the Rustonomicon does."
+      - id: miri-and-tests
+        title: "Miri and tests"
+        objective: "Prove both under Miri, with tests that cover unwinding and leaks."
+      - id: c-api
+        title: "A C API"
+        objective: "Expose the structure to C with a header from cbindgen, and test it from a C program."

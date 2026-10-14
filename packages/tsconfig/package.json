@@ -1,0 +1,11 @@
+{
+  "name": "@switchyard/tsconfig",
+  "private": true,
+  "version": "0.0.0",
+  "files": [
+    "*.json"
+  ],
+  "scripts": {
+    "lint": "biome check ."
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "name": "@switchyard/kit",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    "./types": "./src/types.ts",
+    "./grading": "./src/grading.ts",
+    "./protocol": "./src/protocol.ts",
+    "./compiler": "./src/compiler/index.ts",
+    "./profile": "./src/profile.ts",
+    "./addon": "./src/addon.ts",
+    "./aliases": "./src/aliases.ts",
+    "./build": "./src/build.ts",
+    "./fs": "./cli/fs.ts"
+  },
+  "bin": {
+    "switchyard": "cli/switchyard.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "bun test",
+    "lint": "biome check ."
+  },
+  "dependencies": {
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@gentleduck/md": "^0.6.4",
+    "@switchyard/tsconfig": "workspace:*",
+    "@types/bun": "^1.3.10",
+    "typescript": "~5.9.3"
+  }
+}

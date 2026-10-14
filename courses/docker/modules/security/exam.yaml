@@ -1,0 +1,609 @@
+id: security-exam
+title: "[[security]] exam: Security"
+intro: |
+  The practical part asks you to harden a container, an image and a small Compose project, graded by inspecting what you built.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-kernel
+    question: What do all containers on a host share?
+    options:
+      - text: The host's kernel
+        correct: true
+      - Their filesystems
+      - Their network namespace
+      - Their process IDs
+    explain: Isolation comes from namespaces, cgroups and filters around processes of one kernel.
+
+  - id: e-root-uid
+    question: Without user namespaces or rootless mode, which host UID does root in a container have?
+    options:
+      - text: 0
+        correct: true
+      - 65534
+      - The UID of the user who ran docker
+      - A random high UID
+    explain: Fewer capabilities and filters, but the same UID.
+
+  - id: e-docker-group
+    question: What does membership in the `docker` group amount to?
+    options:
+      - text: Root access to the host
+        correct: true
+      - Read-only access to containers
+      - Permission to pull images only
+      - Nothing special
+    explain: Controlling the daemon means you can mount the host into a root container.
+
+  - id: e-socket
+    question: What does mounting `/var/run/docker.sock` into a container give it?
+    options:
+      - text: Full control of the Docker daemon, and so of the host
+        correct: true
+      - Read-only access to its own logs
+      - Access to other containers' files only
+      - Nothing without --privileged
+    explain: Only give it to fully trusted software.
+
+  - id: e-rootless
+    question: What does rootless mode change?
+    options:
+      - text: The daemon and containers run as an unprivileged host user
+        correct: true
+      - Containers cannot run as root inside
+      - The Docker CLI no longer needs sudo, nothing else
+      - Images are signed
+    explain: A breakout lands in that user's account instead of root.
+
+  - id: e-user-instr
+    question: Where should `USER app` go in a Dockerfile?
+    options:
+      - text: After the steps that need root, such as installing packages and creating folders
+        correct: true
+      - As the first instruction
+      - Only in the final stage of a multi-stage build, before FROM
+      - Anywhere, it only affects CMD
+    explain: USER applies to later RUN steps as well as to the container.
+
+  - id: e-workdir-root
+    question: A non-root app cannot write to its WORKDIR. Why is that common?
+    options:
+      - text: WORKDIR creates the folder as root; only files copied with --chown belong to the app
+        correct: true
+      - Non-root users cannot write anywhere
+      - WORKDIR is always read-only
+      - The image needs --privileged
+    explain: Create writable folders explicitly and chown them.
+
+  - id: e-bind-perm
+    question: A container running as UID 10001 gets `Permission denied` writing to a bind-mounted host folder that `-v` created. Why?
+    options:
+      - text: Docker created the host folder owned by root, and the host owner applies
+        correct: true
+      - Bind mounts are read-only by default
+      - UID 10001 is invalid
+      - seccomp blocks writes
+    explain: Create the folder yourself and chown it to the container's UID.
+
+  - id: e-default-caps
+    question: Which capability is NOT in Docker's default set?
+    options:
+      - text: "`SYS_ADMIN`"
+        correct: true
+      - "`CHOWN`"
+      - "`NET_BIND_SERVICE`"
+      - "`KILL`"
+    explain: That is why mount and similar operations fail in default containers.
+
+  - id: e-drop-all
+    question: What is the least-privilege way to give a root process only the ability to change file owners?
+    options:
+      - text: "`--cap-drop ALL --cap-add CHOWN`"
+        correct: true
+      - "`--cap-add CHOWN`"
+      - "`--privileged`"
+      - "`--user root`"
+    explain: --cap-add alone keeps the other 13 defaults.
+
+  - id: e-capeff
+    question: Where can you see a process's effective capabilities?
+    options:
+      - text: The CapEff line of /proc/PID/status
+        correct: true
+      - docker ps
+      - /etc/capabilities
+      - docker logs
+    explain: 0000000000000000 means none.
+
+  - id: e-privileged
+    question: What does `--privileged` do?
+    options:
+      - text: Grants every capability and all devices, and disables seccomp and AppArmor confinement
+        correct: true
+      - Runs the container as root
+      - Allows binding ports below 1024
+      - Gives the container a static IP
+    explain: It removes almost every protection and is rarely justified.
+
+  - id: e-nnp
+    question: What does `--security-opt no-new-privileges` prevent?
+    options:
+      - text: Processes gaining privileges, for example through setuid binaries such as su or sudo
+        correct: true
+      - Running as root at all
+      - Adding capabilities with --cap-add
+      - Writing files
+    explain: It keeps what the process has; it only blocks gaining more.
+
+  - id: e-read-only
+    question: What does `--read-only` make read-only?
+    options:
+      - text: The container's root filesystem from the image, not its volumes or tmpfs mounts
+        correct: true
+      - Every mount
+      - Only /etc
+      - The image on the host
+    explain: Mounts keep their own mode.
+
+  - id: e-ro-nginx
+    question: 'nginx exits with `mkdir() "/var/cache/nginx/client_temp" failed (30: Read-only file system)`. What fixes it?'
+    options:
+      - text: A tmpfs at /var/cache/nginx, and one at /run for the PID file
+        correct: true
+      - Removing --read-only
+      - Running with --privileged
+      - A bind mount of the host's /var
+    explain: Give it exactly the writable paths it needs.
+
+  - id: e-diff-paths
+    question: How do you find which paths an app writes before making it read-only?
+    options:
+      - text: Run it normally and look at docker diff
+        correct: true
+      - docker inspect
+      - docker history
+      - docker stats
+    explain: The writable layer records every change.
+
+  - id: e-seccomp-default
+    question: What does Docker's default seccomp profile do?
+    options:
+      - text: Allows the system calls ordinary programs need and blocks around 44 risky ones
+        correct: true
+      - Blocks all system calls
+      - Logs every system call
+      - Nothing unless enabled
+    explain: It is applied to every container by default.
+
+  - id: e-seccomp-status
+    question: 'What does `Seccomp: 0` in a container''s /proc/1/status mean?'
+    options:
+      - text: The process runs without a seccomp filter
+        correct: true
+      - The filter blocks zero calls
+      - Seccomp is in strict mode
+      - Zero violations so far
+    explain: 2 means filtered.
+
+  - id: e-errno
+    question: 'A profile rule has `"action": "SCMP_ACT_ERRNO"` for mkdir. What happens when the app calls mkdir?'
+    options:
+      - text: The call fails with an error
+        correct: true
+      - The process is killed
+      - The call is logged and allowed
+      - The container restarts
+    explain: SCMP_ACT_KILL_PROCESS would kill it.
+
+  - id: e-env-leak
+    question: Why is `-e DB_PASSWORD=...` a poor way to pass a password?
+    options:
+      - text: docker inspect shows it, and every process in the container inherits it
+        correct: true
+      - It is limited to 16 characters
+      - Environment variables are unencrypted on disk only
+      - It does not work with Compose
+    explain: Use a secret file and the _FILE convention.
+
+  - id: e-compose-secret
+    question: Where does a Compose service find a secret named db_password?
+    options:
+      - text: "In the file /run/secrets/db_password"
+        correct: true
+      - In the variable DB_PASSWORD
+      - In /etc/secrets
+      - In the image
+    explain: The service must list it under secrets.
+
+  - id: e-file-convention
+    question: What does `POSTGRES_PASSWORD_FILE=/run/secrets/db_password` tell the postgres image?
+    options:
+      - text: Read the password from that file instead of from POSTGRES_PASSWORD
+        correct: true
+      - Write the password to that file
+      - Encrypt the password
+      - Use that file as the database
+    explain: Many official images support X_FILE for their X variables.
+
+  - id: e-digest
+    question: What does `FROM alpine:3.22@sha256:...` guarantee?
+    options:
+      - text: The build uses exactly that content, even if the tag moves
+        correct: true
+      - The image is signed
+      - The image has no vulnerabilities
+      - The newest patch release is used
+    explain: Update the digest deliberately to get fixes.
+
+  - id: e-sbom
+    question: What is an SBOM?
+    options:
+      - text: A list of the packages in an image, with versions and licenses
+        correct: true
+      - A vulnerability report
+      - A signature
+      - The build log
+    explain: Scanners compare it with vulnerability databases.
+
+  - id: e-scan-limits
+    question: A scanner reports no vulnerabilities. What does that tell you?
+    options:
+      - text: No known advisories match the packages it recognized
+        correct: true
+      - The image is secure
+      - The image has no packages
+      - The image is signed
+    explain: Unknown vulnerabilities, copied-in binaries and bad configuration stay invisible.
+
+  - id: e-seccomp-marker
+    question: "A call fails with EPERM. With a copy of the default profile whose `defaultErrnoRet` is 42, it fails with ENOMSG instead. What refused it?"
+    options:
+      - text: The seccomp filter's default action
+        correct: true
+      - A missing capability
+      - The kernel, because the call's arguments were wrong
+      - AppArmor
+    explain: Only refusals by the filter's default action pick up the marker errno. A capability check after the filter would still say EPERM.
+
+  - id: e-seccomp-exec-priv
+    question: "A container was started with default options. Does `docker exec --privileged` let the exec'd process create a user namespace?"
+    options:
+      - text: No. It gets every capability, but the container's filter, generated at creation, still refuses unshare
+        correct: true
+      - Yes, --privileged turns seccomp off for the exec'd process
+      - Yes, because the filter checks capabilities at call time
+      - No, because exec --privileged is refused for running containers
+    explain: "The capture showed `CapEff: 000001ffffffffff` followed by `unshare(0x10000000): Operation not permitted`."
+
+  - id: e-seccomp-empty
+    question: "What filter does `--security-opt seccomp=empty.json` give when the file contains `{}`?"
+    options:
+      - text: None. With no defaultAction and no syscalls, the daemon treats seccomp as disabled
+        correct: true
+      - One that blocks every call
+      - Docker's default profile
+      - The container fails to start
+    explain: "`/proc/1/status` showed `Seccomp: 0`."
+
+  - id: e-seccomp-sysadmin
+    question: "How does `--cap-add SYS_ADMIN` change a container's seccomp profile?"
+    options:
+      - text: "It adds a 26-call rule with mount, unshare, setns and bpf, and removes the clone argument rule and the clone3 ENOSYS rule"
+        correct: true
+      - It doesn't. Seccomp ignores capabilities
+      - It removes the filter, like --privileged
+      - It only allows mount
+    explain: "Rules in default.json carry `includes` and `excludes` conditions on capabilities, and the daemon applies them when it creates the container."
+
+  - id: e-seccomp-kill-thread
+    question: What is the difference between SCMP_ACT_KILL and SCMP_ACT_KILL_PROCESS in a multi-threaded program?
+    options:
+      - text: KILL ends only the calling thread. KILL_PROCESS ends the whole process
+        correct: true
+      - They are the same
+      - KILL sends SIGKILL, KILL_PROCESS sends SIGTERM
+      - KILL_PROCESS also stops the container
+    explain: SCMP_ACT_KILL is KILL_THREAD. In the capture, the main thread kept running and still saw the killed worker as alive.
+
+  - id: e-seccomp-log-flag
+    question: A profile refuses mkdirat with SCMP_ACT_ERRNO. How do you get those refusals into the kernel log?
+    options:
+      - text: "Add `\"flags\": [\"SECCOMP_FILTER_FLAG_LOG\"]` to the profile"
+        correct: true
+      - They are always logged
+      - Run the container with --log-level debug
+      - Change defaultErrnoRet
+    explain: "Plain ERRNO answers aren't logged. With the flag, a type=1326 record appeared with code=0x50000."
+
+  - id: e-seccomp-relative
+    question: "Where does `docker run --security-opt seccomp=profile.json` look for the file?"
+    options:
+      - text: In the CLI's current working directory, on the client machine
+        correct: true
+      - In /etc/docker on the daemon's host
+      - In the image
+      - Next to the daemon's socket
+    explain: The CLI reads the file and sends its compacted JSON. Compose resolves relative paths from the project directory instead.
+
+  - id: e-seccomp-privileged-builtin
+    question: "What happens with `docker run --privileged --security-opt seccomp=builtin …`?"
+    options:
+      - text: "The daemon refuses it: it tries to parse `builtin` as a JSON profile"
+        correct: true
+      - The container gets the default profile
+      - The container runs without a filter
+      - The CLI refuses the combination
+    explain: "The privileged branch hands the value straight to LoadProfile. Without --privileged, `builtin` selects the default profile."
+
+  - id: e-systempaths
+    question: What does `--security-opt systempaths=unconfined` remove?
+    options:
+      - text: Docker's masked paths, such as /proc/kcore, and read-only paths, such as /proc/sys
+        correct: true
+      - The seccomp filter
+      - The AppArmor profile
+      - The read-only cgroup mount
+    explain: The CLI sends empty MaskedPaths and ReadonlyPaths lists instead of the option.
+
+  - id: e-nonroot-capadd
+    question: A container runs with `--user 1000 --cap-add NET_ADMIN`. What can its process do with NET_ADMIN?
+    options:
+      - text: Nothing; the capability is only in the bounding set, the effective set stays empty
+        correct: true
+      - Everything NET_ADMIN allows, as for root
+      - Only read network settings
+      - Docker refuses the combination
+    explain: "--cap-add gives capabilities to root. A non-root user gets them only through a program file that has them."
+
+  - id: e-privileged-drop
+    question: What capabilities does `docker run --privileged --cap-drop ALL busybox` have?
+    options:
+      - text: All of them; privileged mode ignores the add and drop lists
+        correct: true
+      - None
+      - The default fourteen
+      - Only those not dropped
+    explain: "TweakCapabilities returns every capability for a privileged container before it looks at the lists."
+
+  - id: e-nnp-root
+    question: A root process in a default container runs with `--security-opt no-new-privileges`. What changes in its capabilities?
+    options:
+      - text: Nothing; no-new-privileges stops gaining privileges through setuid or file capabilities, it doesn't remove any
+        correct: true
+      - It loses all capabilities
+      - It keeps only NET_BIND_SERVICE
+      - It becomes UID 65534
+    explain: Combine it with --cap-drop ALL and a non-root user.
+
+  - id: e-device-rule
+    question: "What does `--device-cgroup-rule 'c 10:229 rwm'` allow?"
+    options:
+      - text: Creating and opening the character device with major 10 and minor 229, which the default device rules refuse
+        correct: true
+      - Mounting a file system on /dev
+      - Reading /dev/mem
+      - Nothing without --privileged
+    explain: The rule matches device numbers, so the container still has to create or get the device node.
+
+  - id: e-docker-group-ro
+    question: "Does mounting the Docker socket read-only (`-v /var/run/docker.sock:/var/run/docker.sock:ro`) stop a container from controlling the daemon?"
+    options:
+      - text: No; a container with the socket mounted :ro can still start containers through it
+        correct: true
+      - Yes, the API becomes read-only
+      - Only POST requests are blocked
+      - Yes, if the container runs as non-root
+    explain: ":ro stops writes to the socket file, not connections through it. The Engine API has no read-only mode on this socket."
+
+  - id: e-chown-unknown
+    question: "`COPY --chown=ghost:ghost app/ /srv/` runs with BuildKit v0.33 in an image with no `ghost` user or group. What happens?"
+    options:
+      - text: The build succeeds and the files belong to 0:0
+        correct: true
+      - The build fails with an unknown user error
+      - BuildKit creates the user
+      - The files keep the build context's owner
+    explain: The solver keeps 0 when a name isn't found. Use numeric IDs, or check with ls -ln.
+
+  - id: e-user-numeric-group
+    question: An image ends with `USER 4242`, and `/etc/passwd` has no user 4242. Which group does the process run with?
+    options:
+      - text: The root group, GID 0
+        correct: true
+      - GID 4242
+      - GID 65534
+      - The build fails
+    explain: Write USER 4242:4242.
+
+  - id: e-volume-readonly
+    question: An image declares `VOLUME /data`. A container from it runs with `--read-only` and no `-v`. Is `/data` writable?
+    options:
+      - text: Yes; Docker creates an anonymous volume for it, mounted read-write
+        correct: true
+      - No, --read-only covers every path
+      - Only for root
+      - Only after docker volume create
+    explain: --read-only covers the image's root filesystem; volumes keep their own mode.
+
+  - id: e-dev-exec
+    question: In a `--read-only` container running as root with no other options, where can a copied binary be executed?
+    options:
+      - text: In /dev, a tmpfs mounted without noexec
+        correct: true
+      - In /tmp
+      - In /dev/shm
+      - Nowhere
+    explain: "/dev/shm is noexec and /tmp is read-only. /dev is writable only by root, so a non-root user closes the gap."
+
+  - id: e-env-commit
+    question: "`docker commit` runs on a container started with `-e API_KEY=key-42`. What does the new image contain?"
+    options:
+      - text: The key, in its configuration's environment
+        correct: true
+      - Nothing of the key; commit copies only files
+      - The key in a layer
+      - A placeholder instead of the key
+    explain: The image's Config.Env is copied from the container's.
+
+  - id: e-file-secret-uid
+    question: "A Compose secret has `file: ./token.txt` and sets `uid` and `mode` in the service's long syntax. What do uid and mode change?"
+    options:
+      - text: Nothing; a file secret is a bind mount that keeps the host file's owner and mode
+        correct: true
+      - The owner and mode of the file in the container
+      - The host file's owner and mode
+      - Only the mode
+    explain: They work for environment secrets. For file secrets, change the host file.
+
+  - id: e-env-secret-layer
+    question: Where does Compose put a secret whose source is `environment`?
+    options:
+      - text: In a file it writes into the container's writable layer
+        correct: true
+      - In the container's environment
+      - In a tmpfs
+      - In the Compose file
+    explain: "docker diff shows it, and docker commit would copy it into an image."
+
+  - id: e-build-arg-leak
+    question: A `RUN` step uses the build argument `API_TOKEN`. Where can someone with the image find its value?
+    options:
+      - text: In `docker history --no-trunc`, as `RUN |1 API_TOKEN=...`
+        correct: true
+      - Nowhere, build arguments are not stored
+      - Only in the build log
+      - Only in the provenance attestation
+    explain: Use a secret mount, which never reaches the history or a layer.
+
+  - id: e-provenance-default
+    question: "`docker build --push -t localhost:5000/app:1 .` runs with no attestation flags on Docker Engine 29. What does the registry receive?"
+    options:
+      - text: An image index with the image and an attestation manifest holding min-mode provenance
+        correct: true
+      - A single image manifest
+      - An image with an SBOM and max-mode provenance
+      - An error, because provenance needs a flag
+    explain: "Provenance with mode=min is the default; --provenance=false turns it off."
+
+  - id: e-digest-wins
+    question: "What does `FROM alpine:3.21@sha256:<digest of alpine 3.22.6>` build on?"
+    options:
+      - text: alpine 3.22.6; the digest decides and the tag is ignored
+        correct: true
+      - alpine 3.21
+      - Nothing; the build fails
+      - Whichever is cached
+    explain: Keep the tag honest, as a note for humans.
+
+practical:
+  intro: Starting resets the sandbox. Work under ~/lab/m10/exam.
+  tasks:
+    - id: p-locked-down
+      title: Lock down a running service
+      goal: |
+        Run `python:3.12-alpine` in the background as `exam-api`, serving `python -m http.server 8000 --directory /tmp`, with all of these:
+
+        - running as UID and GID **10001**
+        - a read-only root filesystem, with a tmpfs at `/tmp`
+        - no capabilities at all, and privilege escalation disabled
+        - a memory limit of **128m**
+        - published on host port **8130** of `127.0.0.1` only
+      checks:
+        - name: It answers on 127.0.0.1:8130
+          run: docker port exam-api 8000/tcp; curl -s -o /dev/null -w '%{http_code}' localhost:8130/
+          expect: |-
+            127.0.0.1:8130
+            200
+          within: 20
+        - name: User, read-only root and memory limit
+          run: docker inspect -f '{{.Config.User}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.Memory}}' exam-api
+          expect: 10001:10001 true 134217728
+        - name: No capabilities, no new privileges
+          run: docker exec exam-api grep -E '^(CapEff|NoNewPrivs):' /proc/1/status
+          match: 'CapEff:\s+0000000000000000\nNoNewPrivs:\s+1'
+      solution: |
+        docker run -d --name exam-api --user 10001:10001 --read-only --tmpfs /tmp \
+          --cap-drop ALL --security-opt no-new-privileges -m 128m \
+          -p 127.0.0.1:8130:8000 python:3.12-alpine python -m http.server 8000 --directory /tmp
+
+    - id: p-image
+      title: An image that runs as a user
+      goal: |
+        In `~/lab/m10/exam/image`, write a Dockerfile based on `alpine:3.22` and build it as `exam-image:1`. It must:
+
+        - create a user `svc` with UID **20002**, and run as that user
+        - own **only** `/srv/data`, which the user can write to, while `/srv` itself stays root's
+        - run `sh -c 'date > /srv/data/last-run && cat /srv/data/last-run'` by default
+        - pass `docker build --check` without warnings
+      checks:
+        - name: It runs as 20002 and writes /srv/data
+          run: docker run --rm exam-image:1 id -u; docker run --rm exam-image:1 | grep -c UTC
+          expect: |-
+            20002
+            1
+        - name: /srv itself is not writable
+          run: docker run --rm exam-image:1 sh -c 'touch /srv/x 2>/dev/null && echo writable || echo protected'
+          expect: protected
+        - name: The build checks pass
+          run: cd /home/learner/lab/m10/exam/image && docker build --check . >/dev/null 2>&1 && echo clean
+          expect: clean
+      solution: |
+        mkdir -p /home/learner/lab/m10/exam/image && cd /home/learner/lab/m10/exam/image
+        cat > Dockerfile <<'EOF'
+        FROM alpine:3.22
+        RUN adduser -D -u 20002 svc && mkdir -p /srv/data && chown svc:svc /srv/data
+        USER svc
+        CMD ["sh", "-c", "date > /srv/data/last-run && cat /srv/data/last-run"]
+        EOF
+        docker build -t exam-image:1 .
+        cd /home/learner
+
+    - id: p-compose
+      title: A project without plain-text secrets
+      goal: |
+        The button below creates `~/lab/m10/exam/stack/db_password.txt`. In that folder, write a Compose project `exam10` with:
+
+        - `db`: `postgres:16-alpine` reading its password from that file as the secret `db_password`, through `POSTGRES_PASSWORD_FILE`
+        - `app`: `busybox` running `sleep 1d`, with a read-only root filesystem and every capability dropped
+
+        Start it.
+      setup: |
+        mkdir -p /home/learner/lab/m10/exam/stack && printf 'exam-10-pass' > /home/learner/lab/m10/exam/stack/db_password.txt
+      checks:
+        - name: db accepts the password from the file
+          run: docker run --rm --network exam10_default -e PGPASSWORD=exam-10-pass postgres:16-alpine psql -h db -U postgres -tAc 'select 1'
+          expect: "1"
+          within: 20
+        - name: The password is in no environment and no Compose config
+          run: docker inspect -f '{{json .Config.Env}}' exam10-db-1 exam10-app-1 | grep -c exam-10-pass; grep -c exam-10-pass /home/learner/lab/m10/exam/stack/compose.yaml
+          expect: |-
+            0
+            0
+        - name: app is read-only with no capabilities
+          run: docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' exam10-app-1; docker exec exam10-app-1 grep '^CapEff:' /proc/1/status
+          match: 'true\nCapEff:\s+0000000000000000'
+      solution: |
+        cd /home/learner/lab/m10/exam/stack
+        cat > compose.yaml <<'EOF'
+        name: exam10
+        services:
+          db:
+            image: postgres:16-alpine
+            environment:
+              POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+            secrets:
+              - db_password
+          app:
+            image: busybox
+            command: ["sleep", "1d"]
+            read_only: true
+            cap_drop: [ALL]
+        secrets:
+          db_password:
+            file: ./db_password.txt
+        EOF
+        docker compose up -d
+        sleep 4
+        cd /home/learner

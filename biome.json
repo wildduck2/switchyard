@@ -1,0 +1,41 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.5.14/schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": { "includes": ["**", "!**/dist", "!**/.turbo", "!bun.lock"] },
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 160 },
+  "javascript": { "formatter": { "quoteStyle": "double", "semicolons": "asNeeded", "trailingCommas": "all", "arrowParentheses": "always" } },
+  "json": { "formatter": { "trailingCommas": "none" } },
+  "css": { "parser": { "tailwindDirectives": true } },
+  "assist": { "actions": { "source": { "organizeImports": "off" } } },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "suspicious": { "noArrayIndexKey": "off", "noExplicitAny": "warn" },
+      "security": { "noDangerouslySetInnerHtml": "off" },
+      "a11y": { "noLabelWithoutControl": "off" },
+      "style": {
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "lucide-react": {
+                "importNames": [
+                  "Loader2",
+                  "Loader2Icon",
+                  "LucideLoader2",
+                  "LoaderCircle",
+                  "LoaderCircleIcon",
+                  "LucideLoaderCircle",
+                  "LoaderPinwheel",
+                  "LoaderPinwheelIcon",
+                  "LucideLoaderPinwheel"
+                ],
+                "message": "Every loader is the one duck-ui's Button shows while loading: lucide's LoaderIcon with animate-spin, or the Button's own loading prop."
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

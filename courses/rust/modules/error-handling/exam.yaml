@@ -1,0 +1,872 @@
+id: error-handling-exam
+title: "[[error-handling]] exam: Error handling"
+intro: |
+  The practical part asks you to give a temperature reader an error type that `?` converts into, to give a backup tool's errors context with anyhow, and to put a port's rule into a type: a panic for a number the program chose, and a `Result` for text a user typed.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-panic-abort
+    question: "A release build has `panic = \"abort\"` in its profile, and its `main` panics. What happens?"
+    options:
+      - text: "The message prints, and the process stops at once, without dropping the values on the stack: exit status 134"
+        correct: true
+      - "The stack unwinds as before, and only the exit status changes, to 134"
+      - "Nothing prints: an abort skips the panic message"
+      - "Every value is dropped, and then the process aborts"
+    explain: "Aborting skips the unwinding, so no `drop` runs. The operating system cleans up the process, and 134 is the status of a process killed by `SIGABRT`."
+
+  - id: e-panic-index-location
+    question: "`let x = v[10];` is line 4 of `src/main.rs`, and `v` has 3 elements. Where does the panic say it happened?"
+    options:
+      - text: "At `src/main.rs:4`, the indexing in your code"
+        correct: true
+      - "At a line in the standard library, where the bounds check is"
+      - "Nowhere: reading past the end is undefined behavior, not a panic"
+      - "At the first line of `main`"
+    explain: "The message is `index out of bounds: the len is 3 but the index is 10`, and the location is the caller's line, where the bug is."
+
+  - id: e-panic-overflow-release
+    question: "`n` is a `u8` that the program read from its arguments: 200. What does `n + 100` give in a release build, with the default profiles?"
+    options:
+      - text: "44: the addition wraps around, and nothing panics"
+        correct: true
+      - "A panic: `attempt to add with overflow`"
+      - "255: the addition stops at the largest `u8`"
+      - "A compile error"
+    explain: "Debug builds check arithmetic for overflow and panic. Release builds wrap, unless the profile sets `overflow-checks = true`. `checked_add` returns `None` in both."
+
+  - id: e-panic-unwind-drop
+    question: "A function holds a `File` it opened, and panics. With the default `unwind` strategy, what happens to the `File`?"
+    options:
+      - text: "Its `drop` runs as the stack unwinds, which closes it"
+        correct: true
+      - "It stays open until the operating system frees it at exit"
+      - "Only the values in `main` are dropped"
+      - "Nothing is dropped once a panic starts"
+    explain: "Unwinding walks back up the stack and drops each frame's values, as a normal return would."
+
+  - id: e-panic-option-unwrap
+    question: "`let first = names.first().unwrap();` runs with `names` empty. What is the panic's message?"
+    options:
+      - text: "`` called `Option::unwrap()` on a `None` value ``"
+        correct: true
+      - "`` called `Result::unwrap()` on an `Err` value ``"
+      - "`index out of bounds: the len is 0 but the index is 0`"
+      - "`names is empty`"
+    explain: "`first` returns an `Option`, and `unwrap` on its `None` panics with that message. `expect(\"names should not be empty\")` would put the reason in it."
+
+  - id: e-panic-macro-format
+    question: "`panic!(\"cell {cell} is outside a {width}x{height} grid\")` runs with `cell` 6, `width` 3 and `height` 2. What is the message?"
+    options:
+      - text: "`cell 6 is outside a 3x2 grid`"
+        correct: true
+      - "`cell {cell} is outside a {width}x{height} grid`"
+      - "`explicit panic`"
+      - "It doesn't compile: `panic!` takes no arguments"
+    explain: "`panic!` formats its message as `format!` does. `explicit panic` is the message of a `panic!()` with no arguments."
+
+  - id: e-result-variants
+    question: "What are the variants of `Result<T, E>`?"
+    options:
+      - text: "`Ok(T)` and `Err(E)`"
+        correct: true
+      - "`Some(T)` and `None`"
+      - "`Ok(T)` and `Error(E)`"
+      - "`Success(T)` and `Failure(E)`"
+    explain: "`Some` and `None` are `Option`'s. Both enums are in the prelude, with their variants."
+
+  - id: e-result-error-kind
+    question: "`File::open(path)` can fail in many ways. Which `match` arm handles only a missing file?"
+    options:
+      - text: "`Err(e) if e.kind() == io::ErrorKind::NotFound => …`"
+        correct: true
+      - "`Err(NotFound) => …`"
+      - "`Err(e) if e.to_string() == \"NotFound\" => …`"
+      - "`None => …`"
+    explain: "`kind()` returns an `io::ErrorKind`, an enum to compare against. `Err(NotFound)` would bind a new variable named `NotFound` and match every error."
+
+  - id: e-result-unwrap-or
+    question: "What does `\"x7\".parse::<u32>().unwrap_or(0)` return?"
+    options:
+      - text: "`0`"
+        correct: true
+      - "It panics"
+      - "`Err(0)`"
+      - "`7`"
+    explain: "`unwrap_or` returns the `Ok`'s value, or the fallback for an `Err`. `unwrap_or_else` takes a closure for a fallback that costs something to make."
+
+  - id: e-result-must-use
+    question: "`fs::write(\"note.txt\", text);` on a line of its own gets a warning. Why?"
+    options:
+      - text: "`Result` is `#[must_use]`, and the line ignores whether the write failed"
+        correct: true
+      - "`fs::write` needs a `File`, not a path"
+      - "`text` has to be a `String`"
+      - "`fs::write` is deprecated"
+    explain: "`unused_must_use`: handle the `Result` with `?`, `match` or `expect`. `let _ =` silences the warning by saying the result doesn't matter."
+
+  - id: e-result-expect-adds
+    question: "What does `.expect(\"the config should exist\")` give that `.unwrap()` doesn't?"
+    options:
+      - text: "Its message, in the panic, in front of the error"
+        correct: true
+      - "A `Result` in place of the panic"
+      - "A retry of the operation"
+      - "A panic without the error"
+    explain: "Both panic on an `Err` and print the error with `Debug`. The message says what the code assumed."
+
+  - id: e-result-map-err
+    question: "`read_to_string(path).map_err(|e| format!(\"could not read {path}: {e}\"))`: what changes?"
+    options:
+      - text: "Only an `Err`: its `io::Error` becomes a `String`, and an `Ok` passes through"
+        correct: true
+      - "The `Ok`'s text gets the message in front of it"
+      - "The error is printed, and the `Result` is unchanged"
+      - "The `Result` becomes an `Option`"
+    explain: "`map_err` maps the error and leaves the value alone. `map` does the opposite."
+
+  - id: e-qm-expansion
+    question: "In a function that returns `Result<T, E>`, which code does `expr?` stand for, where `expr` is a `Result<U, F>`?"
+    options:
+      - text: "`match expr { Ok(v) => v, Err(e) => return Err(From::from(e)) }`"
+        correct: true
+      - "`expr.unwrap()`"
+      - "`match expr { Ok(v) => v, Err(e) => panic!(\"{e}\") }`"
+      - "`expr.unwrap_or_default()`"
+    explain: "`?` returns the error from the function, converted with `From`, and never panics."
+
+  - id: e-qm-in-unit-main
+    question: "`fn main() { let n: i32 = \"5\".parse()?; }` doesn't compile. Why?"
+    options:
+      - text: "`main` returns `()`, and `?` needs a function that returns a `Result` or an `Option`"
+        correct: true
+      - "`parse` doesn't return a `Result`"
+      - "`?` works only on an `io::Error`"
+      - "`n` has to be `mut`"
+    explain: "E0277. `fn main() -> Result<(), ParseIntError>`, or a `Box<dyn Error>`, gives `?` somewhere to return to."
+
+  - id: e-qm-option
+    question: "In a function that returns `Option<char>`, what does `s.chars().next()?` do when `s` is empty?"
+    options:
+      - text: "It returns `None` from the function"
+        correct: true
+      - "It panics"
+      - "It gives `'\\0'`"
+      - "It returns an `Err`"
+    explain: "`?` on an `Option` returns `None` early, in a function that returns an `Option`."
+
+  - id: e-qm-ok-or-else
+    question: "In a function that returns `Result<u16, String>`, why `opt.ok_or_else(|| format!(\"no port in {path}\"))?` rather than `opt.ok_or(format!(\"no port in {path}\"))?`?"
+    options:
+      - text: "The closure runs only for a `None`, so a `Some` never builds the string"
+        correct: true
+      - "`ok_or` can't take a `String`"
+      - "`ok_or` panics on `None`"
+      - "`?` doesn't work after `ok_or`"
+    explain: "Both turn the `Option` into a `Result` that `?` accepts. `ok_or` builds its error every time, `ok_or_else` only when it is needed."
+
+  - id: e-qm-main-prints
+    question: "`fn main() -> Result<(), ParseIntError>` returns `Err` from a `?`. What does the program print?"
+    options:
+      - text: "`Error: ParseIntError { kind: InvalidDigit }` on standard error, and it exits with status 1"
+        correct: true
+      - "`invalid digit found in string` on standard output, and it exits with status 0"
+      - "A panic message, and it exits with status 101"
+      - "Nothing, and it exits with status 1"
+    explain: "`main` prints the error with `Debug`, after `Error: `. To print the `Display` message, handle the error in `main` and print it yourself."
+
+  - id: e-qm-from
+    question: "Why does `?` on a `Result<_, ParseIntError>` compile in a function that returns `Result<_, AppError>`?"
+    options:
+      - text: "`AppError` implements `From<ParseIntError>`"
+        correct: true
+      - "Every error type converts into every other"
+      - "`AppError` derives `Debug`"
+      - "`?` turns the error into a `String` first"
+    explain: "`?` calls `From::from` on the error. Without the impl, the compiler reports E0277: `?` couldn't convert the error."
+
+  - id: e-custom-error-needs
+    question: "What must a type have before `impl std::error::Error for MyError {}` compiles?"
+    options:
+      - text: "`Debug` and `Display` impls"
+        correct: true
+      - "A `source` method"
+      - "A `From` impl"
+      - "A `Clone` impl"
+    explain: "`Error` requires `Debug + Display`, and `source` has a default, `None`, so the impl can be empty."
+
+  - id: e-custom-source
+    question: "What is `Error::source` for?"
+    options:
+      - text: "Returning the lower-level error that this one wraps, so that a report can print the chain"
+        correct: true
+      - "Returning the file and line where the error was made"
+      - "Returning the error's message"
+      - "Returning a backtrace"
+    explain: "Each error's `Display` is its own message, and `source` links to the cause beneath it."
+
+  - id: e-custom-enum-why
+    question: "Why does a library return an error enum rather than `String` errors?"
+    options:
+      - text: "A caller can `match` on the variants, to handle some errors and pass others on"
+        correct: true
+      - "A `String` can't be printed"
+      - "`?` doesn't work with `String` errors"
+      - "An enum is always smaller than a `String`"
+    explain: "A message is for people. A variant is for code: a caller can tell `NoPort` from `Read` without parsing text."
+
+  - id: e-custom-from-direction
+    question: "Which impl lets `?` turn an `io::Error` into a `ConfigError`?"
+    options:
+      - text: "`impl From<io::Error> for ConfigError`"
+        correct: true
+      - "`impl From<ConfigError> for io::Error`"
+      - "`impl Display for io::Error`"
+      - "`impl Error for io::Error`"
+    explain: "`?` converts with `From`, into the function's error type. The other direction converts the wrong way, and the last two impls exist already in std, and can't be written outside it."
+
+  - id: e-custom-chain-length
+    question: "`StartError::Config` wraps a `ConfigError::Read`, which wraps an `io::Error`. A report prints the `StartError`, then each `source()` in turn. How many lines does it print?"
+    options:
+      - text: "Three: the `StartError`, the `ConfigError` and the `io::Error`"
+        correct: true
+      - "One: `Display` prints the whole chain"
+      - "Two: `source` skips to the innermost error"
+      - "Four: the chain ends with a `None` line"
+    explain: "Each `source()` returns the next error down, and the `io::Error`'s returns `None`, which ends the loop."
+
+  - id: e-custom-display-each-once
+    question: "`ConfigError::Read` wraps an `io::Error` and returns it from `source`. What should its `Display` print?"
+    options:
+      - text: "Its own message, such as `could not read good.conf`, without the `io::Error`'s"
+        correct: true
+      - "Its own message, then the `io::Error`'s"
+      - "The `io::Error`'s message only"
+      - "Nothing: the source prints it"
+    explain: "A report walks `source`, so an error that repeats its source's message prints it twice."
+
+  - id: e-box-what-converts
+    question: "Which errors can `?` convert into a `Box<dyn Error>`?"
+    options:
+      - text: "Any type that implements `Error`, and a `&str` or `String` message too"
+        correct: true
+      - "Only `io::Error`"
+      - "Only errors that implement `Clone`"
+      - "Only the standard library's errors"
+    explain: "std has `From<E: Error>` for the box, and `From` impls for `&str` and `String` that make an error from the message."
+
+  - id: e-box-send-sync
+    question: "Why write `Box<dyn Error + Send + Sync>` rather than `Box<dyn Error>`?"
+    options:
+      - text: "So that the error can move between threads, such as out of a spawned thread"
+        correct: true
+      - "So that `?` can convert into it"
+      - "So that it can be printed"
+      - "So that it can be downcast"
+    explain: "`dyn Error` alone says nothing about threads, so a `thread::spawn` that returns it fails with E0277."
+
+  - id: e-box-downcast-ref
+    question: "`e` is a `Box<dyn Error>`. What does `e.downcast_ref::<ParseIntError>()` return?"
+    options:
+      - text: "`Some(&ParseIntError)` if the box holds one, or `None`"
+        correct: true
+      - "The `ParseIntError`, or a panic"
+      - "`Ok` or `Err`"
+      - "`true` or `false`"
+    explain: "`is::<T>()` returns the `bool`, and `downcast` takes the box by value and returns a `Result`."
+
+  - id: e-box-what-hides
+    question: "What does a caller lose when a function returns `Box<dyn Error>` in place of its own error enum?"
+    options:
+      - text: "A list of errors to `match` on that the compiler checks: it can only downcast, and guess the types"
+        correct: true
+      - "The error's message"
+      - "The use of `?`"
+      - "The error's `source` chain"
+    explain: "The box still prints, converts and has a chain. What it hides is the type: the compiler can't tell a caller which errors to expect, or warn it when a new one appears."
+
+  - id: e-box-why-box
+    question: "Why `Box<dyn Error>` and not just `dyn Error` as a return type?"
+    options:
+      - text: "Errors of different types have different sizes, so a value that can hold any of them has to sit behind a pointer"
+        correct: true
+      - "`Box` makes the error `Send`"
+      - "An error has to be on the heap to be printed"
+      - "`dyn` can't call `source` without a `Box`"
+    explain: "A function returns a value of one known size. A `Box` is a pointer, the same size whatever error it points to."
+
+  - id: e-box-when
+    question: "Which of these suits `Box<dyn Error>` best?"
+    options:
+      - text: "A small command-line program, whose `main` only prints the error and exits"
+        correct: true
+      - "A library whose callers retry some of its errors"
+      - "A parser whose callers show a different message for each kind of mistake"
+      - "An error type that callers match on"
+    explain: "Code that only reports an error doesn't need its type. Code that handles errors one by one needs an enum to match on."
+
+  - id: e-thiserror-transparent
+    question: "What does `#[error(transparent)]` do on a thiserror variant?"
+    options:
+      - text: "It forwards `Display` and `source` to the error inside, with no message of its own"
+        correct: true
+      - "It hides the variant from `Debug`"
+      - "It makes the variant's field public"
+      - "It writes a `From` impl for every error type"
+    explain: "The docs' example is `Other(#[from] anyhow::Error)`, a variant for every error that has no variant of its own."
+
+  - id: e-thiserror-from-fields
+    question: "Why can't a thiserror variant with a `#[from]` field also have a `path` field?"
+    options:
+      - text: "`From` gets only the source error, so it would have nothing to put in `path`"
+        correct: true
+      - "A variant can have only one field"
+      - "A `String` field can't be printed"
+      - "`#[from]` works only on structs"
+    explain: "Such a variant keeps a `map_err` that builds it with the path, as lesson 6's `Read { path, source }` did."
+
+  - id: e-anyhow-result
+    question: "What is `anyhow::Result<T>`?"
+    options:
+      - text: "`Result<T, anyhow::Error>`"
+        correct: true
+      - "`Result<T, Box<dyn Error>>`"
+      - "`Option<T>`"
+      - "A `Result` whose error is a `String`"
+    explain: "With `use anyhow::Result;`, `Result<u16>` in that file is anyhow's, and `?` converts any `Error + Send + Sync + 'static` into it."
+
+  - id: e-anyhow-ensure
+    question: "`ensure!(workers > 0, \"there must be at least one worker\")` runs with `workers` 0. What happens?"
+    options:
+      - text: "The function returns an `Err` with that message"
+        correct: true
+      - "The program panics with that message"
+      - "It prints a warning and goes on"
+      - "The function returns `Ok(0)`"
+    explain: "`ensure!(cond, …)` is `if !cond { bail!(…) }`, and `bail!` returns early with an `anyhow::Error` made from the message."
+
+  - id: e-anyhow-root-cause
+    question: "`e` is an `anyhow::Error`: a context, on a `StartError`, on a `ConfigError`, on an `io::Error`. What is `e.root_cause()`?"
+    options:
+      - text: "The `io::Error`, the innermost error"
+        correct: true
+      - "The context, the outermost message"
+      - "The `StartError`"
+      - "The backtrace"
+    explain: "`chain()` walks from the outside in, and `root_cause()` is its last item."
+
+  - id: e-anyhow-lib-backtrace
+    question: "Which environment variable makes anyhow capture a backtrace for each error, without turning backtraces on for panics?"
+    options:
+      - text: "`RUST_LIB_BACKTRACE=1`"
+        correct: true
+      - "`RUST_BACKTRACE=1`"
+      - "`ANYHOW_BACKTRACE=1`"
+      - "`RUST_LOG=backtrace`"
+    explain: "`RUST_BACKTRACE=1` turns them on for both. Capturing costs time, so neither is on by default."
+
+  - id: e-por-prototype
+    question: "The Book says `unwrap` and `expect` are handy when prototyping. Why?"
+    options:
+      - text: "They leave clear markers where error handling has to go when the program grows up"
+        correct: true
+      - "They make the program faster"
+      - "They handle every error"
+      - "They work only in debug builds"
+    explain: "\"They leave clear markers in your code for when you’re ready to make your program more robust.\""
+
+  - id: e-por-test-result
+    question: "A test function returns `Result<(), ParseIntError>`. Which attribute can it not have?"
+    options:
+      - text: "`#[should_panic]`"
+        correct: true
+      - "`#[test]`"
+      - "`#[ignore]`"
+      - "`#[cfg(test)]` on its module"
+    explain: "The Book: to assert that an operation returns an `Err`, use `assert!(value.is_err())` instead."
+
+  - id: e-por-track-caller
+    question: "`Ratio::new` panics on a zero denominator. What does `#[track_caller]` on it change?"
+    options:
+      - text: "The panic reports the line that called `Ratio::new`, not the line in `new`"
+        correct: true
+      - "The panic prints a backtrace"
+      - "The panic turns into an `Err`"
+      - "`new` checks its arguments at compile time"
+    explain: "A contract violation is the caller's bug, so the location should be the caller's. `Vec::remove` and indexing do the same."
+
+  - id: e-por-expected
+    question: "Which of these is an expected failure, for a `Result` rather than a panic?"
+    options:
+      - text: "A file that the user named doesn't exist"
+        correct: true
+      - "An index that the program computed is past the end of its own vector"
+      - "An IP address written in the code has a typo"
+      - "A function is called with a zero denominator its docs forbid"
+    explain: "A correct program meets missing files. The others are bugs in the program, which a panic points at."
+
+  - id: e-por-private-field
+    question: "`Guess` has a private field `value`. Code outside its module writes `Guess { value: 200 }`. What happens?"
+    options:
+      - text: "E0451: field `value` of struct `Guess` is private"
+        correct: true
+      - "A panic at run time, from the range check"
+      - "It compiles, and the value is clamped to 100"
+      - "E0308: mismatched types"
+    explain: "Outside the module, `Guess::new` is the only way to make a `Guess`, so every `Guess` has passed its check."
+
+  - id: e-por-nonzero
+    question: "What does `NonZero::new(0u32)` return?"
+    options:
+      - text: "`None`"
+        correct: true
+      - "It panics"
+      - "`Some` with a zero inside"
+      - "An `Err`"
+    explain: "`NonZero<u32>` is a `u32` that is known not to be zero, so a function that takes one never has to check."
+
+  - id: e-cmd-unwrap-used
+    question: "Run Clippy on the package in the current folder, with the lint `unwrap_used` turned on as a warning."
+    accept:
+      - cargo clippy -- -W clippy::unwrap_used
+    pattern: '^cargo clippy( -q)? -- (-W|--warn) clippy::unwrap[_-]used$'
+    explain: "`unwrap_used` is in the `restriction` group, which is off by default. `-W` turns one lint on for the run."
+
+  - id: e-cmd-explain-e0451
+    question: "Print the error index's explanation of E0451, the error for naming a private field from outside its module."
+    accept:
+      - rustc --explain E0451
+    pattern: '^rustc --explain E0451$'
+    explain: "The same text as the error's page at doc.rust-lang.org/error_codes."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. The checks build your packages without a network, from the crates the sandbox has, as the lessons' checks did.
+  tasks:
+    - id: p-temps
+      title: The temperature reader
+      goal: |
+        `~/lab/exam_temps` is a library whose `celsius(text)` is left as `todo!()`: it reads a temperature such as `21.5C` or `70.7F`, and returns it in degrees Celsius, which is `(F - 32) * 5 / 9` for Fahrenheit. Spaces around the text, and between the number and the unit, don't count. `TempError` has its variants, but no `Display` or `Error` impl. Finish both:
+
+        - `Empty` displays as `no temperature given`, `NoUnit` as `"21.5" has no unit: end it with C or F`, with the text, trimmed, printed with `Debug`, and `BadNumber` as `not a number`, with the `ParseFloatError` as its source
+        - `?` turns a `ParseFloatError` into a `TempError::BadNumber`
+        - `celsius` returns its errors, and never panics: no `unwrap()`, `expect(`, `panic!` or `todo!` is left in `src/lib.rs`
+
+        Write the impls by hand, as in lesson 4, or derive them with thiserror, which is in `Cargo.toml`.
+      hints:
+        - "`text.trim()` drops the spaces around the text, and `strip_suffix('C')` returns the rest of the text when it ends in `C`, or `None`."
+        - "With thiserror: `#[derive(Debug, Error)]`, an `#[error(\"…\")]` on each variant, and `#[from]` on `BadNumber`'s field, for both the `From` impl and the source."
+        - "`number.trim().parse()?` reads the number in front of the unit, and `?` converts its error."
+      folder: /home/learner/lab/exam_temps
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_temps/src/lib.rs ]; then
+          lib /home/learner/lab/exam_temps
+          echo 'thiserror = "2.0.21"' >> /home/learner/lab/exam_temps/Cargo.toml
+          cat > /home/learner/lab/exam_temps/src/lib.rs <<'RS'
+        use std::num::ParseFloatError;
+
+        /// Why text isn't a temperature.
+        #[derive(Debug)]
+        pub enum TempError {
+            /// The text is empty, or only spaces.
+            Empty,
+            /// The text doesn't end in `C` or `F`.
+            NoUnit(String),
+            /// The part before the unit isn't a number.
+            BadNumber(ParseFloatError),
+        }
+
+        /// The temperature in `text`, such as `21.5C` or `70.7F`, in degrees Celsius. Spaces around the
+        /// text, and between the number and the unit, don't count.
+        ///
+        /// # Errors
+        ///
+        /// The text is empty, has no unit, or has no number before its unit.
+        pub fn celsius(text: &str) -> Result<f64, TempError> {
+            todo!("the temperature in {text:?}")
+        }
+        RS
+          (cd /home/learner/lab/exam_temps && cargo generate-lockfile --offline -q)
+        fi
+      checks:
+        - name: celsius and TempError pass the tests
+          run: |
+            sy-test /home/learner/lab/exam_temps <<'RS'
+            use exam_temps::{TempError, celsius};
+            use std::error::Error;
+
+            #[test]
+            fn celsius_and_fahrenheit() {
+                assert_eq!(celsius("21.5C").unwrap(), 21.5);
+                assert_eq!(celsius(" 212F ").unwrap(), 100.0);
+                assert_eq!(celsius("-40F").unwrap(), -40.0);
+                assert_eq!(celsius("0 C").unwrap(), 0.0);
+            }
+
+            #[test]
+            fn the_errors() {
+                assert!(matches!(celsius("   "), Err(TempError::Empty)));
+                assert_eq!(celsius("").unwrap_err().to_string(), "no temperature given");
+                let e = celsius(" 21.5 ").unwrap_err();
+                assert!(matches!(&e, TempError::NoUnit(text) if text == "21.5"));
+                assert_eq!(e.to_string(), "\"21.5\" has no unit: end it with C or F");
+                let e = celsius("warmC").unwrap_err();
+                assert!(matches!(e, TempError::BadNumber(_)));
+                assert_eq!(e.to_string(), "not a number");
+                assert_eq!(e.source().unwrap().to_string(), "invalid float literal");
+                assert!(celsius("F").unwrap_err().source().is_some());
+            }
+
+            #[test]
+            fn question_mark_converts() {
+                let e = TempError::from("x".parse::<f64>().unwrap_err());
+                assert!(matches!(e, TempError::BadNumber(_)));
+                assert!(TempError::Empty.source().is_none());
+            }
+            RS
+          expect: ok
+        - name: celsius never panics
+          run: grep -c -E '\.unwrap\(\)|\.expect\(|panic!|todo!' /home/learner/lab/exam_temps/src/lib.rs
+          expect: "0"
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_temps
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_temps
+        cat > src/lib.rs <<'RS'
+        use std::num::ParseFloatError;
+        use thiserror::Error;
+
+        /// Why text isn't a temperature.
+        #[derive(Debug, Error)]
+        pub enum TempError {
+            /// The text is empty, or only spaces.
+            #[error("no temperature given")]
+            Empty,
+            /// The text doesn't end in `C` or `F`.
+            #[error("{0:?} has no unit: end it with C or F")]
+            NoUnit(String),
+            /// The part before the unit isn't a number.
+            #[error("not a number")]
+            BadNumber(#[from] ParseFloatError),
+        }
+
+        /// The temperature in `text`, such as `21.5C` or `70.7F`, in degrees Celsius. Spaces around the
+        /// text, and between the number and the unit, don't count.
+        ///
+        /// # Errors
+        ///
+        /// The text is empty, has no unit, or has no number before its unit.
+        pub fn celsius(text: &str) -> Result<f64, TempError> {
+            let text = text.trim();
+            if text.is_empty() {
+                return Err(TempError::Empty);
+            }
+            if let Some(number) = text.strip_suffix('C') {
+                Ok(number.trim().parse()?)
+            } else if let Some(number) = text.strip_suffix('F') {
+                let fahrenheit: f64 = number.trim().parse()?;
+                Ok((fahrenheit - 32.0) * 5.0 / 9.0)
+            } else {
+                Err(TempError::NoUnit(text.to_string()))
+            }
+        }
+        RS
+        cargo build
+
+    - id: p-backup
+      title: The backup's errors
+      goal: |
+        `~/lab/exam_backup` is a library whose `total_size(list)` adds up the sizes of the files listed in the file at `list`, one path to a line. It returns `anyhow::Result<u64>`, but its errors don't say which file or line they come from, it counts a directory's size as a file's, and it returns 0 for a list with no files. Use anyhow so that `format!("{e:#}")` gives, with lines counted from 1 and blank lines counted too:
+
+        - `could not read the list {list}: …` for a list that can't be read, the `io::Error`'s message after the colon
+        - `line {n}: could not read {path}: …` for a path that can't be read, the `io::Error`'s message after the colon
+        - `line {n}: {path} is a directory` for a path that names a directory
+        - `{list} lists no files` for a list with no paths in it
+
+        The `io::Error`s must stay in the errors, for a caller to downcast.
+      hints:
+        - "`.with_context(|| format!(\"could not read the list {list}\"))?` puts a message above the `io::Error` that a bare `?` passed up."
+        - "`fs::metadata(path)` returns the size with `len()`, and `is_dir()` says whether the path is a directory. `bail!` returns an error made from a message."
+        - "`enumerate()` numbers the lines from 0. Count the files as you go, and `ensure!` at the end."
+      folder: /home/learner/lab/exam_backup
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_backup/src/lib.rs ]; then
+          lib /home/learner/lab/exam_backup
+          echo 'anyhow = "1.0.104"' >> /home/learner/lab/exam_backup/Cargo.toml
+          cat > /home/learner/lab/exam_backup/src/lib.rs <<'RS'
+        use anyhow::Result;
+        use std::fs;
+
+        /// The total size in bytes of the files listed in the file at `list`, one path to a line. Spaces
+        /// around a path don't count, and blank lines are skipped.
+        ///
+        /// # Errors
+        ///
+        /// The list can't be read, a path in it can't be read or is a directory, or it lists no files.
+        pub fn total_size(list: &str) -> Result<u64> {
+            let text = fs::read_to_string(list)?;
+            let mut total = 0;
+            for line in text.lines() {
+                let path = line.trim();
+                if path.is_empty() {
+                    continue;
+                }
+                total += fs::metadata(path)?.len();
+            }
+            Ok(total)
+        }
+        RS
+          (cd /home/learner/lab/exam_backup && cargo generate-lockfile --offline -q)
+        fi
+      checks:
+        - name: total_size passes the tests
+          run: |
+            sy-test /home/learner/lab/exam_backup <<'RS'
+            use exam_backup::total_size;
+            use std::io;
+
+            fn list(name: &str, text: &str) -> String {
+                let path = std::env::temp_dir().join(format!("exam-backup-{name}.txt"));
+                std::fs::write(&path, text).unwrap();
+                path.to_str().unwrap().to_string()
+            }
+
+            fn file(name: &str, size: usize) -> String {
+                let path = std::env::temp_dir().join(format!("exam-backup-{name}.dat"));
+                std::fs::write(&path, vec![b'x'; size]).unwrap();
+                path.to_str().unwrap().to_string()
+            }
+
+            #[test]
+            fn the_total() {
+                let a = file("a", 100);
+                let b = file("b", 23);
+                let l = list("good", &format!("{a}\n\n  {b}  \n"));
+                assert_eq!(total_size(&l).unwrap(), 123);
+            }
+
+            #[test]
+            fn a_list_that_is_missing() {
+                let e = total_size("/nonexistent/list.txt").unwrap_err();
+                assert_eq!(
+                    format!("{e:#}"),
+                    "could not read the list /nonexistent/list.txt: No such file or directory (os error 2)"
+                );
+                let io = e.downcast_ref::<io::Error>().expect("the io::Error should be in the error");
+                assert_eq!(io.kind(), io::ErrorKind::NotFound);
+            }
+
+            #[test]
+            fn a_file_that_is_missing() {
+                let a = file("c", 5);
+                let l = list("missing", &format!("{a}\n\n/nonexistent/photo.jpg\n"));
+                let e = total_size(&l).unwrap_err();
+                assert_eq!(
+                    format!("{e:#}"),
+                    "line 3: could not read /nonexistent/photo.jpg: No such file or directory (os error 2)"
+                );
+                assert!(e.downcast_ref::<io::Error>().is_some());
+            }
+
+            #[test]
+            fn a_directory() {
+                let a = file("d", 5);
+                let l = list("dir", &format!("{a}\n /tmp \n"));
+                let e = total_size(&l).unwrap_err();
+                assert_eq!(format!("{e:#}"), "line 2: /tmp is a directory");
+            }
+
+            #[test]
+            fn no_files() {
+                let l = list("empty", "\n  \n");
+                let e = total_size(&l).unwrap_err();
+                assert_eq!(format!("{e:#}"), format!("{l} lists no files"));
+            }
+            RS
+          expect: ok
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_backup
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_backup
+        cat > src/lib.rs <<'RS'
+        use anyhow::{Context, Result, bail, ensure};
+        use std::fs;
+
+        /// The total size in bytes of the files listed in the file at `list`, one path to a line. Spaces
+        /// around a path don't count, and blank lines are skipped.
+        ///
+        /// # Errors
+        ///
+        /// The list can't be read, a path in it can't be read or is a directory, or it lists no files.
+        pub fn total_size(list: &str) -> Result<u64> {
+            let text =
+                fs::read_to_string(list).with_context(|| format!("could not read the list {list}"))?;
+            let mut total = 0;
+            let mut files = 0;
+            for (i, line) in text.lines().enumerate() {
+                let path = line.trim();
+                if path.is_empty() {
+                    continue;
+                }
+                let meta =
+                    fs::metadata(path).with_context(|| format!("line {}: could not read {path}", i + 1))?;
+                if meta.is_dir() {
+                    bail!("line {}: {path} is a directory", i + 1);
+                }
+                total += meta.len();
+                files += 1;
+            }
+            ensure!(files > 0, "{list} lists no files");
+            Ok(total)
+        }
+        RS
+        cargo build
+
+    - id: p-ports
+      title: A type for a port
+      goal: |
+        `~/lab/exam_ports` is a library with `Port`, a port that a user's server may listen on, from 1024 to 65535, and `PortError`, for text that isn't one. `Port`'s field is public, so `Port { number: 80 }` makes a port that the rule forbids. Make the rule hold:
+
+        - `Port`'s field is private, and a `number()` method returns it
+        - `Port::new(number)` is for a number that the program chose: it panics with `port {number} is reserved` below 1024, and its doc comment says so in a `# Panics` section
+        - `Port::parse(text)` is for text that a user typed: it returns a `Result<Port, PortError>`, with `NotANumber` and the text, trimmed, for text that isn't a `u16`, and `Reserved` with the number below 1024, and it never panics. Spaces around the text don't count.
+      hints:
+        - "`assert!(number >= 1024, \"port {number} is reserved\")` panics with the message when the number is too low."
+        - "`text.trim().parse::<u16>()` fails for `http`, for `-1` and for `70000` alike. `map_err` turns its error into `PortError::NotANumber`."
+        - "`parse` can't call `new` to build the `Port` before it has checked the number: `new` would panic."
+      folder: /home/learner/lab/exam_ports
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_ports/src/lib.rs ]; then
+          lib /home/learner/lab/exam_ports
+          echo 'thiserror = "2.0.21"' >> /home/learner/lab/exam_ports/Cargo.toml
+          cat > /home/learner/lab/exam_ports/src/lib.rs <<'RS'
+        use thiserror::Error;
+
+        /// Why text isn't a port that a user's server may listen on.
+        #[derive(Debug, PartialEq, Eq, Error)]
+        pub enum PortError {
+            /// The text isn't a whole number from 0 to 65535.
+            #[error("{0:?} is not a port number")]
+            NotANumber(String),
+            /// The port is below 1024, which is reserved for the system.
+            #[error("port {0} is reserved: pick one from 1024 up")]
+            Reserved(u16),
+        }
+
+        /// A port that a user's server may listen on, from 1024 to 65535.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct Port {
+            pub number: u16,
+        }
+        RS
+          (cd /home/learner/lab/exam_ports && cargo generate-lockfile --offline -q)
+        fi
+      checks:
+        - name: Port passes the tests
+          run: |
+            sy-test /home/learner/lab/exam_ports <<'RS'
+            use exam_ports::{Port, PortError};
+
+            #[test]
+            fn new_takes_a_port_from_1024() {
+                assert_eq!(Port::new(8080).number(), 8080);
+                assert_eq!(Port::new(1024).number(), 1024);
+                assert_eq!(Port::new(65535).number(), 65535);
+            }
+
+            #[test]
+            #[should_panic(expected = "port 80 is reserved")]
+            fn new_panics_below_1024() {
+                Port::new(80);
+            }
+
+            #[test]
+            fn parse_returns_errors() {
+                assert_eq!(Port::parse(" 8080 "), Ok(Port::new(8080)));
+                assert_eq!(Port::parse("1023"), Err(PortError::Reserved(1023)));
+                assert_eq!(Port::parse("0"), Err(PortError::Reserved(0)));
+                assert_eq!(Port::parse(" http "), Err(PortError::NotANumber("http".to_string())));
+                assert_eq!(Port::parse("70000"), Err(PortError::NotANumber("70000".to_string())));
+                assert_eq!(Port::parse("-1"), Err(PortError::NotANumber("-1".to_string())));
+            }
+
+            #[test]
+            fn the_messages() {
+                let e = Port::parse("80").unwrap_err();
+                assert_eq!(e.to_string(), "port 80 is reserved: pick one from 1024 up");
+                let e = Port::parse("x").unwrap_err();
+                assert_eq!(e.to_string(), "\"x\" is not a port number");
+            }
+            RS
+          expect: ok
+        - name: The field of Port is private
+          run: grep -c -E 'struct Port *\(pub |^ *pub [a-z_]+ *:' /home/learner/lab/exam_ports/src/lib.rs
+          expect: "0"
+        - name: Clippy finds no panic without a Panics section
+          run: cd /home/learner/lab/exam_ports && cargo clippy -q -- -W clippy::missing_panics_doc 2>&1 | grep -c 'Panics. section'
+          expect: "0"
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_ports
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam_ports
+        cat > src/lib.rs <<'RS'
+        use thiserror::Error;
+
+        /// Why text isn't a port that a user's server may listen on.
+        #[derive(Debug, PartialEq, Eq, Error)]
+        pub enum PortError {
+            /// The text isn't a whole number from 0 to 65535.
+            #[error("{0:?} is not a port number")]
+            NotANumber(String),
+            /// The port is below 1024, which is reserved for the system.
+            #[error("port {0} is reserved: pick one from 1024 up")]
+            Reserved(u16),
+        }
+
+        /// A port that a user's server may listen on, from 1024 to 65535.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct Port {
+            number: u16,
+        }
+
+        impl Port {
+            /// The port `number`, which the program chose.
+            ///
+            /// # Panics
+            ///
+            /// Panics if `number` is below 1024. `Port::parse` returns an error instead.
+            pub fn new(number: u16) -> Port {
+                assert!(number >= 1024, "port {number} is reserved");
+                Port { number }
+            }
+
+            /// The port in `text`, which a user typed. Spaces around it don't count.
+            ///
+            /// # Errors
+            ///
+            /// The text isn't a whole number from 0 to 65535, or the number is below 1024.
+            pub fn parse(text: &str) -> Result<Port, PortError> {
+                let text = text.trim();
+                let number: u16 = text
+                    .parse()
+                    .map_err(|_| PortError::NotANumber(text.to_string()))?;
+                if number < 1024 {
+                    return Err(PortError::Reserved(number));
+                }
+                Ok(Port { number })
+            }
+
+            /// The port's number.
+            pub fn number(&self) -> u16 {
+                self.number
+            }
+        }
+        RS
+        cargo build

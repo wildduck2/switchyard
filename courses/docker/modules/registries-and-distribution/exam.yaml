@@ -1,0 +1,696 @@
+id: registries-and-distribution-exam
+title: "[[registries-and-distribution]] exam: Registries and distribution"
+intro: |
+  The practical part asks you to put a registry into maintenance mode, give node2 a read-only login to a TLS registry, clean up a registry's pull-request builds, and carry an image with its SBOM to node2 as a file.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: h-library
+    question: "What does `docker pull redis:7` pull?"
+    options:
+      - text: "`docker.io/library/redis:7`, a Docker Official Image"
+        correct: true
+      - "`docker.io/redis/redis:7`, from the vendor's namespace"
+      - "`redis:7` from the first registry in registry-mirrors, whatever it holds"
+      - "The newest image called redis on any registry"
+    explain: "A name without a registry is on Docker Hub, and a name without a namespace is in library, the namespace of the Official Images."
+
+  - id: h-hosts
+    question: "Under which key does `docker login` with no registry store the Docker Hub credential in config.json?"
+    options:
+      - text: "`https://index.docker.io/v1/`"
+        correct: true
+      - "`docker.io`"
+      - "`registry-1.docker.io`"
+      - "`hub.docker.com`"
+    explain: "docker.io is used in image names, registry-1.docker.io serves the API, and the login is stored under the old index address."
+
+  - id: h-trust
+    question: "Which tells you most about whether to build on an image from Docker Hub?"
+    options:
+      - text: "Its publisher: a Docker Official Image, a Verified Publisher or a sponsored open source project"
+        correct: true
+      - "Its number of stars"
+      - "Its number of pulls"
+      - "That `docker search` lists it"
+    explain: "Stars and pulls measure popularity; anyone can push an image with a convincing name."
+
+  - id: h-token-ci
+    question: "A CI job pushes images to Docker Hub from an account with two-factor authentication. How should it log in?"
+    options:
+      - text: "With a Read & Write access token, passed with `--password-stdin`"
+        correct: true
+      - "With the account's password, passed with `-p`"
+      - "With a web-based login, the default of `docker login`"
+      - "With a Read-only token, which is enough for pushing"
+    explain: "With two-factor authentication, tokens are the only command-line login. -p puts the secret in the process list, and a CI job has no browser."
+
+  - id: h-org-token
+    question: "Why use an organization access token for a team's pipelines rather than a personal one?"
+    options:
+      - text: "It belongs to the organization, so pipelines keep working when the person who made it leaves"
+        correct: true
+      - "It has no pull limit"
+      - "It never expires"
+      - "It can push to every namespace on Docker Hub"
+    explain: "Organization tokens are scoped to the organization's repositories and do not depend on one person's account."
+
+  - id: h-head
+    question: "Why does a script that checks the remaining Docker Hub pulls send a HEAD request for a manifest?"
+    options:
+      - text: "The response carries the ratelimit headers, and a HEAD does not count as a pull"
+        correct: true
+      - "GET requests for manifests are refused without a login"
+      - "Only HEAD responses are cached by mirrors"
+      - "HEAD also resets the window"
+    explain: "A GET of a manifest counts as a pull; HEAD returns the same headers and costs nothing."
+
+  - id: h-ratelimit
+    question: "A HEAD response has `ratelimit-remaining: 12;w=21600`. What does it mean?"
+    options:
+      - text: "12 pulls are left in a window of 21,600 seconds"
+        correct: true
+      - "12 requests per second are allowed for 21,600 seconds"
+      - "The limit resets in 12 seconds"
+      - "12 layers can be downloaded"
+    explain: "The number is what is left; w is the window's length in seconds."
+
+  - id: h-shared-ip
+    question: "Twenty CI runners behind one NAT address pull anonymously and hit `toomanyrequests`. What is the first fix?"
+    options:
+      - text: "Log in, so pulls count against an account instead of the shared address"
+        correct: true
+      - "Add `--pull always` so images are fresh"
+      - "Retry until it works"
+      - "Use HEAD requests for pulls"
+    explain: "Anonymous pulls share the address's limit. Logging in, not pulling what you have, and a pull-through cache all help."
+
+  - id: r-config-file
+    question: "You mount a config.yml over `/etc/distribution/config.yml` that sets only `log.level: info`. What happens?"
+    options:
+      - text: "The file replaces the image's configuration entirely, and the storage section and the rest are missing"
+        correct: true
+      - "The key is merged into the image's configuration"
+      - "The registry ignores files without a version"
+      - "The log level applies and every other key keeps its default"
+    explain: "A configuration file is complete or wrong. To change single keys, use REGISTRY_ environment variables."
+
+  - id: r-env-name
+    question: "Which environment variable sets `storage.delete.enabled`?"
+    options:
+      - text: "`REGISTRY_STORAGE_DELETE_ENABLED`"
+        correct: true
+      - "`STORAGE_DELETE_ENABLED`"
+      - "`REGISTRY_DELETE_ENABLED`"
+      - "`DISTRIBUTION_STORAGE_DELETE`"
+    explain: "REGISTRY_ followed by the key's path in capitals, joined by underscores."
+
+  - id: r-anon-volume
+    question: "A registry was started with `docker run -d -p 5000:5000 registry:3`. Where are its images?"
+    options:
+      - text: "In an anonymous volume, which `docker rm -v` or `docker volume prune -a` deletes"
+        correct: true
+      - "In the container's writable layer, lost at every restart"
+      - "In `/var/lib/registry` on the host"
+      - "In the daemon's image store"
+    explain: "The image declares /var/lib/registry a volume. Give it a named volume or a bind mount."
+
+  - id: r-secret
+    question: "Three registry containers run behind a load balancer on shared storage. Uploads fail at random. What is missing?"
+    options:
+      - text: "The same `http.secret` on all three"
+        correct: true
+      - "A separate volume for each"
+      - "`REGISTRY_LOG_LEVEL=info`"
+      - "Sticky ports in the storage section"
+    explain: "An upload's state is signed with the HTTP secret; one container cannot continue an upload another signed with its own random secret."
+
+  - id: r-layout
+    question: "In a registry's storage, what is a tag?"
+    options:
+      - text: "A small link file under the repository that holds a manifest's digest"
+        correct: true
+      - "A copy of the manifest under the tag's name"
+      - "A row in the registry's database"
+      - "A symbolic link to the blob's data"
+    explain: "Content is stored once in blobs, by digest; repositories hold links, and tags are links to manifests."
+
+  - id: r-other-repo
+    question: "A layer is on disk because `team/a` pushed it. What does `GET /v2/team/b/blobs/<its digest>` return, if team/b never pushed or mounted it?"
+    options:
+      - text: "404: a repository serves only the blobs it links to"
+        correct: true
+      - "200: the blob is on disk"
+      - "307 to team/a"
+      - "401 until you log in to team/a"
+    explain: "Link files per repository keep repositories from seeing each other's content, although it is stored once."
+
+  - id: r-health
+    question: "Where does registry:3 report its health and metrics?"
+    options:
+      - text: "On its debug server, port 5001: `/debug/health` and `/metrics`"
+        correct: true
+      - "On port 5000, under `/v2/_health`"
+      - "Only in its log"
+      - "Through the Docker healthcheck in its image"
+    explain: "Port 5001 is not published by default; publish it only to your monitoring network."
+
+  - id: t-san
+    question: "Clients reach the registry as `registry.lab:443`. Its certificate has `CN=registry.lab` and no subject alternative names. What happens?"
+    options:
+      - text: "Verification fails: clients check the SAN, not the common name"
+        correct: true
+      - "It works: the CN matches"
+      - "It works after a daemon restart"
+      - "It works only with a port in the CN"
+    explain: "Modern TLS clients ignore the common name; list every name clients use in the SAN."
+
+  - id: t-name-rule
+    question: "Why does `docker push node1/team/app:1` go to Docker Hub?"
+    options:
+      - text: "A first component without a `.` or a `:`, and not `localhost`, is read as a Docker Hub namespace"
+        correct: true
+      - "node1 does not resolve"
+      - "Pushes always go to Docker Hub unless a mirror is set"
+      - "The registry on node1 is not trusted"
+    explain: "Use node1:5000/team/app:1, or a name with a dot."
+
+  - id: t-bcrypt
+    question: "A user added with `htpasswd -bn grace secret` cannot log in to registry:3. Why?"
+    options:
+      - text: "The hash is not bcrypt; the registry accepts only bcrypt, from `htpasswd -B`"
+        correct: true
+      - "The registry needs a restart to read new users"
+      - "htpasswd users need a token server"
+      - "Passwords must be longer than 8 characters"
+    explain: "The log says crypto/bcrypt: hashedSecret too short. The registry reloads the file when it changes."
+
+  - id: t-htpasswd-roles
+    question: "You add a user **reader** to a registry's htpasswd file. What may reader do?"
+    options:
+      - text: "Push and pull every repository, like every other user"
+        correct: true
+      - "Only pull"
+      - "Only the repositories under `reader/`"
+      - "Nothing until given a role"
+    explain: "htpasswd authenticates; it does not authorize. For per-repository permissions, use token authentication or a product such as Harbor."
+
+  - id: t-certs-d
+    question: "Where does node2's daemon look for the CA of the registry `node1:5443`?"
+    options:
+      - text: "`/etc/docker/certs.d/node1:5443/ca.crt`"
+        correct: true
+      - "`/etc/docker/certs.d/node1/ca.crt`"
+      - "`~/.docker/certs.d/node1:5443/ca.crt`"
+      - "`/etc/docker/daemon.json`, under `tls-ca`"
+    explain: "The directory is named exactly like the registry in image names, port included. The daemon reads it at every connection."
+
+  - id: t-unknown-authority
+    question: "A push to `node1:5443` fails with `x509: certificate signed by unknown authority`, and the CA is in `/etc/docker/certs.d/node1/ca.crt`. What is wrong?"
+    options:
+      - text: "The directory lacks the port: it must be `certs.d/node1:5443`"
+        correct: true
+      - "The daemon must be restarted to read certs.d"
+      - "The file must be called `node1.crt`"
+      - "The registry needs `insecure-registries`"
+    explain: "The name must match the registry exactly; no restart is needed."
+
+  - id: t-order
+    question: "node2 now trusts the registry's CA, and the push says `no basic auth credentials`. What is left to do?"
+    options:
+      - text: "`docker login node1:5443` on node2"
+        correct: true
+      - "Copy the CA to `/usr/local/share/ca-certificates`"
+      - "Add node1:5443 to insecure-registries"
+      - "Recreate the registry with REGISTRY_AUTH=none"
+    explain: "TLS passed; the registry wants credentials, which the client keeps in config.json."
+
+  - id: t-system-store
+    question: "Why prefer certs.d over adding the registry's CA to the system store with `update-ca-certificates`?"
+    options:
+      - text: "certs.d trusts the CA for that registry only, and needs no daemon restart"
+        correct: true
+      - "The system store is ignored by dockerd"
+      - "update-ca-certificates removes other CAs"
+      - "certs.d also turns off TLS verification"
+    explain: "The system store trusts the CA for every program and every site, and dockerd reads it only at start."
+
+  - id: c-upstream
+    question: "What makes registry:3 a pull-through cache?"
+    options:
+      - text: "`REGISTRY_PROXY_REMOTEURL`, the address of the one registry it caches"
+        correct: true
+      - "A separate image, `registry:3-proxy`"
+      - "`registry-mirrors` in its own daemon.json"
+      - "`REGISTRY_STORAGE_CACHE=true`"
+    explain: "One setting turns an ordinary registry into a cache of one upstream."
+
+  - id: c-mirror-scope
+    question: "Every daemon lists your cache in `registry-mirrors`. Which pull goes through it?"
+    options:
+      - text: "`docker pull postgres:17`"
+        correct: true
+      - "`docker pull ghcr.io/org/tool:1`"
+      - "`docker pull quay.io/org/tool:1`"
+      - "`docker pull registry.corp/app:1`"
+    explain: "registry-mirrors covers Docker Hub images only."
+
+  - id: c-push
+    question: "What happens when you push to a pull-through cache?"
+    options:
+      - text: "The push is refused"
+        correct: true
+      - "The image is stored in the cache only"
+      - "The push is forwarded to Docker Hub"
+      - "The image is stored until the time to live runs out"
+    explain: "A cache fetches from upstream; push to a registry of your own."
+
+  - id: c-ttl
+    question: "How long does a registry:3 cache keep an image before fetching it again, by default?"
+    options:
+      - text: "168 hours, unless REGISTRY_PROXY_TTL says otherwise"
+        correct: true
+      - "Forever"
+      - "Until the daemon that pulled it restarts"
+      - "300 seconds, like a Hub token"
+    explain: "After the time to live, the next pull fetches the image from upstream again."
+
+  - id: c-credentials
+    question: "A cache pulls from Docker Hub with REGISTRY_PROXY_USERNAME and a token of an account with private repositories. What is the risk?"
+    options:
+      - text: "Anyone who can reach the cache can pull those private images"
+        correct: true
+      - "The token is sent to every client"
+      - "Private images are skipped, and pulls of them fail"
+      - "The cache pushes images to that account"
+    explain: "Keep such a cache on a network you control, or give it an account that sees only what everyone may see."
+
+  - id: c-reload
+    question: "How do you add a cache in front of a daemon's current mirror without stopping its containers?"
+    options:
+      - text: "Prepend it to `registry-mirrors` in daemon.json and reload the daemon"
+        correct: true
+      - "Restart the daemon with `--registry-mirror`"
+      - "Add it to each image name"
+      - "`docker login` to the cache"
+    explain: "registry-mirrors is one of the settings a reload applies. The daemon tries mirrors in order, then Docker Hub."
+
+  - id: a-accept
+    question: "`curl localhost:5000/v2/team/api/manifests/1` answers 404 MANIFEST_UNKNOWN, but `docker pull` of the image works. Why?"
+    options:
+      - text: "The request has no Accept header for the manifest's OCI media type"
+        correct: true
+      - "curl needs a login"
+      - "Tags must be given as digests"
+      - "The registry serves manifests only to docker"
+    explain: "List every media type you accept; an index needs the index type."
+
+  - id: a-digest
+    question: "How do you get an image's digest from a registry without downloading its manifest?"
+    options:
+      - text: "A HEAD request with the right Accept headers, reading `Docker-Content-Digest`"
+        correct: true
+      - "`GET /v2/<name>/tags/list`"
+      - "`GET /v2/_catalog`"
+      - "The `Etag` of the tag list"
+    explain: "The digest is the SHA-256 of the manifest's bytes, returned in the header."
+
+  - id: a-jq
+    question: "You fetch a manifest, pipe it through `jq .` and hash it. The hash does not match the digest. Why?"
+    options:
+      - text: "jq reformatted the JSON, and the digest covers the exact bytes"
+        correct: true
+      - "Digests are computed over the compressed manifest"
+      - "The registry adds a salt"
+      - "HEAD and GET return different manifests"
+    explain: "Hash, and push, manifests byte for byte."
+
+  - id: a-paging
+    question: "A script reads `/v2/_catalog?n=100` and processes the list. The registry has 250 repositories. What does the script miss, and how would it know?"
+    options:
+      - text: "150 repositories; the response's `Link` header points to the next page"
+        correct: true
+      - "Nothing: n is only a hint"
+      - "150 repositories; the response is a 206"
+      - "Nothing: the registry returns an error when n is too small"
+    explain: "Follow Link until a response has none."
+
+  - id: a-upload
+    question: "In a hand-made blob upload, what comes after `POST /v2/<name>/blobs/uploads/`?"
+    options:
+      - text: "A PUT of the bytes to the returned Location, with `&digest=sha256:…` and Content-Type application/octet-stream"
+        correct: true
+      - "A PUT of the manifest"
+      - "Nothing: the POST carried the bytes"
+      - "A GET of the Location, to confirm"
+    explain: "Without the content type, curl sends a form and the digest does not match: DIGEST_INVALID."
+
+  - id: a-mount
+    question: "`docker push` reports `Mounted from team/base`. What happened?"
+    options:
+      - text: "The registry linked a blob that team/base already had into the new repository, with no upload"
+        correct: true
+      - "The layer was mounted as a volume in the registry container"
+      - "The push was redirected to team/base"
+      - "The blob was copied between registries"
+    explain: "A POST with ?mount=<digest>&from=<repository> answers 201 without an upload."
+
+  - id: a-manifest-blob
+    question: "A manifest PUT answers `MANIFEST_BLOB_UNKNOWN`. What is missing?"
+    options:
+      - text: "A blob the manifest names, such as its config, was not uploaded to that repository"
+        correct: true
+      - "The Accept header"
+      - "The tag"
+      - "A login"
+    explain: "The registry checks that every blob a manifest names is there before storing it."
+
+  - id: g-free
+    question: "You delete an image's manifest through the API. How much disk space is freed?"
+    options:
+      - text: "Almost none: the layers stay until garbage collection"
+        correct: true
+      - "The size of the image"
+      - "The size of the image, after a registry restart"
+      - "None, until its last tag is gone"
+    explain: "The API removes manifests; garbage-collect removes the blobs nothing uses."
+
+  - id: g-by-digest
+    question: "`app:2.1` and `app:latest` point to the same digest. You DELETE `/v2/app/manifests/<that digest>`. What is left?"
+    options:
+      - text: "Neither tag"
+        correct: true
+      - "`latest` only"
+      - "`2.1` only"
+      - "Both, until garbage collection"
+    explain: "Deleting a manifest by digest removes every tag on it."
+
+  - id: g-running
+    question: "Why must the registry not accept pushes while garbage-collect runs?"
+    options:
+      - text: "A blob uploaded during the mark phase has no manifest yet, looks unused and is deleted"
+        correct: true
+      - "The collector locks the whole storage"
+      - "Pushes during collection get new digests"
+      - "It is only slower"
+    explain: "Stop the registry, or make it read-only, while the collector runs."
+
+  - id: g-readonly
+    question: "How do you make registry:3 read-only with an environment variable?"
+    options:
+      - text: "`REGISTRY_STORAGE_MAINTENANCE_READONLY='{\"enabled\": true}'`"
+        correct: true
+      - "`REGISTRY_STORAGE_MAINTENANCE_READONLY_ENABLED=true`"
+      - "`REGISTRY_READONLY=1`"
+      - "`--read-only` on docker run"
+    explain: "The setting is a map, given as JSON; the _ENABLED form makes the registry panic at start. docker run --read-only makes the container's filesystem read-only, not the registry."
+
+  - id: g-untagged
+    question: "After deleting BuildKit-built images and running `garbage-collect`, their layers are still on disk. What frees them?"
+    options:
+      - text: "`garbage-collect --delete-untagged`, which also removes manifests no tag reaches"
+        correct: true
+      - "Running garbage-collect twice"
+      - "Deleting the repository directory by hand"
+      - "Restarting the registry"
+    explain: "The deleted index's children are untagged manifests that keep their layers marked."
+
+  - id: g-untagged-risk
+    question: "What can `--delete-untagged` remove that you may want to keep?"
+    options:
+      - text: "Images pushed by digest only, with no tag"
+        correct: true
+      - "The children of indexes that are still tagged"
+      - "Tags that point to the same digest"
+      - "Blobs of other repositories"
+    explain: "Children of tagged indexes are kept; manifests no tag reaches are not."
+
+  - id: o-artifact
+    question: "What marks a manifest in a registry as an OCI artifact rather than an image?"
+    options:
+      - text: "Its `artifactType` and the media types of its config and layers"
+        correct: true
+      - "A separate artifact API"
+      - "A tag that starts with `artifact-`"
+      - "Nothing: registries refuse anything but images"
+    explain: "The same manifest format carries charts, SBOMs, signatures and more; the registry does not care what the bytes are."
+
+  - id: o-subject
+    question: "`oras attach` adds an SBOM to `team/api:1`. What happens to the image's digest?"
+    options:
+      - text: "Nothing: the SBOM is a separate manifest whose `subject` names the image"
+        correct: true
+      - "It changes, because the SBOM is added to the image's index"
+      - "It changes, because the image's annotations are updated"
+      - "The tag moves to the SBOM"
+    explain: "Referrers point to their subject; the subject is not modified."
+
+  - id: o-fallback
+    question: "On registry:3, `oras attach` created a tag named `sha256-<hex>`. What is it?"
+    options:
+      - text: "The fallback index of the image's referrers, for registries without the referrers API"
+        correct: true
+      - "A backup of the image"
+      - "A tag for the image's digest, created by the registry"
+      - "The SBOM's own tag"
+    explain: "Clients maintain it themselves. Scripts that list tags should skip it."
+
+  - id: o-copy
+    question: "`team/api:1` was built for this host's platform only, on this host, and signed. You promote it to another registry with `docker tag` and `docker push`. What is missing there?"
+    options:
+      - text: "Its referrers, such as signatures and SBOMs"
+        correct: true
+      - "Its layers"
+      - "Its BuildKit attestations"
+      - "Nothing"
+    explain: "The host holds the whole index it built, attestations included, so those travel. Referrers are separate manifests. Copy with `oras cp -r` or a tool that copies referrers."
+
+  - id: x-transports
+    question: "Which skopeo destination writes an OCI layout directory?"
+    options:
+      - text: "`oci:/path/layout:name`"
+        correct: true
+      - "`docker://path/layout`"
+      - "`docker-daemon:path`"
+      - "`dir:/path` with --format oci-index"
+    explain: "oci: is a layout directory, oci-archive: the same as a tar file, docker-archive: a docker save file."
+
+  - id: x-multi-arch
+    question: "`skopeo copy docker://registry/app:1 oci:layout:app` of a multi-platform image. What does the layout get?"
+    options:
+      - text: "Only the host's platform, as a manifest with a different digest than the tag's index"
+        correct: true
+      - "Every platform and the index"
+      - "The index only, without layers"
+      - "An error: indexes need --multi-arch"
+    explain: "Add --multi-arch all to copy the index, every platform, and keep the digest."
+
+  - id: x-load-name
+    question: "`docker load` reads an OCI archive whose index gives the ref name `web`, and no image name annotation. It prints `Loaded image: web:latest`. What does `docker image inspect web:latest` say?"
+    options:
+      - text: "No such image: the content is stored under the bare name `web`, which Docker never looks up"
+        correct: true
+      - "It shows the image under `web:latest`"
+      - "It shows the image under the name it had in the source registry"
+      - "It shows a dangling image with no name"
+    explain: "The message normalizes the name for display only. Write the layout with a full image name, such as registry.lab/web:1, and remove stray names with ctr or docker image prune -a."
+
+  - id: x-docker-archive
+    question: "You copy `team/api:1` from a registry to `docker-archive:api.tar` with skopeo, then from the archive to another registry. Is the digest the same?"
+    options:
+      - text: "No: the archive stores no manifest, and a new Docker schema 2 manifest is made when it is read"
+        correct: true
+      - "Yes: skopeo never changes digests"
+      - "Yes, as long as the layers are not recompressed"
+      - "No: docker-archive drops the config"
+    explain: "docker-archive keeps the config and the layers, uncompressed and named by diff ID, but not the manifest. Use oci: or oci-archive: to keep the digest."
+
+  - id: x-preserve
+    question: "`skopeo copy --preserve-digests --dest-compress-format zstd docker://… oci:layout:app` exits 0. What did it write?"
+    options:
+      - text: "The image as it was, with gzip layers and the same digest: the recompression was skipped"
+        correct: true
+      - "zstd layers with the original digest"
+      - "zstd layers with a new digest, and a warning"
+      - "Nothing: the options conflict, and it failed silently"
+    explain: "Recompressing changes the digests, so skopeo kept them by not recompressing, without a word. Read the layer media types to see what was written."
+
+  - id: x-index-only
+    question: "`skopeo copy --multi-arch index-only docker://registry/app:1 oci:layout:app` exits 0. What can you do with the layout?"
+    options:
+      - text: "Very little: it holds the index, and none of the manifests the index names"
+        correct: true
+      - "Run the image on any platform"
+      - "Run the image on the host's platform only"
+      - "Push it to a registry that has never seen the image"
+    explain: "The docs expect index-only to fail unless the destination already has the manifests. An OCI layout accepts it, with one blob."
+
+  - id: x-oras-ref
+    question: "What does `oras cp -r … --to-oci-layout /transfer/layout:team/api:1` write?"
+    options:
+      - text: "A layout in the directory `/transfer/layout:team/api`, tagged `1`"
+        correct: true
+      - "A layout in `/transfer/layout`, named `team/api:1`"
+      - "An error: layout names cannot have colons"
+      - "A tar file named `layout:team`"
+    explain: "oras splits at the last colon, and tags cannot contain a slash; name the image with a plain tag such as api-1."
+
+  - id: x-verify
+    question: "How do you know an image arrived intact on the other side of the air gap?"
+    options:
+      - text: "Its digest there matches the digest you recorded before sending"
+        correct: true
+      - "`docker image ls` shows the same size"
+      - "The tag is the same"
+      - "The archive unpacks without errors"
+    explain: "Digests identify content; a matching digest is the same manifest, and so the same config and layers."
+
+practical:
+  intro: Starting resets the sandbox. Work on node1; node2 is reachable over SSH as you, the learner. Check each task before you prepare the next.
+  tasks:
+    - id: p-maintenance
+      title: A registry in maintenance
+      goal: |
+        The registry **registry** on port 5000 keeps its images in the volume **registry-data**, and holds `team/api:1` and `team/api:2`. Put it in **read-only** mode for maintenance: pulls keep working, and uploads are refused. Keep its name, its port, its volume and both tags.
+      setup: |
+        docker rm -f registry >/dev/null 2>&1
+        docker volume rm registry-data >/dev/null 2>&1
+        docker run -d --name registry -p 5000:5000 -v registry-data:/var/lib/registry registry:3 >/dev/null
+        docker pull -q alpine:3.22 >/dev/null
+        for i in 1 2 3 4 5; do curl -s -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 1; done
+        for t in 1 2; do docker tag alpine:3.22 localhost:5000/team/api:$t && docker push -q localhost:5000/team/api:$t >/dev/null; done
+      checks:
+        - name: Uploads are refused
+          run: curl -s -o /dev/null -w '%{http_code}' --max-time 3 -X POST localhost:5000/v2/team/api/blobs/uploads/
+          expect: "405"
+          within: 6
+        - name: Both tags are still there
+          run: curl -s --max-time 3 localhost:5000/v2/team/api/tags/list
+          expect: '{"name":"team/api","tags":["1","2"]}'
+        - name: registry uses registry-data on port 5000
+          run: docker inspect -f '{{range .Mounts}}{{.Name}}{{end}} {{(index (index .HostConfig.PortBindings "5000/tcp") 0).HostPort}}' registry
+          expect: registry-data 5000
+      solution: |
+        docker rm -f registry
+        docker run -d --name registry -p 5000:5000 -v registry-data:/var/lib/registry -e 'REGISTRY_STORAGE_MAINTENANCE_READONLY={"enabled": true}' registry:3
+
+    - id: p-reader
+      title: A read-only login for node2
+      goal: |
+        **secure** runs on node1, port 5443, with TLS from the lab CA (`~/lab/reg/tls/ca.crt`) and the users of `~/lab/reg/auth/htpasswd`. It holds `team/base:1`. Add the user **reader** with the password **read-only-19**, without recreating secure, and pull `node1:5443/team/base:1` on **node2** logged in as reader. node2's daemon must trust the CA for that registry only.
+      setup: |
+        @include shared/secure.sh
+        htpasswd -D /home/learner/lab/reg/auth/htpasswd reader >/dev/null 2>&1
+        skopeo copy -q --src-tls-verify=false --dest-tls-verify=false --dest-creds ci:ship-it-19 docker://mirror:5000/library/alpine:3.22 docker://node1:5443/team/base:1
+        docker inspect -f '{{.Id}}' secure > /home/learner/lab/reg/.secure-id
+        ssh node2 'sudo rm -rf /etc/docker/certs.d/node1:5443; docker logout node1:5443; docker rmi -f node1:5443/team/base:1' >/dev/null 2>&1
+      checks:
+        - name: reader's password is read-only-19, and secure was not recreated
+          run: htpasswd -vb /home/learner/lab/reg/auth/htpasswd reader read-only-19 2>&1; [ "$(docker inspect -f '{{.Id}}' secure)" = "$(cat /home/learner/lab/reg/.secure-id)" ] && echo same
+          expect: |-
+            Password for user reader correct.
+            same
+        - name: node2 trusts the lab CA for node1:5443
+          node: 2
+          run: ssh node1 cat /home/learner/lab/reg/tls/ca.crt | cmp -s - /etc/docker/certs.d/node1:5443/ca.crt && echo trusted; jq -r '."insecure-registries" // [] | map(select(. == "node1:5443")) | length' /etc/docker/daemon.json
+          expect: |-
+            trusted
+            0
+        - name: node2 is logged in as reader and has the image
+          node: 2
+          run: |-
+            jq -r '.auths["node1:5443"].auth' /home/learner/.docker/config.json | base64 -d | cut -d: -f1
+            docker image inspect -f '{{index .RepoTags 0}}' node1:5443/team/base:1
+          expect: |-
+            reader
+            node1:5443/team/base:1
+      solution: |
+        htpasswd -Bb /home/learner/lab/reg/auth/htpasswd reader read-only-19
+        ssh node2 'sudo mkdir -p /etc/docker/certs.d/node1:5443 && scp node1:/home/learner/lab/reg/tls/ca.crt /tmp/ca.crt && sudo cp /tmp/ca.crt /etc/docker/certs.d/node1:5443/ca.crt && echo read-only-19 | docker login node1:5443 -u reader --password-stdin && docker pull node1:5443/team/base:1'
+
+    - id: p-prune
+      title: Clean up the pull-request builds
+      goal: |
+        The registry **registry** on port 5000 holds `team/web:1`, `team/web:2`, `team/web:pr-7` and `team/web:pr-8`, each built with BuildKit, with attestations. Delete every **pr-** image and reclaim its space: their large layers must be gone from the volume **registry-data**. `team/web:1` and `team/web:2` must still pull, and the registry must be running and accepting pushes at the end.
+      setup: |
+        mkdir -p /home/learner/lab/reg/exam
+        docker rm -f registry >/dev/null 2>&1
+        docker volume rm registry-data >/dev/null 2>&1
+        docker run -d --name registry -p 5000:5000 -v registry-data:/var/lib/registry -e REGISTRY_LOG_LEVEL=info registry:3 >/dev/null
+        docker pull -q alpine:3.22 >/dev/null
+        for i in 1 2 3 4 5; do curl -s -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 1; done
+        cd /home/learner/lab/reg/exam
+        : > /home/learner/lab/reg/exam/.pr-layers
+        for t in 1 2 pr-7 pr-8; do
+          case $t in
+            pr-*) printf 'FROM alpine:3.22\nRUN head -c 6000000 /dev/urandom > /%s\n' $t > Dockerfile ;;
+            *) printf 'FROM alpine:3.22\nRUN echo %s > /version\n' $t > Dockerfile ;;
+          esac
+          docker build -q -t localhost:5000/team/web:$t . >/dev/null && docker push -q localhost:5000/team/web:$t >/dev/null
+          case $t in pr-*) crane manifest --insecure --platform linux/$(docker version -f '{{.Server.Arch}}') localhost:5000/team/web:$t | jq -r '.layers[-1].digest' >> /home/learner/lab/reg/exam/.pr-layers ;; esac
+          docker rmi localhost:5000/team/web:$t >/dev/null
+        done
+        rm -f Dockerfile
+      checks:
+        - name: Only 1 and 2 are left
+          run: curl -s --max-time 3 localhost:5000/v2/team/web/tags/list
+          expect: '{"name":"team/web","tags":["1","2"]}'
+          within: 6
+        - name: The pr- layers are gone from the volume
+          run: for d in $(cat /home/learner/lab/reg/exam/.pr-layers); do h=${d#sha256:}; docker run --rm -v registry-data:/r alpine:3.22 test -e /r/docker/registry/v2/blobs/sha256/$(echo $h | cut -c1-2)/$h/data && echo "$d is still there"; done; echo checked
+          expect: checked
+        - name: 1 and 2 still pull, layers included
+          run: for t in 1 2; do rm -f /tmp/.web.tar && crane pull --insecure --platform linux/$(docker version -f '{{.Server.Arch}}') localhost:5000/team/web:$t /tmp/.web.tar && echo "$t pulled"; done
+          expect: |-
+            1 pulled
+            2 pulled
+        - name: The registry accepts uploads
+          run: curl -s -o /dev/null -w '%{http_code}' --max-time 3 -X POST localhost:5000/v2/team/web/blobs/uploads/
+          expect: "202"
+      solution: |
+        for t in pr-7 pr-8; do
+          d=$(curl -sI -H 'Accept: application/vnd.oci.image.index.v1+json' -H 'Accept: application/vnd.oci.image.manifest.v1+json' localhost:5000/v2/team/web/manifests/$t | tr -d '\r' | awk 'tolower($1) == "docker-content-digest:" {print $2}')
+          curl -s -X DELETE localhost:5000/v2/team/web/manifests/$d
+        done
+        docker stop registry
+        docker run --rm --volumes-from registry registry:3 garbage-collect --delete-untagged /etc/distribution/config.yml >/dev/null 2>&1
+        docker start registry
+
+    - id: p-carry
+      title: An image and its SBOM, as a file
+      goal: |
+        The registry on node1's port 5000 has `team/api:1`, with an SBOM of type **application/spdx+json** attached. node2 plays an isolated site: its registry **inside** runs on node2's port 5000. Put `team/api:1` into inside with the **same digest** and its **SBOM**, by carrying a file: leave it on node2 as `~/lab/reg/exam/carry.tar`, an OCI layout packed at its top level.
+      setup: |
+        mkdir -p /home/learner/lab/reg/exam
+        docker rm -f registry >/dev/null 2>&1
+        docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
+        docker pull -q alpine:3.22 >/dev/null
+        for i in 1 2 3 4 5; do curl -s -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 1; done
+        docker tag alpine:3.22 localhost:5000/team/api:1 && docker push -q localhost:5000/team/api:1 >/dev/null
+        printf '{"spdxVersion":"SPDX-2.3","name":"team/api"}\n' > /home/learner/lab/reg/exam/sbom.spdx.json
+        (cd /home/learner/lab/reg/exam && oras attach --plain-http localhost:5000/team/api:1 --artifact-type application/spdx+json sbom.spdx.json >/dev/null)
+        ssh node2 'docker rm -f inside; docker run -d --name inside -p 5000:5000 registry:3; rm -rf /home/learner/lab/reg/exam; mkdir -p /home/learner/lab/reg/exam' >/dev/null 2>&1
+      checks:
+        - name: inside has team/api:1 with node1's digest
+          node: 2
+          run: '[ "$(crane digest --insecure localhost:5000/team/api:1)" = "$(ssh node1 crane digest --insecure localhost:5000/team/api:1)" ] && echo same'
+          expect: same
+          within: 4
+        - name: The SBOM came with it
+          node: 2
+          run: oras discover --plain-http --format json localhost:5000/team/api:1 | jq -r '.referrers[].artifactType'
+          expect: application/spdx+json
+        - name: carry.tar is an OCI layout, at its top level
+          node: 2
+          run: tar -tf /home/learner/lab/reg/exam/carry.tar | sed 's|^\./||' | grep -x -e oci-layout -e index.json | sort
+          expect: |-
+            index.json
+            oci-layout
+      solution: |
+        rm -rf /home/learner/lab/reg/exam/layout
+        oras cp -r --from-plain-http localhost:5000/team/api:1 --to-oci-layout /home/learner/lab/reg/exam/layout:api-1
+        tar -C /home/learner/lab/reg/exam/layout -cf /home/learner/lab/reg/exam/carry.tar .
+        scp /home/learner/lab/reg/exam/carry.tar node2:/home/learner/lab/reg/exam/carry.tar
+        ssh node2 'mkdir -p /home/learner/lab/reg/exam/layout && tar -C /home/learner/lab/reg/exam/layout -xf /home/learner/lab/reg/exam/carry.tar && oras cp -r --from-oci-layout /home/learner/lab/reg/exam/layout:api-1 --to-plain-http localhost:5000/team/api:1'

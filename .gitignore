@@ -5,3 +5,7 @@ dist-ssr
 .vercel
 .DS_Store
 *.tsbuildinfo
+.turbo
+.env*
+apps/runner/dist
+apps/runner/LICENSE

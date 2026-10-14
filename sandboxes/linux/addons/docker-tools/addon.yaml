@@ -1,0 +1,348 @@
+name: docker-tools
+title: Docker course tools
+description: >-
+  The tools the Docker course uses beside Docker itself: Trivy, Cosign, Notation, crane, ORAS,
+  skopeo and yq; act and actionlint; kind and kubectl; the dev container CLI; rootless mode; the
+  Model Runner, MCP Toolkit and Docker Agent plugins; docker-bench-security; and Testcontainers
+  and the Docker SDK for Python.
+install: |
+  # the pinned downloads for this machine's architecture, each with its SHA-256
+  case $(uname -m) in
+    aarch64) m=aarch64 a=arm64 u=arm64 t=ARM64 \
+      rl=3890bed82dc432e9fed7e52efcc18bb82647cd7beae45b03e9e2a2f6c3282c66 \
+      tv=b94ce1976bbf3c15b514b605ee88be7c6d94a29be2302847ff01cb794d47aad5 \
+      nt=34143c7b816a50104824278080a5cf12bbf855488e003f62e6acf27ed25c423c \
+      co=bedac92e8c3729864e13d4a17048007cfafa79d5deca993a43a90ffe018ef2b8 \
+      yq=578648e463a11c1b6db6010cbf41eafed6bee79466fcffa1bb446672cf7945ea \
+      kc=59f7ee8e477fae658447607dc3c8790ac17a1b016c01c622c12070e969e2d4e7 \
+      cr=6f61571ca0c2a5da27c2927fcb143255ccb2b74b8977dfcb44645b372ab0f951 \
+      or=7649738b48fde10542bcc8b0e9b460ba83936c75fb5be01ee6d4443764a14352 \
+      al=325e971b6ba9bfa504672e29be93c24981eeb1c07576d730e9f7c8805afff0c6 \
+      ac=daa8679ba9615a74d2d0cec321dc593f21948a2a11bb65862b063d8b930f4bcb \
+      ki=20022bee6cfcd5086cb7234d218e3454e6090022f2a8f55d1fa7fcf42c3867a2 \
+      dm=21aca7e18f690405ebbbcd190c5d99f8f0818e88a4de29e95beeb87f612196f9 \
+      mcp=75e9f9df92355bab788a057b4d59308abd73473f7db209cd22df03456978b70c \
+      ag=2679256730a9b7d5fa98cfd14cab3c1feb9764a416e096d663855b463fc624d3 \
+      kt=c1b29534906fdd1f4ef24b597f9f140dc193d131410f49f30302c4b4ae5f94b6 ;;
+    x86_64) m=x86_64 a=amd64 u=x86_64 t=64bit \
+      rl=8f1ed16fc6913241e599af6234a7f30502bde6e73bebbbc7176b17802d967d49 \
+      tv=2ae6fe3ee734b7fdf11335663e18c75ea12dccc76062f09f164a3b0f8be4371a \
+      nt=e1a0f060308086bf8020b2d31defb7c5348f133ca0dba6a1a7820ef3cbb6dfe5 \
+      co=c956e5dfcac53d52bcf058360d579472f0c1d2d9b69f55209e256fe7783f4c74 \
+      yq=fa52a4e758c63d38299163fbdd1edfb4c4963247918bf9c1c5d31d84789eded4 \
+      kc=629d3f410e09bf49b64ae7079f7f0bda1191efed311f7d37fdbab0ad5b0ec2b7 \
+      cr=7ebbdcd05b652345c1f5105f8475e518534b90d66f3bdb50017be63f426ea435 \
+      or=6cdc692f929100feb08aa8de584d02f7bcc30ec7d88bc2adc2054d782db57c64 \
+      al=8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 \
+      ac=0191d6f1f3b716b5c55820032605d05fc3c1cdbf581ebeff655019e5dd1524c0 \
+      ki=aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d \
+      dm=684eda6494f860b4285ce079fd23ca7a7c1359023677efa9acb48e57390333eb \
+      mcp=8cdd121b87e1afe11e66dfa89ef3bd05433c0389cf27399de70fd3ef0c6434e9 \
+      ag=9a723c4e84ebf44ac754cd2557f8c295d87e383df60983ff65a9474f2cdc4a8b \
+      kt=e8ffd7086da880e626978abf983d28016a3f0a718d569141d00d12a01aa082ae ;;
+    *) echo "No pinned downloads for $(uname -m)" >&2; exit 1 ;;
+  esac
+  gh=https://github.com
+  echo "Installing the packages the course uses"
+  # skopeo publishes no binaries, so it is Ubuntu's, held so an upgrade in a node keeps its version
+  packages install openssh-server openssh-client nftables tcpdump conntrack attr apache2-utils uidmap bc \
+    slirp4netns skopeo=1.21.0~pre1-2build1 python3-docker python3-paramiko python3-pytest python3-dotenv \
+    python3-wrapt python3-typing-extensions python3-pip nodejs
+  apt-mark hold skopeo >/dev/null
+  # the users, groups, subordinate IDs and homes as they are now, with the packages' own: the reset
+  # restores them, without the ones lessons add
+  mkdir -p /usr/local/share/sandbox/docker-tools
+  cp /etc/passwd /etc/group /etc/shadow /etc/subuid /etc/subgid /usr/local/share/sandbox/docker-tools/
+  ls -A /home >/usr/local/share/sandbox/docker-tools/homes
+  # a release's archive and the one program in it to put in /usr/local/bin; a release that is
+  # the program itself
+  release() { # URL, SHA-256, program
+    f=$(get "$1" "$2")
+    tar -xzof "$f" -C /usr/local/bin "$3"
+  }
+  program() { # URL, SHA-256, program
+    f=$(get "$1" "$2")
+    install -m 755 "$f" "/usr/local/bin/$3"
+  }
+  echo "Installing the supply chain tools: Trivy, Cosign, Notation, crane, ORAS and yq"
+  release $gh/aquasecurity/trivy/releases/download/v0.74.0/trivy_0.74.0_Linux-$t.tar.gz $tv trivy
+  program $gh/sigstore/cosign/releases/download/v3.0.6/cosign-linux-$a $co cosign
+  release $gh/notaryproject/notation/releases/download/v1.3.2/notation_1.3.2_linux_$a.tar.gz $nt notation
+  release $gh/google/go-containerregistry/releases/download/v0.21.6/go-containerregistry_Linux_$u.tar.gz $cr crane
+  release $gh/oras-project/oras/releases/download/v1.3.0/oras_1.3.0_linux_$a.tar.gz $or oras
+  program $gh/mikefarah/yq/releases/download/v4.53.3/yq_linux_$a $yq yq
+  # CI: act runs GitHub Actions workflows on the node (~/.actrc), and actionlint checks them
+  echo "Installing act and actionlint"
+  release $gh/nektos/act/releases/download/v0.2.89/act_Linux_$u.tar.gz $ac act
+  release $gh/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_$a.tar.gz $al actionlint
+  # Kubernetes: kind runs clusters whose nodes are containers of this node's Docker, and kubectl
+  # talks to them
+  echo "Installing kind and kubectl"
+  program $gh/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-$a $ki kind
+  program https://dl.k8s.io/release/v1.36.1/bin/linux/$a/kubectl $kc kubectl
+  kind completion bash >/usr/share/bash-completion/completions/kind
+  kubectl completion bash >/usr/share/bash-completion/completions/kubectl
+  # rootless mode: rootlesskit and dockerd-rootless.sh, from the static release of the Engine the
+  # Docker add-on installs. They go in /usr/bin, where Docker's docker-ce-rootless-extras puts them:
+  # the setup tool runs the docker CLI from its own folder. That package itself needs
+  # dbus-user-session, which brings systemd-sysv and libpam-systemd
+  echo "Installing rootless mode"
+  f=$(get "https://download.docker.com/linux/static/stable/$m/docker-rootless-extras-29.8.1.tgz" $rl)
+  tar -xzof "$f" --strip-components=1 -C /usr/bin
+  # docker-bench-security, the CIS Docker Benchmark's checks as a shell script, from one pinned commit
+  echo "Installing docker-bench-security"
+  f=$(get https://github.com/docker/docker-bench-security/archive/154869da6418089decf7e1ab0cfca0e1cdfc5c49.tar.gz \
+    31b29ac13d36a4cfc155bd5c434ca09dad54518da162f860fba1eda2b6aefcc2 docker-bench-security-154869da.tar.gz)
+  rm -rf /opt/docker-bench-security && mkdir -p /opt/docker-bench-security
+  tar -xzof "$f" --strip-components=1 -C /opt/docker-bench-security
+  # Docker's actions for act from pinned releases, each checked against its commit and kept in the
+  # add-on's cache by commit. A JavaScript action runs action.yml and its bundled dist/index.cjs,
+  # so only those and the licences are kept
+  echo "Installing Docker's GitHub Actions for act"
+  action() { # repository, tag, commit
+    k=$SANDBOX_CACHE/actions/$3
+    if [ ! -d "$k" ]; then
+      w=$(mktemp -d)
+      git clone -q --depth 1 --branch "$2" -c advice.detachedHead=false "$gh/$1" "$w/src"
+      [ "$(git -C "$w/src" rev-parse HEAD)" = "$3" ] || { echo "$1 $2 is not the commit $3" >&2; exit 1; }
+      mkdir -p "$w/keep/dist" "$SANDBOX_CACHE/actions"
+      cp "$w/src/action.yml" "$w/src/LICENSE" "$w/keep/"
+      cp "$w/src/dist/index.cjs" "$w/src/dist/licenses.txt" "$w/keep/dist/"
+      mv "$w/keep" "$k"
+      rm -rf "$w"
+    fi
+    mkdir -p /opt/actions && rm -rf "/opt/actions/${1#*/}" && cp -r "$k" "/opt/actions/${1#*/}"
+    touch "$k"
+  }
+  action docker/setup-buildx-action v4.4.1 f87e5991a6d7451dcb8d9637bfbc97413f497069
+  action docker/build-push-action v7.4.0 c3c9e263c25d99ce0380d002d59b67737d91b0dc
+  action docker/metadata-action v6.2.0 dc802804100637a589fabce1cb79ff13a1411302
+  action docker/login-action v4.6.0 dbcb813823bdd20940b903addbd779551569679f
+  action docker/bake-action v7.4.0 018cb6412ab401ebaa809aa5f85966b74628600f
+  # the commits no version of the add-on uses now, as the downloads are swept after the install
+  find "$SANDBOX_CACHE/actions" -mindepth 1 -maxdepth 1 ! -newer "$SANDBOX_CACHE/.start" -exec rm -rf {} +
+  chown learner: /home/learner/.actrc
+  # Testcontainers for Python from its wheel, over Ubuntu's packages for its dependencies
+  echo "Installing Testcontainers for Python"
+  f=$(get https://files.pythonhosted.org/packages/00/7e/424aac8b355597835deb333e757a0e94b5ccf38ad00f07fe6ed1f4e17c88/testcontainers-4.15.0-py3-none-any.whl \
+    8796c14e76604031ad39cf0ed3b8e9806283a1fbf5270965c2b1c594caa31b74)
+  pip install -q --no-deps --no-index --no-cache-dir --disable-pip-version-check --break-system-packages \
+    --root-user-action=ignore "$f"
+  # dev containers: the reference CLI from npm's tarball. It has no dependencies, so Ubuntu's node
+  # runs it as it is
+  echo "Installing the dev container CLI"
+  f=$(get https://registry.npmjs.org/@devcontainers/cli/-/cli-0.89.0.tgz 49c7d71d40058f89e1fd8b019a193ed4215b7fc773c0f6273f7032a46cd33f4b)
+  rm -rf /usr/local/lib/devcontainers-cli && mkdir -p /usr/local/lib/devcontainers-cli
+  tar -xzof "$f" --strip-components=1 -C /usr/local/lib/devcontainers-cli
+  ln -sfn /usr/local/lib/devcontainers-cli/devcontainer.js /usr/local/bin/devcontainer
+  # AI: the CLI plugins for Model Runner, the MCP Toolkit and Docker Agent, in the CLI's plugin
+  # folder under /usr/local. The Model Runner plugin ships only in Docker's .deb, an ar archive that
+  # Python opens, since the base has no ar
+  echo "Installing the Model Runner, MCP Toolkit and Docker Agent plugins"
+  plugins=/usr/local/libexec/docker/cli-plugins
+  mkdir -p $plugins
+  f=$(get "https://download.docker.com/linux/debian/dists/bookworm/pool/stable/$a/docker-model-plugin_1.2.6-1~debian.12~bookworm_$a.deb" $dm)
+  python3 - "$f" "$plugins/docker-model" <<'EOF'
+  import io, sys, tarfile
+  deb = open(sys.argv[1], "rb").read()
+  i = 8  # after the "!<arch>\n" magic: members with 60-byte headers, each padded to an even size
+  while i < len(deb):
+      name, size = deb[i:i + 16].decode().strip(), int(deb[i + 48:i + 58])
+      if name.startswith("data.tar"):
+          with tarfile.open(fileobj=io.BytesIO(deb[i + 60:i + 60 + size])) as t:
+              open(sys.argv[2], "wb").write(t.extractfile("./usr/libexec/docker/cli-plugins/docker-model").read())
+          break
+      i += 60 + size + size % 2
+  EOF
+  chmod 755 "$plugins/docker-model"
+  f=$(get "$gh/docker/mcp-gateway/releases/download/v0.44.1/docker-mcp-linux-$a.tar.gz" $mcp)
+  tar -xzof "$f" -C $plugins docker-mcp
+  f=$(get "$gh/docker/docker-agent/releases/download/v1.145.0/docker-agent-linux-$a" $ag)
+  install -m 755 "$f" $plugins/docker-agent
+  # sandbox kits: kit-tck, the kit specification's conformance checker
+  echo "Installing kit-tck"
+  release "$gh/docker/sandbox-kit-spec/releases/download/v3.0.0-m.6/kit-tck_3.0.0-m.6_linux_$a.tar.gz" $kt kit-tck
+  # ssh between nodes, as the learner: one key pair and one host key for every node of every
+  # sandbox. The first install makes them in the add-on's cache, which every node mounts, so nodes
+  # installed live and nodes started from a snapshot trust each other alike
+  k=$SANDBOX_CACHE/ssh
+  if mkdir "$k.lock" 2>/dev/null; then
+    [ -f "$k/id_ed25519" ] || { mkdir -p "$k" && ssh-keygen -q -t ed25519 -N '' -C switchyard-sandbox -f "$k/id_ed25519" &&
+      ssh-keygen -q -t ed25519 -N '' -f "$k/ssh_host_ed25519_key"; }
+    rmdir "$k.lock"
+  else
+    i=0; while [ ! -f "$k/ssh_host_ed25519_key.pub" ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i + 1)); done
+  fi
+  install -m 600 "$k/ssh_host_ed25519_key" /etc/ssh/ssh_host_ed25519_key
+  install -m 644 "$k/ssh_host_ed25519_key.pub" /etc/ssh/ssh_host_ed25519_key.pub
+  install -d -m 700 -o learner -g learner /home/learner/.ssh
+  install -m 600 -o learner -g learner "$k/id_ed25519" /home/learner/.ssh/id_ed25519
+  install -m 644 -o learner -g learner "$k/id_ed25519.pub" /home/learner/.ssh/id_ed25519.pub
+  install -m 600 -o learner -g learner "$k/id_ed25519.pub" /home/learner/.ssh/authorized_keys
+  echo "node* $(cut -d' ' -f1,2 "$k/ssh_host_ed25519_key.pub")" | install -m 644 -o learner -g learner /dev/stdin /home/learner/.ssh/known_hosts
+  # sshd and the GitHub API stand-in, in this node now; every node starts them itself from here on
+  /usr/local/lib/sandbox/start.d/docker-tools
+remove: |
+  # its services first. The runner has deleted its files by now: the stand-in is found by its
+  # command line, as node runs it, and sshd by its name under PID 1, where it went as it daemonized
+  pkill -x -P 1 sshd || true
+  pkill -x -f 'node /usr/local/bin/github-api' || true
+  rmdir /usr/local/lib/sandbox/start.d 2>/dev/null || true
+  # the node's copies of the ssh keys; the add-on's cache keeps its own for the next install
+  rm -rf /home/learner/.ssh /etc/ssh/ssh_host_ed25519_key /etc/ssh/ssh_host_ed25519_key.pub
+  # what install put in place; pip's own while pip is still there; then the packages
+  rm -f /usr/local/bin/trivy /usr/local/bin/cosign /usr/local/bin/notation /usr/local/bin/crane \
+    /usr/local/bin/oras /usr/local/bin/yq /usr/local/bin/act /usr/local/bin/actionlint /usr/local/bin/kind \
+    /usr/local/bin/kubectl /usr/bin/rootlesskit /usr/bin/dockerd-rootless.sh \
+    /usr/bin/dockerd-rootless-setuptool.sh /usr/local/bin/devcontainer /usr/local/bin/kit-tck \
+    /usr/local/libexec/docker/cli-plugins/docker-model /usr/local/libexec/docker/cli-plugins/docker-mcp \
+    /usr/local/libexec/docker/cli-plugins/docker-agent \
+    /usr/share/bash-completion/completions/kind /usr/share/bash-completion/completions/kubectl
+  # the plugin folder and its parents, unless something else keeps a file there
+  rmdir -p /usr/local/libexec/docker/cli-plugins 2>/dev/null || true
+  rm -rf /opt/actions /opt/docker-bench-security /usr/local/lib/devcontainers-cli
+  rm -rf /usr/local/share/sandbox/docker-tools
+  if command -v pip >/dev/null; then
+    pip uninstall -q -y --no-cache-dir --disable-pip-version-check --break-system-packages --root-user-action=ignore testcontainers
+  fi
+  packages remove openssh-server openssh-client nftables tcpdump conntrack attr apache2-utils uidmap bc \
+    slirp4netns skopeo python3-docker python3-paramiko python3-pytest python3-dotenv \
+    python3-wrapt python3-typing-extensions python3-pip nodejs
+reset: |
+  # what the Docker course's lessons make beyond the containers, images, volumes and networks
+  # that the Docker add-on's reset has removed by now. The base's reset runs after this one: it
+  # ends what is left of the lessons' processes, empties ~/lab and /tmp, and starts sshd and the
+  # GitHub API stand-in again
+  if command -v dockerd >/dev/null; then
+    # plugins that lessons ran by hand, as processes listening on a socket in /run/docker/plugins
+    ss -xlpn 2>/dev/null | awk '$5 ~ "^/run/docker/plugins/[^/]+[.]sock$"' | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u | xargs -r kill -9 2>/dev/null
+    rm -f /run/docker/plugins/*.sock
+    # a daemon once switched to the classic store keeps it while it has data there, whatever
+    # daemon.json says, and hides that store's images and containers when it is off: drop them
+    # all, so the containerd image store comes back and a later switch starts empty
+    if [ -d /var/lib/docker/image/overlay2 ]; then
+      sandbox-dockerd stop
+      grep -l '"Driver":"overlay2"' /var/lib/docker/containers/*/config.v2.json 2>/dev/null | xargs -r -n1 dirname | xargs -r rm -rf
+      rm -rf /var/lib/docker/overlay2 /var/lib/docker/image/overlay2
+      sandbox-dockerd start >/dev/null
+    fi
+    # userns-remap gives each ID range a data root of its own, /var/lib/docker/<uid>.<gid>,
+    # which the default daemon never uses
+    rm -rf /var/lib/docker/[0-9]*.[0-9]*
+    timeout 30 docker swarm leave --force >/dev/null 2>&1 || true
+    # a swarm with no leader, or a locked one, can refuse to leave: forget its state instead
+    if [ "$(docker info -f '{{.Swarm.LocalNodeState}}' 2>/dev/null)" != inactive ]; then
+      sandbox-dockerd stop && rm -rf /var/lib/docker/swarm && sandbox-dockerd start >/dev/null
+    elif [ -n "$(docker network ls -q -f scope=swarm)" ]; then
+      # a leave that timed out on the routing mesh keeps its ingress network, which then clashes
+      # with the next swarm's and stops published ports from starting; a restart drops it
+      sandbox-dockerd restart >/dev/null
+    fi
+    # what the swarm's tasks and the classic store kept through the Docker add-on's reset
+    docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1
+    docker network prune -f >/dev/null 2>&1
+    docker volume ls -q | xargs -r docker volume rm -f >/dev/null 2>&1
+    # the FIFOs of logging plugins that a refused StartLogging or a failed StopLogging left behind
+    rm -f /run/docker/logging/*
+    # managed plugins, once no volume uses them, and the state files they keep beside themselves
+    docker plugin ls -q | xargs -r docker plugin rm -f >/dev/null 2>&1
+    find /var/lib/docker/plugins -maxdepth 1 -type f -delete 2>/dev/null
+  fi
+  # what lessons made by hand below Docker: runc containers, containerd namespaces, network
+  # namespaces and veth pairs, mounts and cgroups
+  runc list -q 2>/dev/null | xargs -r -n1 runc delete -f >/dev/null 2>&1
+  # every process of a user a lesson added, or of the ID ranges rootless and remapped containers
+  # run as, and the learner's own rootless daemons, before their homes and data go below. Root's
+  # and the rest of the learner's, such as their shells and VS Code, stay
+  for p in /proc/[0-9]*; do
+    u=$(awk '/^Uid:/ { print $2; exit }' "$p/status" 2>/dev/null) || continue
+    case $u in
+      0 | "") continue ;;
+      1000)
+        case "$(readlink "$p/exe" 2>/dev/null)" in
+          */rootlesskit | */rootlesskit-docker-proxy | */dockerd | */containerd | */containerd-shim-runc-v2 | */slirp4netns) ;;
+          *) continue ;;
+        esac
+        ;;
+    esac
+    kill -9 "${p#/proc/}" 2>/dev/null
+  done
+  for ns in $(ctr namespaces ls -q 2>/dev/null | grep -vx moby); do
+    ctr -n "$ns" tasks ls -q | xargs -r -n1 ctr -n "$ns" tasks rm -f >/dev/null 2>&1
+    ctr -n "$ns" containers ls -q | xargs -r ctr -n "$ns" containers rm >/dev/null 2>&1
+    ctr -n "$ns" images ls -q | xargs -r ctr -n "$ns" images rm --sync >/dev/null 2>&1
+    ctr namespaces rm "$ns" >/dev/null 2>&1
+  done
+  ip -all netns delete 2>/dev/null
+  # Docker's own veths went with its containers; any left were made by hand, except the
+  # node's eth interfaces, which are veths too: its links to the Docker that runs the sandbox
+  ip -o link show type veth | awk -F': ' '{print $2}' | cut -d@ -f1 | grep -v '^eth' | xargs -r -n1 ip link delete 2>/dev/null
+  # and what the networking lessons changed on the node: macvlan, ipvlan, VLAN and dummy links
+  # and bridges made by hand (Docker's own went with its networks, all but docker0), routes to
+  # other nodes' container subnets, and firewall rules of their own, in DOCKER-USER and INPUT
+  for t in macvlan ipvlan vlan dummy; do
+    ip -o link show type $t | awk -F': ' '{print $2}' | cut -d@ -f1 | xargs -r -n1 ip link delete 2>/dev/null
+  done
+  ip -o link show type bridge | awk -F': ' '{print $2}' | cut -d@ -f1 | grep -vx docker0 | xargs -r -n1 ip link delete 2>/dev/null
+  ip -4 route show | grep -v -e '^default' -e ' proto kernel ' | while read -r r; do ip route del $r; done
+  iptables -F DOCKER-USER 2>/dev/null
+  ip6tables -F DOCKER-USER 2>/dev/null
+  iptables -P INPUT ACCEPT 2>/dev/null; iptables -F INPUT 2>/dev/null
+  ip6tables -P INPUT ACCEPT 2>/dev/null; ip6tables -F INPUT 2>/dev/null
+  # forwarding a lesson turned off, and the FORWARD policy DROP that Docker sets when it turns
+  # forwarding on itself: a restart with the default daemon.json does not take it back
+  sysctl -qw net.ipv4.ip_forward=1 2>/dev/null
+  # and each interface's own switch, which writing ip_forward=1 over a 1 does not reset
+  for i in $(ls /proc/sys/net/ipv4/conf); do echo 1 >"/proc/sys/net/ipv4/conf/$i/forwarding"; done 2>/dev/null
+  iptables -P FORWARD ACCEPT 2>/dev/null; ip6tables -P FORWARD ACCEPT 2>/dev/null
+  nft list tables 2>/dev/null | while read -r _ family name; do
+    case $name in nat | filter | raw | mangle | security | docker-bridges) ;; *) nft delete table "$family" "$name" ;; esac
+  done
+  # mounts in ~/lab, which the base's reset empties, in /mnt and in the homes of users lessons add
+  awk '$2 ~ "^/(home/learner/lab|mnt)(/|$)" || ($2 ~ "^/home/" && $2 !~ "^/home/learner(/|$)") {print $2}' /proc/mounts | sort -r | xargs -r -n1 umount -l
+  find /mnt -mindepth 1 -delete 2>/dev/null
+  # the users, groups and subordinate IDs as the install found them, without the ones lessons
+  # added or their homes; never the learner's
+  s=/usr/local/share/sandbox/docker-tools
+  if [ -s "$s/homes" ]; then
+    for h in /home/*; do [ "$h" = /home/learner ] || grep -qxF "${h#/home/}" "$s/homes" || rm -rf "$h"; done
+    cp "$s/passwd" "$s/group" "$s/shadow" "$s/subuid" "$s/subgid" /etc/
+  fi
+  # the client configuration as it was, the learner's and root's, whom sudo makes it for: no
+  # config.json, contexts, builders, certificates or CLI plugins; no kubeconfig, act workspaces
+  # or cache server, Compose's cache of the files it pulled as OCI artifacts, or Docker Agent's
+  # sessions and settings; Notation's keys, skopeo's logins and registries.conf; a rootless
+  # daemon's data, the default and the lesson's own, and its configuration and runtime folders; no
+  # credential helpers, no TLS certificates or anything else in /etc/docker but daemon.json, and no
+  # CDI specs
+  rm -rf /home/learner/.docker /home/learner/.kube /home/learner/.cache/act /home/learner/.cache/actcache \
+    /home/learner/.cache/docker-compose /home/learner/.cagent /home/learner/.config/cagent \
+    /home/learner/.config/notation /home/learner/.config/containers /home/learner/.local/share/docker \
+    /home/learner/.local/share/docker-data /home/learner/.config/docker \
+    /root/.docker /root/.kube /root/.cache/act /root/.cache/actcache /root/.cache/docker-compose /root/.cagent \
+    /root/.config/cagent /root/.config/notation /root/.config/containers \
+    /run/user /run/containers /opt/docker-bench-security/log /etc/cdi /var/run/cdi
+  rm -f /usr/local/bin/docker-credential-*
+  find /etc/docker -mindepth 1 -maxdepth 1 ! -name daemon.json ! -name daemon.default.json -exec rm -rf {} + 2>/dev/null
+  for cg in /sys/fs/cgroup/*/; do
+    case $cg in */docker/ | */init/) continue ;; esac
+    echo 1 >"$cg/cgroup.kill" 2>/dev/null
+    find "$cg" -depth -type d -exec rmdir {} \; 2>/dev/null
+  done
+  if command -v dockerd >/dev/null; then
+    # default-address-pools or bip moves the default bridge, which keeps its subnet after the
+    # setting is gone; forgetting docker0 and the stored networks gives it back its default
+    if [ "$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Subnet}}' 2>/dev/null)" != 172.17.0.0/16 ]; then
+      sandbox-dockerd stop
+      ip link delete docker0 2>/dev/null
+      rm -f /var/lib/docker/network/files/local-kv.db
+      sandbox-dockerd start >/dev/null
+    fi
+    # a docker0 that lost its address, was set down or was deleted by hand: the daemon sets it
+    # up again when it starts, and never before
+    ip link set docker0 up 2>/dev/null
+    ip -4 addr show dev docker0 2>/dev/null | grep -q ' inet ' || sandbox-dockerd restart >/dev/null
+  fi
+files: files/
+ready: { run: "trivy --version", timeout: 60 }
+memory: 3072

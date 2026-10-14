@@ -1,0 +1,32 @@
+#!/bin/sh
+# sy-test [dir] < tests.rs: runs the tests on standard input against the Cargo project in dir,
+# as an integration test of a copy of it, so the learner's folder is never written to. Prints
+# ok, or the tests that failed with their messages, or the build's errors.
+dir=$(cd "${1:-.}" 2>/dev/null && pwd -P) || { echo "There is no folder ${1:-.}"; exit 1; }
+[ -f "$dir/Cargo.toml" ] || { echo "There is no Cargo.toml in $dir"; exit 1; }
+root=$(cd "$dir" && cargo locate-project --workspace --message-format plain --offline 2>/dev/null) || root=$dir/Cargo.toml
+root=${root%/Cargo.toml}
+# the copy and its target folder live as long as the project, so a second run builds only the change
+work=/var/cache/sy-grade/$(printf %s "$root" | sha256sum | cut -c1-16)
+mkdir -p "$work/copy" "$work/target"
+# by content, not size and time: rsync -a skips a file whose size and second match the copy's. And
+# without -t, a file that changed gets the time of the copy, newer than the last build, so cargo
+# rebuilds it
+rsync -rlpD --checksum --delete --exclude /target --exclude /.git "$root/" "$work/copy/"
+rel=${dir#"$root"}
+mkdir -p "$work/copy$rel/tests"
+cat > "$work/copy$rel/tests/zz_grade.rs"
+# cargo pkgid needs a Cargo.lock, which a project that was never built does not have yet: the copy
+# gets its own
+[ -f "$work/copy/Cargo.lock" ] || (cd "$work/copy$rel" && cargo generate-lockfile --offline --quiet 2>/dev/null)
+pkg=$(cd "$work/copy$rel" && cargo pkgid --offline 2>"$work/pkgid.err") || {
+  echo "Cargo cannot read $dir/Cargo.toml: $(grep -m 1 '^error' "$work/pkgid.err" | sed 's/^error: //')"
+  exit 1
+}
+out=$(cd "$work/copy$rel" && CARGO_TARGET_DIR=$work/target cargo test --offline --quiet --color never \
+  --message-format short -p "$pkg" --test zz_grade 2>&1)
+if [ $? -eq 0 ]; then echo ok; exit 0; fi
+# the failing tests with their messages, else the first errors of the build
+fails=$(printf '%s\n' "$out" | awk '/^---- /{p=1} /^failures:$/{n++; if(n==2)exit} p')
+if [ -n "$fails" ]; then printf '%s\n' "$fails" | head -40; else printf '%s\n' "$out" | grep -E '^(error|warning: unused)|: error' | head -20; fi
+exit 1

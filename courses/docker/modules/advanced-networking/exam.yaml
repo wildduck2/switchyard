@@ -1,0 +1,1031 @@
+id: advanced-networking-exam
+title: "[[advanced-networking]] exam: Advanced networking"
+intro: |
+  The practical part asks you to reach a container without NAT, restrict a published port to one machine, serve a container over IPv6 and on the LAN with macvlan, and fix a service with two faults, graded from both nodes.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-dnat-chain
+    question: In which chain of the `nat` table does Docker rewrite the destination of a request that another machine sends to a published port?
+    options:
+      - text: PREROUTING, through Docker's DOCKER chain
+        correct: true
+      - POSTROUTING
+      - INPUT
+      - FORWARD
+    explain: PREROUTING sees packets as they arrive, before the routing decision, so the rewritten packet is then forwarded to the container.
+
+  - id: e-masquerade
+    question: What does `-A POSTROUTING -s 172.17.0.0/16 ! -o docker0 -j MASQUERADE` do?
+    options:
+      - text: Containers on docker0 leave the host with the host's address as their source
+        correct: true
+      - It publishes every port of every container on docker0
+      - It hides the host's address from containers
+      - It blocks traffic between containers on docker0
+    explain: MASQUERADE is source NAT to the outgoing interface's address, which is how containers on a private subnet reach the internet.
+
+  - id: e-proxy-why
+    question: What does docker-proxy handle that the DNAT rule cannot?
+    options:
+      - text: Requests to the loopback address, and requests from containers on the same bridge
+        correct: true
+      - Requests from other machines on the LAN
+      - Outgoing connections from containers
+      - DNS queries from containers
+    explain: Loopback traffic never passes PREROUTING and is excluded from OUTPUT's DNAT, and the DNAT rule excludes docker0. The proxy covers both.
+
+  - id: e-client-address
+    question: nginx in a container publishing `-p 8080:80` logs client addresses. Which does it log for a request from node2, and for `curl localhost:8080` on the host?
+    options:
+      - text: node2's own address, and the bridge's gateway address
+        correct: true
+      - The host's address both times
+      - node2's address both times
+      - The bridge's gateway address both times
+    explain: DNAT only changes the destination, so node2's address arrives unchanged. docker-proxy opens a new connection from the bridge's gateway.
+
+  - id: e-no-proxy
+    question: 'With `"userland-proxy": false`, a container publishes port 8080. What does `ss -ltn` on the host show for port 8080?'
+    options:
+      - text: dockerd, holding a socket on 0.0.0.0:8080 that reserves the port and answers nothing
+        correct: true
+      - Nothing, because the port exists only as NAT rules
+      - A docker-proxy listener on 0.0.0.0:8080
+      - The container's nginx listening on 0.0.0.0:8080
+    explain: The Engine binds the port when it allocates it and, with no proxy to hand the socket to, keeps it with a filter that drops every packet. The DNAT rules rewrite the traffic before it could reach it.
+
+  - id: e-routed
+    question: What changes when a bridge network is created with `-o com.docker.network.bridge.gateway_mode_ipv4=routed`?
+    options:
+      - text: No NAT; containers are reached at their own addresses, and only published container ports are let in
+        correct: true
+      - Containers can only reach each other, not the outside
+      - Every container port becomes reachable from anywhere
+      - Published ports move to the host's routing table
+    explain: Routed mode keeps Docker's filtering and drops the masquerading and DNAT. Other machines need a route to the subnet.
+
+  - id: e-routed-hostport
+    question: A container on a routed network runs with `-p 8081:80`. How does a machine with a route to that network reach it?
+    options:
+      - text: At the container's address, port 80
+        correct: true
+      - At the host's address, port 8081
+      - At the container's address, port 8081
+      - It cannot, because routed networks ignore -p
+    explain: In routed mode the host port is ignored; publishing opens the container port in the filter rules.
+
+  - id: e-conntrack
+    question: 'conntrack shows `src=172.19.0.4 dst=172.19.0.3 sport=41822 dport=8080 src=172.17.0.2 dst=172.19.0.4 sport=80 dport=41822`. What is 172.17.0.2?'
+    options:
+      - text: The container, the destination after DNAT, which sends the replies
+        correct: true
+      - The client
+      - The host's address on the LAN
+      - The bridge's gateway
+    explain: The second tuple is the reply direction. The kernel expects the container to answer from port 80.
+
+  - id: e-pub-other-net
+    question: "web publishes `-p 8080:80` on the default bridge with the default settings. Which address does web log for a request from a container on a user-defined network to the host's LAN address, port 8080?"
+    options:
+      - text: docker0's address, because the request is DNATed and then masqueraded as it enters docker0
+        correct: true
+      - The client container's own address, because DNAT keeps the source
+      - The host's LAN address
+      - None, because containers on other networks cannot reach published ports
+    explain: "The packet comes in through the other network's bridge, so the DNAT rule (`! -i docker0`) applies, and that network's `MASQUERADE` rule matches because the packet leaves through another interface. conntrack shows a reply tuple to 172.17.0.1."
+
+  - id: e-port-allocated
+    question: "`docker run -p 8080:80 …` fails with `Bind for 0.0.0.0:8080 failed: port is already allocated`. What holds the port, and what state is the new container in?"
+    options:
+      - text: Another container's binding, recorded by the Engine's port allocator; the new container is left Created
+        correct: true
+      - A process outside Docker; the new container is removed
+      - The same container from an earlier run; the new container is Exited
+      - The kernel's ephemeral range; the new container is left Created
+    explain: "A process outside Docker gives `failed to bind host port 0.0.0.0:8080/tcp: address already in use` instead. Either way `docker run` exits with 125 and the container stays Created."
+
+  - id: e-masq-off
+    question: "A network is created with `-o com.docker.network.bridge.enable_ip_masquerade=false` in the default nat gateway mode, and node2 has a route to it through the host. Why does a container's download from node2 still time out?"
+    options:
+      - text: node2's replies are addressed to the container, and Docker's raw PREROUTING rule drops packets for it that arrive from outside its bridge
+        correct: true
+      - The container has no default route without masquerading
+      - node2 replies to the host's address, which has no connection
+      - The filter DOCKER chain drops all outgoing traffic without masquerading
+    explain: "The raw rule runs before connection tracking, so it cannot tell replies from new connections. Use gateway_mode_ipv4=routed or nat-unprotected, which remove it."
+
+  - id: e-host-ipv4
+    question: "A network is created with `-o com.docker.network.host_ipv4=192.0.2.10`. What does it change?"
+    options:
+      - text: Its containers' outgoing packets get 192.0.2.10 as their source, through an SNAT rule instead of MASQUERADE
+        correct: true
+      - Its published ports bind to 192.0.2.10 by default
+      - The bridge gets 192.0.2.10 as its address
+      - Containers on it can only reach 192.0.2.10
+    explain: "It only works with masquerading on: with enable_ip_masquerade=false no rule is written at all. host_binding_ipv4 is the option for default bind addresses."
+
+  - id: e-host-binding-v6
+    question: "A network has `com.docker.network.bridge.host_binding_ipv4=::`. A container on it runs with `-p 8086:80`. Which clients on the host reach it?"
+    options:
+      - text: Only IPv6 ones, such as `[::1]:8086`; `127.0.0.1:8086` is refused
+        correct: true
+      - Both IPv4 and IPv6 ones, like the default
+      - Only IPv4 ones, because the option name says ipv4
+      - None, because `::` is not a valid binding address
+    explain: "`::` means any IPv6 address; the default, 0.0.0.0, is what produces both an IPv4 and an IPv6 binding."
+
+  - id: e-routed-v6-port
+    question: "On an IPv4-only network with `gateway_mode_ipv4=routed`, a container runs with `-p 8092:80`. What does `docker port` show?"
+    options:
+      - text: "`0.0.0.0:` with no port, and `[::]:8092`, served by docker-proxy"
+        correct: true
+      - "`0.0.0.0:8092` and `[::]:8092`"
+      - Nothing, because routed networks do not publish
+      - "`10.72.0.2:80`"
+    explain: "IPv4 is routed, so the host port is ignored and logged at info. The IPv6 binding of an IPv4-only container is the userland proxy's, as on any network."
+
+  - id: e-isolated
+    question: What does `-o com.docker.network.bridge.gateway_mode_ipv4=isolated` do?
+    options:
+      - text: Only allowed with --internal; the bridge gets no address, so even the host cannot reach the containers
+        correct: true
+      - It drops all traffic between containers on the network
+      - It is the same as --internal
+      - It keeps NAT but drops published ports
+    explain: "Without --internal the network is refused. With it, the IPAM configuration has no gateway, and the first address goes to a container."
+
+  - id: e-trusted
+    question: "What do `com.docker.network.bridge.trusted_host_interfaces=eth0` rules add in the raw table?"
+    options:
+      - text: An ACCEPT per container for packets to its address arriving on eth0, before its DROP, so direct routing through eth0 reaches published ports
+        correct: true
+      - A DNAT rule for every port arriving on eth0
+      - An ACCEPT for every port of every container, published or not
+      - Nothing; the option only changes the filter table
+    explain: "The filter rules still open only published container ports. allow-direct-routing, a daemon option, removes the raw DROP for every network instead."
+
+  - id: e-docker-user
+    question: Where do iptables rules go that must run before Docker's own filtering of traffic to containers?
+    options:
+      - text: The DOCKER-USER chain
+        correct: true
+      - The INPUT chain
+      - The DOCKER chain
+      - The nat table's PREROUTING chain
+    explain: FORWARD jumps to DOCKER-USER before DOCKER-FORWARD, and Docker never changes its content.
+
+  - id: e-dport
+    question: 'A rule `iptables -I DOCKER-USER -p tcp --dport 8080 -j DROP` has no effect on a port published as `-p 8080:80`. Why?'
+    options:
+      - text: DNAT has already changed the destination port to 80 when the packet reaches FORWARD
+        correct: true
+      - DOCKER-USER only applies to UDP
+      - Docker removes rules from DOCKER-USER when a container starts
+      - The rule needs -j REJECT instead of DROP
+    explain: Match the port the client asked for with `-m conntrack --ctorigdstport 8080`.
+
+  - id: e-replies
+    question: 'To let only 10.0.0.5 reach a port published as `-p 8080:80`, an admin adds `iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 8080 ! -s 10.0.0.5 -j DROP`. What happens when 10.0.0.5 connects?'
+    options:
+      - text: It fails, because the container's replies come from the container's address and the rule drops them
+        correct: true
+      - It works, and every other client is dropped
+      - It works only through docker-proxy
+      - It fails, because --ctorigdstport never matches in DOCKER-USER
+    explain: Both directions of a connection cross FORWARD. `--ctorigsrc 10.0.0.5` matches the client in both, where `-s` sees each packet's own source.
+
+  - id: e-raw
+    question: What does Docker's rule in the `raw` table's PREROUTING chain do?
+    options:
+      - text: Drops packets from outside the bridge that are addressed directly to a container's IP
+        correct: true
+      - Rewrites the destination of published ports
+      - Marks packets for connection tracking
+      - Allows DNS queries to 127.0.0.11
+    explain: Without it, a machine on the LAN with a route to the bridge subnet could skip the published ports.
+
+  - id: e-nft-where
+    question: 'With `"firewall-backend": "nftables"`, where do you add rules that filter traffic to containers?'
+    options:
+      - text: In a table of your own, with a base chain on the forward hook at a priority below Docker's, such as filter - 1
+        correct: true
+      - In the DOCKER-USER chain, as with iptables
+      - In Docker's docker-bridges table
+      - In the iptables-nft `ip filter` table
+    explain: The nftables backend has no DOCKER-USER, and Docker rewrites its own tables.
+
+  - id: e-nft-accept
+    question: A rule in your own nftables forward chain accepts a packet. Can Docker's chain on the same hook still drop it?
+    options:
+      - text: Yes; every base chain on the hook runs, and only a drop is final
+        correct: true
+      - No; the first accept ends processing for the hook
+      - Only if Docker's chain has a lower priority number
+      - Only with the iptables backend
+    explain: Use your chain to drop what must never pass. To let a packet past Docker's drop, set a firewall mark in your chain and start the Engine with bridge-accept-fwmark.
+
+  - id: e-nft-fwmark
+    question: 'With the nftables backend, the Engine runs with `"bridge-accept-fwmark": "1"`. Where must your rule that sets mark 1 run?'
+    options:
+      - text: In a base chain on the forward hook at priority filter - 1 or lower, so it runs before Docker's filter-FORWARD
+        correct: true
+      - In Docker's docker-bridges table, after the ICC rule
+      - In any chain on the forward hook; the order does not matter for marks
+      - In the iptables DOCKER-USER chain, which nftables still calls first
+    explain: Docker's chain checks the mark when it runs, at priority filter. A mark set later, or at the same priority, may come too late.
+
+  - id: e-fwmark-raw
+    question: A firewall mark lets outside reach a container on a network that trusts the outside interface, but not one on a network that does not. What drops the second?
+    options:
+      - text: Docker's DROP DIRECT ACCESS rule in raw-PREROUTING, which runs at the prerouting hook before any mark is set or checked
+        correct: true
+      - The UNPUBLISHED PORT DROP rule, because the mark only works on published ports
+      - The iptables FORWARD policy
+      - Nothing; the second network needs its own mark value
+    explain: A mark opens what Docker's filter chains close. What the raw drop closes needs trusted interfaces, a gateway mode such as routed, or allow-direct-routing.
+
+  - id: e-nft-forwarding
+    question: An Engine moved to the nftables backend starts once, then fails after a reboot with "IPv4 forwarding is disabled". Why?
+    options:
+      - text: With nftables, Docker never turns forwarding on; it was on only because Docker had turned it on while it used iptables
+        correct: true
+      - The nftables backend needs IPv6 forwarding instead
+      - The reboot restored the iptables FORWARD DROP policy
+      - The nftables tables were lost at reboot and Docker cannot recreate them
+    explain: Set net.ipv4.ip_forward=1 in /etc/sysctl.d, with rules that block unwanted forwarding, or start with ip-forward false to skip the check.
+
+  - id: e-nft-swarm
+    question: 'What happens when you run `docker swarm init` on an Engine with `"firewall-backend": "nftables"`?'
+    options:
+      - text: It fails, because nftables is incompatible with swarm mode; the overlay rules still need iptables
+        correct: true
+      - The swarm starts, and overlay networks use iptables
+      - The Engine switches itself back to iptables
+      - The swarm starts without the ingress routing mesh
+    explain: The Engine answers "--firewall-backend=nftables is incompatible with swarm mode".
+
+  - id: e-forward-policy
+    question: Docker with the iptables backend turned IPv4 forwarding on at start. What else did it change, and when is that undone?
+    options:
+      - text: It set the iptables FORWARD policy to DROP, which stays after Docker restarts or stops, until a reboot or `iptables -P FORWARD ACCEPT`
+        correct: true
+      - Nothing else
+      - It set the FORWARD policy to DROP and puts it back to ACCEPT when it stops
+      - It added a DROP rule to DOCKER-USER, which it removes at the next start
+    explain: The DROP policy keeps the host from routing between other interfaces once forwarding is on. ip-forward-no-drop leaves the policy alone.
+
+  - id: e-route-both-ways
+    question: 'Under Docker''s FORWARD DROP policy, you add `iptables -I DOCKER-USER -i eth1 -o eth2 -j ACCEPT` so the host routes from one LAN to another. Pings from eth1''s LAN still fail. Why?'
+    options:
+      - text: The replies go from eth2 to eth1, match no rule and fall to the DROP policy
+        correct: true
+      - DOCKER-USER only sees packets for containers
+      - An ACCEPT in DOCKER-USER is not final
+      - Docker deletes rules that name interfaces other than its bridges
+    explain: Add the reverse rule, or one that accepts ESTABLISHED,RELATED connections, as well.
+
+  - id: e-ctorigdst
+    question: Which DOCKER-USER match selects connections that clients sent to the host address 192.0.2.10, after DNAT has rewritten them to a container?
+    options:
+      - text: "`-m conntrack --ctorigdst 192.0.2.10`"
+        correct: true
+      - "`-d 192.0.2.10`"
+      - "`-s 192.0.2.10`"
+      - "`-m addrtype --dst-type LOCAL`"
+    explain: By the time FORWARD runs, the destination is the container's address. Conntrack remembers the original one.
+
+  - id: e-iptables-false
+    question: 'An Engine that ran with its defaults restarts with `"iptables": false`. Which is true?'
+    options:
+      - text: Its rules from the previous run stay and keep working, while networks created now get no masquerade rule, so their containers cannot reach other machines
+        correct: true
+      - It deletes all its iptables rules at start
+      - Every published port stops working at once
+      - The daemon refuses to start while old rules exist
+    explain: Docker skips its rule setup entirely, including the clean-up of old rules. A reboot, or rules you write, clears up the state.
+
+  - id: e-internal
+    question: Which of Docker's chains drops traffic into and out of networks created with `--internal`?
+    options:
+      - text: DOCKER-INTERNAL
+        correct: true
+      - DOCKER-CT
+      - DOCKER-USER
+      - DOCKER-BRIDGE
+    explain: DOCKER-FORWARD jumps to DOCKER-CT, DOCKER-INTERNAL and DOCKER-BRIDGE in that order.
+
+  - id: e-v6-bridge
+    question: How do you give the default bridge network IPv6 addresses?
+    options:
+      - text: Set `ipv6` and `fixed-cidr-v6` in daemon.json and restart the daemon
+        correct: true
+      - "`docker network create --ipv6 bridge`"
+      - "`docker network update --ipv6 bridge`"
+      - "`docker run --ipv6`"
+    explain: The daemon configures the default bridge; networks you create take `--ipv6`.
+
+  - id: e-v6-url
+    question: How do you write a URL for port 80 of a container at `fd00:db8:5::10`?
+    options:
+      - text: "`http://[fd00:db8:5::10]:80/`"
+        correct: true
+      - "`http://fd00:db8:5::10:80/`"
+      - "`http://fd00:db8:5::10/:80`"
+      - "`http://(fd00:db8:5::10):80/`"
+    explain: Brackets keep the address's colons apart from the port's.
+
+  - id: e-v6-nat
+    question: A container on a network created with `--ipv6 --subnet fd00:db8:5::/64` connects to an IPv6 server elsewhere. What source address does the server see by default?
+    options:
+      - text: The host's IPv6 address, because Docker masquerades IPv6 too
+        correct: true
+      - "The container's own fd00:db8:5:: address"
+      - An IPv4 address, through NAT64
+      - None, because containers cannot open IPv6 connections by default
+    explain: gateway_mode_ipv6 defaults to nat; set it to routed and route the subnet to avoid NAT.
+
+  - id: e-v6-only
+    question: What does a container on a network created with `--ipv6 --ipv4=false` lack?
+    options:
+      - text: An IPv4 address; it can only reach IPv6 destinations
+        correct: true
+      - Name resolution, because 127.0.0.11 is an IPv4 address
+      - A loopback interface
+      - Access to other containers on the network
+    explain: The embedded DNS server still works over the container's loopback interface.
+
+  - id: e-ip6-fixed
+    question: "auto6 was created with `--ipv6` and no `--subnet`, and got `fdc5:4d9d:f7ae:1::/64`. `docker run --network auto6 --ip6 fd00::10 alpine true` fails. Why?"
+    options:
+      - text: "`fd00::10` is outside the network's subnet: no configured subnet contains it"
+        correct: true
+      - Fixed addresses need a subnet the user configured
+      - "`--ip6` only works on the default bridge"
+      - The address must be written in brackets
+    explain: "The daemon only checks that one of the network's subnets contains the address. `--ip6 fdc5:4d9d:f7ae:1::99` works on the same network, though a recreated network may get another /64."
+
+  - id: e-v6-ula
+    question: "`docker network create --ipv6 app`, with no `--subnet` and no IPv6 in `default-address-pools`, gets an `fd…::/64`. Where does its prefix come from?"
+    options:
+      - text: "A /48 derived from a SHA-256 hash of the engine's ID, split into /64s"
+        correct: true
+      - "A random /64, drawn again for every network"
+      - "The host's IPv6 prefix on the LAN"
+      - "A fixed fd00::/48 built into Docker"
+    explain: "deriveULABaseNetwork keeps 40 bits of the hash as the ULA Global ID after fd. The prefix is the same across restarts and different on every host."
+
+  - id: e-v6-direct-nat
+    question: "A LAN host has a route to a `--ipv6` network's subnet through the Docker host, in the default `nat` mode. It connects straight to a container's IPv6 address on a published container port. What happens?"
+    options:
+      - text: "The packets are dropped by a raw-table rule for the container's address"
+        correct: true
+      - "It works, because the port is published"
+      - "The connection is refused by docker-proxy"
+      - "It works only for ICMPv6"
+    explain: "In nat mode Docker adds `-t raw -A PREROUTING -d <container>/128 ! -i <bridge> -j DROP`. Routed mode, allow-direct-routing or trusted_host_interfaces allow direct access."
+
+  - id: e-v6-routed-port
+    question: "On a network with `gateway_mode_ipv6=routed` (IPv4 left as nat), a container runs with `-p 8080:80`. What does that publish?"
+    options:
+      - text: "Port 8080 on the host's IPv4 addresses, and port 80 on the container's own IPv6 address"
+        correct: true
+      - "Port 8080 on the host's IPv4 and IPv6 addresses"
+      - "Port 8080 on the container's IPv6 address"
+      - "Nothing on IPv6: routed networks can't publish"
+    explain: "In routed mode the host port isn't used and the host address only chooses the family. `docker inspect` shows `{\"HostIp\":\"::\",\"HostPort\":\"\"}`."
+
+  - id: e-v6-gw-outside
+    question: "daemon.json sets `bip6` to `2001:db8::1111/64` and `default-gateway-v6` to `2001:db8:abcd::89`. `dockerd --validate` says `configuration OK`. What happens at the next start?"
+    options:
+      - text: "The daemon fails: the auxiliary address DefaultGatewayIPv6 must belong to 2001:db8::/64"
+        correct: true
+      - "It starts, and containers route through 2001:db8:abcd::89"
+      - "It starts and ignores default-gateway-v6"
+      - "It starts with IPv6 turned off on the default bridge"
+    explain: "The gateway becomes an auxiliary address of the default bridge, and auxiliary addresses must be inside its subnet. --validate doesn't build networks."
+
+  - id: e-v6-subnet-no-flag
+    question: "`docker network create --subnet fd00:db8:3::/64 net3`, without `--ipv6`, succeeds. What does net3 get?"
+    options:
+      - text: "IPv4 only, with a subnet from the pool: the IPv6 subnet is dropped with no error or log line"
+        correct: true
+      - "IPv6 with fd00:db8:3::/64, because an IPv6 subnet turns IPv6 on"
+      - "IPv6 only, with no IPv4"
+      - "Both families, with an IPv4 subnet from the pool"
+    explain: "EnableIPv6 is false and the subnet is gone. Always pass --ipv6 with an IPv6 subnet."
+
+  - id: e-v6-pools-only
+    question: "`default-address-pools` is set to `[{\"base\": \"fd00:77::/56\", \"size\": 64}]` and nothing else. What happens when the daemon restarts?"
+    options:
+      - text: "It fails to create the default bridge (`invalid address pool`) and doesn't start"
+        correct: true
+      - "It starts, and the default bridge becomes IPv6-only"
+      - "It starts, and IPv4 networks keep using the built-in pools"
+      - "It starts and ignores the setting"
+    explain: "Configured pools replace the built-in IPv4 ones, and the default bridge can't do without IPv4. Keep an IPv4 pool next to the IPv6 one."
+
+  - id: e-v6-order
+    question: "On a network with a ULA IPv6 subnet, `getent ahosts web` in an Alpine container lists web's IPv4 address before its IPv6 one. Why?"
+    options:
+      - text: "musl sorts with RFC 6724's table, where fc00::/7 has precedence 3 and IPv4 has 35"
+        correct: true
+      - "The embedded DNS server answers A records before AAAA records"
+      - "Docker marks ULA addresses as deprecated"
+      - "Alpine's /etc/gai.conf prefers IPv4"
+    explain: "Debian's glibc, with the older RFC 3484 table, lists the ULA first. musl's table can't be customized; glibc's can, in /etc/gai.conf."
+
+  - id: e-v6-v4only-port
+    question: "A container on an IPv4-only network publishes `-p 8091:80` with the default userland proxy. What does `curl 'http://[::1]:8091/'` on the host get?"
+    options:
+      - text: "The page: docker-proxy listens on [::]:8091 and connects to the container over IPv4"
+        correct: true
+      - "Nothing: the container has no IPv6 address"
+      - "The page, through an ip6tables DNAT rule to an IPv4 address"
+      - "An error from docker-proxy: address family not supported"
+    explain: "Both proxies point at the container's IPv4 address, and ip6tables has no rule for the port. With --userland-proxy=false there is no IPv6 listener."
+
+  - id: e-macvlan
+    question: What does a container on a macvlan network present on the LAN?
+    options:
+      - text: A MAC address and an IP address of its own
+        correct: true
+      - The host's MAC and IP addresses
+      - The host's MAC address and an IP address of its own
+      - Only the ports published with -p
+    explain: That is the point of macvlan. The container is one more machine on the LAN.
+
+  - id: e-macvlan-cloud
+    question: Containers on a macvlan network on a cloud VM cannot be reached, although the configuration looks right. What is the most likely cause?
+    options:
+      - text: The cloud network drops frames for MAC addresses it did not assign
+        correct: true
+      - macvlan needs IPv6
+      - The containers need published ports
+      - The VM's DNS server does not know the containers
+    explain: Use ipvlan there, which keeps the VM's single MAC address.
+
+  - id: e-ip-range
+    question: Why give a macvlan network an `--ip-range` the LAN's DHCP server does not use?
+    options:
+      - text: Docker assigns container addresses itself, so without a reserved range two machines can get the same address
+        correct: true
+      - The range limits how many containers can start
+      - DHCP servers refuse to talk to containers
+      - It makes the containers reachable from the host
+    explain: Docker does not ask the DHCP server, and it does not know what the DHCP server has handed out.
+
+  - id: e-shim
+    question: Other machines reach a macvlan container, but its own host cannot. What is the usual fix?
+    options:
+      - text: A macvlan interface for the host on the same parent, with an address and a route to the containers
+        correct: true
+      - Publishing the container's ports with -p
+      - Setting the network's macvlan_mode to private
+      - Turning off the userland proxy
+    explain: "The node's own frames leave through the parent, and a switch doesn't send them back. A macvlan link of the node's own, in bridge mode like the containers', reaches them directly. Connecting the containers to a bridge network as well also works."
+
+  - id: e-vlan
+    question: What does `-o parent=eth0.30` do for a macvlan network?
+    options:
+      - text: Docker creates the 802.1Q sub-interface for VLAN 30, and containers' frames are tagged with VLAN 30
+        correct: true
+      - Containers get addresses from 30.0.0.0/8
+      - It limits the network to 30 containers
+      - It uses the 30th address of eth0's subnet as the gateway
+    explain: The switch port must carry VLAN 30. Docker removes the sub-interface with the last network that uses it.
+
+  - id: e-macvlan-no-gateway
+    question: "A macvlan network on the LAN `10.0.0.0/24`, whose router is `10.0.0.1`, is created with `--subnet 10.0.0.0/24` and no `--gateway` or `--ip-range`. What does the first container get?"
+    options:
+      - text: "`10.0.0.1`, the router's address, and no default route"
+        correct: true
+      - "`10.0.0.2`, with a default route via `10.0.0.1`"
+      - "`10.0.0.2`, and Docker's own gateway at `10.0.0.1`"
+      - "Nothing: `--gateway` is required for macvlan"
+    explain: "The macvlan driver tells IPAM not to reserve a gateway, because the gateway is a router Docker doesn't run. Always pass the LAN's gateway and a free range."
+
+  - id: e-macvlan-random-mac
+    question: "A container on a macvlan network was started without `--mac-address`. What happens to its MAC address when it's restarted?"
+    options:
+      - text: "It gets a new random one, since the endpoint is created again at every start"
+        correct: true
+      - "It keeps the one it got the first time"
+      - "It takes the parent's MAC address"
+      - "It's derived from the IP address, so it only changes with the address"
+    explain: "Fix it with `--mac-address`, or per network with `--network name=NET,mac-address=…`. SLAAC addresses and DHCP leases built on it change otherwise."
+
+  - id: e-macvlan-shim-mode
+    question: "An admin runs `ip link add shim link eth0 type macvlan`, adds an address and a route to a bridge-mode macvlan container, and the switch port has no hairpin. Does the node reach the container?"
+    options:
+      - text: "No: without a mode the kernel makes a vepa link, which sends everything out to the switch"
+        correct: true
+      - "Yes: macvlan links on the same parent always reach each other"
+      - "Yes, but only after the container is restarted"
+      - "No: a node can never reach its macvlan containers"
+    explain: "`ip link add … type macvlan mode bridge` makes a shim that reaches bridge-mode containers directly."
+
+  - id: e-macvlan-passthru
+    question: "A container runs on a passthru macvlan network on `eth1`. What happens when a second container is started on the same network?"
+    options:
+      - text: "It fails with \"failed to create the macvlan port: invalid argument\""
+        correct: true
+      - "It shares the first container's link"
+      - "It starts in bridge mode instead"
+      - "The first container is disconnected"
+    explain: "The kernel allows one passthru link per parent. The one link takes over the parent, including its MAC address, until it's removed."
+
+  - id: e-macvlan-internal
+    question: "A macvlan network with `-o parent=eth0` is created with `--internal`. What can its containers reach?"
+    options:
+      - text: "The LAN's subnet, including other machines on it, but nothing beyond it, since they have no default route"
+        correct: true
+      - "Only each other, as on an internal bridge network"
+      - "Nothing, not even each other"
+      - "Everything, because macvlan ignores --internal"
+    explain: "With a parent, `--internal` only drops the default route. Only an empty parent (a dummy link) keeps containers off the LAN."
+
+  - id: e-macvlan-gw-priority
+    question: "A container on the macvlan network `lan2` (created without `--gateway`) is connected to the bridge network `mgmt`. It has no default route. What gives it mgmt's default route?"
+    options:
+      - text: "`docker network connect --gw-priority 1 mgmt web`"
+        correct: true
+      - "`docker network connect --internal mgmt web`"
+      - "Restarting the container"
+      - "Adding `-o macvlan_mode=private` to lan2"
+    explain: "A gateway-less macvlan network that isn't internal counts as having a gateway, so the tie is broken by name, and `lan2` sorts first. A higher priority wins before names are compared."
+
+  - id: e-macvlan-config-only
+    question: "How do you give a swarm service one macvlan network with a different address range on each node?"
+    options:
+      - text: "A `--config-only` network with the same name on every node, then `-d macvlan --scope swarm --config-from` that name on a manager"
+        correct: true
+      - "One macvlan network with `--scope swarm` and several `--ip-range` flags"
+      - "An overlay network with `-o parent=eth0`"
+      - "It isn't possible: macvlan networks are local only"
+    explain: "Each node reads its own configuration network when the swarm network is set up there. The configuration networks have driver null and can't be joined directly."
+
+  - id: e-macvlan-ipv6
+    question: "The docs' dual-stack macvlan command, with IPv4 and IPv6 `--subnet` flags but no `--ipv6`, is run on Docker 29. What does the network get?"
+    options:
+      - text: "Only the IPv4 subnets: the IPv6 subnet is dropped without an error"
+        correct: true
+      - "Both, because an IPv6 subnet turns IPv6 on"
+      - "An error asking for `--ipv6`"
+      - "Only the IPv6 subnet"
+    explain: "`--ipv6` on the network turns IPv6 on. Check `EnableIPv6` in `docker network inspect`."
+
+  - id: e-ipvlan-mac
+    question: What sets ipvlan apart from macvlan?
+    options:
+      - text: Every container uses the parent's MAC address, and the kernel tells them apart by IP address
+        correct: true
+      - ipvlan containers are always on a routed subnet
+      - ipvlan requires port publishing
+      - ipvlan only works with IPv6
+    explain: That single MAC address is why ipvlan works where macvlan's extra addresses are dropped.
+
+  - id: e-l3-reach
+    question: How do other machines reach containers on an ipvlan L3 network with subnet 10.60.0.0/24?
+    options:
+      - text: Through a route to 10.60.0.0/24 via the host, on each machine or on the router
+        correct: true
+      - They find them with ARP, like any machine on the LAN
+      - Through ports published on the host
+      - They cannot; L3 containers can only reach out
+    explain: L3 mode has no ARP or broadcast for containers. The host routes for them.
+
+  - id: e-l3-route
+    question: What is the default route inside a container on an ipvlan L3 network?
+    options:
+      - text: "`default dev eth0`, with no gateway address"
+        correct: true
+      - "`default via` the network's .1 gateway"
+      - "`default via` the host's LAN gateway"
+      - There is none
+    explain: The parent interface routes everything, so the container just sends it out of eth0.
+
+  - id: e-one-parent
+    question: 'Creating a second ipvlan network on eth0 fails with "already using parent interface eth0". What are the options?'
+    options:
+      - text: Put the second network on a VLAN sub-interface such as eth0.40, or give the first network several subnets
+        correct: true
+      - Restart the daemon between the two creates
+      - Use `--force` on network create
+      - Create the second network as macvlan on eth0
+    explain: 'Docker allows one ipvlan network per parent and names the one already using it as `di-` plus 12 ID characters. A macvlan network on the same parent is created, but its containers fail to start with "device or resource busy": the kernel lets only one of the two drivers attach to a device.'
+
+  - id: e-ipvlan-no-gateway
+    question: 'An ipvlan L2 network is created with `--subnet 192.168.1.0/24 -o parent=eth0` and no `--gateway`. Its containers answer on the LAN but cannot reach the internet. Why?'
+    options:
+      - text: The driver allocates no gateway when none is named, so the containers have no default route
+        correct: true
+      - The LAN's router drops traffic from MAC addresses it doesn't know
+      - ipvlan L2 containers can only reach their own subnet by design
+      - Docker's NAT rules for the network are missing
+    explain: "GetSkipGwAlloc makes ipvlan skip the gateway, and a container can even get .1 as its own address. Recreate the network with `--gateway` set to the LAN's router."
+
+  - id: e-ipvlan-internal
+    question: What does `--internal` change on an ipvlan network that has `-o parent=eth0`?
+    options:
+      - text: The containers get no default route, but they stay on eth0's LAN and machines there still reach them
+        correct: true
+      - Docker replaces eth0 with a dummy parent, isolating the network completely
+      - Nothing; ipvlan ignores `--internal`
+      - The containers can reach the internet but not the LAN
+    explain: Only an empty parent makes the `di-` dummy link. With a parent, Join just skips the routes of an internal network.
+
+  - id: e-ipvlan-shim
+    question: 'A node must reach its own ipvlan L2 containers through a shim link on the same parent. Which command creates the shim?'
+    options:
+      - text: "`ip link add shim link eth0 type ipvlan mode l2`"
+        correct: true
+      - "`ip link add shim link eth0 type ipvlan`"
+      - "`ip link add shim link eth0 type macvlan mode bridge`"
+      - "`ip link add shim type veth peer name eth0`"
+    explain: 'Without a mode the kernel makes an L3 link, and the last link added sets the mode for every link on the parent: the containers switch to L3 and NOARP until they are recreated. A macvlan link cannot share a parent with ipvlan links.'
+
+  - id: e-ipvlan-l3s
+    question: How does L3S mode differ from L3 mode for traffic to a container?
+    options:
+      - text: The traffic passes the node's netfilter hooks, so INPUT rules and connection tracking apply to it
+        correct: true
+      - Containers get a gateway address and ARP on the LAN
+      - Docker publishes the containers' ports on the node
+      - Containers get their own MAC addresses
+    explain: In L2 and L3 mode the node's INPUT rules and conntrack never see container traffic. L3S is routed like L3 and adds the hooks.
+
+  - id: e-ipvlan-vepa
+    question: Two containers on an ipvlan network with `-o ipvlan_flag=vepa` cannot ping each other. What would make it work?
+    options:
+      - text: Turning on hairpin (reflective relay) on the switch port the parent is plugged into
+        correct: true
+      - Adding `--gateway` to the network
+      - Recreating the network with `-o ipvlan_flag=private`
+      - Publishing their ports with `-p`
+    explain: vepa sends all traffic out of the parent, so the switch must send it back. private drops container-to-container traffic whatever the switch does.
+
+  - id: e-ipvlan-lost-parent
+    question: 'The VLAN link eth0.30 under network ipv30 was deleted, and `docker restart web` failed. What restores web at its old address 10.30.0.10?'
+    options:
+      - text: Recreate eth0.30 (or restart the daemon), then `docker network connect --ip 10.30.0.10 ipv30 web` and `docker start web`
+        correct: true
+      - '`docker start web`, since Docker recreates the link when the container starts'
+      - '`docker network rm ipv30` and create it again; web reconnects by itself'
+      - Nothing; the container must be recreated
+    explain: The failed start removes ipv30 from web's settings, and a later start gives it only `lo`. The daemon recreates VLAN parents it made at start, but the container must be connected again.
+
+  - id: e-ipvlan-driver-opt
+    question: 'Why does `--driver-opt="com.docker.network.endpoint.sysctls=net.ipv6.conf.IFNAME.addr_gen_mode=3,net.ipv6.conf.IFNAME.disable_ipv6=0"` set only the first sysctl when typed in bash?'
+    options:
+      - text: The shell removes the double quotes, and the CLI splits the value at the comma like a CSV field
+        correct: true
+      - The daemon only accepts one sysctl per endpoint
+      - disable_ipv6 cannot be set per endpoint
+      - IFNAME is replaced only once
+    explain: 'Keep literal double quotes around the value, for example by wrapping the whole option in single quotes, so the comma-separated list stays one option.'
+
+  - id: e-dns-socket
+    question: What answers DNS queries sent to 127.0.0.11 inside a container?
+    options:
+      - text: dockerd, through a socket it opened in the container's namespace, which a DNAT rule points port 53 to
+        correct: true
+      - A DNS server process inside every container
+      - The host's systemd-resolved
+      - containerd
+    explain: '`nsenter -t <pid> -n ss -lunp` shows the socket, owned by dockerd.'
+
+  - id: e-dns-alias
+    question: api1 and api2 on the same network both have the alias `api`. What does a lookup of `api` return?
+    options:
+      - text: Both addresses, in varying order
+        correct: true
+      - Only the first container's address
+      - An error, because aliases must be unique
+      - The network's gateway address
+    explain: Round-robin DNS spreads new lookups across both containers.
+
+  - id: e-dns-host
+    question: 'A container''s resolv.conf ends with `# ExtServers: [host(127.0.0.53)]`. What does `host(...)` mean?'
+    options:
+      - text: dockerd sends those upstream queries from the host's network namespace, so a resolver on the host's loopback works
+        correct: true
+      - The container queries 127.0.0.53 directly
+      - The server runs in the host network container
+      - Queries go to the host's DHCP server
+    explain: 127.0.0.53 inside the container would be the container's own loopback, where nothing listens.
+
+  - id: e-ndots
+    question: A container has `search lab.internal` and `options ndots:2`. In what order does the C library resolve `api`?
+    options:
+      - text: "`api.lab.internal` first, then `api`"
+        correct: true
+      - "`api` first, then `api.lab.internal`"
+      - Only `api.lab.internal`
+      - Only `api`
+    explain: A name with fewer dots than ndots gets the search domains first. Docker's default ndots:0 tries names as they are first.
+
+  - id: e-dns-musl-search
+    question: An Alpine container runs with `--dns-search corp.example` and no other DNS options. `getent hosts db` fails, though `db.corp.example` exists. What fixes it?
+    options:
+      - text: Adding `--dns-option ndots:1`, because musl skips the search list while `ndots` is 0, which Docker writes
+        correct: true
+      - Adding `--dns 127.0.0.11`
+      - Moving the container to the default bridge
+      - Nothing; search domains only work with glibc
+    explain: musl's name_from_dns_search empties the search list when a name has at least ndots dots. glibc tries the name as it is, then the search list, so a Debian container finds db without the option.
+
+  - id: e-dns-internal
+    question: A container on an `--internal` network gets SERVFAIL for every external name. Which change makes lookups work without giving the network outside access?
+    options:
+      - text: Run the container with `--dns` pointing at a DNS server on the internal network itself
+        correct: true
+      - Add `--dns-search` to the container
+      - Set `ndots:0` with `--dns-option`
+      - Nothing can; internal networks have no DNS
+    explain: Host upstreams are dialed from the host's namespace, which an internal network doesn't allow. Upstreams given with --dns are dialed from the container's namespace, so an on-net server can answer.
+
+  - id: e-dns-refused
+    question: During a burst of lookups to a slow upstream, a container gets REFUSED from 127.0.0.11 and the daemon logs "more than 1024 concurrent queries". What happened?
+    options:
+      - text: dockerd forwards at most 1024 queries at once for a container, and a query that waits 4 seconds for a free place is refused
+        correct: true
+      - A firewall rule rejected the queries
+      - The upstream server refused them
+      - The container's socket buffer overflowed
+    explain: The semaphore fwdSem in forwardExtDNS holds 1024 places; Acquire waits up to extIOTimeout (4 s) and the query gets REFUSED when it times out.
+
+  - id: e-dns-truncation
+    question: A lookup over UDP without EDNS for an alias shared by 40 containers returns 30 addresses and the TC flag. What should the client do?
+    options:
+      - text: Ask again over TCP, where the embedded server returns all 40
+        correct: true
+      - Ask again over UDP until it has seen all 40
+      - Nothing; the server never returns more than 30
+      - Remove containers until the alias has 30 or fewer
+    explain: dockerd truncates its own UDP answers to 512 bytes (or the client's bigger EDNS size) and sets TC. Over TCP the limit is 65535 bytes.
+
+  - id: e-default-bridge-dns
+    question: How does a container on the default bridge resolve names?
+    options:
+      - text: With a copy of the host's resolv.conf, since the default bridge has no embedded DNS server
+        correct: true
+      - Through 127.0.0.11, like every other network
+      - Through the docker0 bridge's address
+      - It cannot resolve names at all
+    explain: That is also why containers on the default bridge cannot find each other by name.
+
+  - id: e-syn-rst
+    question: A capture shows `[S]` to a container's port 80, answered at once by `[R.]`. What does it mean?
+    options:
+      - text: The packet arrived, but no socket listens on that address and port
+        correct: true
+      - A firewall dropped the SYN
+      - The connection succeeded and closed normally
+      - DNS resolved the wrong address
+    explain: A reset comes from the receiving kernel. A drop produces no answer at all.
+
+  - id: e-network-container
+    question: What does `docker run --rm -it --network container:web nicolaka/netshoot` give you?
+    options:
+      - text: A shell with network tools inside web's network namespace, without changing web
+        correct: true
+      - A copy of web on a new network
+      - A shell inside web's filesystem
+      - A shell on the host's network
+    explain: The new container has no network of its own; it shares web's interfaces, addresses and ports.
+
+  - id: e-iflink
+    question: How do you find the host end of a container's veth pair?
+    options:
+      - text: Read `/sys/class/net/eth0/iflink` in the container and find that index in `ip -o link` on the host
+        correct: true
+      - The veth is always named after the container
+      - "`docker port <container>`"
+      - It has the same MAC address as the container's eth0
+    explain: iflink is the interface index of the peer, and ip -o link starts each line with an index.
+
+  - id: e-loopback-bind
+    question: A server in a container listens on 127.0.0.1:80 and publishes `-p 8080:80`. What happens with `curl localhost:8080` on the host?
+    options:
+      - text: The connection is reset, because traffic arrives on the container's eth0 address, where nothing listens
+        correct: true
+      - It works, because the port is published
+      - It works only with the userland proxy off
+      - It times out, because the firewall drops it
+    explain: Publishing delivers to the container's eth0 address. The server has to listen on 0.0.0.0 or ::.
+
+  - id: e-nslookup-exit
+    question: "In an alpine container, `nslookup web && echo found` prints two empty answer blocks and then `found`. What does that tell you about web?"
+    options:
+      - text: Nothing; BusyBox nslookup exits 0 even when the name does not exist, so use `getent hosts web` and its exit status
+        correct: true
+      - web resolves, but only to an IPv6 address
+      - web resolves through /etc/hosts
+      - The embedded DNS server is down
+    explain: "`getent hosts` resolves the way applications do and exits with 2 when the name is not found."
+
+  - id: e-hosts-first
+    question: "A container started with `--add-host api=10.9.9.9` is on a network with a container named api at 172.18.0.3. Where do its connections to `api` go?"
+    options:
+      - text: 10.9.9.9, because the C library reads /etc/hosts before asking the DNS server
+        correct: true
+      - 172.18.0.3, because the embedded DNS server always wins on a user-defined network
+      - Either address, at random
+      - Nowhere; Docker refuses the conflicting name
+    explain: "nslookup asks the DNS server directly and would print 172.18.0.3, which is why it can mislead; `getent hosts api` shows 10.9.9.9."
+
+  - id: e-unreachable
+    question: "`wget` in a container fails at once with `Network unreachable`. Where is the fault?"
+    options:
+      - text: "In the sender's own routing table: no route matches the destination, for example on an `--internal` network with no default route"
+        correct: true
+      - A firewall rule dropped the SYN
+      - Nothing listens on the destination port
+      - The destination's reply was lost
+    explain: A dropped packet makes the client wait and time out, and a closed port answers with a reset. Unreachable means nothing was sent.
+
+  - id: e-no-conntrack
+    question: "node2's request to a published port times out, and `conntrack -L -p tcp --orig-port-dst 8080` on the node shows no entry. Why can a DOCKER-USER drop cause that?"
+    options:
+      - text: A conntrack entry is confirmed only when its first packet is delivered or leaves the node; a packet dropped in FORWARD takes its entry with it
+        correct: true
+      - Published ports are never tracked
+      - DOCKER-USER deletes conntrack entries
+      - conntrack only lists connections from the node itself
+    explain: "A successful request leaves an entry with both directions, and DNAT shows in the reply direction."
+
+  - id: e-any-capture
+    question: "`tcpdump -ni any` on a node shows node2's SYN three times: on eth0 to 172.19.0.3.8080, then on docker0 and the container's veth to 172.17.0.2.80. Why?"
+    options:
+      - text: "-i any captures on every interface the packet crosses, and DNAT rewrote the destination between eth0 and docker0"
+        correct: true
+      - node2 sent three SYNs
+      - The bridge copies every packet to all its ports
+      - tcpdump prints every packet once per filter term
+    explain: One `-i any` capture shows a packet before and after NAT, which no single interface can.
+
+  - id: e-iface-forwarding
+    question: "Containers cannot reach the outside and node2 cannot reach published ports, while `curl localhost:<port>` on the node works and `net.ipv4.ip_forward` is 1. What is the likely cause?"
+    options:
+      - text: Forwarding is switched off for the node's external interface, `net.ipv4.conf.eth0.forwarding = 0`, as systemd-networkd does by default for interfaces it manages
+        correct: true
+      - docker-proxy has crashed
+      - The containers listen on 127.0.0.1
+      - The embedded DNS server is down
+    explain: "A packet is forwarded only if forwarding is on for the interface it arrives on. Writing ip_forward=1 again does not change an interface that is off, and `docker info` checks only ip_forward."
+
+  - id: e-flushed-bridge
+    question: "Something removed docker0's address. `docker network inspect bridge` still shows gateway 172.17.0.1. What repairs it?"
+    options:
+      - text: Adding the address back to the bridge, or restarting the daemon, which sets up every network again
+        correct: true
+      - Starting a new container on the bridge
+      - "`docker network prune`"
+      - Nothing; the default bridge must be recreated with docker network create
+    explain: Docker does not watch its bridges. Starting a container on the broken bridge works and repairs nothing; the docs' fix is to make network managers leave docker0, br-* and veth* alone.
+
+  - id: e-localhost-test
+    question: Why is `curl localhost:8080` on the node a poor test of a published port?
+    options:
+      - text: It goes through docker-proxy and is never forwarded, so FORWARD, DOCKER-USER and per-interface forwarding cannot break it
+        correct: true
+      - localhost always resolves to the container
+      - It bypasses the container's listening socket
+      - It uses the embedded DNS server
+    explain: Test from another machine as well; a rule or switch that blocks every other client leaves localhost working.
+
+practical:
+  intro: Starting resets the sandbox. Work on node1 unless a task says otherwise; node2 is another machine on the same LAN.
+  tasks:
+    - id: p-routed
+      title: A container without NAT
+      goal: |
+        On node1, create network `exam-direct` with the routed IPv4 gateway mode and subnet `10.70.0.0/24`. Run `exam-app` (nginx:alpine) on it at `10.70.0.5` with container port 80 published. node2 must reach it at `10.70.0.5`.
+      setup: |
+        ssh node2 sudo ip route del 10.70.0.0/24 2>/dev/null
+        true
+      checks:
+        - name: exam-direct uses the routed gateway mode
+          run: docker network inspect exam-direct -f '{{index .Options "com.docker.network.bridge.gateway_mode_ipv4"}}'
+          expect: routed
+        - name: exam-app has 10.70.0.5
+          run: docker inspect -f '{{index .NetworkSettings.Networks "exam-direct" "IPAddress"}}' exam-app
+          expect: 10.70.0.5
+        - name: node2 reaches exam-app at 10.70.0.5
+          node: 2
+          run: curl -s -o /dev/null -w '%{http_code}' --max-time 3 10.70.0.5
+          expect: "200"
+          within: 10
+      solution: |
+        docker network create -o com.docker.network.bridge.gateway_mode_ipv4=routed --subnet 10.70.0.0/24 exam-direct
+        docker run -d --name exam-app --network exam-direct --ip 10.70.0.5 -p 80 nginx:alpine
+        ssh node2 sudo ip route add 10.70.0.0/24 via $(getent hosts node1 | cut -d' ' -f1)
+
+    - id: p-filter
+      title: One client only
+      goal: |
+        `exam-web` publishes port 8090. The machine `outside` (`192.168.77.2`; run commands on it with `ip netns exec outside …`) is wired to node1. Allow only node2 to reach port 8090 from other machines. `curl localhost:8090` on node1 must keep working, and so must exam-web's own connections out.
+      setup: |
+        docker rm -f exam-web >/dev/null 2>&1
+        docker run -d --name exam-web -p 8090:80 nginx:alpine >/dev/null
+        ip netns delete outside 2>/dev/null
+        sudo ip netns add outside
+        sudo ip link add out0 type veth peer name out1
+        sudo ip link set out1 netns outside
+        sudo ip addr add 192.168.77.1/24 dev out0
+        sudo ip link set out0 up
+        ip -n outside addr add 192.168.77.2/24 dev out1
+        ip -n outside link set out1 up
+        ip -n outside route add default via 192.168.77.1
+      checks:
+        - name: node2 reaches port 8090
+          node: 2
+          run: curl -s -o /dev/null -w '%{http_code}' --max-time 3 node1:8090
+          expect: "200"
+          within: 10
+        - name: outside is dropped
+          run: sudo ip netns exec outside curl -s -o /dev/null -w '%{http_code}' --max-time 3 192.168.77.1:8090
+          expect: "000"
+        - name: localhost:8090 answers on node1
+          run: curl -s -o /dev/null -w '%{http_code}' --max-time 3 localhost:8090
+          expect: "200"
+        - name: exam-web still reaches other machines
+          run: docker exec exam-web wget -q -T 3 -O /dev/null http://$(getent hosts mirror | cut -d' ' -f1):5000/v2/ && echo reached
+          expect: reached
+      solution: sudo iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 8090 ! --ctorigsrc $(getent hosts node2 | cut -d' ' -f1) -j DROP
+
+    - id: p-v6
+      title: A fixed IPv6 address
+      goal: |
+        Create network `exam-v6` with IPv6 and the subnet `fd00:e::/64`. Run `exam-v6web` (nginx:alpine) on it at `fd00:e::80`, publishing port 8091 to port 80. It must answer at `[fd00:e::80]` and at `[::1]:8091`.
+      checks:
+        - name: exam-v6web has fd00:e::80
+          run: docker inspect -f '{{index .NetworkSettings.Networks "exam-v6" "GlobalIPv6Address"}}' exam-v6web
+          expect: fd00:e::80
+        - name: exam-v6web answers at its IPv6 address
+          run: curl -s -o /dev/null -w '%{http_code}' --max-time 3 'http://[fd00:e::80]/'
+          expect: "200"
+          within: 10
+        - name: exam-v6web answers at [::1]:8091
+          run: curl -s -o /dev/null -w '%{http_code}' --max-time 3 'http://[::1]:8091/'
+          expect: "200"
+          within: 10
+      solution: |
+        docker network create --ipv6 --subnet fd00:e::/64 exam-v6
+        docker run -d --name exam-v6web --network exam-v6 --ip6 fd00:e::80 -p 8091:80 nginx:alpine
+
+    - id: p-lan
+      title: A machine on the LAN
+      goal: |
+        On node1, create a macvlan network `exam-lan` on parent eth0 with the subnet, gateway and free range that `sandbox-lan` prints. Run `exam-lanweb` (nginx:alpine) on it. node2 must reach exam-lanweb at exam-lanweb's own address and MAC.
+      setup: |
+        for n in $(docker network ls -q -f driver=macvlan) $(docker network ls -q -f driver=ipvlan); do
+          docker ps -aq -f network=$n | xargs -r docker rm -f >/dev/null
+          docker network rm $n >/dev/null
+        done
+        true
+      checks:
+        - name: exam-lan is a macvlan network on eth0 with the free range
+          run: eval "$(sandbox-lan)"; docker network inspect exam-lan -f '{{.Driver}} {{index .Options "parent"}} {{range .IPAM.Config}}{{.IPRange}}{{end}}' | sed "s|$RANGE|free-range|"
+          expect: macvlan eth0 free-range
+        - name: node2 reaches exam-lanweb at its own address and MAC
+          run: |-
+            ip=$(docker inspect -f '{{index .NetworkSettings.Networks "exam-lan" "IPAddress"}}' exam-lanweb)
+            mac=$(docker inspect -f '{{index .NetworkSettings.Networks "exam-lan" "MacAddress"}}' exam-lanweb)
+            ssh node2 "curl -s -o /dev/null -w '%{http_code} ' --max-time 3 $ip; ip neigh show $ip" | grep -q -i "^200 .*$mac" && echo reached
+          expect: reached
+          within: 10
+      solution: |
+        eval "$(sandbox-lan)"
+        docker network create -d macvlan --subnet "$SUBNET" --gateway "$GATEWAY" --ip-range "$RANGE" -o parent=eth0 exam-lan
+        docker run -d --name exam-lanweb --network exam-lan nginx:alpine
+
+    - id: p-debug
+      title: Two faults
+      goal: |
+        `exam-shop` should serve `~/lab/exam/shop` on port 8092 of node1, but neither node1 nor node2 gets the page. There are two faults. Fix both so that both nodes get the page. Keep the name exam-shop, the busybox image and the directory.
+      setup: |
+        mkdir -p /home/learner/lab/exam/shop && echo 'exam shop is open' > /home/learner/lab/exam/shop/index.html
+        docker rm -f exam-shop >/dev/null 2>&1
+        docker run -d --name exam-shop -p 8092:80 -v /home/learner/lab/exam/shop:/www:ro busybox:1.37 httpd -f -p 127.0.0.1:80 -h /www >/dev/null
+        sudo iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 8092 -j DROP
+      checks:
+        - name: node1 gets the page
+          run: curl -s --max-time 3 localhost:8092
+          expect: exam shop is open
+          within: 10
+        - name: node2 gets the page
+          node: 2
+          run: curl -s --max-time 3 node1:8092
+          expect: exam shop is open
+          within: 10
+        - name: exam-shop still serves the directory with busybox
+          run: docker inspect -f '{{.Config.Image}} {{range .Mounts}}{{.Source}}{{end}}' exam-shop
+          match: 'busybox(:[0-9.]+)? /home/learner/lab/exam/shop'
+      solution: |
+        sudo iptables -D DOCKER-USER -p tcp -m conntrack --ctorigdstport 8092 -j DROP
+        docker rm -f exam-shop
+        docker run -d --name exam-shop -p 8092:80 -v /home/learner/lab/exam/shop:/www:ro busybox:1.37 httpd -f -p 80 -h /www

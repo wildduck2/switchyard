@@ -1,0 +1,547 @@
+id: configuring-containers-exam
+title: "[[configuring-containers]] exam: Configuring containers at run time"
+intro: |
+  The practical part gives you three tasks in your sandbox, graded only by the containers you actually create.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-cmd-replace
+    question: What do arguments after the image name in `docker run` replace?
+    options:
+      - The image's `ENTRYPOINT`
+      - text: The image's `CMD`
+        correct: true
+      - Both `ENTRYPOINT` and `CMD`
+      - Nothing, they are appended to `CMD`
+    explain: They replace `CMD` and are passed to the entrypoint, if there is one.
+
+  - id: e-ep-clears
+    question: What happens to the image's `CMD` when you pass `--entrypoint`?
+    options:
+      - It is appended after the new entrypoint
+      - text: It is cleared
+        correct: true
+      - It becomes the new entrypoint's first argument
+      - It runs before the new entrypoint
+    explain: Only the arguments you type after the image name follow a new entrypoint.
+
+  - id: e-ep-empty
+    question: "`docker run --entrypoint \"\" nginx:alpine` fails with `no command specified`. Why?"
+    options:
+      - text: The entrypoint was removed and there are no arguments, so nothing is left to run
+        correct: true
+      - nginx cannot run without its entrypoint script
+      - An empty string is not a valid flag value
+      - The image is missing
+    explain: An empty entrypoint removes it, and `--entrypoint` also cleared `CMD`.
+
+  - id: e-code-125
+    question: "`docker run --memory 4m alpine:3.22 true` exits with 125. What does 125 tell you?"
+    options:
+      - The command inside the container failed
+      - text: Docker itself rejected the request, so the process never ran
+        correct: true
+      - The command was not found
+      - The container ran out of memory
+    explain: 125 is Docker's own error. Here the limit is below the 6 MB minimum.
+
+  - id: e-code-126
+    question: Which exit code means the container's command exists but cannot be invoked?
+    options:
+      - "125"
+      - text: "126"
+        correct: true
+      - "127"
+      - "137"
+    explain: 126 is "cannot invoke", for example a directory or a file without execute permission.
+
+  - id: e-created-state
+    question: A container whose command was not found (exit code 127) is left in which state?
+    options:
+      - Exited
+      - text: Created
+        correct: true
+      - Dead
+      - It is removed automatically
+    explain: The container was created, but its process never started.
+
+  - id: e-env-default
+    question: Which variable does Docker set only when you pass `-t`?
+    options:
+      - "`HOSTNAME`"
+      - "`HOME`"
+      - "`PATH`"
+      - text: "`TERM`"
+        correct: true
+    explain: With a pseudo-TTY, Docker sets `TERM=xterm`.
+
+  - id: e-env-precedence
+    question: The image sets `ENV MODE=a`, `app.env` has `MODE=b`, and you pass `-e MODE=c --env-file app.env`. What is `MODE`?
+    options:
+      - "`a`"
+      - "`b`"
+      - text: "`c`"
+        correct: true
+      - Docker reports a conflict
+    explain: "`-e` wins over `--env-file`, which wins over the image, regardless of flag order."
+
+  - id: e-env-quotes
+    question: "An env file contains `TITLE=\"My App\"`. What is the value of `TITLE` in the container?"
+    options:
+      - "`My App`"
+      - text: "`\"My App\"`, with the quote marks"
+        correct: true
+      - "`My`"
+      - The file is rejected
+    explain: Env files are not shell scripts. Quotes are kept as part of the value.
+
+  - id: e-env-change
+    question: How do you change an environment variable of an existing container's main process?
+    options:
+      - "`docker update --env`"
+      - "`docker exec -e`"
+      - text: Recreate the container with the new value
+        correct: true
+      - "`docker restart -e`"
+    explain: The environment is fixed at creation.
+
+  - id: e-expose
+    question: What does `EXPOSE 8080` in an image do on its own?
+    options:
+      - Publishes 8080 on the host
+      - Opens 8080 in the host firewall
+      - text: Documents the port, which `-P` then publishes
+        correct: true
+      - Makes 8080 reachable from other hosts
+    explain: EXPOSE is metadata. Only `-p` and `-P` publish.
+
+  - id: e-ephemeral
+    question: Which `-p` value publishes container port 80 on a random host port, on loopback only?
+    options:
+      - "`-p 127.0.0.1:80`"
+      - text: "`-p 127.0.0.1::80`"
+        correct: true
+      - "`-p ::80`"
+      - "`-P 127.0.0.1`"
+    explain: An empty host port between the colons lets Docker choose, on the given address.
+
+  - id: e-portbindings
+    question: For a container started with `-p 80`, where do you find the host port Docker actually chose?
+    options:
+      - "`.HostConfig.PortBindings`"
+      - text: "`docker port NAME` or `.NetworkSettings.Ports`"
+        correct: true
+      - "`.Config.ExposedPorts`"
+      - Nowhere, it changes every second
+    explain: "`PortBindings` records the request, with an empty host port. The actual port is in `NetworkSettings`."
+
+  - id: e-host-reach
+    question: A container on the default bridge publishes nothing. From where can you reach its web server?
+    options:
+      - text: From the Docker host, at the container's IP address
+        correct: true
+      - From any machine, at the host's IP
+      - From nowhere
+      - Only through `docker exec`
+    explain: The host has a route to its bridge network. Other machines do not.
+
+  - id: e-restart-default
+    question: What is the default restart policy?
+    options:
+      - text: "`no`"
+        correct: true
+      - "`on-failure`"
+      - "`always`"
+      - "`unless-stopped`"
+    explain: Containers are never restarted unless you ask.
+
+  - id: e-on-failure-zero
+    question: A container with `--restart on-failure` exits with code 0. What does Docker do?
+    options:
+      - Restarts it after 100 ms
+      - text: Leaves it exited
+        correct: true
+      - Removes it
+      - Restarts it once
+    explain: "`on-failure` reacts only to non-zero exit codes."
+
+  - id: e-unless-stopped
+    question: What is the difference between `always` and `unless-stopped`?
+    options:
+      - "`unless-stopped` ignores crashes"
+      - "`always` also restarts after `docker stop`"
+      - text: After a daemon restart, `always` starts containers you had stopped and `unless-stopped` does not
+        correct: true
+      - There is none
+    explain: Both respect a manual stop while the daemon keeps running.
+
+  - id: e-backoff
+    question: How long does Docker wait before the first automatic restart, and how does the wait grow?
+    options:
+      - text: 100 ms, doubling each time
+        correct: true
+      - 1 second, fixed
+      - 10 seconds, fixed
+      - No wait at all
+    explain: 100 ms, 200 ms, 400 ms and so on, reset after the container stays up 10 seconds.
+
+  - id: e-rm-restart
+    question: What happens with `docker run --rm --restart always alpine:3.22 true`?
+    options:
+      - The container restarts forever and is removed at the end
+      - "`--rm` wins silently"
+      - text: Docker refuses the conflicting options
+        correct: true
+      - "`--restart` wins silently"
+    explain: A container cannot both remove itself on exit and be restarted.
+
+  - id: e-oom
+    question: Which field tells you a container was killed for exceeding its memory limit?
+    options:
+      - "`.State.ExitCode` equal to 137"
+      - text: "`.State.OOMKilled`"
+        correct: true
+      - "`.HostConfig.Memory`"
+      - "`.State.Error`"
+    explain: 137 only means SIGKILL. `OOMKilled` says the OOM killer did it.
+
+  - id: e-swap
+    question: How do you give a container a 256 MB memory limit and no swap?
+    options:
+      - "`-m 256m`"
+      - text: "`-m 256m --memory-swap 256m`"
+        correct: true
+      - "`-m 256m --memory-swap 0`"
+      - "`--memory-reservation 256m`"
+    explain: "`--memory-swap` is memory plus swap. Equal values leave no room for swap."
+
+  - id: e-cpus
+    question: What does `--cpus 1.5` do on a 4-core host?
+    options:
+      - Pins the container to cores 1 and 5
+      - text: Caps the container at one and a half cores' worth of CPU time
+        correct: true
+      - Gives it 1.5 times the default share
+      - Reserves 1.5 cores for it
+    explain: It sets a CFS quota. It is a ceiling, not a reservation, and not pinning.
+
+  - id: e-update
+    question: "`docker update -m 1g web` fails, asking you to update memoryswap too. Why?"
+    options:
+      - text: The new memory limit is higher than the current memory-plus-swap limit
+        correct: true
+      - Memory limits cannot change while a container runs
+      - 1g is above the host's memory
+      - "`docker update` only changes CPU"
+    explain: Raise `--memory-swap` in the same command.
+
+  - id: e-user-name
+    question: "`docker run -u appuser myimg` fails with `no matching entries in passwd file`. What is true?"
+    options:
+      - The image cannot run as non-root
+      - text: A numeric UID such as `-u 1000` would start, because it needs no passwd entry
+        correct: true
+      - You must add `--privileged`
+      - You need `--hostname appuser`
+    explain: Names are looked up in the container's `/etc/passwd`. Numbers are not.
+
+  - id: e-label-filter
+    kind: command
+    question: List the names of all containers, running or stopped, labelled `team=payments`, one per line.
+    accept:
+      - docker ps -a --filter label=team=payments --format '{{.Names}}'
+      - docker ps --all --filter label=team=payments --format '{{.Names}}'
+      - docker container ls -a --filter label=team=payments --format '{{.Names}}'
+      - docker ps -a --filter "label=team=payments" --format "{{.Names}}"
+      - docker ps -a -f label=team=payments --format '{{.Names}}'
+    pattern: '^docker (ps|container ls|container ps) (-a|--all) (--filter|-f) "?label=team=payments"? --format [''"]\{\{ ?\.Names ?\}\}[''"]$'
+
+  - id: e-device-bind
+    question: "`-v /dev/fuse:/dev/fuse` puts the device in the container, but opening it fails with `Operation not permitted`. Why?"
+    options:
+      - text: The container's cgroup does not allow the device; `--device` adds the rule
+        correct: true
+      - The container runs as root
+      - The mount must be read-only
+      - FUSE needs a GPU runtime
+    explain: A device needs its node and a cgroup rule for its type and numbers. A bind mount brings only the node.
+
+  - id: e-device-perms
+    question: "What does `--device /dev/fuse:/dev/fuse:r` allow?"
+    options:
+      - text: Opening `/dev/fuse` for reading only
+        correct: true
+      - Reading, writing and creating nodes of the device
+      - Nothing until the container runs as root
+      - Reading every device on the host
+    explain: The permissions are `r`, `w` and `m` (create nodes), all three by default.
+
+  - id: e-cdi-name
+    question: "`docker run --device vendor.com/fpga=card0 app` fails with `unresolvable CDI devices`. What is missing?"
+    options:
+      - text: A CDI spec in `/etc/cdi` or `/var/run/cdi` with that kind and a device named card0
+        correct: true
+      - A device node at `/dev/vendor.com/fpga=card0`
+      - A daemon restart after installing the driver
+      - The `--gpus` flag
+    explain: A CDI name is `vendor/class=device`, looked up in the spec files the daemon reads as they appear.
+
+  - id: e-nproc
+    question: "Several containers run as the same UID, each with `--ulimit nproc=100`. Why does one fail with `resource temporarily unavailable` while it runs only a few processes?"
+    options:
+      - text: "`nproc` counts all processes and threads of that UID on the host, in every container"
+        correct: true
+      - "`nproc` counts only threads"
+      - The container's memory limit is too low
+      - The soft limit is above the hard limit
+    explain: Use `--pids-limit` to cap processes per container.
+
+  - id: e-ulimit-update
+    question: A running container needs a higher `nofile` limit. How?
+    options:
+      - text: Recreate it with `--ulimit nofile=…`
+        correct: true
+      - "`docker update --ulimit nofile=…`"
+      - Run `ulimit -n` as root inside it
+      - Reload the daemon after changing default-ulimits
+    explain: "`docker update` has no `--ulimit`, and inside, the soft limit rises only to the hard limit."
+
+  - id: e-fuse-cmd
+    kind: command
+    question: "Run **mounter** from `alpine:3.22`, detached, running `sleep 1d`, with the host's `/dev/fuse` at the same path, and open files limited to **4096**, soft and hard."
+    accept:
+      - docker run -d --name mounter --device /dev/fuse --ulimit nofile=4096 alpine:3.22 sleep 1d
+      - docker run -d --name mounter --device /dev/fuse --ulimit nofile=4096:4096 alpine:3.22 sleep 1d
+      - docker run -d --name mounter --ulimit nofile=4096 --device /dev/fuse alpine:3.22 sleep 1d
+    pattern: '^(?=.*\s-d\b)(?=.*\s--name[ =]mounter\b)(?=.*\s--device[ =]/dev/fuse(:/dev/fuse(:[rwm]+)?)?\s)(?=.*\s--ulimit[ =]nofile=4096(:4096)?\s)docker run .*\salpine(:\S+)? sleep 1d$'
+
+  - id: e-hup-unless
+    question: "An `unless-stopped` container got `docker kill -s HUP` to reload its configuration, and kept running. Later its process crashes. What does Docker do?"
+    options:
+      - text: Restarts it, since it was never stopped
+        why: "`docker kill` marks the container as manually stopped for any signal."
+      - text: Leaves it exited until someone starts it
+        correct: true
+      - text: Restarts it once, then gives up
+        why: "Retry counts belong to `on-failure`."
+      - text: Restarts it only if the exit code is non-zero
+        why: "That is `on-failure`'s rule."
+    explain: "Any `docker kill` sets `HasBeenManuallyStopped`, which `unless-stopped` honours. `docker exec` with the program's own reload command leaves it alone."
+
+  - id: e-onfail-daemon
+    question: "A container runs `sleep 1d` with `--restart on-failure`. The daemon restarts. What happens to the container?"
+    options:
+      - text: It stays stopped, since on-failure never restarts after a daemon restart
+        why: "That is what the docs say, but the shutdown killed `sleep` with exit 137."
+      - text: It is started again, because the shutdown left it with a non-zero exit code
+        correct: true
+      - text: It keeps running through the daemon restart
+        why: "That needs live restore, a different feature."
+      - text: It is removed
+        why: "Nothing removes it."
+    explain: "At startup the daemon asks the restart manager about every container, with its saved exit code. A process that exits 0 on its stop signal, like nginx, stays down."
+
+  - id: e-restart-count
+    question: "A container with `--restart always` has `RestartCount` 7. You run `docker restart` on it. What is `RestartCount` now?"
+    options:
+      - text: "8"
+        why: "A manual restart is not counted as a policy restart."
+      - text: "0"
+        correct: true
+      - text: "7"
+        why: "The count is reset."
+      - text: "-1"
+        why: "Counts are never negative."
+    explain: "`docker restart` starts the count again; its events are `restart`, which policy restarts never emit."
+
+  - id: e-numeric-gid
+    question: "The image has no user 1000. What does `id` print in `docker run --rm -u 1000 alpine:3.22 id`?"
+    options:
+      - text: "`uid=1000 gid=1000 groups=1000`"
+        why: "The GID only follows the UID when a group is given, as in `-u 1000:1000`."
+      - text: "`uid=1000 gid=0(root) groups=0(root)`"
+        correct: true
+      - text: "Docker refuses: `unable to find user 1000`"
+        why: "Only names must exist; numbers do not."
+      - text: "`uid=1000 gid=65534(nobody)`"
+        why: "Nothing maps unknown users to nobody."
+    explain: "A UID with no passwd entry keeps the default GID, 0. Files it writes belong to group 0."
+
+  - id: e-root-groups
+    question: "Why does `-u root:root` give `groups=0(root)` while `-u root` lists bin, daemon, wheel and more?"
+    options:
+      - text: An explicit group turns off the lookup of the user's supplementary groups
+        correct: true
+      - text: "`root:root` runs in a user namespace"
+        why: "Nothing about user namespaces changes with `-u`."
+      - text: "`-u root` reads the node's `/etc/group`"
+        why: "Both read the image's own files."
+      - text: The second root is a different user
+        why: "It is the group named root, GID 0."
+    explain: "In moby/sys/user, supplementary groups are only looked up in the implicit form, when no group is given."
+
+  - id: e-exec-workdir
+    question: "`docker exec -w /data web pwd` fails with `chdir to cwd (\"/data\") set in config.json failed`. Why, when `docker run -w /data` works?"
+    options:
+      - text: "`docker run` creates a missing working directory at start; `docker exec -w` does not"
+        correct: true
+      - text: "`docker exec` cannot change the directory"
+        why: "`-w /tmp` worked for an exec."
+      - text: "/data belongs to root"
+        why: "The error is that it does not exist."
+      - text: The container must be restarted first
+        why: "A restart would not create a directory only named in an exec."
+    explain: "Only the container's own working directory is created, by the daemon, before the start."
+
+  - id: e-hostname-check
+    question: "Which `--hostname` value does Docker refuse?"
+    options:
+      - text: "`bad_name!`"
+        why: "Docker does not check that a hostname is a valid DNS name."
+      - text: A name of 65 characters
+        correct: true
+      - text: "`api-1`"
+        why: "An ordinary name."
+      - text: "A name of exactly 64 characters"
+        why: "64 bytes is the maximum, and allowed."
+    explain: "The only check is the length: `hostname … is too long (maximum 64 bytes)`, from HOST_NAME_MAX."
+
+  - id: e-label-file
+    question: "A `--label-file` contains the lines `a=\"x y\"` and `b`. What labels does the container get?"
+    options:
+      - text: "`a` with the value `x y`, and `b` empty"
+        why: "Quotes are kept, and bare names are dropped."
+      - text: "`a` with the value `\"x y\"`, quotes included, and no `b`"
+        correct: true
+      - text: "The file is refused"
+        why: "Both lines parse."
+      - text: "`a` with the value `x y`, and no `b`"
+        why: "The quotes stay part of the value."
+    explain: "The CLI reads label files like env files, but with no lookup, so a line without `=` adds nothing. On the command line, `-l b` would give an empty value."
+
+  - id: e-env-bare
+    question: "The image sets `ENV MODE=prod`. `MODE` is not set in your shell. What does `docker run -e MODE img` do to it?"
+    options:
+      - text: Keeps `MODE=prod`
+        why: "A bare name with nothing to copy is stored as a bare name, which unsets the variable."
+      - text: Removes `MODE` from the container's environment
+        correct: true
+      - text: Sets `MODE` to an empty string
+        why: "That would be `-e MODE=`."
+      - text: Fails with an error
+        why: "The run succeeds."
+    explain: "The daemon treats a bare name in `Config.Env` as an instruction to drop that variable, image defaults included."
+
+  - id: e-oom-zero
+    question: "A container's main process survives, but the kernel OOM-kills one of its children, and the main process later exits 0. What do `.State.OOMKilled` and `.State.ExitCode` show?"
+    options:
+      - text: "`false 0`"
+        why: "OOMKilled reports any OOM kill in the container's cgroup."
+      - text: "`true 0`"
+        correct: true
+      - text: "`true 137`"
+        why: "The exit code is the main process's own."
+      - text: "`false 137`"
+        why: "Neither part matches."
+    explain: "Check OOMKilled and the exit code separately; 137 alone does not mean OOM, and OOMKilled does not mean exit 137."
+
+  - id: e-gpus-ids
+    question: "With a CDI vendor spec present, what device names does `--gpus 2` turn into?"
+    options:
+      - text: "`<kind>=2`"
+        why: "A count becomes a list of indexes."
+      - text: "`<kind>=0` and `<kind>=1`"
+        correct: true
+      - text: "`<kind>=all`"
+        why: "That is `--gpus all`."
+      - text: "None: counts are refused"
+        why: "Counts are the usual form."
+    explain: "The daemon turns `Count: 2` into device IDs 0 and 1 and prefixes each with the vendor's default kind, such as nvidia.com/gpu."
+
+  - id: e-cdi-env
+    question: "A container started with `--device lab.example/fuse=fuse` gets `FUSE_DEVICE=/dev/fuse` from the spec. Where can you see that variable?"
+    options:
+      - text: "`docker inspect -f '{{.Config.Env}}'`"
+        why: "The container stores the device request, not the edits."
+      - text: "`docker exec c env`"
+        why: "The edits go to the main process's spec only."
+      - text: "`/proc/1/environ` in the container"
+        correct: true
+      - text: Nowhere, CDI cannot set variables
+        why: "`env` is one of CDI's container edits."
+    explain: "The spec is read at every start, which is also why a changed spec applies after `docker restart`."
+
+  - id: e-inspect-ulimits
+    question: "`daemon.json` sets `default-ulimits` for nofile, and the daemon was restarted. A container created earlier, with no `--ulimit`, shows that limit in `docker inspect -f '{{json .HostConfig.Ulimits}}'`. Why?"
+    options:
+      - text: Inspect merges the daemon's defaults into the HostConfig it shows
+        correct: true
+      - text: The restart rewrote every container's configuration
+        why: "The stored HostConfig is unchanged; inspect and start merge the defaults."
+      - text: The container was recreated
+        why: "Nothing recreates containers."
+      - text: "`default-ulimits` only affects old containers"
+        why: "It affects every container as it starts."
+    explain: "Both `docker inspect` and the start of a container call mergeUlimits with the daemon's defaults."
+
+practical:
+  intro: Starting resets the sandbox, so earlier containers do not get in the way.
+  tasks:
+    - id: p-api
+      title: A configured service
+      goal: |
+        Run `nginx:alpine` in the background as `m02-api` with all of these:
+
+        - environment variable `APP_ENV` set to `production`
+        - a memory limit of **64 MB**
+        - the `unless-stopped` restart policy
+        - published on host port **8085** of the **loopback interface only**, to container port 80
+        - the label `team=payments`
+      checks:
+        - name: m02-api is running nginx:alpine
+          run: docker inspect -f '{{.Config.Image}} {{.State.Running}}' m02-api
+          expect: nginx:alpine true
+        - name: APP_ENV is production
+          run: docker exec m02-api printenv APP_ENV
+          expect: production
+        - name: 64 MB memory limit and unless-stopped
+          run: docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.RestartPolicy.Name}}' m02-api
+          expect: 67108864 unless-stopped
+        - name: Published on 127.0.0.1:8085 only, and answering
+          run: echo "$(docker port m02-api 80/tcp) $(wget -qO- 127.0.0.1:8085 | grep -o 'Welcome to nginx!' | head -1)"
+          expect: 127.0.0.1:8085 Welcome to nginx!
+        - name: Labelled team=payments
+          run: docker ps --filter label=team=payments --format '{{.Names}}'
+          expect: m02-api
+      solution: docker run -d --name m02-api -e APP_ENV=production -m 64m --restart unless-stopped -p 127.0.0.1:8085:80 --label team=payments nginx:alpine
+
+    - id: p-report
+      title: A one-off with a different identity
+      goal: |
+        Run a container named `m02-report` from `busybox`, in the foreground, that prints its own hostname and exits. It must run as **user ID 1000**, have the hostname `report-box`, and start in the working directory `/tmp`. Keep the container.
+      checks:
+        - name: It printed report-box and exited 0
+          run: echo "$(docker logs m02-report) $(docker inspect -f '{{.State.ExitCode}}' m02-report)"
+          expect: report-box 0
+        - name: It ran as 1000 in /tmp
+          run: docker inspect -f '{{.Config.User}} {{.Config.WorkingDir}}' m02-report
+          match: '1000(:\d+)? /tmp'
+      solution: docker run --name m02-report -u 1000 --hostname report-box -w /tmp busybox hostname
+
+    - id: p-retry
+      title: A job that retries twice
+      goal: |
+        Run `busybox` in the background as `m02-job`, with a command that exits with code **7**, and a restart policy that retries it on failure **at most twice**. Wait until Docker gives up.
+      checks:
+        - name: on-failure with 2 retries, all used
+          run: docker inspect -f '{{.HostConfig.RestartPolicy.Name}}:{{.HostConfig.RestartPolicy.MaximumRetryCount}} {{.RestartCount}}' m02-job
+          expect: on-failure:2 2
+          within: 20
+        - name: It ended exited with code 7
+          run: docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' m02-job
+          expect: exited 7
+      solution: |
+        docker run -d --name m02-job --restart on-failure:2 busybox sh -c 'exit 7'
+        sleep 2

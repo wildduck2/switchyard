@@ -1,0 +1,7 @@
+{
+  "extends": "@switchyard/tsconfig/react.json",
+  "compilerOptions": {
+    "types": ["bun"]
+  },
+  "include": ["src"]
+}

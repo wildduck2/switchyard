@@ -1,0 +1,609 @@
+id: developer-workflows-exam
+title: "[[developer-workflows]] exam: Developer workflows"
+intro: |
+  Questions on docker init, dev containers, live reload, debuggers and the cloud services. The practical part asks you to replace a bind mount with Compose watch, and to build and start a Python service that waits for a debugger, without attaching one.
+passPercent: 80
+minutes: 30
+draw: 20
+
+questions:
+  - id: e-init-plugin
+    question: "On a Linux server with Docker Engine installed from Docker's packages, `docker init` prints `docker: unknown command: docker init`. Why?"
+    options:
+      - "The Engine is too old; `docker init` needs Engine 29"
+      - text: "`docker init` is a CLI plugin that ships with Docker Desktop, and an Engine-only install does not have it"
+        correct: true
+      - "It must be run as root"
+      - "It needs a Dockerfile in the folder first"
+    explain: "Desktop links it into `~/.docker/cli-plugins/`. `docker info` lists the plugins a CLI has, with their paths and versions."
+
+  - id: e-init-files
+    question: "Which files does `docker init` write?"
+    options:
+      - "A Dockerfile only"
+      - "A Dockerfile and a Makefile"
+      - text: "A `Dockerfile`, a `compose.yaml`, a `.dockerignore` and a `README.Docker.md`"
+        correct: true
+      - "A `devcontainer.json` and a Dockerfile"
+    explain: "The README explains how to build and run the project, and how to deploy the image elsewhere."
+
+  - id: e-init-script
+    question: "Can `docker init` run in a CI job with its answers given as flags?"
+    options:
+      - "Yes, with `--template` and `--port`"
+      - "Yes, with `--yes` it takes every default"
+      - text: "No: `--version` is its only flag, and it asks everything else interactively, in a terminal"
+        correct: true
+      - "Yes, from a YAML answers file"
+    explain: "It is a starting point for a person. Commit what it writes, and review it, rather than generating it in CI."
+
+  - id: e-init-exists
+    question: "You run `docker init` in a folder where it already wrote its files. What happens?"
+    options:
+      - "It merges its template into your files"
+      - "It writes the new files beside the old ones with a `.new` suffix"
+      - text: "It warns that the files exist and asks whether to overwrite them, with No as the default; Yes replaces all of them"
+        correct: true
+      - "It refuses and exits"
+    explain: "Overwritten files cannot be recovered, so copy away files you changed before answering y."
+
+  - id: e-init-checks
+    question: "`docker build --check .` on the Python Dockerfile that `docker init` generated reports two warnings. Which one changes how the container behaves?"
+    options:
+      - "FromAsCasing: `FROM … as base` mixes cases"
+      - text: "JSONArgsRecommended: the shell form `CMD python app.py` makes `/bin/sh -c` PID 1, so SIGTERM never reaches Python"
+        correct: true
+      - "Both are cosmetic"
+      - "Neither: `--check` only reports style"
+    explain: "The first is cosmetic. The second is why `docker stop` waits 10 seconds and kills the container with SIGKILL, exit 137."
+
+  - id: e-init-pid1
+    question: "After switching to `CMD [\"python\", \"app.py\"]`, `docker stop` still takes 10 seconds and the container exits with 137. `init: true` in compose.yaml makes it stop at once with 143. Why?"
+    options:
+      - "`init: true` sends SIGKILL instead of SIGTERM"
+      - text: "Python as PID 1 has no handler for SIGTERM, and the kernel ignores signals to PID 1 that it does not handle; docker-init becomes PID 1 and passes SIGTERM on to Python, which dies of it"
+        correct: true
+      - "`init: true` shortens the stop timeout to 0 seconds"
+      - "The exec form only works with an init process"
+    explain: "143 is 128 + 15: killed by SIGTERM. 137 is 128 + 9: killed by SIGKILL after the timeout."
+
+  - id: e-dc-where
+    question: "Where do editors and the dev container CLI look for a dev container's configuration?"
+    options:
+      - text: "`.devcontainer/devcontainer.json`, or `.devcontainer.json` in the project's root"
+        correct: true
+      - "`compose.yaml`'s `x-devcontainer` key"
+      - "`~/.docker/devcontainer.json`"
+      - "A label on the image"
+    explain: "The file sits next to the code and is committed with it, so everyone opens the same environment."
+
+  - id: e-dc-ports
+    question: "A `devcontainer.json` has `\"forwardPorts\": [8000]`. After `devcontainer up`, `docker ps` shows an empty Ports column. Why?"
+    options:
+      - "The port is published on a random host port"
+      - text: "`forwardPorts` asks the editor to forward the port through its own connection; the CLI publishes nothing. `appPort` publishes, like `-p`"
+        correct: true
+      - "Ports are published only after `postStartCommand` finishes"
+      - "forwardPorts needs `--network host`"
+    explain: "`\"appPort\": [\"8081:8000\"]` puts `0.0.0.0:8081->8000/tcp` in the Ports column."
+
+  - id: e-dc-find
+    question: "How does the dev container CLI find the container it created for a folder, on the next `up` or `exec`?"
+    options:
+      - "By the container's name, which is the folder's name"
+      - text: "By labels on the container: `devcontainer.local_folder` and `devcontainer.config_file`"
+        correct: true
+      - "By a state file in `.devcontainer/`"
+      - "By the image's ID"
+    explain: "The same label removes it: `docker rm -f -v $(docker ps -aq --filter label=devcontainer.local_folder=$PWD)`. The CLI has no `down` command."
+
+  - id: e-dc-order
+    question: "In what order do the lifecycle commands run when a dev container is created and an editor attaches?"
+    options:
+      - "postCreate, onCreate, postStart, postAttach"
+      - text: "initialize, onCreate, updateContent, postCreate, postStart, postAttach"
+        correct: true
+      - "onCreate, initialize, postStart, postCreate, postAttach"
+      - "All at once, in parallel"
+    explain: "Only a command given as an object runs its entries in parallel; the stages themselves run in order."
+
+  - id: e-dc-initialize
+    question: "Where does `initializeCommand` run?"
+    options:
+      - "In the container, as root"
+      - "In the container, as the remote user"
+      - text: "On the host, where the CLI or the editor runs, before the container exists, on every `up`"
+        correct: true
+      - "In a separate build container"
+    explain: "Use it for work on the host, such as preparing a file the container will mount."
+
+  - id: e-dc-env
+    question: "A dev container sets `containerEnv` APP_ENV=dev and `remoteEnv` TOOLS=on. Which of them does a shell opened with `docker exec` see?"
+    options:
+      - "Both"
+      - text: "Only APP_ENV: containerEnv is set on the container itself, remoteEnv only on the processes the tool starts"
+        correct: true
+      - "Only TOOLS"
+      - "Neither"
+    explain: "`devcontainer exec` sees both."
+
+  - id: e-dc-uid
+    question: "On a Linux host, a dev container with `\"remoteUser\": \"dev\"` is started by a user with UID 1500. Files the container creates in the workspace belong to UID 1500 on the host. How?"
+    options:
+      - "The bind mount maps UIDs"
+      - text: "The CLI builds an extra `-uid` image whose layer changes `dev`'s UID and GID to the caller's, 1500"
+        correct: true
+      - "The container runs as root and chowns every file"
+      - "It uses a user namespace"
+    explain: "It happens only on Linux, only when remoteUser or containerUser is set, and `\"updateRemoteUserUID\": false` turns it off."
+
+  - id: e-dc-lock
+    question: "What does `devcontainer-lock.json` do, and what does `devcontainer up --frozen-lockfile` add?"
+    options:
+      - "It locks the container against a second `up`"
+      - text: "It pins each published Feature's version to a digest; `--frozen-lockfile` fails the `up` if the lockfile is missing or would change"
+        correct: true
+      - "It stores the container's ID"
+      - "It pins the base image"
+    explain: "Commit it, as you would a package lockfile, and use `--frozen-lockfile` in CI."
+
+  - id: e-dc-features
+    question: "What is a dev container Feature?"
+    options:
+      - "A VS Code extension"
+      - text: "A packaged install script, with options, that the CLI adds to the image as build steps"
+        correct: true
+      - "A Compose service that runs beside the dev container"
+      - "A Docker Desktop extension"
+    explain: "Features are published as OCI artifacts, or kept locally in `.devcontainer/`, and run as root during the build."
+
+  - id: e-lr-hide
+    question: "A Compose service for a Node app bind-mounts `.:/app`. The image ran `npm ci` in `/app`, but the container fails with `MODULE_NOT_FOUND`. Why?"
+    options:
+      - "npm ci failed silently during the build"
+      - text: "The mount hides everything the image had in `/app`, including `node_modules`; the host folder has none"
+        correct: true
+      - "Node cannot read bind-mounted files"
+      - "The mount is read-only"
+    explain: "An anonymous volume at `/app/node_modules` keeps the image's folder visible, until it goes stale."
+
+  - id: e-lr-stale
+    question: "With an anonymous volume at `/app/node_modules`, you add a package and run `docker compose up -d --build`. The app still cannot find it. What do you run?"
+    options:
+      - "`docker compose restart`"
+      - "`docker compose build --no-cache`"
+      - text: "`docker compose up -d --build -V`, which gives the containers new anonymous volumes filled from the new image"
+        correct: true
+      - "`docker volume prune` while the project runs"
+    explain: "Compose reuses a service's anonymous volumes across recreation, so the old modules survive the rebuild. `-V` is `--renew-anon-volumes`."
+
+  - id: e-lr-orphans
+    question: "What does each `docker compose up -V` leave behind?"
+    options:
+      - "Nothing"
+      - "A stopped container"
+      - text: "The previous anonymous volume, dangling: `docker volume ls -q --filter dangling=true` lists it"
+        correct: true
+      - "An untagged image for each service"
+    explain: "Remove them with `docker volume rm` or `docker volume prune`, which removes unused anonymous volumes only."
+
+  - id: e-lr-actions
+    question: "In `develop.watch`, which action fits a change to `package.json`?"
+    options:
+      - "`sync`"
+      - text: "`rebuild`, which builds the image again and recreates the container"
+        correct: true
+      - "`sync+restart`"
+      - "None; watch ignores package.json"
+    explain: "`sync` copies source files into the running container, `sync+restart` also restarts it, and `rebuild` is for what the image's build uses."
+
+  - id: e-lr-direction
+    question: "A test run inside a container writes a report to `/app/report.html`. With Compose watch syncing `.` to `/app`, where is the report?"
+    options:
+      - "On the host, in the project folder"
+      - text: "Only in the container: watch copies host changes in, never container changes out"
+        correct: true
+      - "In both places"
+      - "Nowhere; watch makes /app read-only"
+    explain: "A bind mount shares both ways; watch is one way. Use a mount, or `docker compose cp`, for output you want on the host."
+
+  - id: e-lr-wsl
+    question: "On Windows with WSL 2, a dev server in a container never reloads, although the project is bind-mounted. The project is on `C:` and mounted from `/mnt/c/…`. What fixes it?"
+    options:
+      - "Enable polling in Docker Desktop's settings"
+      - text: "Keep the project in the WSL Linux file system, such as `~/app` in the distribution, which gives change events and faster access"
+        correct: true
+      - "Mount it read-only"
+      - "Use `--privileged`"
+    explain: "Linux containers only receive inotify events for files in the Linux file system. Polling in the dev server works too, at a cost in CPU."
+
+  - id: e-lr-cost
+    question: "Why does a bind mount cost more on Docker Desktop than on a Linux host?"
+    options:
+      - "Desktop copies the whole folder on every start"
+      - text: "The Engine runs in a VM, so every file access from a container crosses Desktop's file sharing to the host; on Linux the mount is the same file system"
+        correct: true
+      - "Desktop mounts use FUSE inside the container"
+      - "It costs the same"
+    explain: "Synchronized file shares, or Compose watch, avoid the cost for large projects."
+
+  - id: e-dbg-address
+    question: "`node --inspect app.js` in a container, published with `-p 127.0.0.1:9229:9229`, cannot be reached from the host. What must change?"
+    options:
+      - "Publish with `-p 9229:9229`"
+      - text: "Start the inspector with `--inspect=0.0.0.0:9229`, so it listens on the container's network address, not only its loopback"
+        correct: true
+      - "Add `--network host`"
+      - "Use port 9230"
+    explain: "A published port forwards to the container's address. Keep the host side on 127.0.0.1."
+
+  - id: e-dbg-public
+    question: "Why must a debug port never be published on every interface?"
+    options:
+      - "It slows the app down"
+      - "Debuggers only work from localhost"
+      - text: "Whoever connects can evaluate any code in the process, so an open debug port is remote code execution"
+        correct: true
+      - "It conflicts with the app's port"
+    explain: "`Debugger.evaluateOnCallFrame` or DAP's `evaluate` run whatever expression they are sent."
+
+  - id: e-dbg-host
+    question: "A debugger in another container on the same network connects to `http://api:9229/json/version` and gets `400 Bad Request`. The same request by IP address works. Why?"
+    options:
+      - "The service name does not resolve"
+      - text: "Node's inspector answers only when the Host header is localhost or an IP address, to defend against DNS rebinding"
+        correct: true
+      - "The inspector only accepts connections from the host"
+      - "Port 9229 is not exposed on the network"
+    explain: "Its error message, `WebSockets request was expected`, does not say that. Connect by IP, or send `Host: localhost`."
+
+  - id: e-dbg-wait
+    question: "A bug is in startup code, which has run before you can attach. Which options make the runtime wait for the debugger?"
+    options:
+      - text: "Node's `--inspect-wait` or `--inspect-brk`, and debugpy's `--wait-for-client`"
+        correct: true
+      - "`docker run --init`"
+      - "`restart: on-failure`"
+      - "`docker start --attach`"
+    explain: "`--inspect-brk` also pauses on the first line. With debugpy, the program starts after the client's `configurationDone`, so breakpoints are set first."
+
+  - id: e-dbg-paths
+    question: "What do `localRoot` and `remoteRoot` in a VS Code attach configuration do?"
+    options:
+      - "They choose where the debugger's logs go"
+      - text: "They map paths between your editor's copy of the code and the container's, in both directions"
+        correct: true
+      - "They mount the local folder into the container"
+      - "They set the container's working directory"
+    explain: "Without them, breakpoints on `~/src/api/app.js` match nothing in a container that runs `/app/app.js`. debugpy calls it `pathMappings`."
+
+  - id: e-dbg-override
+    question: "`compose.debug.yaml` sets the service's `command` and one entry in `ports`. Run with `-f compose.yaml -f compose.debug.yaml`, what is the result?"
+    options:
+      - "Both files' commands run"
+      - text: "The command is replaced, and the ports are added to the main file's"
+        correct: true
+      - "The ports are replaced, and the commands are merged"
+      - "The second file replaces the whole service"
+    explain: "Compose's merge replaces single values and appends to sequences such as `ports`."
+
+  - id: e-dbg-probe
+    question: "A container runs debugpy with `--wait-for-client`, and a readiness check connects to port 5678 and closes. What happens?"
+    options:
+      - "The check passes and nothing else changes"
+      - text: "debugpy takes the check's connection as its debugger; the program keeps waiting and a real debugger cannot attach"
+        correct: true
+      - "debugpy starts the program when the check connects"
+      - "debugpy restarts"
+    explain: "Wait for the port without connecting, for example by reading `/proc/net/tcp` in the container."
+
+  - id: e-dbg-docker-debug
+    question: "What does `docker debug` give you that `docker exec` does not?"
+    options:
+      - "A faster exec"
+      - text: "A shell with its own toolbox in any container or image, even one without a shell, without changing the image"
+        correct: true
+      - "A debugger attached to the container's main process"
+      - "Root access to the Docker Desktop VM"
+    explain: "It ships with Docker Desktop. Changes to images and stopped containers are discarded; in a running container, file changes are real."
+
+  - id: e-off-difference
+    question: "What is the difference between Docker Build Cloud and Docker Offload?"
+    options:
+      - "Offload is Build Cloud's new name"
+      - text: "Build Cloud runs builds in the cloud; Offload runs the whole Engine there, builds and containers"
+        correct: true
+      - "Build Cloud runs containers, Offload runs builds"
+      - "Offload only works in CI"
+    explain: "With Build Cloud, containers still run on your Engine. With Offload, Docker Desktop tunnels to a daemon in the cloud."
+
+  - id: e-off-idle
+    question: "An Offload session went idle and stayed idle for more than 5 minutes. What happened to its containers, images and volumes?"
+    options:
+      - "They were copied to your local Engine"
+      - "They were paused until the next session"
+      - text: "They were deleted with the environment; only what you pushed to a registry is left"
+        correct: true
+      - "They are kept for 24 hours"
+    explain: "Offload environments are ephemeral. Push images before a session ends."
+
+  - id: e-off-vdi
+    question: "Why does Docker recommend Offload for virtual desktops without nested virtualization?"
+    options:
+      - text: "Docker Desktop needs virtualization for its Linux VM, and with Offload the Engine runs in the cloud instead"
+        correct: true
+      - "Offload makes a virtual desktop support nested virtualization"
+      - "Offload is cheaper than Docker Desktop"
+      - "Virtual desktops cannot reach Docker Hub"
+    explain: "The CLI and Dashboard run on the virtual desktop; the Engine does not."
+
+  - id: e-off-cloud-load
+    question: "A Build Cloud build finishes successfully, but `docker run` on your machine reports that the image is not found. Why?"
+    options:
+      - text: "The build ran on the cloud builder and its result stays there unless you ask for it with `--load` or `--push`"
+        correct: true
+      - "Build Cloud images can only run on Build Cloud"
+      - "The image was built for the wrong architecture, so the Engine hides it"
+      - "Build Cloud deletes images when the build ends"
+    explain: "Build Cloud moves the build only; containers still run on your Engine, so the image has to come back to it with `--load`, or go to a registry with `--push`."
+
+  - id: e-off-host-size
+    question: "What are the resources of an Offload cloud host, and how do you get a different size?"
+    options:
+      - "They match the CPUs and memory your Docker Desktop VM is set to"
+      - text: "4 vCPUs and 8 GiB of memory; other sizes go through Docker's sales team"
+        correct: true
+      - "8 vCPUs and 16 GiB, fixed, with no other option"
+      - "You choose per session with `docker offload start --cpus` and `--memory`"
+    explain: "`docker offload start --gpu` requests an engine with a GPU, but a host's CPU and memory are not set from the CLI."
+
+  - id: e-off-prompts
+    question: "When does the Dashboard ask an Offload user whether they are still there?"
+    options:
+      - "Only once, 5 minutes after the session starts"
+      - "Every 30 minutes, whatever the activity"
+      - text: "After 3 minutes with no activity, every 3 hours in a long session, and every hour after 8 cumulative hours in a day"
+        correct: true
+      - "Never: sessions end without a prompt"
+    explain: "The 8-hour counter resets each day. At a prompt you can choose **Ask me again later** or **Idle now**, and doing nothing lets the session go idle by itself."
+
+  - id: e-off-mounts-work
+    question: "A container runs in Docker Offload with `-v ./src:/app` and `-p 8080:80`. What happens?"
+    options:
+      - "Neither works: bind mounts and published ports need a local Engine"
+      - "The mount works, but the port is only reachable from inside the cloud environment"
+      - text: "Both work — the mount serves your local folder and `localhost:8080` answers — but every file the container reads from the mount crosses the network"
+        correct: true
+      - "The port works, and the mount silently gives an empty folder"
+    explain: "Offload keeps bind mounts and port forwarding working so the tools behave as they do locally. The cost is that the files are on your machine and the container is not, so keep mounts small and test the loop before relying on it."
+
+  - id: e-off-fair-use
+    question: "What is Docker Offload's fair use limit?"
+    options:
+      - "8 sessions per user per day, of any length"
+      - "One hour per session, with no daily total"
+      - text: "8 compute hours per named user per day, across all their sessions, after which Docker may apply session management at its discretion"
+        correct: true
+      - "There is no limit on a Business subscription"
+    explain: "It is a separate rule from idling: a session also goes idle after 3 minutes without activity, and is terminated 5 minutes after that."
+
+  - id: e-off-requirements
+    question: "What does a developer need before `docker offload start` will work?"
+    options:
+      - "Any Docker Desktop version and a personal Pro subscription"
+      - text: "Docker Desktop 4.68 or later and signed in, with a Docker Business subscription and a Docker Offload subscription for the organization"
+        correct: true
+      - "Docker Engine on Linux, with no Desktop needed"
+      - "Only an internet connection: Offload is included with Docker Desktop"
+    explain: "A developer checks for the **Docker Offload** toggle in the Dashboard's header. If it is missing, **Settings** > **Docker Offload** > **Enable Docker Offload** may be off, or an administrator has to grant access."
+
+  - id: e-off-fetch-in-build
+    question: "Why does Docker's advice for a remote Engine say to fetch large files during the build, with `ADD` or `RUN curl`, rather than copying them from your project?"
+    options:
+      - "`ADD` is cached and `COPY` is not"
+      - "Files copied from the project are deleted when the session ends"
+      - text: "A file fetched during the build travels from the internet to the cloud host directly, instead of being uploaded through your connection"
+        correct: true
+      - "`RUN curl` runs in parallel and `COPY` does not"
+    explain: "The same reasoning drives the rest of the advice: a `.dockerignore` close to your `.gitignore`, slim base images, multi-stage builds, and parallel build tools such as `make --jobs=4`."
+
+  - id: e-off-status-fields
+    question: "`docker offload status --format json` prints both `status` and `engineStatus`. What is the difference?"
+    options:
+      - "`status` is the local Engine's state and `engineStatus` the cloud one's"
+      - text: "`status` is the session's state and `engineStatus` is the cloud engine's"
+        correct: true
+      - "They are the same value under two names, kept for compatibility"
+      - "`status` is the subscription's state and `engineStatus` the session's"
+    explain: "`--format json` also works where the pretty format cannot: run with no terminal, the pretty format fails with `could not open a new TTY: open /dev/tty: device not configured` and exit status 1."
+
+  - id: e-init-templates
+    question: "Which templates does `docker init` offer, and how does it use the folder it runs in?"
+    options:
+      - "One per language it finds installed on the machine"
+      - "Three: Node, Python and Other"
+      - text: "Eight — ASP.NET Core, Go, Java, Node, PHP with Apache, Python, Rust and Other — with the platform it detects put at the top, marked `(detected)`"
+        correct: true
+      - "None: it reads the project and writes its files without asking"
+    explain: "**Other** is a general-purpose starting point, and the Java template packages the application with Maven as an uber jar."
+
+  - id: e-lr-three-ways
+    question: "What are the three ways to see a source edit in a running container?"
+    options:
+      - "Rebuild, `docker cp`, or restart the container"
+      - "Compose watch, `docker exec`, or a named volume"
+      - text: "Rebuild the image, bind-mount the source under a server that reloads itself, or use Compose watch"
+        correct: true
+      - "Only a bind mount: the other two always need a restart"
+    explain: "Compose watch copies changed files into the container, or rebuilds, per rule — so nothing is mounted, and nothing the image installed is hidden."
+
+  - id: e-lr-watch-ignore
+    question: "A Compose watch sync rule copies the project into `/app`. Why does a real Node project put `node_modules` in that rule's `ignore`?"
+    options:
+      - "Because watch cannot copy folders, only files"
+      - "Because `node_modules` is in `.dockerignore` already, so copying it would fail"
+      - text: "So the host's `node_modules` is not copied over the modules the image installed"
+        correct: true
+      - "To keep the rebuild rule from firing on every install"
+    explain: "The `rebuild` rule watches `package.json` instead, so a dependency change rebuilds the image rather than syncing files into it."
+
+  - id: e-cmd-watch
+    question: "The project in the current folder is already up. Start Compose watch for it without starting the services again."
+    accept:
+      - docker compose watch --no-up
+    pattern: '^docker compose watch --no-up$'
+    explain: "Without `--no-up`, watch builds and starts the project first."
+
+  - id: e-cmd-dc-up
+    question: "Create and start the dev container described in the current folder's `.devcontainer/devcontainer.json`, with the dev container CLI."
+    accept:
+      - devcontainer up --workspace-folder .
+      - devcontainer up --workspace-folder ./
+    pattern: '^devcontainer up --workspace-folder \.\/?$'
+    explain: "It prints a JSON line with `outcome`, `containerId` and `remoteUser`."
+
+  - id: e-cmd-debug-up
+    question: "Start the project in the current folder in the background with `compose.yaml` and the override `compose.debug.yaml`."
+    accept:
+      - docker compose -f compose.yaml -f compose.debug.yaml up -d
+      - docker compose -f compose.yaml -f compose.debug.yaml up --detach
+    pattern: '^docker compose (-f|--file) compose\.yaml (-f|--file) compose\.debug\.yaml up (-d|--detach)$'
+    explain: "The order matters: later files override earlier ones."
+
+  - id: e-cmd-offload-json
+    question: "Print the state of Docker Offload in a form a script can read."
+    accept:
+      - docker offload status --format json
+      - docker offload status -f json
+      - docker offload status --format=json
+    pattern: '^docker offload status (--format[ =]|-f )json$'
+    explain: "The default pretty format needs a terminal; from a script it fails with `Could not open a new TTY`."
+
+practical:
+  intro: Starting resets the sandbox. Work under ~/lab/exam.
+  tasks:
+    - id: p-watch
+      title: From a bind mount to Compose watch
+      goal: |
+        `~/lab/exam/web` runs the service **web** with its `src` folder bind-mounted into the container. Change `compose.yaml` so that nothing is mounted, and instead:
+
+        - `develop.watch` **syncs** `./src` to `/app/src`
+        - a change to `./Dockerfile` **rebuilds** the service
+
+        Then bring the project up again, built from the current files, so that it still answers on `localhost:8083`.
+      hints:
+        - "Remove the `volumes` entry, and add `develop:` with `watch:` and two rules, one with `action: sync`, `path` and `target`, and one with `action: rebuild` and `path`."
+        - "`docker compose up -d --build` recreates the container without the mount."
+      setup: |
+        docker compose -p web down -v --rmi local >/dev/null 2>&1 || true
+        rm -rf /home/learner/lab/exam/web && mkdir -p /home/learner/lab/exam/web/src && cd /home/learner/lab/exam/web
+        cat > src/server.js <<'EOF'
+        require("node:http").createServer((req, res) => res.end("exam web v1\n")).listen(3000);
+        EOF
+        cat > Dockerfile <<'EOF'
+        FROM node:24-alpine
+        WORKDIR /app
+        COPY src ./src
+        CMD ["node", "--watch", "src/server.js"]
+        EOF
+        cat > compose.yaml <<'EOF'
+        services:
+          web:
+            build: .
+            ports: ["8083:3000"]
+            volumes:
+              - ./src:/app/src
+        EOF
+        docker pull -q node:24-alpine >/dev/null 2>&1
+        docker compose up -d --build --quiet-build >/dev/null 2>&1
+      checks:
+        - name: compose.yaml mounts nothing into web
+          run: cd /home/learner/lab/exam/web && docker compose config --format json | jq -r '.services.web.volumes // [] | length'
+          expect: "0"
+        - name: watch syncs ./src to /app/src
+          run: cd /home/learner/lab/exam/web && docker compose config --format json | jq -r '.services.web.develop.watch[]? | select(.action == "sync") | .path + " " + .target'
+          expect: /home/learner/lab/exam/web/src /app/src
+        - name: a change to the Dockerfile rebuilds
+          run: cd /home/learner/lab/exam/web && docker compose config --format json | jq -r '.services.web.develop.watch[]? | select(.action == "rebuild") | .path'
+          expect: /home/learner/lab/exam/web/Dockerfile
+        - name: the running container has no mounts
+          run: docker inspect web-web-1 --format '{{len .Mounts}}'
+          expect: "0"
+        - name: web answers on localhost:8083
+          run: curl -s --max-time 3 localhost:8083
+          expect: exam web v1
+          within: 30
+      solution: |
+        cd /home/learner/lab/exam/web
+        cat > compose.yaml <<'EOF'
+        services:
+          web:
+            build: .
+            ports: ["8083:3000"]
+            develop:
+              watch:
+                - action: sync
+                  path: ./src
+                  target: /app/src
+                - action: rebuild
+                  path: ./Dockerfile
+        EOF
+        docker compose up -d --build
+
+    - id: p-debugpy
+      title: A service that waits for its debugger
+      goal: |
+        `~/lab/exam/worker` has `app.py`, a small web server on port 8000. Build an image **worker:debug** from `python:3.14-slim` that installs **debugpy** and runs `app.py` under it, with frozen modules off, the debug server listening on **every address of the container on port 5678**, and the program **waiting for a debugger** before it starts.
+
+        Run it as the container **worker**, in the background, with port 5678 published on the node's **127.0.0.1** only, and port 8000 on 127.0.0.1:8000.
+
+        Do not connect to port 5678: a connection would be taken as the debugger. The checks do not connect either.
+      hints:
+        - "`RUN pip install --no-cache-dir debugpy`, then `CMD [\"python\", \"-Xfrozen_modules=off\", \"-m\", \"debugpy\", \"--listen\", \"0.0.0.0:5678\", \"--wait-for-client\", \"app.py\"]`."
+        - "`-p 127.0.0.1:5678:5678 -p 127.0.0.1:8000:8000`."
+        - "Its logs stay empty until a debugger attaches: `app.py` has not started."
+      setup: |
+        docker rm -f -v worker >/dev/null 2>&1 || true
+        docker rmi worker:debug >/dev/null 2>&1 || true
+        rm -rf /home/learner/lab/exam/worker && mkdir -p /home/learner/lab/exam/worker && cd /home/learner/lab/exam/worker
+        cat > app.py <<'EOF'
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"worker ok\n")
+
+        print("listening on 8000", flush=True)
+        HTTPServer(("0.0.0.0", 8000), Handler).serve_forever()
+        EOF
+        docker pull -q python:3.14-slim >/dev/null 2>&1
+      checks:
+        - name: worker:debug has debugpy
+          run: docker run --rm --entrypoint pip worker:debug show debugpy 2>/dev/null | head -n 1
+          expect: "Name: debugpy"
+        - name: worker runs app.py under debugpy, waiting, with frozen modules off
+          run: docker exec worker cat /proc/1/cmdline | tr '\0' ' '
+          match: '(?=.*-Xfrozen_modules=off )(?=.*-m debugpy )(?=.*--listen 0\.0\.0\.0:5678 )(?=.*--wait-for-client ).*app\.py ?'
+        - name: the debug server listens on every address, port 5678
+          run: docker exec worker awk '$2 == "00000000:162E" && $4 == "0A"' /proc/net/tcp | wc -l
+          expect: "1"
+          within: 30
+        - name: 5678 and 8000 are published on 127.0.0.1 only
+          run: docker inspect worker --format '{{range $p, $b := .HostConfig.PortBindings}}{{$p}}={{range $b}}{{.HostIp}}:{{.HostPort}}{{end}} {{end}}'
+          expect: 5678/tcp=127.0.0.1:5678 8000/tcp=127.0.0.1:8000
+        - name: app.py is still waiting for a debugger
+          run: docker logs worker 2>&1 | grep -c "listening on 8000" || true
+          expect: "0"
+      solution: |
+        cd /home/learner/lab/exam/worker
+        cat > Dockerfile <<'EOF'
+        FROM python:3.14-slim
+        RUN pip install --no-cache-dir debugpy==1.8.22
+        WORKDIR /app
+        COPY app.py .
+        CMD ["python", "-Xfrozen_modules=off", "-m", "debugpy", "--listen", "0.0.0.0:5678", "--wait-for-client", "app.py"]
+        EOF
+        docker build -q -t worker:debug .
+        docker run -d --name worker -p 127.0.0.1:5678:5678 -p 127.0.0.1:8000:8000 worker:debug

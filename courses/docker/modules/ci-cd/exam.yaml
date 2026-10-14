@@ -1,0 +1,739 @@
+id: ci-cd-exam
+title: "[[ci-cd]] exam: CI/CD"
+intro: |
+  The practical part asks you to write a release workflow that tags a Git tag with metadata-action and pushes it with act, to fix a pipeline so that it deploys the digest it tested, and to build and push an image with rootless BuildKit and no daemon.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-order
+    question: "In which order should an image pipeline's stages run?"
+    options:
+      - "build, push, test, scan, deploy"
+      - text: "lint, build, test, scan, push, deploy"
+        correct: true
+      - "lint, build, push, scan, test, deploy"
+      - "build, scan, push, deploy, test"
+    explain: "Cheap checks first, and nothing leaves the runner until the image has been tested and scanned. Deploy comes last and runs what push returned."
+
+  - id: e-rebuild
+    question: "A deploy job builds the image again from the same commit, instead of using the one the build job tested. What is wrong with that?"
+    options:
+      - "Nothing, the same commit gives the same image"
+      - text: "It is another image, with its own digest, that nobody tested; base images and packages may have changed in between"
+        correct: true
+      - "Deploy jobs cannot run docker build"
+      - "It uses twice the registry storage"
+    explain: "Build once, test that image, deploy its digest."
+
+  - id: e-outputs
+    question: "A step with `id: push` writes `digest=sha256:…` to `$GITHUB_OUTPUT`. What makes it readable in another job?"
+    options:
+      - "Nothing: step outputs are global"
+      - text: "The job declares `outputs: digest: ${{ steps.push.outputs.digest }}`, and the other job has `needs:` on it and reads `needs.<job>.outputs.digest`"
+        correct: true
+      - "An `env:` entry at the top of the workflow"
+      - "Uploading `$GITHUB_OUTPUT` as an artifact"
+    explain: "Step outputs are only visible in their job. The job must declare them as its outputs, and a job that needs it reads them."
+
+  - id: e-actionlint
+    question: "What does actionlint do that `act` does not?"
+    options:
+      - "It runs the workflow on GitHub"
+      - text: "It checks a workflow file without running it: syntax, expressions, `needs`, action inputs and shell scripts"
+        correct: true
+      - "It pins actions to commit SHAs"
+      - "It uploads the workflow's logs"
+    explain: "actionlint is a static checker. act runs the jobs."
+
+  - id: e-act-job
+    question: "A workflow has jobs `lint`, `build` and `deploy`. How do you run only `build` with act?"
+    accept:
+      - act -j build
+      - act --job build
+      - act push -j build
+      - act push --job build
+    pattern: '^act( push)? (-j|--job) build$'
+    explain: "`-j` runs one job alone, without the jobs it needs."
+
+  - id: e-git-context
+    question: "build-push-action has no `context` input. What does it build from?"
+    options:
+      - "The runner's working directory"
+      - text: "The Git context of the commit, fetched by BuildKit, so files that earlier steps wrote are not in it"
+        correct: true
+      - "The repository's default branch"
+      - "Nothing: `context` is required"
+    explain: "`context: .` builds from the working directory, after `actions/checkout`."
+
+  - id: e-ghcr
+    question: "A job logs in to `ghcr.io` with `GITHUB_TOKEN` and its push is denied. What is missing?"
+    options:
+      - "A personal access token"
+      - text: "`permissions: packages: write` on the job"
+        correct: true
+      - "`logout: false` on login-action"
+      - "A `registry-auth` input"
+    explain: "The job's token only gets the permissions the workflow gives it."
+
+  - id: e-fork-secrets
+    question: "Why should a workflow skip logging in and pushing for `pull_request` events?"
+    options:
+      - "Pull requests cannot build images"
+      - text: "Runs for pull requests from forks get no secrets, and a pull request should not publish an image anyway"
+        correct: true
+      - "login-action fails on merge commits"
+      - "Pushes from pull requests are always rejected by Docker Hub"
+    explain: "Guard both with `github.event_name != 'pull_request'`."
+
+  - id: e-provenance-default
+    question: "Which provenance does build-push-action add by default to an image it pushes from a public repository?"
+    options:
+      - "None"
+      - "`mode=min`"
+      - text: "`mode=max`"
+        correct: true
+      - "An SBOM only"
+    explain: "`mode=max` in public repositories, `mode=min` in private ones, none for images that are only loaded."
+
+  - id: e-pin
+    question: "Which `uses:` line cannot be changed by the owner of the action's repository after you review it?"
+    options:
+      - "`docker/build-push-action@v7`"
+      - "`docker/build-push-action@v7.4.0`"
+      - text: "`docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc`"
+        correct: true
+      - "`docker/build-push-action@main`"
+    explain: "Tags and branches can be moved; a full commit SHA always names the same code."
+
+  - id: e-default-tags
+    question: "metadata-action has `images: acme/web` and no `tags` input. What does a push to the branch `feature/login` produce?"
+    options:
+      - "`acme/web:latest`"
+      - text: "`acme/web:feature-login`"
+        correct: true
+      - "`acme/web:feature/login`"
+      - "`acme/web:sha-…`"
+    explain: "The default tags include `type=ref,event=branch`, and `/` is not allowed in a tag, so it becomes `-`."
+
+  - id: e-semver
+    question: "With `type=semver,pattern={{version}}` and `type=semver,pattern={{major}}.{{minor}}`, which tags does the Git tag `v2.5.1` get?"
+    options:
+      - "`v2.5.1` and `v2.5`"
+      - text: "`2.5.1`, `2.5` and `latest`"
+        correct: true
+      - "`2.5.1` and `2.5`"
+      - "`2.5.1`, `2.5` and `2`"
+    explain: "`{{version}}` drops the `v`, and `latest=auto` adds `latest` for semver tags that are not pre-releases."
+
+  - id: e-prerelease
+    question: "The same workflow runs for the Git tag `v3.0.0-beta.1`. Which tags are made?"
+    options:
+      - "`3.0.0-beta.1`, `3.0` and `latest`"
+      - text: "`3.0.0-beta.1` only"
+        correct: true
+      - "`3.0.0-beta.1` and `latest`"
+      - "None"
+    explain: "A pre-release only gets the full version from any pattern, and no `latest`."
+
+  - id: e-priority
+    question: "Which of metadata-action's tags becomes the `version` output and the `org.opencontainers.image.version` label?"
+    options:
+      - "The last tag"
+      - "The longest tag"
+      - text: "The first tag after sorting by priority"
+        correct: true
+      - "`latest`"
+    explain: "Types have default priorities, semver 900, ref 600, sha 100; `priority=` changes them."
+
+  - id: e-created
+    question: "Two builds of one commit with metadata-action's labels get different digests. Which label is the cause, and what fixes it?"
+    options:
+      - "`revision`; use `format=long`"
+      - text: "`created`, the time of the run; set it from `{{commit_date …}}`"
+        correct: true
+      - "`version`; add `priority=`"
+      - "`source`; set `context: git`"
+    explain: "Labels are in the image config, so a label that holds the current time changes the digest."
+
+  - id: e-annotation-levels
+    question: "Where do metadata-action's annotations go by default, and how do you also put them on the index of a multi-platform image?"
+    options:
+      - text: "On each image manifest; `DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index`"
+        correct: true
+      - "On the index; `DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest`"
+      - "In the image config; `labels:`"
+      - "On the attestation manifest; `provenance: max`"
+    explain: "Registries often read the index's annotations for multi-platform images."
+
+  - id: e-act-event
+    question: "Run the push workflows with act as if the Git tag `v1.0.0` had been pushed, with the payload in `tag.json`."
+    accept:
+      - act push -e tag.json
+      - act push --eventpath tag.json
+      - act -e tag.json push
+    pattern: '^act (push (-e|--eventpath) tag\.json|(-e|--eventpath) tag\.json push)$'
+    explain: "`tag.json` holds `{\"ref\": \"refs/tags/v1.0.0\"}`, which sets `github.ref`."
+
+  - id: e-cold
+    question: "Why does a Dockerfile with perfectly ordered layers still rebuild everything on a hosted runner?"
+    options:
+      - "Hosted runners disable BuildKit"
+      - text: "Each job starts on a new machine with a new builder, so the cache is empty unless it is imported from a backend"
+        correct: true
+      - "GitHub deletes images after each step"
+      - "`push: true` turns off caching"
+    explain: "Export with `cache-to` and import with `cache-from`: gha or a registry."
+
+  - id: e-gha-scope
+    question: "A repository builds `web` and `worker` with `cache-to: type=gha,mode=max` and both runs are always slow. Why?"
+    options:
+      - "gha cache only works for one image per repository"
+      - text: "Both use the default scope, so each run overwrites the other's cache"
+        correct: true
+      - "`mode=max` does not work with gha"
+      - "gha cache expires after one run"
+    explain: "Give each image its own `scope=`."
+
+  - id: e-gha-branch
+    question: "Which gha cache entries can a run on a pull request branch restore?"
+    options:
+      - "Any branch's"
+      - text: "Its own branch's and the default branch's"
+        correct: true
+      - "Only its own branch's"
+      - "Only the default branch's"
+    explain: "Sibling branches cannot read each other's cache entries."
+
+  - id: e-cache-mount
+    question: "Why does `RUN --mount=type=cache,target=/root/.npm npm ci` download every package in CI, even with `cache-to: type=gha,mode=max`?"
+    options:
+      - text: "Cache mounts are not layers, and no cache backend exports them"
+        correct: true
+      - "npm ignores cache mounts in CI"
+      - "`mode=max` skips RUN steps"
+      - "gha cache is read-only for pull requests"
+    explain: "Make dependencies a layer of their own, or use buildkit-cache-dance to save the directories."
+
+  - id: e-registry-cache-fork
+    question: "What should `cache-to` be for pull requests when the cache is `type=registry,ref=acme/web:buildcache`?"
+    options:
+      - "The same as for pushes"
+      - text: "Empty: pull requests import the cache but export nothing"
+        correct: true
+      - "`type=inline`"
+      - "`type=gha`"
+    explain: "Forks cannot push, and a pull request should not overwrite the cache `main` uses."
+
+  - id: e-platform-ways
+    question: "A Rust service must be built for amd64 and arm64 in Actions, quickly, and the team does not want to maintain cross-compilation. What fits?"
+    options:
+      - "`docker/setup-qemu-action` and both platforms on one runner"
+      - text: "One job per platform on `ubuntu-24.04` and `ubuntu-24.04-arm`, pushing by digest, then a job that merges them"
+        correct: true
+      - "Two workflows that each push `acme/web:latest`"
+      - "`platforms: linux/amd64` and a manifest annotation"
+    explain: "Native runners build fast without emulation or cross-compilation. github-builder does the same for you."
+
+  - id: e-push-by-digest
+    question: "What does the merge job of a native-runner build run?"
+    options:
+      - "`docker manifest push`"
+      - text: "`docker buildx imagetools create -t acme/web:latest acme/web@sha256:… acme/web@sha256:…`"
+        correct: true
+      - "`docker buildx build --platform linux/amd64,linux/arm64 --push`"
+      - "`docker tag` for each digest"
+    explain: "It creates an index listing both platform digests and tags it; the platform images are unchanged."
+
+  - id: e-github-builder
+    question: "Why does a job calling `docker/github-builder/.github/workflows/build.yml@v1` need `id-token: write`?"
+    options:
+      - "To push to Docker Hub"
+      - text: "To sign the provenance and the cache entries with the workflow's GitHub identity"
+        correct: true
+      - "To read the repository"
+      - "To start runners of other platforms"
+    explain: "`contents: read` fetches the source; `id-token: write` gives the OIDC token that signing uses."
+
+  - id: e-test-before-push
+    question: "How does a workflow test an image with docker run before build-push-action pushes it?"
+    options:
+      - "`push: true` with `load: true` in one step"
+      - text: "A first build-push-action step with `load: true`, the tests, then a second step with `push: true` that reuses the cache"
+        correct: true
+      - "`outputs: type=docker,push=true`"
+      - "It cannot; push first, then test the pushed image"
+    explain: "The second build has every layer cached, so it only pushes."
+
+  - id: e-wait
+    question: "What does `docker compose up -d --wait` wait for?"
+    options:
+      - "Nothing more than `up -d`"
+      - text: "Every service to be running, and healthy where it has a health check; it fails if one becomes unhealthy or exits"
+        correct: true
+      - "The first log line of each service"
+      - "Every published port to answer"
+    explain: "Without health checks it only waits for containers to start."
+
+  - id: e-always
+    question: "Which condition makes a cleanup step run whether the tests passed or failed?"
+    options:
+      - "`if: success()`"
+      - "`if: failure()`"
+      - text: "`if: always()`"
+        correct: true
+      - "`continue-on-error: true`"
+    explain: "`failure()` is for steps that only matter after a failure, such as printing logs."
+
+  - id: e-compose-exit
+    question: "Start the Compose project with the tests in the foreground, stop everything when a container exits, and exit with the `tests` service's exit code."
+    accept:
+      - docker compose up --abort-on-container-exit --exit-code-from tests
+      - docker compose up --exit-code-from tests --abort-on-container-exit
+      - docker compose up --exit-code-from tests
+    pattern: '^docker compose up ((--abort-on-container-exit )?--exit-code-from tests|--exit-code-from tests --abort-on-container-exit)$'
+    explain: "`--exit-code-from` implies `--abort-on-container-exit`."
+
+  - id: e-testcontainers-port
+    question: "A Testcontainers test starts a container with `with_exposed_ports(8080)`. How does the test find the port on the host?"
+    options:
+      - "It is always 8080"
+      - text: "`get_exposed_port(8080)` returns the free host port Docker chose"
+        correct: true
+      - "It reads it from the Compose file"
+      - "It must set `ports:` itself"
+    explain: "Random ports keep parallel tests from colliding."
+
+  - id: e-ryuk
+    question: "What does Ryuk do?"
+    options:
+      - "It pulls images for Testcontainers in advance"
+      - text: "It removes a test session's containers, networks and volumes once the test process's connection to it closes, even after a crash"
+        correct: true
+      - "It checks that containers are healthy"
+      - "It limits the resources of test containers"
+    explain: "`TESTCONTAINERS_RYUK_DISABLED=true` turns it off; then cleanup is up to the job."
+
+  - id: e-dind-tls
+    question: "A GitLab job uses the `docker:29-dind` service with `DOCKER_TLS_CERTDIR: \"/certs\"`. Which `DOCKER_HOST` does the job's client use?"
+    options:
+      - "`unix:///var/run/docker.sock`"
+      - "`tcp://docker:2375`"
+      - text: "`tcp://docker:2376`, with `DOCKER_TLS_VERIFY=1` and `DOCKER_CERT_PATH=/certs/client`"
+        correct: true
+      - "`tcp://localhost:2376`"
+    explain: "With TLS the daemon listens on 2376; without it, on 2375, where anyone on the network controls it."
+
+  - id: e-socket
+    question: "What does mounting `/var/run/docker.sock` into a CI job give it?"
+    options:
+      - "A daemon of its own"
+      - "Read-only access to images"
+      - text: "The host's daemon: in effect root on the host, and access to every other job's containers"
+        correct: true
+      - "Nothing without `--privileged`"
+    explain: "Only for runners where every job is trusted."
+
+  - id: e-sibling-mount
+    question: "Through a mounted socket, a job runs `docker run -v $PWD:/src alpine ls /src`. Whose `$PWD` does the daemon mount?"
+    options:
+      - "The job container's"
+      - text: "The path of that name on the host, because the daemon resolves bind mounts on its own machine"
+        correct: true
+      - "A copy sent with the request"
+      - "None: bind mounts are refused through a socket"
+    explain: "The new container is a sibling of the job, started by the host's daemon."
+
+  - id: e-rootless-flags
+    question: "Which options let `moby/buildkit:rootless` build in a container without `--privileged`?"
+    options:
+      - "`--user 0`"
+      - text: "`--security-opt seccomp=unconfined --security-opt apparmor=unconfined`, and `--oci-worker-no-process-sandbox` where a new `/proc` cannot be mounted"
+        correct: true
+      - "`--cap-add ALL`"
+      - "`--network host`"
+    explain: "The unconfined profiles let BuildKit create its user namespace; the flag drops the PID namespace for RUN steps."
+
+  - id: e-kaniko
+    question: "A team starts a new daemonless build pipeline on Kubernetes. Why not Kaniko?"
+    options:
+      - "Kaniko needs a Docker daemon"
+      - text: "Google archived it in June 2025; rootless BuildKit fills the same role"
+        correct: true
+      - "Kaniko cannot push to registries"
+      - "Kaniko only builds Windows images"
+    explain: "Rootless BuildKit builds daemonless or as a shared remote builder."
+
+  - id: e-referrers
+    question: "Which copy keeps an image's cosign signature?"
+    options:
+      - "`docker buildx imagetools create -t prod.example.com/web:1 acme/web@sha256:…`"
+      - "`crane copy acme/web@sha256:… prod.example.com/web:1`"
+      - text: "`oras cp -r acme/web@sha256:… prod.example.com/web:1`"
+        correct: true
+      - "`docker pull`, `docker tag` and `docker push`"
+    explain: "Signatures are referrers, separate artifacts, and `-r` copies them with the image."
+
+  - id: e-crane-tag
+    question: "Point `localhost:5000/lab/app:prod` at the digest `sha256:abc` in the same repository with crane, without copying any data."
+    accept:
+      - crane tag localhost:5000/lab/app@sha256:abc prod
+    pattern: '^crane tag localhost:5000/lab/app@sha256:abc prod$'
+    explain: "`crane tag` only adds a tag to a manifest that is already there."
+
+  - id: e-injection
+    question: "A promotion workflow's step runs `docker buildx imagetools create -t acme/web:prod acme/web@${{ inputs.digest }}`. What is the risk?"
+    options:
+      - "None; inputs are always validated"
+      - text: "The input is pasted into the script before the shell runs it, so a crafted value becomes commands"
+        correct: true
+      - "The digest is lowercased"
+      - "imagetools does not accept digests"
+    explain: "Pass inputs through `env`, validate them, and quote the variable."
+
+  - id: e-environment
+    question: "What does `environment: production` on a promotion job add?"
+    options:
+      - "It sets `NODE_ENV=production`"
+      - text: "The environment's protection rules, such as required reviewers and wait timers, and its secrets, which only jobs that name it get"
+        correct: true
+      - "It deploys to a server named production"
+      - "It pins the job to a production runner"
+    explain: "The job waits until the rules allow it."
+
+  - id: e-rollback
+    question: "Production runs `sha256:b7…`, which is broken. What is the rollback?"
+    options:
+      - "Rebuild the previous commit"
+      - "Delete the broken digest from the registry"
+      - text: "Promote the previous digest again, which needs a record of what ran before"
+        correct: true
+      - "Move `latest` back"
+    explain: "Every environment runs a digest, so going back is promoting an older one."
+
+  - id: e-load-driver
+    question: "A job sets up Buildx with the default docker-container driver and builds with build-push-action, with neither `push`, `load` nor `outputs`. What does a later `docker run` of the tag find?"
+    options:
+      - text: "No such image: the result stayed in the builder's cache"
+        correct: true
+      - "The image, because build-push-action always loads"
+      - "The image, pulled from the registry"
+      - "An empty image"
+    explain: "Buildx warns that no output was specified. `load: true` sends the result to the Engine as a tarball."
+
+  - id: e-share-platforms
+    question: "Why does Docker's recipe for sharing an image between jobs work only for single-platform images?"
+    options:
+      - text: "It writes the image with the docker exporter, which does not support manifest lists"
+        correct: true
+      - "upload-artifact cannot upload files over 100 MB"
+      - "docker load can only load images for the runner's platform"
+      - "Each job runs on a different platform"
+    explain: "The docker exporter refuses several platforms. An OCI tarball or a registry can carry them."
+
+  - id: e-named-context-registry
+    question: "A workflow pushes a base image to a registry service on `localhost:5000` and names it in `build-contexts`. Which setup-buildx-action input lets the build reach it?"
+    options:
+      - text: "`driver-opts: network=host`"
+        correct: true
+      - "`driver: docker-container`"
+      - "`buildkitd-flags: --allow-insecure-entitlement network.host`"
+      - "`install: true`"
+    explain: "The builder container then shares the runner's network, where the service's port is published."
+
+  - id: e-check-fails
+    question: "A build-push-action step with `call: check` finds two warnings. What happens to the job?"
+    options:
+      - text: "The step fails with the check's summary as an error annotation, and later steps do not run"
+        correct: true
+      - "The step passes and prints two warnings"
+      - "The step builds the image and marks it with the warnings"
+      - "Only a pull request would fail"
+    explain: "`docker buildx build --call check` exits 1 when a check reports a warning, and the action fails the step."
+
+  - id: e-copy-login
+    question: "A workflow pushes `user/app:1` to Docker Hub, then runs `docker buildx imagetools create --tag ghcr.io/user/app:1 user/app:1`. Which logins does the copy step need?"
+    options:
+      - text: "Both registries, on the runner: the buildx client reads from one and writes to the other"
+        correct: true
+      - "Only ghcr.io; the builder already has Docker Hub's"
+      - "None, the builder copies with the build's credentials"
+      - "Only Docker Hub"
+    explain: "imagetools create does not use the builder. It copies through the client with the credentials in the runner's `config.json`."
+
+  - id: e-prefer-index
+    question: "Which flag makes `docker buildx imagetools create` copy a single image manifest without wrapping it in a new index?"
+    options:
+      - text: "`--prefer-index=false`"
+        correct: true
+      - "`--platform linux/amd64`"
+      - "`--append`"
+      - "`--dry-run`"
+    explain: "`--prefer-index` defaults to true, so a single source manifest becomes an index with a new digest."
+
+  - id: e-registry-auth-mix
+    question: "A login-action step sets both `registry: ghcr.io` and `registry-auth`. What happens?"
+    options:
+      - text: "The step fails with `Cannot use registry-auth with other inputs`"
+        correct: true
+      - "It logs in to ghcr.io and to every registry in the list"
+      - "`registry` is ignored"
+      - "`registry-auth` is ignored"
+    explain: "`registry-auth` excludes `registry`, `username`, `password`, `scope` and `ecr`; only `logout` may be set beside it."
+
+  - id: e-url-completion
+    question: "How do you keep dockerhub-description from rewriting the README's relative links?"
+    options:
+      - text: "Leave `enable-url-completion` out"
+        correct: true
+      - "Set `enable-url-completion: false`"
+      - "Set `image-extensions` to an empty string"
+      - "Set `readme-filepath: README.md` without `./`"
+    explain: "The action reads the input with `Boolean()`, so the string \"false\" turns completion on."
+
+  - id: e-gb-runner-prefix
+    question: "`build.yml` gets `runner` lines `default=ubuntu-24.04` and `linux/arm=ubuntu-24.04-arm`. Which runners build `linux/arm/v7` and `linux/arm64`?"
+    options:
+      - text: "`ubuntu-24.04-arm` for `linux/arm/v7`, `ubuntu-24.04` for `linux/arm64`"
+        correct: true
+      - "`ubuntu-24.04-arm` for both"
+      - "`ubuntu-24.04` for both"
+      - "The call fails, because `linux/arm64` has no rule"
+    explain: "Rules match whole path parts: `linux/arm` matches `linux/arm/v7` but not `linux/arm64`, which falls back to `default`."
+
+  - id: e-gb-source
+    question: "What does `build.yml` use as the build context?"
+    options:
+      - text: "The event's commit, fetched from the Git server by hash (`checksum` and `fetch-by-commit=true`)"
+        correct: true
+      - "The calling job's checked-out folder"
+      - "The branch's newest commit when the build job starts"
+      - "An artifact uploaded by the calling workflow"
+    explain: "There is no checkout; the build's context is a Git URL with the event's ref and commit, so only pushed contents can be built."
+
+  - id: e-gb-sign-push
+    question: "Which call makes `build.yml`'s prepare job fail?"
+    options:
+      - text: "`output: image`, `push: false`, `sign: \"true\"`"
+        correct: true
+      - "`output: image`, `push: false`, `sign: auto`"
+      - "`output: local`, `push: true`"
+      - "`output: image`, `push: true`, `sign: auto`"
+    explain: "Signing attaches signatures to attestation manifests in the registry, so an explicit `sign: \"true\"` without a push fails with `signing attestation manifests requires push to be enabled`. `local` with `push` only warns."
+
+  - id: e-gb-bake-set
+    question: "Why does `set: image.platform=linux/amd64,linux/arm64` in `bake.yml` give one build job?"
+    options:
+      - text: "The line stays one override, so the definition has one platform entry, `linux/amd64,linux/arm64`, and the matrix one entry"
+        correct: true
+      - "`bake.yml` ignores `distribute`"
+      - "Bake builds every platform in one job by design"
+      - "`set` cannot change platforms, so the definition's single default is used"
+    explain: "A `platform` override adds one entry per `--set`, and `bake.yml` reads `set` with `ignoreComma: true`. Give each platform its own line to get a job per platform."
+
+  - id: e-gb-bake-vars
+    question: "A `bake.yml` call has `vars: VERSION=${{ github.sha }}` and the definition declares `variable \"VERSION\" { default = \"dev\" }`. How does the value reach the definition?"
+    options:
+      - text: "As an environment variable of every `buildx bake` the call runs, which overrides the variable's default"
+        correct: true
+      - "As a `--set *.args.VERSION=…` override"
+      - "As a `--build-arg` added to every target"
+      - "It does not; `vars` only works with metadata templates"
+    explain: "`prepare` prints it under **Set envs** next to `BUILDKIT_MULTI_PLATFORM` and `BUILDX_BAKE_GIT_AUTH_TOKEN`. Bake reads an HCL variable's value from the environment variable of the same name."
+
+practical:
+  intro: Starting resets the sandbox. Each task works under ~/lab/exam, beside a registry on port 5000. Run workflows with act in the task's folder.
+  tasks:
+    - id: p-tags
+      title: A release from a Git tag
+      goal: |
+        `~/lab/exam/web` is a Git repository with a Dockerfile and `tag.json`, the event for the Git tag `v2.3.1`. Write `.github/workflows/release.yml` so that a push of a tag starting with `v` builds the folder with Buildx on the node's network, and pushes **localhost:5000/exam/web** with the tags `2.3.1` and `2.3`, **without** `latest`, and with metadata-action's labels. Then run it with `act push -e tag.json`.
+      setup: |
+        docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
+        docker start registry >/dev/null
+        mkdir -p /home/learner/lab/exam/web && cd /home/learner/lab/exam/web
+        printf 'FROM alpine:3.22\nRUN echo "exam" > /msg\nCMD ["cat", "/msg"]\n' > Dockerfile
+        [ -d .git ] || { git init -q -b main && git remote add origin https://github.com/lab/web.git; }
+        git add Dockerfile && git -c user.name=lab -c user.email=lab@example.com commit -qm "web" 2>/dev/null
+        echo '{ "ref": "refs/tags/v2.3.1" }' > tag.json
+        docker pull -q moby/buildkit:buildx-stable-1 >/dev/null
+        for i in 1 2 3 4 5; do curl -s -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 1; done
+      checks:
+        - name: actionlint finds nothing
+          run: cd /home/learner/lab/exam/web && actionlint .github/workflows/release.yml && echo clean
+          expect: clean
+        - name: exam/web has 2.3 and 2.3.1, and no latest
+          run: curl -s localhost:5000/v2/exam/web/tags/list | jq -r '.tags // [] | sort | join(" ")'
+          expect: 2.3 2.3.1
+        - name: 2.3.1 has the version and revision labels
+          run: docker buildx imagetools inspect localhost:5000/exam/web:2.3.1 --format '{{json .Image}}' | jq -r '.config.Labels | "\(.["org.opencontainers.image.version"]) \(.["org.opencontainers.image.revision"])"' | sed "s/$(git -C /home/learner/lab/exam/web rev-parse HEAD)/<commit>/"
+          expect: 2.3.1 <commit>
+      solution: |
+        mkdir -p /home/learner/lab/exam/web/.github/workflows && cat > /home/learner/lab/exam/web/.github/workflows/release.yml <<'EOF'
+        name: release
+
+        on:
+          push:
+            tags: ["v*"]
+
+        jobs:
+          docker:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: actions/checkout@v7
+              - id: meta
+                uses: docker/metadata-action@v6
+                with:
+                  images: localhost:5000/exam/web
+                  flavor: latest=false
+                  tags: |
+                    type=semver,pattern={{version}}
+                    type=semver,pattern={{major}}.{{minor}}
+              - uses: docker/setup-buildx-action@v4
+                with:
+                  driver-opts: network=host
+              - uses: docker/build-push-action@v7
+                with:
+                  context: .
+                  push: true
+                  tags: ${{ steps.meta.outputs.tags }}
+                  labels: ${{ steps.meta.outputs.labels }}
+        EOF
+        cd /home/learner/lab/exam/web && act push -e tag.json > /tmp/exam-tags.log 2>&1; tail -1 /tmp/exam-tags.log
+
+    - id: p-digest
+      title: Deploy what was tested
+      goal: |
+        `~/lab/exam/api/.github/workflows/ci.yml` builds, tests and pushes **localhost:5000/exam/api**, but it has mistakes: actionlint reports them, and its deploy job runs a tag instead of what was pushed. Fix it so that actionlint finds nothing and `act push` in `~/lab/exam/api` runs every job and leaves the container **api** running the pushed image **by digest**, publishing port 8080.
+      setup: |
+        docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
+        docker start registry >/dev/null
+        docker rm -f api test >/dev/null 2>&1
+        mkdir -p /home/learner/lab/exam/api/.github/workflows && cd /home/learner/lab/exam/api
+        printf 'exam api\n' > index.html
+        printf 'FROM busybox:1.37\nCOPY index.html /www/\nEXPOSE 8080\nCMD ["httpd", "-f", "-p", "8080", "-h", "/www"]\n' > Dockerfile
+        cat > .github/workflows/ci.yml <<'EOF'
+        name: ci
+
+        on:
+          push:
+            branches: [main]
+
+        env:
+          IMAGE: localhost:5000/exam/api
+
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: actions/checkout@v7
+              - run: docker build -t "$IMAGE:1" .
+              - name: Test
+                run: |
+                  docker run -d --name test -p 8081:8080 "$IMAGE:1"
+                  curl -fsS --retry 5 --retry-all-errors --retry-connrefused localhost:8081 | grep "exam api"
+              - if: always()
+                run: docker rm -f test
+              - name: Push
+                run: docker push --quiet "$IMAGE:1"
+
+          deploy:
+            needs: biuld
+            runs-on: ubuntu-latest
+            steps:
+              - run: |
+                  docker rm -f api
+                  docker run -d --name api -p 8080:8080 "$IMAGE:1"
+        EOF
+        [ -d .git ] || { git init -q -b main && git remote add origin https://github.com/lab/api.git; }
+        git add -A && git -c user.name=lab -c user.email=lab@example.com commit -qm "api" 2>/dev/null
+        docker pull -q busybox:1.37 >/dev/null
+        for i in 1 2 3 4 5; do curl -s -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 1; done
+      checks:
+        - name: actionlint finds nothing
+          run: cd /home/learner/lab/exam/api && actionlint && echo clean
+          expect: clean
+        - name: api runs localhost:5000/exam/api by the digest the registry has
+          run: |
+            d=$(curl -sI -H "Accept: application/vnd.oci.image.index.v1+json" -H "Accept: application/vnd.oci.image.manifest.v1+json" localhost:5000/v2/exam/api/manifests/1 | tr -d '\r' | awk 'tolower($1)=="docker-content-digest:"{print $2}')
+            img=$(docker inspect api --format '{{.Config.Image}}' 2>&1)
+            if [ -n "$d" ] && [ "$img" = "localhost:5000/exam/api@$d" ]; then
+              echo "by digest"
+            else
+              # This was one long && chain, so any failing link printed NOTHING and the report
+              # said only that the output was not what the check expects. Each thing the chain
+              # tests gets its own line now, and the workflow's own log is the last word: if the
+              # build job failed, deploy never ran and there is no api container to inspect.
+              echo "registry digest for :1 = ${d:-NONE - the tag was never pushed}"
+              echo "container api image    = $img"
+              echo "containers now:"
+              docker ps -a --format '  {{.Names}} {{.Image}} {{.Status}}' 2>&1 | head -6
+              echo "end of the workflow run:"
+              tail -8 /tmp/exam-digest.log 2>&1 | sed 's/^/  /'
+            fi
+          expect: by digest
+        - name: It answers on port 8080
+          run: curl -fsS --max-time 5 localhost:8080
+          expect: exam api
+      solution: |
+        cd /home/learner/lab/exam/api && cat > .github/workflows/ci.yml <<'EOF'
+        name: ci
+
+        on:
+          push:
+            branches: [main]
+
+        env:
+          IMAGE: localhost:5000/exam/api
+
+        jobs:
+          build:
+            runs-on: ubuntu-latest
+            outputs:
+              digest: ${{ steps.push.outputs.digest }}
+            steps:
+              - uses: actions/checkout@v7
+              - run: docker build -t "$IMAGE:1" .
+              - name: Test
+                run: |
+                  docker run -d --name test -p 8081:8080 "$IMAGE:1"
+                  curl -fsS --retry 5 --retry-all-errors --retry-connrefused localhost:8081 | grep "exam api"
+              - if: always()
+                run: docker rm -f test
+              - name: Push
+                id: push
+                run: |
+                  docker push --quiet "$IMAGE:1"
+                  echo "digest=$(docker image inspect --format '{{.Id}}' "$IMAGE:1")" >> "$GITHUB_OUTPUT"
+
+          deploy:
+            needs: build
+            runs-on: ubuntu-latest
+            steps:
+              - run: |
+                  docker rm -f api
+                  docker run -d --name api -p 8080:8080 "$IMAGE@${{ needs.build.outputs.digest }}"
+        EOF
+        act push > /tmp/exam-digest.log 2>&1; tail -1 /tmp/exam-digest.log
+
+    - id: p-rootless
+      title: Build without a daemon
+      goal: |
+        Build `~/lab/exam/rootless` with `moby/buildkit:rootless` and `buildctl-daemonless.sh`, in a container that is not privileged, and push it as **localhost:5000/exam/rootless:1**. Leave no BuildKit container behind.
+      setup: |
+        docker inspect registry >/dev/null 2>&1 || docker run -d --name registry -p 5000:5000 registry:3 >/dev/null
+        docker start registry >/dev/null
+        mkdir -p /home/learner/lab/exam/rootless && cd /home/learner/lab/exam/rootless
+        echo "no daemon" > message.txt
+        printf 'FROM scratch\nCOPY message.txt /\n' > Dockerfile
+        docker pull -q moby/buildkit:rootless >/dev/null
+        for i in 1 2 3 4 5; do curl -s -o /dev/null --max-time 2 localhost:5000/v2/ && break; sleep 1; done
+      checks:
+        - name: The registry has exam/rootless:1
+          run: curl -s localhost:5000/v2/exam/rootless/tags/list | jq -r '.tags // [] | index("1") != null'
+          expect: "true"
+        - name: No BuildKit container is left behind
+          run: docker ps -aq --filter ancestor=moby/buildkit:rootless | wc -l
+          expect: "0"
+      solution: docker run --rm --network host --security-opt seccomp=unconfined --security-opt apparmor=unconfined -e BUILDKITD_FLAGS=--oci-worker-no-process-sandbox -v /home/learner/lab/exam/rootless:/work --entrypoint buildctl-daemonless.sh moby/buildkit:rootless build --frontend dockerfile.v0 --local context=/work --local dockerfile=/work --output type=image,name=localhost:5000/exam/rootless:1,push=true
