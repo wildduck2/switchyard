@@ -2,6 +2,7 @@ import type { ComponentType } from "react"
 
 import { FeatureUnification, VersionChoice } from "./cargo"
 import { HashBuckets, Utf8Bytes, VecGrowth } from "./collections"
+import { ArcMutex, ReleaseAcquire } from "./concurrency"
 import { EnumLayout, PatternPlaces } from "./enums"
 import { QuestionMarkChain } from "./errors"
 import { Monomorphization } from "./generics"
@@ -49,4 +50,6 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "test-targets": TestTargets,
   "version-choice": VersionChoice,
   "feature-unification": FeatureUnification,
+  "arc-mutex": ArcMutex,
+  "release-acquire": ReleaseAcquire,
 }

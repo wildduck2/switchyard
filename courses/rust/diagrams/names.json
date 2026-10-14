@@ -26,5 +26,7 @@
   "trait-object-layout",
   "test-targets",
   "version-choice",
-  "feature-unification"
+  "feature-unification",
+  "arc-mutex",
+  "release-acquire"
 ]
