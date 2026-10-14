@@ -21,5 +21,6 @@
   "box-list",
   "rc-counts",
   "rc-cycle",
-  "weak-tree"
+  "weak-tree",
+  "cow-layout"
 ]

@@ -8,7 +8,7 @@ import { IntegerRanges } from "./integers"
 import { IteratorPipeline } from "./iterators"
 import { LongestRegions } from "./lifetimes"
 import { ModuleFiles } from "./modules"
-import { BoxList, RcCounts, RcCycle, WeakTree } from "./pointers"
+import { BoxList, CowLayout, RcCounts, RcCycle, WeakTree } from "./pointers"
 import { BorrowTimeline, ReferenceLayout, SliceLayout, StringLayout, StringMove } from "./ownership"
 import { MethodReceivers, StructLayout } from "./structs"
 import { ToolchainMap } from "./toolchain"
@@ -40,5 +40,6 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "rc-counts": RcCounts,
   "rc-cycle": RcCycle,
   "weak-tree": WeakTree,
+  "cow-layout": CowLayout,
   "toolchain-map": ToolchainMap,
 }
