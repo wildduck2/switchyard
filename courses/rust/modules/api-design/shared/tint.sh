@@ -4,7 +4,8 @@
 # 4: the palette's traits too; 5: lesson 3's constructor, average, mix and gradient builder, with
 # the palette's slices, search and split to do; 6: those too;
 # 7: lesson 4's luma newtype, sort enums, channel flags and GIMP palette writer, with the gradient's
-# steps and the channel methods to do
+# steps and the channel methods to do; 8: those too; 9: lesson 5's lerp, luma search, error and
+# panic docs and Debug impls, with the palette's swaps and the gradient's Debug to do
 tint() {
   [ -e /home/learner/lab/tint/Cargo.toml ] && return 0
   mkdir -p /home/learner/lab && cd /home/learner/lab && cargo new -q --lib --name tint tint && cd tint || return 1
@@ -851,6 +852,280 @@ fn main() -> io::Result<()> {
         gpl.color(c)?;
     }
     gpl.finish().flush()
+}
+RS
+  [ "$1" -ge 8 ] || return 0
+  cat > src/gradient.rs <<'RS'
+//! Gradients: palettes that step evenly from one color to another.
+
+use crate::{Palette, Rgb};
+
+/// How many colors a gradient has, both ends included: always 2 or more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Steps(usize);
+
+impl Steps {
+    /// `n` steps, or `None` if `n` is below 2: a gradient has both its ends.
+    pub fn new(n: usize) -> Option<Steps> {
+        if n >= 2 { Some(Steps(n)) } else { None }
+    }
+
+    /// How many steps.
+    pub fn get(self) -> usize {
+        self.0
+    }
+}
+
+/// A gradient from one color to another, set up a step at a time and then made into a [`Palette`]
+/// with [`Gradient::palette`].
+#[derive(Clone, Debug)]
+pub struct Gradient {
+    from: Rgb,
+    to: Rgb,
+    steps: Steps,
+    name: String,
+}
+
+impl Gradient {
+    /// A gradient from `from` to `to`, of 5 colors, called `gradient`.
+    pub fn new(from: Rgb, to: Rgb) -> Gradient {
+        Gradient {
+            from,
+            to,
+            steps: Steps(5),
+            name: "gradient".to_string(),
+        }
+    }
+
+    /// Sets how many colors the palette has, both ends included.
+    pub fn steps(&mut self, steps: Steps) -> &mut Gradient {
+        self.steps = steps;
+        self
+    }
+
+    /// Sets the palette's name.
+    pub fn name(&mut self, name: impl Into<String>) -> &mut Gradient {
+        self.name = name.into();
+        self
+    }
+
+    /// The palette: `steps` colors from `from` to `to`, evenly spaced, each level rounded down.
+    pub fn palette(&self) -> Palette {
+        let last = (self.steps.get() - 1) as i32;
+        let level =
+            |a: u8, b: u8, i: i32| (i32::from(a) + (i32::from(b) - i32::from(a)) * i / last) as u8;
+        let mut palette = Palette::new(self.name.clone());
+        for i in 0..=last {
+            palette.push(Rgb {
+                r: level(self.from.r, self.to.r, i),
+                g: level(self.from.g, self.to.g, i),
+                b: level(self.from.b, self.to.b, i),
+            });
+        }
+        palette
+    }
+}
+RS
+  cat > examples/gradient.rs <<'RS'
+use tint::gradient::Steps;
+use tint::{BLACK, Gradient, Palette, Rgb, WHITE};
+
+fn show(p: &Palette) {
+    let hex: Vec<String> = p.iter().map(|c| c.to_string()).collect();
+    println!("{}: {}", p.name(), hex.join(" "));
+}
+
+fn main() {
+    let three = Steps::new(3).expect("3 is at least 2");
+    show(&Gradient::new(BLACK, WHITE).steps(three).palette());
+
+    let mut fade = Gradient::new(Rgb::from([255, 136, 0]), WHITE);
+    fade.name("fade");
+    if std::env::args().any(|a| a == "--fine") {
+        fade.steps(Steps::new(9).expect("9 is at least 2"));
+    }
+    show(&fade.palette());
+}
+RS
+  python3 - <<'PY'
+p = "src/lib.rs"
+t = open(p).read()
+mark = "    /// The color halfway between this one and `other`"
+assert t.count(mark) == 1
+methods = '''    /// The color with the levels of `channels` kept, and the other levels 0.
+    pub fn only(self, channels: Channels) -> Rgb {
+        let keep = |on: bool, level: u8| if on { level } else { 0 };
+        Rgb {
+            r: keep(channels.contains(Channels::RED), self.r),
+            g: keep(channels.contains(Channels::GREEN), self.g),
+            b: keep(channels.contains(Channels::BLUE), self.b),
+        }
+    }
+
+    /// The channels whose levels aren't 0.
+    pub fn channels(self) -> Channels {
+        let mut lit = Channels::empty();
+        lit.set(Channels::RED, self.r > 0);
+        lit.set(Channels::GREEN, self.g > 0);
+        lit.set(Channels::BLUE, self.b > 0);
+        lit
+    }
+
+'''
+open(p, "w").write(t.replace(mark, methods + mark))
+PY
+  [ "$1" -ge 9 ] || return 0
+  python3 - <<'PY'
+def patch(path, old, new):
+    t = open(path).read()
+    assert t.count(old) == 1, path + ": " + old
+    open(path, "w").write(t.replace(old, new))
+
+patch('src/lib.rs', '    /// The color halfway between this one and `other`: each level the mean of the two, rounded\n', '    /// The color `t` of the way from this one to `to`: this one at 0, `to` at 1, each level\n    /// rounded down.\n    ///\n    /// # Panics\n    ///\n    /// Panics if `t` is below 0, above 1, or NaN.\n    pub fn lerp(self, to: Rgb, t: f64) -> Rgb {\n        assert!((0.0..=1.0).contains(&t), "lerp: t is {t}, not from 0 to 1");\n        let level = |a: u8, b: u8| (f64::from(a) + (f64::from(b) - f64::from(a)) * t) as u8;\n        Rgb {\n            r: level(self.r, to.r),\n            g: level(self.g, to.g),\n            b: level(self.b, to.b),\n        }\n    }\n\n    /// The color halfway between this one and `other`: each level the mean of the two, rounded\n')
+patch('src/lib.rs', "    /// Parses a color written as `#rrggbb`, like `#ff8800`.\n    pub fn from_hex(s: &str) -> Result<Rgb, ParseColorError> {\n        let digits = s.strip_prefix('#').filter(|d| d.len() == 6);\n        let digits = digits.ok_or(ParseColorError::BadLength(s.len()))?;\n        if let Some(c) = digits.chars().find(|c| !c.is_ascii_hexdigit()) {\n            return Err(ParseColorError::BadDigit(c));\n        }\n        let level = |i: usize| u8::from_str_radix(&digits[i..i + 2], 16).unwrap();\n        Ok(Rgb {\n            r: level(0),\n            g: level(2),\n            b: level(4),\n        })\n    }\n\n", "    /// Parses a color written as `#rrggbb`, like `#ff8800`.\n    ///\n    /// # Errors\n    ///\n    /// [`ParseColorError::BadLength`] if `s` doesn't start with `#` or isn't 7 bytes long, and\n    /// [`ParseColorError::BadDigit`] with the first character after the `#` that isn't a hex digit.\n    pub fn from_hex(s: &str) -> Result<Rgb, ParseColorError> {\n        let digits = s.strip_prefix('#').filter(|d| d.len() == 6);\n        let digits = digits.ok_or(ParseColorError::BadLength(s.len()))?;\n        let mut n = 0;\n        for c in digits.chars() {\n            let d = c.to_digit(16).ok_or(ParseColorError::BadDigit(c))?;\n            n = n * 16 + d;\n        }\n        let [_, r, g, b] = n.to_be_bytes();\n        Ok(Rgb { r, g, b })\n    }\n\n")
+patch('src/palette.rs', '    /// Writes the palette as text: its name, then each color as `#rrggbb`, one per line.\n', '    /// Where a color of luma `l` is, or would go, in a palette sorted by luma, lowest first: `Ok`\n    /// with the index of a color of that luma, or `Err` with the index to insert one at.\n    ///\n    /// # Errors\n    ///\n    /// `Err` isn\'t a failure: it\'s the answer when no color has luma `l`, with the index where one\n    /// would go, as `binary_search` does.\n    ///\n    /// # Panics\n    ///\n    /// In debug builds, panics if the palette isn\'t sorted by luma. Release builds skip the check,\n    /// and an unsorted palette gets an index that means nothing.\n    pub fn search_luma(&self, l: Luma) -> Result<usize, usize> {\n        debug_assert!(\n            self.colors.is_sorted_by_key(|c| c.luma()),\n            "search_luma: the palette isn\'t sorted by luma"\n        );\n        self.colors.binary_search_by_key(&l, |c| c.luma())\n    }\n\n    /// Writes the palette as text: its name, then each color as `#rrggbb`, one per line.\n')
+patch('src/palette.rs', '    /// mutable reference to a writer is a writer too.\n', '    /// mutable reference to a writer is a writer too.\n    ///\n    /// # Errors\n    ///\n    /// Any error from `writer`. Some of the palette may have been written by then.\n')
+patch('src/palette.rs', "pub struct Iter<'a>(std::slice::Iter<'a, Rgb>);\n", "#[derive(Debug)]\npub struct Iter<'a>(std::slice::Iter<'a, Rgb>);\n")
+patch('src/palette.rs', "pub struct IterMut<'a>(std::slice::IterMut<'a, Rgb>);\n", "#[derive(Debug)]\npub struct IterMut<'a>(std::slice::IterMut<'a, Rgb>);\n")
+patch('src/palette.rs', 'pub struct IntoIter(std::vec::IntoIter<Rgb>);\n', '#[derive(Debug)]\npub struct IntoIter(std::vec::IntoIter<Rgb>);\n')
+PY
+  cat > src/gpl.rs <<'RS'
+//! GIMP palettes: the `.gpl` text files that GIMP, Inkscape and Krita read, written a step at a time.
+
+use std::fmt;
+use std::io::{self, Write};
+use std::marker::PhantomData;
+
+use crate::Rgb;
+
+/// The state of a [`GplWriter`] that hasn't written the header yet.
+#[derive(Debug)]
+pub struct Header;
+
+/// The state of a [`GplWriter`] that has written the header, and takes colors.
+#[derive(Debug)]
+pub struct Colors;
+
+/// Writes a GIMP palette to `W`: the header, with [`GplWriter::header`], and then the colors, with
+/// [`GplWriter::color`]. `S` is the state, [`Header`] or [`Colors`], so a color can't be written
+/// before the header: that doesn't compile.
+pub struct GplWriter<W, S> {
+    out: W,
+    state: PhantomData<S>,
+}
+
+impl<W, S> fmt::Debug for GplWriter<W, S> {
+    /// Shows the state, by its type's name, and not `out`, which needn't implement `Debug`.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("GplWriter")
+            .field("state", &std::any::type_name::<S>())
+            .finish_non_exhaustive()
+    }
+}
+
+impl<W: Write> GplWriter<W, Header> {
+    /// A writer to `out`, which writes the header first.
+    pub fn new(out: W) -> GplWriter<W, Header> {
+        GplWriter {
+            out,
+            state: PhantomData,
+        }
+    }
+
+    /// Writes the header, with the palette's name, and returns the writer for the colors.
+    ///
+    /// # Errors
+    ///
+    /// Any error from writing to `out`. The writer is dropped with it.
+    pub fn header(mut self, name: &str) -> io::Result<GplWriter<W, Colors>> {
+        writeln!(self.out, "GIMP Palette")?;
+        writeln!(self.out, "Name: {name}")?;
+        writeln!(self.out, "#")?;
+        Ok(GplWriter {
+            out: self.out,
+            state: PhantomData,
+        })
+    }
+}
+
+impl<W: Write> GplWriter<W, Colors> {
+    /// Writes a color: its levels, and its hex as its name.
+    ///
+    /// # Errors
+    ///
+    /// Any error from writing to `out`.
+    pub fn color(&mut self, c: Rgb) -> io::Result<()> {
+        writeln!(self.out, "{:3} {:3} {:3}\t{c}", c.r, c.g, c.b)
+    }
+
+    /// Finishes the palette, and returns the writer it was written to.
+    pub fn finish(self) -> W {
+        self.out
+    }
+}
+RS
+  cat > examples/lerp.rs <<'RS'
+use tint::{BLACK, WHITE};
+
+fn main() {
+    for t in [0.0, 0.25, 1.0] {
+        println!("{t:>4}: {}", BLACK.lerp(WHITE, t));
+    }
+}
+RS
+  cat > examples/insert.rs <<'RS'
+use tint::palette::{Order, SortKey};
+use tint::{Luma, Palette, Rgb};
+
+fn main() {
+    let warm: Palette = ["#ff8800", "#cc3300", "#ffd700"]
+        .iter()
+        .map(|h| h.parse::<Rgb>().unwrap())
+        .collect();
+    let bright = warm.sorted(SortKey::Brightness, Order::Ascending);
+    println!("sorted: {:?}", bright.search_luma(Luma(100)));
+    println!("as it was: {:?}", warm.search_luma(Luma(100)));
+}
+RS
+  cat > examples/full.rs <<'RS'
+use std::fs::File;
+use std::io::{self, BufWriter, Write};
+
+use tint::gpl::GplWriter;
+use tint::{BLACK, WHITE};
+
+// Writes a palette of two colors to /dev/full, where every write fails, and flushes it only if
+// `flush` is true
+fn write(flush: bool) -> io::Result<()> {
+    let out = BufWriter::new(File::create("/dev/full")?);
+    let mut gpl = GplWriter::new(out).header("grey")?;
+    gpl.color(BLACK)?;
+    gpl.color(WHITE)?;
+    if flush {
+        gpl.finish().flush()?;
+    }
+    Ok(())
+}
+
+fn main() {
+    println!("dropped: {:?}", write(false));
+    println!("flushed: {:?}", write(true));
+}
+RS
+  cat > examples/debug.rs <<'RS'
+use std::io;
+
+use tint::gpl::GplWriter;
+use tint::{Channels, Luma, Palette};
+
+fn main() -> io::Result<()> {
+    let empty = Palette::new("");
+    println!("{empty:?}");
+    println!("{:?}", empty.iter());
+    println!("{:?} {:?}", Channels::empty(), Luma::default());
+    println!("{:?}", GplWriter::new(Vec::new()));
+    println!("{:#?}", GplWriter::new(Vec::new()).header("grey")?);
+    Ok(())
 }
 RS
 }

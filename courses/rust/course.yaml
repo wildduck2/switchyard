@@ -832,7 +832,7 @@ modules:
         objective: "Make invalid states unrepresentable with newtypes, enums and bitflags, follow the guidelines for macros, and use the typestate pattern for multi-step APIs."
       - id: dependability-and-debuggability
         title: "Dependability and debuggability"
-        objective: "Validate arguments, document errors and panics, and give every public type a useful `Debug`."
+        objective: "Validate arguments, document errors and panics, keep destructors from failing, and give every public type a useful `Debug`."
       - id: future-proofing-and-semver
         title: "Future-proofing and SemVer"
         objective: "Use sealed traits, `#[non_exhaustive]` and private fields, follow Cargo's SemVer rules, check a release with cargo-semver-checks, and meet the guidelines' necessities: stable public dependencies and a permissive licence."
