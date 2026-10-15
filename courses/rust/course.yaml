@@ -826,7 +826,7 @@ modules:
         objective: "Implement the common traits and conversions, keep types `Send` and `Sync` where possible, and offer serde support behind a feature."
       - id: flexibility-and-predictability
         title: "Flexibility and predictability"
-        objective: "Use builders and newtypes, take generic parameters where they help, and return the types callers can use."
+        objective: "Take generic parameters where they help, return the types callers can use, keep operators and Deref unsurprising, and use builders."
       - id: type-safety
         title: "Type safety"
         objective: "Make invalid states unrepresentable, and use the typestate pattern for multi-step APIs."

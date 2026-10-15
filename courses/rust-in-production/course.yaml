@@ -1,0 +1,238 @@
+id: rust-in-production
+title: Rust in production
+icon: rust
+# an outline: no lesson is written yet, so it stays a draft, shown in `bun run dev` only
+status: draft
+order: 6
+tagline: Atomics, async internals, verification, observability, releases, code review and debugging labs, for Rust that runs in production.
+level: Advanced
+description: >-
+  The course after Rust from zero to pro, toward senior-level work. It goes deeper where production
+  Rust gets hard (memory ordering, async internals, unsafe code you can prove sound, observability,
+  semver and the supply chain) and then trains judgment: reviewing real code, debugging production
+  failures, weighing design trade-offs, evolving one project through several releases, and
+  contributing to an open-source crate. Lessons show real output and check what you build in the
+  sandbox; review and design work is graded against checklists.
+sandbox: { profile: linux, addons: [rust], nodes: 1 }
+resources:
+  - title: "Rust Atomics and Locks"
+    url: https://marabos.nl/atomics/
+    kind: book
+    note: "Mara Bos' free book: atomics, memory ordering, and building locks and channels from them."
+  - title: "Miri"
+    url: https://github.com/rust-lang/miri
+    kind: tool
+    note: "Runs a program in an interpreter that detects undefined behavior in unsafe code."
+  - title: "Rust Fuzz Book"
+    url: https://rust-fuzz.github.io/book/
+    kind: book
+    note: "Fuzzing Rust code with cargo-fuzz and libFuzzer, and with AFL."
+  - title: "tracing"
+    url: https://docs.rs/tracing
+    kind: docs
+    note: "Structured, async-aware diagnostics: spans, events and subscribers."
+  - title: "cargo-semver-checks"
+    url: https://github.com/obi1kenobi/cargo-semver-checks
+    kind: tool
+    note: "Finds semver-breaking changes in a crate's public API before you publish it."
+
+modules:
+  - id: atomics-and-memory-ordering
+    title: "Atomics and memory ordering"
+    part: "Concurrency and async in depth"
+    outcome: "Choose the right memory ordering for shared data, build lock-free code from atomics, and test it for every interleaving."
+    lessons:
+      - id: atomics
+        title: "Atomics"
+        objective: "Use the atomic types and their operations, and show the races they prevent."
+      - id: memory-ordering
+        title: "Memory ordering"
+        objective: "Explain Relaxed, Acquire, Release, AcqRel and SeqCst through happens-before, and pick the weakest correct one."
+      - id: building-a-lock
+        title: "Building a lock"
+        objective: "Build a spin lock and a mutex from atomics, and measure them against std's."
+      - id: lock-free-structures
+        title: "Lock-free structures"
+        objective: "Build a lock-free stack, and meet the ABA problem and memory reclamation."
+      - id: testing-with-loom
+        title: "Testing with loom"
+        objective: "Find ordering bugs that tests miss by running every interleaving with loom."
+  - id: async-internals
+    title: "Async internals"
+    part: "Concurrency and async in depth"
+    outcome: "Explain how futures, wakers and executors work, and debug async code that stalls or leaks."
+    lessons:
+      - id: futures-by-hand
+        title: "Futures by hand"
+        objective: "Implement `Future` for a type of your own, and follow `poll` and `Poll` through an await."
+      - id: wakers
+        title: "Wakers"
+        objective: "Build a waker, and see how an I/O event wakes the task waiting for it."
+      - id: pinning-in-depth
+        title: "Pinning in depth"
+        objective: "Explain why self-referential futures need `Pin`, and write pin projections safely."
+      - id: an-executor
+        title: "Writing an executor"
+        objective: "Write a small single-threaded executor, then compare it with Tokio's scheduler."
+      - id: cancellation
+        title: "Cancellation and structured concurrency"
+        objective: "Predict what dropping a future cancels, make code cancellation-safe, and use task groups and shutdown signals."
+  - id: verifying-unsafe-code
+    title: "Verifying unsafe code"
+    part: "Correctness"
+    outcome: "Show that unsafe code is sound, with tools that find undefined behavior and with inputs no one wrote by hand."
+    lessons:
+      - id: miri
+        title: "Miri"
+        objective: "Run tests under Miri, and read its reports of out-of-bounds access, use after free and aliasing violations."
+      - id: sanitizers
+        title: "Sanitizers"
+        objective: "Find memory and thread errors with AddressSanitizer and ThreadSanitizer."
+      - id: fuzzing
+        title: "Fuzzing"
+        objective: "Fuzz a parser with cargo-fuzz, minimize the crash it finds, and keep it as a test."
+      - id: property-testing-at-scale
+        title: "Property testing at scale"
+        objective: "Test a data structure against a model with proptest's state machine testing."
+      - id: model-checking
+        title: "Model checking"
+        objective: "Prove properties of small functions for every input with Kani."
+  - id: observability
+    title: "Observability"
+    part: "Correctness"
+    outcome: "Make a Rust service explain itself in production: logs, traces and metrics you can follow from symptom to cause."
+    lessons:
+      - id: tracing
+        title: "Tracing"
+        objective: "Instrument code with spans and events, and follow one request through async tasks."
+      - id: structured-logging
+        title: "Structured logging"
+        objective: "Emit JSON logs with fields, filter them by level and target at run time, and keep secrets out."
+      - id: metrics
+        title: "Metrics"
+        objective: "Count, time and gauge what matters, and expose it for Prometheus."
+      - id: opentelemetry
+        title: "OpenTelemetry"
+        objective: "Export traces and metrics over OTLP, and follow a trace across two services."
+      - id: panics-in-production
+        title: "Panics in production"
+        objective: "Capture panics with backtraces and context, and decide where to catch them and where to let a process die."
+  - id: releases-and-supply-chain
+    title: "Releases and the supply chain"
+    part: "Libraries and releases"
+    outcome: "Release crates that don't break their users, and know what your dependencies bring in."
+    lessons:
+      - id: semver-in-practice
+        title: "Semver in practice"
+        objective: "Tell breaking from compatible changes in a crate's API, and catch them with cargo-semver-checks."
+      - id: msrv
+        title: "Minimum supported Rust version"
+        objective: "Choose, declare and test an MSRV, and know what raising it costs users."
+      - id: release-automation
+        title: "Release automation"
+        objective: "Generate changelogs and publish releases from CI, and yank a bad version."
+      - id: supply-chain
+        title: "Supply-chain security"
+        objective: "Audit dependencies for advisories, licenses and duplicates with cargo-audit and cargo-deny, and review new ones before adding them."
+  - id: large-codebases
+    title: "Large codebases"
+    part: "Libraries and releases"
+    outcome: "Structure and build a large Rust codebase, and find your way around one you didn't write."
+    lessons:
+      - id: workspaces-at-scale
+        title: "Workspaces at scale"
+        objective: "Split a codebase into crates along its boundaries, and share dependencies and settings across a workspace."
+      - id: build-times-at-scale
+        title: "Build times at scale"
+        objective: "Keep a large workspace fast to build with caching, crate splitting and fewer generic instantiations."
+      - id: feature-design
+        title: "Designing features"
+        objective: "Design additive features, test their combinations, and avoid features that break each other."
+      - id: reading-a-real-crate
+        title: "Reading a real crate"
+        objective: "Find your way around a large crate: its layout, its public API, its tests and its history."
+  - id: code-review
+    title: "Code review"
+    part: "Judgment"
+    outcome: "Review Rust code the way a senior engineer does: correctness first, then API, performance and maintainability."
+    lessons:
+      - id: how-to-review
+        title: "How to review"
+        objective: "Review a change in order, from what it is for to its tests to its details, and write comments that get acted on."
+      - id: reviewing-for-correctness
+        title: "Reviewing for correctness"
+        objective: "Find the bugs planted in real-sized pull requests: error handling, overflow, ordering and edge cases."
+      - id: reviewing-unsafe
+        title: "Reviewing unsafe code"
+        objective: "Check every unsafe block against its safety comment, and find the unsound ones."
+      - id: reviewing-apis
+        title: "Reviewing APIs"
+        objective: "Review a crate's public API against the API Guidelines, and spot changes that will break users later."
+  - id: debugging-labs
+    title: "Debugging labs"
+    part: "Judgment"
+    outcome: "Find the cause of production-style failures from their symptoms, with the right tool for each."
+    lessons:
+      - id: a-memory-leak
+        title: "A memory leak"
+        objective: "Find why a service's memory grows, from its metrics to a heap profile to the line that leaks."
+      - id: a-deadlock
+        title: "A deadlock"
+        objective: "Find a deadlock in a hung process from its thread stacks, and fix the lock order."
+      - id: a-performance-regression
+        title: "A performance regression"
+        objective: "Find the commit and the function that made a service slower, with benchmarks, bisect and a profiler."
+      - id: an-async-stall
+        title: "An async stall"
+        objective: "Find the blocking call that stalls a Tokio runtime, with tokio-console and tracing."
+  - id: design-trade-offs
+    title: "Design trade-offs"
+    part: "Judgment"
+    outcome: "Make and defend design decisions where no answer is free."
+    lessons:
+      - id: error-strategy
+        title: "An error strategy"
+        objective: "Choose between typed errors, opaque errors and panics for a codebase, and write down why."
+      - id: sync-or-async
+        title: "Sync or async"
+        objective: "Decide whether a program needs async, by its workload and what it costs to maintain."
+      - id: data-structures
+        title: "Choosing data structures"
+        objective: "Choose collections and ownership models for a workload, by measurement rather than habit."
+      - id: design-documents
+        title: "Design documents"
+        objective: "Write a short design document with options, trade-offs and a decision, and review someone else's."
+  - id: evolving-project
+    title: "An evolving project"
+    part: "Practice"
+    outcome: "Evolve one codebase through four releases, living with the decisions of the earlier ones."
+    lessons:
+      - id: version-one
+        title: "Version 1: a tool"
+        objective: "Build a command-line tool with tests, and release it."
+      - id: version-two
+        title: "Version 2: a service"
+        objective: "Turn it into an async service without breaking the tool's users."
+      - id: version-three
+        title: "Version 3: under load"
+        objective: "Find and fix its bottlenecks under a realistic load, with measurements before and after."
+      - id: version-four
+        title: "Version 4: hardened"
+        objective: "Add observability, limits and graceful shutdown, and fix the bugs fuzzing finds."
+  - id: open-source
+    title: "Contributing to open source"
+    part: "Practice"
+    outcome: "Make a real contribution to an open-source Rust project, from finding an issue to a merged pull request."
+    lessons:
+      - id: finding-an-issue
+        title: "Finding an issue"
+        objective: "Choose a project and an issue you can finish, and read its contribution guide."
+      - id: understanding-the-code
+        title: "Understanding the code"
+        objective: "Reproduce the issue, find the code involved, and plan a change with its tests."
+      - id: making-the-change
+        title: "Making the change"
+        objective: "Make the change in the project's style, with tests and docs, and pass its CI."
+      - id: through-review
+        title: "Through review"
+        objective: "Open the pull request, answer review, and see it through to a merge."
