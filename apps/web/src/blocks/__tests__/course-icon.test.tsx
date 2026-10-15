@@ -11,7 +11,7 @@ const COURSES = join(import.meta.dir, "../../../../../courses")
 describe("CourseIcon", () => {
   it("draws every course's logo, as one filled path in the text colour", () => {
     const icons = readdirSync(COURSES).map((c) => /^icon: (\S+)$/m.exec(readFileSync(join(COURSES, c, "course.yaml"), "utf8"))?.[1])
-    expect(icons.sort()).toEqual(["docker", "rust"])
+    expect(icons.sort()).toEqual(["docker", "git", "kubernetes", "linux", "rust", "rust"])
     for (const icon of icons as CourseIconName[]) {
       const svg = renderToStaticMarkup(<CourseIcon icon={icon} />)
       expect(svg).toContain('viewBox="0 0 24 24"')
@@ -20,9 +20,12 @@ describe("CourseIcon", () => {
     }
   })
 
-  it("draws a logo in its brand's colour where asked, Docker's blue and Rust's orange, and in the text's elsewhere", () => {
+  it("draws a logo in its brand's colour where asked, and in the text's elsewhere", () => {
     expect(renderToStaticMarkup(<CourseIcon icon="docker" brand />)).toContain('style="color:#2496ED"')
     expect(renderToStaticMarkup(<CourseIcon icon="rust" brand />)).toContain('style="color:#F74C00"')
+    expect(renderToStaticMarkup(<CourseIcon icon="kubernetes" brand />)).toContain('style="color:#326CE5"')
+    expect(renderToStaticMarkup(<CourseIcon icon="linux" brand />)).toContain('style="color:#FCC624"')
+    expect(renderToStaticMarkup(<CourseIcon icon="git" brand />)).toContain('style="color:#F03C2E"')
     expect(renderToStaticMarkup(<CourseIcon icon="rust" />)).not.toContain("style=")
   })
 

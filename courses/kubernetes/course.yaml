@@ -1,0 +1,288 @@
+id: kubernetes
+title: Kubernetes from zero to production
+icon: kubernetes
+# an outline: no lesson is written yet, so it stays a draft, shown in `bun run dev` only
+status: draft
+order: 3
+tagline: Pods, workloads, services, storage, scheduling, security and operations, learned on a real cluster in your sandbox.
+level: Beginner to advanced
+description: >-
+  The course after Docker. It is built on the official Kubernetes documentation, and takes you from
+  your first pod to running, securing, observing and upgrading a cluster of your own. Every lesson
+  explains one idea, shows it on a real three-node cluster, then checks that you can do it yourself.
+  Each module ends with an exam: a timed theory part and a practical part graded on the cluster.
+sandbox: { profile: linux, addons: [docker], nodes: 3 }
+resources:
+  - title: "Kubernetes documentation"
+    url: https://kubernetes.io/docs/home/
+    kind: docs
+    note: "Concepts, tasks, tutorials and the API reference: the spine of this course."
+  - title: "kubectl reference"
+    url: https://kubernetes.io/docs/reference/kubectl/
+    kind: reference
+    note: "Every kubectl command and flag, with the output formats and JSONPath."
+  - title: "Kubernetes API reference"
+    url: https://kubernetes.io/docs/reference/kubernetes-api/
+    kind: reference
+    note: "Every object's fields, which `kubectl explain` prints from the cluster itself."
+  - title: "kind"
+    url: https://kind.sigs.k8s.io/
+    kind: tool
+    note: "Kubernetes in Docker: a whole cluster in containers, for learning and for CI."
+  - title: "Helm documentation"
+    url: https://helm.sh/docs/
+    kind: docs
+    note: "Charts, templates, values and releases: the most used package manager for Kubernetes."
+
+modules:
+  - id: getting-started
+    title: "Getting started"
+    part: "Getting started"
+    outcome: "Explain what Kubernetes does and how a cluster is built, run a cluster of your own, and find your way around it with kubectl."
+    lessons:
+      - id: what-kubernetes-is
+        title: "What Kubernetes is"
+        objective: "Explain what Kubernetes adds to containers: desired state, controllers that reconcile it, and a cluster of machines run as one."
+      - id: a-cluster-of-your-own
+        title: "A cluster of your own"
+        objective: "Start a three-node cluster in the sandbox, and name every component that comes up and what it does."
+      - id: kubectl-basics
+        title: "kubectl basics"
+        objective: "Use `get`, `describe`, `apply`, `delete`, `logs` and `exec`, with output formats, label selectors and contexts."
+      - id: objects-and-manifests
+        title: "Objects and manifests"
+        objective: "Read and write a manifest: `apiVersion`, `kind`, `metadata`, `spec` and `status`, and look up any field with `kubectl explain`."
+      - id: imperative-and-declarative
+        title: "Imperative and declarative"
+        objective: "Tell `create` from `apply`, see what server-side apply records, and keep a cluster's state in files."
+  - id: pods
+    title: "Pods"
+    part: "Getting started"
+    outcome: "Run, configure and debug pods: their containers, lifecycle, probes and resources."
+    lessons:
+      - id: pods-and-containers
+        title: "Pods and containers"
+        objective: "Run a pod with one container and with several, and show what they share: the network, volumes and the pod's lifetime."
+      - id: pod-lifecycle
+        title: "The pod lifecycle"
+        objective: "Follow a pod through its phases and its containers through their states, and read restart policies and back-off."
+      - id: probes
+        title: "Probes"
+        objective: "Add liveness, readiness and startup probes, and predict what each one does to traffic and restarts when it fails."
+      - id: init-and-sidecar-containers
+        title: "Init and sidecar containers"
+        objective: "Run setup in init containers and helpers in native sidecars, and order their start and stop."
+      - id: requests-and-limits
+        title: "Requests and limits"
+        objective: "Set CPU and memory requests and limits, read the QoS class they give, and watch throttling and OOM kills happen."
+      - id: debugging-pods
+        title: "Debugging pods"
+        objective: "Find why a pod fails with `describe`, events, `logs --previous`, `exec` and `kubectl debug` with an ephemeral container."
+  - id: workloads
+    title: "Workloads"
+    part: "Running workloads"
+    outcome: "Run applications with the right controller, update them without downtime, and scale them."
+    lessons:
+      - id: deployments
+        title: "Deployments and ReplicaSets"
+        objective: "Run replicas with a Deployment, and see how it manages ReplicaSets and how they manage pods."
+      - id: rolling-updates-and-rollbacks
+        title: "Rolling updates and rollbacks"
+        objective: "Update an image with `maxSurge` and `maxUnavailable`, watch the rollout, pause it, and roll back to an earlier revision."
+      - id: statefulsets
+        title: "StatefulSets"
+        objective: "Run pods with stable names, stable storage and ordered start-up, and know when a workload needs them."
+      - id: daemonsets
+        title: "DaemonSets"
+        objective: "Run one pod per node, on all nodes or a chosen few, and update them in turn."
+      - id: jobs-and-cronjobs
+        title: "Jobs and CronJobs"
+        objective: "Run work to completion with parallelism, retries and deadlines, and on a schedule."
+      - id: autoscaling
+        title: "Autoscaling"
+        objective: "Scale a Deployment on CPU with the HorizontalPodAutoscaler and the metrics server, and read its decisions."
+  - id: configuration
+    title: "Configuration"
+    part: "Running workloads"
+    outcome: "Configure applications from outside their images, and organize objects with labels and namespaces."
+    lessons:
+      - id: configmaps
+        title: "ConfigMaps"
+        objective: "Pass configuration as environment variables and as files, and see which of them change in a running pod."
+      - id: secrets
+        title: "Secrets"
+        objective: "Store and mount Secrets, know what base64 does and doesn't protect, and limit who can read them."
+      - id: downward-api
+        title: "The downward API"
+        objective: "Give a container its pod's name, namespace, labels and resources, as variables and as files."
+      - id: labels-and-selectors
+        title: "Labels, selectors and annotations"
+        objective: "Select objects with equality and set-based selectors, and tell what labels are for from what annotations are for."
+      - id: namespaces
+        title: "Namespaces"
+        objective: "Split a cluster into namespaces, work across them, and know which objects belong to none."
+  - id: services-and-networking
+    title: "Services and networking"
+    part: "Running workloads"
+    outcome: "Connect pods to each other and to the outside, and trace a packet through the cluster's network."
+    lessons:
+      - id: services
+        title: "Services"
+        objective: "Expose pods with ClusterIP, NodePort and LoadBalancer Services, and see how selectors pick the endpoints."
+      - id: dns-and-discovery
+        title: "DNS and service discovery"
+        objective: "Resolve Services and pods by name, read a pod's resolv.conf, and use headless Services."
+      - id: the-pod-network
+        title: "The pod network"
+        objective: "Explain the Kubernetes network model, and follow a packet between pods on one node and across nodes through the CNI plugin."
+      - id: kube-proxy
+        title: "kube-proxy"
+        objective: "Read the rules kube-proxy writes for a Service, and see how traffic is spread across endpoints."
+      - id: network-policies
+        title: "Network policies"
+        objective: "Deny traffic by default and allow it by pod, namespace and port with NetworkPolicies."
+  - id: ingress-and-gateway
+    title: "Ingress and the Gateway API"
+    part: "Running workloads"
+    outcome: "Route HTTP traffic from outside the cluster to Services by host and path, over TLS."
+    lessons:
+      - id: ingress
+        title: "Ingress"
+        objective: "Route by host and path with an Ingress and an ingress controller, and read the controller's configuration."
+      - id: gateway-api
+        title: "The Gateway API"
+        objective: "Route with Gateways and HTTPRoutes, and see what they add over Ingress: roles, weights and other protocols."
+      - id: tls-and-certificates
+        title: "TLS and certificates"
+        objective: "Serve HTTPS with a certificate in a Secret, and issue and renew certificates automatically with cert-manager."
+  - id: storage
+    title: "Storage"
+    part: "Running workloads"
+    outcome: "Give pods storage that outlives them, provisioned on demand."
+    lessons:
+      - id: volumes
+        title: "Volumes"
+        objective: "Use emptyDir, hostPath, configMap and projected volumes, and know what each one survives."
+      - id: persistent-volumes
+        title: "PersistentVolumes and claims"
+        objective: "Bind a claim to a volume, and follow access modes, reclaim policies and the binding process."
+      - id: storage-classes
+        title: "StorageClasses"
+        objective: "Provision volumes on demand through a StorageClass and a CSI driver, and expand them."
+      - id: stateful-storage
+        title: "Storage for stateful apps"
+        objective: "Give each StatefulSet replica its own volume with claim templates, and snapshot and restore one."
+  - id: scheduling
+    title: "Scheduling"
+    part: "Operating a cluster"
+    outcome: "Control where pods run and how a cluster's capacity is shared."
+    lessons:
+      - id: how-scheduling-works
+        title: "How scheduling works"
+        objective: "Follow the scheduler's filter and score steps, and find why a pod stays Pending."
+      - id: affinity
+        title: "Node selectors and affinity"
+        objective: "Place pods on chosen nodes, and near or away from other pods, with hard and soft rules."
+      - id: taints-and-tolerations
+        title: "Taints and tolerations"
+        objective: "Keep pods off nodes with taints, let chosen ones on with tolerations, and drain a node for maintenance."
+      - id: topology-spread
+        title: "Topology spread"
+        objective: "Spread replicas across nodes and zones with topology spread constraints."
+      - id: priority-and-quotas
+        title: "Priority, quotas and limit ranges"
+        objective: "Share a cluster between teams with ResourceQuotas and LimitRanges, and protect important pods with priority and preemption."
+  - id: security
+    title: "Security"
+    part: "Operating a cluster"
+    outcome: "Control who can do what in a cluster, and what pods are allowed to do."
+    lessons:
+      - id: authentication
+        title: "Authentication and kubeconfig"
+        objective: "Read a kubeconfig, add a user with a client certificate, and switch contexts."
+      - id: rbac
+        title: "RBAC"
+        objective: "Grant the least access needed with Roles, ClusterRoles and bindings, and test it with `kubectl auth can-i`."
+      - id: service-accounts
+        title: "Service accounts"
+        objective: "Give a pod its own identity and token, and limit what it can reach in the API."
+      - id: pod-security
+        title: "Pod security"
+        objective: "Enforce the Pod Security Standards on a namespace, and set a pod's security context to match."
+      - id: admission
+        title: "Admission control"
+        objective: "Follow a request through admission, and enforce rules of your own with ValidatingAdmissionPolicies."
+  - id: cluster-administration
+    title: "Cluster administration"
+    part: "Operating a cluster"
+    outcome: "Build, upgrade, back up and repair a cluster, knowing what each control plane component does."
+    lessons:
+      - id: control-plane
+        title: "The control plane"
+        objective: "Explain what the API server, etcd, the scheduler and the controller manager each do, and read their logs."
+      - id: nodes-and-the-kubelet
+        title: "Nodes and the kubelet"
+        objective: "Follow how the kubelet runs pods through containerd, and what happens when a node stops reporting."
+      - id: kubeadm
+        title: "Building a cluster with kubeadm"
+        objective: "Initialize a control plane, join workers, and install a CNI plugin, step by step."
+      - id: upgrades
+        title: "Upgrading a cluster"
+        objective: "Upgrade the control plane and then each node to the next minor version, without stopping the workloads."
+      - id: etcd-backup-and-restore
+        title: "Backing up etcd"
+        objective: "Take an etcd snapshot, and restore a cluster from it."
+  - id: observability
+    title: "Observability and troubleshooting"
+    part: "Operating a cluster"
+    outcome: "See what a cluster and its workloads are doing, and find faults methodically."
+    lessons:
+      - id: metrics
+        title: "Metrics"
+        objective: "Read resource use with `kubectl top`, and collect and graph metrics with Prometheus and Grafana."
+      - id: logging
+        title: "Logging"
+        objective: "Find where container logs live on a node, and gather them from every node in one place."
+      - id: events-and-audit
+        title: "Events and audit logs"
+        objective: "Follow events as they happen, and record who changed what with the API server's audit log."
+      - id: troubleshooting-workloads
+        title: "Troubleshooting workloads"
+        objective: "Work through a failing application from Service to endpoints to pod to container, one check at a time."
+      - id: troubleshooting-clusters
+        title: "Troubleshooting clusters"
+        objective: "Find why a node is NotReady or a control plane component is down, and bring it back."
+  - id: packaging-and-delivery
+    title: "Packaging and delivery"
+    part: "Delivering applications"
+    outcome: "Package applications for several environments, and deliver them from Git."
+    lessons:
+      - id: kustomize
+        title: "Kustomize"
+        objective: "Build per-environment manifests from a base with overlays and patches, using `kubectl apply -k`."
+      - id: helm
+        title: "Helm"
+        objective: "Install, upgrade and roll back a chart, and write a chart of your own with templates and values."
+      - id: gitops
+        title: "GitOps with Argo CD"
+        objective: "Keep a cluster in step with a Git repository, and see drift detected and repaired."
+      - id: operators-and-crds
+        title: "Custom resources and operators"
+        objective: "Extend the API with a CustomResourceDefinition, and see how an operator reconciles it."
+  - id: capstone
+    title: "Capstone: a production service"
+    part: "Delivering applications"
+    outcome: "Run a multi-service application on Kubernetes the way production does: configured, exposed, secured, observed and updated without downtime."
+    lessons:
+      - id: plan-the-deployment
+        title: "Plan the deployment"
+        objective: "Turn an application's needs into a list of objects: workloads, Services, storage, configuration and policies."
+      - id: deploy-it
+        title: "Deploy it"
+        objective: "Write and apply the manifests, packaged as a Helm chart or with Kustomize, and expose the app over HTTPS."
+      - id: harden-it
+        title: "Harden it"
+        objective: "Add probes, resources, RBAC, pod security and network policies, and prove each one works."
+      - id: operate-it
+        title: "Operate it"
+        objective: "Scale it, roll out a new version, survive a node failure, and restore its data from a backup."
