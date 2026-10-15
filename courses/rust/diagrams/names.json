@@ -30,5 +30,7 @@
   "arc-mutex",
   "release-acquire",
   "poll-and-wake",
-  "async-state-machine"
+  "async-state-machine",
+  "tokio-runtime",
+  "thread-pool"
 ]
