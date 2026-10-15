@@ -35,3 +35,31 @@ stop_server() {
   wait "$started" 2>/dev/null
   started=
 }
+
+# start_bin PROGRAM PORT: starts PROGRAM, a server, in the background, with its output in
+# /var/cache/sy-grade/server-PORT.log, and waits for it to listen on PORT; stop_bin stops it
+start_bin() {
+  bin=
+  if ss -ltn "sport = :$2" | grep -q LISTEN; then
+    echo "something already listens on port $2: stop the server you started there (Ctrl-C), then check again"
+    return 1
+  fi
+  "$1" > "/var/cache/sy-grade/server-$2.log" 2>&1 &
+  bin=$!
+  tries=0
+  until ss -ltn "sport = :$2" | grep -q LISTEN; do
+    tries=$((tries + 1))
+    if [ $tries -ge 100 ] || ! kill -0 "$bin" 2>/dev/null; then
+      echo "the server didn't listen on port $2:"
+      tail -n 3 "/var/cache/sy-grade/server-$2.log"
+      return 1
+    fi
+    sleep 0.1
+  done
+}
+stop_bin() {
+  [ -n "$bin" ] || return 0
+  kill "$bin" 2>/dev/null
+  wait "$bin" 2>/dev/null
+  bin=
+}
