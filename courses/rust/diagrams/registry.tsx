@@ -1,6 +1,9 @@
 import type { ComponentType } from "react"
 
+import { AsyncStateMachine, PollAndWake } from "./async"
+import { FeatureUnification, VersionChoice } from "./cargo"
 import { HashBuckets, Utf8Bytes, VecGrowth } from "./collections"
+import { ArcMutex, ReleaseAcquire } from "./concurrency"
 import { EnumLayout, PatternPlaces } from "./enums"
 import { QuestionMarkChain } from "./errors"
 import { Monomorphization } from "./generics"
@@ -46,4 +49,10 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "trait-object-layout": TraitObjectLayout,
   "toolchain-map": ToolchainMap,
   "test-targets": TestTargets,
+  "version-choice": VersionChoice,
+  "feature-unification": FeatureUnification,
+  "arc-mutex": ArcMutex,
+  "release-acquire": ReleaseAcquire,
+  "poll-and-wake": PollAndWake,
+  "async-state-machine": AsyncStateMachine,
 }

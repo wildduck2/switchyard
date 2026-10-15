@@ -1,0 +1,8 @@
+#!/bin/sh
+# The Rust add-on's service, started with every node, after each reset and by its install: sy,
+# the course's own Cargo registry on 127.0.0.1:3500, as the learner's. It starts only when it is
+# not running, so this runs again safely
+curl -sf -o /dev/null -m 2 127.0.0.1:3500/index/config.json || {
+  install -d -o learner -g learner /var/lib/sy-registry
+  setsid runuser -u learner -- python3 /usr/local/lib/sandbox/sy-registry >>/var/log/sy-registry.log 2>&1 </dev/null &
+}

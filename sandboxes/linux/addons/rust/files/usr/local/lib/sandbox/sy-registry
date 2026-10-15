@@ -1,0 +1,350 @@
+#!/usr/bin/env python3
+# The course's own Cargo registry, `sy`, on 127.0.0.1:3500: the sparse index Cargo reads at
+# /index/, the downloads, and the web API that cargo publish, yank and search call, as the Cargo
+# Book's "Registry Index" and "Registry Web API" chapters describe them. It keeps everything in
+# /var/lib/sy-registry, and as it starts it publishes the fixtures below that are missing, the
+# crates the Cargo lessons resolve, update and install. The Rust add-on starts it with each node
+# and after each reset, which empties the folder first.
+import gzip, hashlib, http.server, io, json, os, re, tarfile, threading, urllib.parse
+
+ROOT = "/var/lib/sy-registry"
+BASE = "http://127.0.0.1:3500"
+INDEX = f"sparse+{BASE}/index/"
+LOCK = threading.Lock()
+
+
+def index_path(name):
+    n = name.lower()
+    if len(n) <= 2:
+        return f"{ROOT}/index/{len(n)}/{n}"
+    if len(n) == 3:
+        return f"{ROOT}/index/3/{n[0]}/{n}"
+    return f"{ROOT}/index/{n[:2]}/{n[2:4]}/{n}"
+
+
+def crate_path(name, vers):
+    return f"{ROOT}/crates/{name.lower()}/{name.lower()}-{vers}.crate"
+
+
+def entries(name):
+    try:
+        with open(index_path(name)) as f:
+            return [json.loads(line) for line in f if line.strip()]
+    except FileNotFoundError:
+        return []
+
+
+def write(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".new", "wb") as f:
+        f.write(data)
+    os.replace(path + ".new", path)
+
+
+def save(name, es):
+    write(index_path(name), "".join(json.dumps(e, separators=(",", ":")) + "\n" for e in es).encode())
+
+
+def add(name, vers, crate, deps, features, links, rust_version, description, yanked=False):
+    """Stores a version's .crate and its index line, as crates.io writes it: features that use
+    `dep:` or `?/` go in features2, with "v": 2"""
+    f1 = {k: v for k, v in features.items() if not any(x.startswith("dep:") or "?/" in x for x in v)}
+    f2 = {k: v for k, v in features.items() if k not in f1}
+    e = {"name": name, "vers": vers, "deps": deps, "cksum": hashlib.sha256(crate).hexdigest(),
+         "features": f1, "yanked": yanked, "links": links, "v": 2}
+    if f2:
+        e["features2"] = f2
+    if rust_version:
+        e["rust_version"] = rust_version
+    write(crate_path(name, vers), crate)
+    meta = f"{ROOT}/crates/{name.lower()}/description"
+    if description:
+        write(meta, description.encode())
+    save(name, entries(name) + [e])
+
+
+def semver_key(v):
+    core, _, pre = v.partition("+")[0].partition("-")
+    return tuple(int(x) for x in core.split(".")) + ((1,) if not pre else (0, pre))
+
+
+class Error(Exception):
+    def __init__(self, status, detail):
+        self.status, self.detail = status, detail
+
+
+def publish(body):
+    n = int.from_bytes(body[:4], "little")
+    meta = json.loads(body[4:4 + n])
+    m = int.from_bytes(body[4 + n:8 + n], "little")
+    crate = body[8 + n:8 + n + m]
+    name, vers = meta["name"], meta["vers"]
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}", name):
+        raise Error(400, f"invalid crate name: `{name}`")
+    with LOCK:
+        es = entries(name)
+        if es and es[0]["name"] != name:
+            raise Error(400, f"crate was previously named `{es[0]['name']}`")
+        if any(e["vers"] == vers for e in es):
+            raise Error(400, f"crate version `{vers}` is already uploaded")
+        deps = []
+        for d in meta["deps"]:
+            dep = {"name": d.get("explicit_name_in_toml") or d["name"], "req": d["version_req"],
+                   "features": d["features"], "optional": d["optional"],
+                   "default_features": d["default_features"], "target": d["target"], "kind": d["kind"]}
+            if d.get("registry") not in (None, INDEX, f"{BASE}/index/"):
+                dep["registry"] = d["registry"]
+            if d.get("explicit_name_in_toml"):
+                dep["package"] = d["name"]
+            deps.append(dep)
+        add(name, vers, crate, deps, meta.get("features", {}), meta.get("links"),
+            meta.get("rust_version"), meta.get("description"))
+    return {"warnings": {"invalid_categories": [], "invalid_badges": [], "other": []}}
+
+
+def yank(name, vers, yanked):
+    with LOCK:
+        es = entries(name)
+        for e in es:
+            if e["vers"] == vers:
+                e["yanked"] = yanked
+                save(name, es)
+                return {"ok": True}
+    raise Error(404, f"crate `{name}` does not have a version `{vers}`")
+
+
+def search(query, per_page):
+    found = []
+    for folder in sorted(os.listdir(f"{ROOT}/crates")) if os.path.isdir(f"{ROOT}/crates") else []:
+        es = entries(folder)
+        if not es or query.lower() not in folder:
+            continue
+        live = [e["vers"] for e in es if not e["yanked"]] or [e["vers"] for e in es]
+        stable = [v for v in live if "-" not in v.partition("+")[0]] or live
+        try:
+            with open(f"{ROOT}/crates/{folder}/description") as f:
+                description = f.read()
+        except FileNotFoundError:
+            description = None
+        found.append({"name": es[0]["name"], "max_version": max(stable, key=semver_key),
+                      "description": description})
+    return {"crates": found[:per_page], "meta": {"total": len(found)}}
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def send(self, status, data, kind="application/json"):
+        body = json.dumps(data).encode() if kind == "application/json" else data
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def fail(self, status, detail):
+        self.send(status, {"errors": [{"detail": detail}]})
+
+    def do_GET(self):
+        url = urllib.parse.urlsplit(self.path)
+        path = urllib.parse.unquote(url.path)
+        if path == "/index/config.json":
+            return self.send(200, {"dl": f"{BASE}/api/v1/crates", "api": BASE})
+        if path.startswith("/index/") and ".." not in path:
+            name = path.rsplit("/", 1)[-1]
+            if path == index_path(name)[len(ROOT):] and os.path.isfile(index_path(name)):
+                with open(index_path(name), "rb") as f:
+                    return self.send(200, f.read(), "text/plain")
+            return self.send(404, b"not found\n", "text/plain")
+        m = re.fullmatch(r"/api/v1/crates/([A-Za-z0-9_-]+)/([^/]+)/download", path)
+        if m and ".." not in m[2] and os.path.isfile(crate_path(m[1], m[2])):
+            with open(crate_path(m[1], m[2]), "rb") as f:
+                return self.send(200, f.read(), "application/gzip")
+        if path == "/api/v1/crates":
+            q = urllib.parse.parse_qs(url.query)
+            return self.send(200, search(q.get("q", [""])[0], int(q.get("per_page", ["10"])[0])))
+        self.fail(404, "not found")
+
+    def authorized(self):
+        if self.headers.get("Authorization"):
+            return True
+        self.fail(403, "this registry needs a token: run `cargo login --registry sy`")
+        return False
+
+    def do_PUT(self):
+        path = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if not self.authorized():
+            return
+        try:
+            if path == "/api/v1/crates/new":
+                return self.send(200, publish(body))
+            m = re.fullmatch(r"/api/v1/crates/([A-Za-z0-9_-]+)/([^/]+)/unyank", path)
+            if m:
+                return self.send(200, yank(m[1], m[2], False))
+        except Error as e:
+            return self.fail(e.status, e.detail)
+        except (ValueError, KeyError) as e:
+            return self.fail(400, f"invalid upload: {e}")
+        self.fail(404, "not found")
+
+    def do_DELETE(self):
+        path = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
+        if not self.authorized():
+            return
+        m = re.fullmatch(r"/api/v1/crates/([A-Za-z0-9_-]+)/([^/]+)/yank", path)
+        if not m:
+            return self.fail(404, "not found")
+        try:
+            self.send(200, yank(m[1], m[2], True))
+        except Error as e:
+            self.fail(e.status, e.detail)
+
+
+# The fixtures: (name, version, rust-version, dependencies, yanked, files besides Cargo.toml)
+PALETTE_1 = '''//! Named colors as hex codes. sy-palette {v} is a fixture of the course's registry.
+
+/// This version of sy-palette.
+pub const VERSION: &str = "{v}";
+
+/// The hex code of a color by its name: `hex("red")` is `Some("#ff0000")`.
+pub fn hex(name: &str) -> Option<&'static str> {{
+    match name {{
+        "red" => Some("#ff0000"),
+        "green" => Some("#00ff00"),
+        "blue" => Some("#0000ff"),
+        _ => None,
+    }}
+}}
+'''
+PALETTE_NAMES = '''
+/// The names `hex` knows.
+pub fn names() -> &'static [&'static str] {
+    &["red", "green", "blue"]
+}
+'''
+PALETTE_2 = '''//! Named colors as RGB numbers. sy-palette {v} is a fixture of the course's registry.
+
+/// This version of sy-palette.
+pub const VERSION: &str = "{v}";
+
+/// The color by its name as a number: `hex("red")` is `Some(0xff0000)`.
+pub fn hex(name: &str) -> Option<u32> {{
+    match name {{
+        "red" => Some(0xff0000),
+        "green" => Some(0x00ff00),
+        "blue" => Some(0x0000ff),
+        _ => None,
+    }}
+}}
+'''
+BRUSH = '''//! Paints with sy-palette's colors. sy-brush {v} is a fixture of the course's registry.
+
+/// This version of sy-brush.
+pub const VERSION: &str = "{v}";
+
+/// What painting with a color looks like, by its name.
+pub fn paint(color: &str) -> String {{
+    match sy_palette::hex(color) {{
+        Some(code) => format!("painting {{color}} with {fmt}, sy-palette {{}}", code, sy_palette::VERSION),
+        None => format!("no paint called {{color}}"),
+    }}
+}}
+'''
+GLOW = '''//! A fixture of the course's registry whose newer version needs a newer Rust.
+
+/// This version of sy-glow.
+pub const VERSION: &str = "{v}";
+'''
+TODO = '''use std::{{env, fs, path::Path}};
+
+// cargo todo [FOLDER]: prints the lines of the .rs files under FOLDER, src by default, that have
+// TODO in them. Cargo runs it as `cargo-todo todo [FOLDER]`: the first argument is the
+// subcommand's own name
+fn main() {{
+    let mut args = env::args().skip(1).peekable();
+    if args.peek().map(String::as_str) == Some("todo") {{
+        args.next();
+    }}
+    let folder = args.next().unwrap_or_else(|| "src".to_string());
+    let mut found = 0;
+    walk(Path::new(&folder), &mut found);
+    {summary}
+}}
+
+fn walk(path: &Path, found: &mut usize) {{
+    if path.is_dir() {{
+        let mut children: Vec<_> = fs::read_dir(path).into_iter().flatten().flatten().map(|e| e.path()).collect();
+        children.sort();
+        for child in children {{
+            walk(&child, found);
+        }}
+    }} else if path.extension().is_some_and(|e| e == "rs") {{
+        let text = fs::read_to_string(path).unwrap_or_default();
+        for (number, line) in text.lines().enumerate() {{
+            if line.contains("TODO") {{
+                println!("{{}}:{{}}: {{}}", path.display(), number + 1, line.trim());
+                *found += 1;
+            }}
+        }}
+    }}
+}}
+'''
+DESCRIPTIONS = {
+    "sy-palette": "Named colors, a fixture of the course's registry",
+    "sy-brush": "Paints with sy-palette's colors, a fixture of the course's registry",
+    "sy-glow": "A fixture of the course's registry whose newer version needs a newer Rust",
+    "sy-todo": "cargo todo: lists the TODO comments in a package, a fixture of the course's registry",
+}
+
+
+def fixtures():
+    for v in ["0.1.0", "0.1.1", "0.2.0", "1.0.0", "1.0.1", "1.1.0", "1.1.1", "2.0.0", "2.1.0-beta.1"]:
+        major = v.split(".")[0]
+        lib = PALETTE_2.format(v=v) + PALETTE_NAMES if major == "2" else PALETTE_1.format(v=v)
+        if v in ("1.1.0", "1.1.1"):
+            lib += PALETTE_NAMES
+        yield "sy-palette", v, "1.85", [], v == "1.1.1", {"src/lib.rs": lib}
+    for v, req in [("0.9.0", "^1"), ("1.0.0", "^2")]:
+        fmt = "{}" if req == "^1" else "#{:06x}"
+        dep = {"name": "sy-palette", "req": req, "features": [], "optional": False,
+               "default_features": True, "target": None, "kind": "normal"}
+        yield "sy-brush", v, "1.85", [dep], False, {"src/lib.rs": BRUSH.format(v=v, fmt=fmt)}
+    for v, rv in [("1.0.0", "1.85"), ("1.1.0", "1.120")]:
+        yield "sy-glow", v, rv, [], False, {"src/lib.rs": GLOW.format(v=v)}
+    for v, summary in [("0.1.0", "let _ = found;"), ("0.2.0", 'println!("{found} TODO lines");')]:
+        yield "sy-todo", v, "1.85", [], False, {"src/main.rs": TODO.format(summary=summary)}
+
+
+def manifest(name, vers, rust_version, deps):
+    lines = ["[package]", 'edition = "2024"', f'rust-version = "{rust_version}"', f'name = "{name}"',
+             f'version = "{vers}"', f'description = "{DESCRIPTIONS[name]}"', 'license = "MIT OR Apache-2.0"']
+    if name == "sy-todo":
+        lines += ["", "[[bin]]", 'name = "cargo-todo"', 'path = "src/main.rs"']
+    for d in deps:
+        lines += ["", f"[dependencies.{d['name']}]", f'version = "{d["req"]}"', f'registry-index = "{INDEX}"']
+    return "\n".join(lines) + "\n"
+
+
+def pack(name, vers, files):
+    """A .crate as cargo package makes one: a gzipped tar of NAME-VERSION/, here with fixed times
+    so that its checksum never changes"""
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w", format=tarfile.USTAR_FORMAT) as tar:
+        for path, text in sorted(files.items()):
+            data = text.encode()
+            info = tarfile.TarInfo(f"{name}-{vers}/{path}")
+            info.size, info.mtime, info.mode = len(data), 1153704088, 0o644
+            tar.addfile(info, io.BytesIO(data))
+    return gzip.compress(raw.getvalue(), mtime=0)
+
+
+def seed():
+    for name, vers, rust_version, deps, yanked, files in fixtures():
+        if any(e["vers"] == vers for e in entries(name)):
+            continue
+        files = dict(files, **{"Cargo.toml": manifest(name, vers, rust_version, deps)})
+        add(name, vers, pack(name, vers, files), deps, {}, None, rust_version, DESCRIPTIONS[name], yanked)
+
+
+if __name__ == "__main__":
+    seed()
+    http.server.ThreadingHTTPServer(("127.0.0.1", 3500), Handler).serve_forever()

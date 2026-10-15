@@ -24,5 +24,11 @@
   "weak-tree",
   "cow-layout",
   "trait-object-layout",
-  "test-targets"
+  "test-targets",
+  "version-choice",
+  "feature-unification",
+  "arc-mutex",
+  "release-acquire",
+  "poll-and-wake",
+  "async-state-machine"
 ]
