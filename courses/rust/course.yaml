@@ -670,7 +670,7 @@ modules:
         objective: "Write `for<'a>` bounds for closures and traits that take references."
       - id: drop-check
         title: "Drop check"
-        objective: "See drop check reject a struct, and fix it by ordering fields or with `PhantomData`."
+        objective: "See drop check reject a type with a destructor that borrows, and fix it by declaration order or by moving the destructor to a part that borrows nothing."
       - id: phantom-data
         title: "PhantomData"
         objective: "Use `PhantomData` to express ownership, variance and unused type parameters."
