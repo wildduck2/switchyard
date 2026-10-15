@@ -9,6 +9,7 @@ import { QuestionMarkChain } from "./errors"
 import { Monomorphization } from "./generics"
 import { IntegerRanges } from "./integers"
 import { IteratorPipeline } from "./iterators"
+import { PaddingLayout } from "./layout"
 import { LongestRegions } from "./lifetimes"
 import { ModuleFiles } from "./modules"
 import { BoxList, CowLayout, RcCounts, RcCycle, WeakTree } from "./pointers"
@@ -19,6 +20,7 @@ import { TestTargets } from "./testing"
 import { TokioRuntime } from "./tokio"
 import { ToolchainMap } from "./toolchain"
 import { TraitObjectLayout } from "./traits"
+import { VarianceTable } from "./variance"
 
 /**
  * The diagrams lessons can show with a ```diagram <name>``` block. Add a component here and
@@ -59,4 +61,6 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "async-state-machine": AsyncStateMachine,
   "tokio-runtime": TokioRuntime,
   "thread-pool": ThreadPoolFlow,
+  "padding-layout": PaddingLayout,
+  "variance-table": VarianceTable,
 }

@@ -737,35 +737,45 @@ checks:
       refused: 60
       seats left: 0
     timeout: 120
-  - name: Sixty-four threads never book more seats than there are
+  - name: Threads racing for the last seat never both get it
     run: |
-      # a test of the learner's library: a few seats, one at a time, then many threads racing for the last ones
+      # a test of the learner's library: a few seats, one at a time, then 2000 rounds of threads released together to book the one seat
       d=/var/cache/sy-grade/seats
       rm -rf $d && mkdir -p $d && cp -r /home/learner/lab/seats/src /home/learner/lab/seats/Cargo.toml $d/ && cd $d || exit 1
       mkdir -p tests && cat > tests/race.rs <<'RS'
       use seats::Seats;
-      use std::sync::Barrier;
+      use std::hint::spin_loop;
+      use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
       use std::thread;
 
       #[test]
       fn race() {
           let few = Seats::new(2);
           assert_eq!((few.book(), few.book(), few.book(), few.left()), (true, true, false, 0));
-          for round in 0..20 {
-              let seats = Seats::new(64);
-              let start = Barrier::new(64);
+          let threads = thread::available_parallelism().map_or(4, |n| n.get()).clamp(2, 8);
+          for round in 0..2000 {
+              let seats = Seats::new(1);
+              let ready = AtomicUsize::new(0);
+              let go = AtomicBool::new(false);
               let booked: usize = thread::scope(|s| {
-                  let handles: Vec<_> = (0..64)
+                  let handles: Vec<_> = (0..threads)
                       .map(|_| {
                           s.spawn(|| {
-                              start.wait();
-                              (0..3).filter(|_| seats.book()).count()
+                              ready.fetch_add(1, Ordering::SeqCst);
+                              while !go.load(Ordering::Acquire) {
+                                  spin_loop();
+                              }
+                              usize::from(seats.book())
                           })
                       })
                       .collect();
+                  while ready.load(Ordering::SeqCst) < threads {
+                      spin_loop();
+                  }
+                  go.store(true, Ordering::Release);
                   handles.into_iter().map(|h| h.join().unwrap()).sum()
               });
-              assert_eq!((booked, seats.left()), (64, 0), "round {round}");
+              assert_eq!((booked, seats.left()), (1, 0), "round {round}, {threads} threads");
           }
       }
       RS

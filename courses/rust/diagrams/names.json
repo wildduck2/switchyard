@@ -32,5 +32,7 @@
   "poll-and-wake",
   "async-state-machine",
   "tokio-runtime",
-  "thread-pool"
+  "thread-pool",
+  "padding-layout",
+  "variance-table"
 ]

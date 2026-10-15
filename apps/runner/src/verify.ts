@@ -224,9 +224,21 @@ async function atPrompt(term: string, maxMs: number) {
 const interactive = /\s-(it|ti)\b|\s-i\s+-t\b|\s-t\s+-i\b/
 
 let marker = 0
+/** where the last solution's output starts in its terminal, for showing it when its checks fail */
+let typed = { term: "", from: 0 }
+
+/** the last lines the last solution's terminal showed: whether its commands found what setup made */
+function typedTail(lines = 12) {
+  const out = plain((terms.get(typed.term) ?? "").slice(typed.from)).replace(/\r/g, "")
+  // without verify's own end marker and the bare prompts around it
+  const shown = out.split("\n").filter((l) => l.trim() !== "" && !/__verify_\d+__|^%?\s*\$\s*$/.test(l))
+  return shown.slice(-lines)
+}
+
 /** type lines into a node's shell and wait until they have all run */
 async function type(node: number, script: string, timeoutMs = 300_000) {
   const term = await reclaim(node)
+  typed = { term, from: (terms.get(term) ?? "").length }
   // A shell whose working directory was deleted under it - by a later lesson's setup clearing the
   // directory an earlier solution had cd'd into - keeps answering, and the `pwd` BUILTIN still
   // reports the old path because it reads $PWD, so nothing looks wrong. Every getcwd() fails
@@ -353,6 +365,12 @@ for (const { where, req, item, start } of items) {
       console.log(`${c.red("FAIL")}  ${label}`)
       for (const n of notes) console.log(`      ${c.dim(n)}`)
       for (const f of failures) console.log(`      ${f}`)
+      // a check that finds nothing where the solution worked - a folder gone between setup and the
+      // checks - is told apart from a solution that never found it by what the terminal showed
+      if (item.kind !== "exercise") {
+        console.log(`      ${c.dim("the solution's terminal ended with:")}`)
+        for (const l of typedTail()) console.log(`        ${c.dim(l)}`)
+      }
     } else {
       passed++
       console.log(`${c.green("ok")}    ${label}`)
