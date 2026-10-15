@@ -1,0 +1,914 @@
+id: advanced-lifetimes-exam
+title: "[[advanced-lifetimes]] exam: Advanced lifetimes"
+intro: |
+  The practical part asks you to give typed handles into an arena the traits and the captures their callers need, to make a memo cache compile and stop it hanging, and to let a journal be declared before the names it borrows.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: sv-contains
+    question: "When is one lifetime a subtype of another?"
+    options:
+      - text: "`'long` is a subtype of `'short` when the code `'long` covers contains all of `'short`"
+        correct: true
+      - "`'short` is a subtype of `'long` when `'long` contains all of `'short`"
+      - "Never: only types without lifetimes have subtypes"
+      - "Whenever the two lifetimes overlap"
+    explain: "\"'long <: 'short if and only if 'long defines a region of code that completely contains 'short.\" So a `&'static str` can be passed where a `&'a str` is wanted."
+
+  - id: sv-invariant
+    question: "Which of these is invariant over `T`?"
+    options:
+      - text: "`Cell<T>`"
+        correct: true
+      - "`Box<T>`"
+      - "`Vec<T>`"
+      - "`*const T`"
+    explain: "A type that can be written through is invariant: `&mut T`, `*mut T`, and the cells, which can be written through a `&`. `&T`, `Box<T>`, `Vec<T>`, arrays and `*const T` are covariant."
+
+  - id: sv-own-lifetime
+    question: "Can a `&'static mut Vec<i32>` be passed where a `&'a mut Vec<i32>` is wanted?"
+    options:
+      - text: "Yes: a `&mut` is covariant in its own lifetime. It's the `T` behind it that can't change"
+        correct: true
+      - "No: `&mut T` is invariant in everything"
+      - "Only when `'a` is `'static` too"
+      - "Only in `unsafe` code"
+    explain: "`&'a mut T` is covariant in `'a` and invariant in `T`. `&mut &'static str` can't be a `&mut &'a str`, because a shorter `&str` could be written through it."
+
+  - id: sv-struct
+    question: "`struct Holder<'a> { name: &'a str, seen: Cell<bool> }`. What's its variance in `'a`?"
+    options:
+      - text: "Covariant: only `name` uses `'a`, and `&'a str` is covariant"
+        correct: true
+      - "Invariant, because it holds a `Cell`"
+      - "Contravariant"
+      - "It has none, and needs a `PhantomData`"
+    explain: "A struct takes its variance in a parameter from the fields that use it. `Cell<bool>` doesn't use `'a`. A `Cell<&'a str>` would have made it invariant."
+
+  - id: sv-contravariant
+    question: "With `fn takes_any(s: &str)`, why does `let f: fn(&'static str) = takes_any;` compile?"
+    options:
+      - text: "Function pointers are contravariant in their arguments: a function that takes any `&str` takes a `&'static str`"
+        correct: true
+      - "Function pointers are covariant in their arguments"
+      - "Function pointer types ignore lifetimes"
+      - "`takes_any` is turned into a closure"
+    explain: "The other way round fails: a function that only takes `&'static str` can't stand in for one that takes any. \"the only source of contravariance in the language is the arguments to a function\"."
+
+  - id: sv-mut-self
+    question: "A `Parser<'a>` has `fn next_word(&mut self) -> Option<&'a str>`. Why can a caller keep the words while it calls `next_word` again?"
+    options:
+      - text: "The `&mut self` gets a short lifetime of its own, and the words have `'a`, the text's"
+        correct: true
+      - "The words are copied out of the text"
+      - "Elision makes the words `'static`"
+      - "A method's `&mut self` isn't checked by the borrow checker"
+    explain: "With `&'a mut self`, each call would borrow the parser mutably for `'a`, as long as the parser is used: E0499 at the second call."
+
+  - id: hr-caller-picks
+    question: "Who picks `'a` in `fn apply<'a, F: Fn(&'a str) -> usize>(f: F)`?"
+    options:
+      - text: "The caller, so it lasts at least as long as the call"
+        correct: true
+      - "The body of `apply`, for each call of `f`"
+      - "The closure `f`"
+      - "The compiler, as the shortest lifetime that works in the body"
+    explain: "So `apply` can't lend `f` a reference to a local of its own. The lesson's `call_on_zero` got E0597 for it: \"argument requires that `zero` is borrowed for `'a`\". `F: for<'a> Fn(&'a str) -> usize` works for every lifetime."
+
+  - id: hr-fn-pointer
+    question: "What's the expanded form of the type `fn(&str) -> &str`?"
+    options:
+      - text: "`for<'a> fn(&'a str) -> &'a str`"
+        correct: true
+      - "`fn(&'static str) -> &'static str`"
+      - "`for<'a, 'b> fn(&'a str) -> &'b str`"
+      - "`fn(&'_ str) -> &'static str`"
+    explain: "The Reference's example: `type FunPtr1 = fn(&str) -> &str;` is `type FunPtr2 = for<'a> fn(&'a str) -> &'a str;`. `dyn Fn(&str) -> &str` is higher-ranked the same way."
+
+  - id: hr-more-general
+    question: "`fn only_static(x: &'static i32) -> &'static i32`. Why can't it be stored in a `for<'a> fn(&'a i32) -> &'a i32`?"
+    options:
+      - text: "It can't take a reference of every lifetime: E0308, \"one type is more general than the other\""
+        correct: true
+      - "A function item can't be stored in a function pointer"
+      - "A `'static` reference can't be passed to a function pointer"
+      - "It can: the two types are the same"
+    explain: "The other way compiles: a `for<'a> fn(&'a i32) -> &'a i32` is a subtype of `fn(&'static i32) -> &'static i32`."
+
+  - id: hr-into-iter
+    question: "Why does `fn total<C>(values: C) -> i64` need `for<'a> &'a C: IntoIterator<Item = &'a i64>` to sum `(&values).into_iter()`?"
+    options:
+      - text: "`total` borrows its own local `values`, for less time than any lifetime a caller could name"
+        correct: true
+      - "`IntoIterator` can only be used in a `for<'a>` bound"
+      - "To make the sum `'static`"
+      - "Because `C` might not be `Copy`"
+    explain: "With `'a` a parameter of `total`, `&values` would have to last for `'a`, longer than the call: E0597."
+
+  - id: dc-rule
+    question: "What does the drop checker require of a generic type that implements `Drop`?"
+    options:
+      - text: "That its generic arguments strictly outlive it"
+        correct: true
+      - "That it holds no references"
+      - "That its fields are declared in the order they're dropped"
+      - "Nothing beyond what the borrow checker always requires"
+    explain: "\"For a generic type to soundly implement drop, its generics arguments must strictly outlive it.\" Its `drop` could read what it borrows, and the checker doesn't look inside `drop`."
+
+  - id: dc-order
+    question: "`let first = Noisy(\"first\"); let arr = [Noisy(\"x\"), Noisy(\"y\")];` In what order are they dropped at the end of the block?"
+    options:
+      - text: "`x`, `y`, `first`"
+        correct: true
+      - "`first`, `x`, `y`"
+      - "`y`, `x`, `first`"
+      - "`first`, `y`, `x`"
+    explain: "Variables are dropped in reverse order of declaration, so `arr` goes first. \"The elements of an array or owned slice are dropped from the first element to the last.\""
+
+  - id: dc-declared
+    question: "`let world; let days = 1; world = Inspector(&days);`, where `Inspector`'s `Drop` reads what it borrows. Does it compile?"
+    options:
+      - text: "No: `world` is declared first, so it's dropped after `days`"
+        correct: true
+      - "Yes: `world` gets its value after `days`"
+      - "Yes: an integer has no destructor"
+      - "No: `world` has no type"
+    explain: "It's the declaration that counts: \"values in a scope are dropped in the opposite order they are defined\"."
+
+  - id: dc-fix
+    question: "A `Log<'a>` holds a `Vec<&'a str>`, and its `Drop` only sends `lines.len()` somewhere. How can it be declared before the strings it borrows, on stable Rust?"
+    options:
+      - text: "Move the count and the `Drop` impl to a field type that has no lifetime"
+        correct: true
+      - "Mark the `Drop` impl `#[may_dangle]`"
+      - "Read nothing but `len()` in `drop`, which the checker sees"
+      - "Add a `PhantomData<&'a str>` field"
+    explain: "`#[may_dangle]` is unstable, and the checker doesn't look inside `drop`. With no `Drop` impl, `Log` is dropped field by field: a `Vec<&str>`, which the standard library lets dangle, and a part that borrows nothing."
+
+  - id: pd-size
+    question: "`struct Id<T> { raw: u32, marker: PhantomData<T> }`. What's `size_of::<Id<User>>()`, where a `User` is 100 bytes?"
+    options:
+      - text: "4"
+        correct: true
+      - "104"
+      - "8"
+      - "It depends on how `User` is aligned"
+    explain: "`PhantomData<T>` is zero-sized for every `T`: \"size_of::<PhantomData<T>>() == 0\". The `T` only tells `Id<User>` and `Id<Order>` apart."
+
+  - id: pd-contravariant
+    question: "Which marker makes a struct contravariant in `T`?"
+    options:
+      - text: "`PhantomData<fn(T)>`"
+        correct: true
+      - "`PhantomData<T>`"
+      - "`PhantomData<&'a T>`"
+      - "`PhantomData<*mut T>`"
+    explain: "A marker gives the struct the variance a field of its type would. `PhantomData<T>` and `PhantomData<&'a T>` are covariant, and `PhantomData<*mut T>` and `PhantomData<fn(T) -> T>` invariant."
+
+  - id: pd-send
+    question: "An `Id<T>` never holds a `T`, and should be `Send` and `Sync` whatever `T` is. Which marker does that?"
+    options:
+      - text: "`PhantomData<fn() -> T>`"
+        correct: true
+      - "`PhantomData<T>`"
+      - "`PhantomData<*const T>`"
+      - "`PhantomData<Cell<T>>`"
+    explain: "A struct gets its auto traits from its fields. `PhantomData<T>` has `T`'s, a raw pointer is neither `Send` nor `Sync`, and a function pointer is both."
+
+  - id: pd-derive
+    question: "`#[derive(Clone, Copy)] struct Id<T> { raw: u32, marker: PhantomData<T> }`. Is an `Id<String>` `Copy`?"
+    options:
+      - text: "No: the derive adds a `T: Copy` bound, and `String` isn't `Copy`"
+        correct: true
+      - "Yes: a `PhantomData<String>` is `Copy`"
+      - "Yes: only `raw` is copied"
+      - "It doesn't compile at all"
+    explain: "\"derived `Clone` adds implicit bounds on type parameters\". `impl<T> Clone for Id<T>` and `impl<T> Copy for Id<T> {}`, written by hand, have none."
+
+  - id: bc-methods
+    question: "`let a = &mut s.hits; let b = &mut s.misses;` compiles. Why doesn't the same through `s.hits_mut()` and `s.misses_mut()`?"
+    options:
+      - text: "Each method takes `&mut self`, so its signature borrows all of `s`"
+        correct: true
+      - "A method can't return a `&mut` to a field"
+      - "The two fields might be the same memory"
+      - "`s` is moved into the first method"
+    explain: "A signature says what's borrowed, not which field the body uses. One method that returns `(&mut self.hits, &mut self.misses)` makes both borrows where the checker can see them."
+
+  - id: bc-elements
+    question: "What does `let a = &mut v[0]; let b = &mut v[1];` give, with both used after?"
+    options:
+      - text: "E0499: the checker calls both `v[_]`, and doesn't tell elements apart"
+        correct: true
+      - "Nothing: the indices are different"
+      - "A panic when it runs"
+      - "E0502"
+    explain: "\"use `.split_at_mut(position)` to obtain two mutable non-overlapping sub-slices\", or `get_disjoint_mut`, which checks the indices when it runs."
+
+  - id: bc-entry
+    question: "Which gets a `&mut` to a map's value, inserting a default if the key is missing, with one mutable borrow of the map?"
+    options:
+      - text: "`map.entry(key).or_default()`"
+        correct: true
+      - "A `match map.get_mut(&key)` that inserts in its `None` arm and returns from both"
+      - "`map.get(&key).unwrap_or_default()`"
+      - "`map.contains_key(&key)`"
+    explain: "Returning the `get_mut` borrow from the `Some` arm makes the checker hold it on every path, so the `insert` in the `None` arm is E0499."
+
+  - id: bc-unbounded
+    question: "`unsafe fn get_str<'a>(s: *const String) -> &'a str`. What's `'a`?"
+    options:
+      - text: "Unbounded: it comes from no input, so it's as long as the caller wants, even after the `String` is freed"
+        correct: true
+      - "`'static`"
+      - "The lifetime of the raw pointer"
+      - "The shortest lifetime the caller uses"
+    explain: "\"any output lifetimes that don’t derive from inputs are unbounded\". Taking `&String` and eliding the lifetime ties the result to it."
+
+  - id: ts-condition
+    question: "`if Noisy(\"c\").0.is_empty() { println!(\"body\"); }`. When is the `Noisy` dropped?"
+    options:
+      - text: "Before the body runs: an `if`'s condition is a temporary scope of its own"
+        correct: true
+      - "At the end of the `if`"
+      - "At the end of the function"
+      - "At the end of the enclosing block"
+    explain: "The operands of `&&` and `||` are temporary scopes too. A `match`'s scrutinee isn't."
+
+  - id: ts-extended
+    question: "`let r = &String::from(\"x\");`, with `r` used on later lines. Does it compile?"
+    options:
+      - text: "Yes: the borrow is the whole initializer, so the `String` lives to the end of the block"
+        correct: true
+      - "No: E0716, the `String` is dropped at the end of the statement"
+      - "Only in the 2024 edition"
+      - "Only if `r` is `mut`"
+    explain: "\"The operand of an extending borrow expression\" is extended. `String::from(\"x\").trim()` isn't: a method's receiver isn't an extending expression."
+
+  - id: ts-match-lock
+    question: "`match m.lock().unwrap().get(&k) { Some(v) => v.clone(), None => { m.lock().unwrap().insert(...); ... } }`. What happens in the `None` arm?"
+    options:
+      - text: "The second `lock()` waits for the guard this thread still holds, and never returns"
+        correct: true
+      - "It gets the lock: the guard was dropped once `get` returned"
+      - "It doesn't compile: E0499"
+      - "It panics, since the key is missing"
+    explain: "\"The scrutinee of a match expression is not a temporary scope\", in any edition. `let cached = m.lock().unwrap().get(&k).cloned();` drops the guard at the end of the `let`."
+
+  - id: ts-tail
+    question: "A block ends in `c.borrow().len()`, where `c` is a `RefCell` declared in that block. Why does it compile in 2024 and not in 2021?"
+    options:
+      - text: "In 2024, the tail's `Ref` temporary is dropped before the block's variables; in 2021, after `c`"
+        correct: true
+      - "2024 doesn't check `RefCell` borrows"
+      - "In 2021, `borrow()` returns a `&` that can't leave the block"
+      - "2024 copies `c` out of the block"
+    explain: "\"temporaries of tail expressions of blocks are dropped immediately after the tail expression is evaluated.\" In 2021, E0597: \"`c` does not live long enough\"."
+
+  - id: it-default
+    question: "In 2024, which generic parameters does a return-position `impl Trait` capture, with no `use<..>` bound?"
+    options:
+      - text: "All in scope: type, const and lifetime parameters"
+        correct: true
+      - "Only those that appear in its bounds"
+      - "Only type parameters"
+      - "None"
+    explain: "Before 2024, a free function's or an inherent method's `impl Trait` only captured the lifetimes that appeared in its bounds."
+
+  - id: it-outer-impl
+    question: "`impl<T> Grid<T> { fn rows(&self) -> impl Iterator<Item = usize> + use<> { ... } }`. Why doesn't it compile?"
+    options:
+      - text: "`T`, from the `impl`, is in scope, and a `use<..>` bound must name every type parameter"
+        correct: true
+      - "A `use<..>` bound isn't allowed on methods"
+      - "`rows` must capture the lifetime of `&self`"
+      - "`Grid<T>` must be `Copy`"
+    explain: "\"`impl Trait` must mention all type parameters in scope in `use<...>`\". `+ use<T>` captures `T` and not the lifetime of `&self`."
+
+  - id: it-trait
+    question: "A trait method `fn ids(&self) -> impl Iterator<Item = u32>;`, in a 2021 package. Does the `impl Iterator` capture the lifetime of `&self`?"
+    options:
+      - text: "Yes: an `impl Trait` in a trait captures every lifetime in scope, in every edition"
+        correct: true
+      - "No: 2021 only captures lifetimes that appear in the bounds"
+      - "Only in the implementations that say so"
+      - "Only with `+ '_`"
+    explain: "A `+ use<Self>` in the trait narrows it for every implementation, and an implementation may not capture more than the trait."
+
+  - id: it-why
+    question: "Why did 2024 make capturing every lifetime the default?"
+    options:
+      - text: "Most return-position `impl Trait` values were found to need their lifetimes"
+        correct: true
+      - "To make code that returns `impl Trait` faster"
+      - "Because 2021's rule let unsound code compile"
+      - "To remove the need for `use<..>` bounds"
+    explain: "\"the vast majority of return-position impl trait values need to use lifetimes, so the default behavior of not capturing is not helpful.\" `use<..>` narrows it where a lifetime isn't used."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. Each folder is a library that doesn't yet do what its documentation says.
+  tasks:
+    - id: p-arena
+      title: Handles into an arena
+      goal: |
+        `~/lab/exam_arena` is a library with `Arena<T>`, which stores values of one type, and `Handle<T>`, the index of one of them, typed by what the arena holds, so that a handle into an `Arena<User>` can't be used with an `Arena<Order>`.
+
+        Make it do what its documentation says, without `unsafe`:
+
+        - A handle is a number. It must be `Copy`, `Send` and `Sync`, and implement `Debug`, `PartialEq` and `Eq`, whatever `T` is: an `Rc`, a `Cell`, or a type that implements nothing. It must still be the size of a `usize`.
+        - `pair_mut` gives the values two handles are for, both to change at once, or `None` when it's given the same handle twice.
+        - A caller may keep what `handles` returns while it inserts more values, and gets the handles of the values that were there when it called. `handles` must still return an `impl Iterator` made from the indices, not a collection.
+      hints:
+        - "`#[derive(Clone, Copy, ...)]` adds a `T: Clone` bound, a `T: Copy` bound and so on, though a handle holds no `T`. Write the impls by hand: `impl<T> Clone for Handle<T>`."
+        - "The type inside `PhantomData` decides the auto traits: `PhantomData<T>` is only `Send` when `T` is. `PhantomData<fn() -> T>` is `Send` and `Sync` for every `T`."
+        - "`self.items.get_disjoint_mut([a.index, b.index])` checks that the indices differ."
+        - "In 2024, the `impl Iterator` captures the lifetime of `&self`, so the arena stays borrowed while the iterator is kept. `+ use<T>` captures only `T`."
+      folder: /home/learner/lab/exam_arena
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_arena/Cargo.toml ]; then
+          pkg /home/learner/lab/exam_arena
+          cat > /home/learner/lab/exam_arena/src/lib.rs <<'RS'
+        use std::marker::PhantomData;
+
+        /// Where a value is in an `Arena<T>`: its index, typed by what the arena holds.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct Handle<T> {
+            index: usize,
+            marker: PhantomData<T>,
+        }
+
+        impl<T> Handle<T> {
+            fn at(index: usize) -> Self {
+                Handle {
+                    index,
+                    marker: PhantomData,
+                }
+            }
+        }
+
+        /// Values of one type, each found again by the handle `insert` gave for it.
+        pub struct Arena<T> {
+            items: Vec<T>,
+        }
+
+        impl<T> Default for Arena<T> {
+            fn default() -> Self {
+                Arena { items: Vec::new() }
+            }
+        }
+
+        impl<T> Arena<T> {
+            /// Stores `value`, and gives the handle to find it by.
+            pub fn insert(&mut self, value: T) -> Handle<T> {
+                self.items.push(value);
+                Handle::at(self.items.len() - 1)
+            }
+
+            /// The value `handle` is for.
+            pub fn get(&self, handle: Handle<T>) -> &T {
+                &self.items[handle.index]
+            }
+
+            /// The value `handle` is for, to change.
+            pub fn get_mut(&mut self, handle: Handle<T>) -> &mut T {
+                &mut self.items[handle.index]
+            }
+
+            /// The values `a` and `b` are for, both to change at once, or `None` when they're the same
+            /// handle.
+            pub fn pair_mut(&mut self, a: Handle<T>, b: Handle<T>) -> Option<(&mut T, &mut T)> {
+                todo!("pair_mut {} {}", a.index, b.index)
+            }
+
+            /// The handles of the values in the arena now, oldest first.
+            pub fn handles(&self) -> impl Iterator<Item = Handle<T>> {
+                (0..self.items.len()).map(Handle::at)
+            }
+        }
+        RS
+        fi
+      checks:
+        - name: Handles are Copy, Send, Sync and comparable, whatever T is
+          run: |
+            sy-test /home/learner/lab/exam_arena <<'RS'
+            use exam_arena::{Arena, Handle};
+            use std::cell::Cell;
+            use std::fmt::Debug;
+            use std::rc::Rc;
+
+            struct Opaque;
+
+            fn number<X: Copy + Send + Sync + Debug + Eq>() {}
+
+            #[test]
+            fn any_t() {
+                number::<Handle<Opaque>>();
+                number::<Handle<Rc<u8>>>();
+                number::<Handle<Cell<u8>>>();
+                number::<Handle<String>>();
+                assert_eq!(size_of::<Handle<[u8; 64]>>(), size_of::<usize>());
+                let mut arena = Arena::default();
+                let a = arena.insert(Opaque);
+                let b = arena.insert(Opaque);
+                let same = a;
+                assert_eq!(a, same);
+                assert_ne!(a, b);
+                let _ = arena.get(a);
+                let _ = arena.get(same);
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: pair_mut gives two values, or None for one handle twice
+          run: |
+            sy-test /home/learner/lab/exam_arena <<'RS'
+            use exam_arena::Arena;
+
+            #[test]
+            fn pairs() {
+                let mut arena = Arena::default();
+                let a = arena.insert(10);
+                let b = arena.insert(20);
+                let c = arena.insert(30);
+                let (x, y) = arena.pair_mut(a, c).unwrap();
+                std::mem::swap(x, y);
+                assert_eq!([*arena.get(a), *arena.get(b), *arena.get(c)], [30, 20, 10]);
+                let (y, x) = arena.pair_mut(b, a).unwrap();
+                *y += 1;
+                *x += 2;
+                assert_eq!([*arena.get(a), *arena.get(b), *arena.get(c)], [32, 21, 10]);
+                assert!(arena.pair_mut(b, b).is_none());
+                *arena.get_mut(b) = 0;
+                assert_eq!(*arena.get(b), 0);
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: handles can be kept while the arena changes
+          run: |
+            sy-test /home/learner/lab/exam_arena <<'RS'
+            use exam_arena::Arena;
+
+            #[test]
+            fn kept() {
+                let mut arena = Arena::default();
+                let a = arena.insert(String::from("a"));
+                let b = arena.insert(String::from("b"));
+                let handles = arena.handles();
+                let c = arena.insert(String::from("c"));
+                arena.get_mut(a).push('!');
+                let handles: Vec<_> = handles.collect();
+                assert_eq!(handles, [a, b]);
+                assert_eq!(arena.handles().collect::<Vec<_>>(), [a, b, c]);
+                assert_eq!(arena.get(a), "a!");
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: handles still returns an impl Iterator
+          run: grep -c -E 'pub fn handles\(&self\) -> impl Iterator<Item = Handle<T>>' /home/learner/lab/exam_arena/src/lib.rs
+          expect: "1"
+        - name: There's no unsafe code
+          run: grep -c unsafe /home/learner/lab/exam_arena/src/lib.rs
+          expect: "0"
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_arena
+          expect: ok
+          timeout: 180
+      solution: |
+        cd /home/learner/lab/exam_arena
+        cat > src/lib.rs <<'RS'
+        use std::fmt;
+        use std::marker::PhantomData;
+
+        /// Where a value is in an `Arena<T>`: its index, typed by what the arena holds.
+        pub struct Handle<T> {
+            index: usize,
+            marker: PhantomData<fn() -> T>,
+        }
+
+        impl<T> Handle<T> {
+            fn at(index: usize) -> Self {
+                Handle {
+                    index,
+                    marker: PhantomData,
+                }
+            }
+        }
+
+        impl<T> Clone for Handle<T> {
+            fn clone(&self) -> Self {
+                *self
+            }
+        }
+
+        impl<T> Copy for Handle<T> {}
+
+        impl<T> PartialEq for Handle<T> {
+            fn eq(&self, other: &Self) -> bool {
+                self.index == other.index
+            }
+        }
+
+        impl<T> Eq for Handle<T> {}
+
+        impl<T> fmt::Debug for Handle<T> {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                write!(f, "Handle({})", self.index)
+            }
+        }
+
+        /// Values of one type, each found again by the handle `insert` gave for it.
+        pub struct Arena<T> {
+            items: Vec<T>,
+        }
+
+        impl<T> Default for Arena<T> {
+            fn default() -> Self {
+                Arena { items: Vec::new() }
+            }
+        }
+
+        impl<T> Arena<T> {
+            /// Stores `value`, and gives the handle to find it by.
+            pub fn insert(&mut self, value: T) -> Handle<T> {
+                self.items.push(value);
+                Handle::at(self.items.len() - 1)
+            }
+
+            /// The value `handle` is for.
+            pub fn get(&self, handle: Handle<T>) -> &T {
+                &self.items[handle.index]
+            }
+
+            /// The value `handle` is for, to change.
+            pub fn get_mut(&mut self, handle: Handle<T>) -> &mut T {
+                &mut self.items[handle.index]
+            }
+
+            /// The values `a` and `b` are for, both to change at once, or `None` when they're the same
+            /// handle.
+            pub fn pair_mut(&mut self, a: Handle<T>, b: Handle<T>) -> Option<(&mut T, &mut T)> {
+                let [x, y] = self.items.get_disjoint_mut([a.index, b.index]).ok()?;
+                Some((x, y))
+            }
+
+            /// The handles of the values in the arena now, oldest first.
+            pub fn handles(&self) -> impl Iterator<Item = Handle<T>> + use<T> {
+                (0..self.items.len()).map(Handle::at)
+            }
+        }
+        RS
+        cargo build
+    - id: p-memo
+      title: A memo that hangs
+      goal: |
+        `~/lab/exam_memo` is a library with `Memo`, which remembers what a function gave for each key, so that each is worked out once, for many threads to share. A key is trimmed and lowercased before it's looked up or given to the function, so `" Rust"` and `"rust"` are the same key.
+
+        It doesn't compile, and once it does, `get` never returns for a key it hasn't seen. Make it work. The cache must still be a `Mutex<HashMap<String, String>>`.
+      hints:
+        - "`Fn(&'a str)`, with `'a` a parameter of the `impl`, lets the caller pick `'a`. `get` lends the function its own local `key`, which lives less long than any lifetime a caller could name."
+        - "Leave the lifetime out: `F: Fn(&str) -> String` is higher-ranked, `for<'a> Fn(&'a str) -> String`."
+        - "The guard from `self.known.lock()` is a temporary in the `match`'s scrutinee, and lives to the end of the `match`, arms included. The second `lock()`, in the `None` arm, waits for it."
+        - "Copy what's cached out in a `let` of its own, `.cloned()`, so that the guard is dropped at the end of that statement."
+      folder: /home/learner/lab/exam_memo
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_memo/Cargo.toml ]; then
+          pkg /home/learner/lab/exam_memo
+          cat > /home/learner/lab/exam_memo/src/lib.rs <<'RS'
+        use std::collections::HashMap;
+        use std::sync::Mutex;
+
+        /// Remembers what `compute` gave for each key, so that each is worked out once. A key is trimmed
+        /// and lowercased first: " Rust" and "rust" are the same key.
+        pub struct Memo<F> {
+            compute: F,
+            known: Mutex<HashMap<String, String>>,
+        }
+
+        impl<'a, F: Fn(&'a str) -> String> Memo<F> {
+            pub fn new(compute: F) -> Self {
+                Memo {
+                    compute,
+                    known: Mutex::new(HashMap::new()),
+                }
+            }
+
+            /// What `compute` gives for the key, from the cache, or worked out and stored there.
+            pub fn get(&self, key: &str) -> String {
+                let key = key.trim().to_lowercase();
+                match self.known.lock().unwrap().get(&key) {
+                    Some(value) => value.clone(),
+                    None => {
+                        let value = (self.compute)(&key);
+                        self.known.lock().unwrap().insert(key, value.clone());
+                        value
+                    }
+                }
+            }
+
+            /// How many keys are in the cache.
+            pub fn cached(&self) -> usize {
+                self.known.lock().unwrap().len()
+            }
+        }
+        RS
+        fi
+      checks:
+        - name: Each key is worked out once, however it's written
+          run: |
+            sy-test /home/learner/lab/exam_memo <<'RS'
+            use exam_memo::Memo;
+            use std::cell::Cell;
+            use std::sync::mpsc;
+            use std::thread;
+            use std::time::Duration;
+
+            /// runs `f` on a thread of its own, and fails if it hasn't returned in ten seconds
+            fn within<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+                let (tx, rx) = mpsc::channel();
+                thread::spawn(move || {
+                    let _ = tx.send(f());
+                });
+                rx.recv_timeout(Duration::from_secs(10))
+                    .expect("it never returned: is a lock still held?")
+            }
+
+            #[test]
+            fn once_per_key() {
+                let (calls, cached) = within(|| {
+                    let calls = Cell::new(0);
+                    let memo = Memo::new(|key: &str| {
+                        calls.set(calls.get() + 1);
+                        format!("<{key}>")
+                    });
+                    assert_eq!(memo.get("Rust"), "<rust>");
+                    assert_eq!(memo.get("  rust "), "<rust>");
+                    assert_eq!(memo.get("RUST"), "<rust>");
+                    assert_eq!(memo.get("Go"), "<go>");
+                    assert_eq!(memo.get(""), "<>");
+                    assert_eq!(memo.get(" "), "<>");
+                    (calls.get(), memo.cached())
+                });
+                assert_eq!((calls, cached), (3, 3));
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: Many threads share one Memo
+          run: |
+            sy-test /home/learner/lab/exam_memo <<'RS'
+            use exam_memo::Memo;
+            use std::sync::mpsc;
+            use std::thread;
+            use std::time::Duration;
+
+            /// runs `f` on a thread of its own, and fails if it hasn't returned in ten seconds
+            fn within<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+                let (tx, rx) = mpsc::channel();
+                thread::spawn(move || {
+                    let _ = tx.send(f());
+                });
+                rx.recv_timeout(Duration::from_secs(10))
+                    .expect("it never returned: is a lock still held?")
+            }
+
+            #[test]
+            fn shared() {
+                let (lengths, cached) = within(|| {
+                    let memo = Memo::new(|key: &str| key.len().to_string());
+                    let lengths = thread::scope(|s| {
+                        let memo = &memo;
+                        let handles = ["a", "bb", " A", "ccc", "BB "].map(|key| s.spawn(move || memo.get(key)));
+                        handles.map(|h| h.join().unwrap())
+                    });
+                    (lengths, memo.cached())
+                });
+                assert_eq!(lengths, ["1", "2", "1", "3", "2"]);
+                assert_eq!(cached, 3);
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: The cache is still a Mutex round a HashMap
+          run: grep -c 'Mutex<HashMap<String, String>>' /home/learner/lab/exam_memo/src/lib.rs
+          expect: "1"
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_memo
+          expect: ok
+          timeout: 180
+      solution: |
+        cd /home/learner/lab/exam_memo
+        cat > src/lib.rs <<'RS'
+        use std::collections::HashMap;
+        use std::sync::Mutex;
+
+        /// Remembers what `compute` gave for each key, so that each is worked out once. A key is trimmed
+        /// and lowercased first: " Rust" and "rust" are the same key.
+        pub struct Memo<F> {
+            compute: F,
+            known: Mutex<HashMap<String, String>>,
+        }
+
+        impl<F: Fn(&str) -> String> Memo<F> {
+            pub fn new(compute: F) -> Self {
+                Memo {
+                    compute,
+                    known: Mutex::new(HashMap::new()),
+                }
+            }
+
+            /// What `compute` gives for the key, from the cache, or worked out and stored there.
+            pub fn get(&self, key: &str) -> String {
+                let key = key.trim().to_lowercase();
+                let cached = self.known.lock().unwrap().get(&key).cloned();
+                match cached {
+                    Some(value) => value,
+                    None => {
+                        let value = (self.compute)(&key);
+                        self.known.lock().unwrap().insert(key, value.clone());
+                        value
+                    }
+                }
+            }
+
+            /// How many keys are in the cache.
+            pub fn cached(&self) -> usize {
+                self.known.lock().unwrap().len()
+            }
+        }
+        RS
+        cargo build
+    - id: p-journal
+      title: A journal of borrowed names
+      goal: |
+        `~/lab/exam_journal` is a library with `Journal<'a>`, which keeps the names of events, borrowed from its caller, and when it's dropped sends how many it recorded down a channel.
+
+        Two things its callers need don't compile:
+
+        - A `Journal<'static>`, which has only recorded string literals, can't be used where a journal of a shorter lifetime is wanted, to record a name that lives less long.
+        - A journal can't be declared before the strings it records, which are then dropped before it.
+
+        Make both work, without `unsafe`. The journal must still keep the names as the `&str`s it was given, in its `names` field, a `Vec<&'a str>`, and `record` may take `&mut self`.
+      hints:
+        - "`RefCell<T>` is invariant in `T`, so `Journal` is invariant in `'a`. A `Vec<&'a str>` is covariant."
+        - "`Journal` implements `Drop`, so the drop checker requires the names it borrows to strictly outlive it, though `drop` only counts them."
+        - "Move the count, the sender and the `Drop` impl to a type of their own that borrows nothing, and give `Journal` a field of it."
+      folder: /home/learner/lab/exam_journal
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_journal/Cargo.toml ]; then
+          pkg /home/learner/lab/exam_journal
+          cat > /home/learner/lab/exam_journal/src/lib.rs <<'RS'
+        use std::cell::RefCell;
+        use std::sync::mpsc::Sender;
+
+        /// The names of events, borrowed from the caller. When it's dropped, it sends how many it
+        /// recorded.
+        pub struct Journal<'a> {
+            names: RefCell<Vec<&'a str>>,
+            done: Sender<usize>,
+        }
+
+        impl<'a> Journal<'a> {
+            pub fn new(done: Sender<usize>) -> Self {
+                Journal {
+                    names: RefCell::new(Vec::new()),
+                    done,
+                }
+            }
+
+            /// Records an event.
+            pub fn record(&self, name: &'a str) {
+                self.names.borrow_mut().push(name);
+            }
+
+            /// The events recorded so far, oldest first.
+            pub fn names(&self) -> Vec<&'a str> {
+                self.names.borrow().clone()
+            }
+        }
+
+        impl Drop for Journal<'_> {
+            fn drop(&mut self) {
+                let _ = self.done.send(self.names.borrow().len());
+            }
+        }
+        RS
+        fi
+      checks:
+        - name: A Journal<'static> can be used as a shorter one
+          run: |
+            sy-test /home/learner/lab/exam_journal <<'RS'
+            use exam_journal::Journal;
+            use std::sync::mpsc;
+
+            fn shorten<'a>(journal: Journal<'static>) -> Journal<'a> {
+                journal
+            }
+
+            #[test]
+            fn shorter() {
+                let (tx, rx) = mpsc::channel();
+                let mut boot: Journal<'static> = Journal::new(tx);
+                boot.record("boot");
+                let name = String::from("login");
+                let mut journal = shorten(boot);
+                journal.record(&name);
+                assert_eq!(journal.names(), ["boot", "login"]);
+                drop(journal);
+                assert_eq!(rx.try_recv(), Ok(2));
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: A journal can be declared before what it records
+          run: |
+            sy-test /home/learner/lab/exam_journal <<'RS'
+            use exam_journal::Journal;
+            use std::sync::mpsc;
+
+            #[test]
+            fn declared_first() {
+                let (tx, rx) = mpsc::channel();
+                {
+                    let mut journal = Journal::new(tx);
+                    let a = String::from("start");
+                    let b = format!("{a}ed");
+                    journal.record(&a);
+                    journal.record(&b);
+                    journal.record("idle");
+                    assert_eq!(journal.names(), ["start", "started", "idle"]);
+                }
+                assert_eq!(rx.try_recv(), Ok(3));
+            }
+
+            #[test]
+            fn empty() {
+                let (tx, rx) = mpsc::channel();
+                drop(Journal::new(tx));
+                assert_eq!(rx.try_recv(), Ok(0));
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: The names are still borrowed, in a Vec
+          run: |
+            grep -c -E "^    names: Vec<&'a str>,$" /home/learner/lab/exam_journal/src/lib.rs
+          expect: "1"
+        - name: There's no unsafe code
+          run: grep -c unsafe /home/learner/lab/exam_journal/src/lib.rs
+          expect: "0"
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_journal
+          expect: ok
+          timeout: 180
+      solution: |
+        cd /home/learner/lab/exam_journal
+        cat > src/lib.rs <<'RS'
+        use std::sync::mpsc::Sender;
+
+        /// The names of events, borrowed from the caller. When it's dropped, it sends how many it
+        /// recorded.
+        pub struct Journal<'a> {
+            names: Vec<&'a str>,
+            report: Report,
+        }
+
+        /// Sends the count when it's dropped. It borrows nothing, so the names may be dropped first.
+        struct Report {
+            count: usize,
+            done: Sender<usize>,
+        }
+
+        impl Drop for Report {
+            fn drop(&mut self) {
+                let _ = self.done.send(self.count);
+            }
+        }
+
+        impl<'a> Journal<'a> {
+            pub fn new(done: Sender<usize>) -> Self {
+                Journal {
+                    names: Vec::new(),
+                    report: Report { count: 0, done },
+                }
+            }
+
+            /// Records an event.
+            pub fn record(&mut self, name: &'a str) {
+                self.names.push(name);
+                self.report.count += 1;
+            }
+
+            /// The events recorded so far, oldest first.
+            pub fn names(&self) -> Vec<&'a str> {
+                self.names.clone()
+            }
+        }
+        RS
+        cargo build

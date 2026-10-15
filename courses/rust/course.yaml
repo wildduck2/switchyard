@@ -737,7 +737,7 @@ modules:
         objective: "Pass Rust callbacks to C, and stop panics at the boundary with `catch_unwind` or `extern \"C-unwind\"`."
       - id: bindgen
         title: "bindgen"
-        objective: "Generate bindings for a C header with bindgen (an `optional` task, because bindgen needs libclang)."
+        objective: "Generate bindings for a C header with bindgen, and wrap them in a safe API."
   - id: editions-and-stability
     part: "The language in depth"
     title: "Editions and stability"

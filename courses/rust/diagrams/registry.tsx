@@ -1,6 +1,7 @@
 import type { ComponentType } from "react"
 
 import { AsyncStateMachine, PollAndWake } from "./async"
+import { BorrowStack } from "./borrows"
 import { FeatureUnification, VersionChoice } from "./cargo"
 import { HashBuckets, Utf8Bytes, VecGrowth } from "./collections"
 import { ArcMutex, ReleaseAcquire } from "./concurrency"
@@ -63,4 +64,5 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "thread-pool": ThreadPoolFlow,
   "padding-layout": PaddingLayout,
   "variance-table": VarianceTable,
+  "borrow-stack": BorrowStack,
 }

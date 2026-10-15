@@ -1,0 +1,997 @@
+id: ffi-exam
+title: "[[ffi]] exam: FFI"
+intro: |
+  The practical part asks you to give a histogram that C allocates a Rust owner that frees it, to bring strings C allocates into Rust and hand them back to be freed, and to generate bindings for a C parser whose header is older than the library.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: cl-libc
+    question: "A program declares `strlen` in an `unsafe extern \"C\"` block, with no `#[link]` attribute and no build script. Where does the code for `strlen` come from?"
+    options:
+      - text: "The C library, libc, which Rust links into every program on Linux"
+        correct: true
+      - "Rust's standard library, which has its own `strlen`"
+      - "Nowhere: the program fails to link with `undefined reference to strlen`"
+      - "The compiler, which turns the call into a loop"
+    explain: "\"Rust links against libc and libm by default.\" `nm -D` lists `strlen` as `U`: used by the program, and defined in `libc.so.6`."
+
+  - id: cl-improper-ctypes
+    question: "Which declaration in an `unsafe extern \"C\"` block does the `improper_ctypes` lint warn about?"
+    options:
+      - text: "`fn make_pair() -> Pair;`, where `Pair` is a struct without `#[repr(C)]`"
+        correct: true
+      - "`fn abs(n: i64) -> i64;`, for C's `int abs(int)`"
+      - "`safe fn getpid() -> c_int;`"
+      - "`fn strlen(s: *const c_char) -> usize;`"
+    explain: "The lint checks that each type can cross to C at all: a struct without `#[repr(C)]` has a layout Rust may change. It can't check that the types match the C, so a wrong `abs` gets no warning."
+
+  - id: cl-unsafe-block
+    question: "Why does edition 2024 make you write `unsafe extern \"C\" {` and not `extern \"C\" {`?"
+    options:
+      - text: "The declarations inside are promises the compiler can't check, that they match the C, and `unsafe` marks where they're made"
+        correct: true
+      - "Every function in the block is unsafe to call, and the word says so"
+      - "Plain `extern` blocks link statically, and `unsafe extern` ones dynamically"
+      - "C functions may panic, and `unsafe` lets the panic through"
+    explain: "\"This is intended to make it very clear that there are safety requirements that must be upheld by the extern definitions.\" A `safe fn` in the block is still safe to call."
+
+  - id: cl-dev-package
+    question: "The sandbox has `libz.so.1`, and `#[link(name = \"z\")]` fails with `cannot find -lz`. Why?"
+    options:
+      - text: "`-lz` looks for `libz.so` or `libz.a`, and the plain `libz.so` comes with the development package, `zlib1g-dev` on Debian"
+        correct: true
+      - "The `#[link]` attribute needs the full file name, `libz.so.1`"
+      - "zlib has to be built from source, by a build script"
+      - "A library has to be in `/usr/local/lib` for `-l` to find it"
+    explain: "A distribution ships the library programs run with, `libz.so.1`, in one package, and the `libz.so` the linker looks for, with `zlib.h`, in a development package."
+
+  - id: cl-search-order
+    question: "A program has a `RUNPATH`, and runs with `LD_LIBRARY_PATH` set. Where does the dynamic linker look first for a library it needs?"
+    options:
+      - text: "The folders in `LD_LIBRARY_PATH`"
+        correct: true
+      - "The binary's `RUNPATH`"
+      - "The cache in `/etc/ld.so.cache`"
+      - "The default directories, like `/usr/lib`"
+    explain: "ld.so(8) lists the order: `LD_LIBRARY_PATH`, the binary's `RUNPATH`, the cache in `/etc/ld.so.cache`, then the default directories."
+
+  - id: bc-link-lines
+    question: "After compiling, cc prints `cargo:rustc-link-lib=static=fnv` and `cargo:rustc-link-search=native=…/out`. What do they do?"
+    options:
+      - text: "Tell Cargo to link `libfnv.a` into the crate, and to look for it in `OUT_DIR`"
+        correct: true
+      - "Compile `fnv.c`"
+      - "Show the user what was built, as two warnings"
+      - "Run the build script again when `libfnv.a` changes"
+    explain: "`rustc-link-lib=static=fnv` is `-l static=fnv`, and `rustc-link-search` adds `OUT_DIR`, where `.compile(\"fnv\")` wrote `libfnv.a`, to the search path."
+
+  - id: bc-sections
+    question: "cc compiles C with `-ffunction-sections -fdata-sections`. What are they for?"
+    options:
+      - text: "Each function and each piece of data gets its own section, so the linker can drop the ones nothing uses"
+        correct: true
+      - "They make position-independent code, for a shared library"
+      - "They make the archive the same on every build"
+      - "They keep debug info for each function"
+    explain: "`-fPIC` is the one for position-independent code, and `ar`'s `D` makes the archive deterministic."
+
+  - id: bc-include
+    question: "`fnv.c` has `#include \"fnv.h\"`, `fnv.h` is in `csrc/include`, and cc's build stops with `fnv.h: No such file or directory`. What fixes it?"
+    options:
+      - text: "`.include(\"csrc/include\")` on the `cc::Build`, which is `-I csrc/include`"
+        correct: true
+      - "`.file(\"csrc/include/fnv.h\")`, so the header is compiled too"
+      - "`cargo::rerun-if-changed=csrc/include` in `build.rs`"
+      - "`.define(\"FNV_H\", None)`"
+    explain: "`#include \"…\"` looks next to the file that includes it, then on the include path. A header isn't compiled on its own: it's included."
+
+  - id: bc-target-vars
+    question: "cc looks for the compiler under `CC_aarch64-unknown-linux-gnu`, `CC_aarch64_unknown_linux_gnu`, `HOST_CC` and `CC`. Why do some of the names have the target in them?"
+    options:
+      - text: "So that one build can use different compilers for different targets"
+        correct: true
+      - "Because Cargo doesn't pass plain `CC` to build scripts"
+      - "cc reads all four and passes them to the compiler together"
+      - "They're for Windows, where `CC` means something else"
+    explain: "cc tries them in order, and uses the first one that's set. Each one it reads is a `rerun-if-env-changed` line, so changing it runs the build script again."
+
+  - id: bc-sys
+    question: "By convention, what's the difference between a `foo-sys` crate and a `foo` crate?"
+    options:
+      - text: "`foo-sys` links the C library and holds the raw declarations, and `foo` wraps them in a safe API"
+        correct: true
+      - "`foo-sys` is for system administrators, and `foo` for applications"
+      - "`foo-sys` builds the C, and `foo` links a copy the system has"
+      - "`foo-sys` is the newer version of `foo`"
+    explain: "\"For example, the git2 crate provides a high-level interface to the libgit2-sys crate.\" A `-sys` crate usually sets `links`, so only one copy of the C library ends up in a program."
+
+  - id: rc-export-name
+    question: "A crate `shapes` has `#[unsafe(export_name = \"shapes_version\")] pub extern \"C\" fn version() -> u32`. What's it called in Rust, and in C?"
+    options:
+      - text: "`shapes::version` in Rust, and `shapes_version` in C"
+        correct: true
+      - "`shapes_version` in both"
+      - "`version` in both, with a mangled symbol"
+      - "`shapes::shapes_version` in Rust, and `version` in C"
+    explain: "\"The export_name attribute specifies the name of the symbol that will be exported on a function or static.\" The Rust name stays the function's."
+
+  - id: rc-taken-name
+    question: "A library exports `#[unsafe(no_mangle)] pub extern \"C\" fn getpid() -> i32 { 42 }`, and in a program that links it, `std::process::id()` returns 42. Why?"
+    options:
+      - text: "`process::id` calls C's `getpid`, and the linker gave it the `getpid` in the program, before libc's"
+        correct: true
+      - "`process::id` looks for any Rust function named `getpid`"
+      - "The process got 42 as its ID by chance"
+      - "The compiler inlined the library's `getpid` into the standard library"
+    explain: "That's the promise `unsafe` marks on `no_mangle`: the name is yours alone. C has no modules, so C libraries put a prefix on every name."
+
+  - id: rc-staticlib-size
+    question: "One build of `shapes` makes a 24 MB `libshapes.a` and a 73 KB rlib. Why is the static library so much bigger?"
+    options:
+      - text: "It holds everything the crate needs, the standard library with it, for a C program that knows nothing of Rust. A program takes only the parts it uses"
+        correct: true
+      - "It's built without optimizations"
+      - "It holds a copy of the C compiler's runtime"
+      - "An rlib is compressed, and a `.a` isn't"
+    explain: "\"The purpose of this output type is to create a static library containing all of the local crate’s code along with all upstream dependencies.\""
+
+  - id: rc-unsafe-fn-c
+    question: "`pub unsafe extern \"C\" fn shapes_perimeter(points: *const Point, len: usize) -> f64` has a `# Safety` section. What does `unsafe` change for C code that calls it?"
+    options:
+      - text: "Nothing: C has no `unsafe`. It's Rust callers that need an `unsafe` block, and the `# Safety` section tells C programmers the rules"
+        correct: true
+      - "C has to call it through a wrapper that cbindgen generates"
+      - "The symbol gets an `unsafe_` prefix"
+      - "C compilers warn at every call"
+    explain: "cbindgen copies the doc comment into the header, `# Safety` and all, where the people who write the C read it."
+
+  - id: rc-include-guard
+    question: "cbindgen's first header had no include guard. What goes wrong when a C file includes it twice?"
+    options:
+      - text: "`struct Point` is defined twice, which is a compile error"
+        correct: true
+      - "Nothing: include guards are only for C++"
+      - "The linker finds each function twice"
+      - "The second copy hides the first one's functions"
+    explain: "`include_guard` in `cbindgen.toml` wraps the header in `#ifndef SHAPES_H`, so the second include is empty."
+
+  - id: so-until-nul
+    question: "What does `CStr::from_bytes_until_nul(b\"stop\\0here\\0\")` return?"
+    options:
+      - text: "`Ok`, with the C string `\"stop\"`: it stops at the first NUL and ignores the rest"
+        correct: true
+      - "An `Err`, because there's a NUL inside"
+      - "`Ok`, with `\"stop\\0here\"`"
+      - "An `Err`, because the bytes don't end in a single NUL"
+    explain: "`from_bytes_with_nul` is the strict one: the bytes have to end in a NUL and have no other."
+
+  - id: so-leak-size
+    question: "LeakSanitizer reported `Direct leak of 36 byte(s) in 3 object(s)` for three greetings, `Hello, Ada!`, never freed. Why 12 bytes each?"
+    options:
+      - text: "11 characters and the NUL that `CString` adds"
+        correct: true
+      - "11 characters and a length byte"
+      - "`malloc` adds a byte to every allocation"
+      - "The text is stored as UTF-16"
+    explain: "The trace pointed to the `CString::new` in `names_greet`, which allocated each one, and C never called `names_free`."
+
+  - id: so-indirect
+    question: "Without `roster_free`, LeakSanitizer reported one direct leak, the 24-byte `Roster`, and four indirect ones. What's an indirect leak?"
+    options:
+      - text: "Memory that only the leaked block pointed to: the `Vec`'s buffer and the names' bytes"
+        correct: true
+      - "Memory C leaked, as opposed to Rust"
+      - "A leak inside the standard library"
+      - "Memory that was freed twice"
+    explain: "Free the `Roster`, and dropping it frees everything it owns: the indirect leaks go with the direct one."
+
+  - id: so-box-header
+    question: "`roster_new` returns `Box<Roster>` to C, and `Roster` isn't `#[repr(C)]`. What does the header cbindgen writes say it returns?"
+    options:
+      - text: "`struct Roster *`, as for a `*mut Roster`"
+        correct: true
+      - "A struct with the `Box`'s fields"
+      - "Nothing: cbindgen skips functions that return a `Box`"
+      - "A `Roster` by value"
+    explain: "A `Box<T>` is a pointer that isn't null. The header's the same, and the Rust is safer: no `into_raw`, no `from_raw`, and no `unsafe` block."
+
+  - id: so-c-allocated
+    question: "A C function returns a `char *` it allocated with `malloc`, and its library has `str_free` for it. How does Rust give it back?"
+    options:
+      - text: "Copy what it needs out of it, then call the library's `str_free`"
+        correct: true
+      - "`CString::from_raw`, and drop the `CString`"
+      - "Let the `CStr` from `CStr::from_ptr` go out of scope"
+      - "Nothing: C's memory is freed when the program exits, and not before"
+    explain: "Whoever allocated it frees it. `from_raw` is only for what `into_raw` made, and a `&CStr` borrows, and frees nothing."
+
+  - id: cp-data-pointer
+    question: "`for_each_word` passes C the callback `each_word::<F>` and the data pointer `(&raw mut f).cast()`. What makes that pair sound?"
+    options:
+      - text: "The data pointer points to the `F` that `each_word::<F>` casts it back to, and `f` lives until C returns"
+        correct: true
+      - "`F` is `'static`"
+      - "`F` is `Send`"
+      - "`F` is `Copy`"
+    explain: "The closure can borrow anything: it's on `for_each_word`'s stack for the whole call. Pairing a trampoline with a pointer to another type would be undefined behavior."
+
+  - id: cp-payload
+    question: "`main` catches the panic and calls `downcast_ref::<&str>()` on the payload. For `panic!(\"no foxes\")` it's `Some(\"no foxes\")`. What is it for `panic!(\"no {}\", \"foxes\")`?"
+    options:
+      - text: "`None`: a message with arguments makes a `String` payload, and `downcast_ref::<String>()` finds it"
+        correct: true
+      - "`Some(\"no foxes\")`, the same"
+      - "`Some(\"no {}\")`, the format string"
+      - "It doesn't compile: `panic!` with arguments can't be caught"
+    explain: "With no arguments to format, the payload is the `&'static str` literal."
+
+  - id: cp-exit-134
+    question: "The panic in the callback aborted the process, and the shell reported `exit 134`. Where does 134 come from?"
+    options:
+      - text: "128 plus 6, SIGABRT's number: the process was killed by a signal"
+        correct: true
+      - "It's the exit code Rust's panic handler always uses"
+      - "C's `walk_words` returned it"
+      - "It's the line number of the panic"
+    explain: "A panic that unwinds out of `main` exits with 101. An abort is a signal, SIGABRT, and the shell reports 128 plus its number."
+
+  - id: cp-fexceptions
+    question: "The `\"C-unwind\"` version compiled the C with `-fexceptions`. Why?"
+    options:
+      - text: "So that an unwind can pass through the C frames: unwinding through C compiled without it is undefined behavior"
+        correct: true
+      - "So that C frees its memory as the panic goes through"
+      - "So that C can catch the panic"
+      - "Rust won't link C compiled without it"
+    explain: "GCC turns it off for C by default. Even with it, C runs no cleanup on the way: `copies C didn't free` was 1."
+
+  - id: bg-libclang
+    question: "What does bindgen need on the machine that builds the crate?"
+    options:
+      - text: "libclang, to preprocess, parse and type-check the headers"
+        correct: true
+      - "GCC, to compile the header"
+      - "The `bindgen` program, installed with `cargo install`"
+      - "Nothing beyond Cargo and rustc"
+    explain: "\"bindgen leverages libclang to preprocess, parse, and type check C and C++ header files.\" The `bindgen` program is for running it by hand."
+
+  - id: bg-default-enum
+    question: "With no enum option set, what does bindgen make of `typedef enum { GEOM_OPEN, GEOM_CLOSED } geom_kind;`?"
+    options:
+      - text: "`pub type geom_kind = c_uint;`, and a constant for each value, `geom_kind_GEOM_OPEN` and `geom_kind_GEOM_CLOSED`"
+        correct: true
+      - "`pub enum geom_kind { GEOM_OPEN = 0, GEOM_CLOSED = 1 }`"
+      - "A struct around a `c_uint`, with the values as associated constants"
+      - "A module named `geom_kind`, with the values as constants"
+    explain: "\"If this method is not called, the EnumVariation::Consts style will be used by default.\" `rustified_enum` and `newtype_enum` give the other two."
+
+  - id: bg-private-module
+    question: "Why does `geom` include its bindings in a private `mod ffi`?"
+    options:
+      - text: "So users of the crate get only the safe API, and the raw `unsafe` functions stay inside the crate"
+        correct: true
+      - "`include!` only works inside a module"
+      - "bindgen's output doesn't compile at the crate's root"
+      - "To hide the layout checks from the compiler"
+    explain: "The module also takes `#![allow(non_camel_case_types)]`, for C's names. The types that are safe to share, like `Point`, are re-exported by name."
+
+  - id: bg-padding
+    question: "`geom_path` is a `uint32_t len` and an array of 64 `geom_point`s of 16 bytes each, and bindgen's layout check says it's 1032 bytes. Where do the other 4 bytes come from?"
+    options:
+      - text: "Padding after `len`, so that the points' doubles start at a multiple of 8"
+        correct: true
+      - "A length field bindgen adds to the array"
+      - "The struct's name, stored for C"
+      - "A trailing NUL"
+    explain: "The check for `points` says the same: its offset is 8. Rust's `#[repr(C)]` lays the struct out as C does."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. Each folder is a library that doesn't yet do what its documentation says.
+  tasks:
+    - id: p-hist
+      title: A histogram that C allocates
+      goal: |
+        `~/lab/exam_hist` is a library over the C histogram in `csrc/hist.c`, which `build.rs` compiles with cc:
+
+            hist *hist_new(uint32_t buckets);
+            int hist_add(hist *h, double value);
+            uint32_t hist_count(const hist *h, uint32_t bucket);
+            void hist_free(hist *h);
+            int hist_live(void);
+
+        `hist_new` allocates a histogram with buckets 0 to `buckets - 1`, all empty, and returns NULL if `buckets` is 0 or there's no memory for it. Bucket `i` holds the values from `i` up to `i + 1`. `hist_add` counts a value in its bucket, and returns 0, or -1 if no bucket holds it. `hist_count` is a bucket's count, 0 for a bucket the histogram doesn't have. `hist_free` frees a histogram, and `hist_live` counts the histograms allocated and not freed yet. What's in a `hist` is C's business: no header shows its fields.
+
+        Write `Histogram` in `src/lib.rs`, over a `hist` that C allocates: `new`, `add` and `count`, as their documentation says, and `live()`, which is `hist_live`. Dropping a `Histogram` frees its `hist`. The `cc` build dependency is in `Cargo.toml` already.
+      hints:
+        - "Rust never looks inside a `hist`, so a `*mut c_void` can stand for a `hist *`: `fn hist_new(buckets: u32) -> *mut c_void;` in an `unsafe extern \"C\"` block, and the same type wherever C takes one."
+        - "`hist_new` returns NULL for 0 buckets: check `is_null()` before making a `Histogram` of it, or its `Drop` would free nothing it owns."
+        - "`impl Drop for Histogram` calls `hist_free`, once, when the `Histogram` goes. `hist_add`'s -1 is the `Err`, with the value in it."
+      folder: /home/learner/lab/exam_hist
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_hist/Cargo.toml ]; then
+          pkg /home/learner/lab/exam_hist
+          printf '\n[build-dependencies]\ncc = "1"\n' >> /home/learner/lab/exam_hist/Cargo.toml
+          mkdir -p /home/learner/lab/exam_hist/csrc
+          cat > /home/learner/lab/exam_hist/csrc/hist.c <<'C'
+        #include <stdint.h>
+        #include <stdlib.h>
+
+        /* A histogram: how many values fell in each bucket, bucket i holding the values from i to i + 1. */
+        typedef struct {
+            uint32_t buckets;
+            uint32_t *counts;
+        } hist;
+
+        /* How many histograms hist_new has made that hist_free hasn't freed yet. */
+        static int live;
+
+        /* A histogram with buckets 0 to buckets - 1, all empty, or NULL if buckets is 0 or there's no
+         * memory for it. */
+        hist *hist_new(uint32_t buckets)
+        {
+            if (buckets == 0) {
+                return NULL;
+            }
+            hist *h = malloc(sizeof *h);
+            if (h == NULL) {
+                return NULL;
+            }
+            h->counts = calloc(buckets, sizeof *h->counts);
+            if (h->counts == NULL) {
+                free(h);
+                return NULL;
+            }
+            h->buckets = buckets;
+            live++;
+            return h;
+        }
+
+        /* Counts value in its bucket. Returns 0, or -1 if no bucket holds it. */
+        int hist_add(hist *h, double value)
+        {
+            if (!(value >= 0) || value >= h->buckets) {
+                return -1;
+            }
+            h->counts[(uint32_t)value]++;
+            return 0;
+        }
+
+        /* The count in bucket, or 0 for a bucket the histogram doesn't have. */
+        uint32_t hist_count(const hist *h, uint32_t bucket)
+        {
+            return bucket < h->buckets ? h->counts[bucket] : 0;
+        }
+
+        /* Frees h, which nothing may use after. Does nothing for NULL. */
+        void hist_free(hist *h)
+        {
+            if (h == NULL) {
+                return;
+            }
+            free(h->counts);
+            free(h);
+            live--;
+        }
+
+        /* How many histograms hist_new has made that hist_free hasn't freed yet. */
+        int hist_live(void)
+        {
+            return live;
+        }
+        C
+          cat > /home/learner/lab/exam_hist/build.rs <<'RS'
+        fn main() {
+            println!("cargo::rerun-if-changed=csrc");
+            cc::Build::new().file("csrc/hist.c").compile("hist");
+        }
+        RS
+          cat > /home/learner/lab/exam_hist/src/lib.rs <<'RS'
+        //! Histograms, kept by the C library in csrc/hist.c.
+
+        /// A histogram that C allocates, with buckets 0 to buckets - 1, bucket i holding the values from
+        /// i to i + 1. Dropping it frees it.
+        pub struct Histogram {}
+
+        impl Histogram {
+            /// A histogram with buckets buckets, all empty, or None if buckets is 0 or C has no memory
+            /// for it.
+            pub fn new(buckets: u32) -> Option<Histogram> {
+                todo!()
+            }
+
+            /// Counts value in its bucket, or gives it back if no bucket holds it.
+            pub fn add(&mut self, value: f64) -> Result<(), f64> {
+                todo!()
+            }
+
+            /// The count in bucket, or 0 for a bucket the histogram doesn't have.
+            pub fn count(&self, bucket: u32) -> u32 {
+                todo!()
+            }
+        }
+
+        /// How many histograms C has allocated and not freed yet.
+        pub fn live() -> i32 {
+            todo!()
+        }
+        RS
+        fi
+      checks:
+        - name: new, add and count give C's answers
+          run: |
+            sy-test /home/learner/lab/exam_hist <<'RS'
+            use exam_hist::Histogram;
+
+            #[test]
+            fn counts() {
+                let mut h = Histogram::new(3).expect("a histogram with 3 buckets");
+                for value in [0.0, 0.5, 1.0, 2.9, 2.0] {
+                    assert_eq!(h.add(value), Ok(()), "{value} fits a bucket");
+                }
+                assert_eq!((h.count(0), h.count(1), h.count(2)), (2, 1, 2));
+                assert_eq!(h.count(3), 0);
+            }
+
+            #[test]
+            fn values_outside() {
+                let mut h = Histogram::new(3).expect("a histogram with 3 buckets");
+                assert_eq!(h.add(3.0), Err(3.0));
+                assert_eq!(h.add(-0.5), Err(-0.5));
+                assert!(h.add(f64::NAN).is_err(), "NaN fits no bucket");
+                assert_eq!((h.count(0), h.count(1), h.count(2)), (0, 0, 0));
+            }
+
+            #[test]
+            fn no_buckets() {
+                assert!(Histogram::new(0).is_none(), "C made no histogram with 0 buckets");
+            }
+            RS
+          expect: ok
+          timeout: 300
+        - name: Dropping a Histogram frees it
+          run: |
+            sy-test /home/learner/lab/exam_hist <<'RS'
+            use exam_hist::{Histogram, live};
+
+            #[test]
+            fn drop_frees() {
+                let before = live();
+                let a = Histogram::new(3).expect("a histogram with 3 buckets");
+                let b = Histogram::new(5).expect("a histogram with 5 buckets");
+                assert_eq!(live(), before + 2, "live() doesn't count the two histograms C allocated");
+                drop(a);
+                assert_eq!(live(), before + 1, "dropping a Histogram didn't free its hist");
+                drop(b);
+                assert_eq!(live(), before, "dropping a Histogram didn't free its hist");
+                assert!(Histogram::new(0).is_none());
+                assert_eq!(live(), before);
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_hist
+          expect: ok
+          timeout: 180
+      solution: |
+        cd /home/learner/lab/exam_hist
+        cat > src/lib.rs <<'RS'
+        //! Histograms, kept by the C library in csrc/hist.c.
+
+        use std::ffi::{c_int, c_void};
+
+        unsafe extern "C" {
+            fn hist_new(buckets: u32) -> *mut c_void;
+            fn hist_add(h: *mut c_void, value: f64) -> c_int;
+            fn hist_count(h: *const c_void, bucket: u32) -> u32;
+            fn hist_free(h: *mut c_void);
+            safe fn hist_live() -> c_int;
+        }
+
+        /// A histogram that C allocates, with buckets 0 to buckets - 1, bucket i holding the values from
+        /// i to i + 1. Dropping it frees it.
+        pub struct Histogram {
+            hist: *mut c_void,
+        }
+
+        impl Histogram {
+            /// A histogram with buckets buckets, all empty, or None if buckets is 0 or C has no memory
+            /// for it.
+            pub fn new(buckets: u32) -> Option<Histogram> {
+                // SAFETY: hist_new takes any number, and returns a histogram or NULL
+                let hist = unsafe { hist_new(buckets) };
+                if hist.is_null() {
+                    return None;
+                }
+                Some(Histogram { hist })
+            }
+
+            /// Counts value in its bucket, or gives it back if no bucket holds it.
+            pub fn add(&mut self, value: f64) -> Result<(), f64> {
+                // SAFETY: self.hist is a histogram hist_free hasn't freed, and &mut self is the only use
+                match unsafe { hist_add(self.hist, value) } {
+                    0 => Ok(()),
+                    _ => Err(value),
+                }
+            }
+
+            /// The count in bucket, or 0 for a bucket the histogram doesn't have.
+            pub fn count(&self, bucket: u32) -> u32 {
+                // SAFETY: self.hist is a histogram hist_free hasn't freed, which hist_count only reads
+                unsafe { hist_count(self.hist, bucket) }
+            }
+        }
+
+        impl Drop for Histogram {
+            fn drop(&mut self) {
+                // SAFETY: self.hist came from hist_new, and nothing uses it after this
+                unsafe { hist_free(self.hist) };
+            }
+        }
+
+        /// How many histograms C has allocated and not freed yet.
+        pub fn live() -> i32 {
+            hist_live()
+        }
+        RS
+        cargo build
+    - id: p-title
+      title: Strings that C allocates
+      goal: |
+        `~/lab/exam_title` is a library over the C in `csrc/title.c`, which `build.rs` compiles with cc:
+
+            char *title_case(const char *text);
+            void title_free(char *s);
+            int title_live(void);
+
+        `title_case` returns a copy of `text` with the first letter of each word in upper case, or NULL if there's no memory for it. C allocates the copy, with `malloc`, and only `title_free` may free it. `title_live` counts the copies not freed yet, and `src/lib.rs` declares it already.
+
+        Write `title_case(text: &str) -> Option<String>` in `src/lib.rs`, with C's `title_case`. It's `None` for a `text` with a NUL in it, and when C returns NULL, and every copy C makes is freed, by `title_free`. The `cc` build dependency is in `Cargo.toml` already.
+      hints:
+        - "A Rust function and a foreign one in the same module can't both be named `title_case`. `#[link_name = \"title_case\"]` on the foreign declaration links C's `title_case` to whatever name you give it in Rust, `c_title_case`, say."
+        - "`CString::new(text).ok()?` is `None` for a `text` with a NUL. `CStr::from_ptr(copy)` reads C's copy, and `.to_string_lossy().into_owned()` makes a `String` of it, before `title_free` frees it."
+        - "`CString::from_raw` only takes back a pointer from `CString::into_raw`. C's copy came from C's `malloc`, and goes back through `title_free`."
+      folder: /home/learner/lab/exam_title
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_title/Cargo.toml ]; then
+          pkg /home/learner/lab/exam_title
+          printf '\n[build-dependencies]\ncc = "1"\n' >> /home/learner/lab/exam_title/Cargo.toml
+          mkdir -p /home/learner/lab/exam_title/csrc
+          cat > /home/learner/lab/exam_title/csrc/title.c <<'C'
+        #include <ctype.h>
+        #include <stdlib.h>
+        #include <string.h>
+
+        /* How many strings title_case has made that title_free hasn't freed yet. */
+        static int live;
+
+        /* A copy of text with the first letter of each word in upper case, a word being what follows a
+         * space or the start, or NULL if there's no memory for it. The caller frees it with title_free.
+         * Only ASCII letters change. */
+        char *title_case(const char *text)
+        {
+            char *copy = malloc(strlen(text) + 1);
+            if (copy == NULL) {
+                return NULL;
+            }
+            live++;
+            int start = 1;
+            size_t i = 0;
+            for (; text[i] != '\0'; i++) {
+                unsigned char c = (unsigned char)text[i];
+                copy[i] = (char)(start && c < 128 ? toupper(c) : c);
+                start = c == ' ';
+            }
+            copy[i] = '\0';
+            return copy;
+        }
+
+        /* Frees a string from title_case. Does nothing for NULL. */
+        void title_free(char *s)
+        {
+            if (s == NULL) {
+                return;
+            }
+            free(s);
+            live--;
+        }
+
+        /* How many strings title_case has made that title_free hasn't freed yet. */
+        int title_live(void)
+        {
+            return live;
+        }
+        C
+          cat > /home/learner/lab/exam_title/build.rs <<'RS'
+        fn main() {
+            println!("cargo::rerun-if-changed=csrc");
+            cc::Build::new().file("csrc/title.c").compile("title");
+        }
+        RS
+          cat > /home/learner/lab/exam_title/src/lib.rs <<'RS'
+        //! Title case, from the C library in csrc/title.c.
+
+        use std::ffi::c_int;
+
+        unsafe extern "C" {
+            /// How many strings title_case has made that title_free hasn't freed yet.
+            pub safe fn title_live() -> c_int;
+        }
+
+        /// text with the first letter of each word in upper case, by C's title_case, or None if text has
+        /// a NUL in it, or C has no memory for the copy.
+        pub fn title_case(text: &str) -> Option<String> {
+            todo!()
+        }
+        RS
+        fi
+      checks:
+        - name: title_case gives C's answers, and None for a NUL
+          run: |
+            sy-test /home/learner/lab/exam_title <<'RS'
+            use exam_title::title_case;
+
+            #[test]
+            fn words() {
+                assert_eq!(title_case("hello big world").as_deref(), Some("Hello Big World"));
+                assert_eq!(title_case("already Upper").as_deref(), Some("Already Upper"));
+                assert_eq!(title_case("  two  spaces").as_deref(), Some("  Two  Spaces"));
+                assert_eq!(title_case("élan vital").as_deref(), Some("élan Vital"));
+                assert_eq!(title_case("").as_deref(), Some(""));
+            }
+
+            #[test]
+            fn nul_is_none() {
+                assert_eq!(title_case("a\0b"), None);
+            }
+            RS
+          expect: ok
+          timeout: 300
+        - name: Every copy C makes is freed
+          run: |
+            sy-test /home/learner/lab/exam_title <<'RS'
+            use exam_title::{title_case, title_live};
+
+            #[test]
+            fn copies_freed() {
+                let before = title_live();
+                for text in ["one", "two words", "", "a\0b", "x y z"] {
+                    let _ = title_case(text);
+                }
+                assert_eq!(title_live(), before, "copies from C's title_case weren't freed by title_free");
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_title
+          expect: ok
+          timeout: 180
+      solution: |
+        cd /home/learner/lab/exam_title
+        cat > src/lib.rs <<'RS'
+        //! Title case, from the C library in csrc/title.c.
+
+        use std::ffi::{CStr, CString, c_char, c_int};
+
+        unsafe extern "C" {
+            /// How many strings title_case has made that title_free hasn't freed yet.
+            pub safe fn title_live() -> c_int;
+            #[link_name = "title_case"]
+            fn c_title_case(text: *const c_char) -> *mut c_char;
+            fn title_free(s: *mut c_char);
+        }
+
+        /// text with the first letter of each word in upper case, by C's title_case, or None if text has
+        /// a NUL in it, or C has no memory for the copy.
+        pub fn title_case(text: &str) -> Option<String> {
+            let text = CString::new(text).ok()?;
+            // SAFETY: text is a C string, which title_case only reads
+            let copy = unsafe { c_title_case(text.as_ptr()) };
+            if copy.is_null() {
+                return None;
+            }
+            // SAFETY: copy is a C string from title_case, freed only below
+            let title = unsafe { CStr::from_ptr(copy) }
+                .to_string_lossy()
+                .into_owned();
+            // SAFETY: copy came from title_case, and nothing uses it after this
+            unsafe { title_free(copy) };
+            Some(title)
+        }
+        RS
+        cargo build
+    - id: p-version
+      title: A header older than its library
+      goal: |
+        `~/lab/exam_version` is a library over the C version parser in `csrc`. `build.rs` compiles `csrc/ver.c` with cc, and `csrc/include/ver.h` declares it:
+
+            typedef struct {
+                uint32_t major;
+                uint32_t minor;
+                uint32_t patch;
+            } ver_version;
+
+            typedef enum {
+                VER_OK,
+                VER_EMPTY,
+                VER_NOT_A_NUMBER,
+                VER_PARTS,
+            } ver_status;
+
+            ver_status ver_parse(const char *text, ver_version *out);
+
+        `ver_parse` reads `major.minor.patch` into `out`, and returns `VER_OK`, or why it couldn't. The header is older than the library: `ver.c` returns a status that `ver.h` doesn't name, and newer versions may add more.
+
+        Generate the bindings in `build.rs` with bindgen, into `bindings.rs` in `OUT_DIR`, for the library's own items only, the ones named `ver_…` and `VER_…`. Then write `parse` in `src/lib.rs`, with `ver_parse`, and the bindings in a private module. A status the header doesn't name is `VersionError::Unknown`, with its number, and a `text` with a NUL in it is `NotANumber`. The `bindgen` and `cc` build dependencies are in `Cargo.toml` already.
+      hints:
+        - "`.allowlist_item(\"(ver|VER)_.*\")` keeps the library's items. As for `ver_status`: C can return a number the header doesn't name, and a Rust enum can't hold one."
+        - "With `.newtype_enum(\"ver_status\")`, `ver_status::VER_OK` and the rest are constants to match on, and the match needs an arm for every other number: `other => Err(VersionError::Unknown(other.0))`."
+        - "`CString::new(text).map_err(|_| VersionError::NotANumber)?` deals with the NUL. `ver_parse` fills in a `ver_version` you pass it as `&mut out`."
+      folder: /home/learner/lab/exam_version
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_version/Cargo.toml ]; then
+          pkg /home/learner/lab/exam_version
+          printf '\n[build-dependencies]\nbindgen = "0.73"\ncc = "1"\n' >> /home/learner/lab/exam_version/Cargo.toml
+          mkdir -p /home/learner/lab/exam_version/csrc/include
+          cat > /home/learner/lab/exam_version/csrc/include/ver.h <<'C'
+        #ifndef VER_H
+        #define VER_H
+
+        #include <stdint.h>
+
+        /** A version: major.minor.patch. */
+        typedef struct {
+            uint32_t major;
+            uint32_t minor;
+            uint32_t patch;
+        } ver_version;
+
+        /** What ver_parse found. */
+        typedef enum {
+            /** A version, now in out. */
+            VER_OK,
+            /** The text is empty. */
+            VER_EMPTY,
+            /** A part isn't a number. */
+            VER_NOT_A_NUMBER,
+            /** There aren't three parts. */
+            VER_PARTS,
+        } ver_status;
+
+        /** Reads "major.minor.patch" into out, three numbers, each one or more digits. */
+        ver_status ver_parse(const char *text, ver_version *out);
+
+        #endif
+        C
+          cat > /home/learner/lab/exam_version/csrc/ver.c <<'C'
+        #include "ver.h"
+
+        /* Newer than ver.h, which doesn't name it: a number over 4294967295. */
+        #define VER_TOO_BIG 4
+
+        /* Reads the digits at *text into out, and moves *text past them. */
+        static ver_status read_number(const char **text, uint32_t *out)
+        {
+            const char *p = *text;
+            uint64_t n = 0;
+            if (*p < '0' || *p > '9') {
+                return VER_NOT_A_NUMBER;
+            }
+            for (; *p >= '0' && *p <= '9'; p++) {
+                n = n * 10 + (uint64_t)(*p - '0');
+                if (n > UINT32_MAX) {
+                    return (ver_status)VER_TOO_BIG;
+                }
+            }
+            *out = (uint32_t)n;
+            *text = p;
+            return VER_OK;
+        }
+
+        ver_status ver_parse(const char *text, ver_version *out)
+        {
+            if (*text == '\0') {
+                return VER_EMPTY;
+            }
+            uint32_t parts[3];
+            for (int i = 0; i < 3; i++) {
+                ver_status status = read_number(&text, &parts[i]);
+                if (status != VER_OK) {
+                    return status;
+                }
+                if (i < 2) {
+                    if (*text != '.') {
+                        return *text == '\0' ? VER_PARTS : VER_NOT_A_NUMBER;
+                    }
+                    text++;
+                }
+            }
+            if (*text != '\0') {
+                return *text == '.' ? VER_PARTS : VER_NOT_A_NUMBER;
+            }
+            out->major = parts[0];
+            out->minor = parts[1];
+            out->patch = parts[2];
+            return VER_OK;
+        }
+        C
+          cat > /home/learner/lab/exam_version/build.rs <<'RS'
+        fn main() {
+            println!("cargo::rerun-if-changed=csrc");
+            cc::Build::new()
+                .file("csrc/ver.c")
+                .include("csrc/include")
+                .compile("ver");
+        }
+        RS
+          cat > /home/learner/lab/exam_version/src/lib.rs <<'RS'
+        //! Versions, read by the C library in csrc.
+
+        /// A version: major.minor.patch.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct Version {
+            pub major: u32,
+            pub minor: u32,
+            pub patch: u32,
+        }
+
+        /// Why a text isn't a version.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum VersionError {
+            /// The text is empty.
+            Empty,
+            /// A part isn't a number, or the text has a NUL in it.
+            NotANumber,
+            /// There aren't three parts.
+            Parts,
+            /// A status ver.h doesn't name, from a newer library.
+            Unknown(u32),
+        }
+
+        /// Reads "major.minor.patch" with C's ver_parse.
+        pub fn parse(text: &str) -> Result<Version, VersionError> {
+            todo!()
+        }
+        RS
+        fi
+      checks:
+        - name: parse gives C's answers, and keeps a status the header doesn't name
+          run: |
+            sy-test /home/learner/lab/exam_version <<'RS'
+            use exam_version::{Version, VersionError, parse};
+
+            #[test]
+            fn versions() {
+                let v = |major, minor, patch| Version { major, minor, patch };
+                assert_eq!(parse("1.2.3"), Ok(v(1, 2, 3)));
+                assert_eq!(parse("0.10.200"), Ok(v(0, 10, 200)));
+                assert_eq!(parse("4294967295.0.7"), Ok(v(u32::MAX, 0, 7)));
+            }
+
+            #[test]
+            fn not_versions() {
+                assert_eq!(parse(""), Err(VersionError::Empty));
+                for text in ["1", "1.2", "1.2.3.4"] {
+                    assert_eq!(parse(text), Err(VersionError::Parts), "{text:?}");
+                }
+                for text in ["1.x.3", "1..3", "1.2.3a", "v1.2.3", "1.2.3\0"] {
+                    assert_eq!(parse(text), Err(VersionError::NotANumber), "{text:?}");
+                }
+            }
+
+            #[test]
+            fn statuses_the_header_does_not_name() {
+                assert_eq!(parse("1.2.99999999999"), Err(VersionError::Unknown(4)));
+                assert_eq!(parse("4294967296.0.0"), Err(VersionError::Unknown(4)));
+            }
+            RS
+          expect: ok
+          timeout: 300
+        - name: bindgen wrote bindings.rs, with the library's items only, and ver_status as a number
+          run: |
+            sy-test /home/learner/lab/exam_version <<'RS'
+            #[test]
+            fn bindings_from_bindgen() {
+                let path = concat!(env!("OUT_DIR"), "/bindings.rs");
+                let bindings = std::fs::read_to_string(path).expect("build.rs wrote no bindings.rs in OUT_DIR");
+                assert!(bindings.contains("automatically generated by rust-bindgen"), "bindgen didn't write bindings.rs");
+                assert!(bindings.contains("pub fn ver_parse("), "bindings.rs has no ver_parse");
+                assert!(!bindings.contains("__uint32_t"), "bindings.rs has glibc's types too: allowlist the library's items");
+                assert!(!bindings.contains("pub enum ver_status"), "ver_status is a Rust enum, which can't hold a status the header doesn't name");
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_version
+          expect: ok
+          timeout: 180
+      solution: |
+        cd /home/learner/lab/exam_version
+        cat > build.rs <<'RS'
+        use std::env;
+        use std::path::PathBuf;
+
+        fn main() {
+            println!("cargo::rerun-if-changed=csrc");
+            cc::Build::new()
+                .file("csrc/ver.c")
+                .include("csrc/include")
+                .compile("ver");
+
+            let bindings = bindgen::Builder::default()
+                .header("csrc/include/ver.h")
+                .allowlist_item("(ver|VER)_.*")
+                .newtype_enum("ver_status")
+                .parse_callbacks(Box::new(bindgen::CargoCallbacks::new()))
+                .generate()
+                .expect("bindgen read ver.h");
+            let out = PathBuf::from(env::var("OUT_DIR").unwrap());
+            bindings
+                .write_to_file(out.join("bindings.rs"))
+                .expect("wrote bindings.rs");
+        }
+        RS
+        cat > src/lib.rs <<'RS'
+        //! Versions, read by the C library in csrc.
+
+        use std::ffi::CString;
+
+        mod ffi {
+            #![allow(non_camel_case_types)]
+            include!(concat!(env!("OUT_DIR"), "/bindings.rs"));
+        }
+
+        use ffi::ver_status;
+
+        /// A version: major.minor.patch.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct Version {
+            pub major: u32,
+            pub minor: u32,
+            pub patch: u32,
+        }
+
+        /// Why a text isn't a version.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum VersionError {
+            /// The text is empty.
+            Empty,
+            /// A part isn't a number, or the text has a NUL in it.
+            NotANumber,
+            /// There aren't three parts.
+            Parts,
+            /// A status ver.h doesn't name, from a newer library.
+            Unknown(u32),
+        }
+
+        /// Reads "major.minor.patch" with C's ver_parse.
+        pub fn parse(text: &str) -> Result<Version, VersionError> {
+            let text = CString::new(text).map_err(|_| VersionError::NotANumber)?;
+            let mut out = ffi::ver_version {
+                major: 0,
+                minor: 0,
+                patch: 0,
+            };
+            // SAFETY: text is a C string, which ver_parse only reads, and out a ver_version for it to fill in
+            let status = unsafe { ffi::ver_parse(text.as_ptr(), &mut out) };
+            match status {
+                ver_status::VER_OK => Ok(Version {
+                    major: out.major,
+                    minor: out.minor,
+                    patch: out.patch,
+                }),
+                ver_status::VER_EMPTY => Err(VersionError::Empty),
+                ver_status::VER_NOT_A_NUMBER => Err(VersionError::NotANumber),
+                ver_status::VER_PARTS => Err(VersionError::Parts),
+                other => Err(VersionError::Unknown(other.0)),
+            }
+        }
+        RS
+        cargo build
