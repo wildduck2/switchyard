@@ -666,7 +666,7 @@ practical:
             #[macro_export]
             macro_rules! check {
                 ($cond:expr $(,)?) => {
-                    if !$cond {
+                    if !($cond) {
                         return Err($crate::CheckError::new(format!(
                             "check failed: {}",
                             stringify!($cond)
@@ -674,7 +674,7 @@ practical:
                     }
                 };
                 ($cond:expr, $($arg:tt)+) => {
-                    if !$cond {
+                    if !($cond) {
                         return Err($crate::CheckError::new(format!($($arg)+)));
                     }
                 };
