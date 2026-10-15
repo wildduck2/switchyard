@@ -1,0 +1,763 @@
+id: project-web-server-exam
+title: "[[project-web-server]] exam: a multithreaded web server"
+intro: |
+  The practical part asks you to serve the files of a folder, any bytes, with their types, and nothing outside it; to give the thread pool a `submit` that hands each job's result back; and to give the tokio server a deadline for the request line and a cap on its connections.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: st-blank-line
+    question: "The answer is `format!(\"{status_line}\\r\\nContent-Length: {length}\\r\\n\\r\\n{contents}\")`. Why does `\\r\\n` come twice before `{contents}`?"
+    options:
+      - text: "The first ends the `Content-Length` line; the second is the empty line that ends the headers, and the body comes after it"
+        correct: true
+      - "HTTP wants an empty line after every header"
+      - "The second `\\r\\n` is the start of the body, and `Content-Length` counts it"
+      - "curl needs two line ends before it reads the body"
+    explain: "A request's headers end the same way: Listing 21-2 read lines until the first empty one."
+
+  - id: st-no-length
+    question: "Listing 21-3 answers `HTTP/1.1 200 OK\\r\\n\\r\\n` and closes the connection. How does curl know where the body ends?"
+    options:
+      - text: "The response doesn't say: no `Content-Length`, no chunks. curl reads until the server closes, and takes that as the end"
+        correct: true
+      - "A 200 without `Content-Length` has an empty body by definition"
+      - "The second `\\r\\n` ends the body"
+      - "curl waits a second for more, and stops"
+    explain: "`curl -v` said so: `no chunk, no close, no size. Assume close to signal end`."
+
+  - id: st-length-too-big
+    question: "A server promises `Content-Length: 300`, sends a 176-byte body, and closes the connection. What does curl do?"
+    options:
+      - text: "Reports `(18) end of response with 124 bytes missing`, with exit status 18"
+        correct: true
+      - "Prints the 176 bytes, and exits with 0"
+      - "Waits for the other 124 bytes, for good"
+      - "Reports `(52) Empty reply from server`"
+    explain: "The close told curl no more was coming. A server that kept the connection open would leave curl waiting for the rest."
+
+  - id: st-head
+    question: "Listing 21-9 answers `/` only for the request line `GET / HTTP/1.1`. What does `curl -I http://127.0.0.1:8080/` get?"
+    options:
+      - text: "The 404: `-I` sends `HEAD`, so the line is `HEAD / HTTP/1.1`"
+        correct: true
+      - "A 200 with the headers only: the server knows `HEAD`"
+      - "`405 Method Not Allowed`"
+      - "A reset: the server can't parse `HEAD`"
+    explain: "`--http1.0`, `-X POST` and `/?lang=en` got the 404 page too: the whole line is compared."
+
+  - id: st-what-ends-it
+    question: "Which of these ends Listing 21-9's server, so that the next client gets `(7) Failed to connect`?"
+    options:
+      - text: "A connection that closes before it sends a line"
+        correct: true
+      - "A request for a path that doesn't exist"
+      - "A request with a 20,000-byte header"
+      - "A request sent with `--http1.0`"
+    explain: "`lines().next()` is `None`, and its `unwrap` panics on the only thread. The others get a 404 page, or the page: 200 of 200 requests with the long header got theirs."
+
+  - id: tp-unbounded
+    question: "Why doesn't the Book keep a `thread::spawn` per connection?"
+    options:
+      - text: "Nothing limits the threads: a flood of requests makes as many threads, and can use up the server's resources"
+        correct: true
+      - "Threads can't share the `TcpListener`"
+      - "`thread::spawn` waits until the thread has finished"
+      - "Each thread needs its own port"
+    explain: "\"someone making 10 million requests to our server could wreak havoc by using up all our server's resources\". Fifty `/sleep`s made 51 threads."
+
+  - id: tp-static
+    question: "`execute<F>(&self, f: F) where F: FnOnce() + Send + 'static`. Why `'static`?"
+    options:
+      - text: "The job runs on a worker thread, which may run it after the caller's locals are gone: it can't borrow them"
+        correct: true
+      - "The job must be a `static` item"
+      - "`'static` makes the closure `Send`"
+      - "So the job can run more than once"
+    explain: "The Book: \"we don't know how long the thread will take to execute.\" `move` closures that own what they use meet it."
+
+  - id: tp-fnonce
+    question: "Why are the pool's jobs `FnOnce` and not `Fn`?"
+    options:
+      - text: "Each job runs once, and `FnOnce` takes the most closures, those that move what they captured out too"
+        correct: true
+      - "`Fn` closures can't be boxed"
+      - "`FnOnce` closures run faster"
+      - "`Fn` closures can't be sent through a channel"
+    explain: "`thread::spawn` asks for `FnOnce` for the same reason: the thread calls the closure once."
+
+  - id: tp-new-zero
+    question: "What does the Book's `ThreadPool::new(0)` do?"
+    options:
+      - text: "It panics: `assert!(size > 0)`, as its `# Panics` doc section says"
+        correct: true
+      - "It returns a pool that runs jobs on the caller's thread"
+      - "It returns `Err`"
+      - "It makes a pool of one worker"
+    explain: "A pool of zero threads would never run a job. `build`, returning `Result<ThreadPool, PoolCreationError>`, is the alternative that doesn't panic."
+
+  - id: tp-backlog
+    question: "On the single-threaded server, `/sleep` is running when `/` arrives. Where does `/`'s connection wait?"
+    options:
+      - text: "In the listening socket's backlog: the kernel made the connection, and it waits for `accept`"
+        correct: true
+      - "Nowhere: it's refused, and curl tries again"
+      - "In the server's `BufReader`"
+      - "In the pool's channel"
+    explain: "It got its page after about 4 seconds, when `/sleep` was done and the loop called `accept` again."
+
+  - id: gs-option-sender
+    question: "Why is the pool's `sender` an `Option<mpsc::Sender<Job>>`?"
+    options:
+      - text: "So `drop`, which has only `&mut self`, can take the `Sender` out and drop it before it joins the workers"
+        correct: true
+      - "Because a pool of size 0 has no `Sender`"
+      - "So `execute` can skip jobs when every worker is busy"
+      - "A `Sender` can't be a struct field without it"
+    explain: "`drop(self.sender.take())` closes the channel; the workers' `recv` then returns `Err`, and their loops end."
+
+  - id: gs-drain
+    question: "Why does `drop` loop over `self.workers.drain(..)` and not `self.workers`?"
+    options:
+      - text: "`drop` has `&mut self`, so the `Vec` can't be moved out of it; `drain(..)` moves each `Worker` out and leaves the `Vec` empty"
+        correct: true
+      - "`drain` joins the threads as it goes"
+      - "`for` over a `Vec` field always copies it"
+      - "`drain` skips the workers that have already stopped"
+    explain: "Each `Worker` by value, so `join`, which takes the `JoinHandle` by value, can consume its handle."
+
+  - id: gs-take-two
+    question: "`main` loops over `listener.incoming().take(2)`. The second connection is a `/sleep`. What happens after it's handed to the pool?"
+    options:
+      - text: "The loop ends, `main` prints `Shutting down.`, the pool is dropped, and its `drop` waits for the `/sleep` to finish"
+        correct: true
+      - "The `/sleep` is cut off: the loop's end ends the program"
+      - "`main` waits in `incoming()` for a third connection"
+      - "The pool keeps running in the background after `main` returns"
+    explain: "`take(2)` \"limits the iteration to the first two items at most\". The pool is a local of `main`, dropped at its end."
+
+  - id: gs-join-panicked
+    question: "A job panicked on worker 1, which ended its thread. In `drop`, what does `worker.thread.join()` give for worker 1?"
+    options:
+      - text: "`Err`, holding the panic; `unwrap` on it panics in `drop`"
+        correct: true
+      - "`Ok(())`: the thread has ended"
+      - "It waits for good: the thread can't be joined"
+      - "`None`"
+    explain: "The run showed `called Result::unwrap() on an Err value: Any { .. }`. A `drop` that matches the `Err` can go on joining the others."
+
+  - id: gs-sigint-no-drop
+    question: "Why doesn't the Book's `Drop` for the pool run on Ctrl-C?"
+    options:
+      - text: "`SIGINT`'s default action ends the process at once, every thread with it, and no destructor runs"
+        correct: true
+      - "`Drop` runs only for values on the heap"
+      - "Rust ignores `SIGINT` while a thread sleeps"
+      - "It does run, but its output is lost"
+    explain: "A request that was running got `(52) Empty reply from server`. The Book ends `main` after two requests instead; tokio's `ctrl_c()` catches the signal."
+
+  - id: as-spawn-future
+    question: "The pool needed `pool.execute(|| handle_connection(stream))`. Why does tokio take `tokio::spawn(handle_connection(stream))`, with no closure?"
+    options:
+      - text: "Calling an `async fn` runs none of it: it gives a future, which owns `stream`, and `spawn` runs that future as a task"
+        correct: true
+      - "`tokio::spawn` makes the closure itself"
+      - "`handle_connection` runs there and then, and `spawn` gets its result"
+      - "tokio tasks can't capture variables"
+    explain: "No closure, no pool: the runtime runs the task beside the others."
+
+  - id: as-bufreader-mut
+    question: "std's server had `BufReader::new(&stream)`; tokio's has `BufReader::new(&mut stream)`. Why?"
+    options:
+      - text: "tokio's reading traits take `&mut self`, and `&TcpStream` doesn't implement `AsyncRead`"
+        correct: true
+      - "tokio's `BufReader` writes the answer too"
+      - "`&stream` would close the stream"
+      - "`&mut` makes the reads cancel safe"
+    explain: "With `&stream`: E0277, the trait `AsyncRead` is not implemented for `&tokio::net::TcpStream`."
+
+  - id: as-fs-blocking-pool
+    question: "How does `tokio::fs::read_to_string` read a file?"
+    options:
+      - text: "With the ordinary blocking call, on a thread of the blocking pool: most systems have no async file API"
+        correct: true
+      - "With an async file API of the kernel, on the worker"
+      - "On the worker thread, blocking it"
+      - "On a thread it starts and ends for each call"
+    explain: "\"This operation is implemented by running the equivalent blocking operation on a separate thread pool using spawn_blocking.\" Those threads stay for 10 idle seconds."
+
+  - id: as-two-workers
+    question: "On the sandbox, `nproc` says 4, but the tokio server has 2 worker threads. Why?"
+    options:
+      - text: "tokio starts one worker per CPU the program may use, and the sandbox's `cpu.max` allows two CPUs' worth"
+        correct: true
+      - "tokio always starts 2 workers"
+      - "The other two are started when the load is high"
+      - "One worker per socket the server listens on"
+    explain: "`TOKIO_WORKER_THREADS`, or a count in the attribute, would set it."
+
+  - id: as-blocking-abort
+    question: "A `/sleep` runs `thread::sleep` inside `spawn_blocking`. Can it be stopped halfway?"
+    options:
+      - text: "No: it isn't async, so there's no `.await` to stop it at, and once started it runs to the end"
+        correct: true
+      - "Yes, with `abort()` on its `JoinHandle`"
+      - "Yes: dropping the `JoinHandle` stops it"
+      - "Yes: the runtime's shutdown interrupts it"
+    explain: "\"Be aware that tasks spawned using spawn_blocking cannot be aborted because they are not async.\""
+
+  - id: as-pin-shutdown
+    question: "`let shutdown = signal::ctrl_c(); tokio::pin!(shutdown);` before the loop, and `_ = &mut shutdown` in its `select!`. Why the `pin!`?"
+    options:
+      - text: "The future isn't `Unpin`; to poll the same one through `&mut` in every turn of the loop, it must be pinned"
+        correct: true
+      - "`pin!` starts listening for Ctrl-C"
+      - "Without `pin!`, `select!` would run the branch at once"
+      - "`pin!` makes the future cancel safe"
+    explain: "Made once, before the loop: a `ctrl_c()` made inside the loop would be a new future every turn."
+
+  - id: as-tracker-close
+    question: "After the loop: `drop(listener); tracker.wait().await;`, without `tracker.close()`. What happens?"
+    options:
+      - text: "`wait` never finishes: it waits until the tracker is both closed and empty"
+        correct: true
+      - "It works the same: `wait` closes the tracker"
+      - "`wait` returns at once"
+      - "The running tasks are cancelled"
+    explain: "\"Waits until this TaskTracker is both closed and empty\". `close` doesn't stop spawning; it lets `wait` finish."
+
+  - id: lt-timeout-cancel
+    question: "`time::timeout(READ_TIMEOUT, buf_reader.lines().next_line()).await` gives `Err(Elapsed)`. What happened to the `next_line` future?"
+    options:
+      - text: "It was dropped, cancelled, without a line"
+        correct: true
+      - "It goes on reading in the background"
+      - "It was given the bytes read so far as a line"
+      - "It was paused, and the next `next_line` call resumes it"
+    explain: "\"If the future completes before the duration has elapsed, then the completed value is returned. Otherwise, an error is returned and the future is canceled.\""
+
+  - id: lt-sleep-after
+    question: "With a `READ_TIMEOUT` of 5 seconds, `/sleep`, which sleeps 5 seconds, still gets its page. Why?"
+    options:
+      - text: "The deadline is only on reading the request line; the sleep comes after the line is in"
+        correct: true
+      - "A deadline only counts time the client is sending"
+      - "`time::sleep` pauses every timer"
+      - "The deadline starts after the answer is written"
+    explain: "Around the whole `handle_connection`, the same deadline would cut `/sleep` off."
+
+  - id: lt-fds-left
+    question: "The server runs with `ulimit -Sn 64`, and has 10 descriptors open before any connection. How many connections can it hold?"
+    options:
+      - text: "54: descriptors are numbers 0 to 63"
+        correct: true
+      - "64"
+      - "63"
+      - "As many as it likes: sockets aren't files"
+    explain: "The next `accept` gets `EMFILE`, \"Too many open files\", and its `unwrap` ended the server."
+
+  - id: lt-long-line-memory
+    question: "No cap on the line: a client sends a 50 MB request line. The server's `VmHWM` was 8996 kB before. About what is it after?"
+    options:
+      - text: "About 58 MB: `next_line` kept the whole line in a `String`"
+        correct: true
+      - "About 9 MB: the line goes through a fixed buffer"
+      - "About 17 MB: two copies of the 8 KiB buffer"
+      - "The server is killed for the size"
+    explain: "57924 kB, and it answered 404. With `take(MAX_LINE)`, 6920 kB after the same line."
+
+  - id: lt-cap-under-limit
+    question: "`MAX_CONNECTIONS` is 32, the limit 64 descriptors, and seventy idle clients connect. Why does the server stay up?"
+    options:
+      - text: "Its 10 descriptors, 32 connections and one for a 503 while it's written stay under 64; the other connections get the 503 and are closed"
+        correct: true
+      - "The semaphore raises the open-file limit"
+      - "The kernel refuses the connections past 32"
+      - "The 503s are sent without accepting the connections"
+    explain: "`ss` counted 32 established, and after the 408s at 5 seconds, `/` got 200."
+
+  - id: lt-wait-or-503
+    question: "The server is full. With `acquire_owned().await` before `accept`, and with `try_acquire_owned()` after it: what does a new client get?"
+    options:
+      - text: "With the first, a wait in the backlog for a place; with the second, a 503 at once"
+        correct: true
+      - "A 503 at once with both"
+      - "A wait with both"
+      - "With the first, `(7) Failed to connect`; with the second, a 503"
+    explain: "`ss` showed the waiting connection as `LISTEN 1 128`: one in the backlog."
+
+  - id: lt-forget-permit
+    question: "Each task calls `std::mem::forget(permit)` instead of dropping it. Two permits. What happens?"
+    options:
+      - text: "The first two connections are served; every later one gets a 503, since no permit ever comes back"
+        correct: true
+      - "Nothing changes: the permit is returned when the task ends"
+      - "The server panics at the third connection"
+      - "The cap is gone: every connection is served"
+    explain: "A forgotten permit is never dropped, so it never returns to the semaphore. `OwnedSemaphorePermit::forget` does the same on purpose, to shrink a semaphore."
+
+  - id: lt-drain-limit
+    question: "The drain, `io::copy(&mut stream, &mut io::sink())`, runs inside a 1-second `timeout`. Without the `timeout`, what could one client do?"
+    options:
+      - text: "Keep sending, and hold its task and its connection's place for as long as it likes"
+        correct: true
+      - "Nothing: `io::copy` stops after 8 KiB"
+      - "Make the server keep everything it sends"
+      - "Get a reset instead of the answer"
+    explain: "`io::copy` runs until the client closes its side. The `timeout` bounds it, as `READ_TIMEOUT` bounds the request line."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`.
+  tasks:
+    - id: p-files
+      title: Serve a folder
+      goal: |
+        `~/lab/exam_files` is Listing 21-9: one thread, a page for `GET / HTTP/1.1`, and the 404 page for anything else. Its folder has a `public` folder: `index.html`, `css/site.css`, and `logo.bin`, which isn't text.
+
+        Make it serve the files in `public`, for `GET` requests:
+
+        - `/` gets `public/index.html`, and `/NAME` gets `public/NAME`, folders included, when that's a file. Any bytes: a file needn't be UTF-8.
+        - The answer is `HTTP/1.1 200 OK`, with a `Content-Type` header, `text/html; charset=utf-8` for `.html`, `text/css` for `.css` and `application/octet-stream` for anything else, and `Content-Length`, the file's size in bytes.
+        - A path that isn't a file in `public`, a folder included, gets `HTTP/1.1 404 NOT FOUND` with `404.html`, from the package's folder, as `text/html; charset=utf-8`.
+        - A path with a `..` segment gets `HTTP/1.1 400 BAD REQUEST`, with `Content-Length: 0` and no body. No file outside `public` is ever sent.
+
+        The checks start the server themselves: stop yours first.
+      hints:
+        - "`fs::read` gives a file's bytes, a `Vec<u8>`, whatever they are; `fs::read_to_string` fails on bytes that aren't UTF-8. It fails on a folder too."
+        - "Write the status line and headers with `write_all(header.as_bytes())`, then the body with `write_all(&contents)`."
+        - "`path.split('/').any(|segment| segment == \"..\")` finds a `..` segment. `Path::new(\"public\").join(name)` builds the file's path, and `extension()` gives its extension."
+      folder: /home/learner/lab/exam_files
+      setup: |
+        @include shared/hello.sh
+        if [ ! -e /home/learner/lab/exam_files/Cargo.toml ]; then
+          hello 1 /home/learner/lab/exam_files
+          mkdir -p /home/learner/lab/exam_files/public/css
+          cp /home/learner/lab/exam_files/hello.html /home/learner/lab/exam_files/public/index.html
+          cat > /home/learner/lab/exam_files/public/css/site.css <<'CSS'
+        body { font-family: sans-serif; }
+        h1 { color: #b7410e; }
+        CSS
+          printf 'LOGO\000\001\002\377\376\375 not text\n' > /home/learner/lab/exam_files/public/logo.bin
+        fi
+      checks:
+        - name: "`/` and `/css/site.css` come back byte for byte, with their `Content-Type` and `Content-Length`"
+          run: |
+            @include shared/hello.sh
+            cd /home/learner/lab/exam_files || exit 1
+            cargo build -q 2>/var/cache/sy-grade/exam_files.err || { grep -m 1 -E '^error' /var/cache/sy-grade/exam_files.err; exit 0; }
+            start_bin ./target/debug/exam_files 8080 || exit 0
+            g=/var/cache/sy-grade/exam_files
+            for p in / /css/site.css; do
+              f=public$p
+              [ "$p" = / ] && f=public/index.html
+              s=$(curl -sS --max-time 10 -o $g.body -w '%{http_code}|%header{content-type}|%header{content-length}' "http://127.0.0.1:8080$p" 2>&1)
+              code=${s%%|*}; rest=${s#*|}; type=${rest%%|*}; length=${rest#*|}
+              if cmp -s $g.body "$f"; then same="the file"; else same="not the file"; fi
+              if [ "$length" = "$(stat -c %s "$f")" ]; then len="its length"; else len="Content-Length ${length:-(none)}"; fi
+              echo "$p: $code, ${type:-(no type)}, $same, $len"
+            done
+            stop_bin
+          expect: |
+            /: 200, text/html; charset=utf-8, the file, its length
+            /css/site.css: 200, text/css, the file, its length
+          timeout: 300
+        - name: "a file that isn't UTF-8 comes back byte for byte, and the server goes on"
+          run: |
+            @include shared/hello.sh
+            cd /home/learner/lab/exam_files || exit 1
+            cargo build -q 2>/var/cache/sy-grade/exam_files.err || { grep -m 1 -E '^error' /var/cache/sy-grade/exam_files.err; exit 0; }
+            start_bin ./target/debug/exam_files 8080 || exit 0
+            g=/var/cache/sy-grade/exam_files
+            s=$(curl -sS --max-time 10 -o $g.body -w '%{http_code}|%header{content-type}|%header{content-length}' http://127.0.0.1:8080/logo.bin 2>&1)
+            code=${s%%|*}; rest=${s#*|}; type=${rest%%|*}; length=${rest#*|}
+            if cmp -s $g.body public/logo.bin; then same="the file"; else same="not the file"; fi
+            if [ "$length" = "$(stat -c %s public/logo.bin)" ]; then len="its length"; else len="Content-Length ${length:-(none)}"; fi
+            echo "/logo.bin: $code, ${type:-(no type)}, $same, $len"
+            echo "after it, /: $(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/ 2>&1)"
+            stop_bin
+          expect: |
+            /logo.bin: 200, application/octet-stream, the file, its length
+            after it, /: 200
+          timeout: 300
+        - name: "a missing file or a folder gets the 404 page, and a `..` gets `400` with no body"
+          run: |
+            @include shared/hello.sh
+            cd /home/learner/lab/exam_files || exit 1
+            cargo build -q 2>/var/cache/sy-grade/exam_files.err || { grep -m 1 -E '^error' /var/cache/sy-grade/exam_files.err; exit 0; }
+            start_bin ./target/debug/exam_files 8080 || exit 0
+            g=/var/cache/sy-grade/exam_files
+            for p in /nothing.html /css; do
+              s=$(curl -sS --max-time 10 -o $g.body -w '%{http_code}' "http://127.0.0.1:8080$p" 2>&1)
+              if cmp -s $g.body 404.html; then echo "$p: $s, the 404 page"; else echo "$p: $s, not the 404 page"; fi
+            done
+            for p in /../Cargo.toml /css/../../src/main.rs; do
+              s=$(curl -sS --max-time 10 --path-as-is -o $g.body -w '%{http_code}' "http://127.0.0.1:8080$p" 2>&1)
+              echo "$p: $s, $(wc -c < $g.body) bytes of body"
+            done
+            echo "after them, /: $(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/ 2>&1)"
+            stop_bin
+          expect: |
+            /nothing.html: 404, the 404 page
+            /css: 404, the 404 page
+            /../Cargo.toml: 400, 0 bytes of body
+            /css/../../src/main.rs: 400, 0 bytes of body
+            after them, /: 200
+          timeout: 300
+      solution: |
+        cd /home/learner/lab/exam_files
+        cat > src/main.rs <<'RS'
+        use std::{
+            fs,
+            io::{BufReader, prelude::*},
+            net::{TcpListener, TcpStream},
+            path::Path,
+        };
+
+        fn main() {
+            let listener = TcpListener::bind("127.0.0.1:8080").unwrap();
+
+            for stream in listener.incoming() {
+                let stream = stream.unwrap();
+
+                handle_connection(stream);
+            }
+        }
+
+        fn handle_connection(mut stream: TcpStream) {
+            let buf_reader = BufReader::new(&stream);
+            let Some(Ok(request_line)) = buf_reader.lines().next() else {
+                return;
+            };
+            let mut parts = request_line.split(' ');
+            let (Some("GET"), Some(path)) = (parts.next(), parts.next()) else {
+                return;
+            };
+
+            if path.split('/').any(|segment| segment == "..") {
+                stream
+                    .write_all(b"HTTP/1.1 400 BAD REQUEST\r\nContent-Length: 0\r\n\r\n")
+                    .unwrap();
+                return;
+            }
+
+            let name = if path == "/" { "index.html" } else { path.trim_start_matches('/') };
+            let file = Path::new("public").join(name);
+            let (status_line, file, contents) = match fs::read(&file) {
+                Ok(contents) => ("HTTP/1.1 200 OK", file, contents),
+                Err(_) => (
+                    "HTTP/1.1 404 NOT FOUND",
+                    Path::new("404.html").to_path_buf(),
+                    fs::read("404.html").unwrap(),
+                ),
+            };
+            let content_type = match file.extension().and_then(|extension| extension.to_str()) {
+                Some("html") => "text/html; charset=utf-8",
+                Some("css") => "text/css",
+                _ => "application/octet-stream",
+            };
+            let length = contents.len();
+
+            let header =
+                format!("{status_line}\r\nContent-Type: {content_type}\r\nContent-Length: {length}\r\n\r\n");
+
+            stream.write_all(header.as_bytes()).unwrap();
+            stream.write_all(&contents).unwrap();
+        }
+        RS
+        cargo build
+
+    - id: p-submit
+      title: A job's result
+      goal: |
+        `~/lab/exam_pool` has the Book's thread pool in `src/lib.rs`, with its graceful shutdown. Its `execute` runs a job, and gives nothing back. Add a method next to it:
+
+        ```rust
+        pub fn submit<F, T>(&self, f: F) -> mpsc::Receiver<T>
+        where
+            F: FnOnce() -> T + Send + 'static,
+            T: Send + 'static,
+        ```
+
+        `submit` returns at once. A worker of the pool runs `f`, and its result comes on the `Receiver` that `submit` returned: `recv()` waits for it. Jobs still run side by side, as many as there are workers, and the pool still shuts down as before.
+
+        Don't change `main`: it submits six jobs to a pool of 2, and `cargo run` prints, among the workers' lines:
+
+        ```
+        squares: [1, 4, 9, 16, 25, 36]
+        sum: 91
+        ```
+      hints:
+        - "Make a channel of its own for each job, `mpsc::channel()`, and hand the pool a job that calls `f` and sends its result on that channel's `Sender`."
+        - "`execute` already runs a closure on a worker: `self.execute(move || { … })`. The closure must own the `Sender` and `f`."
+        - "`let _ = tx.send(f());`: if the caller has dropped the `Receiver`, there's no one to tell, and that's no reason for the worker to panic."
+      folder: /home/learner/lab/exam_pool
+      setup: |
+        @include shared/hello.sh
+        if [ ! -e /home/learner/lab/exam_pool/Cargo.toml ]; then
+          hello 4 /home/learner/lab/exam_pool
+          cat > /home/learner/lab/exam_pool/src/main.rs <<'RS'
+        use exam_pool::ThreadPool;
+        use std::{thread, time::Duration};
+
+        fn main() {
+            let pool = ThreadPool::new(2);
+
+            let results: Vec<_> = (1..=6u64)
+                .map(|n| {
+                    pool.submit(move || {
+                        thread::sleep(Duration::from_millis(200));
+                        n * n
+                    })
+                })
+                .collect();
+
+            let squares: Vec<u64> = results.iter().map(|rx| rx.recv().unwrap()).collect();
+            println!("squares: {squares:?}");
+            println!("sum: {}", squares.iter().sum::<u64>());
+        }
+        RS
+        fi
+      checks:
+        - name: "cargo run prints the squares and their sum, and ends with exit status 0"
+          run: |
+            cd /home/learner/lab/exam_pool || exit 1
+            cargo build -q 2>/var/cache/sy-grade/exam_pool.err || { grep -m 1 -E '^error' /var/cache/sy-grade/exam_pool.err; exit 0; }
+            timeout 30 ./target/debug/exam_pool > /var/cache/sy-grade/exam_pool.run 2>&1
+            status=$?
+            grep -E '^(squares|sum): ' /var/cache/sy-grade/exam_pool.run
+            echo "exit status: $status"
+          expect: |
+            squares: [1, 4, 9, 16, 25, 36]
+            sum: 91
+            exit status: 0
+          timeout: 300
+        - name: "`submit` returns at once, its jobs run side by side, and any result type comes back"
+          run: |
+            # a test of the learner's library
+            d=/var/cache/sy-grade/exam_pool
+            rm -rf $d && mkdir -p $d && cp -r /home/learner/lab/exam_pool/src /home/learner/lab/exam_pool/Cargo.toml $d/ && cd $d || exit 1
+            mkdir -p tests && cat > tests/submit.rs <<'RS'
+            use exam_pool::ThreadPool;
+            use std::thread;
+            use std::time::{Duration, Instant};
+
+            #[test]
+            fn at_once_and_side_by_side() {
+                let pool = ThreadPool::new(4);
+                let start = Instant::now();
+                let results: Vec<_> = (0..4u64)
+                    .map(|i| {
+                        pool.submit(move || {
+                            thread::sleep(Duration::from_millis(400));
+                            i * 10
+                        })
+                    })
+                    .collect();
+                assert!(start.elapsed() < Duration::from_millis(200), "submit waited for the job");
+                let got: Vec<u64> = results.iter().map(|rx| rx.recv().unwrap()).collect();
+                assert_eq!(got, [0, 10, 20, 30], "the results");
+                assert!(start.elapsed() < Duration::from_millis(1200), "the jobs ran one at a time");
+            }
+
+            #[test]
+            fn any_result_type() {
+                let pool = ThreadPool::new(1);
+                let text = pool.submit(|| String::from("hi"));
+                let pair = pool.submit(|| (1u8, 'x'));
+                assert_eq!(text.recv().unwrap(), "hi", "the String");
+                assert_eq!(pair.recv().unwrap(), (1, 'x'), "the tuple");
+            }
+            RS
+            if timeout 200 cargo test -q --test submit >/var/cache/sy-grade/exam_pool.test 2>&1; then
+              echo "at once, side by side, any type"
+            else
+              grep -m 1 -o -E "(submit waited for the job|the results|the jobs ran one at a time|the String|the tuple)" /var/cache/sy-grade/exam_pool.test || grep -m 1 -E '^error' /var/cache/sy-grade/exam_pool.test || echo "the test fails"
+            fi
+          expect: "at once, side by side, any type"
+          timeout: 300
+      solution: |
+        cd /home/learner/lab/exam_pool
+        python3 - <<'PY'
+        p = "src/lib.rs"; t = open(p).read()
+        old = """impl Drop for ThreadPool {"""
+        assert t.count(old) == 1
+        i = t.index(old)
+        # the end of impl ThreadPool: the last "}" before impl Drop
+        j = t.rindex("}", 0, i)
+        t = t[:j] + """
+            pub fn submit<F, T>(&self, f: F) -> mpsc::Receiver<T>
+            where
+                F: FnOnce() -> T + Send + 'static,
+                T: Send + 'static,
+            {
+                let (tx, rx) = mpsc::channel();
+
+                self.execute(move || {
+                    // the caller may have dropped the Receiver: no one to tell
+                    let _ = tx.send(f());
+                });
+
+                rx
+            }
+        """ + t[j:]
+        open(p, "w").write(t)
+        PY
+        cargo build
+
+    - id: p-limits
+      title: A deadline and a cap
+      goal: |
+        `~/lab/exam_async` is the tokio server of the async lesson: it waits for a request line for as long as the client likes, and takes every connection that comes. Give it two limits:
+
+        - A deadline of 2 seconds for the request line. A client that hasn't sent a whole line by then gets `HTTP/1.1 408 REQUEST TIMEOUT`, with `Content-Length: 0` and no body, and the connection is closed.
+        - At most 3 connections at a time. A connection past that gets `HTTP/1.1 503 SERVICE UNAVAILABLE`, with `Content-Length: 0`, at once, and is closed. A connection holds its place until it ends, answered or timed out.
+
+        `/` and `/sleep` get the page, and anything else the 404, as before. The checks start the server themselves: stop yours first.
+      hints:
+        - "`time::timeout(Duration::from_secs(2), buf_reader.lines().next_line())` around the reading only: `/sleep` takes longer than 2 seconds."
+        - "`Arc::new(Semaphore::new(3))`; after each `accept`, `Arc::clone(&permits).try_acquire_owned()`, and the 503 in a let-else's `else`."
+        - "Move the permit into the task, and drop it after `handle_connection`, however that returns."
+      folder: /home/learner/lab/exam_async
+      setup: |
+        @include shared/hello.sh
+        hello_async 1 /home/learner/lab/exam_async
+      checks:
+        - name: "a client that sends nothing gets `408 REQUEST TIMEOUT`, with `Content-Length: 0`, after about 2 seconds"
+          run: |
+            @include shared/hello.sh
+            cd /home/learner/lab/exam_async || exit 1
+            cargo build -q 2>/var/cache/sy-grade/exam_async.err || { grep -m 1 -E '^error' /var/cache/sy-grade/exam_async.err; exit 0; }
+            start_bin ./target/debug/exam_async 8080 || exit 0
+            start=$(date +%s)
+            timeout 15 nc -d 127.0.0.1 8080 | tr -d '\r' > /var/cache/sy-grade/exam_async.answer
+            took=$(($(date +%s) - start))
+            echo "first line: $(head -n 1 /var/cache/sy-grade/exam_async.answer | grep . || echo '(nothing)')"
+            if grep -q -i -x 'content-length: 0' /var/cache/sy-grade/exam_async.answer; then echo "Content-Length: 0"; else echo "no Content-Length: 0 header"; fi
+            if [ $took -ge 1 ] && [ $took -le 3 ]; then echo "after about 2 seconds"; else echo "after ${took}s"; fi
+            stop_bin
+          expect: |
+            first line: HTTP/1.1 408 REQUEST TIMEOUT
+            Content-Length: 0
+            after about 2 seconds
+          timeout: 300
+        - name: "with three `/sleep`s running, a fourth request gets `503` at once, with `Content-Length: 0`, and the three get their pages"
+          run: |
+            @include shared/hello.sh
+            cd /home/learner/lab/exam_async || exit 1
+            cargo build -q 2>/var/cache/sy-grade/exam_async.err || { grep -m 1 -E '^error' /var/cache/sy-grade/exam_async.err; exit 0; }
+            start_bin ./target/debug/exam_async 8080 || exit 0
+            g=/var/cache/sy-grade/exam_async
+            # the server runs in the background too: wait for the curls by pid
+            ( curl -sS --max-time 20 -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/sleep > $g.s1 2>&1 ) &
+            s1=$!
+            ( curl -sS --max-time 20 -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/sleep > $g.s2 2>&1 ) &
+            s2=$!
+            ( curl -sS --max-time 20 -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/sleep > $g.s3 2>&1 ) &
+            s3=$!
+            sleep 1
+            s=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code} %{time_total} %header{content-length}' http://127.0.0.1:8080/ 2>$g.curl)
+            case $s in
+            000*) echo "/: $(cat $g.curl)" ;;
+            *)
+              set -- $s
+              if [ "${2%%.*}" -lt 2 ]; then echo "/: $1, at once"; else echo "/: $1 after $2s: it waited"; fi
+              if [ "$1" = 503 ]; then echo "Content-Length: ${3:-(none)}"; fi
+              ;;
+            esac
+            wait $s1 $s2 $s3
+            echo "the /sleeps: $(cat $g.s1) $(cat $g.s2) $(cat $g.s3)"
+            stop_bin
+          expect: |
+            /: 503, at once
+            Content-Length: 0
+            the /sleeps: 200 200 200
+          timeout: 300
+        - name: "three idle connections take every place until their 408s, and then `/` is served"
+          run: |
+            @include shared/hello.sh
+            cd /home/learner/lab/exam_async || exit 1
+            cargo build -q 2>/var/cache/sy-grade/exam_async.err || { grep -m 1 -E '^error' /var/cache/sy-grade/exam_async.err; exit 0; }
+            start_bin ./target/debug/exam_async 8080 || exit 0
+            g=/var/cache/sy-grade/exam_async
+            timeout 10 nc -d 127.0.0.1 8080 > $g.idle1 2>&1 &
+            p1=$!
+            timeout 10 nc -d 127.0.0.1 8080 > $g.idle2 2>&1 &
+            p2=$!
+            timeout 10 nc -d 127.0.0.1 8080 > $g.idle3 2>&1 &
+            p3=$!
+            sleep 0.5
+            s=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code} %{time_total}' http://127.0.0.1:8080/ 2>&1)
+            if [ "${s%% *}" = 503 ]; then echo "/ while they wait: 503"; else echo "/ while they wait: $s"; fi
+            wait $p1 $p2 $p3
+            echo "the idle ones got: $(head -q -n 1 $g.idle1 $g.idle2 $g.idle3 | tr -d '\r' | sort | uniq -c | sed 's/^ *//')"
+            echo "/ after their 408s: $(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/ 2>&1)"
+            stop_bin
+          expect: |
+            / while they wait: 503
+            the idle ones got: 3 HTTP/1.1 408 REQUEST TIMEOUT
+            / after their 408s: 200
+          timeout: 300
+        - name: "`/`, `/sleep` and a 404 still work"
+          run: |
+            @include shared/hello.sh
+            cd /home/learner/lab/exam_async || exit 1
+            cargo build -q 2>/var/cache/sy-grade/exam_async.err || { grep -m 1 -E '^error' /var/cache/sy-grade/exam_async.err; exit 0; }
+            start_bin ./target/debug/exam_async 8080 || exit 0
+            echo "/: $(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/ 2>&1)"
+            echo "/sleep: $(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/sleep 2>&1)"
+            echo "/nothing: $(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/nothing 2>&1)"
+            stop_bin
+          expect: |
+            /: 200
+            /sleep: 200
+            /nothing: 404
+          timeout: 300
+      solution: |
+        cd /home/learner/lab/exam_async
+        python3 - <<'PY'
+        p = "src/main.rs"; t = open(p).read()
+        def rep(a, b):
+            global t
+            assert t.count(a) == 1, a
+            t = t.replace(a, b)
+        rep("use std::time::Duration;", "use std::{sync::Arc, time::Duration};")
+        rep("    net::{TcpListener, TcpStream},\n    time,\n};", "    net::{TcpListener, TcpStream},\n    sync::Semaphore,\n    time,\n};")
+        rep("#[tokio::main]", "const READ_TIMEOUT: Duration = Duration::from_secs(2);\nconst MAX_CONNECTIONS: usize = 3;\n\n#[tokio::main]")
+        rep("""    loop {
+                let (stream, _) = listener.accept().await.unwrap();
+
+                tokio::spawn(handle_connection(stream));
+            }""", """    let permits = Arc::new(Semaphore::new(MAX_CONNECTIONS));
+
+            loop {
+                let (mut stream, _) = listener.accept().await.unwrap();
+
+                let Ok(permit) = Arc::clone(&permits).try_acquire_owned() else {
+                    let _ = stream
+                        .write_all(b"HTTP/1.1 503 SERVICE UNAVAILABLE\\r\\nContent-Length: 0\\r\\n\\r\\n")
+                        .await;
+                    continue;
+                };
+
+                tokio::spawn(async move {
+                    handle_connection(stream).await;
+                    drop(permit);
+                });
+            }""")
+        rep("""    let request_line = buf_reader.lines().next_line().await.unwrap().unwrap();
+        """, """    let request_line = match time::timeout(READ_TIMEOUT, buf_reader.lines().next_line()).await {
+                Ok(Ok(Some(line))) => line,
+                // closed before a line, or a read error: no one to answer
+                Ok(_) => return,
+                Err(_) => {
+                    let _ = stream
+                        .write_all(b"HTTP/1.1 408 REQUEST TIMEOUT\\r\\nContent-Length: 0\\r\\n\\r\\n")
+                        .await;
+                    return;
+                }
+            };
+        """)
+        open(p, "w").write(t)
+        PY
+        cargo build
