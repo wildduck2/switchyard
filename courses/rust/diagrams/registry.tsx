@@ -1,5 +1,6 @@
 import type { ComponentType } from "react"
 
+import { AsyncStateMachine, PollAndWake } from "./async"
 import { FeatureUnification, VersionChoice } from "./cargo"
 import { HashBuckets, Utf8Bytes, VecGrowth } from "./collections"
 import { ArcMutex, ReleaseAcquire } from "./concurrency"
@@ -52,4 +53,6 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "feature-unification": FeatureUnification,
   "arc-mutex": ArcMutex,
   "release-acquire": ReleaseAcquire,
+  "poll-and-wake": PollAndWake,
+  "async-state-machine": AsyncStateMachine,
 }

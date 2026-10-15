@@ -28,5 +28,7 @@
   "version-choice",
   "feature-unification",
   "arc-mutex",
-  "release-acquire"
+  "release-acquire",
+  "poll-and-wake",
+  "async-state-machine"
 ]
