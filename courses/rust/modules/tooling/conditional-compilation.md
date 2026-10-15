@@ -451,7 +451,7 @@ notes.txt: mode 640
 - The `printf` adds a `[lints.rust]` table to `Cargo.toml`, the one the warning suggested. `unexpected_cfgs` is the lint, still at `warn`, and `check-cfg` lists the names it should expect. `tail -n 2` shows the table.
 - The run with the flag: no warning, and the trace.
 
-`RUSTFLAGS` applies to every crate in the build, dependencies included, and a different value rebuilds them all. Each switch between a run with the flag and a run without it compiles everything again. A Cargo feature, from [[cargo-in-depth]], is the usual way to make something optional. A `--cfg` suits a setting that isn't part of the crate's interface: something only its own developers or CI turn on.
+`RUSTFLAGS` applies to every crate in the build, dependencies included, so the first build with a new value compiles all of them again. Cargo keeps the build of each value it has seen, as it did for `-C target-cpu=native` in the lesson on rustc's flags, so going back to one is `Fresh`. A Cargo feature, from [[cargo-in-depth]], is the usual way to make something optional. A `--cfg` suits a setting that isn't part of the crate's interface: something only its own developers or CI turn on.
 
 A build script can set one as well, with `cargo::rustc-cfg`, and declares it with `cargo::rustc-check-cfg`, as the build scripts lesson of [[cargo-in-depth]] did. The rustc book on the `Cargo.toml` way: "it is mainly useful when the list of expected cfgs is known in advance."
 
