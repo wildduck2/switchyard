@@ -12,6 +12,7 @@ import { IteratorPipeline } from "./iterators"
 import { LongestRegions } from "./lifetimes"
 import { ModuleFiles } from "./modules"
 import { BoxList, CowLayout, RcCounts, RcCycle, WeakTree } from "./pointers"
+import { ThreadPoolFlow } from "./pool"
 import { BorrowTimeline, ReferenceLayout, SliceLayout, StringLayout, StringMove } from "./ownership"
 import { MethodReceivers, StructLayout } from "./structs"
 import { TestTargets } from "./testing"
@@ -57,4 +58,5 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "poll-and-wake": PollAndWake,
   "async-state-machine": AsyncStateMachine,
   "tokio-runtime": TokioRuntime,
+  "thread-pool": ThreadPoolFlow,
 }

@@ -29,7 +29,8 @@ HTML
 }
 
 # hello N [DIR]: makes DIR, /home/learner/lab/hello by default, as step N of the project leaves it,
-# unless a package is already there. 0 is cargo new; 1 is Listing 21-9, with its two pages.
+# unless a package is already there. 0 is cargo new; 1 is Listing 21-9, with its two pages; 2 adds
+# /sleep, Listing 21-10; 3 serves with the ThreadPool of Listing 21-20, in src/lib.rs.
 hello() {
   dir=${2:-/home/learner/lab/hello}
   [ -e "$dir/Cargo.toml" ] && return 0
@@ -72,7 +73,123 @@ fn handle_connection(mut stream: TcpStream) {
 }
 RS
   ;;
+  2|3) cat > "$dir/src/main.rs" <<'RS'
+use std::{
+    fs,
+    io::{BufReader, prelude::*},
+    net::{TcpListener, TcpStream},
+    thread,
+    time::Duration,
+};
+
+fn main() {
+    let listener = TcpListener::bind("127.0.0.1:8080").unwrap();
+
+    for stream in listener.incoming() {
+        let stream = stream.unwrap();
+
+        handle_connection(stream);
+    }
+}
+
+fn handle_connection(mut stream: TcpStream) {
+    let buf_reader = BufReader::new(&stream);
+    let request_line = buf_reader.lines().next().unwrap().unwrap();
+
+    let (status_line, filename) = match &request_line[..] {
+        "GET / HTTP/1.1" => ("HTTP/1.1 200 OK", "hello.html"),
+        "GET /sleep HTTP/1.1" => {
+            thread::sleep(Duration::from_secs(5));
+            ("HTTP/1.1 200 OK", "hello.html")
+        }
+        _ => ("HTTP/1.1 404 NOT FOUND", "404.html"),
+    };
+
+    let contents = fs::read_to_string(filename).unwrap();
+    let length = contents.len();
+
+    let response = format!("{status_line}\r\nContent-Length: {length}\r\n\r\n{contents}");
+
+    stream.write_all(response.as_bytes()).unwrap();
+}
+RS
+  ;;
   esac
+  [ "$1" -ge 3 ] || return 0
+  # the crate's name: the folder's, with - as _
+  crate=$(printf '%s' "${dir##*/}" | tr - _)
+  sed -i -e "1i use $crate::ThreadPool;" \
+    -e 's/^    let listener = TcpListener::bind("127.0.0.1:8080").unwrap();$/&\n    let pool = ThreadPool::new(4);/' \
+    -e 's/^        handle_connection(stream);$/        pool.execute(|| {\n            handle_connection(stream);\n        });/' \
+    "$dir/src/main.rs"
+  cat > "$dir/src/lib.rs" <<'RS'
+use std::{
+    sync::{Arc, Mutex, mpsc},
+    thread,
+};
+
+pub struct ThreadPool {
+    workers: Vec<Worker>,
+    sender: mpsc::Sender<Job>,
+}
+
+type Job = Box<dyn FnOnce() + Send + 'static>;
+
+impl ThreadPool {
+    /// Create a new ThreadPool.
+    ///
+    /// The size is the number of threads in the pool.
+    ///
+    /// # Panics
+    ///
+    /// The `new` function will panic if the size is zero.
+    pub fn new(size: usize) -> ThreadPool {
+        assert!(size > 0);
+
+        let (sender, receiver) = mpsc::channel();
+
+        let receiver = Arc::new(Mutex::new(receiver));
+
+        let mut workers = Vec::with_capacity(size);
+
+        for id in 0..size {
+            workers.push(Worker::new(id, Arc::clone(&receiver)));
+        }
+
+        ThreadPool { workers, sender }
+    }
+
+    pub fn execute<F>(&self, f: F)
+    where
+        F: FnOnce() + Send + 'static,
+    {
+        let job = Box::new(f);
+
+        self.sender.send(job).unwrap();
+    }
+}
+
+struct Worker {
+    id: usize,
+    thread: thread::JoinHandle<()>,
+}
+
+impl Worker {
+    fn new(id: usize, receiver: Arc<Mutex<mpsc::Receiver<Job>>>) -> Worker {
+        let thread = thread::spawn(move || {
+            loop {
+                let job = receiver.lock().unwrap().recv().unwrap();
+
+                println!("Worker {id} got a job; executing.");
+
+                job();
+            }
+        });
+
+        Worker { id, thread }
+    }
+}
+RS
 }
 
 # start_bin PROGRAM PORT: starts PROGRAM, a server, in the background, in the current folder, with

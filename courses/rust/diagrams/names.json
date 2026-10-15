@@ -31,5 +31,6 @@
   "release-acquire",
   "poll-and-wake",
   "async-state-machine",
-  "tokio-runtime"
+  "tokio-runtime",
+  "thread-pool"
 ]
