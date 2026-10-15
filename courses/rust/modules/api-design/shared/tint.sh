@@ -5,7 +5,9 @@
 # the palette's slices, search and split to do; 6: those too;
 # 7: lesson 4's luma newtype, sort enums, channel flags and GIMP palette writer, with the gradient's
 # steps and the channel methods to do; 8: those too; 9: lesson 5's lerp, luma search, error and
-# panic docs and Debug impls, with the palette's swaps and the gradient's Debug to do
+# panic docs and Debug impls, with the palette's swaps and the gradient's Debug to do; 10: those too;
+# 11: lesson 6's non_exhaustive error and Nearest, sealed writer state and package metadata, at
+# 0.2.1, with Nearest's private fields and the palette's lumas to do
 tint() {
   [ -e /home/learner/lab/tint/Cargo.toml ] && return 0
   mkdir -p /home/learner/lab && cd /home/learner/lab && cargo new -q --lib --name tint tint && cd tint || return 1
@@ -1128,4 +1130,93 @@ fn main() -> io::Result<()> {
     Ok(())
 }
 RS
+  [ "$1" -ge 10 ] || return 0
+  cat >> src/palette.rs <<'RS'
+
+/// An index past the end of a palette, from [`Palette::try_swap`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OutOfRange {
+    /// The index.
+    pub index: usize,
+    /// How many colors the palette has.
+    pub len: usize,
+}
+
+impl std::fmt::Display for OutOfRange {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "index {} is out of range for a palette of {} colors",
+            self.index, self.len
+        )
+    }
+}
+
+impl std::error::Error for OutOfRange {}
+
+impl Palette {
+    /// Swaps the colors at `a` and `b`.
+    ///
+    /// # Errors
+    ///
+    /// [`OutOfRange`] with the first of `a` and `b` that isn't below [`Palette::len`], `a` before
+    /// `b`. The palette is left as it was.
+    pub fn try_swap(&mut self, a: usize, b: usize) -> Result<(), OutOfRange> {
+        let len = self.colors.len();
+        if let Some(index) = [a, b].into_iter().find(|&i| i >= len) {
+            return Err(OutOfRange { index, len });
+        }
+        self.colors.swap(a, b);
+        Ok(())
+    }
+
+    /// Swaps the colors at `a` and `b`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `a` or `b` isn't below [`Palette::len`].
+    pub fn swap(&mut self, a: usize, b: usize) {
+        if let Err(e) = self.try_swap(a, b) {
+            panic!("swap: {e}");
+        }
+    }
+}
+RS
+  sed -i 's/^#\[derive(Clone, Debug)\]$/#[derive(Clone)]/' src/gradient.rs
+  cat >> src/gradient.rs <<'RS'
+
+impl std::fmt::Debug for Gradient {
+    /// Shows the colors as `#rrggbb`, and the steps as a number.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Gradient")
+            .field("from", &format_args!("{}", self.from))
+            .field("to", &format_args!("{}", self.to))
+            .field("steps", &self.steps.get())
+            .field("name", &self.name)
+            .finish()
+    }
+}
+RS
+  [ "$1" -ge 11 ] || return 0
+  python3 - <<'PY'
+def patch(path, old, new):
+    t = open(path).read()
+    assert t.count(old) == 1, path + ": " + old
+    open(path, "w").write(t.replace(old, new))
+
+patch('src/lib.rs', "pub enum ParseColorError {\n    /// It isn't 7 characters long, `#` and six hex digits; holds its length.\n", "pub enum ParseColorError {\n    /// It doesn't start with `#`.\n    MissingHash,\n    /// It isn't 7 characters long, `#` and six hex digits; holds its length.\n")
+patch('src/lib.rs', "    /// [`ParseColorError::BadLength`] if `s` doesn't start with `#` or isn't 7 bytes long, and\n    /// [`ParseColorError::BadDigit`] with the first character after the `#` that isn't a hex digit.\n    pub fn from_hex(s: &str) -> Result<Rgb, ParseColorError> {\n        let digits = s.strip_prefix('#').filter(|d| d.len() == 6);\n        let digits = digits.ok_or(ParseColorError::BadLength(s.len()))?;\n", "    /// [`ParseColorError::MissingHash`] if `s` doesn't start with `#`,\n    /// [`ParseColorError::BadLength`] if it isn't 7 bytes long, and [`ParseColorError::BadDigit`]\n    /// with the first character after the `#` that isn't a hex digit.\n    pub fn from_hex(s: &str) -> Result<Rgb, ParseColorError> {\n        let digits = s.strip_prefix('#').ok_or(ParseColorError::MissingHash)?;\n        if digits.len() != 6 {\n            return Err(ParseColorError::BadLength(s.len()));\n        }\n")
+patch('src/lib.rs', '        match self {\n            ParseColorError::BadLength(n) => {\n', '        match self {\n            ParseColorError::MissingHash => write!(f, "expected # first, like #ff8800"),\n            ParseColorError::BadLength(n) => {\n')
+patch('src/palette.rs', '    pub distance: u32,\n}\n', '    pub distance: u32,\n    /// How bright the color looks.\n    pub luma: Luma,\n}\n')
+patch('src/palette.rs', '                    + square(color.b, target.b),\n            })\n', '                    + square(color.b, target.b),\n                luma: color.luma(),\n            })\n')
+patch('src/lib.rs', '#[derive(Debug, PartialEq)]\npub enum ParseColorError {\n', '#[derive(Debug, PartialEq)]\n#[non_exhaustive]\npub enum ParseColorError {\n')
+patch('src/palette.rs', '#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub struct Nearest {\n', '#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[non_exhaustive]\npub struct Nearest {\n')
+patch('src/lib.rs', "pub enum ParseColorError {\n    /// It doesn't start with `#`.\n", "pub enum ParseColorError {\n    /// It's empty.\n    Empty,\n    /// It doesn't start with `#`.\n")
+patch('src/lib.rs', "    /// [`ParseColorError::MissingHash`] if `s` doesn't start with `#`,\n    /// [`ParseColorError::BadLength`] if it isn't 7 bytes long, and [`ParseColorError::BadDigit`]\n    /// with the first character after the `#` that isn't a hex digit.\n    pub fn from_hex(s: &str) -> Result<Rgb, ParseColorError> {\n", "    /// [`ParseColorError::Empty`] if `s` is empty, [`ParseColorError::MissingHash`] if it doesn't\n    /// start with `#`, [`ParseColorError::BadLength`] if it isn't 7 bytes long, and\n    /// [`ParseColorError::BadDigit`] with the first character after the `#` that isn't a hex digit.\n    pub fn from_hex(s: &str) -> Result<Rgb, ParseColorError> {\n        if s.is_empty() {\n            return Err(ParseColorError::Empty);\n        }\n")
+patch('src/lib.rs', '        match self {\n            ParseColorError::MissingHash => write!(f, "expected # first, like #ff8800"),\n', '        match self {\n            ParseColorError::Empty => write!(f, "expected a color like #ff8800, found nothing"),\n            ParseColorError::MissingHash => write!(f, "expected # first, like #ff8800"),\n')
+patch('src/gpl.rs', '/// The state of a [`GplWriter`] that has written the header, and takes colors.\n#[derive(Debug)]\npub struct Colors;\n', '/// The state of a [`GplWriter`] that has written the header, and takes colors.\n#[derive(Debug)]\npub struct Colors;\n\nmod sealed {\n    pub trait Sealed {}\n}\n\n/// A state a [`GplWriter`] can be in: [`Header`] or [`Colors`]. Sealed: no other crate can\n/// implement it, so `tint` can add to it without breaking anyone.\npub trait State: sealed::Sealed {\n    /// The state\'s name, as the writer\'s `Debug` shows it.\n    const NAME: &\'static str;\n}\n\nimpl sealed::Sealed for Header {}\nimpl sealed::Sealed for Colors {}\n\nimpl State for Header {\n    const NAME: &\'static str = "Header";\n}\n\nimpl State for Colors {\n    const NAME: &\'static str = "Colors";\n}\n')
+patch('src/gpl.rs', 'impl<W, S> fmt::Debug for GplWriter<W, S> {\n    /// Shows the state, by its type\'s name, and not `out`, which needn\'t implement `Debug`.\n    fn fmt(&self, f: &mut fmt::Formatter<\'_>) -> fmt::Result {\n        f.debug_struct("GplWriter")\n            .field("state", &std::any::type_name::<S>())\n', 'impl<W, S: State> fmt::Debug for GplWriter<W, S> {\n    /// Shows the state, by its name, and not `out`, which needn\'t implement `Debug`.\n    fn fmt(&self, f: &mut fmt::Formatter<\'_>) -> fmt::Result {\n        f.debug_struct("GplWriter")\n            .field("state", &S::NAME)\n')
+patch('Cargo.toml', 'edition = "2024"\n', 'edition = "2024"\ndescription = "Colors as red, green and blue levels, and named palettes of them."\nlicense = "MIT OR Apache-2.0"\n')
+patch('Cargo.toml', 'version = "0.1.0"\n', 'version = "0.2.1"\n')
+PY
 }
