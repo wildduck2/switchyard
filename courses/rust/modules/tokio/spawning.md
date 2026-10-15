@@ -172,6 +172,8 @@ exit status: 1
 
 ## JoinHandle
 
+Tasks on their own are easier to see in a scratch package: `cargo new tasks` in `~/lab`, then `cargo add tokio@1.53.3 -F full` in `~/lab/tasks`. The programs in this section and the next two are its `src/main.rs`.
+
 `tokio::spawn` returns a `JoinHandle`, and awaiting it gives the task's output:
 
 ```console runnable
