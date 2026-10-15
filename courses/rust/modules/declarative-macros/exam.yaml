@@ -1,0 +1,700 @@
+id: declarative-macros-exam
+title: "[[declarative-macros]] exam: Declarative macros"
+intro: |
+  The practical part asks you to write a macro that implements `Add` and `Sub` for tuple structs, in other crates as well as its own; to let a `path!` macro take expressions as segments; and to export a `check!` that returns early with an error, with a message or without one.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: mb-delimiters
+    question: "`hello!` has a single rule, `() => { println!(\"hello\") };`. Which calls of it compile?"
+    options:
+      - text: "`hello!()`, `hello![]` and `hello! {}`: the call's delimiters aren't part of what the rule matches"
+        correct: true
+      - "Only `hello!()`, the delimiters the rule is written with"
+      - "`hello!()` and `hello![]`; braces would need a rule written with braces"
+      - "None: a rule with an empty matcher can't be called"
+    explain: "Whatever delimiters the call uses, the rule sees what's between them, and here that's nothing."
+
+  - id: mb-first-match
+    question: "A macro's rules are `($x:expr) => { $x };` then `(zero) => { 0 };`. What is `m!(zero)`?"
+    options:
+      - text: "The expression `zero`, a variable name: the first rule matches, and the second is never used"
+        correct: true
+      - "`0`: the rule that matches the tokens exactly wins"
+      - "An error: two rules match"
+      - "`0`, unless a variable named `zero` is in scope"
+    explain: "Rules are tried in order, and the first that matches is used. Rules that match literal tokens go before the ones that capture anything."
+
+  - id: mb-twice
+    question: "`square!` is `($x:expr) => { $x * $x };`. `n` is 0, and `square!(next(&mut n))` runs, with `next` adding 1 to `n` and returning it. What does it give, and what's `n` after?"
+    options:
+      - text: "`2`, and `n` is 2: the call is written twice in the expansion, and runs twice"
+        correct: true
+      - "`1`, and `n` is 1: `$x` is evaluated once, when the macro is called"
+      - "`1`, and `n` is 2: the second call's result is thrown away"
+      - "It doesn't compile: `&mut n` can't be borrowed twice"
+    explain: "`$x` is the code of the argument, not its value. `{{ let x = $x; x * x }}` evaluates it once."
+
+  - id: mb-block
+    question: "Why does `($x:expr) => {{ let x = $x; x * x }};` have two pairs of braces?"
+    options:
+      - text: "The outer pair delimits the transcriber; the inner pair is a block in the expansion, which makes the `let` and `x * x` one expression"
+        correct: true
+      - "Both delimit the transcriber; a second pair is a style rule"
+      - "The inner pair keeps `x` from being dropped too early"
+      - "Double braces turn off hygiene for `x`"
+    explain: "Without the block, `let x = …; x * x` isn't an expression, and the call is used where one is expected."
+
+  - id: mb-item-call
+    question: "`newtype!(Meters, f64)` defines a struct, and is called at the top level of a file with no `;` after it. What fixes the error?"
+    options:
+      - text: "A `;` after the call, or braces: `newtype! { Meters, f64 }`"
+        correct: true
+      - "Moving the call into `main`"
+      - "`#[macro_export]` on `newtype!`"
+      - "Square brackets: `newtype![Meters, f64]`"
+    explain: "\"macros that expand to items must be delimited with braces or followed by a semicolon\"."
+
+  - id: mb-expand
+    question: "`cargo expand` prints the expansion while 1.99.0 is the default toolchain. What does `--verbose` show it runs?"
+    options:
+      - text: "`cargo +nightly rustc … -Zunpretty=expanded`, with `cargo-expand` running the 1.99.0 toolchain's `rustc`: the expansion is the one `cargo build` compiles"
+        correct: true
+      - "The nightly's `rustc`, so the expansion can differ from what 1.99.0 compiles"
+      - "Nothing: it parses and expands the crate itself, without rustc"
+      - "`cargo rustc -- -Zunpretty=expanded` with the 1.99.0 cargo, which accepts `-Z` options from `cargo expand`"
+    explain: "On its own, `cargo rustc --profile=check -- -Zunpretty=expanded` fails on 1.99.0: \"the option `Z` is only accepted on the nightly compiler\"."
+
+  - id: fs-literal
+    question: "`show!` has a rule `(literal $l:literal)`. Why does `show!(literal x)` fail, with `x` a variable?"
+    options:
+      - text: "`literal` takes a value written out, like `42`, `\"hi\"` or `true`; `x` is an identifier"
+        correct: true
+      - "`x` isn't in scope where the macro is defined"
+      - "`literal` only takes numbers"
+      - "A literal can't follow another identifier in a matcher"
+    explain: "The error is from matching, \"no rules expected `x`\", with no error code: no code had been written yet."
+
+  - id: fs-tt
+    question: "A rule is `(tt $t:tt)`. What does `show!(tt 1 + 2)` do?"
+    options:
+      - text: "It fails with \"no rules expected `+`\": `tt` takes one token tree, `1`, and `+ 2` is left over"
+        correct: true
+      - "It matches: `tt` takes everything up to the end"
+      - "It matches, with `$t` the expression `1 + 2`"
+      - "It matches, but warns about the extra tokens"
+    explain: "A group in brackets, parentheses or braces is one tree, whatever is inside: `(1 + 2)` would have fit."
+
+  - id: fs-opaque
+    question: "`by_expr!($name:expr)` calls `rgb!($name)`, and `rgb!` has a rule `(red)`. `by_expr!(red)` fails. Why, and what's the fix?"
+    options:
+      - text: "`rgb!` gets an `expr` fragment, already parsed, which can't be compared with the token `red`; capture it as `$name:tt` or `$name:ident`"
+        correct: true
+      - "`red` isn't a valid expression; write `rgb!(\"red\")`"
+      - "A macro can't call another macro in its transcriber"
+      - "`rgb!` must be defined before `by_expr!`"
+    explain: "\"captured metavariables except for `:tt`, `:ident` and `:lifetime` cannot be compared to other tokens\"."
+
+  - id: fs-follow
+    question: "Why is the matcher `($a:expr $b:expr)` rejected when the macro is defined, before anything calls it?"
+    options:
+      - text: "After an `expr` fragment, only `=>`, `,` or `;` may come, so a future change to expressions can't change what the matcher means"
+        correct: true
+      - "Two metavariables of the same kind can't be next to each other"
+      - "The compiler can't tell where `$a` ends, so the rule is ambiguous for every input"
+      - "It isn't rejected until a call has two expressions"
+    explain: "The follow-set rules are checked at the definition. `$name:ident $t:ty` is fine; anything may follow an `ident`."
+
+  - id: fs-pat-param
+    question: "`$($p:pat)|+` is rejected: \"`$p:pat` is followed by `|`\". Why does `pat_param` work there?"
+    options:
+      - text: "`pat` takes a whole or-pattern, `|` included; `pat_param` is a pattern with no top-level `|`, so `|` can follow it"
+        correct: true
+      - "`pat_param` only matches function parameters"
+      - "`pat_param` is the 2021-edition name for `pat`"
+      - "`|` is never allowed after a pattern; `pat_param` turns the check off"
+    explain: "In the 2021 edition and later, `pat` matches top-level or-patterns, like `1 | 2 | 3`."
+
+  - id: fs-no-backtrack
+    question: "The rules are `($e:expr) => { … };` then `($i:ident +) => { … };`. What does `m!(x +)` do?"
+    options:
+      - text: "It fails: the `expr` parser started at `x`, wanted something after the `+`, and its error ends the matching"
+        correct: true
+      - "It matches the second rule, after the first fails"
+      - "It matches the first rule, with `$e` as `x`"
+      - "It fails with \"local ambiguity\""
+    explain: "\"Once the parser begins consuming tokens for a metavariable, it cannot stop or backtrack.\" Put the specific rule first."
+
+  - id: rp-trailing
+    question: "`my_vec!` matches `($($x:expr),*)`. What does `my_vec![4, 5, 6,]` do, and what fixes it?"
+    options:
+      - text: "It fails, \"unexpected end of macro invocation\": after a `,` it wants another expression. `$(,)?` after the repetition allows a trailing comma"
+        correct: true
+      - "It works: a trailing separator is always allowed"
+      - "It fails; `$(,)*` before the repetition allows one"
+      - "It gives a `Vec` with a fourth, empty element"
+    explain: "std's `vec!` has the same shape: `($($x:expr),+ $(,)?)`."
+
+  - id: rp-sum
+    question: "In `sum!`'s transcriber, `0 $(+ $x)+`, which `+` is the repetition's operator?"
+    options:
+      - text: "The one after the parentheses; the one inside is a token written once per item"
+        correct: true
+      - "The one inside the parentheses"
+      - "Both: `+` repeats and separates"
+      - "Neither: `+` can't be used in a transcriber"
+    explain: "`+` can't be a separator, so each item carries its own, and the sum starts from `0`: `0 + 1 + 2 + 3`."
+
+  - id: rp-mismatch
+    question: "A transcriber has `$(($a, $b)),*`, and a call gives three `$a`s and two `$b`s. What happens?"
+    options:
+      - text: "An error at the call: \"meta-variable `a` repeats 3 times, but `b` repeats 2 times\""
+        correct: true
+      - "Two pairs, and the third `$a` is dropped"
+      - "Three pairs, the last with `()` for `$b`"
+      - "An error when the macro is defined"
+    explain: "Metavariables in one repetition must have been matched the same number of times."
+
+  - id: rp-depth
+    question: "`($($x:expr),*) => { $x }` fails when called with \"variable `x` is still repeating at this depth\". Why?"
+    options:
+      - text: "`$x` matched a list, and it's used outside any repetition, so nothing says which item to write"
+        correct: true
+      - "`$x` was matched zero times"
+      - "A transcriber can't write an expression alone"
+      - "`$x` must be written inside `$(…)+`, not `$(…)*`"
+    explain: "A metavariable is written inside as many repetitions as it was matched in."
+
+  - id: rp-optional
+    question: "`($name:ident $(: $t:ty)? = $e:expr) => { let $name $(: $t)? = $e; };`. What does `typed!(b: u8 = 5)` write, and `typed!(a = 5)`?"
+    options:
+      - text: "`let b: u8 = 5;` and `let a = 5;`"
+        correct: true
+      - "`let b: u8 = 5;`, and an error for `a`, which has no type"
+      - "`let b = 5;` and `let a = 5;`: `?` drops what it matched"
+      - "`let b: u8 = 5;` and `let a: _ = 5;`"
+    explain: "`$(: $t)?` writes `: u8` when the call had a type, and nothing when it didn't."
+
+  - id: rp-count
+    question: "Why does the slice count, `<[()]>::len(&[$(unit!($t)),*])`, handle long lists where the recursive count, `1usize + count!($($tail)*)`, fails?"
+    options:
+      - text: "Its `unit!` calls are side by side, not nested; the recursive one nests a call per item, and hits the recursion limit"
+        correct: true
+      - "`len` runs at run time, so the compiler counts nothing"
+      - "`usize` additions overflow on long lists"
+      - "The recursive count matches each item twice"
+    explain: "\"This works, but will trivially exceed the recursion limit.\""
+
+  - id: rp-metavar-expr
+    question: "What does `${count($x)}` need to compile?"
+    options:
+      - text: "A nightly compiler with `#![feature(macro_metavar_expr)]`; on stable it's E0658"
+        correct: true
+      - "Nothing: it's stable in the 2024 edition"
+      - "`$x` matched with `+`, so the count isn't zero"
+      - "The `count` crate"
+    explain: "On stable, count with a slice or a recursive macro."
+
+  - id: hy-local
+    question: "`using_a!` is `($e:expr) => {{ let a = 42; $e }}`. Why does `using_a!(a / 10)` fail with E0425?"
+    options:
+      - text: "The `a` in the call has the caller's syntax context and the `let a` has the macro's: two different names"
+        correct: true
+      - "`$e` is evaluated before the `let`"
+      - "A macro can't declare variables"
+      - "`a` is a keyword in macros"
+    explain: "Pass the name in, `($a:ident, $e:expr)` and `let $a = 42;`, and both `a`s are the caller's."
+
+  - id: hy-call-site
+    question: "A macro's transcriber calls `describe($e)`, a function it doesn't define. Where is `describe` looked up?"
+    options:
+      - text: "Where the macro is called, as if the caller had written the call"
+        correct: true
+      - "Where the macro is defined"
+      - "In the macro's crate root"
+      - "Nowhere: a transcriber can only call functions passed to it"
+    explain: "\"loop labels, block labels, and local variables are looked up at the macro definition site while other symbols are looked up at the macro invocation site.\""
+
+  - id: hy-textual
+    question: "`fn main() { early!(); }` comes before `macro_rules! early` in the same file. What happens?"
+    options:
+      - text: "\"cannot find macro `early` in this scope\": a macro is in scope only after its definition in the source"
+        correct: true
+      - "It works: macros are found anywhere in the crate"
+      - "It works, since `main` runs after the macro is defined"
+      - "A warning, and the macro expands to nothing"
+    explain: "rustc says so: \"a macro with the same name exists, but it appears later\"."
+
+  - id: hy-module
+    question: "`dollars!` is defined in `src/format.rs`, and `src/report.rs` uses it. `lib.rs` has `mod format;` then `mod report;`. What makes the call work?"
+    options:
+      - text: "`#[macro_use]` on `mod format;`, or `pub(crate) use dollars;` in `format.rs` and a `use` of it in `report.rs`"
+        correct: true
+      - "Nothing: the two modules are in the same crate"
+      - "`#[macro_export]` alone, with no other change"
+      - "Swapping the order to `mod report;` then `mod format;`"
+    explain: "A macro's textual scope ends with its module. `#[macro_use]` keeps it going after the module; a re-export gives it a path."
+
+  - id: hy-export
+    question: "`#[macro_export] macro_rules! circle_area` is defined inside `pub mod circles` of the crate `shapes`. How does another crate call it?"
+    options:
+      - text: "`shapes::circle_area!(…)`: an exported macro is at the crate root, whatever module defines it"
+        correct: true
+      - "`shapes::circles::circle_area!(…)`"
+      - "Only after `#[macro_use] extern crate shapes;`"
+      - "It can't: `circles` would need `#[macro_export]` too"
+    explain: "\"The macro_export attribute exports the macro from the crate and makes it available in the root of the crate for path-based resolution.\""
+
+  - id: hy-dollar-crate
+    question: "An exported macro writes `area($w, $h)`, a public function of its crate, and other crates get E0425. Which transcriber works from any crate?"
+    options:
+      - text: "`$crate::area($w, $h)`"
+        correct: true
+      - "`crate::area($w, $h)`"
+      - "`self::area($w, $h)`"
+      - "`super::area($w, $h)`"
+    explain: "`crate` in the expansion means the caller's crate. `$crate` means the macro's, and doesn't make a private item visible: what it refers to must be public."
+
+  - id: pt-internal-order
+    question: "`count!` has `($($t:tt)*) => { … count!(@unit $t) … };` before `(@unit $t:tt) => { () };`. What does `count!(a b c)` do?"
+    options:
+      - text: "\"recursion limit reached\": the first rule matches `@unit a` too, so every expansion calls `count!` again"
+        correct: true
+      - "It gives 3: `@` rules are tried first"
+      - "It gives 3: the `@unit` rule matches its calls more closely"
+      - "An error: two rules match `@unit a`"
+    explain: "Internal rules go before the rules that match anything. And nothing makes them private: `count!(@unit x)` from outside gives `()`."
+
+  - id: pt-partial
+    question: "A rule's transcriber is `$e.clone(), array_of!(@ 2, $e)`, called inside `[…]`. Why does it fail?"
+    options:
+      - text: "A macro call must expand to complete syntax, here one expression; the `,` and what follows are dropped"
+        correct: true
+      - "A macro can't call itself"
+      - "`$e.clone()` is evaluated before the array exists"
+      - "Arrays can't hold macro calls"
+    explain: "\"it is impossible to have a syntax extension expand to a partial construct.\" Push-down accumulation passes the pieces along as `tt`s and writes them out at the end."
+
+  - id: pt-muncher
+    question: "What makes a macro a TT muncher?"
+    options:
+      - text: "It takes some tokens off the front of its input, and calls itself with the rest, `$($rest:tt)*`, until none is left"
+        correct: true
+      - "It matches its whole input with one `$($t:tt)*` and writes it out unchanged"
+      - "It uses `tt` for every metavariable"
+      - "It's called once per token by the compiler"
+    explain: "\"TT munchers are inherently quadratic\": each step matches all the input that's left. A repetition is better where one will do."
+
+  - id: pt-minus
+    question: "`rpn!` has rules for `-` with two numbers on the stack, then a number rule, `[$n:literal …]`. Why does `rpn!(5 -)` fail with \"unexpected token: `]`\"?"
+    options:
+      - text: "`literal` takes a `-` in front, as in `-5`; its parser started on the `-`, found `]`, and a fragment's parser can't back out to try the next rule"
+        correct: true
+      - "`-` can't be matched by a macro"
+      - "The stack is empty, and `$($stack:expr),*` needs one item"
+      - "`]` closes the macro call early"
+    explain: "A rule for a `-` with too few numbers, before the number rule, makes it a `compile_error!` of the macro's own."
+
+  - id: pt-trace
+    question: "What does `trace_macros!(true)` show?"
+    options:
+      - text: "A note per expansion of a `macro_rules!` macro, its input and what it became; it needs a nightly and `#![feature(trace_macros)]`"
+        correct: true
+      - "The whole crate after expansion, like `cargo expand`, on stable"
+      - "An error per expansion, so the build fails"
+      - "The order the compiler tried each macro's rules in"
+    explain: "The Little Book: \"This is particularly invaluable when debugging deeply recursive macro_rules! macros.\""
+
+  - id: pt-limit
+    question: "A library's recursive `count!` fails in a crate that counts 200 trees. The library adds `#![recursion_limit = \"256\"]`. What happens?"
+    options:
+      - text: "The same error: the macro is expanded in the calling crate, and that crate's limit is the one that counts"
+        correct: true
+      - "It works: the limit of the crate that defines the macro applies"
+      - "It works for callers in the same workspace"
+      - "The build fails: a library can't set a recursion limit"
+    explain: "The default is 128. A macro meant for other crates should keep its nesting low, since its callers would each have to raise the limit."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`.
+  tasks:
+    - id: p-ops
+      title: Operators for any tuple struct
+      goal: |
+        `~/lab/exam_ops` is a library with two tuple structs around a number, `Meters` and `Seconds`, and `Add` and `Sub` written out by hand for `Meters` only.
+
+        Write an exported macro, `impl_ops!`, that implements `Add` and `Sub` for each type it's given, a tuple struct around one number: the sum or difference of two values is the struct around the sum or difference of their numbers. Then:
+
+        - use it in the library for both types, `impl_ops!(Meters, Seconds);`, in place of the impls written by hand: `Meters(1.5) + Meters(2.0)` is `Meters(3.5)`, and `Seconds(5.0) - Seconds(2.0)` is `Seconds(3.0)`;
+        - other crates can use it for their own types, around any kind of number, without importing `Add` or `Sub`: `impl_ops!(Grams);` for a `struct Grams(u32)`;
+        - a trailing comma works: `impl_ops!(Volts, Amps,)`.
+      hints:
+        - "One metavariable for the types, `$($t:ident),* $(,)?`, and both impls inside the repetition."
+        - "A trait named in the expansion is looked up where the macro is called. `::core::ops::Add` finds it from any crate; `Add` alone needs a `use` there."
+        - "`$t(self.0 + other.0)` builds the result, for any type of number inside: the impl is written for each type, and each one's `+` is checked there."
+      folder: /home/learner/lab/exam_ops
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_ops/Cargo.toml ]; then
+          pkg /home/learner/lab/exam_ops
+          cat > /home/learner/lab/exam_ops/src/lib.rs <<'RS'
+        use std::ops::{Add, Sub};
+
+        /// A length in metres.
+        #[derive(Debug, Clone, Copy, PartialEq)]
+        pub struct Meters(pub f64);
+
+        /// A duration in seconds.
+        #[derive(Debug, Clone, Copy, PartialEq)]
+        pub struct Seconds(pub f64);
+
+        impl Add for Meters {
+            type Output = Meters;
+
+            fn add(self, other: Meters) -> Meters {
+                Meters(self.0 + other.0)
+            }
+        }
+
+        impl Sub for Meters {
+            type Output = Meters;
+
+            fn sub(self, other: Meters) -> Meters {
+                Meters(self.0 - other.0)
+            }
+        }
+        RS
+        fi
+      checks:
+        - name: The library's types and other crates' types add and subtract
+          run: |
+            sy-test /home/learner/lab/exam_ops <<'RS'
+            use exam_ops::{Meters, Seconds, impl_ops};
+
+            #[derive(Debug, Clone, Copy, PartialEq)]
+            struct Grams(u32);
+            impl_ops!(Grams);
+
+            #[derive(Debug, Clone, Copy, PartialEq)]
+            struct Volts(f32);
+            #[derive(Debug, Clone, Copy, PartialEq)]
+            struct Amps(i64);
+            impl_ops!(Volts, Amps,);
+
+            #[test]
+            fn library_types() {
+                assert_eq!(Meters(1.5) + Meters(2.0), Meters(3.5));
+                assert_eq!(Seconds(5.0) - Seconds(2.0), Seconds(3.0));
+                assert_eq!(Meters(1.0) - Meters(0.25) + Meters(2.0), Meters(2.75));
+            }
+
+            #[test]
+            fn own_types() {
+                assert_eq!(Grams(7) + Grams(5), Grams(12));
+                assert_eq!(Volts(3.0) - Volts(1.0), Volts(2.0));
+                assert_eq!(Amps(-2) + Amps(5), Amps(3));
+            }
+            RS
+          expect: ok
+          timeout: 120
+        - name: No impl is written by hand for Meters or Seconds
+          run: grep -c -E 'for (Meters|Seconds)\b' /home/learner/lab/exam_ops/src/lib.rs
+          expect: "0"
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_ops
+          expect: ok
+          timeout: 120
+      solution: |
+        cd /home/learner/lab/exam_ops
+        cat > src/lib.rs <<'RS'
+        /// Implements `Add` and `Sub` for each type given, a tuple struct around one number.
+        #[macro_export]
+        macro_rules! impl_ops {
+            ($($t:ident),* $(,)?) => {
+                $(
+                    impl ::core::ops::Add for $t {
+                        type Output = $t;
+
+                        fn add(self, other: $t) -> $t {
+                            $t(self.0 + other.0)
+                        }
+                    }
+
+                    impl ::core::ops::Sub for $t {
+                        type Output = $t;
+
+                        fn sub(self, other: $t) -> $t {
+                            $t(self.0 - other.0)
+                        }
+                    }
+                )*
+            };
+        }
+
+        /// A length in metres.
+        #[derive(Debug, Clone, Copy, PartialEq)]
+        pub struct Meters(pub f64);
+
+        /// A duration in seconds.
+        #[derive(Debug, Clone, Copy, PartialEq)]
+        pub struct Seconds(pub f64);
+
+        impl_ops!(Meters, Seconds);
+        RS
+        cargo build
+
+    - id: p-path
+      title: Values in a path
+      goal: |
+        `~/lab/exam_path` has `path!`, which writes a URL path from its segments, names separated by `/`: `path!(users / list)` is `"/users/list"`, a `String`.
+
+        Let a segment also be an expression in braces, whose value, as `Display` writes it, is the segment:
+
+        - names still work: `path!(users / list)` is `"/users/list"`, and `path!(health)` is `"/health"`;
+        - with `id` 42, `path!(users / {id} / posts)` is `"/users/42/posts"`; with `name` `"ann"`, `path!({name})` is `"/ann"`; and the two forms mix in any order, `path!(v1 / {a + b} / {name} / x)`;
+        - each expression is evaluated once;
+        - it works called by its path, without a `use`: `exam_path::path!(items / {id})`.
+      hints:
+        - "A segment is one token tree either way: a name, or a group in braces. `$($seg:tt)/+` matches the list; then each segment needs its own treatment."
+        - "Internal rules can give each kind its text: `(@seg $name:ident)` and `(@seg { $value:expr })`, called for each segment, with `$crate::path!(@seg $seg)`. A `tt` is passed on as it is, so the braces still match."
+        - "Build the `String` in a block: `let mut path = String::new();`, then `push('/')` and `push_str` per segment."
+      folder: /home/learner/lab/exam_path
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_path/Cargo.toml ]; then
+          pkg /home/learner/lab/exam_path
+          cat > /home/learner/lab/exam_path/src/lib.rs <<'RS'
+        /// A URL path from its segments, separated by `/`: `path!(users / list)` is `"/users/list"`. A
+        /// segment is a name, or is meant to be able to be an expression in braces, whose value is the
+        /// segment: `path!(users / {id})`.
+        #[macro_export]
+        macro_rules! path {
+            ($($seg:ident)/+) => {
+                String::from(concat!($("/", stringify!($seg)),+))
+            };
+        }
+        RS
+        fi
+      checks:
+        - name: Names and values in any order, each value once
+          run: |
+            sy-test /home/learner/lab/exam_path <<'RS'
+            use exam_path::path;
+
+            #[test]
+            fn names() {
+                assert_eq!(path!(users / list), "/users/list");
+                assert_eq!(path!(health), "/health");
+            }
+
+            #[test]
+            fn values() {
+                let id = 42;
+                let name = "ann";
+                let (a, b) = (1, 2);
+                assert_eq!(path!(users / {id} / posts), "/users/42/posts");
+                assert_eq!(path!({name}), "/ann");
+                assert_eq!(path!(v1 / {a + b} / {name} / x), "/v1/3/ann/x");
+            }
+
+            #[test]
+            fn once() {
+                let mut calls = 0;
+                let mut next = || {
+                    calls += 1;
+                    calls
+                };
+                assert_eq!(path!(page / {next()}), "/page/1");
+                assert_eq!(calls, 1);
+            }
+
+            mod by_path {
+                #[test]
+                fn without_a_use() {
+                    let id = 7;
+                    assert_eq!(exam_path::path!(items / {id}), "/items/7");
+                }
+            }
+            RS
+          expect: ok
+          timeout: 120
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_path
+          expect: ok
+          timeout: 120
+      solution: |
+        cd /home/learner/lab/exam_path
+        cat > src/lib.rs <<'RS'
+        /// A URL path from its segments, separated by `/`: `path!(users / list)` is `"/users/list"`. A
+        /// segment is a name, or an expression in braces, whose value is the segment:
+        /// `path!(users / {id})`.
+        #[macro_export]
+        macro_rules! path {
+            // one segment's text
+            (@seg $name:ident) => {
+                stringify!($name)
+            };
+            (@seg { $value:expr }) => {
+                $value.to_string()
+            };
+            ($($seg:tt)/+) => {{
+                let mut path = String::new();
+                $(
+                    path.push('/');
+                    path.push_str(&$crate::path!(@seg $seg));
+                )+
+                path
+            }};
+        }
+        RS
+        cargo build
+
+    - id: p-check
+      title: An exported check!
+      goal: |
+        `~/lab/exam_check` is a library with an error type, `CheckError`, and a macro, `check!`, in a module, `macros`: `check!(cond, "message")` returns early from the function it's in, with `Err(CheckError)` holding the message, when the condition is false. No other crate can use it yet.
+
+        Make `check!` usable from other crates, in functions that return `Result<_, CheckError>`:
+
+        - with `use exam_check::check;`, or called by its path, `exam_check::check!(…)`, with or without `CheckError` imported;
+        - the message can be formatted like `format!`'s: `check!(n < 10, "{n} is too big")`, `check!(n != max, "{} is {}", n, max)`;
+        - the message is optional: `check!(n > 0)` fails with the message `check failed: n > 0`, the condition as it was written;
+        - the condition is evaluated once.
+
+        Keep the macro in the `macros` module.
+      hints:
+        - "`#[macro_export]` puts it at the crate root for other crates, `exam_check::check!`, wherever it's defined."
+        - "`CheckError` in the expansion is looked up in the calling crate. `$crate::CheckError` is the library's."
+        - "Two rules: `($cond:expr $(,)?)`, with `stringify!($cond)` for the message, and `($cond:expr, $($arg:tt)+)`, which passes the rest to `format!($($arg)+)`."
+      folder: /home/learner/lab/exam_check
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_check/Cargo.toml ]; then
+          pkg /home/learner/lab/exam_check
+          cat > /home/learner/lab/exam_check/src/lib.rs <<'RS'
+        mod macros {
+            /// Returns early with `Err(CheckError)` when the condition is false.
+            macro_rules! check {
+                ($cond:expr, $msg:literal) => {
+                    if !$cond {
+                        return Err(CheckError::new($msg.to_string()));
+                    }
+                };
+            }
+        }
+
+        /// The error `check!` returns.
+        #[derive(Debug, PartialEq)]
+        pub struct CheckError {
+            message: String,
+        }
+
+        impl CheckError {
+            pub fn new(message: String) -> Self {
+                Self { message }
+            }
+
+            pub fn message(&self) -> &str {
+                &self.message
+            }
+        }
+        RS
+        fi
+      checks:
+        - name: check! works from another crate, with or without a message
+          run: |
+            sy-test /home/learner/lab/exam_check <<'RS'
+            use exam_check::{CheckError, check};
+
+            fn small(n: u32) -> Result<u32, CheckError> {
+                check!(n > 0);
+                check!(n < 10, "{n} is too big");
+                let max = 5;
+                check!(n != max, "{} is {}", n, max);
+                Ok(n)
+            }
+
+            #[test]
+            fn messages() {
+                assert_eq!(small(3), Ok(3));
+                assert_eq!(small(0).unwrap_err().message(), "check failed: n > 0");
+                assert_eq!(small(12).unwrap_err().message(), "12 is too big");
+                assert_eq!(small(5).unwrap_err().message(), "5 is 5");
+            }
+
+            #[test]
+            fn once() {
+                fn first(calls: &mut u32) -> Result<(), CheckError> {
+                    check!({ *calls += 1; *calls > 5 });
+                    Ok(())
+                }
+                let mut calls = 0;
+                assert!(first(&mut calls).is_err());
+                assert_eq!(calls, 1);
+            }
+
+            mod by_path {
+                fn positive(x: i64) -> Result<i64, exam_check::CheckError> {
+                    exam_check::check!(x > 0, "not positive");
+                    Ok(x)
+                }
+
+                #[test]
+                fn without_a_use() {
+                    assert_eq!(positive(1), Ok(1));
+                    assert_eq!(positive(-1).unwrap_err().message(), "not positive");
+                }
+            }
+            RS
+          expect: ok
+          timeout: 120
+        - name: check! is still defined in the macros module
+          run: awk '/^mod macros/ { m = 1 } m && /macro_rules! check/ { print "yes"; exit }' /home/learner/lab/exam_check/src/lib.rs
+          expect: "yes"
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_check
+          expect: ok
+          timeout: 120
+      solution: |
+        cd /home/learner/lab/exam_check
+        cat > src/lib.rs <<'RS'
+        mod macros {
+            /// Returns early with `Err(CheckError)` when the condition is false: with the message
+            /// given, formatted like `format!`'s, or `check failed: ` and the condition.
+            #[macro_export]
+            macro_rules! check {
+                ($cond:expr $(,)?) => {
+                    if !$cond {
+                        return Err($crate::CheckError::new(format!(
+                            "check failed: {}",
+                            stringify!($cond)
+                        )));
+                    }
+                };
+                ($cond:expr, $($arg:tt)+) => {
+                    if !$cond {
+                        return Err($crate::CheckError::new(format!($($arg)+)));
+                    }
+                };
+            }
+        }
+
+        /// The error `check!` returns.
+        #[derive(Debug, PartialEq)]
+        pub struct CheckError {
+            message: String,
+        }
+
+        impl CheckError {
+            pub fn new(message: String) -> Self {
+                Self { message }
+            }
+
+            pub fn message(&self) -> &str {
+                &self.message
+            }
+        }
+        RS
+        cargo build
