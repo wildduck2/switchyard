@@ -102,7 +102,7 @@ If the mini-redis server still has the port, the server can't have it too:
 ```console runnable
 $ cargo run -q; echo "exit status: $?"
 
-thread 'main' (198362) panicked at src/main.rs:7:62:
+thread 'main' (222905) panicked at src/main.rs:7:62:
 called `Result::unwrap()` on an `Err` value: Os { code: 98, kind: AddrInUse, message: "Address already in use" }
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 exit status: 101
@@ -114,17 +114,15 @@ With mini-redis stopped, run the server in one terminal with `cargo run`, and th
 
 ```console runnable
 $ cargo run -q --example hello-redis; echo "exit status: $?"
-
-thread 'main' (198381) panicked at examples/hello-redis.rs:6:62:
-called `Result::unwrap()` on an `Err` value: Os { code: 98, kind: AddrInUse, message: "Address already in use" }
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-exit status: 101
+Error: "unimplemented"
+exit status: 1
 ```
 
 The server printed the command it got:
 
 ```console runnable
 $ cargo run -q
+GOT: Array([Bulk(b"set"), Bulk(b"hello"), Bulk(b"world")])
 ```
 
 - `Error: "unimplemented"`: the client got the error frame, and `set` returned it as an `Err`.
@@ -137,11 +135,7 @@ $ cargo run -q
 ```console runnable
 $ nc 127.0.0.1 8080 &
 $ timeout 5 cargo run -q --example hello-redis; echo "exit status: $?"
-
-thread 'main' (198482) panicked at examples/hello-redis.rs:6:62:
-called `Result::unwrap()` on an `Err` value: Os { code: 98, kind: AddrInUse, message: "Address already in use" }
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-exit status: 101
+exit status: 124
 ```
 
 - The client got no answer. `timeout 5` killed it after 5 seconds, and exit status 124 is `timeout`'s way of saying so.
@@ -166,11 +160,8 @@ $ sed -n '/loop {/,/^}/p' src/main.rs
 }
 $ nc 127.0.0.1 8080 &
 $ timeout 5 cargo run -q --example hello-redis; echo "exit status: $?"
-
-thread 'main' (198630) panicked at examples/hello-redis.rs:6:62:
-called `Result::unwrap()` on an `Err` value: Os { code: 98, kind: AddrInUse, message: "Address already in use" }
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-exit status: 101
+Error: "unimplemented"
+exit status: 1
 ```
 
 - `tokio::spawn(async move { ... })` hands the async block to the runtime as a new task and returns at once, so the loop is back at `accept` while the task serves the connection.
@@ -594,10 +585,7 @@ async fn process(socket: TcpStream) {
 }
 $ cargo build -q
 $ cargo run -q --example hello-redis
-
-thread 'main' (198803) panicked at examples/hello-redis.rs:6:62:
-called `Result::unwrap()` on an `Err` value: Os { code: 98, kind: AddrInUse, message: "Address already in use" }
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+got value from the server; result=Some(b"world")
 ```
 
 - `while let Some(frame)` reads frames until the client closes the connection, so one connection can send many commands.
@@ -645,7 +633,7 @@ The server's terminal:
 ```console runnable
 $ cargo run -q
 
-thread 'tokio-rt-worker' (198801) panicked at src/main.rs:45:20:
+thread 'tokio-rt-worker' (223305) panicked at src/main.rs:45:20:
 unimplemented Publish(Publish { channel: "news", message: b"hello" })
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 ```
