@@ -20,6 +20,7 @@ import { TestTargets } from "./testing"
 import { TokioRuntime } from "./tokio"
 import { ToolchainMap } from "./toolchain"
 import { TraitObjectLayout } from "./traits"
+import { VarianceTable } from "./variance"
 
 /**
  * The diagrams lessons can show with a ```diagram <name>``` block. Add a component here and
@@ -61,4 +62,5 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "tokio-runtime": TokioRuntime,
   "thread-pool": ThreadPoolFlow,
   "padding-layout": PaddingLayout,
+  "variance-table": VarianceTable,
 }
