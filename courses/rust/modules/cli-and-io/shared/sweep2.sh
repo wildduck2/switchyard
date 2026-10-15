@@ -1,8 +1,9 @@
 # sweep_at N: makes /home/learner/lab/sweep as the module has left it at step N, unless it's already
 # there, for N from 6 on; sweep.sh has the steps before. 6: lesson 3's buffered output, -z and
 # --from, with its tasks done; 7: lesson 4's serde, find --json and --rules, with stats --json and
-# numbers in rules to do; 8: those too. Step 6 is written whole, and each step after it is a diff
-# against the step before, applied with git apply
+# numbers in rules to do; 8: those too; 9: lesson 5's trash in XDG_DATA_HOME, its process examples
+# and find --ignored through git check-ignore, with exec and --pager to do; 10: those too. Step 6 is
+# written whole, and each step after it is a diff against the step before, applied with git apply
 sweep_at() {
   [ -e /home/learner/lab/sweep/Cargo.toml ] && return 0
   mkdir -p /home/learner/lab && cd /home/learner/lab && cargo new -q sweep && cd sweep || return 1
@@ -1451,5 +1452,387 @@ index 7659e38..4b176ec 100644
 +        show::size(stats.total.bytes)
      )
  }
+DIFF
+  [ "$1" -ge 9 ] || return 0
+  git apply -p2 <<'DIFF' || return 1
+diff --git a/s9/examples/env.rs b/s9/examples/env.rs
+new file mode 100644
+index 0000000..1efa39e
+--- /dev/null
++++ b/s9/examples/env.rs
+@@ -0,0 +1,18 @@
++//! Reads three environment variables, each with `var` and with `var_os`, then runs `env`, which
++//! prints its environment, with an environment of its own.
++
++use std::env;
++use std::process::Command;
++
++fn main() {
++    for name in ["HOME", "SWEEP_NOPE", "NAME"] {
++        println!("var({name}) = {:?}", env::var(name));
++        println!("var_os({name}) = {:?}", env::var_os(name));
++    }
++    let out = Command::new("env")
++        .env_clear()
++        .env("GREETING", "hello")
++        .output()
++        .expect("env runs");
++    print!("env printed: {}", String::from_utf8_lossy(&out.stdout));
++}
+diff --git a/s9/examples/output.rs b/s9/examples/output.rs
+new file mode 100644
+index 0000000..b41da1b
+--- /dev/null
++++ b/s9/examples/output.rs
+@@ -0,0 +1,17 @@
++//! Runs `git status --short` in a directory, collecting what it prints, and shows the three parts
++//! of the result.
++
++use std::env;
++use std::process::Command;
++
++fn main() {
++    let dir = env::args().nth(1).unwrap_or_else(|| ".".to_string());
++    let out = Command::new("git")
++        .args(["status", "--short"])
++        .current_dir(&dir)
++        .output()
++        .expect("git runs");
++    println!("status: {}", out.status);
++    println!("stdout: {:?}", String::from_utf8_lossy(&out.stdout));
++    println!("stderr: {:?}", String::from_utf8_lossy(&out.stderr));
++}
+diff --git a/s9/examples/run.rs b/s9/examples/run.rs
+new file mode 100644
+index 0000000..d128236
+--- /dev/null
++++ b/s9/examples/run.rs
+@@ -0,0 +1,22 @@
++//! Runs a program with its arguments, and says how it ended.
++
++use std::env;
++use std::os::unix::process::ExitStatusExt;
++use std::process::{self, Command};
++
++fn main() {
++    let args: Vec<String> = env::args().skip(1).collect();
++    let Some((program, rest)) = args.split_first() else {
++        eprintln!("usage: run PROGRAM [ARG]...");
++        process::exit(2);
++    };
++    match Command::new(program).args(rest).status() {
++        Ok(status) => println!(
++            "run: {status}; success: {}, code: {:?}, signal: {:?}",
++            status.success(),
++            status.code(),
++            status.signal()
++        ),
++        Err(e) => println!("run: can't run {program}: {e}; kind: {:?}", e.kind()),
++    }
++}
+diff --git a/s8/src/cli.rs b/s9/src/cli.rs
+index 9f51f2a..36f2f57 100644
+--- a/s8/src/cli.rs
++++ b/s9/src/cli.rs
+@@ -92,6 +92,10 @@ pub struct Filter {
+     #[arg(long, value_name = "FILE")]
+     pub rules: Option<PathBuf>,
+ 
++    /// Only files that git ignores, asking git in each directory searched
++    #[arg(long, conflicts_with = "from")]
++    pub ignored: bool,
++
+     /// Only files with this extension; repeat it, or separate several with commas
+     #[arg(short, long = "ext", value_name = "EXT", value_delimiter = ',')]
+     pub extensions: Vec<String>,
+diff --git a/s9/src/git.rs b/s9/src/git.rs
+new file mode 100644
+index 0000000..d9fe1b3
+--- /dev/null
++++ b/s9/src/git.rs
+@@ -0,0 +1,82 @@
++//! Asking git which files it ignores, with `git check-ignore`.
++
++use std::collections::HashSet;
++use std::ffi::OsStr;
++use std::io::{self, BufWriter, Write};
++use std::os::unix::ffi::OsStrExt;
++use std::path::{Path, PathBuf};
++use std::process::{Command, Stdio};
++use std::thread;
++
++use crate::walk::Found;
++
++/// The paths of the files that git ignores, of those found under the directories in `roots`. git
++/// is asked once in each directory, about the files under it.
++pub fn ignored(roots: &[PathBuf], found: &[Found]) -> io::Result<HashSet<PathBuf>> {
++    let mut ignored = HashSet::new();
++    for root in roots {
++        // git takes paths relative to the directory it runs in, and answers with them as given
++        let paths: Vec<&Path> = found
++            .iter()
++            .filter_map(|f| f.path.strip_prefix(root).ok())
++            .collect();
++        if paths.is_empty() {
++            continue;
++        }
++        for path in check_ignore(root, &paths)? {
++            ignored.insert(root.join(path));
++        }
++    }
++    Ok(ignored)
++}
++
++/// Runs `git check-ignore` in `dir`, writes it the paths, and returns the ones it says are ignored.
++fn check_ignore(dir: &Path, paths: &[&Path]) -> io::Result<Vec<PathBuf>> {
++    let mut child = Command::new("git")
++        .args(["check-ignore", "--stdin", "-z"])
++        .current_dir(dir)
++        .stdin(Stdio::piped())
++        .stdout(Stdio::piped())
++        .stderr(Stdio::piped())
++        .spawn()
++        .map_err(|e| io::Error::new(e.kind(), format!("can't run git: {e}")))?;
++    let mut stdin = BufWriter::new(child.stdin.take().expect("stdin is piped"));
++    // git answers each path as it reads it, so a thread of its own writes the list while this one
++    // reads the answers: writing it all first fills both pipes, and then each side waits for ever
++    let (written, output) = thread::scope(|s| {
++        let writer = s.spawn(move || -> io::Result<()> {
++            for path in paths {
++                stdin.write_all(path.as_os_str().as_bytes())?;
++                stdin.write_all(b"\0")?;
++            }
++            // when the thread ends, stdin is dropped, which closes the pipe: git sees the end
++            stdin.flush()
++        });
++        let output = child.wait_with_output();
++        let written = writer.join().expect("the thread writing to git panicked");
++        (written, output)
++    });
++    let output = output?;
++    match output.status.code() {
++        // 0: some of the paths are ignored; 1: none of them are
++        Some(0 | 1) => {}
++        _ => {
++            let message = String::from_utf8_lossy(&output.stderr);
++            return Err(io::Error::other(format!(
++                "{}: git check-ignore failed, {}: {}",
++                dir.display(),
++                output.status,
++                message.trim_end()
++            )));
++        }
++    }
++    // checked after git's status: when git stops early, writing to it fails with a broken pipe,
++    // and git's own message says why it stopped
++    written?;
++    Ok(output
++        .stdout
++        .split(|&b| b == b'\0')
++        .filter(|path| !path.is_empty())
++        .map(|path| PathBuf::from(OsStr::from_bytes(path)))
++        .collect())
++}
+diff --git a/s8/src/main.rs b/s9/src/main.rs
+index 06c2287..63968c9 100644
+--- a/s8/src/main.rs
++++ b/s9/src/main.rs
+@@ -2,6 +2,7 @@
+ 
+ mod clean;
+ mod cli;
++mod git;
+ mod json;
+ mod rules;
+ mod show;
+@@ -133,9 +134,12 @@ fn print_json(found: &[Found], out: &mut impl Write) -> io::Result<()> {
+     Ok(())
+ }
+ 
+-/// The trash directory when there's no `--trash-dir`: `~/.local/share/sweep/trash`.
++/// The trash directory when there's no `--trash-dir`: `sweep/trash` in `$XDG_DATA_HOME`, or in
++/// `~/.local/share` when that isn't set, or isn't an absolute path.
+ fn default_trash() -> PathBuf {
+-    env::home_dir()
+-        .unwrap_or_default()
+-        .join(".local/share/sweep/trash")
++    let data = env::var_os("XDG_DATA_HOME")
++        .map(PathBuf::from)
++        .filter(|dir| dir.is_absolute())
++        .unwrap_or_else(|| env::home_dir().unwrap_or_default().join(".local/share"));
++    data.join("sweep/trash")
+ }
+diff --git a/s8/src/walk.rs b/s9/src/walk.rs
+index 684d467..d9989be 100644
+--- a/s8/src/walk.rs
++++ b/s9/src/walk.rs
+@@ -11,6 +11,7 @@ use std::time::Duration;
+ use walkdir::{DirEntry, WalkDir};
+ 
+ use crate::cli::Filter;
++use crate::git;
+ use crate::rules::Rules;
+ 
+ /// A file that matched, with what the filters found out about it.
+@@ -36,6 +37,10 @@ pub fn find(filter: &Filter, zero: bool) -> io::Result<Vec<Found>> {
+         Some(list) => listed(filter, list, if zero { b'\0' } else { b'\n' })?,
+         None => walk(filter),
+     };
++    if filter.ignored {
++        let ignored = git::ignored(&filter.paths, &found)?;
++        found.retain(|f| ignored.contains(&f.path));
++    }
+     if let Some(rules) = rules {
+         found.retain_mut(|f| {
+             f.rule = rules.matching(f).map(String::from);
+DIFF
+  [ "$1" -ge 10 ] || return 0
+  git apply -p2 <<'DIFF' || return 1
+diff --git a/s9/src/cli.rs b/s10/src/cli.rs
+index 36f2f57..ad5c71c 100644
+--- a/s9/src/cli.rs
++++ b/s10/src/cli.rs
+@@ -1,5 +1,6 @@
+ //! The command line: sweep's arguments, and how they're parsed.
+ 
++use std::ffi::OsString;
+ use std::path::PathBuf;
+ use std::time::Duration;
+ 
+@@ -22,6 +23,10 @@ pub struct Cli {
+     #[arg(short = 'z', long, global = true)]
+     pub zero_terminated: bool,
+ 
++    /// Send the output through a pager: $PAGER, or less when that isn't set
++    #[arg(long, global = true)]
++    pub pager: bool,
++
+     #[command(subcommand)]
+     pub command: Command,
+ }
+@@ -75,9 +80,18 @@ pub enum Command {
+         #[arg(short = 'n', long)]
+         dry_run: bool,
+     },
++    /// Run a command on the files that match, with their paths after the command's own arguments
++    Exec {
++        #[command(flatten)]
++        filter: Filter,
++
++        /// The command to run, and its arguments, after --
++        #[arg(last = true, required = true, value_name = "COMMAND")]
++        command: Vec<OsString>,
++    },
+ }
+ 
+-/// Which files match: the options `find`, `stats` and `clean` share.
++/// Which files match: the options `find`, `stats`, `clean` and `exec` share.
+ #[derive(Debug, Args)]
+ pub struct Filter {
+     /// The directories to search
+@@ -184,7 +198,8 @@ impl Command {
+         match self {
+             Command::Find { filter, .. }
+             | Command::Stats { filter, .. }
+-            | Command::Clean { filter, .. } => filter,
++            | Command::Clean { filter, .. }
++            | Command::Exec { filter, .. } => filter,
+         }
+     }
+ }
+diff --git a/s9/src/main.rs b/s10/src/main.rs
+index 63968c9..e6ab6b5 100644
+--- a/s9/src/main.rs
++++ b/s10/src/main.rs
+@@ -11,11 +11,12 @@ mod walk;
+ 
+ use std::cmp::Reverse;
+ use std::env;
++use std::ffi::OsString;
+ use std::fs::File;
+ use std::io::{self, BufWriter, Write};
+ use std::os::unix::ffi::OsStrExt;
+ use std::path::{Path, PathBuf};
+-use std::process;
++use std::process::{self, Stdio};
+ use std::time::{SystemTime, UNIX_EPOCH};
+ 
+ use clap::Parser;
+@@ -25,8 +26,13 @@ use crate::walk::Found;
+ 
+ fn main() {
+     let cli = Cli::parse().validate().unwrap_or_else(|e| e.exit());
+-    let mut out = BufWriter::new(io::stdout().lock());
+-    match run(&cli, &mut out).and_then(|()| out.flush()) {
++    let result = if cli.pager {
++        paged(&cli)
++    } else {
++        let mut out = BufWriter::new(io::stdout().lock());
++        run(&cli, &mut out).and_then(|()| out.flush())
++    };
++    match result {
+         Ok(()) => {}
+         // whatever reads the output stopped reading, as `head` does once it has its lines
+         Err(e) if e.kind() == io::ErrorKind::BrokenPipe => {}
+@@ -37,6 +43,25 @@ fn main() {
+     }
+ }
+ 
++/// Runs the command with its output going to a pager, `$PAGER` split at its spaces, or `less` when
++/// that isn't set, and waits for the pager to quit.
++fn paged(cli: &Cli) -> io::Result<()> {
++    let pager = env::var("PAGER").unwrap_or_default();
++    let mut words = pager.split_whitespace();
++    let program = words.next().unwrap_or("less");
++    let mut child = process::Command::new(program)
++        .args(words)
++        .stdin(Stdio::piped())
++        .spawn()
++        .map_err(|e| io::Error::new(e.kind(), format!("can't run the pager, {program}: {e}")))?;
++    let mut out = BufWriter::new(child.stdin.take().expect("stdin is piped"));
++    let written = run(cli, &mut out).and_then(|()| out.flush());
++    // closing the pipe ends the pager's input; the terminal is the pager's until it quits
++    drop(out);
++    child.wait()?;
++    written
++}
++
+ /// Runs the command, and writes what it prints to `out`.
+ fn run(cli: &Cli, out: &mut impl Write) -> io::Result<()> {
+     match &cli.command {
+@@ -120,10 +145,33 @@ fn run(cli: &Cli, out: &mut impl Write) -> io::Result<()> {
+                 writeln!(out, "to {}", run.display())?;
+             }
+         }
++        Command::Exec { filter, command } => {
++            let found = walk::find(filter, cli.zero_terminated)?;
++            exec(command, &found)?;
++        }
+     }
+     Ok(())
+ }
+ 
++/// Runs the command once, with the files' paths after its own arguments; with no files, it isn't
++/// run at all.
++fn exec(command: &[OsString], found: &[Found]) -> io::Result<()> {
++    let (program, args) = command.split_first().expect("clap requires a command");
++    if found.is_empty() {
++        return Ok(());
++    }
++    let status = process::Command::new(program)
++        .args(args)
++        .args(found.iter().map(|f| &f.path))
++        .status()
++        .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", program.display())))?;
++    if status.success() {
++        Ok(())
++    } else {
++        Err(io::Error::other(format!("{}: {status}", program.display())))
++    }
++}
++
+ /// Writes the files as JSON Lines: a JSON object on each line, which a program can read one line
+ /// at a time.
+ fn print_json(found: &[Found], out: &mut impl Write) -> io::Result<()> {
 DIFF
 }
