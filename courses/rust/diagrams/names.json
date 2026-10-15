@@ -34,5 +34,6 @@
   "tokio-runtime",
   "thread-pool",
   "padding-layout",
-  "variance-table"
+  "variance-table",
+  "borrow-stack"
 ]
