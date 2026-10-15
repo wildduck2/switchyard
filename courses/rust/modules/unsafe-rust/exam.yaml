@@ -1,0 +1,1037 @@
+id: unsafe-rust-exam
+title: "[[unsafe-rust]] exam: Unsafe Rust"
+intro: |
+  The practical part asks you to give a ring buffer of `MaybeUninit` slots a `Drop` that follows its wrap-around, to make a draining iterator safe to forget, and to keep a vector valid when a `clone` panics halfway through filling it.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: us-abilities
+    question: "Which of these can only be done inside `unsafe`?"
+    options:
+      - text: "Reading a field of a union"
+        correct: true
+      - "Making a raw pointer to a local with `&raw const`"
+      - "Calling `std::mem::forget` on a `Box`"
+      - "Casting an integer to a `*const u8`"
+    explain: "The five abilities: dereferencing a raw pointer, calling an `unsafe` function, reading or writing a mutable static, implementing an `unsafe` trait, and reading a union's fields. Making, casting and comparing pointers, and leaking, are safe."
+
+  - id: us-safety-doc
+    question: "`unsafe fn at(values: &[u32], index: usize) -> u32` needs `index < values.len()`. Who makes sure it holds?"
+    options:
+      - text: "Each caller, in the `unsafe` block that calls it, with a `SAFETY` comment saying why"
+        correct: true
+      - "The compiler, which checks the condition in debug builds"
+      - "The function, which panics when it doesn't hold"
+      - "Nobody: `unsafe fn` means the condition doesn't matter"
+    explain: "An `unsafe fn` passes its conditions to its callers. Its documentation lists them under `# Safety`, and each `unsafe` block that calls it is a promise that they hold there."
+
+  - id: rp-wrapping
+    question: "`p.add(n)` and `p.wrapping_add(n)` compute the same address. When is `add` undefined behaviour and `wrapping_add` not?"
+    options:
+      - text: "When the result is outside the allocation `p` points into, further than one past its end"
+        correct: true
+      - "When `n` is 0"
+      - "Never: they differ only in the overflow check of a debug build"
+      - "When `p` is a `*const T`, not a `*mut T`"
+    explain: "`add` promises the compiler that the result stays in bounds, and Miri stops on one that doesn't: \"in-bounds pointer arithmetic failed\". `wrapping_add` may go anywhere, and only using the pointer is undefined."
+
+  - id: rp-offset-from
+    question: "`start` and `end` are `values.as_ptr_range()` for a `[u64; 4]`. What is `end.offset_from(start)`?"
+    options:
+      - text: "4: the distance in elements"
+        correct: true
+      - "32: the distance in bytes"
+      - "3: the index of the last element"
+      - "Undefined: `end` is outside the array"
+    explain: "`offset_from` counts in units of `T`, as `add` does, and both pointers must be in the same allocation. One past the end counts as in it."
+
+  - id: rp-empty-slice
+    question: "Can `slice::from_raw_parts(ptr::null::<u32>(), 0)` make an empty slice?"
+    options:
+      - text: "No: the pointer must be non-null and aligned even for an empty slice, and `NonNull::dangling()` is"
+        correct: true
+      - "Yes: with no elements, nothing is read"
+      - "Yes, in a release build"
+      - "Only for a slice of `u8`"
+    explain: "\"data must be non-null and aligned even for zero-length slices or slices of ZSTs.\" \"You can obtain a pointer that is usable as data for zero-length slices using NonNull::dangling().\" `MyVec`'s `Deref` relies on it, before the first allocation."
+
+  - id: rp-dangling
+    question: "`let p: *const String = &name;` then `name` goes out of scope, and `p` is kept. What is `p` now?"
+    options:
+      - text: "A dangling pointer: keeping it is fine, and reading through it is undefined behaviour"
+        correct: true
+      - "A compile error: `p` borrows `name`"
+      - "A null pointer"
+      - "A pointer to an empty `String`"
+    explain: "A raw pointer carries no lifetime, so the borrow checker doesn't follow it. \"A reference/pointer is “dangling” if not all of the bytes it points to are part of the same live allocation\"."
+
+  - id: ub-misaligned
+    question: "The sandbox's aarch64 processor loads a `u32` from any address. Is `*(bytes.as_ptr().add(1) as *const u32)` fine there?"
+    options:
+      - text: "No: a load through a misaligned pointer is undefined behaviour in Rust, whatever the processor allows"
+        correct: true
+      - "Yes, on aarch64"
+      - "Yes, if `bytes` has at least 5 elements"
+      - "Only in a release build"
+    explain: "\"Accessing (loading from or storing to) a place that is dangling or based on a misaligned pointer.\" `ptr::read_unaligned` is the function for it: \"src must be properly aligned. Use read_unaligned if this is not the case.\""
+
+  - id: ub-set-len
+    question: "`let mut v: Vec<u8> = Vec::with_capacity(4); unsafe { v.set_len(4) }; println!(\"{}\", v[0]);` What is it?"
+    options:
+      - text: "Undefined behaviour: the bytes were never written, and a `u8` must be initialized"
+        correct: true
+      - "It prints 0: a new allocation is zeroed"
+      - "It prints whatever was in memory, which is fine for a `u8`"
+      - "It panics: index out of bounds"
+    explain: "\"An integer (i*/u*), floating point value (f*), or raw pointer must be initialized, i.e., must not be obtained from uninitialized memory.\" `set_len` is `unsafe` because the elements below the new length must already hold values."
+
+  - id: ub-list
+    question: "An `unsafe` block does something that isn't on the Reference's list of undefined behaviour. Is it allowed?"
+    options:
+      - text: "Not for certain: the list isn't complete, and may change"
+        correct: true
+      - "Yes: the list is exactly what's forbidden"
+      - "Yes, if Miri accepts the run"
+      - "Yes, if both builds print the same output"
+    explain: "\"The following list is not exhaustive; it may grow or shrink.\" Code that stays clear of the gaps, such as reading memory it never wrote, is on firmer ground than code that relies on them."
+
+  - id: al-noalias
+    question: "`fn compute(input: &u32, output: &mut u32)` reads `*input` twice, with a write to `*output` in between. Why may the compiler read it once?"
+    options:
+      - text: "`output` is a `&mut`, which no other live reference may alias, so writing it can't change `*input`"
+        correct: true
+      - "Because `u32` is `Copy`"
+      - "Because the function is small enough to inline"
+      - "It may not: it must read `*input` again after each write"
+    explain: "\"In Rust, this optimization should be sound. For almost any other language, it wouldn't be\". Raw pointers that make a `&` and a `&mut` to one place break that promise, which is why the debug and release builds printed different results."
+
+  - id: al-models
+    question: "Miri checks references against Stacked Borrows, or Tree Borrows with `-Zmiri-tree-borrows`. Which is Rust's aliasing rule?"
+    options:
+      - text: "Neither, yet: both are experimental models, and code that passes both is on the safest ground"
+        correct: true
+      - "Stacked Borrows: it's in the Reference"
+      - "Tree Borrows: it replaced Stacked Borrows in the 2024 edition"
+      - "Neither: the compiler ignores aliasing"
+    explain: "Miri's README: \"Tree Borrows is even more experimental than Stacked Borrows.\" The two disagree on some programs, and the Reference lists \"Breaking the pointer aliasing rules\" without settling them."
+
+  - id: sa-get
+    question: "`pub fn get(values: &[i32], i: usize) -> i32 { unsafe { *values.get_unchecked(i) } }` Is it sound?"
+    options:
+      - text: "No: safe code can pass an `i` past the end, and get undefined behaviour from a safe function"
+        correct: true
+      - "Yes: the `unsafe` block makes `i` the caller's responsibility"
+      - "Yes, if its documentation has a `# Safety` section"
+      - "Yes: `get_unchecked` panics when `i` is out of bounds"
+    explain: "A safe function has to be sound for every input safe code can give it. Either check `i < values.len()`, or make `get` an `unsafe fn` and list the condition under `# Safety`."
+
+  - id: sa-forget
+    question: "Why is `mem::forget` a safe function?"
+    options:
+      - text: "Safe code can skip destructors anyway, with an `Rc` cycle, so unsafe code may never rely on one running"
+        correct: true
+      - "Because it only accepts `Copy` types"
+      - "Because it frees the memory, and only skips `Drop`"
+      - "It isn't: calling it needs an `unsafe` block"
+    explain: "\"forget is not marked as unsafe, because Rust’s safety guarantees do not include a guarantee that destructors will always run.\" A drain that leaves its vector broken until its `Drop` runs is unsound for that reason."
+
+  - id: un-array
+    question: "A `[MaybeUninit<String>; 4]` has every slot written with `write`. How does it become a `[String; 4]`?"
+    options:
+      - text: "`mem::transmute::<[MaybeUninit<String>; 4], [String; 4]>`, in an `unsafe` block"
+        correct: true
+      - "Nothing to do: `MaybeUninit<String>` coerces to `String`"
+      - "`mem::zeroed()`, then copying each slot over"
+      - "`String::from` on each slot"
+    explain: "\"This transmute is legal because in memory, MaybeUninit<T> looks the same as T.\" With a generic `T` and `N`, `transmute` can't see the sizes match, and the array is read out through a cast pointer instead."
+
+  - id: un-write-twice
+    question: "`slot.write(String::from(\"a\"))` then `slot.write(String::from(\"b\"))` on one `MaybeUninit<String>`. What happens to `\"a\"`?"
+    options:
+      - text: "It leaks: `write` doesn't drop what was in the slot"
+        correct: true
+      - "It's dropped by the second `write`"
+      - "It's freed twice"
+      - "The second `write` doesn't compile"
+    explain: "\"This overwrites any previous value without dropping it, so be careful not to use this twice unless you want to skip running the destructor.\" `MaybeUninit` never knows whether it holds a value."
+
+  - id: tr-rc
+    question: "Why is `Rc<T>` neither `Send` nor `Sync`, whatever `T` is?"
+    options:
+      - text: "Its count changes without atomics, so two threads cloning or dropping copies would race on it"
+        correct: true
+      - "Because `T` may not be `Send`"
+      - "Because it holds a raw pointer, and nothing with a raw pointer can be `Send`"
+      - "It is `Send`, only not `Sync`"
+    explain: "\"Rc isn’t Send or Sync (because the refcount is shared and unsynchronized).\" `Arc` does the same counting with atomics, and is both when `T` is."
+
+  - id: tr-mutexguard
+    question: "Why is `MutexGuard` `Sync` but not `Send`?"
+    options:
+      - text: "Its lock must be released on the thread that took it: moving the guard would move the unlock, and sharing a `&` can't"
+        correct: true
+      - "Because the data inside may not be `Send`"
+      - "Because a `Mutex` is not `Sync`"
+      - "It's both: the lock makes it safe anywhere"
+    explain: "\"MutexGuard can still be Sync because all you can send to another thread is an &MutexGuard and dropping a reference does nothing.\""
+
+  - id: tr-union-read
+    question: "`#[repr(C)] union Bits { float: f32, int: u32 }` is written through `float`, then read through `int`. What is the read?"
+    options:
+      - text: "The bits of the `f32` as a `u32`, like a `transmute`: every bit pattern is a valid `u32`"
+        correct: true
+      - "Undefined: only the field last written may be read"
+      - "0: the other field is cleared"
+      - "A compile error"
+    explain: "\"writing to and then reading from a union with the C representation is analogous to a transmute from the type used for writing to the type used for reading\". Reading a `bool` field that holds 2 would be undefined, as the `transmute` is."
+
+  - id: tr-atomic
+    question: "Threads count events in one global. Which compiles without `unsafe`?"
+    options:
+      - text: "`static COUNT: AtomicU64`, with `COUNT.fetch_add(1, Ordering::Relaxed)`"
+        correct: true
+      - "`static mut COUNT: u64`, with `COUNT += 1`"
+      - "`static COUNT: Cell<u64>`, with `COUNT.set(COUNT.get() + 1)`"
+      - "`static COUNT: RefCell<u64>`, with `*COUNT.borrow_mut() += 1`"
+    explain: "A `static` must be `Sync`, and `Cell` and `RefCell` aren't. `fetch_add` takes `&self`, and is one indivisible read, add and write."
+
+  - id: tr-static-addr
+    question: "What is the difference between `const LIMIT: u32 = 8;` and `static LIMIT: u32 = 8;`?"
+    options:
+      - text: "The `static` is one place in memory, the same at every use. The `const` is a value copied into each use"
+        correct: true
+      - "None: both are compiled to the same thing"
+      - "The `const` may be changed with `unsafe`, the `static` never"
+      - "Only a `const` may be read from two threads"
+    explain: "\"All references and raw pointers to the static refer to the same allocation.\" That's why a `static mut` can be raced on, and a `const` can't."
+
+  - id: as-nomem
+    question: "What does `options(nomem)` on an `asm!` block let the compiler do?"
+    options:
+      - text: "Keep values in registers across the block, since it promises not to touch memory outside itself"
+        correct: true
+      - "Remove the block when its outputs aren't used"
+      - "Pass the operands in memory, not registers"
+      - "Skip setting up the stack for the block"
+    explain: "\"nomem: The assembly code does not read from or write to any memory accessible outside of the assembly code. This allows the compiler to cache the values of modified global variables in registers across execution of the assembly code\". A block that does touch memory under `nomem` is undefined behaviour."
+
+  - id: as-inout
+    question: "`let mut x = 3; asm!(\"add {0}, {0}, #5\", inout(reg) x);` What is `x` after?"
+    options:
+      - text: "8: the register starts as `x`, and its value at the end is written back"
+        correct: true
+      - "3: `inout` only reads `x`"
+      - "5: the immediate replaces the register"
+      - "Undefined: one operand can't be read and written"
+    explain: "\"The allocated register will contain the value of <expr> at the start of the assembly code.\" And `<expr>` is a place \"to which the contents of the allocated register are written at the end of the assembly code\"."
+
+  - id: as-nostack
+    question: "When may an `asm!` block say `options(nostack)`?"
+    options:
+      - text: "When it pushes nothing onto the stack and writes nothing below the stack pointer"
+        correct: true
+      - "When it has no output operands"
+      - "When it never returns"
+      - "Always: the stack is the compiler's business"
+    explain: "\"nostack: The assembly code does not push data to the stack, or write to the stack red-zone (if supported by the target).\" Without it, the compiler makes sure the stack pointer is ready for pushes."
+
+  - id: as-cfg
+    question: "A crate has one `asm!` block, in aarch64 instructions, behind no `cfg`. What happens when it's built for x86_64?"
+    options:
+      - text: "The build fails: the instructions don't assemble for x86_64. Each block goes behind `#[cfg(target_arch = …)]`"
+        correct: true
+      - "The compiler translates the instructions"
+      - "It builds, and the block is skipped at run time"
+      - "It builds, and the block traps when it runs"
+    explain: "Inline assembly is written for one architecture. A `cfg` per architecture, and a portable fallback, keep the crate building everywhere."
+
+  - id: vec-isize
+    question: "Why does `MyVec` refuse to allocate more than `isize::MAX` bytes?"
+    options:
+      - text: "Pointer offsets are signed, so elements beyond `isize::MAX` bytes couldn't be reached with `add`"
+        correct: true
+      - "The allocator can't return more than 4 GiB"
+      - "To keep a byte free for the length"
+      - "Because `Layout::array` panics above it"
+    explain: "\"std limits all allocations to isize::MAX bytes.\" `Layout::array` returns an `Err` past it, and `grow` stops on it with `.expect(\"Allocation too large\")`."
+
+  - id: vec-deref
+    question: "Why does `MyVec<T>` implement `Deref<Target = [T]>`?"
+    options:
+      - text: "So it coerces to a slice, and gets indexing, `len`, `iter` and the other slice methods without writing them"
+        correct: true
+      - "So `*v` copies the buffer"
+      - "So that it can be dropped"
+      - "So that it's `Send`"
+    explain: "\"This will magically make our Vec coerce to, and behave like, a slice in all sorts of conditions.\" `slice::from_raw_parts` makes the slice from the pointer and `len`."
+
+  - id: vec-intoiter-drop
+    question: "A `MyVec` `IntoIter` over 5 elements is dropped after yielding 2. What must its `Drop` do?"
+    options:
+      - text: "Drop the 3 it didn't yield, then free the buffer"
+        correct: true
+      - "Free the buffer only: the elements belong to whoever read them"
+      - "Drop all 5, then free the buffer"
+      - "Nothing: the `MyVec` it came from frees everything"
+    explain: "The 2 yielded elements were moved out with `ptr::read`, and are their new owners'. The other 3 are still the iterator's, and so is the buffer: `into_iter` wrapped the `MyVec` in `ManuallyDrop`, so its `Drop` never runs."
+
+  - id: vec-zst
+    question: "For a zero-sized `T`, what does the Rustonomicon's `Vec` use as its pointer and its capacity?"
+    options:
+      - text: "`NonNull::dangling()`, and `usize::MAX`: it never allocates"
+        correct: true
+      - "An allocation of 0 bytes, and 0"
+      - "A null pointer, and 0"
+      - "An allocation of 1 byte, and 1"
+    explain: "\"So if the allocator API doesn’t support zero-sized allocations, what on earth do we store as our allocation? NonNull::dangling() of course!\" Writing a zero-sized value writes no bytes, so any non-null, aligned pointer will do."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. Each folder is a library that doesn't yet do what its documentation says.
+  tasks:
+    - id: p-ring
+      title: A ring that drops what it holds
+      goal: |
+        `~/lab/exam_ring` is a library with `Ring<T, N>`, a queue of at most `N` values kept in an array of `MaybeUninit<T>` slots. `head` is the slot of the front value, and the values fill the `len` slots from there, wrapping round to slot 0 after the last. `push` adds at the back, and gives the value back when the ring is full. `pop` takes from the front.
+
+        Two things are wrong. `pop` on an empty ring reads a slot that holds no value, and the ring has no `Drop`, so the values still in it leak: the crate's test, in `src/lib.rs`, passes with `cargo test`, and `cargo +nightly miri test` reports the leak. Make `pop` return `None` on an empty ring, and give `Ring` a `Drop` that drops each value it holds exactly once, wherever the ring has wrapped to. Keep the `MaybeUninit` slots.
+      hints:
+        - "The values are in the slots `head`, `head + 1`, … `len` of them, each taken modulo `N`. After a wrap, slot 0 may hold a value while slot `head - 1` doesn't."
+        - "`pop` already knows how to move a value out of the front slot. A `Drop` that pops until `None` drops every value once."
+        - "With `N` = 0, `% N` divides by zero, so `pop` must return before it gets there."
+      folder: /home/learner/lab/exam_ring
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_ring/Cargo.toml ]; then
+          pkg /home/learner/lab/exam_ring
+          cat > /home/learner/lab/exam_ring/src/lib.rs <<'RS'
+        #![warn(clippy::undocumented_unsafe_blocks)]
+
+        use std::mem::MaybeUninit;
+
+        /// A queue of at most `N` values, kept in a fixed array: `push` adds at the back, `pop` takes
+        /// from the front. `head` is the slot of the front value, and the `len` slots from it, wrapping
+        /// round to slot 0 after the last, hold the values.
+        pub struct Ring<T, const N: usize> {
+            slots: [MaybeUninit<T>; N],
+            head: usize,
+            len: usize,
+        }
+
+        impl<T, const N: usize> Ring<T, N> {
+            /// An empty ring.
+            pub fn new() -> Self {
+                Ring {
+                    slots: [const { MaybeUninit::uninit() }; N],
+                    head: 0,
+                    len: 0,
+                }
+            }
+
+            /// The number of values in the ring.
+            pub fn len(&self) -> usize {
+                self.len
+            }
+
+            /// Whether the ring holds no values.
+            pub fn is_empty(&self) -> bool {
+                self.len == 0
+            }
+
+            /// Adds `value` at the back, or gives it back if the ring is full.
+            pub fn push(&mut self, value: T) -> Result<(), T> {
+                if self.len == N {
+                    return Err(value);
+                }
+                self.slots[(self.head + self.len) % N].write(value);
+                self.len += 1;
+                Ok(())
+            }
+
+            /// Takes the value at the front, or `None` if the ring is empty.
+            pub fn pop(&mut self) -> Option<T> {
+                // SAFETY: the slot at head holds the front value, and moving head past it gives the
+                // value to the caller
+                let value = unsafe { self.slots[self.head].assume_init_read() };
+                self.head = (self.head + 1) % N;
+                self.len -= 1;
+                Some(value)
+            }
+        }
+
+        impl<T, const N: usize> Default for Ring<T, N> {
+            fn default() -> Self {
+                Self::new()
+            }
+        }
+
+        #[cfg(test)]
+        mod tests {
+            use super::Ring;
+
+            #[test]
+            fn wraps_round() {
+                let mut ring: Ring<String, 3> = Ring::new();
+                for word in ["a", "b", "c"] {
+                    ring.push(word.to_string()).unwrap();
+                }
+                assert_eq!(ring.push("d".to_string()), Err("d".to_string()));
+                assert_eq!(ring.pop().as_deref(), Some("a"));
+                ring.push("e".to_string()).unwrap();
+                assert_eq!(ring.len(), 3);
+            }
+        }
+        RS
+        fi
+      checks:
+        - name: push and pop keep their order, and pop on an empty ring gives None
+          run: |
+            sy-test /home/learner/lab/exam_ring <<'RS'
+            use exam_ring::Ring;
+
+            #[test]
+            fn first_in_first_out() {
+                let mut ring: Ring<u32, 3> = Ring::new();
+                assert!(ring.is_empty());
+                assert_eq!(ring.pop(), None);
+                for n in 1..=3 {
+                    assert_eq!(ring.push(n), Ok(()));
+                }
+                assert_eq!(ring.push(4), Err(4));
+                assert_eq!(ring.pop(), Some(1));
+                assert_eq!(ring.push(4), Ok(()));
+                assert_eq!(ring.len(), 3);
+                assert_eq!(ring.pop(), Some(2));
+                assert_eq!(ring.pop(), Some(3));
+                assert_eq!(ring.pop(), Some(4));
+                assert_eq!(ring.pop(), None);
+                assert_eq!(ring.pop(), None);
+                assert!(ring.is_empty());
+            }
+
+            #[test]
+            fn no_room_at_all() {
+                let mut ring: Ring<u32, 0> = Ring::default();
+                assert_eq!(ring.push(1), Err(1));
+                assert_eq!(ring.pop(), None);
+            }
+            RS
+          expect: ok
+          timeout: 120
+        - name: Dropping a ring drops each value it holds once, after a wrap too
+          run: |
+            sy-test /home/learner/lab/exam_ring <<'RS'
+            use exam_ring::Ring;
+            use std::cell::RefCell;
+
+            struct Logged<'a>(&'a RefCell<Vec<u32>>, u32);
+
+            impl Drop for Logged<'_> {
+                fn drop(&mut self) {
+                    self.0.borrow_mut().push(self.1);
+                }
+            }
+
+            #[test]
+            fn drops_what_it_holds() {
+                let log = RefCell::new(Vec::new());
+                {
+                    let mut ring: Ring<Logged, 4> = Ring::new();
+                    for n in 0..4 {
+                        assert!(ring.push(Logged(&log, n)).is_ok());
+                    }
+                    drop(ring.pop());
+                    drop(ring.pop());
+                    assert!(ring.push(Logged(&log, 4)).is_ok());
+                    assert_eq!(*log.borrow(), [0, 1]);
+                }
+                let mut dropped = log.borrow().clone();
+                dropped.sort_unstable();
+                assert_eq!(dropped, [0, 1, 2, 3, 4]);
+            }
+
+            #[test]
+            fn an_empty_ring_drops_nothing() {
+                let log = RefCell::new(Vec::new());
+                {
+                    let mut ring: Ring<Logged, 2> = Ring::new();
+                    assert!(ring.push(Logged(&log, 7)).is_ok());
+                    drop(ring.pop());
+                }
+                assert_eq!(*log.borrow(), [7]);
+            }
+            RS
+          expect: ok
+          timeout: 120
+        - name: The values are still kept in MaybeUninit slots
+          run: |
+            grep -c 'slots: \[MaybeUninit<T>; N\]' /home/learner/lab/exam_ring/src/lib.rs
+          expect: "1"
+        - name: The crate's test passes under Miri, leak check on
+          run: |
+            cd /home/learner/lab/exam_ring && cargo +nightly miri test -q --lib 2>&1 | grep -c -E '^test result: ok\. [1-9]|memory leaked'
+          expect: "1"
+          timeout: 300
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_ring
+          expect: ok
+          timeout: 120
+      solution: |
+        cd /home/learner/lab/exam_ring
+        cat > src/lib.rs <<'RS'
+        #![warn(clippy::undocumented_unsafe_blocks)]
+
+        use std::mem::MaybeUninit;
+
+        /// A queue of at most `N` values, kept in a fixed array: `push` adds at the back, `pop` takes
+        /// from the front. `head` is the slot of the front value, and the `len` slots from it, wrapping
+        /// round to slot 0 after the last, hold the values.
+        pub struct Ring<T, const N: usize> {
+            slots: [MaybeUninit<T>; N],
+            head: usize,
+            len: usize,
+        }
+
+        impl<T, const N: usize> Ring<T, N> {
+            /// An empty ring.
+            pub fn new() -> Self {
+                Ring {
+                    slots: [const { MaybeUninit::uninit() }; N],
+                    head: 0,
+                    len: 0,
+                }
+            }
+
+            /// The number of values in the ring.
+            pub fn len(&self) -> usize {
+                self.len
+            }
+
+            /// Whether the ring holds no values.
+            pub fn is_empty(&self) -> bool {
+                self.len == 0
+            }
+
+            /// Adds `value` at the back, or gives it back if the ring is full.
+            pub fn push(&mut self, value: T) -> Result<(), T> {
+                if self.len == N {
+                    return Err(value);
+                }
+                self.slots[(self.head + self.len) % N].write(value);
+                self.len += 1;
+                Ok(())
+            }
+
+            /// Takes the value at the front, or `None` if the ring is empty.
+            pub fn pop(&mut self) -> Option<T> {
+                if self.len == 0 {
+                    return None;
+                }
+                // SAFETY: the ring isn't empty, so the slot at head holds the front value, and moving
+                // head past it gives the value to the caller
+                let value = unsafe { self.slots[self.head].assume_init_read() };
+                self.head = (self.head + 1) % N;
+                self.len -= 1;
+                Some(value)
+            }
+        }
+
+        impl<T, const N: usize> Default for Ring<T, N> {
+            fn default() -> Self {
+                Self::new()
+            }
+        }
+
+        impl<T, const N: usize> Drop for Ring<T, N> {
+            fn drop(&mut self) {
+                // pop moves each value out of its slot and forgets it, in order from head, so each one
+                // is dropped once, and the empty slots never
+                while self.pop().is_some() {}
+            }
+        }
+
+        #[cfg(test)]
+        mod tests {
+            use super::Ring;
+
+            #[test]
+            fn wraps_round() {
+                let mut ring: Ring<String, 3> = Ring::new();
+                for word in ["a", "b", "c"] {
+                    ring.push(word.to_string()).unwrap();
+                }
+                assert_eq!(ring.push("d".to_string()), Err("d".to_string()));
+                assert_eq!(ring.pop().as_deref(), Some("a"));
+                ring.push("e".to_string()).unwrap();
+                assert_eq!(ring.len(), 3);
+            }
+        }
+        RS
+        cargo build
+    - id: p-drain
+      title: A drain that's safe to forget
+      goal: |
+        `~/lab/exam_drain` is a library with `drain_front(vec, count)`, which moves the first `count` elements out of a vector, as an iterator, `DrainFront`. When the drain is dropped, it drops the elements it didn't hand out, moves the rest of the vector to the front with `ptr::copy`, and sets the vector's length.
+
+        Until then, the vector still counts the elements the drain reads out. `mem::forget` is safe, and a forgotten drain never runs its `Drop`: the vector keeps elements that were handed out, and drops them again. The crate's second test, in `src/lib.rs`, does that. Make `drain_front` sound whatever happens to the drain: a forgotten drain may leak elements, which is safe, but nothing may be dropped twice. Keep the `ptr::read` and the `ptr::copy`.
+      hints:
+        - "The Rustonomicon's fix for `Vec::drain`: set the vector's length to 0 when the drain starts, and fix it up in the drain's `Drop`. The drain has to keep the old length, since the vector no longer does."
+        - "`Vec::set_len` is `unsafe`: its `SAFETY` comment says why the new length counts only elements the vector owns."
+        - "Reading past the length is fine: the elements are still in the buffer, and `as_ptr()` points to its start."
+      folder: /home/learner/lab/exam_drain
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_drain/Cargo.toml ]; then
+          pkg /home/learner/lab/exam_drain
+          cat > /home/learner/lab/exam_drain/src/lib.rs <<'RS'
+        #![warn(clippy::undocumented_unsafe_blocks)]
+
+        use std::ptr;
+
+        /// The first `count` elements of a vector, moved out of it one at a time. When it's dropped,
+        /// the ones it didn't hand out are dropped, and the rest of the vector moves to the front.
+        pub struct DrainFront<'a, T> {
+            vec: &'a mut Vec<T>,
+            next: usize,
+            count: usize,
+        }
+
+        /// Moves the first `count` elements out of `vec`, or all of them if it has fewer.
+        pub fn drain_front<T>(vec: &mut Vec<T>, count: usize) -> DrainFront<'_, T> {
+            let count = count.min(vec.len());
+            DrainFront {
+                vec,
+                next: 0,
+                count,
+            }
+        }
+
+        impl<T> Iterator for DrainFront<'_, T> {
+            type Item = T;
+
+            fn next(&mut self) -> Option<T> {
+                if self.next == self.count {
+                    return None;
+                }
+                // SAFETY: next is below count, which is at most the length, and each element is read
+                // out once
+                let item = unsafe { ptr::read(self.vec.as_ptr().add(self.next)) };
+                self.next += 1;
+                Some(item)
+            }
+        }
+
+        impl<T> Drop for DrainFront<'_, T> {
+            fn drop(&mut self) {
+                for _ in self.by_ref() {}
+                let len = self.vec.len();
+                // SAFETY: elements 0..count were moved out, so count..len move to the front, and the
+                // vector then holds len - count elements
+                unsafe {
+                    let p = self.vec.as_mut_ptr();
+                    ptr::copy(p.add(self.count), p, len - self.count);
+                    self.vec.set_len(len - self.count);
+                }
+            }
+        }
+
+        #[cfg(test)]
+        mod tests {
+            use super::drain_front;
+            use std::mem;
+
+            fn names() -> Vec<String> {
+                ["ada", "grace", "barbara"].map(String::from).to_vec()
+            }
+
+            #[test]
+            fn drains_the_front() {
+                let mut names = names();
+                let front: Vec<String> = drain_front(&mut names, 2).collect();
+                assert_eq!(front, ["ada", "grace"]);
+                assert_eq!(names, ["barbara"]);
+            }
+
+            #[test]
+            fn forgets_a_drain() {
+                let mut names = names();
+                let mut drain = drain_front(&mut names, 2);
+                assert_eq!(drain.next().as_deref(), Some("ada"));
+                mem::forget(drain);
+                assert!(names.len() < 3);
+            }
+        }
+        RS
+        fi
+      checks:
+        - name: drain_front hands out the front, and moves the rest to the front
+          run: |
+            sy-test /home/learner/lab/exam_drain <<'RS'
+            use exam_drain::drain_front;
+            use std::cell::RefCell;
+
+            struct Logged<'a>(&'a RefCell<Vec<u32>>, u32);
+
+            impl Drop for Logged<'_> {
+                fn drop(&mut self) {
+                    self.0.borrow_mut().push(self.1);
+                }
+            }
+
+            #[test]
+            fn drains_and_shifts() {
+                let mut v = vec![1, 2, 3, 4, 5];
+                let front: Vec<i32> = drain_front(&mut v, 2).collect();
+                assert_eq!(front, [1, 2]);
+                assert_eq!(v, [3, 4, 5]);
+                assert_eq!(drain_front(&mut v, 0).count(), 0);
+                assert_eq!(v, [3, 4, 5]);
+                assert_eq!(drain_front(&mut v, 10).count(), 3);
+                assert!(v.is_empty());
+            }
+
+            #[test]
+            fn dropping_the_drain_drops_the_rest_of_the_front() {
+                let log = RefCell::new(Vec::new());
+                let mut v: Vec<Logged> = (0..5).map(|id| Logged(&log, id)).collect();
+                let mut drain = drain_front(&mut v, 3);
+                drop(drain.next());
+                drop(drain);
+                assert_eq!(*log.borrow(), [0, 1, 2]);
+                let left: Vec<u32> = v.iter().map(|l| l.1).collect();
+                assert_eq!(left, [3, 4]);
+            }
+            RS
+          expect: ok
+          timeout: 120
+        - name: Forgetting a drain drops nothing twice
+          run: |
+            sy-test /home/learner/lab/exam_drain <<'RS'
+            use exam_drain::drain_front;
+            use std::cell::RefCell;
+            use std::mem;
+
+            struct Logged<'a>(&'a RefCell<Vec<u32>>, u32);
+
+            impl Drop for Logged<'_> {
+                fn drop(&mut self) {
+                    self.0.borrow_mut().push(self.1);
+                }
+            }
+
+            #[test]
+            fn forgotten() {
+                let log = RefCell::new(Vec::new());
+                let mut v: Vec<Logged> = (0..5).map(|id| Logged(&log, id)).collect();
+                let mut drain = drain_front(&mut v, 3);
+                drop(drain.next());
+                mem::forget(drain);
+                assert!(v.iter().all(|l| l.1 != 0), "the vector still holds 0, which the drain handed out");
+                drop(v);
+                let mut dropped = log.borrow().clone();
+                dropped.sort_unstable();
+                let all = dropped.len();
+                dropped.dedup();
+                assert_eq!(dropped.len(), all, "a value was dropped twice");
+            }
+            RS
+          expect: ok
+          timeout: 120
+        - name: The elements are still moved with ptr::read and ptr::copy
+          run: f=/home/learner/lab/exam_drain/src/lib.rs; grep -q 'ptr::read(' $f && grep -q 'ptr::copy(' $f && echo yes
+          expect: "yes"
+        - name: The crate's tests pass under Miri, leaks allowed
+          run: |
+            cd /home/learner/lab/exam_drain && MIRIFLAGS=-Zmiri-ignore-leaks cargo +nightly miri test -q --lib 2>&1 | grep -c -E '^test result: ok\. [1-9]'
+          expect: "1"
+          timeout: 300
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_drain
+          expect: ok
+          timeout: 120
+      solution: |
+        cd /home/learner/lab/exam_drain
+        cat > src/lib.rs <<'RS'
+        #![warn(clippy::undocumented_unsafe_blocks)]
+
+        use std::ptr;
+
+        /// The first `count` elements of a vector, moved out of it one at a time. When it's dropped,
+        /// the ones it didn't hand out are dropped, and the rest of the vector moves to the front.
+        pub struct DrainFront<'a, T> {
+            vec: &'a mut Vec<T>,
+            len: usize,
+            next: usize,
+            count: usize,
+        }
+
+        /// Moves the first `count` elements out of `vec`, or all of them if it has fewer.
+        pub fn drain_front<T>(vec: &mut Vec<T>, count: usize) -> DrainFront<'_, T> {
+            let len = vec.len();
+            let count = count.min(len);
+            // SAFETY: 0 is at most the capacity, and from here the elements are the drain's: if it's
+            // never dropped, they leak, and the vector holds none it doesn't own
+            unsafe { vec.set_len(0) };
+            DrainFront {
+                vec,
+                len,
+                next: 0,
+                count,
+            }
+        }
+
+        impl<T> Iterator for DrainFront<'_, T> {
+            type Item = T;
+
+            fn next(&mut self) -> Option<T> {
+                if self.next == self.count {
+                    return None;
+                }
+                // SAFETY: next is below count, which is at most the old length, so the element is in
+                // the buffer, and each one is read out once
+                let item = unsafe { ptr::read(self.vec.as_ptr().add(self.next)) };
+                self.next += 1;
+                Some(item)
+            }
+        }
+
+        impl<T> Drop for DrainFront<'_, T> {
+            fn drop(&mut self) {
+                for _ in self.by_ref() {}
+                // SAFETY: elements 0..count were moved out, so count..len move to the front, and the
+                // vector then holds the len - count elements it owns
+                unsafe {
+                    let p = self.vec.as_mut_ptr();
+                    ptr::copy(p.add(self.count), p, self.len - self.count);
+                    self.vec.set_len(self.len - self.count);
+                }
+            }
+        }
+
+        #[cfg(test)]
+        mod tests {
+            use super::drain_front;
+            use std::mem;
+
+            fn names() -> Vec<String> {
+                ["ada", "grace", "barbara"].map(String::from).to_vec()
+            }
+
+            #[test]
+            fn drains_the_front() {
+                let mut names = names();
+                let front: Vec<String> = drain_front(&mut names, 2).collect();
+                assert_eq!(front, ["ada", "grace"]);
+                assert_eq!(names, ["barbara"]);
+            }
+
+            #[test]
+            fn forgets_a_drain() {
+                let mut names = names();
+                let mut drain = drain_front(&mut names, 2);
+                assert_eq!(drain.next().as_deref(), Some("ada"));
+                mem::forget(drain);
+                assert!(names.len() < 3);
+            }
+        }
+        RS
+        cargo build
+    - id: p-extend
+      title: Clones that may panic
+      goal: |
+        `~/lab/exam_extend` is a library with `extend_repeat(vec, value, count)`, which appends `count` clones of `value` to a vector, writing them straight into its spare capacity. It sets the new length first, then writes the clones. If a `clone` panics halfway, the vector counts slots that hold no value, and reads and drops them: the crate's test, in `src/lib.rs`, catches such a panic, and fails.
+
+        Make `extend_repeat` sound when `clone` panics: afterwards the vector must hold its old elements and each clone made before the panic, in order, and nothing may leak, so Miri runs with its leak check on. Keep writing into the spare capacity with `set_len`, not `push` or `extend`.
+      hints:
+        - "A value is only counted once it's written. Make the clone, write it, then raise the length by 1, for each clone."
+        - "`value.clone()` is the call that can panic. Nothing the vector counts may be uninitialized when it runs."
+        - "A guard whose `Drop` sets the length, as `Vec` itself does, works too."
+      folder: /home/learner/lab/exam_extend
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_extend/Cargo.toml ]; then
+          pkg /home/learner/lab/exam_extend
+          cat > /home/learner/lab/exam_extend/src/lib.rs <<'RS'
+        #![warn(clippy::undocumented_unsafe_blocks)]
+
+        /// Appends `count` clones of `value` to `vec`, writing them straight into its spare capacity.
+        pub fn extend_repeat<T: Clone>(vec: &mut Vec<T>, value: &T, count: usize) {
+            vec.reserve(count);
+            let len = vec.len();
+            // SAFETY: reserve made room for count more values past len, and each slot is written
+            // before anything reads it
+            unsafe {
+                vec.set_len(len + count);
+                let end = vec.as_mut_ptr().add(len);
+                for i in 0..count {
+                    end.add(i).write(value.clone());
+                }
+            }
+        }
+
+        #[cfg(test)]
+        mod tests {
+            use super::extend_repeat;
+            use std::panic::{self, AssertUnwindSafe};
+
+            /// A name whose clone panics when the name is "boom".
+            #[derive(Debug, PartialEq)]
+            struct Name(String);
+
+            impl Clone for Name {
+                fn clone(&self) -> Self {
+                    assert_ne!(self.0, "boom", "can't clone boom");
+                    Name(self.0.clone())
+                }
+            }
+
+            #[test]
+            fn panic_in_clone() {
+                let mut names = vec![Name(String::from("ada"))];
+                extend_repeat(&mut names, &Name(String::from("grace")), 2);
+                let boom = Name(String::from("boom"));
+                let result = panic::catch_unwind(AssertUnwindSafe(|| {
+                    extend_repeat(&mut names, &boom, 2);
+                }));
+                assert!(result.is_err());
+                assert_eq!(names.len(), 3);
+                assert_eq!(names[2], Name(String::from("grace")));
+            }
+        }
+        RS
+        fi
+      checks:
+        - name: extend_repeat appends count clones
+          run: |
+            sy-test /home/learner/lab/exam_extend <<'RS'
+            use exam_extend::extend_repeat;
+
+            #[test]
+            fn appends() {
+                let mut v = vec![String::from("a")];
+                extend_repeat(&mut v, &String::from("b"), 3);
+                assert_eq!(v, ["a", "b", "b", "b"]);
+                extend_repeat(&mut v, &String::from("c"), 0);
+                assert_eq!(v, ["a", "b", "b", "b"]);
+                let mut bytes: Vec<u8> = Vec::new();
+                extend_repeat(&mut bytes, &7, 5);
+                assert_eq!(bytes, [7; 5]);
+            }
+            RS
+          expect: ok
+          timeout: 120
+        - name: A panicking clone leaves the old elements and the clones made before it
+          run: |
+            sy-test /home/learner/lab/exam_extend <<'RS'
+            use exam_extend::extend_repeat;
+            use std::cell::{Cell, RefCell};
+            use std::panic::{self, AssertUnwindSafe};
+
+            /// Logs its id when dropped. Its clones get the ids 100, 101 and 102, and the fourth clone
+            /// panics.
+            struct Part<'a> {
+                id: u32,
+                log: &'a RefCell<Vec<u32>>,
+                made: &'a Cell<u32>,
+            }
+
+            impl Clone for Part<'_> {
+                fn clone(&self) -> Self {
+                    let made = self.made.get();
+                    assert!(made < 3, "the fourth clone fails");
+                    self.made.set(made + 1);
+                    Part { id: 100 + made, log: self.log, made: self.made }
+                }
+            }
+
+            impl Drop for Part<'_> {
+                fn drop(&mut self) {
+                    self.log.borrow_mut().push(self.id);
+                }
+            }
+
+            #[test]
+            fn keeps_what_was_made() {
+                let log = RefCell::new(Vec::new());
+                let made = Cell::new(0);
+                let part = |id| Part { id, log: &log, made: &made };
+                let mut v = vec![part(1), part(2)];
+                let model = part(9);
+                let result = panic::catch_unwind(AssertUnwindSafe(|| extend_repeat(&mut v, &model, 5)));
+                assert!(result.is_err(), "the fourth clone should have panicked");
+                let ids: Vec<u32> = v.iter().map(|p| p.id).collect();
+                assert_eq!(ids, [1, 2, 100, 101, 102]);
+                assert!(log.borrow().is_empty(), "nothing should be dropped yet");
+                drop(v);
+                drop(model);
+                let mut dropped = log.borrow().clone();
+                dropped.sort_unstable();
+                assert_eq!(dropped, [1, 2, 9, 100, 101, 102]);
+            }
+            RS
+          expect: ok
+          timeout: 120
+        - name: The clones are still written into the spare capacity
+          run: f=/home/learner/lab/exam_extend/src/lib.rs; grep -q 'set_len' $f && ! grep -q -E '\.(push|extend|extend_from_slice|resize|resize_with)\(' $f && echo yes
+          expect: "yes"
+        - name: The crate's test passes under Miri, leak check on
+          run: |
+            cd /home/learner/lab/exam_extend && cargo +nightly miri test -q --lib 2>&1 | grep -c -E '^test result: ok\. [1-9]|memory leaked'
+          expect: "1"
+          timeout: 300
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_extend
+          expect: ok
+          timeout: 120
+      solution: |
+        cd /home/learner/lab/exam_extend
+        cat > src/lib.rs <<'RS'
+        #![warn(clippy::undocumented_unsafe_blocks)]
+
+        /// Appends `count` clones of `value` to `vec`, writing them straight into its spare capacity.
+        pub fn extend_repeat<T: Clone>(vec: &mut Vec<T>, value: &T, count: usize) {
+            vec.reserve(count);
+            for _ in 0..count {
+                let clone = value.clone();
+                let len = vec.len();
+                // SAFETY: reserve made room for count more values, so the slot at len is in the
+                // buffer, and the clone is written before the length counts it
+                unsafe {
+                    vec.as_mut_ptr().add(len).write(clone);
+                    vec.set_len(len + 1);
+                }
+            }
+        }
+
+        #[cfg(test)]
+        mod tests {
+            use super::extend_repeat;
+            use std::panic::{self, AssertUnwindSafe};
+
+            /// A name whose clone panics when the name is "boom".
+            #[derive(Debug, PartialEq)]
+            struct Name(String);
+
+            impl Clone for Name {
+                fn clone(&self) -> Self {
+                    assert_ne!(self.0, "boom", "can't clone boom");
+                    Name(self.0.clone())
+                }
+            }
+
+            #[test]
+            fn panic_in_clone() {
+                let mut names = vec![Name(String::from("ada"))];
+                extend_repeat(&mut names, &Name(String::from("grace")), 2);
+                let boom = Name(String::from("boom"));
+                let result = panic::catch_unwind(AssertUnwindSafe(|| {
+                    extend_repeat(&mut names, &boom, 2);
+                }));
+                assert!(result.is_err());
+                assert_eq!(names.len(), 3);
+                assert_eq!(names[2], Name(String::from("grace")));
+            }
+        }
+        RS
+        cargo build
