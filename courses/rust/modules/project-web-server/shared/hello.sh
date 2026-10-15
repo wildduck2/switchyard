@@ -288,6 +288,99 @@ impl Worker {
 RS
 }
 
+# hello_async N [DIR]: makes DIR, /home/learner/lab/hello-async by default, a package with tokio and
+# the two pages, unless a package is already there. 0 is the std server of Listing 21-10; 1 is the
+# same server on tokio; 2 is 1 on the current_thread runtime, with a blocking std::thread::sleep for
+# /sleep; 3 is 1 with tokio-util, shutting down on Ctrl-C after the connections in progress.
+hello_async() {
+  dir=${2:-/home/learner/lab/hello-async}
+  [ -e "$dir/Cargo.toml" ] && return 0
+  hello 2 "$dir" || return 1
+  echo 'tokio = { version = "1.53.3", features = ["full"] }' >> "$dir/Cargo.toml"
+  [ "$1" = 3 ] && echo 'tokio-util = { version = "0.7.20", features = ["rt"] }' >> "$dir/Cargo.toml"
+  [ "$1" -ge 1 ] || return 0
+  cat > "$dir/src/main.rs" <<'RS'
+use std::time::Duration;
+
+use tokio::{
+    fs,
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    net::{TcpListener, TcpStream},
+    time,
+};
+
+#[tokio::main]
+async fn main() {
+    let listener = TcpListener::bind("127.0.0.1:8080").await.unwrap();
+
+    loop {
+        let (stream, _) = listener.accept().await.unwrap();
+
+        tokio::spawn(handle_connection(stream));
+    }
+}
+
+async fn handle_connection(mut stream: TcpStream) {
+    let buf_reader = BufReader::new(&mut stream);
+    let request_line = buf_reader.lines().next_line().await.unwrap().unwrap();
+
+    let (status_line, filename) = match &request_line[..] {
+        "GET / HTTP/1.1" => ("HTTP/1.1 200 OK", "hello.html"),
+        "GET /sleep HTTP/1.1" => {
+            time::sleep(Duration::from_secs(5)).await;
+            ("HTTP/1.1 200 OK", "hello.html")
+        }
+        _ => ("HTTP/1.1 404 NOT FOUND", "404.html"),
+    };
+
+    let contents = fs::read_to_string(filename).await.unwrap();
+    let length = contents.len();
+
+    let response = format!("{status_line}\r\nContent-Length: {length}\r\n\r\n{contents}");
+
+    stream.write_all(response.as_bytes()).await.unwrap();
+}
+RS
+  case $1 in
+  2) sed -i -e 's/^use std::time::Duration;$/use std::{thread, time::Duration};/' -e '/^    time,$/d' \
+    -e 's/^#\[tokio::main\]$/#[tokio::main(flavor = "current_thread")]/' \
+    -e 's/^            time::sleep(Duration::from_secs(5)).await;$/            thread::sleep(Duration::from_secs(5));/' \
+    "$dir/src/main.rs" ;;
+  3) sed -i -e 's/^    time,$/    signal, time,/' -e 's/^};$/&\nuse tokio_util::task::TaskTracker;/' \
+    -e '/^    let listener = TcpListener::bind/,/^}$/d' "$dir/src/main.rs"
+    sed -i '/^async fn main() {$/r /dev/stdin' "$dir/src/main.rs" <<'RS'
+    let listener = TcpListener::bind("127.0.0.1:8080").await.unwrap();
+    let tracker = TaskTracker::new();
+
+    let shutdown = signal::ctrl_c();
+    tokio::pin!(shutdown);
+
+    loop {
+        tokio::select! {
+            accepted = listener.accept() => {
+                let (stream, _) = accepted.unwrap();
+
+                tracker.spawn(handle_connection(stream));
+            }
+            _ = &mut shutdown => {
+                println!("Shutting down.");
+                break;
+            }
+        }
+    }
+
+    // stop listening, then wait for the connections in progress
+    drop(listener);
+    tracker.close();
+    tracker.wait().await;
+
+    println!("Every connection is done.");
+}
+RS
+    ;;
+  esac
+}
+
 # start_bin PROGRAM PORT: starts PROGRAM, a server, in the background, in the current folder, with
 # its output in /var/cache/sy-grade/server-PORT.log, and waits for it to listen on PORT; stop_bin
 # stops it
