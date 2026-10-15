@@ -9,6 +9,7 @@ import { QuestionMarkChain } from "./errors"
 import { Monomorphization } from "./generics"
 import { IntegerRanges } from "./integers"
 import { IteratorPipeline } from "./iterators"
+import { PaddingLayout } from "./layout"
 import { LongestRegions } from "./lifetimes"
 import { ModuleFiles } from "./modules"
 import { BoxList, CowLayout, RcCounts, RcCycle, WeakTree } from "./pointers"
@@ -59,4 +60,5 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "async-state-machine": AsyncStateMachine,
   "tokio-runtime": TokioRuntime,
   "thread-pool": ThreadPoolFlow,
+  "padding-layout": PaddingLayout,
 }
