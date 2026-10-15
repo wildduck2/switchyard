@@ -15,6 +15,7 @@ import { BoxList, CowLayout, RcCounts, RcCycle, WeakTree } from "./pointers"
 import { BorrowTimeline, ReferenceLayout, SliceLayout, StringLayout, StringMove } from "./ownership"
 import { MethodReceivers, StructLayout } from "./structs"
 import { TestTargets } from "./testing"
+import { TokioRuntime } from "./tokio"
 import { ToolchainMap } from "./toolchain"
 import { TraitObjectLayout } from "./traits"
 
@@ -55,4 +56,5 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "release-acquire": ReleaseAcquire,
   "poll-and-wake": PollAndWake,
   "async-state-machine": AsyncStateMachine,
+  "tokio-runtime": TokioRuntime,
 }
