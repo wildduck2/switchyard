@@ -12,18 +12,20 @@ pkg() {
   } > "$dir/Cargo.toml"
 }
 
-# server: makes sure a mini-redis server answers on port 8080, starting mini-redis-server if nothing
-# does and waiting for it; stop_server stops the one server started, and leaves any other running
+# server [PORT]: makes sure a mini-redis server answers on PORT, 8080 by default, starting
+# mini-redis-server if nothing does and waiting for it; stop_server stops the one server started,
+# and leaves any other running
 server() {
   started=
-  mini-redis-cli --port 8080 get probe >/dev/null 2>&1 && return 0
-  mini-redis-server --port 8080 >/dev/null 2>&1 &
+  port=${1:-8080}
+  mini-redis-cli --port "$port" get probe >/dev/null 2>&1 && return 0
+  mini-redis-server --port "$port" >/dev/null 2>&1 &
   started=$!
   tries=0
-  until mini-redis-cli --port 8080 get probe >/dev/null 2>&1; do
+  until mini-redis-cli --port "$port" get probe >/dev/null 2>&1; do
     tries=$((tries + 1))
     if [ $tries -ge 100 ]; then
-      echo "no mini-redis server answers on port 8080"
+      echo "no mini-redis server answers on port $port"
       return 1
     fi
     sleep 0.1
