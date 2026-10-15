@@ -829,7 +829,7 @@ modules:
         objective: "Take generic parameters where they help, return the types callers can use, keep operators and Deref unsurprising, and use builders."
       - id: type-safety
         title: "Type safety"
-        objective: "Make invalid states unrepresentable, and use the typestate pattern for multi-step APIs."
+        objective: "Make invalid states unrepresentable with newtypes, enums and bitflags, follow the guidelines for macros, and use the typestate pattern for multi-step APIs."
       - id: dependability-and-debuggability
         title: "Dependability and debuggability"
         objective: "Validate arguments, document errors and panics, and give every public type a useful `Debug`."

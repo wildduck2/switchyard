@@ -2,7 +2,9 @@
 # there. 1: lesson 1's renames, with the palette's names still to do; 2: the palette's names too;
 # 3: lesson 2's traits, conversions, errors, serde and writer, with the palette's traits to do;
 # 4: the palette's traits too; 5: lesson 3's constructor, average, mix and gradient builder, with
-# the palette's slices, search and split to do
+# the palette's slices, search and split to do; 6: those too;
+# 7: lesson 4's luma newtype, sort enums, channel flags and GIMP palette writer, with the gradient's
+# steps and the channel methods to do
 tint() {
   [ -e /home/learner/lab/tint/Cargo.toml ] && return 0
   mkdir -p /home/learner/lab && cd /home/learner/lab && cargo new -q --lib --name tint tint && cd tint || return 1
@@ -601,6 +603,254 @@ fn main() {
         fade.steps(9);
     }
     show(&fade.palette());
+}
+RS
+  [ "$1" -ge 6 ] || return 0
+  cat >> src/palette.rs <<'RS'
+
+impl Palette {
+    /// How many colors the palette has.
+    pub fn len(&self) -> usize {
+        self.colors.len()
+    }
+
+    /// Whether the palette has no colors.
+    pub fn is_empty(&self) -> bool {
+        self.colors.is_empty()
+    }
+}
+
+impl AsRef<[Rgb]> for Palette {
+    /// The palette's colors, as a slice.
+    fn as_ref(&self) -> &[Rgb] {
+        &self.colors
+    }
+}
+
+impl AsMut<[Rgb]> for Palette {
+    /// The palette's colors, as a slice that can be changed.
+    fn as_mut(&mut self) -> &mut [Rgb] {
+        &mut self.colors
+    }
+}
+RS
+  cat >> src/palette.rs <<'RS'
+
+/// The color in a palette nearest another, as [`Palette::nearest`] finds it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Nearest {
+    /// Where the color is in the palette.
+    pub index: usize,
+    /// The color.
+    pub color: Rgb,
+    /// How far it is from the target, squared: the sum of the squares of the three levels'
+    /// differences.
+    pub distance: u32,
+}
+
+impl Palette {
+    /// The color nearest `target`, with where it is and how far, or `None` if the palette is
+    /// empty. Of two colors as near, the first.
+    pub fn nearest(&self, target: Rgb) -> Option<Nearest> {
+        let square = |a: u8, b: u8| (i32::from(a) - i32::from(b)).pow(2) as u32;
+        self.iter()
+            .enumerate()
+            .map(|(index, &color)| Nearest {
+                index,
+                color,
+                distance: square(color.r, target.r)
+                    + square(color.g, target.g)
+                    + square(color.b, target.b),
+            })
+            .min_by_key(|n| n.distance)
+    }
+
+    /// The colors whose luma is below `threshold`, then the rest, each in order and each palette
+    /// with this one's name.
+    pub fn split_at_luma(&self, threshold: u8) -> (Palette, Palette) {
+        let (dark, light): (Vec<Rgb>, Vec<Rgb>) =
+            self.iter().copied().partition(|c| c.luma() < threshold);
+        let named = |colors| Palette {
+            name: self.name.clone(),
+            colors,
+        };
+        (named(dark), named(light))
+    }
+}
+RS
+  [ "$1" -ge 7 ] || return 0
+  python3 - <<'PY'
+def patch(path, old, new):
+    t = open(path).read()
+    assert t.count(old) == 1, path + ": " + old
+    open(path, "w").write(t.replace(old, new))
+
+patch('Cargo.toml', '[dependencies]\n', '[dependencies]\nbitflags = "2.13.2"\n')
+patch('src/lib.rs', 'pub mod gradient;\n', 'pub mod gpl;\npub mod gradient;\n')
+patch('src/lib.rs', '/// Black: every level 0.\n', '/// How bright a color looks, from 0 to 255, as [`Rgb::luma`] measures it: a brightness, not a level\n/// of red, green or blue.\n#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]\npub struct Luma(pub u8);\n\nbitflags::bitflags! {\n    /// A set of channels, any of red, green and blue, as [`Rgb::invert`] takes them.\n    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]\n    pub struct Channels: u8 {\n        /// The red channel.\n        const RED = 1;\n        /// The green channel.\n        const GREEN = 1 << 1;\n        /// The blue channel.\n        const BLUE = 1 << 2;\n    }\n}\n\n/// Black: every level 0.\n')
+patch('src/lib.rs', '    pub fn luma(&self) -> u8 {\n', '    pub fn luma(&self) -> Luma {\n')
+patch('src/lib.rs', '        (luma / 1000) as u8\n', '        Luma((luma / 1000) as u8)\n')
+patch('src/lib.rs', '        let l = self.luma();\n', '        let Luma(l) = self.luma();\n')
+patch('src/lib.rs', '    /// The color halfway between', '    /// The color with the levels of `channels` inverted, each to `255 - level`, and the other\n    /// levels kept.\n    pub fn invert(self, channels: Channels) -> Rgb {\n        let flip = |on: bool, level: u8| if on { 255 - level } else { level };\n        Rgb {\n            r: flip(channels.contains(Channels::RED), self.r),\n            g: flip(channels.contains(Channels::GREEN), self.g),\n            b: flip(channels.contains(Channels::BLUE), self.b),\n        }\n    }\n\n    /// The color halfway between')
+patch('src/lib.rs', 'impl FromStr for Rgb {\n', "impl fmt::Display for Luma {\n    /// Writes the brightness as a number, with the format's width and other options.\n    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {\n        fmt::Display::fmt(&self.0, f)\n    }\n}\n\nimpl FromStr for Rgb {\n")
+patch('src/palette.rs', 'use crate::Rgb;\n', 'use crate::{Luma, Rgb};\n')
+patch('src/palette.rs', 'pub fn split_at_luma(&self, threshold: u8)', 'pub fn split_at_luma(&self, threshold: Luma)')
+patch('src/palette.rs', '/// A named list of colors.\n', "/// What [`Palette::sorted`] sorts colors by.\n#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]\npub enum SortKey {\n    /// Their levels: red, then green, then blue, as `Rgb`'s `Ord` compares them.\n    Levels,\n    /// How bright they look: their [`Rgb::luma`].\n    Brightness,\n}\n\n/// Which way [`Palette::sorted`] sorts.\n#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]\npub enum Order {\n    /// Lowest first.\n    Ascending,\n    /// Highest first.\n    Descending,\n}\n\n/// A named list of colors.\n")
+patch('src/palette.rs', '    /// Writes the palette as text: its name', '    /// A copy of the palette, sorted by `key`, in `order`.\n    pub fn sorted(&self, key: SortKey, order: Order) -> Palette {\n        let mut colors = self.colors.clone();\n        match key {\n            SortKey::Levels => colors.sort(),\n            SortKey::Brightness => colors.sort_by_key(|c| c.luma()),\n        }\n        if order == Order::Descending {\n            colors.reverse();\n        }\n        Palette {\n            name: self.name.clone(),\n            colors,\n        }\n    }\n\n    /// Writes the palette as text: its name')
+PY
+  cat > src/gpl.rs <<'RS'
+//! GIMP palettes: the `.gpl` text files that GIMP, Inkscape and Krita read, written a step at a time.
+
+use std::io::{self, Write};
+use std::marker::PhantomData;
+
+use crate::Rgb;
+
+/// The state of a [`GplWriter`] that hasn't written the header yet.
+pub struct Header;
+
+/// The state of a [`GplWriter`] that has written the header, and takes colors.
+pub struct Colors;
+
+/// Writes a GIMP palette to `W`: the header, with [`GplWriter::header`], and then the colors, with
+/// [`GplWriter::color`]. `S` is the state, [`Header`] or [`Colors`], so a color can't be written
+/// before the header: that doesn't compile.
+pub struct GplWriter<W, S> {
+    out: W,
+    state: PhantomData<S>,
+}
+
+impl<W: Write> GplWriter<W, Header> {
+    /// A writer to `out`, which writes the header first.
+    pub fn new(out: W) -> GplWriter<W, Header> {
+        GplWriter {
+            out,
+            state: PhantomData,
+        }
+    }
+
+    /// Writes the header, with the palette's name, and returns the writer for the colors.
+    pub fn header(mut self, name: &str) -> io::Result<GplWriter<W, Colors>> {
+        writeln!(self.out, "GIMP Palette")?;
+        writeln!(self.out, "Name: {name}")?;
+        writeln!(self.out, "#")?;
+        Ok(GplWriter {
+            out: self.out,
+            state: PhantomData,
+        })
+    }
+}
+
+impl<W: Write> GplWriter<W, Colors> {
+    /// Writes a color: its levels, and its hex as its name.
+    pub fn color(&mut self, c: Rgb) -> io::Result<()> {
+        writeln!(self.out, "{:3} {:3} {:3}\t{c}", c.r, c.g, c.b)
+    }
+
+    /// Finishes the palette, and returns the writer it was written to.
+    pub fn finish(self) -> W {
+        self.out
+    }
+}
+RS
+  cat > examples/threshold.rs <<'RS'
+use tint::{Palette, Rgb};
+
+fn show(p: &Palette) -> String {
+    let hex: Vec<String> = p.iter().map(|c| c.to_string()).collect();
+    format!("[{}]", hex.join(" "))
+}
+
+fn main() {
+    let warm: Palette = ["#ff8800", "#cc3300", "#ffd700"]
+        .iter()
+        .map(|h| h.parse::<Rgb>().unwrap())
+        .collect();
+    let orange = Rgb::from([255, 136, 0]);
+    let (dark, light) = warm.split_at_luma(orange.luma());
+    println!(
+        "darker than orange: {}, the rest: {}",
+        show(&dark),
+        show(&light)
+    );
+}
+RS
+  cat > examples/average.rs <<'RS'
+use tint::{BLACK, Luma, Palette, Rgb, WHITE, average};
+
+fn show(c: Option<Rgb>) -> String {
+    c.map_or("none".to_string(), |c| c.to_string())
+}
+
+fn main() {
+    let warm: Palette = ["#ff8800", "#cc3300", "#ffd700"]
+        .iter()
+        .map(|h| h.parse::<Rgb>().unwrap())
+        .collect();
+    let colors: Vec<Rgb> = warm.clone().into_vec();
+    println!("a Vec: {}", show(average(&colors)));
+    println!("an array: {}", show(average([BLACK, WHITE])));
+    println!("a palette: {}", show(average(&warm)));
+    println!(
+        "bright ones: {}",
+        show(average(warm.iter().filter(|c| c.luma() > Luma(100))))
+    );
+}
+RS
+  cat > examples/sort.rs <<'RS'
+use tint::palette::{Order, SortKey};
+use tint::{Palette, Rgb};
+
+fn show(p: &Palette) -> String {
+    let hex: Vec<String> = p.iter().map(|c| c.to_string()).collect();
+    hex.join(" ")
+}
+
+fn main() {
+    let warm: Palette = ["#ff8800", "#cc3300", "#ffd700"]
+        .iter()
+        .map(|h| h.parse::<Rgb>().unwrap())
+        .collect();
+    println!(
+        "{}",
+        show(&warm.sorted(SortKey::Brightness, Order::Ascending))
+    );
+    println!("{}", show(&warm.sorted(SortKey::Levels, Order::Descending)));
+}
+RS
+  cat > examples/flags.rs <<'RS'
+use tint::{Channels, Rgb};
+
+fn main() {
+    let orange = Rgb::from([255, 136, 0]);
+    let red_blue = Channels::RED | Channels::BLUE;
+    println!(
+        "{red_blue:?} has green: {}",
+        red_blue.contains(Channels::GREEN)
+    );
+    println!("red and blue inverted: {}", orange.invert(red_blue));
+    println!("all inverted: {}", orange.invert(Channels::all()));
+    println!("none inverted: {}", orange.invert(Channels::empty()));
+    println!("{:?} is {:#05b}", Channels::all(), Channels::all().bits());
+    println!("{:?}", Channels::from_bits(0b1000));
+}
+RS
+  cat > examples/gpl.rs <<'RS'
+use std::io::{self, Write};
+
+use tint::gpl::GplWriter;
+use tint::{Palette, Rgb};
+
+fn main() -> io::Result<()> {
+    let warm: Palette = ["#ff8800", "#cc3300", "#ffd700"]
+        .iter()
+        .map(|h| h.parse::<Rgb>().unwrap())
+        .collect();
+    let mut gpl = GplWriter::new(io::stdout().lock()).header("warm")?;
+    for &c in &warm {
+        gpl.color(c)?;
+    }
+    gpl.finish().flush()
 }
 RS
 }
