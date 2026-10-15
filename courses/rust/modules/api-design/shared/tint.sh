@@ -1,6 +1,8 @@
 # tint N: makes /home/learner/lab/tint as the module has left it at step N, unless it's already
 # there. 1: lesson 1's renames, with the palette's names still to do; 2: the palette's names too;
-# 3: lesson 2's traits, conversions, errors, serde and writer, with the palette's traits to do
+# 3: lesson 2's traits, conversions, errors, serde and writer, with the palette's traits to do;
+# 4: the palette's traits too; 5: lesson 3's constructor, average, mix and gradient builder, with
+# the palette's slices, search and split to do
 tint() {
   [ -e /home/learner/lab/tint/Cargo.toml ] && return 0
   mkdir -p /home/learner/lab && cd /home/learner/lab && cargo new -q --lib --name tint tint && cd tint || return 1
@@ -390,6 +392,215 @@ fn main() -> io::Result<()> {
     let mut bytes = Vec::new();
     warm.write_to(&mut bytes)?;
     writeln!(out, "{} bytes", bytes.len())
+}
+RS
+  [ "$1" -ge 4 ] || return 0
+  cat >> src/palette.rs <<'RS'
+
+impl FromIterator<Rgb> for Palette {
+    /// A palette of the colors, in order, with an empty name.
+    fn from_iter<I: IntoIterator<Item = Rgb>>(iter: I) -> Palette {
+        Palette {
+            name: String::new(),
+            colors: iter.into_iter().collect(),
+        }
+    }
+}
+
+impl Extend<Rgb> for Palette {
+    /// Adds the colors at the end, in order.
+    fn extend<I: IntoIterator<Item = Rgb>>(&mut self, iter: I) {
+        self.colors.extend(iter);
+    }
+}
+
+/// An iterator that moves the colors out of a palette.
+pub struct IntoIter(std::vec::IntoIter<Rgb>);
+
+impl Iterator for IntoIter {
+    type Item = Rgb;
+    fn next(&mut self) -> Option<Rgb> {
+        self.0.next()
+    }
+}
+
+impl IntoIterator for Palette {
+    type Item = Rgb;
+    type IntoIter = IntoIter;
+    fn into_iter(self) -> IntoIter {
+        IntoIter(self.colors.into_iter())
+    }
+}
+
+impl<'a> IntoIterator for &'a Palette {
+    type Item = &'a Rgb;
+    type IntoIter = Iter<'a>;
+    fn into_iter(self) -> Iter<'a> {
+        self.iter()
+    }
+}
+
+impl<'a> IntoIterator for &'a mut Palette {
+    type Item = &'a mut Rgb;
+    type IntoIter = IterMut<'a>;
+    fn into_iter(self) -> IterMut<'a> {
+        self.iter_mut()
+    }
+}
+RS
+  sed -i 's/^#\[derive(Clone, Debug, PartialEq)\]$/#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]/' src/palette.rs
+  sed -i '/^pub struct Palette/i #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]' src/palette.rs
+  [ "$1" -ge 5 ] || return 0
+  python3 - <<'PY'
+def patch(path, old, new):
+    t = open(path).read()
+    assert t.count(old) == 1, path + ": " + old
+    open(path, "w").write(t.replace(old, new))
+
+patch("src/palette.rs", "    pub fn new(name: &str) -> Palette {\n", "    pub fn new(name: impl Into<String>) -> Palette {\n")
+patch("src/palette.rs", "            name: name.to_string(),\n", "            name: name.into(),\n")
+patch("src/lib.rs", "pub mod palette;\n\npub use palette::Palette;\n", "pub mod gradient;\npub mod palette;\n\npub use gradient::Gradient;\npub use palette::Palette;\n")
+patch("src/lib.rs", "use std::fmt;\n", "use std::borrow::Borrow;\nuse std::fmt;\n")
+patch("src/lib.rs", "impl fmt::Display for Rgb {\n", '/// The average of the colors: each level the mean of theirs, rounded down. `None` if there are\n/// none.\npub fn average<I>(colors: I) -> Option<Rgb>\nwhere\n    I: IntoIterator,\n    I::Item: Borrow<Rgb>,\n{\n    let (mut r, mut g, mut b, mut n) = (0u64, 0u64, 0u64, 0u64);\n    for c in colors {\n        let c = c.borrow();\n        r += u64::from(c.r);\n        g += u64::from(c.g);\n        b += u64::from(c.b);\n        n += 1;\n    }\n    if n == 0 {\n        return None;\n    }\n    Some(Rgb {\n        r: (r / n) as u8,\n        g: (g / n) as u8,\n        b: (b / n) as u8,\n    })\n}\n\n' + "impl fmt::Display for Rgb {\n")
+patch("src/lib.rs", "    /// The color with this CSS name", '    /// The color halfway between this one and `other`: each level the mean of the two, rounded\n    /// down.\n    pub fn mix(self, other: Rgb) -> Rgb {\n        let mid = |a: u8, b: u8| ((u16::from(a) + u16::from(b)) / 2) as u8;\n        Rgb {\n            r: mid(self.r, other.r),\n            g: mid(self.g, other.g),\n            b: mid(self.b, other.b),\n        }\n    }\n\n' + "    /// The color with this CSS name")
+PY
+  cat > src/gradient.rs <<'RS'
+//! Gradients: palettes that step evenly from one color to another.
+
+use crate::{Palette, Rgb};
+
+/// A gradient from one color to another, set up a step at a time and then made into a [`Palette`]
+/// with [`Gradient::palette`].
+#[derive(Clone, Debug)]
+pub struct Gradient {
+    from: Rgb,
+    to: Rgb,
+    steps: usize,
+    name: String,
+}
+
+impl Gradient {
+    /// A gradient from `from` to `to`, of 5 colors, called `gradient`.
+    pub fn new(from: Rgb, to: Rgb) -> Gradient {
+        Gradient {
+            from,
+            to,
+            steps: 5,
+            name: "gradient".to_string(),
+        }
+    }
+
+    /// Sets how many colors the palette has, both ends included.
+    pub fn steps(&mut self, steps: usize) -> &mut Gradient {
+        self.steps = steps;
+        self
+    }
+
+    /// Sets the palette's name.
+    pub fn name(&mut self, name: impl Into<String>) -> &mut Gradient {
+        self.name = name.into();
+        self
+    }
+
+    /// The palette: `steps` colors from `from` to `to`, evenly spaced, each level rounded down.
+    pub fn palette(&self) -> Palette {
+        let last = self.steps.saturating_sub(1).max(1) as i32;
+        let level =
+            |a: u8, b: u8, i: i32| (i32::from(a) + (i32::from(b) - i32::from(a)) * i / last) as u8;
+        let mut palette = Palette::new(self.name.clone());
+        for i in 0..self.steps as i32 {
+            palette.push(Rgb {
+                r: level(self.from.r, self.to.r, i),
+                g: level(self.from.g, self.to.g, i),
+                b: level(self.from.b, self.to.b, i),
+            });
+        }
+        palette
+    }
+}
+RS
+  cat > examples/owned.rs <<'RS'
+use tint::Palette;
+
+fn main() {
+    let name = String::from("sunset");
+    let buffer = name.as_ptr();
+    let p = Palette::new(&name);
+    println!("borrowed: same buffer: {}", p.name().as_ptr() == buffer);
+
+    let name = String::from("sunrise");
+    let buffer = name.as_ptr();
+    let p = Palette::new(name);
+    println!("moved: same buffer: {}", p.name().as_ptr() == buffer);
+
+    let p = Palette::new("warm");
+    println!("{}", p.name());
+}
+RS
+  cat > examples/average.rs <<'RS'
+use tint::{BLACK, Palette, Rgb, WHITE, average};
+
+fn show(c: Option<Rgb>) -> String {
+    c.map_or("none".to_string(), |c| c.to_string())
+}
+
+fn main() {
+    let warm: Palette = ["#ff8800", "#cc3300", "#ffd700"]
+        .iter()
+        .map(|h| h.parse::<Rgb>().unwrap())
+        .collect();
+    let colors: Vec<Rgb> = warm.clone().into_vec();
+    println!("a Vec: {}", show(average(&colors)));
+    println!("an array: {}", show(average([BLACK, WHITE])));
+    println!("a palette: {}", show(average(&warm)));
+    println!(
+        "bright ones: {}",
+        show(average(warm.iter().filter(|c| c.luma() > 100)))
+    );
+}
+RS
+  cat > examples/mix.rs <<'RS'
+use tint::{BLACK, Rgb, WHITE, average};
+
+fn main() {
+    let red = Rgb::from([255, 0, 0]);
+    println!("(black mix white) mix red: {}", BLACK.mix(WHITE).mix(red));
+    println!("black mix (white mix red): {}", BLACK.mix(WHITE.mix(red)));
+    println!(
+        "average of the three:      {}",
+        average([BLACK, WHITE, red]).unwrap()
+    );
+}
+RS
+  cat > examples/search.rs <<'RS'
+use std::collections::HashMap;
+
+fn main() {
+    let levels = [16u8, 64, 128, 200];
+    println!("{:?}", levels.binary_search(&128));
+    println!("{:?}", levels.binary_search(&100));
+    let mut sizes = HashMap::new();
+    println!("{:?}", sizes.insert("warm", 3));
+    println!("{:?}", sizes.insert("warm", 5));
+}
+RS
+  cat > examples/gradient.rs <<'RS'
+use tint::{BLACK, Gradient, Palette, Rgb, WHITE};
+
+fn show(p: &Palette) {
+    let hex: Vec<String> = p.iter().map(|c| c.to_string()).collect();
+    println!("{}: {}", p.name(), hex.join(" "));
+}
+
+fn main() {
+    show(&Gradient::new(BLACK, WHITE).steps(3).palette());
+
+    let mut fade = Gradient::new(Rgb::from([255, 136, 0]), WHITE);
+    fade.name("fade");
+    if std::env::args().any(|a| a == "--fine") {
+        fade.steps(9);
+    }
+    show(&fade.palette());
 }
 RS
 }
