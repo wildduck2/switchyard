@@ -30,7 +30,8 @@ HTML
 
 # hello N [DIR]: makes DIR, /home/learner/lab/hello by default, as step N of the project leaves it,
 # unless a package is already there. 0 is cargo new; 1 is Listing 21-9, with its two pages; 2 adds
-# /sleep, Listing 21-10; 3 serves with the ThreadPool of Listing 21-20, in src/lib.rs.
+# /sleep, Listing 21-10; 3 serves with the ThreadPool of Listing 21-20, in src/lib.rs; 4 shuts the
+# pool down after two requests, Listings 21-24 and 21-25.
 hello() {
   dir=${2:-/home/learner/lab/hello}
   [ -e "$dir/Cargo.toml" ] && return 0
@@ -73,7 +74,7 @@ fn handle_connection(mut stream: TcpStream) {
 }
 RS
   ;;
-  2|3) cat > "$dir/src/main.rs" <<'RS'
+  2|3|4) cat > "$dir/src/main.rs" <<'RS'
 use std::{
     fs,
     io::{BufReader, prelude::*},
@@ -190,6 +191,101 @@ impl Worker {
     }
 }
 RS
+  [ "$1" -ge 4 ] || return 0
+  sed -i -e 's/^    for stream in listener.incoming() {$/    for stream in listener.incoming().take(2) {/' \
+    -e '/^        });$/{n;s/^    }$/    }\n\n    println!("Shutting down.");/}' \
+    "$dir/src/main.rs"
+  cat > "$dir/src/lib.rs" <<'RS'
+use std::{
+    sync::{Arc, Mutex, mpsc},
+    thread,
+};
+
+pub struct ThreadPool {
+    workers: Vec<Worker>,
+    sender: Option<mpsc::Sender<Job>>,
+}
+
+type Job = Box<dyn FnOnce() + Send + 'static>;
+
+impl ThreadPool {
+    /// Create a new ThreadPool.
+    ///
+    /// The size is the number of threads in the pool.
+    ///
+    /// # Panics
+    ///
+    /// The `new` function will panic if the size is zero.
+    pub fn new(size: usize) -> ThreadPool {
+        assert!(size > 0);
+
+        let (sender, receiver) = mpsc::channel();
+
+        let receiver = Arc::new(Mutex::new(receiver));
+
+        let mut workers = Vec::with_capacity(size);
+
+        for id in 0..size {
+            workers.push(Worker::new(id, Arc::clone(&receiver)));
+        }
+
+        ThreadPool {
+            workers,
+            sender: Some(sender),
+        }
+    }
+
+    pub fn execute<F>(&self, f: F)
+    where
+        F: FnOnce() + Send + 'static,
+    {
+        let job = Box::new(f);
+
+        self.sender.as_ref().unwrap().send(job).unwrap();
+    }
+}
+
+impl Drop for ThreadPool {
+    fn drop(&mut self) {
+        drop(self.sender.take());
+
+        for worker in self.workers.drain(..) {
+            println!("Shutting down worker {}", worker.id);
+
+            worker.thread.join().unwrap();
+        }
+    }
+}
+
+struct Worker {
+    id: usize,
+    thread: thread::JoinHandle<()>,
+}
+
+impl Worker {
+    fn new(id: usize, receiver: Arc<Mutex<mpsc::Receiver<Job>>>) -> Worker {
+        let thread = thread::spawn(move || {
+            loop {
+                let message = receiver.lock().unwrap().recv();
+
+                match message {
+                    Ok(job) => {
+                        println!("Worker {id} got a job; executing.");
+
+                        job();
+                    }
+                    Err(_) => {
+                        println!("Worker {id} disconnected; shutting down.");
+                        break;
+                    }
+                }
+            }
+        });
+
+        Worker { id, thread }
+    }
+}
+RS
 }
 
 # start_bin PROGRAM PORT: starts PROGRAM, a server, in the background, in the current folder, with
@@ -218,5 +314,24 @@ stop_bin() {
   [ -n "$bin" ] || return 0
   kill "$bin" 2>/dev/null
   wait "$bin" 2>/dev/null
+  bin=
+}
+# ended_bin: waits up to 15 seconds for the server start_bin started to end by itself, and prints its
+# exit status; one still running is stopped. An ended child stays a zombie until wait, so kill -0
+# can't tell: ps's state can
+ended_bin() {
+  tries=0
+  while [ $tries -lt 150 ]; do
+    case $(ps -o stat= -p "$bin" 2>/dev/null) in Z* | '') break ;; esac
+    tries=$((tries + 1))
+    sleep 0.1
+  done
+  if [ $tries -ge 150 ]; then
+    echo "still running 15 seconds later"
+    stop_bin
+    return
+  fi
+  wait "$bin"
+  echo "exit status: $?"
   bin=
 }
