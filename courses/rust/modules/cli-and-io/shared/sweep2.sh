@@ -2,8 +2,11 @@
 # there, for N from 6 on; sweep.sh has the steps before. 6: lesson 3's buffered output, -z and
 # --from, with its tasks done; 7: lesson 4's serde, find --json and --rules, with stats --json and
 # numbers in rules to do; 8: those too; 9: lesson 5's trash in XDG_DATA_HOME, its process examples
-# and find --ignored through git check-ignore, with exec and --pager to do; 10: those too. Step 6 is
-# written whole, and each step after it is a diff against the step before, applied with git apply
+# and find --ignored through git check-ignore, with exec and --pager to do; 10: those too; 11:
+# lesson 6's exit statuses, Ctrl-C, colour and progress bar, with exec's statuses and --color to do;
+# 12: those too; 13: lesson 7's config file, man pages and completions, with --config and the
+# file's color to do; 14: those too. Step 6 is written whole, and each step after it is a diff
+# against the step before, applied with git apply
 sweep_at() {
   [ -e /home/learner/lab/sweep/Cargo.toml ] && return 0
   mkdir -p /home/learner/lab && cd /home/learner/lab && cargo new -q sweep && cd sweep || return 1
@@ -1834,5 +1837,979 @@ index 63968c9..e6ab6b5 100644
  /// Writes the files as JSON Lines: a JSON object on each line, which a program can read one line
  /// at a time.
  fn print_json(found: &[Found], out: &mut impl Write) -> io::Result<()> {
+DIFF
+  [ "$1" -ge 11 ] || return 0
+  git apply -p2 <<'DIFF' || return 1
+diff --git a/s10/Cargo.toml b/s11/Cargo.toml
+index 6691fe9..e2861e7 100644
+--- a/s10/Cargo.toml
++++ b/s11/Cargo.toml
+@@ -4,7 +4,11 @@ version = "0.1.0"
+ edition = "2024"
+ 
+ [dependencies]
++anstream = "1.0.0"
++anstyle = "1.0.14"
+ clap = { version = "4.6.7", features = ["derive"] }
++ctrlc = "3.5.2"
++indicatif = "0.18.6"
+ serde = { version = "1.0.229", features = ["derive"] }
+ serde_json = "1.0.154"
+ toml = "1.1.8"
+diff --git a/s11/examples/exits.rs b/s11/examples/exits.rs
+new file mode 100644
+index 0000000..5909b3f
+--- /dev/null
++++ b/s11/examples/exits.rs
+@@ -0,0 +1,18 @@
++//! Ends the way its argument says, with a line in a `BufWriter` that hasn't been written out yet.
++
++use std::env;
++use std::io::{self, BufWriter, Write};
++use std::process::{self, ExitCode};
++
++fn main() -> ExitCode {
++    let how = env::args().nth(1).unwrap_or_default();
++    let mut out = BufWriter::new(io::stdout());
++    writeln!(out, "a line in the buffer").expect("the buffer has room");
++    match how.as_str() {
++        "return" => ExitCode::from(3),
++        "exit" => process::exit(3),
++        "exit-300" => process::exit(300),
++        "panic" => panic!("something went wrong"),
++        _ => ExitCode::SUCCESS,
++    }
++}
+diff --git a/s11/examples/result.rs b/s11/examples/result.rs
+new file mode 100644
+index 0000000..659df30
+--- /dev/null
++++ b/s11/examples/result.rs
+@@ -0,0 +1,10 @@
++//! `main` returns a `Result`, and the `?` returns the error from it.
++
++use std::fs::File;
++use std::io;
++
++fn main() -> io::Result<()> {
++    File::open("/nope/counts.txt")?;
++    println!("opened it");
++    Ok(())
++}
+diff --git a/s11/examples/tty.rs b/s11/examples/tty.rs
+new file mode 100644
+index 0000000..6ff565f
+--- /dev/null
++++ b/s11/examples/tty.rs
+@@ -0,0 +1,11 @@
++//! Says whether standard output and standard error are terminals.
++
++use std::io::{self, IsTerminal};
++
++fn main() {
++    println!(
++        "stdout: {}, stderr: {}",
++        io::stdout().is_terminal(),
++        io::stderr().is_terminal()
++    );
++}
+diff --git a/s10/src/clean.rs b/s11/src/clean.rs
+index 4c182a3..7736ba0 100644
+--- a/s10/src/clean.rs
++++ b/s11/src/clean.rs
+@@ -4,7 +4,10 @@ use std::fs;
+ use std::io::{self, Write};
+ use std::path::{Path, PathBuf};
+ 
++use indicatif::{ProgressBar, ProgressStyle};
++
+ use crate::walk::Found;
++use crate::{interrupt, report};
+ 
+ /// Moves the files under `trash`, or deletes them when it's `None`, or with `dry_run` writes to
+ /// `out` what it would do. Returns how many files it cleaned and their total size. A file it can't
+@@ -16,7 +19,21 @@ pub fn clean(
+     out: &mut impl Write,
+ ) -> io::Result<(usize, u64)> {
+     let (mut count, mut bytes) = (0, 0);
++    // a dry run writes a line for each file, which the bar would draw over
++    let bar = if dry_run {
++        ProgressBar::hidden()
++    } else {
++        ProgressBar::new(found.len() as u64).with_style(
++            ProgressStyle::with_template("[{bar:40}] {pos}/{len} files")
++                .expect("the template is valid")
++                .progress_chars("#>-"),
++        )
++    };
+     for f in found {
++        // Ctrl-C stops the clean between two files, never in the middle of one
++        if interrupt::requested() {
++            break;
++        }
+         let done = match trash {
+             Some(run) => match destination(run, &f.path) {
+                 Ok(to) if dry_run => {
+@@ -37,9 +54,12 @@ pub fn clean(
+                 count += 1;
+                 bytes += f.size;
+             }
+-            Err(e) => eprintln!("sweep: {}: {e}", f.path.display()),
++            // the message goes where the bar is, and the bar is drawn again below it
++            Err(e) => bar.suspend(|| report::skipped(format!("{}: {e}", f.path.display()))),
+         }
++        bar.inc(1);
+     }
++    bar.finish_and_clear();
+     Ok((count, bytes))
+ }
+ 
+diff --git a/s10/src/cli.rs b/s11/src/cli.rs
+index ad5c71c..b4ea3c3 100644
+--- a/s10/src/cli.rs
++++ b/s11/src/cli.rs
+@@ -7,9 +7,18 @@ use std::time::Duration;
+ use clap::error::ErrorKind;
+ use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
+ 
++/// What `--help` says after the options: what sweep's exit status means.
++const EXIT_STATUS: &str = "\
++Exit status:
++  0    sweep did everything it was asked to
++  1    an error stopped sweep
++  2    the command line was wrong
++  3    sweep finished, but skipped files it couldn't read or clean
++  130  Ctrl-C stopped sweep";
++
+ /// Find the files that clutter a directory tree, and clean them up.
+ #[derive(Debug, Parser)]
+-#[command(version, about)]
++#[command(version, about, after_help = EXIT_STATUS)]
+ pub struct Cli {
+     /// Say more about what's happening; repeat for more
+     #[arg(short, long, action = clap::ArgAction::Count, global = true)]
+diff --git a/s11/src/interrupt.rs b/s11/src/interrupt.rs
+new file mode 100644
+index 0000000..96bd1c6
+--- /dev/null
++++ b/s11/src/interrupt.rs
+@@ -0,0 +1,24 @@
++//! Ctrl-C: the first asks sweep to stop when it next can, and a second stops it at once.
++
++use std::io;
++use std::process;
++use std::sync::atomic::{AtomicBool, Ordering};
++
++/// Whether Ctrl-C has been pressed since `catch`.
++static REQUESTED: AtomicBool = AtomicBool::new(false);
++
++/// From now on, Ctrl-C asks sweep to stop instead of ending it; `requested` says whether it has.
++pub fn catch() -> io::Result<()> {
++    ctrlc::set_handler(|| {
++        // swap returns what the flag was: true when this is the second Ctrl-C
++        if REQUESTED.swap(true, Ordering::Relaxed) {
++            process::exit(crate::INTERRUPTED.into());
++        }
++    })
++    .map_err(io::Error::other)
++}
++
++/// Whether Ctrl-C has asked sweep to stop.
++pub fn requested() -> bool {
++    REQUESTED.load(Ordering::Relaxed)
++}
+diff --git a/s10/src/main.rs b/s11/src/main.rs
+index e6ab6b5..4c9de62 100644
+--- a/s10/src/main.rs
++++ b/s11/src/main.rs
+@@ -3,7 +3,9 @@
+ mod clean;
+ mod cli;
+ mod git;
++mod interrupt;
+ mod json;
++mod report;
+ mod rules;
+ mod show;
+ mod stats;
+@@ -16,7 +18,7 @@ use std::fs::File;
+ use std::io::{self, BufWriter, Write};
+ use std::os::unix::ffi::OsStrExt;
+ use std::path::{Path, PathBuf};
+-use std::process::{self, Stdio};
++use std::process::{self, ExitCode, Stdio};
+ use std::time::{SystemTime, UNIX_EPOCH};
+ 
+ use clap::Parser;
+@@ -24,28 +26,37 @@ use clap::Parser;
+ use crate::cli::{Cli, Command, Sort};
+ use crate::walk::Found;
+ 
+-fn main() {
++/// The exit status when sweep finished, but skipped files it couldn't read or clean. An error that
++/// stops sweep is `ExitCode::FAILURE`, 1, and clap exits with 2 when the command line is wrong.
++const SKIPPED: u8 = 3;
++
++/// The exit status when Ctrl-C stopped sweep: 128 and SIGINT's number, 2, which is what a shell
++/// reports for a program that SIGINT ended.
++const INTERRUPTED: u8 = 130;
++
++fn main() -> ExitCode {
+     let cli = Cli::parse().validate().unwrap_or_else(|e| e.exit());
+     let result = if cli.pager {
+         paged(&cli)
+     } else {
+         let mut out = BufWriter::new(io::stdout().lock());
+-        run(&cli, &mut out).and_then(|()| out.flush())
++        run(&cli, &mut out).and_then(|code| out.flush().map(|()| code))
+     };
+     match result {
+-        Ok(()) => {}
++        Ok(code) if code == ExitCode::SUCCESS && report::any_skipped() => ExitCode::from(SKIPPED),
++        Ok(code) => code,
+         // whatever reads the output stopped reading, as `head` does once it has its lines
+-        Err(e) if e.kind() == io::ErrorKind::BrokenPipe => {}
++        Err(e) if e.kind() == io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
+         Err(e) => {
+-            eprintln!("sweep: {e}");
+-            process::exit(1);
++            report::error(e);
++            ExitCode::FAILURE
+         }
+     }
+ }
+ 
+ /// Runs the command with its output going to a pager, `$PAGER` split at its spaces, or `less` when
+ /// that isn't set, and waits for the pager to quit.
+-fn paged(cli: &Cli) -> io::Result<()> {
++fn paged(cli: &Cli) -> io::Result<ExitCode> {
+     let pager = env::var("PAGER").unwrap_or_default();
+     let mut words = pager.split_whitespace();
+     let program = words.next().unwrap_or("less");
+@@ -55,15 +66,15 @@ fn paged(cli: &Cli) -> io::Result<()> {
+         .spawn()
+         .map_err(|e| io::Error::new(e.kind(), format!("can't run the pager, {program}: {e}")))?;
+     let mut out = BufWriter::new(child.stdin.take().expect("stdin is piped"));
+-    let written = run(cli, &mut out).and_then(|()| out.flush());
++    let written = run(cli, &mut out).and_then(|code| out.flush().map(|()| code));
+     // closing the pipe ends the pager's input; the terminal is the pager's until it quits
+     drop(out);
+     child.wait()?;
+     written
+ }
+ 
+-/// Runs the command, and writes what it prints to `out`.
+-fn run(cli: &Cli, out: &mut impl Write) -> io::Result<()> {
++/// Runs the command, writes what it prints to `out`, and returns sweep's exit status.
++fn run(cli: &Cli, out: &mut impl Write) -> io::Result<ExitCode> {
+     match &cli.command {
+         Command::Find { filter, sort, json } => {
+             let mut found = walk::find(filter, cli.zero_terminated)?;
+@@ -73,7 +84,8 @@ fn run(cli: &Cli, out: &mut impl Write) -> io::Result<()> {
+                 Sort::Age => found.sort_by_key(|f| Reverse(f.age)),
+             }
+             if *json {
+-                return print_json(&found, out);
++                print_json(&found, out)?;
++                return Ok(ExitCode::SUCCESS);
+             }
+             // with -z, each path is written as its bytes and ends with a NUL, for programs to read
+             let end = if cli.zero_terminated { b'\0' } else { b'\n' };
+@@ -132,6 +144,8 @@ fn run(cli: &Cli, out: &mut impl Write) -> io::Result<()> {
+                     .unwrap_or_default();
+                 Some(dir.join(now.as_secs().to_string()))
+             };
++            // from here on, Ctrl-C lets the file being cleaned finish, and stops the clean there
++            interrupt::catch()?;
+             let (count, bytes) = clean::clean(&found, trash.as_deref(), *dry_run, out)?;
+             let done = match (*dry_run, &trash) {
+                 (true, _) => "would clean",
+@@ -144,13 +158,20 @@ fn run(cli: &Cli, out: &mut impl Write) -> io::Result<()> {
+             {
+                 writeln!(out, "to {}", run.display())?;
+             }
++            if interrupt::requested() {
++                // the lines above are in out's buffer: they go first, then the message
++                out.flush()?;
++                let left = found.len() - count;
++                report::error(format!("interrupted, {} not cleaned", show::files(left)));
++                return Ok(ExitCode::from(INTERRUPTED));
++            }
+         }
+         Command::Exec { filter, command } => {
+             let found = walk::find(filter, cli.zero_terminated)?;
+             exec(command, &found)?;
+         }
+     }
+-    Ok(())
++    Ok(ExitCode::SUCCESS)
+ }
+ 
+ /// Runs the command once, with the files' paths after its own arguments; with no files, it isn't
+diff --git a/s11/src/report.rs b/s11/src/report.rs
+new file mode 100644
+index 0000000..890fd39
+--- /dev/null
++++ b/s11/src/report.rs
+@@ -0,0 +1,29 @@
++//! Messages for the person running sweep, on standard error.
++
++use std::fmt::Display;
++use std::sync::atomic::{AtomicBool, Ordering};
++
++use anstyle::{AnsiColor, Style};
++
++/// How `sweep:` looks in front of a message: bold and red, like clap's `error:`.
++const PREFIX: Style = AnsiColor::Red.on_default().bold();
++
++/// Whether sweep has skipped a file it couldn't read or clean.
++static SKIPPED: AtomicBool = AtomicBool::new(false);
++
++/// Reports a file that sweep couldn't read or clean, and remembers that it skipped one.
++pub fn skipped(message: impl Display) {
++    SKIPPED.store(true, Ordering::Relaxed);
++    error(message);
++}
++
++/// Whether sweep has skipped any files so far.
++pub fn any_skipped() -> bool {
++    SKIPPED.load(Ordering::Relaxed)
++}
++
++/// Writes a message to standard error, after `sweep:`, which is in colour when standard error is
++/// a terminal that shows colour.
++pub fn error(message: impl Display) {
++    anstream::eprintln!("{PREFIX}sweep:{PREFIX:#} {message}");
++}
+diff --git a/s10/src/walk.rs b/s11/src/walk.rs
+index d9989be..bdce311 100644
+--- a/s10/src/walk.rs
++++ b/s11/src/walk.rs
+@@ -11,8 +11,8 @@ use std::time::Duration;
+ use walkdir::{DirEntry, WalkDir};
+ 
+ use crate::cli::Filter;
+-use crate::git;
+ use crate::rules::Rules;
++use crate::{git, report};
+ 
+ /// A file that matched, with what the filters found out about it.
+ #[derive(Debug)]
+@@ -62,7 +62,7 @@ fn walk(filter: &Filter) -> Vec<Found> {
+             match entry.and_then(|e| filter.check(&e)) {
+                 Ok(Some(f)) => found.push(f),
+                 Ok(None) => {}
+-                Err(e) => eprintln!("sweep: {e}"),
++                Err(e) => report::skipped(e),
+             }
+         }
+     }
+@@ -88,7 +88,7 @@ fn listed(filter: &Filter, list: &Path, end: u8) -> io::Result<Vec<Found>> {
+                 }
+             }
+             Ok(_) => {}
+-            Err(e) => eprintln!("sweep: {}: {e}", path.display()),
++            Err(e) => report::skipped(format!("{}: {e}", path.display())),
+         }
+     }
+     Ok(found)
+DIFF
+  [ "$1" -ge 12 ] || return 0
+  git apply -p2 <<'DIFF' || return 1
+diff --git a/s11/src/cli.rs b/s12/src/cli.rs
+index b4ea3c3..5a17c0a 100644
+--- a/s11/src/cli.rs
++++ b/s12/src/cli.rs
+@@ -5,7 +5,7 @@ use std::path::PathBuf;
+ use std::time::Duration;
+ 
+ use clap::error::ErrorKind;
+-use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
++use clap::{Args, ColorChoice, CommandFactory, Parser, Subcommand, ValueEnum};
+ 
+ /// What `--help` says after the options: what sweep's exit status means.
+ const EXIT_STATUS: &str = "\
+@@ -36,6 +36,10 @@ pub struct Cli {
+     #[arg(long, global = true)]
+     pub pager: bool,
+ 
++    /// When to colour sweep's messages
++    #[arg(long, global = true, value_enum, value_name = "WHEN", default_value_t = ColorChoice::Auto)]
++    pub color: ColorChoice,
++
+     #[command(subcommand)]
+     pub command: Command,
+ }
+diff --git a/s11/src/main.rs b/s12/src/main.rs
+index 4c9de62..281e29c 100644
+--- a/s11/src/main.rs
++++ b/s12/src/main.rs
+@@ -17,6 +17,7 @@ use std::ffi::OsString;
+ use std::fs::File;
+ use std::io::{self, BufWriter, Write};
+ use std::os::unix::ffi::OsStrExt;
++use std::os::unix::process::ExitStatusExt;
+ use std::path::{Path, PathBuf};
+ use std::process::{self, ExitCode, Stdio};
+ use std::time::{SystemTime, UNIX_EPOCH};
+@@ -36,6 +37,12 @@ const INTERRUPTED: u8 = 130;
+ 
+ fn main() -> ExitCode {
+     let cli = Cli::parse().validate().unwrap_or_else(|e| e.exit());
++    // --color is clap's ColorChoice; anstream's macros read a global ColorChoice of anstream's own
++    anstream::ColorChoice::write_global(match cli.color {
++        clap::ColorChoice::Auto => anstream::ColorChoice::Auto,
++        clap::ColorChoice::Always => anstream::ColorChoice::Always,
++        clap::ColorChoice::Never => anstream::ColorChoice::Never,
++    });
+     let result = if cli.pager {
+         paged(&cli)
+     } else {
+@@ -168,29 +175,47 @@ fn run(cli: &Cli, out: &mut impl Write) -> io::Result<ExitCode> {
+         }
+         Command::Exec { filter, command } => {
+             let found = walk::find(filter, cli.zero_terminated)?;
+-            exec(command, &found)?;
++            return exec(command, &found);
+         }
+     }
+     Ok(ExitCode::SUCCESS)
+ }
+ 
+-/// Runs the command once, with the files' paths after its own arguments; with no files, it isn't
+-/// run at all.
+-fn exec(command: &[OsString], found: &[Found]) -> io::Result<()> {
++/// Runs the command once, with the files' paths after its own arguments, and returns the exit status
++/// to end with, as `env` does: the command's own, or 128 and the signal's number when a signal ended
++/// it, or 127 when it can't be found, or 126 when it can't be run. With no files, it isn't run at
++/// all. While it runs, Ctrl-C is the command's to handle.
++fn exec(command: &[OsString], found: &[Found]) -> io::Result<ExitCode> {
+     let (program, args) = command.split_first().expect("clap requires a command");
+     if found.is_empty() {
+-        return Ok(());
++        return Ok(ExitCode::SUCCESS);
+     }
++    // the terminal sends Ctrl-C to the command too: sweep waits to see what the command does
++    interrupt::catch()?;
+     let status = process::Command::new(program)
+         .args(args)
+         .args(found.iter().map(|f| &f.path))
+-        .status()
+-        .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", program.display())))?;
+-    if status.success() {
+-        Ok(())
+-    } else {
+-        Err(io::Error::other(format!("{}: {status}", program.display())))
++        .status();
++    let status = match status {
++        Ok(status) => status,
++        Err(e) => {
++            report::error(format!("{}: {e}", program.display()));
++            let code = if e.kind() == io::ErrorKind::NotFound {
++                127
++            } else {
++                126
++            };
++            return Ok(ExitCode::from(code));
++        }
++    };
++    if let Some(code) = status.code() {
++        // the command has said what went wrong, if anything did; on Unix, a status is 0 to 255
++        return Ok(ExitCode::from(code as u8));
+     }
++    // a signal ended the command, which had no chance to say so
++    report::error(format!("{}: {status}", program.display()));
++    let signal = status.signal().unwrap_or_default();
++    Ok(ExitCode::from(128 + signal as u8))
+ }
+ 
+ /// Writes the files as JSON Lines: a JSON object on each line, which a program can read one line
+DIFF
+  [ "$1" -ge 13 ] || return 0
+  git apply -p2 <<'DIFF' || return 1
+diff --git a/s12/Cargo.toml b/s13/Cargo.toml
+index e2861e7..87ecfcb 100644
+--- a/s12/Cargo.toml
++++ b/s13/Cargo.toml
+@@ -6,8 +6,11 @@ edition = "2024"
+ [dependencies]
+ anstream = "1.0.0"
+ anstyle = "1.0.14"
+-clap = { version = "4.6.7", features = ["derive"] }
++clap = { version = "4.6.7", features = ["derive", "env"] }
++clap_complete = "4.6.11"
++clap_mangen = "0.3.3"
+ ctrlc = "3.5.2"
++directories = "6.0.0"
+ indicatif = "0.18.6"
+ serde = { version = "1.0.229", features = ["derive"] }
+ serde_json = "1.0.154"
+diff --git a/s13/examples/dirs.rs b/s13/examples/dirs.rs
+new file mode 100644
+index 0000000..042f78e
+--- /dev/null
++++ b/s13/examples/dirs.rs
+@@ -0,0 +1,16 @@
++//! Prints the directories the `directories` crate gives a program named sweep on this system, and
++//! the user's own directories they're made from.
++
++use directories::{BaseDirs, ProjectDirs};
++
++fn main() {
++    let base = BaseDirs::new().expect("there's a home directory");
++    println!("home:   {}", base.home_dir().display());
++    println!("config: {}", base.config_dir().display());
++    println!("data:   {}", base.data_dir().display());
++    println!("cache:  {}", base.cache_dir().display());
++    let sweep = ProjectDirs::from("", "", "sweep").expect("there's a home directory");
++    println!("sweep's config: {}", sweep.config_dir().display());
++    println!("sweep's data:   {}", sweep.data_dir().display());
++    println!("sweep's cache:  {}", sweep.cache_dir().display());
++}
+diff --git a/s12/src/cli.rs b/s13/src/cli.rs
+index 5a17c0a..acb6d8f 100644
+--- a/s12/src/cli.rs
++++ b/s13/src/cli.rs
+@@ -5,7 +5,7 @@ use std::path::PathBuf;
+ use std::time::Duration;
+ 
+ use clap::error::ErrorKind;
+-use clap::{Args, ColorChoice, CommandFactory, Parser, Subcommand, ValueEnum};
++use clap::{Args, ColorChoice, CommandFactory, Parser, Subcommand, ValueEnum, ValueHint};
+ 
+ /// What `--help` says after the options: what sweep's exit status means.
+ const EXIT_STATUS: &str = "\
+@@ -81,7 +81,8 @@ pub enum Command {
+         #[arg(long, requires = "yes")]
+         delete: bool,
+ 
+-        /// Move the files to this directory instead of the trash
++        /// Move the files to this directory instead of the trash; without it, SWEEP_TRASH_DIR or
++        /// the config file's trash-dir does the same
+         #[arg(long, value_name = "DIR", conflicts_with = "delete")]
+         trash_dir: Option<PathBuf>,
+ 
+@@ -102,6 +103,17 @@ pub enum Command {
+         #[arg(last = true, required = true, value_name = "COMMAND")]
+         command: Vec<OsString>,
+     },
++    /// Print a script that completes sweep's arguments in SHELL, for SHELL to load
++    Completions {
++        /// The shell to complete in
++        shell: clap_complete::Shell,
++    },
++    /// Write sweep's man pages to DIR: sweep.1, and one for each command
++    Man {
++        /// The directory to write them to, like ~/.cargo/share/man/man1
++        #[arg(value_name = "DIR", value_hint = ValueHint::DirPath)]
++        dir: PathBuf,
++    },
+ }
+ 
+ /// Which files match: the options `find`, `stats`, `clean` and `exec` share.
+@@ -206,13 +218,14 @@ fn split_number(s: &str) -> (&str, &str) {
+ }
+ 
+ impl Command {
+-    /// Which files the command works on: every command has a filter.
+-    fn filter(&self) -> &Filter {
++    /// Which files the command works on: `completions` and `man` work on none.
++    fn filter(&self) -> Option<&Filter> {
+         match self {
+             Command::Find { filter, .. }
+             | Command::Stats { filter, .. }
+             | Command::Clean { filter, .. }
+-            | Command::Exec { filter, .. } => filter,
++            | Command::Exec { filter, .. } => Some(filter),
++            Command::Completions { .. } | Command::Man { .. } => None,
+         }
+     }
+ }
+@@ -227,8 +240,8 @@ impl Cli {
+                 "the argument '--quiet' cannot be used with '--verbose'",
+             ));
+         }
+-        let filter = self.command.filter();
+-        if let (Some(larger), Some(smaller)) = (filter.larger_than, filter.smaller_than)
++        if let Some(filter) = self.command.filter()
++            && let (Some(larger), Some(smaller)) = (filter.larger_than, filter.smaller_than)
+             && smaller <= larger
+         {
+             return Err(Cli::command().error(
+diff --git a/s13/src/config.rs b/s13/src/config.rs
+new file mode 100644
+index 0000000..568377c
+--- /dev/null
++++ b/s13/src/config.rs
+@@ -0,0 +1,106 @@
++//! The config file: settings for every run, in `config.toml` in sweep's config directory.
++
++use std::env;
++use std::fs;
++use std::io;
++use std::path::PathBuf;
++
++use directories::ProjectDirs;
++use serde::Deserialize;
++
++use crate::cli::Command;
++
++/// What the config file can set. A key it leaves out is sweep's default, and the command line wins
++/// over the file.
++#[derive(Debug, Default, Deserialize)]
++#[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
++pub struct Config {
++    /// Where `clean` moves files, when there's no `--trash-dir` and no `SWEEP_TRASH_DIR`; `~/` in
++    /// front is the home directory
++    trash_dir: Option<PathBuf>,
++    /// Names to skip, as with `-x`, as well as the ones on the command line
++    exclude: Vec<String>,
++}
++
++/// sweep's directories on this system: on Linux, `sweep` in the XDG base directories.
++pub fn dirs() -> Option<ProjectDirs> {
++    ProjectDirs::from("", "", "sweep")
++}
++
++/// Reads the config file, `config.toml` in sweep's config directory. A file that isn't there is an
++/// empty config: sweep works without one.
++pub fn load() -> io::Result<Config> {
++    let Some(dirs) = dirs() else {
++        return Ok(Config::default());
++    };
++    let path = dirs.config_dir().join("config.toml");
++    let text = match fs::read_to_string(&path) {
++        Ok(text) => text,
++        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Config::default()),
++        Err(e) => return Err(io::Error::new(e.kind(), format!("{}: {e}", path.display()))),
++    };
++    toml::from_str(&text).map_err(|e| {
++        // toml's message ends with a newline, after the line it points at
++        let message = format!("{}: {}", path.display(), e.to_string().trim_end());
++        io::Error::new(io::ErrorKind::InvalidData, message)
++    })
++}
++
++impl Config {
++    /// Adds the file's settings to the command's: its names to skip to the command line's, and a
++    /// trash directory, when the command line has none, from `SWEEP_TRASH_DIR` or else the file.
++    pub fn apply(self, command: &mut Command) {
++        match command {
++            Command::Clean {
++                filter, trash_dir, ..
++            } => {
++                filter.exclude.extend(self.exclude);
++                if trash_dir.is_none() {
++                    *trash_dir = env::var_os("SWEEP_TRASH_DIR")
++                        .filter(|dir| !dir.is_empty())
++                        .map(PathBuf::from)
++                        .or(self.trash_dir.map(expand_home));
++                }
++            }
++            Command::Find { filter, .. }
++            | Command::Stats { filter, .. }
++            | Command::Exec { filter, .. } => filter.exclude.extend(self.exclude),
++            Command::Completions { .. } | Command::Man { .. } => {}
++        }
++    }
++}
++
++/// A path from the file with `~` in front of it, which a shell would have expanded: `~/trash` is
++/// `trash` in the home directory.
++fn expand_home(path: PathBuf) -> PathBuf {
++    match path.strip_prefix("~") {
++        Ok(rest) => env::home_dir().unwrap_or_default().join(rest),
++        Err(_) => path,
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn home_is_expanded() {
++        let home = env::home_dir().unwrap();
++        assert_eq!(expand_home("~/trash".into()), home.join("trash"));
++        assert_eq!(
++            expand_home("/var/trash".into()),
++            PathBuf::from("/var/trash")
++        );
++        // only ~ itself is the home directory, as `~user` is someone else's
++        assert_eq!(
++            expand_home("~user/trash".into()),
++            PathBuf::from("~user/trash")
++        );
++    }
++
++    #[test]
++    fn unknown_keys_are_errors() {
++        let e = toml::from_str::<Config>("trash_dir = \"/var/trash\"").unwrap_err();
++        assert!(e.to_string().contains("unknown field `trash_dir`"), "{e}");
++    }
++}
+diff --git a/s12/src/main.rs b/s13/src/main.rs
+index 281e29c..a90bffb 100644
+--- a/s12/src/main.rs
++++ b/s13/src/main.rs
+@@ -2,6 +2,7 @@
+ 
+ mod clean;
+ mod cli;
++mod config;
+ mod git;
+ mod interrupt;
+ mod json;
+@@ -14,7 +15,7 @@ mod walk;
+ use std::cmp::Reverse;
+ use std::env;
+ use std::ffi::OsString;
+-use std::fs::File;
++use std::fs::{self, File};
+ use std::io::{self, BufWriter, Write};
+ use std::os::unix::ffi::OsStrExt;
+ use std::os::unix::process::ExitStatusExt;
+@@ -22,7 +23,7 @@ use std::path::{Path, PathBuf};
+ use std::process::{self, ExitCode, Stdio};
+ use std::time::{SystemTime, UNIX_EPOCH};
+ 
+-use clap::Parser;
++use clap::{CommandFactory, Parser};
+ 
+ use crate::cli::{Cli, Command, Sort};
+ use crate::walk::Found;
+@@ -36,13 +37,21 @@ const SKIPPED: u8 = 3;
+ const INTERRUPTED: u8 = 130;
+ 
+ fn main() -> ExitCode {
+-    let cli = Cli::parse().validate().unwrap_or_else(|e| e.exit());
++    let mut cli = Cli::parse().validate().unwrap_or_else(|e| e.exit());
+     // --color is clap's ColorChoice; anstream's macros read a global ColorChoice of anstream's own
+     anstream::ColorChoice::write_global(match cli.color {
+         clap::ColorChoice::Auto => anstream::ColorChoice::Auto,
+         clap::ColorChoice::Always => anstream::ColorChoice::Always,
+         clap::ColorChoice::Never => anstream::ColorChoice::Never,
+     });
++    // the config file fills in what the command line leaves out
++    match config::load() {
++        Ok(config) => config.apply(&mut cli.command),
++        Err(e) => {
++            report::error(e);
++            return ExitCode::FAILURE;
++        }
++    }
+     let result = if cli.pager {
+         paged(&cli)
+     } else {
+@@ -177,6 +186,18 @@ fn run(cli: &Cli, out: &mut impl Write) -> io::Result<ExitCode> {
+             let found = walk::find(filter, cli.zero_terminated)?;
+             return exec(command, &found);
+         }
++        Command::Completions { shell } => {
++            // generate panics when it can't write; writing to a Vec can't fail, and write_all
++            // returns an error as every other write here does
++            let mut script = Vec::new();
++            clap_complete::generate(*shell, &mut Cli::command(), "sweep", &mut script);
++            out.write_all(&script)?;
++        }
++        Command::Man { dir } => {
++            fs::create_dir_all(dir)
++                .and_then(|()| clap_mangen::generate_to(Cli::command(), dir))
++                .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", dir.display())))?;
++        }
+     }
+     Ok(ExitCode::SUCCESS)
+ }
+@@ -228,12 +249,10 @@ fn print_json(found: &[Found], out: &mut impl Write) -> io::Result<()> {
+     Ok(())
+ }
+ 
+-/// The trash directory when there's no `--trash-dir`: `sweep/trash` in `$XDG_DATA_HOME`, or in
+-/// `~/.local/share` when that isn't set, or isn't an absolute path.
++/// The trash directory when there's no `--trash-dir`: `trash` in sweep's data directory, which is
++/// `sweep` in `$XDG_DATA_HOME`, or in `~/.local/share` when that isn't set or isn't absolute.
+ fn default_trash() -> PathBuf {
+-    let data = env::var_os("XDG_DATA_HOME")
+-        .map(PathBuf::from)
+-        .filter(|dir| dir.is_absolute())
+-        .unwrap_or_else(|| env::home_dir().unwrap_or_default().join(".local/share"));
+-    data.join("sweep/trash")
++    config::dirs()
++        .map(|dirs| dirs.data_dir().join("trash"))
++        .unwrap_or_default()
+ }
+DIFF
+  [ "$1" -ge 14 ] || return 0
+  git apply -p2 <<'DIFF' || return 1
+diff --git a/s13/src/cli.rs b/s14/src/cli.rs
+index acb6d8f..6e68515 100644
+--- a/s13/src/cli.rs
++++ b/s14/src/cli.rs
+@@ -5,7 +5,8 @@ use std::path::PathBuf;
+ use std::time::Duration;
+ 
+ use clap::error::ErrorKind;
+-use clap::{Args, ColorChoice, CommandFactory, Parser, Subcommand, ValueEnum, ValueHint};
++use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum, ValueHint};
++use serde::Deserialize;
+ 
+ /// What `--help` says after the options: what sweep's exit status means.
+ const EXIT_STATUS: &str = "\
+@@ -36,9 +37,13 @@ pub struct Cli {
+     #[arg(long, global = true)]
+     pub pager: bool,
+ 
+-    /// When to colour sweep's messages
+-    #[arg(long, global = true, value_enum, value_name = "WHEN", default_value_t = ColorChoice::Auto)]
+-    pub color: ColorChoice,
++    /// When to colour sweep's messages; without it, the config file's color, or else auto
++    #[arg(long, global = true, value_enum, value_name = "WHEN")]
++    pub color: Option<Color>,
++
++    /// Read the settings from FILE instead of config.toml in sweep's config directory
++    #[arg(long, global = true, value_name = "FILE", env = "SWEEP_CONFIG")]
++    pub config: Option<PathBuf>,
+ 
+     #[command(subcommand)]
+     pub command: Command,
+@@ -164,6 +169,19 @@ pub struct Filter {
+     pub smaller_than: Option<u64>,
+ }
+ 
++/// When to colour sweep's messages: `--color WHEN` on the command line, and `color = "WHEN"` in the
++/// config file.
++#[derive(Clone, Copy, Debug, ValueEnum, Deserialize)]
++#[serde(rename_all = "lowercase")]
++pub enum Color {
++    /// When standard error is a terminal that shows colour
++    Auto,
++    /// Always
++    Always,
++    /// Never
++    Never,
++}
++
+ /// The orders `find --sort` can list files in.
+ #[derive(Clone, Copy, Debug, ValueEnum)]
+ pub enum Sort {
+diff --git a/s13/src/config.rs b/s14/src/config.rs
+index 568377c..3da3552 100644
+--- a/s13/src/config.rs
++++ b/s14/src/config.rs
+@@ -3,12 +3,12 @@
+ use std::env;
+ use std::fs;
+ use std::io;
+-use std::path::PathBuf;
++use std::path::{Path, PathBuf};
+ 
+ use directories::ProjectDirs;
+ use serde::Deserialize;
+ 
+-use crate::cli::Command;
++use crate::cli::{Color, Command};
+ 
+ /// What the config file can set. A key it leaves out is sweep's default, and the command line wins
+ /// over the file.
+@@ -20,6 +20,8 @@ pub struct Config {
+     trash_dir: Option<PathBuf>,
+     /// Names to skip, as with `-x`, as well as the ones on the command line
+     exclude: Vec<String>,
++    /// When to colour sweep's messages, when there's no `--color`
++    pub color: Option<Color>,
+ }
+ 
+ /// sweep's directories on this system: on Linux, `sweep` in the XDG base directories.
+@@ -27,16 +29,22 @@ pub fn dirs() -> Option<ProjectDirs> {
+     ProjectDirs::from("", "", "sweep")
+ }
+ 
+-/// Reads the config file, `config.toml` in sweep's config directory. A file that isn't there is an
+-/// empty config: sweep works without one.
+-pub fn load() -> io::Result<Config> {
+-    let Some(dirs) = dirs() else {
+-        return Ok(Config::default());
++/// Reads the config file: `file`, or else `config.toml` in sweep's config directory. The one in the
++/// config directory may be missing, which is an empty config, but a file sweep was told to read has
++/// to be there.
++pub fn load(file: Option<&Path>) -> io::Result<Config> {
++    let (path, required) = match file {
++        Some(file) => (file.to_path_buf(), true),
++        None => match dirs() {
++            Some(dirs) => (dirs.config_dir().join("config.toml"), false),
++            None => return Ok(Config::default()),
++        },
+     };
+-    let path = dirs.config_dir().join("config.toml");
+     let text = match fs::read_to_string(&path) {
+         Ok(text) => text,
+-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Config::default()),
++        Err(e) if e.kind() == io::ErrorKind::NotFound && !required => {
++            return Ok(Config::default());
++        }
+         Err(e) => return Err(io::Error::new(e.kind(), format!("{}: {e}", path.display()))),
+     };
+     toml::from_str(&text).map_err(|e| {
+diff --git a/s13/src/main.rs b/s14/src/main.rs
+index a90bffb..af4ef09 100644
+--- a/s13/src/main.rs
++++ b/s14/src/main.rs
+@@ -25,7 +25,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
+ 
+ use clap::{CommandFactory, Parser};
+ 
+-use crate::cli::{Cli, Command, Sort};
++use crate::cli::{Cli, Color, Command, Sort};
+ use crate::walk::Found;
+ 
+ /// The exit status when sweep finished, but skipped files it couldn't read or clean. An error that
+@@ -38,20 +38,22 @@ const INTERRUPTED: u8 = 130;
+ 
+ fn main() -> ExitCode {
+     let mut cli = Cli::parse().validate().unwrap_or_else(|e| e.exit());
+-    // --color is clap's ColorChoice; anstream's macros read a global ColorChoice of anstream's own
+-    anstream::ColorChoice::write_global(match cli.color {
+-        clap::ColorChoice::Auto => anstream::ColorChoice::Auto,
+-        clap::ColorChoice::Always => anstream::ColorChoice::Always,
+-        clap::ColorChoice::Never => anstream::ColorChoice::Never,
+-    });
++    // --color, when it's there, decides how a mistake in the config file looks
++    set_color(cli.color.unwrap_or(Color::Auto));
+     // the config file fills in what the command line leaves out
+-    match config::load() {
+-        Ok(config) => config.apply(&mut cli.command),
++    let config = match config::load(cli.config.as_deref()) {
++        Ok(config) => config,
+         Err(e) => {
+             report::error(e);
+             return ExitCode::FAILURE;
+         }
++    };
++    if cli.color.is_none()
++        && let Some(color) = config.color
++    {
++        set_color(color);
+     }
++    config.apply(&mut cli.command);
+     let result = if cli.pager {
+         paged(&cli)
+     } else {
+@@ -70,6 +72,16 @@ fn main() -> ExitCode {
+     }
+ }
+ 
++/// Sets when sweep's messages are in colour: anstream's macros, which `report::error` uses, read a
++/// choice that the whole program shares.
++fn set_color(color: Color) {
++    anstream::ColorChoice::write_global(match color {
++        Color::Auto => anstream::ColorChoice::Auto,
++        Color::Always => anstream::ColorChoice::Always,
++        Color::Never => anstream::ColorChoice::Never,
++    });
++}
++
+ /// Runs the command with its output going to a pager, `$PAGER` split at its spaces, or `less` when
+ /// that isn't set, and waits for the pager to quit.
+ fn paged(cli: &Cli) -> io::Result<ExitCode> {
 DIFF
 }
