@@ -813,6 +813,9 @@ modules:
       - id: inlining-bounds-and-machine-code
         title: "Inlining, bounds checks and machine code"
         objective: "Control inlining, remove bounds checks safely, and confirm both in the generated assembly."
+      - id: simd-and-target-features
+        title: "SIMD and target features"
+        objective: "Read the vector instructions a loop compiled to, write the lanes by hand with `std::arch` under `#[target_feature]`, and guard them with run-time detection."
       - id: std-types-hashing-and-io
         title: "std types, hashing and I/O"
         objective: "Choose faster hashers and the right std types, and buffer and lock standard I/O."
