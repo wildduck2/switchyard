@@ -257,6 +257,66 @@ questions:
       - "`prop_assume!`"
     explain: "`prop_compose!` takes the strategies in its second parameter list and the body that makes a value from them, and `time()` is a strategy of `Time`: `fn reads_what_it_writes(t in time())`. `proptest!` defines the tests, and `prop_oneof!` picks one of several strategies."
 
+  - id: fm-shrink-prefix
+    question: "A deletion-only shrinker gave back the seven-byte input it was given. Adding one step found a one-byte case. Which step?"
+    options:
+      - text: "Trying whole prefixes: the input from byte 1 on, from byte 2 on, and so on, keeping the first that still panics"
+        correct: true
+      - "Running more cases, so that a smaller input turns up on its own"
+      - "Changing bytes to 0 instead of removing them"
+      - "Shrinking from the end instead of the start"
+    explain: "Removing any single byte made the frame walk land somewhere else, so every one-byte deletion stopped panicking and the search was stuck. Cutting the front throws away the frames before the bad one in a single step."
+
+  - id: fm-crash-oracle
+    question: "A harness decides a case is a bug with `panic::catch_unwind(…).is_err()`. Which bug does that oracle miss?"
+    options:
+      - text: "A wrong answer, a hang, or an abort: none of them unwinds"
+        correct: true
+      - "An index out of bounds"
+      - "A panic in a function the target calls"
+      - "An `unwrap` on `None`"
+    explain: "`catch_unwind` returns `Err` only when the closure unwound, so every panic counts whatever raised it, and nothing else does. libFuzzer adds a timeout for hangs and sanitizers for memory errors; a wrong answer needs a property, not a crash oracle."
+
+  - id: fm-loom-table
+    question: "A library's own code uses loom's `AtomicUsize` under `#[cfg(loom)]`. Where does loom belong in `Cargo.toml`?"
+    options:
+      - text: "`[target.'cfg(loom)'.dependencies]`"
+        correct: true
+      - "`[target.'cfg(loom)'.dev-dependencies]`"
+      - "`[dependencies]`, with an optional feature named `loom`"
+      - "`[build-dependencies]`"
+    explain: "A dev-dependency is there for tests and examples only, so the library itself can't name it. The cfg table keeps loom out of every build that doesn't set the cfg, and the loom documentation recommends a cfg over a feature: \"It is recommended to use a loom cfg flag to signal using the loom types.\""
+
+  - id: fm-interleavings
+    question: "A two-thread loom model printed 27 interleavings, and the same model with a third thread printed 6,225. What is that number?"
+    options:
+      - text: "How many times loom ran the closure: one run per schedule it didn't prune as equivalent"
+        correct: true
+      - "How many schedules passed, of a larger number tried"
+      - "A sample size, which `loom::model` picks at random"
+      - "The number of thread switches in the longest run"
+    explain: "loom enumerates: it runs every schedule it can't prove equivalent to one it already ran. A failing schedule ends the model, which is why a failing run reports one assertion and not a count."
+
+  - id: fm-preemption-bound
+    question: "`LOOM_MAX_PREEMPTIONS=1` took a model from 6,225 interleavings to 42. What did that trade away?"
+    options:
+      - text: "Any bug that only shows when the scheduler interrupts threads more than once"
+        correct: true
+      - "Nothing: the bound only prunes schedules that are equivalent anyway"
+      - "The model's determinism: the 42 are chosen at random"
+      - "The atomics' orderings, which the bound relaxes to `Relaxed`"
+    explain: "Equivalent-schedule pruning happens with or without a bound. The bound drops schedules that are genuinely different, and loom's advice is that few bugs need more: \"In practice, setting the thread pre-emption bound to 2 or 3 is enough to catch most bugs while significantly reducing the number of possible executions.\""
+
+  - id: fm-kani-outcomes
+    question: "Kani checks a function. Which set of outcomes does the documentation describe?"
+    options:
+      - text: "It proves the property, disproves it with a counterexample, or runs out of resources"
+        correct: true
+      - "It passes or fails, like a test"
+      - "It reports a percentage of the inputs it covered"
+      - "It proves the property or loops forever"
+    explain: "The Kani documentation: \"Since Kani uses model checking, Kani will either prove the property, disprove the property (with a counterexample), or may run out of resources.\" That third answer is the price of asking about every input rather than sampling."
+
   - id: tp-bin-exe-unit
     question: "A binary package named `tp` has `env!(\"CARGO_BIN_EXE_tp\")` in a unit test, in `src/main.rs`. What happens?"
     options:
@@ -360,6 +420,13 @@ questions:
       - cargo test -- --skip slow
     pattern: '^cargo test( -q)? -- --skip[ =]slow$'
     explain: "`--skip` is the test binary's option, after `--`. It can be given more than once, and each test it skips is counted in `filtered out`."
+
+  - id: cmd-loom-file
+    question: "Run the tests in `tests/loom.rs` with loom's types in play."
+    accept:
+      - RUSTFLAGS="--cfg loom" cargo test --test loom
+    pattern: '^RUSTFLAGS="--cfg loom" cargo test( -q)? --test[ =]loom( -q)?$'
+    explain: "Nothing else sets the cfg: `#![cfg(loom)]` makes the file compile to nothing in a plain `cargo test`, and the loom dependency table only applies when the cfg is set."
 
 practical:
   intro: Starting resets the sandbox, which empties `~/lab`. The checks build your packages without a network, as the lessons' checks did.

@@ -423,6 +423,9 @@ modules:
       - id: property-testing
         title: "Property testing"
         objective: "Write property tests with proptest, read a shrunk failing case, and choose properties worth testing."
+      - id: fuzzing-and-model-checking
+        title: "Fuzzing and model checking"
+        objective: "Write a fuzz harness that mutates bytes and shrinks a crash, name what cargo-fuzz and libFuzzer add, and run a thread test under loom."
       - id: testing-programs
         title: "Testing programs"
         objective: "Test file and process behaviour with temporary directories and by running the built binary from an integration test, keeping tests hermetic."
