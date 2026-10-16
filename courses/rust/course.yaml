@@ -878,7 +878,7 @@ modules:
         objective: "Build a component for `wasm32-wasip2`, run it with `wasmtime` with the arguments, variables and directories it is granted, limit its time and memory, and run its tests through a Cargo runner."
       - id: wasm-in-the-browser
         title: "Wasm in the browser"
-        objective: "Build a browser module with wasm-bindgen (shown in `console` blocks, with an `optional` task)."
+        objective: "Export plain functions from a `wasm32-unknown-unknown` module, then use wasm-bindgen and its CLI to pass strings to and from JavaScript and load the module in a web page."
       - id: embedded-overview
         title: "Embedded overview"
         objective: "Map the embedded landscape: PACs, HALs, `cortex-m-rt`, probe-rs and the Embedded Book (self-checked)."
