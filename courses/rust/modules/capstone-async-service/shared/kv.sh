@@ -501,3 +501,344 @@ t = t.replace(body, '        todo!("find the end of a line")')
 open(p, "w").write(t)
 PY
 }
+
+# kv_server: lesson 2's end, the store behind its one lock and the server that frames a connection
+kv_server() {
+  kv_proto
+  cat > $L/Cargo.toml <<'TOML'
+[package]
+name = "kvd"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bytes = "1.12.1"
+clap = { version = "4.6.7", features = ["derive"] }
+futures = "0.3.34"
+tokio = { version = "1.53.3", features = ["rt-multi-thread", "macros", "net", "io-util"] }
+tokio-util = { version = "0.7.20", features = ["codec"] }
+TOML
+  cat > $L/src/lib.rs <<'RS'
+//! kvd: a key-value server with a line protocol.
+//!
+//! The library is the whole service: the protocol, the store and the server, with `src/main.rs`
+//! left to read the arguments and start it. The lessons after this one add the log, the limits
+//! and the shutdown.
+#![warn(missing_docs)]
+
+pub mod codec;
+pub mod proto;
+pub mod server;
+pub mod store;
+RS
+  cat > $L/src/main.rs <<'RS'
+//! The `kvd` server: read the arguments, bind the address, serve until it is stopped.
+
+use clap::Parser;
+use kvd::{server, store::Store};
+use std::{net::SocketAddr, process::ExitCode, sync::Arc};
+use tokio::net::TcpListener;
+
+/// A key-value server with a line protocol
+#[derive(Debug, Parser)]
+#[command(version, about)]
+struct Args {
+    /// The address to listen on
+    #[arg(long, value_name = "ADDR", default_value = "127.0.0.1:8080")]
+    addr: SocketAddr,
+}
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    let args = Args::parse();
+    let listener = match TcpListener::bind(args.addr).await {
+        Ok(listener) => listener,
+        Err(e) => {
+            eprintln!("kvd: {}: {e}", args.addr);
+            return ExitCode::from(2);
+        }
+    };
+    let addr = listener.local_addr().unwrap_or(args.addr);
+    println!("kvd {} listening on {addr}", env!("CARGO_PKG_VERSION"));
+    if let Err(e) = server::serve(listener, Arc::new(Store::new())).await {
+        eprintln!("kvd: {e}");
+        return ExitCode::from(1);
+    }
+    ExitCode::SUCCESS
+}
+RS
+  cat > $L/src/store.rs <<'RS'
+//! The store: the keys, their values, and the one lock every connection shares.
+
+use crate::proto::{Request, Response};
+use std::{
+    collections::HashMap,
+    sync::{Mutex, MutexGuard},
+};
+
+/// Every key the server holds, behind one lock
+#[derive(Debug, Default)]
+pub struct Store {
+    keys: Mutex<HashMap<String, String>>,
+}
+
+impl Store {
+    /// A store with nothing in it
+    pub fn new() -> Store {
+        Store::default()
+    }
+
+    /// The keys, locked. A panic while the lock was held poisons it, and the map is still good: a
+    /// connection that panicked must not take the service down with it.
+    fn keys(&self) -> MutexGuard<'_, HashMap<String, String>> {
+        self.keys
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// The answer to a request: the spec's table, one arm each
+    pub fn apply(&self, request: &Request) -> Response {
+        match request {
+            Request::Ping => Response::Pong,
+            Request::Get(key) => match self.keys().get(key) {
+                Some(value) => Response::Value(value.clone()),
+                None => Response::Nil,
+            },
+            Request::Set(key, value) => {
+                self.keys().insert(key.clone(), value.clone());
+                Response::Ok
+            }
+            Request::Del(key) => match self.keys().remove(key) {
+                Some(_) => Response::Ok,
+                None => Response::Nil,
+            },
+            Request::Count => Response::Count(self.keys().len()),
+            Request::Quit => Response::Bye,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Store;
+    use crate::proto::{Request, Response};
+
+    fn set(store: &Store, key: &str, value: &str) -> Response {
+        store.apply(&Request::Set(key.to_string(), value.to_string()))
+    }
+
+    #[test]
+    fn a_key_that_was_set_is_there() {
+        let store = Store::new();
+        assert_eq!(set(&store, "greeting", "hello world"), Response::Ok);
+        assert_eq!(
+            store.apply(&Request::Get("greeting".to_string())),
+            Response::Value("hello world".to_string())
+        );
+        assert_eq!(store.apply(&Request::Count), Response::Count(1));
+    }
+
+    #[test]
+    fn a_key_that_was_never_set_is_nil() {
+        let store = Store::new();
+        assert_eq!(store.apply(&Request::Get("a".to_string())), Response::Nil);
+        assert_eq!(store.apply(&Request::Del("a".to_string())), Response::Nil);
+        assert_eq!(store.apply(&Request::Count), Response::Count(0));
+    }
+
+    #[test]
+    fn setting_a_key_twice_keeps_the_last_value() {
+        let store = Store::new();
+        set(&store, "a", "1");
+        set(&store, "a", "2");
+        assert_eq!(
+            store.apply(&Request::Get("a".to_string())),
+            Response::Value("2".to_string())
+        );
+        assert_eq!(store.apply(&Request::Count), Response::Count(1));
+    }
+
+    #[test]
+    fn a_key_that_was_deleted_is_gone_once() {
+        let store = Store::new();
+        set(&store, "a", "1");
+        assert_eq!(store.apply(&Request::Del("a".to_string())), Response::Ok);
+        assert_eq!(store.apply(&Request::Del("a".to_string())), Response::Nil);
+        assert_eq!(store.apply(&Request::Count), Response::Count(0));
+    }
+
+    #[test]
+    fn the_commands_that_arent_the_stores_business() {
+        let store = Store::new();
+        assert_eq!(store.apply(&Request::Ping), Response::Pong);
+        assert_eq!(store.apply(&Request::Quit), Response::Bye);
+    }
+}
+RS
+  cat > $L/src/server.rs <<'RS'
+//! The server: a listener, a task for each connection, and the frames in between.
+
+use crate::{
+    codec::{Codec, CodecError},
+    proto::{Request, Response},
+    store::Store,
+};
+use futures::{SinkExt, StreamExt};
+use std::{io, sync::Arc};
+use tokio::net::{TcpListener, TcpStream};
+use tokio_util::codec::Framed;
+
+/// Accept connections for as long as the listener lives, with a task for each one
+///
+/// It ends only if accepting fails, which is the listener itself going wrong. A connection that
+/// fails is that connection's business: it is reported and the next client is served.
+pub async fn serve(listener: TcpListener, store: Arc<Store>) -> io::Result<()> {
+    loop {
+        let (socket, peer) = listener.accept().await?;
+        let store = Arc::clone(&store);
+        tokio::spawn(async move {
+            if let Err(e) = connection(socket, store).await {
+                eprintln!("kvd: {peer}: {e}");
+            }
+        });
+    }
+}
+
+/// Serve one client until it quits, hangs up, or sends something that isn't frames
+pub async fn connection(socket: TcpStream, store: Arc<Store>) -> Result<(), CodecError> {
+    let mut frames = Framed::new(socket, Codec);
+    while let Some(frame) = frames.next().await {
+        let request = match frame? {
+            Ok(request) => request,
+            Err(bad) => {
+                frames.send(Response::Err(bad.to_string())).await?;
+                continue;
+            }
+        };
+        let quit = request == Request::Quit;
+        frames.send(store.apply(&request)).await?;
+        if quit {
+            break;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::serve;
+    use crate::store::Store;
+    use std::{net::SocketAddr, sync::Arc};
+    use tokio::{
+        io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+        net::{TcpListener, TcpStream},
+    };
+
+    /// A server on a port the operating system picked, and the address it is on
+    async fn server() -> SocketAddr {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(serve(listener, Arc::new(Store::new())));
+        addr
+    }
+
+    /// A connection that reads its answers a line at a time
+    async fn client(addr: SocketAddr) -> BufReader<TcpStream> {
+        BufReader::new(TcpStream::connect(addr).await.unwrap())
+    }
+
+    /// Send one line, read the one line back
+    async fn ask(client: &mut BufReader<TcpStream>, line: &str) -> String {
+        client
+            .write_all(format!("{line}\n").as_bytes())
+            .await
+            .unwrap();
+        let mut answer = String::new();
+        client.read_line(&mut answer).await.unwrap();
+        answer.trim_end().to_string()
+    }
+
+    #[tokio::test]
+    async fn a_session_over_a_socket() {
+        let mut client = client(server().await).await;
+        let mut answers = Vec::new();
+        for line in [
+            "PING",
+            "SET greeting hello world",
+            "GET greeting",
+            "COUNT",
+            "NOPE",
+            "DEL greeting",
+            "GET greeting",
+        ] {
+            answers.push(ask(&mut client, line).await);
+        }
+        assert_eq!(
+            answers,
+            [
+                "PONG",
+                "OK",
+                "VALUE hello world",
+                "COUNT 1",
+                "ERR unknown command \"NOPE\"",
+                "OK",
+                "NIL",
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn two_clients_share_one_store() {
+        let addr = server().await;
+        let mut first = client(addr).await;
+        let mut second = client(addr).await;
+        assert_eq!(ask(&mut first, "SET a 1").await, "OK");
+        assert_eq!(ask(&mut second, "GET a").await, "VALUE 1");
+        assert_eq!(ask(&mut second, "SET a 2").await, "OK");
+        assert_eq!(ask(&mut first, "GET a").await, "VALUE 2");
+    }
+
+    #[tokio::test]
+    async fn quit_is_answered_and_then_the_connection_is_over() {
+        let mut client = client(server().await).await;
+        assert_eq!(ask(&mut client, "QUIT").await, "BYE");
+        let mut after = String::new();
+        assert_eq!(client.read_line(&mut after).await.unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn a_line_that_isnt_a_frame_ends_the_connection() {
+        let mut client = client(server().await).await;
+        client.write_all(&vec![b'k'; 5000]).await.unwrap();
+        let mut after = String::new();
+        assert_eq!(client.read_line(&mut after).await.unwrap(), 0);
+    }
+}
+RS
+}
+
+# kv_store_todo: lesson 2 with `Store::apply` left to write
+kv_store_todo() {
+  kv_server
+  python3 - $L/src/store.rs <<'PY'
+import sys
+p = sys.argv[1]
+t = open(p).read()
+body = t[t.index("        match request {") : t.index("\n    }\n}\n\n#[cfg(test)]")]
+t = t.replace(body, '        todo!("answer the request")')
+open(p, "w").write(t)
+PY
+}
+
+# kv_connection_todo: lesson 2 with the store done and `connection` left to write
+kv_connection_todo() {
+  kv_server
+  python3 - $L/src/server.rs <<'PY'
+import sys
+p = sys.argv[1]
+t = open(p).read()
+body = t[t.index("    let mut frames = Framed::new") : t.index("\n}\n\n#[cfg(test)]")]
+t = t.replace(body, '    todo!("serve one client")')
+open(p, "w").write(t)
+PY
+}
