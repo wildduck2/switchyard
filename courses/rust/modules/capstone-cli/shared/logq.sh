@@ -1,5 +1,6 @@
 # The logq project as each lesson of this module leaves it, for the next lesson's setup and checks.
-# logq_spec writes the spec's sample log, logq_lib the library of lesson 2, logq_cli the CLI of lesson 3.
+# logq_spec writes the spec's sample log, logq_lib the library of lesson 2, logq_cli the CLI of lesson 3,
+# and logq_codes the binary of lesson 4, with the failures, the statuses and the closed pipe.
 # Each one writes its files over whatever is there, so a task's prepare is a reset to where that task starts.
 L=/home/learner/lab/logq
 
@@ -263,6 +264,22 @@ mod parse_tests {
             Err(ParseError::NotAString("ts"))
         ));
     }
+
+    #[test]
+    fn says_what_is_wrong() {
+        let messages: Vec<String> = ["not json", "[1, 2]", r#"{"ts":"t","level":"info"}"#]
+            .iter()
+            .map(|line| Record::parse(line).unwrap_err().to_string())
+            .collect();
+        assert_eq!(
+            messages,
+            [
+                "expected ident at line 1 column 2",
+                "not a JSON object",
+                "no msg field",
+            ]
+        );
+    }
 }
 RS
   cat > $L/src/filter.rs <<'RS'
@@ -410,6 +427,16 @@ mod tests {
         assert_eq!(
             render(&record, Format::Text).unwrap(),
             "2026-10-16T08:01:12Z WARN  slow request ms=1840 path=/api/items"
+        );
+    }
+
+    #[test]
+    fn text_without_other_fields_ends_at_the_message() {
+        let record =
+            Record::parse(r#"{"ts":"2026-10-16T08:03:00Z","level":"trace","msg":"tick"}"#).unwrap();
+        assert_eq!(
+            render(&record, Format::Text).unwrap(),
+            "2026-10-16T08:03:00Z TRACE tick"
         );
     }
 
@@ -576,6 +603,238 @@ fn main() -> io::Result<()> {
         writeln!(out, "{kept}")?;
     }
     Ok(())
+}
+RS
+}
+
+logq_codes() {
+  cat > $L/src/main.rs <<'RS'
+//! The `logq` command: it parses the arguments, reads the files, and prints what the library keeps.
+
+use clap::{Parser, ValueEnum};
+use logq::{
+    filter::Filter,
+    format::{Format, render},
+    record::{Level, ParseError, Record, UnknownLevel},
+};
+use std::{
+    error::Error,
+    fmt,
+    fs::File,
+    io::{self, BufRead, BufReader, Write},
+    process::ExitCode,
+};
+
+/// Filters and prints the records in JSON lines log files
+#[derive(Debug, Parser)]
+#[command(version, about)]
+struct Args {
+    /// The logs to read, or `-` for standard input
+    #[arg(value_name = "FILE")]
+    files: Vec<String>,
+
+    /// Keep the records at this level or above
+    #[arg(short, long, value_name = "LEVEL", value_parser = level)]
+    level: Option<Level>,
+
+    /// Keep the records whose FIELD is VALUE, as many times as needed
+    #[arg(short, long = "where", value_name = "FIELD=VALUE", value_parser = condition)]
+    wheres: Vec<(String, String)>,
+
+    /// Keep the records at this time or later
+    #[arg(long, value_name = "TS")]
+    since: Option<String>,
+
+    /// Keep the records before this time
+    #[arg(long, value_name = "TS")]
+    until: Option<String>,
+
+    /// How to print the records that are kept
+    #[arg(short, long, value_enum, default_value_t, env = "LOGQ_FORMAT")]
+    format: Form,
+}
+
+/// `Format`, as clap takes it from the command line
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum Form {
+    /// `TS LEVEL MSG` and the other fields
+    #[default]
+    Text,
+    /// Each record's line as it was read
+    Json,
+    /// How many records were kept
+    Count,
+}
+
+impl From<Form> for Format {
+    fn from(form: Form) -> Format {
+        match form {
+            Form::Text => Format::Text,
+            Form::Json => Format::Json,
+            Form::Count => Format::Count,
+        }
+    }
+}
+
+/// Something the spec says to report: any of these makes the exit status 2
+#[derive(Debug)]
+enum Failure {
+    /// A FILE that couldn't be opened or read
+    File(String, io::Error),
+    /// A line that isn't a record: the FILE, the line's number from 1, and why
+    Line(String, usize, ParseError),
+    /// Writing the output failed, for a reason other than a closed pipe
+    Output(io::Error),
+}
+
+impl fmt::Display for Failure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Failure::File(name, e) => write!(f, "{name}: {e}"),
+            Failure::Line(name, number, e) => write!(f, "{name}:{number}: {e}"),
+            Failure::Output(e) => write!(f, "standard output: {e}"),
+        }
+    }
+}
+
+impl Error for Failure {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Failure::File(_, e) | Failure::Output(e) => Some(e),
+            Failure::Line(_, _, e) => Some(e),
+        }
+    }
+}
+
+/// One `--level` value
+fn level(value: &str) -> Result<Level, UnknownLevel> {
+    value.parse()
+}
+
+/// One `--where` value, `FIELD=VALUE`
+fn condition(value: &str) -> Result<(String, String), String> {
+    match value.split_once('=') {
+        Some(("", _)) => Err("no field before the =".to_string()),
+        Some((field, wanted)) => Ok((field.to_string(), wanted.to_string())),
+        None => Err(format!("expected FIELD=VALUE, with an =, not {value:?}")),
+    }
+}
+
+impl Args {
+    /// The filter these arguments ask for
+    fn filter(&self) -> Filter {
+        Filter {
+            level: self.level,
+            wheres: self.wheres.clone(),
+            since: self.since.clone(),
+            until: self.until.clone(),
+        }
+    }
+}
+
+/// The run as it goes: where the records are printed, how many were kept, and what went wrong
+#[derive(Debug)]
+struct Run<W> {
+    out: W,
+    kept: usize,
+    failed: bool,
+}
+
+impl<W: Write> Run<W> {
+    /// A run that has read nothing yet and prints to `out`
+    fn new(out: W) -> Run<W> {
+        Run {
+            out,
+            kept: 0,
+            failed: false,
+        }
+    }
+
+    /// Reports `failure` the way the spec writes it, and remembers that something went wrong
+    fn failure(&mut self, failure: Failure) {
+        eprintln!("logq: {failure}");
+        self.failed = true;
+    }
+
+    /// Reads `lines` from the FILE named `name`, printing the records `filter` keeps in `format`
+    fn read(
+        &mut self,
+        lines: impl BufRead,
+        name: &str,
+        filter: &Filter,
+        format: Format,
+    ) -> io::Result<()> {
+        for (number, line) in lines.lines().enumerate() {
+            let line = line?;
+            if line.trim().is_empty() {
+                continue;
+            }
+            match Record::parse(&line) {
+                Ok(record) if filter.matches(&record) => {
+                    self.kept += 1;
+                    if let Some(text) = render(&record, format) {
+                        writeln!(self.out, "{text}")?;
+                    }
+                }
+                Ok(_) => {}
+                Err(e) => self.failure(Failure::Line(name.to_string(), number + 1, e)),
+            }
+        }
+        Ok(())
+    }
+
+    /// Prints how many records were kept, which is all the `count` format prints
+    fn count(&mut self) -> io::Result<()> {
+        let kept = self.kept;
+        writeln!(self.out, "{kept}")
+    }
+
+    /// The spec's status: 2 if anything went wrong, 1 if nothing was kept, 0 otherwise
+    fn code(&self) -> ExitCode {
+        match self {
+            Run { failed: true, .. } => ExitCode::from(2),
+            Run { kept: 0, .. } => ExitCode::from(1),
+            _ => ExitCode::SUCCESS,
+        }
+    }
+}
+
+fn main() -> ExitCode {
+    let args = Args::parse();
+    let (filter, format) = (args.filter(), args.format.into());
+    let mut run = Run::new(io::stdout().lock());
+    let files = if args.files.is_empty() {
+        vec!["-".to_string()]
+    } else {
+        args.files.clone()
+    };
+    for name in files {
+        let read = if name == "-" {
+            run.read(io::stdin().lock(), "-", &filter, format)
+        } else {
+            match File::open(&name) {
+                Ok(file) => run.read(BufReader::new(file), &name, &filter, format),
+                Err(e) => {
+                    run.failure(Failure::File(name.clone(), e));
+                    Ok(())
+                }
+            }
+        };
+        match read {
+            Ok(()) => {}
+            // the spec: a closed pipe ends the run quietly, whatever is left to read
+            Err(e) if e.kind() == io::ErrorKind::BrokenPipe => return ExitCode::SUCCESS,
+            Err(e) => run.failure(Failure::File(name.clone(), e)),
+        }
+    }
+    if format == Format::Count {
+        match run.count() {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::BrokenPipe => return ExitCode::SUCCESS,
+            Err(e) => run.failure(Failure::Output(e)),
+        }
+    }
+    run.code()
 }
 RS
 }
