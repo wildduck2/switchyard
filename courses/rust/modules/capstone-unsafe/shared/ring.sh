@@ -852,3 +852,975 @@ t = t[:a] + '        todo!("move the oldest element out of its slot")' + t[b:]
 open(p, "w").write(t)
 PY
 }
+
+# ring_iter: lesson 3's crate, the safe API and the three iterators over the same core
+ring_iter() {
+  mkdir -p $L/src $L/examples
+  cat > $L/Cargo.toml <<'TOML'
+[package]
+name = "ring"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+TOML
+  cat > $L/src/lib.rs <<'RS'
+//! `ring`: a queue with a fixed capacity, built twice.
+//!
+//! This capstone builds one data structure, and the spec is in the first lesson: a first in, first
+//! out queue that holds at most the number of elements it was made with and never allocates again.
+//! The first lesson wrote it in safe Rust; the second replaced the inside with one allocation and
+//! one raw pointer.
+//!
+//! This lesson puts an API over that core: an index, both ends, and three iterators — two that
+//! borrow the ring and one that owns it. Every one of them is safe to call, and none of them can be
+//! made to read a slot that holds no element. The `unsafe` stays in this crate, where the
+//! invariants are written down.
+#![warn(missing_docs)]
+#![deny(unsafe_op_in_unsafe_fn)]
+#![warn(clippy::undocumented_unsafe_blocks)]
+
+pub mod into_iter;
+pub mod iter;
+pub mod ring;
+
+pub use crate::into_iter::IntoIter;
+pub use crate::iter::{Iter, IterMut};
+pub use crate::ring::Ring;
+RS
+  cat > $L/src/ring.rs <<'RS'
+//! The queue itself: one allocation, one pointer, and four invariants kept by hand.
+
+use std::alloc::{self, Layout, handle_alloc_error};
+use std::fmt;
+use std::ptr::NonNull;
+
+use crate::into_iter::IntoIter;
+use crate::iter::{Cursor, Iter, IterMut};
+
+/// A queue with a fixed capacity, first in, first out
+///
+/// A ring holds at most `capacity` elements. [`push`](Ring::push) adds one at the back and gives it
+/// back when there is no room; [`pop`](Ring::pop) takes the oldest. Neither allocates: the room is
+/// asked for once, by [`with_capacity`](Ring::with_capacity), and the elements go round it.
+///
+/// ```
+/// use ring::Ring;
+///
+/// let mut ring = Ring::with_capacity(2);
+/// ring.push("first").unwrap();
+/// ring.push("second").unwrap();
+/// assert_eq!(ring.push("third"), Err("third"));
+/// assert_eq!(ring.pop(), Some("first"));
+/// ring.push("third").unwrap();
+/// assert_eq!(ring.pop(), Some("second"));
+/// assert_eq!(ring.pop(), Some("third"));
+/// assert_eq!(ring.pop(), None);
+/// ```
+///
+/// # Invariants
+///
+/// What every method may assume on the way in, and has to leave true on the way out:
+///
+/// 1. `ptr` points at an allocation of exactly `cap` elements of `T`, made by
+///    [`with_capacity`](Ring::with_capacity) and freed only by `Drop`, and `cap` is at least 1.
+/// 2. `len` is at most `cap`.
+/// 3. `head` is a slot index, so it is less than `cap`.
+/// 4. The `len` slots from `head` onwards, counting round, hold initialised elements this ring
+///    owns. Every other slot holds memory nothing may read.
+///
+/// `check` asserts the first three. Nothing asserts the fourth: finding out whether a slot holds an
+/// element would mean reading memory that may be uninitialised, which is the undefined behaviour
+/// the invariant exists to prevent. Instead, every `unsafe` block below names the part of it that
+/// makes that block sound.
+pub struct Ring<T> {
+    /// The allocation: room for exactly `cap` elements, made once and freed in `Drop`
+    ptr: NonNull<T>,
+    /// How many elements there is room for
+    cap: usize,
+    /// Which slot the oldest element is in
+    head: usize,
+    /// How many slots from `head` onwards hold an element
+    len: usize,
+}
+
+impl<T> Ring<T> {
+    /// A queue with room for `capacity` elements
+    ///
+    /// # Panics
+    ///
+    /// If `capacity` is zero, if `T` has a size of zero, or if `capacity` elements of `T` could not
+    /// fit in memory. An allocator that has no memory left is not a panic: it is
+    /// `handle_alloc_error`, which is what the standard library's own collections do.
+    pub fn with_capacity(capacity: usize) -> Ring<T> {
+        assert!(capacity > 0, "a ring holds at least one element");
+        assert!(size_of::<T>() > 0, "a ring holds elements with a size");
+        let layout = Layout::array::<T>(capacity).expect("a capacity that fits in memory");
+        // SAFETY: the layout is for at least one element of a type with a size, so its size is not
+        // zero, which is the one thing `alloc` must not be asked for.
+        let ptr = unsafe { alloc::alloc(layout) };
+        let Some(ptr) = NonNull::new(ptr.cast::<T>()) else {
+            handle_alloc_error(layout)
+        };
+        Ring {
+            ptr,
+            cap: capacity,
+            head: 0,
+            len: 0,
+        }
+    }
+
+    /// How many elements it can hold
+    pub fn capacity(&self) -> usize {
+        self.cap
+    }
+
+    /// How many elements it holds
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
+    /// Whether it holds nothing
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    /// Whether there is no room for another element
+    pub fn is_full(&self) -> bool {
+        self.len == self.cap
+    }
+
+    /// The slot `steps` places after the head, counting round
+    fn slot(&self, steps: usize) -> usize {
+        (self.head + steps) % self.cap
+    }
+
+    /// Add an element at the back, or give it back when there is no room
+    pub fn push(&mut self, value: T) -> Result<(), T> {
+        if self.is_full() {
+            return Err(value);
+        }
+        let back = self.slot(self.len);
+        // SAFETY: `back` is below `cap`, so it is inside the allocation of invariant 1. The ring is
+        // not full, so by invariant 4 that slot is outside the live region: nothing is overwritten,
+        // and writing it makes the slot the element `len` says is there, one line later.
+        unsafe { self.ptr.add(back).write(value) };
+        self.len += 1;
+        self.check();
+        Ok(())
+    }
+
+    /// Take the oldest element, if there is one
+    pub fn pop(&mut self) -> Option<T> {
+        if self.is_empty() {
+            return None;
+        }
+        // SAFETY: `head` is below `cap` by invariant 3, and the ring is not empty, so by invariant
+        // 4 the head slot holds an initialised element this ring owns. `read` moves it out; the two
+        // lines below take that slot out of the live region, so nobody reads it again.
+        let value = unsafe { self.ptr.add(self.head).read() };
+        self.head = self.slot(1);
+        self.len -= 1;
+        self.check();
+        Some(value)
+    }
+
+    /// A look at the oldest element
+    pub fn front(&self) -> Option<&T> {
+        self.get(0)
+    }
+
+    /// The oldest element, to change
+    pub fn front_mut(&mut self) -> Option<&mut T> {
+        self.get_mut(0)
+    }
+
+    /// Drop every element, and keep the room
+    pub fn clear(&mut self) {
+        while self.pop().is_some() {}
+    }
+
+    /// The invariants that can still be asserted
+    ///
+    /// The first three are arithmetic about three fields, and they cost three comparisons in a
+    /// debug build and nothing in a release build. The fourth is not here, and cannot be: a slot
+    /// outside the live region holds uninitialised memory, and reading it to find out whether it is
+    /// initialised is exactly what invariant 4 forbids. What takes its place is the `SAFETY` comment
+    /// on every `unsafe` block, which says which part of invariant 4 that block relies on.
+    fn check(&self) {
+        debug_assert!(self.cap > 0, "a ring with no slots");
+        debug_assert!(
+            self.len <= self.cap,
+            "len {} over the capacity {}",
+            self.len,
+            self.cap
+        );
+        debug_assert!(self.head < self.cap, "head {} is not a slot", self.head);
+    }
+
+    /// A look at the element `index` places after the oldest
+    ///
+    /// Index zero is the oldest element and [`len`](Ring::len) minus one the newest. There is
+    /// no `Index` impl to go with it: `ring[0]` would read as a slot number, and which slot an
+    /// element is in is nobody's business outside this module.
+    pub fn get(&self, index: usize) -> Option<&T> {
+        if index >= self.len {
+            return None;
+        }
+        let slot = self.slot(index);
+        // SAFETY: `index` is below `len`, so `slot` is inside the live region of invariant 4
+        // and holds an initialised element. The reference borrows `self`, so the allocation
+        // and the element both outlive it.
+        Some(unsafe { self.ptr.add(slot).as_ref() })
+    }
+
+    /// The element `index` places after the oldest, to change
+    pub fn get_mut(&mut self, index: usize) -> Option<&mut T> {
+        if index >= self.len {
+            return None;
+        }
+        let slot = self.slot(index);
+        // SAFETY: as in `get`, and the borrow is exclusive, so the reference handed out is the
+        // only one that can reach that element while it lives.
+        Some(unsafe { self.ptr.add(slot).as_mut() })
+    }
+
+    /// A look at the newest element
+    pub fn back(&self) -> Option<&T> {
+        self.get(self.len.checked_sub(1)?)
+    }
+
+    /// The newest element, to change
+    pub fn back_mut(&mut self) -> Option<&mut T> {
+        self.get_mut(self.len.checked_sub(1)?)
+    }
+
+    /// Take the newest element, if there is one
+    ///
+    /// A ring is first in, first out, and this is the way back out of the end it went in at:
+    /// what [`push`](Ring::push) just put in, `pop_back` takes out again.
+    pub fn pop_back(&mut self) -> Option<T> {
+        let back = self.slot(self.len.checked_sub(1)?);
+        // SAFETY: `len` was not zero, so `back` is the slot of the newest element, inside the
+        // live region by invariant 4. `read` moves it out, and the line below takes that slot
+        // out of the live region, so nothing reads or drops it again.
+        let value = unsafe { self.ptr.add(back).read() };
+        self.len -= 1;
+        self.check();
+        Some(value)
+    }
+
+    /// The elements, oldest first
+    ///
+    /// ```
+    /// use ring::Ring;
+    ///
+    /// let mut ring = Ring::with_capacity(3);
+    /// ring.push(10).unwrap();
+    /// ring.push(20).unwrap();
+    /// let doubled: Vec<i32> = ring.iter().map(|n| n * 2).collect();
+    /// assert_eq!(doubled, [20, 40]);
+    /// assert_eq!(ring.len(), 2, "iterating takes nothing");
+    /// ```
+    pub fn iter(&self) -> Iter<'_, T> {
+        // SAFETY: the pointer and the three numbers are this ring's own, so the cursor names
+        // only slots inside the live region, and `&self` borrows the ring for as long as the
+        // iterator lives: the elements cannot move or be dropped while it walks them.
+        unsafe { Iter::new(self.ptr, Cursor::new(self.cap, self.head, self.len)) }
+    }
+
+    /// The elements, oldest first, to change
+    pub fn iter_mut(&mut self) -> IterMut<'_, T> {
+        // SAFETY: as in `iter`, and the borrow is exclusive, so the iterator is the only way
+        // to reach the elements while it lives — which is what lets it hand out `&mut T`.
+        unsafe { IterMut::new(self.ptr, Cursor::new(self.cap, self.head, self.len)) }
+    }
+}
+
+impl<T: fmt::Debug> fmt::Debug for Ring<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_list().entries(self).finish()
+    }
+}
+
+impl<T> Drop for Ring<T> {
+    fn drop(&mut self) {
+        self.clear();
+        let layout = Layout::array::<T>(self.cap).expect("the layout this ring was made with");
+        // SAFETY: `clear` has just dropped every element, so nothing in the allocation is live. By
+        // invariant 1 the pointer came from `alloc` with this same layout and has not been freed,
+        // and `self` is being dropped, so nothing can reach it again.
+        unsafe { alloc::dealloc(self.ptr.as_ptr().cast::<u8>(), layout) };
+    }
+}
+
+// SAFETY: a `Ring<T>` owns its elements and hands out references to them only through `&self` and
+// `&mut self`, so sending the ring to another thread sends the elements and nothing else. A raw
+// pointer is not `Send` on its own, which is the only reason this line has to be written.
+unsafe impl<T: Send> Send for Ring<T> {}
+
+// SAFETY: `&Ring<T>` can only read elements — `front_mut` and `pop` both need `&mut self` — so
+// sharing a ring between threads shares `&T`, which is what `T: Sync` allows.
+unsafe impl<T: Sync> Sync for Ring<T> {}
+
+impl<T> IntoIterator for Ring<T> {
+    type Item = T;
+    type IntoIter = IntoIter<T>;
+
+    fn into_iter(self) -> IntoIter<T> {
+        IntoIter::new(self)
+    }
+}
+
+impl<'a, T> IntoIterator for &'a Ring<T> {
+    type Item = &'a T;
+    type IntoIter = Iter<'a, T>;
+
+    fn into_iter(self) -> Iter<'a, T> {
+        self.iter()
+    }
+}
+
+impl<'a, T> IntoIterator for &'a mut Ring<T> {
+    type Item = &'a mut T;
+    type IntoIter = IterMut<'a, T>;
+
+    fn into_iter(self) -> IterMut<'a, T> {
+        self.iter_mut()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Ring;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    /// A value that counts its own drop, for the tests that are about dropping
+    #[derive(Debug)]
+    struct Noisy(Arc<AtomicUsize>);
+
+    impl Drop for Noisy {
+        fn drop(&mut self) {
+            self.0.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    #[test]
+    fn a_new_ring_is_empty_and_knows_its_room() {
+        let ring: Ring<i32> = Ring::with_capacity(4);
+        assert_eq!(ring.capacity(), 4);
+        assert_eq!(ring.len(), 0);
+        assert!(ring.is_empty());
+        assert!(!ring.is_full());
+    }
+
+    #[test]
+    fn what_goes_in_comes_out_in_the_order_it_went() {
+        let mut ring = Ring::with_capacity(3);
+        for n in 1..=3 {
+            assert_eq!(ring.push(n), Ok(()));
+        }
+        assert!(ring.is_full());
+        assert_eq!(ring.len(), 3);
+        assert_eq!(ring.pop(), Some(1));
+        assert_eq!(ring.pop(), Some(2));
+        assert_eq!(ring.pop(), Some(3));
+        assert_eq!(ring.pop(), None);
+    }
+
+    #[test]
+    fn a_full_ring_gives_the_element_back() {
+        let mut ring = Ring::with_capacity(1);
+        ring.push("first").unwrap();
+        assert_eq!(ring.push("second"), Err("second"));
+        assert_eq!(ring.len(), 1);
+        assert_eq!(ring.pop(), Some("first"));
+        ring.push("second").unwrap();
+        assert_eq!(ring.pop(), Some("second"));
+    }
+
+    #[test]
+    fn the_elements_go_round_the_slots() {
+        let mut ring = Ring::with_capacity(3);
+        for n in 1..=3 {
+            ring.push(n).unwrap();
+        }
+        assert_eq!(ring.pop(), Some(1));
+        ring.push(4).unwrap();
+        assert_eq!(ring.pop(), Some(2));
+        assert_eq!(ring.pop(), Some(3));
+        assert_eq!(ring.pop(), Some(4));
+    }
+
+    #[test]
+    fn a_ring_that_went_round_many_times_keeps_its_order() {
+        let mut ring = Ring::with_capacity(4);
+        for n in 0..1000 {
+            ring.push(n).unwrap();
+            if ring.is_full() {
+                assert_eq!(ring.pop(), Some(n - 3));
+            }
+        }
+    }
+
+    #[test]
+    fn the_front_is_the_oldest_element() {
+        let mut ring = Ring::with_capacity(2);
+        assert_eq!(ring.front(), None);
+        ring.push(String::from("first")).unwrap();
+        ring.push(String::from("second")).unwrap();
+        assert_eq!(ring.front().map(String::as_str), Some("first"));
+        ring.front_mut().unwrap().push_str(" again");
+        assert_eq!(ring.pop(), Some(String::from("first again")));
+        assert_eq!(ring.front().map(String::as_str), Some("second"));
+    }
+
+    #[test]
+    fn an_empty_ring_pops_nothing_however_often_it_is_asked() {
+        let mut ring: Ring<i32> = Ring::with_capacity(2);
+        assert_eq!(ring.pop(), None);
+        assert_eq!(ring.pop(), None);
+        ring.push(1).unwrap();
+        assert_eq!(ring.pop(), Some(1));
+        assert_eq!(ring.pop(), None);
+    }
+
+    #[test]
+    fn clear_takes_the_elements_and_keeps_the_room() {
+        let drops = Arc::new(AtomicUsize::new(0));
+        let mut ring = Ring::with_capacity(3);
+        for _ in 0..3 {
+            ring.push(Noisy(Arc::clone(&drops))).unwrap();
+        }
+        ring.clear();
+        assert_eq!(drops.load(Ordering::Relaxed), 3);
+        assert!(ring.is_empty());
+        assert_eq!(ring.capacity(), 3);
+    }
+
+    #[test]
+    fn the_elements_are_dropped_with_the_ring() {
+        let drops = Arc::new(AtomicUsize::new(0));
+        let mut ring = Ring::with_capacity(4);
+        for _ in 0..4 {
+            ring.push(Noisy(Arc::clone(&drops))).unwrap();
+        }
+        drop(ring.pop());
+        assert_eq!(drops.load(Ordering::Relaxed), 1);
+        drop(ring);
+        assert_eq!(drops.load(Ordering::Relaxed), 4);
+    }
+
+    #[test]
+    #[should_panic(expected = "a ring holds at least one element")]
+    fn a_ring_with_no_room_is_refused() {
+        let _: Ring<i32> = Ring::with_capacity(0);
+    }
+
+    #[test]
+    #[should_panic(expected = "a ring holds elements with a size")]
+    fn a_ring_of_nothing_is_refused() {
+        let _: Ring<()> = Ring::with_capacity(4);
+    }
+
+    #[test]
+    fn the_debug_line_is_the_elements_in_order() {
+        let mut ring = Ring::with_capacity(4);
+        ring.push(1).unwrap();
+        ring.push(2).unwrap();
+        assert_eq!(format!("{ring:?}"), "[1, 2]");
+    }
+
+    #[test]
+    fn a_ring_is_sendable_and_shareable_when_its_elements_are() {
+        fn needs_send<T: Send>() {}
+        fn needs_sync<T: Sync>() {}
+        needs_send::<Ring<String>>();
+        needs_sync::<Ring<String>>();
+    }
+
+    #[test]
+    fn a_ring_can_be_drained_on_another_thread() {
+        let mut ring = Ring::with_capacity(3);
+        for word in ["one", "two", "three"] {
+            ring.push(String::from(word)).unwrap();
+        }
+        let drained = std::thread::spawn(move || {
+            let mut out = Vec::new();
+            while let Some(word) = ring.pop() {
+                out.push(word);
+            }
+            out
+        })
+        .join()
+        .expect("the thread panicked");
+        assert_eq!(drained, ["one", "two", "three"]);
+    }
+
+    #[test]
+    fn the_elements_come_out_of_the_iterator_oldest_first() {
+        let mut ring = Ring::with_capacity(4);
+        for n in 1..=3 {
+            ring.push(n).unwrap();
+        }
+        assert_eq!(ring.iter().copied().collect::<Vec<i32>>(), [1, 2, 3]);
+        assert_eq!(ring.len(), 3, "iterating does not take the elements");
+    }
+
+    #[test]
+    fn the_iterator_knows_how_many_are_left() {
+        let mut ring = Ring::with_capacity(4);
+        for n in 1..=3 {
+            ring.push(n).unwrap();
+        }
+        let mut walk = ring.iter();
+        assert_eq!(walk.len(), 3);
+        assert_eq!(walk.size_hint(), (3, Some(3)));
+        assert_eq!(walk.next(), Some(&1));
+        assert_eq!(walk.next_back(), Some(&3));
+        assert_eq!(walk.len(), 1);
+        assert_eq!(walk.next(), Some(&2));
+        assert_eq!(walk.next(), None);
+        assert_eq!(walk.next_back(), None, "the two ends met and stay met");
+    }
+
+    #[test]
+    fn the_iterator_walks_round_the_wrap() {
+        let mut ring = Ring::with_capacity(3);
+        for n in 1..=3 {
+            ring.push(n).unwrap();
+        }
+        assert_eq!(ring.pop(), Some(1));
+        assert_eq!(ring.pop(), Some(2));
+        ring.push(4).unwrap();
+        ring.push(5).unwrap();
+        assert_eq!(ring.iter().copied().collect::<Vec<i32>>(), [3, 4, 5]);
+        assert_eq!(ring.iter().rev().copied().collect::<Vec<i32>>(), [5, 4, 3]);
+    }
+
+    #[test]
+    fn iter_mut_changes_the_elements_in_place() {
+        let mut ring = Ring::with_capacity(4);
+        for n in 1..=3 {
+            ring.push(n).unwrap();
+        }
+        for n in &mut ring {
+            *n *= 10;
+        }
+        assert_eq!(ring.iter().copied().collect::<Vec<i32>>(), [10, 20, 30]);
+        if let Some(newest) = ring.iter_mut().next_back() {
+            *newest = 0;
+        }
+        assert_eq!(ring.back(), Some(&0));
+    }
+
+    #[test]
+    fn the_index_counts_from_the_oldest_element() {
+        let mut ring = Ring::with_capacity(3);
+        for n in 1..=3 {
+            ring.push(n).unwrap();
+        }
+        assert_eq!(ring.pop(), Some(1));
+        ring.push(4).unwrap();
+        assert_eq!(
+            ring.get(0),
+            Some(&2),
+            "index zero is the oldest, not slot zero"
+        );
+        assert_eq!(ring.get(2), Some(&4));
+        assert_eq!(ring.get(3), None);
+        *ring.get_mut(1).expect("a second element") = 7;
+        assert_eq!(ring.iter().copied().collect::<Vec<i32>>(), [2, 7, 4]);
+    }
+
+    #[test]
+    fn the_newest_element_can_be_looked_at_and_taken() {
+        let mut ring: Ring<i32> = Ring::with_capacity(3);
+        assert_eq!(ring.back(), None);
+        assert_eq!(ring.pop_back(), None);
+        for n in 1..=3 {
+            ring.push(n).unwrap();
+        }
+        assert_eq!(ring.back(), Some(&3));
+        if let Some(newest) = ring.back_mut() {
+            *newest = 30;
+        }
+        assert_eq!(ring.pop_back(), Some(30));
+        assert_eq!(ring.pop(), Some(1));
+        assert_eq!(ring.pop_back(), Some(2));
+        assert!(
+            ring.is_empty(),
+            "taken from both ends until there was nothing left"
+        );
+    }
+
+    #[test]
+    fn a_borrowing_loop_leaves_the_ring_alone() {
+        let mut ring = Ring::with_capacity(4);
+        for n in 1..=3 {
+            ring.push(n).unwrap();
+        }
+        let mut total = 0;
+        for n in &ring {
+            total += n;
+        }
+        assert_eq!(total, 6);
+        assert_eq!(ring.len(), 3);
+        assert_eq!(ring.pop(), Some(1), "the ring is still there to pop from");
+    }
+
+    #[test]
+    fn the_owning_iterator_hands_the_elements_over() {
+        let mut ring = Ring::with_capacity(4);
+        for word in ["one", "two", "three"] {
+            ring.push(word.to_string()).unwrap();
+        }
+        let words: Vec<String> = ring.into_iter().collect();
+        assert_eq!(words, ["one", "two", "three"]);
+    }
+
+    #[test]
+    fn what_the_owning_iterator_leaves_is_dropped_with_it() {
+        let dropped = Arc::new(AtomicUsize::new(0));
+        let mut ring = Ring::with_capacity(4);
+        for _ in 0..4 {
+            ring.push(Noisy(Arc::clone(&dropped))).unwrap();
+        }
+        let mut walk = ring.into_iter();
+        drop(walk.next());
+        drop(walk.next_back());
+        assert_eq!(dropped.load(Ordering::SeqCst), 2);
+        assert_eq!(walk.len(), 2);
+        drop(walk);
+        assert_eq!(
+            dropped.load(Ordering::SeqCst),
+            4,
+            "the two that were left went with the iterator"
+        );
+    }
+}
+RS
+  cat > $L/src/iter.rs <<'RS'
+//! The two borrowing iterators, and the cursor they share.
+//!
+//! Neither of these owns anything. Each holds the ring's pointer, a [`Cursor`] over the slots it
+//! has not handed out yet, and a `PhantomData` that says what that pointer stands for — which is
+//! what ties the references they give out to the borrow of the ring they were made from.
+
+use std::iter::FusedIterator;
+use std::marker::PhantomData;
+use std::ptr::NonNull;
+
+/// Which slots an iterator has left to visit, and in what order
+///
+/// A cursor is three numbers and no pointer: the capacity it counts round, the slot the next
+/// element from the front is in, and how many are left. Taking from the front moves `head` on;
+/// taking from the back only takes one off `left`, because the back is always `head + left - 1`
+/// counting round. The two ends meet when `left` reaches zero, and neither can walk past the
+/// other, which is what makes each slot come out exactly once.
+pub(crate) struct Cursor {
+    cap: usize,
+    head: usize,
+    left: usize,
+}
+
+impl Cursor {
+    /// A cursor over `left` elements from `head`, counting round `cap`
+    pub(crate) fn new(cap: usize, head: usize, left: usize) -> Cursor {
+        Cursor { cap, head, left }
+    }
+
+    /// How many elements have not been handed out
+    pub(crate) fn left(&self) -> usize {
+        self.left
+    }
+
+    /// The slot of the next element from the front, taken out of the cursor
+    pub(crate) fn take_front(&mut self) -> Option<usize> {
+        if self.left == 0 {
+            return None;
+        }
+        let slot = self.head;
+        self.head = (self.head + 1) % self.cap;
+        self.left -= 1;
+        Some(slot)
+    }
+
+    /// The slot of the next element from the back, taken out of the cursor
+    pub(crate) fn take_back(&mut self) -> Option<usize> {
+        if self.left == 0 {
+            return None;
+        }
+        self.left -= 1;
+        Some((self.head + self.left) % self.cap)
+    }
+}
+
+/// A borrowing iterator over a ring, oldest first
+///
+/// Made by [`Ring::iter`](crate::Ring::iter), or by `for element in &ring`. It hands out `&T`, and
+/// the ring stays borrowed for as long as the iterator and for as long as any reference it gave.
+pub struct Iter<'a, T> {
+    ptr: NonNull<T>,
+    cursor: Cursor,
+    /// What the pointer stands for: a shared borrow of the ring's elements, lasting `'a`
+    marker: PhantomData<&'a T>,
+}
+
+impl<'a, T> Iter<'a, T> {
+    /// An iterator over the slots the cursor names
+    ///
+    /// # Safety
+    ///
+    /// `ptr` has to be the ring's pointer and `cursor` its live region, and the ring has to stay
+    /// borrowed and unchanged for `'a` — which is what taking `&'a self` in
+    /// [`Ring::iter`](crate::Ring::iter) arranges.
+    pub(crate) unsafe fn new(ptr: NonNull<T>, cursor: Cursor) -> Iter<'a, T> {
+        Iter {
+            ptr,
+            cursor,
+            marker: PhantomData,
+        }
+    }
+}
+
+impl<'a, T> Iterator for Iter<'a, T> {
+    type Item = &'a T;
+
+    fn next(&mut self) -> Option<&'a T> {
+        let slot = self.cursor.take_front()?;
+        // SAFETY: the slot came from the cursor, so it is inside the allocation and holds a live
+        // element by invariant 4, and the cursor will not name it again. The ring is borrowed for
+        // `'a`, so nothing can move, drop or change that element while the reference lives.
+        Some(unsafe { self.ptr.add(slot).as_ref() })
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        (self.cursor.left(), Some(self.cursor.left()))
+    }
+}
+
+impl<'a, T> DoubleEndedIterator for Iter<'a, T> {
+    fn next_back(&mut self) -> Option<&'a T> {
+        let slot = self.cursor.take_back()?;
+        // SAFETY: as in `next`, with the slot taken off the other end of the same cursor.
+        Some(unsafe { self.ptr.add(slot).as_ref() })
+    }
+}
+
+impl<T> ExactSizeIterator for Iter<'_, T> {}
+
+impl<T> FusedIterator for Iter<'_, T> {}
+
+/// A borrowing iterator that hands out each element to change, oldest first
+///
+/// Made by [`Ring::iter_mut`](crate::Ring::iter_mut), or by `for element in &mut ring`. The ring is
+/// borrowed exclusively for as long as the iterator, so the `&mut T` it gives out are the only way
+/// to reach the elements while it lives.
+pub struct IterMut<'a, T> {
+    ptr: NonNull<T>,
+    cursor: Cursor,
+    /// What the pointer stands for: an exclusive borrow of the ring's elements, lasting `'a`
+    marker: PhantomData<&'a mut T>,
+}
+
+impl<'a, T> IterMut<'a, T> {
+    /// An iterator over the slots the cursor names
+    ///
+    /// # Safety
+    ///
+    /// As [`Iter::new`], and the borrow has to be exclusive: nothing else may reach the elements
+    /// for `'a`, which is what taking `&'a mut self` in
+    /// [`Ring::iter_mut`](crate::Ring::iter_mut) arranges.
+    pub(crate) unsafe fn new(ptr: NonNull<T>, cursor: Cursor) -> IterMut<'a, T> {
+        IterMut {
+            ptr,
+            cursor,
+            marker: PhantomData,
+        }
+    }
+}
+
+impl<'a, T> Iterator for IterMut<'a, T> {
+    type Item = &'a mut T;
+
+    fn next(&mut self) -> Option<&'a mut T> {
+        let slot = self.cursor.take_front()?;
+        // SAFETY: the slot came from the cursor, so it holds a live element by invariant 4, and the
+        // cursor hands each slot out once: no two of these references can be alive for the same
+        // element. The ring is borrowed exclusively for `'a`, so nothing else can reach it at all.
+        Some(unsafe { self.ptr.add(slot).as_mut() })
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        (self.cursor.left(), Some(self.cursor.left()))
+    }
+}
+
+impl<'a, T> DoubleEndedIterator for IterMut<'a, T> {
+    fn next_back(&mut self) -> Option<&'a mut T> {
+        let slot = self.cursor.take_back()?;
+        // SAFETY: as in `next`, with the slot taken off the other end of the same cursor.
+        Some(unsafe { self.ptr.add(slot).as_mut() })
+    }
+}
+
+impl<T> ExactSizeIterator for IterMut<'_, T> {}
+
+impl<T> FusedIterator for IterMut<'_, T> {}
+RS
+  cat > $L/src/into_iter.rs <<'RS'
+//! The owning iterator, which has no `unsafe` in it at all.
+//!
+//! An [`IntoIter`] holds the ring itself, and every step is a `pop` or a `pop_back`. The ring
+//! already drops what it holds and frees its allocation, so there is nothing left in this file to
+//! get wrong: what the iterator does not hand out is dropped when the ring inside it is.
+
+use std::iter::FusedIterator;
+
+use crate::ring::Ring;
+
+/// An owning iterator over a ring, oldest first
+///
+/// Made by `for element in ring`, or by calling `into_iter` on a [`Ring`]. The elements it has not
+/// handed out are dropped with it.
+pub struct IntoIter<T> {
+    ring: Ring<T>,
+}
+
+impl<T> IntoIter<T> {
+    /// An iterator that owns `ring` and hands out its elements
+    pub(crate) fn new(ring: Ring<T>) -> IntoIter<T> {
+        IntoIter { ring }
+    }
+}
+
+impl<T> Iterator for IntoIter<T> {
+    type Item = T;
+
+    fn next(&mut self) -> Option<T> {
+        self.ring.pop()
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        (self.ring.len(), Some(self.ring.len()))
+    }
+}
+
+impl<T> DoubleEndedIterator for IntoIter<T> {
+    fn next_back(&mut self) -> Option<T> {
+        self.ring.pop_back()
+    }
+}
+
+impl<T> ExactSizeIterator for IntoIter<T> {}
+
+impl<T> FusedIterator for IntoIter<T> {}
+RS
+  cat > $L/examples/window.rs <<'RS'
+//! The last few of something: a ring as a window, with the caller deciding what a full one means.
+
+use ring::Ring;
+
+fn main() {
+    let mut window = Ring::with_capacity(4);
+    for n in 1..=10 {
+        if window.push(n).is_err() {
+            window.pop();
+            window.push(n).expect("a pop made room");
+        }
+        println!(
+            "{n:>2} in: {} of {}, oldest {:?}",
+            window.len(),
+            window.capacity(),
+            window.front()
+        );
+    }
+    print!("the last four:");
+    while let Some(n) = window.pop() {
+        print!(" {n}");
+    }
+    println!();
+}
+RS
+  cat > $L/examples/mean.rs <<'RS'
+//! The mean of the last few readings, with the window kept in a ring.
+
+use ring::Ring;
+
+fn main() {
+    let mut window = Ring::with_capacity(5);
+    for reading in [12.0, 15.5, 11.0, 18.0, 14.5, 13.0, 16.0_f64] {
+        if window.is_full() {
+            window.pop();
+        }
+        window.push(reading).unwrap();
+        let mean = window.iter().sum::<f64>() / window.len() as f64;
+        let oldest = window.front().copied().unwrap_or_default();
+        println!(
+            "{reading:5.1} -> {} in the window, mean {mean:5.2}, oldest {oldest:5.1}",
+            window.len()
+        );
+    }
+    for reading in &mut window {
+        *reading = reading.round();
+    }
+    let rounded: Vec<String> = window.iter().map(|r| format!("{r:.0}")).collect();
+    println!("rounded: {}", rounded.join(" "));
+    let biggest = window.into_iter().reduce(f64::max).unwrap_or_default();
+    println!("biggest: {biggest:.1}");
+}
+RS
+}
+
+# ring_index_todo: lesson 3 with get, get_mut and pop_back left to write
+ring_index_todo() {
+  ring_iter
+  python3 - $L/src/ring.rs <<'PY'
+import sys
+p = sys.argv[1]
+t = open(p).read()
+def cut(t, head, tail, body):
+    a = t.index(head) + len(head)
+    b = t.index(tail, a)
+    return t[:a] + body + t[b:]
+t = cut(t, "    pub fn get(&self, index: usize) -> Option<&T> {\n",
+        "\n    }\n\n    /// The element ", '        todo!("the element at an index")')
+t = cut(t, "    pub fn get_mut(&mut self, index: usize) -> Option<&mut T> {\n",
+        "\n    }\n\n    /// A look at the newest element", '        todo!("the element at an index, to change")')
+t = cut(t, "    pub fn pop_back(&mut self) -> Option<T> {\n",
+        "\n    }\n\n    /// The elements, oldest first", '        todo!("take the newest element")')
+open(p, "w").write(t)
+PY
+}
+
+# ring_cursor_todo: lesson 3 with the cursor's two takers and the four iterator bodies left to write
+ring_cursor_todo() {
+  ring_iter
+  python3 - $L/src/iter.rs <<'PY'
+import sys
+p = sys.argv[1]
+t = open(p).read()
+def cut(t, head, tail, body):
+    a = t.index(head) + len(head)
+    b = t.index(tail, a)
+    return t[:a] + body + t[b:]
+t = cut(t, "    pub(crate) fn take_front(&mut self) -> Option<usize> {\n",
+        "\n    }\n\n    /// The slot of the next element from the back",
+        '        todo!("the slot of the next element from the front")')
+t = cut(t, "    pub(crate) fn take_back(&mut self) -> Option<usize> {\n",
+        "\n    }\n}", '        todo!("the slot of the next element from the back")')
+t = cut(t, "    fn next(&mut self) -> Option<&'a T> {\n",
+        "\n    }\n\n    fn size_hint", '        todo!("a shared reference to the next element")')
+t = cut(t, "    fn next_back(&mut self) -> Option<&'a T> {\n",
+        "\n    }\n}", '        todo!("a shared reference to the last element")')
+t = cut(t, "    fn next(&mut self) -> Option<&'a mut T> {\n",
+        "\n    }\n\n    fn size_hint", '        todo!("an exclusive reference to the next element")')
+t = cut(t, "    fn next_back(&mut self) -> Option<&'a mut T> {\n",
+        "\n    }\n}", '        todo!("an exclusive reference to the last element")')
+open(p, "w").write(t)
+PY
+}
