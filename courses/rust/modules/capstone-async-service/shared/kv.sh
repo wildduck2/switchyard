@@ -2272,3 +2272,925 @@ t = t.replace(body, '    todo!("wait for whichever signal comes first, say which
 open(p, "w").write(t)
 PY
 }
+
+# kv_client: lesson 6's end, both ends of the protocol, the `kv` program and the tests that run it
+kv_client() {
+  kv_trace
+  mkdir -p $L/src/bin $L/tests
+  cat > $L/Cargo.toml <<'TOML'
+[package]
+name = "kvd"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bytes = "1.12.1"
+clap = { version = "4.6.7", features = ["derive"] }
+futures = "0.3.34"
+tokio = { version = "1.53.3", features = ["rt-multi-thread", "macros", "net", "io-util", "fs", "time", "sync", "signal"] }
+tokio-util = { version = "0.7.20", features = ["codec"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+
+[dev-dependencies]
+tokio = { version = "1.53.3", features = ["process"] }
+TOML
+  cat > $L/src/proto.rs <<'RS'
+//! The words of the protocol: what a client can ask for, what the server answers, and what it
+//! says about a line that asks for nothing it knows.
+
+use std::{error::Error, fmt};
+
+/// The longest key the server takes, in bytes
+pub const MAX_KEY: usize = 64;
+
+/// What a client asks for, one request a line
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Request {
+    /// `PING`: is the server there
+    Ping,
+    /// `GET KEY`: what a key holds
+    Get(String),
+    /// `SET KEY VALUE`: give a key this value, which may have spaces in it
+    Set(String, String),
+    /// `DEL KEY`: take a key away
+    Del(String),
+    /// `COUNT`: how many keys there are
+    Count,
+    /// `QUIT`: the client is done
+    Quit,
+}
+
+/// What the server answers, one response a line
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Response {
+    /// `PONG`, for a `PING`
+    Pong,
+    /// `OK`, for a `SET`, and for a `DEL` that found the key
+    Ok,
+    /// `VALUE VALUE`, for a `GET` that found the key
+    Value(String),
+    /// `NIL`, for a `GET` or a `DEL` whose key isn't there
+    Nil,
+    /// `COUNT N`, for a `COUNT`
+    Count(usize),
+    /// `BYE`, for a `QUIT`: the last line of the connection
+    Bye,
+    /// `ERR MESSAGE`, for a line the server can make nothing of
+    Err(String),
+}
+
+/// A line that asks for nothing the server knows: it answers `ERR` and reads the next one
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BadRequest {
+    /// The line had nothing on it
+    Empty,
+    /// The first word isn't a command
+    Unknown(String),
+    /// The command is one, and this isn't the shape it takes
+    Arity(&'static str),
+    /// The key is empty or longer than `MAX_KEY`, with its length in bytes
+    Key(usize),
+}
+
+impl fmt::Display for Request {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Request::Ping => write!(f, "PING"),
+            Request::Get(key) => write!(f, "GET {key}"),
+            Request::Set(key, value) => write!(f, "SET {key} {value}"),
+            Request::Del(key) => write!(f, "DEL {key}"),
+            Request::Count => write!(f, "COUNT"),
+            Request::Quit => write!(f, "QUIT"),
+        }
+    }
+}
+
+impl fmt::Display for Response {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Response::Pong => write!(f, "PONG"),
+            Response::Ok => write!(f, "OK"),
+            Response::Value(value) => write!(f, "VALUE {value}"),
+            Response::Nil => write!(f, "NIL"),
+            Response::Count(count) => write!(f, "COUNT {count}"),
+            Response::Bye => write!(f, "BYE"),
+            Response::Err(message) => write!(f, "ERR {message}"),
+        }
+    }
+}
+
+impl fmt::Display for BadRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            BadRequest::Empty => write!(f, "empty request"),
+            BadRequest::Unknown(word) => write!(f, "unknown command {word:?}"),
+            BadRequest::Arity(takes) => write!(f, "expected {takes}"),
+            BadRequest::Key(size) => write!(f, "a key is 1 to {MAX_KEY} bytes, not {size}"),
+        }
+    }
+}
+
+impl Error for BadRequest {}
+
+/// The key `rest` holds, if it is one key and nothing else
+fn key(rest: &str, takes: &'static str) -> Result<String, BadRequest> {
+    if rest.is_empty() || rest.contains(' ') {
+        return Err(BadRequest::Arity(takes));
+    }
+    if rest.len() > MAX_KEY {
+        return Err(BadRequest::Key(rest.len()));
+    }
+    Ok(rest.to_string())
+}
+
+impl Request {
+    /// Whether this request changes the store, and so belongs in the log
+    pub fn is_change(&self) -> bool {
+        matches!(self, Request::Set(..) | Request::Del(..))
+    }
+
+    /// The request a line asks for, or why it isn't one
+    ///
+    /// The command word is read without its case, and a trailing carriage return is dropped, so a
+    /// client that ends its lines with CRLF is understood.
+    ///
+    /// ```
+    /// use kvd::proto::Request;
+    ///
+    /// assert_eq!(Request::parse("get a"), Ok(Request::Get("a".to_string())));
+    /// assert_eq!(
+    ///     Request::parse("SET a hello world"),
+    ///     Ok(Request::Set("a".to_string(), "hello world".to_string()))
+    /// );
+    /// assert_eq!(Request::parse("GET").unwrap_err().to_string(), "expected GET KEY");
+    /// ```
+    pub fn parse(line: &str) -> Result<Request, BadRequest> {
+        let line = line.trim_end_matches('\r');
+        if line.is_empty() {
+            return Err(BadRequest::Empty);
+        }
+        let (word, rest) = line.split_once(' ').unwrap_or((line, ""));
+        match word.to_ascii_uppercase().as_str() {
+            "PING" if rest.is_empty() => Ok(Request::Ping),
+            "PING" => Err(BadRequest::Arity("PING")),
+            "COUNT" if rest.is_empty() => Ok(Request::Count),
+            "COUNT" => Err(BadRequest::Arity("COUNT")),
+            "QUIT" if rest.is_empty() => Ok(Request::Quit),
+            "QUIT" => Err(BadRequest::Arity("QUIT")),
+            "GET" => Ok(Request::Get(key(rest, "GET KEY")?)),
+            "DEL" => Ok(Request::Del(key(rest, "DEL KEY")?)),
+            "SET" => match rest.split_once(' ') {
+                Some((_, "")) => Err(BadRequest::Arity("SET KEY VALUE")),
+                Some((name, value)) => {
+                    Ok(Request::Set(key(name, "SET KEY VALUE")?, value.to_string()))
+                }
+                None => Err(BadRequest::Arity("SET KEY VALUE")),
+            },
+            _ => Err(BadRequest::Unknown(word.to_string())),
+        }
+    }
+}
+
+/// A line the server sent that isn't an answer this client knows
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BadResponse {
+    /// The line had nothing on it
+    Empty,
+    /// The first word isn't an answer
+    Unknown(String),
+    /// The answer is one, and this isn't the shape it takes
+    Shape(&'static str),
+    /// A `COUNT` came back with something that isn't a number
+    Count(String),
+}
+
+impl fmt::Display for BadResponse {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            BadResponse::Empty => write!(f, "empty answer"),
+            BadResponse::Unknown(word) => write!(f, "unknown answer {word:?}"),
+            BadResponse::Shape(takes) => write!(f, "expected {takes}"),
+            BadResponse::Count(rest) => write!(f, "a count is a number, not {rest:?}"),
+        }
+    }
+}
+
+impl Error for BadResponse {}
+
+/// The answer a word on its own carries, or why the rest of the line shouldn't be there
+fn bare(rest: &str, answer: Response, takes: &'static str) -> Result<Response, BadResponse> {
+    if rest.is_empty() {
+        Ok(answer)
+    } else {
+        Err(BadResponse::Shape(takes))
+    }
+}
+
+/// The rest of the line as one piece, for the two answers that carry one, or why it isn't there
+fn taking(rest: &str, takes: &'static str) -> Result<String, BadResponse> {
+    if rest.is_empty() {
+        Err(BadResponse::Shape(takes))
+    } else {
+        Ok(rest.to_string())
+    }
+}
+
+impl Response {
+    /// The answer a line carries, or why it isn't one
+    ///
+    /// The server's answers are written by a machine, so this is strict where `Request::parse` is
+    /// forgiving: the words are uppercase and the shapes are exact. A trailing carriage return is
+    /// dropped all the same, because a line is parsed without knowing what carried it.
+    ///
+    /// ```
+    /// use kvd::proto::Response;
+    ///
+    /// assert_eq!(Response::parse("PONG"), Ok(Response::Pong));
+    /// assert_eq!(
+    ///     Response::parse("VALUE hello world"),
+    ///     Ok(Response::Value("hello world".to_string()))
+    /// );
+    /// assert_eq!(Response::parse("pong").unwrap_err().to_string(), "unknown answer \"pong\"");
+    /// ```
+    pub fn parse(line: &str) -> Result<Response, BadResponse> {
+        let line = line.trim_end_matches('\r');
+        if line.is_empty() {
+            return Err(BadResponse::Empty);
+        }
+        let (word, rest) = line.split_once(' ').unwrap_or((line, ""));
+        match word {
+            "PONG" => bare(rest, Response::Pong, "PONG"),
+            "OK" => bare(rest, Response::Ok, "OK"),
+            "NIL" => bare(rest, Response::Nil, "NIL"),
+            "BYE" => bare(rest, Response::Bye, "BYE"),
+            "VALUE" => taking(rest, "VALUE VALUE").map(Response::Value),
+            "ERR" => taking(rest, "ERR MESSAGE").map(Response::Err),
+            "COUNT" => match rest.parse() {
+                Ok(count) => Ok(Response::Count(count)),
+                Err(_) => Err(BadResponse::Count(rest.to_string())),
+            },
+            _ => Err(BadResponse::Unknown(word.to_string())),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BadRequest, Request, Response};
+
+    #[test]
+    fn the_commands_that_take_nothing() {
+        assert_eq!(Request::parse("PING"), Ok(Request::Ping));
+        assert_eq!(Request::parse("COUNT"), Ok(Request::Count));
+        assert_eq!(Request::parse("QUIT"), Ok(Request::Quit));
+        assert_eq!(Request::parse("PING now"), Err(BadRequest::Arity("PING")));
+    }
+
+    #[test]
+    fn a_key_and_a_value() {
+        assert_eq!(Request::parse("GET a"), Ok(Request::Get("a".to_string())));
+        assert_eq!(Request::parse("DEL a"), Ok(Request::Del("a".to_string())));
+        assert_eq!(
+            Request::parse("SET greeting hello world"),
+            Ok(Request::Set(
+                "greeting".to_string(),
+                "hello world".to_string()
+            ))
+        );
+    }
+
+    #[test]
+    fn the_command_word_without_its_case() {
+        assert_eq!(Request::parse("ping"), Ok(Request::Ping));
+        assert_eq!(Request::parse("Get a"), Ok(Request::Get("a".to_string())));
+    }
+
+    #[test]
+    fn a_line_a_client_ended_with_crlf() {
+        assert_eq!(Request::parse("PING\r"), Ok(Request::Ping));
+        assert_eq!(
+            Request::parse("SET a 1\r"),
+            Ok(Request::Set("a".to_string(), "1".to_string()))
+        );
+    }
+
+    #[test]
+    fn what_isnt_a_request_says_why() {
+        let long = format!("GET {}", "k".repeat(65));
+        let lines = ["", "NOPE a", "GET", "GET a b", "SET a", long.as_str()];
+        let messages = lines.map(|line| Request::parse(line).unwrap_err().to_string());
+        assert_eq!(
+            messages,
+            [
+                "empty request",
+                "unknown command \"NOPE\"",
+                "expected GET KEY",
+                "expected GET KEY",
+                "expected SET KEY VALUE",
+                "a key is 1 to 64 bytes, not 65",
+            ]
+        );
+    }
+
+    #[test]
+    fn the_answers_are_lines() {
+        let answers = [
+            Response::Pong,
+            Response::Ok,
+            Response::Value("hello world".to_string()),
+            Response::Nil,
+            Response::Count(3),
+            Response::Bye,
+            Response::Err("empty request".to_string()),
+        ];
+        assert_eq!(
+            answers.map(|answer| answer.to_string()),
+            [
+                "PONG",
+                "OK",
+                "VALUE hello world",
+                "NIL",
+                "COUNT 3",
+                "BYE",
+                "ERR empty request",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_request_prints_as_the_line_it_was_read_from() {
+        for line in [
+            "PING",
+            "COUNT",
+            "QUIT",
+            "GET a",
+            "DEL a",
+            "SET a hello world",
+        ] {
+            assert_eq!(Request::parse(line).unwrap().to_string(), line);
+        }
+    }
+
+    #[test]
+    fn only_set_and_del_change_the_store() {
+        assert!(Request::parse("SET a 1").unwrap().is_change());
+        assert!(Request::parse("DEL a").unwrap().is_change());
+        assert!(!Request::parse("GET a").unwrap().is_change());
+        assert!(!Request::parse("PING").unwrap().is_change());
+        assert!(!Request::parse("COUNT").unwrap().is_change());
+    }
+
+    #[test]
+    fn every_answer_parses_back_from_its_own_line() {
+        let answers = [
+            Response::Pong,
+            Response::Ok,
+            Response::Value("hello world".to_string()),
+            Response::Nil,
+            Response::Count(3),
+            Response::Bye,
+            Response::Err("empty request".to_string()),
+        ];
+        for answer in answers {
+            assert_eq!(Response::parse(&answer.to_string()), Ok(answer));
+        }
+    }
+
+    #[test]
+    fn what_isnt_an_answer_says_why() {
+        let lines = ["", "pong", "PONG now", "VALUE", "ERR", "COUNT many"];
+        let messages = lines.map(|line| Response::parse(line).unwrap_err().to_string());
+        assert_eq!(
+            messages,
+            [
+                "empty answer",
+                "unknown answer \"pong\"",
+                "expected PONG",
+                "expected VALUE VALUE",
+                "expected ERR MESSAGE",
+                "a count is a number, not \"many\"",
+            ]
+        );
+    }
+
+    #[test]
+    fn an_answer_that_arrived_with_a_carriage_return() {
+        assert_eq!(Response::parse("OK\r"), Ok(Response::Ok));
+        assert_eq!(
+            Response::parse("VALUE 1\r"),
+            Ok(Response::Value("1".to_string()))
+        );
+    }
+}
+RS
+  cat > $L/src/client.rs <<'RS'
+//! The client side of the protocol: a connection that sends a request and reads the answer.
+
+use crate::proto::{BadResponse, Request, Response};
+use futures::{SinkExt, StreamExt};
+use std::{error::Error, fmt, io, net::SocketAddr};
+use tokio::net::TcpStream;
+use tokio_util::codec::{Framed, LinesCodec, LinesCodecError};
+
+/// The longest answer line the client reads, in bytes, the newline not counted
+pub const MAX_ANSWER: usize = 4096;
+
+/// Why a request got no answer
+///
+/// A server that answers `ERR` has answered: that is a `Response`, not one of these. These are the
+/// three ways there is no answer at all.
+#[derive(Debug)]
+pub enum ClientError {
+    /// The connection went wrong, or the server sent a line too long to read
+    Frames(LinesCodecError),
+    /// The server closed the connection without answering
+    Closed,
+    /// The server said something that isn't an answer in this protocol
+    Bad(BadResponse),
+}
+
+impl fmt::Display for ClientError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ClientError::Frames(e) => write!(f, "{e}"),
+            ClientError::Closed => write!(f, "the server closed without answering"),
+            ClientError::Bad(bad) => write!(f, "{bad}"),
+        }
+    }
+}
+
+impl Error for ClientError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            ClientError::Frames(e) => Some(e),
+            ClientError::Bad(bad) => Some(bad),
+            ClientError::Closed => None,
+        }
+    }
+}
+
+impl From<LinesCodecError> for ClientError {
+    fn from(e: LinesCodecError) -> ClientError {
+        ClientError::Frames(e)
+    }
+}
+
+impl From<BadResponse> for ClientError {
+    fn from(bad: BadResponse) -> ClientError {
+        ClientError::Bad(bad)
+    }
+}
+
+/// A connection to a `kvd` server
+///
+/// One request at a time, each answered before the next is sent, which is what the protocol
+/// promises. A program that wants more at once opens more clients.
+pub struct Client {
+    frames: Framed<TcpStream, LinesCodec>,
+}
+
+impl Client {
+    /// Connect to a server
+    pub async fn connect(addr: SocketAddr) -> io::Result<Client> {
+        let socket = TcpStream::connect(addr).await?;
+        Ok(Client {
+            frames: Framed::new(socket, LinesCodec::new_with_max_length(MAX_ANSWER)),
+        })
+    }
+
+    /// Send one request and read the one answer
+    pub async fn call(&mut self, request: Request) -> Result<Response, ClientError> {
+        self.frames.send(request.to_string()).await?;
+        match self.frames.next().await {
+            Some(line) => Ok(Response::parse(&line?)?),
+            None => Err(ClientError::Closed),
+        }
+    }
+
+    /// Ask whether the server is there
+    pub async fn ping(&mut self) -> Result<Response, ClientError> {
+        self.call(Request::Ping).await
+    }
+
+    /// What a key holds
+    pub async fn get(&mut self, key: &str) -> Result<Response, ClientError> {
+        self.call(Request::Get(key.to_string())).await
+    }
+
+    /// Give a key a value
+    pub async fn set(&mut self, key: &str, value: &str) -> Result<Response, ClientError> {
+        self.call(Request::Set(key.to_string(), value.to_string()))
+            .await
+    }
+
+    /// Take a key away
+    pub async fn del(&mut self, key: &str) -> Result<Response, ClientError> {
+        self.call(Request::Del(key.to_string())).await
+    }
+
+    /// How many keys there are
+    pub async fn count(&mut self) -> Result<Response, ClientError> {
+        self.call(Request::Count).await
+    }
+
+    /// Say goodbye, and read the last line of the connection
+    pub async fn quit(&mut self) -> Result<Response, ClientError> {
+        self.call(Request::Quit).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Client, ClientError};
+    use crate::{
+        proto::{Request, Response},
+        server::{self, Limits},
+        service::Service,
+    };
+    use std::{net::SocketAddr, sync::Arc};
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpListener,
+    };
+    use tokio_util::sync::CancellationToken;
+
+    /// The real server on a port the operating system picked, and the token that stops it
+    async fn server() -> (SocketAddr, CancellationToken) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let shutdown = CancellationToken::new();
+        tokio::spawn(server::serve(
+            listener,
+            Arc::new(Service::in_memory()),
+            Limits::default(),
+            shutdown.clone(),
+        ));
+        (addr, shutdown)
+    }
+
+    /// Something that is not the server: it reads one request, says this line if there is one,
+    /// and closes. Reading first is what makes the close a hang-up rather than a reset.
+    async fn answers_with(line: Option<&'static str>) -> SocketAddr {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut read = [0u8; 64];
+            let _ = socket.read(&mut read).await;
+            if let Some(line) = line {
+                let _ = socket.write_all(format!("{line}\n").as_bytes()).await;
+            }
+        });
+        addr
+    }
+
+    #[tokio::test]
+    async fn a_session_through_the_client() {
+        let (addr, _stop) = server().await;
+        let mut client = Client::connect(addr).await.unwrap();
+        assert_eq!(client.ping().await.unwrap(), Response::Pong);
+        assert_eq!(
+            client.set("greeting", "hello world").await.unwrap(),
+            Response::Ok
+        );
+        assert_eq!(
+            client.get("greeting").await.unwrap(),
+            Response::Value("hello world".to_string())
+        );
+        assert_eq!(client.count().await.unwrap(), Response::Count(1));
+        assert_eq!(client.del("greeting").await.unwrap(), Response::Ok);
+        assert_eq!(client.get("greeting").await.unwrap(), Response::Nil);
+        assert_eq!(client.quit().await.unwrap(), Response::Bye);
+    }
+
+    #[tokio::test]
+    async fn a_refusal_is_an_answer_and_not_an_error() {
+        let (addr, _stop) = server().await;
+        let mut client = Client::connect(addr).await.unwrap();
+        let long = "k".repeat(65);
+        assert_eq!(
+            client.get(&long).await.unwrap(),
+            Response::Err("a key is 1 to 64 bytes, not 65".to_string())
+        );
+        assert_eq!(client.ping().await.unwrap(), Response::Pong);
+    }
+
+    #[tokio::test]
+    async fn a_server_that_hangs_up_without_answering() {
+        let mut client = Client::connect(answers_with(None).await).await.unwrap();
+        let answer = client.call(Request::Ping).await;
+        assert!(matches!(answer, Err(ClientError::Closed)), "{answer:?}");
+    }
+
+    #[tokio::test]
+    async fn a_line_that_isnt_an_answer_at_all() {
+        let mut client = Client::connect(answers_with(Some("WHAT")).await)
+            .await
+            .unwrap();
+        let answer = client.call(Request::Ping).await;
+        assert_eq!(answer.unwrap_err().to_string(), "unknown answer \"WHAT\"");
+    }
+}
+RS
+  cat > $L/src/lib.rs <<'RS'
+//! kvd: a key-value server with a line protocol.
+//!
+//! The library is the whole service and now both ends of the protocol: the words, the frames, the
+//! store, the log that outlives the process, the server with its limits and its orderly stop, and
+//! a client that speaks to it. The two binaries are thin: `src/main.rs` is the server, and
+//! `src/bin/kv.rs` is one request from a command line.
+#![warn(missing_docs)]
+
+pub mod client;
+pub mod codec;
+pub mod log;
+pub mod proto;
+pub mod server;
+pub mod service;
+pub mod store;
+RS
+  cat > $L/src/bin/kv.rs <<'RS'
+//! The `kv` client: one request from the command line, the answer on standard output.
+
+use clap::{Parser, Subcommand};
+use kvd::{
+    client::Client,
+    proto::{Request, Response},
+};
+use std::{net::SocketAddr, process::ExitCode};
+
+/// A client for a kvd server
+#[derive(Debug, Parser)]
+#[command(version, about)]
+struct Args {
+    /// The server to talk to
+    #[arg(long, value_name = "ADDR", default_value = "127.0.0.1:8080")]
+    addr: SocketAddr,
+
+    /// What to ask for
+    #[command(subcommand)]
+    command: Command,
+}
+
+/// The requests the protocol has, one subcommand each
+#[derive(Debug, Subcommand)]
+enum Command {
+    /// Ask whether the server is there
+    Ping,
+    /// What a key holds
+    Get {
+        /// The key to read
+        key: String,
+    },
+    /// Give a key a value, which may be several words
+    Set {
+        /// The key to write
+        key: String,
+        /// The value, taken as the rest of the line
+        #[arg(required = true)]
+        value: Vec<String>,
+    },
+    /// Take a key away
+    Del {
+        /// The key to remove
+        key: String,
+    },
+    /// How many keys there are
+    Count,
+}
+
+impl From<Command> for Request {
+    fn from(command: Command) -> Request {
+        match command {
+            Command::Ping => Request::Ping,
+            Command::Get { key } => Request::Get(key),
+            Command::Set { key, value } => Request::Set(key, value.join(" ")),
+            Command::Del { key } => Request::Del(key),
+            Command::Count => Request::Count,
+        }
+    }
+}
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    let args = Args::parse();
+    let mut client = match Client::connect(args.addr).await {
+        Ok(client) => client,
+        Err(e) => {
+            eprintln!("kv: {}: {e}", args.addr);
+            return ExitCode::from(2);
+        }
+    };
+    let answer = match client.call(args.command.into()).await {
+        Ok(answer) => answer,
+        Err(e) => {
+            eprintln!("kv: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    println!("{answer}");
+    if matches!(answer, Response::Err(_)) {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+RS
+  cat > $L/tests/end_to_end.rs <<'RS'
+//! The two programs, a real socket and a real log: what the unit tests cannot reach.
+
+use kvd::{client::Client, proto::Response};
+use std::{
+    net::SocketAddr,
+    path::{Path, PathBuf},
+    process::{ExitStatus, Stdio},
+    time::Duration,
+};
+use tokio::{
+    io::{AsyncBufReadExt, BufReader},
+    process::{Child, ChildStdout, Command},
+    time::timeout,
+};
+
+/// How long a test waits for a program that ought to have got there by now
+const PATIENCE: Duration = Duration::from_secs(10);
+
+/// A log of this test's own, gone before the test starts
+fn log_for(test: &str) -> PathBuf {
+    let path = std::env::temp_dir().join(format!("kvd-end-to-end-{test}.log"));
+    let _ = std::fs::remove_file(&path);
+    path
+}
+
+/// A `kvd` of this test's own, on a port the operating system picked
+struct Server {
+    child: Child,
+    addr: SocketAddr,
+}
+
+impl Server {
+    /// Start the server that this crate builds, and wait for it to say where it is listening
+    async fn start(log: &Path) -> Server {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_kvd"))
+            .arg("--addr")
+            .arg("127.0.0.1:0")
+            .arg("--log")
+            .arg(log)
+            .stdout(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .expect("kvd did not start");
+        let stdout = child.stdout.take().expect("kvd has no standard output");
+        let addr = timeout(PATIENCE, listening(stdout))
+            .await
+            .expect("kvd never said it was listening");
+        Server { child, addr }
+    }
+
+    /// A client connected to this server
+    async fn client(&self) -> Client {
+        Client::connect(self.addr)
+            .await
+            .expect("the server refused a connection")
+    }
+
+    /// Ask for an orderly stop, and wait for the exit status
+    ///
+    /// `Child::kill` sends the one signal the server cannot handle, so a test about stopping
+    /// cleanly has to send `SIGTERM` itself. That is either a dependency on `libc` for one call,
+    /// or the program every Unix already has.
+    async fn stop(mut self) -> ExitStatus {
+        let pid = self
+            .child
+            .id()
+            .expect("the server has already gone")
+            .to_string();
+        let killed = Command::new("kill")
+            .arg("-TERM")
+            .arg(&pid)
+            .status()
+            .await
+            .unwrap();
+        assert!(killed.success(), "kill said no");
+        timeout(PATIENCE, self.child.wait())
+            .await
+            .expect("kvd did not stop")
+            .unwrap()
+    }
+}
+
+/// Read the server's own log until it says the address it is listening on
+async fn listening(stdout: ChildStdout) -> SocketAddr {
+    let mut lines = BufReader::new(stdout).lines();
+    while let Some(line) = lines.next_line().await.unwrap() {
+        if let Some(rest) = line.split("addr=").nth(1) {
+            let addr = rest.split_whitespace().next().unwrap();
+            return addr.parse().expect("that isn't an address");
+        }
+    }
+    panic!("kvd stopped without saying where it was listening")
+}
+
+/// Run the client program against a server, and give back what it printed and its exit code
+async fn kv(addr: SocketAddr, args: &[&str]) -> (String, Option<i32>) {
+    let output = Command::new(env!("CARGO_BIN_EXE_kv"))
+        .arg("--addr")
+        .arg(addr.to_string())
+        .args(args)
+        .output()
+        .await
+        .expect("kv did not start");
+    let printed = String::from_utf8(output.stdout).unwrap();
+    (printed.trim_end().to_string(), output.status.code())
+}
+
+#[tokio::test]
+async fn a_session_against_the_server_that_was_built() {
+    let server = Server::start(&log_for("session")).await;
+    let mut client = server.client().await;
+    assert_eq!(client.ping().await.unwrap(), Response::Pong);
+    assert_eq!(
+        client.set("greeting", "hello world").await.unwrap(),
+        Response::Ok
+    );
+    assert_eq!(
+        client.get("greeting").await.unwrap(),
+        Response::Value("hello world".to_string())
+    );
+    assert_eq!(client.quit().await.unwrap(), Response::Bye);
+    assert!(server.stop().await.success(), "kvd did not exit 0");
+}
+
+#[tokio::test]
+async fn what_was_set_outlives_the_server() {
+    let log = log_for("restart");
+    let first = Server::start(&log).await;
+    assert_eq!(
+        first.client().await.set("a", "1").await.unwrap(),
+        Response::Ok
+    );
+    assert!(first.stop().await.success(), "kvd did not exit 0");
+    let second = Server::start(&log).await;
+    assert_eq!(
+        second.client().await.get("a").await.unwrap(),
+        Response::Value("1".to_string())
+    );
+    assert!(second.stop().await.success(), "kvd did not exit 0");
+}
+
+#[tokio::test]
+async fn the_client_program_prints_the_answer_and_says_how_it_went() {
+    let server = Server::start(&log_for("program")).await;
+    assert_eq!(
+        kv(server.addr, &["set", "greeting", "hello", "world"]).await,
+        ("OK".to_string(), Some(0))
+    );
+    assert_eq!(
+        kv(server.addr, &["get", "greeting"]).await,
+        ("VALUE hello world".to_string(), Some(0))
+    );
+    assert_eq!(
+        kv(server.addr, &["count"]).await,
+        ("COUNT 1".to_string(), Some(0))
+    );
+    assert_eq!(
+        kv(server.addr, &["get", &"k".repeat(65)]).await,
+        ("ERR a key is 1 to 64 bytes, not 65".to_string(), Some(1))
+    );
+    assert!(server.stop().await.success(), "kvd did not exit 0");
+}
+RS
+}
+
+# kv_answer_todo: lesson 6 with `Response::parse` left to write, so everything that reads an answer
+# fails and everything that only writes a request passes
+kv_answer_todo() {
+  kv_client
+  python3 - $L/src/proto.rs <<'PY'
+import sys
+p = sys.argv[1]
+t = open(p).read()
+head = "    pub fn parse(line: &str) -> Result<Response, BadResponse> {"
+start = t.index(head)
+end = t.index("\n    }\n}\n", start)
+t = t[:start] + head + '\n        todo!("read the answer")' + t[end:]
+open(p, "w").write(t)
+PY
+}
+
+# kv_call_todo: lesson 6 with `Client::call` left to write, so the client is there, connects, and
+# answers nothing
+kv_call_todo() {
+  kv_client
+  python3 - $L/src/client.rs <<'PY'
+import sys
+p = sys.argv[1]
+t = open(p).read()
+head = "    pub async fn call(&mut self, request: Request) -> Result<Response, ClientError> {"
+start = t.index(head)
+end = t.index("\n    }\n", start)
+t = t[:start] + head + '\n        todo!("send the request and read the one answer")' + t[end:]
+open(p, "w").write(t)
+PY
+}
