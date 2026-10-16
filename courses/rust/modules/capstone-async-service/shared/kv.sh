@@ -1352,3 +1352,397 @@ t = t.replace(body, '        todo!("answer the request, with the change logged f
 open(p, "w").write(t)
 PY
 }
+
+# kv_limits: lesson 4's end, a cap on the connections served at once and a limit on how long one of
+# them may say nothing, both of them on the command line
+kv_limits() {
+  kv_log
+  cat > $L/Cargo.toml <<'TOML'
+[package]
+name = "kvd"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bytes = "1.12.1"
+clap = { version = "4.6.7", features = ["derive"] }
+futures = "0.3.34"
+tokio = { version = "1.53.3", features = ["rt-multi-thread", "macros", "net", "io-util", "fs", "time", "sync"] }
+tokio-util = { version = "0.7.20", features = ["codec"] }
+TOML
+  cat > $L/src/server.rs <<'RS'
+//! The server: a listener, a task for each connection, and the limits on both.
+
+use crate::{
+    codec::{Codec, CodecError},
+    proto::{Request, Response},
+    service::Service,
+};
+use futures::{SinkExt, StreamExt};
+use std::{io, sync::Arc, time::Duration};
+use tokio::{
+    net::{TcpListener, TcpStream},
+    sync::Semaphore,
+    time::timeout,
+};
+use tokio_util::codec::Framed;
+
+/// How many clients at once, and how long one of them may say nothing
+#[derive(Debug, Clone, Copy)]
+pub struct Limits {
+    /// The most connections served at once; a client over the limit is told so and closed
+    pub connections: usize,
+    /// How long a connection may say nothing before it is let go
+    pub idle: Duration,
+}
+
+impl Default for Limits {
+    fn default() -> Limits {
+        Limits {
+            connections: 128,
+            idle: Duration::from_secs(300),
+        }
+    }
+}
+
+/// Accept connections for as long as the listener lives, with a task for each one there is room for
+///
+/// It ends only if accepting fails, which is the listener itself going wrong. A connection that
+/// fails is that connection's business: it is reported and the next client is served.
+pub async fn serve(listener: TcpListener, service: Arc<Service>, limits: Limits) -> io::Result<()> {
+    let connections = Arc::new(Semaphore::new(limits.connections));
+    loop {
+        let (socket, peer) = listener.accept().await?;
+        let permit = match Arc::clone(&connections).try_acquire_owned() {
+            Ok(permit) => permit,
+            Err(_) => {
+                tokio::spawn(refuse(socket, limits.connections));
+                continue;
+            }
+        };
+        let service = Arc::clone(&service);
+        tokio::spawn(async move {
+            if let Err(e) = connection(socket, service, limits.idle).await {
+                eprintln!("kvd: {peer}: {e}");
+            }
+            drop(permit);
+        });
+    }
+}
+
+/// Tell a client there is no room for it, and close
+async fn refuse(socket: TcpStream, connections: usize) {
+    let mut frames = Framed::new(socket, Codec);
+    let answer = Response::Err(format!("too many connections, the limit is {connections}"));
+    let _ = frames.send(answer).await;
+}
+
+/// Serve one client until it quits, hangs up, says nothing for too long, or sends something that
+/// isn't frames
+pub async fn connection(
+    socket: TcpStream,
+    service: Arc<Service>,
+    idle: Duration,
+) -> Result<(), CodecError> {
+    let mut frames = Framed::new(socket, Codec);
+    loop {
+        let frame = match timeout(idle, frames.next()).await {
+            Ok(Some(frame)) => frame,
+            Ok(None) => break,
+            Err(_elapsed) => {
+                frames
+                    .send(Response::Err(format!("nothing said for {idle:?}")))
+                    .await?;
+                break;
+            }
+        };
+        let request = match frame? {
+            Ok(request) => request,
+            Err(bad) => {
+                frames.send(Response::Err(bad.to_string())).await?;
+                continue;
+            }
+        };
+        let quit = request == Request::Quit;
+        frames.send(service.apply(&request).await).await?;
+        if quit {
+            break;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Limits, serve};
+    use crate::service::Service;
+    use std::{net::SocketAddr, sync::Arc, time::Duration};
+    use tokio::{
+        io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+        net::{TcpListener, TcpStream},
+        time::{sleep, timeout},
+    };
+
+    /// How long a test waits for a server that ought to have answered by now
+    const PATIENCE: Duration = Duration::from_secs(5);
+
+    /// A server on a port the operating system picked, with the limits it is given
+    async fn server_with(limits: Limits) -> SocketAddr {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(serve(listener, Arc::new(Service::in_memory()), limits));
+        addr
+    }
+
+    /// A server with the limits the spec sets
+    async fn server() -> SocketAddr {
+        server_with(Limits::default()).await
+    }
+
+    /// A connection that reads its answers a line at a time
+    async fn client(addr: SocketAddr) -> BufReader<TcpStream> {
+        BufReader::new(TcpStream::connect(addr).await.unwrap())
+    }
+
+    /// Read one line of whatever the server says, rather than wait for one for ever
+    async fn hear(client: &mut BufReader<TcpStream>) -> String {
+        let mut answer = String::new();
+        timeout(PATIENCE, client.read_line(&mut answer))
+            .await
+            .expect("the server said nothing")
+            .unwrap();
+        answer.trim_end().to_string()
+    }
+
+    /// Send one line, read the one line back
+    async fn ask(client: &mut BufReader<TcpStream>, line: &str) -> String {
+        client
+            .write_all(format!("{line}\n").as_bytes())
+            .await
+            .unwrap();
+        hear(client).await
+    }
+
+    /// The server has said all it is going to and has closed
+    async fn gone(client: &mut BufReader<TcpStream>) {
+        let mut after = String::new();
+        let read = timeout(PATIENCE, client.read_line(&mut after))
+            .await
+            .expect("the connection is still open");
+        assert_eq!(read.unwrap(), 0, "the server went on to say {after:?}");
+    }
+
+    #[tokio::test]
+    async fn a_session_over_a_socket() {
+        let mut client = client(server().await).await;
+        let mut answers = Vec::new();
+        for line in [
+            "PING",
+            "SET greeting hello world",
+            "GET greeting",
+            "COUNT",
+            "NOPE",
+            "DEL greeting",
+            "GET greeting",
+        ] {
+            answers.push(ask(&mut client, line).await);
+        }
+        assert_eq!(
+            answers,
+            [
+                "PONG",
+                "OK",
+                "VALUE hello world",
+                "COUNT 1",
+                "ERR unknown command \"NOPE\"",
+                "OK",
+                "NIL",
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn two_clients_share_one_store() {
+        let addr = server().await;
+        let mut first = client(addr).await;
+        let mut second = client(addr).await;
+        assert_eq!(ask(&mut first, "SET a 1").await, "OK");
+        assert_eq!(ask(&mut second, "GET a").await, "VALUE 1");
+        assert_eq!(ask(&mut second, "SET a 2").await, "OK");
+        assert_eq!(ask(&mut first, "GET a").await, "VALUE 2");
+    }
+
+    #[tokio::test]
+    async fn quit_is_answered_and_then_the_connection_is_over() {
+        let mut client = client(server().await).await;
+        assert_eq!(ask(&mut client, "QUIT").await, "BYE");
+        gone(&mut client).await;
+    }
+
+    #[tokio::test]
+    async fn a_line_that_isnt_a_frame_ends_the_connection() {
+        let mut client = client(server().await).await;
+        client.write_all(&vec![b'k'; 5000]).await.unwrap();
+        gone(&mut client).await;
+    }
+
+    #[tokio::test]
+    async fn a_client_over_the_cap_is_told_so() {
+        let addr = server_with(Limits {
+            connections: 1,
+            ..Limits::default()
+        })
+        .await;
+        let mut first = client(addr).await;
+        assert_eq!(ask(&mut first, "PING").await, "PONG");
+        let mut second = client(addr).await;
+        assert_eq!(
+            hear(&mut second).await,
+            "ERR too many connections, the limit is 1"
+        );
+        gone(&mut second).await;
+    }
+
+    #[tokio::test]
+    async fn a_connection_that_says_nothing_is_let_go() {
+        let addr = server_with(Limits {
+            idle: Duration::from_millis(200),
+            ..Limits::default()
+        })
+        .await;
+        let mut client = client(addr).await;
+        assert_eq!(hear(&mut client).await, "ERR nothing said for 200ms");
+        gone(&mut client).await;
+    }
+
+    #[tokio::test]
+    async fn the_slot_comes_back_when_a_client_leaves() {
+        let addr = server_with(Limits {
+            connections: 1,
+            ..Limits::default()
+        })
+        .await;
+        let mut first = client(addr).await;
+        assert_eq!(ask(&mut first, "QUIT").await, "BYE");
+        for _ in 0..100 {
+            let mut next = client(addr).await;
+            if ask(&mut next, "PING").await == "PONG" {
+                return;
+            }
+            sleep(Duration::from_millis(10)).await;
+        }
+        panic!("the slot never came back");
+    }
+}
+RS
+  cat > $L/src/main.rs <<'RS'
+//! The `kvd` server: read the arguments, replay the log, bind the address, serve until it is stopped.
+
+use clap::Parser;
+use kvd::{
+    server::{self, Limits},
+    service::Service,
+};
+use std::{net::SocketAddr, path::PathBuf, process::ExitCode, sync::Arc, time::Duration};
+use tokio::net::TcpListener;
+
+/// A key-value server with a line protocol
+#[derive(Debug, Parser)]
+#[command(version, about)]
+struct Args {
+    /// The address to listen on
+    #[arg(long, value_name = "ADDR", default_value = "127.0.0.1:8080")]
+    addr: SocketAddr,
+
+    /// The log of changes to replay on start and append to
+    #[arg(long, value_name = "PATH", default_value = "kvd.log")]
+    log: PathBuf,
+
+    /// The most clients served at once
+    #[arg(long, value_name = "N", default_value_t = 128, value_parser = clap::value_parser!(u16).range(1..))]
+    max_connections: u16,
+
+    /// How long a connection may say nothing, in seconds
+    #[arg(long, value_name = "SECONDS", default_value_t = 300, value_parser = clap::value_parser!(u64).range(1..))]
+    idle_timeout: u64,
+}
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    let args = Args::parse();
+    let limits = Limits {
+        connections: usize::from(args.max_connections),
+        idle: Duration::from_secs(args.idle_timeout),
+    };
+    let (service, replay) = match Service::open(&args.log).await {
+        Ok(opened) => opened,
+        Err(e) => {
+            eprintln!("kvd: {}: {e}", args.log.display());
+            return ExitCode::from(2);
+        }
+    };
+    println!(
+        "replayed {} changes from {}",
+        replay.applied,
+        args.log.display()
+    );
+    if replay.skipped > 0 {
+        eprintln!(
+            "kvd: {}: {} lines were not a change and were skipped",
+            args.log.display(),
+            replay.skipped
+        );
+    }
+    let listener = match TcpListener::bind(args.addr).await {
+        Ok(listener) => listener,
+        Err(e) => {
+            eprintln!("kvd: {}: {e}", args.addr);
+            return ExitCode::from(2);
+        }
+    };
+    let addr = listener.local_addr().unwrap_or(args.addr);
+    println!(
+        "limits: {} connections, {:?} idle",
+        limits.connections, limits.idle
+    );
+    println!("kvd {} listening on {addr}", env!("CARGO_PKG_VERSION"));
+    if let Err(e) = server::serve(listener, Arc::new(service), limits).await {
+        eprintln!("kvd: {e}");
+        return ExitCode::from(1);
+    }
+    ExitCode::SUCCESS
+}
+RS
+}
+
+# kv_cap_todo: lesson 4 with the cap left to write. `serve` accepts and spawns the way lesson 3 left
+# it, so the project builds and the test that says a client over the limit is told so is the one
+# that fails
+kv_cap_todo() {
+  kv_limits
+  python3 - $L/src/server.rs <<'PY'
+import sys
+p = sys.argv[1]
+t = open(p).read()
+t = t.replace("    let connections = Arc::new(Semaphore::new(limits.connections));\n", "")
+permit = t[t.index("        let permit = match Arc::clone") : t.index("        let service = Arc::clone(&service);")]
+t = t.replace(permit, "")
+t = t.replace("            drop(permit);\n", "")
+open(p, "w").write(t)
+PY
+}
+
+# kv_idle_todo: lesson 4 with the idle limit left to write. The read waits for ever the way lesson 3
+# left it, so the project builds and the test that says a silent client is let go is the one that
+# fails
+kv_idle_todo() {
+  kv_limits
+  python3 - $L/src/server.rs <<'PY'
+import sys
+p = sys.argv[1]
+t = open(p).read()
+read = t[t.index("        let frame = match timeout") : t.index("        let request = match frame? {")]
+t = t.replace(read, "        let frame = match frames.next().await {\n            Some(frame) => frame,\n            None => break,\n        };\n")
+open(p, "w").write(t)
+PY
+}
