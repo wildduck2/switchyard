@@ -842,3 +842,513 @@ t = t.replace(body, '    todo!("serve one client")')
 open(p, "w").write(t)
 PY
 }
+
+# kv_log: lesson 3's end, the append-only log and the service that has a change on disk before it
+# answers, with `is_change` in the protocol and the server holding a service rather than a store
+kv_log() {
+  kv_server
+  python3 - $L/src/proto.rs <<'PY'
+import sys
+p = sys.argv[1]
+t = open(p).read()
+a = "impl Request {\n"
+assert t.count(a) == 1, "the method's place"
+t = t.replace(a, a + """    /// Whether this request changes the store, and so belongs in the log
+    pub fn is_change(&self) -> bool {
+        matches!(self, Request::Set(..) | Request::Del(..))
+    }
+
+""", 1)
+end = t.rindex("}\n")
+t = t[:end] + """
+    #[test]
+    fn only_set_and_del_change_the_store() {
+        assert!(Request::parse("SET a 1").unwrap().is_change());
+        assert!(Request::parse("DEL a").unwrap().is_change());
+        assert!(!Request::parse("GET a").unwrap().is_change());
+        assert!(!Request::parse("PING").unwrap().is_change());
+        assert!(!Request::parse("COUNT").unwrap().is_change());
+    }
+""" + t[end:]
+open(p, "w").write(t)
+PY
+  python3 - $L/src/server.rs <<'PY'
+import sys
+p = sys.argv[1]
+t = open(p).read()
+for old, new in [
+    ('    store::Store,\n};', '    service::Service,\n};'),
+    ('pub async fn serve(listener: TcpListener, store: Arc<Store>) -> io::Result<()> {', 'pub async fn serve(listener: TcpListener, service: Arc<Service>) -> io::Result<()> {'),
+    ('        let store = Arc::clone(&store);', '        let service = Arc::clone(&service);'),
+    ('            if let Err(e) = connection(socket, store).await {', '            if let Err(e) = connection(socket, service).await {'),
+    ('pub async fn connection(socket: TcpStream, store: Arc<Store>) -> Result<(), CodecError> {', 'pub async fn connection(socket: TcpStream, service: Arc<Service>) -> Result<(), CodecError> {'),
+    ('        frames.send(store.apply(&request)).await?;', '        frames.send(service.apply(&request).await).await?;'),
+    ('    use crate::store::Store;', '    use crate::service::Service;'),
+    ('        tokio::spawn(serve(listener, Arc::new(Store::new())));', '        tokio::spawn(serve(listener, Arc::new(Service::in_memory())));'),
+]:
+    assert t.count(old) == 1, old
+    t = t.replace(old, new)
+open(p, "w").write(t)
+PY
+  cat > $L/Cargo.toml <<'TOML'
+[package]
+name = "kvd"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bytes = "1.12.1"
+clap = { version = "4.6.7", features = ["derive"] }
+futures = "0.3.34"
+tokio = { version = "1.53.3", features = ["rt-multi-thread", "macros", "net", "io-util", "fs"] }
+tokio-util = { version = "0.7.20", features = ["codec"] }
+TOML
+  cat > $L/src/lib.rs <<'RS'
+//! kvd: a key-value server with a line protocol.
+//!
+//! The library is the whole service: the protocol, the store, the log that outlives the process
+//! and the server that puts them together, with `src/main.rs` left to read the arguments and
+//! start it. The lessons after this one add the limits and the shutdown.
+#![warn(missing_docs)]
+
+pub mod codec;
+pub mod log;
+pub mod proto;
+pub mod server;
+pub mod service;
+pub mod store;
+RS
+  cat > $L/src/main.rs <<'RS'
+//! The `kvd` server: read the arguments, replay the log, bind the address, serve until it is stopped.
+
+use clap::Parser;
+use kvd::{server, service::Service};
+use std::{net::SocketAddr, path::PathBuf, process::ExitCode, sync::Arc};
+use tokio::net::TcpListener;
+
+/// A key-value server with a line protocol
+#[derive(Debug, Parser)]
+#[command(version, about)]
+struct Args {
+    /// The address to listen on
+    #[arg(long, value_name = "ADDR", default_value = "127.0.0.1:8080")]
+    addr: SocketAddr,
+
+    /// The log of changes to replay on start and append to
+    #[arg(long, value_name = "PATH", default_value = "kvd.log")]
+    log: PathBuf,
+}
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    let args = Args::parse();
+    let (service, replay) = match Service::open(&args.log).await {
+        Ok(opened) => opened,
+        Err(e) => {
+            eprintln!("kvd: {}: {e}", args.log.display());
+            return ExitCode::from(2);
+        }
+    };
+    println!(
+        "replayed {} changes from {}",
+        replay.applied,
+        args.log.display()
+    );
+    if replay.skipped > 0 {
+        eprintln!(
+            "kvd: {}: {} lines were not a change and were skipped",
+            args.log.display(),
+            replay.skipped
+        );
+    }
+    let listener = match TcpListener::bind(args.addr).await {
+        Ok(listener) => listener,
+        Err(e) => {
+            eprintln!("kvd: {}: {e}", args.addr);
+            return ExitCode::from(2);
+        }
+    };
+    let addr = listener.local_addr().unwrap_or(args.addr);
+    println!("kvd {} listening on {addr}", env!("CARGO_PKG_VERSION"));
+    if let Err(e) = server::serve(listener, Arc::new(service)).await {
+        eprintln!("kvd: {e}");
+        return ExitCode::from(1);
+    }
+    ExitCode::SUCCESS
+}
+RS
+  cat > $L/src/log.rs <<'RS'
+//! The log: every change as the line that made it, on disk before it is answered.
+
+use crate::{proto::Request, store::Store};
+use std::{
+    io::{self, SeekFrom},
+    path::{Path, PathBuf},
+};
+use tokio::{
+    fs::{File, OpenOptions},
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncSeekExt, AsyncWriteExt, BufReader},
+    sync::Mutex,
+};
+
+/// What a replay made of a log
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Replay {
+    /// The lines that were a change, and were applied
+    pub applied: usize,
+    /// The lines that were not a change, and were skipped
+    pub skipped: usize,
+}
+
+/// An append-only log of the changes to a store
+#[derive(Debug)]
+pub struct Log {
+    path: PathBuf,
+    file: Mutex<File>,
+}
+
+impl Log {
+    /// Open `path` for appending, creating it if it isn't there yet. A log whose last line was
+    /// cut short gets its newline, so the next change starts a line of its own.
+    pub async fn open(path: impl AsRef<Path>) -> io::Result<Log> {
+        let path = path.as_ref().to_path_buf();
+        let mut file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .read(true)
+            .open(&path)
+            .await?;
+        if ends_mid_line(&mut file).await? {
+            file.write_all(b"\n").await?;
+            file.flush().await?;
+        }
+        Ok(Log {
+            path,
+            file: Mutex::new(file),
+        })
+    }
+
+    /// The file the changes are appended to
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Append one request, and have it on disk before this returns
+    pub async fn append(&self, request: &Request) -> io::Result<()> {
+        let line = format!("{request}\n");
+        let mut file = self.file.lock().await;
+        file.write_all(line.as_bytes()).await?;
+        file.sync_data().await
+    }
+
+    /// Read `path` back into `store`, a line at a time. A log that isn't there is an empty one.
+    pub async fn replay(path: impl AsRef<Path>, store: &Store) -> io::Result<Replay> {
+        let file = match File::open(path.as_ref()).await {
+            Ok(file) => file,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Replay::default()),
+            Err(e) => return Err(e),
+        };
+        let mut lines = BufReader::new(file).lines();
+        let mut replay = Replay::default();
+        while let Some(line) = lines.next_line().await? {
+            match Request::parse(&line) {
+                Ok(request) if request.is_change() => {
+                    store.apply(&request);
+                    replay.applied += 1;
+                }
+                _ => replay.skipped += 1,
+            }
+        }
+        Ok(replay)
+    }
+}
+
+/// Whether the file has bytes in it and the last of them isn't a newline
+async fn ends_mid_line(file: &mut File) -> io::Result<bool> {
+    if file.seek(SeekFrom::End(0)).await? == 0 {
+        return Ok(false);
+    }
+    file.seek(SeekFrom::End(-1)).await?;
+    let mut last = [0];
+    file.read_exact(&mut last).await?;
+    Ok(last[0] != b'\n')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Log, Replay};
+    use crate::{
+        proto::{Request, Response},
+        store::Store,
+    };
+    use std::path::PathBuf;
+
+    /// A log file of this test's own, gone before the test starts
+    fn log_path(name: &str) -> PathBuf {
+        let path = std::env::temp_dir().join(format!("kvd-{}-{name}.log", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        path
+    }
+
+    fn set(key: &str, value: &str) -> Request {
+        Request::Set(key.to_string(), value.to_string())
+    }
+
+    #[tokio::test]
+    async fn the_log_is_the_request_lines() {
+        let path = log_path("lines");
+        let log = Log::open(&path).await.unwrap();
+        log.append(&set("a", "1")).await.unwrap();
+        log.append(&set("greeting", "hello world")).await.unwrap();
+        log.append(&Request::Del("a".to_string())).await.unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "SET a 1\nSET greeting hello world\nDEL a\n"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_replayed_log_is_the_store_it_came_from() {
+        let path = log_path("replay");
+        let log = Log::open(&path).await.unwrap();
+        log.append(&set("a", "1")).await.unwrap();
+        log.append(&set("greeting", "hello world")).await.unwrap();
+        log.append(&Request::Del("a".to_string())).await.unwrap();
+        let store = Store::new();
+        let replay = Log::replay(&path, &store).await.unwrap();
+        assert_eq!(
+            replay,
+            Replay {
+                applied: 3,
+                skipped: 0
+            }
+        );
+        assert_eq!(store.apply(&Request::Count), Response::Count(1));
+        assert_eq!(store.apply(&Request::Get("a".to_string())), Response::Nil);
+        assert_eq!(
+            store.apply(&Request::Get("greeting".to_string())),
+            Response::Value("hello world".to_string())
+        );
+    }
+
+    #[tokio::test]
+    async fn a_line_that_isnt_a_change_is_skipped() {
+        let path = log_path("skipped");
+        std::fs::write(&path, "SET a 1\nPING\nSET\n").unwrap();
+        let store = Store::new();
+        let replay = Log::replay(&path, &store).await.unwrap();
+        assert_eq!(
+            replay,
+            Replay {
+                applied: 1,
+                skipped: 2
+            }
+        );
+        assert_eq!(store.apply(&Request::Count), Response::Count(1));
+    }
+
+    #[tokio::test]
+    async fn a_log_that_was_cut_short_gets_its_newline() {
+        let path = log_path("cut");
+        std::fs::write(&path, "SET a 1\nDEL ").unwrap();
+        let log = Log::open(&path).await.unwrap();
+        log.append(&set("b", "2")).await.unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "SET a 1\nDEL \nSET b 2\n"
+        );
+        let store = Store::new();
+        let replay = Log::replay(&path, &store).await.unwrap();
+        assert_eq!(
+            replay,
+            Replay {
+                applied: 2,
+                skipped: 1
+            }
+        );
+    }
+
+    #[tokio::test]
+    async fn a_log_that_isnt_there_is_an_empty_one() {
+        let path = log_path("missing");
+        let store = Store::new();
+        assert_eq!(Log::replay(&path, &store).await.unwrap(), Replay::default());
+        assert_eq!(store.apply(&Request::Count), Response::Count(0));
+    }
+}
+RS
+  cat > $L/src/service.rs <<'RS'
+//! The service: the store, and the log that makes it outlive the process.
+
+use crate::{
+    log::{Log, Replay},
+    proto::{Request, Response},
+    store::Store,
+};
+use std::{io, path::Path};
+
+/// A store, and the log behind it if it has one
+#[derive(Debug)]
+pub struct Service {
+    store: Store,
+    log: Option<Log>,
+}
+
+impl Service {
+    /// A service that keeps nothing: a store, and no log at all
+    pub fn in_memory() -> Service {
+        Service {
+            store: Store::new(),
+            log: None,
+        }
+    }
+
+    /// A service whose changes go to `path`, with whatever is in it already replayed first
+    pub async fn open(path: impl AsRef<Path>) -> io::Result<(Service, Replay)> {
+        let store = Store::new();
+        let replay = Log::replay(path.as_ref(), &store).await?;
+        let log = Log::open(path).await?;
+        Ok((
+            Service {
+                store,
+                log: Some(log),
+            },
+            replay,
+        ))
+    }
+
+    /// The log, if this service has one
+    pub fn log(&self) -> Option<&Log> {
+        self.log.as_ref()
+    }
+
+    /// The answer to a request, with a change on disk before the answer goes out
+    pub async fn apply(&self, request: &Request) -> Response {
+        if request.is_change()
+            && let Some(log) = &self.log
+            && let Err(e) = log.append(request).await
+        {
+            return Response::Err(format!("the change could not be logged: {e}"));
+        }
+        self.store.apply(request)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Service;
+    use crate::{
+        log::Replay,
+        proto::{Request, Response},
+    };
+    use std::path::PathBuf;
+
+    fn log_path(name: &str) -> PathBuf {
+        let path =
+            std::env::temp_dir().join(format!("kvd-service-{}-{name}.log", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        path
+    }
+
+    fn set(key: &str, value: &str) -> Request {
+        Request::Set(key.to_string(), value.to_string())
+    }
+
+    #[tokio::test]
+    async fn a_change_is_on_disk_before_it_is_answered() {
+        let path = log_path("ahead");
+        let (service, replay) = Service::open(&path).await.unwrap();
+        assert_eq!(replay, Replay::default());
+        assert_eq!(
+            service.apply(&set("greeting", "hello world")).await,
+            Response::Ok
+        );
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "SET greeting hello world\n"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_restart_reads_the_log_back() {
+        let path = log_path("restart");
+        let (service, _) = Service::open(&path).await.unwrap();
+        service.apply(&set("a", "1")).await;
+        service.apply(&set("b", "2")).await;
+        service.apply(&Request::Del("a".to_string())).await;
+        drop(service);
+        let (service, replay) = Service::open(&path).await.unwrap();
+        assert_eq!(
+            replay,
+            Replay {
+                applied: 3,
+                skipped: 0
+            }
+        );
+        assert_eq!(service.apply(&Request::Count).await, Response::Count(1));
+        assert_eq!(
+            service.apply(&Request::Get("b".to_string())).await,
+            Response::Value("2".to_string())
+        );
+    }
+
+    #[tokio::test]
+    async fn what_doesnt_change_the_store_isnt_logged() {
+        let path = log_path("reads");
+        let (service, _) = Service::open(&path).await.unwrap();
+        service.apply(&Request::Ping).await;
+        service.apply(&Request::Get("a".to_string())).await;
+        service.apply(&Request::Count).await;
+        service.apply(&Request::Quit).await;
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "");
+    }
+
+    #[tokio::test]
+    async fn a_delete_that_deleted_nothing_is_logged_all_the_same() {
+        let path = log_path("del");
+        let (service, _) = Service::open(&path).await.unwrap();
+        assert_eq!(
+            service.apply(&Request::Del("a".to_string())).await,
+            Response::Nil
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "DEL a\n");
+    }
+
+    #[tokio::test]
+    async fn a_service_with_no_log_still_answers() {
+        let service = Service::in_memory();
+        assert!(service.log().is_none());
+        assert_eq!(service.apply(&set("a", "1")).await, Response::Ok);
+        assert_eq!(service.apply(&Request::Count).await, Response::Count(1));
+    }
+}
+RS
+}
+
+# kv_append_todo: lesson 3 with `Log::append` and `Log::replay` left to write
+kv_append_todo() {
+  kv_log
+  python3 - $L/src/log.rs <<'PY'
+import sys
+p = sys.argv[1]
+t = open(p).read()
+append = t[t.index('        let line = format!') : t.index("\n    }\n\n    /// Read `path` back")]
+t = t.replace(append, '        todo!("append the line")')
+replay = t[t.index("        let file = match File::open") : t.index("\n    }\n}\n\n/// Whether the file")]
+t = t.replace(replay, '        todo!("read the log back")')
+open(p, "w").write(t)
+PY
+}
+
+# kv_apply_todo: lesson 3 with the log done and `Service::apply` left to write
+kv_apply_todo() {
+  kv_log
+  python3 - $L/src/service.rs <<'PY'
+import sys
+p = sys.argv[1]
+t = open(p).read()
+body = t[t.index("        if request.is_change()") : t.index("\n    }\n}\n\n#[cfg(test)]")]
+t = t.replace(body, '        todo!("answer the request, with the change logged first")')
+open(p, "w").write(t)
+PY
+}
