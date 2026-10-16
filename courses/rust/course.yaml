@@ -881,7 +881,7 @@ modules:
         objective: "Export plain functions from a `wasm32-unknown-unknown` module, then use wasm-bindgen and its CLI to pass strings to and from JavaScript and load the module in a web page."
       - id: embedded-overview
         title: "Embedded overview"
-        objective: "Map the embedded landscape: PACs, HALs, `cortex-m-rt`, probe-rs and the Embedded Book (self-checked)."
+        objective: "Build a Cortex-M program with `cortex-m-rt`, read its sections and vector table with the LLVM tools, and write an `embedded-hal` driver that is tested on the host."
   - id: capstone-cli
     part: "Capstones"
     title: "Capstone: a command-line tool"
