@@ -683,6 +683,9 @@ modules:
       - id: impl-trait-captures
         title: "impl Trait captures"
         objective: "Know which lifetimes `impl Trait` captures in edition 2024, and narrow them with `use<..>`."
+      - id: generic-associated-types
+        title: "Generic associated types"
+        objective: "Write a trait whose associated type takes a lifetime, and put the bounds the compiler requires where it can use them."
   - id: unsafe-rust
     part: "The language in depth"
     title: "Unsafe Rust"
