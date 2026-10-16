@@ -875,7 +875,7 @@ modules:
         objective: "Write a `#![no_std]` library on `core` and `alloc`, prove it with a build for a target without `std`, put what needs an operating system behind a `std` feature, and see what a `no_std` program provides for itself."
       - id: wasm-with-wasi
         title: "Wasm with WASI"
-        objective: "Compile to `wasm32-wasip2` and run the module with wasmtime."
+        objective: "Build a component for `wasm32-wasip2`, run it with `wasmtime` with the arguments, variables and directories it is granted, limit its time and memory, and run its tests through a Cargo runner."
       - id: wasm-in-the-browser
         title: "Wasm in the browser"
         objective: "Build a browser module with wasm-bindgen (shown in `console` blocks, with an `optional` task)."
