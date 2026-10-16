@@ -504,6 +504,9 @@ modules:
       - id: condvars-barriers-and-park
         title: "Condvars, barriers and park"
         objective: "Coordinate threads with `Condvar`, `Barrier`, `OnceLock` and `thread::park`."
+      - id: a-mutex-by-hand
+        title: "A mutex by hand"
+        objective: "Build a lock from an atomic flag, an `UnsafeCell` and a guard, park the waiters instead of spinning, and let Miri check the orderings."
       - id: rayon
         title: "Rayon"
         objective: "Parallelize iterators with rayon, and use `join` and `scope` for divide-and-conquer work."
