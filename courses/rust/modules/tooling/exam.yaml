@@ -207,6 +207,36 @@ questions:
       - "`rust-gdb target/debug/stock parses_an_order`"
     explain: "The test binary is in `target/debug/deps`, named after the package and a hash. `--args` passes the rest of the line to it, and the test harness takes `parses_an_order` as its filter. The test runs on a thread of its own, named after it."
 
+  - id: dbg-visualizer-key
+    question: "Which key of `#![debugger_visualizer(…)]` embeds a gdb pretty-printer, and where is its path taken from?"
+    options:
+      - text: "`gdb_script_file`, as a path relative to the source file the attribute is in"
+        correct: true
+      - "`gdb_script_file`, as a path relative to the package root"
+      - "`natvis_file`, which gdb and WinDbg both read"
+      - "`pretty_printer`, as a path relative to `target/debug`"
+    explain: "`natvis_file` is the other key, and it is embedded only on the Windows MSVC targets. The attribute goes on a module or the crate root, and may be repeated."
+
+  - id: dbg-visualizer-load
+    question: "A binary with an embedded gdb script prints its types raw under plain `gdb`, which warns that auto-loading has been declined. What loads the script?"
+    options:
+      - text: "`add-auto-load-safe-path <path to the binary>`, as a `-iex` flag or in a gdbinit file"
+        correct: true
+      - "`source printer.py`, since the script is a file beside the binary"
+      - "Rebuilding with `--release`, which embeds the script for real"
+      - "`set print pretty on`"
+    explain: "The script is inside the binary, not beside it, and gdb runs an embedded script only from a path it has been told to trust. `info pretty-printer` lists what registered."
+
+  - id: dbg-collapse-default
+    question: "A `macro_rules` macro has no `#[collapse_debuginfo]`. Whose lines does its expansion get in the debug info?"
+    options:
+      - text: "The definition's lines for a caller in the same crate, the call site's for a caller in another one"
+        correct: true
+      - The definition's lines, always
+      - The call site's lines, always
+      - "No lines: an expansion is left out of the debug info unless the attribute asks for it"
+    explain: "The default is `external`. Built-in macros are the exception, with `yes` as their default, which is why stepping never descends into `println!`."
+
   - id: log-side-effects
     question: "With `RUST_LOG=info`, does `debug!(\"next: {}\", queue.pop().unwrap())` take an item off `queue`?"
     options:

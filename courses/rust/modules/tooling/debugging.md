@@ -2,14 +2,17 @@
 id: debugging
 title: "Debugging"
 summary: "A debugger stops a running program and shows you its state: which function it's in, who called it, and what every variable holds. This lesson debugs a small Rust program with rust-gdb in the terminal: breakpoints by line and by function, stepping in and over calls, `print` and `info locals`, conditional breakpoints, watchpoints, command files, and the one breakpoint that stops at any panic before the program unwinds. Then the same stops with rust-lldb, a test under the debugger, what an optimized build leaves you to see, and the same work in VS Code with CodeLLDB."
-minutes: 45
+minutes: 55
 objectives:
   - "Explain what a dev build's debug info holds, and what rust-gdb and rust-lldb add to gdb and lldb"
   - "Stop a program with breakpoints by line, by function and with a condition, step in, over and out of calls, and read variables with `print`, `info locals` and `ptype`"
   - "Stop at a panic before it unwinds with `break core::panicking::panic_fmt`, read the backtrace and the variables in any frame"
   - "Watch a variable change, script a session in a gdb command file, and debug a single test"
+  - "Ship a pretty-printer inside the binary with `#![debugger_visualizer]`, and choose the lines a macro's code is attributed to with `#[collapse_debuginfo]`"
   - "Do the same work with rust-lldb's commands, and in VS Code with CodeLLDB: the Debug lens, the gutter, conditional breakpoints, logpoints and the Debug Console"
 sources:
+  - title: "The Rust Reference, Debugger attributes"
+    url: https://doc.rust-lang.org/reference/attributes/debugger.html
   - title: "Debugging with GDB: Rust"
     url: https://sourceware.org/gdb/current/onlinedocs/gdb.html/Rust.html
   - title: "LLDB: GDB to LLDB command map"
@@ -253,6 +256,165 @@ bal}, _marker: core::marker::PhantomData<stock::Order>}, len: 4}
 - The elements aren't in it at all, only the pointer to them. The pretty-printer follows that pointer, reads `len` elements and prints them.
 - These are the standard library's private fields, and they can change from one release to the next. The scripts ship with each toolchain for that reason, and always match the standard library you built with.
 
+## A printer of your own
+
+Rust's pretty-printers are a Python script that the toolchain ships and `rust-gdb` loads. A crate can ship one too, and have it travel inside the binary, with `#![debugger_visualizer(…)]` — the attribute is there "to embed a debugger visualizer file into the debug information". A second package, `~/lab/pretty`, keeps a date packed into a single `u32`, which is exactly the kind of type a debugger shows badly:
+
+```console runnable
+$ cat src/main.rs
+#![debugger_visualizer(gdb_script_file = "printer.py")]
+
+/// A date packed into one number: the year in the top sixteen bits, then the month, then the day.
+#[derive(Clone, Copy)]
+struct Date(u32);
+
+impl Date {
+    fn new(year: u16, month: u8, day: u8) -> Self {
+        Date((year as u32) << 16 | (month as u32) << 8 | day as u32)
+    }
+
+    fn year(self) -> u16 {
+        (self.0 >> 16) as u16
+    }
+
+    fn month(self) -> u8 {
+        (self.0 >> 8) as u8
+    }
+
+    fn day(self) -> u8 {
+        self.0 as u8
+    }
+}
+
+fn main() {
+    let due = Date::new(2026, 10, 16);
+    let dates = vec![due, Date::new(2026, 12, 1)];
+    println!("{}-{:02}-{:02}", due.year(), due.month(), due.day());
+    println!("{} dates", dates.len());
+}
+$ cat src/printer.py
+import gdb
+
+
+class DatePrinter:
+    "Print a Date as a year, a month and a day"
+
+    def __init__(self, val):
+        self.packed = int(val["__0"])
+
+    def to_string(self):
+        return "{:04}-{:02}-{:02}".format(
+            self.packed >> 16, (self.packed >> 8) & 0xFF, self.packed & 0xFF
+        )
+
+
+def lookup(val):
+    tag = val.type.tag
+    if tag is None:
+        return None
+    if tag == "pretty::Date":
+        return DatePrinter(val)
+    return None
+
+
+gdb.current_objfile().pretty_printers.append(lookup)
+```
+
+- `#![debugger_visualizer(gdb_script_file = "printer.py")]` is an inner attribute on the crate root; "The debugger_visualizer attribute may only be applied to a module or to the crate root." The other key is `natvis_file`, for Microsoft's debuggers: "This attribute only supports embedding Natvis files on -windows-msvc targets." The attribute may be written more than once, and "All specified visualizer files will be loaded."
+- The path is where the file is, relative to the file the attribute is in: "These scripts are embedded using the gdb_script_file key, which is a path relative to the source file." Here that is `src/printer.py`, beside `src/main.rs`.
+- `printer.py` is an ordinary gdb pretty-printer. A class whose `to_string` returns the text to show, and a lookup function that gdb calls with each value: it reads the type's name from `val.type.tag` and returns a printer for the one it knows. `val["__0"]` is the first field of a tuple struct, which is what gdb calls it. The last line registers the lookup for this binary alone, by appending it to `gdb.current_objfile()`.
+- The script is not compiled or checked by rustc. A mistake in it shows up as a Python error in the debugger.
+
+The script goes into the binary, in the same section as the request for Rust's own printers:
+
+```console runnable
+$ cargo build
+   Compiling pretty v0.1.0 (/home/learner/lab/pretty)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+$ readelf -p .debug_gdb_scripts target/debug/pretty | head -12
+
+String dump of section '.debug_gdb_scripts':
+  [     1]  gdb_load_rust_pretty_printers.py
+  [    23]  pretty-printer-pretty-0\n
+            import gdb\n
+            class DatePrinter:\n
+                "Print a Date as a year, a month and a day"\n
+                def __init__(self, val):\n
+                    self.packed = int(val["__0"])\n
+                def to_string(self):\n
+                    return "{:04}-{:02}-{:02}".format(\n
+                        self.packed >> 16, (self.packed >> 8) & 0xFF, self.packed & 0xFF\n
+```
+
+`readelf -p` dumps the strings in a section. The first entry is still the file name of the toolchain's script, the one the earlier section's warning was about; the second is a name, `pretty-printer-pretty-0`, followed by the whole of `printer.py`, line by line. Nothing has to ship beside the executable.
+
+gdb will not run an embedded script it has not been told to trust: "Embedded pretty printers are not automatically loaded when debugging a binary under GDB."
+
+```console runnable
+$ gdb -q -batch -ex 'break main.rs:28' -ex run -ex 'print due' target/debug/pretty
+warning: Missing auto-load script at offset 0 in section .debug_gdb_scripts
+of file /home/learner/lab/pretty/target/debug/pretty.
+Use `info auto-load python-scripts [REGEXP]' to list them.
+warning: File "/home/learner/lab/pretty/target/debug/pretty" auto-loading has been declined by your `auto-load safe-path' set to "$debugdir:$datadir/auto-load".
+To enable execution of this file add
+	add-auto-load-safe-path /home/learner/lab/pretty/target/debug/pretty
+line to your configuration file "/home/learner/.gdbinit".
+To completely disable this security protection add
+	set auto-load safe-path /
+line to your configuration file "/home/learner/.gdbinit".
+For more information about this security protection see the
+"Auto-loading safe path" section in the GDB manual.  E.g., run from the shell:
+	info "(gdb)Auto-loading safe path"
+Breakpoint 1 at 0x8ee8: file src/main.rs, line 28.
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/usr/lib/aarch64-linux-gnu/libthread_db.so.1".
+
+Breakpoint 1, pretty::main () at src/main.rs:28
+28	    println!("{}-{:02}-{:02}", due.year(), due.month(), due.day());
+$1 = pretty::Date (132778512)
+```
+
+The second warning is the one that matters: auto-loading was declined because the file is not on gdb's safe path, and gdb prints both of the lines that would change that. `print due` falls back to the raw value, `pretty::Date (132778512)`, which is the year, the month and the day shifted into one number.
+
+`-iex` runs a command before the binary is loaded, which is when the decision is made:
+
+```console runnable
+$ gdb -q -batch -iex 'add-auto-load-safe-path /home/learner/lab/pretty/target/debug/pretty' -ex 'break main.rs:28' -ex run -ex 'print due' -ex 'print due.0' -ex 'info pretty-printer' target/debug/pretty
+warning: Missing auto-load script at offset 0 in section .debug_gdb_scripts
+of file /home/learner/lab/pretty/target/debug/pretty.
+Use `info auto-load python-scripts [REGEXP]' to list them.
+Breakpoint 1 at 0x8ee8: file src/main.rs, line 28.
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/usr/lib/aarch64-linux-gnu/libthread_db.so.1".
+
+Breakpoint 1, pretty::main () at src/main.rs:28
+28	    println!("{}-{:02}-{:02}", due.year(), due.month(), due.day());
+$1 = 2026-10-16
+$2 = 132778512
+objfile /home/learner/lab/pretty/target/debug/pretty pretty-printers:
+  lookup
+```
+
+- `$1 = 2026-10-16` is `to_string` from `printer.py`, and `print due.0` still reaches the number underneath, so the printer changes the display and nothing else.
+- `info pretty-printer` lists what is registered for the binary: `lookup`, the function the script appended.
+- The first warning stays, because plain gdb still has no copy of the toolchain's own script. `add-auto-load-safe-path` in a file named gdbinit under `$HOME/.config/gdb` makes the setting permanent, so the flag is not needed on every run.
+
+Under `rust-gdb` both sets of printers are loaded at once, and they compose:
+
+```console runnable
+$ rust-gdb -q -batch -iex 'add-auto-load-safe-path /home/learner/lab/pretty/target/debug/pretty' -ex 'break main.rs:28' -ex run -ex 'print due' -ex 'print dates' target/debug/pretty
+Breakpoint 1 at 0x8ee8: file src/main.rs, line 28.
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/usr/lib/aarch64-linux-gnu/libthread_db.so.1".
+
+Breakpoint 1, pretty::main () at src/main.rs:28
+28	    println!("{}-{:02}-{:02}", due.year(), due.month(), due.day());
+$1 = 2026-10-16
+$2 = Vec(size=2) = {2026-10-16, 2026-12-01}
+```
+
+`Vec(size=2)` comes from the toolchain's script, and each element inside it from ours.
+
 ## Stepping through a call
 
 A breakpoint on the call to `take`, then into it:
@@ -314,6 +476,132 @@ The commands so far, with the short forms gdb accepts:
 A function breakpoint takes the function's path, from the crate: `break stock::take`. gdb's manual on why: "Linespecs (see Location Specifications) are never relative to the current crate." `break take` says `Function "take" not defined.`, because gdb reads it as a path from no crate at all.
 
 Methods are where gdb's Rust stops. Its manual lists what's missing: "GDB does not implement type inference for generics." `Vec::len` is generic, and gdb can only call a copy of it that was compiled into the program as a function of its own. This program has none, so `print orders.len()` says `Could not find function named 'alloc::vec::Vec<stock::Order, alloc::alloc::Global>::len'`. Fields are always there.
+
+## Which lines a macro gets
+
+Stepping lands on a line because `.debug_line` maps the instruction to it. For code that came out of a macro there are two lines it could be given: the line in the macro's definition that wrote it, or the line that called the macro. `#[collapse_debuginfo]` chooses, and "The collapse_debuginfo attribute may only be applied to a macro_rules definition." A third package, `~/lab/collapse`, has the same macro three times:
+
+```console runnable
+$ cat -n src/main.rs
+     1	//! Three macros that expand to the same code, and differ only in what the debugger is told.
+     2	
+     3	/// Not collapsed: the debugger hears about the lines of this definition.
+     4	#[collapse_debuginfo(no)]
+     5	macro_rules! loud {
+     6	    ($s:expr) => {{
+     7	        let upper = $s.to_uppercase();
+     8	        let n = upper.len();
+     9	        println!("{upper} has {n} letters");
+    10	    }};
+    11	}
+    12	
+    13	/// Collapsed: the debugger hears about the call site instead.
+    14	#[collapse_debuginfo(yes)]
+    15	macro_rules! quiet {
+    16	    ($s:expr) => {{
+    17	        let upper = $s.to_uppercase();
+    18	        let n = upper.len();
+    19	        println!("{upper} has {n} letters");
+    20	    }};
+    21	}
+    22	
+    23	/// No attribute, so the default applies.
+    24	macro_rules! plain {
+    25	    ($s:expr) => {{
+    26	        let upper = $s.to_uppercase();
+    27	        let n = upper.len();
+    28	        println!("{upper} has {n} letters");
+    29	    }};
+    30	}
+    31	
+    32	fn main() {
+    33	    let word = "stock";
+    34	    loud!(word);
+    35	    quiet!(word);
+    36	    plain!(word);
+    37	}
+```
+
+`loud` is told not to collapse, `quiet` is told to collapse, and `plain` says nothing, so it gets the default. What each choice did is in the line table of the built binary. `objdump --dwarf=decodedline` prints one row per address range, with the file and line it belongs to; counting the rows per line says which lines have code:
+
+```console runnable
+$ cargo build
+   Compiling collapse v0.1.0 (/home/learner/lab/collapse)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+$ objdump --dwarf=decodedline target/debug/collapse | grep -E '^main.rs' | awk '{print $2}' | grep -E '^[0-9]+$' | sort -n | uniq -c
+      6 0
+      1 7
+      2 8
+      4 9
+      2 10
+      1 26
+      2 27
+      4 28
+      2 29
+      3 32
+      1 33
+      9 35
+      1 37
+```
+
+- Lines 7, 8, 9 and 10 are `loud`'s definition, and they have code: not collapsing means the expansion keeps the definition's lines. Line 34, which calls `loud`, has none.
+- Line 35 is the call to `quiet`, and it has nine rows — the whole expansion, gathered onto the one line. Lines 17 to 19, the definition, have none.
+- Lines 26 to 29 are `plain`'s definition, and they have code, like `loud`'s. The default is not to collapse for a caller in the same crate: "Code locations in debuginfo are collapsed only if the macro comes from a different crate." Only the built-in macros differ — "For built-in macros the default is yes." — which is why `println!` never steps you into the formatting machinery.
+- Line 0 is DWARF's way of saying the instruction belongs to no source line.
+
+`info line` asks gdb the same question one line at a time:
+
+```console runnable
+$ gdb -q -batch -ex 'info line main.rs:34' -ex 'info line main.rs:7' -ex 'info line main.rs:35' -ex 'info line main.rs:17' -ex 'info line main.rs:36' -ex 'info line main.rs:26' target/debug/collapse
+warning: Missing auto-load script at offset 0 in section .debug_gdb_scripts
+of file /home/learner/lab/collapse/target/debug/collapse.
+Use `info auto-load python-scripts [REGEXP]' to list them.
+Line 34 of "src/main.rs" is at address 0x89a4 <_RNvCsddMEEIyS0LU_8collapse4main+232> but contains no code.
+Line 7 of "src/main.rs" starts at address 0x88f0 <_RNvCsddMEEIyS0LU_8collapse4main+52> and ends at 0x88f8 <_RNvCsddMEEIyS0LU_8collapse4main+60>.
+Line 35 of "src/main.rs" starts at address 0x89a4 <_RNvCsddMEEIyS0LU_8collapse4main+232> and ends at 0x8a68 <_RNvCsddMEEIyS0LU_8collapse4main+428>.
+Line 17 of "src/main.rs" is at address 0x8a68 <_RNvCsddMEEIyS0LU_8collapse4main+428> but contains no code.
+Line 36 of "src/main.rs" is at address 0x8b24 <_RNvCsddMEEIyS0LU_8collapse4main+616> but contains no code.
+Line 26 of "src/main.rs" starts at address 0x8a68 <_RNvCsddMEEIyS0LU_8collapse4main+428> and ends at 0x8a80 <_RNvCsddMEEIyS0LU_8collapse4main+452>.
+```
+
+A line with no code of its own is reported as being at the address where the next code starts. The pairs line up: the call to `loud` at line 34 has nothing and its body at line 7 does; the call to `quiet` at 35 covers a long range and its body at 17 has nothing; the call to `plain` at 36 has nothing and its body at 26 does.
+
+That decides where a breakpoint can go, and what a stop says:
+
+```console runnable
+$ rust-gdb -q -batch -ex 'break main.rs:34' -ex 'break main.rs:8' -ex run -ex bt -ex 'print upper' target/debug/collapse
+Breakpoint 1 at 0x89a4: file src/main.rs, line 35.
+Breakpoint 2 at 0x88f8: file src/main.rs, line 8.
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/usr/lib/aarch64-linux-gnu/libthread_db.so.1".
+
+Breakpoint 2, collapse::main () at src/main.rs:8
+8	        let n = upper.len();
+#0  collapse::main () at src/main.rs:8
+$1 = "STOCK"
+```
+
+- `break main.rs:34` could not stay on line 34, so gdb moved it to the next line with code, which is 35 — the call to `quiet`. A breakpoint on a call to an uncollapsed macro is not where you would expect it.
+- `break main.rs:8` works, and the program stops inside the body of `loud`, with `upper` in scope and holding `STOCK`. The backtrace calls the frame `collapse::main`, because the code is in `main`: only the line it is attributed to came from the macro.
+- Collapsing trades that away. The debugger steps over a call to `quiet` as though it were a function call, which is the point of the attribute for a macro whose insides a caller should never have to read.
+
+The choice can be overridden for a whole build: "rustc has a -C collapse-macro-debuginfo CLI option to override both the default behavior and the values of any #[collapse_debuginfo] attributes."
+
+```console runnable
+$ RUSTFLAGS='-Ccollapse-macro-debuginfo=yes' cargo build 2>&1 | tail -2
+   Compiling collapse v0.1.0 (/home/learner/lab/collapse)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.07s
+$ objdump --dwarf=decodedline target/debug/collapse | grep -E '^main.rs' | awk '{print $2}' | grep -E '^[0-9]+$' | sort -n | uniq -c
+      6 0
+      3 32
+      1 33
+      9 34
+      9 35
+      9 36
+      1 37
+```
+
+Every macro collapsed: lines 34, 35 and 36 each hold their expansion, and the three definitions have no code at all.
 
 ## Conditions and watchpoints
 
@@ -746,6 +1034,32 @@ items:
 ```
 
 ## Check yourself
+
+```quiz
+id: embedded-printer
+question: "A crate has `#![debugger_visualizer(gdb_script_file = \"printer.py\")]` and builds. Under plain `gdb`, its types still print as raw fields. Why?"
+options:
+  - text: gdb will not run a script embedded in a binary that is not on its auto-load safe path
+    correct: true
+  - text: The script is only embedded in a release build
+    why: The attribute embeds the script in the debug info of any build that has debug info, and a dev build has it.
+  - text: The attribute only works under `rust-lldb`
+    why: "The two keys are `gdb_script_file` and `natvis_file`; lldb reads neither."
+explain: "Add the path with `-iex 'add-auto-load-safe-path <binary>'` or in a file named gdbinit under `$HOME/.config/gdb`. `info pretty-printer` says whether the script registered."
+```
+
+```quiz
+id: collapse-breakpoint
+question: "A macro with `#[collapse_debuginfo(no)]` is called on line 34. `break main.rs:34` reports a breakpoint on line 35 instead. What happened?"
+options:
+  - text: The expansion kept the macro definition's lines, so line 34 has no code and gdb moved to the next line that has some
+    correct: true
+  - text: gdb counts lines from zero
+    why: "gdb's line numbers are the file's own; `info line main.rs:34` reports line 34 by that number too."
+  - text: "`break` always moves to the line after a macro call"
+    why: "With `collapse_debuginfo(yes)` the call site holds the whole expansion, and a breakpoint stays on it."
+explain: "Not collapsing attributes the expansion to the lines of the definition. Break inside the definition instead, or collapse the macro so the call site carries its code."
+```
 
 ```quiz
 id: crate-path

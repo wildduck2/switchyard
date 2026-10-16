@@ -945,7 +945,7 @@ hints:
   - "`pop_back` is `pop` with the other end. Read the element out, then take one off `len` — the slot is live until that line runs, and a panic in between would let it be dropped twice."
 folder: /home/learner/lab/ring
 setup: |
-  @include shared/ring.sh
+  @include shared/ring-iter.sh
   ring_index_todo
 checks:
   - name: the twenty-three tests and both doc tests pass
@@ -1037,7 +1037,7 @@ hints:
   - "What makes `IterMut` sound is not in `IterMut`: it is that the cursor hands each slot out at most once, and that the ring is borrowed exclusively for `'a`. Both belong in the `SAFETY` comment."
 folder: /home/learner/lab/ring
 setup: |
-  @include shared/ring.sh
+  @include shared/ring-iter.sh
   ring_cursor_todo
 checks:
   - name: the twenty-three tests and both doc tests pass

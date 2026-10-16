@@ -732,7 +732,7 @@ hints:
   - "`cargo +nightly miri test --test unwind` is the only command that can tell the two versions apart. Run it before and after."
 folder: /home/learner/lab/ring
 setup: |
-  @include shared/ring.sh
+  @include shared/ring-unwind.sh
   ring_unwind_todo
 checks:
   - name: the suite still passes, unwind tests and all

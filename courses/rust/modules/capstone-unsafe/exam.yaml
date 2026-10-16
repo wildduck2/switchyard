@@ -1,0 +1,607 @@
+id: capstone-unsafe-exam
+title: "[[capstone-unsafe]] exam: a safe API over unsafe code"
+intro: |
+  The questions are about the two structures this module built: the ring's invariants and the three fields that keep them, the raw allocation and its drop, the safe API and the cursor the iterators share, the pointer with the count and the orderings, what Miri does and does not watch, and the boundary where C calls in. The practical part asks you to add a way to change a shared value to the pointer, and one more call to the ring's C boundary — with the header, the C program and the tests that go with it.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: dv-check-shrank
+    question: "In lesson 1 `check` walked every slot and asserted all four invariants. In the finished crate it is three `debug_assert`s, and the fourth is gone. What took that assertion's place?"
+    options:
+      - text: "A `SAFETY` comment on every unsafe block, each naming the part of invariant 4 that block rests on — the rule is unchanged, and what checks it is now a reader rather than a run"
+        correct: true
+      - "Miri, which checks invariant 4 for every ring the tests make"
+      - "Nothing: the invariant was relaxed along with the slots, because a raw allocation has no live region to speak of"
+      - "`NonNull`, which cannot point outside the allocation it came from"
+    explain: "Reading a slot to find out whether it holds an element is the undefined behaviour invariant 4 exists to prevent, so the check cannot be written at all. Miri sees some of its consequences on the runs it is given, which is a different and weaker thing."
+
+  - id: dv-capacity-never-changes
+    question: "`cap` is set in `with_capacity` and never again: the ring does not grow. Which later parts of the crate collect on that promise?"
+    options:
+      - text: "`Drop`, which rebuilds the layout out of `cap` to hand the allocation back, and the borrowing iterators, which hold the ring's pointer — a reallocation would leave both looking at memory that had moved"
+        correct: true
+      - "Only `Drop`: the iterators borrow the ring, so the borrow checker would stop a reallocation anyway"
+      - "`push`, which can skip the full check because the capacity is known at compile time"
+      - "The `Send` and `Sync` impls, which would not be sound for a structure that reallocates"
+    explain: "A fixed allocation is what lets a raw pointer be kept in two places and a layout be rebuilt from one number. `Vec` can do neither, which is why growing it moves everything and invalidates every pointer into it."
+
+  - id: dv-refusing-zero-capacity
+    question: "`with_capacity` asserts that the capacity is above zero. Which two things does that one line pay for?"
+    options:
+      - text: "The modulo in `slot`, which would be a division by zero, and the allocator, which must not be asked for a layout of size zero"
+        correct: true
+      - "The `Option` discriminant, which has nowhere to live in a ring of no slots, and `Debug`, which would have nothing to print"
+      - "The `Err(value)` on a full ring, and `is_empty`, which would otherwise answer true and false at once"
+      - "Invariant 4, which cannot be stated for a ring with no slots, and `clear`, which would loop forever"
+    explain: "An empty ring would need a branch in every method and a dangling pointer to stand for the allocation. Refusing it in the constructor is one assertion and one sentence of documentation."
+
+  - id: dv-invariants-in-the-docs
+    question: "All four invariants are in the crate's public documentation, although two of the three fields they name are private. What is the argument for publishing them?"
+    options:
+      - text: "They are the contract a contributor keeps and a reader of the unsafe code checks against, and `cargo doc` is where either will look — nothing in them lets a caller do anything they could not do already"
+        correct: true
+      - "rustdoc requires a type with private fields to document what those fields mean"
+      - "A `debug_assert` message is only useful if the invariant it checks is public"
+      - "`missing_docs` is on with `-D warnings`, so an undocumented invariant would fail the lint"
+    explain: "Documentation has two audiences, and in a crate with unsafe code the second one — whoever changes it next — is the one the invariants are written for."
+
+  - id: uc-the-niche-is-the-cost
+    question: "The rewrite is about `Box<[Option<T>]>` spending `size_of::<Option<T>>()` bytes a slot. For which elements is that extra nothing at all?"
+    options:
+      - text: "The ones with a spare bit pattern for the `None` to live in — a reference, a `NonNull`, a `Box` — where `Option<T>` is the size of `T`; the cost lands on numbers, which use every pattern they have"
+        correct: true
+      - "The ones smaller than a pointer, since `Option` rounds up to the pointer size either way"
+      - "The ones that are `Copy`, since `Option<T>` of a `Copy` type needs no discriminant"
+      - "None of them: `Option<T>` is always one word wider than `T`"
+    explain: "A niche is a value the type cannot otherwise hold, and the compiler will put the discriminant in one if there is one. That is why `Option<&T>` is a pointer and `Option<u64>` is sixteen bytes."
+
+  - id: uc-clear-is-pop
+    question: "`clear` is written as `while self.pop().is_some() {}`. What does writing it that way buy, in a module about unsafe code?"
+    options:
+      - text: "It adds no unsafe block of its own: the slot arithmetic and the two field updates stay in `pop`, so `clear` cannot come to a different conclusion about which slots are live"
+        correct: true
+      - "It is faster than dropping the live region in place, because `drop_in_place` cannot be handed a region that wraps"
+      - "It is the only way to drop the elements without `T: Default` to leave something behind"
+      - "It keeps `clear` safe to call, which a version with an unsafe block in it would not be"
+    explain: "Every unsafe block is a promise somebody has to check. A method that can be written out of safe calls to methods that already keep the invariants is one fewer promise, at no cost that matters."
+
+  - id: uc-two-kinds-of-no
+    question: "`with_capacity` panics on a capacity of zero, but calls `handle_alloc_error` when the allocator has nothing to give. Why answer the two differently?"
+    options:
+      - text: "A capacity of zero is a mistake in the calling code, which a panic reports to whoever wrote it; an allocator with no memory left is not that caller's mistake and not something a ring can do anything about — and it is the path the standard library's own collections take"
+        correct: true
+      - "`handle_alloc_error` cannot be called before a layout exists, so the zero case has no other option"
+      - "A panic in a constructor would leak the allocation it had already made, so that path has to end another way"
+      - "They are the same thing: `handle_alloc_error` panics, and which one you write is a matter of taste"
+    explain: "`handle_alloc_error` aborts rather than unwinds, because there is nothing a caller could have done differently and no sensible way to carry on. Telling the two kinds of refusal apart is part of writing a collection."
+
+  - id: uc-the-bounds-differ
+    question: "The ring's impls read `unsafe impl<T: Send> Send` and `unsafe impl<T: Sync> Sync`. Lesson 4's pointer needs `T: Send + Sync` for both of its. What makes the two different?"
+    options:
+      - text: "A ring owns its elements: sending one moves them to the other thread, and sharing one only ever hands out `&T`. An `Arc<T>` shares one value between threads, so either of its impls can leave two threads reaching the same `T` — which needs both promises at once"
+        correct: true
+      - "The ring is generic over one type and the pointer over two, so the pointer's bounds have to cover both"
+      - "The pointer holds an atomic count, and an atomic requires both bounds from the type around it"
+      - "Nothing: the ring's bounds are weaker than they should be, which is why `front_mut` has to take `&mut self`"
+    explain: "Ask what two threads can do to one value through the type. That question answers both impls, and it is the one the compiler stops answering for you the moment a raw pointer is in the struct."
+
+  - id: sa-no-index-impl
+    question: "`get` and `get_mut` count from the oldest element, and the crate has no `Index` impl. The documentation says why. What is the reason given?"
+    options:
+      - text: "`ring[0]` reads as a slot number, and which slot an element is in is nobody's business outside the module — an index that means something else wants a name that says so"
+        correct: true
+      - "`Index` panics when it is out of range, and a queue should answer `None` instead"
+      - "`Index` cannot be implemented for a type whose elements live behind a raw pointer"
+      - "`Index` would conflict with `IntoIterator for &Ring<T>`, which is already implemented"
+    explain: "The panic is a real consideration too, and the one written down is the name: square brackets would promise a layout the structure deliberately hides."
+
+  - id: sa-cursor-has-no-pointer
+    question: "`Cursor` is three numbers and no pointer, and both borrowing iterators hold one. What does leaving the pointer out of it buy?"
+    options:
+      - text: "The arithmetic that proves each slot is named exactly once is safe code, small enough to read in one sitting, and shared by both iterators — the pointer work stays in the two `next` methods, whose `SAFETY` comments lean on that proof"
+        correct: true
+      - "It makes `Cursor` zero-sized, so an iterator is no larger than the pointer it holds"
+      - "It stops the cursor outliving the ring, which a cursor holding a pointer could do"
+      - "It lets `size_hint` be answered without reading any elements"
+    explain: "The soundness of `IterMut` rests entirely on no slot coming out twice. That argument is worth isolating in a type that cannot touch memory at all."
+
+  - id: sa-one-number-for-two-ends
+    question: "`take_front` moves `head` on and takes one off `left`; `take_back` only takes one off `left`, and works out `(head + left) % cap`. Why does the back end never move `head`?"
+    options:
+      - text: "The back is always `head + left - 1` counting round, so `head` and `left` describe both ends at once: the two meet when `left` reaches zero, and neither can walk past the other"
+        correct: true
+      - "Moving `head` backwards would underflow when it is zero, and a checked subtraction in that path was not worth the cost"
+      - "`take_back` is only ever called by `next_back`, which the iterators implement by reversing the cursor first"
+      - "The back end is worked out from the ring rather than from the cursor, so `head` belongs to the front"
+    explain: "Two ends out of two numbers is what makes the double-ended walk impossible to get wrong by one: there is no second index that could disagree with the first."
+
+  - id: sa-fused-is-a-promise
+    question: "All three iterators carry an `impl FusedIterator`. What is being promised, and what makes it true here?"
+    options:
+      - text: "That once `next` has answered `None` it will go on answering `None` — true because `left` only ever goes down, and nothing refills a cursor or puts elements back into an `IntoIter`"
+        correct: true
+      - "That the iterator can be used after it is exhausted without undefined behaviour, which the unsafe blocks would otherwise allow"
+      - "That the iterator is cheap to clone, so adaptors like `peekable` need no allocation"
+      - "That `size_hint` is exact, which is what lets adaptors skip the fuse themselves"
+    explain: "`Fuse` exists because an iterator in general may answer `None` and then something else again. One that cannot do that says so, and the adaptors that would have wrapped it stop paying for the check."
+
+  - id: ab-box-does-the-layout
+    question: "`Arc::new` builds a `Box<Inner<T>>` and calls `Box::leak`; the last owner takes it back with `Box::from_raw`. Why not `alloc` and `dealloc`, as the ring does?"
+    options:
+      - text: "One `Inner<T>` is exactly what a `Box` describes, so the box asks for the right layout and gives it back the same way, with no `Layout` to rebuild — the ring needs the raw pair because its one allocation holds many elements, which no `Box<T>` stands for"
+        correct: true
+      - "`alloc` cannot be used for a type holding an atomic, whose alignment is not known at compile time"
+      - "`Box::leak` is the only way to get a `NonNull`, which the struct's field requires"
+      - "A `Box` is needed for `Deref` to work, because `Deref` for `Arc<T>` forwards to the box's"
+    explain: "Reach for the raw allocator when nothing in the standard library describes the shape you want. For a single value something already does, and the pairing is easier to keep right."
+
+  - id: ab-the-overflow-margin
+    question: "`clone` asserts that the old count was below `usize::MAX / 2`. What is that guarding, and why so much margin?"
+    options:
+      - text: "A count that wrapped past the top would come back to zero with owners still holding the allocation, and the free would happen under them; the margin is there because any number of threads can be between their `fetch_add` and their assertion at once, so the check has to stop well short of the wrap"
+        correct: true
+      - "An `AtomicUsize` may not hold a value above `usize::MAX / 2`, because the top bit carries the ordering"
+      - "The count shares its word with a flag in the top bit, which is how `get_mut` tells a unique owner from a shared one"
+      - "Half the range is kept for the weak count a complete `Arc` would add later"
+    explain: "The increment happens first and the complaint comes second, which is the only order an indivisible operation allows. Everything that can be in between is why the limit is not `usize::MAX`."
+
+  - id: ab-no-deref-mut
+    question: "`Arc<T>` implements `Deref` and not `DerefMut`. What would the second one allow?"
+    options:
+      - text: "Every owner handing out `&mut T` to a value other owners can read at the same moment — two threads writing and reading one value with no synchronisation, out of safe code"
+        correct: true
+      - "Nothing unsound, but `*shared = value` would quietly change what the other owners see, which is confusing"
+      - "A `&mut T` through a deref chain, which the compiler forbids for any type with a destructor"
+      - "It would make `get_mut` unnecessary, which is the only reason it is left out"
+    explain: "`get_mut` is `DerefMut` with the condition that makes it sound attached to it: a count of one. The trait has nowhere to put that condition, so the crate does not implement it."
+
+  - id: ab-ptr-eq-asks-about-identity
+    question: "`ptr_eq` compares the two pointers rather than the values behind them. Why is that the right question for this type?"
+    options:
+      - text: "It asks whether the two owners share one allocation and one count, which is what the type is about — and it needs no bound on `T` at all"
+        correct: true
+      - "Comparing the values would need `T: PartialEq` and be slower, but it would answer the same question"
+      - "Two owners of one allocation can hold different values, and only the pointers can tell them apart"
+      - "`PartialEq` for `Arc<T>` already compares the values, so `ptr_eq` fills the other gap"
+    explain: "Equal and the same are different questions, and a shared pointer is the one place the difference always matters: two equal values in two allocations behave nothing like one value with two owners."
+
+  - id: mt-the-leak-check-is-the-watcher
+    question: "Miri reports allocations still live when a test ends. Which bug in the ring did that find, and why had no test caught it?"
+    options:
+      - text: "The allocation `dealloc` never reached when an element's own destructor panicked: the test asserted that the panic arrived, and a leaked allocation changes nothing a program can go on to observe"
+        correct: true
+      - "The double free in `Drop`, which a test cannot see because the second free usually succeeds"
+      - "The elements `clear` had not reached, which is a leak the standard library does not allow"
+      - "The missing `dealloc` of lesson 2, which the suite did catch once the drop counter was added"
+    explain: "A leak is the bug class with no symptom. Everything else the interpreter reports is something a program could in principle notice going wrong; a leak is noticed by nobody at all."
+
+  - id: mt-many-seeds-and-orderings
+    question: "`MIRIFLAGS='-Zmiri-many-seeds=0..8'` runs the pointer's example eight times with eight different scheduling decisions. What does that buy, and what does it still not see?"
+    options:
+      - text: "It explores orders in which the threads could run, so bookkeeping that is only right when they take turns politely is caught — and it does not model a processor with a weaker memory model, so a decrement with no release and no fence still goes unnoticed"
+        correct: true
+      - "It runs the threads on eight real cores, so a missing release ordering shows up on at least one of them"
+      - "It tries every possible interleaving of the threads, which is what makes the argument in the comment unnecessary"
+      - "It reruns only the seed that failed, which is how a flaky concurrency test becomes a repeatable one"
+    explain: "Schedules and orderings are two different things. The seeds attack the first; the second is still argued for by hand, in a comment nothing checks."
+
+  - id: mt-ignore-leaks-is-not-a-fix
+    question: "A leak report ends with a note naming `-Zmiri-ignore-leaks`. When is that flag the right answer?"
+    options:
+      - text: "For a program that leaks on purpose — a cache that lives as long as the process, a thread that outlives `main` — and never for making a test pass, because the check it switches off is the only thing watching the count reach zero"
+        correct: true
+      - "Whenever the leak is in a dependency rather than in the crate being tested"
+      - "For any test that uses `mem::forget`, since forgetting a value is safe and so not a bug"
+      - "For threaded tests, where an allocation held by a thread that was never joined is always reported"
+    explain: "A flag that turns off a check is a statement about the program, not about the test. The example that forgets an owner on purpose is the one shape of program that can honestly use it."
+
+  - id: mt-three-flags
+    question: "Three settings of `MIRIFLAGS` earn a run of their own: `-Zmiri-tree-borrows`, `-Zmiri-symbolic-alignment-check` and `-Zmiri-strict-provenance`. Which describes them?"
+    options:
+      - text: "The first swaps the aliasing model for one that accepts some programs the default rejects and catches some it misses; the second stops a misaligned access passing because the address it happened to get was aligned anyway; the third makes a pointer built out of an integer an error rather than a guess"
+        correct: true
+      - "The first is stricter than the default, the second checks alignment at compile time, and the third turns provenance tracking off to make the run faster"
+      - "All three are stricter settings of one aliasing model, so a crate that passes the strictest needs neither of the others"
+      - "The first two change what is checked and the third only changes what is reported, so only the first two can find a new bug"
+    explain: "Neither aliasing model is the official rule yet, which is why a crate that hands out references from raw pointers is worth running under both. The other two cover the parts of the model a lucky address or a lucky cast can hide."
+
+  - id: ca-the-attribute-is-unsafe
+    question: "The exported functions carry `#[unsafe(no_mangle)]`. Why is the attribute itself an unsafe one?"
+    options:
+      - text: "The name it forces is global: another crate exporting the same one, or a name the linker already has, and calls land in the wrong function — nothing in the compiler can check that, so the attribute asks the author to promise the name is right"
+        correct: true
+      - "Because the function it is written on has to be `unsafe` as well, and the attribute keeps the two in step"
+      - "Because an unmangled name carries no argument types, which a mangled one encodes and the linker checks"
+      - "Because it turns off the guard `extern \"C\"` inserts against an unwind, which then has to be promised against by hand"
+    explain: "Edition 2024 marks the attributes whose misuse is unsound rather than merely wrong, and a symbol name is one: the mistake it allows happens at link time, where no type is left to check."
+
+  - id: ca-new-needs-no-promise
+    question: "`ring_i64_new` is a `pub extern \"C\" fn` with no `unsafe` and no Safety section, where every other function at the boundary has both. What decides?"
+    options:
+      - text: "Whether the function is handed a pointer it has to trust: `new` takes a number, so it can be called wrongly but not unsoundly, and there is nothing for a caller to promise"
+        correct: true
+      - "Whether the function can panic: `new` catches its own panic, so it needs no promise from the caller"
+      - "Whether the function returns a pointer: one that hands a pointer out is safe, one that takes a pointer in is not"
+      - "Nothing: `new` could be written either way, and the keyword was left off because its body needs no unsafe block"
+    explain: "An unsafe function is one whose correctness depends on something the compiler cannot see at the call site. A capacity is not such a thing; a pointer from the other side of a boundary always is."
+
+  - id: ca-catch-rather-than-check
+    question: "`ring_i64_new` wraps `Ring::with_capacity` in `catch_unwind` rather than checking the capacity before calling it. Why catch?"
+    options:
+      - text: "`with_capacity` refuses for more than one reason — a capacity of zero, an element with no size, a layout that does not fit in memory — and a check in front of it would be a copy of all of them that could drift; catching answers every one with the single thing C can read"
+        correct: true
+      - "A check would be undefined behaviour, because a `usize` that came from C may not be read before it is validated"
+      - "`catch_unwind` is cheaper than a branch, since it costs nothing on the path where no panic happens"
+      - "The panic has to be caught in any case, because a constructor that panicked would leak the allocation it had already made"
+    explain: "A boundary that restates a function's preconditions keeps two copies of one rule. Catching the refusal keeps one, and what C gets is a null pointer either way."
+
+  - id: ca-the-rlib-is-for-rust
+    question: "The manifest asks for `crate-type` with three entries: `lib`, `staticlib` and `cdylib`. What stops working if `lib` is dropped from that list?"
+    options:
+      - text: "Everything on the Rust side: the unit tests, the integration tests, the examples and the doc tests all link against the rlib, and no Rust target can link the archive or the shared object instead"
+        correct: true
+      - "The C program, which needs the rlib's metadata to find the symbol names"
+      - "Nothing in the build, but cbindgen can no longer read the crate, because it works from the rlib"
+      - "The archive, which is built by linking the rlib together with the standard library"
+    explain: "One build and three artifacts, each for a different consumer. The rlib is the one whose consumer is `cargo test`."
+
+  - id: ca-the-doc-comment-is-the-header
+    question: "The doc comments in `src/capi.rs` are written in plain words, with no backticks and no Rust type names in them. Why?"
+    options:
+      - text: "cbindgen copies them into the header, so the person reading them is a C programmer with a C compiler and nothing to render Rust markup — the header is where those sentences live"
+        correct: true
+      - "rustdoc would try to resolve the backticked names as links and fail, because the C types do not exist in the crate"
+      - "cbindgen refuses a doc comment containing markup, which is why the config carries an autogen warning instead"
+      - "The comments are copied into the header as code rather than as comments, so a backtick there would be a syntax error in C"
+    explain: "A generated header is documentation with a second author. Writing the comment for the reader who will meet it in `ring.h` costs nothing, and a change to it is a change to the API."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. One folder holds the pointer as lesson 5 left it, the other the ring with its C boundary complete; neither needs anything from the other.
+  tasks:
+    - id: p-make-mut
+      title: The value, to change, whoever else holds it
+      goal: |
+        `~/lab/exam_arc_make_mut` is the pointer as lesson 5 left it: the counts, the orderings, `get_mut`, `try_unwrap`, and fifteen tests that pass under Miri. Add the one way to change a value that works whether or not it is shared, which the standard library calls `make_mut`.
+
+        - `Arc::make_mut(this: &mut Arc<T>) -> &mut T`, for a `T` that is `Clone`, in `src/arc.rs`, documented as everything public there is.
+        - The only owner changes the value where it is. An owner with company gets an allocation of its own holding a clone of the value and changes that one: the owners left behind keep the value they had, with one fewer owner between them.
+        - One number can be trusted, and lesson 4 says which. The body is a handful of lines and needs no unsafe block of its own — lesson 3's habit of reaching for a method that already checks is the one to follow — and if you write one anyway it gets a `SAFETY` comment.
+        - Two tests in the test module in `src/arc.rs`, named `make_mut_changes_the_value_for_the_only_owner` and `make_mut_leaves_the_other_owners_alone`: seventeen tests, all passing.
+        - `cargo +nightly miri test --lib` is clean — a second allocation, and an owner dropped on the way to it, is exactly what its leak check is for — and clippy with `-D warnings` agrees.
+      hints:
+        - "`get_mut` is the function to read first: the count check in front of it is the same one, and it already answers `None` for every case `make_mut` has to do something about."
+        - "`*this = Arc::new(...)` is how the owner changes allegiance: assigning through the reference drops the owner that was there, which is the decrement the owners left behind are owed."
+        - "`(**this).clone()` is the value's own clone. `this.clone()` clones the owner instead, which type checks and leaves two owners of the same allocation."
+        - "The borrow checker will not let you call `get_mut`, return its `Some` and fall back in the `else`: the borrow taken by the `if` is still alive in the other arm. Decide with the count first, then take the reference once, on the last line."
+        - "It is an associated function and not a method, like `count` and `get_mut`, because an `Arc<T>` derefs to its value and a method of this name would be ambiguous with one on the value."
+      folder: /home/learner/lab/exam_arc_make_mut
+      setup: |
+        @include shared/arc.sh
+        A=/home/learner/lab/exam_arc_make_mut
+        if [ ! -e $A/Cargo.toml ]; then
+          arc_unwrap
+        fi
+      checks:
+        - name: "The seventeen tests pass, the two new ones among them"
+          run: |
+            cd /home/learner/lab/exam_arc_make_mut || exit 0
+            grep -q 'fn make_mut' src/arc.rs && echo "make_mut is there" || echo "there is no make_mut"
+            grep -q 'fn make_mut_changes_the_value_for_the_only_owner' src/arc.rs && grep -q 'fn make_mut_leaves_the_other_owners_alone' src/arc.rs && echo "the two tests are there" || echo "a test is missing"
+            cargo test --offline > /var/tmp/mm.test 2>&1 && echo "tests pass" || echo "cargo test fails: $(grep -m 1 -E 'panicked|^error' /var/tmp/mm.test)"
+            grep -c -E '^test result: ok\. (1[7-9]|[2-9][0-9]) passed' /var/tmp/mm.test
+          expect: |
+            make_mut is there
+            the two tests are there
+            tests pass
+            1
+          timeout: 300
+        - name: "A shared value is copied, and a lone one is not"
+          run: |
+            cd /home/learner/lab/exam_arc_make_mut || exit 0
+            mkdir -p tests
+            cat > tests/exam_probe.rs <<'RS'
+            use arc::Arc;
+
+            #[test]
+            fn the_only_owner_keeps_what_it_has() {
+                let mut only = Arc::new(String::from("one"));
+                Arc::make_mut(&mut only).push_str(" and only");
+                assert_eq!(*only, "one and only");
+                assert_eq!(Arc::count(&only), 1);
+            }
+
+            #[test]
+            fn a_shared_value_is_copied_and_the_others_keep_theirs() {
+                let mut mine = Arc::new(vec![1, 2, 3]);
+                let theirs = Arc::clone(&mine);
+                assert_eq!(Arc::count(&mine), 2);
+                Arc::make_mut(&mut mine).push(4);
+                assert_eq!(*mine, [1, 2, 3, 4]);
+                assert_eq!(*theirs, [1, 2, 3]);
+                assert_eq!(Arc::count(&mine), 1, "an allocation of its own");
+                assert_eq!(Arc::count(&theirs), 1, "and the owner that left is gone");
+                assert!(!Arc::ptr_eq(&mine, &theirs));
+            }
+
+            #[test]
+            fn one_of_three_leaves_the_other_two_together() {
+                let mut first = Arc::new(0_u8);
+                let second = Arc::clone(&first);
+                let third = Arc::clone(&first);
+                *Arc::make_mut(&mut first) = 9;
+                assert_eq!(*first, 9);
+                assert_eq!(Arc::count(&first), 1);
+                assert_eq!(*second, 0);
+                assert_eq!(Arc::count(&second), 2);
+                assert!(Arc::ptr_eq(&second, &third));
+            }
+
+            #[test]
+            fn a_value_that_is_no_longer_shared_is_changed_where_it_is() {
+                let mut mine = Arc::new(String::from("a"));
+                let theirs = Arc::clone(&mine);
+                Arc::make_mut(&mut mine).push('b');
+                drop(theirs);
+                Arc::make_mut(&mut mine).push('c');
+                assert_eq!(*mine, "abc");
+                assert_eq!(Arc::count(&mine), 1);
+            }
+            RS
+            cargo test --offline --test exam_probe > /var/tmp/mm.probe 2>&1 && echo "the four calls answer as they should" || echo "a call does not: $(grep -m 1 -E 'panicked|^error' /var/tmp/mm.probe)"
+            grep -c -E '^test result: ok\. 4 passed' /var/tmp/mm.probe
+            rm -f tests/exam_probe.rs
+          expect: |
+            the four calls answer as they should
+            1
+          timeout: 300
+        - name: "Nothing is leaked or freed twice, and the lint is clean"
+          run: |
+            cd /home/learner/lab/exam_arc_make_mut || exit 0
+            cargo +nightly miri test --offline --lib > /var/tmp/mm.miri 2>&1 && echo "miri clean" || echo "miri: $(grep -m 1 -E '^error|leaked' /var/tmp/mm.miri)"
+            grep -c -E '^test result: ok\. (1[7-9]|[2-9][0-9]) passed' /var/tmp/mm.miri
+            cargo clippy -q --offline --all-targets -- -D warnings > /var/tmp/mm.clippy 2>&1 && echo "clippy clean" || echo "clippy: $(grep -m 1 -E '^(error|warning)' /var/tmp/mm.clippy)"
+          expect: |
+            miri clean
+            1
+            clippy clean
+          timeout: 300
+      solution: |
+        cd /home/learner/lab/exam_arc_make_mut
+        python3 - <<'PY'
+        p = "src/arc.rs"
+        t = open(p).read()
+        nl = chr(10)
+        anchor = "    /// A shared look at the allocation"
+        fn = [
+            "    /// The value, to change, whatever else holds an owner",
+            "    ///",
+            "    /// The only owner changes the value where it is. An owner with company gets an",
+            "    /// allocation of its own holding a clone of the value and changes that one: the",
+            "    /// owners left behind keep the value they had, with one fewer owner between them.",
+            "    pub fn make_mut(this: &mut Arc<T>) -> &mut T",
+            "    where",
+            "        T: Clone,",
+            "    {",
+            "        if Arc::count(this) != 1 {",
+            "            // The assignment drops the owner that was there, which is the decrement the",
+            "            // owners left behind are owed.",
+            "            *this = Arc::new((**this).clone());",
+            "        }",
+            "        // The count is one — it either was already, or the line above made an allocation",
+            "        // with one owner — and nobody can raise it without a clone of this owner, which",
+            "        // `&mut Arc<T>` says nothing has. So `get_mut` has nothing to refuse, and the",
+            "        // unsafe block it already holds is the only one this needs.",
+            "        Arc::get_mut(this).expect(\"the only owner\")",
+            "    }",
+            "",
+            "",
+        ]
+        assert t.count(anchor) == 1
+        t = t.replace(anchor, nl.join(fn) + anchor)
+        tests = [
+            "",
+            "    #[test]",
+            "    fn make_mut_changes_the_value_for_the_only_owner() {",
+            "        let mut only = Arc::new(String::from(\"mine\"));",
+            "        Arc::make_mut(&mut only).push_str(\" alone\");",
+            "        assert_eq!(*only, \"mine alone\");",
+            "        assert_eq!(Arc::count(&only), 1, \"one owner, and the same allocation\");",
+            "    }",
+            "",
+            "    #[test]",
+            "    fn make_mut_leaves_the_other_owners_alone() {",
+            "        let mut mine = Arc::new(vec![1, 2]);",
+            "        let theirs = Arc::clone(&mine);",
+            "        Arc::make_mut(&mut mine).push(3);",
+            "        assert_eq!(*mine, [1, 2, 3]);",
+            "        assert_eq!(*theirs, [1, 2], \"the value they hold did not change\");",
+            "        assert_eq!(Arc::count(&mine), 1, \"an allocation of its own\");",
+            "        assert_eq!(Arc::count(&theirs), 1, \"and the owner that left is gone\");",
+            "        assert!(!Arc::ptr_eq(&mine, &theirs));",
+            "    }",
+        ]
+        tail = nl + "}" + nl
+        assert t.endswith(tail)
+        t = t[: -len(tail)] + nl.join(tests) + tail
+        open(p, "w").write(t)
+        PY
+        cargo fmt
+        cargo test
+        cargo +nightly miri test --lib
+        cargo clippy --all-targets -- -D warnings
+
+    - id: p-one-more-call
+      title: One more call at the boundary
+      goal: |
+        `~/lab/exam_ring_capi` is the ring with its C boundary complete: seven functions in `src/capi.rs`, the generated `include/ring.h`, three C programs and five tests in `tests/capi.rs`. C can take the oldest element out and read any element, and has no way to take the newest one. Give it one.
+
+        - `ring_i64_pop_back` in `src/capi.rs`, with the same shape as `ring_i64_pop`: a ring pointer that may be null, one `i64` written through `out`, and a bool. Documented for a C reader, with a Safety section, and exported under that name.
+        - The rules are the rules of the boundary: a null ring or a null `out` answers false and changes nothing, an empty ring answers false and writes nothing, and a call that answers false leaves the queue exactly as it was.
+        - Regenerate `include/ring.h` from the crate with cbindgen. The header is generated and never edited by hand, so what is in it has to be what cbindgen writes.
+        - A new C program `c/newest.c`: a ring with room for three, 10, 20 and 30 pushed into it, then every element taken out from the newest end and printed as `newest 30`, `newest 20` and `newest 10`, one a line. Then one more call on the empty ring, printed as `an empty ring: nothing`. Compile it against the archive with `-Wall -Werror` and run it.
+        - One more test in `tests/capi.rs`, named `the_newest_element_comes_back_through_the_boundary`: six tests in that file, and it covers the null out pointer and the empty ring as well as the element. `cargo +nightly miri test --test capi` is clean, and clippy with `-D warnings` agrees.
+      hints:
+        - "`ring_i64_pop` is the function to copy: `as_mut` for the ring, a null check for `out`, the ring's own method, and `out.write(value)` at the end. `Ring::pop_back` is the method, and it already answers `None` for an empty ring."
+        - "Check `out` before taking the element out, not after: afterwards the element has left the queue, and a false has become a lost element."
+        - "The doc comment lands in the header word for word, so write it in plain words with no Rust in it, as the seven above it are written."
+        - "`cbindgen -q --config cbindgen.toml --crate ring --output include/ring.h` reads the source, so it needs no build first — and it has to be run again after every change to a signature or a doc comment."
+        - "The link line is the one lesson 6 used: `gcc -Wall -Werror -Iinclude -o target/newest c/newest.c target/debug/libring.a -lgcc_s -lutil -lrt -lpthread -lm -ldl -lc`, and `cargo build` has to have made the archive first."
+      folder: /home/learner/lab/exam_ring_capi
+      setup: |
+        @include shared/ring-capi.sh
+        L=/home/learner/lab/exam_ring_capi
+        if [ ! -e $L/Cargo.toml ]; then
+          ring_capi
+        fi
+      checks:
+        - name: "The suite passes, with six tests at the boundary"
+          run: |
+            cd /home/learner/lab/exam_ring_capi || exit 0
+            grep -q 'fn the_newest_element_comes_back_through_the_boundary' tests/capi.rs && echo "the test is there" || echo "there is no test by that name"
+            grep -q 'fn ring_i64_pop_back' src/capi.rs && echo "the boundary has the call" || echo "the boundary does not have it"
+            cargo test --offline > /var/tmp/pb.test 2>&1 && echo "tests pass" || echo "cargo test fails: $(grep -m 1 -E 'panicked|^error' /var/tmp/pb.test)"
+            grep -c -E '^test result: ok\. (23|6|3|2) passed' /var/tmp/pb.test
+          expect: |
+            the test is there
+            the boundary has the call
+            tests pass
+            4
+          timeout: 300
+        - name: "The header is the one cbindgen writes, and it has all eight"
+          run: |
+            cd /home/learner/lab/exam_ring_capi || exit 0
+            grep -q '^#ifndef RING_H' include/ring.h && echo "the guard is there" || echo "no include guard"
+            grep -c -E 'ring_i64_[a-z_]+\(' include/ring.h
+            grep -q 'ring_i64_pop_back' include/ring.h && echo "the new call is in the header" || echo "the header was not regenerated"
+            cbindgen -q --config cbindgen.toml --crate ring --output /var/tmp/pb.h 2>/dev/null
+            diff -q include/ring.h /var/tmp/pb.h > /dev/null 2>&1 && echo "the header is generated" || echo "the header is not what cbindgen writes"
+          expect: |
+            the guard is there
+            8
+            the new call is in the header
+            the header is generated
+          timeout: 120
+        - name: "The C program drains the ring from the newest end"
+          run: |
+            cd /home/learner/lab/exam_ring_capi || exit 0
+            cargo build --offline > /var/tmp/pb.build 2>&1 && echo "the library is built" || echo "cargo build fails: $(grep -m 1 -E '^error' /var/tmp/pb.build)"
+            gcc -Wall -Werror -Iinclude -o target/newest c/newest.c target/debug/libring.a -lgcc_s -lutil -lrt -lpthread -lm -ldl -lc 2>&1 | head -n 3
+            ./target/newest | grep -c -E '^(newest 30|newest 20|newest 10|an empty ring: nothing)$'
+          expect: |
+            the library is built
+            4
+          timeout: 300
+        - name: "Miri watches the same calls, and the lint is clean"
+          run: |
+            cd /home/learner/lab/exam_ring_capi || exit 0
+            cargo +nightly miri test --offline --test capi > /var/tmp/pb.miri 2>&1 && echo "miri clean" || echo "miri: $(grep -m 1 -E '^error|leaked' /var/tmp/pb.miri)"
+            grep -c -E '^test result: ok\. 6 passed' /var/tmp/pb.miri
+            cargo clippy -q --offline --all-targets -- -D warnings > /var/tmp/pb.clippy 2>&1 && echo "clippy clean" || echo "clippy: $(grep -m 1 -E '^(error|warning)' /var/tmp/pb.clippy)"
+          expect: |
+            miri clean
+            1
+            clippy clean
+          timeout: 300
+      solution: |
+        cd /home/learner/lab/exam_ring_capi
+        python3 - <<'PY'
+        nl = chr(10)
+        p = "src/capi.rs"
+        t = open(p).read()
+        fn = [
+            "",
+            "/// Takes the newest element out of the ring and writes it to out; false if the ring is",
+            "/// empty, or either pointer is null.",
+            "///",
+            "/// # Safety",
+            "///",
+            "/// ring is null, or a live pointer from ring_i64_new. out is null, or points to room for",
+            "/// one 64-bit integer, aligned as C aligns one.",
+            "#[unsafe(no_mangle)]",
+            "pub unsafe extern \"C\" fn ring_i64_pop_back(ring: *mut RingI64, out: *mut i64) -> bool {",
+            "    // SAFETY: as in `ring_i64_push`.",
+            "    let Some(ring) = (unsafe { ring.as_mut() }) else {",
+            "        return false;",
+            "    };",
+            "    if out.is_null() {",
+            "        return false;",
+            "    }",
+            "    let Some(value) = ring.inner.pop_back() else {",
+            "        return false;",
+            "    };",
+            "    // SAFETY: as in `ring_i64_pop`.",
+            "    unsafe { out.write(value) };",
+            "    true",
+            "}",
+        ]
+        open(p, "w").write(t.rstrip() + nl + nl.join(fn) + nl)
+
+        p = "tests/capi.rs"
+        t = open(p).read()
+        a = "    ring_i64_pop, ring_i64_push,"
+        assert t.count(a) == 1
+        t = t.replace(a, "    ring_i64_pop, ring_i64_pop_back, ring_i64_push,")
+        test = [
+            "",
+            "#[test]",
+            "fn the_newest_element_comes_back_through_the_boundary() {",
+            "    let ring = ring_i64_new(3);",
+            "    let mut value = -1;",
+            "    // SAFETY: the pointer came from `ring_i64_new` and is freed once, at the end.",
+            "    unsafe {",
+            "        assert!(ring_i64_push(ring, 10));",
+            "        assert!(ring_i64_push(ring, 20));",
+            "        assert!(",
+            "            !ring_i64_pop_back(ring, ptr::null_mut()),",
+            "            \"there is nowhere to put it\"",
+            "        );",
+            "        assert_eq!(ring_i64_len(ring), 2, \"so the element is still in the ring\");",
+            "        assert!(ring_i64_pop_back(ring, &mut value));",
+            "        assert_eq!(value, 20, \"the newest comes out first\");",
+            "        assert!(ring_i64_pop_back(ring, &mut value));",
+            "        assert_eq!(value, 10);",
+            "        value = -1;",
+            "        assert!(!ring_i64_pop_back(ring, &mut value), \"the ring is empty\");",
+            "        ring_i64_free(ring);",
+            "    }",
+            "    assert_eq!(value, -1, \"and nothing was written\");",
+            "}",
+        ]
+        open(p, "w").write(t.rstrip() + nl + nl.join(test) + nl)
+        PY
+        cat > c/newest.c <<'C'
+        /* The other end of the queue: the newest element out first. */
+        #include <inttypes.h>
+        #include <stdio.h>
+
+        #include "ring.h"
+
+        int main(void) {
+            RingI64 *ring = ring_i64_new(3);
+            if (ring == NULL) {
+                printf("no ring\n");
+                return 1;
+            }
+            for (int64_t value = 10; value <= 30; value += 10) {
+                ring_i64_push(ring, value);
+            }
+            int64_t value = -1;
+            while (ring_i64_pop_back(ring, &value)) {
+                printf("newest %" PRId64 "\n", value);
+            }
+            printf("an empty ring: %s\n", ring_i64_pop_back(ring, &value) ? "something" : "nothing");
+            ring_i64_free(ring);
+            return 0;
+        }
+        C
+        cbindgen -q --config cbindgen.toml --crate ring --output include/ring.h
+        cat include/ring.h
+        cargo fmt
+        cargo test
+        cargo +nightly miri test --test capi
+        cargo clippy --all-targets -- -D warnings
+        cargo build
+        gcc -Wall -Werror -Iinclude -o target/newest c/newest.c target/debug/libring.a -lgcc_s -lutil -lrt -lpthread -lm -ldl -lc
+        ./target/newest

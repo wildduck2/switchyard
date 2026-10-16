@@ -615,7 +615,7 @@ hints:
   - "`drop` has `clear` to do the first half, and the layout for the second half can be rebuilt from `self.cap` — which is why that field never changes."
 folder: /home/learner/lab/ring
 setup: |
-  @include shared/ring.sh
+  @include shared/ring-unsafe.sh
   ring_alloc_todo
 checks:
   - name: the fourteen tests and the doc test pass
@@ -700,7 +700,7 @@ hints:
   - "The `SAFETY` comment is not decoration: with `-D warnings` and `clippy::undocumented_unsafe_blocks`, a block without one does not build."
 folder: /home/learner/lab/ring
 setup: |
-  @include shared/ring.sh
+  @include shared/ring-unsafe.sh
   ring_moves_todo
 checks:
   - name: the fourteen tests and the doc test pass

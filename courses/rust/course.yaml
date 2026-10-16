@@ -423,6 +423,9 @@ modules:
       - id: property-testing
         title: "Property testing"
         objective: "Write property tests with proptest, read a shrunk failing case, and choose properties worth testing."
+      - id: fuzzing-and-model-checking
+        title: "Fuzzing and model checking"
+        objective: "Write a fuzz harness that mutates bytes and shrinks a crash, name what cargo-fuzz and libFuzzer add, and run a thread test under loom."
       - id: testing-programs
         title: "Testing programs"
         objective: "Test file and process behaviour with temporary directories and by running the built binary from an integration test, keeping tests hermetic."
@@ -504,6 +507,9 @@ modules:
       - id: condvars-barriers-and-park
         title: "Condvars, barriers and park"
         objective: "Coordinate threads with `Condvar`, `Barrier`, `OnceLock` and `thread::park`."
+      - id: a-mutex-by-hand
+        title: "A mutex by hand"
+        objective: "Build a lock from an atomic flag, an `UnsafeCell` and a guard, park the waiters instead of spinning, and let Miri check the orderings."
       - id: rayon
         title: "Rayon"
         objective: "Parallelize iterators with rayon, and use `join` and `scope` for divide-and-conquer work."
@@ -683,6 +689,9 @@ modules:
       - id: impl-trait-captures
         title: "impl Trait captures"
         objective: "Know which lifetimes `impl Trait` captures in edition 2024, and narrow them with `use<..>`."
+      - id: generic-associated-types
+        title: "Generic associated types"
+        objective: "Write a trait whose associated type takes a lifetime, and put the bounds the compiler requires where it can use them."
   - id: unsafe-rust
     part: "The language in depth"
     title: "Unsafe Rust"
@@ -807,6 +816,9 @@ modules:
       - id: inlining-bounds-and-machine-code
         title: "Inlining, bounds checks and machine code"
         objective: "Control inlining, remove bounds checks safely, and confirm both in the generated assembly."
+      - id: simd-and-target-features
+        title: "SIMD and target features"
+        objective: "Read the vector instructions a loop compiled to, write the lanes by hand with `std::arch` under `#[target_feature]`, and guard them with run-time detection."
       - id: std-types-hashing-and-io
         title: "std types, hashing and I/O"
         objective: "Choose faster hashers and the right std types, and buffer and lock standard I/O."
