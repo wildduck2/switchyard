@@ -450,7 +450,7 @@ practical:
         - "The link line is the one lesson 6 used: `gcc -Wall -Werror -Iinclude -o target/newest c/newest.c target/debug/libring.a -lgcc_s -lutil -lrt -lpthread -lm -ldl -lc`, and `cargo build` has to have made the archive first."
       folder: /home/learner/lab/exam_ring_capi
       setup: |
-        @include shared/ring.sh
+        @include shared/ring-capi.sh
         L=/home/learner/lab/exam_ring_capi
         if [ ! -e $L/Cargo.toml ]; then
           ring_capi

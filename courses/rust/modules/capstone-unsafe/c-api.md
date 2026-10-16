@@ -999,7 +999,7 @@ hints:
   - "`cargo +nightly miri test --test capi` is the run that sees a write through a pointer that was null, or one slot past the end."
 folder: /home/learner/lab/ring
 setup: |
-  @include shared/ring.sh
+  @include shared/ring-capi.sh
   ring_capi_todo
 checks:
   - name: the five boundary tests and the rest of the suite pass
@@ -1109,7 +1109,7 @@ hints:
   - "`gcc -Wall -Werror -Iinclude -fsyntax-only c/twice.c` is the include-guard test, and it needs no library at all."
 folder: /home/learner/lab/ring
 setup: |
-  @include shared/ring.sh
+  @include shared/ring-capi.sh
   ring_capi_bare
 checks:
   - name: one build makes the archive, and Rust can still link the crate
