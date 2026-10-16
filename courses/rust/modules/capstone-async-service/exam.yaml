@@ -1,0 +1,501 @@
+id: capstone-async-service-exam
+title: "[[capstone-async-service]] exam: an async service"
+intro: |
+  The questions are about `kvd`: its protocol and its frames, the store and the accept loop, the write-ahead log and the replay, the cap and the timeouts, the orderly stop and the tracing, and the client with the tests that start the real binaries. The practical part asks you to add a request to the server you built — in the protocol, in the store and in the `kv` program — and then to prove something about the log that only a test with a restart in it can prove.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: pf-item-type
+    question: "The codec's `Item` is `Result<Request, BadRequest>`, so a line that framed but didn't parse comes out as an item rather than as the decoder's error. What would be lost the other way?"
+    options:
+      - text: "The connection: a line the server can make nothing of is answered `ERR` and read past, and a decoder error ends the session — so a typo would hang up on the client"
+        correct: true
+      - "Nothing, as long as the server catches the decoder's error and answers `ERR` before closing"
+      - "The error message, because a `BadRequest` cannot be sent through the encoder"
+      - "The buffer, which the decoder empties when it returns an error"
+    explain: "The spec treats the two kinds of wrong differently, and the type says which is which: an item is a line that was found, an error is a stream that cannot be framed."
+
+  - id: pf-two-caps
+    question: "`Codec::decode` checks the 4096-byte cap in two places: when a newline arrives further in than the cap, and when there is no newline at all and the buffer is already over it. Which of the two keeps the server alive, and why?"
+    options:
+      - text: "The second: without it a client could send gigabytes with no newline and the buffer would faithfully grow to hold all of them"
+        correct: true
+      - "The first, because a line that ended is the only one the server can measure"
+      - "Neither: `BytesMut` has a capacity of its own that stops growing"
+      - "The second, because a buffer with no newline in it is not valid UTF-8"
+    explain: "A server with no cap on what it buffers has its memory limit set by whoever connects to it."
+
+  - id: pf-ascii-uppercase
+    question: "`Request::parse` reads the command word with `to_ascii_uppercase` and not `to_uppercase`. What does the ASCII version avoid?"
+    options:
+      - text: "Unicode case folding, which has opinions about letters that aren't ASCII — a protocol whose meaning changed with the locale would be a bug with a long tail"
+        correct: true
+      - "An allocation: `to_ascii_uppercase` works in place and `to_uppercase` does not"
+      - "A panic on a word that isn't valid UTF-8, which `to_uppercase` would hit"
+      - "Nothing for these six commands; it is a habit with no effect here"
+    explain: "The commands are ASCII by the spec, so the ASCII function is the one that matches what is being compared."
+
+  - id: pf-display-is-the-format
+    question: "`impl Display for Request` is the only place the request wire format is written down. Which three things that reads?"
+    options:
+      - text: "The write-ahead log, which appends the line; the client, which writes it into a socket; and the debug event, which logs the parsed request"
+        correct: true
+      - "The codec's encoder, the decoder and the parser"
+      - "Only the log and the tests; the server never prints a request"
+      - "The clap help, the log and the `ERR` message"
+    explain: "One format and three uses, which is why a change to it is a change to one match arm."
+
+  - id: sc-std-mutex
+    question: "`Store` uses `std::sync::Mutex` in a program built on tokio. When would that become the wrong choice?"
+    options:
+      - text: "The moment something wants to `await` with the guard still alive — then the task would park a worker thread, and the async mutex is the one that yields"
+        correct: true
+      - "As soon as more than one task can reach the store, which is already the case"
+      - "On a multi-threaded runtime, which is what `#[tokio::main]` starts"
+      - "Never: an async program should always use the async mutex"
+    explain: "`apply` is not even an `async fn`, so the guard cannot outlive the statement that took it, and the std lock is faster and simpler."
+
+  - id: sc-poisoning
+    question: "`Store::keys` recovers from a poisoned lock with `unwrap_or_else(|poisoned| poisoned.into_inner())`. What makes that the right decision for this map rather than a shortcut?"
+    options:
+      - text: "No invariant spans two keys, so a panic in the middle of a command cannot leave the map half-updated in a way that matters — while refusing every later request would be a denial of service with extra steps"
+        correct: true
+      - "A `HashMap` cannot be left inconsistent by a panic, whatever it holds"
+      - "The lock can only be poisoned by a bug in the standard library"
+      - "Poisoning is advisory, so `into_inner` is the only thing that compiles"
+    explain: "Where the data really can be left inconsistent, `unwrap` is the honest choice, and the concurrency module has that side of it."
+
+  - id: sc-quit-order
+    question: "The connection loop computes `let quit = request == Request::Quit;` before it sends the answer, and breaks after. Why not break as soon as it sees a `QUIT`?"
+    options:
+      - text: "Because the spec says `QUIT` is answered `BYE` and then the connection closes — breaking first would drop the socket on a client that is waiting for its last line"
+        correct: true
+      - "Because the request is moved into `apply` and cannot be compared after it"
+      - "Because `break` inside a `match` on the request would not compile"
+      - "Because the store is the one that decides when the connection ends"
+    explain: "The `Framed` closes when it is dropped, so the order of those two statements is the whole of the promise."
+
+  - id: sc-three-layers
+    question: "`frames.next().await` has the type `Option<Result<Result<Request, BadRequest>, CodecError>>`. What is each of the three layers?"
+    options:
+      - text: "The `Option` is whether the client is still there, the outer `Result` is whether the stream could be framed, and the inner one is whether the line was a request"
+        correct: true
+      - "The `Option` is whether a whole line has arrived, the outer `Result` is the socket, the inner one is the parse"
+      - "The `Option` is the timeout, the outer `Result` is the decoder, the inner one is the encoder"
+      - "The `Option` is whether the buffer was empty, and the two `Result`s are the read and the write"
+    explain: "`None` ends the loop quietly, the outer `?` ends the connection, and the inner `Err` is answered `ERR` and read past."
+
+  - id: ps-order
+    question: "`Service::apply` appends to the log before it touches the store. What does the other order cost?"
+    options:
+      - text: "A client told `OK` for a change that is in memory only, which a restart would lose — and the client that was told `OK` is the one who finds out"
+        correct: true
+      - "Nothing in practice, because `sync_data` is what makes the change durable either way"
+      - "The connection, because a store that changed cannot be rolled back"
+      - "Two awaits instead of one, which is the only difference"
+    explain: "With the log first, the only way to answer `OK` is for the change to be on the disk, and a failed append leaves the memory and the log still agreeing."
+
+  - id: ps-sync-data
+    question: "`Log::append` is `write_all` and then `sync_data`, with no `flush` between them. What has happened when `write_all` returns?"
+    options:
+      - text: "The bytes have been copied and a write is going on the blocking pool — nothing has reached the device yet, which is what `sync_data` waits for"
+        correct: true
+      - "The bytes are in the kernel's cache, and `sync_data` only updates the modification time"
+      - "The bytes are on the device, and `sync_data` is there for the file's length"
+      - "Nothing: `write_all` on a tokio file is lazy until something flushes it"
+    explain: "`sync_data` completes the write in flight before it syncs, which is why a `flush` first would be a call that does nothing — against a socket it is the call that matters."
+
+  - id: ps-replay-takes-a-store
+    question: "`Log::replay` takes a `&Store` rather than a `&Service`. What does that shape prevent?"
+    options:
+      - text: "A replay that writes every line it reads back into the log, which nobody notices until the file doubles in size on every restart"
+        correct: true
+      - "A replay that holds the file lock while it applies each line"
+      - "A replay that runs before the log has been opened for appending"
+      - "A replay that applies a request the parser refused"
+    explain: "The `Store` has no log to write to, so the bug cannot be written — the type is the guard rather than a comment."
+
+  - id: ps-newline-at-open
+    question: "`Log::open` reads the last byte of the file and appends a newline if there isn't one. What does that one byte buy?"
+    options:
+      - text: "The next change lands on a line of its own instead of being glued onto the half line a crash left, where the replay would skip it — a change answered `OK` and then lost"
+        correct: true
+      - "A log that can be read by `wc -l` without being off by one"
+      - "Room for the replay to count the skipped lines, which it reports on standard error"
+      - "A guarantee that `sync_data` had finished before the process died"
+    explain: "Truncating the broken tail is what a real database does, with a checksum per record; keeping it is what makes somebody come and read the log."
+
+  - id: cl-try-acquire
+    question: "The accept loop uses `try_acquire_owned` and not `acquire_owned`. What does the waiting version do to a server at its cap?"
+    options:
+      - text: "It stops the accept loop, so the client over the cap gets a connection that goes quiet rather than a refusal — and so does every client after it"
+        correct: true
+      - "It queues the connections fairly, which is what the spec asks for"
+      - "It panics, because a semaphore with no permits cannot be awaited"
+      - "Nothing different: both return straight away, and only the error type changes"
+    explain: "`try_` is the important half of the name: the loop asks, is told there are none, refuses that client in a task of its own, and goes back to accepting."
+
+  - id: cl-permit-in-task
+    question: "The permit is moved into the connection's task and dropped as its last line. What does tying the slot to the task buy over a counter?"
+    options:
+      - text: "There is no way out of that task — a clean end, an error, a panic — that leaks a slot, because the compiler writes the decrement"
+        correct: true
+      - "The semaphore can be dropped while permits are still out"
+      - "The cap can be changed while the server is running"
+      - "The accept loop can tell how many connections are open without asking"
+    explain: "An owned permit returns its permit when it is dropped; forgetting one on purpose takes a method called `forget`."
+
+  - id: cl-timeout-keeps-the-buffer
+    question: "The read is `timeout(idle, frames.next()).await`, and a timeout drops that future. Why doesn't a half-received line get lost?"
+    options:
+      - text: "The bytes are in the `Framed`'s own buffer, which lives outside the future — the dropped future held only a borrow of it"
+        correct: true
+      - "Because `timeout` finishes the read before it gives up"
+      - "Because the decoder re-reads the line from the socket on the next call"
+      - "It can be lost, which is why the idle limit is long enough for a client to finish a line"
+    explain: "A timeout around a read whose partial state lived in the future would be a corrupt-stream bug; tokio-util keeps it on the outside."
+
+  - id: cl-refusal-is-spawned
+    question: "A connection over the cap is refused in a task of its own rather than in the accept loop. What would writing the refusal inline hold up?"
+    options:
+      - text: "Every other client: the loop would wait for that write, which for a client that has stopped reading is as long as the kernel's send buffer takes to fill"
+        correct: true
+      - "The semaphore, whose permit is not released until the refusal is written"
+      - "The runtime, because a write in the accept loop blocks the thread"
+      - "Nothing: the refusal is three lines, and the task is there for tidiness"
+    explain: "A task costs a few dozen bytes, and the loop goes back to accepting."
+
+  - id: cl-feature-unification
+    question: "Lesson 3 used `tokio::sync::Mutex` while its own `cargo add` output listed `sync` as off, and it compiled. Why — and why name the feature anyway?"
+    options:
+      - text: "`tokio-util` depends on tokio with `sync` on and cargo unifies features, so the code worked because of a choice another crate made; naming it costs nothing and keeps the project building the day that changes"
+        correct: true
+      - "`sync` is on by default and the output was wrong; the manifest entry is only documentation"
+      - "The `Mutex` came from `tokio-util` rather than from tokio, so no feature was needed"
+      - "A feature is only needed for a public API, and the mutex was used internally"
+    explain: "A feature your code uses is a feature your manifest asks for, and the binary is identical either way."
+
+  - id: so-drain-is-the-semaphore
+    question: "The drain is `acquire_many(all)` on the same semaphore the cap uses. Why does taking every permit mean every connection has finished?"
+    options:
+      - text: "Because each connection task holds one permit for exactly as long as it runs, so all of them are available only when none of them are running"
+        correct: true
+      - "Because `acquire_many` closes the semaphore, which cancels the tasks still holding permits"
+      - "Because the accept loop returns its own permit when it breaks out of the select"
+      - "It doesn't: the drain is a sleep for the grace period under another name"
+    explain: "It needs no list of tasks, no join set and no counter — the permit a connection already had is the handle on it."
+
+  - id: so-apply-outside-the-select
+    question: "The connection's `select!` covers the read and the token, and deliberately not `service.apply`. What does that placement decide?"
+    options:
+      - text: "That a stop can interrupt a connection between requests but never in the middle of one — a request already read runs to completion, log sync and all"
+        correct: true
+      - "That the store's lock is never held while the token is checked"
+      - "That the answer is written before the token can be cancelled, so no client sees the shutdown line"
+      - "That `apply` cannot be cancelled, because an async fn holding a file lock is not cancel safe"
+    explain: "That is the difference between a drain and a kill, and it is one line of placement."
+
+  - id: so-sigterm
+    question: "The signal task is a `select!` over `ctrl_c` and `SIGTERM`. What does handling only the first one mean in production?"
+    options:
+      - text: "A deployment that cuts every connection: a process manager, a container runtime and a pod eviction all send `SIGTERM`, which an unhandled process dies on"
+        correct: true
+      - "Nothing, because `ctrl_c` on Unix catches both signals"
+      - "A server that exits 130 instead of 0, and otherwise behaves the same"
+      - "A server that drains twice, once per signal"
+    explain: "`ctrl_c` is the portable half and the one that matters while developing; the other arm is why this binary is now a Unix binary."
+
+  - id: so-instrument
+    question: "`#[instrument(skip_all, fields(%peer))]` sits on `connection`. What do the two parts do?"
+    options:
+      - text: "`skip_all` keeps the socket, the `Arc` and the token out of the span, and `fields(%peer)` adds back the one argument worth recording — with `%` for its `Display`"
+        correct: true
+      - "`skip_all` turns off the events inside the function, and `fields` names the only one kept"
+      - "`skip_all` skips the span when the level is off, and `fields` records the peer at every level"
+      - "`skip_all` drops the function's return value from the span, and `fields` is the message"
+    explain: "Every event inside the function then carries the client's address without any message having to mention it, including events from the functions it calls."
+
+  - id: ci-refusal-is-an-answer
+    question: "`Client::call` gives `Ok(Response::Err(..))` for a server that refused, and `ClientError` has three variants for the ways there is no answer. Which three?"
+    options:
+      - text: "The connection or the line went wrong, the server closed without answering, and the server said something that isn't an answer in this protocol"
+        correct: true
+      - "A refusal, a closed connection, and a line that isn't an answer"
+      - "A connect that failed, a refusal, and a timeout"
+      - "A line too long, a line that isn't UTF-8, and a line that isn't an answer"
+    explain: "`ERR` is the protocol working, and a caller that retried on it would retry a request the server will refuse for ever."
+
+  - id: ci-bin-exe
+    question: "The integration tests start the server with `env!(\"CARGO_BIN_EXE_kvd\")`. Where does that path come from, and what does it save?"
+    options:
+      - text: "Cargo sets one variable per binary in the package while it builds the test, so the path of the binary from this build is compiled in — no `cargo build` inside the test and no guessing at a target directory"
+        correct: true
+      - "The test reads it from the environment at run time, so a shell has to set it first"
+      - "It expands to `target/debug/kvd`, which is correct for every profile"
+      - "A dev-dependency provides it, which is why `tokio` is in the manifest twice"
+    explain: "It needs no dependency at all, and there is one for each binary: this package has `kvd` and `kv`."
+
+  - id: ci-dev-features
+    question: "The manifest names `tokio` twice: in `[dependencies]` without `process`, and in `[dev-dependencies]` with it. What does the second entry change?"
+    options:
+      - text: "The tests can spawn processes while the shipped binary is built without that code, because features a dev-dependency turns on are not unified into a normal build"
+        correct: true
+      - "Nothing: cargo unions the features of both entries, so the binary gets `process` too"
+      - "It pins a second copy of `tokio` for the tests, so they can use a different version"
+      - "It makes the `process` feature available only to the integration tests and not to the unit tests"
+    explain: "The tree with the dev edges left out is the proof, and the resolver that keeps them apart is the one edition 2024 selects."
+
+  - id: ci-max-answer
+    question: "The client builds its codec with `LinesCodec::new_with_max_length(MAX_ANSWER)`. What does the length-free constructor do instead?"
+    options:
+      - text: "It buffers whatever arrives until a newline does, so a server that never sends one is a client that grows until the machine says no"
+        correct: true
+      - "It uses a default of 4096 bytes, which is the same number this client asks for"
+      - "It refuses any line over the capacity `BytesMut` was created with"
+      - "It reads one byte at a time, which is slower but bounded"
+    explain: "It is the same argument the server's own codec makes about its 4096-byte cap, from the other end of the connection."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. Each folder holds `kvd` as the last lesson left it — the protocol and the frames, the store, the log and the service, the limits, the orderly stop, the client, the two programs and the tests.
+  tasks:
+    - id: p-exists
+      title: One more request
+      goal: |
+        `~/lab/exam_kvd_exists` is the finished server. Add one more request to the protocol: `EXISTS KEY` answers `COUNT 1` when the key is there and `COUNT 0` when it is not, and `kv exists KEY` asks it from the command line.
+
+        - The request goes in `src/proto.rs`, the answer in `src/store.rs`, and the subcommand in `src/bin/kv.rs`. It uses no answer the protocol doesn't already have.
+        - The key rules are the same as every other key's: `EXISTS` with nothing after it is `ERR expected EXISTS KEY`, and a key of 65 bytes is the refusal the other commands give.
+        - It changes nothing, so nothing about it is written to the log. A session of three `EXISTS`, a `SET` and a `DEL` leaves a log of two lines.
+        - A test in `src/proto.rs` and one in `src/store.rs`, which is what the lessons would have asked for: at least 50 unit tests, all of them passing.
+        - `cargo clippy --all-targets -- -D warnings` is clean and `cargo fmt --check` agrees.
+      hints:
+        - "`Request` is a closed enum, so the compiler names every place a new variant has to be handled: the `Display`, the parser and the store's `apply`."
+        - "`key(rest, \"EXISTS KEY\")` is the helper the `GET` and `DEL` arms use, and it is the whole of the key rules."
+        - "`usize::from(bool)` is 1 or 0, and `HashMap::contains_key` is the question being asked."
+        - "In `src/bin/kv.rs` the subcommand is a variant with one field and a line in the `From<Command> for Request`; the doc comment on it is what `kv --help` prints."
+      folder: /home/learner/lab/exam_kvd_exists
+      setup: |
+        @include shared/kv.sh
+        L=/home/learner/lab/exam_kvd_exists
+        if [ ! -e $L/Cargo.toml ]; then
+          kv_client
+        fi
+      checks:
+        - name: "`EXISTS` answers over a real socket, and the log is only the changes"
+          run: |
+            cd /home/learner/lab/exam_kvd_exists || exit 0
+            cargo build -q --offline > /var/tmp/ex.err 2>&1 || { echo "the build fails: $(grep -m 1 -E '^error' /var/tmp/ex.err)"; exit 0; }
+            rm -f /var/tmp/ex.log /var/tmp/ex.out
+            : > /var/tmp/ex.out
+            ./target/debug/kvd --addr 127.0.0.1:0 --log /var/tmp/ex.log > /var/tmp/ex.out 2>&1 &
+            pid=$!
+            i=0
+            until grep -q listening /var/tmp/ex.out; do
+              i=$((i + 1))
+              if [ $i -ge 4000 ]; then echo "the server never said it was listening"; cat /var/tmp/ex.out; kill $pid; exit 0; fi
+            done
+            port=$(sed -n 's/.*listening addr=127.0.0.1:\([0-9]*\).*/\1/p' /var/tmp/ex.out)
+            [ -n "$port" ] || { echo "the listening line did not say which port"; cat /var/tmp/ex.out; kill $pid; exit 0; }
+            ./target/debug/kv --addr "127.0.0.1:$port" exists greeting
+            ./target/debug/kv --addr "127.0.0.1:$port" set greeting hello world
+            ./target/debug/kv --addr "127.0.0.1:$port" exists greeting; echo "kv exited $?"
+            ./target/debug/kv --addr "127.0.0.1:$port" exists kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk; echo "kv exited $?"
+            ./target/debug/kv --addr "127.0.0.1:$port" del greeting > /dev/null
+            ./target/debug/kv --addr "127.0.0.1:$port" exists greeting
+            wc -l < /var/tmp/ex.log
+            kill -TERM $pid
+          expect: |
+            COUNT 0
+            OK
+            COUNT 1
+            kv exited 0
+            ERR a key is 1 to 64 bytes, not 65
+            kv exited 1
+            COUNT 0
+            2
+          timeout: 300
+        - name: "The tests are the lessons' two more, and the whole suite passes"
+          run: |
+            cd /home/learner/lab/exam_kvd_exists || exit 0
+            cargo test --offline > /var/tmp/ex.test 2>&1 && echo "tests pass" || echo "cargo test fails: $(grep -m 1 -E 'panicked|^error' /var/tmp/ex.test)"
+            grep -c -E '^test result: ok\. (5[0-9]|[6-9][0-9]) passed' /var/tmp/ex.test
+          expect: |
+            tests pass
+            1
+          timeout: 300
+        - name: "`kv --help` lists it, and the lint is clean"
+          run: |
+            cd /home/learner/lab/exam_kvd_exists || exit 0
+            ./target/debug/kv --help 2>&1 | grep -q -E '^ +exists ' && echo "--help lists it" || echo "--help has no exists line"
+            sy-lint /home/learner/lab/exam_kvd_exists
+          expect: |
+            --help lists it
+            ok
+          timeout: 300
+      solution: |
+        cd /home/learner/lab/exam_kvd_exists
+        python3 - <<'PY'
+        p = "src/proto.rs"
+        t = open(p).read()
+        a = "    /// `QUIT`: the client is done\n"
+        t = t.replace(a, "    /// `EXISTS KEY`: whether a key is there\n    Exists(String),\n" + a, 1)
+        a = '            Request::Count => write!(f, "COUNT"),\n'
+        t = t.replace(a, a + '            Request::Exists(key) => write!(f, "EXISTS {key}"),\n', 1)
+        a = '            "DEL" => Ok(Request::Del(key(rest, "DEL KEY")?)),\n'
+        t = t.replace(a, a + '            "EXISTS" => Ok(Request::Exists(key(rest, "EXISTS KEY")?)),\n', 1)
+        a = "    #[test]\n    fn only_set_and_del_change_the_store() {\n"
+        test = [
+            "    #[test]",
+            "    fn whether_a_key_is_there_is_a_request() {",
+            "        assert_eq!(",
+            '            Request::parse("EXISTS a"),',
+            '            Ok(Request::Exists("a".to_string()))',
+            "        );",
+            '        assert_eq!(Request::parse("exists a").unwrap().to_string(), "EXISTS a");',
+            "        assert_eq!(",
+            '            Request::parse("EXISTS").unwrap_err().to_string(),',
+            '            "expected EXISTS KEY"',
+            "        );",
+            "    }",
+            "",
+        ]
+        t = t.replace(a, "\n".join(test) + a, 1)
+        open(p, "w").write(t)
+
+        p = "src/store.rs"
+        t = open(p).read()
+        a = "            Request::Count => Response::Count(self.keys().len()),\n"
+        arm = "            Request::Exists(key) => Response::Count(usize::from(self.keys().contains_key(key))),\n"
+        t = t.replace(a, a + arm, 1)
+        a = "    #[test]\n    fn a_key_that_was_set_is_there() {\n"
+        test = [
+            "    #[test]",
+            "    fn a_key_that_is_there_is_counted_as_one() {",
+            "        let store = Store::new();",
+            '        let exists = Request::Exists("greeting".to_string());',
+            "        assert_eq!(store.apply(&exists), Response::Count(0));",
+            '        set(&store, "greeting", "hello world");',
+            "        assert_eq!(store.apply(&exists), Response::Count(1));",
+            "    }",
+            "",
+        ]
+        t = t.replace(a, "\n".join(test) + a, 1)
+        open(p, "w").write(t)
+
+        p = "src/bin/kv.rs"
+        t = open(p).read()
+        a = "    /// How many keys there are\n    Count,\n}\n"
+        new = [
+            "    /// How many keys there are",
+            "    Count,",
+            "    /// Whether a key is there",
+            "    Exists {",
+            "        /// The key to look for",
+            "        key: String,",
+            "    },",
+            "}",
+            "",
+        ]
+        t = t.replace(a, "\n".join(new), 1)
+        a = "            Command::Count => Request::Count,\n"
+        t = t.replace(a, a + "            Command::Exists { key } => Request::Exists(key),\n", 1)
+        open(p, "w").write(t)
+        PY
+        cargo fmt
+        cargo build -q
+        cargo test
+        sy-lint .
+
+    - id: p-delete
+      title: One more thing proved end to end
+      goal: |
+        `~/lab/exam_kvd_delete` is the finished server with its three integration tests. Add a fourth, named `what_was_deleted_does_not_come_back`, in `tests/end_to_end.rs` and nowhere else: a key is set and then deleted, the server is stopped, another is started on the same log, and the key is not there.
+
+        - The helpers it needs are already in the file: `log_for`, `Server::start`, `client`, `stop`.
+        - Both servers are stopped with the orderly stop, and both exit 0.
+        - After the restart the key answers `NIL` and the count is 0.
+        - Nothing outside `tests/end_to_end.rs` changes, and the whole suite passes: four integration tests now.
+        - The test has to be the kind that fails if a delete were never logged, which is the one thing a test without a restart in it cannot tell you.
+      hints:
+        - "`what_was_set_outlives_the_server` is the test to read first: it starts, stops and starts again on one `log_for` path, and the new test is its opposite number."
+        - "`Server::stop` takes `self`, so the first server is finished with by the time the second starts — which is what makes the log safe to open again."
+        - "One client before the stop and another after it: a `Client` is a connection, and the connection the first server had is gone with it."
+        - "Deleting a key that was never set answers `NIL` and proves nothing, because an empty log replays the same way whether deletes are logged or not."
+      folder: /home/learner/lab/exam_kvd_delete
+      setup: |
+        @include shared/kv.sh
+        L=/home/learner/lab/exam_kvd_delete
+        if [ ! -e $L/Cargo.toml ]; then
+          kv_client
+        fi
+      checks:
+        - name: "The fourth test is there, and the whole suite passes"
+          run: |
+            cd /home/learner/lab/exam_kvd_delete || exit 0
+            grep -q 'fn what_was_deleted_does_not_come_back' tests/end_to_end.rs && echo "the test is there" || echo "there is no test by that name"
+            cargo test --offline > /var/tmp/kvt.test 2>&1 && echo "tests pass" || echo "cargo test fails: $(grep -m 1 -E 'panicked|^error' /var/tmp/kvt.test)"
+            grep -c -E '^test result: ok\. 4 passed' /var/tmp/kvt.test
+          expect: |
+            the test is there
+            tests pass
+            1
+          timeout: 300
+        - name: "The test catches a delete that never reached the log"
+          run: |
+            cd /home/learner/lab/exam_kvd_delete || exit 0
+            cp src/proto.rs /var/tmp/kvt.bak
+            if python3 - <<'PY'
+            p = "src/proto.rs"
+            t = open(p).read()
+            a = "        matches!(self, Request::Set(..) | Request::Del(..))\n"
+            if t.count(a) != 1:
+                raise SystemExit(1)
+            open(p, "w").write(t.replace(a, "        matches!(self, Request::Set(..))\n"))
+            PY
+            then
+              cargo test -q --offline --test end_to_end > /var/tmp/kvt.mut 2>&1 && echo "every test still passes when a delete is never logged" || echo "a test catches a delete that was never logged"
+            else
+              echo "is_change is not as lesson 3 left it, so this check could not be run"
+            fi
+            cp /var/tmp/kvt.bak src/proto.rs
+          expect: "a test catches a delete that was never logged"
+          timeout: 300
+        - name: "The library is as the lessons left it, and the lint is clean"
+          run: |
+            cd /home/learner/lab/exam_kvd_delete || exit 0
+            grep -q 'matches!(self, Request::Set(..) | Request::Del(..))' src/proto.rs && echo "the library is as it was" || echo "is_change was changed"
+            sy-lint /home/learner/lab/exam_kvd_delete
+          expect: |
+            the library is as it was
+            ok
+          timeout: 300
+      solution: |
+        cd /home/learner/lab/exam_kvd_delete
+        python3 - <<'PY'
+        p = "tests/end_to_end.rs"
+        t = open(p).read()
+        test = [
+            "",
+            "#[tokio::test]",
+            "async fn what_was_deleted_does_not_come_back() {",
+            '    let log = log_for("delete");',
+            "    let first = Server::start(&log).await;",
+            "    let mut client = first.client().await;",
+            '    assert_eq!(client.set("a", "1").await.unwrap(), Response::Ok);',
+            '    assert_eq!(client.del("a").await.unwrap(), Response::Ok);',
+            '    assert!(first.stop().await.success(), "kvd did not exit 0");',
+            "    let second = Server::start(&log).await;",
+            "    let mut after = second.client().await;",
+            '    assert_eq!(after.get("a").await.unwrap(), Response::Nil);',
+            "    assert_eq!(after.count().await.unwrap(), Response::Count(0));",
+            '    assert!(second.stop().await.success(), "kvd did not exit 0");',
+            "}",
+            "",
+        ]
+        open(p, "w").write(t.rstrip() + "\n" + "\n".join(test))
+        PY
+        cargo fmt
+        cargo test
+        sy-lint .
