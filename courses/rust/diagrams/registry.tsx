@@ -4,6 +4,7 @@ import { AsyncStateMachine, PollAndWake } from "./async"
 import { BorrowStack } from "./borrows"
 import { FeatureUnification, VersionChoice } from "./cargo"
 import { HashBuckets, Utf8Bytes, VecGrowth } from "./collections"
+import { PoolConnections } from "./databases"
 import { ArcMutex, ReleaseAcquire } from "./concurrency"
 import { EnumLayout, PatternPlaces } from "./enums"
 import { QuestionMarkChain } from "./errors"
@@ -65,4 +66,5 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "padding-layout": PaddingLayout,
   "variance-table": VarianceTable,
   "borrow-stack": BorrowStack,
+  "pool-connections": PoolConnections,
 }

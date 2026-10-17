@@ -221,6 +221,10 @@ after the rollback 3
 
 That is why `&mut *tx` matters so much. A query handed `&pool` while a transaction is open goes out over a different connection, so it reads the old data and writes outside the transaction, where no rollback will reach it. It compiles, it looks the same, and it is the one mistake in this lesson that produces no error at all.
 
+```diagram pool-connections
+One pool and three connections: one lent for a single statement, one held by a transaction until it commits, and the one a stray &pool reaches for.
+```
+
 ## A function that does not care
 
 The functions above took `&SqlitePool` or a transaction and so could only be called one way. The type to write instead is the connection itself:
