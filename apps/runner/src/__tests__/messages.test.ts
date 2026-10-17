@@ -28,7 +28,13 @@ describe("parseClientMsg", () => {
 
   it("opens the user's shell only, whatever account is asked for: root is sudo away in it", () => {
     expect(p(j({ t: "term.start", term: "node1-root", node: 1, cols: 80, rows: 24 }))).toBeNull()
-    expect(p(j({ t: "term.start", term: "node1", node: 1, as: "root", cols: 80, rows: 24 }))).toEqual({ t: "term.start", term: "node1", node: 1, cols: 80, rows: 24 })
+    expect(p(j({ t: "term.start", term: "node1", node: 1, as: "root", cols: 80, rows: 24 }))).toEqual({
+      t: "term.start",
+      term: "node1",
+      node: 1,
+      cols: 80,
+      rows: 24,
+    })
   })
 
   it("drops unknown keys", () => {

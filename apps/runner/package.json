@@ -1,6 +1,6 @@
 {
   "name": "switchyard-runner",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "type": "module",
   "description": "Runs Switchyard's lesson sandboxes on your own Docker and pairs them with the course in your browser.",
   "keywords": [
