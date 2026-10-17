@@ -519,6 +519,51 @@ options:
 explain: "Ordered choice takes the first alternative that matches, never the longest. The prefix has to come second — the same ordering rule as nom's `alt`, and the same bug when it is forgotten."
 ```
 
+```quiz
+id: silent-rules
+question: "The grammar has a `WHITESPACE` rule and no whitespace appears anywhere in the dumped pairs. What did that?"
+options:
+  - text: "The underscore before its braces, which makes a rule silent: it matches, and it produces no pair"
+    correct: true
+  - text: "The `WHITESPACE` name, which pest never reports"
+    correct: false
+  - text: "The atomic marker, which suppresses inner pairs"
+    correct: false
+  - text: "The walk, which skips pairs it does not recognise"
+    correct: false
+explain: "Silent is about the output, atomic is about what happens inside the rule. Both are one character in front of the braces, and they answer different questions."
+```
+
+```quiz
+id: grammar-is-a-build-input
+question: "A rule in the grammar file is left recursive. When do you find out?"
+options:
+  - text: "When the crate is built: the grammar is an input to compilation, so pest names the rule, points at it and suggests the tool for the job"
+    correct: true
+  - text: "At run time, as a stack overflow on the first input that reaches the rule"
+    correct: false
+  - text: "Never: a PEG accepts left recursion by backtracking"
+    correct: false
+  - text: "At run time, as a parse error naming the rule"
+    correct: false
+explain: "The rule that overflowed the stack in the lesson before this one does not even compile here. A generator refusing a grammar at build time is one of the real arguments for using one."
+```
+
+```quiz
+id: error-vocabulary
+question: "A grammar names a rule `p1` and a user mistypes their filter. What do they read?"
+options:
+  - text: "Expected p1 — the messages come out in the grammar's own vocabulary, which makes the names of the rules part of the user interface"
+    correct: true
+  - text: "A message naming the characters that were expected, since pest does not use rule names"
+    correct: false
+  - text: "Nothing useful: a generated parser cannot say what it wanted"
+    correct: false
+  - text: "Whatever the walk says, because the walk produces the errors"
+    correct: false
+explain: "Renaming `p1` to `op` costs one line and changes every message about it. It is the cheapest improvement available in a generated parser and the easiest one to forget."
+```
+
 ```task
 id: not-in-the-grammar
 title: "not, in the grammar"

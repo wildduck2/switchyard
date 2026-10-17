@@ -1082,6 +1082,51 @@ options:
 explain: "Left recursion is the one thing recursive descent cannot express: `and := and \"and\" comparison` consumes nothing before calling itself, so it never gets to a token. The loop is the standard rewrite, and it is also the one that produces a flat `Vec` instead of a tree leaning one way."
 ```
 
+```quiz
+id: unterminated-string-position
+question: "The input is `msg = \"disk` and the string is never closed. The lexer reports offset 6. Why not the end of the input?"
+options:
+  - text: "Offset 6 is the quote that opened it, and when the mistake is a missing closing quote the useful place to point at is where the string began"
+    correct: true
+  - text: "Because the lexer stops at the first quote and never reads further"
+    correct: false
+  - text: "Because the end of the input has no offset the lexer can name"
+    correct: false
+  - text: "Because the span of a string token is always its opening quote"
+    correct: false
+explain: "An error's position is a choice, not a fact. The end of the input is where the lexer noticed; the opening quote is where the person has to go and type something."
+```
+
+```quiz
+id: single-comparison-collapses
+question: "`expr` parses one comparison and finds no `and` after it. What does it return?"
+options:
+  - text: "That comparison, not an `And` holding one element — so a simple sentence and a joined one produce the two shapes a reader would expect"
+    correct: true
+  - text: "An `And` with a single element, so that every tree has the same shape"
+    correct: false
+  - text: "An error, because `expr` requires at least one `and`"
+    correct: false
+  - text: "A comparison wrapped in `Some`, for the caller to unwrap"
+    correct: false
+explain: "It is a small design decision and worth naming, because the alternative — always wrapping — makes every consumer of the tree unwrap a node that carries nothing."
+```
+
+```quiz
+id: missing-field-is-drop
+question: "A filter asks about a field the record does not have. What does `eval` answer?"
+options:
+  - text: "False, so the record is dropped: an absent field satisfies no comparison, and that is a decision the evaluator makes rather than an error it raises"
+    correct: true
+  - text: "An error, since the filter named something that is not there"
+    correct: false
+  - text: "True, because an absent field cannot contradict the filter"
+    correct: false
+  - text: "It depends on the operator: `=` is false and `>` is an error"
+    correct: false
+explain: "Three outcomes, and it is worth keeping them apart: keep, drop, and a sentence the language does not have, which fails before any record is looked at."
+```
+
 ```task
 id: not-equal
 title: "The operator that is not there"

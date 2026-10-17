@@ -574,6 +574,51 @@ options:
 explain: "The reader of a parse error knows what they typed and not how the parser is built. `Word`, `Tag` and `cmp` are facts about your code; `one of =, > or < was expected here` is a fact about their filter."
 ```
 
+```quiz
+id: renderer-plain-for-tests
+question: "A test wants to compare a whole rendered diagnostic against the text it expects. Which renderer, and why?"
+options:
+  - text: "`Renderer::plain()`: it produces exactly those characters with no escape codes in them, so the comparison is against what is written in the test"
+    correct: true
+  - text: "`Renderer::styled()`, with the colours stripped afterwards by the test"
+    correct: false
+  - text: "Either: the renderer only decides the colour, and the characters are the same"
+    correct: false
+  - text: "Neither — a diagnostic is compared by its parts, never as a block of text"
+    correct: false
+explain: "The styled one is the same output with escape codes for a terminal. Keeping the two apart is what makes the drawing testable at all."
+```
+
+```quiz
+id: line-at
+question: "A filter comes from a configuration file rather than a command line, and a span is a byte offset into the whole file. What does `line_at` have to give back for the caret to be drawn?"
+options:
+  - text: "The line number and where that line starts — the number for the heading, the start so the line can be cut out and the caret placed inside it"
+    correct: true
+  - text: "The line number alone, since the caret counts from the span"
+    correct: false
+  - text: "The text of the line, with the span already converted to a column"
+    correct: false
+  - text: "The number of lines in the file, so the line numbers can be padded"
+    correct: false
+explain: "One walk over the input counting newlines gives both. Everything a one-line drawing did then works unchanged, with the offsets measured from the start of the line instead of the start of the input."
+```
+
+```quiz
+id: stops-at-the-first-mistake
+question: "The parser with spans reports one mistake and stops. What does a compiler do instead, and what does that need?"
+options:
+  - text: "Reports all of them, by recovering: skipping to the next token it recognises and carrying on, so one run gives a list of mistakes rather than the first"
+    correct: true
+  - text: "Reports all of them, by running the parse once per mistake"
+    correct: false
+  - text: "The same: a compiler also stops at the first parse error"
+    correct: false
+  - text: "Reports all of them, by parsing each line independently"
+    correct: false
+explain: "Recovery is why a compiler can show five errors from one file. It costs a decision per rule about where it is safe to resume, which is why a small language is often happier stopping."
+```
+
 ```task
 id: a-help-line
 title: "A note at the bottom"
