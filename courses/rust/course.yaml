@@ -1054,3 +1054,6 @@ modules:
       - id: storage-layer
         title: "The storage layer"
         objective: "Put events in SQLite with a migration, a pool and three statements, behind a command line."
+      - id: http-layer
+        title: "The HTTP layer"
+        objective: "Put the store behind a router with shared state, and meet the refusals axum makes first."

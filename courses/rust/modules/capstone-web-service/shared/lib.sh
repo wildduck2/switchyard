@@ -93,6 +93,29 @@ eventd_up() {
   start_bin "$b" 3000
 }
 
+# header_of NAME METHOD PATH [BODY]: prints the value of response header NAME, or a line saying
+# there is none, for a check that cares about a header and not about the body under it
+header_of() {
+  f=/var/cache/sy-grade/req.hdr
+  if [ $# -ge 4 ]; then
+    curl -sS -D "$f" -o /dev/null -X "$2" -H 'content-type: application/json' -d "$4" "http://127.0.0.1:3000$3"
+  else
+    curl -sS -D "$f" -o /dev/null -X "$2" "http://127.0.0.1:3000$3"
+  fi
+  v=$(tr -d '\r' < "$f" | awk -v n="$(printf '%s' "$1" | tr 'A-Z' 'a-z'):" 'tolower($1) == n { $1 = ""; sub(/^ /, ""); print }')
+  if [ -n "$v" ]; then printf '%s\n' "$v"; else echo "no $1 header"; fi
+}
+
+# status METHOD PATH [BODY]: like req, but prints the status alone, for a request whose body is
+# the learner's own shape and whose status is the whole point
+status() {
+  if [ $# -ge 3 ]; then
+    curl -sS -X "$1" -H 'content-type: application/json' -d "$3" -o /dev/null -w '%{http_code}\n' "http://127.0.0.1:3000$2"
+  else
+    curl -sS -X "$1" -o /dev/null -w '%{http_code}\n' "http://127.0.0.1:3000$2"
+  fi
+}
+
 # eventd_base: the four files the first lesson builds — the library, the binary, the error type and
 # the router — unless the crate already has a src/http.rs, which is the learner's own
 eventd_base() {
@@ -320,6 +343,189 @@ async fn main() -> Result<(), sqlx::Error> {
         }
         ["serve"] | [] => {
             let app = http::router();
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await.unwrap();
+            println!("listening on {}", listener.local_addr().unwrap());
+            axum::serve(listener, app).await.unwrap();
+        }
+        _ => println!("usage: eventd serve | add LEVEL SERVICE MESSAGE [BYTES] | list [LIMIT] | get ID"),
+    }
+    Ok(())
+}
+RS
+}
+
+# eventd_http: the third lesson's HTTP layer — the state, the three handlers over the store, and
+# the error that carries a database failure — unless the router already has a create handler
+eventd_http() {
+  p=/home/learner/lab/eventd
+  grep -q 'fn create' "$p/src/http.rs" 2>/dev/null && return
+  cat > "$p/src/error.rs" <<'RS'
+//! The one error a handler can return, and what it becomes over the wire.
+use axum::Json;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use serde_json::json;
+
+/// Everything that can go wrong while answering a request.
+#[derive(Debug)]
+pub enum Error {
+    /// What was asked for is not there.
+    NotFound,
+    /// The request is wrong, and the message says how.
+    BadRequest(String),
+    /// The database said no, which is nobody's business but ours.
+    Db(sqlx::Error),
+}
+
+impl From<sqlx::Error> for Error {
+    fn from(e: sqlx::Error) -> Self {
+        Error::Db(e)
+    }
+}
+
+impl IntoResponse for Error {
+    fn into_response(self) -> Response {
+        let (status, message) = match self {
+            Error::NotFound => (StatusCode::NOT_FOUND, "no such event".to_string()),
+            Error::BadRequest(why) => (StatusCode::BAD_REQUEST, why),
+            Error::Db(e) => {
+                eprintln!("database error: {e}");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "the service could not answer".to_string(),
+                )
+            }
+        };
+        (status, Json(json!({ "error": message }))).into_response()
+    }
+}
+RS
+  cat > "$p/src/http.rs" <<'RS'
+//! The handlers, the state they share, and the router that reaches them.
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::{Json, Router, routing::get};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sqlx::SqlitePool;
+
+use crate::error::Error;
+use crate::store::{self, Event, NewEvent};
+
+/// Everything every handler is given. One field today, more later, and cloned per request.
+#[derive(Clone)]
+pub struct App {
+    pub pool: SqlitePool,
+}
+
+/// Every route the service answers.
+pub fn router(pool: SqlitePool) -> Router {
+    Router::new()
+        .route("/health", get(health))
+        .route("/events", get(list).post(create))
+        .route("/events/{id}", get(one_event))
+        .fallback(no_route)
+        .with_state(App { pool })
+}
+
+/// How many events a list asks for, with an answer when it does not say.
+#[derive(Debug, Deserialize)]
+pub struct ListQuery {
+    #[serde(default = "twenty")]
+    pub limit: i64,
+}
+
+fn twenty() -> i64 {
+    20
+}
+
+/// Whether the service is up at all.
+async fn health() -> Json<Value> {
+    Json(json!({ "status": "ok" }))
+}
+
+/// Keeps one event, and answers with the id it was given.
+async fn create(
+    State(app): State<App>,
+    Json(new): Json<NewEvent>,
+) -> Result<(StatusCode, Json<Value>), Error> {
+    let id = store::insert(&app.pool, &new).await?;
+    Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
+}
+
+/// The newest events first.
+async fn list(
+    State(app): State<App>,
+    Query(q): Query<ListQuery>,
+) -> Result<Json<Vec<Event>>, Error> {
+    Ok(Json(store::list(&app.pool, q.limit).await?))
+}
+
+/// One event by id, or the service's own way of saying there is none.
+async fn one_event(State(app): State<App>, Path(id): Path<i64>) -> Result<Json<Event>, Error> {
+    store::one(&app.pool, id).await?.map(Json).ok_or(Error::NotFound)
+}
+
+/// Every path the router has no route for.
+async fn no_route() -> (StatusCode, Json<Value>) {
+    (StatusCode::NOT_FOUND, Json(json!({ "error": "no such route" })))
+}
+RS
+  cat > "$p/src/main.rs" <<'RS'
+//! The binary: the commands the service answers to, and the listener it serves on.
+use eventd::http;
+use eventd::store::{self, NewEvent};
+use sqlx::SqlitePool;
+
+/// The database the service keeps its events in, which a test can point somewhere else.
+fn db_url() -> String {
+    std::env::var("EVENTD_DB").unwrap_or_else(|_| "sqlite:events.db?mode=rwc".to_string())
+}
+
+/// One event on one line, the way the commands print it.
+fn line(e: &store::Event) -> String {
+    format!("{} {} {} {} {}", e.id, e.level, e.service, e.message, e.bytes)
+}
+
+/// The newest events, at most `limit` of them, one to a line.
+async fn print_all(pool: &SqlitePool, limit: i64) -> Result<(), sqlx::Error> {
+    for e in store::list(pool, limit).await? {
+        println!("{}", line(&e));
+    }
+    Ok(())
+}
+
+/// Keeps an event given on the command line.
+async fn add(pool: &SqlitePool, parts: &[&str]) -> Result<(), sqlx::Error> {
+    let new = NewEvent {
+        level: parts[0].to_string(),
+        service: parts[1].to_string(),
+        message: parts[2].to_string(),
+        bytes: parts.get(3).and_then(|b| b.parse().ok()).unwrap_or(0),
+        at: None,
+    };
+    println!("event {}", store::insert(pool, &new).await?);
+    Ok(())
+}
+
+#[tokio::main]
+async fn main() -> Result<(), sqlx::Error> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let pool = store::open(&db_url()).await?;
+    match args.as_slice() {
+        ["add", rest @ ..] if rest.len() == 3 || rest.len() == 4 => add(&pool, rest).await?,
+        ["list"] => print_all(&pool, 20).await?,
+        ["list", limit] => print_all(&pool, limit.parse().unwrap_or(20)).await?,
+        ["get", id] => {
+            let id: i64 = id.parse().unwrap_or(0);
+            match store::one(&pool, id).await? {
+                Some(e) => println!("{}", line(&e)),
+                None => println!("no event {id}"),
+            }
+        }
+        ["serve"] | [] => {
+            let app = http::router(pool.clone());
             let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await.unwrap();
             println!("listening on {}", listener.local_addr().unwrap());
             axum::serve(listener, app).await.unwrap();
