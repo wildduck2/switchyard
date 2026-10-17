@@ -460,6 +460,51 @@ options:
 explain: "Latency is what the N+1 pattern spends. The joined query actually transfers more bytes — the service's name repeats on every event row — and that is nearly always a trade worth making. The consistency point is real but secondary, and solvable with a transaction; the connection one is not true, since the pool hands the same connection back."
 ```
 
+```quiz
+id: foreign-keys-off-by-default
+question: "The migration declares `REFERENCES service(id)` and a program inserts an event pointing at a service that does not exist. SQLite accepts it. Why?"
+options:
+  - text: "SQLite enforces foreign keys only when the connection has asked for them: the default is off, for compatibility with databases written before it supported them"
+    correct: true
+  - text: "A REFERENCES clause on a nullable column is advisory"
+    correct: false
+  - text: "The key is enforced on delete only, never on insert"
+    correct: false
+  - text: "The index on the column has to exist first, and it does not"
+    correct: false
+explain: "Turn it on per connection and the same insert is refused with code 787 — as is deleting a service that events still point at, because both are the same rule read from the two ends."
+```
+
+```quiz
+id: two-ids-one-literal
+question: "A `query_as!` joins two tables that each have an `id` column and selects both. What does the compiler say?"
+options:
+  - text: "E0062, a field specified more than once — the macro expands to a struct literal and the literal sets `id` twice; an alias on one of them is the fix"
+    correct: true
+  - text: "A sqlx error about an ambiguous column name"
+    correct: false
+  - text: "Nothing: the second column overwrites the first"
+    correct: false
+  - text: "E0063, a missing field, because neither `id` could be matched"
+    correct: false
+explain: "It is not a special case in the macro. Every error it produces is the ordinary error for the code it wrote, which is why they read the way they do."
+```
+
+```quiz
+id: explain-query-plan
+question: "`EXPLAIN QUERY PLAN` on the join prints SEARCH for both tables. What would SCAN have meant?"
+options:
+  - text: "That SQLite reads every row of that table: SEARCH means it jumps straight to the rows it wants through an index, and SCAN means it has no index to jump with"
+    correct: true
+  - text: "That the query was answered from a cache rather than the table"
+    correct: false
+  - text: "That the table was locked for the duration of the query"
+    correct: false
+  - text: "That the rows came back in the order they were inserted"
+    correct: false
+explain: "A SCAN on a table of four rows is nothing. A SCAN on the foreign-key column of a table that grows is the reason the migration created an index on it."
+```
+
 ```task
 id: by-service
 title: Events by service

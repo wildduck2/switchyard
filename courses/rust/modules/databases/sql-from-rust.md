@@ -568,6 +568,51 @@ options:
 explain: "All four can be made to work, and only the first says in the type what the function means. `fetch_one` turns an ordinary outcome into an error the caller has to unpick; `fetch_all` allocates a `Vec` to hold at most one row."
 ```
 
+```quiz
+id: unbound-placeholder
+question: "A statement has two `?` placeholders and the program calls `.bind` once. Who catches it?"
+options:
+  - text: "The database: sqlx does not count them, the unbound placeholder goes as NULL, and the `NOT NULL` on the column refuses it with code 1299"
+    correct: true
+  - text: "The compiler, because `bind` is typed"
+    correct: false
+  - text: "sqlx, before the statement is sent, with an error naming the missing parameter"
+    correct: false
+  - text: "Nobody: the second placeholder is filled with the first value again"
+    correct: false
+explain: "That is the shape of a mistake in this lesson's style of query — the SQL is a string and the checking happens at the far end. The next lesson moves the counting to the compiler."
+```
+
+```quiz
+id: fromrow-by-name
+question: "A struct derives `FromRow` with fields `id`, `level` and `message`, and a query selects only `id` and `level`. When does the program find out?"
+options:
+  - text: "When the row arrives: the derive fills each field from the column of the same name, and the missing one is a `ColumnNotFound` at run time"
+    correct: true
+  - text: "At compile time, because the derive reads the query"
+    correct: false
+  - text: "Never: the third field is left at its default"
+    correct: false
+  - text: "At connect time, when sqlx reads the schema"
+    correct: false
+explain: "The derive writes a by-name mapping and nothing more; it has never seen the SQL. This is the mistake the arrangement makes easy, and the reason the next lesson exists."
+```
+
+```quiz
+id: nullable-is-option
+question: "A `tag TEXT` column is sometimes NULL. What does reading it into a `tag: String` field do?"
+options:
+  - text: "Fails at run time with a type error: NULL is read as `Option<T>`, and a plain `String` is a promise the column does not keep"
+    correct: true
+  - text: "Gives an empty string, which is SQLite's representation of NULL"
+    correct: false
+  - text: "Gives the string NULL, in four characters"
+    correct: false
+  - text: "Skips the row"
+    correct: false
+explain: "A nullable column is an `Option<String>` field. Rust has no silent empty value to fall back on, which is the behaviour you want from a database that does."
+```
+
 ```task
 id: count-by-level
 title: A count for each level

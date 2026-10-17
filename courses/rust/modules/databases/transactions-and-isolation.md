@@ -407,6 +407,51 @@ options:
 explain: "The five seconds is the busy timeout sqlx sets, spent retrying. The fix is to stop having two write transactions open at the same time — shorten them, and never begin one while holding another. WAL is worth turning on, but it separates readers from the writer; two writers still take turns."
 ```
 
+```quiz
+id: connection-as-the-parameter
+question: "A function does one step of the work and should be callable both on its own and inside a transaction. What should it take?"
+options:
+  - text: "`&mut SqliteConnection`: a pooled connection derefs to one and a transaction derefs to one, so both callers can produce it"
+    correct: true
+  - text: "`&SqlitePool`, and the caller begins a transaction on it when it wants one"
+    correct: false
+  - text: "A generic over `Executor`, which is the only way to accept both"
+    correct: false
+  - text: "Two functions, because the two cases cannot share code"
+    correct: false
+explain: "That is the shape for work spread over several functions: pass the connection, let the caller decide whether there is a transaction around it, and keep `begin` and `commit` in one place at the top."
+```
+
+```quiz
+id: wal-does-not-add-writers
+question: "A SQLite database is switched to WAL. What changes about two tasks writing at the same time?"
+options:
+  - text: "Nothing: there is still one writer for the whole file — what WAL buys is that readers and the writer stop blocking each other"
+    correct: true
+  - text: "Both writes proceed, because WAL gives each writer its own log"
+    correct: false
+  - text: "The second writer fails immediately instead of waiting for the busy timeout"
+    correct: false
+  - text: "Writes are serialized by the pool rather than by SQLite"
+    correct: false
+explain: "Turn WAL on for anything with more than one process — most of what looks like contention in a mixed read-and-write program is a reader and the writer, and that is the part it fixes."
+```
+
+```quiz
+id: isolation-in-sqlite
+question: "Where does SQLite sit among the four isolation levels — read uncommitted, read committed, repeatable read, serializable?"
+options:
+  - text: "Effectively serializable, and it gets there the blunt way: one writer at a time for the whole database, so there is no unfinished work of another writer to see"
+    correct: true
+  - text: "Read committed, like most servers by default"
+    correct: false
+  - text: "Read uncommitted, because a transaction on the same connection sees its own writes"
+    correct: false
+  - text: "It has no isolation level, because it has no transactions"
+    correct: false
+explain: "The levels are a rule for what one transaction may see of another's unfinished work. With a single writer the question barely arises — which is also why the server in the next lesson has more to say about it."
+```
+
 ```task
 id: archive-a-level
 title: Archive a level
