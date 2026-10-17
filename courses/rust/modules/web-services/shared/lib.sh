@@ -222,3 +222,164 @@ axum_macros() {
   sed -i 's|^axum = "0.8.9"$|axum = { version = "0.8.9", features = ["macros"] }|' "$f"
   chown learner:learner "$f"
 }
+
+# json_keys METHOD PATH [BODY]: one request, printing the top-level field names of the JSON answer
+# in order and then the status, for a body whose words are the learner's but whose shape is not
+json_keys() {
+  f=/var/cache/sy-grade/req.out
+  if [ $# -ge 3 ]; then
+    code=$(curl -sS -X "$1" -H 'content-type: application/json' -d "$3" -o "$f" -w '%{http_code}' "http://127.0.0.1:3000$2")
+  else
+    code=$(curl -sS -X "$1" -o "$f" -w '%{http_code}' "http://127.0.0.1:3000$2")
+  fi
+  python3 -c 'import json,sys; print(" ".join(sorted(json.load(open(sys.argv[1])))))' "$f" 2>/dev/null ||
+    { printf 'not a JSON object: '; head -c 60 "$f"; echo; }
+  echo "$code"
+}
+
+# paste_store MARK: ~/lab/paste as the state lesson left it — the store, the settings beside it and
+# the handler that asks for one field — unless src/main.rs already mentions MARK
+paste_store() {
+  pkg /home/learner/lab/paste
+  axum_macros
+  grep -q "$1" /home/learner/lab/paste/src/main.rs 2>/dev/null && return
+  cat > /home/learner/lab/paste/src/main.rs <<'RS'
+//! paste: keeps short texts and hands them back by id.
+use axum::{
+    Json, Router,
+    extract::{FromRef, Path, Query, State},
+    http::{StatusCode, header},
+    response::{IntoResponse, Response},
+    routing::get,
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+};
+
+/// The texts, and the id the next one will get.
+#[derive(Default)]
+struct Store {
+    next: u32,
+    texts: HashMap<u32, String>,
+}
+
+/// Settings, which no handler changes.
+#[derive(Clone)]
+struct Config {
+    name: String,
+    max_bytes: usize,
+}
+
+/// What every handler shares. `FromRef` lets a handler ask for one field instead of all of it.
+#[derive(Clone, FromRef)]
+struct AppState {
+    store: Arc<Mutex<Store>>,
+    config: Config,
+}
+
+/// The state this handler asks for is a field of the router's state, not the whole of it.
+async fn limits(State(config): State<Config>) -> String {
+    format!("{} takes {} bytes\n", config.name, config.max_bytes)
+}
+
+async fn root() -> &'static str {
+    "paste\n"
+}
+
+async fn health() -> (StatusCode, &'static str) {
+    (StatusCode::NO_CONTENT, "")
+}
+
+#[derive(Serialize)]
+struct Version {
+    name: &'static str,
+    version: &'static str,
+}
+
+async fn version() -> Json<Version> {
+    Json(Version { name: env!("CARGO_PKG_NAME"), version: env!("CARGO_PKG_VERSION") })
+}
+
+/// The text kept under this id, or a 404 with nothing in it.
+async fn one(State(app): State<AppState>, Path(id): Path<u32>) -> impl IntoResponse {
+    match app.store.lock().unwrap().texts.get(&id) {
+        Some(text) => (StatusCode::OK, text.clone()),
+        None => (StatusCode::NOT_FOUND, String::new()),
+    }
+}
+
+async fn pair(Path((a, b)): Path<(u32, u32)>) -> String {
+    format!("{a} then {b}\n")
+}
+
+async fn count(State(app): State<AppState>) -> String {
+    format!("{} kept\n", app.store.lock().unwrap().texts.len())
+}
+
+#[derive(Deserialize)]
+struct NewPaste {
+    text: String,
+    title: Option<String>,
+}
+
+#[derive(Serialize)]
+struct Created {
+    id: u32,
+    title: String,
+    bytes: usize,
+}
+
+/// The state comes first: the extractor that reads the body has to be last.
+async fn create(State(app): State<AppState>, Json(new): Json<NewPaste>) -> Response {
+    let bytes = new.text.len();
+    if bytes > app.config.max_bytes {
+        return (StatusCode::PAYLOAD_TOO_LARGE, String::new()).into_response();
+    }
+    let id = {
+        let mut store = app.store.lock().unwrap();
+        store.next += 1;
+        let id = store.next;
+        store.texts.insert(id, new.text);
+        id
+    };
+    let answer = Created { id, title: new.title.unwrap_or_else(|| "untitled".to_string()), bytes };
+    (StatusCode::CREATED, [(header::LOCATION, format!("/p/{id}"))], Json(answer)).into_response()
+}
+
+/// Everything here is optional: an `Option` for the number, serde's default for the string.
+#[derive(Deserialize)]
+struct List {
+    limit: Option<u32>,
+    #[serde(default)]
+    tag: String,
+}
+
+async fn list(Query(q): Query<List>) -> String {
+    let limit = q.limit.map(|n| n.to_string()).unwrap_or_else(|| "none".to_string());
+    format!("limit={limit} tag={}\n", q.tag)
+}
+
+#[tokio::main]
+async fn main() {
+    let state = AppState {
+        store: Arc::new(Mutex::new(Store::default())),
+        config: Config { name: "paste".to_string(), max_bytes: 64 },
+    };
+    let app = Router::new()
+        .route("/", get(root))
+        .route("/health", get(health))
+        .route("/version", get(version))
+        .route("/p", get(list).post(create))
+        .route("/p/{id}", get(one))
+        .route("/p/{a}/{b}", get(pair))
+        .route("/count", get(count))
+        .route("/limits", get(limits))
+        .with_state(state);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await.unwrap();
+    axum::serve(listener, app).await.unwrap();
+}
+RS
+  chown -R learner:learner /home/learner/lab/paste
+}

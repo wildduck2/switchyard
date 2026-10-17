@@ -910,6 +910,9 @@ modules:
       - id: state-and-shared-data
         title: "State and shared data"
         objective: "Share a store between handlers with `with_state` and the `State` extractor, and keep its lock out of an await."
+      - id: errors-as-responses
+        title: "Errors as responses"
+        objective: "Give the service one error type, make it a response, and put axum's own refusals and its unmatched paths into the same shape."
   - id: capstone-cli
     part: "Capstones"
     title: "Capstone: a command-line tool"
