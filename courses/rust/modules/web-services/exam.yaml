@@ -1,0 +1,816 @@
+id: web-services-exam
+title: "[[web-services]] exam: Web services with axum"
+intro: |
+  The practical part asks you to finish a service from a written spec, to write the client that talks to one, and to test a service that already works well enough to look right.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: ws-404-empty
+    question: "A router has `/` and `/health` on it and no fallback. A request arrives for `/nope`. What goes back?"
+    options:
+      - text: "404 Not Found, with an empty body, from the router itself"
+        correct: true
+      - "404 Not Found, with a body naming the path"
+      - "400 Bad Request, since the path is not one the service knows"
+      - "The request is dropped, and the client waits until it gives up"
+    explain: "The router's own answer for a path it has no route for is a bare 404. A body in the service's own shape is something you add with `fallback`."
+
+  - id: ws-405-allow
+    question: "A route is registered as `get(root)`. A client sends `DELETE` to that path. What comes back?"
+    options:
+      - text: "405 Method Not Allowed, with an `allow` header listing GET and HEAD"
+        correct: true
+      - "404 Not Found, because no route takes a DELETE on that path"
+      - "405, with an `allow` header listing GET alone"
+      - "501 Not Implemented, since the service implements no DELETE"
+    explain: "The path matched and the method did not. The router fills in `allow` from the methods that path has, and HEAD is one of them because a GET handler serves a HEAD with the body dropped."
+
+  - id: ws-handler-trait
+    question: "What makes a function usable as an axum handler?"
+    options:
+      - text: "It is `async`, every argument is an extractor, and what it returns implements `IntoResponse`"
+        correct: true
+      - "It is `async` and takes a `Request` and returns a `Response`, and nothing else"
+      - "It is marked with an attribute that registers it with the router"
+      - "It is `async` and returns `Result<Response, Box<dyn Error>>`"
+    explain: "`Handler` is implemented for functions whose arguments all implement the extractor traits and whose return implements `IntoResponse`. The attribute you sometimes see, `#[axum::debug_handler]`, changes nothing — it only makes the error message readable when one of those bounds is not met."
+
+  - id: ws-json-415
+    question: "A client posts a perfectly good JSON body, and forgets the `content-type` header. A handler taking `Json<T>` gets the request. What is the status?"
+    options:
+      - text: "415 Unsupported Media Type, decided before a byte of the body is read"
+        correct: true
+      - "400 Bad Request, because the request is malformed"
+      - "422 Unprocessable Entity, because the body cannot be turned into the type"
+      - "200, since the body is valid JSON whatever the header says"
+    explain: "`Json` checks the content type first and refuses anything that is not announced as JSON. The 400 is for bytes that are not JSON, and the 422 for JSON that is not this type."
+
+  - id: ws-json-422
+    question: "The content type is right, the body is valid JSON, and the field the struct needs is not in it. What is the status?"
+    options:
+      - text: "422 Unprocessable Entity, with a message naming the missing field"
+        correct: true
+      - "400 Bad Request, with a message naming the missing field"
+      - "500 Internal Server Error, since deserialization failed"
+      - "200, with the field left at its default"
+    explain: "400 means the client's JSON is broken; 422 means it is fine JSON and the wrong shape. A field is only allowed to be missing when the type says so, with `#[serde(default)]` or an `Option`."
+
+  - id: ws-body-last
+    question: "A handler wants the path, a header and a JSON body. What does the argument order have to be?"
+    options:
+      - text: "The body goes last: it is the one extractor that consumes the body, and the others take only the head"
+        correct: true
+      - "The body goes first, so the others can see what it contained"
+      - "Any order: axum sorts the arguments out by type"
+      - "The state goes last, and the body anywhere before it"
+    explain: "Extractors over the request's parts implement `FromRequestParts` and there can be several of them, in any order. The body extractor implements `FromRequest`, consumes what it reads, and so there can be one, at the end."
+
+  - id: ws-query-400
+    question: "A handler takes `Query<Params>` where `limit` is a `usize`, and a request arrives with `?limit=many`. What happens?"
+    options:
+      - text: "400 Bad Request, naming the field, and the handler never runs"
+        correct: true
+      - "422 Unprocessable Entity, as for a JSON body of the wrong shape"
+      - "The handler runs with `limit` at zero"
+      - "500, because the parse panicked"
+    explain: "A query string is not a document that can be well-formed and wrong, so every failure to read one is the same kind: a 400. And an extractor that refuses answers the request itself, which is what keeps handlers short."
+
+  - id: ws-with-state
+    question: "A service shares one store between its handlers with `with_state`. What does the state type have to be, and what goes in it?"
+    options:
+      - text: "`Clone`, and the thing being shared goes behind an `Arc`, since each request gets a clone"
+        correct: true
+      - "`Copy`, so that cloning it costs nothing"
+      - "`Send + Sync` only: axum passes the same value to every handler by reference"
+      - "A `static`, because a router outlives every request"
+    explain: "`State<T>` clones the state for each request that asks for it. A clone of an `Arc` is a new handle to one value, which is how every request ends up talking to the same store."
+
+  - id: ws-mutex-await
+    question: "A handler locks a `std::sync::Mutex`, and holds the guard across an `.await`. What does the compiler say?"
+    options:
+      - text: "The future is not `Send`, so the handler is not a handler: the guard has to be dropped before the await"
+        correct: true
+      - "Nothing: holding a guard across an await is allowed and merely slow"
+      - "The code does not compile because `Mutex` cannot be used in async code at all"
+      - "It compiles, and deadlocks the first time two requests arrive together"
+    explain: "A `MutexGuard` is not `Send`, and a future holding one across an await point is not `Send` either, which is what axum requires. Take what you need, drop the guard, then await — or use a lock meant for async code."
+
+  - id: ws-from-ref
+    question: "A service's state has two fields, and one handler wants only the second. How does it ask for it?"
+    options:
+      - text: "Implement `FromRef<AppState>` for that field's type, then take `State<ThatType>` in the handler"
+        correct: true
+      - "Take `State<AppState>` and read the field, which is the only way"
+      - "Register the field as a second state with a second `with_state`"
+      - "Put the field in a request extension from a middleware"
+    explain: "`FromRef` says how to get a part out of the whole state, and the extractor uses it. The handler then names exactly what it needs, which is also what its tests have to build."
+
+  - id: ws-result-handler
+    question: "A handler returns `Result<Json<Paste>, AppError>`. What makes that work?"
+    options:
+      - text: "`AppError` implements `IntoResponse`, and `Result` is a response when both of its types are"
+        correct: true
+      - "`AppError` implements `std::error::Error`, which axum turns into a 500"
+      - "The router is told about `AppError` with a `.error_handler` call"
+      - "Nothing: a handler cannot return a `Result`"
+    explain: "One error type with one `IntoResponse` is the whole mechanism. Every handler can then use `?`, and every failure in the service comes out in the same shape."
+
+  - id: ws-rejection-shape
+    question: "A service answers its own errors as JSON, and wants axum's refusal of a bad body to look the same. What does that take?"
+    options:
+      - text: "A wrapper extractor around `Json` whose rejection is turned into the service's error type"
+        correct: true
+      - "A layer that rewrites every 4xx body as it goes out"
+      - "Setting the content type on the router, which axum then uses for its own refusals"
+      - "Nothing: axum's rejections are already JSON"
+    explain: "Axum's own rejections are plain text by design. Wrapping the extractor lets you catch the rejection and answer in the shape the rest of the service uses, which is what a client parsing your errors needs."
+
+  - id: ws-layer-order
+    question: "A router has `.layer(a)` and then `.layer(b)`. Which sees the request first?"
+    options:
+      - text: "b: the last layer added is the outermost, so it sees the request first and the response last"
+        correct: true
+      - "a: layers run in the order they are written"
+      - "Neither: layers run after the handler"
+      - "It depends on whether the layers are from tower-http or written with `from_fn`"
+    explain: "Each `.layer` wraps everything added before it. That is why a timeout added last covers the whole stack, and why a layer that answers by itself stops everything inside it from running."
+
+  - id: ws-route-layer-404
+    question: "A guard is added to a router with `route_layer`. A request arrives for a path that router has no route for."
+    options:
+      - text: "The guard does not run, and the path falls through to the fallback"
+        correct: true
+      - "The guard runs and answers 401, before any route is looked for"
+      - "The guard runs only if the request carries an authorization header"
+      - "The router panics, because `route_layer` needs a matching route"
+    explain: "That is the reason to use `route_layer` for a guard: an unknown path answers the same 404 to everybody, rather than telling callers which paths exist by refusing them differently."
+
+  - id: ws-extension
+    question: "A middleware makes a value — a request id, say — and a handler wants it. How does it get there?"
+    options:
+      - text: "The middleware puts it in the request's extensions, and the handler takes `Extension<T>`"
+        correct: true
+      - "The middleware returns it, and axum passes it to the handler as an argument"
+      - "It goes in the state with `with_state`, which the middleware can write to"
+      - "It cannot: a middleware can only change the response"
+    explain: "Extensions are a typed map on the request, which is how one layer hands something to a handler. A handler asking for an extension nothing inserted is refused with a 500, so the layer has to be on the route."
+
+  - id: ws-default-body-limit
+    question: "A handler takes a `String` body, and a client sends 8 megabytes. What happens, with nothing configured?"
+    options:
+      - text: "413 Payload Too Large: axum's default body limit is 2 MB"
+        correct: true
+      - "The handler runs with all 8 megabytes in memory"
+      - "The connection is closed without an answer"
+      - "400 Bad Request, since the body cannot be read"
+    explain: "`DefaultBodyLimit` applies to every extractor that reads a whole body, and it is 2 MB until you change it. `RequestBodyLimitLayer` is how you set a smaller one for a group of routes."
+
+  - id: ws-413-who
+    question: "A service refuses texts over 64 bytes with its own JSON error, and also has a `RequestBodyLimitLayer` of 1024 bytes. A client sends a 2000-byte body. What does it get?"
+    options:
+      - text: "The layer's 413, in plain text, because the layer answered before any handler could"
+        correct: true
+      - "The service's JSON 413, because the handler checks the length"
+      - "Both: the layer's status with the service's body"
+      - "A 400, since the body was cut off"
+    explain: "A layer that refuses answers by itself, and nothing inside it runs. Which 413 came back tells you which part refused — worth knowing when a client reports an error your handler never logged."
+
+  - id: ws-send-ok
+    question: "A client sends a request and the service answers 500. What does `send().await` give back?"
+    options:
+      - text: "`Ok(Response)`, with the status on it: a 500 is an answer"
+        correct: true
+      - "`Err`, because 5xx means the request failed"
+      - "`Ok`, but only once the body has been read"
+      - "A panic, unless the call is wrapped"
+    explain: "An `Err` from `send` means there was no answer at all: no connection, a broken socket, a timeout. Everything the service actually said is an `Ok` with a status you look at."
+
+  - id: ws-error-for-status
+    question: "What does `error_for_status()` do to a response with a 404 on it?"
+    options:
+      - text: "Turns it into an `Err` carrying the status, for code that wants to use `?` on a bad answer"
+        correct: true
+      - "Panics, with the status in the message"
+      - "Leaves it alone: it only acts on 5xx"
+      - "Reads the body and returns it as the error message"
+    explain: "It is the bridge between the two readings of a bad status. Note what it costs: the body goes with it, so a service that explains itself in the body is explaining itself to nobody."
+
+  - id: ws-serde-default
+    question: "A struct deriving `Deserialize` has a field the answer does not contain. What happens, and what allows it?"
+    options:
+      - text: "Decoding fails, naming the field; `#[serde(default)]` or an `Option` says it may be absent"
+        correct: true
+      - "The field is filled with the type's default, as serde does for every missing field"
+      - "The field is skipped and the struct is built without it"
+      - "Nothing: serde ignores fields it cannot find"
+    explain: "serde ignores extra fields in the body, not missing fields in the struct. Absence has to be allowed on purpose, and the two ways of allowing it say different things: a default means empty, an `Option` means it was not there."
+
+  - id: ws-serde-rename
+    question: "A service expects the JSON field `keepFor`, and the struct field is `keep_for`. What makes that work?"
+    options:
+      - text: "`#[serde(rename = \"keepFor\")]` on the field, or `#[serde(rename_all = \"camelCase\")]` on the struct"
+        correct: true
+      - "Nothing: serde matches names without regard to case and underscores"
+      - "Naming the field `keepFor` in Rust, and allowing the non-standard name"
+      - "A custom `Deserialize` implementation, since renaming is not built in"
+    explain: "The attribute keeps the Rust name idiomatic and the wire name whatever the other side chose. On a struct that is written out as well as read, the rename applies to both directions."
+
+  - id: ws-client-once
+    question: "A program makes a thousand requests. How many `reqwest::Client` values should it build?"
+    options:
+      - text: "One, cloned where it is needed: the connection pool lives in the client"
+        correct: true
+      - "One per request, since a client holds a connection open"
+      - "One per thread, because a client is not `Sync`"
+      - "It makes no difference: the client is a thin wrapper around the socket"
+    explain: "Building a client sets up a pool, a resolver and a TLS configuration. A client built per request throws all of that away every time, and opens a new connection for work an open one would have done."
+
+  - id: ws-client-timeout
+    question: "A client is built with `timeout(Duration::from_millis(200))` and the service takes half a second. What does the program see?"
+    options:
+      - text: "An `Err` from `send`, for which `e.is_timeout()` is true"
+        correct: true
+      - "An `Ok` with a 408 status on it"
+      - "An `Err`, which cannot be told apart from a refused connection"
+      - "It waits anyway: a client timeout only applies to connecting"
+    explain: "Without a timeout a client waits as long as the other side likes, which is how one slow dependency stops a whole service. `is_timeout` is what lets the code say which kind of failure it was."
+
+  - id: ws-header-two-maybes
+    question: "Why does reading one header by hand involve both an `Option` and a `Result`?"
+    options:
+      - text: "The header may not be there at all, and its value is bytes that may not be text"
+        correct: true
+      - "The header may be there twice, and the second one may be malformed"
+      - "`get` returns a `Result`, and parsing the name returns an `Option`"
+      - "Because headers are case-insensitive, so the lookup may be ambiguous"
+    explain: "`get` gives an `Option<&HeaderValue>`, and `to_str` gives a `Result`, succeeding only for visible ASCII. The chain `get(...).and_then(|v| v.to_str().ok())` is the two maybes flattened into one."
+
+  - id: ws-typed-header-400
+    question: "A handler takes `TypedHeader<Authorization<Bearer>>` and the request has no authorization header at all. What is the status?"
+    options:
+      - text: "400, because the extractor is talking about the shape of the request, not about permission"
+        correct: true
+      - "401, with a `www-authenticate` header"
+      - "403, because no credential means no access"
+      - "422, as for a body of the wrong shape"
+    explain: "A typed header extractor knows how the header is written, not which tokens this service accepts. A 401 is a decision, and it is yours to make — in a guard, or in an extractor of your own."
+
+  - id: ws-401-header
+    question: "A guard refuses a request with 401. What should go with it?"
+    options:
+      - text: "A `www-authenticate` header saying which scheme would work"
+        correct: true
+      - "An `allow` header listing the methods the route takes"
+      - "A `retry-after` header, so the client knows when to try again"
+      - "Nothing: a 401 says everything by itself"
+    explain: "A 401 without `www-authenticate` tells a client it is unwelcome without telling it what would have worked. The header is where the scheme — Bearer here — is named."
+
+  - id: ws-cors-not-a-guard
+    question: "A service allows one origin with `CorsLayer`. curl sends a request with an origin that is not the allowed one. What comes back?"
+    options:
+      - text: "The answer in full, with the configured allow-origin header on it: the comparison is the browser's job"
+        correct: true
+      - "403 Forbidden, refused by the layer"
+      - "200 with an empty body"
+      - "The answer, with no access-control headers at all"
+    explain: "CORS tells a browser which pages may read an answer. It refuses nobody at the service, and a program that is not a browser ignores it entirely. Access control is a guard or an extractor — something that reads a credential and decides."
+
+  - id: ws-oneshot-covers
+    question: "A test drives a router with `oneshot`. What does that test not exercise?"
+    options:
+      - text: "The listener: nothing is bound, and nothing goes over a socket"
+        correct: true
+      - "The layers, which only run for a request that arrived over the network"
+      - "The extractors, which the test has to build by hand"
+      - "The fallback, which needs a real client to reach"
+    explain: "Routing, extractors, layers, handlers and the fallback all run exactly as they do in the service. What is missing is `serve` and everything under it."
+
+  - id: ws-binary-tests
+    question: "A service is a binary crate. Why do its tests live in `src/main.rs` rather than under `tests/`?"
+    options:
+      - text: "Each file in `tests/` is its own crate and can only use what a library exports, and a binary exports nothing"
+        correct: true
+      - "Tests under `tests/` cannot be async"
+      - "`cargo test` does not run files under `tests/` for a binary crate"
+      - "`#[cfg(test)]` is not allowed outside `src`"
+    explain: "The way out is the usual shape for a service that grows: everything in `src/lib.rs`, a `src/main.rs` that calls one function from it, and integration tests under `tests/` that use the library like anybody else."
+
+  - id: ws-port-zero
+    question: "A test binds `127.0.0.1:0`. What is that for?"
+    options:
+      - text: "The system picks a free port, and `local_addr` says which, so tests never collide over one"
+        correct: true
+      - "It binds every port, so the test can use whichever it likes"
+      - "It is a placeholder that axum replaces with 3000"
+      - "It binds no port at all, which is what makes the test fast"
+    explain: "Tests run on several threads at once, and a fixed port makes two of them fight over it. Port 0 asks for one nobody is using, and `local_addr` is how the test learns the address to call."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. The three folders are three sides of one service — the service itself, the client that calls it, and the tests that would have caught it being wrong.
+  tasks:
+    - id: p-notes
+      title: A service from a spec
+      goal: |
+        `~/lab/exam_notes` is a service with one route in it. Finish it, leaving `GET /health` as it is. It listens on `127.0.0.1:3000`.
+
+        - `POST /n` takes the JSON body `{"text": "..."}` and keeps the text. It answers 201, with a `location` header of `/n/ID` and the JSON body `{"id":ID,"bytes":N}`, where N is the length of the text in bytes. The first note kept gets the id 1.
+        - A write needs the header `authorization: Bearer labtoken`. Without it the answer is 401, with `www-authenticate: Bearer`, and nothing is kept. Reading needs no token.
+        - A text over 32 bytes is refused with 413 and the body `{"error":"N bytes is over the limit of 32"}`, and nothing is kept.
+        - `GET /n/ID` answers the text itself, and `GET /n/ID` for an id nobody kept answers 404 with `{"error":"no note with id ID"}`.
+        - `GET /count` answers `N kept`, N being how many notes are kept.
+        - Any other path answers 404 with `{"error":"nothing at PATH"}`.
+      hints:
+        - "The store is a `HashMap<u32, String>` and the id of the next note, behind an `Arc<Mutex<..>>` in a state that derives `Clone`."
+        - "One error type with one `IntoResponse` gives every failure the same JSON shape; `fallback` sends the unmatched paths through it too."
+        - "The guard is `middleware::from_fn`, added with `route_layer` to a router holding the write, and merged with the open one."
+        - "A 201 with a header and a body is a tuple: `(StatusCode::CREATED, [(header::LOCATION, format!(\"/n/{id}\"))], Json(..))`."
+      folder: /home/learner/lab/exam_notes
+      setup: |
+        @include shared/exam.sh
+        notes /home/learner/lab/exam_notes
+      checks:
+        - name: a note is kept, read back and counted
+          run: |
+            @include shared/lib.sh
+            @include shared/exam.sh
+            exam_bin exam_notes || exit 0
+            start_bin $b 3000 || exit 0
+            req GET /health
+            bearer labtoken POST /n '{"text":"the first one"}'
+            curl -sS -o /dev/null -D - -X POST -H 'authorization: Bearer labtoken' -H 'content-type: application/json' -d '{"text":"the second"}' http://127.0.0.1:3000/n | tr -d '\r' | awk 'tolower($1) == "location:" { print $2 }'
+            req GET /n/1
+            req GET /count
+            stop_bin
+          expect: |
+            ok
+            200
+            {"id":1,"bytes":13}
+            201
+            /n/2
+            the first one
+            200
+            2 kept
+            200
+          timeout: 300
+        - name: a write with no token is refused
+          run: |
+            @include shared/lib.sh
+            @include shared/exam.sh
+            exam_bin exam_notes || exit 0
+            start_bin $b 3000 || exit 0
+            status POST /n '{"text":"the first one"}'
+            header_of www-authenticate POST /n '{"text":"the first one"}'
+            req GET /count
+            stop_bin
+          expect: |
+            401
+            Bearer
+            0 kept
+            200
+          timeout: 300
+        - name: the limit, and the paths that are not there
+          run: |
+            @include shared/lib.sh
+            @include shared/exam.sh
+            exam_bin exam_notes || exit 0
+            start_bin $b 3000 || exit 0
+            long=$(python3 -c 'import json; print(json.dumps({"text": "x" * 33}))')
+            bearer labtoken POST /n "$long"
+            req GET /count
+            req GET /n/9
+            req GET /nowhere
+            stop_bin
+          expect: |
+            {"error":"33 bytes is over the limit of 32"}
+            413
+            0 kept
+            200
+            {"error":"no note with id 9"}
+            404
+            {"error":"nothing at /nowhere"}
+            404
+          timeout: 300
+
+      solution: |
+        cd /home/learner/lab/exam_notes
+        cat > src/main.rs <<'RS'
+        //! exam_notes: keeps short notes and hands them back by id.
+        use axum::{
+            Json, Router,
+            extract::{Path, Request, State},
+            http::{StatusCode, Uri, header},
+            middleware::{self, Next},
+            response::{IntoResponse, Response},
+            routing::{get, post},
+        };
+        use serde::{Deserialize, Serialize};
+        use std::{
+            collections::HashMap,
+            sync::{Arc, Mutex},
+        };
+
+        /// The one token this service accepts.
+        const TOKEN: &str = "labtoken";
+
+        /// The notes, and the id the next one will get.
+        #[derive(Default)]
+        struct Store {
+            next: u32,
+            notes: HashMap<u32, String>,
+        }
+
+        /// Everything every handler shares.
+        #[derive(Clone)]
+        struct AppState {
+            store: Arc<Mutex<Store>>,
+            max_bytes: usize,
+        }
+
+        /// What a client sends to keep a note.
+        #[derive(Deserialize)]
+        struct NewNote {
+            text: String,
+        }
+
+        /// What it gets back when the note was kept.
+        #[derive(Serialize)]
+        struct Kept {
+            id: u32,
+            bytes: usize,
+        }
+
+        /// What a failure looks like on the wire: one shape, every time.
+        #[derive(Serialize)]
+        struct ErrorBody {
+            error: String,
+        }
+
+        /// Everything a handler in this service can fail with, and nothing else.
+        enum AppError {
+            NotFound(u32),
+            TooLong { bytes: usize, max: usize },
+            NoRoute(String),
+        }
+
+        impl IntoResponse for AppError {
+            fn into_response(self) -> Response {
+                let (status, error) = match self {
+                    AppError::NotFound(id) => (StatusCode::NOT_FOUND, format!("no note with id {id}")),
+                    AppError::TooLong { bytes, max } => {
+                        (StatusCode::PAYLOAD_TOO_LARGE, format!("{bytes} bytes is over the limit of {max}"))
+                    }
+                    AppError::NoRoute(path) => (StatusCode::NOT_FOUND, format!("nothing at {path}")),
+                };
+                (status, Json(ErrorBody { error })).into_response()
+            }
+        }
+
+        async fn health() -> &'static str {
+            "ok\n"
+        }
+
+        /// The note is kept, and the answer says where it now lives.
+        async fn keep(State(app): State<AppState>, Json(new): Json<NewNote>) -> Result<Response, AppError> {
+            let bytes = new.text.len();
+            if bytes > app.max_bytes {
+                return Err(AppError::TooLong { bytes, max: app.max_bytes });
+            }
+            let id = {
+                let mut store = app.store.lock().unwrap();
+                store.next += 1;
+                let id = store.next;
+                store.notes.insert(id, new.text);
+                id
+            };
+            Ok((StatusCode::CREATED, [(header::LOCATION, format!("/n/{id}"))], Json(Kept { id, bytes })).into_response())
+        }
+
+        async fn one(State(app): State<AppState>, Path(id): Path<u32>) -> Result<String, AppError> {
+            match app.store.lock().unwrap().notes.get(&id) {
+                Some(text) => Ok(text.clone()),
+                None => Err(AppError::NotFound(id)),
+            }
+        }
+
+        async fn count(State(app): State<AppState>) -> String {
+            format!("{} kept\n", app.store.lock().unwrap().notes.len())
+        }
+
+        async fn nowhere(uri: Uri) -> AppError {
+            AppError::NoRoute(uri.path().to_string())
+        }
+
+        /// A write needs the token; a read does not.
+        async fn require_token(req: Request, next: Next) -> Response {
+            let sent = req
+                .headers()
+                .get(header::AUTHORIZATION)
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.strip_prefix("Bearer "));
+            match sent {
+                Some(TOKEN) => next.run(req).await,
+                _ => (
+                    StatusCode::UNAUTHORIZED,
+                    [(header::WWW_AUTHENTICATE, "Bearer")],
+                    Json(ErrorBody { error: "a bearer token is needed here".to_string() }),
+                )
+                    .into_response(),
+            }
+        }
+
+        #[tokio::main]
+        async fn main() {
+            let state = AppState { store: Arc::new(Mutex::new(Store::default())), max_bytes: 32 };
+            let reads = Router::new()
+                .route("/health", get(health))
+                .route("/n/{id}", get(one))
+                .route("/count", get(count));
+            let writes = Router::new().route("/n", post(keep)).route_layer(middleware::from_fn(require_token));
+            let app = reads.merge(writes).fallback(nowhere).with_state(state);
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await.unwrap();
+            axum::serve(listener, app).await.unwrap();
+        }
+        RS
+
+    - id: p-ctl
+      title: The client that talks to it
+      goal: |
+        `~/lab/exam_ctl` is a client for a notes service at `http://127.0.0.1:3000` — the one in the task before, or any service that behaves the same. Make it do three things, and say what happened in these words exactly:
+
+        - `exam_ctl keep TEXT` posts `{"text": TEXT}` to `/n` with the token `labtoken`, and on a 201 prints `kept as ID`.
+        - `exam_ctl get ID` prints the note's text, as the service sent it, with no line added and none taken away.
+        - `exam_ctl slow` asks for `/slow` and prints what comes back.
+        - When an answer comes back with a status that is not a success, the program prints `refused: STATUS`, the status as reqwest writes it, like `413 Payload Too Large`, and then `the service said: MESSAGE`, the `error` field of the JSON body.
+        - When there is no answer at all, the program prints `could not reach the service`.
+        - The client waits 200 milliseconds and no longer; when that runs out it prints `timed out`.
+        - Nothing panics, whatever happens: each of these is one line printed, and a program that ends normally.
+      hints:
+        - "One `reqwest::Client`, built with `Client::builder().timeout(Duration::from_millis(200)).build()`."
+        - "`send().await` is `Err` only when there was no answer; `e.is_timeout()` tells the two kinds of no-answer apart."
+        - "`res.status()` writes itself as `413 Payload Too Large`; `res.status().is_success()` is the test for a good one."
+        - "The error body is a struct with one field, `error`, deserialized with `res.json().await`."
+        - "`print!` rather than `println!` for a body that already ends in a newline."
+      folder: /home/learner/lab/exam_ctl
+      setup: |
+        @include shared/exam.sh
+        ctl_crate /home/learner/lab/exam_ctl
+      checks:
+        - name: a note kept and read back
+          run: |
+            @include shared/lib.sh
+            @include shared/exam.sh
+            exam_bin exam_ctl || exit 0
+            fake_notes || exit 0
+            $b keep "the first one"
+            $b get 1
+            stop_bin
+          expect: |
+            kept as 1
+            the first one
+          timeout: 300
+        - name: a refusal, said in the service's words
+          run: |
+            @include shared/lib.sh
+            @include shared/exam.sh
+            exam_bin exam_ctl || exit 0
+            fake_notes || exit 0
+            $b keep "$(python3 -c 'print("x" * 33)')"
+            $b get 9
+            stop_bin
+          expect: |
+            refused: 413 Payload Too Large
+            the service said: 33 bytes is over the limit of 32
+            refused: 404 Not Found
+            the service said: no note with id 9
+          timeout: 300
+        - name: no answer, and an answer that takes too long
+          run: |
+            @include shared/lib.sh
+            @include shared/exam.sh
+            exam_bin exam_ctl || exit 0
+            $b get 1
+            fake_notes || exit 0
+            $b slow
+            stop_bin
+          expect: |
+            could not reach the service
+            timed out
+          timeout: 300
+
+      solution: |
+        cd /home/learner/lab/exam_ctl
+        cat > src/main.rs <<'RS'
+        //! exam_ctl: talks to the notes service on 127.0.0.1:3000.
+        use serde::{Deserialize, Serialize};
+        use std::time::Duration;
+
+        /// Where the service is.
+        const BASE: &str = "http://127.0.0.1:3000";
+
+        /// The one token the service accepts.
+        const TOKEN: &str = "labtoken";
+
+        /// What a refusal looks like, whatever the status on it.
+        #[derive(Deserialize)]
+        struct ErrorBody {
+            error: String,
+        }
+
+        /// What the service says when a note was kept.
+        #[derive(Deserialize)]
+        struct Kept {
+            id: u32,
+        }
+
+        /// What a new note looks like going out.
+        #[derive(Serialize)]
+        struct NewNote<'a> {
+            text: &'a str,
+        }
+
+        #[tokio::main]
+        async fn main() {
+            let args: Vec<String> = std::env::args().skip(1).collect();
+            let client = reqwest::Client::builder().timeout(Duration::from_millis(200)).build().unwrap();
+            let what = args.first().map(String::as_str);
+            let req = match (what, args.get(1)) {
+                (Some("keep"), Some(text)) => {
+                    client.post(format!("{BASE}/n")).bearer_auth(TOKEN).json(&NewNote { text })
+                }
+                (Some("get"), Some(id)) => client.get(format!("{BASE}/n/{id}")),
+                (Some("slow"), _) => client.get(format!("{BASE}/slow")),
+                _ => {
+                    println!("usage: exam_ctl keep TEXT | get ID | slow");
+                    return;
+                }
+            };
+            let res = match req.send().await {
+                Ok(res) => res,
+                Err(e) if e.is_timeout() => {
+                    println!("timed out");
+                    return;
+                }
+                Err(_) => {
+                    println!("could not reach the service");
+                    return;
+                }
+            };
+            if res.status().is_success() {
+                if what == Some("keep") {
+                    match res.json::<Kept>().await {
+                        Ok(kept) => println!("kept as {}", kept.id),
+                        Err(_) => println!("the answer was not the shape it should be"),
+                    }
+                } else {
+                    print!("{}", res.text().await.unwrap_or_default());
+                }
+                return;
+            }
+            println!("refused: {}", res.status());
+            match res.json::<ErrorBody>().await {
+                Ok(body) => println!("the service said: {}", body.error),
+                Err(_) => println!("the service said nothing a client can read"),
+            }
+        }
+        RS
+
+    - id: p-tests
+      title: Tests that would have caught it
+      goal: |
+        `~/lab/exam_tests` is a whole working service with an empty `mod tests` at the foot of it. Fill the tests in, without changing a line above `#[cfg(test)]`.
+
+        - The tests drive the router with `tower::ServiceExt::oneshot`, which the crate already depends on. No test binds a port.
+        - Each test builds its own service with `app(state())`, so that no two tests share a store.
+        - `cargo test` passes.
+        - The tests fail if any of these were true of the service: the limit is a hundred times bigger, every 404 answers 200, a note that is kept answers 200 instead of 201, or the guard lets a write through with no token.
+      hints:
+        - "A request is `Request::builder().method(\"POST\").uri(\"/n\").header(header::CONTENT_TYPE, \"application/json\").header(header::AUTHORIZATION, \"Bearer labtoken\").body(Body::from(..)).unwrap()`."
+        - "`axum::body::to_bytes(res.into_body(), 64 * 1024)` reads the body, and `String::from_utf8(bytes.to_vec()).unwrap()` makes it a `String`."
+        - "`oneshot` takes the service by value: clone the router for a test that makes two requests, and the clone shares the store."
+        - "A helper that takes a method, a uri and an optional body, and gives back the status and the body, makes every test one line per request."
+        - "One test for each of the four: the limit, an id nobody kept, the status of a note that was kept, and a write with no token at all."
+      folder: /home/learner/lab/exam_tests
+      setup: |
+        @include shared/exam.sh
+        svc_tests /home/learner/lab/exam_tests
+      checks:
+        - name: the service itself is untouched
+          run: |
+            @include shared/exam.sh
+            rm -rf /var/tmp/exam-pristine
+            svc_tests /var/tmp/exam-pristine
+            sed -n '1,/^#\[cfg(test)\]/p' /home/learner/lab/exam_tests/src/main.rs > /var/tmp/exam-yours
+            sed -n '1,/^#\[cfg(test)\]/p' /var/tmp/exam-pristine/src/main.rs > /var/tmp/exam-theirs
+            if cmp -s /var/tmp/exam-yours /var/tmp/exam-theirs; then echo ok; else echo "the service above the tests has changed"; fi
+          expect: ok
+          timeout: 120
+        - name: the tests pass, and none of them binds a port
+          run: |
+            cd /home/learner/lab/exam_tests || exit 1
+            if out=$(cargo test -q 2>&1); then echo ok; else printf '%s\n' "$out" | grep -E '^(error|---- )|panicked at|^test result' | head -20; fi
+            sed -n '/^#\[cfg(test)\]/,$p' src/main.rs | grep -q 'TcpListener' && echo "a test binds a port" || echo done
+          expect: |
+            ok
+            done
+          timeout: 300
+        - name: the tests catch a service that is wrong
+          run: |
+            cd /home/learner/lab/exam_tests || exit 1
+            w=/var/cache/sy-grade/exam-tests
+            rm -rf $w && mkdir -p $w/copy
+            rsync -rlpD --checksum --delete --exclude /target ./ $w/copy/ && cd $w/copy || exit 1
+            cp src/main.rs $w/main.rs
+            t() { CARGO_TARGET_DIR=/home/learner/lab/exam_tests/target cargo test -q >/dev/null 2>&1; }
+            t || { echo "the tests fail on the service as it is"; exit 0; }
+            missed=0
+            while read -r bug && read -r edit; do
+              sed "1,/^#\[cfg(test)\]/{$edit}" $w/main.rs > src/main.rs
+              if cmp -s src/main.rs $w/main.rs; then echo "this one can't be planted: $bug"; missed=1
+              elif t; then echo "the tests pass when $bug"; missed=1; fi
+            done <<'BUGS'
+            the limit is a hundred times bigger
+            s/max_bytes: 32/max_bytes: 3200/
+            every 404 is a 200
+            s/StatusCode::NOT_FOUND/StatusCode::OK/g
+            a note that is kept answers 200, not 201
+            s/StatusCode::CREATED/StatusCode::OK/
+            the guard lets a write through with no token
+            s/Some(TOKEN) => next.run(req).await,/_ => next.run(req).await,/
+            BUGS
+            cp $w/main.rs src/main.rs
+            [ $missed = 0 ] && echo ok
+          expect: ok
+          timeout: 300
+      solution: |
+        cd /home/learner/lab/exam_tests
+        sed -n '1,/^#\[cfg(test)\]/p' src/main.rs | sed '$d' > /var/tmp/exam-head.rs
+        cat /var/tmp/exam-head.rs > src/main.rs
+        cat >> src/main.rs <<'RS'
+        #[cfg(test)]
+        mod tests {
+            use super::*;
+            use axum::{body::Body, http::Request};
+            use tower::ServiceExt;
+
+            /// One request against the router it is given, and what came back.
+            async fn call(
+                app: Router,
+                method: &str,
+                uri: &str,
+                token: Option<&str>,
+                body: Option<String>,
+            ) -> (StatusCode, String) {
+                let mut req = Request::builder().method(method).uri(uri);
+                if let Some(t) = token {
+                    req = req.header(header::AUTHORIZATION, format!("Bearer {t}"));
+                }
+                let req = match body {
+                    Some(b) => req.header(header::CONTENT_TYPE, "application/json").body(Body::from(b)).unwrap(),
+                    None => req.body(Body::empty()).unwrap(),
+                };
+                let res = app.oneshot(req).await.unwrap();
+                let status = res.status();
+                let bytes = axum::body::to_bytes(res.into_body(), 64 * 1024).await.unwrap();
+                (status, String::from_utf8(bytes.to_vec()).unwrap())
+            }
+
+            #[tokio::test]
+            async fn a_note_is_kept_and_read_back() {
+                let app = app(state());
+                let sent = r#"{"text":"the first one"}"#.to_string();
+                let (status, body) = call(app.clone(), "POST", "/n", Some("labtoken"), Some(sent)).await;
+                assert_eq!(status, StatusCode::CREATED);
+                assert_eq!(body, r#"{"id":1,"bytes":13}"#);
+                let (status, body) = call(app, "GET", "/n/1", None, None).await;
+                assert_eq!(status, StatusCode::OK);
+                assert_eq!(body, "the first one");
+            }
+
+            #[tokio::test]
+            async fn a_text_over_the_limit_is_refused() {
+                let sent = format!(r#"{{"text":"{}"}}"#, "x".repeat(33));
+                let (status, body) = call(app(state()), "POST", "/n", Some("labtoken"), Some(sent)).await;
+                assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+                assert_eq!(body, r#"{"error":"33 bytes is over the limit of 32"}"#);
+            }
+
+            #[tokio::test]
+            async fn an_id_nobody_kept_is_a_404() {
+                let (status, body) = call(app(state()), "GET", "/n/9", None, None).await;
+                assert_eq!(status, StatusCode::NOT_FOUND);
+                assert_eq!(body, r#"{"error":"no note with id 9"}"#);
+            }
+
+            #[tokio::test]
+            async fn a_write_with_no_token_keeps_nothing() {
+                let app = app(state());
+                let sent = r#"{"text":"the first one"}"#.to_string();
+                let (status, _) = call(app.clone(), "POST", "/n", None, Some(sent)).await;
+                assert_eq!(status, StatusCode::UNAUTHORIZED);
+                let (_, body) = call(app, "GET", "/count", None, None).await;
+                assert_eq!(body, "0 kept\n");
+            }
+        }
+        RS
