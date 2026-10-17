@@ -369,3 +369,186 @@ fresh_logline() {
   }
   b=/home/learner/lab/logline/target/debug/logline
 }
+
+# nomq_pkg MARK...: ~/lab/nomq as the nom lesson leaves it — the filter language, built out of
+# combinators — unless the learner's own work is already in it, which any one of the MARKs in
+# src/main.rs says
+nomq_pkg() {
+  p=/home/learner/lab/nomq
+  mkdir -p "$p/src"
+  [ -f "$p/Cargo.toml" ] || cat > "$p/Cargo.toml" <<'TOML'
+[package]
+name = "nomq"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+nom = "8.0.0"
+TOML
+  for m in "$@"; do
+    grep -q "$m" "$p/src/main.rs" 2>/dev/null && {
+      chown -R learner:learner "$p"
+      return
+    }
+  done
+  cat > "$p/src/main.rs" <<'RS'
+//! nomq: the filter language of logq, built out of nom's combinators.
+use nom::branch::alt;
+use nom::bytes::complete::{tag, take_while1};
+use nom::character::complete::{char, digit1, multispace0};
+use nom::combinator::{all_consuming, map, map_res, value};
+use nom::multi::separated_list1;
+use nom::sequence::delimited;
+use nom::{IResult, Parser};
+use std::collections::BTreeMap;
+
+/// How two things are compared.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Op {
+    Eq,
+    Gt,
+    Lt,
+}
+
+/// The right-hand side of a comparison.
+#[derive(Debug, Clone, PartialEq)]
+enum Value {
+    Text(String),
+    Num(i64),
+}
+
+/// A filter: one comparison, or several that all have to hold.
+#[derive(Debug, Clone, PartialEq)]
+enum Expr {
+    Cmp { field: String, op: Op, value: Value },
+    And(Vec<Expr>),
+}
+
+/// The same parser, with any whitespace around it eaten.
+fn ws<'a, P>(inner: P) -> impl Parser<&'a str, Output = P::Output, Error = P::Error>
+where
+    P: Parser<&'a str>,
+{
+    delimited(multispace0, inner, multispace0)
+}
+
+/// A field name: letters, digits, underscores and dots.
+fn field(input: &str) -> IResult<&str, &str> {
+    take_while1(|c: char| c.is_ascii_alphanumeric() || c == '_' || c == '.').parse(input)
+}
+
+/// One of the three operators.
+fn op(input: &str) -> IResult<&str, Op> {
+    alt((
+        value(Op::Eq, char('=')),
+        value(Op::Gt, char('>')),
+        value(Op::Lt, char('<')),
+    ))
+    .parse(input)
+}
+
+/// A quoted string, a number, or a bare word, in that order.
+fn rhs(input: &str) -> IResult<&str, Value> {
+    alt((
+        map(
+            delimited(char('"'), take_while1(|c| c != '"'), char('"')),
+            |s: &str| Value::Text(s.to_string()),
+        ),
+        map_res(digit1, |s: &str| s.parse::<i64>().map(Value::Num)),
+        map(field, |s: &str| Value::Text(s.to_string())),
+    ))
+    .parse(input)
+}
+
+/// field op value.
+fn cmp(input: &str) -> IResult<&str, Expr> {
+    (ws(field), ws(op), ws(rhs))
+        .map(|(f, o, v)| Expr::Cmp {
+            field: f.to_string(),
+            op: o,
+            value: v,
+        })
+        .parse(input)
+}
+
+/// One comparison or more, joined by "and".
+fn expr(input: &str) -> IResult<&str, Expr> {
+    separated_list1(ws(tag("and")), cmp)
+        .map(|mut parts: Vec<Expr>| {
+            if parts.len() == 1 {
+                parts.remove(0)
+            } else {
+                Expr::And(parts)
+            }
+        })
+        .parse(input)
+}
+
+/// The whole input, with nothing left over, or how far the parser got.
+fn parse(input: &str) -> Result<Expr, usize> {
+    match all_consuming(ws(expr)).parse(input) {
+        Ok((_, e)) => Ok(e),
+        Err(nom::Err::Error(e) | nom::Err::Failure(e)) => Err(input.len() - e.input.len()),
+        Err(nom::Err::Incomplete(_)) => Err(input.len()),
+    }
+}
+
+/// The text of a field, read as a number, if it is one.
+fn as_number(s: &str) -> Option<i64> {
+    s.parse().ok()
+}
+
+/// Whether the record satisfies the filter.
+fn eval(expr: &Expr, record: &BTreeMap<String, String>) -> bool {
+    match expr {
+        Expr::And(parts) => parts.iter().all(|p| eval(p, record)),
+        Expr::Cmp { field, op, value } => {
+            let Some(have) = record.get(field) else {
+                return false;
+            };
+            match (op, value) {
+                (Op::Eq, Value::Text(s)) => have == s,
+                (Op::Eq, Value::Num(n)) => as_number(have) == Some(*n),
+                (Op::Gt, Value::Num(n)) => as_number(have).is_some_and(|h| h > *n),
+                (Op::Lt, Value::Num(n)) => as_number(have).is_some_and(|h| h < *n),
+                (Op::Gt, Value::Text(_)) => false,
+                (Op::Lt, Value::Text(_)) => false,
+            }
+        }
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let Some((source, pairs)) = args.split_first() else {
+        println!("usage: nomq EXPR FIELD=VALUE...");
+        return;
+    };
+    let mut record = BTreeMap::new();
+    for pair in pairs {
+        if let Some((name, value)) = pair.split_once('=') {
+            record.insert(name.to_string(), value.to_string());
+        }
+    }
+    match parse(source) {
+        Ok(expr) => {
+            let kept = if eval(&expr, &record) { "keep" } else { "drop" };
+            println!("{kept}");
+        }
+        Err(at) => println!("the filter stops making sense at byte {at}"),
+    }
+}
+RS
+  chown -R learner:learner "$p"
+}
+
+# fresh_nomq: builds ~/lab/nomq and sets b to its program; when it does not build, prints the
+# first error and returns 1
+fresh_nomq() {
+  [ -f /home/learner/lab/nomq/Cargo.toml ] || { echo "there is no ~/lab/nomq/Cargo.toml"; return 1; }
+  ( cd /home/learner/lab/nomq && cargo build -q 2>/var/cache/sy-grade/nomq.err ) || {
+    grep -m 1 -E '^error' /var/cache/sy-grade/nomq.err
+    return 1
+  }
+  b=/home/learner/lab/nomq/target/debug/nomq
+}

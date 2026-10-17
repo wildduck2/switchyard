@@ -962,6 +962,9 @@ modules:
       - id: the-regex-crate
         title: "The regex crate"
         objective: "Pull fields out of a line with patterns that run in linear time, compiling each one once, and say what a regular expression cannot match at all."
+      - id: combinators-with-nom
+        title: "Combinators with nom"
+        objective: "Build the same language out of small parsers glued together: a sequence, a choice, a list, and nothing left over."
   - id: capstone-cli
     part: "Capstones"
     title: "Capstone: a command-line tool"
