@@ -332,6 +332,21 @@ options:
 explain: "The answers are the same; what is lost is the ability to read a crash."
 ```
 
+```quiz
+id: integration-tests-see-the-library
+question: "The integration tests live in `tests/` and start the whole service. What makes that possible, and what can they not reach?"
+options:
+  - text: "Everything is in the library, so a separate test crate can call `http::router` — and nothing in `main.rs` is reachable, which is why it is a match over the command line and nine lines of serving"
+    correct: true
+  - text: "A test crate can reach any item in the package, including the binary's, as long as it is in the same workspace"
+    correct: false
+  - text: "The `tests/` folder is compiled into the binary, so it sees everything the binary does"
+    correct: false
+  - text: "Nothing special: integration tests start the compiled binary as a subprocess"
+    correct: false
+explain: "The split made in the first lesson is what the last lesson spends. A binary that holds logic is a binary whose logic can only be tested by running it."
+```
+
 ```task
 id: a-test-for-the-fallback
 title: A test for the path that is not there
