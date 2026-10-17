@@ -552,3 +552,245 @@ fresh_nomq() {
   }
   b=/home/learner/lab/nomq/target/debug/nomq
 }
+
+# diag_pkg MARK...: ~/lab/diag as the diagnostics lesson leaves it — the parser whose every
+# mistake carries a span, a label and a note — unless the learner's own work is already in it,
+# which any one of the MARKs in src/main.rs says
+diag_pkg() {
+  p=/home/learner/lab/diag
+  mkdir -p "$p/src"
+  [ -f "$p/Cargo.toml" ] || cat > "$p/Cargo.toml" <<'TOML'
+[package]
+name = "diag"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+annotate-snippets = "0.12.16"
+TOML
+  for m in "$@"; do
+    grep -q "$m" "$p/src/main.rs" 2>/dev/null && {
+      chown -R learner:learner "$p"
+      return
+    }
+  done
+  cat > "$p/src/main.rs" <<'RS'
+//! diag: the filter language again, with every mistake carrying a span.
+use annotate_snippets::{AnnotationKind, Level, Renderer, Snippet};
+use std::ops::Range;
+
+/// What went wrong, the part of the input it is about, and what to do instead.
+#[derive(Debug)]
+struct Mistake {
+    message: String,
+    span: Range<usize>,
+    label: String,
+    help: Option<String>,
+}
+
+/// One piece of a filter expression.
+#[derive(Debug, Clone, PartialEq)]
+enum Tok {
+    Word(String),
+    Text(String),
+    Num(i64),
+    Op(char),
+}
+
+/// A token, and where in the input it was written.
+#[derive(Debug, Clone)]
+struct Token {
+    tok: Tok,
+    span: Range<usize>,
+}
+
+/// Whether the character can appear in a field name or a bare word.
+fn word_char(c: char) -> bool {
+    c.is_alphanumeric() || c == '_' || c == '.' || c == '-'
+}
+
+/// Cut the input into tokens, each one knowing where it came from.
+fn lex(input: &str) -> Result<Vec<Token>, Mistake> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while at < input.len() {
+        let rest = &input[at..];
+        let c = rest.chars().next().unwrap();
+        if c.is_whitespace() {
+            at += c.len_utf8();
+        } else if c == '=' || c == '>' || c == '<' {
+            out.push(Token { tok: Tok::Op(c), span: at..at + 1 });
+            at += 1;
+        } else if c == '"' {
+            let Some(end) = rest[1..].find('"') else {
+                return Err(Mistake {
+                    message: "this string never ends".to_string(),
+                    span: at..at + 1,
+                    label: "the quote that opens it is here".to_string(),
+                    help: None,
+                });
+            };
+            let text = rest[1..1 + end].to_string();
+            out.push(Token { tok: Tok::Text(text), span: at..at + end + 2 });
+            at += end + 2;
+        } else if c.is_ascii_digit() {
+            let n = rest.chars().take_while(char::is_ascii_digit).count();
+            let Ok(value) = rest[..n].parse::<i64>() else {
+                return Err(Mistake {
+                    message: "this number is too big".to_string(),
+                    span: at..at + n,
+                    label: "the largest a filter can hold is 9223372036854775807".to_string(),
+                    help: None,
+                });
+            };
+            out.push(Token { tok: Tok::Num(value), span: at..at + n });
+            at += n;
+        } else if word_char(c) {
+            let n: usize = rest
+                .chars()
+                .take_while(|&c| word_char(c))
+                .map(char::len_utf8)
+                .sum();
+            out.push(Token { tok: Tok::Word(rest[..n].to_string()), span: at..at + n });
+            at += n;
+        } else {
+            return Err(Mistake {
+                message: format!("nothing in a filter starts with {c}"),
+                span: at..at + c.len_utf8(),
+                label: "this character has no meaning here".to_string(),
+                help: None,
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// The tokens, and how far through them the parser is.
+struct Parser<'a> {
+    input: &'a str,
+    tokens: Vec<Token>,
+    pos: usize,
+}
+
+impl Parser<'_> {
+    /// The token the parser is looking at.
+    fn peek(&self) -> Option<&Token> {
+        self.tokens.get(self.pos)
+    }
+
+    /// The token the parser is looking at, and a step forward.
+    fn bump(&mut self) -> Option<Token> {
+        let t = self.tokens.get(self.pos).cloned();
+        if t.is_some() {
+            self.pos += 1;
+        }
+        t
+    }
+
+    /// The span to point at: the next token, or the last character of the input.
+    fn here(&self) -> Range<usize> {
+        match self.peek() {
+            Some(t) => t.span.clone(),
+            None => {
+                let end = self.input.len();
+                end.saturating_sub(1)..end
+            }
+        }
+    }
+
+    /// comparison ("and" comparison)*, with nothing left over.
+    fn expr(&mut self) -> Result<usize, Mistake> {
+        let mut parts = 1;
+        self.cmp()?;
+        while matches!(self.peek(), Some(Token { tok: Tok::Word(w), .. }) if w == "and") {
+            self.bump();
+            self.cmp()?;
+            parts += 1;
+        }
+        if let Some(t) = self.peek() {
+            return Err(Mistake {
+                message: "a comparison can only be followed by and".to_string(),
+                span: t.span.clone(),
+                label: "and was expected here".to_string(),
+                help: None,
+            });
+        }
+        Ok(parts)
+    }
+
+    /// field op value.
+    fn cmp(&mut self) -> Result<(), Mistake> {
+        let span = self.here();
+        let Some(Token { tok: Tok::Word(field), .. }) = self.bump() else {
+            return Err(Mistake {
+                message: "a comparison starts with a field name".to_string(),
+                span,
+                label: "a field name was expected here".to_string(),
+                help: None,
+            });
+        };
+        let span = self.here();
+        let Some(Token { tok: Tok::Op(_), .. }) = self.bump() else {
+            return Err(Mistake {
+                message: format!("{field} needs an operator after it"),
+                span,
+                label: "one of =, > or < was expected here".to_string(),
+                help: None,
+            });
+        };
+        let span = self.here();
+        match self.bump() {
+            Some(Token { tok: Tok::Word(_) | Tok::Text(_) | Tok::Num(_), .. }) => Ok(()),
+            _ => Err(Mistake {
+                message: "a comparison ends with a value".to_string(),
+                span,
+                label: "a word, a number or a quoted string was expected here".to_string(),
+                help: None,
+            }),
+        }
+    }
+}
+
+/// The whole input, lexed and parsed, counting the comparisons in it.
+fn parse(input: &str) -> Result<usize, Mistake> {
+    let tokens = lex(input)?;
+    let mut p = Parser { input, tokens, pos: 0 };
+    p.expr()
+}
+
+/// The mistake, drawn under the filter it is in.
+fn report(input: &str, m: &Mistake) -> String {
+    let mut group = Level::ERROR.primary_title(&m.message).element(
+        Snippet::source(input)
+            .path("filter")
+            .annotation(AnnotationKind::Primary.span(m.span.clone()).label(&m.label)),
+    );
+    if let Some(help) = &m.help {
+        group = group.element(Level::HELP.message(help));
+    }
+    Renderer::plain().render(&[group])
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let input = args.join(" ");
+    match parse(&input) {
+        Ok(1) => println!("one comparison, understood"),
+        Ok(n) => println!("{n} comparisons, all of them understood"),
+        Err(m) => println!("{}", report(&input, &m)),
+    }
+}
+RS
+  chown -R learner:learner "$p"
+}
+
+# fresh_diag: builds ~/lab/diag and sets b to its program; when it does not build, prints the
+# first error and returns 1
+fresh_diag() {
+  [ -f /home/learner/lab/diag/Cargo.toml ] || { echo "there is no ~/lab/diag/Cargo.toml"; return 1; }
+  ( cd /home/learner/lab/diag && cargo build -q 2>/var/cache/sy-grade/diag.err ) || {
+    grep -m 1 -E '^error' /var/cache/sy-grade/diag.err
+    return 1
+  }
+  b=/home/learner/lab/diag/target/debug/diag
+}

@@ -965,6 +965,9 @@ modules:
       - id: combinators-with-nom
         title: "Combinators with nom"
         objective: "Build the same language out of small parsers glued together: a sequence, a choice, a list, and nothing left over."
+      - id: errors-and-spans
+        title: "Errors and spans"
+        objective: "Turn a byte offset into the diagnostic a compiler would print: the line, carets under the mistake, what was expected and what to do."
   - id: capstone-cli
     part: "Capstones"
     title: "Capstone: a command-line tool"
