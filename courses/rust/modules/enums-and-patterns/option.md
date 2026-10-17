@@ -737,6 +737,21 @@ options:
 explain: "`?` gives the value inside a `Some`, or returns `None` from the function at once."
 ```
 
+```quiz
+id: an-optional-reference-is-free
+question: "`Option<i32>` is 8 bytes and `Option<&i32>` is 8 bytes. What is the difference between those two eights?"
+options:
+  - text: "The first is a 4-byte number plus a tag, padded — the second is just the pointer, because a reference is never null, so the all-zero pointer can stand for `None`"
+    correct: true
+  - text: "Nothing: both are a value and a tag, and the pointer happens to be 4 bytes here"
+    correct: false
+  - text: "The reference one is larger in a debug build and the same in release"
+    correct: false
+  - text: "The first stores its tag beside the value and the second stores its tag in a separate allocation"
+    correct: false
+explain: "That is why an optional reference costs no more than a nullable pointer in C, with the difference that every use has to answer the `None` case before it can touch the value."
+```
+
 ```command
 id: explain-e0507
 question: Ask the compiler to explain E0507, the error for moving a value out from behind a reference.

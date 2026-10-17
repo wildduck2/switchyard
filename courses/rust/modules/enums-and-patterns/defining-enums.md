@@ -711,6 +711,21 @@ options:
 explain: "An enum needs room for its largest variant plus the tag, and every value of it gets that much."
 ```
 
+```quiz
+id: debug-is-not-a-read
+question: "An enum derives `Debug` and its tuple variant's values are printed with `{:?}`, and the build still warns that the fields are never read. Why?"
+options:
+  - text: "A derived impl is ignored by the dead-code check on purpose, so printing with the derive does not count as reading the fields"
+    correct: true
+  - text: "The warning is about the variant, not the fields, and a derive cannot silence it"
+    correct: false
+  - text: "`{:?}` prints the variant name only, so the fields really are unread"
+    correct: false
+  - text: "The check runs before the derive expands, so it cannot see the reads"
+    correct: false
+explain: "The warning goes away when a `match` reads the values, which is what a program that uses them does. Until then `#[allow(dead_code)]` on the enum says so deliberately."
+```
+
 ```command
 id: explain-e0081
 question: Ask the compiler to explain E0081, the error for two variants with the same discriminant.

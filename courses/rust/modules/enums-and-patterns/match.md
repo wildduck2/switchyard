@@ -806,6 +806,21 @@ options:
 explain: "E0308, \"`match` arms have incompatible types\": the first arm sets the type, and the others must match it."
 ```
 
+```quiz
+id: exhaustive-beyond-enums
+question: "A `match` on an `i32` has arms for 1, 2 and 3 and nothing else. What does the compiler say?"
+options:
+  - text: "E0004, naming what is left as two ranges — from the smallest `i32` up to 0, and from 4 up to the largest: exhaustiveness is about every type, not only enums"
+    correct: true
+  - text: "Nothing: exhaustiveness is only checked for enums, where the variants are known"
+    correct: false
+  - text: "A warning that the match is not exhaustive, which the program may ignore"
+    correct: false
+  - text: "E0004 naming every value from `i32::MIN` to `i32::MAX` that is not covered"
+    correct: false
+explain: "The compiler describes the gap as ranges rather than values, which is also how it will describe the gap in a match over characters or over a tuple of two numbers."
+```
+
 ```command
 id: explain-e0004
 question: Ask the compiler to explain E0004, the error for a match that does not cover every value.

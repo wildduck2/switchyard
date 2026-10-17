@@ -470,6 +470,21 @@ options:
 explain: "Text is checked once, where it enters; after that, a typo in a variant name is a compile error, not a silent mismatch."
 ```
 
+```quiz
+id: a-guard-chooses-between-two-arms
+question: "Two arms have the same pattern for a failure while connecting, and the first carries `if attempt < 3`. What does that give the machine?"
+options:
+  - text: "Retry twice and then give up: the guard fails on the third attempt, so the value falls through to the next arm, which has no guard"
+    correct: true
+  - text: "A compile error, because two arms with the same pattern overlap"
+    correct: false
+  - text: "A retry every time, since a guard that fails ends the match"
+    correct: false
+  - text: "An unreachable-pattern warning on the second arm"
+    correct: false
+explain: "A guard is not part of the pattern, so the compiler does not count it towards exhaustiveness — which is why an arm with a guard needs a companion arm for the case it refuses."
+```
+
 ```command
 id: explain-e0063
 question: Ask the compiler to explain E0063, the error for a struct or struct variant built without one of its fields.
