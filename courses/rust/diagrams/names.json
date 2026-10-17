@@ -37,5 +37,20 @@
   "variance-table",
   "borrow-stack",
   "pool-connections",
-  "bytes-to-tree"
+  "bytes-to-tree",
+  "request-path",
+  "semver-ladder",
+  "line-framing",
+  "logq-pipeline",
+  "main-and-library",
+  "ring-slots",
+  "buffer-and-syscalls",
+  "macro-repetition",
+  "derive-pipeline",
+  "editions-in-one-build",
+  "strings-across-the-boundary",
+  "simd-lanes",
+  "span-tree",
+  "core-alloc-std",
+  "extractor-order"
 ]

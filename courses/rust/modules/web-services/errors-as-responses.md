@@ -287,6 +287,51 @@ options:
 explain: "A rejection is a response the extractor produces instead of running the handler. Putting it in the service's shape means wrapping the extractor, so the rejection is converted before it becomes a response."
 ```
 
+```quiz
+id: five-hundred-says-nothing
+question: "The `Internal` arm of the error type prints the cause with `eprintln` and answers the client four words that name nothing. Why both halves?"
+options:
+  - text: "Log everything, answer nothing: the cause is for whoever runs the service, and a client has no use for a poisoned lock except to learn how the service is built"
+    correct: true
+  - text: "Because a 500 body is not allowed to carry a message"
+    correct: false
+  - text: "Because serializing the cause would need another `Serialize` impl"
+    correct: false
+  - text: "Because the client will retry anyway, so the words are wasted"
+    correct: false
+explain: "A 404 names the id, because the client can act on it. A 500 is the service's own failure, and the words that explain it belong in the service's log."
+```
+
+```quiz
+id: fallback-and-405
+question: "The service sets a `fallback` that returns the error type's own shape. A DELETE arrives for a path that exists but has only a GET. What does the client get?"
+options:
+  - text: "The router's own 405 with an empty body: the path matched, so the fallback never runs, and the methods a path has are the router's answer to give"
+    correct: true
+  - text: "The fallback's JSON, with a status of 405"
+    correct: false
+  - text: "The fallback's JSON, with a status of 404"
+    correct: false
+  - text: "A 500, because no handler was found"
+    correct: false
+explain: "A fallback is for a path nothing matched. The method-not-allowed answer comes from the method router, which is why a service that wants its own shape there has to say so separately."
+```
+
+```quiz
+id: appjson-keeps-the-judgement
+question: "`AppJson<T>` calls `Json::<T>::from_request` and converts the rejection with `?`. What does the conversion keep from axum, and what does it change?"
+options:
+  - text: "It keeps the status and the sentence — `r.status()` and `r.body_text()` — and changes only the shape they arrive in, so a client that parses JSON can parse the refusal too"
+    correct: true
+  - text: "It keeps the shape and changes the status to 400 for everything"
+    correct: false
+  - text: "It replaces both, because the service decides what a bad body means"
+    correct: false
+  - text: "It keeps neither: the rejection is dropped and a generic message is sent"
+    correct: false
+explain: "axum has already decided whether the bytes were not JSON or the JSON was the wrong shape, and said so in words. The wrapper re-dresses that judgement in the service's own error body."
+```
+
 ## The paths with no route, and the methods with no handler
 
 Two answers in a service come from no handler at all. The first is the path nothing matched:

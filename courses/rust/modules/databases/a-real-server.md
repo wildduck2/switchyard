@@ -634,6 +634,51 @@ options:
 explain: "Granularity is the whole difference. One SQLite writer holds the database; a PostgreSQL writer holds the rows it wrote. Two transactions that touch the same row still take turns — the second waits for the first to commit or roll back, which is what the `lock_timeout` example in this lesson shows."
 ```
 
+```quiz
+id: returning-id
+question: "On PostgreSQL there is no `last_insert_rowid`. How does the program learn the id of the row it just inserted?"
+options:
+  - text: "`RETURNING id` on the insert, read with `query_scalar!` — one round trip, and inside whatever transaction the insert is in"
+    correct: true
+  - text: "A second query for `max(id)`, run straight after the insert"
+    correct: false
+  - text: "`PgQueryResult::last_insert_id`, the driver's equivalent"
+    correct: false
+  - text: "The sequence behind the identity column, read with `currval`"
+    correct: false
+explain: "RETURNING works for any column, or for the whole row, which makes it the answer to more than ids: an insert that needs to know what defaults the server filled in asks for them the same way."
+```
+
+```quiz
+id: env-at-build-not-at-run
+question: "The `.env` beside `Cargo.toml` holds `DATABASE_URL`, the crate compiles, and then the program fails at start-up because it cannot connect. Why?"
+options:
+  - text: "The file is read by the macros while the crate is compiling; the running program reads its own environment, and nothing put the variable there"
+    correct: true
+  - text: "The URL in the file is for a different database than the one the program opens"
+    correct: false
+  - text: "The macros consumed the variable, so it is gone by run time"
+    correct: false
+  - text: "`.env` is read at run time but only from the current directory, and the binary was run from elsewhere"
+    correct: false
+explain: "Two moments, two readers. The database the macros ask at build time and the database the program opens are separate decisions, and a program that assumes they are the same one is a surprise waiting for a deployment."
+```
+
+```quiz
+id: pool-is-a-budget
+question: "Against a server, what is the pool's maximum size actually spending?"
+options:
+  - text: "Backend processes: each connection is one on the server, with its own memory, and the server has a hard limit on how many may exist at once"
+    correct: true
+  - text: "Memory in your process, which is why the number should be small"
+    correct: false
+  - text: "File handles on the machine running the program, and nothing else"
+    correct: false
+  - text: "Nothing: idle connections cost the server nothing until a statement is sent"
+    correct: false
+explain: "A hundred application instances with ten connections each is a thousand backends, and the server will refuse long before that. `pool.size()` and `num_idle()` are how a running service says which side of the budget it is on."
+```
+
 ```task
 id: the-last-few
 title: The last few events

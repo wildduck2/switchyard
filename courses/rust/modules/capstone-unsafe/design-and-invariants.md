@@ -202,6 +202,12 @@ Invariant 4 is also the one the next lesson cannot check. With `Box<[Option<T>]>
 - This is the most useful thing to take from the lesson, so it is worth saying plainly: safe code is code where the compiler and the runtime can still check your bookkeeping. Unsafe code is code where the bookkeeping is the same and the checks are gone. The work of writing sound unsafe code is almost entirely the work of writing the invariants down first.
 - The documentation says all four live in the public docs, even though two of the three fields they mention are private. That is a deliberate choice for a teaching crate and a defensible one for any crate: the invariants are the contract a contributor needs, and `cargo doc` is where they will look.
 
+Three fields against six slots, with the four invariants under them and the one the next lesson will no longer be able to assert:
+
+```diagram ring-slots
+A ring of six slots holding three elements from head onwards, and the invariant that stops being checkable once the Option goes.
+```
+
 ## Making one, and asking about it
 
 ```console runnable

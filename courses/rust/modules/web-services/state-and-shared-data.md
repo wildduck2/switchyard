@@ -291,6 +291,51 @@ options:
 explain: "A multi-threaded runtime may move a suspended task to another thread, so everything alive across an await has to be safe to move between threads. The standard library's guard is not. Dropping it before the await fixes it; `tokio::sync::Mutex` is for the rare case where it cannot be dropped."
 ```
 
+```quiz
+id: cloning-the-state
+question: "`AppState` derives `Clone` and holds one `Arc<Mutex<Store>>`. What does the router's clone, handed to every handler, cost?"
+options:
+  - text: "A bump of the `Arc`'s count: the clone is another handle to the same store, not another store"
+    correct: true
+  - text: "A copy of the map, which is why the state is kept small"
+    correct: false
+  - text: "A lock on the mutex, taken for as long as the handler runs"
+    correct: false
+  - text: "Nothing at all: the handler is given a reference to the state"
+    correct: false
+explain: "The derive is cheap exactly because the sharing is in the `Arc`. Two clones of the state are two handles to one store, and that is what makes the store shared."
+```
+
+```quiz
+id: state-dies-with-process
+question: "The service keeps every paste in its `Arc<Mutex<HashMap<…>>>`. The process is stopped and started again. What does a request for an id kept a minute ago get?"
+options:
+  - text: "A 404: the store lived in the process, so it died with it — a mutex makes state safe to share, not durable"
+    correct: true
+  - text: "The text, because the `Arc` keeps the map alive between runs"
+    correct: false
+  - text: "A 500, because the state was not rebuilt"
+    correct: false
+  - text: "The text, as long as the port is the same"
+    correct: false
+explain: "Shared and saved are different problems. This module shares; the databases module is where the second one gets an answer."
+```
+
+```quiz
+id: from-ref-field
+question: "The state derives `FromRef` and a handler takes `State<Config>` rather than `State<AppState>`. What has that bought, and what does it ask of `Config`?"
+options:
+  - text: "The handler cannot reach the store even by accident, and its signature says what it depends on — and `Config` has to be `Clone`, because the handler gets a clone of the field"
+    correct: true
+  - text: "A faster extraction, because less of the state is copied"
+    correct: false
+  - text: "A handler that can be called without any state at all"
+    correct: false
+  - text: "Nothing but shorter code: `State<AppState>` can reach `Config` anyway"
+    correct: false
+explain: "`FromRef` generates, per field, the conversion that lets that field be extracted from the whole state. What it buys is the size of what a handler can touch, and a test that builds only the field it needs."
+```
+
 ## One field, not the whole state
 
 A service's state grows. The store is in there, then the settings, then a client for some other service, and soon every handler takes a `State<AppState>` and helps itself to all of it. The `FromRef` derive is how a handler asks for one field instead:

@@ -317,6 +317,51 @@ options:
 explain: "Every other database that applied the old file is unreachable from your terminal, and all three of the other answers quietly make your database disagree with those. Appending is the only change that reaches them too. On a database only you have — your own development copy — there is a fourth way out: drop it and let the migrations build it again from nothing."
 ```
 
+```quiz
+id: revert-is-destructive
+question: "`sqlx migrate revert` is run on a database where the last migration added a column. What happens, and why is this worth less than it looks?"
+options:
+  - text: "The down file runs and the row leaves `_sqlx_migrations`, so `info` shows the migration pending again — but a down file that drops a column loses what was in it, which is a destructive operation dressed as an undo"
+    correct: true
+  - text: "Every migration is reverted, newest first, until the folder is empty"
+    correct: false
+  - text: "The column is hidden but kept, so the revert can itself be undone"
+    correct: false
+  - text: "Nothing: a migration that has been applied cannot be taken back"
+    correct: false
+explain: "Revert undoes one migration per command. For a service with real traffic, the way back from a bad schema change is usually another migration forward."
+```
+
+```quiz
+id: sqlite-alter-limits
+question: "A migration needs to change a column's type in SQLite. What does the file have to say?"
+options:
+  - text: "The rebuild SQLite's documentation prescribes: create a new table with the schema you want, INSERT from a SELECT, drop the old table, rename the new one into its place"
+    correct: true
+  - text: "`ALTER TABLE … ALTER COLUMN`, the same as PostgreSQL"
+    correct: false
+  - text: "Nothing: SQLite columns have no types to change"
+    correct: false
+  - text: "A pragma that rewrites the schema in place"
+    correct: false
+explain: "SQLite's `ALTER TABLE` can rename a table, rename a column, add a column and drop a column. Everything else is the rebuild, which is also why migrations for it are longer than they look."
+```
+
+```quiz
+id: migrate-macro-at-start-up
+question: "The program calls `sqlx::migrate!().run(&pool)` at start-up instead of running the command by hand. What does that line do on a database that is already up to date, and where does the shape stop working?"
+options:
+  - text: "Nothing at all — and it stops being obviously right once several copies of the program start at the same time, each wanting to apply the same files"
+    correct: true
+  - text: "It reapplies every migration, which is why the files have to be idempotent"
+    correct: false
+  - text: "It fails, because every version is already in `_sqlx_migrations`"
+    correct: false
+  - text: "It rebuilds the schema from scratch each run"
+    correct: false
+explain: "For a command-line program with a file beside it, applying its own migrations is the right shape. A service with several copies starting at once needs one of them to do it, or a step that runs before any of them does."
+```
+
 ```task
 id: a-column-for-the-source
 title: Where the event came from

@@ -279,6 +279,51 @@ options:
 explain: "`Json` is the wrapper whose `IntoResponse` serialises with serde and sets the header. A `String` is text/plain whatever is in it, and a bare `Serialize` type is not a response at all — it has to be wrapped in something that is."
 ```
 
+```quiz
+id: head-for-free
+question: "A route is built with `get(root)` and a client sends a HEAD request to that path. What happens?"
+options:
+  - text: "It is answered: the router registers HEAD alongside GET, because a HEAD is a GET whose body is thrown away"
+    correct: true
+  - text: "405 Method Not Allowed, with an `allow` header naming GET"
+    correct: false
+  - text: "404 Not Found, because no route was registered for HEAD"
+    correct: false
+  - text: "200, but only because the handler returns a string slice"
+    correct: false
+explain: "The `allow` header on a 405 from that path lists GET and HEAD, which is where the free registration shows."
+```
+
+```quiz
+id: path-parse-400
+question: "A route is `/add/{a}/{b}` with a handler taking `Path<(u32, u32)>`, and a request arrives for `/add/2/two`. Where is that request answered?"
+options:
+  - text: "By the extractor, with a 400 naming the index and the value it could not parse — the handler body never runs"
+    correct: true
+  - text: "By the handler, which receives 0 for the segment that would not parse"
+    correct: false
+  - text: "By the router, with a 404, because the path did not match"
+    correct: false
+  - text: "By the runtime, with a 500, because the parse panicked"
+    correct: false
+explain: "An extractor that cannot build its value answers the request itself. That is what keeps handler bodies free of validation."
+```
+
+```quiz
+id: braces-not-colon
+question: "A route in this version of axum is written `/paste/:id` instead of `/paste/{id}`. What does the program do?"
+options:
+  - text: "It panics at startup: the colon form is not this version's syntax, so the failure is loud and immediate"
+    correct: true
+  - text: "It compiles and serves, and every request to `/paste/1` is a 404"
+    correct: false
+  - text: "It fails to compile, because `route` checks the path at compile time"
+    correct: false
+  - text: "It works: both forms name a segment"
+    correct: false
+explain: "Braces are axum 0.8's syntax and a path written the old way is rejected when the router is built — the first thing to check when an example from an older version does not run."
+```
+
 ## Practice
 
 ```task

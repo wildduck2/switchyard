@@ -624,6 +624,51 @@ options:
 explain: "The feature builds SQLite's C source as part of your crate's build. Your version is pinned by the lockfile rather than by whatever the machine has — the two versions in this lesson, 3.51.3 in the program and 3.46.1 on the machine, are the whole point. You pay in build time and a C compiler, and take on updating it yourself."
 ```
 
+```quiz
+id: query-row-and-the-trait
+question: "A rusqlite program calls `query_row` for an id that may not be there, and wants an `Option` rather than an error. What does it need?"
+options:
+  - text: "`.optional()`, which comes from a trait that has to be imported — the method is not on the result type by itself"
+    correct: true
+  - text: "`query_row_optional`, the other method on `Connection`"
+    correct: false
+  - text: "Nothing: `query_row` already answers with an `Option`"
+    correct: false
+  - text: "A match on the error, since the library has no helper for it"
+    correct: false
+explain: "A method that lives on a trait you have to import is everywhere in this library and in diesel. When a method the documentation promises does not exist, the missing `use` is the first thing to check."
+```
+
+```quiz
+id: debug-query
+question: "A diesel query does not return what you expected. What is the first thing to reach for?"
+options:
+  - text: "`debug_query`, which renders the query for a backend — binds and all — without running it"
+    correct: true
+  - text: "The database's own log, since the query exists only as types until it runs"
+    correct: false
+  - text: "A `println!` of the builder, which implements `Debug`"
+    correct: false
+  - text: "`EXPLAIN`, which diesel adds to any query on request"
+    correct: false
+explain: "A query builder you cannot see through would be a bad bargain. The answer is usually that the SQL is right and says something other than what the chain looked like it said."
+```
+
+```quiz
+id: diesel-wrong-type
+question: "A diesel query compares a `Text` column with an integer. What does the compiler produce?"
+options:
+  - text: "A trait bound error, long, listing every type that does implement it — because the query is Rust and the comparison is a method call with a bound on its argument"
+    correct: true
+  - text: "A syntax error from the SQL the builder generated"
+    correct: false
+  - text: "A warning: the comparison is allowed and matches nothing"
+    correct: false
+  - text: "Nothing at compile time; the database refuses it at run time"
+    correct: false
+explain: "That is the bargain: a query that cannot be wrong about its own shape, with no database anywhere near the build. sqlx asks a live database at compile time; diesel asks the types."
+```
+
 ```task
 id: the-last-one
 title: The last one in

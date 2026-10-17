@@ -371,6 +371,51 @@ options:
 explain: "The usual reason to want it is an authorisation layer: a path the service does not have should answer 404, not 401."
 ```
 
+```quiz
+id: limit-outside-the-stamp
+question: "A body limit layer is added outside a middleware that stamps a header on every answer. A request over the limit arrives. What does the client get?"
+options:
+  - text: "413, with none of the stamped headers: the limit answered before the inner middleware was ever called"
+    correct: true
+  - text: "413, with the stamped headers, because the middleware runs for every answer"
+    correct: false
+  - text: "400, because the body could not be read"
+    correct: false
+  - text: "The handler's answer, with the body truncated at the limit"
+    correct: false
+explain: "A layer that refuses, refuses on behalf of everything underneath it — so whatever is underneath, including header stamping and logging, does not happen. Where a layer sits decides what its refusals carry."
+```
+
+```quiz
+id: default-body-limit
+question: "A service adds no body-limit layer at all. How large a body will it read?"
+options:
+  - text: "2 MB: axum applies a default limit, and a service that wants another number says so with a layer"
+    correct: true
+  - text: "As much as the client sends, until the process runs out of memory"
+    correct: false
+  - text: "Whatever the operating system's socket buffer holds"
+    correct: false
+  - text: "Nothing: without a limit layer every body is refused"
+    correct: false
+explain: "The default is there so that forgetting the layer is not a way to be knocked over. The layer is for choosing a different number, in either direction."
+```
+
+```quiz
+id: extensions-by-type
+question: "A middleware inserts a request id into the request's extensions and a handler takes it with the `Extension` extractor. What is the value stored under?"
+options:
+  - text: "Its type: extensions are a map keyed by type, which is why the id is a `RequestId` newtype rather than a bare `u64`"
+    correct: true
+  - text: "A string name given when it is inserted"
+    correct: false
+  - text: "The name of the middleware that inserted it"
+    correct: false
+  - text: "An index, in the order things were inserted"
+    correct: false
+explain: "A bare `u64` would collide with every other `u64` anybody puts there. The newtype is what makes the slot the middleware's own."
+```
+
 ```task
 id: paste-request-id
 title: A number for every request

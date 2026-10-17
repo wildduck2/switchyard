@@ -110,6 +110,12 @@ Each part of the spec is something the code has to do, and the plan says where. 
 
 The order of the lessons follows the plan: the library, test-first, against the spec's examples; the command-line layer; errors and exit codes; tests, documentation and Clippy; and a release build, published to the sandbox's registry.
 
+The plan as one picture: a line of the log down the left, the messages on the right, and the status the shell sees at the bottom.
+
+```diagram logq-pipeline
+One line through logq: the three library modules, the two kinds of message on standard error, and the exit status.
+```
+
 ## The skeleton
 
 ```console runnable

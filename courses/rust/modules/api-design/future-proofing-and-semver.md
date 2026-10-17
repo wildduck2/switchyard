@@ -365,6 +365,12 @@ Nearest { index: 0, color: Rgb { r: 0, g: 0, b: 0 }, distance: 0, luma: Luma(0) 
 
 The `_` arm has a cost. When `tint` adds a variant, the client's `match` still compiles, and the new variant goes to `_`, without the compiler pointing at the `match` that might want an arm for it. That's the right trade for an error type, which grows as a crate finds new ways to fail. It's the wrong one for an enum whose set is complete, like lesson 4's `Order`, which will never get a third direction.
 
+The three kinds of change, the places of the version number before 1.0, the check that compares the two APIs, and the two breaks this lesson has already made:
+
+```diagram semver-ladder
+What a release may change, what its number has to say about it, and what cargo-semver-checks answers.
+```
+
 ## A minor release
 
 With 0.2.0 released, the next variant is a minor change. `from_hex("")` now answers `MissingHash`, which is true and not much help, so an empty string gets its own variant, `Empty`, checked first, with the message `expected a color like #ff8800, found nothing`. The baseline is a new copy, of 0.2.0, and the version 0.2.1:

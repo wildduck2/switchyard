@@ -1057,3 +1057,12 @@ modules:
       - id: http-layer
         title: "The HTTP layer"
         objective: "Put the store behind a router with shared state, and meet the refusals axum makes first."
+      - id: the-query-endpoint
+        title: "The query endpoint"
+        objective: "Carry the filter language to the wire: a tree becomes a WHERE clause with bound values, and a bad filter becomes a 400 with carets."
+      - id: observability-and-limits
+        title: "Observability and limits"
+        objective: "Give the service a log an operator can read, a filter to turn it down, and a deadline on every request."
+      - id: tests-and-release
+        title: "Tests and the release build"
+        objective: "Start the service inside its own tests, lint everything with warnings as errors, and build it the way it would ship."

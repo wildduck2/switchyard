@@ -213,6 +213,12 @@ error: `Json<_>` consumes the request body and thus must be the last argument to
 
 One line, and the error names the argument and the rule. Turning the feature on costs a proc-macro dependency at compile time and nothing at run time, and a service with more than a couple of extractors per handler earns it back the first time something does not line up.
 
+One request taken apart into arguments, with every refusal the extractors answer on their own:
+
+```diagram extractor-order
+Which extractors may come in any order, which one has to be last, and the four ways a body is refused.
+```
+
 ## Headers in, headers out
 
 ```console runnable
@@ -281,6 +287,51 @@ options:
   - text: "A handler can take at most one extractor"
   - text: "`Json` must be the return type, not an argument"
 explain: "Extractors that read only the parts of a request can go in any order and any number. The one that consumes the body goes last, because after it there is no body left for anything else to read. The debug-handler attribute reports exactly that."
+```
+
+```quiz
+id: query-no-422
+question: "`Query<Filter>` has a `limit: Option<u32>`, and a request arrives with `?limit=many`. What comes back, and why is it not a 422?"
+options:
+  - text: "400: a query string is a list of pairs, not a document that can be well formed and still the wrong shape, so every failure there is the same kind"
+    correct: true
+  - text: "422, the same as a JSON body whose field has the wrong type"
+    correct: false
+  - text: "200, with `limit` as `None`, because the field is an `Option`"
+    correct: false
+  - text: "415, because the request carried no content type"
+    correct: false
+explain: "The 400 and 422 split belongs to the body extractor: 400 for bytes that are not JSON, 422 for JSON that is not this type. `Query` has only the one failure."
+```
+
+```quiz
+id: headermap-never-refuses
+question: "A handler takes `HeaderMap` and the request carries no `user-agent`. What does the extractor do?"
+options:
+  - text: "Nothing: `HeaderMap` never refuses a request, so the handler runs and `get` on the missing name answers `None`"
+    correct: true
+  - text: "Refuses with a 400 naming the header that was missing"
+    correct: false
+  - text: "Refuses with a 422, because the map could not be built"
+    correct: false
+  - text: "Hands over a map with an empty string under that name"
+    correct: false
+explain: "`HeaderMap` hands over the headers as they arrived and leaves every decision to the handler. A typed header extractor is the one that refuses."
+```
+
+```quiz
+id: redirect-after-post
+question: "A handler answers a POST with `Redirect::to`. What status goes out?"
+options:
+  - text: "303 See Other, the one meant for after a POST — `permanent` is 308 and `temporary` is 307"
+    correct: true
+  - text: "301 Moved Permanently"
+    correct: false
+  - text: "302 Found, with the location in the body"
+    correct: false
+  - text: "200, with the location header set and no redirect"
+    correct: false
+explain: "`Redirect` is a response type of its own, with one constructor per status: `to` for 303, `temporary` for 307 and `permanent` for 308."
 ```
 
 ## Practice

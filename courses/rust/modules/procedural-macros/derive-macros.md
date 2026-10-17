@@ -241,6 +241,12 @@ fn main() {
 
 `struct Pancakes;` is as it was written, and the impl follows it, as the Reference says. `stringify!(Pancakes)` has become `"Pancakes"`, and `println!` its own expansion, `::std::io::_print(format_args!(…))`.
 
+What went in, what came back, and where the compiler put it:
+
+```diagram derive-pipeline
+A derive from tokens to items: syn parses the type, quote writes the impl, and the compiler appends it after the item.
+```
+
 ## Names in the generated code
 
 Leave out the derive's import, and the derive isn't found:

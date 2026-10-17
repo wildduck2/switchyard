@@ -297,6 +297,12 @@ error: could not compile `units` (lib) due to 1 previous error
 - `alloc::collections::BTreeMap` builds: the ordered map is in `alloc`.
 - `alloc::collections::HashMap` isn't there. The Embedded Rust Book's table of what `no_std` has: "HashMap and HashSet are not available due to a lack of a secure random number generator." `std`'s `HashMap` starts its hasher from random keys that the operating system provides, so that nobody can choose keys that all land in the same bucket and make it slow. Without an operating system there's no source for them. The `hashbrown` crate is the same hash table without that part, for `alloc` alone, with a hasher you choose.
 
+The three layers, and what each one needs underneath it:
+
+```diagram core-alloc-std
+core, alloc and std: what each one brings, and the errors that say a layer is missing.
+```
+
 ## Proving it with a target that has no std
 
 `cargo test` passing on the host doesn't prove the crate needs no `std`. On the host, `std` is always there, and a dependency, or an `extern crate std` left in by mistake, would use it without a word. A build for a target that has no `std` does prove it. Add the Cortex-M target, and build for it:

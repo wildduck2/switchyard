@@ -585,6 +585,51 @@ options:
 explain: "Each file in `.sqlx` is named after a hash of one query's text, and offline mode is a lookup by that hash — there is no schema in there to reason from and no fallback to a connection. Changing a query means re-running `cargo sqlx prepare` against a real database, which is why the cache is checked in and reviewed like source."
 ```
 
+```quiz
+id: schema-change-no-rebuild
+question: "A column the program queries is dropped from the database and `cargo build` says it is finished without compiling anything. Why, and what makes the error appear?"
+options:
+  - text: "A table in a file on disk is not one of the crate's inputs, so cargo saw nothing to redo — touching the source, or a clean build, is what makes the macro ask again"
+    correct: true
+  - text: "sqlx caches the schema in the target folder and refreshes it hourly"
+    correct: false
+  - text: "The macro only checks a query the first time it is written"
+    correct: false
+  - text: "The build did redo it, and the column is still there"
+    correct: false
+explain: "Build time and run time are two moments, and the macro only lives in the first. It is worth seeing once, because the first time it happens it looks like a bug."
+```
+
+```quiz
+id: computed-column-null
+question: "One query selects `max(id)` and another `count(*)`, both over an empty table. What types does the macro choose?"
+options:
+  - text: "`Option<i64>` for the max, because it is NULL over no rows, and a plain `i64` for the count, because it is zero"
+    correct: true
+  - text: "`Option<i64>` for both, because a computed column has no NOT NULL"
+    correct: false
+  - text: "`i64` for both, because an aggregate always produces a value"
+    correct: false
+  - text: "Neither: a computed column has no name, so the macro refuses the query"
+    correct: false
+explain: "The macro reasons about the expression rather than reading a schema. When its reasoning is wrong for your query, an alias with an exclamation mark overrides it."
+```
+
+```quiz
+id: query-as-is-a-struct-literal
+question: "`query_as!` is given a type whose fields the query does not all fill. What error comes out, and what does it tell you about the macro?"
+options:
+  - text: "E0063, missing field in a struct literal — because that is exactly what the macro expands to, which is also why the columns may be selected in any order and the type needs no `FromRow`"
+    correct: true
+  - text: "A sqlx error about a column that was not found, at run time"
+    correct: false
+  - text: "A trait bound error on `FromRow`, which the type is missing"
+    correct: false
+  - text: "No error: the unfilled fields take their default values"
+    correct: false
+explain: "Mapping by name falls out of the expansion: each field is set from the column of the same name, so order does not matter and a field with no column is an ordinary missing-field error."
+```
+
 ```task
 id: levels-checked
 title: A tally the compiler has read

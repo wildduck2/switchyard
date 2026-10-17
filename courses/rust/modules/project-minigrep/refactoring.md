@@ -686,6 +686,12 @@ error: could not compile `minigrep` (bin "minigrep") due to 1 previous error
 - `error[E0603]: function search is private`: the library compiled, and `main.rs` can't import what it doesn't export.
 - `function search is never used`: inside the library nothing calls it, and nothing outside can.
 
+The refactoring, finished, in one picture:
+
+```diagram main-and-library
+What stays in main.rs, what moved to the library where tests can reach it, and the four problems it answers.
+```
+
 ## Check yourself
 
 ```quiz
