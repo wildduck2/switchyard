@@ -925,6 +925,14 @@ modules:
       - id: testing-a-service
         title: "Testing a service"
         objective: "Hold the router in a test, drive it with oneshot, and serve it on a port the system picks."
+  - id: databases
+    part: "Applications"
+    title: "Databases with sqlx"
+    outcome: "Keep what a program knows in a database: SQL from Rust with sqlx, queries the compiler checks against the schema, migrations, transactions, relations, a PostgreSQL server, and the drivers that are not sqlx."
+    lessons:
+      - id: sql-from-rust
+        title: "SQL from Rust"
+        objective: "Open a SQLite database as a pool, run statements with bound parameters, and read rows back as types of your own."
   - id: capstone-cli
     part: "Capstones"
     title: "Capstone: a command-line tool"
