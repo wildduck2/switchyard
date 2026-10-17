@@ -1,0 +1,283 @@
+# filter_pkg MARK...: ~/lab/filter as the first lesson leaves it — the lexer, the parser, the
+# evaluator and the command line — unless the learner's own work is already in it, which any one
+# of the MARKs in src/main.rs says
+filter_pkg() {
+  p=/home/learner/lab/filter
+  mkdir -p "$p/src"
+  [ -f "$p/Cargo.toml" ] || cat > "$p/Cargo.toml" <<'TOML'
+[package]
+name = "filter"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+TOML
+  for m in "$@"; do
+    grep -q "$m" "$p/src/main.rs" 2>/dev/null && {
+      chown -R learner:learner "$p"
+      return
+    }
+  done
+  cat > "$p/src/main.rs" <<'RS'
+//! filter: the filter language of logq, parsed and run against one record.
+use std::collections::BTreeMap;
+
+/// Where a piece of the input came from, as byte offsets into it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Span {
+    start: usize,
+    end: usize,
+}
+
+/// One piece of a filter expression.
+#[derive(Debug, Clone, PartialEq)]
+enum Tok {
+    Word(String),
+    Text(String),
+    Num(i64),
+    Eq,
+    Gt,
+    Lt,
+}
+
+/// A token, and where it was.
+#[derive(Debug, Clone, PartialEq)]
+struct Token {
+    tok: Tok,
+    span: Span,
+}
+
+/// What the input was not, and where it stopped being it.
+#[derive(Debug, PartialEq)]
+struct LexError {
+    message: String,
+    at: usize,
+}
+
+/// How a comparison compares.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Op {
+    Eq,
+    Gt,
+    Lt,
+}
+
+/// The right-hand side of a comparison.
+#[derive(Debug, Clone, PartialEq)]
+enum Value {
+    Text(String),
+    Num(i64),
+}
+
+/// What a filter says.
+#[derive(Debug, PartialEq)]
+enum Expr {
+    Cmp { field: String, op: Op, value: Value },
+    And(Vec<Expr>),
+}
+
+/// What the tokens were not, and where.
+#[derive(Debug, PartialEq)]
+struct ParseError {
+    message: String,
+    at: usize,
+}
+
+/// The characters a bare word is made of.
+fn word_char(c: char) -> bool {
+    c.is_alphanumeric() || c == '_' || c == '.'
+}
+
+/// Every token in the input, or the first thing that was not one.
+fn lex(input: &str) -> Result<Vec<Token>, LexError> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < input.len() {
+        let rest = &input[i..];
+        let c = rest.chars().next().unwrap();
+        if c.is_whitespace() {
+            i += c.len_utf8();
+        } else if c == '=' || c == '>' || c == '<' {
+            let tok = match c {
+                '=' => Tok::Eq,
+                '>' => Tok::Gt,
+                _ => Tok::Lt,
+            };
+            out.push(Token { tok, span: Span { start: i, end: i + 1 } });
+            i += 1;
+        } else if c == '"' {
+            let Some(len) = rest[1..].find('"') else {
+                return Err(LexError { message: "this string never ends".to_string(), at: i });
+            };
+            let end = i + len + 2;
+            out.push(Token { tok: Tok::Text(rest[1..len + 1].to_string()), span: Span { start: i, end } });
+            i = end;
+        } else if c.is_ascii_digit() {
+            let len = rest.chars().take_while(|c| c.is_ascii_digit()).count();
+            let Ok(n) = rest[..len].parse::<i64>() else {
+                return Err(LexError { message: "this number is too big".to_string(), at: i });
+            };
+            out.push(Token { tok: Tok::Num(n), span: Span { start: i, end: i + len } });
+            i += len;
+        } else if word_char(c) {
+            let len: usize = rest.chars().take_while(|c| word_char(*c)).map(|c| c.len_utf8()).sum();
+            out.push(Token { tok: Tok::Word(rest[..len].to_string()), span: Span { start: i, end: i + len } });
+            i += len;
+        } else {
+            return Err(LexError { message: format!("nothing in a filter starts with {c}"), at: i });
+        }
+    }
+    Ok(out)
+}
+
+/// The tokens of one input, and how far through them the parser is.
+struct Parser<'a> {
+    input: &'a str,
+    tokens: Vec<Token>,
+    pos: usize,
+}
+
+impl<'a> Parser<'a> {
+    /// The token the parser is looking at.
+    fn peek(&self) -> Option<&Token> {
+        self.tokens.get(self.pos)
+    }
+
+    /// The token the parser is looking at, moving past it.
+    fn bump(&mut self) -> Option<Token> {
+        let t = self.tokens.get(self.pos).cloned();
+        if t.is_some() {
+            self.pos += 1;
+        }
+        t
+    }
+
+    /// Where the next token starts, or the end of the input.
+    fn at(&self) -> usize {
+        match self.peek() {
+            Some(t) => t.span.start,
+            None => self.input.len(),
+        }
+    }
+
+    /// The input a span covers.
+    fn text(&self, span: Span) -> &str {
+        &self.input[span.start..span.end]
+    }
+
+    /// Whether the token ahead is the word and.
+    fn at_and(&self) -> bool {
+        matches!(self.peek(), Some(Token { tok: Tok::Word(w), .. }) if w == "and")
+    }
+
+    /// comparison ("and" comparison)*, with nothing left over
+    fn expr(&mut self) -> Result<Expr, ParseError> {
+        let mut parts = Vec::new();
+        parts.push(self.cmp()?);
+        while self.at_and() {
+            self.bump();
+            parts.push(self.cmp()?);
+        }
+        if let Some(t) = self.peek() {
+            return Err(ParseError {
+                message: format!("{} is not and", self.text(t.span)),
+                at: t.span.start,
+            });
+        }
+        if parts.len() == 1 {
+            Ok(parts.remove(0))
+        } else {
+            Ok(Expr::And(parts))
+        }
+    }
+
+    /// field op value
+    fn cmp(&mut self) -> Result<Expr, ParseError> {
+        let at = self.at();
+        let Some(Token { tok: Tok::Word(field), .. }) = self.bump() else {
+            return Err(ParseError { message: "a comparison starts with a field name".to_string(), at });
+        };
+        let at = self.at();
+        let op = match self.bump() {
+            Some(Token { tok: Tok::Eq, .. }) => Op::Eq,
+            Some(Token { tok: Tok::Gt, .. }) => Op::Gt,
+            Some(Token { tok: Tok::Lt, .. }) => Op::Lt,
+            _ => return Err(ParseError { message: format!("{field} needs =, > or < after it"), at }),
+        };
+        let at = self.at();
+        let value = match self.bump() {
+            Some(Token { tok: Tok::Text(s), .. }) => Value::Text(s),
+            Some(Token { tok: Tok::Word(w), .. }) => Value::Text(w),
+            Some(Token { tok: Tok::Num(n), .. }) => Value::Num(n),
+            _ => return Err(ParseError { message: "a comparison ends with a value".to_string(), at }),
+        };
+        Ok(Expr::Cmp { field, op, value })
+    }
+}
+
+/// The whole input, lexed and parsed.
+fn parse(input: &str) -> Result<Expr, ParseError> {
+    let tokens = lex(input).map_err(|e| ParseError { message: e.message, at: e.at })?;
+    let mut p = Parser { input, tokens, pos: 0 };
+    p.expr()
+}
+
+/// The text of a field, read as a number, if it is one.
+fn number(s: &str) -> Option<i64> {
+    s.parse().ok()
+}
+
+/// Whether the record satisfies the filter.
+fn eval(expr: &Expr, record: &BTreeMap<String, String>) -> bool {
+    match expr {
+        Expr::And(parts) => parts.iter().all(|p| eval(p, record)),
+        Expr::Cmp { field, op, value } => {
+            let Some(have) = record.get(field) else {
+                return false;
+            };
+            match (op, value) {
+                (Op::Eq, Value::Text(s)) => have == s,
+                (Op::Eq, Value::Num(n)) => number(have) == Some(*n),
+                (Op::Gt, Value::Num(n)) => number(have).is_some_and(|h| h > *n),
+                (Op::Lt, Value::Num(n)) => number(have).is_some_and(|h| h < *n),
+                (Op::Gt, Value::Text(_)) => false,
+                (Op::Lt, Value::Text(_)) => false,
+            }
+        }
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let Some((source, pairs)) = args.split_first() else {
+        println!("usage: filter EXPR FIELD=VALUE...");
+        return;
+    };
+    let mut record = BTreeMap::new();
+    for pair in pairs {
+        if let Some((name, value)) = pair.split_once('=') {
+            record.insert(name.to_string(), value.to_string());
+        }
+    }
+    match parse(source) {
+        Ok(expr) => {
+            let kept = if eval(&expr, &record) { "keep" } else { "drop" };
+            println!("{kept}");
+        }
+        Err(e) => println!("{} at {}", e.message, e.at),
+    }
+}
+RS
+  chown -R learner:learner "$p"
+}
+
+# fresh_filter: builds ~/lab/filter and sets b to its program; when it does not build, prints the
+# first error and returns 1
+fresh_filter() {
+  [ -f /home/learner/lab/filter/Cargo.toml ] || { echo "there is no ~/lab/filter/Cargo.toml"; return 1; }
+  ( cd /home/learner/lab/filter && cargo build -q 2>/var/cache/sy-grade/filter.err ) || {
+    grep -m 1 -E '^error' /var/cache/sy-grade/filter.err
+    return 1
+  }
+  b=/home/learner/lab/filter/target/debug/filter
+}

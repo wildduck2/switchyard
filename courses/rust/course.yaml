@@ -951,6 +951,14 @@ modules:
       - id: other-drivers
         title: "Other drivers"
         objective: "Meet rusqlite and diesel, see where each one checks your work, and choose between the three."
+  - id: parsing
+    part: "Applications"
+    title: "Parsing"
+    outcome: "Turn text into something a program can act on: a lexer and a parser written by hand, the regex crate, nom's combinators, errors that point at the mistake, precedence and recursion, and the same language as a grammar file."
+    lessons:
+      - id: by-hand
+        title: "By hand"
+        objective: "Cut a line into tokens and build a tree out of them with nothing but the standard library, keeping the position of every piece."
   - id: capstone-cli
     part: "Capstones"
     title: "Capstone: a command-line tool"
