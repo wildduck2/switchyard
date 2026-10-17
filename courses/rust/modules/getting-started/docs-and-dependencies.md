@@ -831,6 +831,36 @@ options:
 explain: The sandbox publishes ports 8080 to 8089, to servers that listen on every address. Serve the folder with `python3 -m http.server 8081 -d ...` instead.
 ```
 
+```quiz
+id: where-crates-live
+question: "What are the three folders under `~/.cargo/registry`?"
+options:
+  - text: "`index`, the index lines Cargo read; `cache`, the compressed `.crate` files it downloaded; and `src`, the same crates unpacked — shared by every project on the machine"
+    correct: true
+  - text: "One per registry, one per crate and one per version"
+    why: "The split is by kind of file, not by crate: every registry's index lives under `index`, every download under `cache`."
+  - text: "`index`, `build` and `doc`"
+    why: "Builds go in the project's own `target/`, and `cargo doc` writes into `target/doc`."
+  - text: "A copy of crates.io, a lock file and a log"
+    why: "The index is a file per crate rather than a copy of the site, and the lock file belongs to the project."
+explain: "That `src` folder is where a compiler note points when a derive macro is missing: the dependency's own source, on disk, ready to read."
+```
+
+```quiz
+id: offline-resolution
+question: "`cargo add rand@0.8 --offline` succeeds on a machine with no network. What is the catch?"
+options:
+  - text: "It can only choose among the versions already downloaded, so the Cargo book warns that offline mode may resolve dependencies differently than online"
+    correct: true
+  - text: "Nothing: `--offline` reads the index from the lock file, so the answer is the same"
+    why: "The lock file records what was chosen before; it is not an index of what exists."
+  - text: "It adds the dependency without checking that it exists at all"
+    why: "The crate has to be in the local registry already, which is why the features it printed are the local version's."
+  - text: "It downgrades every other dependency to its oldest version"
+    why: "Nothing else moves; only the new requirement is resolved against what is there."
+explain: "The features it lists are the ones of the version it found locally, which is how you can tell an offline resolution from an online one after the fact."
+```
+
 ```command
 id: remove-dev
 question: "Remove the dev-dependency `tempfile` from the package in the current folder."

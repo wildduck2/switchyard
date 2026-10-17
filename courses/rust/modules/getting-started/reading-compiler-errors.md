@@ -482,6 +482,51 @@ options:
 explain: A new error after a fix is progress. Fix from the top of the output, and build again.
 ```
 
+```quiz
+id: a-lint-has-a-name-and-a-level
+question: "A warning ends with a note saying `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default. What are the two names for?"
+options:
+  - text: "The lint and the group it belongs to, both at level `warn` unless you change it — so either name can be used to allow, warn or deny it"
+    correct: true
+  - text: "The attribute that caused the warning and the one that would silence it"
+    why: "Neither is in your code: the note is telling you the default level of a check the compiler ran."
+  - text: "An error code and its category"
+    why: "Codes look like `E0308`. Lints have names instead, which is the difference worth keeping."
+  - text: "The crate that defined the lint and the lint itself"
+    why: "The group is a set of related lints, not a crate."
+explain: "That is why a warning can be turned up or down by name — on one item, on a module, or for the whole crate — while an error code cannot."
+```
+
+```quiz
+id: underscore-keeps-the-bug
+question: "`width` is unused because the area was computed from a literal by mistake. The warning's help offers `_width`. Should you take it?"
+options:
+  - text: "No: prefixing the name says the variable is unused on purpose, which silences the warning and keeps the bug the warning just found"
+    correct: true
+  - text: "Yes: the compiler suggests it, so it is the intended fix"
+    why: "A suggestion is a way to make the message go away; whether it is the right change is yours to decide."
+  - text: "Yes, and then `cargo fix` will correct the arithmetic too"
+    why: "`cargo fix` applies the suggestions as written — here it would write `_width` and leave the literal alone."
+  - text: "No, because an underscore prefix is not allowed on a variable that is read later"
+    why: "It is allowed; the prefix only changes what the lint says about it."
+explain: "This is the case for reading warnings before fixing them. One of these two said something about the program, and the other was about a `mut` that is not needed."
+```
+
+```quiz
+id: diagnostics-go-to-stderr
+question: "`cargo build | grep -E \"^(error|warning)\"` prints nothing although the build failed. Why?"
+options:
+  - text: "Cargo prints diagnostics on standard error, so a pipe needs `2>&1` to see them"
+    correct: true
+  - text: "The messages are JSON until `--message-format short` is passed"
+    why: "The short format changes the shape of each line, not which stream it goes to."
+  - text: "`grep` cannot match the colour codes in the output"
+    why: "Cargo drops the colours when its output is not a terminal."
+  - text: "A failed build writes nothing to either stream"
+    why: "It writes everything — to the stream meant for messages rather than for results."
+explain: "The same split is why `cargo build --message-format short` is pleasant to read in a terminal and still needs the redirection to be filtered."
+```
+
 ```command
 id: explain-e0382
 question: Print the compiler's own explanation of error E0382.

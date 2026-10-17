@@ -429,6 +429,36 @@ options:
 explain: 101 marks a panic. 139 is what a shell reports for a C program killed by a segmentation fault, which the bounds check prevents.
 ```
 
+```quiz
+id: no-garbage-collector
+question: "Most memory-safe languages use a garbage collector. What does Rust do instead?"
+options:
+  - text: "Frees each value at a point the compiler knows — when its owner goes out of scope — and checks before the program runs that nothing uses the value after that"
+    correct: true
+  - text: "Counts references at run time and frees a value when the count reaches zero"
+    why: "That is what `Rc` does for the cases that need it, not how ordinary values are freed."
+  - text: "Leaves memory to the programmer, as C does, and warns about mistakes"
+    why: "Nothing is left to you: the freeing is written by the compiler, at a point it can name."
+  - text: "Collects garbage only in debug builds, where the checks run"
+    why: "The checks are at compile time, and the compiled program carries neither them nor a collector."
+explain: "That is the whole trade this course is about: the work a collector would do while the program runs is done by the compiler before it runs, and refusing a program is how it reports the cases it cannot prove."
+```
+
+```quiz
+id: core-and-alloc
+question: "`std` comes with the compiler, already compiled for each target. What are `core` and `alloc`?"
+options:
+  - text: "Parts of the same library, split by what they need: `core` needs no operating system, and `alloc` needs only a memory allocator"
+    correct: true
+  - text: "Older versions of `std`, kept for compatibility"
+    why: "They are the layers `std` is built on, and both are current."
+  - text: "Crates from crates.io that `std` depends on"
+    why: "They ship with the toolchain, like `std` itself."
+  - text: "The two halves of `std`: types in one, functions in the other"
+    why: "The split is by what the code requires of the machine, not by what kind of item it holds."
+explain: "That split is what makes Rust usable where there is no operating system at all. The no-std module is where it is spent."
+```
+
 "By striving for zero-cost abstractions—higher-level features that compile to lower-level code as fast as code written manually—Rust endeavors to make safe code be fast code as well" (from the Book, *Introduction*). The bounds check costs a comparison; [[performance]] shows how the compiler removes it when it can prove the index is in range.
 
 ```mistakes Common mistakes
