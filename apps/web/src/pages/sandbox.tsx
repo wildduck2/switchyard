@@ -29,6 +29,8 @@ import { PairForm, RemoteRunnerCommand, RunnerCommand, useRunnerLogs, useSandbox
 import { backHref, sandboxReqFromQuery, setupView } from "@/sandbox/setup"
 import { SetupProgress } from "@/sandbox/setup-progress"
 import { SetupItem } from "@/sandbox/setup-steps"
+import { PAGE } from "@/blocks/page"
+import { cn } from "@/lib/utils"
 
 /** 8080,8081,…,8089,9090 → "8080-8089, 9090" */
 function portRanges(ports: number[]) {
@@ -314,7 +316,7 @@ export function SandboxPage({ query }: { query: URLSearchParams }) {
   if (sb.ready && !seen) setSeen(true)
   const machine = sb.status === "connected" && seen && sb.sandbox.phase !== "stopped"
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-5 py-10 md:px-8">
+    <div className={cn(PAGE, "flex flex-col gap-8 py-10")}>
       <header className="flex flex-col gap-3">
         {back && <BackLink href={back} />}
         <h1 className="text-3xl font-semibold tracking-tight">Sandbox</h1>

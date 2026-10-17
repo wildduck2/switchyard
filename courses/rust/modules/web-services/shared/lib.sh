@@ -651,6 +651,15 @@ RS
   chown -R learner:learner /home/learner/lab/paste
 }
 
+# paste_test_deps: reqwest as a dev-dependency of ~/lab/paste, for a test that goes over a socket
+paste_test_deps() {
+  f=/home/learner/lab/paste/Cargo.toml
+  [ -f "$f" ] || return
+  grep -q '^\[dev-dependencies\]' "$f" || printf '\n[dev-dependencies]\n' >> "$f"
+  grep -q '^reqwest = ' "$f" || printf '%s\n' 'reqwest = { version = "0.12.28", default-features = false, features = ["json"] }' >> "$f"
+  chown learner:learner "$f"
+}
+
 # paste_up: builds ~/lab/paste and starts it on 127.0.0.1:3000, for a check that needs the service
 # to be there rather than the program under it; stop_bin stops it
 paste_up() {

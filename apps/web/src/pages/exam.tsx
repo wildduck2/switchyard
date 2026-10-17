@@ -12,6 +12,8 @@ import { SandboxGate } from "@/sandbox/sandbox-gate"
 import { Practical, practicalIds } from "./exam-practical"
 import { Theory } from "./exam-theory"
 import { NotFound } from "./not-found"
+import { PAGE } from "@/blocks/page"
+import { cn } from "@/lib/utils"
 
 function ExamView({ course, module, exam }: { course: Course; module: Module; exam: Exam }) {
   const key = examKey(course.id, module.id)
@@ -20,7 +22,7 @@ function ExamView({ course, module, exam }: { course: Course; module: Module; ex
   const practicalOk = practicalIds(exam).length === 0 || !!state?.practicalPassedAt
   return (
     <HighlightsContext value={exam.highlights ?? null}>
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-5 py-10 md:px-8">
+      <div className={cn(PAGE, "flex flex-col gap-6 py-10")}>
         <SandboxGate req={module.sandbox}>
           <header className="flex flex-col gap-3">
             {/* from md up the crumbs name the module */}
@@ -65,7 +67,7 @@ export function ExamPage({ courseId, moduleId }: { courseId: string; moduleId: s
     )
   if (state.status === "loading")
     return (
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-5 py-10 md:px-8">
+      <div className={cn(PAGE, "flex flex-col gap-4 py-10")}>
         <Skeleton className="h-9 w-1/2" />
         <Skeleton className="h-40 w-full" />
       </div>

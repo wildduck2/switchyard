@@ -1,9 +1,9 @@
 id: rust
 title: Rust
 icon: rust
-status: draft
+status: published
 order: 2
-tagline: Ownership, traits, lifetimes, concurrency, async, macros and unsafe code, written in a sandbox that compiles and grades it.
+tagline: Ownership, traits, async and unsafe code.
 level: Beginner to advanced
 # the topics the catalog card shows under the course's thumbnail
 tags: ["Ownership", "Async", "Unsafe"]
@@ -922,6 +922,35 @@ modules:
       - id: auth-and-headers
         title: "Authentication and headers"
         objective: "Read a credential off the request, guard the routes that need it, and say what CORS is and is not."
+      - id: testing-a-service
+        title: "Testing a service"
+        objective: "Hold the router in a test, drive it with oneshot, and serve it on a port the system picks."
+  - id: databases
+    part: "Applications"
+    title: "Databases with sqlx"
+    outcome: "Keep what a program knows in a database: SQL from Rust with sqlx, queries the compiler checks against the schema, migrations, transactions, relations, a PostgreSQL server, and the drivers that are not sqlx."
+    lessons:
+      - id: sql-from-rust
+        title: "SQL from Rust"
+        objective: "Open a SQLite database as a pool, run statements with bound parameters, and read rows back as types of your own."
+      - id: queries-checked-at-compile-time
+        title: "Queries checked at compile time"
+        objective: "Have the compiler check every query against the real schema, and keep building where there is no database."
+      - id: migrations
+        title: "Migrations"
+        objective: "Keep the schema in numbered files the database records, and change a table that already has rows in it."
+      - id: transactions-and-isolation
+        title: "Transactions and isolation"
+        objective: "Group statements so they all happen or none do, and know what two writers do to each other."
+      - id: relations-and-queries
+        title: "Relations and queries"
+        objective: "Join two tables, read the nullability a join creates, count across it, and let the database enforce the key."
+      - id: a-real-server
+        title: "A real server"
+        objective: "Move the same program onto PostgreSQL, and meet what a server does that a file cannot."
+      - id: other-drivers
+        title: "Other drivers"
+        objective: "Meet rusqlite and diesel, see where each one checks your work, and choose between the three."
   - id: capstone-cli
     part: "Capstones"
     title: "Capstone: a command-line tool"

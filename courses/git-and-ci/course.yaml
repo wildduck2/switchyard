@@ -4,7 +4,7 @@ icon: git
 # an outline: no lesson is written yet, so it stays a draft, shown in `bun run dev` only
 status: draft
 order: 5
-tagline: Commits, branches, history and collaboration, and the pipelines that test, build and ship every change.
+tagline: Commits, branches and the pipeline after.
 level: Beginner to advanced
 # the topics the catalog card shows under the course's name
 tags: ["Branching", "History", "Pipelines"]

@@ -1,0 +1,767 @@
+id: databases-exam
+title: "[[databases]] exam: Databases with sqlx"
+intro: |
+  The practical part asks you to finish three programs that keep what they know in a database: a ledger over SQLite, one transfer that must be all or nothing, and the same ledger against the PostgreSQL server on this machine.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: db-what-a-pool-is
+    question: "`SqlitePool::connect(..).await?` has returned. What do you have?"
+    options:
+      - text: "A handle over a set of connections, cheap to clone, every clone the same pool"
+        correct: true
+      - "One connection, which has to be passed by `&mut` wherever a query is run"
+      - "Nothing yet — the first query is what opens the file"
+      - "A handle that has to be cloned per task, each clone opening a connection of its own"
+    explain: "The pool is the thing you keep and share. Cloning it is cheap and gives you the same pool, not another one; a query borrows a connection out of it for as long as it runs and gives it back."
+
+  - id: db-why-bind
+    question: "A name typed by a user goes into a query. Why bind it with `?` rather than building the SQL with `format!`?"
+    options:
+      - text: "A bound value is sent apart from the statement and is never parsed as SQL, so a name full of SQL is stored as a name"
+        correct: true
+      - "Because `format!` is slower than binding, which the driver caches"
+      - "Because sqlx escapes quotes in bound values before putting them into the statement"
+      - "Because a formatted statement cannot be prepared, and an unprepared statement is refused"
+    explain: "The database is given the statement and the values separately, so there is no moment where the value could be read as syntax. Escaping is the old answer to the same problem, and it is the one that goes wrong."
+
+  - id: db-insert-id-sqlite
+    question: "A row has just been inserted into a SQLite table through sqlx. Where does its id come from?"
+    options:
+      - text: "`last_insert_rowid()` on what `execute` returned"
+        correct: true
+      - "`rows_affected()` on what `execute` returned, which is the id of the last row"
+      - "A `RETURNING id` clause, the only way SQLite will give it back"
+      - "A second query for `max(id)`, which is what sqlx does for you"
+    explain: "`SqliteQueryResult` carries both numbers: how many rows changed, and the rowid the insert produced. `RETURNING` works on a modern SQLite too, and is the answer on PostgreSQL, where there is no `last_insert_rowid`."
+
+  - id: db-fetch-none
+    question: "A `SELECT` matches no rows. What do `fetch_one` and `fetch_all` do?"
+    options:
+      - text: "`fetch_one` is an error, `RowNotFound`; `fetch_all` gives an empty `Vec`"
+        correct: true
+      - "Both are errors, since no row came back"
+      - "`fetch_one` gives `None`, `fetch_all` gives an empty `Vec`"
+      - "Both succeed, `fetch_one` giving the row type's `Default`"
+    explain: "`fetch_one` means exactly one, so nothing is a failure. `fetch_optional` is the one that says `None` without an error, and `fetch_all` is happy with nothing to collect."
+
+  - id: db-fromrow-names
+    question: "`query_as::<_, Event>` is used — the unchecked one, with a struct deriving `FromRow`. How are the struct's fields filled?"
+    options:
+      - text: "By column name, so a field with no column of that name is a run-time error"
+        correct: true
+      - "By position, so the field order has to match the order in the SELECT"
+      - "By name, checked against the schema while the crate compiles"
+      - "By whichever of name and position matches, name first and position as the fallback"
+    explain: "`FromRow` asks the row for each field by name. Nothing checked it as you built, so a renamed column fails when the query runs — an alias in the SQL is how you make the names line up."
+
+  - id: db-macro-reads-the-database
+    question: "What does `sqlx::query!` do that `sqlx::query` does not?"
+    options:
+      - text: "It connects to the database named by DATABASE_URL while the crate compiles, and builds the types from the columns it finds"
+        correct: true
+      - "It parses the SQL and checks it against a schema file in the crate"
+      - "It prepares the statement once at startup and caches it for the life of the process"
+      - "It escapes the arguments, which the unchecked one leaves to you"
+    explain: "The macro is a question put to a real database at build time: does this statement parse, how many parameters does it take, what columns come back and what are their types? That is also why it needs a database to build against."
+
+  - id: db-offline
+    question: "CI has no database. What makes a crate full of `query!` build there?"
+    options:
+      - text: "`cargo sqlx prepare` writes the answers into `.sqlx`, which is committed, and the build uses it"
+        correct: true
+      - "`SQLX_OFFLINE=true` alone, which tells the macro to skip its checks"
+      - "A `schema.sql` in the crate root, which the macro reads when it cannot connect"
+      - "The `offline` feature, which makes the macros check nothing"
+    explain: "Offline mode is not unchecked mode: the macro reads the saved answers instead of asking. They go stale by design — change a query and the build fails until you prepare again against a real database."
+
+  - id: db-forcing-not-null
+    question: "`SELECT max(id) AS biggest FROM event` through `query!` gives an `Option<i64>`. The alias is changed to `\"biggest!\"`. What does that do?"
+    options:
+      - text: "It tells the macro the value is never NULL, so the field is a plain `i64`"
+        correct: true
+      - "It makes the query fail at run time when the value is NULL"
+      - "It renames the field to `biggest_`, since an alias is a Rust identifier"
+      - "It asks the macro to unwrap it, panicking where the value is NULL"
+    explain: "The macro is careful with expressions, and an alias ending in an exclamation mark is you overruling it. You are promising something it could not work out; nothing checks the promise, so make it only where the SQL guarantees it."
+
+  - id: db-count-not-null
+    question: "Over an empty table, `count(*)` through `query!` on SQLite is a plain `i64` while `max(id)` is an `Option<i64>`. Why?"
+    options:
+      - text: "A count over no rows is zero, while a max over no rows is NULL"
+        correct: true
+      - "`count` is an integer function and `max` is generic, so its type is unknown"
+      - "The macro special-cases `count(*)` and leaves every other expression nullable"
+      - "`max` is nullable only because the column it reads is nullable"
+    explain: "The nullability is the SQL's, not the macro's invention. Aggregates differ: count always has an answer, and max, min and sum have nothing to return when there are no rows."
+
+  - id: db-migration-filenames
+    question: "`sqlx migrate add create_event` makes `20261017060340_create_event.sql`. What is the number for?"
+    options:
+      - text: "It is the version: migrations run in order of it, and it is recorded as applied"
+        correct: true
+      - "It is only a timestamp for people reading the folder; the order comes from the file's mtime"
+      - "It is a checksum of the SQL, which is how a changed file is noticed"
+      - "It is an index into `_sqlx_migrations`, which has to be kept dense"
+    explain: "The timestamp is the version, which makes the order total and makes two people's files unlikely to collide. The checksum is a separate thing the table keeps, and it is what notices an applied file being edited."
+
+  - id: db-revert
+    question: "What does `sqlx migrate revert` do?"
+    options:
+      - text: "Runs the down file of the last applied migration and takes its row out of `_sqlx_migrations`"
+        correct: true
+      - "Runs every down file, bringing the database back to nothing"
+      - "Rolls back the transaction of the last run, if the process is still open"
+      - "Marks the last migration pending without running anything"
+    explain: "One migration per command, newest first, and only for migrations added with `-r`. It is a development convenience: a down file that drops a column destroys the data in it, which is why a mistake in production is fixed by going forward with another migration."
+
+  - id: db-sqlite-alter
+    question: "A migration has to make an existing SQLite column NOT NULL. What does it contain?"
+    options:
+      - text: "A new table with the schema you want, an INSERT from a SELECT, a DROP of the old table, a rename, and the indexes made again"
+        correct: true
+      - "`ALTER TABLE event ALTER COLUMN level SET NOT NULL`"
+      - "`ALTER TABLE event MODIFY level TEXT NOT NULL`"
+      - "A PRAGMA that rewrites the schema in place"
+    explain: "SQLite's `ALTER TABLE` renames a table, renames a column, adds one and drops one — that is the whole list. Everything else is the rebuild, and the indexes go with the old table and have to be created again."
+
+  - id: db-transaction-ending
+    question: "`let mut tx = pool.begin().await?` and two inserts later the function returns `Ok(())` with no other call. What is in the database?"
+    options:
+      - text: "Neither insert: dropping the transaction rolls it back"
+        correct: true
+      - "Both inserts, committed when the transaction was dropped"
+      - "Both inserts, committed when the connection went back to the pool"
+      - "Neither, and the connection is leaked until the process ends"
+    explain: "`Transaction` rolls back in its `Drop`. Committing is the one ending you have to write, which makes every error path, early return and panic safe by default."
+
+  - id: db-tx-executor
+    question: "Inside an open transaction, one of the statements is run with `.execute(&pool)` by mistake. What happens?"
+    options:
+      - text: "It takes another connection from the pool and runs outside the transaction, so it stays even when the transaction rolls back"
+        correct: true
+      - "It fails to compile, since a pool cannot be used while a transaction is open"
+      - "It joins the transaction, since the transaction holds a connection from that pool"
+      - "It blocks until the transaction ends, then runs"
+    explain: "A transaction is a property of one connection. `&pool` means any connection, and the other one knows nothing about your BEGIN — on SQLite it may also be the writer your own transaction is now waiting for."
+
+  - id: db-executor-generic
+    question: "A function should work both with a pool and inside a transaction. How is it written?"
+    options:
+      - text: "Generic over `E: Executor<'_, Database = Sqlite>`, so the caller passes `&pool` or `&mut *tx`"
+        correct: true
+      - "Taking `&SqlitePool`, because a transaction can give back the pool it came from"
+      - "Taking `&mut Transaction`, and the pool caller begins one and commits it"
+      - "Twice, once for each, because the two have nothing in common"
+    explain: "`Executor` is the trait both implement: a pool, a connection, and a mutable reference to a transaction. Writing to it is what keeps a storage function from deciding its caller's transaction for it."
+
+  - id: db-sqlite-busy
+    question: "A SQLite program fails with code 5, database is locked, about five seconds after asking. What does the five seconds mean?"
+    options:
+      - text: "Another connection held the write lock for the whole busy timeout sqlx set"
+        correct: true
+      - "The query itself took five seconds and hit a statement timeout"
+      - "The connection pool had none free for five seconds"
+      - "The file is on a filesystem whose locks take that long"
+    explain: "SQLite has one writer for the whole file, and the busy timeout is how long a second writer waits before giving up. The number in the error is the wait, not the work: the fix is a shorter transaction, or WAL so readers stop blocking the writer."
+
+  - id: db-isolation-defaults
+    question: "Which pair is right?"
+    options:
+      - text: "SQLite has effectively one isolation level, with writers that cannot overlap; PostgreSQL defaults to read committed"
+        correct: true
+      - "Both default to serializable, PostgreSQL by detecting conflicts and SQLite by locking"
+      - "SQLite defaults to read uncommitted; PostgreSQL to repeatable read"
+      - "Both default to repeatable read, and both offer serializable"
+    explain: "SQLite gets serializable for free by having nothing to interleave. PostgreSQL really does run transactions at once, so it has levels worth choosing between, and the one you get unless you ask is read committed."
+
+  - id: db-foreign-key-refused
+    question: "`entry.account_id` is declared `REFERENCES account (id)`, and an insert names an account nobody opened. On SQLite through sqlx, what happens?"
+    options:
+      - text: "The insert fails with a foreign key constraint error, because sqlx turns foreign keys on"
+        correct: true
+      - "The insert succeeds: SQLite records the constraint and never enforces it"
+      - "The insert succeeds and the row is deleted the next time the database is opened"
+      - "The insert fails, and so does a later delete of a parent row with no children"
+    explain: "Enforcement is off in SQLite by default and sqlx's connection options turn it on, so the key does the work the schema promised. The same declaration also refuses to delete an account that still has entries."
+
+  - id: db-left-join-nullability
+    question: "A query left-joins `service` onto `event` and selects `service.name`, declared TEXT NOT NULL. What type does `query_as!` give the field?"
+    options:
+      - text: "`Option<String>`, because the join can leave that side with no row at all"
+        correct: true
+      - "`String`, because the column is NOT NULL in the schema"
+      - "`String`, with a run-time error on the rows that have no service"
+      - "`Option<String>` only when the SELECT says `AS \"name?\"`"
+    explain: "NOT NULL is a promise about rows of that table, and a left join invents a row of NULLs where there is none. The macro follows the SQL rather than the column declaration, which is the whole value of it."
+
+  - id: db-count-across-join
+    question: "`SELECT service.name, count(*) FROM service LEFT JOIN event ON event.service_id = service.id GROUP BY service.id` reports 1 for a service with no events. What counts them properly?"
+    options:
+      - text: "`count(event.id)`, which skips the NULLs the join invented"
+        correct: true
+      - "`count(DISTINCT service.id)`, which counts each service once"
+      - "An inner join, which is the only way to get a zero"
+      - "`sum(1)`, which is NULL rather than 1 on the empty side"
+    explain: "`count(*)` counts rows, and the join gives a service with no events exactly one row, full of NULLs. `count(column)` counts the rows where that column is not null, which is zero — and the field stays a plain integer."
+
+  - id: db-ambiguous-columns
+    question: "A join selects `event.id` and `service.id`. What does `query!` do with them?"
+    options:
+      - text: "Nothing good until you alias them, since two fields of one struct cannot share a name"
+        correct: true
+      - "Prefixes them with their table, giving `event_id` and `service_id`"
+      - "Keeps the first and drops the second"
+      - "Makes the field a tuple of both values"
+    explain: "The column names come back as `id` and `id`. Aliasing them in the SQL is how the row becomes a shape Rust can hold, and it is also what tells the reader which id they are looking at."
+
+  - id: db-explain-scan
+    question: "`EXPLAIN QUERY PLAN` on a slow join says SCAN event. What does that tell you?"
+    options:
+      - text: "It read the whole table, usually because the join column has no index"
+        correct: true
+      - "It used an index but had to read every entry of it"
+      - "It scanned the plan's rows into memory before joining, which is normal"
+      - "The query was answered from the table in file order, which is the fastest it gets"
+    explain: "SEARCH means it jumped to the rows it needed; SCAN means it read everything. The usual fix for a SCAN on the far side of a join is the index on the foreign key that was never created."
+
+  - id: db-pg-placeholders
+    question: "A `query!` that worked against SQLite is pointed at PostgreSQL and fails to compile with a syntax error at or near a comma. What happened?"
+    options:
+      - text: "PostgreSQL does not know `?` — it wants `$1`, `$2` — and the error is the server's own, reported while the crate compiles"
+        correct: true
+      - "sqlx refuses `?` for PostgreSQL and produces that error itself"
+      - "The parameters are in the wrong order, which PostgreSQL reports as a syntax error"
+      - "The macro needs the `postgres` feature, and says so in the server's words"
+    explain: "The macro sends the statement to the real server, so what you are reading is PostgreSQL's parser talking to you at build time. Placeholders are one of the few things that do not port between the two."
+
+  - id: db-pg-returning
+    question: "On PostgreSQL, how does a program learn the id of the row it just inserted?"
+    options:
+      - text: "`INSERT .. RETURNING id`, read like any other query, since there is no `last_insert_rowid`"
+        correct: true
+      - "`last_insert_rowid()` on the `PgQueryResult`"
+      - "`currval` of the sequence, which sqlx calls for you"
+      - "`rows_affected()`, which on PostgreSQL is the id"
+    explain: "`PgQueryResult` has `rows_affected` and nothing else. `RETURNING` is the SQL answer and it is better than the alternatives: it is one round trip, and it can give back any column, including defaults the server filled in."
+
+  - id: db-pg-sum-numeric
+    question: "`SELECT sum(amount) FROM entry` over a `bigint` column, through `query!` on PostgreSQL, fails to build asking for the `bigdecimal` feature. What is the straightforward fix?"
+    options:
+      - text: "Cast it — `sum(amount)::bigint` — and read it as an `Option<i64>`"
+        correct: true
+      - "Add the `bigdecimal` feature, the only way to read a sum"
+      - "Read it as an `f64`, which every numeric type converts to"
+      - "Use `total(amount)`, which PostgreSQL returns as a bigint"
+    explain: "`sum` of a bigint is `numeric` in PostgreSQL — arbitrary precision, so it cannot overflow — and sqlx will not map that to an integer type without a crate for it. Where the total cannot be that large, the cast says so, and the `Option` is still there because a sum over no rows is NULL."
+
+  - id: db-env-at-run-time
+    question: "A program built against `.env` panics at run time saying the variable is not present. Why?"
+    options:
+      - text: "`.env` is read by the macros while compiling; a program that wants the URL at run time has to read it itself"
+        correct: true
+      - "The `.env` file has to sit next to the binary, not next to `Cargo.toml`"
+      - "sqlx reads `.env` only when the `dotenv` feature is on"
+      - "The variable was consumed by the build and removed from the environment"
+    explain: "Two different moments: the macro needs a database to check against while you build, and the program needs one to connect to when it runs. The second is your code's job — a `DATABASE_URL` from the environment, a configuration file, or an argument."
+
+  - id: db-pg-two-writers
+    question: "Two transactions insert different rows at the same time. SQLite made the second wait and fail; PostgreSQL commits both. Why?"
+    options:
+      - text: "SQLite locks the whole file for a writer; PostgreSQL locks rows, so writers that do not touch the same row do not meet"
+        correct: true
+      - "PostgreSQL ran them one after the other, fast enough that neither noticed"
+      - "PostgreSQL's default isolation lets a transaction see the other's uncommitted rows"
+      - "sqlx retries the loser against PostgreSQL and not against SQLite"
+    explain: "The unit of exclusion is what differs. Two writers on the same row still meet on PostgreSQL — the second waits for the first to end, and `SET LOCAL lock_timeout` is how you stop waiting and get an error instead."
+
+  - id: db-pool-size
+    question: "A pool is built with `max_connections(3)` and four tasks each want a connection. What does the fourth do?"
+    options:
+      - text: "It waits for one to be given back, then runs"
+        correct: true
+      - "It opens a fourth connection, the maximum being a target rather than a limit"
+      - "It fails straight away with a pool error"
+      - "It runs on a connection shared with one of the other three"
+    explain: "The pool hands out what it has and makes the rest wait. Sizing it is a real decision on a server, where every connection is a process with memory of its own — which is why the number is usually far smaller than the number of tasks."
+
+  - id: db-rusqlite-blocking
+    question: "rusqlite is used inside a Tokio service. What does that need?"
+    options:
+      - text: "The call inside `spawn_blocking`, since it blocks the thread and `Connection` is not `Sync`"
+        correct: true
+      - "Nothing: rusqlite is async when the `tokio` feature is on"
+      - "An `Arc<Connection>` moved into `tokio::spawn`, which is what the compiler asks for"
+      - "A `Mutex` around the connection, which makes it usable from `tokio::spawn`"
+    explain: "rusqlite is a blocking library. The compiler stops `tokio::spawn` because `Connection` is not `Sync`, and even behind a lock it would block the runtime's thread for the length of the query. `spawn_blocking` is where blocking work belongs."
+
+  - id: db-where-the-check-is
+    question: "A query names a column the table does not have. Where does each library notice?"
+    options:
+      - text: "sqlx's macros and diesel's builder fail to build; rusqlite and a `sql_query` fail when they run"
+        correct: true
+      - "All three fail to build, each in its own way"
+      - "Only sqlx fails to build; diesel checks its schema at run time"
+      - "All three fail at run time, since only the database knows its columns"
+    explain: "sqlx asks the database while compiling, and diesel checks against the `table!` you wrote. The gap in diesel's answer is that the `table!` is a promise — when it drifts from the real schema, the build still passes and the failure comes back from the database at run time."
+
+  - id: db-diesel-wrong-type
+    question: "In diesel, `event::level.eq(7)` where `level` is `Text`. What do you get?"
+    options:
+      - text: "A compile error about a trait bound, naming the SQL type the expression wanted"
+        correct: true
+      - "A run-time error from SQLite about comparing text with an integer"
+      - "No rows, since no text equals 7"
+      - "A warning, and the 7 sent as the string it prints as"
+    explain: "The query is Rust values with types, so the mistake is a type mistake and the compiler has it. The message talks about `AsExpression` and the SQL type rather than about your table, which is the price of the checking."
+
+  - id: db-debug-query
+    question: "What does `diesel::debug_query::<Sqlite, _>(&query)` give you?"
+    options:
+      - text: "The SQL diesel would send, with its bound parameters, without running anything"
+        correct: true
+      - "The rows the query returns, with timings"
+      - "The query plan the database would use"
+      - "A log of every statement the connection has sent"
+    explain: "It is how you see through the builder. Printing it is the quickest way to answer what a chain of combinators actually becomes, and it needs the backend as a type parameter because the SQL differs between them."
+
+  - id: db-choosing
+    question: "Which description fits sqlx, diesel and rusqlite in that order?"
+    options:
+      - text: "SQL you write, checked against the database at build time; a query builder in Rust, checked by the compiler; a thin blocking driver for SQLite with nothing checked"
+        correct: true
+      - "A query builder; an ORM with migrations; an async driver"
+      - "An ORM; a thin driver; a query builder for SQLite only"
+      - "A driver that generates SQL; a driver that runs SQL; a driver that caches SQL"
+    explain: "They sit at three points of one trade-off: how much of your query the compiler can see, against how freely you can write it. The pick follows the program — async service and real SQL, sqlx; queries composed in Rust across backends, diesel; one SQLite file in a program that is not async, rusqlite."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. The three folders are one ledger three times over — the queries that read it, the transaction that moves money through it, and the same thing again against a server.
+  tasks:
+    - id: p-ledger
+      title: Accounts and what is posted to them
+      goal: |
+        `~/lab/exam_ledger` has a schema with two tables in it and a program that can open an account and nothing else. Finish it, leaving `account NAME` as it is.
+
+        - `post NAME AMOUNT NOTE` keeps an entry of that amount against that account and prints `entry ID`, the id the insert produced. AMOUNT may be negative.
+        - A name no account has prints `no account NAME`, and nothing is kept.
+        - `balance NAME` prints `NAME: TOTAL`, the total of that account's amounts, and `NAME: 0` for an account with no entries. A name no account has prints `no account NAME`.
+        - `report` prints one line per account, `NAME TOTAL ENTRIES`, ordered by name, with an account that has no entries shown as `NAME 0 0`.
+      hints:
+        - "One lookup of the name comes first in all three commands: `SELECT id FROM account WHERE name = ?` with `fetch_optional`, which says `None` without an error."
+        - "`sum` over no rows is NULL, so `coalesce(sum(amount), 0)` is what keeps the field a plain integer."
+        - "The report is a LEFT JOIN from `account`, grouped by the account — an inner join would lose the accounts with nothing."
+        - "`count(*)` reports 1 for an account with no entries, because the join gave it one row of NULLs. `count(entry.id)` counts the rows that are really there."
+        - "The id of a new row is `last_insert_rowid()` on what `execute` gave back."
+      folder: /home/learner/lab/exam_ledger
+      setup: |
+        @include shared/exam.sh
+        ledger /home/learner/lab/exam_ledger
+      checks:
+        - name: an entry is posted and the balance adds up
+          run: |
+            @include shared/exam.sh
+            exam_db exam_ledger || exit 0
+            $b account alice
+            $b account bob
+            $b post alice 5 lunch
+            $b post alice 7 tea
+            $b balance alice
+            $b balance bob
+          expect: |
+            account 1
+            account 2
+            entry 1
+            entry 2
+            alice: 12
+            bob: 0
+          timeout: 300
+        - name: a name no account has
+          run: |
+            @include shared/exam.sh
+            exam_db exam_ledger || exit 0
+            $b account alice
+            $b post nobody 5 lunch
+            $b balance nobody
+            $b balance alice
+          expect: |
+            account 1
+            no account nobody
+            no account nobody
+            alice: 0
+          timeout: 300
+        - name: the report, including the account with nothing
+          run: |
+            @include shared/exam.sh
+            exam_db exam_ledger || exit 0
+            $b account alice
+            $b account bob
+            $b account carol
+            $b post alice 5 lunch
+            $b post alice 7 tea
+            $b post bob 3 bus
+            $b report
+          expect: |
+            account 1
+            account 2
+            account 3
+            entry 1
+            entry 2
+            entry 3
+            alice 12 2
+            bob 3 1
+            carol 0 0
+          timeout: 300
+      solution: |
+        cd /home/learner/lab/exam_ledger
+        cat > src/main.rs <<'RS'
+        //! exam_ledger: accounts, and the entries posted to them.
+        use sqlx::SqlitePool;
+
+        /// The account with that name, or nothing.
+        async fn account_id(pool: &SqlitePool, name: &str) -> Result<Option<i64>, sqlx::Error> {
+            sqlx::query_scalar!("SELECT id FROM account WHERE name = ?", name)
+                .fetch_optional(pool)
+                .await
+        }
+
+        #[tokio::main]
+        async fn main() -> Result<(), sqlx::Error> {
+            let args: Vec<String> = std::env::args().skip(1).collect();
+            let pool = SqlitePool::connect("sqlite:ledger.db?mode=rwc").await?;
+            sqlx::migrate!().run(&pool).await?;
+            match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+                ["account", name] => {
+                    let done = sqlx::query!("INSERT INTO account (name) VALUES (?)", name)
+                        .execute(&pool)
+                        .await?;
+                    println!("account {}", done.last_insert_rowid());
+                }
+                ["post", name, amount, note] => {
+                    let Some(id) = account_id(&pool, name).await? else {
+                        println!("no account {name}");
+                        return Ok(());
+                    };
+                    let amount: i64 = amount.parse().unwrap_or(0);
+                    let done = sqlx::query!(
+                        "INSERT INTO entry (account_id, amount, note) VALUES (?, ?, ?)",
+                        id,
+                        amount,
+                        note
+                    )
+                    .execute(&pool)
+                    .await?;
+                    println!("entry {}", done.last_insert_rowid());
+                }
+                ["balance", name] => {
+                    let Some(id) = account_id(&pool, name).await? else {
+                        println!("no account {name}");
+                        return Ok(());
+                    };
+                    let total = sqlx::query_scalar!(
+                        "SELECT coalesce(sum(amount), 0) FROM entry WHERE account_id = ?",
+                        id
+                    )
+                    .fetch_one(&pool)
+                    .await?;
+                    println!("{name}: {total}");
+                }
+                ["report"] => {
+                    let rows = sqlx::query!(
+                        "SELECT account.name, coalesce(sum(entry.amount), 0) AS total, count(entry.id) AS entries
+                         FROM account LEFT JOIN entry ON entry.account_id = account.id
+                         GROUP BY account.id
+                         ORDER BY account.name"
+                    )
+                    .fetch_all(&pool)
+                    .await?;
+                    for r in &rows {
+                        println!("{} {} {}", r.name, r.total, r.entries);
+                    }
+                }
+                _ => println!(
+                    "usage: exam_ledger account NAME | exam_ledger post NAME AMOUNT NOTE | exam_ledger balance NAME | exam_ledger report"
+                ),
+            }
+            Ok(())
+        }
+        RS
+        cargo build -q
+
+    - id: p-move
+      title: Money that moves in one go
+      goal: |
+        `~/lab/exam_move` is the same ledger with accounts, posting and balances already written. Add one command, leaving the others as they are.
+
+        - `transfer FROM TO AMOUNT` keeps two entries in one transaction: AMOUNT taken from FROM, with the note `to TO`, and AMOUNT added to TO, with the note `from FROM`. It prints `moved AMOUNT`.
+        - If either name has no account, it prints `no account NAME` for the one that is missing — FROM first — and keeps nothing at all.
+      hints:
+        - "`let mut tx = pool.begin().await?`, both inserts on `&mut *tx`, and `tx.commit().await?` at the end. Dropping it instead is the rollback."
+        - "Look both names up before the transaction starts, so the failure costs nothing to undo."
+        - "The amount taken is the negative one; the two notes are `format!(\"to {to}\")` and `format!(\"from {from}\")`, bound like any other value."
+        - "Check your work with `sqlite3 ledger.db 'SELECT account_id, amount, note FROM entry'`."
+      folder: /home/learner/lab/exam_move
+      setup: |
+        @include shared/exam.sh
+        mover /home/learner/lab/exam_move
+      checks:
+        - name: a transfer moves the amount both ways
+          run: |
+            @include shared/exam.sh
+            exam_db exam_move || exit 0
+            $b account alice
+            $b account bob
+            $b post alice 10 pay
+            $b transfer alice bob 4
+            $b balance alice
+            $b balance bob
+          expect: |
+            account 1
+            account 2
+            entry 1
+            moved 4
+            alice: 6
+            bob: 4
+          timeout: 300
+        - name: a transfer to nobody writes nothing
+          run: |
+            @include shared/exam.sh
+            exam_db exam_move || exit 0
+            $b account alice
+            $b post alice 10 pay
+            $b transfer alice nobody 4
+            $b balance alice
+            $b transfer nobody alice 4
+            $b balance alice
+          expect: |
+            account 1
+            entry 1
+            no account nobody
+            alice: 10
+            no account nobody
+            alice: 10
+          timeout: 300
+        - name: the two entries, as they are stored
+          run: |
+            @include shared/exam.sh
+            exam_db exam_move || exit 0
+            $b account alice
+            $b account bob
+            $b post alice 10 pay
+            $b transfer alice bob 4
+            sqlite3 ledger.db 'SELECT account_id, amount, note FROM entry ORDER BY id'
+          expect: |
+            account 1
+            account 2
+            entry 1
+            moved 4
+            1|10|pay
+            1|-4|to bob
+            2|4|from alice
+          timeout: 300
+      solution: |
+        cd /home/learner/lab/exam_move
+        cat > src/main.rs <<'RS'
+        //! exam_move: a ledger whose entries can be moved from one account to another.
+        use sqlx::SqlitePool;
+
+        /// The account with that name, or nothing.
+        async fn account_id(pool: &SqlitePool, name: &str) -> Result<Option<i64>, sqlx::Error> {
+            sqlx::query_scalar!("SELECT id FROM account WHERE name = ?", name)
+                .fetch_optional(pool)
+                .await
+        }
+
+        #[tokio::main]
+        async fn main() -> Result<(), sqlx::Error> {
+            let args: Vec<String> = std::env::args().skip(1).collect();
+            let pool = SqlitePool::connect("sqlite:ledger.db?mode=rwc").await?;
+            sqlx::migrate!().run(&pool).await?;
+            match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+                ["account", name] => {
+                    let done = sqlx::query!("INSERT INTO account (name) VALUES (?)", name)
+                        .execute(&pool)
+                        .await?;
+                    println!("account {}", done.last_insert_rowid());
+                }
+                ["post", name, amount, note] => {
+                    let Some(id) = account_id(&pool, name).await? else {
+                        println!("no account {name}");
+                        return Ok(());
+                    };
+                    let amount: i64 = amount.parse().unwrap_or(0);
+                    let done = sqlx::query!(
+                        "INSERT INTO entry (account_id, amount, note) VALUES (?, ?, ?)",
+                        id,
+                        amount,
+                        note
+                    )
+                    .execute(&pool)
+                    .await?;
+                    println!("entry {}", done.last_insert_rowid());
+                }
+                ["balance", name] => {
+                    let Some(id) = account_id(&pool, name).await? else {
+                        println!("no account {name}");
+                        return Ok(());
+                    };
+                    let total = sqlx::query_scalar!("SELECT sum(amount) FROM entry WHERE account_id = ?", id)
+                        .fetch_one(&pool)
+                        .await?;
+                    println!("{name}: {}", total.unwrap_or(0));
+                }
+                ["transfer", from, to, amount] => {
+                    let Some(from_id) = account_id(&pool, from).await? else {
+                        println!("no account {from}");
+                        return Ok(());
+                    };
+                    let Some(to_id) = account_id(&pool, to).await? else {
+                        println!("no account {to}");
+                        return Ok(());
+                    };
+                    let amount: i64 = amount.parse().unwrap_or(0);
+                    let taken = -amount;
+                    let out = format!("to {to}");
+                    let back = format!("from {from}");
+                    let mut tx = pool.begin().await?;
+                    sqlx::query!(
+                        "INSERT INTO entry (account_id, amount, note) VALUES (?, ?, ?)",
+                        from_id,
+                        taken,
+                        out
+                    )
+                    .execute(&mut *tx)
+                    .await?;
+                    sqlx::query!(
+                        "INSERT INTO entry (account_id, amount, note) VALUES (?, ?, ?)",
+                        to_id,
+                        amount,
+                        back
+                    )
+                    .execute(&mut *tx)
+                    .await?;
+                    tx.commit().await?;
+                    println!("moved {amount}");
+                }
+                _ => println!(
+                    "usage: exam_move account NAME | exam_move post NAME AMOUNT NOTE | exam_move balance NAME | exam_move transfer FROM TO AMOUNT"
+                ),
+            }
+            Ok(())
+        }
+        RS
+        cargo build -q
+
+    - id: p-pg
+      title: The same ledger, on the server
+      goal: |
+        `~/lab/exam_pg` is the ledger again, against the PostgreSQL server on this machine: the database `exam`, already migrated, and a program that can open an account and nothing else. Finish it, leaving `account NAME` as it is.
+
+        - `post NAME AMOUNT NOTE` keeps an entry against that account and prints `entry ID`, the id the insert produced. A name no account has prints `no account NAME`, and nothing is kept.
+        - `total NAME` prints `NAME: TOTAL`, and `NAME: 0` for an account with no entries. A name no account has prints `no account NAME`.
+
+        The program reads DATABASE_URL from the environment when it runs. The grader sets it; in your own terminal, `export DATABASE_URL=postgres://learner@127.0.0.1:5432/exam` first.
+      hints:
+        - "The placeholders are `$1`, `$2`, `$3`. A `?` here is a syntax error, and the one you read is the server's own."
+        - "There is no `last_insert_rowid` on a `PgQueryResult`: the id comes back from `INSERT .. RETURNING id`, read with `query_scalar!`."
+        - "`sum` of a bigint is numeric in PostgreSQL, which sqlx will not hand you as an integer. `sum(amount)::bigint` is the cast, and the field is an `Option<i64>` because a sum over no rows is NULL."
+        - "`psql -h 127.0.0.1 -p 5432 -U learner -d exam` is how to look at what you wrote."
+      folder: /home/learner/lab/exam_pg
+      setup: |
+        @include shared/exam.sh
+        pgledger /home/learner/lab/exam_pg
+      checks:
+        - name: an entry is posted to the server and totalled
+          run: |
+            @include shared/exam.sh
+            exam_pgdb exam_pg || exit 0
+            $b account alice
+            $b account bob
+            $b post alice 5 lunch
+            $b post alice 7 tea
+            $b total alice
+            $b total bob
+          expect: |
+            account 1
+            account 2
+            entry 1
+            entry 2
+            alice: 12
+            bob: 0
+          timeout: 300
+        - name: a name no account has
+          run: |
+            @include shared/exam.sh
+            exam_pgdb exam_pg || exit 0
+            $b account alice
+            $b post nobody 5 lunch
+            $b total nobody
+            $b total alice
+          expect: |
+            account 1
+            no account nobody
+            no account nobody
+            alice: 0
+          timeout: 300
+      solution: |
+        cd /home/learner/lab/exam_pg
+        cat > src/main.rs <<'RS'
+        //! exam_pg: the ledger, against the PostgreSQL server on this machine.
+        use sqlx::PgPool;
+
+        /// The account with that name, or nothing.
+        async fn account_id(pool: &PgPool, name: &str) -> Result<Option<i64>, sqlx::Error> {
+            sqlx::query_scalar!("SELECT id FROM account WHERE name = $1", name)
+                .fetch_optional(pool)
+                .await
+        }
+
+        #[tokio::main]
+        async fn main() -> Result<(), sqlx::Error> {
+            let args: Vec<String> = std::env::args().skip(1).collect();
+            let url = std::env::var("DATABASE_URL").expect("DATABASE_URL is not set");
+            let pool = PgPool::connect(&url).await?;
+            sqlx::migrate!().run(&pool).await?;
+            match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+                ["account", name] => {
+                    let id = sqlx::query_scalar!("INSERT INTO account (name) VALUES ($1) RETURNING id", name)
+                        .fetch_one(&pool)
+                        .await?;
+                    println!("account {id}");
+                }
+                ["post", name, amount, note] => {
+                    let Some(id) = account_id(&pool, name).await? else {
+                        println!("no account {name}");
+                        return Ok(());
+                    };
+                    let amount: i64 = amount.parse().unwrap_or(0);
+                    let entry = sqlx::query_scalar!(
+                        "INSERT INTO entry (account_id, amount, note) VALUES ($1, $2, $3) RETURNING id",
+                        id,
+                        amount,
+                        note
+                    )
+                    .fetch_one(&pool)
+                    .await?;
+                    println!("entry {entry}");
+                }
+                ["total", name] => {
+                    let Some(id) = account_id(&pool, name).await? else {
+                        println!("no account {name}");
+                        return Ok(());
+                    };
+                    let total = sqlx::query_scalar!("SELECT sum(amount)::bigint FROM entry WHERE account_id = $1", id)
+                        .fetch_one(&pool)
+                        .await?;
+                    println!("{name}: {}", total.unwrap_or(0));
+                }
+                _ => println!(
+                    "usage: exam_pg account NAME | exam_pg post NAME AMOUNT NOTE | exam_pg total NAME"
+                ),
+            }
+            Ok(())
+        }
+        RS
+        cargo build -q

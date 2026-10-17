@@ -3,7 +3,7 @@ title: Docker
 icon: docker
 status: published
 order: 1
-tagline: Containers, images, builds, storage, networking, Compose, security and Swarm, on an engine you run yourself.
+tagline: Containers, images and the engine under them.
 level: Beginner to advanced
 # the topics the catalog card shows under the course's thumbnail
 tags: ["Containers", "Images", "Networking"]

@@ -1,5 +1,12 @@
 import { Badge } from "@/ui/badge"
 import { cn } from "@/lib/utils"
+import type { Course } from "@switchyard/kit/types"
+
+/** about how long a whole course takes, in hours, from the minutes its lessons claim */
+export function courseHours(course: Course) {
+  const minutes = course.modules.flatMap((m) => m.lessons).reduce((a, l) => a + (l.minutes ?? 0), 0)
+  return Math.max(1, Math.round(minutes / 60))
+}
 
 /** how big a course is: its lessons, and about how long they take */
 export function CourseFacts({ lessons, hours }: { lessons: string; hours: number }) {
