@@ -372,6 +372,21 @@ options:
 explain: "`#[path]` changes which file holds the body, never the module's name."
 ```
 
+```quiz
+id: a-module-file-in-src-bin
+question: "A binary in `src/bin` grows to need a second file of its own. Where does that file go?"
+options:
+  - text: "In a subdirectory of `src/bin` with a `main.rs` beside it, because Cargo treats every file directly in `src/bin` as its own binary — and a module file there would be a binary with no `main`"
+    correct: true
+  - text: "Beside it in `src/bin`, declared with `mod` from the binary"
+    correct: false
+  - text: "In `src/`, since every module file of the package lives there"
+    correct: false
+  - text: "Anywhere, as long as a `#[path]` attribute names it"
+    correct: false
+explain: "The Cargo Book gives the same rule for examples, benches and integration tests: a target of several files is a directory with a `main.rs` in it."
+```
+
 ```command
 id: explain-e0583
 question: Ask the compiler to explain E0583, the error for a module whose file is missing.
