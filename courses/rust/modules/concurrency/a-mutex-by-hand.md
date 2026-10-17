@@ -606,6 +606,130 @@ Poisoning is the other addition, and the reason `lock` returns a `Result`. The s
 
 Neither addition changes the three parts. A flag, a cell, a guard — the rest is how long a waiter is willing to wait, and what it is told when the last holder left in a hurry.
 
+## Check yourself
+
+```quiz
+id: why-the-cell-is-not-sync
+question: "The struct with an `UnsafeCell<u32>` field fails to compile the moment a scoped thread captures a reference to it. Read the chain in E0277: where does the refusal start?"
+options:
+  - text: "`Scope::spawn` requires the closure to be `Send`; the closure holds a `&Lock<u32>`, which is `Send` only if `Lock<u32>` is `Sync`, and it is not because `UnsafeCell<u32>` is not"
+    correct: true
+  - text: "`UnsafeCell` is not `Send`, so nothing holding one can be moved into a thread"
+    why: "`UnsafeCell<T>` is `Send` when `T` is. The missing trait the error names is `Sync`."
+  - text: "`thread::scope` requires every captured value to be `'static`"
+    why: "A scoped thread exists so that it can borrow locals; `'static` is what `thread::spawn` would have required."
+  - text: "The atomic field cannot be shared without an `Arc`"
+    why: "An `AtomicBool` is `Sync` and shares happily behind a reference. The cell beside it is what stops this."
+explain: "`UnsafeCell` is the one type in the language that is deliberately not `Sync`, exactly so that this error happens. The documentation is blunt about what it does not give you: UnsafeCell does nothing to avoid data races; they are still undefined behavior."
+```
+
+```quiz
+id: the-bound-on-the-promise
+question: "The lock overrules that with `unsafe impl<T: Send> Sync for SpinLock<T> {}`. Why is the `T: Send` not decoration?"
+options:
+  - text: "A shared reference to the lock lets another thread take it and get a `&mut T`, which is enough to move the value out — so the value must be one that may cross threads"
+    correct: true
+  - text: "Without it the compiler would reject the `unsafe impl`"
+    why: "An `unsafe impl` is a promise; the compiler checks nothing about it. The bound is there because the promise would otherwise be false."
+  - text: "`Sync` requires `Send` for every type"
+    why: "Neither trait implies the other. A `MutexGuard` is `Sync` and not `Send`, and an `Rc` is neither."
+  - text: "It makes the guard `Send`, which `thread::scope` needs"
+    why: "The guard never leaves the thread that took the lock in this lesson. The bound is about the value inside."
+explain: "Writing `unsafe impl Sync` is claiming that sharing the lock between threads is sound. Sharing the lock is sharing the ability to own the value for a while, so the claim is only true for values that may be owned by another thread."
+```
+
+```quiz
+id: the-four-arguments
+question: "`compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)` — what are the last two arguments, and why are they different?"
+options:
+  - text: "The ordering if the swap happens and the ordering if it does not; a failed attempt learns nothing worth ordering, so it can be `Relaxed`"
+    correct: true
+  - text: "The ordering for the load and the ordering for the store halves of the operation"
+    why: "The operation is one indivisible step; it has no separable halves to order."
+  - text: "The ordering this thread wants and the strongest ordering it will accept"
+    why: "An ordering is not negotiated. Each argument applies to one of the two outcomes."
+  - text: "The success ordering and the ordering of the retry's spin hint"
+    why: "`spin_loop` is a hint to the processor and takes no ordering at all."
+explain: "The weak form may also fail when the flag was free, which compiles to a tighter loop on machines with load-linked/store-conditional instructions, aarch64 among them. In a loop that retries anyway, a spurious failure costs one more turn."
+```
+
+```quiz
+id: what-the-release-publishes
+question: "`Ordering::Release` in the guard's `Drop` is weakened to `Relaxed`. The flag is still atomic, so there is still one holder at a time. What breaks?"
+options:
+  - text: "Nothing the previous holder wrote is published to the next one, so the two threads' accesses to the value are unordered — and unordered conflicting accesses are undefined behavior"
+    correct: true
+  - text: "Two threads can now hold the lock at once"
+    why: "The compare-exchange is still indivisible, so the flag still admits one thread. Only the publishing is gone."
+  - text: "The increments are lost, so the total comes out below 100000"
+    why: "A wrong total would be the lucky outcome. The program has undefined behavior, which may also look like the right answer."
+  - text: "The guard's `Drop` may now run before the value is written"
+    why: "Nothing reorders the body of the critical section past the end of the guard's lifetime in the source; the order that is lost is the one between threads."
+explain: "Miri names both sides of the race: the `&mut *self.mutex.value.get()` in `DerefMut`, and the increment that called it. One clean Miri run is weak evidence here — the same relaxed program passed when it was run once, and the race needed a sweep of seeds to appear."
+```
+
+```quiz
+id: what-the-spin-hint-does
+question: "`std::hint::spin_loop()` is the body of the wait. What does it do?"
+options:
+  - text: "It emits the processor's pause-like instruction, so the core can lower its effort for a moment; it does not yield to the scheduler and it does not sleep"
+    correct: true
+  - text: "It yields the rest of the thread's time slice to the operating system"
+    why: "That is `thread::yield_now`. The hint stays in user space and keeps the thread running."
+  - text: "It sleeps for the shortest interval the platform supports"
+    why: "No sleeping happens, which is exactly why the next section can count four million attempts."
+  - text: "It inserts a memory fence so the next read of the flag is fresh"
+    why: "No ordering is implied. The flag is read by an atomic operation, which does its own ordering."
+explain: "On aarch64 it compiles to a `yield` instruction. The thread is still on the core, still asking for the flag — which is why the measurement that follows is about the cost of waiting while running."
+```
+
+```quiz
+id: when-spinning-is-the-wrong-tool
+question: "A holder sleeps 300 ms with the lock held. The spin lock's waiters try the flag about four million times; the parking mutex parks three times instead. What is the rule to take from that?"
+options:
+  - text: "Spin when the critical section is a handful of instructions and the wait is shorter than a context switch; park when it is longer, so the cores are free for other work"
+    correct: true
+  - text: "Spin locks are always wrong outside the kernel"
+    why: "The same lesson's 100000 contended increments park only 89 times, because the sections are short — that is the case a spin lock is built for."
+  - text: "The parking mutex is faster, so it should always be used"
+    why: "Both finish the 300 ms case in about the same wall time. What differs is what the three cores were doing while they waited."
+  - text: "The four million attempts mean the spin lock loses increments"
+    why: "Every increment lands in both versions. The cost is burnt cores, not wrong answers."
+explain: "Both numbers move with the machine and its load; the shape does not. Three cores held at full tilt doing nothing is the price of spinning through a long wait."
+```
+
+```quiz
+id: the-order-that-cannot-lose-a-wakeup
+question: "A waiter takes the wait-list lock, re-reads the state, pushes its handle and then parks; the unlocker stores 0 and then drains the list. What does the re-read inside the wait-list lock prevent?"
+options:
+  - text: "Parking with the lock free: without it a thread could decide to park just as the holder finished draining an empty list"
+    correct: true
+  - text: "Two threads pushing the same handle twice"
+    why: "The wait-list lock already makes the push indivisible; a duplicate handle would only cost a spurious wakeup anyway."
+  - text: "A deadlock between the wait-list lock and the mutex"
+    why: "The wait-list lock is held for a push and nothing more, and never while parking."
+  - text: "The lost wakeup, which is what the whole ordering is about"
+    why: "That is what pushing before the park prevents, together with the drain happening after the store. The re-read is the other half."
+explain: "Parking is also allowed to return without the token, so returning from `park` proves nothing: the thread goes back to the top and tries the compare-exchange again. The standard library's warning is that the coordination via the shared data structure is crucial, and that you must not call unknown code between setting up for parking and calling park — printing, for one, can park too."
+```
+
+```quiz
+id: what-std-adds
+question: "`std::sync::Mutex<u32>` is 12 bytes and its `lock` returns a `Result`. What are the two additions, and what do they cost?"
+options:
+  - text: "A futex word in place of the wait list, so the kernel keeps the queue and a syscall happens only when someone is waiting; and a poison flag, which makes `lock` report that a holder panicked while the value stays reachable"
+    correct: true
+  - text: "A wait list of thread handles and a reference count, which is why it is larger than the hand-built one"
+    why: "There is no `Vec` of handles at all: 4 bytes of futex word, 1 byte of poison flag, the `u32`, and padding."
+  - text: "Fairness and a timeout, which the hand-built lock lacks"
+    why: "Those are real gaps in the hand-built lock, and the standard library does not fill them either."
+  - text: "A poison flag that destroys the value, so a panic while holding the lock loses it"
+    why: "Poisoning is only advisory: `PoisonError::into_inner` hands over the guard, and the lesson prints the increment the panicking thread had already made."
+explain: "Neither addition changes the three parts. A flag, a cell, a guard — the rest is how long a waiter is willing to wait, and what it is told when the last holder left in a hurry."
+```
+
+## Practice
+
 ```task
 id: the-ordering-miri-catches
 title: The ordering Miri catches
