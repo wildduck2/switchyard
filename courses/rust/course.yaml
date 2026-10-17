@@ -902,6 +902,9 @@ modules:
       - id: from-sockets-to-a-router
         title: "From sockets to a router"
         objective: "Serve a `Router` on a tokio listener, write handlers, and read the router's own 404, 405 and 400."
+      - id: extractors-and-responses
+        title: "Extractors and responses"
+        objective: "Take a JSON body, a query string and the headers, and answer with a status, a header and a body."
   - id: capstone-cli
     part: "Capstones"
     title: "Capstone: a command-line tool"

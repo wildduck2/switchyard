@@ -55,3 +55,57 @@ req() {
   fi
   echo "$code"
 }
+
+# paste_routes MARK: puts ~/lab/paste back to what the lesson before this one left — unless
+# src/main.rs already mentions MARK, which is what this lesson adds, so that work already started
+# is never written over
+paste_routes() {
+  pkg /home/learner/lab/paste
+  grep -q "$1" /home/learner/lab/paste/src/main.rs 2>/dev/null && return
+  cat > /home/learner/lab/paste/src/main.rs <<'RS'
+//! paste: keeps short texts and hands them back by id.
+use axum::{Json, Router, extract::Path, http::StatusCode, routing::get};
+use serde::Serialize;
+
+async fn root() -> &'static str {
+    "paste\n"
+}
+
+async fn health() -> (StatusCode, &'static str) {
+    (StatusCode::NO_CONTENT, "")
+}
+
+#[derive(Serialize)]
+struct Version {
+    name: &'static str,
+    version: &'static str,
+}
+
+async fn version() -> Json<Version> {
+    Json(Version { name: env!("CARGO_PKG_NAME"), version: env!("CARGO_PKG_VERSION") })
+}
+
+/// The id comes out of the path, by the name the route gave it.
+async fn one(Path(id): Path<String>) -> String {
+    format!("paste {id}\n")
+}
+
+/// Two of them, in the order the path names them, each parsed by the extractor.
+async fn pair(Path((a, b)): Path<(u32, u32)>) -> String {
+    format!("{a} then {b}\n")
+}
+
+#[tokio::main]
+async fn main() {
+    let app = Router::new()
+        .route("/", get(root))
+        .route("/health", get(health))
+        .route("/version", get(version))
+        .route("/p/{id}", get(one))
+        .route("/p/{a}/{b}", get(pair));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await.unwrap();
+    axum::serve(listener, app).await.unwrap();
+}
+RS
+  chown -R learner:learner /home/learner/lab/paste
+}
