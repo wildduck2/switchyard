@@ -29,12 +29,13 @@ A lesson listed in `course.yaml` without a file shows as "soon" in the outline.
 
 ```yaml
 id: docker                    # must match the folder name
-title: Docker from zero to production
+title: Docker                 # the tool's own name
 icon: docker                  # the course's logo; see Course icons
 status: published             # draft (dev only) or published; default published
 order: 1                      # catalog position, lowest first; default 100
 tagline: One line for the catalog card.
 level: Beginner to advanced
+tags: [Containers, Images]    # two or three words each, shown on the catalog card
 description: >-
   A paragraph for the course page.
 sandbox: { profile: linux, nodes: 1 }    # or "none"; see Sandbox requirements

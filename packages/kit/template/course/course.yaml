@@ -9,6 +9,8 @@ status: draft
 order: 100
 tagline: One line that says what learners will be able to do.
 level: Beginner
+# two or three words each, the topics the catalog card shows under the thumbnail
+tags: []
 description: >-
   A few sentences for the course page: who it is for, what it covers and how it is taught.
 

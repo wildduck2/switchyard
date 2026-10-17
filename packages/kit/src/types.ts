@@ -242,6 +242,8 @@ export interface Course {
   tagline: string
   description: string
   level: string
+  /** two or three words each, the topics the catalog card shows under a course's thumbnail */
+  tags: string[]
   sandbox: SandboxReq | null
   modules: Module[]
 }

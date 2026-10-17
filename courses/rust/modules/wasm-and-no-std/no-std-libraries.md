@@ -2,7 +2,7 @@
 id: no-std-libraries
 title: "no_std libraries"
 summary: "A library that doesn't use the operating system can say so with `#![no_std]`, and then it works on targets that have no `std` at all: a microcontroller, a kernel, a WebAssembly module with nothing around it. This lesson writes a size parser on `core` alone, sees which names go missing without `std` and where they live instead, adds `alloc` for `String` and `Vec`, tests the crate on the host, proves it has no `std` by building it for `thumbv7em-none-eabihf`, gives it a `std` feature for what only `std` can do, and builds a `no_std` binary to see the panic handler and the global allocator that `std` had been providing."
-minutes: 60
+minutes: 70
 objectives:
   - "Write a `#![no_std]` library on `core`, and say which parts of `std` are re-exports of `core` and `alloc` and which need an operating system"
   - "Use `alloc` for `Box`, `Vec`, `String`, `format!` and `BTreeMap` with `extern crate alloc`, and say why `HashMap` isn't there"
@@ -10,7 +10,12 @@ objectives:
   - "Check that a crate and its dependencies don't need `std` by building them for a target that has no `std`"
   - "Put the parts that need `std` behind a `std` Cargo feature"
   - "Say what a `no_std` binary has to provide that `std` provides for a program: a panic handler, a global allocator, and an entry point"
+  - "Name the lang items `std` was filling in, and keep a static the linker would drop with `#[used]`"
 sources:
+  - title: "The Rust Reference, Application binary interface (ABI)"
+    url: https://doc.rust-lang.org/reference/abi.html
+  - title: "The Rust Unstable Book, lang_items"
+    url: https://doc.rust-lang.org/unstable-book/language-features/lang-items.html
   - title: "The Embedded Rust Book: A no_std Rust Environment"
     url: https://docs.rust-embedded.org/book/intro/no-std.html
   - title: "The Rustonomicon: Beneath std"
@@ -731,7 +736,233 @@ error: could not compile `bare` (bin "bare") due to 1 previous error
 
 `std` gave every program in this course three things that a `no_std` program provides for itself: a panic handler, a global allocator if it uses the heap, and an entry point, the code that runs first. A `no_std` library needs none of them, which is why most `no_std` code is libraries. To write one: `#![no_std]` in the crate root, `extern crate alloc` if it needs the heap, a `std` feature for what needs an operating system, its tests on the host, and a build for a target without `std` to prove it.
 
+## The hooks underneath
+
+The panic handler is not a special case written into rustc. It is a lang item: one of the "pluggable operations" that the compiler leaves to a library, named by an attribute. The unstable book: the marker tells the compiler that a piece of "functionality that" is not built into the language "but is implemented in libraries, with a special marker to tell the compiler it exists". `#[panic_handler]` is the stable spelling of one of them, and the proof is what happens when a program that already has `std` writes one:
+
+```console runnable
+$ cat handler.rs
+use core::panic::PanicInfo;
+
+/// A second answer to the question std has already answered
+#[panic_handler]
+fn panic(_info: &PanicInfo) -> ! {
+    loop {}
+}
+
+fn main() {}
+$ rustc --edition 2024 handler.rs
+error[E0152]: found duplicate lang item `panic_impl`
+ --> handler.rs:5:1
+  |
+5 | / fn panic(_info: &PanicInfo) -> ! {
+6 | |     loop {}
+7 | | }
+  | |_^
+  |
+  = note: the lang item is first defined in crate `std` (which `handler` depends on)
+  = note: first definition in `std` loaded from /home/learner/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/lib/rustlib/aarch64-unknown-linux-gnu/lib/libstd-d76bf28282d3b4a7.so, /home/learner/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/lib/rustlib/aarch64-unknown-linux-gnu/lib/libstd-d76bf28282d3b4a7.rlib, /home/learner/.rustup/toolchains/1.99.0-aarch64-unknown-linux-gnu/lib/rustlib/aarch64-unknown-linux-gnu/lib/libstd-d76bf28282d3b4a7.rmeta
+  = note: second definition in the local crate (`handler`)
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0152`.
+```
+
+E0152 names the item, `panic_impl`, and says where the first one is: in `std`. That is the same slot the `bare` program filled by hand, and `std` had been filling it in every other program in this course.
+
+- "Most lang items are defined by core", which is why a `no_std` crate still has operators, `Sized`, `Copy` and `Sync`: "the traits corresponding to the ==, <, dereferencing (*) and + (etc.) operators are all marked with lang items", and so are "the traits in core::marker used to indicate types of various kinds; e.g. lang items sized, sync and copy".
+- "Lang items are loaded lazily by the compiler", so a program pays for one only when it uses the feature behind it, and "rustc will emit an error when an item is needed but not found in the current crate or any that it depends on" — which is the message the first build of `bare` printed.
+- Two of them have stable attributes of their own, `#[panic_handler]` and `#[global_allocator]`, and those are the ones a `no_std` program is expected to write. The rest are `core`'s to define, and naming one yourself is nightly work:
+
+```console runnable
+$ cat lang.rs
+#![no_std]
+
+/// The compiler knows this type by the name in the attribute, not by its own name
+#[lang = "owned_box"]
+pub struct MyBox<T>(*const T);
+$ rustc --edition 2024 --crate-type=rlib lang.rs
+error[E0658]: lang items are subject to change
+ --> lang.rs:4:3
+  |
+4 | #[lang = "owned_box"]
+  |   ^^^^
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0658`.
+```
+
+E0658 is the error for a nightly feature on a stable compiler. Reaching for `#[lang]` almost always means either rebuilding `core`, or writing the handful of items a freestanding program needs with a nightly toolchain; the embedded crates do neither, because `#[panic_handler]` and `#[global_allocator]` cover what a program on `core` actually has to supply.
+
+### A static that nothing refers to
+
+A lang item is a definition the compiler looks for. The opposite problem is a definition nothing looks for, which is the normal fate of a table some other program reads out of the binary. The `used` attribute "forces a static to be kept in the output object file" — object file, not the final binary: "The linker, however, is still free to remove it."
+
+```console runnable
+$ cat statics.rs
+//! Five statics, and which of them survive into the object file.
+
+/// Kept by the attribute, although nothing refers to it
+#[used]
+static S1: u8 = 1;
+
+/// Dropped: nothing refers to it
+#[allow(dead_code)]
+static S2: u8 = 2;
+
+/// Kept: a public item of the crate
+pub static S3: u8 = 3;
+
+/// Kept: a public function hands out a reference to it
+static S4: u8 = 4;
+
+#[unsafe(no_mangle)]
+pub fn s4() -> &'static u8 {
+    &S4
+}
+
+/// Dropped: only a private, unused function refers to it
+static S5: u8 = 5;
+
+#[allow(dead_code)]
+fn s5() -> &'static u8 {
+    &S5
+}
+$ rustc --edition 2024 -O --emit=obj --crate-type=rlib statics.rs
+$ LC_ALL=C nm -C statics.o
+0000000000000000 R statics::S1
+0000000000000000 R statics::S3
+0000000000000000 r statics::S4
+0000000000000000 T s4
+```
+
+`nm` lists the symbols in the object file, `-C` demangles their names. Three of the five statics are there:
+
+- `S1` has `#[used]`, and nothing refers to it. It is in the object file because the attribute says so.
+- `S2` is private and unreferenced, so it is gone.
+- `S3` is public, so another crate could name it, and it stays. Its `R` is an uppercase letter, which `nm` uses for a global symbol in read-only data; `S4`'s lowercase `r` means a local one, kept because `s4` hands out a reference to it and `s4` itself is public — the `T` on the last line is a global symbol in the text, the code.
+- `S5` is referred to only by a private function that nobody calls, and both are gone.
+
+"The used attribute may only be applied to static items", and rustc says so plainly:
+
+```console runnable
+$ rustc --edition 2024 --crate-type=rlib notstatic.rs
+error: the `used` attribute cannot be used on functions
+ --> notstatic.rs:1:3
+  |
+1 | #[used]
+  |   ^^^^
+  |
+  = help: the `used` attribute can only be applied to statics
+
+error: aborting due to 1 previous error
+```
+
+Where this matters is a block of bytes placed at a known address for something that is not Rust to read: a bootloader's configuration, an interrupt vector table, a signature a flashing tool looks for. `#[unsafe(link_section = "…")]` puts a static in a section of its own, and the attribute is unsafe for the reason the Reference gives: "This attribute is unsafe as it allows users to place data and code into sections of memory not expecting them, such as mutable data into read-only areas." On its own, though, the section is not enough:
+
+```console runnable
+$ cat src/main.rs
+//! A program whose first eight bytes are read by something that is not Rust.
+#![no_std]
+#![no_main]
+
+use core::panic::PanicInfo;
+
+/// The bootloader reads this block at a fixed address; no Rust code ever touches it
+#[unsafe(link_section = ".boot_config")]
+static CONFIG: [u8; 8] = *b"baud9600";
+
+/// What a panic does here: nothing ever again
+#[panic_handler]
+fn panic(_info: &PanicInfo) -> ! {
+    loop {}
+}
+$ cargo build --target thumbv7em-none-eabihf
+   Compiling config v0.1.0 (/home/learner/lab/config)
+warning: static `CONFIG` is never used
+ --> src/main.rs:9:8
+  |
+9 | static CONFIG: [u8; 8] = *b"baud9600";
+  |        ^^^^^^
+  |
+  = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: linker stderr: rust-lld: cannot find entry symbol _start; not setting start address
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `config` (bin "config") generated 2 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+$ readelf -S -W target/thumbv7em-none-eabihf/debug/config | grep -c boot_config
+0
+$ nm target/thumbv7em-none-eabihf/debug/config | wc -l
+0
+```
+
+The warning says it: the static is never used. Nothing in the program refers to `CONFIG`, so it never reached the object file, and the section it asked for is not in the binary at all — `grep -c` counts no line, and the binary has no symbols. Add the attribute:
+
+```console runnable
+$ sed -n "7,10p" src/main.rs
+/// The bootloader reads this block at a fixed address; no Rust code ever touches it
+#[used]
+#[unsafe(link_section = ".boot_config")]
+static CONFIG: [u8; 8] = *b"baud9600";
+$ cargo build --target thumbv7em-none-eabihf
+   Compiling config v0.1.0 (/home/learner/lab/config)
+warning: linker stderr: rust-lld: cannot find entry symbol _start; not setting start address
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `config` (bin "config") generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+$ readelf -S -W target/thumbv7em-none-eabihf/debug/config | grep boot_config
+  [ 1] .boot_config      PROGBITS        00010094 000094 000008 00  AR  0   0  1
+$ objdump -s -j .boot_config target/thumbv7em-none-eabihf/debug/config
+
+target/thumbv7em-none-eabihf/debug/config:     file format elf32-littlearm
+
+Contents of section .boot_config:
+ 10094 62617564 39363030                    baud9600        
+$ nm target/thumbv7em-none-eabihf/debug/config
+00010094 r _RNvCsbyYvqV4PHC0_6config6CONFIG
+```
+
+- The dead-code warning is gone too: `#[used]` is a use.
+- `readelf -S` now lists `.boot_config`, eight bytes at address `0x10094`, with the flags `A` for allocated and `R` for read-only.
+- `objdump -s -j` dumps the section's contents: `62617564 39363030`, which is `baud9600`, exactly the bytes the static holds.
+- `nm` finds one symbol, the mangled name of `CONFIG`, at that address.
+
+`#[unsafe(no_mangle)]`, which the `sum_to` function above uses, keeps a symbol for the same reason from the other side: "In addition to disabling name mangling, the no_mangle attribute causes the symbol to be publicly exported from the produced library or object file, similar to the used attribute."
+
 ## Check yourself
+
+```quiz
+id: kept-static
+question: "An embedded binary needs eight bytes at a fixed address for a bootloader to read. The static has `#[unsafe(link_section = \".boot_config\")]` and nothing in Rust refers to it. What else does it need?"
+options:
+  - text: "`#[used]`, so the static reaches the object file at all"
+    correct: true
+  - text: "`pub`, so the section is exported"
+    why: "A private static with `#[used]` is kept; a `pub` one in a binary crate still has no other crate to refer to it."
+  - text: Nothing — `link_section` is enough on its own
+    why: "The build warns that the static is never used, and `readelf` finds no such section in the output."
+explain: "`#[used]` forces the static into the object file and counts as a use, so the dead-code warning goes too. The linker is still allowed to drop it, which is what a linker script's KEEP is for."
+```
+
+```quiz
+id: panic-lang-item
+question: "What does the compiler mean by a lang item, and which ones does a `no_std` program have to supply?"
+options:
+  - text: A definition the compiler looks up by name in a library; the panic handler and, if it allocates, the global allocator
+    correct: true
+  - text: "A function with `#[unsafe(no_mangle)]`; a `no_std` program has to export `_start`"
+    why: "An entry point is a linker matter, not a lang item, and `no_mangle` only fixes the symbol's name."
+  - text: "An item from `core`; a `no_std` program supplies none of them, since `core` is always there"
+    why: "`core` defines most of them, and the panic handler is one it deliberately leaves out."
+explain: "Writing `#[lang]` yourself is nightly-only. The two stable doors are `#[panic_handler]` and `#[global_allocator]`, and a program with `std` uses neither, because `std` fills both."
+```
 
 ```quiz
 id: host-test-proves

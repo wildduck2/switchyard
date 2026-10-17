@@ -1,11 +1,13 @@
 id: kubernetes
-title: Kubernetes from zero to production
+title: Kubernetes
 icon: kubernetes
 # an outline: no lesson is written yet, so it stays a draft, shown in `bun run dev` only
 status: draft
 order: 3
-tagline: Pods, workloads, services, storage, scheduling, security and operations, learned on a real cluster in your sandbox.
+tagline: Pods, workloads, services, storage, scheduling, security and day-two operations, on a cluster of your own.
 level: Beginner to advanced
+# the topics the catalog card shows under the course's name
+tags: ["Workloads", "Services", "Operations"]
 description: >-
   The course after Docker. It is built on the official Kubernetes documentation, and takes you from
   your first pod to running, securing, observing and upgrading a cluster of your own. Every lesson

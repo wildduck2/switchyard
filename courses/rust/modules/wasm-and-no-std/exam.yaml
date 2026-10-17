@@ -87,6 +87,36 @@ questions:
       - "Libraries get theirs from `alloc`"
     explain: "`std` provides one for programs that use it. Without `std`, the binary provides it."
 
+  - id: ns-lang-item
+    question: "A program that uses `std` adds a `#[panic_handler]` function, and rustc stops with E0152, a duplicate lang item `panic_impl`. What does that say about `std`?"
+    options:
+      - text: "`std` defines that lang item, which is why a program with `std` never writes one"
+        correct: true
+      - "`std` forbids the attribute, and `core` allows it"
+      - "The handler has to be in the crate root for rustc to accept the second one"
+      - "The program needs `#![no_std]` before the attribute is allowed at all"
+    explain: "A lang item is a definition the compiler looks for by name, and most are in `core`. `panic_impl` and the global allocator are the two a program on `core` alone has to fill in itself."
+
+  - id: ns-used-section
+    question: "A `no_std` binary has a static with `#[unsafe(link_section = \".boot_config\")]` that no Rust code refers to. It builds, and the section is not in the output. Why?"
+    options:
+      - text: "Nothing refers to the static, so it never reached the object file; `#[used]` keeps it"
+        correct: true
+      - "`link_section` only works on functions"
+      - "The linker needs `--gc-sections` turned off, which Cargo does not allow"
+      - "A section name has to start with a letter, not a dot"
+    explain: "The dead-code warning is the hint. `#[used]` forces the static into the object file and counts as a use; the linker may still drop it, and a linker script that keeps the section is the answer when it does."
+
+  - id: ns-used-position
+    question: "Where may `#[used]` be written?"
+    options:
+      - text: On a static item only
+        correct: true
+      - On a static or a function
+      - On any item, including a module
+      - "On a static, and only together with `link_section`"
+    explain: "rustc says the attribute can only be applied to statics. For a function, `#[unsafe(no_mangle)]` or `#[unsafe(export_name = \"…\")]` exports the symbol instead."
+
   - id: wa-preopen
     question: "A WASI program opens `/data/poem.txt` and gets an error, though the file is in `./data`. What's missing?"
     options:

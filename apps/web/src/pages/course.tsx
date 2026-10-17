@@ -1,7 +1,7 @@
-import { ArrowRightIcon, CheckCircle2Icon, FileCheck2Icon, LockIcon } from "lucide-react"
+import { ArrowRightIcon, CheckCircle2Icon, FileCheck2Icon, LockIcon, PlusIcon } from "lucide-react"
 
 import { CourseIcon } from "@/blocks/course-icon"
-import { CourseFacts } from "@/blocks/course-facts"
+import { CourseFacts, LevelBadge } from "@/blocks/course-facts"
 import { cn } from "@/lib/utils"
 import { Badge } from "@/ui/badge"
 import { Button } from "@/ui/button"
@@ -10,6 +10,7 @@ import type { Course, Module } from "@switchyard/kit/types"
 import { InlineMarkdown } from "@/blocks/markdown"
 import { lessonCount, ProgressRing, StatusIcon, useCourseProgress, useLessonStatus, useModuleProgress } from "@/blocks/status"
 import { useLessonLocked, useLessonsLeft } from "@/progress/gating"
+import { progress, useEnrolled } from "@/progress/store"
 import { useContinue } from "./catalog"
 import { NotFound } from "./not-found"
 
@@ -147,6 +148,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
 function CourseView({ course }: { course: Course }) {
   const p = useCourseProgress(course)
   const next = useContinue(course)
+  const enrolled = useEnrolled(course.id)
   // asked of the counts rather than of the missing next lesson, which a course still being written
   // also has
   const complete = p.ready > 0 && p.done >= p.ready
@@ -162,9 +164,26 @@ function CourseView({ course }: { course: Course }) {
           {course.title}
         </h1>
         <p className="max-w-3xl text-base leading-7 text-muted-foreground">{course.description}</p>
+        <ul aria-label="Topics" className="flex flex-wrap items-center gap-1.5">
+          <li>
+            <LevelBadge level={course.level} />
+          </li>
+          {course.tags.map((tag) => (
+            <li key={tag}>
+              <Badge variant="secondary" size="sm" className="font-normal">
+                {tag}
+              </Badge>
+            </li>
+          ))}
+        </ul>
         <div className="flex flex-col items-start gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
           <CourseFacts lessons={lessonCount(p.ready, p.total)} hours={minutes / 60} />
-          {next ? (
+          {!enrolled ? (
+            <Button variant="outline" onClick={() => progress.enroll(course.id)}>
+              <PlusIcon />
+              Enroll
+            </Button>
+          ) : next ? (
             <Button asChild>
               <a href={next.href}>
                 {next.started ? "Continue" : p.done ? "Next lesson" : "Start"}

@@ -57,19 +57,30 @@ export interface State {
   v: 1
   lessons: Record<string, LessonState>
   exams: Record<string, ExamState>
+  /** the courses on your shelf, by id, with when you joined */
+  enrolled: Record<string, number>
   /** last visited lesson key */
   last?: string
 }
 
 const KEY = "switchyard.learn.v1"
-const empty = (): State => ({ v: 1, lessons: {}, exams: {} })
+const empty = (): State => ({ v: 1, lessons: {}, exams: {}, enrolled: {} })
 
-/** parse saved progress and move entries kept under old module and lesson ids */
+/** the course id a lesson or exam key starts with */
+const courseOf = (key: string) => key.split("/")[0]
+
+/**
+ * Parse saved progress, move entries kept under old module and lesson ids, and — for a save made
+ * before courses were enrolled in — put the courses it holds progress for on the shelf. A save
+ * that already has the list keeps it exactly, so a course you left stays left.
+ */
 export function loadState(raw: string | null, map: AliasMap): State {
   if (!raw) return empty()
   try {
     const s = JSON.parse(raw) as State
-    return s?.v === 1 ? migrateProgress({ ...empty(), ...s }, map) : empty()
+    if (s?.v !== 1) return empty()
+    const enrolled = s.enrolled ?? Object.fromEntries([...Object.keys(s.lessons ?? {}), ...Object.keys(s.exams ?? {})].map((k) => [courseOf(k), Date.now()]))
+    return migrateProgress({ ...empty(), ...s, enrolled }, map)
   } catch {
     return empty()
   }
@@ -154,9 +165,25 @@ const lessonOf = (s: State, key: string): LessonState => s.lessons[key] ?? { sta
 export const progress = {
   get: () => state,
 
+  /** opening a lesson is how most people join a course, so it enrols them */
   visit(lessonKey: string) {
     const l = lessonOf(state, lessonKey)
-    commit({ ...state, last: lessonKey, lessons: { ...state.lessons, [lessonKey]: l } })
+    const id = courseOf(lessonKey)
+    const enrolled = state.enrolled[id] ? state.enrolled : { ...state.enrolled, [id]: Date.now() }
+    commit({ ...state, last: lessonKey, enrolled, lessons: { ...state.lessons, [lessonKey]: l } })
+  },
+
+  enroll(courseId: string) {
+    if (state.enrolled[courseId]) return
+    commit({ ...state, enrolled: { ...state.enrolled, [courseId]: Date.now() } })
+  },
+
+  /** take a course off the shelf; what you did in it stays, and joining again shows it */
+  unenroll(courseId: string) {
+    if (!state.enrolled[courseId]) return
+    const enrolled = { ...state.enrolled }
+    delete enrolled[courseId]
+    commit({ ...state, enrolled })
   },
 
   /** record an attempt on an item; `ok` stays true once earned, except for self-checks */
@@ -236,6 +263,9 @@ export const progress = {
   },
   clear: () => commit(empty()),
 }
+
+/** whether this course is on your shelf */
+export const useEnrolled = (courseId: string) => useProgress((s) => !!s.enrolled[courseId])
 
 export const bestAttempt = (e: ExamState) =>
   e.attempts.filter((a) => a.finished).reduce<ExamAttempt | null>((b, a) => (!b || (a.score ?? 0) > (b.score ?? 0) ? a : b), null)

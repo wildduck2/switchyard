@@ -1,10 +1,12 @@
 id: docker
-title: Docker from zero to production
+title: Docker
 icon: docker
 status: published
 order: 1
-tagline: Containers, images, the internals beneath them, builds, storage, networking, Compose, security and Swarm, learned hands-on.
+tagline: Containers, images, builds, storage, networking, Compose, security and Swarm, on an engine you run yourself.
 level: Beginner to advanced
+# the topics the catalog card shows under the course's thumbnail
+tags: ["Containers", "Images", "Networking"]
 description: >-
   A hands-on course built on the official Docker documentation. Every lesson explains one idea,
   shows it in a real terminal, then checks that you can do it yourself in a private sandbox.

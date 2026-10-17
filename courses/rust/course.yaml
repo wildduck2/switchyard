@@ -1,10 +1,12 @@
 id: rust
-title: Rust from zero to pro
+title: Rust
 icon: rust
 status: draft
 order: 2
-tagline: Ownership, traits, lifetimes, concurrency, async, macros and unsafe code, learned by writing Rust that your sandbox grades.
+tagline: Ownership, traits, lifetimes, concurrency, async, macros and unsafe code, written in a sandbox that compiles and grades it.
 level: Beginner to advanced
+# the topics the catalog card shows under the course's thumbnail
+tags: ["Ownership", "Async", "Unsafe"]
 description: >-
   A hands-on course built on the official documentation at doc.rust-lang.org, with the Rust Book
   as its spine. Every lesson explains one idea, shows it with the compiler's real output, then
@@ -894,6 +896,32 @@ modules:
       - id: embedded-overview
         title: "Embedded overview"
         objective: "Build a Cortex-M program with `cortex-m-rt`, read its sections and vector table with the LLVM tools, and write an `embedded-hal` driver that is tested on the host."
+  - id: web-services
+    part: "Applications"
+    title: "Web services with axum"
+    outcome: "Build an HTTP service on axum: routes, extractors, shared state, errors as responses, middleware, a client, authentication and tests."
+    lessons:
+      - id: from-sockets-to-a-router
+        title: "From sockets to a router"
+        objective: "Serve a `Router` on a tokio listener, write handlers, and read the router's own 404, 405 and 400."
+      - id: extractors-and-responses
+        title: "Extractors and responses"
+        objective: "Take a JSON body, a query string and the headers, and answer with a status, a header and a body."
+      - id: state-and-shared-data
+        title: "State and shared data"
+        objective: "Share a store between handlers with `with_state` and the `State` extractor, and keep its lock out of an await."
+      - id: errors-as-responses
+        title: "Errors as responses"
+        objective: "Give the service one error type, make it a response, and put axum's own refusals and its unmatched paths into the same shape."
+      - id: middleware-and-layers
+        title: "Middleware and layers"
+        objective: "Wrap the router in middleware of your own and in tower-http's, and pass a value from a layer to a handler."
+      - id: clients-and-serde
+        title: "Clients and serde"
+        objective: "Call another service with reqwest, and shape what goes out and what comes back with serde."
+      - id: auth-and-headers
+        title: "Authentication and headers"
+        objective: "Read a credential off the request, guard the routes that need it, and say what CORS is and is not."
   - id: capstone-cli
     part: "Capstones"
     title: "Capstone: a command-line tool"

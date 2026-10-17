@@ -1,13 +1,14 @@
-import { ArrowRightIcon, CheckCircle2Icon } from "lucide-react"
-import { CourseIcon } from "@/blocks/course-icon"
-import { CourseFacts } from "@/blocks/course-facts"
+import { ArrowRightIcon, CheckIcon, PlusIcon } from "lucide-react"
+import { CourseIcon, courseColor } from "@/blocks/course-icon"
 
-import { Button } from "@/ui/button"
 import { courses, type FlatLesson, flatLessons } from "@/content"
 import { lessonLocked } from "@/progress/gating"
-import { useProgress } from "@/progress/store"
+import { progress, useEnrolled, useProgress } from "@/progress/store"
 import type { Course } from "@switchyard/kit/types"
-import { lessonCount, ProgressBar, useCourseProgress } from "@/blocks/status"
+import { Badge } from "@/ui/badge"
+import { Button } from "@/ui/button"
+import { LevelBadge } from "@/blocks/course-facts"
+import { lessonCount, ProgressBar, useCourseProgress, useEnrolledCourses } from "@/blocks/status"
 
 /**
  * The lesson to continue with: the last visited one if it is unfinished and open, else the first
@@ -27,79 +28,116 @@ export function useContinue(course: Course) {
   })
 }
 
+/**
+ * One course in the catalog, in three bands: the logo on its own, the name and what the course
+ * asks of you, and one button across the foot.
+ *
+ * The button is the whole decision — join the course, or carry on with it — so it is the only
+ * thing on the card that is not a fact. The card itself leads to the course's page, by a
+ * pseudo-element stretched from the title, so the syllabus is one click away without a second
+ * link competing with the button.
+ */
 function CourseCard({ course }: { course: Course }) {
   const p = useCourseProgress(course)
   const next = useContinue(course)
-  const minutes = course.modules.flatMap((m) => m.lessons).reduce((a, l) => a + (l.minutes ?? 0), 0)
+  const enrolled = useEnrolled(course.id)
+  const complete = p.ready > 0 && p.done >= p.ready
   return (
-    <article className="flex flex-col gap-4 rounded-xl border bg-card p-5 shadow-xs">
-      <div className="flex flex-col gap-2">
-        <h3 className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
-          <CourseIcon icon={course.icon} brand className="size-6" />
-          <a href={`#/learn/${course.id}`} className="hover:underline hover:underline-offset-4">
+    <article
+      style={{ "--brand": courseColor(course.icon) } as React.CSSProperties}
+      className="group relative flex flex-col overflow-hidden rounded-2xl border bg-card transition-colors duration-200 hover:border-[color-mix(in_oklab,var(--brand)_45%,var(--border))] focus-within:border-[color-mix(in_oklab,var(--brand)_45%,var(--border))]"
+    >
+      <div className="flex h-40 items-center justify-center border-b" style={{ backgroundColor: "color-mix(in oklab, var(--brand) 10%, var(--card))" }}>
+        <CourseIcon icon={course.icon} brand className="size-20 transition-transform duration-200 group-hover:scale-105" />
+      </div>
+
+      <div className="flex flex-1 flex-col gap-3 border-b p-5">
+        <h3 className="text-lg font-semibold tracking-tight">
+          <a href={`#/learn/${course.id}`} className="before:absolute before:inset-0 before:rounded-2xl focus-visible:outline-none">
             {course.title}
           </a>
         </h3>
-        <p className="text-sm leading-6 text-muted-foreground">{course.tagline}</p>
-      </div>
-      {/* the card's foot, level with the card beside it */}
-      <div className="mt-auto flex flex-col gap-4 border-t pt-4">
-        {/* how far along, once there is anything to show */}
-        {p.done > 0 && (
-          <div className="flex flex-col gap-1.5">
-            <ProgressBar value={p.ready ? p.done / p.ready : 0} label={`${course.title} progress`} />
-            <p className="text-xs text-muted-foreground tabular-nums">
-              {p.done} of {p.ready} lessons done
-            </p>
+
+        <div className="flex flex-wrap gap-1.5">
+          <LevelBadge level={course.level} />
+          <Badge variant="secondary" size="sm" className="font-normal tabular-nums">
+            {lessonCount(p.ready, p.total)}
+          </Badge>
+          {course.tags.slice(0, 1).map((t) => (
+            <Badge key={t} variant="outline" size="sm" className="font-normal text-muted-foreground">
+              {t}
+            </Badge>
+          ))}
+        </div>
+
+        {enrolled && p.done > 0 && (
+          <div className="mt-auto flex flex-col gap-1.5 pt-1">
+            <ProgressBar value={p.done / p.ready} label={`${course.title} progress`} />
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {p.done} of {p.ready} done
+            </span>
           </div>
         )}
-        {/* what the course holds on the left, the way in on the right; on a phone, one above the other */}
-        <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <CourseFacts lessons={lessonCount(p.ready, p.total)} hours={minutes / 60} />
-          {next ? (
-            <Button asChild>
-              <a href={next.href}>
-                {next.started ? "Continue" : p.done ? "Next lesson" : "Start"}
-                <ArrowRightIcon />
-              </a>
-            </Button>
-          ) : (
-            // Nothing left to continue with. The button is where the eye goes, and leaving a gap
-            // there reads as the card having failed — but "nothing open" is also what a course whose
-            // lessons are all still being written looks like, and that one has not been finished by
-            // anybody, so it is asked of the counts rather than inferred from the missing lesson.
-            p.ready > 0 &&
-            p.done >= p.ready && (
-              <span className="flex items-center gap-1.5 text-sm font-medium text-success">
-                <CheckCircle2Icon className="size-4" />
-                Course complete
-              </span>
-            )
-          )}
-        </div>
+      </div>
+
+      {/* above the title's stretched link, so the button is what a click on the foot does */}
+      <div className="relative z-10 p-4">
+        {!enrolled ? (
+          <Button variant="outline" className="w-full" onClick={() => progress.enroll(course.id)}>
+            <PlusIcon />
+            Enroll
+          </Button>
+        ) : complete ? (
+          <Button variant="outline" asChild className="w-full">
+            <a href={`#/learn/${course.id}`}>
+              <CheckIcon />
+              Finished
+            </a>
+          </Button>
+        ) : next ? (
+          <Button asChild className="w-full">
+            <a href={next.href}>
+              {p.done > 0 ? "Continue" : "Start"}
+              <ArrowRightIcon />
+            </a>
+          </Button>
+        ) : (
+          <Button variant="outline" className="w-full" disabled>
+            Being written
+          </Button>
+        )}
       </div>
     </article>
   )
 }
 
-export function CatalogPage() {
+function Grid({ title, list }: { title: string; list: Course[] }) {
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-10 px-5 py-10 md:px-8 md:py-14">
-      <section className="flex flex-col gap-3">
-        <h1 className="max-w-2xl text-3xl font-semibold tracking-tight text-balance md:text-4xl">Learn infrastructure by running it.</h1>
-        <p className="max-w-2xl text-base leading-7 text-muted-foreground">
-          Short lessons, a terminal wired to a sandbox on your own machine, and exams that check what you really did.
-        </p>
-      </section>
+    <section className="flex flex-col gap-4">
+      <h2 className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">{title}</h2>
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {list.map((c) => (
+          <CourseCard key={c.id} course={c} />
+        ))}
+      </div>
+    </section>
+  )
+}
 
-      <section className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold">Courses</h2>
-        <div className="grid gap-4 md:grid-cols-2">
-          {courses.map((c) => (
-            <CourseCard key={c.id} course={c} />
-          ))}
-        </div>
-      </section>
+export function CatalogPage() {
+  const mine = useEnrolledCourses()
+  const rest = courses.filter((c) => !mine.includes(c))
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-5 py-10 md:px-8 md:py-14">
+      <header className="flex flex-col gap-3">
+        <h1 className="max-w-2xl text-3xl font-semibold tracking-tight text-balance md:text-4xl">Learn the tool, not the tutorial.</h1>
+        <p className="max-w-2xl text-base leading-7 text-muted-foreground">
+          Short lessons, a real terminal on a sandbox running on your own machine, and exams that grade what you actually ran.
+        </p>
+      </header>
+
+      {mine.length > 0 && <Grid title="Your courses" list={mine} />}
+      {rest.length > 0 && <Grid title={mine.length > 0 ? "More courses" : "Courses"} list={rest} />}
     </div>
   )
 }

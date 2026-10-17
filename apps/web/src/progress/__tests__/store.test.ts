@@ -52,7 +52,37 @@ test("a v1 store migrates on load", () => {
 })
 
 test("junk and nothing load as an empty store", () => {
-  expect(loadState("{nope", map)).toEqual({ v: 1, lessons: {}, exams: {} })
-  expect(loadState(null, map)).toEqual({ v: 1, lessons: {}, exams: {} })
-  expect(loadState(JSON.stringify({ v: 9 }), map)).toEqual({ v: 1, lessons: {}, exams: {} })
+  expect(loadState("{nope", map)).toEqual({ v: 1, lessons: {}, exams: {}, enrolled: {} })
+  expect(loadState(null, map)).toEqual({ v: 1, lessons: {}, exams: {}, enrolled: {} })
+  expect(loadState(JSON.stringify({ v: 9 }), map)).toEqual({ v: 1, lessons: {}, exams: {}, enrolled: {} })
+})
+
+test("a save from before enrolment counts the courses you have progress in", () => {
+  const s = loadState(
+    JSON.stringify({
+      v: 1,
+      lessons: { "docker/m06/volumes": { started: 1, items: {} } },
+      exams: { "rust/basics": { attempts: [], practical: {} } },
+    }),
+    map,
+  )
+  expect(Object.keys(s.enrolled).sort()).toEqual(["docker", "rust"])
+})
+
+test("a course you left stays left when the store loads again", () => {
+  const s = loadState(JSON.stringify({ v: 1, lessons: { "docker/m06/volumes": { started: 1, items: {} } }, exams: {}, enrolled: {} }), map)
+  expect(s.enrolled).toEqual({})
+})
+
+test("visiting a lesson enrolls you in its course", () => {
+  progress.visit("rust/ownership/moves")
+  expect(progress.get().enrolled.rust).toBeNumber()
+})
+
+test("leaving a course keeps the lessons you did", () => {
+  progress.enroll("docker")
+  progress.record("docker/m/l", "t", { ok: true })
+  progress.unenroll("docker")
+  expect(progress.get().enrolled.docker).toBeUndefined()
+  expect(progress.get().lessons["docker/m/l"]).toBeDefined()
 })

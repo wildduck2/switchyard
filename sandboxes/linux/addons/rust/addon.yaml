@@ -2,13 +2,16 @@ name: rust
 title: Rust
 description: >-
   Rust 1.99.0 with rustup and Cargo, the nightly with Miri, the tools and crates the course uses,
-  and rust-analyzer, CodeLLDB and Even Better TOML for VS Code.
-  About 3.7 GB on disk.
+  SQLite and a PostgreSQL server of your own, and rust-analyzer, CodeLLDB and Even Better TOML
+  for VS Code. About 4.2 GB on disk.
 install: |
   echo "Installing the compilers, debuggers and libraries the course uses"
   # build-essential's C toolchain without build-essential itself, which in 26.04 depends on the
   # Rust coreutils and so would swap out the base's GNU ones, for good: remove cannot swap them back
   packages install gcc g++ make libc6-dev pkg-config libssl-dev gdb lldb valgrind musl-tools ripgrep
+  # the two databases the applications part uses: SQLite as a file, and a PostgreSQL server of the
+  # learner's own on 127.0.0.1, with the client programs that talk to each from a shell
+  packages install sqlite3 postgresql postgresql-client
   # bindgen loads libclang and clang's own headers, from the LLVM release Ubuntu's lldb comes from,
   # without the static libraries in libclang-dev that bindgen never loads
   llvm=$(dpkg-query -W -f '${Depends}' lldb | sed -n 's/.*lldb-\([0-9][0-9]*\).*/\1/p')
@@ -110,6 +113,11 @@ install: |
       as_learner cargo install --list | grep -qxF "${crate%@*} v${crate#*@}:" ||
         as_learner env CARGO_TARGET_DIR="$w/target" cargo install -q --locked "$crate"
     done
+    # sqlx-cli runs the migrations and writes the offline query data the databases module's
+    # compile-time checks read; its default features bring a MySQL driver the course never uses
+    as_learner cargo install --list | grep -qxF "sqlx-cli v0.9.0:" ||
+      as_learner env CARGO_TARGET_DIR="$w/target" cargo install -q --locked sqlx-cli@0.9.0 \
+        --no-default-features --features rustls,sqlite,postgres
     # the course's crates, fetched now so that builds work offline (Cargo.lock pins them)
     echo "Fetching the crates the course uses"
     as_learner cargo fetch -q --locked --offline --manifest-path /opt/sy-crates/Cargo.toml 2>/dev/null ||
@@ -127,6 +135,8 @@ install: |
   printf '[registries.sy]\nindex = "sparse+http://127.0.0.1:3500/index/"\n' |
     install -m 644 -o learner -g learner /dev/stdin $h/.cargo/config.toml
   /usr/local/lib/sandbox/start.d/rust
+  # and the PostgreSQL cluster, made here once and started with every node from here on
+  /usr/local/lib/sandbox/start.d/postgres
   # every rustup proxy and installed tool on the PATH a check runs with, which has no login shell,
   # and the one VS Code runs with; the list tells the reset which programs are the install's
   for b in $h/.cargo/bin/*; do ln -sf "$b" /usr/local/bin/; done
@@ -152,8 +162,11 @@ remove: |
   # the registry's service first, found by its command line, and what it kept. The runner has
   # deleted its files by now
   pkill -x -f 'python3 /usr/local/lib/sandbox/sy-registry' || true
+  # the PostgreSQL cluster, stopped through pg_ctl so it writes its last checkpoint, and its files
+  pgb=$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1)
+  [ -z "$pgb" ] || runuser -u learner -- "$pgb/pg_ctl" -D /var/lib/sy-postgres -m fast -w stop >/dev/null 2>&1 || true
   rmdir /usr/local/lib/sandbox/start.d 2>/dev/null || true
-  rm -rf /var/lib/sy-registry /var/log/sy-registry.log
+  rm -rf /var/lib/sy-registry /var/log/sy-registry.log /var/lib/sy-postgres /var/log/sy-postgres.log
   # the links on the PATH, by the list the install wrote, the completions and the two programs
   if [ -f /usr/local/share/sandbox/cargo-bin ]; then
     while read -r b; do rm -f "/usr/local/bin/$b"; done </usr/local/share/sandbox/cargo-bin
@@ -164,7 +177,8 @@ remove: |
   # whose files the runner has deleted
   rm -rf /home/learner/.rustup /home/learner/.cargo /home/learner/.cache/miri /var/cache/sy-grade /opt/sy-crates
   # the packages, libclang among them when lldb says which release it is
-  set -- gcc g++ make libc6-dev pkg-config libssl-dev gdb lldb valgrind musl-tools ripgrep
+  set -- gcc g++ make libc6-dev pkg-config libssl-dev gdb lldb valgrind musl-tools ripgrep \
+    sqlite3 postgresql postgresql-client
   llvm=$(dpkg-query -W -f '${Depends}' lldb 2>/dev/null | sed -n 's/.*lldb-\([0-9][0-9]*\).*/\1/p')
   [ -z "$llvm" ] || set -- "$@" "libclang1-$llvm" "libclang-common-$llvm-dev"
   packages remove "$@"
@@ -190,4 +204,15 @@ reset: |
   # starts the registry again, with only its fixtures
   pkill -x -f 'python3 /usr/local/lib/sandbox/sy-registry'
   rm -rf /var/lib/sy-registry /home/learner/.cargo/registry/*/127.0.0.1-*
+  # the databases the learner made, and what was in them. The cluster itself stays, so the base's
+  # reset does not pay for initdb again; only the one database every lesson starts from is remade
+  pgb=$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1)
+  if [ -n "$pgb" ] && runuser -u learner -- "$pgb/pg_isready" -h 127.0.0.1 -p 5432 -q 2>/dev/null; then
+    runuser -u learner -- "$pgb/psql" -h 127.0.0.1 -p 5432 -d postgres -tAc \
+      "select datname from pg_database where not datistemplate and datname <> 'postgres'" |
+      while read -r db; do
+        [ -z "$db" ] || runuser -u learner -- "$pgb/dropdb" -h 127.0.0.1 -p 5432 --force "$db" 2>/dev/null
+      done
+    runuser -u learner -- "$pgb/createdb" -h 127.0.0.1 -p 5432 learner 2>/dev/null || true
+  fi
 memory: 2560

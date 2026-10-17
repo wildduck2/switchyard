@@ -315,6 +315,16 @@ it("gives the linux base the Rust add-on in place of the rust profile: the pinne
   expect(r.addon.remove).toContain("rm -rf /home/learner/.rustup /home/learner/.cargo /home/learner/.cache/miri")
   expect(r.addon.reset).not.toContain("/root/")
   expect(r.addon.reset).toContain("rustup override unset --path")
+  // the two services it starts from start.d: the course's registry, and the PostgreSQL cluster the
+  // applications part connects to, both the learner's own and both on 127.0.0.1
+  expect(r.addon.install).toContain("/usr/local/lib/sandbox/start.d/rust")
+  expect(r.addon.install).toContain("/usr/local/lib/sandbox/start.d/postgres")
+  expect(r.addon.install).toContain("packages install sqlite3 postgresql postgresql-client")
+  expect(r.addon.install).toContain("cargo install -q --locked sqlx-cli@0.9.0")
+  // the reset drops what the learner's lessons made, and leaves the cluster itself alone
+  expect(r.addon.reset).toContain('"$pgb/createdb" -h 127.0.0.1 -p 5432 learner')
+  expect(r.addon.reset).not.toContain("/initdb")
+  expect(r.addon.remove).toContain("rm -rf /var/lib/sy-registry /var/log/sy-registry.log /var/lib/sy-postgres")
   expect(r.files.map((f) => `${f.name} ${f.mode.toString(8)}`)).toEqual([
     "etc/profile.d/rust.sh 644",
     "home/learner/.gdbinit 644",
@@ -329,6 +339,9 @@ it("gives the linux base the Rust add-on in place of the rust profile: the pinne
     "usr/local/lib/sandbox/rust-projects/extension/extension.js 644",
     "usr/local/lib/sandbox/rust-projects/extension/package.json 644",
     "usr/local/lib/sandbox/rust-projects/extension/projects.js 644",
+    "usr/local/lib/sandbox/start.d/postgres 755",
+    "usr/local/lib/sandbox/start.d/rust 755",
+    "usr/local/lib/sandbox/sy-registry 755",
     "usr/local/share/sandbox/vscode/rust.json 644",
   ])
   // its own VS Code extension, packed in the node and installed as the pinned ones are, which keeps
