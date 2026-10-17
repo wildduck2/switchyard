@@ -330,6 +330,12 @@ exit 0
 - The run fails with exit 1. `main.c`, which calls `names_free`, runs clean, exit 0.
 - The Rust code is checked too. Its memory comes from Rust's default allocator, which calls the C library's `malloc` and `realloc`, and AddressSanitizer replaces those.
 
+The three crossings so far, side by side, with the rules they come down to:
+
+```diagram strings-across-the-boundary
+Strings across the boundary: borrowed each way, owned one way, and who has to free it.
+```
+
 ## A Rust value behind a pointer
 
 A Rust struct C never looks inside goes to C as a pointer, a handle. `Box::into_raw` turns a `Box` into a raw pointer, and `Box::from_raw` turns it back:

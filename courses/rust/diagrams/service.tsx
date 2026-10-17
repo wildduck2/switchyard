@@ -134,3 +134,92 @@ export function RequestPath({ caption }: { caption?: string }) {
     </Figure>
   )
 }
+
+/** the four refusals Json answers with, before the handler runs */
+const REFUSALS: [string, string][] = [
+  ["415", "no content-type: application/json"],
+  ["400", "the content type was right, the bytes are not JSON"],
+  ["422", "good JSON, missing a field the type requires"],
+  ["422", "good JSON, a field of the wrong type"],
+]
+
+/** which extractors may be arguments in any order, which one has to be last, and how each refuses */
+export function ExtractorOrder({ caption }: { caption?: string }) {
+  return (
+    <Figure
+      viewBox="0 0 980 600"
+      label="How a handler's arguments are filled from one request, and which of them has to come last. At the top, the request: a method, a path with an id in it, a query string, headers, and a body. Below it, the extractors that read the parts of a request — Path for the segments, Query for everything after the question mark, HeaderMap for the headers, State for what the router was built with. Any number of those may be arguments, in any order, because reading a part does not consume it. Then the one that consumes the body, Json: the body can only be read once, so it has to be the last argument of the handler. Below that, the four ways Json refuses a request before the handler ever runs: 415 Unsupported Media Type when there is no content-type of application/json, because the extractor checks the header before it reads a byte; 400 Bad Request when the content type was right and the bytes are not JSON, with the column the parse gave up at; 422 Unprocessable Entity when it is good JSON and the type requires a field that is missing; and 422 again when a field has the wrong type, with serde naming the field, what it found and what it wanted. A query string has only one failure, 400, because it is not a document that can be well-formed and wrong, and a parameter the type does not mention is ignored, which is what makes adding one to a client safe. At the bottom, what happens when the body extractor is not last: the handler stops being a handler, and the error is an unsatisfied Handler trait bound that does not say which argument is wrong — until the macros feature is on and the debug_handler attribute names the argument and the rule in one line."
+      caption={caption}
+    >
+      <Text x={20} y={24} anchor="start" bold size={14}>
+        one request, taken apart
+      </Text>
+      <Box
+        x={20}
+        y={40}
+        w={940}
+        h={56}
+        r={6}
+        tone="strong"
+        label="POST /p/7?limit=2&amp;tag=rust"
+        sub="a method, a path, a query string, headers, and a body"
+        mono
+      />
+      <Arrow
+        points={[
+          [490, 96],
+          [490, 118],
+        ]}
+        tone="strong"
+      />
+      {["Path<u32>", "Query<List>", "HeaderMap", "State<App>"].map((name, i) => (
+        <Box key={name} x={20 + i * 242} y={118} w={230} h={72} r={4} tone="accent" label={name} sub="a part: any number, any order" mono />
+      ))}
+      <Arrow
+        points={[
+          [490, 190],
+          [490, 212],
+        ]}
+      />
+      <Box
+        x={20}
+        y={212}
+        w={940}
+        h={72}
+        r={6}
+        tone="success"
+        label="Json<NewPaste>"
+        sub="consumes the body — so it is the last argument, and there is only one of it"
+        mono
+      />
+      <Text x={20} y={316} anchor="start" bold size={14}>
+        and the four ways it refuses, before the handler runs
+      </Text>
+      {REFUSALS.map(([status, why], i) => (
+        <Box key={`${status}-${why}`} x={20 + i * 242} y={334} w={230} h={86} r={4} tone="danger" label={status} sub={why} mono />
+      ))}
+      <Box x={20} y={442} w={460} h={70} r={4} tone="warning" label="a query string has one failure: 400" sub="it cannot be well-formed and wrong" mono />
+      <Box
+        x={500}
+        y={442}
+        w={460}
+        h={70}
+        r={4}
+        tone="muted"
+        label="a parameter the type does not mention is ignored"
+        sub="which is what makes adding one to a client safe"
+      />
+      <Box
+        x={20}
+        y={530}
+        w={940}
+        h={62}
+        r={6}
+        tone="danger"
+        label="Json first: the trait bound Handler<_, _> is not satisfied"
+        sub='with features = ["macros"], #[axum::debug_handler] names the argument and the rule'
+        mono
+      />
+    </Figure>
+  )
+}

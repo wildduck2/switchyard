@@ -203,6 +203,12 @@ warning: variable does not need to be mutable
 - `[4, 5, 6]`: the trailing comma is accepted, and the earlier calls, without one, still work. The same warning as before, from `my_vec![]`.
 - std's `vec!` is written the same way: `($($x:expr),+ $(,)?) => { ... };`.
 
+The matcher, the bindings it makes and the code the transcriber writes, with each part of the repetition named:
+
+```diagram macro-repetition
+One call matched by a repetition, the binding of $x for each item, and the three pushes written for them.
+```
+
 ## `+`, at least one
 
 ```console runnable

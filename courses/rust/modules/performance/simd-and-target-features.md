@@ -225,6 +225,12 @@ $ awk "/4simd10total_neon:\$/{f=1} /Lfunc_end/{f=0} f" "$S" | grep -E "fadd|ldr|
 
 Whether it is faster is a measurement, not a given: four lanes of `f32` is a quarter of the additions, but the tail, the alignment and the memory bandwidth all take their cut, and a short slice spends more time setting up than it saves. This module's benchmarking lesson is where that measurement belongs.
 
+The regrouping, drawn: four lanes carried through the loop and folded at the end.
+
+```diagram simd-lanes
+The same sum one at a time and four at a time, and what the build assumes about the processor.
+```
+
 ## Asking the processor
 
 The baseline is what the compiler may assume. What the processor can actually do is a run-time question, and the standard library answers it with a macro per architecture — the Reference: "Whether a feature is enabled can be checked at runtime using a platform-specific macro from the standard library, for instance is_x86_feature_detected or is_aarch64_feature_detected."

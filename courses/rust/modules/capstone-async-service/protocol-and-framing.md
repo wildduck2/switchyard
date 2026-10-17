@@ -717,6 +717,12 @@ $ cargo run -q --example frames
 - Four chunks, as a socket might deliver them. The first carries `PING` and the start of a `GET`, so one request comes out and four bytes stay. The second finishes the `GET` and starts a `SET` in the middle of its value: 21 bytes left over, which is the `SET` so far. The third finishes the value and brings `NOPE` with it, so a `Set` and an `ERR` come out of the same chunk and the buffer is empty.
 - The last chunk is `COUNT` with no newline. Nothing comes out and five bytes wait: a client that forgot the newline is a client the server is still waiting for, and the only thing that saves the server from waiting forever is the idle timeout in lesson 4.
 
+The four chunks, the frames they yielded and the bytes they left behind, with the two kinds of refusal underneath:
+
+```diagram line-framing
+A byte stream cut into request lines: what each chunk yields, what waits for the next one, and which refusals end the connection.
+```
+
 ## Clean
 
 ```console runnable

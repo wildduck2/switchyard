@@ -159,6 +159,12 @@ The example is built first and run directly, not through `cargo run`, and the la
 
 For 1000 lines the difference is small. A program that prints a million lines of that length makes a million system calls with `println!`, and about a thousand through a `BufWriter`. That's why `sweep`'s output will go through a `BufWriter`. The next sections show that `println!` has a bigger problem than speed.
 
+Both halves in one picture: how much a read returns, and how many writes the same thousand lines cost.
+
+```diagram buffer-and-syscalls
+The same bytes, and the system calls they take: the other end decides on the way in, the buffer decides on the way out.
+```
+
 ## A pipe that closes
 
 `head -n 1` prints the first line it reads, then exits, without reading the rest. What happens to `sweep`, which is still printing 19999 more lines? The braces group `sweep` and an `echo`, which prints `sweep`'s exit status on standard error, so `head` doesn't swallow it. Then `/dev/full`, a device that refuses every write as a full disk would:

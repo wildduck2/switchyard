@@ -211,6 +211,12 @@ rustc --crate-name today --edition=2024
 - `cargo build -v` prints each `rustc` command in full, and `grep -o` keeps the start of each one: Cargo passed `--edition=2015` for `legacy` and `--edition=2024` for `today`. Each crate is compiled by its own edition's rules, and the two link together like any other crates. The Book: "All Rust compiler versions support any edition that existed prior to that compiler's release, and they can link crates of any supported editions together."
 - That's the rule the guide calls the most important one: "crates in one edition must seamlessly interoperate with those compiled with other editions." A library doesn't have to move to a new edition when the programs that use it do, nor the other way round.
 
+One compiler, two sets of rules, one program:
+
+```diagram editions-in-one-build
+Two packages of different editions in the same build, and the four editions there are.
+```
+
 ## A package without the key
 
 The `edition` key is optional. Without it:

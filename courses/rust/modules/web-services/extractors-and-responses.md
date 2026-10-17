@@ -213,6 +213,12 @@ error: `Json<_>` consumes the request body and thus must be the last argument to
 
 One line, and the error names the argument and the rule. Turning the feature on costs a proc-macro dependency at compile time and nothing at run time, and a service with more than a couple of extractors per handler earns it back the first time something does not line up.
 
+One request taken apart into arguments, with every refusal the extractors answer on their own:
+
+```diagram extractor-order
+Which extractors may come in any order, which one has to be last, and the four ways a body is refused.
+```
+
 ## Headers in, headers out
 
 ```console runnable

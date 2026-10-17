@@ -582,6 +582,12 @@ Without spans, the line number would have to be in every message `take` and `par
 
 `#[instrument]` is for your own functions. For code you can't put an attribute on, the tracing docs show `in_scope`: "the Span struct has a in_scope() method which can be used to easily wrap synchronous code in a span." `info_span!("parse").in_scope(|| orders::parse(line))` enters the span for the closure only.
 
+One of those lines taken apart, and the spans it came out of:
+
+```diagram span-tree
+Two nested spans, the events inside them, and what a target filter takes out of the path.
+```
+
 ## Configuring the subscriber
 
 `fmt::init()` is the short form. `tracing_subscriber::fmt()` returns a builder that sets each part:
