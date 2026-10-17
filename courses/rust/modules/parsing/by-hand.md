@@ -110,6 +110,12 @@ the value is "café"
 
 That is why every position in this lesson is a byte offset. Slicing wants bytes — `&other[10..]` is the value `café`, and it works because 10 is an offset `char_indices` gave us. A character count would have been wrong by one by the end of the string, and `&other[..]` with an offset in the middle of the `é` would not be wrong, it would panic. Positions from `char_indices`, positions from `find`, and the `len()` of a string are all the same kind of number, and that kind is bytes.
 
+Here is the whole lesson in one picture: the string, the tokens cut out of it, and the tree built from the tokens, with every piece holding on to the bytes it came from.
+
+```diagram bytes-to-tree
+One filter through both passes: the bytes, the tokens cut out of them, and the tree, with every piece keeping the range it came from.
+```
+
 ## Tokens
 
 A token is a piece of the input that means something on its own: a word, a number, a quoted string, an operator. The lexer's whole job is to turn the input into a list of them, and to say where each one was:
