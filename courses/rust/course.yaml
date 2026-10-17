@@ -1,9 +1,9 @@
 id: rust
 title: Rust
 icon: rust
-status: draft
+status: published
 order: 2
-tagline: Ownership, traits, lifetimes, concurrency, async, macros and unsafe code, written in a sandbox that compiles and grades it.
+tagline: Ownership, traits, async and unsafe code.
 level: Beginner to advanced
 # the topics the catalog card shows under the course's thumbnail
 tags: ["Ownership", "Async", "Unsafe"]

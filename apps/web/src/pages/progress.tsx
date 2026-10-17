@@ -9,6 +9,8 @@ import type { Course } from "@switchyard/kit/types"
 import { Confirm } from "@/blocks/confirm"
 import { CourseIcon } from "@/blocks/course-icon"
 import { useCourseProgress, useEnrolledCourses } from "@/blocks/status"
+import { PAGE } from "@/blocks/page"
+import { cn } from "@/lib/utils"
 
 function CourseStats({ course }: { course: Course }) {
   const p = useCourseProgress(course)
@@ -107,7 +109,7 @@ export function ProgressPage() {
   const [msg, setMsg] = useState("")
   const mine = useEnrolledCourses()
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-5 py-10 md:px-8">
+    <div className={cn(PAGE, "flex flex-col gap-6 py-10")}>
       <header className="flex flex-col gap-2">
         <h1 className="text-3xl font-semibold tracking-tight">Progress</h1>
         <p className="text-muted-foreground">Saved in this browser.</p>

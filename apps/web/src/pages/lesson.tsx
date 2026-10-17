@@ -33,6 +33,7 @@ import { LessonResources } from "@/blocks/resources"
 import { SandboxGate } from "@/sandbox/sandbox-gate"
 import { TableOfContents } from "@/app/toc"
 import { NotFound } from "./not-found"
+import { PAGE } from "@/blocks/page"
 
 const KIND_LABEL: Record<Gradable["kind"], string> = { quiz: "question", command: "command", task: "task", exercise: "exercise", checklist: "checklist" }
 const KIND_ICON: Record<Gradable["kind"], LucideIcon> = {
@@ -168,7 +169,7 @@ function LessonView({ course, module, entry, lesson }: { course: Course; module:
   return (
     // the page's headings sit beside it once the column is wide enough for both
     <div className="@container">
-      <div className="mx-auto flex w-full max-w-3xl gap-8 px-5 py-10 md:px-8 @min-[60rem]:max-w-[64rem]">
+      <div className={cn(PAGE, "flex gap-8 py-10")}>
         <article ref={body} className="flex min-w-0 flex-1 flex-col gap-8">
           <HighlightsContext value={lesson.highlights ?? null}>
             <ModuleLinksContext value={links}>
@@ -309,7 +310,7 @@ export function LessonPage({ courseId, moduleId, lessonId }: { courseId: string;
     )
   if (state.status === "loading")
     return (
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-5 py-10 md:px-8">
+      <div className={cn(PAGE, "flex flex-col gap-4 py-10")}>
         <Skeleton className="h-4 w-48" />
         <Skeleton className="h-9 w-3/4" />
         <Skeleton className="h-4 w-full" />

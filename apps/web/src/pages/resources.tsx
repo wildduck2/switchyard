@@ -12,6 +12,7 @@ import { RESOURCE_KINDS, type Course, type Resource, type ResourceIndex, type Re
 import { domain, KINDS, ResourceRow } from "@/blocks/resources"
 import { useLessonLocked } from "@/progress/gating"
 import { NotFound } from "./not-found"
+import { PAGE } from "@/blocks/page"
 
 type Entry = Resource & { source?: boolean }
 interface LessonGroup {
@@ -271,7 +272,7 @@ export function ResourcesPage({ courseId, query }: { courseId: string; query: UR
   const course = getCourse(courseId)
   if (!course) return <NotFound />
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-5 py-10 md:px-8">
+    <div className={cn(PAGE, "flex flex-col gap-6 py-10")}>
       <header className="flex flex-col gap-2">
         {/* from md up the crumbs name the course */}
         <div className="flex items-center gap-2 text-sm text-muted-foreground md:hidden">

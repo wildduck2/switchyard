@@ -4,7 +4,7 @@ icon: rust
 # an outline: no lesson is written yet, so it stays a draft, shown in `bun run dev` only
 status: draft
 order: 6
-tagline: Atomics, async internals, verification, observability, releases and debugging labs, for Rust that already ships.
+tagline: Atomics, observability and shipping Rust.
 level: Advanced
 # the topics the catalog card shows under the course's name
 tags: ["Atomics", "Observability", "Releases"]
