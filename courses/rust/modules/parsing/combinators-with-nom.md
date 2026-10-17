@@ -651,6 +651,51 @@ options:
 explain: "Success in nom means a prefix was understood. `all_consuming` adds the demand that nothing is left, which is the difference between parsing a filter and parsing the first half of one."
 ```
 
+```quiz
+id: offset-by-subtraction
+question: "A nom error carries no position. How does the program report where the parse stopped?"
+options:
+  - text: "`input.len() - rest.len()`: the remaining input is a slice of the original, so the difference in lengths is the byte offset"
+    correct: true
+  - text: "By counting the newlines in the input before the error"
+    correct: false
+  - text: "By re-running the parse with a position-tracking input type, which is the only way"
+    correct: false
+  - text: "The error does carry one, under `Error::offset`"
+    correct: false
+explain: "It is the span of this module's first lesson, reconstructed by subtraction. What the error still cannot tell you is what was expected there."
+```
+
+```quiz
+id: sequence-rewinds
+question: "A tuple of three parsers is given input where the second one fails. Where is the input left?"
+options:
+  - text: "Where the whole sequence started — which is what makes `alt` work at all, because a branch that fails costs nothing"
+    correct: true
+  - text: "After the first parser, which succeeded"
+    correct: false
+  - text: "At the point the second parser gave up"
+    correct: false
+  - text: "At the end of the input, since the sequence cannot continue"
+    correct: false
+explain: "Each parser takes the input and gives back what is left, so a failing sequence simply never produces a new remainder. The caller still holds the one it passed in."
+```
+
+```quiz
+id: take-while1-minimum
+question: "What does the `1` in `take_while1` mean, and what goes wrong without it?"
+options:
+  - text: "At least one character: the version with no minimum succeeds on nothing at all, and inside a loop that is a parser that makes no progress and never ends"
+    correct: true
+  - text: "At most one character, so it takes a single byte when the test holds"
+    correct: false
+  - text: "One attempt, with no retry if the test fails"
+    correct: false
+  - text: "Nothing in particular: it is the name of the first of several variants"
+    correct: false
+explain: "The same `1` is in `many1`, `digit1` and `separated_list1`. A combinator that can succeed without consuming anything is the thing to check when a nom parser hangs."
+```
+
 ```task
 id: in-a-list
 title: "One of these"

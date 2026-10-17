@@ -258,6 +258,36 @@ options:
 explain: "That is why the next lessons use structs for anything with real fields, and leave `json!` for one-off answers like a health check."
 ```
 
+```quiz
+id: what-it-does-not-do
+question: "The spec says there is no login, no user and no permission. Is that a gap?"
+options:
+  - text: "No: it is a decision, and it says where the service is meant to run — behind something that does authenticate — which is as much a part of the shape as the five routes"
+    correct: true
+  - text: "Yes: a service on a port without authentication is unfinished whatever the spec says"
+    correct: false
+  - text: "No, because the capstone adds it in the last lesson"
+    correct: false
+  - text: "Yes, but only for the HTTP side; the command-line face needs none"
+    correct: false
+explain: "What a program does not do is as much a decision as what it does, and writing it down is what stops it being an oversight. The same spec rules out paging beyond `limit` and deleting, for the same reason."
+```
+
+```quiz
+id: notfound-carries-nothing
+question: "`Error::NotFound` carries no data and `Error::BadRequest` carries a string. Why the asymmetry?"
+options:
+  - text: "Not finding an event is one fact with nothing to add, so its words live in the match arm — a bad request is many different mistakes, and only the place that found one knows which"
+    correct: true
+  - text: "Because a 404 has no body, so there is nothing to carry"
+    correct: false
+  - text: "Because a `String` in an enum variant costs an allocation, and 404 is the common case"
+    correct: false
+  - text: "Because the 404 is axum's own answer and the service does not write it"
+    correct: false
+explain: "An enum variant carries what the answer needs and no more. When every 404 would say the same sentence, that sentence belongs in the one place that writes it."
+```
+
 ```task
 id: a-version-route
 title: A route that knows the package's version

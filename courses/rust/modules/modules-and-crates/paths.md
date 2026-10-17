@@ -435,6 +435,21 @@ options:
 explain: "`Self` in an `impl` is the type being implemented, so `Self::new` is that type's associated function."
 ```
 
+```quiz
+id: where-the-keywords-go
+question: "Which of these is a path the compiler accepts?"
+options:
+  - text: "`crate::front_of_house::add_to_waitlist()` — `crate` may only be the first segment, and `super` may only lead, so neither can appear in the middle"
+    correct: true
+  - text: "`super::deliver_order()` written at the crate root"
+    correct: false
+  - text: "`front_of_house::crate::front_of_house::add_to_waitlist()`"
+    correct: false
+  - text: "`front_of_house::super::add_to_waitlist()`"
+    correct: false
+explain: "Both of the refused forms are E0433: one would go above the crate root, which has no parent, and the other puts `crate` where only a module name belongs."
+```
+
 ```command
 id: explain-e0433
 question: Ask the compiler to explain E0433, the error for a path that goes through a module or crate that can't be found.

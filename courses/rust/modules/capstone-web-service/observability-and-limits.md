@@ -271,6 +271,36 @@ options:
 explain: "The outermost layer sees the answer last. Logging belongs outside everything whose answers you want recorded."
 ```
 
+```quiz
+id: timeout-drops-the-future
+question: "A handler is still working when the timeout layer's deadline passes. What happens to it?"
+options:
+  - text: "Its future is dropped where it was: the locals are dropped, nothing after the current await runs, and the client gets a 408 with no body"
+    correct: true
+  - text: "It is told to stop, and gets a chance to clean up before the answer goes out"
+    correct: false
+  - text: "It runs to completion and its answer is thrown away"
+    correct: false
+  - text: "It is moved to a blocking thread so the request can be answered"
+    correct: false
+explain: "Cancellation in async Rust is a drop, and that is the thing to hold on to: a half-finished write to a database is half finished, and a deadline is not a transaction."
+```
+
+```quiz
+id: default-log-filter
+question: "The service has `eventd=info,tower_http=info` written in its source. When does that string apply?"
+options:
+  - text: "Only when `RUST_LOG` says nothing — an operator who sets the variable replaces it entirely"
+    correct: true
+  - text: "Always, with `RUST_LOG` added on top of it"
+    correct: false
+  - text: "Only in the release profile, where `RUST_LOG` is not read"
+    correct: false
+  - text: "Never: it is the fallback for the library, and the binary always sets its own"
+    correct: false
+explain: "A service with no default starts silent on a machine where nobody thought to set the variable, which is the one moment the log was going to be needed."
+```
+
 ```task
 id: how-much-will-you-read
 title: How much will you read

@@ -733,6 +733,21 @@ options:
 explain: "A derive works from the fields. Add `#[derive(Debug)]` to `Rectangle`, and `Layout`'s derive compiles."
 ```
 
+```quiz
+id: the-alternate-flag
+question: "What does the `#` in `{rect1:#?}` ask for?"
+options:
+  - text: "The alternate form of `Debug`: one field per line, indented, with a comma after every field including the last"
+    correct: true
+  - text: "A hexadecimal rendering of the struct's bytes"
+    correct: false
+  - text: "`Display` instead of `Debug`, when the type has one"
+    correct: false
+  - text: "The field names only, without their values"
+    correct: false
+explain: "It is the same flag that turns `{:x}` into `{:#x}` with its `0x` prefix. What alternate means is decided by the trait that is formatting."
+```
+
 ```command
 id: run-without-stderr
 question: Run the package quietly and throw away everything it prints to stderr, so only stdout shows.

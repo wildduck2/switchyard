@@ -558,6 +558,21 @@ options:
 explain: "Coverage finds what isn't tested. Whether the tests are good is the bugs they catch."
 ```
 
+```quiz
+id: a-double-keeps-the-promise
+question: "`Clock::now` is documented as seconds since the Unix epoch. A fake returns milliseconds. What goes wrong?"
+options:
+  - text: "The tests pass and the program sends its reminders at the wrong time: a double has to keep the trait's promises, because that is all the code under test knows"
+    correct: true
+  - text: "The fake will not compile, since the unit is part of the type"
+    correct: false
+  - text: "Nothing, as long as every test uses the same fake"
+    correct: false
+  - text: "The real implementation catches it, because both are tested together"
+    correct: false
+explain: "A double is a second implementation of a promise written down in prose. Everything the tests prove is relative to it, which is why the units, the ranges and the error cases have to match the real one."
+```
+
 ```command
 id: run-instrumented
 question: "Run the unit and integration tests with coverage counters."

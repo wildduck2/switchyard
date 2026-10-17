@@ -643,6 +643,21 @@ options:
 explain: "Check all of an output you control, and only parts of one you don't, such as the layout of `--help`."
 ```
 
+```quiz
+id: dont-pin-generated-help
+question: "A test checks the program's `--help`. What should it assert?"
+options:
+  - text: "That certain elements are present, with a predicate such as `contains` — the exact layout is generated for you and will change when the generator does"
+    correct: true
+  - text: "The whole text, so that any change to the help is caught"
+    correct: false
+  - text: "Only the exit status, since help text is not behaviour"
+    correct: false
+  - text: "The line count, which is stable across versions of the argument parser"
+    correct: false
+explain: "The same guide gives the wider rule: integration tests cover the kinds of behaviour a user can observe, with examples rather than every edge case, and unit tests take the edges."
+```
+
 ```command
 id: one-test-file
 question: "Run only the integration tests in `tests/cli.rs`."

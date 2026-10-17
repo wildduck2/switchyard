@@ -937,6 +937,21 @@ options:
 explain: "Padding keeps every `User` in an array, and every pointer and `u64` inside it, on an 8-byte boundary. The compiler reorders fields by default to keep padding small; `#[repr(C)]` keeps the declared order."
 ```
 
+```quiz
+id: reference-fields-need-a-lifetime
+question: "A struct's fields are changed from `String` to `&str`. What does the compiler say?"
+options:
+  - text: "E0106, missing lifetime specifier, once per reference field, with a suggestion to introduce `<'a>` on the struct"
+    correct: true
+  - text: "Nothing: a `&str` field borrows from wherever the value came from"
+    correct: false
+  - text: "E0382, because the struct would move out of the string it borrows"
+    correct: false
+  - text: "A warning that owned fields are preferred"
+    correct: false
+explain: "A struct may hold references, and saying so means naming a lifetime: the data has to be valid for as long as the struct is. Until lifetimes are introduced, give structs owned fields."
+```
+
 ```command
 id: new-package
 question: Make a new binary package named `structs` in the current folder.

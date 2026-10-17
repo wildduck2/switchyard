@@ -528,6 +528,51 @@ options:
 explain: "`file` says `statically linked`: everything the program needs is in the file."
 ```
 
+```quiz
+id: the-six-week-train
+question: "What is on each of Rust's three channels?"
+options:
+  - text: "nightly, built from the main branch each night with every unstable feature; beta, the next stable release being tested for six weeks; and stable, released every six weeks"
+    correct: true
+  - text: "nightly for development, beta for release candidates chosen by hand, and stable once a year"
+    why: "The schedule is the point: six weeks, like clockwork, with no hand-picking."
+  - text: "Three levels of optimization for the same compiler"
+    why: "A channel is which code the compiler was built from, not how it was built."
+  - text: "nightly and beta for Rust's own developers, and stable for everyone else"
+    why: "Nightly is where unstable features are tried by anybody who needs them, which is why a crate can ask for it."
+explain: "The promise behind the arrangement is the one in the Book: you should never have to fear upgrading to a new version of stable Rust."
+```
+
+```quiz
+id: a-toolchain-name
+question: "`nightly-2026-10-11-aarch64-unknown-linux-gnu` — what are the three parts?"
+options:
+  - text: "The channel or version, an optional date, and the host triple: one installed copy of the compiler and its tools"
+    correct: true
+  - text: "The channel, the release date of the host system and the architecture"
+    why: "The date is the nightly's own, and the last part is the whole host triple rather than only the architecture."
+  - text: "The channel, a build number and the target it cross-compiles to"
+    why: "Targets are added to a toolchain with `rustup target`; the triple in the name is the host it runs on."
+  - text: "The version, the install date and the profile"
+    why: "A profile chooses which components are installed and does not appear in the name."
+explain: "`rustup --version` also prints two `info:` lines, because rustup's own version has nothing to do with Rust's and the question is almost always about the compiler."
+```
+
+```quiz
+id: rustup-check-lists-the-nightly
+question: "`rustup check` on a machine with 1.99.0 and a nightly installed lists only the nightly. Why?"
+options:
+  - text: "`1.99.0` names one exact release, which never changes, while `nightly` names a channel that moves — so only the second can have something newer"
+    correct: true
+  - text: "Because `check` only looks at the active toolchain"
+    why: "It asks about the installed ones; the stable release simply has no update to report under that name."
+  - text: "Because a version-named toolchain has to be updated with `rustup update` instead"
+    why: "There is nothing to update: the release it names is fixed."
+  - text: "Because the nightly was installed more recently"
+    why: "Install order has nothing to do with it."
+explain: "`check` asks the release servers what is new and installs nothing, which makes it the safe command to run before deciding to update."
+```
+
 ## rustup's commands
 
 ```console runnable

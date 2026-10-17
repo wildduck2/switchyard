@@ -839,6 +839,21 @@ options:
 explain: "Trait implementations follow the orphan rule. A user who needs `Hash` on your type can only wrap it in a newtype."
 ```
 
+```quiz
+id: default-and-update-syntax
+question: "A settings struct derives `Default`. What does `Settings { width: 120, ..Default::default() }` give, and when does the derive stop working?"
+options:
+  - text: "That width with every other field at its own type's default — and the derive fails when a field's type has no `Default` of its own"
+    correct: true
+  - text: "That width and every other field left uninitialised, which the compiler then refuses"
+    correct: false
+  - text: "A clone of a hidden default instance, so the derive needs `Clone` as well"
+    correct: false
+  - text: "That width with the other fields zeroed, whatever their types"
+    correct: false
+explain: "Each field gets its own type's default: 0 for a number, the empty string, `false`, an empty vector. A field whose type derives nothing is E0277, with the help pointing at the type to annotate."
+```
+
 ```command
 id: explain-e0204
 question: Every error above ends with a hint for the long explanation. Ask the compiler to explain E0204.

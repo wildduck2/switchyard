@@ -1,4 +1,4 @@
-import { ArrowRightIcon, CheckIcon, LockIcon, PlusIcon } from "lucide-react"
+import { ArrowRightIcon, CheckIcon, PlusIcon } from "lucide-react"
 import { CourseIcon, courseColor } from "@/blocks/course-icon"
 
 import { courses, type FlatLesson, flatLessons } from "@/content"
@@ -44,40 +44,25 @@ function CourseCard({ course }: { course: Course }) {
   const next = useContinue(course)
   const enrolled = useEnrolled(course.id)
   const complete = p.ready > 0 && p.done >= p.ready
-  // a course still being written is on the shelf, not on sale: it is shown, and nothing on it works
-  const locked = course.status !== "published"
   return (
     <article
       style={{ "--brand": courseColor(course.icon) } as React.CSSProperties}
-      className={cn(
-        "group relative flex flex-col overflow-hidden rounded-2xl border bg-card transition-colors duration-200 focus-within:border-[color-mix(in_oklab,var(--brand)_45%,var(--border))]",
-        locked && "opacity-65",
-      )}
+      className="group relative flex flex-col overflow-hidden rounded-2xl border bg-card transition-colors duration-200 focus-within:border-[color-mix(in_oklab,var(--brand)_45%,var(--border))]"
     >
       <div className="flex h-40 items-center justify-center border-b" style={{ backgroundColor: "color-mix(in oklab, var(--brand) 10%, var(--card))" }}>
-        <CourseIcon icon={course.icon} brand className={cn("size-20 transition-transform duration-200", !locked && "group-hover:scale-105")} />
+        <CourseIcon icon={course.icon} brand className="size-20 transition-transform duration-200 group-hover:scale-105" />
       </div>
 
       <div className="flex flex-1 flex-col gap-3 border-b p-5">
         <h3 className="text-lg font-semibold tracking-tight">
-          {locked ? (
-            course.title
-          ) : (
-            <a href={`#/learn/${course.id}`} className="before:absolute before:inset-0 before:rounded-2xl focus-visible:outline-none">
-              {course.title}
-            </a>
-          )}
+          <a href={`#/learn/${course.id}`} className="before:absolute before:inset-0 before:rounded-2xl focus-visible:outline-none">
+            {course.title}
+          </a>
         </h3>
 
         <p className="-mt-1.5 line-clamp-1 text-xs text-muted-foreground">{course.tagline}</p>
 
         <div className="flex flex-wrap gap-1.5">
-          {locked && (
-            <Badge variant="outline" size="sm" className="font-medium text-muted-foreground">
-              <LockIcon />
-              Coming soon
-            </Badge>
-          )}
           <LevelBadge level={course.level} />
           <Badge variant="secondary" size="sm" className="font-normal tabular-nums">
             {lessonCount(p.ready, p.total)}
@@ -99,11 +84,7 @@ function CourseCard({ course }: { course: Course }) {
 
       {/* above the title's stretched link, so the button is what a click on the foot does */}
       <div className="relative z-10 p-4">
-        {locked ? (
-          <Button variant="outline" className="w-full" disabled>
-            Being written
-          </Button>
-        ) : !enrolled ? (
+        {!enrolled ? (
           <Button variant="outline" className="w-full" onClick={() => progress.enroll(course.id)}>
             <PlusIcon />
             Enroll

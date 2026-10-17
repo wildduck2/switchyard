@@ -33,14 +33,16 @@ function seedFrom(stashes: Record<string, number>) {
   return { code: r.exitCode, log: log.map((l) => l.split(cache).join("<cache>")) }
 }
 
+// each of these spawns a shell, which spawns two more: the default 5 seconds is a bet on how
+// busy the machine is, and a lost bet kills the shell halfway and reads the half-written log
 it("seeds from the newest complete stash of another version, its names changed as asked", () => {
   expect(seedFrom({ "stash-old.tar.zst": 300, "stash-older.tar.zst": 600, "stash-new.tar.zst": 10, "stash-newest.tar.zst.part": 5 })).toEqual({
     code: 0,
     log: ["zstd -tq <cache>/stash-old.tar.zst", "tar -C / --zstd --transform s,^root/,home/learner/, -xf <cache>/stash-old.tar.zst"],
   })
-})
+}, 30_000)
 
 it("fails with no stash of another version, so the install builds everything", () => {
   expect(seedFrom({ "stash-new.tar.zst": 10, "stash-newest.tar.zst.part": 5 }).code).toBe(1)
   expect(seedFrom({}).code).toBe(1)
-})
+}, 30_000)

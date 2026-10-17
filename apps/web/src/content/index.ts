@@ -1,16 +1,22 @@
 import { useEffect, useState } from "react"
-import { courses, loadExam, loadLesson, loadResources } from "virtual:courses"
+import { courses as written, loadExam, loadLesson, loadResources } from "virtual:courses"
 
 import { buildAliasMap } from "@switchyard/kit/aliases"
 import type { Course, Exam, Gradable, Lesson, Module, ResourceIndex } from "@switchyard/kit/types"
 import type { Known } from "@/app/router"
 
-export { courses }
+/**
+ * The shelf: the courses on offer, which is what the catalog, the sidebar and search are built
+ * from. A course still being written is not one of them — the build leaves drafts out altogether,
+ * and in dev, where they are here, this is what keeps them off the shelf. Whoever is writing one
+ * still reaches it, and every page of it, by its own URL.
+ */
+export const courses = written.filter((c) => c.status === "published")
 
-export const getCourse = (id: string): Course | undefined => courses.find((c) => c.id === id)
+export const getCourse = (id: string): Course | undefined => written.find((c) => c.id === id)
 
 /** old module and lesson ids, for redirects and saved progress */
-export const aliasMap = buildAliasMap(courses)
+export const aliasMap = buildAliasMap(written)
 
 export const known: Known = {
   module: (c, m) => !!getCourse(c)?.modules.some((x) => x.id === m),

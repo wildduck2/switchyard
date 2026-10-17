@@ -444,6 +444,66 @@ options:
 explain: With the code at `src/main.rs`, the default place, no `[[bin]]` section is needed.
 ```
 
+```quiz
+id: what-cargo-new-writes
+question: "`cargo new hello_cargo` in an empty folder. What is in the package afterwards?"
+options:
+  - text: "`Cargo.toml`, `src/main.rs` with a hello world in it, a `.gitignore` holding `/target`, and a new Git repository — and no Git files at all if the folder is already inside one"
+    correct: true
+  - text: "`Cargo.toml` and an empty `src/`, for you to add a file to"
+    why: "Cargo writes `src/main.rs` so the package builds immediately."
+  - text: "`Cargo.toml`, `src/main.rs` and `Cargo.lock`"
+    why: "The lock file is written by the first build, not by `cargo new`."
+  - text: "The same files, and a Git repository whichever folder you are in"
+    why: "Inside an existing repository Cargo makes none, and `--vcs none` skips them anywhere."
+explain: "`/target` is ignored because everything in it can be built again and it gets large. The top of the package is for readmes and configuration; code lives under `src`."
+```
+
+```quiz
+id: cargo-lock-version-4
+question: "A fresh `Cargo.lock` starts with `version = 4`. What is that the version of?"
+options:
+  - text: "The lock file's own format — nothing in the project is at version 4"
+    correct: true
+  - text: "The package, which Cargo bumps on every build"
+    why: "The package's version is in `Cargo.toml`, and the lock repeats it under `[[package]]`."
+  - text: "The fourth resolution of the dependency graph"
+    why: "The lock is rewritten, not numbered by generation."
+  - text: "Cargo's own version"
+    why: "Cargo prints that with `cargo --version`; the format number changes far more rarely."
+explain: "The other thing worth knowing about this file: commit it with a program, so every build of that commit uses the same versions."
+```
+
+```quiz
+id: cargo-build-verbose
+question: "`cargo build -v` prints a long `rustc` command. Where did everything in it come from?"
+options:
+  - text: "The manifest, the profile and Cargo's layout: the crate name and edition from `Cargo.toml`, the debug information from the dev profile, the output and cache directories from `target/`"
+    correct: true
+  - text: "Cargo's own defaults, which is why the command is the same for every package"
+    why: "The crate name, the edition and the hashes differ per package."
+  - text: "A configuration file in `~/.cargo`, which `-v` reads"
+    why: "A config file can add to it, but what is shown here is built from this package."
+  - text: "The `rustc` wrapper, which assembles the arguments itself"
+    why: "The command names the toolchain's real `rustc` by its full path, with no wrapper in the way."
+explain: "It is worth reading once. Everything Cargo does for you is in that line: the edition, the crate type, the error format it parses back, and where compiled dependencies are found."
+```
+
+```quiz
+id: editions-in-the-manifest
+question: "`edition = \"2024\"` is in a new package's manifest. What does that line mean for building it?"
+options:
+  - text: "The package says which edition its code is written in, and every compiler still builds every edition — which is how Rust changes a little syntax every few years without breaking old code"
+    correct: true
+  - text: "The package needs a compiler released in 2024 or later"
+    why: "An edition is not a minimum version; the `rust-version` key is the field for that."
+  - text: "Dependencies have to be on the same edition"
+    why: "Each package chooses its own, and crates on different editions build together."
+  - text: "It selects which standard library is linked"
+    why: "The standard library is the toolchain's; the edition changes the language the crate is parsed as."
+explain: "That is why a crate written years ago still compiles with today's compiler, and why an example from an older edition may need one line changed rather than a different toolchain."
+```
+
 ```command
 id: run-with-args
 question: Build and run the package in the current folder, passing it the two arguments `a` and `b`.

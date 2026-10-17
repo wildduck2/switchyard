@@ -402,6 +402,36 @@ options:
 explain: "And the checksum in that table is also what makes editing an applied migration an error rather than a silent divergence."
 ```
 
+```quiz
+id: default-features-false
+question: "The sqlx dependency is written with `default-features = false` and four features chosen by hand. What does that avoid?"
+options:
+  - text: "A TLS stack and a second async runtime, which the defaults pull in and this service never uses"
+    correct: true
+  - text: "The macros, which would need a database at build time"
+    correct: false
+  - text: "The migration runner, which the service calls explicitly instead"
+    correct: false
+  - text: "Nothing in particular: it is a style choice about being explicit"
+    correct: false
+explain: "It is the habit worth keeping with this crate. Four named features compile faster, link smaller and leave nothing in the binary whose updates you then have to care about."
+```
+
+```quiz
+id: events-db-appeared
+question: "A file called `events.db` appears in whichever directory the command was run from. Who made it, and what decides where?"
+options:
+  - text: "The first `open`, because the URL ends in `mode=rwc` — and the path comes from `EVENTD_DB`, which falls back to a relative file name"
+    correct: true
+  - text: "The migration runner, which creates the database before applying the first file"
+    correct: false
+  - text: "sqlx, which always creates a database that is not there"
+    correct: false
+  - text: "The `CREATE TABLE` in the migration, which SQLite answers by making the file"
+    correct: false
+explain: "A relative path means the service's data follows the working directory, which is a surprise the first time it is started from somewhere else. The environment variable is the one knob that fixes it."
+```
+
 ```task
 id: counts-by-level
 title: How many of each

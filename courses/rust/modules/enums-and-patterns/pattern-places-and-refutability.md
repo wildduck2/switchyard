@@ -467,6 +467,21 @@ options:
 explain: "E0005's note says it: `let` needs an irrefutable pattern, \"like a `struct` or an `enum` with only one variant\"."
 ```
 
+```quiz
+id: irrefutable-where-refutable-expected
+question: "`if let (a, b) = pair { … }` — the pattern fits every pair. What happens?"
+options:
+  - text: "It compiles and runs, with a warning from `irrefutable_let_patterns` saying the `if let` is useless and to write a plain `let`"
+    correct: true
+  - text: "E0005, a refutable pattern in a local binding"
+    correct: false
+  - text: "An error: `if let` requires a pattern that can fail"
+    correct: false
+  - text: "Nothing at all: an irrefutable pattern is always welcome"
+    correct: false
+explain: "The same lint reports an `else` that can never run. Both are warnings rather than errors, because the code does what it says — there is simply a shorter and clearer way to say it."
+```
+
 ```command
 id: explain-e0005
 question: Ask the compiler to explain E0005, the error for a refutable pattern in a `let`.

@@ -736,6 +736,51 @@ options:
 explain: "A stack overflow in Rust is an abort, not a panic: it cannot be caught, and the whole process goes down. The only defence is to count the levels on the way in."
 ```
 
+```quiz
+id: box-in-the-tree
+question: "`Expr::And` holds two `Box<Expr>` rather than two `Expr`. What forces that?"
+options:
+  - text: "A type cannot contain itself: the size of an `Expr` would have to include the size of an `Expr`, and the box makes the field a pointer of known size"
+    correct: true
+  - text: "The borrow checker, which refuses a self-referential type"
+    correct: false
+  - text: "Nothing forces it: it is there so the tree can be moved cheaply"
+    correct: false
+  - text: "The need to share subtrees between branches"
+    correct: false
+explain: "Every tree in Rust meets this on its first node. The alternatives are the same idea with a different pointer — `Rc` when the subtree is shared, an index into a vector when the whole tree lives in one allocation."
+```
+
+```quiz
+id: left-associativity-from-the-loop
+question: "`a and b and c` parses to `(and (and a b) c)`. Where does that grouping come from?"
+options:
+  - text: "The loop: the function keeps the tree it has built so far and puts the next operand on the right of it, so the first pair ends up deepest"
+    correct: true
+  - text: "A rule in the grammar that declares `and` left associative"
+    correct: false
+  - text: "The order the tokens arrive in, which no parser can change"
+    correct: false
+  - text: "The `Box`, which forces the left-hand side to be built first"
+    correct: false
+explain: "A right-associative operator is the same function written with recursion on the right instead of a loop. Associativity is not a separate feature; it is which side the parser comes back to."
+```
+
+```quiz
+id: pratt-table
+question: "An expression language grows to twelve precedence levels. What does the Pratt shape give that a function per level does not?"
+options:
+  - text: "A table: each operator is a row saying how tightly it holds, so a new one is a row rather than a new function and an edit to two existing ones — and the trees are identical"
+    correct: true
+  - text: "Faster parsing, because there are fewer function calls"
+    correct: false
+  - text: "Protection from deep nesting, because there is only one recursive function"
+    correct: false
+  - text: "Support for left-recursive grammars, which the layered shape cannot have"
+    correct: false
+explain: "Both shapes produce the same trees for the same input. The choice is about how the parser is edited, and twelve levels is where the table starts paying."
+```
+
 ```task
 id: not
 title: "not"

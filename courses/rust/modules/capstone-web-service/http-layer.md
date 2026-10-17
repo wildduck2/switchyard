@@ -373,6 +373,36 @@ options:
 explain: "Same event, two audiences. The status tells the client what to do about it, and the detail stays where it can be read by the people on call."
 ```
 
+```quiz
+id: refusals-are-not-our-shape
+question: "The five refusals the extractors produce are plain text or an empty body, not the service's `error` field. What does that mean for a client?"
+options:
+  - text: "A client that parses every answer as JSON has to cope with answers that are not: the service's one shape covers what the handlers refuse, and the extractors refuse in their own words"
+    correct: true
+  - text: "Nothing: axum converts them into the service's error type before sending"
+    correct: false
+  - text: "They are a bug in the handlers, which should have validated the input themselves"
+    correct: false
+  - text: "A client should treat any non-JSON answer as a 500"
+    correct: false
+explain: "The fix, when it is worth it, is an extractor of your own that wraps the built-in one and converts its rejection into your shape. The honest first step is knowing the gap is there."
+```
+
+```quiz
+id: serde-default-limit
+question: "`ListQuery` has `#[serde(default = \"twenty\")]` on its `limit` field. What happens on a request with no `limit` parameter?"
+options:
+  - text: "The named function is called and supplies the value, so the handler always has a number and never a missing one"
+    correct: true
+  - text: "The field is `None`, and the handler picks a default"
+    correct: false
+  - text: "The request is refused with a 400, since the field is not an `Option`"
+    correct: false
+  - text: "The field takes the type's own default, which for a number is zero"
+    correct: false
+explain: "The plain `#[serde(default)]` would give zero, which is a limit that returns nothing. Naming a function is how a default that is not the type's zero gets written down."
+```
+
 ```task
 id: only-levels-we-know
 title: Only the levels the service knows

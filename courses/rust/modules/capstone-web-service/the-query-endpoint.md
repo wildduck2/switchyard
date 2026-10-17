@@ -624,6 +624,36 @@ options:
 explain: "Silently dropping part of a filter is worse than refusing it, because the answer looks right."
 ```
 
+```quiz
+id: max-depth
+question: "`MAX_DEPTH` is a constant in the filter module. What is it defending against?"
+options:
+  - text: "A filter of a thousand open brackets: `primary` calls `or` calls `and` calls `primary`, and the string comes from outside, so without a limit the stack is a denial of service in one parameter"
+    correct: true
+  - text: "A filter that compares too many fields at once, which would make the SQL too long"
+    correct: false
+  - text: "A query that joins too many tables"
+    correct: false
+  - text: "A lexer loop that makes no progress on unusual input"
+    correct: false
+explain: "Depth is the recursive-descent parser's one structural weakness, and it only matters when somebody else chooses the input. A service is exactly that case."
+```
+
+```quiz
+id: where-renamed
+question: "The query parameter is `where` and the Rust field is `filter`. What makes the two line up?"
+options:
+  - text: "`#[serde(rename = \"where\")]`: the wire name is what the parameter should be called and `where` is a keyword in Rust, so the field takes another name and the attribute maps it"
+    correct: true
+  - text: "A raw identifier, `r#where`, which serde reads without the prefix"
+    correct: false
+  - text: "axum, which lowercases and strips keywords from parameter names"
+    correct: false
+  - text: "Nothing: the parameter is read by hand out of the query string"
+    correct: false
+explain: "The same attribute solved the opposite problem in the clients lesson, where the Rust name was the good one and the wire wanted something else. It is the seam between two naming conventions, used in both directions."
+```
+
 ```task
 id: a-contains-operator
 title: An operator for part of a message

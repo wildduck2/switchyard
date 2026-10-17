@@ -49,12 +49,13 @@ const welcome = (token: string): ServerMsg => ({
 })
 
 const g = globalThis as unknown as Record<string, unknown>
-const NAMES = ["WebSocket", "window", "document", "localStorage"]
-const before = new Map(NAMES.map((k) => [k, g[k]]))
 const store = new Map<string, string>()
+// the fakes go on as descriptors and come off the same way: a global one of these names already
+// holds may be non-writable, and plain assignment onto that throws instead of replacing it
+const before = new Map<string, PropertyDescriptor | undefined>()
 beforeAll(() => {
   const listen = { addEventListener() {}, dispatchEvent() {} }
-  Object.assign(g, {
+  const fakes: Record<string, unknown> = {
     WebSocket: FakeSocket,
     window: { ...listen, location: { protocol: "http:" } },
     document: { ...listen, visibilityState: "visible" },
@@ -63,10 +64,24 @@ beforeAll(() => {
       setItem: (k: string, v: string) => store.set(k, v),
       removeItem: (k: string) => store.delete(k),
     },
-  })
+  }
+  for (const [name, value] of Object.entries(fakes)) {
+    const was = Object.getOwnPropertyDescriptor(g, name)
+    before.set(name, was)
+    try {
+      Object.defineProperty(g, name, { value, writable: true, configurable: true })
+    } catch (e) {
+      // a global that cannot be stood in for at all is worth naming: the runtime, not the test,
+      // decides which of these four it keeps to itself, and it differs between machines
+      throw new Error(`the global ${name} will not take a stand-in: ${JSON.stringify(was)}`, { cause: e })
+    }
+  }
 })
 afterAll(() => {
-  for (const [k, v] of before) g[k] = v
+  for (const [name, was] of before) {
+    if (was) Object.defineProperty(g, name, was)
+    else Reflect.deleteProperty(g, name)
+  }
 })
 beforeEach(() => {
   store.clear()

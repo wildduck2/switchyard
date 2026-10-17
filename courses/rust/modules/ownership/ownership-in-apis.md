@@ -480,6 +480,21 @@ options:
 explain: "Small `Copy` types go by value. The API Guidelines use `f64::to_radians` as the example."
 ```
 
+```quiz
+id: take-and-return-or-lend
+question: "A function changes a `String`. It can take it and return it, or take `&mut String`. When is each right?"
+options:
+  - text: "`&mut` when the caller keeps the value and goes on using it; taking and returning when values are built in steps, so the calls can be chained"
+    correct: true
+  - text: "Taking and returning always, because it avoids a borrow"
+    correct: false
+  - text: "`&mut` always: moving a `String` in and out copies its text twice"
+    correct: false
+  - text: "Whichever is shorter to write, since they compile to the same thing"
+    correct: false
+explain: "Moving a `String` in and back out copies its three words each way and none of its text. The real difference is what the caller has to write: catching a result, or nothing at all."
+```
+
 ```command
 id: clippy-pass-by-value
 question: Run Clippy on the current package with the pedantic lint `needless_pass_by_value` turned on as a warning.

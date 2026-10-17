@@ -815,6 +815,21 @@ options:
 explain: "`pub(in path)` names the ancestor where visibility stops; everything inside `front_of_house` can see it, the root cannot."
 ```
 
+```quiz
+id: private-interfaces
+question: "A library has `pub fn next_ticket() -> tickets::Ticket` where `Ticket` is `pub(crate)`. What happens?"
+options:
+  - text: "The library warns — the type is more private than the item, from the `private_interfaces` lint — and another crate calling the function is an error, because the type it hands back is private to the library"
+    correct: true
+  - text: "The library fails to compile: a public function may not name a `pub(crate)` type"
+    correct: false
+  - text: "Both compile: the caller can hold the value without being able to name its type"
+    correct: false
+  - text: "The function is silently demoted to `pub(crate)`"
+    correct: false
+explain: "The fix is to make the type as public as the functions that return it, or those functions as private as the type. A `pub` type inside a private module is the case that does work: the module hides the path, not the type."
+```
+
 ```command
 id: explain-e0603
 question: Ask the compiler to explain E0603, the error for using a private item.

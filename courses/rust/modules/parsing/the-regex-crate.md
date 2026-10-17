@@ -504,6 +504,51 @@ options:
 explain: "A regular expression has a fixed amount of memory — the state it is in — and arbitrary nesting needs as much memory as the input is deep. Unicode is fine, groups are not limited to nine, and `regex::bytes` matches input that is not UTF-8."
 ```
 
+```quiz
+id: regex-escape
+question: "A pattern is built from text a person typed. What has to happen to that text first, and what is the analogy?"
+options:
+  - text: "`regex::escape`, which backslashes everything that means something in a pattern — the same shape of problem as SQL built with `format!` rather than bound parameters"
+    correct: true
+  - text: "Nothing: a pattern built from text can only ever match that text"
+    correct: false
+  - text: "It has to be wrapped in a group, so the operators inside it apply only to it"
+    correct: false
+  - text: "It has to be length-checked, which is all a pattern can be wrong about"
+    correct: false
+explain: "Without the escape, a message containing `(sda1)` is a group and a `.` is any character. With it, the text matches itself and nothing else."
+```
+
+```quiz
+id: regex-set
+question: "A program needs to know which of twelve patterns a line matches. What does `RegexSet` do that twelve compiled patterns do not?"
+options:
+  - text: "Answers for all of them in a single pass over the line, giving back the indexes that matched — and it cannot say where each one matched"
+    correct: true
+  - text: "Compiles faster, and matches at the same speed as twelve patterns tried in turn"
+    correct: false
+  - text: "Returns the captures of every pattern that matched, in one call"
+    correct: false
+  - text: "Tries the patterns in order and stops at the first that matches"
+    correct: false
+explain: "For the positions you go back to the individual pattern, which is cheap because the set has already told you which one to run."
+```
+
+```quiz
+id: a-match-is-not-a-check
+question: "The line pattern has `(?<ts>\\S+)` for the timestamp, and the word `yesterday` goes into the `ts` field with no complaint. What does that say?"
+options:
+  - text: "That a pattern that matches is not a pattern that validates: `\\S+` means any run of non-space characters, and the field it fills is only as well-defined as the pattern that describes it"
+    correct: true
+  - text: "That the crate falls back to a loose match when a strict one fails"
+    correct: false
+  - text: "That named groups are not type-checked, while numbered ones are"
+    correct: false
+  - text: "That the line was malformed and the pattern should have refused it"
+    correct: false
+explain: "Tightening the pattern is one answer and parsing the value afterwards is the other. What is not an answer is assuming a field is a timestamp because a pattern put it in a group called ts."
+```
+
 ```task
 id: quoted-values
 title: "A value with a space in it"

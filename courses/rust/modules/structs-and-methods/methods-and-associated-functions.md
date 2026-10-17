@@ -895,6 +895,21 @@ options:
 explain: "Only `String`'s own crate can add inherent methods to it. Elsewhere, add methods through a trait, or wrap the `String` in a newtype of your own."
 ```
 
+```quiz
+id: field-and-method-one-name
+question: "A `Rectangle` has a field `width` and a method `width`. What tells them apart, and why is that allowed?"
+options:
+  - text: "The parentheses: `rect.width()` calls the method and `rect.width` reads the field — Rust does not generate getters, so a getter named after its field is the convention"
+    correct: true
+  - text: "Nothing: the method shadows the field, which is why the compiler warns"
+    correct: false
+  - text: "The types: the compiler picks whichever fits the surrounding expression"
+    correct: false
+  - text: "It is not allowed; a method may not take a field's name"
+    correct: false
+explain: "The pair matters once the field is private: the getter is then the only way to read it, and naming it after the field is what makes the call read like a field access."
+```
+
 ```command
 id: clippy-quiet
 question: Run Clippy on the package in the current folder, without Cargo's progress lines.
