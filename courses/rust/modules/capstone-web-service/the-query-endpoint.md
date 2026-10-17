@@ -674,7 +674,7 @@ checks:
       stop_bin
     expect: |
       1
-      {"detail":"bytes ~\n      ^","error":"a comparison ends with a value"}
+      {"detail":"bytes ~\n       ^","error":"a comparison ends with a value"}
       400
     timeout: 300
 solution: |
