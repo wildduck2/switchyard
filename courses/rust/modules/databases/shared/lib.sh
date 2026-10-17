@@ -389,3 +389,119 @@ async fn main() -> Result<(), sqlx::Error> {
 RS
   chown -R learner:learner "$p"
 }
+
+# store_pg MARK...: ~/lab/pgstore as the server lesson leaves it — the store program against the
+# PostgreSQL server on 127.0.0.1, its two migrations and the database they build — unless
+# src/main.rs already mentions one of the MARKs, which is what the tasks add
+store_pg() {
+  p=/home/learner/lab/pgstore
+  mkdir -p "$p/src" "$p/migrations"
+  [ -f "$p/Cargo.toml" ] || cat > "$p/Cargo.toml" <<'TOML'
+[package]
+name = "pgstore"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+sqlx = { version = "0.9.0", default-features = false, features = [
+    "runtime-tokio",
+    "postgres",
+    "macros",
+    "migrate",
+    "chrono",
+] }
+tokio = { version = "1.53.3", features = ["full"] }
+TOML
+  grep -q DATABASE_URL "$p/.env" 2>/dev/null ||
+    printf 'DATABASE_URL=postgres://learner@127.0.0.1:5432/store\n' > "$p/.env"
+  [ -f "$p/migrations/20260101000000_create_event.sql" ] || cat > "$p/migrations/20260101000000_create_event.sql" <<'SQL'
+CREATE TABLE event (
+    id      bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    level   text NOT NULL,
+    message text NOT NULL
+);
+SQL
+  [ -f "$p/migrations/20260101000001_when.sql" ] ||
+    echo "ALTER TABLE event ADD COLUMN at timestamptz NOT NULL DEFAULT now();" > "$p/migrations/20260101000001_when.sql"
+  # a database the migrations have never seen is replaced rather than migrated over
+  g="-h 127.0.0.1 -p 5432 -U learner"
+  ( cd "$p" &&
+    { psql $g -d store -tAc 'SELECT 1 FROM _sqlx_migrations LIMIT 1' >/dev/null 2>&1 ||
+      dropdb $g --if-exists -f store >/dev/null 2>&1; } &&
+    sqlx database create >/dev/null 2>&1 && sqlx migrate run >/dev/null 2>&1 )
+  for m in "$@"; do
+    grep -q "$m" "$p/src/main.rs" 2>/dev/null && { chown -R learner:learner "$p"; return; }
+  done
+  cat > "$p/src/main.rs" <<'RS'
+//! pgstore: the store program, against a PostgreSQL server of its own.
+use sqlx::PgPool;
+
+/// One row of `event`.
+#[derive(Debug)]
+struct Event {
+    id: i64,
+    level: String,
+    message: String,
+}
+
+#[tokio::main]
+async fn main() -> Result<(), sqlx::Error> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let url = std::env::var("DATABASE_URL").expect("DATABASE_URL is not set");
+    let pool = PgPool::connect(&url).await?;
+    sqlx::migrate!().run(&pool).await?;
+    match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        ["add", level, message] => {
+            let id = sqlx::query_scalar!(
+                "INSERT INTO event (level, message) VALUES ($1, $2) RETURNING id",
+                level,
+                message
+            )
+            .fetch_one(&pool)
+            .await?;
+            println!("event {id}");
+        }
+        ["list"] => {
+            let events = sqlx::query_as!(Event, "SELECT id, level, message FROM event ORDER BY id")
+                .fetch_all(&pool)
+                .await?;
+            for e in &events {
+                println!("{:>3} {:<5} {}", e.id, e.level, e.message);
+            }
+        }
+        ["count"] => {
+            let n = sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM event"#)
+                .fetch_one(&pool)
+                .await?;
+            println!("{n} events");
+        }
+        _ => println!("usage: pgstore add LEVEL MESSAGE | pgstore list | pgstore count"),
+    }
+    Ok(())
+}
+RS
+  chown -R learner:learner "$p"
+}
+
+# fresh_pg: builds ~/lab/pgstore, sets b to its program, points DATABASE_URL at the lesson's
+# database and empties it, so that a check starts from a server with nothing in it; when the
+# program doesn't build, prints the first error
+fresh_pg() {
+  p=/home/learner/lab/pgstore
+  [ -f "$p/src/main.rs" ] || { echo "there is no ~/lab/pgstore/src/main.rs"; return 1; }
+  # cargo does not watch the migrations folder, and the macros read it while compiling
+  [ -n "$(find "$p/migrations" -name '*.sql' -newer "$p/src/main.rs" -print -quit 2>/dev/null)" ] &&
+    touch "$p/src/main.rs"
+  DATABASE_URL=postgres://learner@127.0.0.1:5432/store
+  export DATABASE_URL
+  ( cd "$p" && cargo build -q 2>/var/cache/sy-grade/pgstore.err ) || {
+    grep -m 1 -E '^error' /var/cache/sy-grade/pgstore.err
+    return 1
+  }
+  b=$p/target/debug/pgstore
+  psql -h 127.0.0.1 -p 5432 -U learner -d store -c 'TRUNCATE event RESTART IDENTITY' >/dev/null 2>&1 || {
+    echo "the store database is not there"
+    return 1
+  }
+  cd /var/cache/sy-grade
+}
