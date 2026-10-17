@@ -1,0 +1,1165 @@
+id: capstone-web-service-exam
+title: "[[capstone-web-service]] exam: a service over SQLite"
+intro: |
+  The practical part asks you to add three things to the service you built: a way to delete an event, a count of events by level, and two more operators in the filter language.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: cw-lib-and-bin
+    question: "Everything the service does lives in the library, and the binary is a match on the command line. What does that split buy?"
+    options:
+      - text: "The tests can use the service as a library — an integration test starts the router in-process instead of running the program"
+        correct: true
+      - "A library crate compiles faster than a binary crate"
+      - "Only a library can depend on axum; a binary would have to re-export it"
+      - "It is required: `cargo build --release` refuses a crate whose logic is in `main.rs`"
+    explain: "A binary can only be tested by running it. Everything in `lib.rs` can be called, which is why `tests/api.rs` can spawn the router on a port of the operating system's choosing."
+
+  - id: cw-version-at-compile-time
+    question: "The version route answers with `env!(\"CARGO_PKG_VERSION\")`. When is that value decided?"
+    options:
+      - text: "While the crate is compiled — the macro puts the string from Cargo.toml into the binary"
+        correct: true
+      - "When the route is first asked for, by reading Cargo.toml from the working directory"
+      - "When the process starts, from an environment variable Cargo sets"
+      - "Never: it is a placeholder Cargo rewrites in the built file"
+    explain: "`env!` is a compile-time macro. A built binary has no Cargo.toml and no need of one."
+
+  - id: cw-migrate-macro
+    question: "`sqlx::migrate!().run(&pool)` runs at startup. Where do the migrations come from?"
+    options:
+      - text: "From the `migrations` folder, read while the crate compiles and built into the binary"
+        correct: true
+      - "From the folder the program is started in, read at startup"
+      - "From a table sqlx keeps in the database"
+      - "From the `[migrations]` section of Cargo.toml"
+    explain: "The macro embeds the files. What the database keeps is a record of which ones have run, which is how running them again is a no-op."
+
+  - id: cw-coalesce-at
+    question: "The insert writes `coalesce(?, datetime('now'))` for the time. What does that give you?"
+    options:
+      - text: "A sender may set the time, and when it does not the database does — in one statement, with no branch in Rust"
+        correct: true
+      - "The time is always the database's, and the sender's is ignored"
+      - "The column is filled in later by a trigger"
+      - "It rounds the sender's time to the nearest second"
+    explain: "`coalesce` takes the first argument that is not null. The bound parameter is an `Option<String>`, so `None` binds as null and the database's clock wins."
+
+  - id: cw-two-event-types
+    question: "`Event` and `NewEvent` are two structs with almost the same fields. Why not one?"
+    options:
+      - text: "They are different things: one is a row that exists, with an id and a time; the other is a request, where both are the database's to decide"
+        correct: true
+      - "`FromRow` and `Deserialize` cannot be derived on the same struct"
+      - "serde would rename the fields differently in each direction"
+      - "One is for SQLite and the other for JSON, and sqlx cannot read a type serde knows"
+    explain: "Collapsing them would mean an `id` a sender could set and a `Option<i64>` to carry it. Two small types say what each one is for."
+
+  - id: cw-db-error-body
+    question: "`Error::Db` logs the sqlx error and answers with `the service could not answer`. Why not send what the database said?"
+    options:
+      - text: "A database error names tables, columns and sometimes values — it is for the operator in the log, not for whoever is asking"
+        correct: true
+      - "sqlx errors are not `Serialize`, so they cannot be put in a JSON body"
+      - "The status would have to be 400, which would be wrong"
+      - "It would make the error type larger than axum allows in a response"
+    explain: "The two readers want different things. The log gets the detail; the client gets a 500 and a sentence."
+
+  - id: cw-from-sqlx-error
+    question: "`impl From<sqlx::Error> for Error` is three lines, and the handlers never mention it. What does it do for them?"
+    options:
+      - text: "It lets `?` turn a store error into the handler's error type, so a handler is the happy path and nothing else"
+        correct: true
+      - "It makes every sqlx error a 500 instead of a panic"
+      - "It is what `IntoResponse` calls to build the body"
+      - "It registers the error type with axum so the router accepts the handler"
+    explain: "`?` converts with `From`. Without the impl, every call would need a `map_err` with the same contents."
+
+  - id: cw-415-vs-422
+    question: "A POST with a JSON body but no `content-type` header is refused with 415, while a POST with the header and a missing field is refused with 422. Who writes each?"
+    options:
+      - text: "axum's `Json` extractor, before any handler runs — it checks the header first, then the shape"
+        correct: true
+      - "The service's own `Error` type, from two variants"
+      - "serde_json, which returns the status along with the parse error"
+      - "The router, from the method and the path"
+    explain: "An extractor that cannot build its value answers by itself. That is why neither refusal has the service's `error` field in its body."
+
+  - id: cw-405-allow
+    question: "A `DELETE` to a path the router only has a `GET` for answers 405 with an `allow: GET,HEAD` header. Where does `HEAD` come from?"
+    options:
+      - text: "A `GET` route answers `HEAD` too, with the headers and no body, so both are allowed"
+        correct: true
+      - "axum adds `HEAD` to every allow header whether the route answers it or not"
+      - "The fallback route, which answers any method"
+      - "It is the service's own list, written in the router"
+    explain: "HEAD is a GET without the body; axum serves it from the same handler, and the allow header says so."
+
+  - id: cw-state-clone
+    question: "`App` derives `Clone` and holds a `SqlitePool`, and axum clones it for every request. What is being cloned?"
+    options:
+      - text: "A handle — the pool is reference counted inside, so a clone shares the same connections"
+        correct: true
+      - "The whole set of connections, which is why the pool is limited to four"
+      - "Nothing: the derive exists to satisfy a trait bound, and axum uses a reference"
+      - "A new pool, which connects the first time it is used"
+    explain: "Cheap clones are how shared state works in axum. The pool is an `Arc` inside, and cloning it is incrementing a count."
+
+  - id: cw-rename-where
+    question: "The list handler's query struct has `#[serde(rename = \"where\")] filter: Option<String>`. Why both names?"
+    options:
+      - text: "`where` is what the parameter is called on the wire and a keyword in Rust, so the field is named for what it holds and renamed for the outside"
+        correct: true
+      - "serde cannot deserialize a field whose name is shorter than the parameter's"
+      - "The rename is what makes the parameter optional"
+      - "axum requires every query field to be renamed"
+    explain: "A raw identifier would also work and would read worse. The attribute keeps the Rust side readable and the API honest."
+
+  - id: cw-fields-list
+    question: "A filter may name only the six columns in `FIELDS`. Why can a field not be bound like a value?"
+    options:
+      - text: "A placeholder stands for a value; the name of a column is part of the statement, so the only safe way to take one from outside is to match it against a list you wrote"
+        correct: true
+      - "It could be bound, but the list gives a better error message"
+      - "SQLite supports it and sqlx does not"
+      - "Binding a name would need the column's type, which is not known until the row comes back"
+    explain: "This is the line the whole design is drawn along: values are bound, names are chosen from a list."
+
+  - id: cw-assert-sql-safe
+    question: "`search` wraps its query in `AssertSqlSafe`. What does the wrapper do?"
+    options:
+      - text: "Nothing at runtime: it is how a programmer says the string was built from parts the program controls, and the compiler stops asking"
+        correct: true
+      - "It escapes any quotes in the string before the statement is prepared"
+      - "It checks the string against a grammar and refuses what is not a clause"
+      - "It makes the query run in a transaction that can be rolled back"
+    explain: "sqlx asks for the assertion because a `String` could have come from anywhere. The audit is the programmer's; the wrapper is the signature."
+
+  - id: cw-caret-detail
+    question: "A bad filter comes back as a 400 whose body has an `error` and a `detail`, and the detail is the filter with carets under part of it. What makes the carets possible?"
+    options:
+      - text: "Every token carries the byte range it came from, so a mistake knows which part of the input it is about"
+        correct: true
+      - "The parser re-runs the filter one character at a time when it fails"
+      - "serde records the position where deserialization stopped"
+      - "The carets are under the whole filter; the exact column is not known"
+    explain: "Spans are kept from the lexer all the way to the HTTP body. Without them the service could say what is wrong but never where."
+
+  - id: cw-leftover-tokens
+    question: "`parse` ends by checking that no tokens are left over. What does a service without that check do with `level = error nonsense`?"
+    options:
+      - text: "Answers the question `level = error` and says nothing about the rest, which is worse than a refusal because the answer looks right"
+        correct: true
+      - "Refuses it anyway, because the lexer has no token for a bare word in that position"
+      - "Hangs, because the parser loops on the token it cannot use"
+      - "Builds SQL the database refuses, so the client gets a 500"
+    explain: "Silently dropping half an input is the failure that is hardest to notice. The end of the input is part of the grammar."
+
+  - id: cw-max-depth
+    question: "`MAX_DEPTH` stops a filter from nesting more than 32 brackets. What is it protecting?"
+    options:
+      - text: "The stack — the parser recurses once per bracket, and the filter comes from a stranger"
+        correct: true
+      - "The database, which has a limit on nested parentheses"
+      - "The clause builder, which would produce SQL longer than SQLite accepts"
+      - "Nothing in particular; it is a tidiness rule"
+    explain: "A thousand open brackets is a thousand frames. A limit turns a crash into a 400."
+
+  - id: cw-tracing-split
+    question: "The library depends on `tracing` and the binary installs `tracing-subscriber`. Why that way round?"
+    options:
+      - text: "Saying what happened is the library's job; deciding where the lines go belongs to whoever runs the program"
+        correct: true
+      - "A library cannot link against tracing-subscriber"
+      - "The subscriber would be stripped from a release build of a library"
+      - "`tracing` is a compile-time macro crate with no runtime, so only it can be used in a library"
+    explain: "One subscriber is installed per process. A library that installs one takes that choice away from every program that uses it."
+
+  - id: cw-span-fields
+    question: "The event the service writes when it keeps an event names only the id and the level, yet the log line also shows the method and the path. How?"
+    options:
+      - text: "The event is written inside the trace layer's span, and a span's fields are printed with every event inside it"
+        correct: true
+      - "The subscriber reads them from a thread-local axum sets"
+      - "`tracing::info!` adds them when the target is an HTTP handler"
+      - "They come from the line before it, and the formatter repeats it"
+    explain: "That is what spans are for: record the context once per request, and every event inside inherits it."
+
+  - id: cw-layer-order
+    question: "In the `ServiceBuilder` the trace layer comes before the timeout layer. What does that order mean?"
+    options:
+      - text: "The trace layer is outside, so it sees and logs the 408 the timeout writes"
+        correct: true
+      - "The timeout runs first, so a slow request is never logged"
+      - "They run in parallel, and the order only decides which one answers"
+      - "The order is cosmetic: `ServiceBuilder` sorts layers by kind"
+    explain: "A stack wraps outside-in. Logging belongs outside everything whose answers you want in the log."
+
+  - id: cw-timeout-drop
+    question: "A handler misses the timeout and the client gets a 408. What happens to the handler?"
+    options:
+      - text: "Its future is dropped where it was — the work stops, and anything after the await it was parked on never runs"
+        correct: true
+      - "It runs to completion and its answer is thrown away"
+      - "It is sent a cancellation message it can handle"
+      - "It is moved to another thread and finished in the background"
+    explain: "Cancellation in async Rust is a drop. That is why cleanup goes in `Drop` and not in the lines after an await."
+
+  - id: cw-test-port-zero
+    question: "The integration test binds a listener to port 0 before spawning the service. Why not port 3000?"
+    options:
+      - text: "The operating system picks a free port, so the tests do not fight each other or whatever is already running"
+        correct: true
+      - "Port 0 is a loopback-only port, which keeps the test off the network"
+      - "axum needs a listener it did not create in order to be spawned"
+      - "A test may not bind a port under 1024"
+    explain: "Bind to 0, ask the listener what you got, and build the URLs from that. Tests that share a fixed port cannot run at the same time."
+
+  - id: cw-memory-pool-one
+    question: "The test's pool is `sqlite::memory:` with `max_connections(1)`. What breaks with more than one?"
+    options:
+      - text: "Each connection to an in-memory database is a database of its own, so the migration would run on one and the queries on another"
+        correct: true
+      - "SQLite refuses more than one connection to any database"
+      - "The pool would deadlock, because the migration holds a connection"
+      - "Nothing breaks; the limit is only there to make the test faster"
+    explain: "An in-memory database belongs to its connection. One connection means one database for the whole test."
+
+  - id: cw-release-profile
+    question: "A release profile sets `lto = \"thin\"`, `codegen-units = 1` and `strip = true`. Which of those changes what the program does?"
+    options:
+      - text: "None of them — they change how long it takes to build, how fast it runs and how big it is, not what it answers"
+        correct: true
+      - "`strip = true`, which removes the panic messages"
+      - "`lto = \"thin\"`, which can reorder work across crates"
+      - "`codegen-units = 1`, which makes the build single-threaded at runtime too"
+    explain: "A stripped binary has no symbol names, so a backtrace is poorer — but the answers are the same. These are build settings, not behaviour."
+
+  - id: cw-integration-test-boundary
+    question: "A file in `tests/` can only use what the crate makes public. What does that enforce?"
+    options:
+      - text: "The test uses the crate the way another program would, so anything it needs has to be part of the crate's public surface"
+        correct: true
+      - "That tests cannot touch the database, only HTTP"
+      - "That every test is an integration test and unit tests have to live elsewhere"
+      - "Nothing: `tests/` files are compiled into the crate and see everything"
+    explain: "Each file in `tests/` is its own crate that depends on yours. It is the outside view, which is exactly what an API test should have."
+
+practical:
+  intro: "Starting resets the sandbox, which empties `~/lab`, so the service is put back the way the last lesson left it. The three tasks are three things it does not do yet: forget an event, count what it has, and compare with `>=`."
+  tasks:
+    - id: p-delete
+      title: Forgetting an event
+      goal: |
+        `DELETE /events/{id}` is not a route yet. Add it.
+
+        - When there was an event with that id it is gone, and the answer is `204` with no body at all.
+        - When there was not, the answer is the service's own 404: the body `{"error":"no such event"}`.
+        - The deciding is the database's. One statement, and what it says about how many rows it touched is the answer.
+      hints:
+        - "A store function beside `one`: `delete(pool, id) -> Result<bool, sqlx::Error>`, where the bool comes from the result's `rows_affected`."
+        - "`.route(\"/events/{id}\", get(one_event).delete(remove))` — the same path takes a second method."
+        - "A handler can answer with a `StatusCode` on its own: `Ok(StatusCode::NO_CONTENT)` on one side, `Err(Error::NotFound)` on the other."
+        - "Nothing new is needed in the error type: `NotFound` already becomes the 404 body this asks for."
+      folder: /home/learner/lab/eventd
+      setup: |
+        @include shared/exam.sh
+        exam_eventd
+      checks:
+        - name: an event goes, the ones beside it stay, and it only goes once
+          run: |
+            @include shared/exam.sh
+            eventd_up || exit 0
+            seed_events
+            status DELETE /events/2
+            ids 'id > 0'
+            req DELETE /events/2
+            stop_bin
+          expect: |
+            204
+            3 1
+            {"error":"no such event"}
+            404
+          timeout: 300
+        - name: an id that was never there, and one that is read before and after
+          run: |
+            @include shared/exam.sh
+            eventd_up || exit 0
+            seed_events
+            status DELETE /events/9
+            req GET /events/1
+            status DELETE /events/1
+            status GET /events/1
+            stop_bin
+          expect: |
+            404
+            {"id":1,"at":"2026-10-17T06:03:40Z","level":"error","service":"api","message":"the disk is full","bytes":900}
+            200
+            204
+            404
+          timeout: 300
+      solution: |
+        cd /home/learner/lab/eventd
+        cat > src/store.rs <<'RS'
+        //! Everything that touches the database: the rows, the statements, and the pool they run on.
+        use serde::{Deserialize, Serialize};
+        use sqlx::sqlite::SqlitePoolOptions;
+        use sqlx::{AssertSqlSafe, FromRow, SqlitePool};
+
+        use crate::filter::Value;
+
+        /// One row of `event`, the shape it leaves the service in.
+        #[derive(Debug, Clone, FromRow, Serialize)]
+        pub struct Event {
+            pub id: i64,
+            pub at: String,
+            pub level: String,
+            pub service: String,
+            pub message: String,
+            pub bytes: i64,
+        }
+
+        /// An event as it arrives. The time is the database's unless the sender has one of its own.
+        #[derive(Debug, Deserialize)]
+        pub struct NewEvent {
+            pub level: String,
+            pub service: String,
+            pub message: String,
+            #[serde(default)]
+            pub bytes: i64,
+            pub at: Option<String>,
+        }
+
+        /// The columns every query reads, in the order the struct wants them. A query built out of this
+        /// is no longer a literal, which is the whole reason `AssertSqlSafe` appears below.
+        const COLUMNS: &str = "id, at, level, service, message, bytes";
+
+        /// Opens the database, making the file if it is not there, and brings the schema up to date.
+        pub async fn open(url: &str) -> Result<SqlitePool, sqlx::Error> {
+            let pool = SqlitePoolOptions::new()
+                .max_connections(4)
+                .connect(url)
+                .await?;
+            sqlx::migrate!().run(&pool).await?;
+            Ok(pool)
+        }
+
+        /// Keeps one event, and gives back the id the insert produced.
+        pub async fn insert(pool: &SqlitePool, new: &NewEvent) -> Result<i64, sqlx::Error> {
+            let done = sqlx::query(
+                "INSERT INTO event (at, level, service, message, bytes)
+                 VALUES (coalesce(?, datetime('now')), ?, ?, ?, ?)",
+            )
+            .bind(&new.at)
+            .bind(&new.level)
+            .bind(&new.service)
+            .bind(&new.message)
+            .bind(new.bytes)
+            .execute(pool)
+            .await?;
+            Ok(done.last_insert_rowid())
+        }
+
+        /// The newest events first, at most `limit` of them.
+        pub async fn list(pool: &SqlitePool, limit: i64) -> Result<Vec<Event>, sqlx::Error> {
+            sqlx::query_as::<_, Event>(
+                "SELECT id, at, level, service, message, bytes FROM event ORDER BY id DESC LIMIT ?",
+            )
+            .bind(limit)
+            .fetch_all(pool)
+            .await
+        }
+
+        /// One event by id, or nothing at all.
+        pub async fn one(pool: &SqlitePool, id: i64) -> Result<Option<Event>, sqlx::Error> {
+            sqlx::query_as::<_, Event>(
+                "SELECT id, at, level, service, message, bytes FROM event WHERE id = ?",
+            )
+            .bind(id)
+            .fetch_optional(pool)
+            .await
+        }
+
+        /// The newest events a filter keeps, at most `limit` of them. The clause is the service's own
+        /// text, with a question mark everywhere a value goes; the values are bound, one at a time.
+        pub async fn search(
+            pool: &SqlitePool,
+            clause: &str,
+            values: &[Value],
+            limit: i64,
+        ) -> Result<Vec<Event>, sqlx::Error> {
+            let sql = format!("SELECT {COLUMNS} FROM event WHERE {clause} ORDER BY id DESC LIMIT ?");
+            let mut q = sqlx::query_as::<_, Event>(AssertSqlSafe(sql));
+            for v in values {
+                q = match v {
+                    Value::Text(s) => q.bind(s.clone()),
+                    Value::Num(n) => q.bind(*n),
+                };
+            }
+            q.bind(limit).fetch_all(pool).await
+        }
+
+        /// Forgets one event. True when there was one to forget.
+        pub async fn delete(pool: &SqlitePool, id: i64) -> Result<bool, sqlx::Error> {
+            let done = sqlx::query("DELETE FROM event WHERE id = ?")
+                .bind(id)
+                .execute(pool)
+                .await?;
+            Ok(done.rows_affected() == 1)
+        }
+        RS
+        cat > src/http.rs <<'RS'
+        //! The handlers, the state they share, and the router that reaches them.
+        use std::time::Duration;
+
+        use axum::extract::{Path, Query, State};
+        use axum::http::StatusCode;
+        use axum::{Json, Router, routing::get};
+        use serde::Deserialize;
+        use serde_json::{Value, json};
+        use sqlx::SqlitePool;
+        use tower::ServiceBuilder;
+        use tower_http::timeout::TimeoutLayer;
+        use tower_http::trace::{DefaultMakeSpan, DefaultOnRequest, DefaultOnResponse, TraceLayer};
+        use tracing::Level;
+
+        use crate::error::Error;
+        use crate::filter;
+        use crate::store::{self, Event, NewEvent};
+
+        /// Everything every handler is given. One field today, more later, and cloned per request.
+        #[derive(Clone)]
+        pub struct App {
+            pub pool: SqlitePool,
+        }
+
+        /// Every route the service answers.
+        pub fn router(pool: SqlitePool) -> Router {
+            Router::new()
+                .route("/health", get(health))
+                .route("/events", get(list).post(create))
+                .route("/events/{id}", get(one_event).delete(remove))
+                .fallback(no_route)
+                .layer(
+                    ServiceBuilder::new()
+                        .layer(
+                            TraceLayer::new_for_http()
+                                .make_span_with(DefaultMakeSpan::new().level(Level::INFO))
+                                .on_request(DefaultOnRequest::new().level(Level::INFO))
+                                .on_response(DefaultOnResponse::new().level(Level::INFO)),
+                        )
+                        .layer(TimeoutLayer::with_status_code(
+                            StatusCode::REQUEST_TIMEOUT,
+                            Duration::from_secs(5),
+                        )),
+                )
+                .with_state(App { pool })
+        }
+
+        /// What a list asks for: how many, and the filter they go through, if there is one. `where` is
+        /// a keyword in Rust, so the field is named for what it holds and renamed for the wire.
+        #[derive(Debug, Deserialize)]
+        pub struct ListQuery {
+            #[serde(default = "twenty")]
+            pub limit: i64,
+            #[serde(rename = "where")]
+            pub filter: Option<String>,
+        }
+
+        fn twenty() -> i64 {
+            20
+        }
+
+        /// Whether the service is up at all.
+        async fn health() -> Json<Value> {
+            Json(json!({ "status": "ok" }))
+        }
+
+        /// Keeps one event, and answers with the id it was given.
+        async fn create(
+            State(app): State<App>,
+            Json(new): Json<NewEvent>,
+        ) -> Result<(StatusCode, Json<Value>), Error> {
+            let id = store::insert(&app.pool, &new).await?;
+            tracing::info!(id, level = %new.level, "event kept");
+            Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
+        }
+
+        /// The newest events first, narrowed by the filter when the request carries one.
+        async fn list(
+            State(app): State<App>,
+            Query(q): Query<ListQuery>,
+        ) -> Result<Json<Vec<Event>>, Error> {
+            let Some(source) = q.filter.as_deref() else {
+                return Ok(Json(store::list(&app.pool, q.limit).await?));
+            };
+            let expr = filter::parse(source).map_err(|m| Error::BadFilter {
+                message: m.message.clone(),
+                detail: filter::carets(source, &m),
+            })?;
+            let (clause, values) = filter::to_sql(&expr);
+            Ok(Json(store::search(&app.pool, &clause, &values, q.limit).await?))
+        }
+
+        /// One event by id, or a 404 that says so.
+        async fn one_event(State(app): State<App>, Path(id): Path<i64>) -> Result<Json<Event>, Error> {
+            store::one(&app.pool, id).await?.map(Json).ok_or(Error::NotFound)
+        }
+
+        /// Forgets one event, or says there was none to forget.
+        async fn remove(State(app): State<App>, Path(id): Path<i64>) -> Result<StatusCode, Error> {
+            if store::delete(&app.pool, id).await? {
+                Ok(StatusCode::NO_CONTENT)
+            } else {
+                Err(Error::NotFound)
+            }
+        }
+
+        /// Every path the router has no route for.
+        async fn no_route() -> (StatusCode, Json<Value>) {
+            (StatusCode::NOT_FOUND, Json(json!({ "error": "no such route" })))
+        }
+        RS
+
+    - id: p-stats
+      title: How many of each
+      goal: |
+        `GET /stats` answers how many events there are of each level, as a JSON object: `{"error":2,"warn":1}`.
+
+        - The counting is the database's — one `GROUP BY`, not a list fetched and counted in Rust.
+        - A level with no events is not in the answer, and an empty database answers `{}`.
+        - Any level a sender uses appears, in alphabetical order.
+      hints:
+        - "`sqlx::query_as::<_, (String, i64)>` reads a two-column row into a tuple, which needs no struct of its own."
+        - "`SELECT level, count(*) FROM event GROUP BY level ORDER BY level` is the whole statement."
+        - "`serde_json::Map::new()` and `insert` build the object; `Value::Object(out)` is what the handler wraps in `Json`."
+      folder: /home/learner/lab/eventd
+      setup: |
+        @include shared/exam.sh
+        exam_eventd
+      checks:
+        - name: nothing, then three events
+          run: |
+            @include shared/exam.sh
+            eventd_up || exit 0
+            req GET /stats
+            seed_events
+            req GET /stats
+            stop_bin
+          expect: |
+            {}
+            200
+            {"error":2,"warn":1}
+            200
+          timeout: 300
+        - name: a level the service has not seen before
+          run: |
+            @include shared/exam.sh
+            eventd_up || exit 0
+            seed_events
+            req POST /events '{"at":"2026-10-17T06:06:00Z","level":"info","service":"api","message":"started","bytes":10}'
+            req GET /stats
+            ids 'level = info'
+            stop_bin
+          expect: |
+            {"id":4}
+            201
+            {"error":2,"info":1,"warn":1}
+            200
+            4
+          timeout: 300
+      solution: |
+        cd /home/learner/lab/eventd
+        cat > src/store.rs <<'RS'
+        //! Everything that touches the database: the rows, the statements, and the pool they run on.
+        use serde::{Deserialize, Serialize};
+        use sqlx::sqlite::SqlitePoolOptions;
+        use sqlx::{AssertSqlSafe, FromRow, SqlitePool};
+
+        use crate::filter::Value;
+
+        /// One row of `event`, the shape it leaves the service in.
+        #[derive(Debug, Clone, FromRow, Serialize)]
+        pub struct Event {
+            pub id: i64,
+            pub at: String,
+            pub level: String,
+            pub service: String,
+            pub message: String,
+            pub bytes: i64,
+        }
+
+        /// An event as it arrives. The time is the database's unless the sender has one of its own.
+        #[derive(Debug, Deserialize)]
+        pub struct NewEvent {
+            pub level: String,
+            pub service: String,
+            pub message: String,
+            #[serde(default)]
+            pub bytes: i64,
+            pub at: Option<String>,
+        }
+
+        /// The columns every query reads, in the order the struct wants them. A query built out of this
+        /// is no longer a literal, which is the whole reason `AssertSqlSafe` appears below.
+        const COLUMNS: &str = "id, at, level, service, message, bytes";
+
+        /// Opens the database, making the file if it is not there, and brings the schema up to date.
+        pub async fn open(url: &str) -> Result<SqlitePool, sqlx::Error> {
+            let pool = SqlitePoolOptions::new()
+                .max_connections(4)
+                .connect(url)
+                .await?;
+            sqlx::migrate!().run(&pool).await?;
+            Ok(pool)
+        }
+
+        /// Keeps one event, and gives back the id the insert produced.
+        pub async fn insert(pool: &SqlitePool, new: &NewEvent) -> Result<i64, sqlx::Error> {
+            let done = sqlx::query(
+                "INSERT INTO event (at, level, service, message, bytes)
+                 VALUES (coalesce(?, datetime('now')), ?, ?, ?, ?)",
+            )
+            .bind(&new.at)
+            .bind(&new.level)
+            .bind(&new.service)
+            .bind(&new.message)
+            .bind(new.bytes)
+            .execute(pool)
+            .await?;
+            Ok(done.last_insert_rowid())
+        }
+
+        /// The newest events first, at most `limit` of them.
+        pub async fn list(pool: &SqlitePool, limit: i64) -> Result<Vec<Event>, sqlx::Error> {
+            sqlx::query_as::<_, Event>(
+                "SELECT id, at, level, service, message, bytes FROM event ORDER BY id DESC LIMIT ?",
+            )
+            .bind(limit)
+            .fetch_all(pool)
+            .await
+        }
+
+        /// One event by id, or nothing at all.
+        pub async fn one(pool: &SqlitePool, id: i64) -> Result<Option<Event>, sqlx::Error> {
+            sqlx::query_as::<_, Event>(
+                "SELECT id, at, level, service, message, bytes FROM event WHERE id = ?",
+            )
+            .bind(id)
+            .fetch_optional(pool)
+            .await
+        }
+
+        /// The newest events a filter keeps, at most `limit` of them. The clause is the service's own
+        /// text, with a question mark everywhere a value goes; the values are bound, one at a time.
+        pub async fn search(
+            pool: &SqlitePool,
+            clause: &str,
+            values: &[Value],
+            limit: i64,
+        ) -> Result<Vec<Event>, sqlx::Error> {
+            let sql = format!("SELECT {COLUMNS} FROM event WHERE {clause} ORDER BY id DESC LIMIT ?");
+            let mut q = sqlx::query_as::<_, Event>(AssertSqlSafe(sql));
+            for v in values {
+                q = match v {
+                    Value::Text(s) => q.bind(s.clone()),
+                    Value::Num(n) => q.bind(*n),
+                };
+            }
+            q.bind(limit).fetch_all(pool).await
+        }
+
+        /// How many events there are of each level, by level in alphabetical order.
+        pub async fn counts(pool: &SqlitePool) -> Result<Vec<(String, i64)>, sqlx::Error> {
+            sqlx::query_as::<_, (String, i64)>(
+                "SELECT level, count(*) FROM event GROUP BY level ORDER BY level",
+            )
+            .fetch_all(pool)
+            .await
+        }
+        RS
+        cat > src/http.rs <<'RS'
+        //! The handlers, the state they share, and the router that reaches them.
+        use std::time::Duration;
+
+        use axum::extract::{Path, Query, State};
+        use axum::http::StatusCode;
+        use axum::{Json, Router, routing::get};
+        use serde::Deserialize;
+        use serde_json::{Value, json};
+        use sqlx::SqlitePool;
+        use tower::ServiceBuilder;
+        use tower_http::timeout::TimeoutLayer;
+        use tower_http::trace::{DefaultMakeSpan, DefaultOnRequest, DefaultOnResponse, TraceLayer};
+        use tracing::Level;
+
+        use crate::error::Error;
+        use crate::filter;
+        use crate::store::{self, Event, NewEvent};
+
+        /// Everything every handler is given. One field today, more later, and cloned per request.
+        #[derive(Clone)]
+        pub struct App {
+            pub pool: SqlitePool,
+        }
+
+        /// Every route the service answers.
+        pub fn router(pool: SqlitePool) -> Router {
+            Router::new()
+                .route("/health", get(health))
+                .route("/events", get(list).post(create))
+                .route("/stats", get(stats))
+                .route("/events/{id}", get(one_event))
+                .fallback(no_route)
+                .layer(
+                    ServiceBuilder::new()
+                        .layer(
+                            TraceLayer::new_for_http()
+                                .make_span_with(DefaultMakeSpan::new().level(Level::INFO))
+                                .on_request(DefaultOnRequest::new().level(Level::INFO))
+                                .on_response(DefaultOnResponse::new().level(Level::INFO)),
+                        )
+                        .layer(TimeoutLayer::with_status_code(
+                            StatusCode::REQUEST_TIMEOUT,
+                            Duration::from_secs(5),
+                        )),
+                )
+                .with_state(App { pool })
+        }
+
+        /// What a list asks for: how many, and the filter they go through, if there is one. `where` is
+        /// a keyword in Rust, so the field is named for what it holds and renamed for the wire.
+        #[derive(Debug, Deserialize)]
+        pub struct ListQuery {
+            #[serde(default = "twenty")]
+            pub limit: i64,
+            #[serde(rename = "where")]
+            pub filter: Option<String>,
+        }
+
+        fn twenty() -> i64 {
+            20
+        }
+
+        /// Whether the service is up at all.
+        async fn health() -> Json<Value> {
+            Json(json!({ "status": "ok" }))
+        }
+
+        /// Keeps one event, and answers with the id it was given.
+        async fn create(
+            State(app): State<App>,
+            Json(new): Json<NewEvent>,
+        ) -> Result<(StatusCode, Json<Value>), Error> {
+            let id = store::insert(&app.pool, &new).await?;
+            tracing::info!(id, level = %new.level, "event kept");
+            Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
+        }
+
+        /// The newest events first, narrowed by the filter when the request carries one.
+        async fn list(
+            State(app): State<App>,
+            Query(q): Query<ListQuery>,
+        ) -> Result<Json<Vec<Event>>, Error> {
+            let Some(source) = q.filter.as_deref() else {
+                return Ok(Json(store::list(&app.pool, q.limit).await?));
+            };
+            let expr = filter::parse(source).map_err(|m| Error::BadFilter {
+                message: m.message.clone(),
+                detail: filter::carets(source, &m),
+            })?;
+            let (clause, values) = filter::to_sql(&expr);
+            Ok(Json(store::search(&app.pool, &clause, &values, q.limit).await?))
+        }
+
+        /// One event by id, or a 404 that says so.
+        async fn one_event(State(app): State<App>, Path(id): Path<i64>) -> Result<Json<Event>, Error> {
+            store::one(&app.pool, id).await?.map(Json).ok_or(Error::NotFound)
+        }
+
+        /// How many events there are of each level.
+        async fn stats(State(app): State<App>) -> Result<Json<Value>, Error> {
+            let mut out = serde_json::Map::new();
+            for (level, n) in store::counts(&app.pool).await? {
+                out.insert(level, json!(n));
+            }
+            Ok(Json(Value::Object(out)))
+        }
+
+        /// Every path the router has no route for.
+        async fn no_route() -> (StatusCode, Json<Value>) {
+            (StatusCode::NOT_FOUND, Json(json!({ "error": "no such route" })))
+        }
+        RS
+
+    - id: p-ranges
+      title: Two more operators
+      goal: |
+        The filter language compares with `=`, `>` and `<`. Add `>=` and `<=`.
+
+        - They are one token each, not two: the lexer has to see both characters together, and the token's span covers both.
+        - In the SQL they are the operators of the same name, with the value bound as it always is.
+        - Everything that worked before still works, the refusals included: a comparison with nothing after the operator is still a 400 with carets at the end of the filter.
+      hints:
+        - "Two more variants in the token enum, and one more arm in the lexer — before the single-character arm, so that `>=` is never read as `>` followed by `=`."
+        - "`rest.starts_with(\">=\")` is the test, and the span runs from `i` to `i + 2`."
+        - "The comparison function turns a token into the operator text that goes into the clause; `>=` and `<=` are what SQLite calls them too."
+      folder: /home/learner/lab/eventd
+      setup: |
+        @include shared/exam.sh
+        exam_eventd
+      checks:
+        - name: at least, at most, and the two together
+          run: |
+            @include shared/exam.sh
+            eventd_up || exit 0
+            seed_events
+            ids 'bytes >= 640'
+            ids 'bytes <= 640'
+            ids 'bytes >= 900 or bytes <= 120'
+            stop_bin
+          expect: |
+            3 1
+            3 2
+            2 1
+          timeout: 300
+        - name: the old operators, a text comparison, and a filter that stops too soon
+          run: |
+            @include shared/exam.sh
+            eventd_up || exit 0
+            seed_events
+            ids 'bytes > 640'
+            ids 'at >= "2026-10-17T06:04:00Z"'
+            filter /events 'bytes >='
+            stop_bin
+          expect: |
+            1
+            3 2
+            {"detail":"bytes >=\n        ^","error":"a comparison ends with a value"}
+            400
+          timeout: 300
+      solution: |
+        cd /home/learner/lab/eventd
+        cat > src/filter.rs <<'RS'
+        //! The filter language, and the SQL a filter turns into.
+        //!
+        //! The lexer and the parser are the ones the parsing module built: spans on every token, one
+        //! function per precedence level, and brackets. What is new is the last part of the file — a
+        //! filter becomes a WHERE clause with a question mark for every value, and the values to bind
+        //! into it, in the order they appear.
+
+        /// Where a piece of the filter came from, as byte offsets into it.
+        #[derive(Debug, Clone, Copy, PartialEq)]
+        pub struct Span {
+            pub start: usize,
+            pub end: usize,
+        }
+
+        /// One piece of a filter.
+        #[derive(Debug, Clone, PartialEq)]
+        enum Tok {
+            Word(String),
+            Text(String),
+            Num(i64),
+            Eq,
+            Gt,
+            Lt,
+            Ge,
+            Le,
+            Open,
+            Close,
+        }
+
+        /// A token, and where it was.
+        #[derive(Debug, Clone, PartialEq)]
+        struct Token {
+            tok: Tok,
+            span: Span,
+        }
+
+        /// What the filter was not, and the part of it that is wrong.
+        #[derive(Debug, Clone, PartialEq)]
+        pub struct Mistake {
+            pub message: String,
+            pub span: Span,
+        }
+
+        /// The right-hand side of a comparison: whatever a value is, it is bound, never pasted.
+        #[derive(Debug, Clone, PartialEq)]
+        pub enum Value {
+            Text(String),
+            Num(i64),
+        }
+
+        /// What a filter says.
+        #[derive(Debug, Clone, PartialEq)]
+        pub enum Expr {
+            Cmp {
+                field: String,
+                op: &'static str,
+                value: Value,
+            },
+            And(Box<Expr>, Box<Expr>),
+            Or(Box<Expr>, Box<Expr>),
+        }
+
+        /// The columns a filter may name. A field is part of the statement and not a value bound into
+        /// it, so the only safe way to allow one is to have written it down here.
+        pub const FIELDS: [&str; 6] = ["id", "at", "level", "service", "message", "bytes"];
+
+        /// How deep the brackets of a filter may go. The parser recurses, and the filter comes from a
+        /// stranger.
+        const MAX_DEPTH: usize = 32;
+
+        /// The characters a bare word is made of.
+        fn word_char(c: char) -> bool {
+            c.is_alphanumeric() || c == '_' || c == '.' || c == '-' || c == '/'
+        }
+
+        /// Every token in the filter, or the first thing that was not one.
+        fn lex(input: &str) -> Result<Vec<Token>, Mistake> {
+            let mut out = Vec::new();
+            let mut i = 0;
+            while i < input.len() {
+                let rest = &input[i..];
+                let c = rest.chars().next().unwrap();
+                if c.is_whitespace() {
+                    i += c.len_utf8();
+                } else if rest.starts_with(">=") || rest.starts_with("<=") {
+                    let tok = if c == '>' { Tok::Ge } else { Tok::Le };
+                    out.push(Token { tok, span: Span { start: i, end: i + 2 } });
+                    i += 2;
+                } else if c == '=' || c == '>' || c == '<' || c == '(' || c == ')' {
+                    let tok = match c {
+                        '=' => Tok::Eq,
+                        '>' => Tok::Gt,
+                        '<' => Tok::Lt,
+                        '(' => Tok::Open,
+                        _ => Tok::Close,
+                    };
+                    out.push(Token { tok, span: Span { start: i, end: i + 1 } });
+                    i += 1;
+                } else if c == '"' {
+                    let Some(len) = rest[1..].find('"') else {
+                        return Err(Mistake {
+                            message: "this string never ends".to_string(),
+                            span: Span { start: i, end: input.len() },
+                        });
+                    };
+                    let end = i + len + 2;
+                    out.push(Token {
+                        tok: Tok::Text(rest[1..len + 1].to_string()),
+                        span: Span { start: i, end },
+                    });
+                    i = end;
+                } else if c.is_ascii_digit() {
+                    let len = rest.chars().take_while(|c| c.is_ascii_digit()).count();
+                    let Ok(n) = rest[..len].parse::<i64>() else {
+                        return Err(Mistake {
+                            message: "this number is too big".to_string(),
+                            span: Span { start: i, end: i + len },
+                        });
+                    };
+                    out.push(Token {
+                        tok: Tok::Num(n),
+                        span: Span { start: i, end: i + len },
+                    });
+                    i += len;
+                } else if word_char(c) {
+                    let len: usize = rest
+                        .chars()
+                        .take_while(|c| word_char(*c))
+                        .map(char::len_utf8)
+                        .sum();
+                    out.push(Token {
+                        tok: Tok::Word(rest[..len].to_string()),
+                        span: Span { start: i, end: i + len },
+                    });
+                    i += len;
+                } else {
+                    return Err(Mistake {
+                        message: format!("nothing in a filter starts with {c}"),
+                        span: Span { start: i, end: i + c.len_utf8() },
+                    });
+                }
+            }
+            Ok(out)
+        }
+
+        /// The tokens of one filter, how far through them the parser is, and how deep it has gone.
+        struct Parser<'a> {
+            input: &'a str,
+            tokens: Vec<Token>,
+            pos: usize,
+            depth: usize,
+        }
+
+        impl<'a> Parser<'a> {
+            /// The token the parser is looking at.
+            fn peek(&self) -> Option<&Token> {
+                self.tokens.get(self.pos)
+            }
+
+            /// The token the parser is looking at, moving past it.
+            fn bump(&mut self) -> Option<Token> {
+                let t = self.tokens.get(self.pos).cloned();
+                if t.is_some() {
+                    self.pos += 1;
+                }
+                t
+            }
+
+            /// The span of the token ahead, or the empty one at the end of the filter.
+            fn span(&self) -> Span {
+                match self.peek() {
+                    Some(t) => t.span,
+                    None => Span { start: self.input.len(), end: self.input.len() },
+                }
+            }
+
+            /// Whether the token ahead is this word.
+            fn at_word(&self, want: &str) -> bool {
+                matches!(self.peek(), Some(Token { tok: Tok::Word(w), .. }) if w == want)
+            }
+
+            /// and-expressions joined by or: the loosest level, so the outermost one.
+            fn or(&mut self) -> Result<Expr, Mistake> {
+                let mut left = self.and()?;
+                while self.at_word("or") {
+                    self.bump();
+                    let right = self.and()?;
+                    left = Expr::Or(Box::new(left), Box::new(right));
+                }
+                Ok(left)
+            }
+
+            /// Comparisons joined by and: tighter than or, so further in.
+            fn and(&mut self) -> Result<Expr, Mistake> {
+                let mut left = self.primary()?;
+                while self.at_word("and") {
+                    self.bump();
+                    let right = self.primary()?;
+                    left = Expr::And(Box::new(left), Box::new(right));
+                }
+                Ok(left)
+            }
+
+            /// A comparison, or a whole filter in brackets — which is where the recursion is.
+            fn primary(&mut self) -> Result<Expr, Mistake> {
+                match self.peek() {
+                    Some(Token { tok: Tok::Open, .. }) => {}
+                    _ => return self.cmp(),
+                }
+                let open = self.span();
+                self.bump();
+                self.depth += 1;
+                if self.depth > MAX_DEPTH {
+                    return Err(Mistake {
+                        message: format!("a filter may not nest more than {MAX_DEPTH} brackets deep"),
+                        span: open,
+                    });
+                }
+                let inside = self.or()?;
+                self.depth -= 1;
+                match self.peek() {
+                    Some(Token { tok: Tok::Close, .. }) => {
+                        self.bump();
+                        Ok(inside)
+                    }
+                    _ => Err(Mistake {
+                        message: "this bracket is never closed".to_string(),
+                        span: open,
+                    }),
+                }
+            }
+
+            /// field op value, with the field one this service has.
+            fn cmp(&mut self) -> Result<Expr, Mistake> {
+                let span = self.span();
+                let Some(Token { tok: Tok::Word(field), span: named }) = self.bump() else {
+                    return Err(Mistake {
+                        message: "a comparison starts with a field name".to_string(),
+                        span,
+                    });
+                };
+                if FIELDS.iter().all(|f| *f != field) {
+                    return Err(Mistake {
+                        message: format!("no such field: {field}"),
+                        span: named,
+                    });
+                }
+                let span = self.span();
+                let op = match self.bump() {
+                    Some(Token { tok: Tok::Eq, .. }) => "=",
+                    Some(Token { tok: Tok::Gt, .. }) => ">",
+                    Some(Token { tok: Tok::Lt, .. }) => "<",
+                    Some(Token { tok: Tok::Ge, .. }) => ">=",
+                    Some(Token { tok: Tok::Le, .. }) => "<=",
+                    _ => {
+                        return Err(Mistake {
+                            message: format!("{field} needs =, >, <, >= or <= after it"),
+                            span,
+                        });
+                    }
+                };
+                let span = self.span();
+                let value = match self.bump() {
+                    Some(Token { tok: Tok::Text(s), .. }) => Value::Text(s),
+                    Some(Token { tok: Tok::Word(w), .. }) => Value::Text(w),
+                    Some(Token { tok: Tok::Num(n), .. }) => Value::Num(n),
+                    _ => {
+                        return Err(Mistake {
+                            message: "a comparison ends with a value".to_string(),
+                            span,
+                        });
+                    }
+                };
+                Ok(Expr::Cmp { field, op, value })
+            }
+        }
+
+        /// The whole filter, with nothing left over.
+        pub fn parse(input: &str) -> Result<Expr, Mistake> {
+            let tokens = lex(input)?;
+            let mut p = Parser { input, tokens, pos: 0, depth: 0 };
+            let e = p.or()?;
+            match p.peek() {
+                None => Ok(e),
+                Some(t) => {
+                    let text = &input[t.span.start..t.span.end];
+                    Err(Mistake {
+                        message: format!("{text} can only come after and or or"),
+                        span: t.span,
+                    })
+                }
+            }
+        }
+
+        /// The filter with carets under the part that is wrong, the way a compiler draws it.
+        pub fn carets(input: &str, m: &Mistake) -> String {
+            let before = input[..m.span.start].chars().count();
+            let wide = input[m.span.start..m.span.end].chars().count().max(1);
+            format!("{input}\n{}{}", " ".repeat(before), "^".repeat(wide))
+        }
+
+        /// The WHERE clause a filter becomes, and the values to bind into it, left to right.
+        pub fn to_sql(e: &Expr) -> (String, Vec<Value>) {
+            let mut values = Vec::new();
+            let sql = clause(e, &mut values);
+            (sql, values)
+        }
+
+        /// One node of the clause, pushing its values as it goes.
+        fn clause(e: &Expr, values: &mut Vec<Value>) -> String {
+            match e {
+                Expr::Cmp { field, op, value } => {
+                    values.push(value.clone());
+                    format!("{field} {op} ?")
+                }
+                Expr::And(a, b) => format!("({} AND {})", clause(a, values), clause(b, values)),
+                Expr::Or(a, b) => format!("({} OR {})", clause(a, values), clause(b, values)),
+            }
+        }
+        RS
