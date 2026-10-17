@@ -913,6 +913,9 @@ modules:
       - id: errors-as-responses
         title: "Errors as responses"
         objective: "Give the service one error type, make it a response, and put axum's own refusals and its unmatched paths into the same shape."
+      - id: middleware-and-layers
+        title: "Middleware and layers"
+        objective: "Wrap the router in middleware of your own and in tower-http's, and pass a value from a layer to a handler."
   - id: capstone-cli
     part: "Capstones"
     title: "Capstone: a command-line tool"
