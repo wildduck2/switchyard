@@ -936,6 +936,9 @@ modules:
       - id: queries-checked-at-compile-time
         title: "Queries checked at compile time"
         objective: "Have the compiler check every query against the real schema, and keep building where there is no database."
+      - id: migrations
+        title: "Migrations"
+        objective: "Keep the schema in numbered files the database records, and change a table that already has rows in it."
   - id: capstone-cli
     part: "Capstones"
     title: "Capstone: a command-line tool"

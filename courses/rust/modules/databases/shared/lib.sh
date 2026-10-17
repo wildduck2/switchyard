@@ -197,3 +197,88 @@ offline_build() {
   ( cd "$w" && SQLX_OFFLINE=true CARGO_TARGET_DIR=/home/learner/lab/store/target cargo build -q ) \
     2>/var/cache/sy-grade/offline.err
 }
+
+# store_migrated MARK...: ~/lab/store as the migrations lesson leaves it — the schema in two
+# migration files that the program applies itself at startup — with a development database built
+# by those same migrations, unless src/main.rs already mentions one of the MARKs
+store_migrated() {
+  store_pkg
+  p=/home/learner/lab/store
+  mkdir -p "$p/migrations"
+  [ -f "$p/migrations/20260101000000_create_event.sql" ] || cat > "$p/migrations/20260101000000_create_event.sql" <<'SQL'
+CREATE TABLE event (
+    id      INTEGER PRIMARY KEY,
+    level   TEXT NOT NULL,
+    message TEXT NOT NULL
+);
+SQL
+  [ -f "$p/migrations/20260101000001_index_by_level.sql" ] ||
+    echo "CREATE INDEX event_level ON event (level);" > "$p/migrations/20260101000001_index_by_level.sql"
+  grep -q DATABASE_URL "$p/.env" 2>/dev/null || printf 'DATABASE_URL=sqlite:store.db\n' > "$p/.env"
+  # a database the migrations have never seen is replaced rather than migrated over, so that the
+  # file an earlier lesson left behind does not make every migration fail
+  ( cd "$p" &&
+    { sqlite3 store.db "SELECT 1 FROM _sqlx_migrations LIMIT 1" >/dev/null 2>&1 || rm -f store.db; } &&
+    sqlx database create >/dev/null 2>&1 && sqlx migrate run >/dev/null 2>&1 )
+  for m in "$@"; do
+    grep -q "$m" "$p/src/main.rs" 2>/dev/null && { chown -R learner:learner "$p"; return; }
+  done
+  cat > "$p/src/main.rs" <<'RS'
+//! store: add an event, list what is there, or count them — the schema comes from the migrations.
+use sqlx::SqlitePool;
+
+/// One row of `event`.
+#[derive(Debug)]
+struct Event {
+    id: i64,
+    level: String,
+    message: String,
+}
+
+#[tokio::main]
+async fn main() -> Result<(), sqlx::Error> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let pool = SqlitePool::connect("sqlite:store.db?mode=rwc").await?;
+    sqlx::migrate!().run(&pool).await?;
+    match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        ["add", level, message] => {
+            let done = sqlx::query!(
+                "INSERT INTO event (level, message) VALUES (?, ?)",
+                level,
+                message
+            )
+            .execute(&pool)
+            .await?;
+            println!("event {}", done.last_insert_rowid());
+        }
+        ["list"] => {
+            let events = sqlx::query_as!(Event, "SELECT id, level, message FROM event ORDER BY id")
+                .fetch_all(&pool)
+                .await?;
+            for e in &events {
+                println!("{:>3} {:<5} {}", e.id, e.level, e.message);
+            }
+        }
+        ["count"] => {
+            let n = sqlx::query_scalar!("SELECT count(*) FROM event")
+                .fetch_one(&pool)
+                .await?;
+            println!("{n} events");
+        }
+        _ => println!("usage: store add LEVEL MESSAGE | store list | store count"),
+    }
+    Ok(())
+}
+RS
+  chown -R learner:learner "$p"
+}
+
+# fresh_migrated: fresh, after making sure a migration added since the last build is in the
+# binary — cargo does not watch the migrations folder, and the macro reads it while compiling
+fresh_migrated() {
+  p=/home/learner/lab/store
+  [ -f "$p/src/main.rs" ] || { echo "there is no ~/lab/store/src/main.rs"; return 1; }
+  [ -n "$(find "$p/migrations" -name '*.sql' -newer "$p/src/main.rs" -print -quit 2>/dev/null)" ] &&
+    touch "$p/src/main.rs"
+  fresh
+}
