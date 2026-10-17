@@ -90,7 +90,9 @@ describe("build-time highlighting", () => {
       expect(map[key], `no highlight for the ${lang} block the page asked for`).toBeTruthy()
       expect(map[key]).toContain("--dmc-light")
     }
-  })
+    // the first highlight loads the grammars and the two themes, which is 15 seconds on a CI
+    // runner against the 5 a test is given by default
+  }, 120_000)
 
   it("picks two different themes, not one theme twice", () => {
     // an unbundled theme name falls back silently, which renders dark mode in light colours

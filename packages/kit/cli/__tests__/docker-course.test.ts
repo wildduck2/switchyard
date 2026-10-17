@@ -14,5 +14,6 @@ describe("the Docker course", () => {
     expect(course?.sandbox).toMatchObject({ profile: "linux", addons: ["docker", "docker-tools"] })
     const off = course?.modules.filter((m) => m.sandbox?.profile !== "linux" || m.sandbox.addons?.join() !== "docker,docker-tools")
     expect(off?.map((m) => [m.id, m.sandbox])).toEqual([["docker-desktop", null]])
-  })
+    // compiling the whole course takes well past the 5 seconds a test is given by default
+  }, 60_000)
 })
