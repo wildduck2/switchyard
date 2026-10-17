@@ -29,7 +29,8 @@ export function useContinue(course: Course) {
 }
 
 /**
- * One course in the catalog: its logo, its name, what it asks of you, and one button.
+ * One course in the catalog, in three bands: the logo on its own, the name and what the course
+ * asks of you, and one button across the foot.
  *
  * The button is the whole decision — join the course, or carry on with it — so it is the only
  * thing on the card that is not a fact. The card itself leads to the course's page, by a
@@ -44,67 +45,67 @@ function CourseCard({ course }: { course: Course }) {
   return (
     <article
       style={{ "--brand": courseColor(course.icon) } as React.CSSProperties}
-      className="group relative flex flex-col items-center gap-4 rounded-2xl border bg-card p-6 text-center transition-colors duration-200 hover:border-[color-mix(in_oklab,var(--brand)_45%,var(--border))] focus-within:border-[color-mix(in_oklab,var(--brand)_45%,var(--border))]"
+      className="group relative flex flex-col overflow-hidden rounded-2xl border bg-card transition-colors duration-200 hover:border-[color-mix(in_oklab,var(--brand)_45%,var(--border))] focus-within:border-[color-mix(in_oklab,var(--brand)_45%,var(--border))]"
     >
-      <span
-        className="flex size-16 items-center justify-center rounded-2xl border transition-transform duration-200 group-hover:scale-105"
-        style={{
-          borderColor: "color-mix(in oklab, var(--brand) 30%, transparent)",
-          backgroundColor: "color-mix(in oklab, var(--brand) 12%, var(--card))",
-        }}
-      >
-        <CourseIcon icon={course.icon} brand className="size-9" />
-      </span>
-
-      <h3 className="text-lg font-semibold tracking-tight">
-        <a href={`#/learn/${course.id}`} className="before:absolute before:inset-0 before:rounded-2xl focus-visible:outline-none">
-          {course.title}
-        </a>
-      </h3>
-
-      <div className="flex flex-wrap justify-center gap-1.5">
-        <LevelBadge level={course.level} />
-        <Badge variant="secondary" size="sm" className="font-normal tabular-nums">
-          {lessonCount(p.ready, p.total)}
-        </Badge>
+      <div className="flex h-40 items-center justify-center border-b" style={{ backgroundColor: "color-mix(in oklab, var(--brand) 10%, var(--card))" }}>
+        <CourseIcon icon={course.icon} brand className="size-20 transition-transform duration-200 group-hover:scale-105" />
       </div>
 
-      <div className="mt-auto flex w-full flex-col gap-3 pt-1">
+      <div className="flex flex-1 flex-col gap-3 border-b p-5">
+        <h3 className="text-lg font-semibold tracking-tight">
+          <a href={`#/learn/${course.id}`} className="before:absolute before:inset-0 before:rounded-2xl focus-visible:outline-none">
+            {course.title}
+          </a>
+        </h3>
+
+        <div className="flex flex-wrap gap-1.5">
+          <LevelBadge level={course.level} />
+          <Badge variant="secondary" size="sm" className="font-normal tabular-nums">
+            {lessonCount(p.ready, p.total)}
+          </Badge>
+          {course.tags.slice(0, 1).map((t) => (
+            <Badge key={t} variant="outline" size="sm" className="font-normal text-muted-foreground">
+              {t}
+            </Badge>
+          ))}
+        </div>
+
         {enrolled && p.done > 0 && (
-          <div className="flex flex-col gap-1.5">
+          <div className="mt-auto flex flex-col gap-1.5 pt-1">
             <ProgressBar value={p.done / p.ready} label={`${course.title} progress`} />
             <span className="text-xs text-muted-foreground tabular-nums">
               {p.done} of {p.ready} done
             </span>
           </div>
         )}
-        {/* above the title's stretched link, so the button is what a click on it does */}
-        <div className="relative z-10">
-          {!enrolled ? (
-            <Button variant="outline" className="w-full" onClick={() => progress.enroll(course.id)}>
-              <PlusIcon />
-              Enroll
-            </Button>
-          ) : complete ? (
-            <Button variant="outline" asChild className="w-full">
-              <a href={`#/learn/${course.id}`}>
-                <CheckIcon />
-                Finished
-              </a>
-            </Button>
-          ) : next ? (
-            <Button asChild className="w-full">
-              <a href={next.href}>
-                {p.done > 0 ? "Continue" : "Start"}
-                <ArrowRightIcon />
-              </a>
-            </Button>
-          ) : (
-            <Button variant="outline" className="w-full" disabled>
-              Being written
-            </Button>
-          )}
-        </div>
+      </div>
+
+      {/* above the title's stretched link, so the button is what a click on the foot does */}
+      <div className="relative z-10 p-4">
+        {!enrolled ? (
+          <Button variant="outline" className="w-full" onClick={() => progress.enroll(course.id)}>
+            <PlusIcon />
+            Enroll
+          </Button>
+        ) : complete ? (
+          <Button variant="outline" asChild className="w-full">
+            <a href={`#/learn/${course.id}`}>
+              <CheckIcon />
+              Finished
+            </a>
+          </Button>
+        ) : next ? (
+          <Button asChild className="w-full">
+            <a href={next.href}>
+              {p.done > 0 ? "Continue" : "Start"}
+              <ArrowRightIcon />
+            </a>
+          </Button>
+        ) : (
+          <Button variant="outline" className="w-full" disabled>
+            Being written
+          </Button>
+        )}
       </div>
     </article>
   )
