@@ -999,3 +999,177 @@ fresh_prec() {
   }
   b=/home/learner/lab/prec/target/debug/prec
 }
+
+# peg_pkg MARK...: ~/lab/peg as the grammar lesson leaves it — the grammar file and the walk that
+# turns its pairs into a tree — unless the learner's own work is already in one of those two
+# files, which any one of the MARKs says
+peg_pkg() {
+  p=/home/learner/lab/peg
+  mkdir -p "$p/src"
+  [ -f "$p/Cargo.toml" ] || cat > "$p/Cargo.toml" <<'TOML'
+[package]
+name = "peg"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+pest = "2.9.4"
+pest_derive = "2.9.4"
+TOML
+  for m in "$@"; do
+    grep -q "$m" "$p/src/main.rs" "$p/src/filter.pest" 2>/dev/null && {
+      chown -R learner:learner "$p"
+      return
+    }
+  done
+  cat > "$p/src/filter.pest" <<'PEST'
+// Whitespace between tokens, skipped everywhere by a rule with this name.
+WHITESPACE = _{ " " | "\t" }
+
+// A field name and a value are atomic: no whitespace is allowed inside them.
+field = @{ (ASCII_ALPHANUMERIC | "_" | ".")+ }
+op    =  { "=" | ">" | "<" }
+value = @{ (ASCII_ALPHANUMERIC | "_" | "." | "-")+ }
+
+cmp      = { field ~ op ~ value }
+primary  = { cmp | "(" ~ or_expr ~ ")" }
+and_expr = { primary ~ ("and" ~ primary)* }
+or_expr  = { and_expr ~ ("or" ~ and_expr)* }
+filter   = { SOI ~ or_expr ~ EOI }
+PEST
+  cat > "$p/src/main.rs" <<'RS'
+//! peg: the filter language, parsed by a grammar file and walked into a tree.
+use pest::Parser;
+use pest::iterators::Pair;
+use pest_derive::Parser;
+use std::collections::BTreeMap;
+
+/// The parser the grammar file generates, and the Rule enum that comes with it.
+#[derive(Parser)]
+#[grammar = "filter.pest"]
+struct Filter;
+
+/// A filter, as a tree.
+#[derive(Debug, Clone, PartialEq)]
+enum Expr {
+    Cmp {
+        field: String,
+        op: String,
+        value: String,
+    },
+    And(Box<Expr>, Box<Expr>),
+    Or(Box<Expr>, Box<Expr>),
+}
+
+/// The tree, written out with its brackets showing.
+fn show(e: &Expr) -> String {
+    match e {
+        Expr::Cmp { field, op, value } => format!("{field}{op}{value}"),
+        Expr::And(a, b) => format!("(and {} {})", show(a), show(b)),
+        Expr::Or(a, b) => format!("(or {} {})", show(a), show(b)),
+    }
+}
+
+/// One pair from the parse, as a node of the tree.
+fn build(pair: Pair<Rule>) -> Expr {
+    match pair.as_rule() {
+        Rule::or_expr => {
+            let mut inner = pair.into_inner();
+            let mut left = build(inner.next().unwrap());
+            for next in inner {
+                left = Expr::Or(Box::new(left), Box::new(build(next)));
+            }
+            left
+        }
+        Rule::and_expr => {
+            let mut inner = pair.into_inner();
+            let mut left = build(inner.next().unwrap());
+            for next in inner {
+                left = Expr::And(Box::new(left), Box::new(build(next)));
+            }
+            left
+        }
+        Rule::primary => build(pair.into_inner().next().unwrap()),
+        Rule::cmp => {
+            let mut inner = pair.into_inner();
+            Expr::Cmp {
+                field: inner.next().unwrap().as_str().to_string(),
+                op: inner.next().unwrap().as_str().to_string(),
+                value: inner.next().unwrap().as_str().to_string(),
+            }
+        }
+        other => unreachable!("the grammar cannot produce {other:?} here"),
+    }
+}
+
+/// The whole input, parsed by the grammar and turned into a tree.
+fn parse(input: &str) -> Result<Expr, String> {
+    let mut tree = Filter::parse(Rule::filter, input).map_err(|e| e.to_string())?;
+    let filter = tree.next().unwrap();
+    let top = filter.into_inner().next().unwrap();
+    Ok(build(top))
+}
+
+/// The text of a field, read as a number, if it is one.
+fn num(s: &str) -> Option<i64> {
+    s.parse().ok()
+}
+
+/// Whether the record satisfies the filter.
+fn eval(e: &Expr, record: &BTreeMap<String, String>) -> bool {
+    match e {
+        Expr::And(a, b) => eval(a, record) && eval(b, record),
+        Expr::Or(a, b) => eval(a, record) || eval(b, record),
+        Expr::Cmp { field, op, value } => {
+            let Some(have) = record.get(field) else {
+                return false;
+            };
+            match op.as_str() {
+                "=" => have == value,
+                ">" => num(have).zip(num(value)).is_some_and(|(h, v)| h > v),
+                _ => num(have).zip(num(value)).is_some_and(|(h, v)| h < v),
+            }
+        }
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let Some((source, pairs)) = args.split_first() else {
+        println!("usage: peg EXPR [FIELD=VALUE...]");
+        return;
+    };
+    let expr = match parse(source) {
+        Ok(e) => e,
+        Err(message) => {
+            println!("{message}");
+            return;
+        }
+    };
+    if pairs.is_empty() {
+        println!("{}", show(&expr));
+        return;
+    }
+    let mut record = BTreeMap::new();
+    for pair in pairs {
+        if let Some((name, value)) = pair.split_once('=') {
+            record.insert(name.to_string(), value.to_string());
+        }
+    }
+    let kept = if eval(&expr, &record) { "keep" } else { "drop" };
+    println!("{kept}");
+}
+RS
+  chown -R learner:learner "$p"
+}
+
+# fresh_peg: builds ~/lab/peg and sets b to its program; when it does not build, prints the first
+# error and returns 1
+fresh_peg() {
+  [ -f /home/learner/lab/peg/Cargo.toml ] || { echo "there is no ~/lab/peg/Cargo.toml"; return 1; }
+  ( cd /home/learner/lab/peg && cargo build -q 2>/var/cache/sy-grade/peg.err ) || {
+    grep -m 1 -E '^error' /var/cache/sy-grade/peg.err
+    return 1
+  }
+  b=/home/learner/lab/peg/target/debug/peg
+}
