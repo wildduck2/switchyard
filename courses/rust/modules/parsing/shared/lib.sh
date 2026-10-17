@@ -281,3 +281,91 @@ fresh_filter() {
   }
   b=/home/learner/lab/filter/target/debug/filter
 }
+
+# logline_pkg MARK...: ~/lab/logline as the regex lesson leaves it — the two patterns, the field
+# map and the command line — unless the learner's own work is already in it, which any one of the
+# MARKs in src/main.rs says
+logline_pkg() {
+  p=/home/learner/lab/logline
+  mkdir -p "$p/src"
+  [ -f "$p/Cargo.toml" ] || cat > "$p/Cargo.toml" <<'TOML'
+[package]
+name = "logline"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+regex = "1.13.1"
+TOML
+  for m in "$@"; do
+    grep -q "$m" "$p/src/main.rs" 2>/dev/null && {
+      chown -R learner:learner "$p"
+      return
+    }
+  done
+  cat > "$p/src/main.rs" <<'RS'
+//! logline: one line of a text log, turned into the fields logq filters on.
+use regex::Regex;
+use std::collections::BTreeMap;
+use std::sync::LazyLock;
+
+/// The fixed shape of a line: a timestamp, a level, a service, and the message.
+static LINE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?x)
+        ^(?<ts>\S+)
+        \s+(?<level>[A-Za-z]+)
+        \s+(?<service>\S+)
+        \s+(?<msg>.*)$",
+    )
+    .unwrap()
+});
+
+/// A key=value pair inside the message.
+static PAIR: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?<key>[a-z_][a-z0-9_]*)=(?<value>\S+)").unwrap());
+
+/// Every field of one line, or nothing if it is not a line.
+fn fields(line: &str) -> Option<BTreeMap<String, String>> {
+    let c = LINE.captures(line)?;
+    let mut out = BTreeMap::new();
+    out.insert("ts".to_string(), c["ts"].to_string());
+    out.insert("level".to_string(), c["level"].to_lowercase());
+    out.insert("service".to_string(), c["service"].to_string());
+    let msg = c.name("msg").unwrap().as_str();
+    for p in PAIR.captures_iter(msg) {
+        out.insert(p["key"].to_string(), p["value"].to_string());
+    }
+    out.insert(
+        "msg".to_string(),
+        PAIR.replace_all(msg, "").trim().to_string(),
+    );
+    Some(out)
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let line = args.join(" ");
+    match fields(&line) {
+        Some(f) => {
+            for (name, value) in &f {
+                println!("{name}={value}");
+            }
+        }
+        None => println!("that is not a log line"),
+    }
+}
+RS
+  chown -R learner:learner "$p"
+}
+
+# fresh_logline: builds ~/lab/logline and sets b to its program; when it does not build, prints
+# the first error and returns 1
+fresh_logline() {
+  [ -f /home/learner/lab/logline/Cargo.toml ] || { echo "there is no ~/lab/logline/Cargo.toml"; return 1; }
+  ( cd /home/learner/lab/logline && cargo build -q 2>/var/cache/sy-grade/logline.err ) || {
+    grep -m 1 -E '^error' /var/cache/sy-grade/logline.err
+    return 1
+  }
+  b=/home/learner/lab/logline/target/debug/logline
+}

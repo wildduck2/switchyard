@@ -959,6 +959,9 @@ modules:
       - id: by-hand
         title: "By hand"
         objective: "Cut a line into tokens and build a tree out of them with nothing but the standard library, keeping the position of every piece."
+      - id: the-regex-crate
+        title: "The regex crate"
+        objective: "Pull fields out of a line with patterns that run in linear time, compiling each one once, and say what a regular expression cannot match at all."
   - id: capstone-cli
     part: "Capstones"
     title: "Capstone: a command-line tool"
