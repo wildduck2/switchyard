@@ -948,6 +948,9 @@ modules:
       - id: a-real-server
         title: "A real server"
         objective: "Move the same program onto PostgreSQL, and meet what a server does that a file cannot."
+      - id: other-drivers
+        title: "Other drivers"
+        objective: "Meet rusqlite and diesel, see where each one checks your work, and choose between the three."
   - id: capstone-cli
     part: "Capstones"
     title: "Capstone: a command-line tool"

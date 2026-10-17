@@ -505,3 +505,107 @@ fresh_pg() {
   }
   cd /var/cache/sy-grade
 }
+
+# drivers_pkg MARK...: ~/lab/drivers as the other-drivers lesson leaves it — rusqlite and diesel
+# over one SQLite file — unless src/main.rs already mentions one of the MARKs. The dependencies
+# are built here, so that a check's own build is only this package's
+drivers_pkg() {
+  p=/home/learner/lab/drivers
+  mkdir -p "$p/src"
+  [ -f "$p/Cargo.toml" ] || cat > "$p/Cargo.toml" <<'TOML'
+[package]
+name = "drivers"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+rusqlite = { version = "0.39.0", features = ["bundled"] }
+diesel = { version = "2.3.14", features = [
+    "sqlite",
+    "returning_clauses_for_sqlite_3_35",
+] }
+tokio = { version = "1.53.3", features = ["full"] }
+TOML
+  for m in "$@"; do
+    grep -q "$m" "$p/src/main.rs" 2>/dev/null && { chown -R learner:learner "$p"; return; }
+  done
+  cat > "$p/src/main.rs" <<'RS'
+//! drivers: one SQLite file, written with rusqlite and read with diesel.
+use diesel::prelude::*;
+use rusqlite::params;
+
+diesel::table! {
+    event (id) {
+        id -> BigInt,
+        level -> Text,
+        message -> Text,
+    }
+}
+
+/// One row of `event`, as diesel loads it.
+#[derive(Queryable, Selectable, Debug)]
+#[diesel(table_name = event)]
+#[diesel(check_for_backend(diesel::sqlite::Sqlite))]
+struct Event {
+    id: i64,
+    level: String,
+    message: String,
+}
+
+/// The table, made once, so a fresh file works like one that has been used.
+fn schema(conn: &rusqlite::Connection) -> Result<(), rusqlite::Error> {
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS event (
+            id      INTEGER PRIMARY KEY,
+            level   TEXT NOT NULL,
+            message TEXT NOT NULL
+        )",
+        [],
+    )?;
+    Ok(())
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let conn = rusqlite::Connection::open("store.db")?;
+    schema(&conn)?;
+    match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        ["add", level, message] => {
+            conn.execute(
+                "INSERT INTO event (level, message) VALUES (?1, ?2)",
+                params![level, message],
+            )?;
+            println!("event {}", conn.last_insert_rowid());
+        }
+        ["list"] => {
+            let mut db = SqliteConnection::establish("store.db")?;
+            let events: Vec<Event> = event::table
+                .select(Event::as_select())
+                .order(event::id.asc())
+                .load(&mut db)?;
+            for e in &events {
+                println!("{:>3} {:<5} {}", e.id, e.level, e.message);
+            }
+        }
+        _ => println!("usage: drivers add LEVEL MESSAGE | drivers list"),
+    }
+    Ok(())
+}
+RS
+  chown -R learner:learner "$p"
+  runuser -u learner -- sh -c "cd $p && cargo build -q" >/dev/null 2>&1 || true
+}
+
+# fresh_drivers: builds ~/lab/drivers, sets b to its program, and moves to an empty folder, so
+# that a check starts from a database file with nothing in it
+fresh_drivers() {
+  p=/home/learner/lab/drivers
+  [ -f "$p/Cargo.toml" ] || { echo "there is no ~/lab/drivers/Cargo.toml"; return 1; }
+  ( cd "$p" && cargo build -q 2>/var/cache/sy-grade/drivers.err ) || {
+    grep -m 1 -E '^error' /var/cache/sy-grade/drivers.err
+    return 1
+  }
+  b=$p/target/debug/drivers
+  r=/var/cache/sy-grade/drivers-run
+  rm -rf "$r" && mkdir -p "$r" && cd "$r"
+}
