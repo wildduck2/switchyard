@@ -922,6 +922,9 @@ modules:
       - id: auth-and-headers
         title: "Authentication and headers"
         objective: "Read a credential off the request, guard the routes that need it, and say what CORS is and is not."
+      - id: testing-a-service
+        title: "Testing a service"
+        objective: "Hold the router in a test, drive it with oneshot, and serve it on a port the system picks."
   - id: capstone-cli
     part: "Capstones"
     title: "Capstone: a command-line tool"
