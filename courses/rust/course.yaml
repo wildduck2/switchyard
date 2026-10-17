@@ -1051,3 +1051,6 @@ modules:
       - id: spec-and-design
         title: "The spec and the shape"
         objective: "Settle what the service does and how the crate is laid out, and get a skeleton serving."
+      - id: storage-layer
+        title: "The storage layer"
+        objective: "Put events in SQLite with a migration, a pool and three statements, behind a command line."

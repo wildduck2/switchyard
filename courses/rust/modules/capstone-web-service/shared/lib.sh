@@ -170,3 +170,163 @@ async fn one_event() -> Result<Json<Value>, Error> {
 }
 RS
 }
+
+# eventd_store: the second lesson's storage layer — the migration, the store and the command line
+# over it — unless the crate already has a src/store.rs, which is the learner's own
+eventd_store() {
+  p=/home/learner/lab/eventd
+  [ -f "$p/src/store.rs" ] && return
+  mkdir -p "$p/src" "$p/migrations" || return
+  dep 'sqlx = { version = "0.9.0", default-features = false, features = ["runtime-tokio", "sqlite", "macros", "migrate"] }'
+  grep -q '^pub mod store;' "$p/src/lib.rs" || printf 'pub mod store;\n' >> "$p/src/lib.rs"
+  cat > "$p/migrations/20260101000000_create_event.sql" <<'SQL'
+CREATE TABLE event (
+    id      INTEGER PRIMARY KEY,
+    at      TEXT    NOT NULL,
+    level   TEXT    NOT NULL,
+    service TEXT    NOT NULL,
+    message TEXT    NOT NULL,
+    bytes   INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX event_level ON event (level);
+SQL
+  cat > "$p/src/store.rs" <<'RS'
+//! Everything that touches the database: the rows, the statements, and the pool they run on.
+use serde::{Deserialize, Serialize};
+use sqlx::sqlite::SqlitePoolOptions;
+use sqlx::{FromRow, SqlitePool};
+
+/// One row of `event`, the shape it leaves the service in.
+#[derive(Debug, Clone, FromRow, Serialize)]
+pub struct Event {
+    pub id: i64,
+    pub at: String,
+    pub level: String,
+    pub service: String,
+    pub message: String,
+    pub bytes: i64,
+}
+
+/// An event as it arrives. The time is the database's unless the sender has one of its own.
+#[derive(Debug, Deserialize)]
+pub struct NewEvent {
+    pub level: String,
+    pub service: String,
+    pub message: String,
+    #[serde(default)]
+    pub bytes: i64,
+    pub at: Option<String>,
+}
+
+/// Opens the database, making the file if it is not there, and brings the schema up to date.
+pub async fn open(url: &str) -> Result<SqlitePool, sqlx::Error> {
+    let pool = SqlitePoolOptions::new()
+        .max_connections(4)
+        .connect(url)
+        .await?;
+    sqlx::migrate!().run(&pool).await?;
+    Ok(pool)
+}
+
+/// Keeps one event, and gives back the id the insert produced.
+pub async fn insert(pool: &SqlitePool, new: &NewEvent) -> Result<i64, sqlx::Error> {
+    let done = sqlx::query(
+        "INSERT INTO event (at, level, service, message, bytes)
+         VALUES (coalesce(?, datetime('now')), ?, ?, ?, ?)",
+    )
+    .bind(&new.at)
+    .bind(&new.level)
+    .bind(&new.service)
+    .bind(&new.message)
+    .bind(new.bytes)
+    .execute(pool)
+    .await?;
+    Ok(done.last_insert_rowid())
+}
+
+/// The newest events first, at most `limit` of them.
+pub async fn list(pool: &SqlitePool, limit: i64) -> Result<Vec<Event>, sqlx::Error> {
+    sqlx::query_as::<_, Event>(
+        "SELECT id, at, level, service, message, bytes FROM event ORDER BY id DESC LIMIT ?",
+    )
+    .bind(limit)
+    .fetch_all(pool)
+    .await
+}
+
+/// One event by id, or nothing at all.
+pub async fn one(pool: &SqlitePool, id: i64) -> Result<Option<Event>, sqlx::Error> {
+    sqlx::query_as::<_, Event>(
+        "SELECT id, at, level, service, message, bytes FROM event WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await
+}
+RS
+  cat > "$p/src/main.rs" <<'RS'
+//! The binary: the commands the service answers to, and the listener it serves on.
+use eventd::http;
+use eventd::store::{self, NewEvent};
+use sqlx::SqlitePool;
+
+/// The database the service keeps its events in, which a test can point somewhere else.
+fn db_url() -> String {
+    std::env::var("EVENTD_DB").unwrap_or_else(|_| "sqlite:events.db?mode=rwc".to_string())
+}
+
+/// One event on one line, the way the commands print it.
+fn line(e: &store::Event) -> String {
+    format!("{} {} {} {} {}", e.id, e.level, e.service, e.message, e.bytes)
+}
+
+/// The newest events, at most `limit` of them, one to a line.
+async fn print_all(pool: &SqlitePool, limit: i64) -> Result<(), sqlx::Error> {
+    for e in store::list(pool, limit).await? {
+        println!("{}", line(&e));
+    }
+    Ok(())
+}
+
+/// Keeps an event given on the command line.
+async fn add(pool: &SqlitePool, parts: &[&str]) -> Result<(), sqlx::Error> {
+    let new = NewEvent {
+        level: parts[0].to_string(),
+        service: parts[1].to_string(),
+        message: parts[2].to_string(),
+        bytes: parts.get(3).and_then(|b| b.parse().ok()).unwrap_or(0),
+        at: None,
+    };
+    println!("event {}", store::insert(pool, &new).await?);
+    Ok(())
+}
+
+#[tokio::main]
+async fn main() -> Result<(), sqlx::Error> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let pool = store::open(&db_url()).await?;
+    match args.as_slice() {
+        ["add", rest @ ..] if rest.len() == 3 || rest.len() == 4 => add(&pool, rest).await?,
+        ["list"] => print_all(&pool, 20).await?,
+        ["list", limit] => print_all(&pool, limit.parse().unwrap_or(20)).await?,
+        ["get", id] => {
+            let id: i64 = id.parse().unwrap_or(0);
+            match store::one(&pool, id).await? {
+                Some(e) => println!("{}", line(&e)),
+                None => println!("no event {id}"),
+            }
+        }
+        ["serve"] | [] => {
+            let app = http::router();
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await.unwrap();
+            println!("listening on {}", listener.local_addr().unwrap());
+            axum::serve(listener, app).await.unwrap();
+        }
+        _ => println!("usage: eventd serve | add LEVEL SERVICE MESSAGE [BYTES] | list [LIMIT] | get ID"),
+    }
+    Ok(())
+}
+RS
+}
