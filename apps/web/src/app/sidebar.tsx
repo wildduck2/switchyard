@@ -36,10 +36,10 @@ import {
 } from "@/ui/sidebar"
 import { Collapse } from "@/ui/collapse"
 import { CourseIcon } from "@/blocks/course-icon"
-import { courses, examKey, getCourse, lessonKey, modulesByPart } from "@/content"
+import { examKey, getCourse, lessonKey, modulesByPart } from "@/content"
 import { examPassed, useProgress } from "@/progress/store"
 import type { Course, Module } from "@switchyard/kit/types"
-import { ProgressBar, StatusIcon, useCourseProgress, useLessonStatus, useModuleProgress } from "@/blocks/status"
+import { ProgressBar, StatusIcon, useCourseProgress, useEnrolledCourses, useLessonStatus, useModuleProgress } from "@/blocks/status"
 import { useLessonLocked, useLessonsLeft } from "@/progress/gating"
 
 const LessonLink = memo(function LessonLink({
@@ -358,9 +358,10 @@ function CourseNav({ course, route, motion }: { course: Course; route: Route; mo
   )
 }
 
-/** the sidebar outside every course: the app's pages, and one link into each course */
+/** the sidebar outside every course: the app's pages, and one link into each course you joined */
 function HomeNav({ route, motion }: { route: Route; motion?: string }) {
   const page = route.page
+  const mine = useEnrolledCourses()
   const nav = [
     { href: "#/", label: "Catalog", icon: LayoutGridIcon, active: page === "catalog" },
     { href: "#/sandbox", label: "Sandbox", icon: TerminalSquareIcon, active: page === "sandbox" },
@@ -401,26 +402,28 @@ function HomeNav({ route, motion }: { route: Route; motion?: string }) {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-        <SidebarGroup>
-          <SidebarGroupLabel>Courses</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {courses.map((c) => (
-                <SidebarMenuItem key={c.id}>
-                  <SidebarMenuButton asChild tooltip={c.title} className="pe-8">
-                    <a href={`#/learn/${c.id}`}>
-                      <CourseIcon icon={c.icon} brand />
-                      <span title={c.title}>{c.title}</span>
-                    </a>
-                  </SidebarMenuButton>
-                  <SidebarMenuBadge>
-                    <ChevronRightIcon className="size-3.5 text-muted-foreground" />
-                  </SidebarMenuBadge>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+        {mine.length > 0 && (
+          <SidebarGroup>
+            <SidebarGroupLabel>Your courses</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {mine.map((c) => (
+                  <SidebarMenuItem key={c.id}>
+                    <SidebarMenuButton asChild tooltip={c.title} className="pe-8">
+                      <a href={`#/learn/${c.id}`}>
+                        <CourseIcon icon={c.icon} brand />
+                        <span title={c.title}>{c.title}</span>
+                      </a>
+                    </SidebarMenuButton>
+                    <SidebarMenuBadge>
+                      <ChevronRightIcon className="size-3.5 text-muted-foreground" />
+                    </SidebarMenuBadge>
+                  </SidebarMenuItem>
+                ))}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
       </SidebarContent>
     </>
   )

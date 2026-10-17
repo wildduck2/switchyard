@@ -1,11 +1,14 @@
-import { ArrowRightIcon, CheckCircle2Icon } from "lucide-react"
+import { ArrowRightIcon, CheckIcon, PlusIcon } from "lucide-react"
 import { CourseIcon, courseColor } from "@/blocks/course-icon"
 
 import { courses, type FlatLesson, flatLessons } from "@/content"
 import { lessonLocked } from "@/progress/gating"
-import { useProgress } from "@/progress/store"
+import { progress, useEnrolled, useProgress } from "@/progress/store"
 import type { Course } from "@switchyard/kit/types"
-import { lessonCount, ProgressRing, useCourseProgress } from "@/blocks/status"
+import { Badge } from "@/ui/badge"
+import { Button } from "@/ui/button"
+import { LevelBadge } from "@/blocks/course-facts"
+import { lessonCount, ProgressBar, useCourseProgress, useEnrolledCourses } from "@/blocks/status"
 
 /**
  * The lesson to continue with: the last visited one if it is unfinished and open, else the first
@@ -26,75 +29,80 @@ export function useContinue(course: Course) {
 }
 
 /**
- * One course in the catalog: an outlined card with the tool's own logo on a tile of its brand
- * colour, what the course covers, and where you are in it.
+ * One course in the catalog: its logo, its name, what it asks of you, and one button.
  *
- * The card is one link, stretched from the title over the whole card by a pseudo-element, so a
- * pointer can hit anywhere and a screen reader still hears one link with the course's name. The
- * brand colour is a custom property on the card, which is what lets the border and the tile pick it
- * up on hover without a second component per course.
+ * The button is the whole decision — join the course, or carry on with it — so it is the only
+ * thing on the card that is not a fact. The card itself leads to the course's page, by a
+ * pseudo-element stretched from the title, so the syllabus is one click away without a second
+ * link competing with the button.
  */
 function CourseCard({ course }: { course: Course }) {
   const p = useCourseProgress(course)
   const next = useContinue(course)
+  const enrolled = useEnrolled(course.id)
   const complete = p.ready > 0 && p.done >= p.ready
-  const share = p.ready ? p.done / p.ready : 0
   return (
     <article
       style={{ "--brand": courseColor(course.icon) } as React.CSSProperties}
-      className="group relative flex flex-col gap-4 rounded-2xl border bg-card p-5 transition-colors duration-200 hover:border-[color-mix(in_oklab,var(--brand)_45%,var(--border))] focus-within:border-[color-mix(in_oklab,var(--brand)_45%,var(--border))]"
+      className="group relative flex flex-col items-center gap-4 rounded-2xl border bg-card p-6 text-center transition-colors duration-200 hover:border-[color-mix(in_oklab,var(--brand)_45%,var(--border))] focus-within:border-[color-mix(in_oklab,var(--brand)_45%,var(--border))]"
     >
-      <div className="flex items-start justify-between gap-3">
-        <span
-          className="flex size-11 shrink-0 items-center justify-center rounded-xl border transition-transform duration-200 group-hover:scale-105"
-          style={{
-            borderColor: "color-mix(in oklab, var(--brand) 30%, transparent)",
-            backgroundColor: "color-mix(in oklab, var(--brand) 12%, var(--card))",
-          }}
-        >
-          <CourseIcon icon={course.icon} brand className="size-6" />
-        </span>
-        <span className="rounded-full border px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">{lessonCount(p.ready, p.total)}</span>
+      <span
+        className="flex size-16 items-center justify-center rounded-2xl border transition-transform duration-200 group-hover:scale-105"
+        style={{
+          borderColor: "color-mix(in oklab, var(--brand) 30%, transparent)",
+          backgroundColor: "color-mix(in oklab, var(--brand) 12%, var(--card))",
+        }}
+      >
+        <CourseIcon icon={course.icon} brand className="size-9" />
+      </span>
+
+      <h3 className="text-lg font-semibold tracking-tight">
+        <a href={`#/learn/${course.id}`} className="before:absolute before:inset-0 before:rounded-2xl focus-visible:outline-none">
+          {course.title}
+        </a>
+      </h3>
+
+      <div className="flex flex-wrap justify-center gap-1.5">
+        <LevelBadge level={course.level} />
+        <Badge variant="secondary" size="sm" className="font-normal tabular-nums">
+          {lessonCount(p.ready, p.total)}
+        </Badge>
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        <h3 className="flex items-center gap-1.5 text-base font-semibold tracking-tight">
-          <a href={`#/learn/${course.id}`} className="before:absolute before:inset-0 before:rounded-2xl focus-visible:outline-none">
-            {course.title}
-          </a>
-          <ArrowRightIcon className="size-4 -translate-x-1 text-muted-foreground opacity-0 transition duration-200 group-hover:translate-x-0 group-hover:opacity-100" />
-        </h3>
-        <p className="text-sm leading-6 text-muted-foreground">{course.tagline}</p>
-      </div>
-
-      {/* the card's foot: the topics and the standing, level with the card beside it however long
-          the tagline above them ran */}
-      <div className="mt-auto flex flex-col gap-3.5">
-        {course.tags.length > 0 && (
-          <ul aria-label="Topics" className="flex flex-wrap gap-1.5">
-            {course.tags.map((tag) => (
-              <li key={tag} className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
-                {tag}
-              </li>
-            ))}
-          </ul>
+      <div className="mt-auto flex w-full flex-col gap-3 pt-1">
+        {enrolled && p.done > 0 && (
+          <div className="flex flex-col gap-1.5">
+            <ProgressBar value={p.done / p.ready} label={`${course.title} progress`} />
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {p.done} of {p.ready} done
+            </span>
+          </div>
         )}
-        <div className="flex items-center justify-between gap-3 border-t pt-3.5 text-xs text-muted-foreground">
-          <span className="truncate">{course.level}</span>
-          {complete ? (
-            <span className="flex shrink-0 items-center gap-1.5 font-medium text-success">
-              <CheckCircle2Icon className="size-3.5" />
-              Complete
-            </span>
-          ) : p.done > 0 ? (
-            <span className="flex shrink-0 items-center gap-1.5">
-              <ProgressRing value={share} size={14} stroke={2.5} />
-              <span className="font-medium text-foreground tabular-nums">{Math.round(share * 100)}% done</span>
-            </span>
+        {/* above the title's stretched link, so the button is what a click on it does */}
+        <div className="relative z-10">
+          {!enrolled ? (
+            <Button variant="outline" className="w-full" onClick={() => progress.enroll(course.id)}>
+              <PlusIcon />
+              Enroll
+            </Button>
+          ) : complete ? (
+            <Button variant="outline" asChild className="w-full">
+              <a href={`#/learn/${course.id}`}>
+                <CheckIcon />
+                Finished
+              </a>
+            </Button>
+          ) : next ? (
+            <Button asChild className="w-full">
+              <a href={next.href}>
+                {p.done > 0 ? "Continue" : "Start"}
+                <ArrowRightIcon />
+              </a>
+            </Button>
           ) : (
-            // Nothing done yet. It says so in as many words, rather than showing an empty ring,
-            // which reads as a progress display that failed to load.
-            <span className="shrink-0">{next ? "Not started" : "Being written"}</span>
+            <Button variant="outline" className="w-full" disabled>
+              Being written
+            </Button>
           )}
         </div>
       </div>
@@ -102,25 +110,33 @@ function CourseCard({ course }: { course: Course }) {
   )
 }
 
-export function CatalogPage() {
+function Grid({ title, list }: { title: string; list: Course[] }) {
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-10 px-5 py-10 md:px-8 md:py-14">
-      <section className="flex flex-col gap-3">
+    <section className="flex flex-col gap-4">
+      <h2 className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">{title}</h2>
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {list.map((c) => (
+          <CourseCard key={c.id} course={c} />
+        ))}
+      </div>
+    </section>
+  )
+}
+
+export function CatalogPage() {
+  const mine = useEnrolledCourses()
+  const rest = courses.filter((c) => !mine.includes(c))
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-5 py-10 md:px-8 md:py-14">
+      <header className="flex flex-col gap-3">
         <h1 className="max-w-2xl text-3xl font-semibold tracking-tight text-balance md:text-4xl">Learn the tool, not the tutorial.</h1>
         <p className="max-w-2xl text-base leading-7 text-muted-foreground">
-          Every course here is short lessons you read in minutes, a real terminal wired to a sandbox on your own machine, and exams that grade what you actually
-          ran.
+          Short lessons, a real terminal on a sandbox running on your own machine, and exams that grade what you actually ran.
         </p>
-      </section>
+      </header>
 
-      <section className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold">Courses</h2>
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {courses.map((c) => (
-            <CourseCard key={c.id} course={c} />
-          ))}
-        </div>
-      </section>
+      {mine.length > 0 && <Grid title="Your courses" list={mine} />}
+      {rest.length > 0 && <Grid title={mine.length > 0 ? "More courses" : "Courses"} list={rest} />}
     </div>
   )
 }

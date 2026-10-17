@@ -3,12 +3,12 @@ import { useRef, useState } from "react"
 
 import { useScrollable } from "@/lib/use-scrollable"
 import { Button } from "@/ui/button"
-import { courses, examKey, lessonKey } from "@/content"
+import { examKey, lessonKey } from "@/content"
 import { bestAttempt, progress, useProgress } from "@/progress/store"
 import type { Course } from "@switchyard/kit/types"
 import { Confirm } from "@/blocks/confirm"
 import { CourseIcon } from "@/blocks/course-icon"
-import { useCourseProgress } from "@/blocks/status"
+import { useCourseProgress, useEnrolledCourses } from "@/blocks/status"
 
 function CourseStats({ course }: { course: Course }) {
   const p = useCourseProgress(course)
@@ -105,15 +105,24 @@ function CourseStats({ course }: { course: Course }) {
 export function ProgressPage() {
   const file = useRef<HTMLInputElement>(null)
   const [msg, setMsg] = useState("")
+  const mine = useEnrolledCourses()
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-5 py-10 md:px-8">
       <header className="flex flex-col gap-2">
         <h1 className="text-3xl font-semibold tracking-tight">Progress</h1>
         <p className="text-muted-foreground">Saved in this browser.</p>
       </header>
-      {courses.map((c) => (
-        <CourseStats key={c.id} course={c} />
-      ))}
+      {mine.length === 0 ? (
+        <p className="rounded-xl border border-dashed p-6 text-sm text-muted-foreground">
+          No courses yet.{" "}
+          <a href="#/" className="font-medium text-foreground underline-offset-4 hover:underline">
+            Pick one from the catalog
+          </a>{" "}
+          and your progress in it shows here.
+        </p>
+      ) : (
+        mine.map((c) => <CourseStats key={c.id} course={c} />)
+      )}
       <section className="flex flex-wrap items-center gap-2">
         <Button
           variant="outline"
