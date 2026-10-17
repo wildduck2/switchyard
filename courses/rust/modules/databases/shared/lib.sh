@@ -282,3 +282,19 @@ fresh_migrated() {
     touch "$p/src/main.rs"
   fresh
 }
+
+# store_tx MARK...: ~/lab/store as the transactions lesson leaves it — the migrations lesson's
+# crate with one migration more, the archive table that lesson's examples move rows into
+store_tx() {
+  store_pkg
+  p=/home/learner/lab/store
+  mkdir -p "$p/migrations"
+  [ -f "$p/migrations/20260101000002_archive.sql" ] || cat > "$p/migrations/20260101000002_archive.sql" <<'SQL'
+CREATE TABLE archive (
+    id      INTEGER PRIMARY KEY,
+    level   TEXT NOT NULL,
+    message TEXT NOT NULL
+);
+SQL
+  store_migrated "$@"
+}

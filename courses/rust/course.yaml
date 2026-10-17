@@ -939,6 +939,9 @@ modules:
       - id: migrations
         title: "Migrations"
         objective: "Keep the schema in numbered files the database records, and change a table that already has rows in it."
+      - id: transactions-and-isolation
+        title: "Transactions and isolation"
+        objective: "Group statements so they all happen or none do, and know what two writers do to each other."
   - id: capstone-cli
     part: "Capstones"
     title: "Capstone: a command-line tool"
