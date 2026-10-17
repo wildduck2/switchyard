@@ -99,3 +99,101 @@ fresh() {
   r=/var/cache/sy-grade/store-run
   rm -rf "$r" && mkdir -p "$r" && cd "$r"
 }
+
+# store_dev: what the query macros are checked against while the program compiles — a database
+# with the schema in it, in ~/lab/store, and the .env file that points at it
+store_dev() {
+  p=/home/learner/lab/store
+  [ -d "$p" ] || return
+  grep -q DATABASE_URL "$p/.env" 2>/dev/null || printf 'DATABASE_URL=sqlite:store.db\n' > "$p/.env"
+  sqlite3 "$p/store.db" "CREATE TABLE IF NOT EXISTS event (
+            id      INTEGER PRIMARY KEY,
+            level   TEXT NOT NULL,
+            message TEXT NOT NULL
+        )"
+  chown learner:learner "$p/.env" "$p/store.db"
+}
+
+# store_checked MARK...: ~/lab/store as the compile-time queries lesson leaves it — add, list and
+# count, every one of them a macro — with the development database beside it, unless src/main.rs
+# already mentions one of the MARKs
+store_checked() {
+  store_pkg
+  store_dev
+  for m in "$@"; do
+    grep -q "$m" /home/learner/lab/store/src/main.rs 2>/dev/null && return
+  done
+  cat > /home/learner/lab/store/src/main.rs <<'RS'
+//! store: add an event, list what is there, or count them — every query read by the compiler.
+use sqlx::SqlitePool;
+
+/// One row of `event`.
+#[derive(Debug)]
+struct Event {
+    id: i64,
+    level: String,
+    message: String,
+}
+
+/// The table, made once, so a fresh file works like one that has been used.
+async fn schema(pool: &SqlitePool) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "CREATE TABLE IF NOT EXISTS event (
+            id      INTEGER PRIMARY KEY,
+            level   TEXT NOT NULL,
+            message TEXT NOT NULL
+        )",
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+#[tokio::main]
+async fn main() -> Result<(), sqlx::Error> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let pool = SqlitePool::connect("sqlite:store.db?mode=rwc").await?;
+    schema(&pool).await?;
+    match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        ["add", level, message] => {
+            let done = sqlx::query!(
+                "INSERT INTO event (level, message) VALUES (?, ?)",
+                level,
+                message
+            )
+            .execute(&pool)
+            .await?;
+            println!("event {}", done.last_insert_rowid());
+        }
+        ["list"] => {
+            let events = sqlx::query_as!(Event, "SELECT id, level, message FROM event ORDER BY id")
+                .fetch_all(&pool)
+                .await?;
+            for e in &events {
+                println!("{:>3} {:<5} {}", e.id, e.level, e.message);
+            }
+        }
+        ["count"] => {
+            let n = sqlx::query_scalar!("SELECT count(*) FROM event")
+                .fetch_one(&pool)
+                .await?;
+            println!("{n} events");
+        }
+        _ => println!("usage: store add LEVEL MESSAGE | store list | store count"),
+    }
+    Ok(())
+}
+RS
+  chown -R learner:learner /home/learner/lab/store
+}
+
+# offline_build: a copy of ~/lab/store with no database and no .env beside it, built with
+# SQLX_OFFLINE=true, so that nothing but the .sqlx cache can answer the macros
+offline_build() {
+  w=/var/cache/sy-grade/store-offline
+  rm -rf "$w" && mkdir -p "$w" || return 1
+  rsync -rlpD --delete --exclude /target --exclude '/*.db' --exclude /.env \
+    /home/learner/lab/store/ "$w/" || return 1
+  ( cd "$w" && SQLX_OFFLINE=true CARGO_TARGET_DIR=/home/learner/lab/store/target cargo build -q ) \
+    2>/var/cache/sy-grade/offline.err
+}

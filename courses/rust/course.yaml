@@ -933,6 +933,9 @@ modules:
       - id: sql-from-rust
         title: "SQL from Rust"
         objective: "Open a SQLite database as a pool, run statements with bound parameters, and read rows back as types of your own."
+      - id: queries-checked-at-compile-time
+        title: "Queries checked at compile time"
+        objective: "Have the compiler check every query against the real schema, and keep building where there is no database."
   - id: capstone-cli
     part: "Capstones"
     title: "Capstone: a command-line tool"
