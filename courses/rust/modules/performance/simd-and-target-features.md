@@ -351,6 +351,130 @@ $ cargo +nightly run -q --offline
 
 `#![feature(portable_simd)]` is the price: the crate only builds on nightly, which rules it out for most libraries. Until it stabilizes, the portable options are the `wide` and `simba` crates, or writing the scalar loop in the shape the optimizer already vectorizes and letting it do the work — which, for integers, is where this lesson started.
 
+## Check yourself
+
+```quiz
+id: the-sum-that-will-not-vectorize
+question: "The same loop over `i32` compiles to ten vector instructions and over `f32` to none, at `opt-level=3` both times. Why?"
+options:
+  - text: "Summing four lanes separately and folding them at the end regroups the additions, and floating-point addition is not associative — so the result could differ in the last bit, which the compiler will not do to your program"
+    correct: true
+  - text: "NEON has no instruction that adds four `f32` at once"
+    why: "It has `fadd v0.4s`, which the hand-written version in this lesson gets the compiler to emit."
+  - text: "`f32` is 32 bits like `i32`, but a 128-bit register holds only two of them"
+    why: "Four lanes either way. The `4s` in `v0.4s` is four 32-bit lanes."
+  - text: "The slice of `f32` is not aligned well enough for a vector load"
+    why: "A `Vec<f32>` is aligned for `f32`, and the loads in the hand-written version are unaligned-capable anyway."
+explain: "That is the division of labour for the rest of the lesson. The compiler vectorizes what it can prove gives the same answer; everything else is yours, including the rounding difference you take on when you regroup the additions yourself."
+```
+
+```quiz
+id: the-level-the-rewrite-answers-to
+question: "The integer loop emits ten `v*.4s` instructions at `-C opt-level=3` and zero at `-C opt-level=1`. What follows for a measurement of hand-written lanes?"
+options:
+  - text: "It has to be against the optimized scalar loop; benchmarking against an unoptimized one measures nothing"
+    correct: true
+  - text: "Hand-written intrinsics are the only way to get vector instructions in a debug build"
+    why: "True and beside the point: nothing about a debug build's speed predicts the release build you ship."
+  - text: "`opt-level=1` disables NEON, so the baseline features depend on the level"
+    why: "The baseline is a property of the target, not the level. `rustc --print cfg` reports NEON either way."
+  - text: "The vectorizer is unreliable, so a release build may or may not emit the instructions"
+    why: "It is an optimization with conditions, not a coin toss: the same code at the same level emits the same instructions."
+explain: "Auto-vectorization is an optimization, so it answers to the optimizer's level. A comparison that forgets this is how hand-written SIMD gets credited with a speedup the optimizer would have given for free."
+```
+
+```quiz
+id: four-chains-at-once
+question: "The integer sum's assembly runs four accumulator chains, `v0` to `v3`, and ends with `addv s0, v0.4s`. Why four chains rather than one?"
+options:
+  - text: "Dependent additions stall on each other, so four independent chains keep the pipeline busy; `addv` folds the four lanes of the last register into one scalar at the end"
+    correct: true
+  - text: "Each chain handles one lane of the four, and `addv` concatenates them"
+    why: "Each chain is already four lanes wide. `addv` adds lanes together, it does not concatenate."
+  - text: "Four is the number of vector registers aarch64 has"
+    why: "There are 32 of them, `v0` to `v31`, and the loop body here uses eight."
+  - text: "The compiler unrolls by four because the slice length is a multiple of four"
+    why: "The unrolling is about instruction-level parallelism, not about the length; the loop still needs a tail for lengths that do not divide."
+explain: "Sixteen integers per pass through the loop: four chains of four lanes. The same `--emit asm` reading that this module used for bounds checks shows it, which is the only way to know what a loop actually compiled to."
+```
+
+```quiz
+id: what-the-baseline-assumes
+question: "`rustc --print cfg` prints one `target_feature` line, `neon`; with `-C target-cpu=native` it prints six. What does that tell you about shipping a binary?"
+options:
+  - text: "A binary for aarch64 may only assume NEON, because it has to run on the oldest aarch64 the target supports; `native` trades that away for the machine it was built on"
+    correct: true
+  - text: "`native` makes the binary detect its features at startup, so it is safe to ship"
+    why: "Nothing is detected at run time. The extra instructions are compiled in, and a processor without them meets an illegal instruction."
+  - text: "The six features are enabled but unused unless the code names them"
+    why: "They move the baseline: the optimizer may emit instructions from any of them anywhere in the crate."
+  - text: "The baseline is a Cargo setting, so a dependency can raise it for you"
+    why: "It is a compiler flag for the target. A dependency cannot raise the features the final binary assumes."
+explain: "That is free speed for a binary that will only ever run on the machine that built it, and a death on anything older. For something you ship, the baseline stays where it is and the extra features are reached through a run-time check."
+```
+
+```quiz
+id: what-the-attribute-buys
+question: "Inside `#[target_feature(enable = \"neon\")] pub unsafe fn total_neon`, only the `vld1q_f32` call sits in an `unsafe` block — `vaddq_f32` and `vaddvq_f32` do not. Why the difference?"
+options:
+  - text: "The attribute makes the feature's arithmetic intrinsics safe to call in that function; `vld1q_f32` takes a raw pointer and reads sixteen bytes, which nothing in the type system says are yours"
+    correct: true
+  - text: "The load is the only intrinsic that can fail"
+    why: "None of them can fail. The load is the only one that takes an argument the compiler cannot check."
+  - text: "`unsafe fn` already covers the body, and the inner block is a formality"
+    why: "The body of an `unsafe fn` is not an unsafe block: that changed in the 2024 edition, and the compiler requires the inner block."
+  - text: "The arithmetic intrinsics are safe everywhere, with or without the attribute"
+    why: "Called from a function that does not enable the feature, they are unsafe — and calling one on a processor without the feature is undefined behavior."
+explain: "The comment above the load is the argument that the sixteen bytes are there: `as_chunks::<4>()` yields references to arrays of exactly four `f32`. The remainder it hands back is the tail every hand-written SIMD routine has — 1026 readings is 1024 in the lanes and two added one at a time."
+```
+
+```quiz
+id: the-call-the-compiler-stops
+question: "Calling a `#[target_feature(enable = \"dotprod\")]` function from `main` fails with E0133, help: the context requires the following additional target feature: dotprod. What is the rule behind the error?"
+options:
+  - text: "Calling a function compiled with a feature the running processor does not support is undefined behavior, so the call has to be made somewhere that has established the feature is there"
+    correct: true
+  - text: "It would be an illegal-instruction crash, which Rust turns into a compile error"
+    why: "A crash would be the kind outcome. The Reference calls it undefined behavior, which is not something you can catch."
+  - text: "The function is `unsafe fn` and the attribute is a separate requirement"
+    why: "The function in the lesson is not written `unsafe fn` at all; the attribute alone makes the call unsafe."
+  - text: "`main` cannot call feature-dependent functions; a worker thread can"
+    why: "Which function calls it makes no difference. What matters is whether the context has the feature."
+explain: "The error names the missing feature and the help says what would make the call safe. The processor meets an instruction it has never heard of, and what happens then is not defined by anything."
+```
+
+```quiz
+id: where-the-unsafe-block-goes
+question: "The fixed version puts `unsafe { dot_dotprod(&a, &b) }` inside the `if std::arch::is_aarch64_feature_detected!(\"dotprod\")` branch. Why there, and not around a call in a helper that the detection decided to reach?"
+options:
+  - text: "The branch is the proof: inside it, the processor has just said it has the feature. Detection in one place and the call in another makes the `unsafe` a promise with nothing behind it"
+    correct: true
+  - text: "The macro only reports correctly when its result is used in the same expression"
+    why: "It reads the processor's feature registers once and caches the answer; it is correct wherever it is called."
+  - text: "An `unsafe` block cannot appear in a function that has no `#[target_feature]`"
+    why: "It can appear anywhere. The question is what justifies it."
+  - text: "The fallback has to be in the same `if`, and the `unsafe` block follows it there"
+    why: "A fallback could live anywhere; what pins the `unsafe` block is the proof, not the fallback."
+explain: "One more detail decides where the check goes: a `#[target_feature]` function will not be inlined into one that does not enable the same feature, so the check belongs outside the hot loop and the feature-specific work inside a single call. Closures written inside such a function inherit the attribute, which is how an iterator chain in there compiles to the wide instructions too."
+```
+
+```quiz
+id: the-price-of-portable-lanes
+question: "`std::simd`'s `f32x4` writes the same four operations as the NEON version without naming a processor. What does it cost today?"
+options:
+  - text: "`#![feature(portable_simd)]`, so the crate builds on nightly only — which rules it out for most libraries"
+    correct: true
+  - text: "A plain loop on every architecture, since the portable types are a compatibility shim"
+    why: "It compiles to NEON here, SSE or AVX on x86_64, wasm's SIMD in a browser, and only falls back to a loop where there is no vector unit."
+  - text: "The lanes are always four, so it cannot use a 256-bit register"
+    why: "`f32x4` is four lanes by name; the module has wider types, and the choice of width is yours."
+  - text: "It gives up the tail handling, so slices must be a multiple of four"
+    why: "The lesson's portable version handles the tail with `chunks_exact` and `remainder`, exactly as the NEON one does with `as_chunks`."
+explain: "Until it stabilizes, the portable options are the `wide` and `simba` crates — or writing the scalar loop in the shape the optimizer already vectorizes and letting it do the work, which for integers is where this lesson started."
+```
+
+## Practice
+
 ```task
 id: four-lanes-by-hand
 title: Four lanes by hand
