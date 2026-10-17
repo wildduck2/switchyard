@@ -6,7 +6,11 @@ d=/var/lib/sy-postgres
 b=$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1)
 [ -n "$b" ] || exit 0
 runuser -u learner -- "$b/pg_isready" -h 127.0.0.1 -p 5432 -q && exit 0
-install -d -o learner -g learner "$d"
+# the cluster's folder, 0700 every time: the server refuses to start on anything wider, and an
+# `install -d` of a folder that is already there would widen it back to 0755 on the next node
+[ -d "$d" ] || install -d -m 700 -o learner -g learner "$d"
+chown learner:learner "$d"
+chmod 700 "$d"
 [ -f /var/log/sy-postgres.log ] || install -m 644 -o learner -g learner /dev/null /var/log/sy-postgres.log
 # the cluster itself, once: the learner is its superuser, and a connection from this machine needs
 # no password, because nothing outside it can reach the port
