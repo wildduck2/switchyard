@@ -611,6 +611,21 @@ options:
 explain: "A trait's methods can be called only when the trait is in scope. The help line names the `use`."
 ```
 
+```quiz
+id: only-a-name-is-captured
+question: "`println!(\"{name} wrote in {}\", year + 1)` works and `println!(\"{rect.width}\")` does not. What is the rule?"
+options:
+  - text: "Only a plain variable name is captured from the surrounding scope — anything that is an expression, a field read included, goes in the argument list"
+    correct: true
+  - text: "Captures work for numbers and not for strings"
+    correct: false
+  - text: "A format string may not mix captures with positional arguments"
+    correct: false
+  - text: "Field reads are captured too, but only when the struct implements `Display`"
+    correct: false
+explain: "The format string is checked at compile time, which is also why it has to be a literal rather than a variable. A mismatch between the string and the arguments is an error, not a surprise at run time."
+```
+
 ```command
 id: format-the-package
 question: Reformat every file in the package the way rustfmt lays it out.

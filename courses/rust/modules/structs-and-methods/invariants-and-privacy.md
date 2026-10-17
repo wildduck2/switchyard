@@ -674,6 +674,21 @@ options:
 explain: "Own the data by default. Borrow for short-lived views into data something else keeps."
 ```
 
+```quiz
+id: newtype-constructor-visibility
+question: "`pub struct Username(String);` is in a module, and code outside writes `Username(String::new())`. What happens, and what is the fix?"
+options:
+  - text: "E0423: a tuple struct's name is also the function that builds it, and that function is only as visible as the field — so outside code calls `Username::new`, which checks the rule"
+    correct: true
+  - text: "It compiles: the struct is `pub`, so its constructor is too"
+    correct: false
+  - text: "E0423, and the fix is `pub String`, which the help suggests"
+    correct: false
+  - text: "A warning that the invariant may be broken, and the program runs"
+    correct: false
+explain: "The help does offer `pub String`, and taking it would let anybody build an empty username — which is the rule the newtype exists to keep. A private field plus a checking constructor is the whole pattern."
+```
+
 ```command
 id: run-release
 question: Run the package with optimizations on, without Cargo's progress lines.

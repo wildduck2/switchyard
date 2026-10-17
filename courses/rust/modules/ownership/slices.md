@@ -636,6 +636,21 @@ options:
 explain: "`s.get(0..3)` returns `None` instead, and `&s[..s.floor_char_boundary(3)]` is `na`."
 ```
 
+```quiz
+id: an-index-goes-stale
+question: "`first_word` returns a `usize` instead of a slice. The caller keeps it, then calls `s.clear()`. What is the problem?"
+options:
+  - text: "The number is not connected to the string at all: it still says 5 for an empty string, and nothing in the language warns about using it"
+    correct: true
+  - text: "The index is invalidated and reading it is undefined behaviour"
+    correct: false
+  - text: "`clear` is refused while the index is alive, so the program does not compile"
+    correct: false
+  - text: "Nothing: the index is updated when the string changes"
+    correct: false
+explain: "That is the whole argument for slices: a `&str` into the string borrows it, so the compiler refuses the `clear` instead of letting a stale number through."
+```
+
 ```command
 id: run-clippy
 question: Run Clippy, Rust's linter, on the package in the current folder.
