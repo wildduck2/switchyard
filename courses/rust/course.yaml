@@ -1057,3 +1057,6 @@ modules:
       - id: http-layer
         title: "The HTTP layer"
         objective: "Put the store behind a router with shared state, and meet the refusals axum makes first."
+      - id: the-query-endpoint
+        title: "The query endpoint"
+        objective: "Carry the filter language to the wire: a tree becomes a WHERE clause with bound values, and a bad filter becomes a 400 with carets."
