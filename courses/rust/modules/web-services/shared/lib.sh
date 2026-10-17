@@ -56,6 +56,23 @@ req() {
   echo "$code"
 }
 
+# bearer TOKEN METHOD PATH [BODY]: req, with a bearer token on the request
+bearer() {
+  t=$1
+  shift
+  f=/var/cache/sy-grade/req.out
+  if [ $# -ge 3 ]; then
+    code=$(curl -sS -X "$1" -H "authorization: Bearer $t" -H 'content-type: application/json' -d "$3" -o "$f" -w '%{http_code}' "http://127.0.0.1:3000$2")
+  else
+    code=$(curl -sS -X "$1" -H "authorization: Bearer $t" -o "$f" -w '%{http_code}' "http://127.0.0.1:3000$2")
+  fi
+  if [ -s "$f" ]; then
+    cat "$f"
+    case $(tail -c 1 "$f") in "") ;; *) echo ;; esac
+  fi
+  echo "$code"
+}
+
 # paste_routes MARK: puts ~/lab/paste back to what the lesson before this one left — unless
 # src/main.rs already mentions MARK, which is what this lesson adds, so that work already started
 # is never written over

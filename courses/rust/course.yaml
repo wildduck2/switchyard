@@ -919,6 +919,9 @@ modules:
       - id: clients-and-serde
         title: "Clients and serde"
         objective: "Call another service with reqwest, and shape what goes out and what comes back with serde."
+      - id: auth-and-headers
+        title: "Authentication and headers"
+        objective: "Read a credential off the request, guard the routes that need it, and say what CORS is and is not."
   - id: capstone-cli
     part: "Capstones"
     title: "Capstone: a command-line tool"
