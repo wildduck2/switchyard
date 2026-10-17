@@ -595,6 +595,130 @@ None
 - `now` polls a future once with the no-op waker from [[async-fundamentals]] and takes the value, so the two calls can be compared side by side: the `async fn` finds the key, and the hand-written one is asked for a key that isn't there and answers `None`.
 - The difference between the two is what you can say about them. The `async fn`'s type has no name, so a caller cannot write a bound on it; `Get<'a>` can be named, bounded and required to be `Send` by a trait that wants to be used across threads, which is the reason [[async-fundamentals]] reaches for this form.
 
+## Check yourself
+
+```quiz
+id: the-undeclared-lifetime
+question: "`impl<'s> Iterator for Windows<'s>` with `type Item = &'a [u8];` fails with E0261, and the help offers to declare `'a` on the `impl` block. Why is that help not a fix?"
+options:
+  - text: "A lifetime on the `impl` is chosen once for the whole implementation, not once per call of `next`, so the item still cannot borrow the `&mut self` of the call"
+    correct: true
+  - text: "An `impl` block is not allowed to declare lifetime parameters at all"
+    why: "It is: `impl<'s> Iterator for Windows<'s>` already declares one. The question is what a lifetime declared there can mean."
+  - text: "`Iterator` forbids implementations with lifetime parameters"
+    why: "Nothing in the trait forbids them. `slice::Windows` is implemented for a type with a lifetime parameter."
+  - text: "The help would compile, but `collect` would stop working"
+    why: "It would not compile for the item this lesson wants: a lifetime declared on the `impl` is unconstrained by `next`, and the body has nothing to give it."
+explain: "The item wanted the lifetime of one call's borrow of the iterator. An `impl` parameter is fixed for every call, and the trait's `type Item` has nowhere else to put a lifetime — which is the whole reason an associated type needs parameters of its own."
+```
+
+```quiz
+id: the-bound-the-compiler-asks-for
+question: "`type Item<'a>;` on its own is refused, with the help `add the required where clause: where Self: 'a`. What is that clause for?"
+options:
+  - text: "It keeps implementations free to define the type however they like, by stating in the trait what the trait's own functions already prove"
+    correct: true
+  - text: "It stops an implementation from choosing an owned type as the item"
+    why: "An owned item is still allowed: the clause is about what the lifetime may be used for, not about whether the type borrows."
+  - text: "It makes the item outlive the iterator"
+    why: "The opposite way round. `Self: 'a` says the iterator outlives the borrow the item is handed out for."
+  - text: "It is required only when the item is a mutable reference"
+    why: "The error arrives with `&'a [u8]` as the item too. It comes from the trait's functions, not from the implementation."
+explain: "`next` takes `&'a mut self`, and a reference to `Self` that lives for `'a` proves `Self: 'a`. The compiler's note gives the reason for lifting that proof up to the declaration: the bound is currently required to ensure that impls have maximum flexibility."
+```
+
+```quiz
+id: why-two-items-is-an-error
+question: "Two calls of a lending `next` whose results are both still alive fail with E0499, cannot borrow `w` as mutable more than once at a time. What does that tell you about the trait?"
+options:
+  - text: "An item that borrows the iterator cannot outlive the next call, so a lending iterator has no `collect` and cannot be driven by the standard library's adapters"
+    correct: true
+  - text: "The implementation is wrong; a correct one would allow two items at once"
+    why: "No implementation can: the item's lifetime is the borrow of `self`, so holding the item holds the iterator."
+  - text: "The error would go away if the item were `&'a [u8]` rather than `&'a mut [T]`"
+    why: "The lesson's error is from the shared version. The borrow of the iterator is mutable either way, because `next` takes `&mut self`."
+  - text: "It is a current limitation of generic associated types, like the `'static` one later in the lesson"
+    why: "This one is not a limitation, it is the feature's meaning. The `'static` surprise under `for<'a>` is the limitation."
+explain: "This is the trade, in both directions. `Iterator` hands out items you can keep, and pays for it by never lending from itself; a lending iterator borrows from itself, and pays for it by handing out one item at a time."
+```
+
+```quiz
+id: the-item-that-may-be-written-through
+question: "`WindowsMut` hands out `&'a mut [T]` and the loop writes `pair[0] += pair[1]`, turning `1, 2, 3, 4` into `3, 5, 7, 4`. Why can `Iterator` not express this at all?"
+options:
+  - text: "Its `Item` has no lifetime to tie to the call, so a mutable item would have to borrow the slice for the iterator's whole life — and overlapping windows would then be two mutable borrows of the same element"
+    correct: true
+  - text: "`Iterator` requires its item to implement `Copy`"
+    why: "It requires nothing of the item. `&mut [T]` is not `Copy`, and neither is a `String` item."
+  - text: "`get_mut` cannot be called behind `&mut self`"
+    why: "It is exactly what the lesson's `next` calls, and it reborrows the slice for the length of the call."
+  - text: "The standard library could express it, but no adapter would accept the item"
+    why: "The adapters are a consequence, not the cause. The signature itself has nowhere to put the lifetime of the borrow."
+explain: "The last element has no window of two starting at it, so the loop stops at `None` and the fourth number is untouched. Nothing is copied and nothing is collected: each window exists for one turn, which is the only way overlapping mutable windows can be safe."
+```
+
+```quiz
+id: an-intersection-not-a-union
+question: "A trait declares `type Checker<'x>;` and two functions: `create_checker<'a>(item: &'a T) -> Self::Checker<'a>` and `do_check(checker: Self::Checker<'_>)`. It compiles with no where clause. Delete `do_check` and it stops compiling. Why?"
+options:
+  - text: "The required bounds are the intersection of what the trait's functions prove, and `do_check` knows nothing about the lifetime, so with it present nothing is required"
+    correct: true
+  - text: "`do_check` takes the checker by value, which satisfies the bound at runtime"
+    why: "Required bounds are decided when the trait is compiled. Nothing about them is a runtime matter."
+  - text: "A trait with one function never needs a where clause on its associated type"
+    why: "The one-function version is precisely the one that needs it: `where T: 'x`."
+  - text: "`'_` in `do_check` is a different lifetime parameter, so the two functions declare two different types"
+    why: "There is one associated type. `'_` is an anonymous lifetime for the same parameter, and the point is what it proves: nothing."
+explain: "The Reference states it as \"the intersection of the bounds from the different functions are used, rather than the union\". It is the one GAT rule that surprises people: editing one function can change what another is allowed to say, because the required clauses are computed from all of them together."
+```
+
+```quiz
+id: static-does-not-count
+question: "`trait StaticReturn { type Y<'a>; fn foo(&self) -> Self::Y<'static>; }` needs no where clause on `Y`. Why not?"
+options:
+  - text: "`'static` outlives everything, so returning `Self::Y<'static>` proves nothing about a shorter lifetime for the compiler to require"
+    correct: true
+  - text: "`Y` is used only as an output, and outputs never contribute required bounds"
+    why: "An output is where the lesson's first required bound came from: `create_checker` returns `Self::Checker<'a>`."
+  - text: "The implementation picks `&'a str`, which is already `'static` for a literal"
+    why: "What the implementation chooses cannot change what the trait declaration requires; the rule is read off the trait."
+  - text: "A trait with no generic type parameter never requires a clause"
+    why: "`Lending` has no type parameter either, and `type Item<'a>` still required `Self: 'a`."
+explain: "The Reference carves it out directly: any explicit uses of `'static` on GATs in the trait do not count towards the required bounds. The implementation's `Y<'a> = &'a str` then makes `Y<'static>` a `&'static str`, which a literal in the binary is."
+```
+
+```quiz
+id: where-the-debug-bound-goes
+question: "`fn print_items<L: Lending>(mut l: L) where for<'a> L::Item<'a>: Debug` compiles, but every call with a local array fails with E0597 and a note about a `'static` lifetime. What is the fix, and why?"
+options:
+  - text: "Put the bound in the trait, as `type Item<'a>: Debug where Self: 'a` — a bound a trait can state about its own associated type belongs there, and the `for<'a>` form currently implies `'static` for the caller"
+    correct: true
+  - text: "Give the caller's array a `'static` lifetime with a `Box::leak`"
+    why: "That satisfies an impossible requirement by never freeing the data. The requirement itself is the defect."
+  - text: "Change `for<'a>` to a single named lifetime on `print_items`"
+    why: "One named lifetime cannot cover every borrow `next` hands out, which is what the printing loop needs."
+  - text: "Nothing: the function is correct, and no caller that borrows a local was ever meant to use it"
+    why: "A local borrowed for `'static` is impossible by construction, so the bound locks out every caller that does not own its data forever."
+explain: "The compiler names the cause in the note under the bound: due to a current limitation of the type system, this implies a `'static` lifetime. With the bound in the trait, `print_items` needs no clause of its own and the array is borrowed only for the length of the call."
+```
+
+```quiz
+id: the-future-with-a-name
+question: "An `async fn` in a trait and the hand-written `type Get<'a>: Future<Output = Option<&'a str>> where Self: 'a;` compile to the same shape. What does writing it by hand buy?"
+options:
+  - text: "The type has a name, so a caller or a trait can bound it — require it to be `Send`, for instance — which the anonymous future of an `async fn` cannot be"
+    correct: true
+  - text: "It avoids the allocation an `async fn` in a trait makes"
+    why: "Neither form allocates. An `async fn` in a trait compiles to a state machine, not to a boxed future."
+  - text: "It is the only form that can borrow its arguments"
+    why: "The `async fn` borrows `self` and `key` too; that is why the compiler gives its future a lifetime parameter in the first place."
+  - text: "It polls to completion on the first poll, which an `async fn` does not"
+    why: "That is the implementation's choice of `std::future::Ready`, not a property of the form."
+explain: "The lesson polls both with a no-op waker and compares them side by side: the `async fn` finds its key, the hand-written one answers `None` for a key that is not there. The difference is not what they do, it is what you can say about them."
+```
+
+## Practice
+
 ```task
 id: the-lending-cursor
 title: A cursor that lends its lines
