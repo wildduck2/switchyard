@@ -916,6 +916,9 @@ modules:
       - id: middleware-and-layers
         title: "Middleware and layers"
         objective: "Wrap the router in middleware of your own and in tower-http's, and pass a value from a layer to a handler."
+      - id: clients-and-serde
+        title: "Clients and serde"
+        objective: "Call another service with reqwest, and shape what goes out and what comes back with serde."
   - id: capstone-cli
     part: "Capstones"
     title: "Capstone: a command-line tool"

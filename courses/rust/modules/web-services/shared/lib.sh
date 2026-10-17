@@ -633,3 +633,18 @@ async fn main() {
 RS
   chown -R learner:learner /home/learner/lab/paste
 }
+
+# paste_up: builds ~/lab/paste and starts it on 127.0.0.1:3000, for a check that needs the service
+# to be there rather than the program under it; stop_bin stops it
+paste_up() {
+  ( cd /home/learner/lab/paste && cargo build -q 2>/dev/null ) || {
+    echo "the paste service in ~/lab/paste doesn't build"
+    return 1
+  }
+  start_bin /home/learner/lab/paste/target/debug/paste 3000
+}
+
+# ctl ARG...: the client built in ~/lab/pastectl, from whatever directory a check is in
+ctl() {
+  /home/learner/lab/pastectl/target/debug/pastectl "$@"
+}
