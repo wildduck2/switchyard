@@ -92,6 +92,7 @@ export function compileCourse(src: string, file: string, heads: ReadonlyMap<stri
     tagline: str(o, "tagline", file, null, false),
     description: str(o, "description", file, null, false),
     level: str(o, "level", file, null, false),
+    tags: texts(o, "tags", file, null),
     sandbox,
     modules,
   }

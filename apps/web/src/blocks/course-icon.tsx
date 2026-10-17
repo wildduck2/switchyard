@@ -40,6 +40,11 @@ const LOGOS: Record<CourseIconName, { title: string; color: string; d: string }>
   },
 }
 
+/** a course's brand colour, for the tint behind its logo on the catalog card */
+export function courseColor(icon: CourseIconName) {
+  return LOGOS[icon].color
+}
+
 /**
  * A course's logo, in the colour of the text around it, or with `brand` in its brand's.
  *

@@ -1,10 +1,12 @@
 id: rust
-title: Rust from zero to pro
+title: Rust
 icon: rust
 status: draft
 order: 2
-tagline: Ownership, traits, lifetimes, concurrency, async, macros and unsafe code, learned by writing Rust that your sandbox grades.
+tagline: Ownership, traits, lifetimes, concurrency, async, macros and unsafe code, written in a sandbox that compiles and grades it.
 level: Beginner to advanced
+# the topics the catalog card shows under the course's thumbnail
+tags: ["Ownership", "Async", "Unsafe"]
 description: >-
   A hands-on course built on the official documentation at doc.rust-lang.org, with the Rust Book
   as its spine. Every lesson explains one idea, shows it with the compiler's real output, then

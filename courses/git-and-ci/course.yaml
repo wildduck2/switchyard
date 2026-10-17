@@ -1,11 +1,13 @@
 id: git-and-ci
-title: Git and CI/CD from zero to pro
+title: Git
 icon: git
 # an outline: no lesson is written yet, so it stays a draft, shown in `bun run dev` only
 status: draft
 order: 5
-tagline: Commits, branches, history, collaboration and the pipelines that test, build and ship every change, learned hands-on.
+tagline: Commits, branches, history and collaboration, and the pipelines that test, build and ship every change.
 level: Beginner to advanced
+# the topics the catalog card shows under the course's name
+tags: ["Branching", "History", "Pipelines"]
 description: >-
   Version control and delivery, the way teams use them. It is built on the Git reference and Pro Git,
   and on the GitHub Actions documentation, and takes you from your first commit to rewriting

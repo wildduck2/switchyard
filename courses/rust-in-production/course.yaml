@@ -4,8 +4,10 @@ icon: rust
 # an outline: no lesson is written yet, so it stays a draft, shown in `bun run dev` only
 status: draft
 order: 6
-tagline: Atomics, async internals, verification, observability, releases, code review and debugging labs, for Rust that runs in production.
+tagline: Atomics, async internals, verification, observability, releases and debugging labs, for Rust that already ships.
 level: Advanced
+# the topics the catalog card shows under the course's name
+tags: ["Atomics", "Observability", "Releases"]
 description: >-
   The course after Rust from zero to pro, toward senior-level work. It goes deeper where production
   Rust gets hard (memory ordering, async internals, unsafe code you can prove sound, observability,
