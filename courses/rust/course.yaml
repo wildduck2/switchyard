@@ -1043,3 +1043,11 @@ modules:
       - id: c-api
         title: "A C API"
         objective: "Expose the structure to C with a header from cbindgen, and test it from a C program."
+  - id: capstone-web-service
+    part: "Capstones"
+    title: "Capstone: a service over SQLite"
+    outcome: "Build a REST API that keeps log events in SQLite and filters them with the query language from the parsing module."
+    lessons:
+      - id: spec-and-design
+        title: "The spec and the shape"
+        objective: "Settle what the service does and how the crate is laid out, and get a skeleton serving."
