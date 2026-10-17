@@ -1309,3 +1309,128 @@ async fn main() -> Result<(), sqlx::Error> {
 }
 RS
 }
+
+# eventd_tests: the fourth integration test file the last lesson writes, and the one development
+# dependency it needs, unless the crate already has a tests/api.rs of its own
+eventd_tests() {
+  p=/home/learner/lab/eventd
+  [ -f "$p/tests/api.rs" ] && return
+  grep -q '^\[dev-dependencies\]' "$p/Cargo.toml" || cat >> "$p/Cargo.toml" <<'TOML'
+
+[dev-dependencies]
+reqwest = { version = "0.12.28", default-features = false, features = ["json"] }
+TOML
+  mkdir -p "$p/tests" || return
+  cat > "$p/tests/api.rs" <<'RS'
+//! The service, started for real on a port of its own and driven over a socket.
+use eventd::http;
+use sqlx::sqlite::SqlitePoolOptions;
+
+/// A service of its own, on a port the operating system picks, over a database that is only in
+/// memory. Gives back the address to send requests to.
+async fn start() -> String {
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, http::router(pool)).await.unwrap() });
+    format!("http://{address}")
+}
+
+/// One event, as a sender would write it.
+fn an_event(level: &str, message: &str, bytes: i64) -> serde_json::Value {
+    serde_json::json!({
+        "at": "2026-10-17T06:03:40Z",
+        "level": level,
+        "service": "api",
+        "message": message,
+        "bytes": bytes,
+    })
+}
+
+#[tokio::test]
+async fn health_says_ok() {
+    let at = start().await;
+    let answer = reqwest::get(format!("{at}/health")).await.unwrap();
+    assert_eq!(answer.status(), 200);
+    assert_eq!(answer.text().await.unwrap(), r#"{"status":"ok"}"#);
+}
+
+#[tokio::test]
+async fn an_event_goes_in_and_comes_back() {
+    let at = start().await;
+    let client = reqwest::Client::new();
+    let made = client
+        .post(format!("{at}/events"))
+        .json(&an_event("error", "the disk is full", 900))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(made.status(), 201);
+    let id = made.json::<serde_json::Value>().await.unwrap()["id"]
+        .as_i64()
+        .unwrap();
+
+    let got: serde_json::Value = reqwest::get(format!("{at}/events/{id}"))
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(got["id"], id);
+    assert_eq!(got["level"], "error");
+    assert_eq!(got["message"], "the disk is full");
+    assert_eq!(got["at"], "2026-10-17T06:03:40Z");
+}
+
+#[tokio::test]
+async fn a_filter_picks_out_its_own() {
+    let at = start().await;
+    let client = reqwest::Client::new();
+    for (level, message, bytes) in [
+        ("error", "the disk is full", 900),
+        ("warn", "slow answer", 120),
+        ("error", "connection lost", 640),
+    ] {
+        client
+            .post(format!("{at}/events"))
+            .json(&an_event(level, message, bytes))
+            .send()
+            .await
+            .unwrap();
+    }
+
+    let picked: Vec<serde_json::Value> = client
+        .get(format!("{at}/events"))
+        .query(&[("where", "level = error and bytes > 700")])
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(picked.len(), 1);
+    assert_eq!(picked[0]["message"], "the disk is full");
+}
+
+#[tokio::test]
+async fn a_filter_that_is_not_one() {
+    let at = start().await;
+    let answer = reqwest::Client::new()
+        .get(format!("{at}/events"))
+        .query(&[("where", "levle = error")])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(answer.status(), 400);
+    let body: serde_json::Value = answer.json().await.unwrap();
+    assert_eq!(body["error"], "no such field: levle");
+    assert!(body["detail"].as_str().unwrap().contains('^'));
+}
+RS
+}
+

@@ -1063,3 +1063,6 @@ modules:
       - id: observability-and-limits
         title: "Observability and limits"
         objective: "Give the service a log an operator can read, a filter to turn it down, and a deadline on every request."
+      - id: tests-and-release
+        title: "Tests and the release build"
+        objective: "Start the service inside its own tests, lint everything with warnings as errors, and build it the way it would ship."
