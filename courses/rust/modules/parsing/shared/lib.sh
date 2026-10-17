@@ -794,3 +794,208 @@ fresh_diag() {
   }
   b=/home/learner/lab/diag/target/debug/diag
 }
+
+# prec_pkg MARK...: ~/lab/prec as the precedence lesson leaves it — or, brackets and the tree
+# that shows where they bind — unless the learner's own work is already in it, which any one of
+# the MARKs in src/main.rs says
+prec_pkg() {
+  p=/home/learner/lab/prec
+  mkdir -p "$p/src"
+  [ -f "$p/Cargo.toml" ] || cat > "$p/Cargo.toml" <<'TOML'
+[package]
+name = "prec"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+TOML
+  for m in "$@"; do
+    grep -q "$m" "$p/src/main.rs" 2>/dev/null && {
+      chown -R learner:learner "$p"
+      return
+    }
+  done
+  cat > "$p/src/main.rs" <<'RS'
+//! prec: the filter language with or and brackets in it, and a tree to prove where they bind.
+use std::collections::BTreeMap;
+
+/// The input, cut into pieces: this lesson is about what happens after the lexer, so the lexer
+/// is five lines and the language loses its quoted strings for the length of this file.
+fn lex(input: &str) -> Vec<String> {
+    let spaced = input
+        .replace('(', " ( ")
+        .replace(')', " ) ")
+        .replace('=', " = ")
+        .replace('>', " > ")
+        .replace('<', " < ");
+    spaced.split_whitespace().map(str::to_string).collect()
+}
+
+/// A filter, as a tree.
+#[derive(Debug, Clone, PartialEq)]
+enum Expr {
+    Cmp {
+        field: String,
+        op: String,
+        value: String,
+    },
+    And(Box<Expr>, Box<Expr>),
+    Or(Box<Expr>, Box<Expr>),
+}
+
+/// The tree, written out with its brackets showing.
+fn show(e: &Expr) -> String {
+    match e {
+        Expr::Cmp { field, op, value } => format!("{field}{op}{value}"),
+        Expr::And(a, b) => format!("(and {} {})", show(a), show(b)),
+        Expr::Or(a, b) => format!("(or {} {})", show(a), show(b)),
+    }
+}
+
+/// The tokens, and how far through them the parser is.
+struct P {
+    t: Vec<String>,
+    i: usize,
+}
+
+impl P {
+    /// The token the parser is looking at, or an empty string past the end.
+    fn peek(&self) -> &str {
+        self.t.get(self.i).map_or("", String::as_str)
+    }
+
+    /// The token the parser is looking at, and a step forward.
+    fn bump(&mut self) -> String {
+        let s = self.peek().to_string();
+        self.i += 1;
+        s
+    }
+
+    /// and-expressions joined by or: the loosest level, so the outermost one.
+    fn or(&mut self) -> Result<Expr, String> {
+        let mut left = self.and()?;
+        while self.peek() == "or" {
+            self.bump();
+            let right = self.and()?;
+            left = Expr::Or(Box::new(left), Box::new(right));
+        }
+        Ok(left)
+    }
+
+    /// comparisons joined by and: tighter than or, so further in.
+    fn and(&mut self) -> Result<Expr, String> {
+        let mut left = self.primary()?;
+        while self.peek() == "and" {
+            self.bump();
+            let right = self.primary()?;
+            left = Expr::And(Box::new(left), Box::new(right));
+        }
+        Ok(left)
+    }
+
+    /// A comparison, or a whole expression in brackets.
+    fn primary(&mut self) -> Result<Expr, String> {
+        if self.peek() == "(" {
+            self.bump();
+            let inside = self.or()?;
+            if self.peek() == ")" {
+                self.bump();
+                return Ok(inside);
+            }
+            return Err("a ( is never closed".to_string());
+        }
+        self.cmp()
+    }
+
+    /// field op value.
+    fn cmp(&mut self) -> Result<Expr, String> {
+        let field = self.bump();
+        if field.is_empty() {
+            return Err("the filter ends where a comparison should start".to_string());
+        }
+        let op = self.bump();
+        if op != "=" && op != ">" && op != "<" {
+            return Err(format!("{field} needs =, > or < after it"));
+        }
+        let value = self.bump();
+        if value.is_empty() {
+            return Err("a comparison ends with a value".to_string());
+        }
+        Ok(Expr::Cmp { field, op, value })
+    }
+}
+
+/// The whole input, with nothing left over.
+fn parse(input: &str) -> Result<Expr, String> {
+    let mut p = P { t: lex(input), i: 0 };
+    let e = p.or()?;
+    if p.peek().is_empty() {
+        Ok(e)
+    } else {
+        Err(format!("{} is not and or or", p.peek()))
+    }
+}
+
+/// The text of a field, read as a number, if it is one.
+fn num(s: &str) -> Option<i64> {
+    s.parse().ok()
+}
+
+/// Whether the record satisfies the filter.
+fn eval(e: &Expr, record: &BTreeMap<String, String>) -> bool {
+    match e {
+        Expr::And(a, b) => eval(a, record) && eval(b, record),
+        Expr::Or(a, b) => eval(a, record) || eval(b, record),
+        Expr::Cmp { field, op, value } => {
+            let Some(have) = record.get(field) else {
+                return false;
+            };
+            match op.as_str() {
+                "=" => have == value,
+                ">" => num(have).zip(num(value)).is_some_and(|(h, v)| h > v),
+                _ => num(have).zip(num(value)).is_some_and(|(h, v)| h < v),
+            }
+        }
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let Some((source, pairs)) = args.split_first() else {
+        println!("usage: prec EXPR [FIELD=VALUE...]");
+        return;
+    };
+    let expr = match parse(source) {
+        Ok(e) => e,
+        Err(message) => {
+            println!("{message}");
+            return;
+        }
+    };
+    if pairs.is_empty() {
+        println!("{}", show(&expr));
+        return;
+    }
+    let mut record = BTreeMap::new();
+    for pair in pairs {
+        if let Some((name, value)) = pair.split_once('=') {
+            record.insert(name.to_string(), value.to_string());
+        }
+    }
+    let kept = if eval(&expr, &record) { "keep" } else { "drop" };
+    println!("{kept}");
+}
+RS
+  chown -R learner:learner "$p"
+}
+
+# fresh_prec: builds ~/lab/prec and sets b to its program; when it does not build, prints the
+# first error and returns 1
+fresh_prec() {
+  [ -f /home/learner/lab/prec/Cargo.toml ] || { echo "there is no ~/lab/prec/Cargo.toml"; return 1; }
+  ( cd /home/learner/lab/prec && cargo build -q 2>/var/cache/sy-grade/prec.err ) || {
+    grep -m 1 -E '^error' /var/cache/sy-grade/prec.err
+    return 1
+  }
+  b=/home/learner/lab/prec/target/debug/prec
+}

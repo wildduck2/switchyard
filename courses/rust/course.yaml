@@ -968,6 +968,9 @@ modules:
       - id: errors-and-spans
         title: "Errors and spans"
         objective: "Turn a byte offset into the diagnostic a compiler would print: the line, carets under the mistake, what was expected and what to do."
+      - id: precedence-and-recursion
+        title: "Precedence and recursion"
+        objective: "Give the language or and brackets, and build the tree that says what binds to what — with a function per level, and again as a table."
   - id: capstone-cli
     part: "Capstones"
     title: "Capstone: a command-line tool"
