@@ -393,6 +393,51 @@ options:
 explain: "Each file in `tests/` is compiled as its own crate and can only use what a library exports. A binary exports nothing, so its tests go beside the code, where `#[cfg(test)]` keeps them out of the built program."
 ```
 
+```quiz
+id: handler-called-directly
+question: "A test calls `create(State(state.clone()), Json(NewPaste { … }))` — the handler as a plain function. What does that test not cover?"
+options:
+  - text: "Routing, the extractors and the layers: a handler mounted at the wrong path, a body that would never deserialize and a guard that would have refused all pass this test"
+    correct: true
+  - text: "The store, which is only reachable through the router"
+    correct: false
+  - text: "Nothing: building the extractors by hand is the same as sending a request"
+    correct: false
+  - text: "The status, because a handler returns a value rather than a response"
+    correct: false
+explain: "It is cheap, fast and worth having for a handler with real logic in it. The other shape, driving the router, is what covers everything the request passes on the way in."
+```
+
+```quiz
+id: to-bytes-limit
+question: "A test has a response from `oneshot` and wants its body as text. Why is `axum::body::to_bytes(res.into_body(), 1024)` not just a field access?"
+options:
+  - text: "A body arrives in pieces and may never end, so collecting it is an await with a limit on how much will be collected"
+    correct: true
+  - text: "Because the body is encrypted until it is collected"
+    correct: false
+  - text: "Because `oneshot` returns the body separately from the response"
+    correct: false
+  - text: "Because the limit has to match the body limit layer on the router"
+    correct: false
+explain: "The number is the test's own ceiling, not the service's. A body that would exceed it fails the collection rather than filling the test process's memory."
+```
+
+```quiz
+id: port-zero-in-tests
+question: "A test over a real socket binds with port 0 and then reads `local_addr`. What does that buy?"
+options:
+  - text: "A port nobody is using, chosen by the system and read back — which is what lets several of these tests run at once without agreeing on a number"
+    correct: true
+  - text: "A port that is always free because it is reserved for tests"
+    correct: false
+  - text: "A listener that accepts on every port"
+    correct: false
+  - text: "A faster bind, because no port is actually allocated"
+    correct: false
+explain: "`cargo test` runs tests on several threads at once. A hardcoded port is two tests away from a bind failure, and the pair of calls is the fix."
+```
+
 ```task
 id: paste-tests
 title: Tests for the paste service

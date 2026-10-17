@@ -324,6 +324,51 @@ options:
 explain: "CORS tells a browser which pages may read an answer. It refuses nobody at the service. Access control is a guard or an extractor — something that reads a credential and decides."
 ```
 
+```quiz
+id: header-name-case
+question: "A client sends `User-Agent` and the handler asks for it with `get(\"user-agent\")`. Does it find it?"
+options:
+  - text: "Yes: the name is turned into a `HeaderName` first, and those are lowercase, so the lookup ignores case"
+    correct: true
+  - text: "No: the map is keyed by the bytes the client sent"
+    correct: false
+  - text: "Only if the client sent it in lowercase"
+    correct: false
+  - text: "Only when the well-known constant is used instead of a string"
+    correct: false
+explain: "The constants — `header::USER_AGENT`, `header::AUTHORIZATION` — are worth using anyway: they cost nothing and a typo in them is a compile error rather than a header that is never found."
+```
+
+```quiz
+id: bearer-token-value
+question: "A handler takes `TypedHeader<Authorization<Bearer>>` and the request carries an authorization header with a bearer credential. What is `auth.token()`?"
+options:
+  - text: "The credential alone: the type carries the scheme, so the word Bearer and the space after it are already off"
+    correct: true
+  - text: "The whole header value, scheme included, for the handler to split"
+    correct: false
+  - text: "An `Option`, because the header may not have been there"
+    correct: false
+  - text: "A `Result`, because the value may not be valid text"
+    correct: false
+explain: "Both maybes were answered before the handler ran: a header that is absent or not a bearer credential is refused by the extractor, so what reaches the body is the credential."
+```
+
+```quiz
+id: merge-by-method
+question: "An open router has `GET /p` and a closed one, behind a guard, has `POST /p`. The two are merged. What is at `/p`?"
+options:
+  - text: "One route taking both methods, each carrying the layers of the router it came from — so reading stays open while writing is guarded"
+    correct: true
+  - text: "A panic at startup, because both routers define `/p`"
+    correct: false
+  - text: "Only the closed router's route, because it was merged in second"
+    correct: false
+  - text: "One route taking both methods, with the guard on both"
+    correct: false
+explain: "Merging is by path and then by method, and two routers collide only when they define the same method on the same path. That is exactly how a service keeps reading open and puts writing behind a credential."
+```
+
 ```task
 id: paste-writes-need-a-token
 title: A token for the routes that write

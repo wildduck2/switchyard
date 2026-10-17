@@ -335,6 +335,51 @@ options:
 explain: "The pool, the DNS cache and the TLS session live in the client. Throwing it away after one request throws all three away."
 ```
 
+```quiz
+id: error-for-status
+question: "Inside a function returning a `Result`, a 404 from the other service should be a failure. What turns it into one?"
+options:
+  - text: "`error_for_status()`, which turns a 4xx or a 5xx into an `Err` carrying the status and the URL"
+    correct: true
+  - text: "The `?` on `send().await`, which already covers it"
+    correct: false
+  - text: "`json::<T>()`, which fails because the body is not the type you wanted"
+    correct: false
+  - text: "Nothing: a status has to be matched by hand every time"
+    correct: false
+explain: "`send()` returning `Ok` means an answer came back, whatever it says. Treating a bad status as an error is a second, explicit step, and that method is the short way to take it."
+```
+
+```quiz
+id: rename-on-the-wire
+question: "A request body struct has `#[serde(rename = \"keepFor\")]` on a field named `keep_for`. What does the echo of the request show?"
+options:
+  - text: "keepFor: the name on the wire is the other service's to choose, and the attribute keeps the Rust name yours"
+    correct: true
+  - text: "keep_for, because the rename applies only when deserializing"
+    correct: false
+  - text: "Both names, so that either side can read it"
+    correct: false
+  - text: "keepFor, and the field is also renamed in Rust"
+    correct: false
+explain: "The attribute is the seam between two naming conventions. Rust code keeps snake case and the JSON goes out in whatever the API asked for."
+```
+
+```quiz
+id: timeout-on-the-client
+question: "Where does a request timeout belong, and how does a program tell that failure from the others?"
+options:
+  - text: "On the client, where every request inherits it — and `e.is_timeout()`, beside `is_connect()` and `is_decode()`, says which failure it was"
+    correct: true
+  - text: "On each request, since only the caller knows how long it should wait"
+    correct: false
+  - text: "On the runtime, with a `tokio::time::timeout` around the whole program"
+    correct: false
+  - text: "Nowhere: reqwest has a sensible default and matching on the error kind is not possible"
+    correct: false
+explain: "A request with nothing to limit it waits as long as the other side likes, which is how one slow dependency becomes a whole service's outage. The client-wide limit covers connecting, sending and reading the answer."
+```
+
 ```task
 id: pastectl
 title: A client for the paste service
