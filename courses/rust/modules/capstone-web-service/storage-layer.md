@@ -39,7 +39,6 @@ The service keeps one kind of thing, so it has one table. Six columns, and the o
 Putting the schema in a migration rather than a `CREATE TABLE IF NOT EXISTS` somewhere in the code buys two things. The file is the record of what the schema is, so a change is a new file next to it rather than an edit nobody can date. And `sqlx::migrate!` reads the directory at compile time and puts the SQL inside the binary, so the program that ships is the program that knows how to set up its own database — there is no step where somebody has to remember to run a script first.
 
 ```console runnable
-```console runnable
 $ cat Cargo.toml
 [package]
 name = "eventd"
@@ -58,11 +57,9 @@ sqlx = { version = "0.9.0", default-features = false, features = [
 ] }
 tokio = { version = "1.53.3", features = ["full"] }
 ```
-```
 
 The sqlx dependency is written with `default-features = false` and four features chosen by hand, which is the habit worth keeping with this crate: the defaults pull in a TLS stack and a second async runtime, and a service that talks to a file on the same machine needs neither. `runtime-tokio` is the runtime the rest of the program already uses, `sqlite` is the driver, `macros` is what `sqlx::migrate!` comes from, and `migrate` is the machinery it expands into.
 
-```console runnable
 ```console runnable
 $ ls migrations
 20260101000000_create_event.sql
@@ -78,7 +75,6 @@ CREATE TABLE event (
 
 CREATE INDEX event_level ON event (level);
 ```
-```
 
 The file name is the version and the description, in that order, separated by an underscore: a number sqlx sorts by, then a name for people. A second migration is a second file with a later number, and the order never changes afterwards.
 
@@ -86,7 +82,6 @@ The file name is the version and the description, in that order, separated by an
 
 ## Two types for one row
 
-```console runnable
 ```console runnable
 $ cat src/lib.rs
 //! eventd: a service that keeps log events and answers questions about them.
@@ -170,7 +165,6 @@ pub async fn one(pool: &SqlitePool, id: i64) -> Result<Option<Event>, sqlx::Erro
     .await
 }
 ```
-```
 
 One row, two types, and the split is the point. `Event` is what the service has: every column, including the id the database chose and the time it may have supplied. `NewEvent` is what a sender hands over: no id, no guarantee of a time. A single type with `Option` fields would have to pretend that an event read back out of the table might have no id, which is false, and every reader would carry an unwrap to prove it.
 
@@ -183,7 +177,6 @@ The derives say which direction each type travels. `FromRow` is sqlx building an
 `list` and `one` are the two reads the service needs, and both are written as literal strings. That is not a style choice. In sqlx 0.9 the query functions take an `impl SqlSafeStr`, which `&'static str` satisfies and `String` does not, so a query built with `format!` does not compile at all. That is worth seeing once — this is a detour, not an edit to keep:
 
 ```console
-```console runnable
 $ sed -n '/One event by id/,/^}/p' src/store.rs
 /// One event by id, or nothing at all.
 pub async fn one(pool: &SqlitePool, id: i64) -> Result<Option<Event>, sqlx::Error> {
@@ -209,13 +202,11 @@ error[E0277]: dynamic SQL strings should be audited for possible injections
             To bypass this error, manually audit for potential injection vulnerabilities and wrap with `AssertSqlSafe()`.
             For details, see the docs for `SqlSafeStr`.
 ```
-```
 
 The compiler is drawing a line between the two kinds of thing a query is made of. The shape — the columns, the table, the order — is written by you, at compile time. The values are bound, one question mark at a time, and never pasted in. A `format!` blurs that line, so sqlx makes you say out loud, with `AssertSqlSafe`, that the text you built is still only shape. The query endpoint in lesson four is exactly that case, and it will have to say it.
 
 ## The same binary, from a terminal
 
-```console runnable
 ```console runnable
 $ cat src/main.rs
 //! The binary: the commands the service answers to, and the listener it serves on.
@@ -284,7 +275,6 @@ $ cargo build 2>&1 | tail -2
    Compiling eventd v0.1.0 (/home/learner/lab/eventd)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.30s
 ```
-```
 
 `main` is a match over the arguments, and the shape that makes it readable is the slice pattern. `args.as_slice()` gives a `&[&str]`, and each arm is a literal list: `["list"]` is the word on its own, `["list", limit]` is the word and one more thing, with `limit` bound to it. `["add", rest @ ..]` binds everything after the first word in one go, and the guard then asks for three or four of them. The last arm, `_`, is every other way of being wrong, and it prints the usage line.
 
@@ -292,7 +282,6 @@ Two arms are worth a second look. `["serve"] | []` makes serving the default —
 
 The pool is opened once, before the match, because every arm needs it and opening it is where migrations run. `db_url` reads `EVENTD_DB` and falls back to the file, which is the one knob the service has: point it somewhere else and the same binary works against another database.
 
-```console runnable
 ```console runnable
 $ rm -f events.db
 $ cargo run -q -- add error api 'the disk is full' 900
@@ -315,7 +304,6 @@ no event 99
 $ ls *.db
 events.db
 ```
-```
 
 Three events in, and `list` gives them back newest first, which is `ORDER BY id DESC` doing its work. `list 2` takes the limit from the command line. `get 2` finds one, `get 99` says there is none — and note that it says so rather than printing nothing, because `one` returns an `Option` and the `None` arm has words of its own.
 
@@ -323,7 +311,6 @@ The last line is the one to notice: a file called `events.db` appeared in the di
 
 ## What is actually in the file
 
-```console runnable
 ```console runnable
 $ sqlite3 events.db .schema
 CREATE TABLE _sqlx_migrations (
@@ -350,56 +337,69 @@ $ sqlite3 events.db 'SELECT id, level, service, bytes FROM event ORDER BY id'
 $ sqlite3 events.db 'SELECT count(*) FROM _sqlx_migrations'
 1
 ```
-```
 
 The sqlite3 command-line tool is in the sandbox, and reaching for it is the fastest way to find out whether the program did what you think. Two tables are there: `event`, exactly as the migration wrote it, and `_sqlx_migrations`, which sqlx created for itself. That second table is how a migration runs once and not twice — it holds the version, the description, when it was installed, whether it worked, and a checksum of the SQL. Run the program again and sqlx reads that table, sees version 20260101000000 already applied, and does nothing.
 
 The checksum is the part that saves you later. Edit a migration that has already run, and the next start fails with a complaint that the checksum does not match, rather than silently leaving two databases in different shapes. The rule that falls out of it is the one every team learns once: a migration that has been applied anywhere is finished, and a change to the schema is a new file.
 
 ```quiz
-question: What does `coalesce(?, datetime('now'))` do in the insert, and who decides which value is used?
-- SQLite uses the bound value unless it is null, in which case it uses its own clock; the sender decides by sending a time or not
-  correct: true
-  explain: Which is why `at` is an `Option<String>` in `NewEvent` — `None` binds as null, and the database fills it in.
-- Rust picks the later of the two timestamps before binding
-  explain: `coalesce` is a SQLite function; nothing in Rust compares anything here.
-- It stores both values and the reader chooses
-  explain: One column, one value. `coalesce` returns the first argument that is not null.
-- It is a default that only applies when the column is missing from the insert
-  explain: A column default would do that, but this column is in the insert on every row. `coalesce` is about the value being null, not about the column being absent.
+id: who-decides-the-timestamp
+question: "What does `coalesce(?, datetime('now'))` do in the insert, and who decides which value is used?"
+options:
+  - text: "SQLite uses the bound value unless it is null, in which case it uses its own clock; the sender decides by sending a time or not"
+    correct: true
+  - text: "Rust picks the later of the two timestamps before binding"
+    why: "`coalesce` is a SQLite function; nothing in Rust compares anything here."
+  - text: "It stores both values and the reader chooses"
+    why: "One column, one value. `coalesce` returns the first argument that is not null."
+  - text: "It is a default that only applies when the column is missing from the insert"
+    why: "A column default would do that, but this column is in the insert on every row. `coalesce` is about the value being null, not about the column being absent."
+explain: "Which is why `at` is an `Option<String>` in `NewEvent` — `None` binds as null, and the database fills it in."
+```
 
-question: `Event` derives `FromRow` and `Serialize`; `NewEvent` derives `Deserialize`. Why not one type with both?
-- A row read from the table always has an id and a time, and a row arriving from a sender has neither; one type would have to make both optional and force every reader to unwrap
-  correct: true
-  explain: Two types means the compiler knows which stage you are at, and neither carries a field that is a lie.
-- sqlx does not allow a type to derive both `FromRow` and `Deserialize`
-  explain: It allows it; plenty of code does exactly that. The reason to split here is the fields, not the derives.
-- `Serialize` and `Deserialize` cannot be derived on the same struct
-  explain: They are routinely derived together — serde even has a shorthand for it.
-- One type would make the insert slower
-  explain: Nothing about the number of types changes what the insert does.
+```quiz
+id: two-types-for-one-row
+question: "`Event` derives `FromRow` and `Serialize`; `NewEvent` derives `Deserialize`. Why not one type with both?"
+options:
+  - text: "A row read from the table always has an id and a time, and a row arriving from a sender has neither; one type would have to make both optional and force every reader to unwrap"
+    correct: true
+  - text: "sqlx does not allow a type to derive both `FromRow` and `Deserialize`"
+    why: "It allows it; plenty of code does exactly that. The reason to split here is the fields, not the derives."
+  - text: "`Serialize` and `Deserialize` cannot be derived on the same struct"
+    why: "They are routinely derived together — serde even has a shorthand for it."
+  - text: "One type would make the insert slower"
+    why: "Nothing about the number of types changes what the insert does."
+explain: "Two types means the compiler knows which stage you are at, and neither carries a field that is a lie."
+```
 
-question: `sqlx::query_as::<_, Event>(&format!("SELECT {COLUMNS} FROM event WHERE id = ?"))` does not compile in sqlx 0.9. What is the compiler protecting?
-- The line between the shape of a query, which is yours, and the values in it, which are bound; a `String` could have come from anywhere, so sqlx makes you assert it did not
-  correct: true
-  explain: `AssertSqlSafe` is the way to say the audit was done, and the query endpoint in a later lesson is where this service has to say it.
-- The query has to be a `&'static str` so sqlx can cache the prepared statement forever
-  explain: Statement caching works on owned strings too. The bound that fails is `SqlSafeStr`, and its message is about injection, not caching.
-- `format!` cannot be used inside a macro invocation
-  explain: `query_as` is a function here, not a macro, and `format!` is allowed anywhere an expression is.
-- SQLite cannot prepare a statement whose text was built at runtime
-  explain: It can; every database driver does that. This is a rule sqlx added on top, in the type system.
+```quiz
+id: what-sqlx-is-protecting
+question: "`sqlx::query_as::<_, Event>(&format!(\"SELECT {COLUMNS} FROM event WHERE id = ?\"))` does not compile in sqlx 0.9. What is the compiler protecting?"
+options:
+  - text: "The line between the shape of a query, which is yours, and the values in it, which are bound; a `String` could have come from anywhere, so sqlx makes you assert it did not"
+    correct: true
+  - text: "The query has to be a `&'static str` so sqlx can cache the prepared statement forever"
+    why: "Statement caching works on owned strings too. The bound that fails is `SqlSafeStr`, and its message is about injection, not caching."
+  - text: "`format!` cannot be used inside a macro invocation"
+    why: "`query_as` is a function here, not a macro, and `format!` is allowed anywhere an expression is."
+  - text: "SQLite cannot prepare a statement whose text was built at runtime"
+    why: "It can; every database driver does that. This is a rule sqlx added on top, in the type system."
+explain: "`AssertSqlSafe` is the way to say the audit was done, and the query endpoint in a later lesson is where this service has to say it."
+```
 
-question: The program is run twice in the same directory. How many times does the `CREATE TABLE event` statement run?
-- Once: sqlx records the migration in `_sqlx_migrations` and skips any version already in that table
-  correct: true
-  explain: And the checksum in that table is also what makes editing an applied migration an error rather than a silent divergence.
-- Twice, but the second one is harmless because of IF NOT EXISTS
-  explain: There is no IF NOT EXISTS in the migration — a second run of that statement would be an error.
-- Once per connection in the pool, so four times
-  explain: Migrations run once against the pool, not once per connection.
-- Never, after the file exists; sqlx checks for the table
-  explain: sqlx does not look for the table. It reads its own migrations table, which is how a schema with many files stays in order.
+```quiz
+id: how-often-the-migration-runs
+question: "The program is run twice in the same directory. How many times does the `CREATE TABLE event` statement run?"
+options:
+  - text: "Once: sqlx records the migration in `_sqlx_migrations` and skips any version already in that table"
+    correct: true
+  - text: "Twice, but the second one is harmless because of IF NOT EXISTS"
+    why: "There is no IF NOT EXISTS in the migration — a second run of that statement would be an error."
+  - text: "Once per connection in the pool, so four times"
+    why: "Migrations run once against the pool, not once per connection."
+  - text: "Never, after the file exists; sqlx checks for the table"
+    why: "sqlx does not look for the table. It reads its own migrations table, which is how a schema with many files stays in order."
+explain: "And the checksum in that table is also what makes editing an applied migration an error rather than a silent divergence."
 ```
 
 ```task

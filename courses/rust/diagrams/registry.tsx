@@ -18,6 +18,7 @@ import { BoxList, CowLayout, RcCounts, RcCycle, WeakTree } from "./pointers"
 import { ThreadPoolFlow } from "./pool"
 import { BorrowTimeline, ReferenceLayout, SliceLayout, StringLayout, StringMove } from "./ownership"
 import { BytesToTree } from "./parsing"
+import { RequestPath } from "./service"
 import { MethodReceivers, StructLayout } from "./structs"
 import { TestTargets } from "./testing"
 import { TokioRuntime } from "./tokio"
@@ -69,4 +70,5 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "borrow-stack": BorrowStack,
   "pool-connections": PoolConnections,
   "bytes-to-tree": BytesToTree,
+  "request-path": RequestPath,
 }

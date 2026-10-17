@@ -39,7 +39,6 @@ The service works and says nothing. When a request is slow there is no number; w
 Four dependencies fix that, and three of them are layers rather than code in the handlers.
 
 ```console runnable
-```console runnable
 $ sed -n '/^\[dependencies\]/,$p' Cargo.toml
 [dependencies]
 axum = "0.8.9"
@@ -57,13 +56,11 @@ tower-http = { version = "0.7.1", features = ["trace", "timeout", "limit"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 ```
-```
 
 `tower` is the shape — one `Service` wrapped in another, which is what a layer is. `tower-http` is the layers themselves, and the three features name the three this lesson uses: `trace`, `timeout` and, for one of the tasks, `limit`. `tracing` is how a program says what is happening, and `tracing-subscriber` is what turns those sayings into lines. The split matters: a library depends on `tracing` and never on a subscriber, because where the lines go is the binary's decision, not the library's.
 
 ## Layers in the router, a subscriber in the binary
 
-```console runnable
 ```console runnable
 $ sed -n '/^pub fn router/,/^}/p' src/http.rs
 pub fn router(pool: SqlitePool) -> Router {
@@ -107,7 +104,6 @@ $ cargo build 2>&1 | tail -2
    Compiling eventd v0.1.0 (/home/learner/lab/eventd)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.69s
 ```
-```
 
 The router grew one `.layer` call, and inside it a `ServiceBuilder` with two layers of its own.
 
@@ -121,7 +117,6 @@ And there is one event of the service's own, in `create`, next to the insert. It
 
 ## One request, four lines
 
-```console runnable
 ```console runnable
 $ curl -s -X POST -H 'content-type: application/json' -d '{"at":"2026-10-17T06:03:40Z","level":"error","service":"api","message":"the disk is full","bytes":900}' http://127.0.0.1:3000/events; echo
 {"id":1}
@@ -139,7 +134,6 @@ $ cat /var/tmp/eventd.log
  INFO request{method=GET uri=/events/99 version=HTTP/1.1}: tower_http::trace::on_request: started processing request
  INFO request{method=GET uri=/events/99 version=HTTP/1.1}: tower_http::trace::on_response: finished processing request latency=0 ms status=404
 ```
-```
 
 Three requests, and the log underneath them is the shape every tower-http log has.
 
@@ -152,18 +146,15 @@ The POST's three lines also show the order the parts run in: the layer's start e
 ## Turning it down, and up
 
 ```console runnable
-```console runnable
 $ curl -s http://127.0.0.1:3000/health; echo
 {"status":"ok"}
 $ cat /var/tmp/eventd.log
 $ wc -l < /var/tmp/eventd.log
 0
 ```
-```
 
 `RUST_LOG=warn` and the log is empty — not even the address line, because that one is an `INFO` too. An operator who wants quiet gets silence, and the service still answers exactly as before. That is the part worth noticing: nothing about what the service does depends on whether anybody is listening.
 
-```console runnable
 ```console runnable
 $ curl -s http://127.0.0.1:3000/health; echo
 {"status":"ok"}
@@ -173,7 +164,6 @@ $ cat /var/tmp/eventd.log
  INFO request{method=GET uri=/health version=HTTP/1.1}: tower_http::trace::on_response: finished processing request latency=0 ms status=200
 DEBUG request{method=GET uri=/health version=HTTP/1.1}: tower_http::trace::on_eos: end of stream stream_duration=0 ms
 ```
-```
 
 `RUST_LOG=eventd=info,tower_http=debug` is two filters in one string: the service's own events at `INFO`, and the layer's at `DEBUG`. One line appears that was not there before — `on_eos`, the end of the response stream, with the duration of the stream rather than of the handler. A per-target filter is how you turn up the one thing you are chasing without drowning in everything else.
 
@@ -181,7 +171,6 @@ The service's default, in the source, is `eventd=info,tower_http=info`, and it o
 
 ## A request that takes too long
 
-```console runnable
 ```console runnable
 $ cargo build 2>&1 | tail -1
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.07s
@@ -203,7 +192,6 @@ $ grep 'uri=/slow' /var/tmp/eventd.log
 $ cargo build 2>&1 | tail -1
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.94s
 ```
-```
 
 To see the deadline, something has to miss it. A handler that sleeps for three seconds behind a one-second timeout does, and the answer is a `408 Request Timeout` with no body at all, sent a second after the request arrived. The log line says the same thing from the service's side: `latency=1005 ms status=408`.
 
@@ -217,50 +205,70 @@ Layers in a `ServiceBuilder` wrap outside-in: the first `.layer` call is the out
 
 The whole stack is attached with one `.layer` on the `Router`, after the routes and the fallback, so it covers every path the service answers — including the ones it does not have, which is why a request for a path that is not there is in the log with its 404.
 
+Here is the whole service in one picture: the layers a request passes on the way in, the handler and the filter and the statement underneath them, and every answer it can leave by.
+
+```diagram request-path
+One request through the service, from the socket to the database and back, with the five other ways out.
+```
+
 ```quiz
-question: Why is the tracing subscriber set up in `main`'s serve arm rather than in the library?
-- Where lines go is the binary's decision; a library says what happened with `tracing` and leaves the output to whoever runs it
-  correct: true
-  explain: A library that installs a subscriber takes that choice away from every program that depends on it — and only one subscriber can be installed.
-- A subscriber cannot be installed from a library crate
-  explain: It can, technically. It should not, which is a different thing.
-- The `add`, `list` and `get` commands would be slower with a subscriber installed
-  explain: Speed is not the reason. Those commands talk to a person, not an operator, so they have nothing to log.
-- `tracing_subscriber` is a binary-only dependency in Cargo
-  explain: It is an ordinary dependency. The separation here is a design decision, not something Cargo enforces.
+id: where-the-subscriber-belongs
+question: "Why is the tracing subscriber set up in `main`'s serve arm rather than in the library?"
+options:
+  - text: "Where lines go is the binary's decision; a library says what happened with `tracing` and leaves the output to whoever runs it"
+    correct: true
+  - text: "A subscriber cannot be installed from a library crate"
+    why: "It can, technically. It should not, which is a different thing."
+  - text: "The `add`, `list` and `get` commands would be slower with a subscriber installed"
+    why: "Speed is not the reason. Those commands talk to a person, not an operator, so they have nothing to log."
+  - text: "`tracing_subscriber` is a binary-only dependency in Cargo"
+    why: "It is an ordinary dependency. The separation here is a design decision, not something Cargo enforces."
+explain: "A library that installs a subscriber takes that choice away from every program that depends on it — and only one subscriber can be installed."
+```
 
-question: The service's own `info!` in `create` names only the id and the level. Why is that enough?
-- It is written inside the request's span, so the method, the path and the version come out attached to it
-  correct: true
-  explain: That is what spans are for: the context is recorded once, per request, and every event inside inherits it.
-- The other fields are added by the subscriber's formatter from the environment
-  explain: The formatter prints what the span and the event carry; it does not know about requests.
-- axum puts the path into every event automatically
-  explain: axum does not. The trace layer's span does, and only for events inside it.
-- The fields would be too long for one line otherwise
-  explain: Length is not the issue — the span prefix prints them on every line anyway.
+```quiz
+id: what-one-line-must-carry
+question: "The service's own `info!` in `create` names only the id and the level. Why is that enough?"
+options:
+  - text: "It is written inside the request's span, so the method, the path and the version come out attached to it"
+    correct: true
+  - text: "The other fields are added by the subscriber's formatter from the environment"
+    why: "The formatter prints what the span and the event carry; it does not know about requests."
+  - text: "axum puts the path into every event automatically"
+    why: "axum does not. The trace layer's span does, and only for events inside it."
+  - text: "The fields would be too long for one line otherwise"
+    why: "Length is not the issue — the span prefix prints them on every line anyway."
+explain: "That is what spans are for: the context is recorded once, per request, and every event inside inherits it."
+```
 
-question: `RUST_LOG=eventd=info,tower_http=debug` does what?
-- Sets the level separately per target: the service's own events at INFO, the HTTP layer's at DEBUG, so the layer's extra events appear and nothing else changes
-  correct: true
-  explain: A per-target filter is how you turn up one part of a program without turning up all of it.
-- Sets the whole program to DEBUG, because the last filter in the string wins
-  explain: The filters are not ordered rules; each names its own target.
-- Makes the service log both an INFO and a DEBUG copy of every event
-  explain: An event has one level. The filter decides whether it is shown, not how many times.
-- Overrides the default only for events the service wrote itself
-  explain: `tower_http=debug` is the layer's target, not the service's — the string sets both.
+```quiz
+id: what-the-filter-selects
+question: "`RUST_LOG=eventd=info,tower_http=debug` does what?"
+options:
+  - text: "Sets the level separately per target: the service's own events at INFO, the HTTP layer's at DEBUG, so the layer's extra events appear and nothing else changes"
+    correct: true
+  - text: "Sets the whole program to DEBUG, because the last filter in the string wins"
+    why: "The filters are not ordered rules; each names its own target."
+  - text: "Makes the service log both an INFO and a DEBUG copy of every event"
+    why: "An event has one level. The filter decides whether it is shown, not how many times."
+  - text: "Overrides the default only for events the service wrote itself"
+    why: "`tower_http=debug` is the layer's target, not the service's — the string sets both."
+explain: "A per-target filter is how you turn up one part of a program without turning up all of it."
+```
 
-question: The trace layer is added before the timeout layer in the `ServiceBuilder`. What would change if they were swapped?
-- The timeout would be outside the trace layer, so a request that misses its deadline would be answered without the end event that records the 408 ever being written
-  correct: true
-  explain: The outermost layer sees the answer last. Logging belongs outside everything whose answers you want recorded.
-- Nothing: a `ServiceBuilder` sorts its layers by what they do
-  explain: It keeps the order you wrote, outside-in. That order is the design.
-- The timeout would stop applying to the fallback route
-  explain: The stack is attached to the whole router either way, fallback included.
-- Requests would be logged twice, once per layer
-  explain: Only the trace layer logs. The timeout writes a response, not a log line.
+```quiz
+id: the-order-of-the-layers
+question: "The trace layer is added before the timeout layer in the `ServiceBuilder`. What would change if they were swapped?"
+options:
+  - text: "The timeout would be outside the trace layer, so a request that misses its deadline would be answered without the end event that records the 408 ever being written"
+    correct: true
+  - text: "Nothing: a `ServiceBuilder` sorts its layers by what they do"
+    why: "It keeps the order you wrote, outside-in. That order is the design."
+  - text: "The timeout would stop applying to the fallback route"
+    why: "The stack is attached to the whole router either way, fallback included."
+  - text: "Requests would be logged twice, once per layer"
+    why: "Only the trace layer logs. The timeout writes a response, not a log line."
+explain: "The outermost layer sees the answer last. Logging belongs outside everything whose answers you want recorded."
 ```
 
 ```task

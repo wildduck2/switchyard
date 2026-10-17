@@ -37,5 +37,6 @@
   "variance-table",
   "borrow-stack",
   "pool-connections",
-  "bytes-to-tree"
+  "bytes-to-tree",
+  "request-path"
 ]

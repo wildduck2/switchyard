@@ -57,7 +57,6 @@ The crate is a library with a binary on top. That is one package, two targets: `
 The split pays for itself in the last lesson. An integration test in `tests/` is a separate crate that can only reach the library, so anything the binary holds is beyond its reach. Put the router in the library and a test can build it, start it on a port the operating system chooses, and drive it with a real client. Put it in `main.rs` and the only way to test the service is to shell out to the binary.
 
 ```console runnable
-```console runnable
 $ cargo new eventd
     Creating binary (application) `eventd` package
 note: see more `Cargo.toml` keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
@@ -73,7 +72,6 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 tokio = { version = "1.53.3", features = ["full"] }
 ```
-```
 
 Four dependencies to start: axum for the HTTP side, tokio to run the futures it hands back, serde for turning Rust values into JSON and back, and serde_json for the places where the shape is decided at runtime rather than by a type. sqlx arrives in the next lesson, the parser's crates never do — logq is written by hand, out of the parsing module, and the whole of it is one file.
 
@@ -81,7 +79,6 @@ The `edition = "2024"` line matters more than it looks: it is why `use axum::{Js
 
 ## Four files, four jobs
 
-```console runnable
 ```console runnable
 $ ls src
 error.rs
@@ -155,7 +152,6 @@ async fn one_event() -> Result<Json<Value>, Error> {
     Err(Error::NotFound)
 }
 ```
-```
 
 `src/lib.rs` is a table of contents and nothing else. Two `pub mod` lines, and the `//!` comment above them that says what the crate is for; the comment is the first thing anybody reading the crate sees, and `cargo doc` puts it on the front page. Everything the service can do is reachable through this file, which is the whole point of the library target.
 
@@ -171,7 +167,6 @@ async fn one_event() -> Result<Json<Value>, Error> {
 
 ## The skeleton answers before it knows anything
 
-```console runnable
 ```console runnable
 $ cargo build 2>&1 | tail -2
    Compiling eventd v0.1.0 (/home/learner/lab/eventd)
@@ -192,7 +187,6 @@ HTTP/1.1 404 Not Found
 content-length: 0
 date: Sat, 17 Oct 2026 09:14:20 GMT
 ```
-```
 
 Three answers, and they are worth reading one at a time.
 
@@ -205,49 +199,63 @@ Three answers, and they are worth reading one at a time.
 The server itself is started the way it will be started all through the capstone: `cargo run` in one terminal, which holds that terminal until you stop it with Ctrl-C, and curl in another. The sandbox gives you as many terminals as you want, and the one running the server is where the log lines will appear once lesson five adds them.
 
 ```quiz
-question: Why does the router live in `src/lib.rs`'s module tree rather than in `src/main.rs`?
-- An integration test in `tests/` is its own crate and can only reach the library, so a router in the binary cannot be started by a test
-  correct: true
-  explain: That is the reason the split is worth the extra file. The test crate links against the library target, builds the router itself, and drives it over a real socket — which is exactly what the last lesson does.
-- A router in `main.rs` cannot be `pub`, and axum requires the type to be public
-  explain: Items in `main.rs` can be `pub` perfectly well. The problem is not visibility, it is that nothing outside the binary target can link against it.
-- Cargo compiles `lib.rs` with optimizations and `main.rs` without them
-  explain: Both targets are compiled with the profile in force — dev or release — and nothing about the file decides that.
-- `#[tokio::main]` only works in a crate that also has a library target
-  explain: `#[tokio::main]` is a macro that wraps a function in a runtime; it has no opinion about targets.
+id: why-the-router-is-in-the-library
+question: "Why does the router live in `src/lib.rs`'s module tree rather than in `src/main.rs`?"
+options:
+  - text: "An integration test in `tests/` is its own crate and can only reach the library, so a router in the binary cannot be started by a test"
+    correct: true
+  - text: "A router in `main.rs` cannot be `pub`, and axum requires the type to be public"
+    why: "Items in `main.rs` can be `pub` perfectly well. The problem is not visibility, it is that nothing outside the binary target can link against it."
+  - text: "Cargo compiles `lib.rs` with optimizations and `main.rs` without them"
+    why: "Both targets are compiled with the profile in force — dev or release — and nothing about the file decides that."
+  - text: "`#[tokio::main]` only works in a crate that also has a library target"
+    why: "`#[tokio::main]` is a macro that wraps a function in a runtime; it has no opinion about targets."
+explain: "That is the reason the split is worth the extra file. The test crate links against the library target, builds the router itself, and drives it over a real socket — which is exactly what the last lesson does."
+```
 
-question: A request arrives for `GET /nothing-here`, a path no route matches. What does the skeleton in this lesson answer?
-- 404, with no body, no content type, and `content-length: 0`
-  correct: true
-  explain: That is axum's built-in answer for an unmatched path, and it does not go through the service's error type at all — which is why the answer has none of the service's shape in it.
-- 404, with `{"error":"no such event"}` in it
-  explain: That body comes from `Error::NotFound`, which only a handler can return. No handler ran here.
-- 405, because the path exists but the method does not
-  explain: A 405 is what a router answers when the path matched a route and the method did not. Here nothing matched the path.
-- 500, because no handler was found to run
-  explain: Nothing failed; the router simply had nothing to run and said so with a 404.
+```quiz
+id: an-unmatched-path
+question: "A request arrives for `GET /nothing-here`, a path no route matches. What does the skeleton in this lesson answer?"
+options:
+  - text: "404, with no body, no content type, and `content-length: 0`"
+    correct: true
+  - text: "404, with `{\"error\":\"no such event\"}` in it"
+    why: "That body comes from `Error::NotFound`, which only a handler can return. No handler ran here."
+  - text: "405, because the path exists but the method does not"
+    why: "A 405 is what a router answers when the path matched a route and the method did not. Here nothing matched the path."
+  - text: "500, because no handler was found to run"
+    why: "Nothing failed; the router simply had nothing to run and said so with a 404."
+explain: "That is axum's built-in answer for an unmatched path, and it does not go through the service's error type at all — which is why the answer has none of the service's shape in it."
+```
 
-question: `one_event` is written as `async fn one_event() -> Result<Json<Value>, Error>`. What does axum require of `Error` for that signature to compile?
-- `impl IntoResponse for Error`, which is where the status and body of every refusal are decided
-  explain: Right. The success side needs `IntoResponse` too, and `Json<Value>` already has it.
-  correct: true
-- `impl std::error::Error for Error`, so the runtime can print the cause
-  explain: That trait is useful for the `?` operator and for printing, but axum never asks for it. A handler's error type only has to know how to become a response.
-- `impl Serialize for Error`, so the enum can be turned into JSON
-  explain: The JSON here is built by hand inside `into_response`. Serializing the enum itself would leak variant names into the wire format.
-- `#[derive(Debug)]`, which axum uses to build the body
-  explain: The derive is there for your own printing. Nothing in axum reads it, and a body built from `Debug` output is how internals end up in a client's logs.
+```quiz
+id: what-axum-asks-of-an-error
+question: "`one_event` is written as `async fn one_event() -> Result<Json<Value>, Error>`. What does axum require of `Error` for that signature to compile?"
+options:
+  - text: "`impl IntoResponse for Error`, which is where the status and body of every refusal are decided"
+    correct: true
+  - text: "`impl std::error::Error for Error`, so the runtime can print the cause"
+    why: "That trait is useful for the `?` operator and for printing, but axum never asks for it. A handler's error type only has to know how to become a response."
+  - text: "`impl Serialize for Error`, so the enum can be turned into JSON"
+    why: "The JSON here is built by hand inside `into_response`. Serializing the enum itself would leak variant names into the wire format."
+  - text: "`#[derive(Debug)]`, which axum uses to build the body"
+    why: "The derive is there for your own printing. Nothing in axum reads it, and a body built from `Debug` output is how internals end up in a client's logs."
+explain: "Right. The success side needs `IntoResponse` too, and `Json<Value>` already has it."
+```
 
-question: Both `health` and `one_event` answer a `Json<Value>` rather than a struct with `#[derive(Serialize)]`. What is the trade?
-- `Value` decides the shape at runtime, which costs a map allocation and loses the compiler's check on field names; a struct pins the shape at compile time
-  correct: true
-  explain: That is why the next lessons use structs for anything with real fields, and leave `json!` for one-off answers like a health check.
-- `Value` cannot be serialized by serde_json, so it has to be converted first
-  explain: `Value` is serde_json's own type; serializing it is the cheapest path there is.
-- A struct cannot be returned from an async handler
-  explain: It can, as long as it implements `Serialize` and is wrapped in `Json`.
-- `Value` sets the content type to text/plain, and a struct sets it to application/json
-  explain: `Json` sets the content type, whatever is inside it.
+```quiz
+id: a-value-against-a-struct
+question: "Both `health` and `one_event` answer a `Json<Value>` rather than a struct with `#[derive(Serialize)]`. What is the trade?"
+options:
+  - text: "`Value` decides the shape at runtime, which costs a map allocation and loses the compiler's check on field names; a struct pins the shape at compile time"
+    correct: true
+  - text: "`Value` cannot be serialized by serde_json, so it has to be converted first"
+    why: "`Value` is serde_json's own type; serializing it is the cheapest path there is."
+  - text: "A struct cannot be returned from an async handler"
+    why: "It can, as long as it implements `Serialize` and is wrapped in `Json`."
+  - text: "`Value` sets the content type to text/plain, and a struct sets it to application/json"
+    why: "`Json` sets the content type, whatever is inside it."
+explain: "That is why the next lessons use structs for anything with real fields, and leave `json!` for one-off answers like a health check."
 ```
 
 ```task

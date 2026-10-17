@@ -37,7 +37,6 @@ resources:
 The store needs a pool, and a handler cannot be handed one as an argument: axum calls handlers, you do not. What axum does hand them is state, and state is whatever you put in the router with `with_state`, taken back out in a handler with the `State` extractor.
 
 ```console runnable
-```console runnable
 $ cat src/error.rs
 //! The one error a handler can return, and what it becomes over the wire.
 use axum::Json;
@@ -215,7 +214,6 @@ $ cargo build 2>&1 | tail -2
    Compiling eventd v0.1.0 (/home/learner/lab/eventd)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.72s
 ```
-```
 
 `App` is a struct with one field today and room for more — a configuration, a clock, a second pool. It derives `Clone` because axum clones the state for every request, which is why the field inside it is a `SqlitePool`: a pool is itself a handle whose clone points at the same connections, so cloning `App` costs an atomic increment and nothing else. Putting a `Vec<Event>` in there instead would copy the whole vector per request, and putting a `Mutex<Vec<Event>>` would make every handler wait on every other one — which is the pattern the earlier module built on purpose, and the pattern a database replaces.
 
@@ -238,7 +236,6 @@ What `into_response` does with it is the point. The cause is printed to the serv
 ## What the service answers
 
 ```console runnable
-```console runnable
 $ cat /var/tmp/eventd.log
 listening on 127.0.0.1:3000
 $ curl -s http://127.0.0.1:3000/health; echo
@@ -254,13 +251,11 @@ $ curl -s 'http://127.0.0.1:3000/events?limit=1'; echo
 $ curl -s http://127.0.0.1:3000/events/2; echo
 {"id":2,"at":"2026-10-17T06:03:41Z","level":"warn","service":"db","message":"slow query","bytes":0}
 ```
-```
 
 Two events in, each answered with the id it got. `GET /events` gives them back newest first as a JSON array — which is `Serialize` on `Event` and `Json<Vec<Event>>` in the handler, nothing more. The second event had no `bytes` field, and it comes back as zero; neither had an id, and both have one. `limit=1` takes the first. `/events/2` is the same row on its own, not wrapped in an array, because a request for one thing that answers an array of one is a shape every client has to unwrap for no reason.
 
 ## Five refusals the service never wrote
 
-```console runnable
 ```console runnable
 $ curl -s -X POST http://127.0.0.1:3000/events -H 'content-type: application/json' -d '{"level":"error","service":"api","message":"the disk is full","bytes":900,"at":"2026-10-17T06:03:40Z"}'; echo
 {"id":1}
@@ -305,7 +300,6 @@ allow: GET,HEAD
 content-length: 0
 date: Sat, 17 Oct 2026 09:36:05 GMT
 ```
-```
 
 Every one of these happened before a handler ran, and each is axum refusing to call code whose arguments it could not build.
 
@@ -320,49 +314,63 @@ A method the route does not have is a 405, and the interesting part is the `allo
 Now the uncomfortable part: none of those five answers has an `error` field in it. Four are plain text and one is empty. The service's one shape covers what the handlers refuse, and the extractors refuse in their own words, and a client has to be written for both. There are two ways out — a wrapper extractor that turns every rejection into the service's shape, which the earlier module built, or deciding that extractor rejections are a developer's problem and clients only ever meet them while being written. This service takes the second, and the thing that makes that a decision rather than an oversight is knowing the five.
 
 ```quiz
-question: Why does `App` derive `Clone`, and why is a `SqlitePool` the right thing to put in it?
-- axum clones the state for every request, and a pool's clone is a handle to the same connections, so the clone costs an atomic increment
-  correct: true
-  explain: Anything expensive to clone — a `String` per request is already a waste, a `Vec` much worse — belongs behind an `Arc` or a handle type like the pool.
-- `Clone` is what lets several handlers read the state at the same time
-  explain: Shared reading needs no clone at all. The clone is there because the extractor hands each handler its own value.
-- Without `Clone`, the pool would be closed when the first handler returned
-  explain: The pool closes when the last handle drops, and the router keeps one for the life of the service.
-- `Clone` makes the state thread-safe
-  explain: `Send` and `Sync` are what make it safe to move between threads; `Clone` is only about making another one.
+id: why-app-is-clone
+question: "Why does `App` derive `Clone`, and why is a `SqlitePool` the right thing to put in it?"
+options:
+  - text: "axum clones the state for every request, and a pool's clone is a handle to the same connections, so the clone costs an atomic increment"
+    correct: true
+  - text: "`Clone` is what lets several handlers read the state at the same time"
+    why: "Shared reading needs no clone at all. The clone is there because the extractor hands each handler its own value."
+  - text: "Without `Clone`, the pool would be closed when the first handler returned"
+    why: "The pool closes when the last handle drops, and the router keeps one for the life of the service."
+  - text: "`Clone` makes the state thread-safe"
+    why: "`Send` and `Sync` are what make it safe to move between threads; `Clone` is only about making another one."
+explain: "Anything expensive to clone — a `String` per request is already a waste, a `Vec` much worse — belongs behind an `Arc` or a handle type like the pool."
+```
 
-question: `GET /events/abc` answers 400, not 404. Where is that decided?
-- In the `Path<i64>` extractor, which failed to parse the segment and became the response itself; no handler ran
-  correct: true
-  explain: A path that cannot be an id is a malformed request. Only a well-formed id that matches no row is a 404, and that answer comes from the handler.
-- In `store::one`, which returned an error for the unparseable id
-  explain: The store never saw it. The extractor refused first.
-- In the fallback, because `/events/abc` matched no route
-  explain: It matched `/events/{id}` — matching is by shape, and the parsing happens after.
-- In `Error::BadRequest`, which the handler returned
-  explain: The handler was never called, and the body of this answer is axum's wording, not the service's.
+```quiz
+id: where-a-bad-id-is-refused
+question: "`GET /events/abc` answers 400, not 404. Where is that decided?"
+options:
+  - text: "In the `Path<i64>` extractor, which failed to parse the segment and became the response itself; no handler ran"
+    correct: true
+  - text: "In `store::one`, which returned an error for the unparseable id"
+    why: "The store never saw it. The extractor refused first."
+  - text: "In the fallback, because `/events/abc` matched no route"
+    why: "It matched `/events/{id}` — matching is by shape, and the parsing happens after."
+  - text: "In `Error::BadRequest`, which the handler returned"
+    why: "The handler was never called, and the body of this answer is axum's wording, not the service's."
+explain: "A path that cannot be an id is a malformed request. Only a well-formed id that matches no row is a 404, and that answer comes from the handler."
+```
 
-question: A client posts a valid event but forgets the `content-type` header. What comes back, and why before anything else?
-- 415 Unsupported Media Type: `Json<T>` requires the header before it will read a byte of the body
-  correct: true
-  explain: That rule is what keeps a service from guessing at bodies, and it is why a client library that posts JSON always sets the header.
-- 400 Bad Request, because the body could not be parsed
-  explain: The body is fine. It was never looked at.
-- 201, because the body parses as JSON anyway
-  explain: `Json<T>` checks the header first; without it the extractor rejects.
-- 422, because the target type could not be filled
-  explain: 422 is for JSON that parses but does not fit the type. Nothing was parsed here.
+```quiz
+id: the-missing-content-type
+question: "A client posts a valid event but forgets the `content-type` header. What comes back, and why before anything else?"
+options:
+  - text: "415 Unsupported Media Type: `Json<T>` requires the header before it will read a byte of the body"
+    correct: true
+  - text: "400 Bad Request, because the body could not be parsed"
+    why: "The body is fine. It was never looked at."
+  - text: "201, because the body parses as JSON anyway"
+    why: "`Json<T>` checks the header first; without it the extractor rejects."
+  - text: "422, because the target type could not be filled"
+    why: "422 is for JSON that parses but does not fit the type. Nothing was parsed here."
+explain: "That rule is what keeps a service from guessing at bodies, and it is why a client library that posts JSON always sets the header."
+```
 
-question: `Error::Db` logs the sqlx error and answers with five words. What would be wrong with putting the error's text in the body?
-- A failed query names tables, columns and sometimes values; the log is for whoever runs the service and the body is for a stranger
-  correct: true
-  explain: Same event, two audiences. The status tells the client what to do about it, and the detail stays where it can be read by the people on call.
-- `sqlx::Error` does not implement `Display`, so it cannot be put in a body
-  explain: It implements `Display` perfectly well, which is how the log line is written.
-- The body would be too large for a 500 response
-  explain: Size is not the issue; what the text says is.
-- Serde cannot serialize a `sqlx::Error`
-  explain: True, and beside the point — the log uses `Display`, and so could a body. The reason not to is who reads it.
+```quiz
+id: what-a-db-error-may-say
+question: "`Error::Db` logs the sqlx error and answers with five words. What would be wrong with putting the error's text in the body?"
+options:
+  - text: "A failed query names tables, columns and sometimes values; the log is for whoever runs the service and the body is for a stranger"
+    correct: true
+  - text: "`sqlx::Error` does not implement `Display`, so it cannot be put in a body"
+    why: "It implements `Display` perfectly well, which is how the log line is written."
+  - text: "The body would be too large for a 500 response"
+    why: "Size is not the issue; what the text says is."
+  - text: "Serde cannot serialize a `sqlx::Error`"
+    why: "True, and beside the point — the log uses `Display`, and so could a body. The reason not to is who reads it."
+explain: "Same event, two audiences. The status tells the client what to do about it, and the detail stays where it can be read by the people on call."
 ```
 
 ```task

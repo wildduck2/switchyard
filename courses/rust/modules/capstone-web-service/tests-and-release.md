@@ -41,20 +41,17 @@ A unit test lives next to the code, inside the module it is about, and can use a
 The split the first lesson made is what allows the second kind at all. Everything is in the library; `main.rs` is a match over the command line. A test can call `http::router` and start the whole service in-process, which no test of a binary can do.
 
 ```console runnable
-```console runnable
 $ tail -4 Cargo.toml
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 
 [dev-dependencies]
 reqwest = { version = "0.12.28", default-features = false, features = ["json"] }
 ```
-```
 
 One dependency, and it is a development one — compiled for tests and benchmarks, never part of the program that ships. `default-features = false` with `json` turns off the TLS stack and everything else a client usually brings, because this one talks to a service on the loopback address and reads a body back.
 
 ## The test file
 
-```console runnable
 ```console runnable
 $ cat tests/api.rs
 //! The service, started for real on a port of its own and driven over a socket.
@@ -170,7 +167,6 @@ $ cargo build 2>&1 | tail -2
    Compiling eventd v0.1.0 (/home/learner/lab/eventd)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 6m 56s
 ```
-```
 
 `start` is the whole trick, and it is nine lines.
 
@@ -188,7 +184,6 @@ Every body is read as a `serde_json::Value`. The temptation is to read it back a
 
 ## Running them
 
-```console runnable
 ```console runnable
 $ cargo test 2>&1 | tail -22
      Running unittests src/main.rs (target/debug/deps/eventd-2ce1a5b1454c7b44)
@@ -213,19 +208,16 @@ running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 ```
-```
 
 Three sets of tests ran, and two of them are empty. The first is the binary's own unit tests — there are none, because `main.rs` has nothing in it worth a test. The last is doc-tests, which this crate has none of either. The middle one is `tests/api.rs`, where all four live.
 
 They finish in hundredths of a second, four services and four databases and all. That is the shape to aim for: a test that starts the real thing is only slow when it has to reach outside the process.
 
 ```console runnable
-```console runnable
 $ cargo clippy --all-targets -- -D warnings 2>&1 | tail -3
     Checking reqwest v0.12.28
     Checking eventd v0.1.0 (/home/learner/lab/eventd)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 3m 08s
-```
 ```
 
 `--all-targets` is the part people forget — without it, clippy checks the library and the binary and skips the tests, which is where sloppy code tends to accumulate. `-D warnings` turns every one of them into an error, so this command is also the one a pipeline runs: it either says `Finished` or it fails the build.
@@ -233,13 +225,11 @@ $ cargo clippy --all-targets -- -D warnings 2>&1 | tail -3
 ## The build it would ship
 
 ```console runnable
-```console runnable
 $ cargo build --release > /var/tmp/rel.log 2>&1; tail -1 /var/tmp/rel.log
     Finished `release` profile [optimized] target(s) in 12m 41s
 $ ls -l target/debug/eventd target/release/eventd | awk '{print $5, $9}'
 83204432 target/debug/eventd
 7881512 target/release/eventd
-```
 ```
 
 Two numbers, and they are the whole argument for having two profiles.
@@ -248,7 +238,6 @@ The debug build is eighty megabytes and takes seconds. Nearly all of that size i
 
 The release build is a tenth of the size and took twelve minutes on this machine, with one compile job at a time. That is the trade: optimization passes cost time at build and give it back at run, every run, for the life of the thing. It is the build to measure, the build to ship, and the wrong build to wait for while you are writing code.
 
-```console runnable
 ```console runnable
 $ tail -5 Cargo.toml
 
@@ -261,7 +250,6 @@ $ cargo build --release > /var/tmp/rel2.log 2>&1; tail -1 /var/tmp/rel2.log
 $ ls -l target/release/eventd | awk '{print $5, $9}'
 4807184 target/release/eventd
 ```
-```
 
 Three lines on top of that, each doing one thing.
 
@@ -270,60 +258,78 @@ Three lines on top of that, each doing one thing.
 Nothing in that list changes what the service answers. A stripped binary gives a poorer backtrace when it panics, and that is the only behaviour any of them touch — which is why these belong in a profile, decided once per project, and not in the code.
 
 ```quiz
-question: Why is the test's pool `max_connections(1)`?
-- An in-memory SQLite database belongs to the connection that opened it, so a second connection would be a second, empty database without the migration
-  correct: true
-  explain: One connection, one database. With more, the test would see a schema that exists on some connections and not others.
-- SQLite allows only one connection at a time
-  explain: A file database happily takes several. It is `:memory:` that is per-connection.
-- More connections would make the test slower to start
-  explain: Startup is not the problem; correctness is.
-- `sqlx::migrate!` can only run on a pool of one
-  explain: It runs on any pool. The limit is about which database the rest of the test talks to.
+id: one-connection-for-the-test
+question: "Why is the test's pool `max_connections(1)`?"
+options:
+  - text: "An in-memory SQLite database belongs to the connection that opened it, so a second connection would be a second, empty database without the migration"
+    correct: true
+  - text: "SQLite allows only one connection at a time"
+    why: "A file database happily takes several. It is `:memory:` that is per-connection."
+  - text: "More connections would make the test slower to start"
+    why: "Startup is not the problem; correctness is."
+  - text: "`sqlx::migrate!` can only run on a pool of one"
+    why: "It runs on any pool. The limit is about which database the rest of the test talks to."
+explain: "One connection, one database. With more, the test would see a schema that exists on some connections and not others."
+```
 
-question: The listener binds port 0 before the service is spawned. What does that buy?
-- The operating system picks a free port, so tests running at the same time never collide and nothing is assumed about what is already running
-  correct: true
-  explain: Bind to 0, ask the listener what you got, build the URLs from that.
-- It keeps the service from being reachable from outside the machine
-  explain: That is what the `127.0.0.1` part does.
-- It makes the service start faster
-  explain: Startup is the same either way.
-- It is required by `axum::serve`, which does not bind the listener itself
-  explain: `axum::serve` does take a listener you bound — but any port would satisfy it.
+```quiz
+id: why-port-zero
+question: "The listener binds port 0 before the service is spawned. What does that buy?"
+options:
+  - text: "The operating system picks a free port, so tests running at the same time never collide and nothing is assumed about what is already running"
+    correct: true
+  - text: "It keeps the service from being reachable from outside the machine"
+    why: "That is what the `127.0.0.1` part does."
+  - text: "It makes the service start faster"
+    why: "Startup is the same either way."
+  - text: "It is required by `axum::serve`, which does not bind the listener itself"
+    why: "`axum::serve` does take a listener you bound — but any port would satisfy it."
+explain: "Bind to 0, ask the listener what you got, build the URLs from that."
+```
 
-question: The tests read every body as `serde_json::Value` rather than into `store::Event`. Why?
-- A test that uses the service's own types agrees with the service by construction; reading JSON as JSON is how a renamed or missing field gets noticed
-  correct: true
-  explain: The test is supposed to be the outside view. Borrowing the inside's types gives that up.
-- `Event` does not derive `Deserialize`, so it cannot be read back
-  explain: True in this crate, and it is a consequence of the design rather than the reason for it.
-- `serde_json::Value` is faster to deserialize
-  explain: It is not, and speed is not what a test of four requests is short of.
-- Integration tests cannot name types from the crate they test
-  explain: They can name any public type. This one chooses not to.
+```quiz
+id: reading-the-body-as-value
+question: "The tests read every body as `serde_json::Value` rather than into `store::Event`. Why?"
+options:
+  - text: "A test that uses the service's own types agrees with the service by construction; reading JSON as JSON is how a renamed or missing field gets noticed"
+    correct: true
+  - text: "`Event` does not derive `Deserialize`, so it cannot be read back"
+    why: "True in this crate, and it is a consequence of the design rather than the reason for it."
+  - text: "`serde_json::Value` is faster to deserialize"
+    why: "It is not, and speed is not what a test of four requests is short of."
+  - text: "Integration tests cannot name types from the crate they test"
+    why: "They can name any public type. This one chooses not to."
+explain: "The test is supposed to be the outside view. Borrowing the inside's types gives that up."
+```
 
-question: `cargo clippy --all-targets -- -D warnings` — what does each half add?
-- `--all-targets` includes the tests and benches, and `-D warnings` makes every lint an error so the command fails rather than prints
-  correct: true
-  explain: Without the first, test code is never linted; without the second, nothing stops a warning from being ignored forever.
-- `--all-targets` builds for every platform, and `-D warnings` hides warnings from dependencies
-  explain: Targets here means the crate's own build targets — lib, bin, tests, examples, benches.
-- `--all-targets` runs the tests as well as linting them
-  explain: Clippy checks; it does not run tests.
-- They are the same thing written twice, for older versions of cargo
-  explain: They do different jobs, and both are usually wanted.
+```quiz
+id: the-two-halves-of-the-lint-run
+question: "`cargo clippy --all-targets -- -D warnings` — what does each half add?"
+options:
+  - text: "`--all-targets` includes the tests and benches, and `-D warnings` makes every lint an error so the command fails rather than prints"
+    correct: true
+  - text: "`--all-targets` builds for every platform, and `-D warnings` hides warnings from dependencies"
+    why: "Targets here means the crate's own build targets — lib, bin, tests, examples, benches."
+  - text: "`--all-targets` runs the tests as well as linting them"
+    why: "Clippy checks; it does not run tests."
+  - text: "They are the same thing written twice, for older versions of cargo"
+    why: "They do different jobs, and both are usually wanted."
+explain: "Without the first, test code is never linted; without the second, nothing stops a warning from being ignored forever."
+```
 
-question: Which of these does `strip = true` change about the running program?
-- Its backtraces: without a symbol table a panic cannot name the functions it came through
-  correct: true
-  explain: The answers are the same; what is lost is the ability to read a crash.
-- Its answers, because panic messages are removed
-  explain: Panic messages are strings in the binary, not symbols, and they stay.
-- Its speed, because less of it has to be loaded
-  explain: Symbol tables are not loaded into memory to run the code.
-- Nothing at all, under any circumstances
-  explain: Size and backtraces both change. Only the answers stay the same.
+```quiz
+id: what-stripping-removes
+question: "Which of these does `strip = true` change about the running program?"
+options:
+  - text: "Its backtraces: without a symbol table a panic cannot name the functions it came through"
+    correct: true
+  - text: "Its answers, because panic messages are removed"
+    why: "Panic messages are strings in the binary, not symbols, and they stay."
+  - text: "Its speed, because less of it has to be loaded"
+    why: "Symbol tables are not loaded into memory to run the code."
+  - text: "Nothing at all, under any circumstances"
+    why: "Size and backtraces both change. Only the answers stay the same."
+explain: "The answers are the same; what is lost is the ability to read a crash."
 ```
 
 ```task

@@ -39,7 +39,6 @@ The service can list events and read one by id. What it cannot do is answer a qu
 That language arrives here as one file. The lexer and the parser are the ones that module ended with: tokens carrying spans, one function per precedence level, brackets handled by recursion with a depth limit. What is new is the last third of the file, where a tree becomes SQL, and the rule that holds the whole design together: a value never becomes text in a statement.
 
 ```console runnable
-```console runnable
 $ wc -l src/*.rs
    45 src/error.rs
   311 src/filter.rs
@@ -122,7 +121,6 @@ fn word_char(c: char) -> bool {
     c.is_alphanumeric() || c == '_' || c == '.' || c == '-' || c == '/'
 }
 ```
-```
 
 Six types and two constants, and the two constants are the security model.
 
@@ -134,7 +132,6 @@ Six types and two constants, and the two constants are the security model.
 
 ## The lexer, with the spans kept
 
-```console runnable
 ```console runnable
 $ sed -n '/^\/\/\/ Every token in the filter/,/^}/p' src/filter.rs
 /// Every token in the filter, or the first thing that was not one.
@@ -203,7 +200,6 @@ fn lex(input: &str) -> Result<Vec<Token>, Mistake> {
     Ok(out)
 }
 ```
-```
 
 Five kinds of thing come out of it: bare words, quoted text, numbers, the three comparison characters, and brackets. Every one carries a `Span`, which is the byte range it came from, and those ranges are what makes a useful error possible later — a parser that throws away positions can only say that something is wrong, never where.
 
@@ -211,7 +207,6 @@ Two details earn their place. `word_char` allows dots, dashes, slashes and under
 
 ## The parser, one function per precedence level
 
-```console runnable
 ```console runnable
 $ sed -n '/^\/\/\/ The tokens of one filter/,/^}/p' src/filter.rs
 /// The tokens of one filter, how far through them the parser is, and how deep it has gone.
@@ -344,7 +339,6 @@ impl<'a> Parser<'a> {
     }
 }
 ```
-```
 
 `or` loops over `and`, `and` loops over `primary`, and `primary` is either a bracket — recursing into `or` — or a comparison. That shape is what makes `level = error or level = warn and bytes > 500` mean what people expect: the `and` binds tighter because it is further down.
 
@@ -354,7 +348,6 @@ impl<'a> Parser<'a> {
 
 ## A tree is not SQL until the last moment
 
-```console runnable
 ```console runnable
 $ sed -n '/^\/\/\/ The whole filter, with nothing left over/,$p' src/filter.rs
 /// The whole filter, with nothing left over.
@@ -400,7 +393,6 @@ fn clause(e: &Expr, values: &mut Vec<Value>) -> String {
     }
 }
 ```
-```
 
 `to_sql` walks the tree and returns two things: a string of SQL with a question mark everywhere a value goes, and the values themselves in the order the question marks appear. `clause` is four lines of recursion — a comparison pushes its value and writes `field op ?`, an `And` or an `Or` wraps its two sides in brackets — and the brackets it writes are not the ones the user typed. They are the tree's own shape, which is why the SQL cannot mean something different from the filter.
 
@@ -410,7 +402,6 @@ So `level = error and bytes > 700` becomes `(level = ? AND bytes > ?)` with two 
 
 ## Wiring it to the endpoint
 
-```console runnable
 ```console runnable
 $ sed -n '/^\/\/\/ What a list asks for/,/^}/p;/^\/\/\/ The newest events first, narrowed/,/^}/p' src/http.rs
 /// What a list asks for: how many, and the filter they go through, if there is one. `where` is
@@ -472,7 +463,6 @@ $ cargo build 2>&1 | tail -2
    Compiling eventd v0.1.0 (/home/learner/lab/eventd)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 34.31s
 ```
-```
 
 Three changes, each small.
 
@@ -487,7 +477,6 @@ The error type grew a variant with two fields rather than one, because this answ
 ## Asking it things
 
 ```console runnable
-```console runnable
 $ curl -s --get --data-urlencode 'where=level = error' http://127.0.0.1:3000/events; echo
 [{"id":3,"at":"2026-10-17T06:05:00Z","level":"error","service":"db","message":"connection lost","bytes":640},{"id":1,"at":"2026-10-17T06:03:40Z","level":"error","service":"api","message":"the disk is full","bytes":900}]
 $ curl -s --get --data-urlencode 'where=level = error and bytes > 700' http://127.0.0.1:3000/events; echo
@@ -501,7 +490,6 @@ $ curl -s --get --data-urlencode 'where=message = "the disk is full"' http://127
 $ curl -s --get --data-urlencode 'where=level = error and (bytes > 800 or service = db)' http://127.0.0.1:3000/events; echo
 [{"id":3,"at":"2026-10-17T06:05:00Z","level":"error","service":"db","message":"connection lost","bytes":640},{"id":1,"at":"2026-10-17T06:03:40Z","level":"error","service":"api","message":"the disk is full","bytes":900}]
 ```
-```
 
 Six filters, and the third is the one to read twice: `service = db or bytes < 200` keeps two events for different reasons, which is what an `OR` in a clause does, and both come back newest first because the ordering is the store's, not the filter's. The last one shows the brackets working — `error and (big or from the database)` keeps a 640-byte database error that neither half would have kept on its own.
 
@@ -509,7 +497,6 @@ A filter is a question about rows, not a query language with its own ordering, p
 
 ## What a stranger cannot do
 
-```console runnable
 ```console runnable
 $ curl -s --get --data-urlencode "where=service = 'api' or 1=1" http://127.0.0.1:3000/events; echo
 {"detail":"service = 'api' or 1=1\n          ^","error":"nothing in a filter starts with '"}
@@ -521,7 +508,6 @@ $ sqlite3 events.db 'SELECT count(*) FROM event'
 3
 $ curl -s --get --data-urlencode "where=message = \"a quote ' and a semicolon ; in a value\"" http://127.0.0.1:3000/events; echo
 []
-```
 ```
 
 Three attempts, from the three directions people try.
@@ -536,7 +522,6 @@ The fourth line is the other half of the point. A value that is full of exactly 
 
 ## When the filter is wrong
 
-```console runnable
 ```console runnable
 $ curl -s -i --get --data-urlencode 'where=level = ' http://127.0.0.1:3000/events; echo
 HTTP/1.1 400 Bad Request
@@ -574,56 +559,69 @@ date: Sat, 17 Oct 2026 09:41:55 GMT
 
 {"detail":"level == error\n       ^","error":"a comparison ends with a value"}
 ```
-```
 
 Five mistakes, five 400s, and every one of them names the thing and draws under it. A filter that stops after the equals sign is pointed at the end; a misspelled field gets carets under its whole width, because the span of a word is the word; a filter ending in `and` is pointed past the end at where the next comparison would have started; an unclosed bracket is pointed at the bracket that was opened, not at the end of the line where the trouble was noticed; and a doubled equals sign is pointed at the second one, which is where a value was expected.
 
 That is the parsing module's work arriving where it was always going: the spans existed so that this line of JSON could exist, and a client that wants to show the user a caret has everything it needs in the `detail` field.
 
 ```quiz
-question: Why is the field name compared against `FIELDS` while the value is bound with a question mark?
-- A column name cannot be a bound parameter, so the only safe way to accept one from outside is to match it against a list written in the source
-  correct: true
-  explain: Values have a safe path — `bind`. Names do not, so they get a list, and anything off the list is refused by name.
-- Binding a column name would be slower than comparing it to a list
-  explain: Speed is not the issue; there is no placeholder for an identifier in SQL at all.
-- `FIELDS` is only there to produce a nicer error message
-  explain: The message is a bonus. Without the list, a filter could name any column the table has, or any expression the database would accept.
-- The values are checked against a list too, in `store::search`
-  explain: They are not, and they do not need to be: a bound value is never parsed as SQL.
+id: a-name-checked-a-value-bound
+question: "Why is the field name compared against `FIELDS` while the value is bound with a question mark?"
+options:
+  - text: "A column name cannot be a bound parameter, so the only safe way to accept one from outside is to match it against a list written in the source"
+    correct: true
+  - text: "Binding a column name would be slower than comparing it to a list"
+    why: "Speed is not the issue; there is no placeholder for an identifier in SQL at all."
+  - text: "`FIELDS` is only there to produce a nicer error message"
+    why: "The message is a bonus. Without the list, a filter could name any column the table has, or any expression the database would accept."
+  - text: "The values are checked against a list too, in `store::search`"
+    why: "They are not, and they do not need to be: a bound value is never parsed as SQL."
+explain: "Values have a safe path — `bind`. Names do not, so they get a list, and anything off the list is refused by name."
+```
 
-question: `store::search` wraps its SQL in `AssertSqlSafe`. What is the programmer asserting?
-- That everything in the built string is shape the service wrote — the columns, the table, the operators and the field names from `FIELDS` — and that every value from outside is in the bind list instead
-  correct: true
-  explain: The wrapper does not check anything. It is a signature on an audit, which is why the audit belongs in a comment next to it.
-- That the string has been escaped with sqlx's escaping functions
-  explain: There is no escaping anywhere in this design, and that is the point: values are bound rather than escaped.
-- That the query has been run before and worked
-  explain: It is about what the text is made of, not about whether it runs.
-- That the clause came from a trusted user
-  explain: The clause came from a stranger's filter. What makes it safe is that the stranger's parts of it are all question marks.
+```quiz
+id: what-assert-sql-safe-asserts
+question: "`store::search` wraps its SQL in `AssertSqlSafe`. What is the programmer asserting?"
+options:
+  - text: "That everything in the built string is shape the service wrote — the columns, the table, the operators and the field names from `FIELDS` — and that every value from outside is in the bind list instead"
+    correct: true
+  - text: "That the string has been escaped with sqlx's escaping functions"
+    why: "There is no escaping anywhere in this design, and that is the point: values are bound rather than escaped."
+  - text: "That the query has been run before and worked"
+    why: "It is about what the text is made of, not about whether it runs."
+  - text: "That the clause came from a trusted user"
+    why: "The clause came from a stranger's filter. What makes it safe is that the stranger's parts of it are all question marks."
+explain: "The wrapper does not check anything. It is a signature on an audit, which is why the audit belongs in a comment next to it."
+```
 
-question: A filter arrives as `message = "x'; DROP TABLE event; --"`. What happens?
-- It becomes `message = ?` with that whole text bound as one value, so the search matches nothing and the table is untouched
-  correct: true
-  explain: The quote, the semicolon and the dashes are characters in a string being compared against a column — the database never reads them as SQL.
-- The lexer refuses it, because of the semicolon inside the quotes
-  explain: Inside a quoted value every character is part of the value. The semicolon is only a problem outside quotes, where the lexer has no rule for it.
-- sqlx escapes the quote and runs the statement
-  explain: Nothing is escaped. The value is sent as a parameter, separately from the statement text.
-- The table is dropped, which is why the `AssertSqlSafe` call is a mistake
-  explain: The capture in this lesson ends by counting the rows, and they are all still there.
+```quiz
+id: a-value-that-looks-like-sql
+question: "A filter arrives as `message = \"x'; DROP TABLE event; --\"`. What happens?"
+options:
+  - text: "It becomes `message = ?` with that whole text bound as one value, so the search matches nothing and the table is untouched"
+    correct: true
+  - text: "The lexer refuses it, because of the semicolon inside the quotes"
+    why: "Inside a quoted value every character is part of the value. The semicolon is only a problem outside quotes, where the lexer has no rule for it."
+  - text: "sqlx escapes the quote and runs the statement"
+    why: "Nothing is escaped. The value is sent as a parameter, separately from the statement text."
+  - text: "The table is dropped, which is why the `AssertSqlSafe` call is a mistake"
+    why: "The capture in this lesson ends by counting the rows, and they are all still there."
+explain: "The quote, the semicolon and the dashes are characters in a string being compared against a column — the database never reads them as SQL."
+```
 
-question: `parse` ends by checking that no tokens are left. What would the service do without that check?
-- Answer a question nobody asked: `level = error nonsense` would quietly become `level = ?`, with the rest ignored
-  correct: true
-  explain: Silently dropping part of a filter is worse than refusing it, because the answer looks right.
-- Loop forever on unbalanced input
-  explain: The loops in `or` and `and` stop as soon as they do not see their keyword; the parser would return, just too early.
-- Produce invalid SQL and a 500 from the database
-  explain: The SQL would be perfectly valid. It would answer the wrong question.
-- Overflow the stack, which is what `MAX_DEPTH` is for
-  explain: Depth is a different protection, and it covers brackets rather than leftovers.
+```quiz
+id: the-tokens-that-are-left
+question: "`parse` ends by checking that no tokens are left. What would the service do without that check?"
+options:
+  - text: "Answer a question nobody asked: `level = error nonsense` would quietly become `level = ?`, with the rest ignored"
+    correct: true
+  - text: "Loop forever on unbalanced input"
+    why: "The loops in `or` and `and` stop as soon as they do not see their keyword; the parser would return, just too early."
+  - text: "Produce invalid SQL and a 500 from the database"
+    why: "The SQL would be perfectly valid. It would answer the wrong question."
+  - text: "Overflow the stack, which is what `MAX_DEPTH` is for"
+    why: "Depth is a different protection, and it covers brackets rather than leftovers."
+explain: "Silently dropping part of a filter is worse than refusing it, because the answer looks right."
 ```
 
 ```task
