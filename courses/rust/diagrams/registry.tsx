@@ -4,6 +4,7 @@ import { AsyncStateMachine, PollAndWake } from "./async"
 import { BorrowStack } from "./borrows"
 import { FeatureUnification, VersionChoice } from "./cargo"
 import { HashBuckets, Utf8Bytes, VecGrowth } from "./collections"
+import { PoolConnections } from "./databases"
 import { ArcMutex, ReleaseAcquire } from "./concurrency"
 import { EnumLayout, PatternPlaces } from "./enums"
 import { QuestionMarkChain } from "./errors"
@@ -16,6 +17,7 @@ import { ModuleFiles } from "./modules"
 import { BoxList, CowLayout, RcCounts, RcCycle, WeakTree } from "./pointers"
 import { ThreadPoolFlow } from "./pool"
 import { BorrowTimeline, ReferenceLayout, SliceLayout, StringLayout, StringMove } from "./ownership"
+import { BytesToTree } from "./parsing"
 import { MethodReceivers, StructLayout } from "./structs"
 import { TestTargets } from "./testing"
 import { TokioRuntime } from "./tokio"
@@ -65,4 +67,6 @@ export const DIAGRAMS: Record<string, ComponentType<{ caption?: string }>> = {
   "padding-layout": PaddingLayout,
   "variance-table": VarianceTable,
   "borrow-stack": BorrowStack,
+  "pool-connections": PoolConnections,
+  "bytes-to-tree": BytesToTree,
 }

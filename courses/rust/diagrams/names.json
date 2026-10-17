@@ -35,5 +35,7 @@
   "thread-pool",
   "padding-layout",
   "variance-table",
-  "borrow-stack"
+  "borrow-stack",
+  "pool-connections",
+  "bytes-to-tree"
 ]

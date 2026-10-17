@@ -951,6 +951,29 @@ modules:
       - id: other-drivers
         title: "Other drivers"
         objective: "Meet rusqlite and diesel, see where each one checks your work, and choose between the three."
+  - id: parsing
+    part: "Applications"
+    title: "Parsing"
+    outcome: "Turn text into something a program can act on: a lexer and a parser written by hand, the regex crate, nom's combinators, errors that point at the mistake, precedence and recursion, and the same language as a grammar file."
+    lessons:
+      - id: by-hand
+        title: "By hand"
+        objective: "Cut a line into tokens and build a tree out of them with nothing but the standard library, keeping the position of every piece."
+      - id: the-regex-crate
+        title: "The regex crate"
+        objective: "Pull fields out of a line with patterns that run in linear time, compiling each one once, and say what a regular expression cannot match at all."
+      - id: combinators-with-nom
+        title: "Combinators with nom"
+        objective: "Build the same language out of small parsers glued together: a sequence, a choice, a list, and nothing left over."
+      - id: errors-and-spans
+        title: "Errors and spans"
+        objective: "Turn a byte offset into the diagnostic a compiler would print: the line, carets under the mistake, what was expected and what to do."
+      - id: precedence-and-recursion
+        title: "Precedence and recursion"
+        objective: "Give the language or and brackets, and build the tree that says what binds to what — with a function per level, and again as a table."
+      - id: pest-and-grammars
+        title: "pest and grammars"
+        objective: "Put the grammar in a file and let a macro generate the parser, then walk the pairs it gives back into the same tree."
   - id: capstone-cli
     part: "Capstones"
     title: "Capstone: a command-line tool"
@@ -1020,3 +1043,17 @@ modules:
       - id: c-api
         title: "A C API"
         objective: "Expose the structure to C with a header from cbindgen, and test it from a C program."
+  - id: capstone-web-service
+    part: "Capstones"
+    title: "Capstone: a service over SQLite"
+    outcome: "Build a REST API that keeps log events in SQLite and filters them with the query language from the parsing module."
+    lessons:
+      - id: spec-and-design
+        title: "The spec and the shape"
+        objective: "Settle what the service does and how the crate is laid out, and get a skeleton serving."
+      - id: storage-layer
+        title: "The storage layer"
+        objective: "Put events in SQLite with a migration, a pool and three statements, behind a command line."
+      - id: http-layer
+        title: "The HTTP layer"
+        objective: "Put the store behind a router with shared state, and meet the refusals axum makes first."
