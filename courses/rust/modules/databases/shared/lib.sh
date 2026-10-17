@@ -298,3 +298,94 @@ CREATE TABLE archive (
 SQL
   store_migrated "$@"
 }
+
+# store_rel MARK...: ~/lab/store as the relations lesson leaves it — a service table, a foreign
+# key on event, and a program that can name a service when it adds an event
+store_rel() {
+  p=/home/learner/lab/store
+  mkdir -p "$p/migrations"
+  [ -f "$p/migrations/20260101000003_service.sql" ] || cat > "$p/migrations/20260101000003_service.sql" <<'SQL'
+CREATE TABLE service (
+    id   INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE
+);
+ALTER TABLE event ADD COLUMN service_id INTEGER REFERENCES service (id);
+CREATE INDEX event_service ON event (service_id);
+SQL
+  store_tx "$@"
+  for m in "$@"; do
+    grep -q "$m" "$p/src/main.rs" 2>/dev/null && return
+  done
+  cat > "$p/src/main.rs" <<'RS'
+//! store: events that may belong to a service.
+use sqlx::SqlitePool;
+
+/// One row of `event`.
+#[derive(Debug)]
+struct Event {
+    id: i64,
+    level: String,
+    message: String,
+}
+
+#[tokio::main]
+async fn main() -> Result<(), sqlx::Error> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let pool = SqlitePool::connect("sqlite:store.db?mode=rwc").await?;
+    sqlx::migrate!().run(&pool).await?;
+    match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        ["service", name] => {
+            let done = sqlx::query!("INSERT INTO service (name) VALUES (?)", name)
+                .execute(&pool)
+                .await?;
+            println!("service {}", done.last_insert_rowid());
+        }
+        ["add", level, message] => {
+            let done = sqlx::query!(
+                "INSERT INTO event (level, message) VALUES (?, ?)",
+                level,
+                message
+            )
+            .execute(&pool)
+            .await?;
+            println!("event {}", done.last_insert_rowid());
+        }
+        ["add", level, message, service] => {
+            let found = sqlx::query_scalar!("SELECT id FROM service WHERE name = ?", service)
+                .fetch_optional(&pool)
+                .await?;
+            let Some(service_id) = found else {
+                println!("no service {service}");
+                return Ok(());
+            };
+            let done = sqlx::query!(
+                "INSERT INTO event (level, message, service_id) VALUES (?, ?, ?)",
+                level,
+                message,
+                service_id
+            )
+            .execute(&pool)
+            .await?;
+            println!("event {}", done.last_insert_rowid());
+        }
+        ["list"] => {
+            let events = sqlx::query_as!(Event, "SELECT id, level, message FROM event ORDER BY id")
+                .fetch_all(&pool)
+                .await?;
+            for e in &events {
+                println!("{:>3} {:<5} {}", e.id, e.level, e.message);
+            }
+        }
+        ["count"] => {
+            let n = sqlx::query_scalar!("SELECT count(*) FROM event")
+                .fetch_one(&pool)
+                .await?;
+            println!("{n} events");
+        }
+        _ => println!("usage: store service NAME | store add LEVEL MESSAGE [SERVICE] | store list | store count"),
+    }
+    Ok(())
+}
+RS
+  chown -R learner:learner "$p"
+}
