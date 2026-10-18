@@ -93,7 +93,7 @@ The usual reason is a full root disk: `/var` sits on a small system disk, and im
 4. **Start the daemon** and check `docker info`, your images and your volumes.
 5. **Remove the old directory** once you are sure, or keep it as a backup until then.
 
-```diagram data-root-move
+```figure data-root-move
 Stop, copy, point, start: the daemon reads only the directory data-root names.
 ```
 
@@ -203,7 +203,7 @@ $ docker network inspect old -f '{{(index .IPAM.Config 0).Subnet}}'
 172.18.0.0/16
 ```
 
-```diagram address-pools
+```figure address-pools
 Each new network takes the next free block of the pool.
 ```
 

@@ -116,7 +116,7 @@ $ sudo curl -s --unix-socket /run/docker/plugins/$id/sshfs.sock -X POST -d '{}' 
 {"Volumes":[{"Name":"shared","Mountpoint":"/mnt/volumes/08fad5da583ef09a7b0d733095f87d44","Status":null}]}
 ```
 
-```diagram managed-plugin-anatomy
+```figure managed-plugin-anatomy
 The daemon runs the plugin as a container with the privileges it was granted, and calls it over its socket; the plugin mounts the remote directory, and the mount reaches the container that uses the volume.
 ```
 

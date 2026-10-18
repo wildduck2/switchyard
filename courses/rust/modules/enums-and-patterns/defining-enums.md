@@ -637,7 +637,7 @@ a and c same variant? false
 - `Shape` is 12 bytes, aligned to 4: the biggest variant, `Rect`, carries two `f32` of 4 bytes each, and the tag with its padding takes the first 4 bytes, since the `f32` fields after it must start at a multiple of 4.
 - `IpAddr` is 24 bytes, the same as a `String`, though it also needs a tag. The compiler hides the tag in bit patterns that a `String`'s fields can never hold, so it costs no extra bytes. Which patterns, and where, is up to the compiler: the Reference leaves the layout of enums without a `repr` unspecified.
 
-```diagram enum-layout
+```figure enum-layout
 ```
 
 The diagram shows the three `Shape` values. Each is 12 bytes, whichever variant it holds: `Point` uses only its tag, `Circle` fills one `f32` slot, and `Rect` fills both. Every value of a type has that type's size, which is what lets an array of `Shape`, or the `messages` array earlier, hold any mix of variants.

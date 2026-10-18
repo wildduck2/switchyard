@@ -402,7 +402,7 @@ The patterns are UTF-8's, from RFC 3629, which defines it:
 - `é`, U+00E9, is `11101001` in binary, eight bits, one more than a one-byte char holds. It takes two: `110` and the top bits `00011`, then `10` and the low six bits `101001`. That is `11000011 10101001`, the bytes 195 and 169 of `héllo` in the slices lesson.
 - A char's first byte starts with `0`, `110`, `1110` or `11110`, and says how many bytes the char has. Every other byte starts with `10`. So any byte tells whether a char starts there: an index that lands on a byte starting with `10` is inside a char, and a slice can't start or end there.
 
-```diagram utf8-bytes
+```figure utf8-bytes
 `aé€🦀` in memory: four chars in ten bytes. Each char's first byte says how many bytes it has, and a slice can only start or end at the boundaries between chars, 0, 1, 3, 6 and 10.
 ```
 

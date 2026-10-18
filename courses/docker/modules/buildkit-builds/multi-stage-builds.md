@@ -65,7 +65,7 @@ Building software needs much more than running it: a compiler or bundler, develo
 
 The Dockerfile reference adds the rule that makes this work: "Each `FROM` instruction clears any state created by previous instructions." (from the reference). A new stage starts from its own base image with none of the files, environment, working directory or user of the stage above it, unless it starts `FROM` that stage.
 
-```diagram multi-stage
+```figure multi-stage
 ```
 
 ### The docs' example, built
@@ -783,7 +783,7 @@ ERROR: failed to build: failed to solve: process "/bin/sh -c echo \"this stage f
 
 The default build succeeds without a single `broken` step. Only `--target broken` runs it and fails. This is efficient, and a trap: a `test` stage that nothing depends on never runs on a plain `docker build`.
 
-```diagram stage-graph
+```figure stage-graph
 ```
 
 ### The legacy builder runs every stage up to the target

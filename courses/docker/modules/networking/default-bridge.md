@@ -107,7 +107,7 @@ func (pnr PredefinedNetworkError) Error() string {
 
 Every container you start without `--network` joins `bridge`. The docs don't hide what they think of it: "User-defined bridge networks are superior to the default `bridge` network" and "The default `bridge` network is considered a legacy detail of Docker and is not recommended for production use" (from the docs). It still matters, because it's what `docker run` gives you by default, and because two old features, links and the daemon-wide bridge settings, exist only here.
 
-```diagram network-drivers
+```figure network-drivers
 ```
 
 ## What the network is

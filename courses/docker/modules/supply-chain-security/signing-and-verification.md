@@ -237,7 +237,7 @@ These differ from BuildKit's attestations in the first two lessons, which are un
 
 Keys have to be kept secret, rotated, and handed to every verifier. Keyless signing replaces the key with an identity:
 
-```diagram keyless-signing
+```figure keyless-signing
 A CI job trades its OIDC token for a 10-minute certificate from Fulcio, signs with a key it throws away afterwards, and Rekor records the signature. A verifier checks the certificate's identity and issuer, and the log entry.
 ```
 

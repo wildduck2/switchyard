@@ -1072,7 +1072,7 @@ time="2026-09-29T21:19:53.610504093Z" level=info msg="Configured log driver does
 
 `container-cached.log` is written by the `local` driver, in its binary format: 74 bytes for two short lines. `LogPath` stays empty.
 
-```diagram log-delivery
+```figure log-delivery
 Each line goes to the driver first, then to the cache. The dashed ring buffers exist only in the modes shown.
 ```
 

@@ -83,7 +83,7 @@ One predicate without `--sbom`, two with it. The SPDX document is 118 KB against
 
 ## Where it goes
 
-```diagram attestation-index
+```figure attestation-index
 ```
 
 The tag no longer points to an image manifest but to an **image index**, the same kind of list a multi-platform image has:

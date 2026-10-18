@@ -50,7 +50,7 @@ hello
 
 `r1` and `r2` are variables of `main` until its closing `}`, but their borrows are over after the first `println!`. The Book: "a reference’s scope starts from where it is introduced and continues through the last time that reference is used." So `r3` is the only reference to `s` when it is made.
 
-```diagram borrow-timeline
+```figure borrow-timeline
 Each bar is how long a borrow lasts. `r1` and `r2` end at their last use on line 4, so the mutable borrow `r3` on line 5 overlaps nothing. `s`, the owner, lasts to the closing brace.
 ```
 

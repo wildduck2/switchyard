@@ -182,7 +182,7 @@ Each tag promises something different:
 - **`1`** moves to each new minor release: "the latest compatible version".
 - **`latest`** is just the default tag. It moves only when someone tags it; Docker does not move it for you.
 
-```diagram tag-scheme
+```figure tag-scheme
 ```
 
 Users pick the level of change they accept; deployments pin the exact version, or better, the digest.

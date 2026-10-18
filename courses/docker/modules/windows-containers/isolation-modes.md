@@ -41,7 +41,7 @@ resources:
 
 Microsoft's isolation page starts with what the two modes have in common (from Microsoft's docs): "Containers running under both isolation modes are created, managed, and function identically. They also produce and consume the same container images. The difference between the isolation modes is to what degree of isolation is created between the container, the host operating system, and all of the other containers running on that host."
 
-```diagram windows-isolation
+```figure windows-isolation
 ```
 
 ## Process isolation

@@ -267,7 +267,7 @@ A **credential helper** is a program named `docker-credential-<name>` that keeps
 
 With a helper, config.json keeps only an empty entry under `auths`, so the client knows you logged in, and the secret lives in the helper.
 
-```diagram credential-helpers
+```figure credential-helpers
 The client asks credHelpers for the registry first, then credsStore, and only without either writes the password into config.json.
 ```
 

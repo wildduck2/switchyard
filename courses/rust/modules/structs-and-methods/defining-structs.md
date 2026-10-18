@@ -767,7 +767,7 @@ sign_in_count at 48, 8 bytes
 
 The fields add up to 57 bytes: two `String`s of 24 bytes each (a pointer, a length and a capacity, as in [[ownership]]), a `u64` of 8 and a `bool` of 1. The struct is 64. It is aligned to 8, the largest alignment of its fields, and its size is a multiple of that, so that in an array of `User`s every `User`, and every pointer and `u64` in it, starts on a multiple of 8. The last 7 bytes are **padding**, there only to keep that alignment.
 
-```diagram struct-layout
+```figure struct-layout
 The `User` in memory, as the program above measured it. The compiler put `active`, declared first, at offset 56; the two `String`s' pointers lead to their bytes on the heap.
 ```
 

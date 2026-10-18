@@ -83,7 +83,7 @@ $ docker exec switchyard-docker-1 docker run --rm --runtime=sysbox-runc alpine:3
 docker: Error response from daemon: unknown or invalid runtime name: sysbox-runc
 ```
 
-```diagram eci-boundary
+```figure eci-boundary
 ```
 
 Sysbox does for each container what this module's user namespace lessons did by hand, and adds a filter on the few system calls that could cross the boundary:

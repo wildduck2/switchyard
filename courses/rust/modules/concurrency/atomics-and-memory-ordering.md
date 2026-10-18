@@ -219,7 +219,7 @@ That matters when one atomic is a signal about other data. Thread A writes `DATA
 - `Release`, on a store: "all previous operations become ordered before any load of this value with Acquire (or stronger) ordering. In particular, all previous writes become visible to all threads that perform an Acquire (or stronger) load of this value."
 - `Acquire`, on a load: "if the loaded value was written by a store operation with Release (or stronger) ordering, then all subsequent operations become ordered after that store. In particular, all subsequent loads will see data written before the store."
 
-```diagram release-acquire
+```figure release-acquire
 The release store synchronizes with the acquire load that reads it.
 ```
 

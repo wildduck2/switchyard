@@ -51,7 +51,7 @@ This lesson runs on node1 and uses node2 (`172.19.0.4`) as a client on the same 
 
 "The container can't be reached" has many causes, from a server listening on the wrong address to a bridge that another program took away. Asking the same questions in the same order finds the cause quickly: each one rules a layer in or out, and the lower layers take seconds to check.
 
-```diagram net-debug-ladder
+```figure net-debug-ladder
 Start with the process and work outwards; each step rules a layer in or out.
 ```
 

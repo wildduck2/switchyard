@@ -68,7 +68,7 @@ Options:
 
 Most of them have a `COMPOSE_*` variable that does the same job when the flag is absent. The earlier lessons used `-p` and `COMPOSE_PROJECT_NAME` (in *Projects and instances*), `--profile`, `COMPOSE_PROFILES`, `-f` and `COMPOSE_FILE` (in *Profiles and multiple files*) and `--env-file` once (in *Environment and interpolation*). This lesson covers the rest. Everything below was run with Compose v5.5.1 and the Docker 29.8.1 CLI, in folders under `~/lab/m08/opts`.
 
-```diagram compose-option-sources
+```figure compose-option-sources
 A flag wins over the variable of the same name, a variable set in the shell wins over the same key in .env, and the defaults come last: the first Compose file found by the search up the folder tree, and the project folder's name.
 ```
 

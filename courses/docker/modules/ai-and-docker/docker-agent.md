@@ -45,7 +45,7 @@ An **agent** here is a model, a set of instructions and a set of tools. The mode
 
 The docs keep two AI features apart: "Docker Agent is a framework for building and running custom agent teams. For Docker's built-in AI assistant, see Gordon (`docker ai`)" (from the docs). Gordon is the last lesson of this module.
 
-```diagram docker-agent
+```figure docker-agent
 ```
 
 ### Installing it

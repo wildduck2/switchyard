@@ -43,7 +43,7 @@ On a Linux server, containers sit on a bridge, `docker0`, that belongs to the ho
 
 So firewalls, VPNs and endpoint security tools such as CrowdStrike see container traffic as the backend's traffic, and filter it by that process. The runs below are on the Mac from the architecture lesson, with the course's earlier sandbox image, `switchyard-sandbox-docker`, as a container that has `curl` and Python.
 
-```diagram desktop-network
+```figure desktop-network
 ```
 
 ## A published port

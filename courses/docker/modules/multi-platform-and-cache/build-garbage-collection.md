@@ -874,7 +874,7 @@ Each rule is a prune, with the options you now know:
 
 A pass runs the rules in order, each on what the previous one left:
 
-```diagram gc-rules
+```figure gc-rules
 ```
 
 - **Rule 0** deletes the easiest things to make again: build contexts, cache mounts and Git checkouts not used for 48 hours, and only while they pass 2.96 GiB.

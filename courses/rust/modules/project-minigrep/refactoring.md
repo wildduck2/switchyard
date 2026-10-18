@@ -688,7 +688,7 @@ error: could not compile `minigrep` (bin "minigrep") due to 1 previous error
 
 The refactoring, finished, in one picture:
 
-```diagram main-and-library
+```figure main-and-library
 What stays in main.rs, what moved to the library where tests can reach it, and the four problems it answers.
 ```
 

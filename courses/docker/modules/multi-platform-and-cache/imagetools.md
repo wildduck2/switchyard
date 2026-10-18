@@ -405,7 +405,7 @@ $ docker buildx imagetools create -t localhost:5000/learn/hi:1 localhost:5000/le
 #1 DONE 0.0s
 ```
 
-```diagram imagetools-merge
+```figure imagetools-merge
 ```
 
 The new index lists four entries: the amd64 image, its attestation, the arm64 image and its attestation. The images keep their digests, `cab6bbd83517…` for amd64 as before, because nothing was rebuilt. A source can be a tag, as here, or a digest, `name@sha256:…`.

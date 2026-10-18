@@ -223,7 +223,7 @@ jobs:
 
 ## One call, four jobs
 
-```diagram github-builder-jobs
+```figure github-builder-jobs
 Your one job becomes four: registry-identities and prepare, one build job per platform, and finalize, which assembles the result and returns the outputs.
 ```
 

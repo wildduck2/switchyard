@@ -49,7 +49,7 @@ The docs give the short form (from the docs, *docker image tag*):
 [HOST[:PORT]/]NAMESPACE/REPOSITORY[:TAG]
 ```
 
-```diagram image-reference
+```figure image-reference
 ```
 
 "For more information on the structure and rules of image naming, refer to the Distribution reference as the canonical definition of the format" (from the docs). That definition is a Go package, `github.com/distribution/reference`, and the CLI and the daemon both parse every reference with it. Its grammar, word for word (from the source, `reference.go`):

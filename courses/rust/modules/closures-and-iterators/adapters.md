@@ -158,7 +158,7 @@ map 4
 - `10 > 15` is false, so `Filter` drops it and calls `next` on the `Map` again, all inside `collect`'s first call. `20` passes, and that call returns `Some(20)`.
 - When the slice iterator returns `None`, `Map` and `Filter` return it too, and `collect` returns the vector: `[20, 30, 40]`.
 
-```diagram iterator-pipeline
+```figure iterator-pipeline
 collect pulls: each next() call goes down the chain to v.iter(), and one item comes back up through map and filter at a time.
 ```
 

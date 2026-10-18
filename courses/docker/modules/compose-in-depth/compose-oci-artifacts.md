@@ -36,7 +36,7 @@ A Compose file usually lives next to the source code, and whoever runs the appli
 
 Everything below was run with Compose v5.5.1, the version that appears in every layer's annotations.
 
-```diagram compose-oci-artifact
+```figure compose-oci-artifact
 publish turns each Compose file into a layer of one OCI manifest; -f oci:// pulls the manifest by digest into a cache folder and runs the project from there.
 ```
 

@@ -84,7 +84,7 @@ the text is at 0xaaab08223d50
 - `r` is a variable of its own, 8 bytes at another address in the same frame.
 - The text is on the heap (`0xaaab…`), and only `s1`'s pointer leads there.
 
-```diagram reference-layout
+```figure reference-layout
 `r` holds the address of `s1`. `s1` owns the heap buffer; `r` only borrows `s1`, so dropping `r` frees nothing.
 ```
 

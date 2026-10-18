@@ -405,7 +405,7 @@ root:*::0:::::
 
 The same `-v /:/host` could write a key to `~/.ssh/authorized_keys` or a line to `/etc/sudoers`. Put someone in the docker group only when you would give them `sudo` without a password. Where that is too much, run Docker in rootless mode, where the daemon runs as the user and cannot reach more than they can, or keep `docker` behind `sudo`.
 
-```diagram daemon-socket
+```figure daemon-socket
 The group gives access to the socket, and the socket gives commands to a daemon that runs as root.
 ```
 

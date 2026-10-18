@@ -100,7 +100,7 @@ A target's attributes are the options of `docker build`:
 | `resources` | none: `memory`, `memory-swap`, `cpu-quota`, `cpu-period`, `cpu-shares`, `cpuset-cpus`, `cpuset-mems` |
 | `policy` | none: extra Rego files for the build policy |
 
-```diagram bake-files
+```figure bake-files
 ```
 
 The lower half of that table is worth seeing resolved, because the shapes differ and `--print` is the only thing that will tell you whether you guessed right:

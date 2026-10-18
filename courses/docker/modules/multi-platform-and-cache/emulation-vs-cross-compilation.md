@@ -186,7 +186,7 @@ COPY --from=build /hello /usr/local/bin/hello
 CMD ["hello"]
 ```
 
-```diagram cross-compile
+```figure cross-compile
 ```
 
 - `FROM --platform=$BUILDPLATFORM` runs the build stage, compiler included, natively for every target. The builder pulls `golang:1.27-alpine` for its own platform only.

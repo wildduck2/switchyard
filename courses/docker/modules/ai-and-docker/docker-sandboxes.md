@@ -64,7 +64,7 @@ A **microVM** is a small virtual machine that starts in seconds. It has its **ow
 
 Everything goes through one CLI, **`sbx`**. It runs sandboxes on your machine, **local sandboxes**, or on Docker's infrastructure, **cloud sandboxes** (a later lesson). The docs on cost: "The `sbx` CLI and local sandbox compute are free to use, including for commercial work. Cloud compute uses a pay-as-you-go subscription. Model-provider charges are separate" (from the docs). Organization-wide policies and audit logs are a separate paid subscription, covered in the governance lesson.
 
-```diagram docker-sandbox
+```figure docker-sandbox
 ```
 
 ### Why a VM and not a container

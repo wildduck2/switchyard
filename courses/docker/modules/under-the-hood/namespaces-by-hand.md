@@ -68,7 +68,7 @@ A namespace wraps one global resource of the kernel so that the processes inside
 | `user` | User and group IDs | The node's, unless user namespace remapping is on ([[engine-hardening]]) |
 | `uts` | Hostname and NIS domain name | Its own hostname, the short container ID |
 
-```diagram namespace-views
+```figure namespace-views
 One process, two points of view. Namespaces change what it sees, not where it runs.
 ```
 

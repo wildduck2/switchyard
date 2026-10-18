@@ -273,7 +273,7 @@ Reordered: a at 6, b at 0, c at 4; size  8, align 4  bbbbcca.
 - 10 bytes of fields would leave the struct at size 10, which isn't a multiple of its alignment, 4. So it's 12, with 2 bytes of padding at the end. A struct's alignment is its most-aligned field's.
 - `Reordered` has the same fields without `#[repr(C)]`, and it's 8 bytes: the compiler put `b` first, then `c`, then `a`, and only 1 byte is padding.
 
-```diagram padding-layout
+```figure padding-layout
 `InOrder`'s 12 bytes, fields in declaration order with 5 bytes of padding, against the 8 bytes the compiler chose for the same fields without `repr(C)`.
 ```
 

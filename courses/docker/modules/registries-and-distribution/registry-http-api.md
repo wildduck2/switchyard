@@ -606,7 +606,7 @@ The same `/v2/<name>/blobs/<digest>` path, with the library's `library/` prefix,
 
 A push uploads each blob, then the manifest that names them:
 
-```diagram registry-push-sequence
+```figure registry-push-sequence
 A push, request by request: each missing blob is uploaded or mounted, then the manifest is stored under its tag.
 ```
 

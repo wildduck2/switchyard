@@ -173,7 +173,7 @@ When several settings are present, the first one found wins:
 | 4 | `currentContext` in config.json, from `docker context use` |
 | 5 | the local socket |
 
-```diagram context-resolution
+```figure context-resolution
 The client takes the engine from the first setting it finds, from the command line down to the local socket.
 ```
 

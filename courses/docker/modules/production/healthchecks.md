@@ -44,7 +44,7 @@ It has two forms (from the reference):
 
 "When a container has a healthcheck specified, it has a health status in addition to its normal status. This status is initially `starting`. Whenever a health check passes, it becomes `healthy` (whatever state it was previously in). After a certain number of consecutive failures, it becomes `unhealthy`" (from the reference).
 
-```diagram health-states
+```figure health-states
 A container with a healthcheck starts as starting. The first passing check makes it healthy; retries consecutive failures make it unhealthy, and one pass makes it healthy again. Failures inside the start period do not count.
 ```
 

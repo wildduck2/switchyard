@@ -51,7 +51,7 @@ Everything above the kernel stays the same: the `docker` command, the Engine API
 
 ## The stack under dockerd
 
-```diagram windows-stack
+```figure windows-stack
 ```
 
 On Linux, `dockerd` asks containerd to start a container, and containerd runs `runc`, which asks the Linux kernel for namespaces and cgroups. On Windows, Microsoft's docs describe a different path (from Microsoft's docs): "When we started working with Docker to support Windows containers, we built directly on the HCS (Host Compute Service)."

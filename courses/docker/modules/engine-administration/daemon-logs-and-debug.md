@@ -1309,7 +1309,7 @@ options:
 explain: "`sudo sh -c 'ls -t /var/run/docker/goroutine-stacks-*.log' | head -n 1` finds it."
 ```
 
-```diagram daemon-debug-tools
+```figure daemon-debug-tools
 Three tools for three symptoms: the log for errors, debug mode for what clients ask, a stack dump for a daemon that hangs.
 ```
 

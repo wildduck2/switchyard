@@ -1202,7 +1202,7 @@ The command's options, from the reference and as they behaved here:
 
 ## Five actions
 
-```diagram compose-watch-actions
+```figure compose-watch-actions
 Each rule turns a file change into the cheapest action that makes the container current.
 ```
 

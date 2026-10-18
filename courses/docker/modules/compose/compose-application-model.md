@@ -128,7 +128,7 @@ Everything Compose creates belongs to a **project**. The project name prefixes e
 | default network | `hello_default` |
 | named volume `data` | `hello_data` |
 
-```diagram compose-model
+```figure compose-model
 ```
 
 ### Where the name comes from

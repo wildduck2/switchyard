@@ -170,7 +170,7 @@ $ cargo run -q
 
 `String::from("hello")` asked for exactly 5 bytes and copied `hello` into them. `push_str` needed room for 12, so the `String` grew its buffer to 12. The 24 bytes on the stack changed (the length and the capacity), and the heap buffer changed with them.
 
-```diagram string-layout
+```figure string-layout
 `s` on the stack: a pointer, a length and a capacity, 8 bytes each. The pointer leads to the five bytes of `hello` on the heap.
 ```
 

@@ -407,7 +407,7 @@ $ uniq -c /home/learner/lab/poll.txt | awk '{printf "%s×%s ", $1, $2} END {prin
 - **`19×v2`**: all three.
 - **`0`**: the number of `ERR` lines. Not one request failed while every task was replaced.
 
-```diagram rolling-update
+```figure rolling-update
 A service with three tasks of v1. The update replaces one task at a time with v2, waits, then moves on to the next, while the others keep serving.
 ```
 

@@ -528,7 +528,7 @@ explain: "An end time in the past makes the daemon send the stored events and cl
 
 ## A container's life, event by event
 
-```diagram container-lifecycle
+```figure container-lifecycle
 ```
 
 One container, put through most of what the CLI can do to it:

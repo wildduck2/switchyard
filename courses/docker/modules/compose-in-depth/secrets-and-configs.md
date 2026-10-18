@@ -80,7 +80,7 @@ Neither value is in the configuration. The two files differ, though, because Com
 - **From `file:`, a bind mount.** The container sees the host file itself, with the host's owner and mode; `uid`, `gid` and `mode` are ignored. A host file with mode `600` owned by root is unreadable to a container running as user 1000: `Permission denied`.
 - **From `environment:`, a copy.** Compose writes the value into the container when it creates it, and applies `uid`, `gid` and `mode`.
 
-```diagram compose-secret-delivery
+```figure compose-secret-delivery
 A file secret is bind mounted as it is; an environment secret or inline config is copied in with the owner and mode you set.
 ```
 

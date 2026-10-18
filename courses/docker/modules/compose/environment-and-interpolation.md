@@ -1512,7 +1512,7 @@ $ env -u VALUE docker compose run --rm -q -e VALUE environment printenv VALUE ||
 - A bare line in `env_file` was dropped, and the image's `1.5` stayed.
 - A bare `-e VALUE` was dropped too: the image's `1.5` stayed, and `environment`'s `1.7` stayed.
 
-```diagram compose-env
+```figure compose-env
 caption: "The container's value: `run -e` beats `environment`, which beats `env_file`, which beats the image's `ENV`. `${VAR}` is filled before any of this, from the shell, then `--env-file` or `.env`."
 ```
 

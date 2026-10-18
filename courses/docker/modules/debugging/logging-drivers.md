@@ -55,7 +55,7 @@ $ docker info --format "{{.Plugins.Log}}"
 
 The next lesson covers the drivers of the last row. This one covers the files.
 
-```diagram log-flow
+```figure log-flow
 ```
 
 ## json-file: what it writes
@@ -165,7 +165,7 @@ $ sudo head -c 200 /var/lib/docker/containers/$(docker inspect -f "{{.Id}}" rot)
 
 (`grep json` also matches the two configuration files.) When the current file would pass 1 KB, it becomes `.1`, the old `.1` becomes `.2`, and the old `.2` is deleted. The numbers grow with age: `.2` is the oldest file kept, and starts at line 67. Lines 1 to 66 are gone, and `docker logs` prints the 34 lines that remain, oldest first, across all three files.
 
-```diagram log-rotation
+```figure log-rotation
 After 100 lines of about 78 bytes each, three files of at most 1 KB hold the last 34.
 ```
 

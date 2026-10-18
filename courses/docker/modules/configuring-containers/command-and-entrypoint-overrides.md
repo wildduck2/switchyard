@@ -56,7 +56,7 @@ busybox null ["sh"]
 
 "If the image also specifies an ENTRYPOINT then the CMD or COMMAND get appended as arguments to the ENTRYPOINT" (from the docs, *Running containers*).
 
-```diagram entrypoint-and-cmd
+```figure entrypoint-and-cmd
 What you type decides which part of the argument list you replace.
 ```
 

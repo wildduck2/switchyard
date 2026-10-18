@@ -174,7 +174,7 @@ explain: "`--validate` matches keys against flag names. `features`, `min-api-ver
 
 A restart applies everything but stops every container first, unless live restore is on. A **reload** sends dockerd `SIGHUP`: it rereads the file and applies a fixed set of options while containers keep running.
 
-```diagram daemon-reload-restart
+```figure daemon-reload-restart
 A reload applies a short list of options in place; everything else waits for a restart.
 ```
 

@@ -367,7 +367,7 @@ The `_` arm has a cost. When `tint` adds a variant, the client's `match` still c
 
 The three kinds of change, the places of the version number before 1.0, the check that compares the two APIs, and the two breaks this lesson has already made:
 
-```diagram semver-ladder
+```figure semver-ladder
 What a release may change, what its number has to say about it, and what cargo-semver-checks answers.
 ```
 

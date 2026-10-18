@@ -49,7 +49,7 @@ resources:
 
 An image is read-only. Yet containers write files all the time: logs, caches, uploaded files, a database. Docker makes that work by giving every container its own **writable layer** on top of the image's layers.
 
-```diagram writable-layer
+```figure writable-layer
 ```
 
 - Reads look through the layers from the top down and use the first copy of each file they find.
@@ -1479,7 +1479,7 @@ docker cp scratchpad:/root/note.txt ./note.txt
 
 The writable layer is per container, dies with it, pays for copy-up, and has no size limit. That makes it the wrong place for anything you care about and for anything that writes a lot. Docker offers mounts that live **outside** it:
 
-```diagram mount-types
+```figure mount-types
 ```
 
 | Mount | Data lives | Survives `docker rm` | Typical use |

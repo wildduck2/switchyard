@@ -35,7 +35,7 @@ resources:
 
 *Registry mirrors, insecure registries and proxies* in [[engine-administration]] showed the daemon's one exception: it talks plain HTTP to registries in `127.0.0.0/8` and `::1`, and HTTPS with a verified certificate to every other registry. Turning verification off with `insecure-registries` is the shortcut. This lesson does it properly, as the docs ask: "A production-ready registry must be protected by TLS and should ideally use an access-control mechanism" (from the docs, *Deploy a registry server*). By the end, a daemon pushes to `node1:5443` over verified TLS, with a password, and keeps that password out of `config.json`.
 
-```diagram registry-tls-auth
+```figure registry-tls-auth
 Node2's daemon checks the registry's certificate against the CA in certs.d, then sends the password from config.json; the registry checks it against the htpasswd file.
 ```
 

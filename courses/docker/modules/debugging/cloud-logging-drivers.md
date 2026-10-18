@@ -295,7 +295,7 @@ $ grep -E "CreateLogStream|logStreamName" cw.log
 
 ### Batches
 
-```diagram aws-batch
+```figure aws-batch
 Each line waits in a queue, then in a batch that one PutLogEvents call sends.
 ```
 

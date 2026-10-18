@@ -230,7 +230,7 @@ The help offers `s1.clone()`, which the clone section below explains. The `s2` w
 
 Why not let both variables use the buffer? Then both would own it, and both would free it. The Book: "When `s2` and `s1` go out of scope, they will both try to free the same memory. This is known as a *double free* error". So after `let s2 = s1;`, "Rust considers `s1` as no longer valid. Therefore, Rust doesn’t need to free anything when `s1` goes out of scope."
 
-```diagram string-move
+```figure string-move
 After `let s2 = s1;`: `s2` holds the pointer, length and capacity, and owns the buffer. `s1` is still a name in the code, but it cannot be read and is not dropped.
 ```
 

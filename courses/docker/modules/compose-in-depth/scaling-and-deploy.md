@@ -53,7 +53,7 @@ $ docker compose exec client getent ahostsv4 api | awk '{print $1}' | sort -u
 172.20.0.4
 ```
 
-```diagram compose-replicas
+```figure compose-replicas
 Each replica takes a free port from the published range, and the service name resolves to all of them.
 ```
 

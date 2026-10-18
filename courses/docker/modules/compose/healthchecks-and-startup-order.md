@@ -159,7 +159,7 @@ running healthy 0
 - `Log` keeps the last five checks only.
 - After the file came back, a single passing check made it `healthy` again.
 
-```diagram health-states
+```figure health-states
 caption: "starting until a check passes (healthy) or `retries` checks fail in a row (unhealthy); one pass always returns to healthy."
 ```
 
@@ -667,7 +667,7 @@ order-migrate-1 die
 
 The reference says (from the reference) "Compose waits for healthchecks to pass on dependencies marked with `service_healthy`. In the following example, `db` is expected to be "healthy" before `web` is created." The events show `order-web-1 create` before `order-db-1 health_status: healthy`. Compose waits before **starting** a dependent, not before creating it. The last lines of the same reference section say it correctly: "Compose guarantees dependency services marked with `service_healthy` are "healthy" before starting a dependent service."
 
-```diagram startup-order
+```figure startup-order
 caption: "Every container is created first. Then db starts, migrate starts when db is healthy, and app starts when db is healthy and migrate has exited with 0."
 ```
 

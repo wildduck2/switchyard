@@ -918,7 +918,7 @@ RUST -> rust (owned, same address: false)
 - `Cow<'_, str>`: by the elision rules of [[lifetimes]], the `'_` is the lifetime of `tag`, the one input. An `Owned` borrows nothing, but both variants are the one type, so the type carries the lifetime.
 - `lower.as_ptr() == tag.as_ptr()` compares addresses: `rust` came back as the same bytes, and the other two as copies.
 
-```diagram cow-layout
+```figure cow-layout
 `lowercase("rust")` and `lowercase("Rust")`: a `Borrowed` points at the bytes it was given, and an `Owned` has a buffer of its own.
 ```
 

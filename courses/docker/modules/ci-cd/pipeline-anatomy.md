@@ -51,7 +51,7 @@ Every change to an image goes through the same stages, in the same order:
 
 The order is the point. The cheap stages come first, so a typo costs seconds instead of a build. Nothing leaves the pipeline until it has passed lint, test and scan, so a broken or vulnerable image never reaches the registry, where somebody could pull it.
 
-```diagram image-pipeline
+```figure image-pipeline
 ```
 
 Two rules hold the stages together:

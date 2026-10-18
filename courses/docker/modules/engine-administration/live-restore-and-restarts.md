@@ -262,7 +262,7 @@ time="2026-09-30T12:35:14.917001590Z" level=info msg="Loading containers: done."
 
 The first two lines match only because `starting container` is also the start of `starting containerd`: the new daemon starting its containerd again, version v2.3.5. Without live restore, the new daemon finishes the job the dead one never did. It found both containers alive in containerd, logged `shutting down container considered alive by containerd` for each, and stopped them the usual way: SIGTERM, 10 seconds, SIGKILL, which is why the start took 11 seconds. Only then did the restart policies apply: `starting container` a00cd70b65c3…, crash-always, at 12:35:14.858, while crash-no stays `Exited (137)`. A crash without live restore still stops every container, just later.
 
-```diagram daemon-restart-containers
+```figure daemon-restart-containers
 Without live restore, the stopping daemon stops the containers and the starting daemon's restart policies decide which come back; with it, they keep running throughout.
 ```
 

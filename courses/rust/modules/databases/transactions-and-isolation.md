@@ -221,7 +221,7 @@ after the rollback 3
 
 That is why `&mut *tx` matters so much. A query handed `&pool` while a transaction is open goes out over a different connection, so it reads the old data and writes outside the transaction, where no rollback will reach it. It compiles, it looks the same, and it is the one mistake in this lesson that produces no error at all.
 
-```diagram pool-connections
+```figure pool-connections
 One pool and three connections: one lent for a single statement, one held by a transaction until it commits, and the one a stray &pool reaches for.
 ```
 

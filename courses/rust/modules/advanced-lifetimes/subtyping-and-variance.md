@@ -101,7 +101,7 @@ Whether a subtype relation passes through a generic type is the type's **varianc
 
 ## The variance table
 
-```diagram variance-table
+```figure variance-table
 The variance of the standard types in a lifetime `'a` and a type parameter `T`.
 ```
 

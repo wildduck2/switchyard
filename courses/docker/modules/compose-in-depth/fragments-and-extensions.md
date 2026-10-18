@@ -84,7 +84,7 @@ $ docker compose config --format json | jq -c '.services | map_values(.environme
 {"api":{"LOG_FORMAT":"json","TZ":"Europe/Berlin"},"web":{"LOG_FORMAT":"json","ROLE":"web","TZ":"UTC"}}
 ```
 
-```diagram compose-anchor-merge
+```figure compose-anchor-merge
 `<<` copies the fragment's top-level keys; a key you write replaces the fragment's whole value for that key.
 ```
 

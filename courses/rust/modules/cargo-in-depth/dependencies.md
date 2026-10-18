@@ -142,7 +142,7 @@ $ for r in '1.0.0' '1.1' '1' '0.1' '0.1.0' '~1.0' '1.*' '=1.0.0' '>=0.2, <1.1' '
 - `>=0.2, <1.1` got `1.0.1`: comparisons, and every requirement in a list separated by commas has to hold.
 - `*` got `2.0.0`, the newest version, but not `2.1.0-beta.1`.
 
-```diagram version-choice
+```figure version-choice
 The newest version in each requirement's range, without the yanked one and the pre-release.
 ```
 

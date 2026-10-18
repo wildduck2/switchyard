@@ -58,7 +58,7 @@ A container is a process on the host, started with walls around it. This lesson 
 - "Loopholes in the container configuration profile, either by default, or when customized by users"
 - "The "hardening" security features of the kernel and how they interact with containers"
 
-```diagram security-layers
+```figure security-layers
 ```
 
 ## Namespaces: what a container sees
@@ -345,7 +345,7 @@ planted-by-a-container
 
 Writing works too: a file planted from a container appears on the node, owned by `root`. The daemon checked nothing: the API was asked for a bind mount of `/`, and that's a valid request.
 
-```diagram daemon-socket
+```figure daemon-socket
 ```
 
 ### Who can reach the API

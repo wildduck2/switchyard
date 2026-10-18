@@ -219,7 +219,7 @@ Windows Server also has an Annual Channel for Containers, a host edition made fo
 
 ## How an Engine picks an entry
 
-```diagram windows-image-match
+```figure windows-image-match
 ```
 
 On Linux, an Engine picks a list entry by operating system, architecture and variant. A Windows Engine also reads `os.version`, and prefers an entry whose build matches its own. `hello-world` shows a list built for that:

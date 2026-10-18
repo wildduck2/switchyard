@@ -40,7 +40,7 @@ resources:
 
 `--cache-to` exports the cache to somewhere others can reach, and `--cache-from` imports it into any later build:
 
-```diagram cache-backends
+```figure cache-backends
 ```
 
 | Backend | `--cache-to` | `--cache-from` | Stored as |
