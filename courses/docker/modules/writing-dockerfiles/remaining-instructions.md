@@ -217,7 +217,7 @@ ADD [OPTIONS] ["<src>", ... "<dest>"]
 - a URL is downloaded
 - a Git repository is cloned
 
-```diagram add-sources
+```figure add-sources
 ADD unpacks a local archive, copies a download as it is, and checks out a Git ref.
 ```
 

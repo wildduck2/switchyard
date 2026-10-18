@@ -215,7 +215,7 @@ One line, and the error names the argument and the rule. Turning the feature on 
 
 One request taken apart into arguments, with every refusal the extractors answer on their own:
 
-```diagram extractor-order
+```figure extractor-order
 Which extractors may come in any order, which one has to be last, and the four ways a body is refused.
 ```
 

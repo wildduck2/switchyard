@@ -84,7 +84,7 @@ pattern: '^docker compose logs( --no-log-prefix| -t| --timestamps)* seed$'
 placeholder: docker compose …
 ```
 
-```diagram compose-lifecycle
+```figure compose-lifecycle
 The init service runs to completion first; the hooks run inside the service's own container, after it starts and before it stops.
 ```
 

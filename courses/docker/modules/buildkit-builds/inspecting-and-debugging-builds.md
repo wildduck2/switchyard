@@ -70,7 +70,7 @@ resources:
 
 Each moment of a build has its own tool. This lesson takes them in order: before the build, while it runs, after it, and when a step fails. Everything below was run on Docker Engine 29 with Buildx 0.37, and every output is the real one, shortened only where a `…` says so.
 
-```diagram build-inspection
+```figure build-inspection
 Before, during, at a failure, and after: each moment of a build has its own tool.
 ```
 
@@ -1460,7 +1460,7 @@ ERROR: failed to build: failed to solve: process "/bin/sh -c echo partial > /par
 
 Each rollback replaced the process before it, so `ps` is empty. `exit` in the monitor ends the session, and the build ends with its original error. Typing `exit` in the shell instead ends only the shell and leaves you in the monitor.
 
-```diagram debug-rollback
+```figure debug-rollback
 The shell starts on the files the failed command left. rollback returns to them, rollback --init to the files before the command.
 ```
 

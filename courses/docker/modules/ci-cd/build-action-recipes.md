@@ -164,7 +164,7 @@ nooutput removed
 
 - The build succeeded, with that warning, and the Engine has no `lab/nothing`. With the **docker** driver the result would be in the image store anyway, since that builder is the Engine's own.
 
-```diagram build-result-paths
+```figure build-result-paths
 caption: "A docker-container builder sends its result somewhere only when told to, and never reads the Engine's images; the docker driver's builder is part of the Engine."
 ```
 

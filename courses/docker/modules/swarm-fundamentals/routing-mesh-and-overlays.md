@@ -63,7 +63,7 @@ Hostname: fd4dfee96996
 
 Four answers, from two containers in turn. Every node listens on the published port and passes the connection to one of the service's tasks: this is the **routing mesh** (from the docs): "The routing mesh enables each node in the swarm to accept connections on published ports for any service running in the swarm, even if there's no task running on the node."
 
-```diagram routing-mesh
+```figure routing-mesh
 A request to port 8081 on node3, which runs no task, is passed over the ingress network to a task on node1 or node2.
 ```
 

@@ -81,7 +81,7 @@ null
 - **`1:5`**, **`1:3`**, **`1:9`**, **`1:8`**, **`5:0`**, **`5:1`**: allow `zero`, `null`, `urandom`, `random`, `tty` and `console`.
 - **`{"allow":false,…"major":10,"minor":229…}`**: `/dev/fuse`, explicitly denied.
 
-```diagram device-access
+```figure device-access
 The node alone is refused; --device adds the cgroup rule; a CDI name applies what its spec lists.
 ```
 

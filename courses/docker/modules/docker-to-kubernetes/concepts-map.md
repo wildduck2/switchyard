@@ -39,7 +39,7 @@ What changes is the model. With Docker you run commands: `docker run` starts a c
 
 ## The map
 
-```diagram k8s-concepts-map
+```figure k8s-concepts-map
 ```
 
 | Docker or Compose | Kubernetes | Notes |

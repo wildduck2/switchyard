@@ -719,7 +719,7 @@ $ cargo run -q --example frames
 
 The four chunks, the frames they yielded and the bytes they left behind, with the two kinds of refusal underneath:
 
-```diagram line-framing
+```figure line-framing
 A byte stream cut into request lines: what each chunk yields, what waits for the next one, and which refusals end the connection.
 ```
 

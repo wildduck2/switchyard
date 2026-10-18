@@ -247,7 +247,7 @@ Rectangle { width: 60, height: 100 }, area 6000
 Rectangle { width: 100, height: 100 }, area 10000
 ```
 
-```diagram method-receivers
+```figure method-receivers
 What each receiver asks of the caller. `rect.area()` and `rect.scale(2)` borrow `rect` and give it back; `rect.into_square()` moves it into the method.
 ```
 

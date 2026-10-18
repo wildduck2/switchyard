@@ -276,7 +276,7 @@ sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777ce7b178824e44f 1025
 
 The image ID is the digest of the index (`5291449c...`), with its media type and size: `docker image inspect` gives the image's own descriptor. With `--platform linux/arm64` it gives the arm64 manifest's, **`2e1a7aa4...`** of **1025** bytes, the line in the listing above.
 
-```diagram oci-layout
+```figure oci-layout
 From index.json to the layers. Each step names the next by its digest.
 ```
 

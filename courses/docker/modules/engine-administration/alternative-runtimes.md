@@ -47,7 +47,7 @@ Docker Engine does not start container processes itself. The docs put it in two 
 
 > Docker Engine uses containerd for managing the container lifecycle, which includes creating, starting, and stopping containers. By default, containerd uses runc as its container runtime.
 
-```diagram engine-chain
+```figure engine-chain
 ```
 
 `docker info` names the runtimes this daemon knows and the one it uses when you do not choose:
@@ -174,7 +174,7 @@ ID                                                                 PID         S
 
 > To use a shim with `docker run`, specify the fully qualified name of the runtime as the value to the `--runtime` flag
 
-```diagram runtime-choice
+```figure runtime-choice
 ```
 
 ### Names the daemon refuses

@@ -68,7 +68,7 @@ This lesson checks every part of that on a real engine, Docker 29.8.1: the clien
 
 "A VM is an entire operating system with its own kernel, hardware drivers, programs, and applications. Spinning up a VM only to isolate a single application is a lot of overhead. A container is simply an isolated process with all of the files it needs to run. If you run multiple containers, they all share the same kernel" (from the docs).
 
-```diagram container-vs-vm
+```figure container-vs-vm
 Each VM boots its own guest OS. Containers skip that and share the host's kernel.
 ```
 
@@ -81,7 +81,7 @@ The two work together: "in a cloud environment, the provisioned machines are typ
 - **`docker`**, the client: "When you use commands such as `docker run`, the client sends these commands to `dockerd`, which carries them out."
 - **`dockerd`**, the daemon: it "listens for Docker API requests and manages Docker objects such as images, containers, networks, and volumes."
 
-```diagram client-daemon
+```figure client-daemon
 You type into the client. The daemon does the work and pulls images from a registry.
 ```
 

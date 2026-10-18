@@ -548,7 +548,7 @@ af9b0d807bd144f3b4b78c43d503065c55b0c02272a7e04c848862bd194dac14
 
 ## Slow plugins: where lines wait and where they are lost
 
-```diagram log-plugin
+```figure log-plugin
 ```
 
 A container's output passes through three stages before the plugin sees it:

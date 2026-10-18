@@ -2471,7 +2471,7 @@ PID   USER     COMMAND
 
 The sidecar's `ps` sees `ex-noshell`'s PID 1, the second httpd, and itself.
 
-```diagram debug-sidecar
+```figure debug-sidecar
 ```
 
 In theory, `/proc/1/root` is the target's whole filesystem. In practice:

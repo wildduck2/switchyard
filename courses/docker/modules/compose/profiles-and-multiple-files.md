@@ -142,7 +142,7 @@ services:
       DEBUG: "1"
 ```
 
-```diagram compose-merge
+```figure compose-merge
 ```
 
 The merge is easy to describe and easy to get wrong, so look at the result rather than the two

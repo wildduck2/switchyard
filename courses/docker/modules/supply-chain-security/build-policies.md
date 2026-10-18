@@ -42,7 +42,7 @@ A stage name, as in `FROM base` or `COPY --from=build`, is not an input: it name
 
 `ADD --checksum` pins one download and a digest pins one image, where the Dockerfile's author thought of it. A **build policy** checks every input, every time, before the build starts. Policies are experimental and need Buildx 0.31 or later with a BuildKit that supports them; the sandbox has Buildx 0.37 and Docker Engine 29's BuildKit 0.33.
 
-```diagram policy-check
+```figure policy-check
 ```
 
 ## A first policy

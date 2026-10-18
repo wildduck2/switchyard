@@ -40,7 +40,7 @@ A few words first:
 - A **collector** receives OTLP, can process it, and exports it: to its own log, a file, Prometheus and more. Its config has **receivers**, **exporters**, and **pipelines** that connect the two.
 - A **resource** is the set of attributes that says who sent the data (`service.name` and so on). **Data point attributes** describe one measurement.
 
-```diagram cli-otel
+```figure cli-otel
 ```
 
 ## A collector that prints what it receives

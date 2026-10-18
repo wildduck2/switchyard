@@ -58,7 +58,7 @@ Each line maps to a decision, and each decision to a module you have done:
 
 ## The plan
 
-```diagram release-pipeline
+```figure release-pipeline
 ```
 
 Two services run on the swarm:

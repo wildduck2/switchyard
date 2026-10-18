@@ -163,7 +163,7 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 - Only `Running tests/integration_test.rs`: no unit tests and no doc tests.
 
-```diagram test-targets
+```figure test-targets
 What cargo test builds for a package, in the order it runs them, and what each program's tests can use.
 ```
 

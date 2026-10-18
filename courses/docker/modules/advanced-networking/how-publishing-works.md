@@ -89,7 +89,7 @@ $ docker logs web 2>/dev/null | grep HTTP | cut -d' ' -f1
 
 nginx saw node2's own address, `172.19.0.4`. The request was addressed to node1, yet the container got it with the client's address intact. Something rewrote only the destination. That something is three sets of rules in the kernel's netfilter tables, and a process. This lesson takes them one at a time.
 
-```diagram publish-path
+```figure publish-path
 One published port, two paths: DNAT for other machines, docker-proxy for the loopback and the same bridge.
 ```
 

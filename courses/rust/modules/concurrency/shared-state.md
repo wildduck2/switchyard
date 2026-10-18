@@ -180,7 +180,7 @@ owners now: 1
 - `owners now: 1`: each thread's `Arc` was dropped when its closure ended, so the one in `main` is left.
 - Why not make everything `Arc`? "thread safety comes with a performance penalty that you only want to pay when you really need to." An atomic add costs more than a plain one, so single-threaded code keeps `Rc`.
 
-```diagram arc-mutex
+```figure arc-mutex
 Four Arcs to one allocation, and the lock held by one thread at a time.
 ```
 

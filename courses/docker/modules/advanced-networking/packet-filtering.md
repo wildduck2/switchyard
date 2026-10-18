@@ -140,7 +140,7 @@ $ sudo iptables -S
 | `-A DOCKER ! -i br-2cb7885a2207 -o br-2cb7885a2207 -j DROP` | The same for `appnet`, which publishes nothing |
 | `-A DOCKER-FORWARD -i docker0 -j ACCEPT` | A packet coming **out of** a bridge (`-i`, the input interface) is accepted: containers may send anywhere, and their replies leave this way. One rule per bridge |
 
-```diagram forward-chains
+```figure forward-chains
 Every forwarded packet meets DOCKER-USER before any of Docker's own rules, and the raw table drops some before the filter table sees them.
 ```
 
@@ -1748,7 +1748,7 @@ table ip docker-dns {
 
 `dns-dnat` sends queries for `127.0.0.11:53` to the ports the embedded DNS server really listens on (36938 for UDP, 42321 for TCP, chosen at random), and `dns-snat` puts 53 back as the answers' source port: the same pair of rules as `DOCKER_OUTPUT` and `DOCKER_POSTROUTING` under iptables (see *Rules inside containers*).
 
-```diagram nft-forward-hook
+```figure nft-forward-hook
 With nftables, every base chain on a hook runs in priority order. A drop anywhere is final; an accept only ends the chain it is in.
 ```
 

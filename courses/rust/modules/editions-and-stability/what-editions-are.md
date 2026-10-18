@@ -213,7 +213,7 @@ rustc --crate-name today --edition=2024
 
 One compiler, two sets of rules, one program:
 
-```diagram editions-in-one-build
+```figure editions-in-one-build
 Two packages of different editions in the same build, and the four editions there are.
 ```
 

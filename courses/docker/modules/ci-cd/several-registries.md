@@ -1263,7 +1263,7 @@ explain: "v4.0.0, the version the docs pin, still uses `/v2/users/login` and sen
 
 ## Which way to use
 
-```diagram registry-copy-paths
+```figure registry-copy-paths
 Three ways to get one image into two registries: BuildKit pushes it to each; imagetools create copies it through the client; oras cp -r also takes the digest's referrers and writes the fallback tag.
 ```
 

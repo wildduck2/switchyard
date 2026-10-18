@@ -53,7 +53,7 @@ The docs call it "Docker's open source solution for orchestrating Model Context 
 
 > The Gateway identifies which server handles that tool and, if the server isn't already running, starts it as a Docker container. The Gateway then injects any required credentials, applies security restrictions, and forwards the request to the server. (from the docs)
 
-```diagram mcp-gateway
+```figure mcp-gateway
 ```
 
 Two requests do almost everything:

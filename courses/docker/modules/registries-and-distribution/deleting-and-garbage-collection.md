@@ -507,7 +507,7 @@ lab/c: layer link eligible for deletion: sha256:d2482869a6b838d3b4c9cad0c8085c06
 
 ## Indexes and --delete-untagged
 
-```diagram registry-mark-and-sweep
+```figure registry-mark-and-sweep
 The collector marks what tags reach. Deleting a tag's index leaves its children, untagged; only --delete-untagged sweeps them and their layers.
 ```
 

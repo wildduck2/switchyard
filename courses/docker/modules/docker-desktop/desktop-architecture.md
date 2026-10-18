@@ -54,7 +54,7 @@ So Docker Desktop on Linux does not use the host's `/var/lib/docker`, and images
 
 This lesson reads a real Mac running Docker Desktop 4.83.0 on Apple silicon. The user name in paths is replaced with `<user>`, and the home folder with `~` or `<HOME>`.
 
-```diagram desktop-arch
+```figure desktop-arch
 ```
 
 ## The client on the host, the server in the VM

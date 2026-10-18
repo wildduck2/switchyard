@@ -228,7 +228,7 @@ kept
 
 Use `--rm`, or remove the container, when it is done.
 
-```diagram api-socket-injection
+```figure api-socket-injection
 caption: "The CLI resolves the credentials before creating the container, bind-mounts the socket, and copies config.json in after the create."
 ```
 

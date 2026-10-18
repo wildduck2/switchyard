@@ -243,7 +243,7 @@ fn main() {
 
 What went in, what came back, and where the compiler put it:
 
-```diagram derive-pipeline
+```figure derive-pipeline
 A derive from tokens to items: syn parses the type, quote writes the impl, and the compiler appends it after the item.
 ```
 

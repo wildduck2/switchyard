@@ -666,7 +666,7 @@ $ nm -C target/release/largest | grep ' largest::'
 - `--release` builds with optimizations, into `target/release/largest`, and the same `nm` lists its symbols.
 - `main` is still there, and no `largest::largest` is left. Each copy knew its exact types, so the optimizer put its code straight into `main`, where it's called, and dropped the separate function. The duplication the source avoided happened in the compiler, and the program runs as if it had been written by hand.
 
-```diagram monomorphization
+```figure monomorphization
 One generic `largest` in the source, three calls with `i32`, `char` and `f64`, and the three copies the compiler makes, one per type, each with its own symbol in the binary.
 ```
 

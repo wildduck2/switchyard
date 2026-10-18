@@ -90,7 +90,7 @@ Then it sends the signal (`// 1. Send a stop signal`), waits for the container t
 	log.G(ctx).WithField("container", ctr.ID).Infof("Container failed to exit within %s of signal %d - using the force", wait, stopSignal)
 ```
 
-```diagram stop-signals
+```figure stop-signals
 ```
 
 ## Ten seconds to stop sleep

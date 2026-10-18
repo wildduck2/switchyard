@@ -81,7 +81,7 @@ Twelve lines, and nine files in `out/base` — the last three names appear twice
 
 ## What becomes what
 
-```diagram compose-bridge-flow
+```figure compose-bridge-flow
 The fully resolved model goes through a transformation's templates; the output is a Kustomize base and a Docker Desktop overlay.
 ```
 

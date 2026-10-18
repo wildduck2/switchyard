@@ -71,7 +71,7 @@ Every build ends with an **exporter**, which decides what happens to the result.
 | `tar` | the result's files, in a tar file | `-o -`, `-o out.tar` is **not** one |
 | `cacheonly` | nothing; the result stays in the build cache | a `docker-container` builder's default |
 
-```diagram exporters
+```figure exporters
 ```
 
 The flag behind all of them is `--output`, or `-o`, and its value is a comma-separated list of `key=value` pairs that starts with `type=`. The help shows its simplest form:
@@ -454,7 +454,7 @@ tar+zstd 247012 3c378ca72b45
 
 So, for each layer, the exporter first looks for a blob of the type you asked for, made at any level; then, without `force-compression`, for a blob of any type; and only when neither exists does it compress:
 
-```diagram layer-compression
+```figure layer-compression
 ```
 
 To get a level or an algorithm you can rely on, empty the builder's cache first (`docker buildx prune --builder <name> -af`), or build with `--no-cache`, which makes new layers but still reuses the base image's blobs.

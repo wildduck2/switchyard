@@ -52,7 +52,7 @@ resources:
 
 Every flag in this lesson becomes a value in the container's cgroup ([[under-the-hood]] reads those files in *Cgroups by hand*). Here the view is from `docker run`: what each flag does, what it refuses, and how the container behaves at the limit.
 
-```diagram resource-limits
+```figure resource-limits
 ```
 
 ### What this kernel supports

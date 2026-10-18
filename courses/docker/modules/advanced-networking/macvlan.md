@@ -49,7 +49,7 @@ On a bridge network, the outside world sees one machine: the node. Containers hi
 
 The interface you designate is the **parent**. Each container gets a macvlan link on it, with a MAC address of its own and an address on the LAN, so switches, routers and other machines see it as one more machine.
 
-```diagram macvlan-lan
+```figure macvlan-lan
 node2 and the gateway see lanweb and lanb as machines of their own, one hop away.
 ```
 

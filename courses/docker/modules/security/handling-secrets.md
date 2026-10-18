@@ -44,7 +44,7 @@ resources:
 
 "A secret is any piece of data, such as a password, certificate, or API key, that shouldn't be transmitted over a network or stored unencrypted in a Dockerfile or in your application's source code" (from the docs). Docker has a lot of places that keep a copy of whatever you hand it: the container's configuration, the image's layers and history, logs, the event stream, the process table. This lesson finds a secret in each of them, then hands secrets over the way that leaves no copies behind: as files, with Compose secrets and the `_FILE` convention. *Build secrets* in [[buildkit-builds]] goes through build time in depth; this lesson recaps it and spends its time on running containers.
 
-```diagram secret-paths
+```figure secret-paths
 ```
 
 ## Environment variables

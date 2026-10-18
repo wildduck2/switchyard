@@ -338,7 +338,7 @@ A CI file can also add targets of its own, such as a `release` target that inher
 
 ## The whole order
 
-```diagram bake-layers
+```figure bake-layers
 ```
 
 For each attribute of a target, the last of these that sets it wins:

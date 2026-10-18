@@ -158,7 +158,7 @@ $ curl -s --unix-socket $S -d '{"Image":"alpine:3.22"}' 'http://localhost/v1.56/
 
 `curl -d` sets `application/x-www-form-urlencoded`. The `-H 'Content-Type: application/json'` in every example above is not decoration.
 
-```diagram api-container-lifecycle
+```figure api-container-lifecycle
 docker run as API requests: create returns an ID, start returns 204, wait blocks until the exit code, logs streams the output, and delete removes the container.
 ```
 
@@ -345,7 +345,7 @@ $ curl -s --unix-socket $S 'http://localhost/v1.56/containers/tty1/logs?stdout=1
 
 Raw bytes - and `\r\n`, because a pty translates a newline on the way out. A TTY makes the stream easy to read and throws away the distinction between the two streams: everything the container wrote arrives as one byte stream, so a container run with `-t` cannot have its error output separated from its output afterwards, by you or by anyone.
 
-```diagram log-stream-frame
+```figure log-stream-frame
 Each frame is an 8-byte header, the stream number, three zero bytes and a big-endian length, followed by that many bytes of output.
 ```
 

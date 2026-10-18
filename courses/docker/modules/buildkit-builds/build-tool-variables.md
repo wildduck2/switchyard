@@ -63,7 +63,7 @@ $ docker build .
 
 In CI you set them in the job's environment. They are read once, when `docker build`, `docker buildx build` or `docker buildx bake` starts.
 
-```diagram build-tool-variables
+```figure build-tool-variables
 The Buildx client reads every variable. None of them reach a RUN step.
 ```
 

@@ -56,7 +56,7 @@ Every container so far ran on one Engine. If that machine reboots, crashes or fi
 
 **Swarm mode** is Docker's own orchestrator. It is part of every Docker Engine, built from the [SwarmKit](https://github.com/moby/swarmkit) library, with nothing extra to install. Kubernetes does the same job with more machinery ([[docker-to-kubernetes]]). Swarm mode is the shortest path to the ideas, and it runs real production clusters.
 
-```diagram swarm-cluster
+```figure swarm-cluster
 The docker CLI talks to a manager; managers keep the state and hand tasks to every node.
 ```
 

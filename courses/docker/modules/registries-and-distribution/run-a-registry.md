@@ -502,7 +502,7 @@ The push refers to repository [localhost:5000/lab/copy]
 
 **`Mounted from lab/b`**: the daemon asked the registry to mount the blob from `lab/b` instead of uploading it again (a cross-repository mount, from [[images-and-registries]]). The count is still **3**: `lab/copy` got link files, and no new blob.
 
-```diagram registry-storage-layout
+```figure registry-storage-layout
 A tag is a file that holds a digest; each repository has link files for the manifests and layers it may use; the content itself is stored once, in blobs, by digest.
 ```
 

@@ -52,7 +52,7 @@ A build is reproducible when two runs of it on the same source give the same byt
 
 BuildKit does not do this by default. This lesson finds each thing that changes between two builds, then removes it:
 
-```diagram reproducible-builds
+```figure reproducible-builds
 Each row is one thing that changes between two builds of the same source, and what makes it equal.
 ```
 

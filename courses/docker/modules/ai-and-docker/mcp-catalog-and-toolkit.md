@@ -145,7 +145,7 @@ The docs name the problem: "Each server requires separate installation and confi
 - **Profiles** are the servers you picked for a kind of work, with their settings.
 - **Clients** connect to a profile through the **MCP Gateway**, which starts each server in a container.
 
-```diagram mcp-toolkit
+```figure mcp-toolkit
 ```
 
 The same features come in two front ends:

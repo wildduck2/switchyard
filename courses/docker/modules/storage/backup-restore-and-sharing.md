@@ -141,7 +141,7 @@ a04ea83445c47f81d71d529975bdbc25d614725bd6d1b60db98bf0380c5bb46d
 
 Two containers, two anonymous volumes: the data now lives in both.
 
-```diagram volume-backup
+```figure volume-backup
 ```
 
 ### -C instead of --strip

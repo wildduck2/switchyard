@@ -118,7 +118,7 @@ The one-off is in the project and shares its `service` label, but `ps` does not 
 
 ## Where the name comes from
 
-```diagram compose-project-name
+```figure compose-project-name
 The first source that is set wins; the directory name is the fallback.
 ```
 

@@ -350,7 +350,7 @@ waited about 200ms
 - Each poll stores the waker again, since the task may have moved: "Note that on multiple calls to poll, only the Waker from the Context passed to the most recent call should be scheduled to receive a wakeup."
 - `poll` itself never sleeps. "An implementation of poll should strive to return quickly, and should not block." Calling `thread::sleep` inside `poll` would hold up the runtime's thread and every task waiting for it.
 
-```diagram poll-and-wake
+```figure poll-and-wake
 The runtime polls the task, the future stores the waker and returns Pending, and the timer thread wakes it.
 ```
 
@@ -551,7 +551,7 @@ by hand:  6
 - Both printed the same lines, took 2 polls, and gave `6`.
 - `Done` panics if polled again, as the async fn's future did.
 
-```diagram async-state-machine
+```figure async-state-machine
 The async fn greet as an enum: a variant for each place it can stop, and the poll that moves between them.
 ```
 

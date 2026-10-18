@@ -358,7 +358,7 @@ $ nproc
 - The async `main` runs on the thread called `main`, inside `block_on`. "Note that the async function marked with this macro does not run as a worker."
 - The spawned tasks ran on the workers, which are all named `tokio-rt-worker`, the default thread name.
 
-```diagram tokio-runtime
+```figure tokio-runtime
 The multi-thread runtime: `main` blocks on the async main, and the worker threads poll the tasks.
 ```
 

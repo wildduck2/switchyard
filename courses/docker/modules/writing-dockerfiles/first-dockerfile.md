@@ -137,7 +137,7 @@ $ docker build --progress=plain -t hello-img:1.0 .
 - **`#6 [2/3] WORKDIR /app`** and **`#7 [3/3] COPY app.sh .`**: `[2/3]` is the second of three steps. `FROM`, `WORKDIR` and `COPY` are steps; `CMD` only sets a field of the image, and is not.
 - **`#8 exporting to image`**: the result written to the image store: the **layers**, a **manifest** listing them, a **config** with the settings such as `CMD`, an **attestation manifest** describing the build, and a **manifest list**, the index that holds the manifest and the attestation. **`naming to docker.io/library/hello-img:1.0`**: the full name. **`unpacking to`**: the layers unpacked into snapshots, ready to run.
 
-```diagram build-flow
+```figure build-flow
 ```
 
 ```console runnable

@@ -73,7 +73,7 @@ Each line maps to something you already know:
 
 Decide the shape before writing YAML. Three services:
 
-```diagram capstone-arch
+```figure capstone-arch
 ```
 
 | Service | Image | Networks | Published | Storage | Secret | Health |

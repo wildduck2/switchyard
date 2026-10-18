@@ -53,7 +53,7 @@ This lesson gives you, the `learner` account, a daemon of your own on node1, nex
 
 The trick is a **user namespace**. Inside one, a process can be UID 0 while the kernel knows it as the user outside. **RootlessKit** creates the namespace as that user, and `dockerd`, `containerd` and every container run inside it:
 
-```diagram rootless-mode
+```figure rootless-mode
 ```
 
 One UID is not enough for containers: image files belong to other users, and nginx drops to UID 101. The other IDs come from a **subordinate ID range** that root gives the user in `/etc/subuid`, and for groups in `/etc/subgid`:
@@ -526,7 +526,7 @@ That is `--detach-netns`. The daemon keeps node1's network, so pulls, pushes and
 #   Defaults to "true". Set this to false only when facing a compatibility issue.
 ```
 
-```diagram rootless-network
+```figure rootless-network
 ```
 
 The docs' troubleshooting page still says "The `dockerd-rootless.sh` script executes `dockerd` in its own user, mount, and network namespaces." With `--detach-netns`, the user and mount namespaces are its own and the network is node1's. To set up a container's network, the daemon runs that work on a thread of its own, which enters the detached namespace (from the source, moby `daemon/internal/rootless/rootless_linux.go`):

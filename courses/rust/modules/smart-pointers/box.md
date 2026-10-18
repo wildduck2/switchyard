@@ -442,7 +442,7 @@ a List: 16 bytes
 
 The Book: "Conceptually, we still have a list, created with lists holding other lists, but this implementation is now more like placing the items next to one another rather than inside one another."
 
-```diagram box-list
+```figure box-list
 `list` on the stack, and the three Lists its boxes lead to on the heap.
 ```
 

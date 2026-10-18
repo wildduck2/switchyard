@@ -155,7 +155,7 @@ Docker counts any pull of those tags between 18:24 UTC on 19 March and 01:36 UTC
 
 A pin is half of the defence. A bot that proposes each new release the moment it appears, and merges it automatically, could have moved the pin to 0.69.4 within the hour. A wait closes that gap:
 
-```diagram cooldown-timeline
+```figure cooldown-timeline
 The malicious `aquasec/trivy` tags on Docker Hub in March 2026, in UTC: each was gone before a three-day wait would have proposed it.
 ```
 

@@ -181,7 +181,7 @@ grace: 87
 
 That makes eight places a pattern appears. The Reference lists them as `let` declarations, function and closure parameters, `match` expressions, `if let` expressions, `while let` expressions and `for` expressions; `let...else` is a `let` with an `else`. They fall into two groups, by what happens when a value does not fit:
 
-```diagram pattern-places
+```figure pattern-places
 ```
 
 ## Refutable and irrefutable

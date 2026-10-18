@@ -207,7 +207,7 @@ The whole stack is attached with one `.layer` on the `Router`, after the routes 
 
 Here is the whole service in one picture: the layers a request passes on the way in, the handler and the filter and the statement underneath them, and every answer it can leave by.
 
-```diagram request-path
+```figure request-path
 One request through the service, from the socket to the database and back, with the five other ways out.
 ```
 

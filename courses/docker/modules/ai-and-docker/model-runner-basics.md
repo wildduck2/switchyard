@@ -89,7 +89,7 @@ The client is the `docker-model` CLI plugin, v1.2.6, which Desktop ships. There 
 
 **On Docker Engine** (Linux only), the plugin is a package, `docker-model-plugin`, from Docker's apt and dnf repositories, and the runner is a container, `docker-model-runner`, that the plugin creates. The engines run inside that container, and the docs call it the isolation boundary.
 
-```diagram model-runner
+```figure model-runner
 ```
 
 What each platform supports, from the docs:

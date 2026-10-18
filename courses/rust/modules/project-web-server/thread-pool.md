@@ -743,7 +743,7 @@ warning: `hello` (lib) generated 2 warnings
 - `job()` calls the boxed closure: a `Box<dyn FnOnce()>` can be called directly.
 - Two warnings left: `workers`, and `Worker`'s `id` and `thread`, are never read. Lesson 3 reads them.
 
-```diagram thread-pool
+```figure thread-pool
 ```
 
 Eight requests, one after another:

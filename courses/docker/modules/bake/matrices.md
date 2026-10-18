@@ -140,7 +140,7 @@ $ docker buildx bake --print app 2>/dev/null | jq -c '.group.app.targets | sort'
 ["app-dev-3-21","app-dev-3-22","app-prod-3-21","app-prod-3-22"]
 ```
 
-```diagram bake-matrix
+```figure bake-matrix
 ```
 
 Two lists of two make four targets; three lists of three would make 27. Keep a matrix to the combinations you ship.

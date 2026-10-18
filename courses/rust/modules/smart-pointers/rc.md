@@ -236,7 +236,7 @@ count after c goes out of scope = 2
 
 The Book: "What we can't see in this example is that when b and then a go out of scope at the end of main, the count is 0, and the Rc<List> is cleaned up completely."
 
-```diagram rc-counts
+```figure rc-counts
 Listing 15-19 while `c` exists: `a`, `b` and `c` all point to one allocation, whose strong count is 3.
 ```
 

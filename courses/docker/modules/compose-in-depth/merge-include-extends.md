@@ -36,7 +36,7 @@ resources:
 
 The [[compose]] module stacked files with `-f` and used `!override` and `!reset`. What Compose does with each attribute follows from its type, and there are only four cases:
 
-```diagram compose-merge-rules
+```figure compose-merge-rules
 Each attribute merges according to its kind; `docker compose config` shows the result.
 ```
 
@@ -386,7 +386,7 @@ So `extends` is not only "the attributes of one service". Treat a base service's
 part of what you are copying, and keep template services free of them if the template is meant to
 be used anywhere.
 
-```diagram compose-include-extends
+```figure compose-include-extends
 -f merges whole files, include adds another application, extends copies one service.
 ```
 

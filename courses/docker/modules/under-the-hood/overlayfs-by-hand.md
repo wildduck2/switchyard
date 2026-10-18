@@ -42,7 +42,7 @@ An image is a stack of read-only layers, and a container adds one writable layer
 | `workdir=` | "The "workdir" needs to be an empty directory on the same filesystem as upperdir": overlayfs's own scratch space. |
 | mount point | The **merged** view the process sees. |
 
-```diagram overlay-mount
+```figure overlay-mount
 Each file comes from the highest layer that has it. The lower layers never change.
 ```
 

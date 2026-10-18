@@ -263,7 +263,7 @@ explain: "ExecStart lines from the unit and its drop-ins add up, and only a ones
 
 Docker Engine's versions are major, minor and patch, such as 29.8.1. Patch releases fix bugs; minor and major releases add features and can deprecate or remove old ones, so read their release notes first.
 
-```diagram engine-upgrade-path
+```figure engine-upgrade-path
 Pin the version, test it, then roll it out host by host; the package restarts the daemon when it installs.
 ```
 

@@ -39,7 +39,7 @@ There are two common shapes:
 - **Environment tags in one repository.** `acme/web:staging` and `acme/web:prod` point at digests, and promoting moves `prod` to the digest `staging` has. Deployments still pin the digest, not the tag; the tag records what each environment should run.
 - **A registry per environment.** Production pulls only from a registry that CI alone can write to, and promoting copies the image there, digest unchanged.
 
-```diagram promote-digest
+```figure promote-digest
 ```
 
 ## Copying without changing

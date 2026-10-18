@@ -1008,7 +1008,7 @@ The images are `dep-a` and `dep-b`, the usual `<project>-<service>`. The page's 
 
 The page's other advice holds and needs no Compose feature: when the shared part is only a few steps, put all services in one multi-stage Dockerfile and give each service its own `target` (the build section lesson).
 
-```diagram compose-build-service-context
+```figure compose-build-service-context
 Without a service context, b's FROM service_a is looked up in the registry while a is still building. With additional_contexts service_a: "service:a", Compose passes target:a to Bake, b's build includes a's steps, and building b builds a too.
 ```
 
@@ -1263,7 +1263,7 @@ and, in `bakeArgs`, which builds the `buildx bake` command line:
 - `privileged: true` and `entitlements: [security.insecure]` do the same thing.
 - `--allow security.insecure` is Bake's own permission, the one Bake would otherwise ask you for. Compose grants it without asking. It is added for the whole Bake run if any one service is privileged.
 
-```diagram compose-build-entitlements
+```figure compose-build-entitlements
 A privileged build step needs two things: the build asks for the entitlement, and the builder allows it. Each missing half has its own error.
 ```
 

@@ -100,7 +100,7 @@ COPY . /ctx # buildkit 30.1MB
 - **`DB_PASSWORD=labpass`**: anyone with the image can read the file.
 - **`COPY . /ctx # buildkit 30.1MB`**: the third row of the history is the `COPY` layer, 30.1 MB, almost all of it `node_modules`.
 
-```diagram build-flow
+```figure build-flow
 ```
 
 ```quiz

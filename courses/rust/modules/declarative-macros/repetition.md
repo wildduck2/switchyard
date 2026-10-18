@@ -205,7 +205,7 @@ warning: variable does not need to be mutable
 
 The matcher, the bindings it makes and the code the transcriber writes, with each part of the repetition named:
 
-```diagram macro-repetition
+```figure macro-repetition
 One call matched by a repetition, the binding of $x for each item, and the three pushes written for them.
 ```
 

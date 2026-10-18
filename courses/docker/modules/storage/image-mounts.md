@@ -331,7 +331,7 @@ $ docker run -d --name web -p 8080:80 --mount type=image,source=site:1,target=/u
 
 A stock `nginx:alpine`, with `site:1` mounted over its web root, serves **`<h1>v1</h1>`**.
 
-```diagram image-mount
+```figure image-mount
 ```
 
 The site and the server change separately: a new page is a new `site` image, with its own digest, through any registry, cache or signature check, and nginx stays the stock image.

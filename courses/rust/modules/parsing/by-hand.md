@@ -112,7 +112,7 @@ That is why every position in this lesson is a byte offset. Slicing wants bytes 
 
 Here is the whole lesson in one picture: the string, the tokens cut out of it, and the tree built from the tokens, with every piece holding on to the bytes it came from.
 
-```diagram bytes-to-tree
+```figure bytes-to-tree
 One filter through both passes: the bytes, the tokens cut out of them, and the tree, with every piece keeping the range it came from.
 ```
 

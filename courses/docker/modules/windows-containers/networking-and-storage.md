@@ -55,7 +55,7 @@ Microsoft's networking page starts from the Hyper-V model (from Microsoft's docs
 
 A virtual switch comes in two kinds. The page defines them: an **internal** vSwitch "isn't directly connected to a network adapter on the container host", and an **external** vSwitch "is directly connected to a network adapter on the container host". A container on an internal switch reaches the outside through NAT; a container on an external switch sits on the physical network itself.
 
-```diagram windows-networks
+```figure windows-networks
 ```
 
 ### The default network: nat

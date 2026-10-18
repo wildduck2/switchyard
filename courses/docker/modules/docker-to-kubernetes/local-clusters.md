@@ -38,7 +38,7 @@ resources:
 
 A Kubernetes cluster is a set of **nodes**, machines that each run a kubelet and a container runtime, and a **control plane**: the API server, etcd, the scheduler and the controller manager. **kind**, Kubernetes IN Docker, makes each node a Docker container. The container runs a small Linux system of its own, with systemd, containerd and the kubelet, so it behaves like a machine; the control plane runs inside it as Pods.
 
-```diagram kind-node
+```figure kind-node
 ```
 
 The Kubernetes project uses kind to test Kubernetes itself, which is why it starts quickly and needs nothing but Docker. The sandbox has kind 0.33.0, whose default node image runs Kubernetes 1.37.0, and kubectl 1.36.

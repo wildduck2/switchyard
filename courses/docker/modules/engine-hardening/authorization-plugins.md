@@ -29,7 +29,7 @@ resources:
 
 [[security]] showed that access to the Docker socket is root on the host. An **authorization plugin** puts a check into the daemon's API: before the daemon handles a request, it sends the request to the plugin, and after it has handled it, the response too.
 
-```diagram authz-flow
+```figure authz-flow
 ```
 
 - **Every plugin listed must allow.** The daemon asks them in order, and the first refusal ends the request. The client sees `authorization denied by plugin <name>: <message>`.

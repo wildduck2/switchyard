@@ -90,7 +90,7 @@ explain: The container exits when `echo` finishes. Its output is kept, and `dock
 
 Whatever the main process writes to its **standard output** and **standard error** is collected by a **logging driver**. "The `docker logs` command batch-retrieves logs present at the time of execution" (from the docs).
 
-```diagram logs-and-exec
+```figure logs-and-exec
 ```
 
 ```console runnable

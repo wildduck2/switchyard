@@ -195,7 +195,7 @@ built at 15:29:12
 - **`[6/6] RUN echo "built at …"`**, **`ran`**: its command did not change, but its parent layer did. "Once a layer changes, then all downstream layers need to be rebuilt as well. Even if they wouldn't build anything differently, they still need to re-run" (from the docs). **`built at 15:29:12`** is the new time.
 - The slow `RUN sleep 3` came before the change, and stayed **`CACHED`**.
 
-```diagram build-cache
+```figure build-cache
 ```
 
 ### COPY and ADD: a checksum of the files

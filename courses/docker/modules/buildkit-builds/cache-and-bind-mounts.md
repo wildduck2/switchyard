@@ -86,7 +86,7 @@ There are five types (from the reference):
 
 This lesson covers `cache`, `bind` and `tmpfs`. `secret` and `ssh` have the build secrets lesson of this module.
 
-```diagram build-mounts
+```figure build-mounts
 ```
 
 BuildKit's Dockerfile parser (`commands_runmount.go`) reads a `--mount` value like this (from the source):
@@ -551,7 +551,7 @@ explain: "BuildKit prepends the namespace and a `/` to the id, and the default i
 
 `sharing` decides what happens when two steps want the same cache at the same time:
 
-```diagram cache-sharing
+```figure cache-sharing
 ```
 
 Each Dockerfile here writes `start`, sleeps 3 seconds and writes `end`. Each mode uses its own target, so the three tests use three different caches:

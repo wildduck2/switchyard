@@ -42,7 +42,7 @@ The docs describe the problem: "If you have multiple instances of Docker running
 
 The docs also name the alternative: "if the set of images you are using is well delimited, you can simply pull them manually and push them to a simple, local, private registry."
 
-```diagram pull-through-cache
+```figure pull-through-cache
 The daemon asks the cache; the cache asks upstream only when it does not have the image yet.
 ```
 

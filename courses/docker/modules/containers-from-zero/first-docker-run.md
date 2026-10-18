@@ -58,7 +58,7 @@ The reference writes the image as `IMAGE[:TAG|@DIGEST]` (from the docs, *Running
 
 "When you run this command, the following happens (assuming you are using the default registry configuration)" (from the docs, *Docker overview*):
 
-```diagram docker-run-steps
+```figure docker-run-steps
 ```
 
 1. "If you don't have the `ubuntu` image locally, Docker pulls it from your configured registry, as though you had run `docker pull ubuntu` manually."
