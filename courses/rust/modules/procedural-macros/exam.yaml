@@ -1,0 +1,680 @@
+id: procedural-macros-exam
+title: "[[procedural-macros]] exam: Procedural macros"
+intro: |
+  The practical part asks you to write a derive that names an enum's variants, an attribute macro that gives a function other names, and a function-like macro that turns hex text into bytes at compile time, each with errors that point at the tokens at fault.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: pc-crate-type
+    question: "A crate's `src/lib.rs` has a `#[proc_macro]` function. What makes it a crate the compiler can load macros from?"
+    options:
+      - text: "`proc-macro = true` under `[lib]` in its `Cargo.toml`"
+        correct: true
+      - "`extern crate proc_macro;` at the top of `src/lib.rs`"
+      - "Adding `proc-macro2` as a dependency"
+      - "Naming the crate with a `_macros` or `_derive` suffix"
+    explain: "Without it, `use proc_macro::TokenStream;` fails with E0432: the `proc_macro` crate is only there for a proc-macro crate."
+
+  - id: pc-when
+    question: "A function-like macro calls `eprintln!`. When does that line print?"
+    options:
+      - text: "While rustc compiles the crate that calls the macro, before that program exists"
+        correct: true
+      - "Each time the program that calls the macro runs"
+      - "Once, when the proc-macro crate itself is compiled"
+      - "Never: a macro's output to stderr is thrown away"
+    explain: "The macro is a function the compiler runs. On a build with nothing to compile, cargo shows what rustc printed the last time."
+
+  - id: pc-joint
+    question: "What `TokenTree`s does a macro get for `a += 1`?"
+    options:
+      - text: "`Ident` `a`, `Punct` `+` with `Spacing::Joint`, `Punct` `=` with `Spacing::Alone`, `Literal` `1`"
+        correct: true
+      - "`Ident` `a`, one `Punct` `+=`, `Literal` `1`"
+      - "`Ident` `a`, `Punct` `+` and `Punct` `=`, both `Alone`, and `Literal` `1`"
+      - "A single `Group` holding the three tokens"
+    explain: "A `Punct` is one character. `Joint` says the next `Punct` follows with no space, which is how `+=` is told from `+ =`."
+
+  - id: pc-own-macro
+    question: "Why can't a proc-macro crate call its own macros, in its own code or its own unit tests?"
+    options:
+      - text: "Its macros run from the compiled crate, loaded by rustc as it compiles other crates; this crate is the one being compiled"
+        correct: true
+      - "A crate can't import from itself"
+      - "Its macros are private until a `pub use` re-exports them"
+      - "It can, with `crate::name!`"
+    explain: "Its integration tests in `tests/` can use them: each is another crate."
+
+  - id: dm-output
+    question: "A derive returns an `impl` block. What happens to the struct it's on?"
+    options:
+      - text: "It stays as written, and the impl is added after it"
+        correct: true
+      - "It's replaced by what the derive returns, so the derive must return it too"
+      - "It's moved into the impl"
+      - "It's kept only if the derive returns it"
+    explain: "An attribute macro replaces its item. A derive only adds to it."
+
+  - id: dm-paths
+    question: "Why does a derive's output write `::std::fmt::Display` rather than `Display`?"
+    options:
+      - text: "The output is compiled in the user's module, where `Display` is only in scope if they imported it, or could be something else"
+        correct: true
+      - "`quote!` can't interpolate a name without a path"
+      - "Absolute paths compile faster"
+      - "The macro's own imports don't reach `quote!`"
+    explain: "The Reference recommends \"using absolute paths to items in libraries\"."
+
+  - id: dm-generics
+    question: "For `struct Wrapper<T: Clone> where T: Default`, what do `impl_generics`, `ty_generics` and `where_clause` from `split_for_impl()` write?"
+    options:
+      - text: "`<T: Clone>`, `<T>` and `where T: Default`"
+        correct: true
+      - "`<T>`, `<T: Clone>` and `where T: Default`"
+      - "`<T: Clone + Default>`, `<T>` and nothing"
+      - "`<T: Clone>` three times"
+    explain: "`impl #impl_generics Wrapper #ty_generics #where_clause` is then `impl<T: Clone> Wrapper<T> where T: Default`."
+
+  - id: dm-helper
+    question: "A derive reads `#[describe(skip)]` on fields. Without `attributes(describe)` in its `#[proc_macro_derive(...)]`, what happens?"
+    options:
+      - text: "The build fails: `cannot find attribute `describe` in this scope`"
+        correct: true
+      - "The derive never sees the attribute"
+      - "The attribute is ignored, and the field is described"
+      - "Nothing: syn declares it when the derive reads it"
+    explain: "Declaring a helper attribute makes it valid on the item and its fields; reading it is still the derive's job."
+
+  - id: am-streams
+    question: "`#[route(GET, \"/\")]` is on a function. What are an attribute macro's two `TokenStream`s?"
+    options:
+      - text: "`GET, \"/\"`, without the parentheses, and the whole function"
+        correct: true
+      - "`route(GET, \"/\")` and the function's body"
+      - "The whole attribute, and the function"
+      - "`GET, \"/\"`, and the function without its attributes"
+    explain: "The item comes with the attributes written below this one; the ones above it have already been handled."
+
+  - id: am-replace
+    question: "An attribute macro on `fn greet()` returns an empty `TokenStream`. What happens?"
+    options:
+      - text: "The function is gone: a call of `greet()` is E0425, cannot find function"
+        correct: true
+      - "The function is kept as it was"
+      - "The build fails at the attribute"
+      - "`greet` becomes an empty function"
+    explain: "What an attribute macro returns replaces the item, and here that's nothing."
+
+  - id: am-closure
+    question: "A macro puts a function's body in `let result = #block;` and prints `result` after. Why does a function with `return` or `?` sometimes print nothing?"
+    options:
+      - text: "`return` and `?` leave the whole function, so the code after the `let` doesn't run; a closure around the body keeps them inside it"
+        correct: true
+      - "`#block` can't hold a `return`"
+      - "The print is optimized away"
+      - "`?` isn't allowed in a block"
+    explain: "`(move || #output #block)()` gives the closure the function's return type, and `return` returns from the closure."
+
+  - id: am-full
+    question: "Why does a macro that parses a function need syn's `full` feature?"
+    options:
+      - text: "`ItemFn` and the other types for items, statements and most expressions are only in `full`"
+        correct: true
+      - "`full` is needed for any `parse_macro_input!`"
+      - "`full` adds `Debug` to the syntax tree"
+      - "Without `full`, syn only parses derive input from structs"
+    explain: "By default syn parses what a derive needs. `Debug` is `extra-traits`."
+
+  - id: fl-input
+    question: "`hashmap!(\"one\" => 1)` is called. What does the macro's function get?"
+    options:
+      - text: "The tokens inside the delimiters: `\"one\" => 1`"
+        correct: true
+      - "The whole call, with `hashmap!` and the parentheses"
+      - "A `syn::Expr` for the call"
+      - "The tokens, and the name it was called by"
+    explain: "The delimiters, `()`, `[]` or `{}`, aren't part of the input."
+
+  - id: fl-terminated
+    question: "Which inputs does `Punctuated::<Expr, Token![,]>::parse_terminated` accept?"
+    options:
+      - text: "None at all, values separated by commas, and a comma after the last value"
+        correct: true
+      - "At least one value, with no comma after the last"
+      - "Values separated by commas, never empty"
+      - "Only a comma after every value"
+    explain: "`parse_separated_nonempty` is the one that needs a value and takes no trailing comma."
+
+  - id: fl-keyword
+    question: "A macro's syntax has the word `start`. Why `syn::custom_keyword!(start)` and not `Token![start]`?"
+    options:
+      - text: "`start` isn't a Rust keyword, so `Token!` has no type for it"
+        correct: true
+      - "`Token!` types can't be peeked"
+      - "`custom_keyword!` makes it a reserved word in the user's code"
+      - "`Token![start]` matches any identifier"
+    explain: "The type it defines can be parsed and peeked like syn's own tokens, and has a `span` field."
+
+  - id: fl-items
+    question: "A function-like macro is called outside any function, at the top level of a module. What must it expand to?"
+    options:
+      - text: "Items: definitions such as an `enum`, a `struct`, an `impl` or a `fn`"
+        correct: true
+      - "An expression"
+      - "A block"
+      - "Anything: the compiler wraps it as needed"
+    explain: "A call's output must fit where it's written: an expression where one is expected, items at the top level."
+
+  - id: se-call-site
+    question: "`syn::Error::new(Span::call_site(), message)` in a derive. Where does the error point?"
+    options:
+      - text: "At the derive's name in `#[derive(...)]`"
+        correct: true
+      - "At the first token of the struct"
+      - "At the line in the macro's crate that made the error"
+      - "Nowhere: a call-site error has no location"
+    explain: "\"The span of the invocation of the current procedural macro.\" Correct, but not where in the struct."
+
+  - id: se-new-spanned
+    question: "On stable Rust, why does `syn::Error::new(node.span(), m)` underline only the first token of `<T>`, and `new_spanned(&node, m)` all of it?"
+    options:
+      - text: "Joining spans is nightly-only, so `Spanned::span` returns the first token's; `new_spanned` keeps the first and last tokens' spans, and the error runs from one to the other"
+        correct: true
+      - "`new` underlines one token by design; `new_spanned` calls `Span::join`"
+      - "`node.span()` is the span of the `<` field of `Generics`"
+      - "`new_spanned` copies the node's tokens into the message"
+    explain: "syn recommends `new_spanned` for this, as it spans the node \"without needing the unstable join\"."
+
+  - id: se-quote-spanned
+    question: "A derive formats each field with `{}`, and a field's type has no `Display`. What makes E0277 point at that field rather than at the derive?"
+    options:
+      - text: "Writing that field's code with `quote_spanned!(name.span()=> ...)`, so the tokens the compiler complains about have the field's span"
+        correct: true
+      - "Checking each field's type for `Display` in the macro"
+      - "`syn::Error::new_spanned` on the field"
+      - "Nothing: the compiler always points into the struct"
+    explain: "With `quote!`, the macro's own tokens get the call site's span, and that's where the type checker's error lands."
+
+  - id: se-mixed-site
+    question: "A macro's output declares `let mut map = ...;`, and the caller's argument says `map.len()` about a `map` of its own. Which span keeps the two apart?"
+    options:
+      - text: "`Span::mixed_site()` on the macro's tokens: its local variables resolve at the macro's definition"
+        correct: true
+      - "`Span::call_site()`, the default of `quote!`"
+      - "Any span: proc macros are always hygienic"
+      - "None: the variable has to be renamed"
+    explain: "With `call_site`, the caller's `map` in the argument meant the macro's map."
+
+  - id: tm-proc-macro2
+    question: "A unit test calls `expand`, a function on `proc_macro2` types, with input from `parse_quote!`. Why does that work, when calling the `#[proc_macro_derive]` function doesn't?"
+    options:
+      - text: "`proc_macro2` types can exist outside a macro; `proc_macro`'s only work inside one, run by the compiler"
+        correct: true
+      - "`expand` is private, and private functions can be tested"
+      - "`parse_quote!` starts a compiler for the test"
+      - "Unit tests can't call `pub` functions of a proc-macro crate"
+    explain: "proc_macro2: \"Make procedural macros unit testable.\""
+
+  - id: tm-unit-spans
+    question: "A change moves a derive's error from the `enum` keyword to the call site. Which tests can catch it?"
+    options:
+      - text: "trybuild's UI tests, whose `.stderr` files hold where each error points"
+        correct: true
+      - "A unit test comparing `expand(&input).unwrap_err().to_string()` with the message"
+      - "An integration test that derives it on a struct"
+      - "Any test that runs `cargo build`"
+    explain: "The message didn't change, and a struct's code didn't either. Only the `-->` line and the caret did."
+
+  - id: tm-wip
+    question: "What does `TRYBUILD=overwrite cargo test` do that a plain `cargo test` doesn't?"
+    options:
+      - text: "Writes each case's compiler output to its `.stderr` file next to it, and passes"
+        correct: true
+      - "Writes the output to `wip/` for each case without a `.stderr`"
+      - "Skips the cases whose output changed"
+      - "Rewrites the cases to match their `.stderr` files"
+    explain: "Without it, a missing `.stderr` goes to `wip/`, and a different one is a mismatch. Check `git diff` after an overwrite."
+
+  - id: tm-pass
+    question: "A file added with `t.compile_fail(...)` compiles. What does trybuild report?"
+    options:
+      - text: "An error: \"Expected test case to fail to compile, but it succeeded.\""
+        correct: true
+      - "`ok`, with a warning"
+      - "It runs it as a pass case"
+      - "Nothing: only failures to compile are compared"
+    explain: "trybuild: \"A compile_fail test that fails to fail to compile is also a failure.\""
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. Each folder is a proc-macro crate with syn, quote and proc-macro2 as dependencies.
+  tasks:
+    - id: p-variants
+      title: The names of an enum's variants
+      goal: |
+        `~/lab/exam_variants` is a proc-macro crate. Write a derive, `VariantNames`, for enums. It gives the enum:
+
+        - an associated function, `variant_names()`, returning `&'static [&'static str]`: the names of the variants, in order;
+        - a method, `name(&self)`, returning the `&'static str` of the variant `self` is, whether it's a unit variant, a tuple variant or one with named fields.
+
+        `#[variant(rename = "NAME")]` on a variant gives it another name in both. It works on an enum with generics. Errors point at the tokens at fault:
+
+        - on a struct, `VariantNames needs an enum` at the `struct` keyword, and on a union at the `union` keyword;
+        - an option that isn't `rename` is `` unknown option, expected `rename` `` at the option's name, and every such option in the enum is reported in one build.
+      hints:
+        - "`match self { #(Self::#variants { .. } => #names,)* }`: a pattern with braces and `..` matches a variant of any kind."
+        - "`data.struct_token.span` and `data.union_token.span` are the keywords' spans. `meta.error(...)` is an error at the option's name."
+        - "Collect errors in an `Option<syn::Error>` with `combine`, and keep going after a variant whose options failed."
+      folder: /home/learner/lab/exam_variants
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_variants/Cargo.toml ]; then
+          macros /home/learner/lab/exam_variants 'proc-macro2 = "1"
+        quote = "1"
+        syn = "3"'
+          printf '' > /home/learner/lab/exam_variants/src/lib.rs
+        fi
+      checks:
+        - name: Names, renames and generics
+          run: |
+            sy-test /home/learner/lab/exam_variants <<'RS'
+            use exam_variants::VariantNames;
+
+            #[derive(VariantNames)]
+            enum Shape {
+                Circle(f64),
+                #[variant(rename = "rect")]
+                Rectangle { width: f64, height: f64 },
+                Empty,
+            }
+
+            #[derive(VariantNames)]
+            enum Either<L: Clone, R> {
+                Left(L),
+                Right(R),
+            }
+
+            #[test]
+            fn names() {
+                assert_eq!(Shape::variant_names(), &["Circle", "rect", "Empty"]);
+                assert_eq!(Shape::Circle(1.0).name(), "Circle");
+                let rect = Shape::Rectangle {
+                    width: 2.0,
+                    height: 3.0,
+                };
+                assert_eq!(rect.name(), "rect");
+                assert_eq!(Shape::Empty.name(), "Empty");
+                assert_eq!(Either::<u8, char>::variant_names(), &["Left", "Right"]);
+                assert_eq!(Either::<u8, char>::Right('x').name(), "Right");
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: A struct is an error at the struct keyword
+          run: |
+            sy-test /home/learner/lab/exam_variants <<'RS' | grep -o 'rs:[0-9]*:[0-9]*' | paste -sd ' '
+            use exam_variants::VariantNames;
+
+            #[derive(VariantNames)]
+            pub struct Point {
+                x: i32,
+            }
+            RS
+          expect: "rs:4:5"
+          timeout: 180
+        - name: Every unknown option is an error at its name, in one build
+          run: |
+            sy-test /home/learner/lab/exam_variants <<'RS' | grep -o 'rs:[0-9]*:[0-9]*' | paste -sd ' '
+            use exam_variants::VariantNames;
+
+            #[derive(VariantNames)]
+            enum Shape {
+                #[variant(hide)]
+                Circle,
+                #[variant(rename = "box", alias = "square")]
+                Square,
+            }
+            RS
+          expect: "rs:5:15 rs:7:31"
+          timeout: 180
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_variants
+          expect: ok
+          timeout: 120
+      solution: |
+        cd /home/learner/lab/exam_variants
+        cat > src/lib.rs <<'RS'
+        use proc_macro::TokenStream;
+        use quote::quote;
+        use syn::{Data, DeriveInput, LitStr, Variant, parse_macro_input};
+
+        /// `#[derive(VariantNames)]` gives an enum `variant_names()`, the names of its variants in
+        /// order, and `name(&self)`, the name of the variant `self` is. `#[variant(rename = "NAME")]`
+        /// gives a variant another name.
+        #[proc_macro_derive(VariantNames, attributes(variant))]
+        pub fn derive_variant_names(input: TokenStream) -> TokenStream {
+            let input = parse_macro_input!(input as DeriveInput);
+            expand(&input)
+                .unwrap_or_else(syn::Error::into_compile_error)
+                .into()
+        }
+
+        /// The `impl` with `variant_names` and `name`, or the reason there can't be one.
+        fn expand(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
+            let data = match &input.data {
+                Data::Enum(data) => data,
+                Data::Struct(data) => {
+                    let message = "VariantNames needs an enum";
+                    return Err(syn::Error::new(data.struct_token.span, message));
+                }
+                Data::Union(data) => {
+                    let message = "VariantNames needs an enum";
+                    return Err(syn::Error::new(data.union_token.span, message));
+                }
+            };
+            let mut variants = Vec::new();
+            let mut names = Vec::new();
+            let mut errors: Option<syn::Error> = None;
+            for variant in &data.variants {
+                match listed_name(variant) {
+                    Ok(name) => {
+                        variants.push(&variant.ident);
+                        names.push(name);
+                    }
+                    Err(error) => match &mut errors {
+                        Some(first) => first.combine(error),
+                        None => errors = Some(error),
+                    },
+                }
+            }
+            if let Some(errors) = errors {
+                return Err(errors);
+            }
+            let ident = &input.ident;
+            let (impl_generics, ty_generics, where_clause) = input.generics.split_for_impl();
+            Ok(quote! {
+                impl #impl_generics #ident #ty_generics #where_clause {
+                    pub fn variant_names() -> &'static [&'static str] {
+                        &[#(#names),*]
+                    }
+
+                    pub fn name(&self) -> &'static str {
+                        match self {
+                            #(Self::#variants { .. } => #names,)*
+                        }
+                    }
+                }
+            })
+        }
+
+        /// A variant's name: its `rename`, or its own.
+        fn listed_name(variant: &Variant) -> syn::Result<String> {
+            let mut rename: Option<LitStr> = None;
+            for attr in &variant.attrs {
+                if attr.path().is_ident("variant") {
+                    attr.parse_nested_meta(|meta| {
+                        if meta.path.is_ident("rename") {
+                            rename = Some(meta.value()?.parse()?);
+                            Ok(())
+                        } else {
+                            Err(meta.error("unknown option, expected `rename`"))
+                        }
+                    })?;
+                }
+            }
+            Ok(match rename {
+                Some(rename) => rename.value(),
+                None => variant.ident.to_string(),
+            })
+        }
+        RS
+        cargo build -q
+
+    - id: p-alias
+      title: Other names for a function
+      goal: |
+        `~/lab/exam_alias` is a proc-macro crate. Write an attribute macro, `alias`, for functions: `#[alias(sum, total)]` on `fn add(a: i32, b: i32) -> i32` keeps `add` as it is, and adds a function for each name that takes the same arguments and returns what `add` returns for them. Each alias has the function's visibility and generics, so `#[alias(first)]` on `pub fn head<T: Clone>(items: &[T]) -> T` gives a `pub fn first<T: Clone>(items: &[T]) -> T`.
+
+        Errors point at the tokens at fault:
+
+        - `#[alias]`, with no names, is `alias needs at least one name`, at the attribute;
+        - a name that's the function's own is `an alias can't be the function's own name`, at that name;
+        - an argument that isn't a plain name, such as `(x, y): (i32, i32)`, is `alias needs plain argument names`, at that argument's pattern.
+      hints:
+        - "`Punctuated::<Ident, Token![,]>::parse_terminated` parses the names, with `parse_macro_input!(attr with ...)`."
+        - "Each argument of `function.sig.inputs` is an `FnArg::Typed` whose `pat` is a `Pat::Ident` for a plain name. The alias calls the function with those names, and turbofish isn't needed: the types are inferred."
+        - "Copy `function.sig`, set its `ident` to the alias, and write `#vis #sig { #name(#(#args),*) }`."
+      folder: /home/learner/lab/exam_alias
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_alias/Cargo.toml ]; then
+          macros /home/learner/lab/exam_alias 'proc-macro2 = "1"
+        quote = "1"
+        syn = { version = "3", features = ["full"] }'
+          printf '' > /home/learner/lab/exam_alias/src/lib.rs
+        fi
+      checks:
+        - name: The aliases call the function, with its visibility and generics
+          run: |
+            sy-test /home/learner/lab/exam_alias <<'RS'
+            use exam_alias::alias;
+
+            mod list {
+                use exam_alias::alias;
+
+                #[alias(first, top)]
+                pub fn head<T: Clone>(items: &[T]) -> T {
+                    items[0].clone()
+                }
+            }
+
+            #[alias(sum, total)]
+            fn add(a: i32, b: i32) -> i32 {
+                a + b
+            }
+
+            #[alias(shout)]
+            fn upper(text: &str, times: usize) -> String {
+                text.to_uppercase().repeat(times)
+            }
+
+            #[test]
+            fn aliases() {
+                assert_eq!(add(2, 3), 5);
+                assert_eq!(sum(2, 3), 5);
+                assert_eq!(total(-1, 1), 0);
+                assert_eq!(shout("hi", 2), "HIHI");
+                assert_eq!(list::head(&[7, 8]), 7);
+                assert_eq!(list::first(&["a", "b"]), "a");
+                assert_eq!(list::top(&[1.5]), 1.5);
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: The errors point at the attribute, the name and the pattern
+          run: |
+            sy-test /home/learner/lab/exam_alias <<'RS' | grep -o 'rs:[0-9]*:[0-9]*' | paste -sd ' '
+            use exam_alias::alias;
+
+            #[alias]
+            fn one() {}
+
+            #[alias(sum, add)]
+            fn add(a: i32, b: i32) -> i32 {
+                a + b
+            }
+
+            #[alias(dist)]
+            fn distance((x, y): (f64, f64)) -> f64 {
+                (x * x + y * y).sqrt()
+            }
+            RS
+          expect: "rs:3:1 rs:6:14 rs:12:13"
+          timeout: 180
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_alias
+          expect: ok
+          timeout: 120
+      solution: |
+        cd /home/learner/lab/exam_alias
+        cat > src/lib.rs <<'RS'
+        use proc_macro::TokenStream;
+        use proc_macro2::Span;
+        use quote::quote;
+        use syn::punctuated::Punctuated;
+        use syn::{FnArg, Ident, ItemFn, Pat, Token, parse_macro_input};
+
+        /// `#[alias(NAME, ...)]` on a function keeps it, and adds a function for each name that takes
+        /// the same arguments and returns what it returns, with its visibility and generics.
+        #[proc_macro_attribute]
+        pub fn alias(attr: TokenStream, item: TokenStream) -> TokenStream {
+            let parser = Punctuated::<Ident, Token![,]>::parse_terminated;
+            let names = parse_macro_input!(attr with parser);
+            let function = parse_macro_input!(item as ItemFn);
+            expand(names, function)
+                .unwrap_or_else(syn::Error::into_compile_error)
+                .into()
+        }
+
+        /// The function and its aliases, or the reason there can't be any.
+        fn expand(
+            names: Punctuated<Ident, Token![,]>,
+            function: ItemFn,
+        ) -> syn::Result<proc_macro2::TokenStream> {
+            if names.is_empty() {
+                let message = "alias needs at least one name";
+                return Err(syn::Error::new(Span::call_site(), message));
+            }
+            let own = &function.sig.ident;
+            let mut args = Vec::new();
+            for input in &function.sig.inputs {
+                let pat = match input {
+                    FnArg::Typed(typed) => &typed.pat,
+                    FnArg::Receiver(receiver) => {
+                        let message = "alias doesn't support methods";
+                        return Err(syn::Error::new_spanned(receiver, message));
+                    }
+                };
+                let Pat::Ident(pat_ident) = pat.as_ref() else {
+                    let message = "alias needs plain argument names";
+                    return Err(syn::Error::new_spanned(pat, message));
+                };
+                args.push(&pat_ident.ident);
+            }
+            let vis = &function.vis;
+            let mut aliases = Vec::new();
+            for name in &names {
+                if name == own {
+                    let message = "an alias can't be the function's own name";
+                    return Err(syn::Error::new(name.span(), message));
+                }
+                let mut sig = function.sig.clone();
+                sig.ident = name.clone();
+                aliases.push(quote! {
+                    #vis #sig {
+                        #own(#(#args),*)
+                    }
+                });
+            }
+            Ok(quote! {
+                #function
+                #(#aliases)*
+            })
+        }
+        RS
+        cargo build -q
+
+    - id: p-hex
+      title: Bytes from hex at compile time
+      goal: |
+        `~/lab/exam_hex` is a proc-macro crate. Write a function-like macro, `hex!`, that takes a string literal of bytes written in hex, two digits each, upper or lower case, separated by spaces, and expands to an array of those bytes, a `[u8; N]`: `hex!("de ad BE ef")` is `[0xde, 0xad, 0xbe, 0xef]`. It works in a `const`.
+
+        Errors point at the tokens at fault:
+
+        - a byte that isn't two hex digits, such as `zz` or `abc`, is ``invalid byte `zz`: expected two hex digits`` (with the byte that's wrong), at the string literal;
+        - an input that isn't a string literal, such as `hex!(42)`, is an error at that input.
+      hints:
+        - "`parse_macro_input!(input as LitStr)` gives syn's error for an input that isn't a string, at that input. `literal.value()` is the string's content."
+        - "`u8::from_str_radix(byte, 16)` parses hex digits, but it also takes one digit, or a `+` before them: check for two hex digits first."
+        - "Write the bytes as `u8` literals, `proc_macro2::Literal::u8_suffixed(byte)`, so the array's type is `[u8; N]` without an annotation."
+      folder: /home/learner/lab/exam_hex
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_hex/Cargo.toml ]; then
+          macros /home/learner/lab/exam_hex 'proc-macro2 = "1"
+        quote = "1"
+        syn = "3"'
+          printf '' > /home/learner/lab/exam_hex/src/lib.rs
+        fi
+      checks:
+        - name: The bytes, in an array, in a const too
+          run: |
+            sy-test /home/learner/lab/exam_hex <<'RS'
+            use exam_hex::hex;
+
+            const MAGIC: [u8; 4] = hex!("de ad BE ef");
+
+            #[test]
+            fn bytes() {
+                assert_eq!(MAGIC, [0xde, 0xad, 0xbe, 0xef]);
+                let one = hex!("0A");
+                assert_eq!(one, [10u8]);
+                assert_eq!(std::mem::size_of_val(&hex!("00 ff 7f")), 3);
+                assert_eq!(hex!("  01   02 "), [1, 2]);
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: A wrong byte is an error at the literal, naming the byte
+          run: |
+            sy-test /home/learner/lab/exam_hex <<'RS' | grep -o -E 'rs:[0-9]+:[0-9]+|invalid byte `[^`]*`' | paste -sd ' '
+            use exam_hex::hex;
+
+            fn parse() {
+                let a = hex!("01 zz");
+                let b = hex!("abc");
+                let c = hex!("1 2");
+                let d = hex!(42);
+                let _ = (a, b, c, d);
+            }
+            RS
+          expect: "rs:4:18 invalid byte `zz` rs:5:18 invalid byte `abc` rs:6:18 invalid byte `1` rs:7:18"
+          timeout: 180
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_hex
+          expect: ok
+          timeout: 120
+      solution: |
+        cd /home/learner/lab/exam_hex
+        cat > src/lib.rs <<'RS'
+        use proc_macro::TokenStream;
+        use proc_macro2::Literal;
+        use quote::quote;
+        use syn::{LitStr, parse_macro_input};
+
+        /// `hex!("de ad be ef")` is the array of the bytes written in the string, two hex digits each,
+        /// separated by spaces: a `[u8; N]`.
+        #[proc_macro]
+        pub fn hex(input: TokenStream) -> TokenStream {
+            let literal = parse_macro_input!(input as LitStr);
+            expand(&literal)
+                .unwrap_or_else(syn::Error::into_compile_error)
+                .into()
+        }
+
+        /// The array, or the first byte that isn't two hex digits.
+        fn expand(literal: &LitStr) -> syn::Result<proc_macro2::TokenStream> {
+            let mut bytes = Vec::new();
+            for byte in literal.value().split_whitespace() {
+                if byte.len() != 2 || !byte.chars().all(|c| c.is_ascii_hexdigit()) {
+                    let message = format!("invalid byte `{byte}`: expected two hex digits");
+                    return Err(syn::Error::new(literal.span(), message));
+                }
+                let value = u8::from_str_radix(byte, 16).expect("two hex digits are a byte");
+                bytes.push(Literal::u8_suffixed(value));
+            }
+            Ok(quote!([#(#bytes),*]))
+        }
+        RS
+        cargo build -q

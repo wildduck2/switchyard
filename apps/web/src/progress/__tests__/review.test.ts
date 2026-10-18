@@ -21,6 +21,7 @@ const state = (items: Record<string, ItemState>, exams: State["exams"] = {}): St
   v: 1,
   lessons: { "docker/m1/l1": { started: 1, items } },
   exams,
+  enrolled: { docker: 1 },
 })
 
 describe("lesson items", () => {
@@ -43,6 +44,9 @@ describe("lesson items", () => {
   it("loads only lessons that have something to review", () => {
     expect(lessonsToLoad(s)).toEqual(["docker/m1/l1"])
     expect(lessonsToLoad(state({ q1: item({}) }))).toEqual([])
+  })
+  it("leaves out a course you are not enrolled in", () => {
+    expect(lessonsToLoad({ ...s, enrolled: {} })).toEqual([])
   })
   it("brings an item back when it is missed again after review", () => {
     const again = state({ q4: item({ tries: 3, reviewed: 150, at: 200 }) })
@@ -71,6 +75,11 @@ describe("exam questions", () => {
     expect(missedInExam("docker/m1", exam, s).map((r) => r.item.id)).toEqual(["e3"])
     const perfect = state({}, { "docker/m1": { attempts: [{ ...attempt({}), correct: 3 }], practical: {} } })
     expect(examsToLoad(perfect)).toEqual([])
+  })
+  it("leaves out a course you are not enrolled in", () => {
+    const s = state({}, { "docker/m1": { attempts: [attempt({ e1: [0] })], practical: {} } })
+    expect(examsToLoad(s)).toEqual(["docker/m1"])
+    expect(examsToLoad({ ...s, enrolled: {} })).toEqual([])
   })
   it("ignores an attempt still in progress", () => {
     const open = { ...attempt({}), finished: undefined }

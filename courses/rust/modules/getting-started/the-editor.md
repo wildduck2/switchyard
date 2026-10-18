@@ -490,6 +490,36 @@ options:
 explain: "The hover over the underline on line 10 names the places rustc's message points to, line 9 among them, and the Problems panel lists them under the error."
 ```
 
+```quiz
+id: rename-not-find-and-replace
+question: "A function named `calc` is used in two files. What does `F2` on its name do that Find and Replace does not?"
+options:
+  - text: "Renames that one item and every use of it, in every file, leaving the same word alone inside other words, in comments and in unrelated items — and saves the files it changed"
+    correct: true
+  - text: "Renames it in the open file only, which is why the other file still says `calc`"
+    why: "Rename follows the item across the project; a search is what is limited to where you point it."
+  - text: "Renames the item and leaves the uses for the compiler to flag"
+    why: "The uses are changed too, which is the whole point of asking the language server rather than the text."
+  - text: "The same thing, with a preview step"
+    why: "A preview is available with `Ctrl+Enter`, but the difference is what gets changed, not whether you see it first."
+explain: "Because the files are saved, a check in the terminal sees the rename at once — no `Ctrl+S` round trip before building."
+```
+
+```quiz
+id: keys-the-browser-keeps
+question: "In the course's VS Code, which key does the browser take before the editor sees it?"
+options:
+  - text: "`Ctrl+W`, which closes the browser's tab and VS Code with it — a file is closed with the × on its tab instead"
+    correct: true
+  - text: "`Ctrl+S`, which the browser uses to save the page"
+    why: "Saving works as it does anywhere, and it is the thing to press before a check."
+  - text: "`F2`, which the browser keeps for its own search"
+    why: "Rename works in the browser."
+  - text: "`Ctrl+.`, which the browser uses to zoom"
+    why: "Quick fixes work; zoom is on `Ctrl+-` and `Ctrl++`."
+explain: "`Ctrl+N` and, in one browser, `Ctrl+Shift+P` go the same way. `F1` opens the Command Palette in every browser, which is why it is the one worth remembering."
+```
+
 ## Run and debug
 
 Above `fn main()`, rust-analyzer draws two links, called **lenses**:

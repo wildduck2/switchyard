@@ -1,0 +1,869 @@
+id: types-and-layout-exam
+title: "[[types-and-layout]] exam: Types and layout"
+intro: |
+  The practical part asks you to put a reading on the wire byte by byte, to move a download from state to state without copying its data, and to parse a version in a `const fn` that turns a wrong version into a compile-time error.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: sa-multiple
+    question: "What does the Reference guarantee about every type's size and alignment?"
+    options:
+      - text: "The size is a multiple of the alignment, which is a power of two"
+        correct: true
+      - "The size equals the sum of the sizes of the type's fields"
+      - "The alignment equals the size, up to 8"
+      - "The size is a power of two"
+    explain: "\"The size of a value is always a multiple of its alignment.\" That's why an array's elements are `size_of` apart, with no gaps between them."
+
+  - id: sa-repr-rust
+    question: "A struct without a `repr` attribute has fields `a: u8, b: u32, c: u16`, in that order. What does Rust guarantee about where they go?"
+    options:
+      - text: "That each field is aligned and they don't overlap; not their order, nor the padding"
+        correct: true
+      - "That they're in declaration order, with padding where `repr(C)` would put it"
+      - "That there's no padding at all"
+      - "That the largest field comes first"
+    explain: "The default representation leaves the order to the compiler, which put `b` first and made the struct 8 bytes where `repr(C)` made it 12."
+
+  - id: sa-repr-c
+    question: "What are the size and alignment of `#[repr(C)] struct S { a: u8, b: u32, c: u16 }`?"
+    options:
+      - text: "Size 12, alignment 4: 3 bytes of padding after `a`, and 2 after `c`"
+        correct: true
+      - "Size 7, alignment 1"
+      - "Size 8, alignment 4"
+      - "Size 10, alignment 4"
+    explain: "`b` goes at the next multiple of 4, offset 4; `c` at 8; and the size, 10, is rounded up to a multiple of the struct's alignment, 4."
+
+  - id: ra-packed-ref
+    question: "`#[repr(C, packed)] struct P { kind: u8, len: u32 }`. Which of these compiles?"
+    options:
+      - text: "`let len = p.len;`, which copies the field"
+        correct: true
+      - "`let len = &p.len;`"
+      - "`println!(\"{}\", p.len);`"
+      - "`p.len.to_string()`"
+    explain: "A reference to a field of a packed struct may not be aligned, so taking one is error E0793. `println!` and a method call take references; a copy, or a block `{ p.len }`, doesn't."
+
+  - id: ra-transparent
+    question: "What does `#[repr(transparent)]` on `struct Meters(f64);` guarantee?"
+    options:
+      - text: "That `Meters` has the layout and ABI of an `f64`"
+        correct: true
+      - "That `Meters` converts to and from `f64` with `as`"
+      - "That `Meters` is laid out as C would lay out a struct holding one `f64`"
+      - "Nothing more than the default representation"
+    explain: "The Reference: a struct with the transparent representation and a primitive field \"will have the ABI of the primitive field\", where `repr(C)` would have the ABI of a C struct."
+
+  - id: ra-primitive
+    question: "`#[repr(u8)] enum Kind { Ping = 1, Pong = 2 }`. What does `Kind::Pong as u8` give, and how big is a `Kind`?"
+    options:
+      - text: "2, and 1 byte"
+        correct: true
+      - "1, and 1 byte: the variants count from 0"
+      - "2, and 8 bytes, an `isize`"
+      - "It doesn't compile: an enum can't be cast"
+    explain: "A primitive representation sets the discriminant's type, and so the size of a fieldless enum. `as` gives the discriminant."
+
+  - id: nz-option
+    question: "Which of these is std guaranteed to make the same size as the type inside the `Option`?"
+    options:
+      - text: "`Option<&u64>`, `Option<Box<String>>` and `Option<NonZero<u32>>`"
+        correct: true
+      - "`Option<u32>`, since 0 can stand for `None`"
+      - "Every `Option`"
+      - "None of them: the size of an `Option` is never guaranteed"
+    explain: "A reference, a box and a `NonZero` can never be all zeros, and std guarantees that `None` uses that pattern. Every `u32` value is valid, so `Option<u32>` needs a tag."
+
+  - id: nz-zst
+    question: "A `Vec<()>` has a million `()` pushed into it. How much memory does it allocate for them?"
+    options:
+      - text: "None: `()` has size 0, and a `Vec` of a zero-sized type never allocates"
+        correct: true
+      - "A million bytes, one for each"
+      - "A million `usize`s"
+      - "It panics: a `Vec` can't hold zero-sized values"
+    explain: "Its capacity is `usize::MAX` from the start, and pushing only counts."
+
+  - id: nz-phantom
+    question: "`struct Length<U> { value: f64 }` doesn't compile. Why, and what's the fix that adds no bytes?"
+    options:
+      - text: "E0392: `U` isn't used in a field. A `PhantomData<U>` field uses it, and has size 0"
+        correct: true
+      - "`U` needs a bound such as `U: Sized`"
+      - "A struct can't have a type parameter that it doesn't store; `value` must be a `U`"
+      - "It must be `#[repr(transparent)]`"
+    explain: "`PhantomData`, in std: \"Zero-sized type used to mark things that “act like” they own a `T`.\""
+
+  - id: ds-slice
+    question: "What does a `&[u32]` hold?"
+    options:
+      - text: "The address of the first element, and the number of elements"
+        correct: true
+      - "The address, and the length in bytes"
+      - "The address only: the length is stored before the first element"
+      - "The address and a pointer to a vtable"
+    explain: "The metadata of a slice pointer is its length in elements; `size_of_val` multiplies it by the element's size."
+
+  - id: ds-sized
+    question: "`fn bytes<T>(value: &T) -> usize { size_of_val(value) }` is called with `\"hello\"`. What happens, and what's the fix?"
+    options:
+      - text: "E0277, `str` isn't `Sized`: every type parameter is `Sized` unless it says `T: ?Sized`"
+        correct: true
+      - "It returns 16, the size of the `&str`"
+      - "It returns 5, the bytes of the text"
+      - "E0277: `str` doesn't implement `Copy`"
+    explain: "std: \"All type parameters have an implicit bound of `Sized`.\" With `T: ?Sized`, `bytes(\"hello\")` is 5."
+
+  - id: ds-dyn
+    question: "What does a pointer to a `dyn Trait` hold besides the address?"
+    options:
+      - text: "A pointer to the vtable of the value's type, which has its size, alignment, `drop` and the trait's methods"
+        correct: true
+      - "The value's size, and nothing else"
+      - "The name of the value's type"
+      - "Nothing: a `&dyn Trait` is the size of a `&T`"
+    explain: "That's how `size_of_val` on a `&dyn Debug` knows the size of the value behind it."
+
+  - id: cv-as
+    question: "What does `300i32 as u8` give?"
+    options:
+      - text: "44: the cast keeps the low 8 bits"
+        correct: true
+      - "255: the cast saturates"
+      - "A panic in a debug build"
+      - "It doesn't compile: the value doesn't fit"
+    explain: "Casting to a smaller integer truncates. A float to an integer is the cast that saturates, and NaN becomes 0."
+
+  - id: cv-try-from
+    question: "Why does std implement `From<u16> for u32`, but only `TryFrom<u32> for u16`?"
+    options:
+      - text: "`From` is for conversions that can't fail or lose anything, and a `u32` may not fit a `u16`"
+        correct: true
+      - "`From` is only implemented from smaller types to larger ones by convention, and nothing checks it"
+      - "`u16` can't implement `From` for a foreign type"
+      - "`TryFrom` is faster"
+    explain: "std: \"The From trait is intended for perfect conversions. If the conversion can fail or is not perfect, use TryFrom.\""
+
+  - id: cv-coercion-site
+    question: "`Shout` is implemented for `&str`, and `fn loud<T: Shout>(value: T)`. Why is `loud(&name)`, with `name` a `String`, an error, when a `fn(&str)` would take `&name`?"
+    options:
+      - text: "No coercion happens while a trait bound is matched: `T` is `&String`, and `&String` doesn't implement `Shout`"
+        correct: true
+      - "Deref coercion only works on method calls"
+      - "`&String` can never become `&str` without `as_str()`"
+      - "A generic function's arguments can't be references"
+    explain: "A coercion site needs the type to coerce to, and a generic parameter has none until the argument gives it one. `loud(name.as_str())` converts by hand."
+
+  - id: cv-transmute
+    question: "`let big: u32 = unsafe { std::mem::transmute(7u16) };` What happens?"
+    options:
+      - text: "It doesn't compile, E0512: the two types have different sizes"
+        correct: true
+      - "It gives 7"
+      - "It gives 7 shifted left by 16 bits"
+      - "It's undefined behavior at run time"
+    explain: "`transmute` reinterprets bits, so both types must be the same size, which the compiler checks. `u32::from(7u16)` is the conversion that was meant."
+
+  - id: mf-move-out
+    question: "In `fn flush(&mut self)`, `let full = self.current;` is E0507 for a `Vec` field. Why, and what replaces it?"
+    options:
+      - text: "Moving out would leave the field without a value behind a borrow; `mem::take(&mut self.current)` moves it out and leaves an empty `Vec`"
+        correct: true
+      - "`Vec` isn't `Copy`, so `self.current.clone()` is the only way"
+      - "Fields can never be moved out of a struct"
+      - "It needs `unsafe`, with `ptr::read`"
+    explain: "`mem::replace` does the same with a value you choose, and `take` with the type's `Default`."
+
+  - id: mf-forget
+    question: "Why is `mem::forget`, which never runs a value's destructor, a safe function?"
+    options:
+      - text: "Rust's safety guarantees don't include destructors always running: an `Rc` cycle or `process::exit` skip them too"
+        correct: true
+      - "It runs the destructor later, when the program exits"
+      - "It's only allowed on `Copy` types"
+      - "It frees the memory, and only skips `Drop::drop`"
+    explain: "Unsafe code can't rely on a destructor running; it must allow for a value being forgotten."
+
+  - id: mf-discriminant
+    question: "`mem::discriminant(&Shape::Circle(1.0)) == mem::discriminant(&Shape::Circle(2.5))`. What does it give?"
+    options:
+      - text: "`true`: it compares the variants, not their fields"
+        correct: true
+      - "`false`: the radii differ"
+      - "It doesn't compile without `PartialEq` on `Shape`"
+      - "It doesn't compile: `f64` isn't `Eq`"
+    explain: "A `Discriminant<T>` is `Eq` and `Hash` whatever `T` is, so it can be a map's key."
+
+  - id: nm-twos
+    question: "What are the bits of `-5i8`?"
+    options:
+      - text: "`11111011`: invert the bits of 5, `00000101`, and add 1"
+        correct: true
+      - "`10000101`: a sign bit, then 5"
+      - "`11111010`: the bits of 5, inverted"
+      - "`00000101`, with the sign kept elsewhere"
+    explain: "That's two's complement, and it's why `-5i8 as u8` is 251: the same bits, read without a sign."
+
+  - id: nm-min
+    question: "Why does `i8::MIN.checked_abs()` give `None`?"
+    options:
+      - text: "`i8::MIN` is -128, and +128 doesn't fit an `i8`, whose largest value is 127"
+        correct: true
+      - "`checked_abs` is `None` for every negative number"
+      - "Because `i8::MIN` is the sign bit alone, which isn't a number"
+      - "It doesn't: it's `Some(128)`"
+    explain: "Two's complement has one more negative value than positive. `unsigned_abs` gives 128 as a `u8`."
+
+  - id: nm-endian
+    question: "What does `0x1234_5678u32.to_be_bytes()` give, on any machine?"
+    options:
+      - text: "`[0x12, 0x34, 0x56, 0x78]`"
+        correct: true
+      - "`[0x78, 0x56, 0x34, 0x12]`"
+      - "Whichever of the two the machine stores"
+      - "`[0x12345678]`"
+    explain: "`to_be_bytes` is big-endian everywhere. `to_ne_bytes` is the machine's own order, which was little-endian on the sandbox."
+
+  - id: nm-total
+    question: "How does `total_cmp` order `-0.0`, `0.0` and a positive NaN?"
+    options:
+      - text: "`-0.0` before `0.0`, and the NaN after every number, infinity included"
+        correct: true
+      - "`-0.0` and `0.0` as equal, and the NaN first"
+      - "It panics on the NaN"
+      - "As `partial_cmp` does, with NaN equal to everything"
+    explain: "It orders by the bits, flipped for negative numbers, so it's a total order; `partial_cmp` calls the two zeros equal."
+
+  - id: ce-for
+    question: "Why can't a `const fn` use a `for` loop?"
+    options:
+      - text: "A `for` loop calls `IntoIterator::into_iter` and `Iterator::next`, which aren't `const fn`s; `while` with an index works"
+        correct: true
+      - "Loops of any kind aren't allowed in a `const fn`"
+      - "A `for` loop can run forever, and a `const fn` must end"
+      - "It can, when the range is a constant"
+    explain: "A `const fn` can only call other `const fn`s, and a trait's methods aren't."
+
+  - id: ce-overflow
+    question: "`const BIG: u8 = 200 + 100;` What happens?"
+    options:
+      - text: "A compile-time error, E0080: evaluating the constant overflowed"
+        correct: true
+      - "It's 44"
+      - "It's 255"
+      - "It panics when the program uses `BIG`"
+    explain: "In a const context, what would panic at run time is an error as the crate compiles."
+
+  - id: ce-const-mut
+    question: "`const LIST: Vec<i32> = Vec::new();` then `LIST.push(1); println!(\"{}\", LIST.len());`. What's printed?"
+    options:
+      - text: "0, with a warning: each use of `LIST` is a new `Vec`, and the push went into a temporary"
+        correct: true
+      - "1"
+      - "It doesn't compile: a const can't be borrowed mutably"
+      - "It panics"
+    explain: "The Reference: constants \"are essentially inlined wherever they are used\". A `static` is one place in memory."
+
+  - id: ce-repeat
+    question: "`[Vec::new(); 3]` is E0277, `Vec<u32>: Copy` not satisfied. What makes an array of three empty `Vec`s?"
+    options:
+      - text: "`[const { Vec::new() }; 3]`: the repeated operand may be a constant instead of a `Copy` value"
+        correct: true
+      - "`[Vec::new().clone(); 3]`"
+      - "`[&Vec::new(); 3]`"
+      - "Nothing: an array's elements must be `Copy`"
+    explain: "The constant is evaluated for each element. A `const` item works too: `[EMPTY; 3]`."
+
+  - id: ce-assert
+    question: "`fn check<T>() { const { assert!(size_of::<T>() <= 8) }; }`. When does `check::<[u8; 16]>()` fail?"
+    options:
+      - text: "As the program that calls it is compiled: the block is evaluated for each `T` it's used with"
+        correct: true
+      - "When it runs, with a panic"
+      - "When `check` is defined, whatever it's called with"
+      - "Never: a `const` block is only checked in a `const fn`"
+    explain: "A plain `assert!` in the same place compiles and panics at run time."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. Each folder is a library whose types are written for you, with `todo!()`s to fill in.
+  tasks:
+    - id: p-codec
+      title: A reading on the wire
+      goal: |
+        `~/lab/exam_codec` is a library with `Reading`, a sensor reading: which sensor took it, a `Sensor` that's sent as one byte, the device it came from, a `NonZero<u16>`, and the value, an `f32`. On the wire a reading is 7 bytes, every number little-endian: the sensor's byte, the device's 2 bytes and the 4 bytes of the value's bits.
+
+        Make `Sensor` one byte whose value is the byte that's sent: 1 for `Temperature`, 2 for `Humidity` and 3 for `Pressure`. Then write `encode`, which gives a reading's 7 bytes, and `decode`, which reads the reading at the start of a buffer that may hold more after it. `decode` gives the first error it finds, in this order:
+
+        - `TooShort(n)` when the buffer holds `n` bytes, fewer than 7;
+        - `UnknownSensor(b)` when the first byte, `b`, isn't a sensor's;
+        - `NoDevice` when the device is 0.
+
+        A value comes back with exactly the bits it was sent with, `-0.0` and NaN included.
+      hints:
+        - "`#[repr(u8)]` and `Temperature = 1` make `sensor as u8` the byte."
+        - "`f32::to_bits` and `f32::from_bits` keep every bit; `to_le_bytes` and `from_le_bytes` put the bytes in order."
+        - "`NonZero::new(u16::from_le_bytes([bytes[1], bytes[2]]))` is `None` for 0: `.ok_or(DecodeError::NoDevice)?`."
+      folder: /home/learner/lab/exam_codec
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_codec/Cargo.toml ]; then
+          pkg /home/learner/lab/exam_codec
+          cat > /home/learner/lab/exam_codec/src/lib.rs <<'RS'
+        use std::num::NonZero;
+
+        /// The sensor that took a reading, sent as one byte: 1, 2 or 3.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum Sensor {
+            Temperature,
+            Humidity,
+            Pressure,
+        }
+
+        /// A reading: the sensor that took it, the device it came from and its value.
+        #[derive(Debug, Clone, Copy)]
+        pub struct Reading {
+            pub sensor: Sensor,
+            pub device: NonZero<u16>,
+            pub value: f32,
+        }
+
+        /// Why `decode` couldn't read a reading.
+        #[derive(Debug, PartialEq, Eq)]
+        pub enum DecodeError {
+            /// Fewer than 7 bytes: how many there were.
+            TooShort(usize),
+            /// A first byte that isn't a sensor's.
+            UnknownSensor(u8),
+            /// A device of 0.
+            NoDevice,
+        }
+
+        /// The reading's 7 bytes, little-endian: the sensor, the device and the value's bits.
+        pub fn encode(reading: &Reading) -> [u8; 7] {
+            todo!("encode {reading:?}")
+        }
+
+        /// The reading at the start of `bytes`.
+        pub fn decode(bytes: &[u8]) -> Result<Reading, DecodeError> {
+            todo!("decode {bytes:?}")
+        }
+        RS
+        fi
+      checks:
+        - name: encode and decode, little-endian, every bit kept
+          run: |
+            sy-test /home/learner/lab/exam_codec <<'RS'
+            use exam_codec::{Reading, Sensor, decode, encode};
+            use std::num::NonZero;
+
+            fn reading(sensor: Sensor, device: u16, value: f32) -> Reading {
+                let device = NonZero::new(device).unwrap();
+                Reading { sensor, device, value }
+            }
+
+            fn same(a: &Reading, b: &Reading) -> bool {
+                a.sensor == b.sensor && a.device == b.device && a.value.to_bits() == b.value.to_bits()
+            }
+
+            #[test]
+            fn bytes() {
+                let r = reading(Sensor::Humidity, 0x0201, 1.5);
+                assert_eq!(encode(&r), [2, 0x01, 0x02, 0x00, 0x00, 0xc0, 0x3f]);
+                let r = reading(Sensor::Pressure, 0xffff, -2.0);
+                assert_eq!(encode(&r), [3, 0xff, 0xff, 0x00, 0x00, 0x00, 0xc0]);
+                assert_eq!(Sensor::Temperature as u8, 1);
+                assert_eq!(size_of::<Sensor>(), 1);
+            }
+
+            #[test]
+            fn round_trips() {
+                let values = [0.0, -0.0, 1.5, f32::MIN_POSITIVE, f32::from_bits(1), f32::INFINITY, f32::NAN, -f32::NAN];
+                let sensors = [Sensor::Temperature, Sensor::Humidity, Sensor::Pressure];
+                for (i, &value) in values.iter().enumerate() {
+                    let device = u16::try_from(i * 9001 % 65_535 + 1).unwrap();
+                    let r = reading(sensors[i % 3], device, value);
+                    let back = decode(&encode(&r)).unwrap();
+                    assert!(same(&r, &back), "{r:?} came back as {back:?}");
+                }
+                let mut longer = encode(&reading(Sensor::Temperature, 7, 21.5)).to_vec();
+                longer.extend_from_slice(&[9, 9, 9]);
+                assert!(same(&decode(&longer).unwrap(), &reading(Sensor::Temperature, 7, 21.5)));
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: decode's errors, in order
+          run: |
+            sy-test /home/learner/lab/exam_codec <<'RS'
+            use exam_codec::{DecodeError, decode};
+
+            #[test]
+            fn errors() {
+                assert_eq!(decode(&[]).unwrap_err(), DecodeError::TooShort(0));
+                assert_eq!(decode(&[9, 0, 0, 0, 0, 0]).unwrap_err(), DecodeError::TooShort(6));
+                assert_eq!(decode(&[0, 1, 0, 0, 0, 0, 0]).unwrap_err(), DecodeError::UnknownSensor(0));
+                assert_eq!(decode(&[4, 1, 0, 0, 0, 0, 0]).unwrap_err(), DecodeError::UnknownSensor(4));
+                assert_eq!(decode(&[255, 0, 0, 0, 0, 0, 0]).unwrap_err(), DecodeError::UnknownSensor(255));
+                assert_eq!(decode(&[1, 0, 0, 0, 0, 0, 0]).unwrap_err(), DecodeError::NoDevice);
+                assert!(decode(&[1, 0, 1, 0, 0, 0, 0]).is_ok());
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_codec
+          expect: ok
+          timeout: 180
+      solution: |
+        cd /home/learner/lab/exam_codec
+        cat > src/lib.rs <<'RS'
+        use std::num::NonZero;
+
+        /// The sensor that took a reading, sent as one byte: 1, 2 or 3.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        #[repr(u8)]
+        pub enum Sensor {
+            Temperature = 1,
+            Humidity = 2,
+            Pressure = 3,
+        }
+
+        /// A reading: the sensor that took it, the device it came from and its value.
+        #[derive(Debug, Clone, Copy)]
+        pub struct Reading {
+            pub sensor: Sensor,
+            pub device: NonZero<u16>,
+            pub value: f32,
+        }
+
+        /// Why `decode` couldn't read a reading.
+        #[derive(Debug, PartialEq, Eq)]
+        pub enum DecodeError {
+            /// Fewer than 7 bytes: how many there were.
+            TooShort(usize),
+            /// A first byte that isn't a sensor's.
+            UnknownSensor(u8),
+            /// A device of 0.
+            NoDevice,
+        }
+
+        /// The reading's 7 bytes, little-endian: the sensor, the device and the value's bits.
+        pub fn encode(reading: &Reading) -> [u8; 7] {
+            let mut out = [0; 7];
+            out[0] = reading.sensor as u8;
+            out[1..3].copy_from_slice(&reading.device.get().to_le_bytes());
+            out[3..7].copy_from_slice(&reading.value.to_bits().to_le_bytes());
+            out
+        }
+
+        /// The reading at the start of `bytes`.
+        pub fn decode(bytes: &[u8]) -> Result<Reading, DecodeError> {
+            let Some(bytes) = bytes.get(..7) else {
+                return Err(DecodeError::TooShort(bytes.len()));
+            };
+            let sensor = match bytes[0] {
+                1 => Sensor::Temperature,
+                2 => Sensor::Humidity,
+                3 => Sensor::Pressure,
+                other => return Err(DecodeError::UnknownSensor(other)),
+            };
+            let device = NonZero::new(u16::from_le_bytes([bytes[1], bytes[2]]));
+            let device = device.ok_or(DecodeError::NoDevice)?;
+            let bits = u32::from_le_bytes(bytes[3..7].try_into().unwrap());
+            Ok(Reading {
+                sensor,
+                device,
+                value: f32::from_bits(bits),
+            })
+        }
+        RS
+        cargo build
+
+    - id: p-download
+      title: A download's states
+      goal: |
+        `~/lab/exam_download` is a library with `Download`, a download's state, which holds its URL in every state and its data in two. Its methods are `todo!()`s. Write them, so that the URL and the data move from state to state, never copied:
+
+        - `new(url)` is `Queued`;
+        - `start` makes a `Queued` download `Running`, with no data yet;
+        - `receive(chunk)` adds a chunk to a `Running` download's data;
+        - `finish` makes a `Running` download `Done`, with its data;
+        - `fail(error)` makes a download that isn't `Done` `Failed`, with the error;
+        - `take_data` gives a `Done` download's data, and leaves it `Done` with none, or gives `None` for any other state;
+        - `same_state(other)` says whether two downloads are in the same state, whatever their URLs and data.
+
+        A method called in a state it has no move for leaves the download as it is.
+      hints:
+        - "`mem::replace(self, Download::Queued { url: String::new() })` takes the state out, and `String::new()` doesn't allocate."
+        - "`mem::take(data)` on the `&mut Vec<u8>` a `match` on `self` gives takes the data and leaves an empty `Vec`."
+        - "`mem::discriminant` compares variants and ignores their fields."
+      folder: /home/learner/lab/exam_download
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_download/Cargo.toml ]; then
+          pkg /home/learner/lab/exam_download
+          cat > /home/learner/lab/exam_download/src/lib.rs <<'RS'
+        /// A download's state. Every state holds the URL, and `Running` and `Done` the data so far.
+        #[derive(Debug, PartialEq)]
+        pub enum Download {
+            Queued { url: String },
+            Running { url: String, data: Vec<u8> },
+            Done { url: String, data: Vec<u8> },
+            Failed { url: String, error: String },
+        }
+
+        impl Download {
+            /// A queued download of `url`.
+            pub fn new(url: String) -> Download {
+                todo!("queue {url}")
+            }
+
+            /// Queued to Running, with no data.
+            pub fn start(&mut self) {
+                todo!("start {self:?}")
+            }
+
+            /// Adds `chunk` to a Running download's data.
+            pub fn receive(&mut self, chunk: &[u8]) {
+                todo!("receive {chunk:?} in {self:?}")
+            }
+
+            /// Running to Done, with the data.
+            pub fn finish(&mut self) {
+                todo!("finish {self:?}")
+            }
+
+            /// Any state but Done to Failed, with `error`.
+            pub fn fail(&mut self, error: &str) {
+                todo!("fail {self:?} with {error}")
+            }
+
+            /// A Done download's data, leaving it Done with none, or `None` in any other state.
+            pub fn take_data(&mut self) -> Option<Vec<u8>> {
+                todo!("take the data of {self:?}")
+            }
+
+            /// Whether `self` and `other` are in the same state, whatever their URLs and data.
+            pub fn same_state(&self, other: &Download) -> bool {
+                todo!("compare {self:?} with {other:?}")
+            }
+        }
+        RS
+        fi
+      checks:
+        - name: Every move, and the moves that aren't there
+          run: |
+            sy-test /home/learner/lab/exam_download <<'RS'
+            use exam_download::Download;
+
+            fn url() -> String {
+                "https://example.com/a".to_string()
+            }
+
+            #[test]
+            fn happy_path() {
+                let mut d = Download::new(url());
+                assert_eq!(d, Download::Queued { url: url() });
+                d.start();
+                d.receive(b"ab");
+                d.receive(b"cd");
+                assert_eq!(d, Download::Running { url: url(), data: b"abcd".to_vec() });
+                d.finish();
+                assert_eq!(d, Download::Done { url: url(), data: b"abcd".to_vec() });
+                assert_eq!(d.take_data(), Some(b"abcd".to_vec()));
+                assert_eq!(d, Download::Done { url: url(), data: Vec::new() });
+            }
+
+            #[test]
+            fn failures() {
+                let mut d = Download::new(url());
+                d.fail("no route");
+                assert_eq!(d, Download::Failed { url: url(), error: "no route".to_string() });
+                let mut d = Download::new(url());
+                d.start();
+                d.receive(b"x");
+                d.fail("reset");
+                assert_eq!(d, Download::Failed { url: url(), error: "reset".to_string() });
+                let mut d = Download::new(url());
+                d.start();
+                d.finish();
+                d.fail("late");
+                assert_eq!(d, Download::Done { url: url(), data: Vec::new() });
+            }
+
+            #[test]
+            fn no_move() {
+                let mut d = Download::new(url());
+                d.receive(b"x");
+                d.finish();
+                assert_eq!(d.take_data(), None);
+                assert_eq!(d, Download::Queued { url: url() });
+                d.start();
+                d.start();
+                assert_eq!(d, Download::Running { url: url(), data: Vec::new() });
+                d.finish();
+                d.receive(b"x");
+                d.start();
+                assert_eq!(d, Download::Done { url: url(), data: Vec::new() });
+            }
+
+            #[test]
+            fn nothing_copied() {
+                let u = url();
+                let at = u.as_ptr();
+                let mut d = Download::new(u);
+                d.start();
+                d.receive(&[7; 64]);
+                let Download::Running { data, .. } = &d else { panic!("{d:?}") };
+                let data_at = data.as_ptr();
+                d.finish();
+                let Download::Done { url, data } = &d else { panic!("{d:?}") };
+                assert_eq!(url.as_ptr(), at, "the URL was copied");
+                assert_eq!(data.as_ptr(), data_at, "the data was copied");
+                let taken = d.take_data().unwrap();
+                assert_eq!(taken.as_ptr(), data_at, "take_data copied the data");
+            }
+
+            #[test]
+            fn states() {
+                let a = Download::Running { url: "a".to_string(), data: vec![1] };
+                let b = Download::Running { url: "b".to_string(), data: Vec::new() };
+                assert!(a.same_state(&b));
+                assert!(!a.same_state(&Download::Done { url: "a".to_string(), data: vec![1] }));
+                assert!(Download::new(url()).same_state(&Download::new("x".to_string())));
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_download
+          expect: ok
+          timeout: 180
+      solution: |
+        cd /home/learner/lab/exam_download
+        cat > src/lib.rs <<'RS'
+        use std::mem;
+
+        /// A download's state. Every state holds the URL, and `Running` and `Done` the data so far.
+        #[derive(Debug, PartialEq)]
+        pub enum Download {
+            Queued { url: String },
+            Running { url: String, data: Vec<u8> },
+            Done { url: String, data: Vec<u8> },
+            Failed { url: String, error: String },
+        }
+
+        impl Download {
+            /// A queued download of `url`.
+            pub fn new(url: String) -> Download {
+                Download::Queued { url }
+            }
+
+            /// Takes the state out of `self`, leaving a placeholder that doesn't allocate.
+            fn take(&mut self) -> Download {
+                mem::replace(self, Download::Queued { url: String::new() })
+            }
+
+            /// Queued to Running, with no data.
+            pub fn start(&mut self) {
+                *self = match self.take() {
+                    Download::Queued { url } => Download::Running {
+                        url,
+                        data: Vec::new(),
+                    },
+                    other => other,
+                };
+            }
+
+            /// Adds `chunk` to a Running download's data.
+            pub fn receive(&mut self, chunk: &[u8]) {
+                if let Download::Running { data, .. } = self {
+                    data.extend_from_slice(chunk);
+                }
+            }
+
+            /// Running to Done, with the data.
+            pub fn finish(&mut self) {
+                *self = match self.take() {
+                    Download::Running { url, data } => Download::Done { url, data },
+                    other => other,
+                };
+            }
+
+            /// Any state but Done to Failed, with `error`.
+            pub fn fail(&mut self, error: &str) {
+                *self = match self.take() {
+                    done @ Download::Done { .. } => done,
+                    Download::Queued { url }
+                    | Download::Running { url, .. }
+                    | Download::Failed { url, .. } => Download::Failed {
+                        url,
+                        error: error.to_string(),
+                    },
+                };
+            }
+
+            /// A Done download's data, leaving it Done with none, or `None` in any other state.
+            pub fn take_data(&mut self) -> Option<Vec<u8>> {
+                match self {
+                    Download::Done { data, .. } => Some(mem::take(data)),
+                    _ => None,
+                }
+            }
+
+            /// Whether `self` and `other` are in the same state, whatever their URLs and data.
+            pub fn same_state(&self, other: &Download) -> bool {
+                mem::discriminant(self) == mem::discriminant(other)
+            }
+        }
+        RS
+        cargo build
+
+    - id: p-version
+      title: A version parsed at compile time
+      goal: |
+        `~/lab/exam_version` is a library with `Version`, a `MAJOR.MINOR.PATCH` version, and `Version::parse`, a `todo!()`. Write `parse` as a `const fn`, so that a version in a constant is parsed as the crate compiles: `CURRENT` uses it.
+
+        `parse` takes three decimal numbers, each of one digit or more and each fitting a `u16`, with a `.` between them and nothing else. It panics on anything else, which in a constant is an error at compile time: `"1.2"`, `"1.2.3.4"`, `"1..3"`, `"v1.2.3"`, `"1.2.3 "` and `"70000.0.0"` are all wrong.
+      hints:
+        - "A `const fn` can't use `for` or `str::split`. Walk `text.as_bytes()` with `while` and an index."
+        - "Keep the number so far in a `u32`, `value * 10 + (byte - b'0') as u32`, and panic as soon as it's over 65535, before it can overflow."
+        - "`panic!(\"...\")` with a plain message is allowed in a `const fn`. As a constant is evaluated, it becomes error E0080."
+      folder: /home/learner/lab/exam_version
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_version/Cargo.toml ]; then
+          pkg /home/learner/lab/exam_version
+          cat > /home/learner/lab/exam_version/src/lib.rs <<'RS'
+        /// A `MAJOR.MINOR.PATCH` version.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+        pub struct Version {
+            pub major: u16,
+            pub minor: u16,
+            pub patch: u16,
+        }
+
+        impl Version {
+            /// Parses `MAJOR.MINOR.PATCH`: three decimal numbers that fit a `u16`, with a `.` between
+            /// them and nothing else. Panics on anything else.
+            pub fn parse(text: &str) -> Version {
+                todo!("parse {text}")
+            }
+        }
+
+        /// This crate's version, parsed as it compiles.
+        pub const CURRENT: Version = Version::parse("2.13.0");
+        RS
+        fi
+      checks:
+        - name: parse works in constants and at run time
+          run: |
+            sy-test /home/learner/lab/exam_version <<'RS'
+            use exam_version::{CURRENT, Version};
+
+            const V: Version = Version::parse("1.20.3");
+            const MAX: Version = Version::parse("65535.65535.65535");
+
+            fn v(major: u16, minor: u16, patch: u16) -> Version {
+                Version { major, minor, patch }
+            }
+
+            #[test]
+            fn constants() {
+                assert_eq!(CURRENT, v(2, 13, 0));
+                assert_eq!(V, v(1, 20, 3));
+                assert_eq!(MAX, v(65535, 65535, 65535));
+            }
+
+            #[test]
+            fn at_run_time() {
+                let texts = [String::from("0.0.0"), format!("{}.{}.{}", 10, 0, 7), String::from("007.08.9")];
+                let parsed: Vec<Version> = texts.iter().map(|t| Version::parse(t)).collect();
+                assert_eq!(parsed, [v(0, 0, 0), v(10, 0, 7), v(7, 8, 9)]);
+                assert!(Version::parse("1.10.0") > Version::parse("1.9.9"));
+            }
+
+            #[test]
+            fn wrong() {
+                for text in ["1.2", "1.2.3.4", "1..3", "v1.2.3", "1.2.3 ", "70000.0.0", "", ".1.2", "1.2.", "65536.0.0", "1.2.99999999999"] {
+                    let result = std::panic::catch_unwind(|| Version::parse(text));
+                    assert!(result.is_err(), "{text:?} parsed as {:?}", result.unwrap());
+                }
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: A wrong version in a constant is a compile-time error
+          run: |
+            rm -rf /var/cache/sy-grade/exam-version-bad && mkdir -p /var/cache/sy-grade/exam-version-bad/src/bin
+            cp /home/learner/lab/exam_version/Cargo.toml /var/cache/sy-grade/exam-version-bad/
+            cp -r /home/learner/lab/exam_version/src/. /var/cache/sy-grade/exam-version-bad/src/
+            printf 'const BAD: exam_version::Version = exam_version::Version::parse("1.2");\n\nfn main() {\n    println!("{:?}", BAD);\n}\n' > /var/cache/sy-grade/exam-version-bad/src/bin/bad.rs
+            sy-build /var/cache/sy-grade/exam-version-bad
+          expect: E0080
+          timeout: 180
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_version
+          expect: ok
+          timeout: 180
+      solution: |
+        cd /home/learner/lab/exam_version
+        cat > src/lib.rs <<'RS'
+        /// A `MAJOR.MINOR.PATCH` version.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+        pub struct Version {
+            pub major: u16,
+            pub minor: u16,
+            pub patch: u16,
+        }
+
+        impl Version {
+            /// Parses `MAJOR.MINOR.PATCH`: three decimal numbers that fit a `u16`, with a `.` between
+            /// them and nothing else. Panics on anything else.
+            pub const fn parse(text: &str) -> Version {
+                let bytes = text.as_bytes();
+                let mut parts = [0u16; 3];
+                let mut part = 0;
+                let mut value: u32 = 0;
+                let mut digits = 0;
+                let mut i = 0;
+                while i < bytes.len() {
+                    let byte = bytes[i];
+                    if byte == b'.' {
+                        if digits == 0 || part == 2 {
+                            panic!("a version is three numbers with a . between them");
+                        }
+                        parts[part] = value as u16;
+                        part += 1;
+                        value = 0;
+                        digits = 0;
+                    } else if byte.is_ascii_digit() {
+                        value = value * 10 + (byte - b'0') as u32;
+                        if value > u16::MAX as u32 {
+                            panic!("a version's numbers are 65535 at most");
+                        }
+                        digits += 1;
+                    } else {
+                        panic!("a version has only digits and dots");
+                    }
+                    i += 1;
+                }
+                if digits == 0 || part != 2 {
+                    panic!("a version is three numbers with a . between them");
+                }
+                parts[2] = value as u16;
+                Version {
+                    major: parts[0],
+                    minor: parts[1],
+                    patch: parts[2],
+                }
+            }
+        }
+
+        /// This crate's version, parsed as it compiles.
+        pub const CURRENT: Version = Version::parse("2.13.0");
+        RS
+        cargo build

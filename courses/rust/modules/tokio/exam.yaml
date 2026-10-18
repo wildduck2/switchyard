@@ -1,0 +1,814 @@
+id: tokio-exam
+title: "[[tokio]] exam: Tokio"
+intro: |
+  The practical part asks you to batch numbers from a channel, by count and by time, with `select!`; to fix a line server that serves one client at a time and takes each read for a line; and to shut a server down on Ctrl-C, saying bye to every client first.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: ht-lazy
+    question: "In `#[tokio::main] async fn main() { let f = say_hi(); }`, `say_hi` is an `async fn` that prints `hi`. What does the program print?"
+    options:
+      - text: "Nothing: `say_hi()` only made a future, and nothing awaits or spawns `f`"
+        correct: true
+      - "`hi`: `#[tokio::main]` awaits every future made in `main`"
+      - "`hi`, when the runtime shuts down at the end of `main`"
+      - "`hi`, on one of the runtime's worker threads, while `main` returns"
+    explain: "Calling an `async fn` runs none of its body. The runtime runs what's awaited, or spawned as a task."
+
+  - id: ht-expand
+    question: "Which is closest to what `#[tokio::main]` makes of `async fn main() { body }`?"
+    options:
+      - text: "`fn main() { Builder::new_multi_thread().enable_all().build().unwrap().block_on(async { body }) }`"
+        correct: true
+      - "`fn main() { Builder::new_current_thread().build().unwrap().block_on(async { body }) }`"
+      - "`fn main() { tokio::spawn(async { body }); }`"
+      - "`fn main() { futures::executor::block_on(async { body }) }`"
+    explain: "A multi-thread runtime with every driver on, I/O and time, and `block_on` running the body on the main thread. `flavor = \"current_thread\"` gives `new_current_thread` instead."
+
+  - id: ht-env
+    question: "A program with a plain `#[tokio::main]` starts 2 workers on the sandbox. Run as `TOKIO_WORKER_THREADS=3 cargo run`, how many does it start?"
+    options:
+      - text: "3: when the code doesn't set a count, the variable does"
+        correct: true
+      - "2: the sandbox's CPU limit caps the count"
+      - "4, one per CPU `nproc` shows: the variable turns the limit off"
+      - "4: the 3 workers, and the main thread"
+    explain: "Without a count in the attribute or the `Builder`, `TOKIO_WORKER_THREADS` sets it, and without that, `available_parallelism()` does. A count in the code wins over both."
+
+  - id: ht-enable-io
+    question: "A runtime from `Builder::new_multi_thread().enable_io().build()` connects a `TcpStream` fine, and panics at a `sleep`. Why?"
+    options:
+      - text: "`enable_io` turns on the I/O driver only; timers need `enable_time`, or `enable_all` for both"
+        correct: true
+      - "A multi-thread runtime can't sleep; `sleep` needs a current-thread one"
+      - "`sleep` blocks the worker thread, and the runtime panics to stop it"
+      - "The I/O driver and the timer can't both run; `enable_io` turns the timer off"
+    explain: "A `Builder` turns no driver on by itself. The panic says `timers are disabled`."
+
+  - id: sp-abort
+    question: "A spawned task sleeps for a second. Main calls `handle.abort()`, then `handle.await`. What does the `await` give, and when?"
+    options:
+      - text: "At once, an `Err(JoinError)` that's cancelled: the task was dropped at its `.await`"
+        correct: true
+      - "`Ok(())`, after the second: `abort` lets the sleep finish first"
+      - "An `Err(JoinError)` after the second, when the task reaches its next `.await`"
+      - "It panics: an aborted handle can't be awaited"
+    explain: "A task can only be stopped at an `.await`. This one was asleep at one, so it was dropped there, and the rest of its body never ran."
+
+  - id: sp-static
+    question: "`tokio::spawn` needs a `'static` future. `v` is a `Vec<i32>` in `main`. Which of these can it take?"
+    options:
+      - text: "`async move { println!(\"{}\", v.len()) }`"
+        correct: true
+      - "`async { println!(\"{}\", v.len()) }`"
+      - "`let r = &v;`, then `async move { println!(\"{}\", r.len()) }`"
+      - "`async { println!(\"{}\", (&v).len()) }`"
+    explain: "With `move`, the task owns `v`, and holds nothing borrowed from `main`. The others borrow `v`, through a reference that may die before the task does: E0373 or E0597."
+
+  - id: sp-rc-scope
+    question: "A spawned task makes an `Rc`, prints it, and then awaits `yield_now()`. `tokio::spawn` refuses it. What makes it compile, keeping the `Rc`?"
+    options:
+      - text: "Making and printing the `Rc` in a block `{ ... }` that ends before the `.await`"
+        correct: true
+      - "Calling `drop(rc);` right before the `.await`"
+      - "Adding `move` to the async block"
+      - "Awaiting `yield_now()` before making the `Rc` and after printing it, in the same scope"
+    explain: "The task is `Send` if nothing it holds at an `.await` isn't. The block drops the `Rc` before the `.await`, so the future doesn't hold it there. A `drop(rc);` isn't enough: the compiler decides what the future holds by scope."
+
+  - id: ss-arc
+    question: "In `type Db = Arc<Mutex<HashMap<String, Bytes>>>`, what does the `Arc` give that the `Mutex` doesn't?"
+    options:
+      - text: "Shared ownership: each connection's task holds a handle to the one map, which lives while any of them does"
+        correct: true
+      - "The right to change the map"
+      - "Locking without blocking the thread"
+      - "A copy of the map for each task, so they don't wait on each other"
+    explain: "`Arc` shares, and gives read-only access; the `Mutex` lets one task at a time change what's inside. The accept loop clones the `Arc` for each task: a handle, not the map."
+
+  - id: ss-scope-fix
+    question: "A task runs `let mut n = counter.lock().unwrap(); *n += 1;` and then `save().await`, and `tokio::spawn` refuses it: the std `MutexGuard` isn't `Send`. What fixes it, keeping std's `Mutex`?"
+    options:
+      - text: "Locking and adding in a block `{ ... }`, or a plain `fn`, that ends before the `.await`"
+        correct: true
+      - "Wrapping `counter` in another `Arc`"
+      - "Running the task with `spawn_blocking`"
+      - "Calling `save()` before `lock()`, in the same scope as the guard"
+    explain: "The guard's scope must end before the `.await`. A `drop(n);` isn't enough: the compiler decides what the future holds by scope."
+
+  - id: ss-tokio-mutex
+    question: "When is `tokio::sync::Mutex` worth its cost over std's?"
+    options:
+      - text: "When the guard must be held across an `.await`, as with a database connection used for a whole request"
+        correct: true
+      - "Always, in async code: std's `Mutex` blocks the runtime's threads"
+      - "For a `HashMap` many tasks change at once"
+      - "Never: it deadlocks on a current-thread runtime"
+    explain: "\"The primary use case for the async mutex is to provide shared mutable access to IO resources such as a database connection.\" For a map locked briefly and never across an `.await`, std's is the better fit."
+
+  - id: ch-ask
+    question: "Tasks send commands to a manager task over an `mpsc` channel. How does a task get the answer to its own command back?"
+    options:
+      - text: "It sends a `oneshot::Sender` in the command, and awaits the matching `Receiver`"
+        correct: true
+      - "It clones the manager's `mpsc::Receiver` and reads the answer from it"
+      - "The manager sends every answer on a `broadcast` channel, and each task picks out its own"
+      - "It awaits the `send(...)` on the `mpsc` channel, which returns the answer"
+    explain: "One value, from one task to one other: a `oneshot`. An `mpsc` receiver can't be cloned, and the manager answers each asker on that asker's own channel."
+
+  - id: ch-never-ends
+    question: "Main makes `(tx, rx)` with `mpsc::channel(32)`, moves a clone of `tx` into each of two tasks, and loops on `rx.recv().await`. Both tasks finish, and the loop never ends. Why?"
+    options:
+      - text: "Main still holds `tx`: a `Sender` is alive, so `recv` waits for a message that may yet come"
+        correct: true
+      - "`recv` returns `None` only when the channel's 32 places have all been used"
+      - "The tasks' clones are still alive: a `Sender` moved into a task outlives it"
+      - "An `mpsc` loop never ends by itself; it needs a `break`"
+    explain: "`recv` returns `None` once every `Sender` is gone and the channel is empty. `drop(tx)` after the spawns, or moving `tx` itself into the last task, fixes it."
+
+  - id: ch-watch
+    question: "Many tasks need the current settings, and only the newest matter: a task that missed two updates should see just the last one. Which channel fits?"
+    options:
+      - text: "`watch`"
+        correct: true
+      - "`broadcast`"
+      - "`mpsc`"
+      - "`oneshot`"
+    explain: "A `watch` channel keeps only the latest value, and each receiver sees it when it looks. A `broadcast` receiver gets every value, or `Lagged` for the ones it missed."
+
+  - id: ch-broadcast-full
+    question: "A `broadcast` channel is full, because one receiver is behind. What does `send` do?"
+    options:
+      - text: "It doesn't wait: the oldest value is dropped to make room, and the slow receiver gets `Err(Lagged(n))` for what it missed"
+        correct: true
+      - "It waits, as an `mpsc` send does, until the slow receiver reads"
+      - "It returns an error, and the value isn't sent"
+      - "It drops the slow receiver, and sends to the others"
+    explain: "`broadcast::Sender::send` isn't async. A lagging receiver isn't closed: its next `recv` goes on from the oldest value the channel still has."
+
+  - id: io-split
+    question: "Why can the echo task use `socket.split()`, which costs nothing, rather than `into_split()`?"
+    options:
+      - text: "Both halves stay in the one task that split the socket, which is all `split`'s borrowed halves allow"
+        correct: true
+      - "`split` is for reading, and `into_split` for writing"
+      - "`into_split` closes the socket when one half is dropped"
+      - "`split` gives halves that can go to two tasks, without an `Arc`"
+    explain: "\"Because a reference is used, both handles must stay on the **same** task that `split()` was called from.\" Halves for two tasks are `into_split`'s, owned, for the cost of an `Arc`."
+
+  - id: io-split-drop
+    question: "A client's writing task, with `wr` from `io::split`, writes two lines and ends, dropping `wr` without `shutdown()`. Does the server see the end of the stream?"
+    options:
+      - text: "No: dropping a half from `io::split` doesn't close the connection, and the reading half still holds it"
+        correct: true
+      - "Yes: dropping `wr` shuts down the sending side"
+      - "Yes, once the reading half has read everything"
+      - "No: the server sees the end only when the client process exits, whatever the client does"
+    explain: "\"`io::split` does not close the connection on drop.\" `wr.shutdown().await` sends the end of the stream; the server's read then returns 0."
+
+  - id: io-read-to-end
+    question: "A client calls `socket.read_to_end(&mut buf).await` on a `TcpStream`. When does it return?"
+    options:
+      - text: "When the other side ends its sending side, or closes: it reads until the end of the stream"
+        correct: true
+      - "After the first read that brings any bytes"
+      - "When `buf` is full"
+      - "When a read brings a `\\n`"
+    explain: "It reads until a read returns 0. A server that keeps the connection open after its answer leaves the client waiting."
+
+  - id: fr-advance
+    question: "`parse_frame` parses a frame of `len` bytes, and then calls `self.buffer.advance(len)`. What would happen without the `advance`?"
+    options:
+      - text: "The frame would stay at the front of the buffer: each `read_frame` would return the same frame again"
+        correct: true
+      - "The buffer would grow without end, though the frames would come out right"
+      - "`read_buf` would overwrite the frame with the next bytes"
+      - "Nothing: `Frame::parse` takes the bytes out of the buffer itself"
+    explain: "`parse` reads through a `Cursor`, which moves its own position, not the buffer's. `advance` drops the frame's bytes from the front, and the next frame starts there."
+
+  - id: fr-incomplete
+    question: "`Frame::check` gives `Err(Incomplete)` on one buffer, and a protocol error, `invalid frame type byte`, on another. How should `read_frame` treat each?"
+    options:
+      - text: "`Incomplete`: read more and check again. The protocol error: give up on the connection, since more bytes won't fix it"
+        correct: true
+      - "Both: read more and check again"
+      - "Both: return an error, since the frame is broken either way"
+      - "`Incomplete`: return `Ok(None)` at once. The protocol error: skip a byte and check again"
+    explain: "`Incomplete` means not yet: the start of a frame is there. `Ok(None)` is for the end of the stream with nothing buffered."
+
+  - id: fr-read-buf
+    question: "Why does `Connection` read with `read_buf` into a `BytesMut`, not with `read` into a `Vec<u8>`?"
+    options:
+      - text: "`read_buf` writes into the buffer's free room and moves its end itself, and the `BytesMut` grows when it's full; with `read`, all that is yours to do"
+        correct: true
+      - "`read` can't read from a `TcpStream`"
+      - "A `Vec<u8>` can't hold bytes that aren't UTF-8"
+      - "`read_buf` waits for a whole frame; `read` returns what has arrived"
+    explain: "With `read` and a `Vec`, you pass the empty part yourself, grow it yourself, and zero it first. `read_buf` brings what has arrived, and no more, as `read` does."
+
+  - id: sl-sleep-loop
+    question: "A loop's `select!` races `rx.recv()` and `sleep(Duration::from_secs(1))`, meant to print a status once a second. Messages come every 500ms. How often does the status print?"
+    options:
+      - text: "Never: each time round the loop makes a new `sleep`, so each message starts the second over"
+        correct: true
+      - "Once a second, as meant"
+      - "Every 500ms, with each message"
+      - "Once, after the first second, and then never"
+    explain: "The losing branch's future is dropped, and made again next time. A timer that must keep its own pace is made once, before the loop: an `interval`, whose `tick()` is cancel safe."
+
+  - id: sl-disabled
+    question: "A `select!` branch is `Some(v) = rx.recv()`. The channel closes, and `recv` gives `None`. What happens?"
+    options:
+      - text: "The branch is disabled for that `select!`, which waits on the others; with none left, `else` runs, or without it the macro panics"
+        correct: true
+      - "The `select!` returns `None`"
+      - "The branch's handler runs with `v` unset"
+      - "`recv` is polled again until it gives `Some`"
+    explain: "\"The select! macro panics if all branches are disabled and there is no provided else branch.\" `else => break` ends a loop when every channel has closed."
+
+  - id: sl-cancel-safe
+    question: "Which of these loses nothing as a branch of a `select!` in a loop, when another branch wins?"
+    options:
+      - text: "`rx.recv()` on an `mpsc` receiver"
+        correct: true
+      - "`socket.read_exact(&mut buf)`"
+      - "`socket.write_all(&reply)`"
+      - "`socket.read_to_end(&mut buf)`"
+    explain: "Dropped before a message arrives, `recv` took nothing. A `read_exact` dropped halfway has taken bytes from the socket that nobody has; a `write_all` may have sent part of the reply."
+
+  - id: sl-borrow
+    question: "Why can a `select!` branch use `&mut operation`, a borrow of a local, when `tokio::spawn` can't take a borrowed future?"
+    options:
+      - text: "The branches run in the task the `select!` is in, concurrently but not in parallel, and end before the `select!` does"
+        correct: true
+      - "`select!` copies its branches' futures"
+      - "`select!` runs each branch on a thread of its own, scoped like `thread::scope`"
+      - "The borrow is `'static` inside a `select!`"
+    explain: "\"Each branch's async expression may borrow data and operate concurrently.\" A spawned task may outlive the function that spawned it, so it must own its data."
+
+  - id: sl-filter-take
+    question: "`stream::iter(1..=10).filter(|n| n % 3 == 0).take(2).map(|n| n + 1)`, collected into a `Vec`. What is it?"
+    options:
+      - text: "`[4, 7]`"
+        correct: true
+      - "`[3, 6]`"
+      - "`[4]`"
+      - "`[2, 3]`"
+    explain: "`filter` lets 3, 6 and 9 through, `take(2)` keeps 3 and 6 and then ends the stream, and `map` adds one to each."
+
+  - id: sl-test-util
+    question: "`#[tokio::test(start_paused = true)]` doesn't compile in a package whose `tokio` has `features = [\"full\"]`. Why?"
+    options:
+      - text: "Pausing time needs tokio's `test-util` feature, which `full` doesn't include"
+        correct: true
+      - "`start_paused` works only in `#[tokio::main]`"
+      - "Paused time needs a multi-thread runtime, and tests use a current-thread one"
+      - "`full` includes `test-util`, but tests need it under `[dependencies]`, not `[dev-dependencies]`"
+    explain: "`cargo add --dev tokio@1.53.3 -F test-util` adds it for tests only. Cargo merges the features, so tests get `full` and `test-util`."
+
+  - id: gs-child
+    question: "A server gives each connection `token.child_token()`. One connection's child token is cancelled. What else is cancelled?"
+    options:
+      - text: "Nothing: cancelling a child leaves its parent, and the other children, alone"
+        correct: true
+      - "The parent, and so every connection"
+      - "Every other child, but not the parent"
+      - "The parent only"
+    explain: "Cancelling the parent cancels its children; cancelling a clone cancels the token it was cloned from. A child is the way to stop one connection without stopping the server."
+
+  - id: gs-only-tells
+    question: "`token.cancel()` is called. What happens to a running task that has the token but never looks at `cancelled()` or `is_cancelled()`?"
+    options:
+      - text: "Nothing: the token only tells; each task stops itself when it sees it"
+        correct: true
+      - "It's aborted at its next `.await`"
+      - "It panics"
+      - "It's aborted at once, wherever it is"
+    explain: "\"With Cancellation Tokens, you don't have to shut down a task immediately when the token is cancelled.\" Each task decides when, and can save first."
+
+  - id: gs-joinset-err
+    question: "A `JoinSet` holds three tasks, and one of them panics. What does `join_next()` give, call after call?"
+    options:
+      - text: "`Some(Ok(...))` for each task that returned and `Some(Err(...))` for the one that panicked, in the order they finished, then `None`"
+        correct: true
+      - "It panics too, at the call that reaches the panicked task"
+      - "`Some(Ok(...))` for the two that returned, then `None`, skipping the panic"
+      - "The three results in the order the tasks were spawned, then `None`"
+    explain: "`None` means the set is empty. `len()` counts the tasks still in the set."
+
+  - id: gs-tracker
+    question: "A server spawns each connection on a `JoinSet` and never calls `join_next`, and runs for weeks. What does a `TaskTracker` do better here?"
+    options:
+      - text: "It forgets a task once it exits; the `JoinSet` keeps each finished task's result until it's joined"
+        correct: true
+      - "It aborts its tasks when it's dropped"
+      - "It runs its tasks on a thread of their own"
+      - "It returns the tasks' results in the order they were spawned"
+    explain: "\"A JoinSet keeps track of the return value of every inserted task.\" And \"unlike JoinSet, dropping a TaskTracker does not abort the tasks.\""
+
+  - id: gs-background
+    question: "A script starts `./server &` and later runs `kill -INT $!`. The server doesn't listen for Ctrl-C. What happens to it?"
+    options:
+      - text: "Nothing: a script's background jobs start with SIGINT ignored"
+        correct: true
+      - "It ends, with exit status 130"
+      - "It ends, with exit status 0"
+      - "It panics with `received SIGINT`"
+    explain: "tokio's `ctrl_c()` installs a handler that replaces the ignore, so a server that listens gets the signal. One that doesn't would need SIGTERM, `kill`'s default, to stop."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`.
+  tasks:
+    - id: p-batch
+      title: Batches, by count and by time
+      goal: |
+        `~/lab/exam_batch` has a function to finish in `src/lib.rs`: `batch` takes numbers from a channel, `rx`, and sends them on in batches, `Vec<u32>`s, on another, `out`:
+
+        - a batch goes as soon as it holds `size` numbers;
+        - a number never waits longer than `every`: every `every`, the numbers waiting go as a batch, if there are any; an empty batch is never sent;
+        - when `rx` closes, the numbers left go as a last batch, if there are any, and `batch` returns.
+
+        Don't change `main`. With `size` 3 and `every` 300ms, it waits 50ms, sends 1 to 5 at once, waits 450ms, sends 6 and 7, and closes the channel. `cargo run` prints:
+
+        ```
+        batch [1, 2, 3]
+        batch [4, 5]
+        batch [6, 7]
+        ```
+      hints:
+        - "Make a `time::interval(every)` once, before the loop, and `select!` on `rx.recv()` and `ticks.tick()` in it: a `sleep` made in the loop would start over with each number. An interval's first tick completes at once; `time::interval_at(Instant::now() + every, every)` starts it `every` later."
+        - "Take `rx.recv()`'s `Option` whole, `n = rx.recv()`, and match it in the handler: `None` means the channel has closed. A pattern `Some(n) = rx.recv()` would only disable the branch, and the tick's branch never is, so an `else` would never run."
+        - "`std::mem::take(&mut waiting)` gives the `Vec` and leaves an empty one in its place."
+      folder: /home/learner/lab/exam_batch
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_batch/Cargo.toml ]; then
+          pkg /home/learner/lab/exam_batch
+          cat > /home/learner/lab/exam_batch/src/lib.rs <<'RS'
+        use std::time::Duration;
+        use tokio::sync::mpsc;
+
+        /// Takes numbers from `rx`, and sends them on `out` in batches: a batch goes as soon as it
+        /// holds `size` numbers, and every `every`, the numbers waiting go as a batch, if there are
+        /// any. When `rx` closes, the numbers left go as a last batch, if there are any, and it
+        /// returns.
+        pub async fn batch(mut rx: mpsc::Receiver<u32>, out: mpsc::Sender<Vec<u32>>, size: usize, every: Duration) {
+            todo!()
+        }
+        RS
+          cat > /home/learner/lab/exam_batch/src/main.rs <<'RS'
+        use exam_batch::batch;
+        use std::time::Duration;
+        use tokio::sync::mpsc;
+        use tokio::time::sleep;
+
+        #[tokio::main]
+        async fn main() {
+            let (tx, rx) = mpsc::channel(16);
+            let (out_tx, mut out) = mpsc::channel(16);
+            tokio::spawn(batch(rx, out_tx, 3, Duration::from_millis(300)));
+            tokio::spawn(async move {
+                sleep(Duration::from_millis(50)).await;
+                for n in 1..=5 {
+                    tx.send(n).await.unwrap();
+                }
+                sleep(Duration::from_millis(450)).await;
+                tx.send(6).await.unwrap();
+                tx.send(7).await.unwrap();
+                // tx is dropped here, and the channel closes
+            });
+            while let Some(numbers) = out.recv().await {
+                println!("batch {numbers:?}");
+            }
+        }
+        RS
+        fi
+      checks:
+        - name: cargo run prints the three batches
+          run: |
+            cd /home/learner/lab/exam_batch || exit 1
+            cargo build -q 2>/var/cache/sy-grade/exam_batch.err || { grep -m 1 -E '^error' /var/cache/sy-grade/exam_batch.err; exit 0; }
+            timeout 20 ./target/debug/exam_batch 2>/var/cache/sy-grade/exam_batch.run
+            status=$?
+            [ $status -eq 124 ] && echo "it didn't end in 20 seconds"
+            [ $status -ne 0 ] && [ $status -ne 124 ] && grep -m 1 panicked /var/cache/sy-grade/exam_batch.run
+            true
+          expect: |
+            batch [1, 2, 3]
+            batch [4, 5]
+            batch [6, 7]
+          timeout: 120
+        - name: Batches go by count, by time and at the close, and never empty
+          run: |
+            # a test of the learner's library, with time paused: the clock moves only when every task waits
+            d=/var/cache/sy-grade/exam_batch
+            rm -rf $d && mkdir -p $d && cp -r /home/learner/lab/exam_batch/src /home/learner/lab/exam_batch/Cargo.toml $d/ && cd $d || exit 1
+            # the test's tokio, with paused time, in place of any dev-dependencies the package has
+            sed -i '/^\[dev-dependencies\]/,/^\[/{/^\[dev-dependencies\]/d;/^\[/!d}' Cargo.toml
+            printf '\n[dev-dependencies]\ntokio = { version = "1.53.3", features = ["full", "test-util"] }\n' >> Cargo.toml
+            mkdir -p tests && cat > tests/batch.rs <<'RS'
+            use exam_batch::batch;
+            use std::time::Duration;
+            use tokio::sync::mpsc;
+            use tokio::time::{Instant, sleep, timeout};
+
+            #[tokio::test(start_paused = true)]
+            async fn by_count_by_time_and_at_the_close() {
+                let every = Duration::from_millis(100);
+                let (tx, rx) = mpsc::channel(16);
+                let (out_tx, mut out) = mpsc::channel(16);
+                tokio::spawn(batch(rx, out_tx, 3, every));
+                // batch starts, and waits for its first number
+                for _ in 0..10 {
+                    tokio::task::yield_now().await;
+                }
+                // whole batches go without waiting for a tick
+                let start = Instant::now();
+                for n in 1..=7 {
+                    tx.send(n).await.unwrap();
+                }
+                assert_eq!(out.recv().await, Some(vec![1, 2, 3]), "the first batch");
+                assert_eq!(out.recv().await, Some(vec![4, 5, 6]), "the second batch");
+                assert!(start.elapsed() < every, "whole batches waited for a tick");
+                // a number left over goes within `every`
+                let seven = timeout(every * 2, out.recv()).await.expect("7 waited longer than every");
+                assert_eq!(seven, Some(vec![7]), "the number left");
+                assert!(start.elapsed() <= every, "7 waited longer than every");
+                // with nothing waiting, nothing goes, for three ticks and more
+                assert!(timeout(every * 3 + every / 2, out.recv()).await.is_err(), "an empty batch was sent");
+                // numbers that come more often than `every` still go within `every`
+                let sent = Instant::now();
+                tx.send(8).await.unwrap();
+                sleep(every * 6 / 10).await;
+                tx.send(9).await.unwrap();
+                let first = timeout(every * 3, out.recv()).await.expect("8 waited longer than every").unwrap();
+                assert!(sent.elapsed() <= every, "8 waited longer than every");
+                // at the close, what's left goes, and batch returns, dropping its sender
+                tx.send(10).await.unwrap();
+                drop(tx);
+                let mut batches = vec![first];
+                while let Some(numbers) = timeout(every * 50, out.recv()).await.expect("batch didn't return after the close") {
+                    batches.push(numbers);
+                }
+                assert!(batches.iter().all(|numbers| !numbers.is_empty()), "an empty batch was sent");
+                assert_eq!(batches.concat(), [8, 9, 10], "the numbers sent last");
+            }
+            RS
+            if timeout 100 cargo test -q --test batch >/var/cache/sy-grade/exam_batch.test 2>&1; then
+              echo "by count, by time, at the close, never empty"
+            else
+              grep -m 1 -o -E "(the first batch|the second batch|whole batches waited for a tick|7 waited longer than every|the number left|an empty batch was sent|8 waited longer than every|batch didn't return after the close|the numbers sent last)" /var/cache/sy-grade/exam_batch.test || echo "the test fails"
+            fi
+          expect: "by count, by time, at the close, never empty"
+          timeout: 300
+        - name: main.rs is as it was
+          run: |
+            grep -c -F -e 'tokio::spawn(batch(rx, out_tx, 3, Duration::from_millis(300)));' -e 'sleep(Duration::from_millis(450)).await;' /home/learner/lab/exam_batch/src/main.rs
+          expect: "2"
+          timeout: 30
+      solution: |
+        cd /home/learner/lab/exam_batch
+        python3 - <<'PY'
+        p = "src/lib.rs"; t = open(p).read()
+        t = t.replace("""use std::time::Duration;
+        use tokio::sync::mpsc;
+        """, """use std::time::Duration;
+        use tokio::sync::mpsc;
+        use tokio::time;
+        """)
+        t = t.replace("""    todo!()
+        }""", """    let mut waiting = Vec::new();
+            // made once: a sleep made in the loop would start over with each number. An interval's
+            // first tick completes at once, so this one starts `every` from now
+            let mut ticks = time::interval_at(time::Instant::now() + every, every);
+            loop {
+                tokio::select! {
+                    n = rx.recv() => match n {
+                        Some(n) => {
+                            waiting.push(n);
+                            if waiting.len() == size && out.send(std::mem::take(&mut waiting)).await.is_err() {
+                                return;
+                            }
+                        }
+                        // rx has closed
+                        None => break,
+                    },
+                    _ = ticks.tick() => {
+                        if !waiting.is_empty() && out.send(std::mem::take(&mut waiting)).await.is_err() {
+                            return;
+                        }
+                    }
+                }
+            }
+            if !waiting.is_empty() {
+                let _ = out.send(waiting).await;
+            }
+        }""")
+        open(p, "w").write(t)
+        PY
+        cargo run
+
+    - id: p-lines
+      title: A line server for everyone
+      goal: |
+        `~/lab/exam_lines` is a server on port 8081 that answers each line a client sends with the line reversed: `hello` gets `olleh`. Lines end with `\n`; an answer is the line without its `\n`, reversed, and then `\n`. Lines are ASCII.
+
+        It has two faults. It serves one client at a time: a client that connects and says nothing holds up every other. And it takes what one read brings for one line, though a read can bring two lines, or part of one.
+
+        Fix both. With the server running, in another terminal:
+
+        ```
+        $ printf 'hello\nworld\n' | nc -N 127.0.0.1 8081
+        olleh
+        dlrow
+        ```
+      hints:
+        - "Spawn a task for each connection, with the socket moved into it: the accept loop goes back to `accept` at once."
+        - "`BufReader::new(reader).lines()`, with `AsyncBufReadExt`, gives the lines one by one, from reads of any size: `while let Some(line) = lines.next_line().await? { ... }`."
+        - "`socket.split()` gives a read half for the `BufReader`, and a write half to answer on, in the same task."
+      folder: /home/learner/lab/exam_lines
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_lines/Cargo.toml ]; then
+          pkg /home/learner/lab/exam_lines
+          cat > /home/learner/lab/exam_lines/src/main.rs <<'RS'
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        #[tokio::main]
+        async fn main() {
+            let listener = TcpListener::bind("127.0.0.1:8081").await.unwrap();
+            println!("listening on 127.0.0.1:8081");
+            loop {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut buf = vec![0; 1024];
+                loop {
+                    let n = match socket.read(&mut buf).await {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => n,
+                    };
+                    // takes what one read brought for one line
+                    let line = String::from_utf8_lossy(&buf[..n]);
+                    let reversed: String = line.trim_end_matches('\n').chars().rev().collect();
+                    if socket.write_all(format!("{reversed}\n").as_bytes()).await.is_err() {
+                        break;
+                    }
+                }
+            }
+        }
+        RS
+        fi
+      checks:
+        - name: Two lines in one read get two answers
+          run: |
+            @include shared/lib.sh
+            cd /home/learner/lab/exam_lines || exit 1
+            cargo build -q 2>/var/cache/sy-grade/exam_lines.err || { grep -m 1 -E '^error' /var/cache/sy-grade/exam_lines.err; exit 0; }
+            start_bin ./target/debug/exam_lines 8081 || exit 0
+            printf 'hello\nworld\n' | timeout 5 nc -N 127.0.0.1 8081 2>&1 || echo "the server didn't close the connection within 5s"
+            stop_bin
+          expect: |
+            olleh
+            dlrow
+          timeout: 300
+        - name: A line that comes in two pieces gets one answer
+          run: |
+            @include shared/lib.sh
+            cd /home/learner/lab/exam_lines || exit 1
+            cargo build -q 2>/dev/null || { echo "it doesn't build"; exit 0; }
+            start_bin ./target/debug/exam_lines 8081 || exit 0
+            # two writes, half a second apart: the server's first read gets only the first
+            { printf 'stre'; sleep 0.5; printf 'ssed\n'; } | timeout 5 nc -N 127.0.0.1 8081 2>&1 || echo "the server didn't close the connection within 5s"
+            stop_bin
+          expect: "desserts"
+          timeout: 300
+        - name: A silent client holds up nobody
+          run: |
+            @include shared/lib.sh
+            cd /home/learner/lab/exam_lines || exit 1
+            cargo build -q 2>/dev/null || { echo "it doesn't build"; exit 0; }
+            start_bin ./target/debug/exam_lines 8081 || exit 0
+            # a client that connects and says nothing for 5 seconds
+            sleep 5 | nc 127.0.0.1 8081 >/dev/null 2>&1 & silent=$!
+            sleep 0.5
+            printf 'live\n' | timeout 3 nc -N 127.0.0.1 8081 2>&1 || echo "no answer within 3s, with a silent client connected"
+            kill $silent 2>/dev/null
+            wait $silent 2>/dev/null
+            stop_bin
+          expect: "evil"
+          timeout: 300
+      solution: |
+        cd /home/learner/lab/exam_lines
+        cat > src/main.rs <<'RS'
+        use tokio::io::{self, AsyncBufReadExt, AsyncWriteExt, BufReader};
+        use tokio::net::{TcpListener, TcpStream};
+
+        /// Answers each line with the line reversed, until the client is done.
+        async fn serve(mut socket: TcpStream) -> io::Result<()> {
+            let (reader, mut writer) = socket.split();
+            // the BufReader keeps what a read brought past the end of a line for the next one
+            let mut lines = BufReader::new(reader).lines();
+            while let Some(line) = lines.next_line().await? {
+                let reversed: String = line.chars().rev().collect();
+                writer.write_all(format!("{reversed}\n").as_bytes()).await?;
+            }
+            Ok(())
+        }
+
+        #[tokio::main]
+        async fn main() {
+            let listener = TcpListener::bind("127.0.0.1:8081").await.unwrap();
+            println!("listening on 127.0.0.1:8081");
+            loop {
+                let (socket, _) = listener.accept().await.unwrap();
+                // a task per connection: the loop goes back to accept at once
+                tokio::spawn(async move {
+                    let _ = serve(socket).await;
+                });
+            }
+        }
+        RS
+        cargo build
+
+    - id: p-stop
+      title: Bye on Ctrl-C
+      goal: |
+        `~/lab/exam_stop` is a server on port 8082 that sends each client `tick 1`, `tick 2` and so on, a line every 100ms, until the client leaves. It doesn't listen for Ctrl-C: it dies without a word to its clients.
+
+        Make it shut down gracefully on Ctrl-C:
+
+        - stop accepting connections;
+        - every connection sends `bye` as its last line, and closes;
+        - once they've all closed, `main` prints `closed N connection(s)`, where N is the number of connections that said bye, and returns, with exit status 0.
+
+        A client that left before the Ctrl-C isn't counted. To try it: `cargo run` in one terminal, `nc 127.0.0.1 8082` in two others, then Ctrl-C in the first.
+      hints:
+        - "A `CancellationToken`, from `tokio_util::sync`, a clone in each connection's task: its loop `select!`s on `ticks.tick()` and `token.cancelled()`."
+        - "Main's accept loop `select!`s on `listener.accept()` and `signal::ctrl_c()`, the latter made once before the loop and pinned. After the loop: drop the listener, cancel the token, and wait for the tasks."
+        - "A `TaskTracker`, from `tokio_util::task`: `tracker.spawn(...)` for each connection, then `tracker.close()` and `tracker.wait().await`. An `Arc<AtomicUsize>` the tasks add to counts the byes; or a `JoinSet` whose tasks return whether they said bye."
+      folder: /home/learner/lab/exam_stop
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_stop/Cargo.toml ]; then
+          pkg /home/learner/lab/exam_stop 'tokio-util = { version = "0.7.20", features = ["rt"] }'
+          cat > /home/learner/lab/exam_stop/src/main.rs <<'RS'
+        use std::time::Duration;
+        use tokio::io::AsyncWriteExt;
+        use tokio::net::{TcpListener, TcpStream};
+        use tokio::time;
+
+        /// Sends the client a tick a line every 100ms, until it leaves.
+        async fn ticks(mut socket: TcpStream) {
+            let mut ticks = time::interval(Duration::from_millis(100));
+            let mut n = 0;
+            loop {
+                ticks.tick().await;
+                n += 1;
+                if socket.write_all(format!("tick {n}\n").as_bytes()).await.is_err() {
+                    // the client left
+                    return;
+                }
+            }
+        }
+
+        #[tokio::main]
+        async fn main() {
+            let listener = TcpListener::bind("127.0.0.1:8082").await.unwrap();
+            println!("listening on 127.0.0.1:8082");
+            loop {
+                let (socket, _) = listener.accept().await.unwrap();
+                tokio::spawn(ticks(socket));
+            }
+        }
+        RS
+        fi
+      checks:
+        - name: On SIGINT, each client gets bye, and the server counts them and exits with 0
+          run: |
+            @include shared/lib.sh
+            cd /home/learner/lab/exam_stop || exit 1
+            cargo build -q 2>/var/cache/sy-grade/exam_stop.err || { grep -m 1 -E '^error' /var/cache/sy-grade/exam_stop.err; exit 0; }
+            start_bin ./target/debug/exam_stop 8082 || exit 0
+            # two clients that stay, and one that leaves before the SIGINT
+            for c in 1 2; do
+              nc -d 127.0.0.1 8082 > /var/cache/sy-grade/exam_stop-$c.out 2>&1 &
+              eval "client$c=\$!"
+            done
+            nc -d 127.0.0.1 8082 >/dev/null 2>&1 & gone=$!
+            # each staying client has had a tick, and the third has had time to be accepted
+            tries=0
+            until grep -q '^tick' /var/cache/sy-grade/exam_stop-1.out && grep -q '^tick' /var/cache/sy-grade/exam_stop-2.out; do
+              tries=$((tries + 1))
+              if [ $tries -ge 50 ]; then echo "a client got no tick within 5s"; break; fi
+              sleep 0.1
+            done
+            kill $gone 2>/dev/null; wait $gone 2>/dev/null
+            # the server notices the third client gone at its next write, a tick later
+            sleep 0.5
+            kill -INT $bin
+            tries=0
+            while kill -0 $bin 2>/dev/null; do
+              tries=$((tries + 1))
+              if [ $tries -ge 50 ]; then echo "the server didn't end within 5s of a SIGINT"; kill -9 $bin; break; fi
+              sleep 0.1
+            done
+            wait $bin
+            echo "exit status: $?"
+            tail -n 1 /var/cache/sy-grade/server-8082.log
+            for c in 1 2; do
+              eval "pid=\$client$c"
+              tries=0
+              while kill -0 $pid 2>/dev/null; do
+                tries=$((tries + 1))
+                if [ $tries -ge 30 ]; then echo "client $c's connection wasn't closed"; kill $pid; break; fi
+                sleep 0.1
+              done
+              echo "client $c's last line: $(tail -n 1 /var/cache/sy-grade/exam_stop-$c.out)"
+            done
+          expect: |
+            exit status: 0
+            closed 2 connection(s)
+            client 1's last line: bye
+            client 2's last line: bye
+          timeout: 300
+        - name: Ticks still go on until the Ctrl-C
+          run: |
+            @include shared/lib.sh
+            cd /home/learner/lab/exam_stop || exit 1
+            cargo build -q 2>/dev/null || { echo "it doesn't build"; exit 0; }
+            start_bin ./target/debug/exam_stop 8082 || exit 0
+            out=$(timeout 1 nc -d 127.0.0.1 8082 2>&1)
+            stop_bin
+            # about 10 ticks in a second; the first three are enough
+            printf '%s\n' "$out" | head -n 3
+          expect: |
+            tick 1
+            tick 2
+            tick 3
+          timeout: 300
+      solution: |
+        cd /home/learner/lab/exam_stop
+        cat > src/main.rs <<'RS'
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::time::Duration;
+        use tokio::io::AsyncWriteExt;
+        use tokio::net::{TcpListener, TcpStream};
+        use tokio::{signal, time};
+        use tokio_util::sync::CancellationToken;
+        use tokio_util::task::TaskTracker;
+
+        /// Sends the client a tick a line every 100ms, until it leaves, or until the token is
+        /// cancelled: then it sends bye, adds one to `byes`, and closes.
+        async fn ticks(mut socket: TcpStream, token: CancellationToken, byes: Arc<AtomicUsize>) {
+            let mut ticks = time::interval(Duration::from_millis(100));
+            let mut n = 0;
+            loop {
+                tokio::select! {
+                    _ = ticks.tick() => {
+                        n += 1;
+                        if socket.write_all(format!("tick {n}\n").as_bytes()).await.is_err() {
+                            // the client left
+                            return;
+                        }
+                    }
+                    _ = token.cancelled() => {
+                        if socket.write_all(b"bye\n").await.is_ok() {
+                            byes.fetch_add(1, Ordering::SeqCst);
+                        }
+                        // the socket is dropped here, which closes the connection
+                        return;
+                    }
+                }
+            }
+        }
+
+        #[tokio::main]
+        async fn main() {
+            let listener = TcpListener::bind("127.0.0.1:8082").await.unwrap();
+            println!("listening on 127.0.0.1:8082");
+            let token = CancellationToken::new();
+            let tracker = TaskTracker::new();
+            let byes = Arc::new(AtomicUsize::new(0));
+            // made once and pinned, so a SIGINT between two turns of the loop isn't missed
+            let ctrl_c = signal::ctrl_c();
+            tokio::pin!(ctrl_c);
+            loop {
+                tokio::select! {
+                    res = listener.accept() => {
+                        let (socket, _) = res.unwrap();
+                        tracker.spawn(ticks(socket, token.clone(), byes.clone()));
+                    }
+                    _ = &mut ctrl_c => break,
+                }
+            }
+            // no new connections, then bye to the ones there are, and wait for them
+            drop(listener);
+            token.cancel();
+            tracker.close();
+            tracker.wait().await;
+            println!("closed {} connection(s)", byes.load(Ordering::SeqCst));
+        }
+        RS
+        cargo build

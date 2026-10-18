@@ -1,0 +1,289 @@
+id: linux-and-networking
+title: Linux
+icon: linux
+# an outline: no lesson is written yet, so it stays a draft, shown in `bun run dev` only
+status: draft
+order: 4
+tagline: The shell, the system and the network.
+level: Beginner to advanced
+# the topics the catalog card shows under the course's name
+tags: ["Shell", "Processes", "Networking"]
+description: >-
+  The ground under containers and clusters. It is built on the man pages and the kernel's own
+  documentation, and takes you from your first shell commands to scripting, running services,
+  managing storage, and building and debugging networks between machines. Every lesson explains one
+  idea, shows it on a real machine, then checks that you can do it yourself. Each module ends with
+  an exam: a timed theory part and a practical part graded in the sandbox.
+sandbox: { profile: linux, nodes: 2 }
+resources:
+  - title: "The Linux man-pages project"
+    url: https://man7.org/linux/man-pages/
+    kind: reference
+    note: "The manual pages for commands, system calls and files, online: the same pages `man` shows."
+  - title: "The Linux Command Line"
+    url: https://linuxcommand.org/tlcl.php
+    kind: book
+    note: "William Shotts' free book: the shell, files, text, scripting and the everyday tools."
+  - title: "The Linux kernel documentation"
+    url: https://docs.kernel.org/
+    kind: docs
+    note: "The kernel's own docs: filesystems, cgroups, networking and the sysctl settings."
+  - title: "GNU Bash manual"
+    url: https://www.gnu.org/software/bash/manual/
+    kind: reference
+    note: "Every part of Bash: expansions, quoting, redirections, builtins and shell options."
+
+modules:
+  - id: getting-started
+    title: "Getting started"
+    part: "The shell"
+    outcome: "Find your way around a Linux machine from the shell, and find help for any command."
+    lessons:
+      - id: what-linux-is
+        title: "What Linux is"
+        objective: "Tell the kernel from the distribution, the shell from the terminal, and see which of them each command talks to."
+      - id: the-shell
+        title: "The shell"
+        objective: "Run commands with options and arguments, use history and completion, and read the prompt."
+      - id: files-and-directories
+        title: "Files and directories"
+        objective: "Move around the file tree, and create, copy, move and delete files and directories, knowing where each standard directory is for."
+      - id: getting-help
+        title: "Getting help"
+        objective: "Find answers with `man`, `--help`, `apropos` and `type`, and read a man page's synopsis."
+  - id: files-and-permissions
+    title: "Files and permissions"
+    part: "The shell"
+    outcome: "Control who can read, write and run each file, and find any file on the system."
+    lessons:
+      - id: users-and-groups
+        title: "Users and groups"
+        objective: "Read `/etc/passwd` and `/etc/group`, create users and groups, and work as another user with `sudo`."
+      - id: permissions
+        title: "Permissions and ownership"
+        objective: "Read and set permissions in symbolic and octal form, change owners, and explain the umask."
+      - id: special-bits-and-acls
+        title: "Special bits and ACLs"
+        objective: "Use the sticky bit and setgid directories, and grant access to one more user with an ACL."
+      - id: links-and-inodes
+        title: "Links and inodes"
+        objective: "Tell a hard link from a symbolic one by their inodes, and predict what each does when the target moves."
+      - id: finding-files
+        title: "Finding files"
+        objective: "Search by name, size, time and owner with `find`, and act on what it finds."
+  - id: text-processing
+    title: "Text processing"
+    part: "The shell"
+    outcome: "Combine small tools into pipelines that search, filter and reshape text."
+    lessons:
+      - id: pipes-and-redirection
+        title: "Pipes and redirection"
+        objective: "Redirect stdin, stdout and stderr, build pipelines, and use `tee` and here-documents."
+      - id: grep-and-regex
+        title: "grep and regular expressions"
+        objective: "Search with basic and extended regular expressions, and know which characters each kind treats as special."
+      - id: sed-and-awk
+        title: "sed and awk"
+        objective: "Edit streams with `sed` and pull out and sum fields with `awk`."
+      - id: sorting-and-counting
+        title: "Sorting and counting"
+        objective: "Answer questions about a log with `sort`, `uniq`, `cut`, `wc` and `join`."
+      - id: editors
+        title: "Editing files"
+        objective: "Edit a file in the terminal with `nano` and with `vim`'s modes and basic commands."
+  - id: shell-scripting
+    title: "Shell scripting"
+    part: "The shell"
+    outcome: "Write shell scripts that are correct, fail safely, and run on a schedule."
+    lessons:
+      - id: variables-and-quoting
+        title: "Variables and quoting"
+        objective: "Use variables, the environment, and command substitution, and quote so that spaces and globs can't break a script."
+      - id: conditions-and-loops
+        title: "Conditions and loops"
+        objective: "Branch on tests and exit statuses, and loop over files, lines and ranges."
+      - id: functions-and-arguments
+        title: "Functions and arguments"
+        objective: "Write functions, read a script's arguments and options, and return statuses."
+      - id: failing-safely
+        title: "Scripts that fail safely"
+        objective: "Stop on errors with `set -euo pipefail`, clean up with `trap`, and check a script with ShellCheck."
+      - id: scheduling
+        title: "Scheduling"
+        objective: "Run a script on a schedule with cron and with a systemd timer, and find its output afterwards."
+  - id: processes
+    title: "Processes"
+    part: "The system"
+    outcome: "See, control and limit what's running on a machine."
+    lessons:
+      - id: processes-and-signals
+        title: "Processes and signals"
+        objective: "List processes with `ps` and `top`, follow the process tree, and stop processes with the right signal."
+      - id: jobs-and-sessions
+        title: "Jobs and sessions"
+        objective: "Run commands in the background, bring them back, and keep them running after logout."
+      - id: the-proc-filesystem
+        title: "The /proc filesystem"
+        objective: "Read a process's command line, environment, open files and limits from `/proc`."
+      - id: system-load
+        title: "System load"
+        objective: "Read load average, CPU, memory and I/O pressure with `uptime`, `free`, `vmstat` and `iostat`."
+  - id: services-and-boot
+    title: "Services, packages and boot"
+    part: "The system"
+    outcome: "Install software, run it as a service, and follow a machine from power-on to login."
+    lessons:
+      - id: packages
+        title: "Package managers"
+        objective: "Install, update, query and remove packages with apt, and know what the repository index is."
+      - id: systemd-units
+        title: "systemd units"
+        objective: "Start, stop, enable and inspect services, and write a unit file of your own."
+      - id: logs-and-journald
+        title: "Logs and journald"
+        objective: "Read and filter the journal by unit, time and priority, and know where other logs are kept."
+      - id: the-boot-process
+        title: "The boot process"
+        objective: "Follow firmware, bootloader, kernel, initramfs and systemd targets, and find what slowed a boot."
+  - id: storage
+    title: "Storage and filesystems"
+    part: "The system"
+    outcome: "Partition disks, create and mount filesystems, and keep track of space."
+    lessons:
+      - id: disks-and-partitions
+        title: "Disks and partitions"
+        objective: "List block devices, and partition a disk with GPT."
+      - id: filesystems-and-mounts
+        title: "Filesystems and mounts"
+        objective: "Create filesystems, mount them by hand and from `/etc/fstab`, and read mount options."
+      - id: lvm
+        title: "LVM"
+        objective: "Build volume groups and logical volumes, and grow a filesystem without unmounting it."
+      - id: disk-usage
+        title: "Disk usage"
+        objective: "Find what fills a disk with `df` and `du`, including deleted files still held open."
+  - id: kernel-features
+    title: "Kernel features behind containers"
+    part: "The system"
+    outcome: "Explain and use the kernel features that containers are built from."
+    lessons:
+      - id: namespaces
+        title: "Namespaces"
+        objective: "List a process's namespaces, and see what each kind isolates."
+      - id: cgroups
+        title: "cgroups"
+        objective: "Read the cgroup v2 tree, and limit a process's CPU and memory through it."
+      - id: capabilities
+        title: "Capabilities"
+        objective: "Read a process's capability sets, and run a program with only the capability it needs."
+      - id: kernel-parameters
+        title: "Kernel parameters"
+        objective: "Read and set parameters with `sysctl`, and know which are per namespace."
+  - id: network-basics
+    title: "Network basics"
+    part: "Networking"
+    outcome: "Explain how data moves between machines, and configure addresses and routes."
+    lessons:
+      - id: layers-and-protocols
+        title: "Layers and protocols"
+        objective: "Place Ethernet, IP, TCP, UDP and HTTP in the layers they belong to, and see each one's header in a capture."
+      - id: addresses-and-subnets
+        title: "Addresses and subnets"
+        objective: "Work out networks, broadcast addresses and host ranges from CIDR prefixes, for IPv4 and IPv6."
+      - id: interfaces
+        title: "Interfaces"
+        objective: "Configure interfaces and addresses with `ip`, and make the change last across reboots."
+      - id: routing
+        title: "Routing"
+        objective: "Read and change the routing table, and route between two networks through a machine."
+      - id: arp-and-neighbors
+        title: "ARP and neighbors"
+        objective: "See how an IP address is resolved to a MAC address, and read the neighbor table."
+  - id: network-services
+    title: "Network services"
+    part: "Networking"
+    outcome: "Explain and debug the services every network relies on: DNS, DHCP, TCP connections, HTTP and TLS."
+    lessons:
+      - id: dns
+        title: "DNS"
+        objective: "Follow a lookup from resolver to authoritative server with `dig`, and read the records that come back."
+      - id: dhcp
+        title: "DHCP"
+        objective: "Watch a client get its address, and run a small DHCP server."
+      - id: sockets-and-ports
+        title: "Sockets and ports"
+        objective: "List listening and connected sockets with `ss`, and follow a TCP connection's states."
+      - id: http-on-the-wire
+        title: "HTTP on the wire"
+        objective: "Send HTTP requests by hand, and read the headers, status codes and redirects that come back."
+      - id: tls
+        title: "TLS"
+        objective: "Inspect certificates and handshakes with `openssl`, and fix common certificate errors."
+  - id: network-troubleshooting
+    title: "Network troubleshooting"
+    part: "Networking"
+    outcome: "Find why two machines can't talk, one layer at a time."
+    lessons:
+      - id: reachability
+        title: "Reachability"
+        objective: "Test connectivity and paths with `ping`, `traceroute` and `mtr`, and read what each failure means."
+      - id: packet-capture
+        title: "Packet capture"
+        objective: "Capture traffic with `tcpdump` and filters, and read a TCP handshake and a DNS query in it."
+      - id: curl-and-netcat
+        title: "curl and netcat"
+        objective: "Test services by hand: open connections, send raw requests, and time each step."
+      - id: a-troubleshooting-method
+        title: "A troubleshooting method"
+        objective: "Work through a broken connection from link to application, checking one layer at a time."
+  - id: firewalls-and-virtual-networks
+    title: "Firewalls and virtual networks"
+    part: "Networking"
+    outcome: "Filter and translate traffic, and build the virtual networks that containers use."
+    lessons:
+      - id: nftables
+        title: "nftables"
+        objective: "Write tables, chains and rules that filter traffic, and read the iptables rules other tools add."
+      - id: nat
+        title: "NAT and port forwarding"
+        objective: "Masquerade a private network, forward a port to an inner machine, and follow it in conntrack."
+      - id: bridges-and-veth
+        title: "Bridges and veth pairs"
+        objective: "Connect network namespaces with veth pairs and a bridge, the way a container runtime does."
+      - id: vlans-and-tunnels
+        title: "VLANs and tunnels"
+        objective: "Split a link with VLANs, and join two machines' networks with a VXLAN tunnel."
+  - id: remote-access
+    title: "Remote access"
+    part: "Networking"
+    outcome: "Work on remote machines securely, and move files and traffic between them."
+    lessons:
+      - id: ssh
+        title: "SSH"
+        objective: "Log in with keys, use an agent, and keep hosts and options in `~/.ssh/config`."
+      - id: tunnels
+        title: "SSH tunnels"
+        objective: "Forward local and remote ports, and reach a machine through a jump host."
+      - id: copying-files
+        title: "Copying files"
+        objective: "Copy and sync files between machines with `scp` and `rsync`."
+      - id: securing-a-server
+        title: "Securing a server"
+        objective: "Turn off password logins, keep packages updated, open only the ports needed, and check the result."
+  - id: capstone
+    title: "Capstone: a small network"
+    part: "Networking"
+    outcome: "Build and run a small network of machines: a router, DNS, a web service and a firewall, and repair it when it breaks."
+    lessons:
+      - id: design-the-network
+        title: "Design the network"
+        objective: "Plan subnets, addresses, routes and the services each machine runs."
+      - id: build-it
+        title: "Build it"
+        objective: "Configure interfaces, routing, NAT, DNS and a web service, so that every machine reaches what it should."
+      - id: secure-it
+        title: "Secure it"
+        objective: "Add a firewall that allows only the planned traffic, and SSH with keys only."
+      - id: fix-it
+        title: "Fix it"
+        objective: "Find and repair faults put into the network, one at a time, with the troubleshooting method."

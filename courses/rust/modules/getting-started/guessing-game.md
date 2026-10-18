@@ -852,6 +852,51 @@ options:
 explain: "`continue` goes back to the top of the loop: the only output for `foo` is the next prompt."
 ```
 
+```quiz
+id: read-line-appends
+question: "`io::stdin().read_line(&mut guess)` — why the `&mut`, and what is in the `Ok` it returns?"
+options:
+  - text: "`read_line` appends to the string without overwriting it, so it needs a mutable reference — and the `Ok` holds the number of bytes read"
+    correct: true
+  - text: "The `&mut` is how the string is passed by value, and the `Ok` holds the line"
+    why: "A mutable reference lends the string; the line goes into the string, not into the result."
+  - text: "The `&mut` lets `read_line` replace the string, and the `Ok` holds the previous contents"
+    why: "It appends rather than replaces, which is why reading twice into one string gives two lines."
+  - text: "The `&mut` is required by `expect`, and the `Ok` holds nothing"
+    why: "`expect` is on the `Result`; the byte count is what the `Ok` carries, and the last task of the lesson uses it."
+explain: "That byte count is how a program tells the end of the input: a zero means there was nothing left to read."
+```
+
+```quiz
+id: shadowing-the-parse
+question: "`let guess: u32 = guess.trim().parse().expect(\"Please type a number!\");` — there was already a `guess`. What happens to it, and where does `parse` learn what to produce?"
+options:
+  - text: "The new `guess` shadows the old one, so later code sees only the number — and `parse` takes its target type from the `: u32` annotation"
+    correct: true
+  - text: "The `String` is changed in place into a number, which is why no `mut` is needed"
+    why: "A `String` cannot become a `u32`; this is a second variable with the same name."
+  - text: "It is an error to declare `guess` twice without a block between them"
+    why: "Shadowing is allowed in the same scope, and reusing the name is the reason the Book writes it this way."
+  - text: "`parse` infers `u32` from the type of `secret_number`"
+    why: "It is the other way round: `cmp` needs both sides to match, so the annotation here is what makes `secret_number` a `u32`."
+explain: "Shadowing is why the trimmed text and the number can share one good name, instead of needing `guess` and `guess_num`."
+```
+
+```quiz
+id: eof-is-ok-zero
+question: "The game is fed one line from a pipe and keeps asking forever. What did `read_line` return after that line?"
+options:
+  - text: "`Ok(0)`: the end of the input is a successful read of nothing, so `guess` stayed empty, `parse` failed, and the loop asked again"
+    correct: true
+  - text: "An `Err`, which `expect` would have turned into a panic"
+    why: "The end of the input is not an error; that is exactly why a naive loop does not notice it."
+  - text: "`Ok(1)`, the newline, over and over"
+    why: "There is nothing left to read at all — not even a newline."
+  - text: "It blocked, waiting for more input"
+    why: "A pipe that has been closed does not block; it reports the end at once."
+explain: "The run only stops because `head` closes the output and a failing `println!` panics. A program that reads until the end checks that byte count."
+```
+
 ```command
 id: update-rand
 question: "In the game's folder, move only `rand` in `Cargo.lock` to the highest version `Cargo.toml` allows."

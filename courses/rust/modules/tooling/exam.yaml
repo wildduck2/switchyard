@@ -1,0 +1,831 @@
+id: tooling-exam
+title: "[[tooling]] exam: Tooling"
+intro: |
+  The practical part asks you to get a library through a strict CI job, formatted, linted and documented; to move a program's diagnostics to `log`, with a default level that depends on the build; and to write two gdb command files that find things in a long run of a program.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: fmt-list-files
+    question: "A CI log should name the files that aren't formatted, one per line, instead of printing a diff. Which command does that?"
+    options:
+      - text: "`cargo fmt --check -- -l`"
+        correct: true
+      - "`cargo fmt --list`"
+      - "`cargo fmt --check --all`"
+      - "`rustfmt --print-config current`"
+    explain: "Everything after `--` goes to rustfmt, and rustfmt's `-l`, `--files-with-diff`, lists the files that need formatting instead of the diff. With `--check`, nothing is written."
+
+  - id: fmt-config-search
+    question: "A workspace has `rustfmt.toml` at its root with `max_width = 80`, and none in `crates/api`. Which width does `rustfmt crates/api/src/lib.rs` use?"
+    options:
+      - text: "80: rustfmt looks for `rustfmt.toml` in the file's directory and in every directory above it"
+        correct: true
+      - "100, the default: rustfmt reads `rustfmt.toml` only from the file's own directory"
+      - "100, the default: only `cargo fmt` reads `rustfmt.toml`"
+      - "80, but only when it's run from the workspace's root"
+    explain: "rustfmt reads `rustfmt.toml`, or `.rustfmt.toml`, in the file's directory or any directory above it. When there's none, it looks in the home directory and in `~/.config/rustfmt/`. `rustfmt --print-config current FILE` shows the settings it ends up with."
+
+  - id: fmt-typo-option
+    question: "`rustfmt.toml` has `max_widht = 80`, and a file has a line 95 columns long. What does `cargo fmt --check` do?"
+    options:
+      - text: "It warns `Unknown configuration option`, uses the default width of 100, and passes: the line stays"
+        correct: true
+      - "It stops with an error about the unknown option, and exits with 1"
+      - "It guesses that `max_width` was meant, and fails on the 95-column line"
+      - "It skips the whole file, since its configuration is broken"
+    explain: "rustfmt is lenient with names and strict with values. A mistyped name is a warning with exit status 0, so a CI job that only looks at the exit status never sees it. A value of the wrong type, such as `max_width = \"80\"`, stops rustfmt."
+
+  - id: fmt-macro-calls
+    question: "`cargo fmt` rewrites `vec![1,2,3]` as `vec![1, 2, 3]`, but leaves `table!(1=>2, 3=>4)` exactly as it was written. Why?"
+    options:
+      - text: "rustfmt formats a macro call only when its arguments parse like a function call's or an array's"
+        correct: true
+      - "rustfmt knows the standard library's macros, and no others"
+      - "rustfmt formats only macros called with `[]`"
+      - "`=>` is unstable syntax, which rustfmt skips"
+    explain: "Most macro calls are on the README's list of things rustfmt formats only partly or not at all. `1,2,3` reads like an array's items; `1=>2` isn't a Rust expression, so rustfmt can't know how to lay it out."
+
+  - id: cl-fix-dirty
+    question: "`cargo clippy --fix` in a new package that has never been committed exits with 101 and changes nothing. Why?"
+    options:
+      - text: "It refuses to edit files that have changes git hasn't recorded, so that its edits can be seen with `git diff` and undone"
+        correct: true
+      - "`--fix` only works on code that has no warnings yet"
+      - "`--fix` needs `--all-targets`"
+      - "A new package has nothing for Clippy to fix"
+    explain: "Commit first, and `git diff` shows exactly what `--fix` changed. `--allow-dirty` skips the check."
+
+  - id: cl-all-targets
+    question: "`[lints.clippy]` has `unwrap_used = \"warn\"`. The library's `#[cfg(test)]` module calls `unwrap()`, and `cargo clippy` says nothing about it. Why?"
+    options:
+      - text: "A plain `cargo clippy` checks the library as `cargo check` does, without its tests. `--all-targets` checks them too"
+        correct: true
+      - "Restriction lints never apply to tests"
+      - "`unwrap_used` only fires on a `Result`, not on an `Option`"
+      - "Clippy reads `[lints.clippy]` only with `--all-targets`"
+    explain: "The test module is compiled only for tests. With `--all-targets`, Clippy reports the `unwrap()` there, and `allow-unwrap-in-tests = true` in `clippy.toml` is how a project allows it in tests."
+
+  - id: cl-toml-typo
+    question: "`clippy.toml` has `allow-unwrap-in-test = true`, without the final `s`. What does `cargo clippy` do?"
+    options:
+      - text: "It stops with an `unknown field name` error, and suggests `allow-unwrap-in-tests`"
+        correct: true
+      - "It warns about the unknown setting, and carries on without it"
+      - "It ignores the line without a word"
+      - "It accepts it: Clippy matches setting names loosely"
+    explain: "Clippy refuses to go on with a setting it doesn't know, and lists the ones it does. rustfmt, given a mistyped option, only warns."
+
+  - id: cl-disallowed
+    question: "A team must never call `sort_unstable_by_key` on its lists, because items with equal keys have to keep their order. How does Clippy enforce that?"
+    options:
+      - text: "List `slice::sort_unstable_by_key` under `disallowed-methods` in `clippy.toml`, with a reason"
+        correct: true
+      - "Set `disallowed_methods = \"deny\"` in `[lints.clippy]`, which forbids every unstable sort"
+      - "Turn on the whole `clippy::restriction` group"
+      - "It can't: Clippy only knows its own lints"
+    explain: "`disallowed_methods` is on by default, but does nothing until `clippy.toml` gives it a list. Each entry has a `path`, and its `reason` is printed with the warning as a note."
+
+  - id: rl-cap-lints
+    question: "A crate has `#![deny(missing_docs)]` and a public function with no doc comment. What does `rustc --crate-type lib --cap-lints warn lib.rs` do?"
+    options:
+      - text: "It warns about the function, and builds the library: the cap lowers `deny` to `warn`"
+        correct: true
+      - "It fails: the crate's own attribute wins over the command line"
+      - "It builds without a word: a cap turns every lint off"
+      - "It fails, and warns that the cap was ignored"
+    explain: "A cap is a ceiling, not a level: it lowers any lint above it to the cap, and leaves lower levels alone. Cargo builds every dependency with `--cap-lints allow`."
+
+  - id: rl-allow-in-deny
+    question: "A crate has `#![deny(dead_code)]`, and a private function nobody calls has `#[allow(dead_code)]` on it. What happens?"
+    options:
+      - text: "It builds: the attribute on the function takes precedence over the crate's"
+        correct: true
+      - "E0453: `allow` is incompatible with `deny`"
+      - "An error for the function: the crate-wide level always wins"
+      - "A warning: `allow` and `deny` meet halfway"
+    explain: "\"attributes at a lower-level in the syntax tree take precedence over attributes at a higher level\". Only `forbid` can't be lowered: under `#![forbid(dead_code)]`, the `#[allow]` would be E0453."
+
+  - id: rl-emit
+    question: "`rustc --crate-type lib --emit=asm thermo.rs` writes `thermo.s`. Where is `libthermo.rlib`?"
+    options:
+      - text: "There's none: `link`, the step that makes it, is the default only when `--emit` isn't given"
+        correct: true
+      - "Next to `thermo.s`, as always"
+      - "In `target/debug/deps`"
+      - "In the sysroot, with the standard library"
+    explain: "`--emit` takes a list, such as `--emit=asm,llvm-ir,mir,metadata`, and writes what's in it. Add `link` to get the library too."
+
+  - id: rl-rustflags-fresh
+    question: "`RUSTFLAGS='-C target-cpu=native' cargo build --release` recompiles the package. The plain `cargo build --release` after it says `Fresh`. Why doesn't it recompile?"
+    options:
+      - text: "Cargo keeps a build for each set of flags, and still has the one without `RUSTFLAGS`"
+        correct: true
+      - "`RUSTFLAGS` only applies to the first build after it's set"
+      - "Cargo compares the source files, never the flags"
+      - "`target-cpu=native` changes nothing, so the two builds are the same"
+    explain: "Changing the flags made Cargo compile again. It doesn't throw the old build away, though: `target/release/deps` has a binary for each set of flags so far, so going back costs nothing."
+
+  - id: doc-cargo-fix
+    question: "`cargo doc` warns `` unresolved link to `Rectangle` ``, and ends with ``run `cargo fix --lib -p geometry` to apply 1 suggestion``. What does that `cargo fix` do to the comment?"
+    options:
+      - text: "Nothing: `cargo fix` runs the compiler, not rustdoc, so the link has to be fixed by hand"
+        correct: true
+      - "It replaces `Rectangle` with the nearest name, `Rect`"
+      - "It removes the brackets, so the name is no longer a link"
+      - "It adds `#[allow(rustdoc::broken_intra_doc_links)]` to the item"
+    explain: "Each `help:` under a rustdoc warning is a fix to make by hand. The suggestion `cargo fix` counts is the compiler's, and it leaves the comment as it was."
+
+  - id: doc-html-tag
+    question: "A doc comment says `Returns a Vec<Rect> of squares.`, without backticks. What does the page show?"
+    options:
+      - text: "`Returns a Vec of squares.`: `<Rect>` is read as an HTML tag, and `cargo doc` warns about it"
+        correct: true
+      - "The text exactly as written"
+      - "`Vec` with a link to `Rect`'s page"
+      - "Nothing: the comment fails to build"
+    explain: "Markdown lets HTML through, so a browser doesn't show `<Rect>`. The lint is `rustdoc::invalid_html_tags`, and the fix is backticks: `` `Vec<Rect>` `` is code, shown as written."
+
+  - id: doc-missing-docs-build
+    question: "`[lints.rust]` has `missing_docs = \"warn\"`, and `[lints.rustdoc]` has `broken_intra_doc_links = \"deny\"`. A field loses its doc comment, and a link breaks. What does `cargo build` report?"
+    options:
+      - text: "The missing doc only: `missing_docs` is the one documentation lint that rustc runs too"
+        correct: true
+      - "Both, since both are set in `Cargo.toml`"
+      - "The broken link only, since it's denied"
+      - "Neither: `cargo build` doesn't read `[lints]`"
+    explain: "\"Note that, except for missing_docs, these lints are only available when running rustdoc, not rustc.\" Links are checked by `cargo doc`, which is why a CI job builds the docs."
+
+  - id: doc-readme
+    question: "`lib.rs` starts with `#![doc = include_str!(\"../README.md\")]`, and the README has a Rust code block. What does `cargo test --doc` do with it?"
+    options:
+      - text: "It runs it, as a doc test of the crate's front page"
+        correct: true
+      - "Nothing: code in a README is only shown"
+      - "It fails, since a README isn't a Rust file"
+      - "It runs it only with `--document-private-items`"
+    explain: "A doc comment is an attribute, and `include_str!` reads the file at compile time, so the README becomes the crate's documentation, code blocks included. One file is both the README and the front page, and the two can't drift apart."
+
+  - id: dbg-condition-count
+    question: "`break stock::take if order.quantity > 2` stops twice in a run that calls `take` four times. What does `info breakpoints` say about it?"
+    options:
+      - text: "`stop only if order.quantity > 2` and `breakpoint already hit 2 times`: the calls that didn't match aren't counted"
+        correct: true
+      - "`breakpoint already hit 4 times`: every call is counted, matching or not"
+      - "Nothing: conditional breakpoints aren't listed"
+      - "`hit 2 times, skipped 2 times`"
+    explain: "The condition is a Rust expression, checked in `take`'s frame each time the breakpoint is reached. gdb stops, and counts a hit, only when it's true."
+
+  - id: dbg-watch-stop
+    question: "`watch served` is set on a local of `main`, and `served += 1` is line 31. Where does gdb stop?"
+    options:
+      - text: "After the write, at line 32, with the old and the new value"
+        correct: true
+      - "At line 31, before the write"
+      - "At every line that reads `served`"
+      - "At the end of `main`, with the final value"
+    explain: "A watchpoint stops after an instruction writes to the variable, wherever that is in the code. `Hardware watchpoint`: the processor watches the address, so the program runs at full speed."
+
+  - id: dbg-exit-octal
+    question: "rust-gdb runs a program that panics in `main`, and ends with `[Inferior 1 (process 41615) exited with code 0145]`. What was the exit code?"
+    options:
+      - text: "101, the code a Rust program exits with after a panic in `main`'s thread: gdb prints it in octal"
+        correct: true
+      - "145"
+      - "0: gdb caught the panic"
+      - "134, from SIGABRT"
+    explain: "0145 in octal is 1×64 + 4×8 + 5 = 101. The inferior is gdb's word for the program it runs."
+
+  - id: dbg-test
+    question: "How do you run the test `parses_an_order`, and only it, under rust-gdb?"
+    options:
+      - text: "`cargo test --no-run` builds the test binary and prints its path; then `rust-gdb --args PATH parses_an_order`"
+        correct: true
+      - "`rust-gdb cargo test parses_an_order`"
+      - "`cargo test parses_an_order -- --debug`"
+      - "`rust-gdb target/debug/stock parses_an_order`"
+    explain: "The test binary is in `target/debug/deps`, named after the package and a hash. `--args` passes the rest of the line to it, and the test harness takes `parses_an_order` as its filter. The test runs on a thread of its own, named after it."
+
+  - id: dbg-visualizer-key
+    question: "Which key of `#![debugger_visualizer(…)]` embeds a gdb pretty-printer, and where is its path taken from?"
+    options:
+      - text: "`gdb_script_file`, as a path relative to the source file the attribute is in"
+        correct: true
+      - "`gdb_script_file`, as a path relative to the package root"
+      - "`natvis_file`, which gdb and WinDbg both read"
+      - "`pretty_printer`, as a path relative to `target/debug`"
+    explain: "`natvis_file` is the other key, and it is embedded only on the Windows MSVC targets. The attribute goes on a module or the crate root, and may be repeated."
+
+  - id: dbg-visualizer-load
+    question: "A binary with an embedded gdb script prints its types raw under plain `gdb`, which warns that auto-loading has been declined. What loads the script?"
+    options:
+      - text: "`add-auto-load-safe-path <path to the binary>`, as a `-iex` flag or in a gdbinit file"
+        correct: true
+      - "`source printer.py`, since the script is a file beside the binary"
+      - "Rebuilding with `--release`, which embeds the script for real"
+      - "`set print pretty on`"
+    explain: "The script is inside the binary, not beside it, and gdb runs an embedded script only from a path it has been told to trust. `info pretty-printer` lists what registered."
+
+  - id: dbg-collapse-default
+    question: "A `macro_rules` macro has no `#[collapse_debuginfo]`. Whose lines does its expansion get in the debug info?"
+    options:
+      - text: "The definition's lines for a caller in the same crate, the call site's for a caller in another one"
+        correct: true
+      - The definition's lines, always
+      - The call site's lines, always
+      - "No lines: an expansion is left out of the debug info unless the attribute asks for it"
+    explain: "The default is `external`. Built-in macros are the exception, with `yes` as their default, which is why stepping never descends into `println!`."
+
+  - id: log-side-effects
+    question: "With `RUST_LOG=info`, does `debug!(\"next: {}\", queue.pop().unwrap())` take an item off `queue`?"
+    options:
+      - text: "No: a log macro works out its arguments only when the record passes the filter"
+        correct: true
+      - "Yes: the arguments are always evaluated, and the record is dropped after"
+      - "Yes, and it's logged at `INFO`"
+      - "It doesn't compile: a log macro's arguments can't call methods"
+    explain: "\"Avoid writing expressions with side-effects in log statements. They may not be evaluated.\" Pop first, then log the value."
+
+  - id: log-prefix
+    question: "A program logs to the targets `depot::orders` and `depot::stock`. With `env_logger`, which records does `RUST_LOG=dep` show?"
+    options:
+      - text: "Every record from both, at every level: a directive with no level enables all of them, and a target matches by its start"
+        correct: true
+      - "None: no target is named `dep`"
+      - "`ERROR` records only, the default"
+      - "Only the records of a crate named `dep`"
+    explain: "A directive matches every target that starts with it. `RUST_LOG=depot::stock=info` picks one module at one level, and `info,depot::stock=off` shows everything but that module."
+
+  - id: log-init-tests
+    question: "Two tests in one file each call `env_logger::init()`. The second one to run panics. Why?"
+    options:
+      - text: "A program can install a logger only once, and the tests share one process. `try_init()` returns an error instead of panicking"
+        correct: true
+      - "`env_logger` can't be used in tests"
+      - "Each test needs its own `RUST_LOG`"
+      - "`init()` has to be called on the main thread, and each test runs on its own thread"
+    explain: "\"The logging system may only be initialized once.\" A test that wants the log calls `try_init()`, and ignores the error when another test got there first."
+
+  - id: log-async
+    question: "An `async fn` creates a span, keeps the guard of `span.enter()` in a variable, then awaits. What can go wrong?"
+    options:
+      - text: "While the task waits, the span stays entered on the thread, so another task's events on that thread show up in it"
+        correct: true
+      - "Nothing: a span follows its task from thread to thread"
+      - "The span closes at the first `.await`, and the rest of the function's events have no span"
+      - "The guard is dropped at the `.await`, and entered again after it"
+    explain: "A guard from `.enter()` belongs to a thread, not to a task. `#[instrument]` on the `async fn`, or `.instrument(span)` on the future, enters the span each time the future is polled and exits it each time it waits."
+
+  - id: cc-empty-predicates
+    question: "Which of these items is in every build, on every target?"
+    options:
+      - text: "One under `#[cfg(all())]`"
+        correct: true
+      - "One under `#[cfg(any())]`"
+      - "One under `#[cfg(not(all()))]`"
+      - "One under `#[cfg(false)]`"
+    explain: "`all` of an empty list is true, and `any` of one is false. `#[cfg(true)]` says the same more plainly. `#[cfg(false)]` keeps code parsed, and out of every build."
+
+  - id: cc-rustflags-cfg
+    question: "A developer builds with `RUSTFLAGS='--cfg trace_io'` for the first time, in a project with ten dependencies. What does Cargo compile?"
+    options:
+      - text: "Everything, the ten dependencies included: `RUSTFLAGS` applies to every crate in the build"
+        correct: true
+      - "Only the crates that use `trace_io`"
+      - "Only the project's own crate"
+      - "Nothing, since a cfg isn't a source change"
+    explain: "A different `RUSTFLAGS` is a different build of every crate. Cargo keeps each one, so going back to a value it has built is `Fresh`. A Cargo feature, which applies to one crate, is the usual way to make something optional."
+
+  - id: cc-feature-values
+    question: "`Cargo.toml` has `[features] json = []`, and the code has `#[cfg(feature = \"jsn\")]`. What does `cargo build` say?"
+    options:
+      - text: "`unexpected cfg condition value: jsn`, and the expected value `json`, from the `unexpected_cfgs` lint"
+        correct: true
+      - "Nothing: the item is removed, and that's all"
+      - "An error: `jsn` is not a feature of this package"
+      - "A `dead_code` warning for the item"
+    explain: "Cargo passes `--check-cfg` with the features the package declares, `cfg(feature, values(\"json\"))`. A misspelled name or value is caught; without the lint, the item would silently never compile."
+
+  - id: cc-musl
+    question: "`cargo build --target aarch64-unknown-linux-musl` builds the same program as the host's `aarch64-unknown-linux-gnu`. What's different about the musl binary?"
+    options:
+      - text: "It's statically linked: the C library is inside it, so it runs on any Linux for that CPU"
+        correct: true
+      - "It runs only on Linux distributions that use musl"
+      - "It's a WebAssembly module"
+      - "Nothing: `musl` is another name for glibc"
+    explain: "`file` calls the glibc one `dynamically linked`: it loads the C library when it starts. Its `cfg` has `target_env=\"gnu\"`, and the musl one `target_env=\"musl\"`."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. Each folder is a project to get through CI, to give a log, or to look inside with gdb.
+  tasks:
+    - id: p-shelf
+      title: A library ready for CI
+      goal: |
+        `~/lab/exam_shelf` is a small library: a `Shelf` of `Book`s, and `odd_size`, which says whether a book is too thin or too thick for the shelf. It works, mostly, but the team's CI is about to check formatting, lints and docs, and it would fail every one of them.
+
+        Set the package up, and fix it:
+
+        - A `rustfmt.toml` makes `rustfmt` run directly and `cargo fmt` agree: edition 2024, and lines at most 80 columns wide. `cargo fmt --check` and `rustfmt --check src/lib.rs` both pass.
+        - `Cargo.toml` sets the lints: `missing_docs` warns, `unsafe_code` is forbidden, so that no `#[allow]` can bring it back, and Clippy's `unwrap_used` warns.
+        - `cargo clippy --all-targets -- -D warnings` passes. Fix what the lints find instead of silencing them: no `allow` or `expect` attributes, and no lint set to `allow`.
+        - `find` returns `None` for a title that isn't on the shelf, instead of panicking: `pub fn find(&self, title: &str) -> Option<&Book>`. It has an example that `cargo test --doc` runs and passes.
+        - `odd_size` is `true` for a book under 10 pages or over 2000, and `false` from 10 to 2000.
+        - `RUSTDOCFLAGS='-D warnings' cargo doc --no-deps` builds the docs.
+
+        Everything else works as it does now.
+      hints:
+        - "`rustfmt --print-config current src/lib.rs` shows the settings rustfmt reads for a file. Without `edition` in `rustfmt.toml`, rustfmt run directly parses as Rust 2015."
+        - "`[lints.rust]` and `[lints.clippy]` in `Cargo.toml` take a level for each lint: `missing_docs = \"warn\"`. One of Clippy's findings is an `error`, not a warning: it's the bug in `odd_size`."
+        - "`cargo doc` reports what's wrong with the comments: a link to a name that doesn't exist, and text that Markdown reads as HTML."
+      folder: /home/learner/lab/exam_shelf
+      setup: |
+        if [ ! -e /home/learner/lab/exam_shelf/Cargo.toml ]; then
+          mkdir -p /home/learner/lab/exam_shelf/src
+          cd /home/learner/lab/exam_shelf
+          printf '[package]\nname = "exam_shelf"\nversion = "0.1.0"\nedition = "2024"\n\n[dependencies]\n' > Cargo.toml
+          cat > src/lib.rs <<'RS'
+        //! Books on a shelf: how many pages they have, and which is the [`longest`].
+
+        /// A book.
+        pub struct Book {
+            pub title: String,
+            pub pages: u32,
+        }
+
+        /// A shelf, which is a Vec<Book> with room for `capacity` books.
+        pub struct Shelf {
+            books: Vec<Book>,
+            capacity: usize,
+        }
+
+        impl Shelf {
+            pub fn new(capacity: usize) -> Shelf {
+                Shelf { books: Vec::new(), capacity: capacity }
+            }
+
+            /// Puts `book` on the shelf, and says whether there was room for it.
+            pub fn add(&mut self, book: Book) -> bool {
+                if self.books.len() >= self.capacity { return false; }
+                self.books.push(book);
+                return true;
+            }
+
+            /// How many pages the [`Books`] on the shelf have, in all.
+            pub fn pages(&self) -> u32 {
+                let mut total = 0;
+                for i in 0..self.books.len() { total += self.books[i].pages; }
+                total
+            }
+
+            /// Whether the shelf has no book on it.
+            pub fn is_empty(&self) -> bool {
+                self.books.len() == 0
+            }
+
+            /// The book with the most pages, or `None` on an empty shelf.
+            pub fn longest(&self) -> Option<&Book> {
+                self.books.iter().max_by_key(|book| book.pages)
+            }
+
+            /// The book called `title`.
+            pub fn find(&self, title: &str) -> &Book {
+                self.books.iter().find(|book| book.title == title).unwrap()
+            }
+        }
+
+        /// Whether a book of `pages` pages is too thin for the shelf, under 10 pages, or too thick, over 2000.
+        pub fn odd_size(pages: u32) -> bool {
+            pages < 10 && pages > 2000
+        }
+        RS
+        fi
+      checks:
+        - name: Every function does what it should
+          run: |
+            sy-test /home/learner/lab/exam_shelf <<'RS'
+            use exam_shelf::{Book, Shelf, odd_size};
+
+            fn book(title: &str, pages: u32) -> Book {
+                Book { title: title.to_string(), pages }
+            }
+
+            #[test]
+            fn a_shelf_takes_books_up_to_its_capacity() {
+                let mut shelf = Shelf::new(2);
+                assert!(shelf.is_empty());
+                assert!(shelf.add(book("Dune", 412)));
+                assert!(shelf.add(book("Emma", 474)));
+                assert!(!shelf.add(book("Ulysses", 730)));
+                assert!(!shelf.is_empty());
+                assert_eq!(shelf.pages(), 886);
+                assert_eq!(shelf.longest().map(|b| b.title.as_str()), Some("Emma"));
+            }
+
+            #[test]
+            fn find_says_none_for_a_missing_title() {
+                let mut shelf = Shelf::new(3);
+                shelf.add(book("Dune", 412));
+                let found: Option<&Book> = shelf.find("Dune");
+                assert_eq!(found.map(|b| b.pages), Some(412));
+                assert!(shelf.find("Emma").is_none());
+            }
+
+            #[test]
+            fn odd_size_is_under_10_or_over_2000() {
+                assert!(odd_size(9));
+                assert!(!odd_size(10));
+                assert!(!odd_size(2000));
+                assert!(odd_size(2001));
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: rustfmt is set up, and the code is formatted
+          run: |
+            cd /home/learner/lab/exam_shelf || exit 1
+            c=$(rustfmt --print-config current src/lib.rs 2>/dev/null | awk -F' = ' '$1 ~ /^(edition|max_width)$/ { gsub(/"/, "", $2); printf "%s%s=%s", sep, $1, $2; sep = " " } END { print "" }')
+            cargo fmt --check >/dev/null 2>&1; f=$?
+            rustfmt --check src/lib.rs >/dev/null 2>&1; r=$?
+            echo "$c cargo-fmt=$f rustfmt=$r"
+          expect: "max_width=80 edition=2024 cargo-fmt=0 rustfmt=0"
+          timeout: 60
+        - name: New code gets the lints
+          run: |
+            rm -rf /var/tmp/exam-shelf-probe && mkdir -p /var/tmp/exam-shelf-probe
+            rsync -a --exclude target --exclude .git /home/learner/lab/exam_shelf/ /var/tmp/exam-shelf-probe/
+            cd /var/tmp/exam-shelf-probe
+            cat >> src/lib.rs <<'RS'
+
+            pub fn probe_unwrap(text: &str) -> u32 {
+                text.parse().unwrap()
+            }
+            RS
+            out=$(CARGO_BUILD_WARNINGS=warn cargo clippy --offline --target-dir /var/tmp/exam-shelf-target 2>&1)
+            d=$(printf '%s\n' "$out" | grep -c 'missing documentation for a function')
+            u=$(printf '%s\n' "$out" | grep -c 'index.html#unwrap_used$')
+            rsync -a --delete --exclude target --exclude .git /home/learner/lab/exam_shelf/ /var/tmp/exam-shelf-probe/
+            cat >> src/lib.rs <<'RS'
+
+            /// A probe.
+            #[allow(unsafe_code)]
+            pub fn probe_unsafe() -> u32 {
+                unsafe { std::hint::unreachable_unchecked() }
+            }
+            RS
+            out=$(CARGO_BUILD_WARNINGS=warn cargo build --offline --target-dir /var/tmp/exam-shelf-target 2>&1)
+            f=$(printf '%s\n' "$out" | grep -c '^error\[E0453\]')
+            echo "missing_docs=$d unwrap_used=$u forbid=$f"
+            cd / && rm -rf /var/tmp/exam-shelf-probe
+          expect: "missing_docs=1 unwrap_used=1 forbid=1"
+          timeout: 240
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_shelf
+          expect: ok
+          timeout: 180
+        - name: The docs build with warnings denied, find's example runs, and nothing is silenced
+          run: |
+            cd /home/learner/lab/exam_shelf || exit 1
+            RUSTDOCFLAGS='-D warnings' cargo doc --offline --no-deps -q --target-dir /var/tmp/exam-shelf-target >/dev/null 2>&1 && d=ok || d=fails
+            t=$(cargo test --offline --doc --target-dir /var/tmp/exam-shelf-target 2>&1 | grep -c -E 'Shelf::find \(line [0-9]+\) \.\.\. ok$')
+            a=$(find src -name '*.rs' -exec cat {} + | grep -c -E '#!?\[(allow|expect)\(')
+            b=$(grep -c '"allow"' Cargo.toml)
+            echo "docs: $d; find's example: $([ "$t" -ge 1 ] && echo passes || echo missing); silenced: $((a + b))"
+          expect: "docs: ok; find's example: passes; silenced: 0"
+          timeout: 240
+      solution: |
+        cd /home/learner/lab/exam_shelf
+        printf 'edition = "2024"\nmax_width = 80\n' > rustfmt.toml
+        printf '\n[lints.rust]\nmissing_docs = "warn"\nunsafe_code = "forbid"\n\n[lints.clippy]\nunwrap_used = "warn"\n' >> Cargo.toml
+        cat > src/lib.rs <<'RS'
+        //! Books on a shelf: how many pages they have, and which is the
+        //! [`longest`](Shelf::longest).
+
+        /// A book.
+        pub struct Book {
+            /// The title on its cover.
+            pub title: String,
+            /// How many pages it has.
+            pub pages: u32,
+        }
+
+        /// A shelf, which is a `Vec<Book>` with room for `capacity` books.
+        pub struct Shelf {
+            books: Vec<Book>,
+            capacity: usize,
+        }
+
+        impl Shelf {
+            /// An empty shelf with room for `capacity` books.
+            pub fn new(capacity: usize) -> Shelf {
+                Shelf {
+                    books: Vec::new(),
+                    capacity,
+                }
+            }
+
+            /// Puts `book` on the shelf, and says whether there was room for it.
+            pub fn add(&mut self, book: Book) -> bool {
+                if self.books.len() >= self.capacity {
+                    return false;
+                }
+                self.books.push(book);
+                true
+            }
+
+            /// How many pages the [`Book`]s on the shelf have, in all.
+            pub fn pages(&self) -> u32 {
+                self.books.iter().map(|book| book.pages).sum()
+            }
+
+            /// Whether the shelf has no book on it.
+            pub fn is_empty(&self) -> bool {
+                self.books.is_empty()
+            }
+
+            /// The book with the most pages, or `None` on an empty shelf.
+            pub fn longest(&self) -> Option<&Book> {
+                self.books.iter().max_by_key(|book| book.pages)
+            }
+
+            /// The book called `title`, or `None` if no book on the shelf has it.
+            ///
+            /// # Examples
+            ///
+            /// ```
+            /// use exam_shelf::{Book, Shelf};
+            ///
+            /// let mut shelf = Shelf::new(2);
+            /// shelf.add(Book { title: "Dune".to_string(), pages: 412 });
+            /// assert_eq!(shelf.find("Dune").map(|book| book.pages), Some(412));
+            /// assert!(shelf.find("Emma").is_none());
+            /// ```
+            pub fn find(&self, title: &str) -> Option<&Book> {
+                self.books.iter().find(|book| book.title == title)
+            }
+        }
+
+        /// Whether a book of `pages` pages is too thin for the shelf, under 10
+        /// pages, or too thick, over 2000.
+        pub fn odd_size(pages: u32) -> bool {
+            !(10..=2000).contains(&pages)
+        }
+        RS
+        cargo fmt --check
+        cargo clippy --all-targets -- -D warnings
+        RUSTDOCFLAGS='-D warnings' cargo doc --no-deps
+        cargo test --doc
+
+    - id: p-relay
+      title: A log instead of prints
+      goal: |
+        `~/lab/exam_relay` reads `jobs.txt`, one job per line as `NAME SECONDS`, and prints a summary of the jobs: `5 jobs, 223s in all, longest: backup`. Its diagnostics are `eprintln!` calls, on in every run: a line it skips, each job it reads, and each job over 60 seconds.
+
+        Move them to `log`, with `env_logger` as the logger:
+
+        - A skipped line is a `WARN` record, each job read a `DEBUG` record, and a job over 60 seconds an `INFO` record, each with the message its `eprintln!` printed.
+        - The records about slow jobs have the target `slow`, so `RUST_LOG=slow` shows them and nothing else.
+        - The lines have no timestamp: `[WARN  exam_relay] skipping line 3: "oops"`.
+        - With `RUST_LOG` unset, a debug build shows `DEBUG` and above, and a release build `WARN` and above. When `RUST_LOG` is set, it decides, in either build.
+
+        No `eprintln!` is left, stdout stays the summary and nothing else, and no build warns.
+      hints:
+        - "`cargo add log env_logger`, and `use log::{debug, info, warn};`. A macro takes its own target first: `info!(target: \"slow\", ...)`."
+        - "`env_logger::Builder::from_env(Env::default().default_filter_or(...))` sets the filter used when `RUST_LOG` isn't set, and `.format_timestamp(None)` leaves the time out. `.init()` installs it."
+        - "`cfg!(debug_assertions)` is `true` in a debug build and `false` in a release build, so it can choose the default."
+      folder: /home/learner/lab/exam_relay
+      setup: |
+        if [ ! -e /home/learner/lab/exam_relay/Cargo.toml ]; then
+          mkdir -p /home/learner/lab/exam_relay/src
+          cd /home/learner/lab/exam_relay
+          printf '[package]\nname = "exam_relay"\nversion = "0.1.0"\nedition = "2024"\n\n[dependencies]\n' > Cargo.toml
+          printf 'build 42\nbackup 95\noops\ntest 18\ndeploy 61\nlint 7\nnightly soon\n' > jobs.txt
+          cat > src/main.rs <<'RS'
+        use std::fs;
+
+        /// A job from `jobs.txt`: its name, and how many seconds it took.
+        struct Job {
+            name: String,
+            seconds: u32,
+        }
+
+        /// Reads line `n` of `jobs.txt`, `NAME SECONDS`.
+        fn parse(n: usize, line: &str) -> Option<Job> {
+            let Some((name, seconds)) = line.split_once(' ') else {
+                eprintln!("skipping line {n}: {line:?}");
+                return None;
+            };
+            let Ok(seconds) = seconds.parse() else {
+                eprintln!("skipping line {n}: {line:?}");
+                return None;
+            };
+            eprintln!("job {name}: {seconds}s");
+            Some(Job {
+                name: name.to_string(),
+                seconds,
+            })
+        }
+
+        fn main() {
+            let text = fs::read_to_string("jobs.txt").expect("jobs.txt is missing");
+            let jobs: Vec<Job> = text
+                .lines()
+                .enumerate()
+                .filter_map(|(i, line)| parse(i + 1, line))
+                .collect();
+            for job in &jobs {
+                if job.seconds > 60 {
+                    eprintln!("{} took {}s", job.name, job.seconds);
+                }
+            }
+            let total: u32 = jobs.iter().map(|job| job.seconds).sum();
+            let longest = jobs
+                .iter()
+                .max_by_key(|job| job.seconds)
+                .map_or("none", |job| job.name.as_str());
+            println!("{} jobs, {total}s in all, longest: {longest}", jobs.len());
+        }
+        RS
+        fi
+      checks:
+        - name: Stdout is the summary alone, and no eprintln! is left
+          run: |
+            rm -rf /var/tmp/exam-relay-probe && mkdir -p /var/tmp/exam-relay-probe
+            rsync -a --exclude target --exclude .git /home/learner/lab/exam_relay/ /var/tmp/exam-relay-probe/
+            cd /var/tmp/exam-relay-probe
+            cargo build --offline -q --target-dir /var/tmp/exam-relay-target 2>/dev/null || { echo "the program doesn't build"; exit 0; }
+            out=$(RUST_LOG=trace /var/tmp/exam-relay-target/debug/exam_relay 2>/dev/null)
+            e=$(find src -name '*.rs' -exec cat {} + | grep -c 'eprintln!')
+            echo "stdout: ${out:-nothing}; eprintln!: $e"
+          expect: "stdout: 5 jobs, 223s in all, longest: backup; eprintln!: 0"
+          timeout: 240
+        - name: A debug build shows DEBUG and above without RUST_LOG, with no timestamps, and RUST_LOG still decides
+          run: |
+            rm -rf /var/tmp/exam-relay-probe && mkdir -p /var/tmp/exam-relay-probe
+            rsync -a --exclude target --exclude .git /home/learner/lab/exam_relay/ /var/tmp/exam-relay-probe/
+            cd /var/tmp/exam-relay-probe
+            cargo build --offline -q --target-dir /var/tmp/exam-relay-target 2>/dev/null || { echo "the program doesn't build"; exit 0; }
+            lv() { awk '/^\[(DEBUG|INFO|WARN) +[^] ]+\] / { sub(/^\[/, ""); n[$1]++; next } { n["other"]++ } END { printf "debug=%d info=%d warn=%d other=%d", n["DEBUG"], n["INFO"], n["WARN"], n["other"] }'; }
+            a=$(env -u RUST_LOG /var/tmp/exam-relay-target/debug/exam_relay 2>&1 >/dev/null | lv)
+            b=$(RUST_LOG=warn /var/tmp/exam-relay-target/debug/exam_relay 2>&1 >/dev/null | lv)
+            echo "unset: $a; RUST_LOG=warn: $b"
+          expect: "unset: debug=5 info=2 warn=2 other=0; RUST_LOG=warn: debug=0 info=0 warn=2 other=0"
+          timeout: 240
+        - name: A release build shows WARN and above without RUST_LOG, and RUST_LOG still decides
+          run: |
+            rm -rf /var/tmp/exam-relay-probe && mkdir -p /var/tmp/exam-relay-probe
+            rsync -a --exclude target --exclude .git /home/learner/lab/exam_relay/ /var/tmp/exam-relay-probe/
+            cd /var/tmp/exam-relay-probe
+            cargo build --offline -q --release --target-dir /var/tmp/exam-relay-target 2>/dev/null || { echo "the release build fails"; exit 0; }
+            lv() { awk '/^\[(DEBUG|INFO|WARN) +[^] ]+\] / { sub(/^\[/, ""); n[$1]++; next } { n["other"]++ } END { printf "debug=%d info=%d warn=%d other=%d", n["DEBUG"], n["INFO"], n["WARN"], n["other"] }'; }
+            a=$(env -u RUST_LOG /var/tmp/exam-relay-target/release/exam_relay 2>&1 >/dev/null | lv)
+            b=$(RUST_LOG=debug /var/tmp/exam-relay-target/release/exam_relay 2>&1 >/dev/null | lv)
+            echo "unset: $a; RUST_LOG=debug: $b"
+          expect: "unset: debug=0 info=0 warn=2 other=0; RUST_LOG=debug: debug=5 info=2 warn=2 other=0"
+          timeout: 240
+        - name: The slow jobs have the target slow, and no build warns
+          run: |
+            rm -rf /var/tmp/exam-relay-probe && mkdir -p /var/tmp/exam-relay-probe
+            rsync -a --exclude target --exclude .git /home/learner/lab/exam_relay/ /var/tmp/exam-relay-probe/
+            cd /var/tmp/exam-relay-probe
+            log=$(cargo build --offline --target-dir /var/tmp/exam-relay-target 2>&1) || { echo "the program doesn't build"; exit 0; }
+            w1=$(printf '%s\n' "$log" | grep -c '^warning')
+            log=$(cargo build --offline --release --target-dir /var/tmp/exam-relay-target 2>&1) || { echo "the release build fails"; exit 0; }
+            w2=$(printf '%s\n' "$log" | grep -c '^warning')
+            s=$(RUST_LOG=slow /var/tmp/exam-relay-target/debug/exam_relay 2>&1 >/dev/null | paste -s -d / -)
+            echo "warnings: $((w1 + w2)); slow: ${s:-nothing}"
+          expect: "warnings: 0; slow: [INFO  slow] backup took 95s/[INFO  slow] deploy took 61s"
+          timeout: 240
+      solution: |
+        cd /home/learner/lab/exam_relay
+        cargo add log env_logger
+        cat > src/main.rs <<'RS'
+        use std::fs;
+
+        use env_logger::Env;
+        use log::{debug, info, warn};
+
+        /// A job from `jobs.txt`: its name, and how many seconds it took.
+        struct Job {
+            name: String,
+            seconds: u32,
+        }
+
+        /// Reads line `n` of `jobs.txt`, `NAME SECONDS`.
+        fn parse(n: usize, line: &str) -> Option<Job> {
+            let Some((name, seconds)) = line.split_once(' ') else {
+                warn!("skipping line {n}: {line:?}");
+                return None;
+            };
+            let Ok(seconds) = seconds.parse() else {
+                warn!("skipping line {n}: {line:?}");
+                return None;
+            };
+            debug!("job {name}: {seconds}s");
+            Some(Job {
+                name: name.to_string(),
+                seconds,
+            })
+        }
+
+        fn main() {
+            let default = if cfg!(debug_assertions) { "debug" } else { "warn" };
+            env_logger::Builder::from_env(Env::default().default_filter_or(default))
+                .format_timestamp(None)
+                .init();
+            let text = fs::read_to_string("jobs.txt").expect("jobs.txt is missing");
+            let jobs: Vec<Job> = text
+                .lines()
+                .enumerate()
+                .filter_map(|(i, line)| parse(i + 1, line))
+                .collect();
+            for job in &jobs {
+                if job.seconds > 60 {
+                    info!(target: "slow", "{} took {}s", job.name, job.seconds);
+                }
+            }
+            let total: u32 = jobs.iter().map(|job| job.seconds).sum();
+            let longest = jobs
+                .iter()
+                .max_by_key(|job| job.seconds)
+                .map_or("none", |job| job.name.as_str());
+            println!("{} jobs, {total}s in all, longest: {longest}", jobs.len());
+        }
+        RS
+        cargo run -q
+        cargo run -q --release
+        RUST_LOG=slow cargo run -q
+
+    - id: p-tank
+      title: Two questions for gdb
+      goal: |
+        `~/lab/exam_tank` runs a water tank through the 200 events of `events.txt`. `fill N` pours N litres in, and `draw N` takes N litres out, down to empty and no further. The tank starts with 500 litres, and the program prints the level at the end, and how many events left the tank dry.
+
+        Write two gdb command files in `~/lab/exam_tank`, each run as `rust-gdb -q -batch -x FILE target/debug/exam_tank`:
+
+        - `big.gdb` logs every draw of more than 150 litres, as a line of its own: `line 12: draw 164`, the event's line in `events.txt` and its litres. gdb shows no stops, only those lines, and the program runs to its end.
+        - `dry.gdb` stops the program where the tank first runs dry, right after `level` becomes 0, and prints `dry at line N`, with the line of the event that emptied it. The program doesn't go on after that.
+
+        Leave `src/main.rs` and `events.txt` as they are: the checks run your files against the program as it is.
+      hints:
+        - "A breakpoint takes a condition, `break exam_tank::draw if ...`, and `commands`, up to `end`, gives it commands to run at each stop: `silent`, `printf`, `continue`."
+        - "gdb's `printf` takes C's format: `%u` for a `u32`. `event` is a reference, and `event.line` follows it."
+        - "`watch level if level == 0` stops after the write that makes `level` 0. A watchpoint on `main`'s `level` can only be set where `level` exists: stop in `main` after its `let` first, with `tbreak main.rs:LINE`."
+      folder: /home/learner/lab/exam_tank
+      setup: |
+        @include shared/tank.sh
+        tank /home/learner/lab/exam_tank
+      checks:
+        - name: big.gdb logs every draw over 150 litres, without showing a stop, and the program finishes
+          run: |
+            @include shared/tank.sh
+            [ -f /home/learner/lab/exam_tank/big.gdb ] || { echo "there is no big.gdb"; exit 0; }
+            rm -rf /var/tmp/exam-tank-ref && tank /var/tmp/exam-tank-ref && cd /var/tmp/exam-tank-ref || exit 1
+            cargo build -q --offline 2>/dev/null || { echo "the program doesn't build"; exit 0; }
+            cp /home/learner/lab/exam_tank/big.gdb .
+            out=$(timeout 120 rust-gdb -q -batch -x big.gdb target/debug/exam_tank 2>&1)
+            want=$(awk '$1 == "draw" && $2 > 150 { print "line " NR ": draw " $2 }' events.txt)
+            got=$(printf '%s\n' "$out" | grep -E '^line [0-9]+: draw [0-9]+$')
+            [ "$got" = "$want" ] && logged=same || logged=different
+            stops=$(printf '%s\n' "$out" | grep -c '^Breakpoint [0-9]*, ')
+            printf '%s\n' "$out" | grep -q '^level: ' && fin=yes || fin=no
+            echo "logged: $logged; stops shown: $stops; finished: $fin"
+          expect: "logged: same; stops shown: 0; finished: yes"
+          timeout: 240
+        - name: dry.gdb stops where the tank first runs dry, and prints the event's line
+          run: |
+            @include shared/tank.sh
+            [ -f /home/learner/lab/exam_tank/dry.gdb ] || { echo "there is no dry.gdb"; exit 0; }
+            rm -rf /var/tmp/exam-tank-ref && tank /var/tmp/exam-tank-ref && cd /var/tmp/exam-tank-ref || exit 1
+            cargo build -q --offline 2>/dev/null || { echo "the program doesn't build"; exit 0; }
+            cp /home/learner/lab/exam_tank/dry.gdb .
+            out=$(timeout 120 rust-gdb -q -batch -x dry.gdb target/debug/exam_tank 2>&1)
+            want=$(awk 'BEGIN { l = 500 } { if ($1 == "fill") l += $2; else l = l > $2 ? l - $2 : 0 } l == 0 { print "dry at line " NR; exit }' events.txt)
+            got=$(printf '%s\n' "$out" | grep -m 1 -E '^dry at line [0-9]+$')
+            [ -n "$got" ] && [ "$got" = "$want" ] && at=right || at=wrong
+            printf '%s\n' "$out" | grep -q '^level: ' && fin=yes || fin=no
+            echo "dry at: $at; finished: $fin"
+          expect: "dry at: right; finished: no"
+          timeout: 240
+      solution: |
+        cd /home/learner/lab/exam_tank
+        cat > big.gdb <<'GDB'
+        break exam_tank::draw if event.litres > 150
+        commands
+          silent
+          printf "line %u: draw %u\n", event.line, event.litres
+          continue
+        end
+        run
+        GDB
+        cat > dry.gdb <<'GDB'
+        tbreak main.rs:23
+        run
+        watch level if level == 0
+        continue
+        printf "dry at line %u\n", event.line
+        GDB
+        cargo build -q
+        rust-gdb -q -batch -x big.gdb target/debug/exam_tank
+        rust-gdb -q -batch -x dry.gdb target/debug/exam_tank

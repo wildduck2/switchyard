@@ -3,6 +3,8 @@ import { ArrowRightIcon, LockIcon } from "lucide-react"
 import { Button } from "@/ui/button"
 import type { Course } from "@switchyard/kit/types"
 import { useNextOpenLesson } from "@/progress/gating"
+import { PAGE } from "@/blocks/page"
+import { cn } from "@/lib/utils"
 
 /**
  * What a learner sees when they ask for something the course has not opened yet.
@@ -14,7 +16,7 @@ import { useNextOpenLesson } from "@/progress/gating"
 export function Locked({ title, reason, course }: { title: string; reason: string; course?: Course }) {
   const next = useNextOpenLesson(course)
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col items-start gap-4 px-5 py-16 md:px-8">
+    <div className={cn(PAGE, "flex max-w-2xl flex-col items-start gap-4 py-16")}>
       <span className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
         <LockIcon className="size-5" />
       </span>

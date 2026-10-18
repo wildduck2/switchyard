@@ -518,6 +518,21 @@ options:
 explain: "`#![…]` applies to the item it is inside; at the start of the crate root that item is the crate."
 ```
 
+```quiz
+id: rustc-one-root-one-output
+question: "`rustc src/main.rs` is run in a package by hand, with no Cargo. What comes out, and what does that say a crate is?"
+options:
+  - text: "One executable named after the file: a crate is one root file in and one output out, and Cargo's job is to find the roots and run the compiler once per crate"
+    correct: true
+  - text: "One object file per module in the crate, which Cargo would then link"
+    correct: false
+  - text: "Nothing: the compiler needs `Cargo.toml` to know the crate's name"
+    correct: false
+  - text: "One executable per file under `src/`, since every file is a crate"
+    correct: false
+explain: "The Reference puts it plainly: the compiler is invoked with a single source file and produces a single output crate. Everything about modules below that is one compilation, not several."
+```
+
 ```command
 id: run-a-binary
 question: In a package with several binaries, run the one built from `src/bin/longest.rs`.

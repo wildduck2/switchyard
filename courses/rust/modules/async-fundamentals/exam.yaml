@@ -1,0 +1,785 @@
+id: async-fundamentals-exam
+title: "[[async-fundamentals]] exam: Async fundamentals"
+intro: |
+  The practical part asks you to fetch nine pages at most three at a time, in order; to write a future by hand, a gate that tasks wait at until it's opened; and to keep a blocking word counter off a current-thread runtime, in tasks that share a map.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: fs-order
+    question: "`let later = greet(\"later\"); println!(\"before\"); later.await;`, where `greet` is an `async fn` that prints `hello, later`. In what order are the lines printed?"
+    options:
+      - text: "`before`, then `hello, later`: calling `greet` only made the future, and the `.await` ran it"
+        correct: true
+      - "`hello, later`, then `before`: calling an `async fn` runs it up to its first `.await`"
+      - "`hello, later` and `before` in either order, since the future runs on another thread"
+      - "Only `before`: a future stored in a variable never runs"
+    explain: "\"Futures alone are inert; they must be actively polled for the underlying computation to make progress\". `.await` is what polls it."
+
+  - id: fs-await-in-main
+    question: "`fn main() { let text = read_note().await; }`, where `read_note` is an `async fn`. What does the compiler say?"
+    options:
+      - text: "E0728: `await` is only allowed inside `async` functions and blocks"
+        correct: true
+      - "E0752: `main` is not allowed to be `async`"
+      - "Nothing: `.await` blocks `main` until the note is read"
+      - "E0599: no method named `await`"
+    explain: "The fix is to await inside an `async` block and hand the block to a runtime's `block_on`. E0752 is the error for writing `async fn main` instead."
+
+  - id: fs-block-on
+    question: "What does `Runtime::new().unwrap().block_on(future)` do?"
+    options:
+      - text: "Runs the future to the end on the tokio runtime, on the thread that called it, and returns the future's output"
+        correct: true
+      - "Spawns the future as a task and returns its `JoinHandle` at once"
+      - "Polls the future once, and returns `Poll::Pending` if it isn't done"
+      - "Starts the future on a new thread and blocks every other thread until it ends"
+    explain: "\"Runs a future to completion on the Tokio runtime. This is the runtime's entry point.\" It's how a plain `fn main` runs async code."
+
+  - id: fs-question-mark-fix
+    question: "An `async` block does `let n: u32 = \"21\".parse()?;` and ends with `Ok(n * 2)`. It's E0282, type annotations needed. What fixes it?"
+    options:
+      - text: "Naming the block's error type at its end: `Ok::<u32, ParseIntError>(n * 2)`"
+        correct: true
+      - "Making it an `async move` block"
+      - "Replacing `?` with `.await?`"
+      - "Removing the `u32` annotation on `n`"
+    explain: "`?` converts the error with `From` into the error type the block returns, and nothing says what that is. In an `async fn`, the signature says, and `?` needs nothing more."
+
+  - id: cw-join-time
+    question: "`a` sleeps 300ms in all, and `b` 500ms. How long does `futures::join!(a, b)` take, and on how many threads?"
+    options:
+      - text: "About 500ms, on one thread: `join!` polls both futures in the same task"
+        correct: true
+      - "About 800ms, the sum, on one thread"
+      - "About 500ms, on two threads: `join!` spawns one per future"
+      - "About 300ms: `join!` returns when the first one finishes"
+    explain: "\"While join!(a, b) is similar to (a.await, b.await), join! polls both futures concurrently\". While one sleeps, the other runs, so the whole takes the longer of the two."
+
+  - id: cw-select-first
+    question: "`select(pin!(future), pin!(sleep(max))).await`, where `future` is already done the first time it's polled, and `max` is zero. Which wins?"
+    options:
+      - text: "`future`: `select` polls its first argument first"
+        correct: true
+      - "The sleep: timers are always checked first"
+      - "Either, at random"
+      - "Neither: `select` waits until one of them was pending first"
+    explain: "`select` polls its first argument first, and returns as soon as one is ready: a future that's done at once wins before the timer is looked at."
+
+  - id: cw-runtime-dropped
+    question: "`main`'s block spawns a task of 5 steps, 100ms apart, and ends after 300ms without awaiting the handle. `block_on` returns, and `main` ends. What happens to the task?"
+    options:
+      - text: "It stops where it is: dropping the runtime drops every task still running"
+        correct: true
+      - "`main` waits for it to finish all 5 steps"
+      - "It goes on running after the process ends"
+      - "It panics with `task was cancelled`"
+    explain: "\"When a runtime is shutdown, all outstanding tasks are dropped, regardless of the lifecycle of that task.\""
+
+  - id: cw-recv-none
+    question: "When does `rx.recv().await` on a tokio `mpsc` channel return `None`?"
+    options:
+      - text: "When every `Sender` is gone, or `close` was called, and no messages are left"
+        correct: true
+      - "When no message has come for a while"
+      - "As soon as the last message has been received"
+      - "Never: it waits for the next message forever"
+    explain: "It \"returns None if the channel has been closed and there are no remaining messages in the channel's buffer.\" A `Sender` kept alive by mistake keeps the receiving loop waiting."
+
+  - id: st-for-loop
+    question: "How do you take a stream's items one at a time, in a loop?"
+    options:
+      - text: "`while let Some(item) = stream.next().await`, with `StreamExt` in scope"
+        correct: true
+      - "`for item in stream`, as with an iterator"
+      - "`for item in stream.await`"
+      - "`loop { let item = stream.poll_next(); }`"
+    explain: "\"Unfortunately, for loops are not usable with Streams, but for imperative-style code, while let and the next/try_next functions can be used\". `next` comes from `StreamExt`."
+
+  - id: st-filter-ready
+    question: "Which call keeps only the odd numbers of a stream of `u32`s?"
+    options:
+      - text: "`.filter(|n| future::ready(n % 2 == 1))`"
+        correct: true
+      - "`.filter(|n| n % 2 == 1)`"
+      - "`.filter(async |n| n % 2 == 1).await`"
+      - "`.map(|n| n % 2 == 1)`"
+    explain: "`StreamExt::filter` wants a closure that returns a future of a `bool`: \"If the predicate returns a Future which resolves to true, then the stream will yield the value\". `future::ready` is a future that's ready at once."
+
+  - id: st-unordered-order
+    question: "`buffer_unordered(2)` runs downloads `a` (600ms), `b` (200ms), `c` (300ms) and `d` (200ms), in that order. In what order does it hand out their results?"
+    options:
+      - text: "`b`, `c`, `a`, `d`"
+        correct: true
+      - "`a`, `b`, `c`, `d`"
+      - "`b`, `d`, `c`, `a`"
+      - "`b`, `c`, `d`, `a`"
+    explain: "`a` and `b` start. `b` is done at 200ms, and `c` takes its slot; `c` is done at 500ms, and `d` starts; `a` is done at 600ms, `d` at 700ms. `buffered(2)` would hand them out as `a`, `b`, `c`, `d`."
+
+  - id: ft-poll-signature
+    question: "Which is the signature of `Future::poll`?"
+    options:
+      - text: "`fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output>`"
+        correct: true
+      - "`fn poll(&mut self) -> Option<Self::Output>`"
+      - "`fn poll(self, waker: Waker) -> Self::Output`"
+      - "`async fn poll(&mut self) -> Self::Output`"
+    explain: "The `Context` gives access to the task's `Waker`, and `Poll` is `Ready(value)` or `Pending`. The `Pin` is there because a future may point into itself."
+
+  - id: ft-pending-duty
+    question: "A future you wrote returns `Poll::Pending`. What must it have done first?"
+    options:
+      - text: "Made sure its task will be woken when it can make progress: by keeping the waker where something will call it, for example"
+        correct: true
+      - "Nothing: the runtime polls pending futures again every few milliseconds"
+      - "Called `thread::sleep` until it's ready"
+      - "Spawned a new task to poll it again"
+    explain: "\"When a function returns Pending, the function must also ensure that the current task is scheduled to be awoken when progress can be made.\" A future that doesn't is never polled again."
+
+  - id: ft-poll-after-ready
+    question: "An `async fn`'s future has returned `Poll::Ready`, and is polled again. What happens?"
+    options:
+      - text: "It panics: `` `async fn` resumed after completion ``"
+        correct: true
+      - "It returns the same output again"
+      - "It runs the function again from the start"
+      - "It returns `Poll::Pending` forever"
+    explain: "\"Many futures will panic if polled again after becoming ready.\" An executor must stop polling a future once it's ready."
+
+  - id: ft-shared-space
+    question: "`large`'s future is 1026 bytes. `both` awaits two `large` futures, one after the other. Why is `both`'s future 1048 bytes, and not more than twice 1026?"
+    options:
+      - text: "Only one `large` future is alive at a time, and the states share their space, as an enum's variants do"
+        correct: true
+      - "The compiler boxes the second future"
+      - "The two futures are the same value, polled twice"
+      - "Futures are always about 1KB"
+    explain: "An async fn's future is roughly an enum with one variant per `.await`. Each variant holds what's kept across its `.await`, and the future needs room for the largest."
+
+  - id: pn-pin-new
+    question: "`Pin::new(&mut future)` doesn't compile when `future` is an async block's future. Why?"
+    options:
+      - text: "`Pin::new` only takes a pointer to an `Unpin` type, and async blocks aren't `Unpin`; `pin!` or `Box::pin` pins it"
+        correct: true
+      - "An async block can't be borrowed mutably"
+      - "`Pin::new` needs a `Box`"
+      - "The future must be polled once before it's pinned"
+    explain: "An async block's future may hold references into itself, so the compiler makes every one `!Unpin`. `pin!` pins it in place, `Box::pin` on the heap."
+
+  - id: pn-what-pin-stops
+    question: "`tracker` is a `Pin<&mut AddrTracker>`, and `AddrTracker` has a `PhantomPinned` field. What does the `Pin` stop?"
+    options:
+      - text: "Getting a `&mut AddrTracker` out of it, so the tracker can't be moved out, for example with `mem::replace`, without `unsafe`"
+        correct: true
+      - "Reading the tracker's fields"
+      - "Calling methods that take `self: Pin<&Self>`"
+      - "Dropping the tracker"
+    explain: "\"Pin disallows the ability to access the wrapped pointer in ways that would allow the user to move the underlying pointee value or otherwise re-use that memory for something else without using unsafe.\" For an `Unpin` type, the `Pin` gives the `&mut` out, and stops nothing."
+
+  - id: pn-not-unpin
+    question: "Which of these isn't `Unpin`?"
+    options:
+      - text: "An async block that borrows nothing"
+        correct: true
+      - "A `Box<T>`, where `T` isn't `Unpin`"
+      - "`std::future::ready(5)`"
+      - "A struct whose fields are a `String` and a `u32`"
+    explain: "The compiler doesn't look inside: every async block and async fn's future is `!Unpin`. A `Box<T>` is `Unpin` whatever `T` is, since moving the box doesn't move the `T`."
+
+  - id: pn-why-pinned
+    question: "Why must a future stay at the same address from its first poll until it's dropped?"
+    options:
+      - text: "While it waits at an `.await`, it may hold a reference to one of its own locals, which would point at the old place if the future moved"
+        correct: true
+      - "The runtime finds futures by their address"
+      - "Moving a future runs it again from the start"
+      - "Futures are too large to copy"
+    explain: "A local such as `first = &numbers[0]`, kept across an `.await`, is a pointer into the future. Moving the future before the first poll is fine, since nothing points into it yet."
+
+  - id: be-wake-before-park
+    question: "In the parking `block_on`, the timer thread calls `wake()`, which calls `unpark()`, before the main thread reaches `thread::park()`. What happens?"
+    options:
+      - text: "`park` returns at once: the `unpark` left a token, so the wake isn't lost"
+        correct: true
+      - "The main thread sleeps forever, since the wake came too early"
+      - "The program panics with `park called after unpark`"
+      - "`park` waits for a second `unpark`"
+    explain: "An `unpark` before a `park` leaves a token that the next `park` uses up. And `park` can return with no `unpark`, which is why it's in a loop that polls again."
+
+  - id: be-two-wakes
+    question: "A task's waker is called twice before the executor gets to the task. How many polls is the task promised?"
+    options:
+      - text: "At least one: wakes may be merged"
+        correct: true
+      - "Exactly two, one per wake"
+      - "None: the second wake cancels the first"
+      - "Exactly one, and a third wake would panic"
+    explain: "\"it is guaranteed that each invocation of wake() (or wake_by_ref()) will be followed by at least one poll() of the task\". The lesson's executor queued the task twice, and kept the future in an `Option` so the second poll of a finished task was skipped."
+
+  - id: be-portable-future
+    question: "Which of these futures runs on the small executor the lesson built, with no tokio runtime?"
+    options:
+      - text: "`Delay`, which starts a thread that sleeps and then calls the waker"
+        correct: true
+      - "`tokio::time::sleep(Duration::from_millis(100))`"
+      - "A future reading from a `tokio::net::TcpStream`"
+      - "`tokio::time::timeout` around an async block"
+    explain: "tokio's timers and sockets are driven by tokio's runtime, and a `sleep` polled elsewhere panics: `there is no reactor running`. A future that only uses its waker runs on any executor."
+
+  - id: bc-cooperative
+    question: "On a current-thread runtime, one task runs a loop of pure computation for 500ms, with no `.await` in it. What do the other tasks do meanwhile?"
+    options:
+      - text: "Nothing: the runtime only gets the thread back when a future returns, at an `.await` that's pending"
+        correct: true
+      - "They run in between, since the runtime interrupts long tasks"
+      - "They move to another thread of the runtime"
+      - "They're cancelled"
+    explain: "\"This is a form of cooperative multitasking, where each future has the power to determine when it hands over control via await points. Each future therefore also has the responsibility to avoid blocking for too long.\""
+
+  - id: bc-which-blocking
+    question: "Which of these belongs in `tokio::task::spawn_blocking`?"
+    options:
+      - text: "A call to a synchronous library function that takes half a second of CPU"
+        correct: true
+      - "`tokio::time::sleep(Duration::from_millis(500)).await`"
+      - "`rx.recv().await` on a tokio channel"
+      - "`tokio::fs::read_to_string(path).await`"
+    explain: "`spawn_blocking` runs a closure on a thread of tokio's blocking pool, so the runtime's threads go on polling tasks. The other three are futures that wait without blocking the thread."
+
+  - id: bc-never-polled
+    question: "`async fn work()` makes a guard, whose `Drop` prints, as its first statement. `drop(work());` What's printed?"
+    options:
+      - text: "Nothing: the body hadn't started, so the guard didn't exist yet"
+        correct: true
+      - "The guard's message, since dropping a future drops its locals"
+      - "Everything `work` prints, since dropping runs it to the end"
+      - "A warning at run time that a future was dropped"
+    explain: "A future that was never polled holds only its arguments. Once it's waiting at an `.await`, dropping it drops the locals it holds there, and the guard would print."
+
+  - id: bc-aborted-handle
+    question: "A task waiting at a `sleep(...).await` is aborted with `handle.abort()`. What does `handle.await` give?"
+    options:
+      - text: "`Err(JoinError)`, whose `is_cancelled()` is `true`"
+        correct: true
+      - "`Ok(())`, since the task ended"
+      - "It waits until the task finishes, then `Ok`"
+      - "It panics, since the task is gone"
+    explain: "The runtime dropped the task's future at its `.await`, so its locals were dropped there, and the handle reports the cancellation."
+
+  - id: bc-held-across
+    question: "`next_pair` does `let first = rx.recv().await?;` and then `let second = rx.recv().await?;`. `recv` is cancel safe. Why isn't `next_pair`?"
+    options:
+      - text: "If it's dropped while waiting for the second number, the first, already taken from the channel, is dropped with the future"
+        correct: true
+      - "Two `recv` calls in a row can return the same message"
+      - "`?` isn't allowed after `.await`"
+      - "It is cancel safe, since every `.await` in it is"
+    explain: "\"To determine whether your own methods are cancellation safe, look for the location of uses of .await.\" Here the second `.await` comes while `first` lives in the future. Keeping what's read outside the future, in `self`, makes it safe."
+
+  - id: at-spawn-bound
+    question: "Which bound does `tokio::spawn` put on the future it's given?"
+    options:
+      - text: "`F: Future + Send + 'static`"
+        correct: true
+      - "`F: Future + Unpin`"
+      - "`F: Future + Sync`"
+      - "None: any future can be spawned"
+    explain: "The task can move between the runtime's threads at each `.await`, and outlive the code that spawned it. So everything the future holds across an `.await` must be `Send`."
+
+  - id: at-rc-fix
+    question: "A spawned async block keeps an `Rc<String>` in a variable and then awaits a `sleep`. It doesn't compile. Which change makes it compile?"
+    options:
+      - text: "Use an `Arc<String>` instead of the `Rc<String>`"
+        correct: true
+      - "Call `drop(name)` just before the `.await`"
+      - "Clone the `Rc` before the `.await`"
+      - "Make it an `async move` block"
+    explain: "`drop(name)` isn't enough: the compiler judges what's held at an `.await` by the variable's scope. \"The compiler does its best to approximate when values may be held across an .await point, but this analysis is too conservative in a number of places today.\" A block around the `Rc` would work too."
+
+  - id: at-send-in-trait
+    question: "A generic `spawn_get<S: Store + Send + Sync + 'static>` spawns `store.get(key)`, and fails: `get`'s future might not be `Send`. Where does the fix go?"
+    options:
+      - text: "In the trait: `fn get(&self, key: &str) -> impl Future<Output = Option<String>> + Send;`"
+        correct: true
+      - "In `spawn_get`: a bound `S: Send + Sync + Unpin`"
+      - "In each impl: `#[send] async fn get`"
+      - "Nowhere: a trait's futures can never be spawned"
+    explain: "Only the trait can promise something about every impl's future. The impls can stay `async fn`, and the compiler checks each one's future is `Send`."
+
+  - id: at-tokio-mutex
+    question: "A cache holds a `tokio::sync::Mutex` guard across its slow load, and so compiles in spawned tasks. What's the cost?"
+    options:
+      - text: "Every other lookup waits for the slow load, even of keys already cached"
+        correct: true
+      - "None: it's the same as releasing the lock before the load"
+      - "Every lookup blocks a runtime thread"
+      - "The cache may load the same key twice at once"
+    explain: "The lock is held for the whole load. Releasing a `std::sync::Mutex` before the `.await`, by taking it in a statement of its own, lets other lookups go on."
+
+  - id: at-public-lint
+    question: "Why does rustc warn about `async fn` in a `pub` trait, but not in a private one?"
+    options:
+      - text: "Users of a public trait can't add `Send` to its futures later; the trait has to choose"
+        correct: true
+      - "Public traits can't have `async fn` from the 2024 edition on"
+      - "`async fn` makes a public trait dyn compatible by accident"
+      - "Private traits' futures are always `Send`"
+    explain: "\"Note that you won't see a warning if your trait is not public, because if you run into this problem you can always add the Send bounds yourself later.\""
+
+  - id: at-dyn-cost
+    question: "A trait's method returns `Pin<Box<dyn Future<Output = Option<String>> + Send + 'a>>`, so the trait is dyn compatible. What does each call cost?"
+    options:
+      - text: "A heap allocation for the future"
+        correct: true
+      - "A new thread"
+      - "Nothing more than an `async fn`"
+      - "A copy of `self`"
+    explain: "\"Note that using these trait methods will result in a heap allocation per-function-call. This is not a significant cost for the vast majority of applications\". The `async-trait` crate writes this form from `async fn` methods."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`.
+  tasks:
+    - id: p-fetch
+      title: Three at a time
+      goal: |
+        `~/lab/exam_fetch` fetches nine pages. The library, `src/lib.rs`, has `fetch`, which takes 200ms to fetch a page, and says on stderr how many fetches are running at once. Don't change the library. `main` fetches the pages one after another.
+
+        Change `main` so that it fetches the pages at the same time, but never more than three at once, with the titles still in page order. `cargo run` prints:
+
+        ```
+        page 1, page 2, page 3, page 4, page 5, page 6, page 7, page 8, page 9
+        at most 3 at once
+        ```
+      hints:
+        - "A stream of futures can run a few of them at a time: `stream::iter(1..=9).map(fetch)`, then an adapter, then `collect`."
+        - "`buffered(3)` keeps the stream's order; `buffer_unordered(3)` hands results out as they finish."
+      folder: /home/learner/lab/exam_fetch
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_fetch/Cargo.toml ]; then
+          pkg /home/learner/lab/exam_fetch
+          cat > /home/learner/lab/exam_fetch/src/lib.rs <<'RS'
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::time::Duration;
+
+        static RUNNING: AtomicUsize = AtomicUsize::new(0);
+        static MOST: AtomicUsize = AtomicUsize::new(0);
+
+        /// Fetches page `n`, and gives its title. Takes 200ms. Says on stderr how many fetches are
+        /// running at once, this one included.
+        pub async fn fetch(n: u32) -> String {
+            let now = RUNNING.fetch_add(1, Ordering::SeqCst) + 1;
+            MOST.fetch_max(now, Ordering::SeqCst);
+            eprintln!("fetching page {n}, {now} at once");
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            RUNNING.fetch_sub(1, Ordering::SeqCst);
+            format!("page {n}")
+        }
+
+        /// The most fetches that have run at once.
+        pub fn most_at_once() -> usize {
+            MOST.load(Ordering::SeqCst)
+        }
+        RS
+          cat > /home/learner/lab/exam_fetch/src/main.rs <<'RS'
+        use exam_fetch::{fetch, most_at_once};
+        use tokio::runtime::Runtime;
+
+        fn main() {
+            let runtime = Runtime::new().unwrap();
+            runtime.block_on(async {
+                let mut titles = Vec::new();
+                for n in 1..=9 {
+                    titles.push(fetch(n).await);
+                }
+                println!("{}", titles.join(", "));
+                println!("at most {} at once", most_at_once());
+            });
+        }
+        RS
+        fi
+      checks:
+        - name: cargo run prints the titles in order, three at a time
+          run: |
+            cd /home/learner/lab/exam_fetch || exit 1
+            cargo build -q 2>/var/cache/sy-grade/exam_fetch.err || { grep -m 1 -E '^error' /var/cache/sy-grade/exam_fetch.err; exit 0; }
+            timeout 20 ./target/debug/exam_fetch 2>/dev/null
+            [ $? -eq 124 ] && echo "it didn't end in 20 seconds"
+          expect: |
+            page 1, page 2, page 3, page 4, page 5, page 6, page 7, page 8, page 9
+            at most 3 at once
+          timeout: 120
+        - name: Each page is fetched once, and at most three at once
+          run: |
+            cd /home/learner/lab/exam_fetch || exit 1
+            cargo build -q 2>/dev/null || { echo "it doesn't build"; exit 0; }
+            lines=$(timeout 20 ./target/debug/exam_fetch 2>&1 >/dev/null | grep '^fetching page')
+            echo "fetches: $(printf '%s\n' "$lines" | grep -c .)"
+            echo "pages: $(printf '%s\n' "$lines" | sed -n 's/^fetching page \([0-9]*\),.*/\1/p' | sort -u | grep -c .)"
+            echo "most at once: $(printf '%s\n' "$lines" | sed -n 's/.*, \([0-9]*\) at once$/\1/p' | sort -n | tail -n 1)"
+          expect: |
+            fetches: 9
+            pages: 9
+            most at once: 3
+          timeout: 120
+        - name: lib.rs is as it was
+          run: |
+            grep -c -F -e 'eprintln!("fetching page {n}, {now} at once");' -e 'tokio::time::sleep(Duration::from_millis(200)).await;' /home/learner/lab/exam_fetch/src/lib.rs
+          expect: "2"
+          timeout: 30
+      solution: |
+        cd /home/learner/lab/exam_fetch
+        cat > src/main.rs <<'RS'
+        use exam_fetch::{fetch, most_at_once};
+        use futures::stream::{self, StreamExt};
+        use tokio::runtime::Runtime;
+
+        fn main() {
+            let runtime = Runtime::new().unwrap();
+            runtime.block_on(async {
+                // three fetches run at a time, and buffered hands the titles out in page order
+                let titles: Vec<String> = stream::iter(1..=9).map(fetch).buffered(3).collect().await;
+                println!("{}", titles.join(", "));
+                println!("at most {} at once", most_at_once());
+            });
+        }
+        RS
+        cargo run 2>/dev/null
+
+    - id: p-gate
+      title: A gate
+      goal: |
+        `~/lab/exam_gate` has a `Gate` in `src/lib.rs`: tasks wait at it with `gate.wait().await` until someone calls `open`, from any thread. Clones of a gate are the same gate. Two parts are left for you:
+
+        - `poll` for `Wait`, the future `wait` returns: ready if the gate is open, and if it isn't, pending, keeping its task's waker in `waiting`;
+        - `open`: it opens the gate for good, and wakes every task waiting at it.
+
+        A task must not be woken while the gate is closed. Don't change `main`, which has three tasks wait at the gate, opens it from a thread of its own after 200ms, and then waits at it once more. `cargo run` prints:
+
+        ```
+        opening
+        task 1 through, after the opening
+        task 2 through, after the opening
+        task 3 through, after the opening
+        a late waiter went straight through
+        ```
+      hints:
+        - "In `poll`, lock the state. If it isn't open, push `cx.waker().clone()` onto `waiting` before returning `Poll::Pending`: the waker is how `open` reaches the task later."
+        - "In `open`, set `open` and take the wakers out with `std::mem::take(&mut state.waiting)`, then call `wake()` on each, after the lock is released."
+      folder: /home/learner/lab/exam_gate
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_gate/Cargo.toml ]; then
+          pkg /home/learner/lab/exam_gate
+          cat > /home/learner/lab/exam_gate/src/lib.rs <<'RS'
+        use std::pin::Pin;
+        use std::sync::{Arc, Mutex};
+        use std::task::{Context, Poll, Waker};
+
+        /// A gate that tasks wait at until it's opened. Clones are the same gate.
+        #[derive(Clone)]
+        pub struct Gate {
+            state: Arc<Mutex<State>>,
+        }
+
+        struct State {
+            open: bool,
+            /// The wakers of the tasks waiting at the gate.
+            waiting: Vec<Waker>,
+        }
+
+        impl Gate {
+            pub fn new() -> Gate {
+                Gate { state: Arc::new(Mutex::new(State { open: false, waiting: Vec::new() })) }
+            }
+
+            /// Opens the gate for good, and wakes every task waiting at it.
+            pub fn open(&self) {
+                todo!()
+            }
+
+            /// A future that's ready once the gate is open.
+            pub fn wait(&self) -> Wait {
+                Wait { gate: self.clone() }
+            }
+        }
+
+        /// The future `Gate::wait` returns.
+        pub struct Wait {
+            gate: Gate,
+        }
+
+        impl Future for Wait {
+            type Output = ();
+
+            fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+                todo!()
+            }
+        }
+        RS
+          cat > /home/learner/lab/exam_gate/src/main.rs <<'RS'
+        use exam_gate::Gate;
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::thread;
+        use std::time::Duration;
+        use tokio::runtime::Runtime;
+        use tokio::time::sleep;
+
+        fn main() {
+            let runtime = Runtime::new().unwrap();
+            runtime.block_on(async {
+                let gate = Gate::new();
+                let opened = Arc::new(AtomicBool::new(false));
+                let handles: Vec<_> = (1..=3)
+                    .map(|n| {
+                        let gate = gate.clone();
+                        let opened = opened.clone();
+                        tokio::spawn(async move {
+                            gate.wait().await;
+                            let when = if opened.load(Ordering::SeqCst) { "after" } else { "before" };
+                            format!("task {n} through, {when} the opening")
+                        })
+                    })
+                    .collect();
+                sleep(Duration::from_millis(200)).await;
+                println!("opening");
+                opened.store(true, Ordering::SeqCst);
+                // opened from a thread that isn't the runtime's
+                let opener = gate.clone();
+                thread::spawn(move || opener.open()).join().unwrap();
+                for handle in handles {
+                    println!("{}", handle.await.unwrap());
+                }
+                gate.wait().await;
+                println!("a late waiter went straight through");
+            });
+        }
+        RS
+        fi
+      checks:
+        - name: cargo run lets the tasks through once the gate opens
+          run: |
+            cd /home/learner/lab/exam_gate || exit 1
+            cargo build -q 2>/var/cache/sy-grade/exam_gate.err || { grep -m 1 -E '^error' /var/cache/sy-grade/exam_gate.err; exit 0; }
+            timeout 20 ./target/debug/exam_gate 2>/var/cache/sy-grade/exam_gate.run
+            status=$?
+            [ $status -eq 124 ] && echo "it didn't end in 20 seconds"
+            [ $status -ne 0 ] && [ $status -ne 124 ] && grep -m 1 panicked /var/cache/sy-grade/exam_gate.run
+            true
+          expect: |
+            opening
+            task 1 through, after the opening
+            task 2 through, after the opening
+            task 3 through, after the opening
+            a late waiter went straight through
+          timeout: 120
+        - name: Waiters are woken when the gate opens, and not before
+          run: |
+            # a test of the learner's library: it polls Wait futures by hand, with wakers that count
+            d=/var/cache/sy-grade/exam_gate
+            rm -rf $d && mkdir -p $d && cp -r /home/learner/lab/exam_gate/src /home/learner/lab/exam_gate/Cargo.toml $d/ && cd $d || exit 1
+            mkdir -p tests && cat > tests/gate.rs <<'RS'
+            use exam_gate::Gate;
+            use std::pin::pin;
+            use std::sync::Arc;
+            use std::sync::atomic::{AtomicUsize, Ordering};
+            use std::task::{Context, Wake, Waker};
+
+            // counts the times it's woken
+            struct Count(AtomicUsize);
+
+            impl Wake for Count {
+                fn wake(self: Arc<Self>) {
+                    self.0.fetch_add(1, Ordering::SeqCst);
+                }
+            }
+
+            #[test]
+            fn woken_when_opened_and_not_before() {
+                let gate = Gate::new();
+                let counts: Vec<Arc<Count>> = (0..2).map(|_| Arc::new(Count(AtomicUsize::new(0)))).collect();
+                let wakers: Vec<Waker> = counts.iter().map(|count| Waker::from(count.clone())).collect();
+                let mut a = pin!(gate.wait());
+                let mut b = pin!(gate.wait());
+                assert!(a.as_mut().poll(&mut Context::from_waker(&wakers[0])).is_pending());
+                assert!(b.as_mut().poll(&mut Context::from_waker(&wakers[1])).is_pending());
+                assert!(a.as_mut().poll(&mut Context::from_waker(&wakers[0])).is_pending());
+                let woken: Vec<usize> = counts.iter().map(|count| count.0.load(Ordering::SeqCst)).collect();
+                assert_eq!(woken, [0, 0], "woken while the gate was closed");
+                gate.clone().open();
+                for count in &counts {
+                    assert!(count.0.load(Ordering::SeqCst) >= 1, "a waiter wasn't woken");
+                }
+                assert!(a.as_mut().poll(&mut Context::from_waker(&wakers[0])).is_ready());
+                assert!(b.as_mut().poll(&mut Context::from_waker(&wakers[1])).is_ready());
+                let mut late = pin!(gate.wait());
+                assert!(late.as_mut().poll(&mut Context::from_waker(Waker::noop())).is_ready());
+            }
+            RS
+            if timeout 100 cargo test -q --test gate >/dev/null 2>&1; then echo "woken when opened, not before"; else echo "the test fails"; fi
+          expect: "woken when opened, not before"
+          timeout: 300
+        - name: main.rs is as it was
+          run: |
+            grep -c -F -e 'thread::spawn(move || opener.open()).join().unwrap();' -e 'gate.wait().await;' /home/learner/lab/exam_gate/src/main.rs
+          expect: "3"
+          timeout: 30
+      solution: |
+        cd /home/learner/lab/exam_gate
+        python3 - <<'PY'
+        p = "src/lib.rs"; t = open(p).read()
+        t = t.replace("""    pub fn open(&self) {
+                todo!()
+            }""", """    pub fn open(&self) {
+                let waiting = {
+                    let mut state = self.state.lock().unwrap();
+                    state.open = true;
+                    std::mem::take(&mut state.waiting)
+                };
+                // woken after the lock is released, so a woken task that polls at once finds it free
+                for waker in waiting {
+                    waker.wake();
+                }
+            }""")
+        t = t.replace("""    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+                todo!()
+            }""", """    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+                let mut state = self.gate.state.lock().unwrap();
+                if state.open {
+                    Poll::Ready(())
+                } else {
+                    state.waiting.push(cx.waker().clone());
+                    Poll::Pending
+                }
+            }""")
+        open(p, "w").write(t)
+        PY
+        cargo run
+
+    - id: p-blocking
+      title: Counted off the runtime
+      goal: |
+        `~/lab/exam_words` counts the words of three documents, each in a task, on a current-thread runtime, and keeps the counts in a map the tasks share. The library, `src/lib.rs`, has `count_words`, which blocks the thread it runs on for 300ms and says on stderr which thread that is, and `save`, an async function. Don't change the library.
+
+        `main` doesn't compile: its tasks hold the map's lock across `save(...).await`. Fix it, and keep `count_words` off the runtime's thread, the main thread, so it doesn't stop the other tasks. Keep the current-thread runtime. `cargo run` prints:
+
+        ```
+        end: 6
+        intro: 9
+        middle: 18
+        total: 33
+        ```
+      hints:
+        - "Lock the map only to insert, in a statement of its own after the `.await`: `totals.lock().unwrap().insert(name, words);`."
+        - "`tokio::task::spawn_blocking(move || count_words(text)).await.unwrap()` runs it on a thread of tokio's blocking pool, even on a current-thread runtime."
+      folder: /home/learner/lab/exam_words
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_words/Cargo.toml ]; then
+          pkg /home/learner/lab/exam_words
+          cat > /home/learner/lab/exam_words/src/lib.rs <<'RS'
+        use std::thread;
+        use std::time::Duration;
+
+        /// Counts the words in `text`. It's slow: it blocks the thread it runs on for 300ms. Says on
+        /// stderr which thread that is.
+        pub fn count_words(text: &str) -> usize {
+            eprintln!("counting on {}", thread::current().name().unwrap_or("a thread with no name"));
+            thread::sleep(Duration::from_millis(300));
+            text.split_whitespace().count()
+        }
+
+        /// Saves a count somewhere. Takes 10ms, without blocking.
+        pub async fn save(name: &str, words: usize) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            eprintln!("saved {name}: {words}");
+        }
+        RS
+          cat > /home/learner/lab/exam_words/src/main.rs <<'RS'
+        use exam_words::{count_words, save};
+        use std::collections::BTreeMap;
+        use std::sync::{Arc, Mutex};
+        use tokio::runtime::Builder;
+
+        const DOCS: [(&str, &str); 3] = [
+            ("intro", "futures do nothing unless you await or poll them"),
+            ("middle", "a task runs until it reaches an await that is pending and nothing else runs on its thread"),
+            ("end", "keep blocking calls off the runtime"),
+        ];
+
+        fn main() {
+            // one thread, main's, polls every task
+            let runtime = Builder::new_current_thread().enable_time().build().unwrap();
+            runtime.block_on(async {
+                let totals = Arc::new(Mutex::new(BTreeMap::new()));
+                let mut handles = Vec::new();
+                for (name, text) in DOCS {
+                    let totals = totals.clone();
+                    handles.push(tokio::spawn(async move {
+                        let mut totals = totals.lock().unwrap();
+                        let words = count_words(text);
+                        save(name, words).await;
+                        totals.insert(name, words);
+                    }));
+                }
+                for handle in handles {
+                    handle.await.unwrap();
+                }
+                let totals = totals.lock().unwrap();
+                for (name, words) in totals.iter() {
+                    println!("{name}: {words}");
+                }
+                println!("total: {}", totals.values().sum::<usize>());
+            });
+        }
+        RS
+        fi
+      checks:
+        - name: cargo run prints the counts
+          run: |
+            cd /home/learner/lab/exam_words || exit 1
+            cargo build -q 2>/var/cache/sy-grade/exam_words.err || { grep -m 1 -E '^error' /var/cache/sy-grade/exam_words.err; exit 0; }
+            timeout 20 ./target/debug/exam_words 2>/dev/null
+            [ $? -eq 124 ] && echo "it didn't end in 20 seconds"
+          expect: |
+            end: 6
+            intro: 9
+            middle: 18
+            total: 33
+          timeout: 120
+        - name: count_words runs three times, never on the main thread
+          run: |
+            cd /home/learner/lab/exam_words || exit 1
+            cargo build -q 2>/dev/null || { echo "it doesn't build"; exit 0; }
+            lines=$(timeout 20 ./target/debug/exam_words 2>&1 >/dev/null | grep '^counting on')
+            echo "counts: $(printf '%s\n' "$lines" | grep -c .)"
+            echo "on the main thread: $(printf '%s\n' "$lines" | grep -c 'on main$')"
+          expect: |
+            counts: 3
+            on the main thread: 0
+          timeout: 120
+        - name: The runtime is still a current-thread one, and lib.rs is as it was
+          run: |
+            grep -c -F 'Builder::new_current_thread()' /home/learner/lab/exam_words/src/main.rs
+            grep -c -F -e 'thread::sleep(Duration::from_millis(300));' -e 'eprintln!("counting on {}", thread::current().name().unwrap_or("a thread with no name"));' /home/learner/lab/exam_words/src/lib.rs
+          expect: |
+            1
+            2
+          timeout: 30
+      solution: |
+        cd /home/learner/lab/exam_words
+        python3 - <<'PY'
+        p = "src/main.rs"; t = open(p).read()
+        t = t.replace("""                let mut totals = totals.lock().unwrap();
+                        let words = count_words(text);
+                        save(name, words).await;
+                        totals.insert(name, words);""", """                // on a thread of the blocking pool, so main's thread goes on polling the other tasks
+                        let words = tokio::task::spawn_blocking(move || count_words(text)).await.unwrap();
+                        save(name, words).await;
+                        // the guard is a temporary, dropped at the end of the statement
+                        totals.lock().unwrap().insert(name, words);""")
+        open(p, "w").write(t)
+        PY
+        cargo run 2>/dev/null

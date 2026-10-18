@@ -2,14 +2,17 @@
 id: expressions-and-syntax
 title: Expressions and syntax
 summary: "Read Rust's syntax the way the Reference defines it: the three kinds of keywords and the raw identifiers that get around them, the string, byte and C string literals and their escapes, the precedence table that decides how operators group, blocks as expressions and scopes, and assignment, which has the value `()`, runs its right side first and can take tuples and arrays apart."
-minutes: 40
+minutes: 50
 objectives:
+  - "Say what rustc does to a source file before tokenizing it: the byte order mark, the CRLF pairs and the shebang"
   - Use a keyword as a name with a raw identifier, and move a package to the 2024 edition when it uses `gen`
   - Write string, raw string, byte string and C string literals, and the escapes each accepts
   - Predict how operators group from the precedence table, and add the parentheses rustc and Clippy ask for
   - Use a block as an expression and a scope, and say when an `if` or a block needs a semicolon
   - Assign and compound-assign, take tuples and arrays apart with destructuring assignment, and say which side runs first
 sources:
+  - title: The Rust Reference, Input format
+    url: https://doc.rust-lang.org/reference/input-format.html
   - title: The Rust Reference, Keywords
     url: https://doc.rust-lang.org/reference/keywords.html
   - title: The Rust Reference, Identifiers
@@ -39,9 +42,228 @@ resources:
     note: "rustc's lints that are off until you turn them on, such as `ambiguous_negative_literals`, each with an example."
 ---
 
+## Before the first token
+
+The earlier lessons used the Book's words for Rust's syntax. This one reads it as the Reference defines it, and the Reference begins before the tokens do. A source file is read as "a sequence of Unicode characters encoded in UTF-8", and three things are done to that sequence before any of it is tokenized: a byte order mark at the front is dropped, each carriage return and line feed pair becomes a line feed, and a shebang line is removed. The files in this section are in `~/lab/input` and go through `rustc` on their own, because what they show is a property of the file rather than of a package.
+
+A shebang is the line a kernel reads when it is asked to run a file, and a Rust source file may carry one: "If a shebang is present, it is removed from the input sequence (and is therefore ignored)."
+
+```console runnable
+$ mkdir -p /home/learner/lab/input
+$ cd /home/learner/lab/input
+$ cat shebang.rs
+#!/usr/bin/env rust-script
+fn main() {
+    println!("the first line is gone before the parser sees the file");
+}
+$ rustc --edition 2024 shebang.rs && ./shebang
+the first line is gone before the parser sees the file
+```
+
+The parser never saw that line. The rule cannot be that a first line beginning with `#!` is always a shebang, because `#!` is also how an inner attribute starts, and a crate's inner attributes sit on the first line too:
+
+```console runnable
+$ cat attr.rs
+#![allow(dead_code)]
+fn unused() {}
+fn main() {}
+$ rustc --edition 2024 attr.rs
+```
+
+Nothing came back, which is the point: the first line was read as an attribute and switched off the warning the same file gets without it.
+
+```console runnable
+$ cat noattr.rs
+fn unused() {}
+fn main() {}
+$ rustc --edition 2024 noattr.rs
+warning: function `unused` is never used
+ --> noattr.rs:1:4
+  |
+1 | fn unused() {}
+  |    ^^^^^^
+  |
+  = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: 1 warning emitted
+```
+
+So the rule looks past the `#!`: the line is a shebang unless the next token is a `[`. The next token, not the next character — a line break in between changes nothing:
+
+```console runnable
+$ cat split.rs
+#!
+[allow(dead_code)]
+fn unused() {}
+fn main() {}
+$ rustc --edition 2024 split.rs
+```
+
+No warning again, so `#!` on one line and `[allow(dead_code)]` on the next were still read as one attribute. Anything other than a `[` makes it a shebang, whatever the line says:
+
+```console runnable
+$ cat words.rs
+#! this line is not Rust at all
+fn main() {}
+$ rustc --edition 2024 words.rs
+```
+
+And a shebang only counts where the kernel looks for one, at the very start of the file:
+
+```console runnable
+$ cat late.rs
+fn main() {}
+#!/usr/bin/env rust-script
+$ rustc --edition 2024 late.rs
+error: expected `[`, found `/`
+ --> late.rs:2:3
+  |
+2 | #!/usr/bin/env rust-script
+  |   ^ expected `[`
+  |
+  = note: the token sequence `#!` here looks like the start of a shebang interpreter directive but it is not
+  = help: if you meant this to be a shebang interpreter directive, move it to the very start of the file
+
+error: aborting due to 1 previous error
+```
+
+rustc's note is that the token sequence looks like the start of a shebang interpreter directive but is not, and its help is to move it to the very start of the file.
+
+### A mark in front of the file
+
+Editors that came from Windows sometimes write a byte order mark — the three bytes `ef bb bf`, which are U+FEFF encoded as UTF-8 — in front of a file. The rule is one sentence: "If the first character in the sequence is U+FEFF (BYTE ORDER MARK), it is removed."
+
+```console runnable
+$ printf '\xef\xbb\xbffn main() {\n    println!("there is a byte order mark in front of this file");\n}\n' > bom.rs
+$ head -c 16 bom.rs | od -c
+0000000 357 273 277   f   n       m   a   i   n   (   )       {  \n    
+0000020
+$ rustc --edition 2024 bom.rs && ./bom
+there is a byte order mark in front of this file
+```
+
+`od -c` prints the bytes it has no character for in octal, so the mark shows up as `357 273 277` before the `f` of `fn`. That removal happens before the shebang is looked for, so a file can carry both:
+
+```console runnable
+$ printf '\xef\xbb\xbf#!/usr/bin/env rust-script\nfn main() {\n    println!("a mark and a shebang, both gone");\n}\n' > bomshebang.rs
+$ head -c 16 bomshebang.rs | od -c
+0000000 357 273 277   #   !   /   u   s   r   /   b   i   n   /   e   n
+0000020
+$ rustc --edition 2024 bomshebang.rs && ./bomshebang
+a mark and a shebang, both gone
+```
+
+The first character only. A mark anywhere else is an ordinary character, and no token may start with it:
+
+```console runnable
+$ printf 'fn main() {\n\xef\xbb\xbf    println!("a mark on the second line");\n}\n' > bommid.rs
+$ rustc --edition 2024 bommid.rs
+error: unknown start of token: \u{feff}
+ --> bommid.rs:2:1
+  |
+2 | ﻿    println!("a mark on the second line");
+  | ^
+
+error: aborting due to 1 previous error
+```
+
+The encoding itself is not negotiable either — "It is an error if the file is not valid UTF-8":
+
+```console runnable
+$ printf 'fn main() {}\n// \xff\n' > notutf8.rs
+$ od -c notutf8.rs
+0000000   f   n       m   a   i   n   (   )       {   }  \n   /   /    
+0000020 377  \n
+0000022
+$ rustc --edition 2024 notutf8.rs
+error: couldn't read `notutf8.rs`: stream did not contain valid UTF-8
+ --> notutf8.rs:2:4
+  |
+2 | // �
+  |    ^ byte `255` is not valid utf-8
+
+error: aborting due to 1 previous error
+```
+
+rustc points at the byte, not just at the file: byte 255 cannot appear on its own in UTF-8, and the span is the column where it sits.
+
+### Carriage returns
+
+"Each pair of characters U+000D (CR) immediately followed by U+000A (LF) is replaced by a single U+000A (LF)." That is why a file saved with Windows line endings compiles like one saved with Unix line endings, and it reaches inside string literals: a raw string, which keeps every character it spans, keeps only the line feed.
+
+```console runnable
+$ printf 'fn main() {\n    let s = r"a\r\nb";\n    println!("{:?}", s.as_bytes());\n}\n' > crlf.rs
+$ cat -A crlf.rs
+fn main() {$
+    let s = r"a^M$
+b";$
+    println!("{:?}", s.as_bytes());$
+}$
+$ rustc --edition 2024 crlf.rs && ./crlf
+[97, 10, 98]
+```
+
+`cat -A` ends each line with a `$` and writes a carriage return as `^M`, so the file really does have a CRLF inside the raw string, and the program still prints 97, 10, 98 — an `a`, one line feed, a `b`. The replacement is made once over the file, not repeatedly, and a carriage return that is not part of a pair is left alone: "Other occurrences of the character U+000D (CR) are left in place (they are treated as whitespace)."
+
+### The same three, inside include!
+
+These three are properties of reading a source file rather than of the command line, so the `include!` macro ([[declarative-macros]]) does them too, with one limit the Reference states as "Shebang removal when invoked in an item context (as opposed to expression or statement contexts)". Here the include is at item position, so the included file's shebang goes:
+
+```console runnable
+$ cat part.rs
+#!/usr/bin/env rust-script
+pub fn greet() {
+    println!("the included file had a shebang of its own");
+}
+$ cat inc.rs
+include!("part.rs");
+
+fn main() {
+    greet();
+    println!("{:?}", include_str!("part.rs").lines().next());
+}
+$ rustc --edition 2024 inc.rs && ./inc
+the included file had a shebang of its own
+Some("#!/usr/bin/env rust-script")
+```
+
+`greet` was compiled from a file whose first line is not Rust, and `include_str!`, which reads that same file as text, still has the line: "The include_str! and include_bytes! macros do not apply these transformations."
+
+At expression position nothing is stripped, and the parse stops on the shebang:
+
+```console runnable
+$ cat num.rs
+#!/usr/bin/env rust-script
+7
+$ cat incexpr.rs
+fn main() {
+    let n = include!("num.rs");
+    println!("{n}");
+}
+$ rustc --edition 2024 incexpr.rs
+error: expected `[`, found `/`
+ --> num.rs:1:3
+  |
+1 | #!/usr/bin/env rust-script
+  |   ^ expected `[`
+  |
+  = note: the token sequence `#!` here looks like the start of a shebang interpreter directive but it is not
+  = help: if you meant this to be a shebang interpreter directive, move it to the very start of the file
+
+error: non-expression macro in expression position: include
+ --> incexpr.rs:2:13
+  |
+2 |     let n = include!("num.rs");
+  |             ^^^^^^^^^^^^^^^^^^
+
+error: aborting due to 2 previous errors
+```
+
+The first error is the one from the start of this section, reported inside `num.rs` this time; the second falls out of it, because a macro whose contents would not parse cannot stand where an expression belongs.
+
 ## Keywords
 
-The earlier lessons used the Book's words for Rust's syntax. This one reads it as the Reference defines it, starting with the words you cannot use as names. "Rust divides keywords into three categories": **strict**, **reserved** and **weak**. This lesson's programs are in `~/lab/syntax/syntax`:
+The words you cannot use as names come next. "Rust divides keywords into three categories": **strict**, **reserved** and **weak**. The rest of this lesson's programs are in `~/lab/syntax/syntax`:
 
 ```console runnable
 $ cd /home/learner/lab/syntax
@@ -695,6 +917,32 @@ index
 The value is computed before the index, in both lines. For a compound assignment, the rule depends on the types: "If the types of both operands are known, prior to monomorphization, to be primitive, the right hand side is evaluated first", as here with `usize`. With other types, such as your own, `+=` is a method call, and the left side runs first. It rarely matters, unless both sides print, change something or can panic.
 
 ## Check yourself
+
+```quiz
+id: shebang-or-attribute
+question: "A file's first line is `#![no_std]`. Is that a shebang, and what reaches the parser?"
+options:
+  - text: Not a shebang, and the whole line reaches the parser as an inner attribute
+    correct: true
+  - text: A shebang, so the line is removed and the crate is not `no_std`
+    why: The line is a shebang only when the token after the `#!` is something other than a `[`.
+  - text: Not a shebang, and rustc rejects a `#!` on the first line
+    why: "`#!` on the first line is ordinary: it starts either a shebang or an inner attribute, and both compile."
+explain: Shebang removal looks at the next token after the `#!`. A `[` means an inner attribute, anything else means a shebang, and a line break between the two changes nothing.
+```
+
+```quiz
+id: mark-and-crlf
+question: A colleague sends you a file their editor saved with a byte order mark in front and CRLF line endings. What does rustc make of it?
+options:
+  - text: It drops the mark and replaces each CRLF with a single LF, then tokenizes what is left
+    correct: true
+  - text: It rejects the file, since a source file has to be plain UTF-8 with Unix line endings
+    why: Both are handled before tokenizing; only a byte sequence that is not valid UTF-8 is rejected.
+  - text: It keeps both, and the mark becomes whitespace in front of the first item
+    why: "A mark is removed only as the first character; anywhere else it is an error, since no token starts with U+FEFF."
+explain: A mark at the front is removed, CRLF pairs become LFs, and a shebang goes — in that order — and only then does the file become tokens.
+```
 
 ```quiz
 id: raw-identifier

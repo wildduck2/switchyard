@@ -402,6 +402,21 @@ options:
 explain: "`'static` means valid until the program ends. Literals are; values made at run time are not."
 ```
 
+```quiz
+id: temporary-lifetime-extension
+question: "`let label = format!(\"item-{id}\").as_str();` is E0716, and `let label = &format!(\"item-{id}\");` compiles. Why?"
+options:
+  - text: "A `&` directly on a temporary in a `let` extends it to the end of the block — temporary lifetime extension — and a method call on the temporary does not qualify"
+    correct: true
+  - text: "`as_str` returns a reference and `&` returns a value, so nothing is borrowed in the second form"
+    correct: false
+  - text: "The second form copies the text into `label`"
+    correct: false
+  - text: "`format!` returns a `&'static str` when its result is borrowed directly"
+    correct: false
+explain: "The extension is narrow and easy to be wrong about. When in doubt, give the value its own `let` and let the block own it."
+```
+
 ```command
 id: explain-e0597
 question: Print rustc's full explanation of E0597, a borrowed value that does not live long enough.

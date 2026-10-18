@@ -1137,3 +1137,85 @@ As Task 17, for modules 28–35, then `bun run verify rust` over the whole cours
 
 ### Task 50: Wrap up
 - [ ] Update the memory roadmap (the Rust course done, next courses), remove scratch folders this plan created, and confirm no orphan containers, images or volumes the plan created remain (`docker ps -a`, `docker images`, `docker volume ls` filtered by the `dev.switchyard` label).
+
+## Coverage additions
+
+### Task 51: The measured gaps, module by module
+A diff of the course against the Book (108 leaves), the Reference (119), the Nomicon (61) and the
+edition guide (53), with a second matcher on every candidate, left seven absences at the course's own
+level. One lesson each for the five that carry a lesson's worth of work, a section each for the two
+that don't, questions in each module's exam, and the lesson ids in `course.yaml`:
+
+- [x] `advanced-lifetimes/generic-associated-types`: `type Item<'a>`, the lending iterator `Iterator`
+  can't express, `where Self: 'a`, GAT bounds, and how an async trait method desugars into one.
+- [x] `concurrency/a-mutex-by-hand`: an `AtomicU32` and `park`/`unpark` under an `UnsafeCell`, its
+  `Send`/`Sync` impls, and what `std`'s adds (poisoning, the futex fast path).
+- [~] `performance/the-global-allocator`: dropped. Ruling: the audit's identifier grep missed
+  `performance/heap-allocations`, which already builds a counting `GlobalAlloc` over `System`,
+  reads `Layout`, the default `realloc` and `alloc_zeroed`, the re-entrance warning and the
+  one-allocator rule, and ends by swapping in a bump allocator. Writing the lesson would have
+  duplicated 1418 lines of it. Cost if wrong: `realloc` accounting gets one less worked example.
+- [x] `performance/simd-and-target-features`: autovectorization in the emitted assembly,
+  `std::arch::aarch64` intrinsics, `is_aarch64_feature_detected!`, `#[target_feature]`, `target-cpu`,
+  and `std::simd` on nightly.
+- [x] `testing/fuzzing-and-model-checking`: a fuzz harness built by hand over `arbitrary`, `loom` over
+  a lock-free structure, and what `cargo-fuzz` and `kani` need (clang/LLVM, CBMC), named not shown —
+  the node has no clang, so nothing in the lesson shows output it did not produce.
+- [x] `tooling/debugging`: two sections on `#[debugger_visualizer]` and `#[collapse_debuginfo]`.
+- [x] `wasm-and-no-std/no-std-libraries`: a section on `#[used]`, kept statics and the `#[lang]` items
+  beneath `std`; `common-concepts/expressions-and-syntax`: the shebang and byte-order-mark lines of
+  the Reference's input format.
+- [ ] Verify each new item with the runner, positive and negative, and the four modules' exams.
+
+---
+
+## Part 9: Applications
+
+A new part, "Applications", between "Tooling and production" and the capstones: the three domains
+the course names but never teaches. Each module follows the course's shape — one project carried
+across its lessons, a diagram, quizzes, an `exam.yaml` with a practical, and every console block
+from a real capture in the node.
+
+The sandbox work is Task 52 and lands once for all four modules.
+
+### Task 52: The add-on
+
+- [x] `sy-crates`: axum, axum-extra, tower, tower-http, reqwest (rustls), sqlx (SQLite and
+  PostgreSQL), rusqlite, diesel, nom, pest, pest_derive, uuid, chrono with `serde`. 409 → 496
+  packages, lock regenerated in the node against Rust 1.99.
+- [x] Packages `sqlite3 postgresql postgresql-client`, and `sqlx-cli@0.9.0` without its MySQL driver.
+- [x] `start.d/postgres`: the cluster under `/var/lib/sy-postgres`, the learner its superuser, on
+  127.0.0.1:5432, idempotent; reset drops the lesson's databases and remakes `learner`; remove stops
+  it through `pg_ctl`.
+- [x] Probe in the node: every crate links, and sqlx reaches PostgreSQL 18.6.
+- [x] `profiles.test.ts` pins the three `start.d`/registry files and both services.
+
+### Task 53: Module 36, `web-services`
+
+Project `paste`, carried across eight lessons: `from-sockets-to-a-router`, `extractors-and-responses`,
+`state-and-shared-data`, `errors-as-responses`, `middleware-and-layers`, `clients-and-serde`,
+`auth-and-headers`, `testing-a-service`. Picks up from `[[project-web-server]]`'s hand-written
+server. Diagram: listener → router → layers → extractor → handler → response. Everything on
+127.0.0.1.
+
+### Task 54: Module 37, `databases`
+
+Seven lessons on SQLite, then one real server: `sql-from-rust`, `queries-checked-at-compile-time`,
+`migrations`, `transactions-and-isolation`, `relations-and-queries`, `a-real-server`,
+`other-drivers`. Diagram: pool → connection → transaction against the borrow rules.
+
+### Task 55: Module 38, `parsing`
+
+Six lessons, the project being a parser for the `--where` filter language of `logq`, the tool
+`[[capstone-cli]]` builds: `by-hand`, `the-regex-crate`, `combinators-with-nom`, `errors-and-spans`,
+`precedence-and-recursion`, `pest-and-grammars`. Diagram: bytes → tokens → AST with spans.
+
+### Task 56: Module 39, `capstone-web-service`
+
+Six lessons tying the three together: a REST API over SQLite whose filter endpoint takes the `logq`
+query language. `spec-and-design`, `storage-layer`, `http-layer`, `the-query-endpoint`,
+`observability-and-limits`, `tests-and-release`.
+
+- [ ] Each module: lessons written from real captures, committed one per lesson, gate green.
+- [ ] `course.yaml`: the new part and its four modules; each module an `exam.yaml`.
+- [ ] Verify each new module with the runner, positive and negative, and its exam.

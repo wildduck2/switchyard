@@ -1,0 +1,433 @@
+id: wasm-and-no-std-exam
+title: "[[wasm-and-no-std]] exam: Wasm and no_std"
+intro: |
+  The practical part asks you to make a library build without the standard library, for a microcontroller, and to make a program that works on Linux work under WASI too.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: tc-triple
+    question: "What do the parts of `aarch64-unknown-linux-musl` say?"
+    options:
+      - text: "The architecture, the vendor, the operating system, and the environment: here the C library, musl"
+        correct: true
+      - "The architecture, the distribution, the kernel version, and the linker"
+      - "The CPU model, the board, the operating system, and the compiler"
+      - "The architecture, the Rust edition, the operating system, and the C library"
+    explain: "`rustc --print cfg --target …` shows the same parts as `cfg` values: `target_arch`, `target_vendor`, `target_os` and `target_env`."
+
+  - id: tc-target-add
+    question: "What does `rustup target add wasm32-wasip2` download?"
+    options:
+      - text: "The standard library, already compiled for that target, so crates built for it can link with it"
+        correct: true
+      - "A second compiler that produces WebAssembly"
+      - "`wasmtime`, to run what's built"
+      - "The source of the standard library, which Cargo compiles on the first build"
+    explain: "One `rustc` compiles for every target it supports. What a target needs besides that is its standard library, and sometimes a linker."
+
+  - id: tc-cfg
+    question: "Which line keeps a function out of every build that isn't for WASI?"
+    options:
+      - text: "`#[cfg(target_os = \"wasi\")]`"
+        correct: true
+      - "`#[cfg(target_arch = \"wasi\")]`"
+      - "`#[cfg(feature = \"wasi\")]`"
+      - "`if cfg!(target_os = \"wasi\") { … }` around the function's body"
+    explain: "WASI is the operating system in the triple, and `wasm32` the architecture. `cfg!` is an expression that's true or false, and both branches are still compiled."
+
+  - id: tc-musl-static
+    question: "Why build a Linux program for a `-musl` target?"
+    options:
+      - text: "musl is linked into the program, so it runs on Linux systems whatever C library, or version of it, they have"
+        correct: true
+      - "musl programs are always faster than glibc ones"
+      - "Rust crates are linked dynamically on `-gnu` targets, and statically on `-musl` ones"
+      - "Only `-musl` programs can run in containers"
+    explain: "Rust crates are linked statically either way. Only the C library differs: on `-gnu`, the program needs the system's glibc at run time."
+
+  - id: ns-core-alloc
+    question: "A `#![no_std]` library needs a `Vec`. What does it write?"
+    options:
+      - text: "`extern crate alloc;` and `use alloc::vec::Vec;`. Whoever links the final program provides the allocator"
+        correct: true
+      - "`use core::vec::Vec;`"
+      - "`use std::vec::Vec;`, which still works for collections"
+      - "Nothing: `Vec` is in the prelude of every crate"
+    explain: "`core` has no heap. `alloc` has the collections, and needs a `#[global_allocator]` somewhere in the program, which `std` provides on systems that have one."
+
+  - id: ns-cfg-attr
+    question: "What does `#![cfg_attr(not(test), no_std)]` do?"
+    options:
+      - text: "The crate is `no_std`, except when it's compiled for its own tests, which then run on the host with `std`"
+        correct: true
+      - "It runs the tests without `std`"
+      - "It turns `no_std` off when the crate is a dependency"
+      - "It makes `std` optional, behind a feature named `test`"
+    explain: "`cfg_attr(PREDICATE, ATTR)` applies the attribute only when the predicate holds. The test harness itself needs `std`."
+
+  - id: ns-std-feature
+    question: "A `no_std` library implements `std::error::Error` for its error type when a `std` feature is on. How does a user who wants it ask for it?"
+    options:
+      - text: "`cargo add mylib -F std`, or `features = [\"std\"]` in `Cargo.toml`. In the library, `#[cfg(feature = \"std\")]` guards the impl and an `extern crate std;`"
+        correct: true
+      - "It turns on by itself when the user's crate uses `std`"
+      - "With `--target` for a system that has `std`"
+      - "`RUSTFLAGS=--cfg std`"
+    explain: "Features are chosen by the crates that depend on the library. Many libraries make `std` a default feature, so `default-features = false` turns it off."
+
+  - id: ns-panic-handler
+    question: "A `no_std` binary fails to build, saying it needs a `#[panic_handler]`. Why doesn't a `no_std` library?"
+    options:
+      - text: "Exactly one panic handler is needed per program, so it's chosen when the binary is linked, by the binary or a crate like `panic-halt`, not by each library"
+        correct: true
+      - "Libraries can't panic"
+      - "`core` has a default handler that libraries use"
+      - "Libraries get theirs from `alloc`"
+    explain: "`std` provides one for programs that use it. Without `std`, the binary provides it."
+
+  - id: ns-lang-item
+    question: "A program that uses `std` adds a `#[panic_handler]` function, and rustc stops with E0152, a duplicate lang item `panic_impl`. What does that say about `std`?"
+    options:
+      - text: "`std` defines that lang item, which is why a program with `std` never writes one"
+        correct: true
+      - "`std` forbids the attribute, and `core` allows it"
+      - "The handler has to be in the crate root for rustc to accept the second one"
+      - "The program needs `#![no_std]` before the attribute is allowed at all"
+    explain: "A lang item is a definition the compiler looks for by name, and most are in `core`. `panic_impl` and the global allocator are the two a program on `core` alone has to fill in itself."
+
+  - id: ns-used-section
+    question: "A `no_std` binary has a static with `#[unsafe(link_section = \".boot_config\")]` that no Rust code refers to. It builds, and the section is not in the output. Why?"
+    options:
+      - text: "Nothing refers to the static, so it never reached the object file; `#[used]` keeps it"
+        correct: true
+      - "`link_section` only works on functions"
+      - "The linker needs `--gc-sections` turned off, which Cargo does not allow"
+      - "A section name has to start with a letter, not a dot"
+    explain: "The dead-code warning is the hint. `#[used]` forces the static into the object file and counts as a use; the linker may still drop it, and a linker script that keeps the section is the answer when it does."
+
+  - id: ns-used-position
+    question: "Where may `#[used]` be written?"
+    options:
+      - text: On a static item only
+        correct: true
+      - On a static or a function
+      - On any item, including a module
+      - "On a static, and only together with `link_section`"
+    explain: "rustc says the attribute can only be applied to statics. For a function, `#[unsafe(no_mangle)]` or `#[unsafe(export_name = \"…\")]` exports the symbol instead."
+
+  - id: wa-preopen
+    question: "A WASI program opens `/data/poem.txt` and gets an error, though the file is in `./data`. What's missing?"
+    options:
+      - text: "`--dir data::/data` before the `.wasm`: the program sees only the directories it's given, under the names it's given"
+        correct: true
+      - "`--dir data` after the `.wasm`"
+      - "Read permission on the file for `wasmtime`"
+      - "`-S inherit-env`"
+    explain: "Options for `wasmtime` go before the module, and the program's arguments after it. `HOST::GUEST` gives a host directory under another name."
+
+  - id: wa-dotdot
+    question: "Given `--dir data::/data`, the program opens `/data/../Cargo.toml`. What happens?"
+    options:
+      - text: "It fails with Operation not permitted: a path can't leave the directories the program was given"
+        correct: true
+      - "It reads `./Cargo.toml`, since `..` is the parent of `data`"
+      - "It reads `/Cargo.toml` on the host"
+      - "`wasmtime` exits with a trap"
+    explain: "The error is an ordinary `io::Error`, which the program can report and carry on from."
+
+  - id: wa-env
+    question: "How does a WASI program get to read the host's environment variables?"
+    options:
+      - text: "`--env NAME` or `--env NAME=VALUE` for each one, or `-S inherit-env` for all of them"
+        correct: true
+      - "It reads them like any program, with `std::env::var`, without options"
+      - "`--env-inherit`"
+      - "It can't: WASI has no environment"
+    explain: "Without those options, the program's environment is empty: `env::var` returns an error."
+
+  - id: wa-limits
+    question: "A WASI program loops forever. What stops it after a second?"
+    options:
+      - text: "`wasmtime run -W timeout=1s`, which interrupts it with a trap and an exit status that isn't 0"
+        correct: true
+      - "WASI programs can't loop forever: the runtime counts their instructions"
+      - "`ulimit -t 1` inside the program"
+      - "`--dir` with a time limit"
+    explain: "`-W max-memory-size=…` limits its memory in the same way."
+
+  - id: wb-target
+    question: "Why build for `wasm32-unknown-unknown`, not `wasm32-wasip2`, for a web page?"
+    options:
+      - text: "Browsers load core modules, whose imports JavaScript provides, and don't provide WASI"
+        correct: true
+      - "`wasm32-wasip2` modules are too big for a page"
+      - "Only `unknown-unknown` has `std`"
+      - "`unknown-unknown` is a newer version of WebAssembly"
+    explain: "The rustc book: \"The wasm32-unknown-unknown target has support for the Rust standard library but many parts of the standard library do not work and return errors.\""
+
+  - id: wb-crate-type
+    question: "Why does a wasm-bindgen crate have `crate-type = [\"cdylib\", \"rlib\"]`?"
+    options:
+      - text: "The `cdylib` is the `.wasm` with the exports, and the `rlib` lets `cargo test` and other Rust crates use the code"
+        correct: true
+      - "`wasm-bindgen` reads the `rlib`, and the browser loads the `cdylib`"
+      - "The `rlib` holds the JavaScript glue"
+      - "Both are needed to build for `wasm32-unknown-unknown` at all"
+    explain: "With only `cdylib`, examples and other crates can't link with the library."
+
+  - id: wb-versions
+    question: "After `cargo update` moved `wasm-bindgen` to a new version in `Cargo.lock`, the `wasm-bindgen` command refuses the `.wasm`. Why?"
+    options:
+      - text: "The command and the crate have to be the same version, because the macros write a description of the bindings that only the matching command reads"
+        correct: true
+      - "`cargo update` broke the build, so the `.wasm` is empty"
+      - "The command needs `--target web` after an update"
+      - "The `.wasm` has to be built in debug mode"
+    explain: "Install the command at the new version, or pin the crate with `cargo update -p wasm-bindgen --precise …`."
+
+  - id: wb-glue
+    question: "What does the generated `greet.js` do when a page calls `greet(\"Ada\")`?"
+    options:
+      - text: "It copies the string into the module's memory as UTF-8, calls the export with where it is and how long, reads the answer back out, and frees Rust's copy"
+        correct: true
+      - "It passes the JavaScript string to the module, which reads UTF-16"
+      - "It sends the string to a web server, which runs the Rust"
+      - "It converts the string to a number, which is all WebAssembly takes"
+    explain: "`passStringToWasm0` and `getStringFromWasm0` do the copying, with `TextEncoder` and `TextDecoder`."
+
+  - id: em-vector-table
+    question: "In a Cortex-M program's vector table, what are the first two words?"
+    options:
+      - text: "The initial stack pointer, the end of RAM, and the address of the reset handler"
+        correct: true
+      - "The program's size and its checksum"
+      - "The address of `main` and the address of the panic handler"
+      - "The first two instructions of the program"
+    explain: "The processor reads both at reset. The reset handler's address has its lowest bit set, which marks Thumb code."
+
+  - id: em-memory-x
+    question: "What is `memory.x` for, in a `cortex-m-rt` project?"
+    options:
+      - text: "It says where the chip's flash and RAM are and how big, for the linker script that `cortex-m-rt` provides"
+        correct: true
+      - "It's the image that's written to the chip's flash"
+      - "It lists the chip's registers, for the PAC"
+      - "It sets the Rust target"
+    explain: "After a build, Cargo doesn't link again when only `memory.x` changes, unless a build script tells it to watch the file."
+
+  - id: em-pac-hal
+    question: "What's the difference between a PAC and a HAL?"
+    options:
+      - text: "A PAC is generated from the chip's SVD file and wraps its registers; a HAL builds on it with drivers that implement `embedded-hal`'s traits"
+        correct: true
+      - "A PAC is for one board, and a HAL for every chip"
+      - "A HAL is generated by `svd2rust`, and a PAC is written by hand"
+      - "There's none: they're two names for the same layer"
+    explain: "The Embedded Rust Book: \"Peripheral Access Crate (PAC) - This sort of crate is a thin wrapper over the various memory-wrapper registers defined for your particular part-number of micro-controller you are using.\""
+
+  - id: em-entry
+    question: "Why must the function marked `#[entry]` return `!`?"
+    options:
+      - text: "There's nothing to return to: the reset handler called it, and no operating system is waiting for an exit status"
+        correct: true
+      - "So that it can panic"
+      - "`!` makes the function run in an interrupt"
+      - "It's a convention, and `cortex-m-rt` accepts `()` too"
+    explain: "The attribute checks the signature, and renames the function so nothing else can call it."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. Each folder is a project that builds for Linux, and needs to build for something smaller.
+  tasks:
+    - id: p-frame
+      title: A frame library without std
+      goal: |
+        `~/lab/exam_frame` builds the frames that a sensor sends over a serial line: a start byte `0x7E`, the length of the data, the data, and a checksum, all the data's bytes XORed together. It uses `std`. Make it a library that a microcontroller program can use:
+
+        - It's `no_std`, and builds for `thumbv7em-none-eabihf`.
+        - `frame` keeps its signature apart from where `Vec` comes from, and returns the same bytes.
+        - Its tests still pass on the host with `cargo test`.
+      hints:
+        - "`Vec` is in `alloc`, which a `no_std` crate brings in with `extern crate alloc;`."
+        - "`#![cfg_attr(not(test), no_std)]`, or `#![no_std]` alone: the tests here don't need anything from `std`."
+        - "`cargo build --target thumbv7em-none-eabihf` shows what still comes from `std`."
+      folder: /home/learner/lab/exam_frame
+      setup: |
+        rustup target list --installed | grep -q '^thumbv7em-none-eabihf$' || rustup target add thumbv7em-none-eabihf > /dev/null 2>&1
+        if [ ! -e /home/learner/lab/exam_frame/Cargo.toml ]; then
+          mkdir -p /home/learner/lab/exam_frame/src
+          cd /home/learner/lab/exam_frame
+          printf '[package]\nname = "exam_frame"\nversion = "0.1.0"\nedition = "2024"\n\n[dependencies]\n' > Cargo.toml
+          cat > src/lib.rs <<'RS'
+        //! Frames for a serial line: 0x7E, the length, the data, and the XOR of the data's bytes.
+
+        /// All the bytes of `data` XORed together
+        pub fn checksum(data: &[u8]) -> u8 {
+            data.iter().fold(0, |sum, byte| sum ^ byte)
+        }
+
+        /// The frame that carries `data`, which must be at most 255 bytes
+        pub fn frame(data: &[u8]) -> std::vec::Vec<u8> {
+            let mut out = std::vec::Vec::with_capacity(data.len() + 3);
+            out.push(0x7E);
+            out.push(data.len() as u8);
+            out.extend_from_slice(data);
+            out.push(checksum(data));
+            out
+        }
+
+        #[cfg(test)]
+        mod tests {
+            use super::{checksum, frame};
+
+            #[test]
+            fn checksums() {
+                assert_eq!(checksum(&[1, 2, 3]), 0);
+                assert_eq!(checksum(&[]), 0);
+            }
+
+            #[test]
+            fn frames() {
+                assert_eq!(frame(&[0x10, 0x20]), [0x7E, 2, 0x10, 0x20, 0x30]);
+            }
+        }
+        RS
+        fi
+      checks:
+        - name: "It's `no_std`, and builds for `thumbv7em-none-eabihf`"
+          run: |
+            cd /home/learner/lab/exam_frame || exit 0
+            grep -q -E '^#!\[(cfg_attr\(not\(test\), *)?no_std\)?\]' src/lib.rs && echo "no_std" || echo "src/lib.rs doesn't say no_std"
+            cargo build -q --offline --target thumbv7em-none-eabihf 2>/var/tmp/frame.err && echo "builds for thumbv7em-none-eabihf" || echo "the build fails: $(grep -m 1 -E '^error' /var/tmp/frame.err)"
+          expect: "no_std\nbuilds for thumbv7em-none-eabihf"
+          timeout: 180
+        - name: "Its tests pass on the host"
+          run: |
+            cd /home/learner/lab/exam_frame || exit 0
+            cargo test -q --offline > /var/tmp/frame.out 2>&1 && echo "tests pass" || echo "cargo test fails: $(grep -m 1 -E 'panicked|^error' /var/tmp/frame.out)"
+          expect: "tests pass"
+          timeout: 180
+        - name: "`frame` returns the same bytes"
+          run: |
+            rm -rf /var/tmp/frame-probe && mkdir -p /var/tmp/frame-probe/examples
+            cp -R /home/learner/lab/exam_frame/Cargo.toml /home/learner/lab/exam_frame/src /var/tmp/frame-probe/ 2>/dev/null
+            printf 'fn main() {\n    for data in [&b"Hi"[..], &[], &[0xFF, 0x0F, 0xF0]] {\n        let f = exam_frame::frame(data);\n        println!("{}", f.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" "));\n    }\n}\n' > /var/tmp/frame-probe/examples/probe.rs
+            cd /var/tmp/frame-probe && cargo run -q --offline --example probe --target-dir /var/tmp/frame-target 2>/var/tmp/frame.err || echo "frame can't be called: $(grep -m 1 -E '^error' /var/tmp/frame.err)"
+          expect: "7e 02 48 69 21\n7e 00 00\n7e 03 ff 0f f0 00"
+          timeout: 180
+      solution: |
+        cd /home/learner/lab/exam_frame
+        python3 - <<'PY'
+        p = "src/lib.rs"; t = open(p).read()
+        t = t.replace("data's bytes.\n\n", "data's bytes.\n\n#![no_std]\n\nextern crate alloc;\n\nuse alloc::vec::Vec;\n\n", 1)
+        t = t.replace("std::vec::Vec", "Vec")
+        open(p, "w").write(t)
+        PY
+        cargo test
+        cargo build --target thumbv7em-none-eabihf
+
+    - id: p-wasi-sum
+      title: Sums under WASI
+      goal: |
+        `~/lab/exam_sum` adds up the numbers in files, one number a line, and prints `TOTAL FILE` for each file. It reads the files on threads, one each, and works on Linux. Make it work under WASI:
+
+        - It builds for `wasm32-wasip2`, and `wasmtime run --dir data::/data target/wasm32-wasip2/debug/exam_sum.wasm /data/a.txt /data/b.txt` prints a line for each file, in the order they were given.
+        - A file it can't read gets a line `exam_sum: FILE: MESSAGE` on stderr, with the error's message, the others are still summed, and it exits with 1.
+        - It still works on Linux, with `cargo run -- data/a.txt data/b.txt`.
+      hints:
+        - "Run it under `wasmtime` first, and read the panic: `wasm32-wasip2` has no threads."
+        - "Reading the files one after the other, in a plain loop, works on every target."
+        - "`process::exit(1)` after the loop, if any file failed."
+      folder: /home/learner/lab/exam_sum
+      setup: |
+        rustup target list --installed | grep -q '^wasm32-wasip2$' || rustup target add wasm32-wasip2 > /dev/null 2>&1
+        if [ ! -e /home/learner/lab/exam_sum/Cargo.toml ]; then
+          mkdir -p /home/learner/lab/exam_sum/src /home/learner/lab/exam_sum/data
+          cd /home/learner/lab/exam_sum
+          printf '[package]\nname = "exam_sum"\nversion = "0.1.0"\nedition = "2024"\n\n[dependencies]\n' > Cargo.toml
+          printf '10\n20\n12\n' > data/a.txt
+          printf -- '-5\n7\n' > data/b.txt
+          cat > src/main.rs <<'RS'
+        //! Adds up the numbers in each file named in its arguments, one number a line.
+
+        use std::{env, fs, io, process, thread};
+
+        fn sum(path: &str) -> io::Result<i64> {
+            let text = fs::read_to_string(path)?;
+            Ok(text.lines().filter_map(|line| line.trim().parse::<i64>().ok()).sum())
+        }
+
+        fn main() {
+            let handles: Vec<_> = env::args()
+                .skip(1)
+                .map(|path| thread::spawn(move || (sum(&path), path)))
+                .collect();
+            let mut failed = false;
+            for handle in handles {
+                match handle.join().unwrap() {
+                    (Ok(total), path) => println!("{total} {path}"),
+                    (Err(e), path) => {
+                        eprintln!("exam_sum: {path}: {e}");
+                        failed = true;
+                    }
+                }
+            }
+            if failed {
+                process::exit(1);
+            }
+        }
+        RS
+        fi
+      checks:
+        - name: "It sums each file under `wasmtime`, in order"
+          run: |
+            cd /home/learner/lab/exam_sum || exit 0
+            cargo build -q --offline --target wasm32-wasip2 2>/var/tmp/sum.err || { echo "the build fails: $(grep -m 1 -E '^error' /var/tmp/sum.err)"; exit 0; }
+            wasmtime run --dir data::/data target/wasm32-wasip2/debug/exam_sum.wasm /data/a.txt /data/b.txt 2>/var/tmp/sum.stderr || echo "it fails: $(grep -m 1 -E 'panicked|error' /var/tmp/sum.stderr)"
+          expect: "42 /data/a.txt\n2 /data/b.txt"
+          timeout: 180
+        - name: "A file it can't read is reported, the rest summed, and it exits with 1"
+          run: |
+            cd /home/learner/lab/exam_sum || exit 0
+            wasmtime run --dir data::/data target/wasm32-wasip2/debug/exam_sum.wasm /data/none.txt /data/b.txt 2>/var/tmp/sum.stderr
+            echo "status $?"
+            echo "stderr: $(cat /var/tmp/sum.stderr)"
+          expect: "2 /data/b.txt\nstatus 1\nstderr: exam_sum: /data/none.txt: No such file or directory (os error 44)"
+          timeout: 60
+        - name: "It still works on Linux"
+          run: |
+            cd /home/learner/lab/exam_sum || exit 0
+            cargo run -q --offline --target "$(rustc -vV | sed -n 's/^host: //p')" -- data/a.txt data/b.txt 2>/var/tmp/sum.err || echo "it fails: $(grep -m 1 -E '^error|panicked' /var/tmp/sum.err)"
+          expect: "42 data/a.txt\n2 data/b.txt"
+          timeout: 180
+      solution: |
+        cd /home/learner/lab/exam_sum
+        cat > src/main.rs <<'RS'
+        //! Adds up the numbers in each file named in its arguments, one number a line.
+
+        use std::{env, fs, io, process};
+
+        fn sum(path: &str) -> io::Result<i64> {
+            let text = fs::read_to_string(path)?;
+            Ok(text.lines().filter_map(|line| line.trim().parse::<i64>().ok()).sum())
+        }
+
+        fn main() {
+            let mut failed = false;
+            for path in env::args().skip(1) {
+                match sum(&path) {
+                    Ok(total) => println!("{total} {path}"),
+                    Err(e) => {
+                        eprintln!("exam_sum: {path}: {e}");
+                        failed = true;
+                    }
+                }
+            }
+            if failed {
+                process::exit(1);
+            }
+        }
+        RS
+        cargo build --target wasm32-wasip2
+        wasmtime run --dir data::/data target/wasm32-wasip2/debug/exam_sum.wasm /data/a.txt /data/b.txt

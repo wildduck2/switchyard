@@ -58,16 +58,19 @@ function whyLesson(s: ItemState) {
 /** lesson keys with at least one missed item, so only those lessons get loaded */
 export function lessonsToLoad(s: State): string[] {
   return Object.entries(s.lessons)
-    .filter(([, l]) => Object.values(l.items).some(missed))
+    .filter(([key, l]) => enrolledIn(s, key) && Object.values(l.items).some(missed))
     .map(([key]) => key)
 }
+
+/** review covers the courses on your shelf: one you left is not asking you questions */
+const enrolledIn = (s: State, key: string) => !!s.enrolled[key.split("/")[0]]
 
 /** exam keys with a finished attempt that was not perfect */
 export function examsToLoad(s: State): string[] {
   return Object.entries(s.exams)
-    .filter(([, e]) => {
+    .filter(([key, e]) => {
       const a = latestFinished(e)
-      return !!a && (a.correct ?? 0) < a.questions.length
+      return enrolledIn(s, key) && !!a && (a.correct ?? 0) < a.questions.length
     })
     .map(([key]) => key)
 }

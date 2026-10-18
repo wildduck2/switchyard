@@ -1,7 +1,7 @@
 import { CheckIcon, LockIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
-import { examKey, lessonKey } from "@/content"
+import { courses, examKey, lessonKey } from "@/content"
 import { bestAttempt, examPassed, useProgress } from "@/progress/store"
 import type { Course, Module } from "@switchyard/kit/types"
 
@@ -46,6 +46,11 @@ export function useModuleProgress(course: Course, m: Module) {
       examScore: e ? (bestAttempt(e)?.score ?? null) : null,
     }
   })
+}
+
+/** the courses on your shelf, in catalog order */
+export function useEnrolledCourses() {
+  return useProgress((s) => courses.filter((c) => !!s.enrolled[c.id]))
 }
 
 export function useCourseProgress(course: Course) {

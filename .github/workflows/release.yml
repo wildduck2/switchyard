@@ -1,0 +1,75 @@
+name: Release
+# Publishes the runner to npm when the version in its manifest is one npm has not seen. Bumping
+# apps/runner/package.json and merging to main is the whole release: nothing here is run by hand,
+# and a merge that does not touch the version publishes nothing.
+#
+# It needs one secret, NPM_TOKEN — an npm automation token for the switchyard-runner package.
+# Without it the publish step fails loudly rather than skipping, because a release that silently
+# does nothing is worse than a red run.
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/runner/**
+      - packages/kit/**
+      - sandboxes/**
+      - bun.lock
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+jobs:
+  runner:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the tag and the release notes
+      id-token: write # npm provenance, which ties the tarball to this run
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.2 }
+      # npm itself does the publishing: bun has no provenance support, and the token belongs in
+      # the place npm looks for it
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - name: What the manifest says, and what npm already has
+        id: version
+        run: |
+          local=$(node -p "require('./apps/runner/package.json').version")
+          live=$(npm view switchyard-runner version 2>/dev/null || echo none)
+          echo "local=$local" >> "$GITHUB_OUTPUT"
+          if [ "$local" = "$live" ]; then
+            echo "publish=no" >> "$GITHUB_OUTPUT"
+            echo "switchyard-runner $local is already on npm — nothing to release." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "publish=yes" >> "$GITHUB_OUTPUT"
+            echo "Releasing switchyard-runner $local (npm has $live)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - if: steps.version.outputs.publish == 'yes'
+        run: sudo apt-get update && sudo apt-get install -y zsh
+      - if: steps.version.outputs.publish == 'yes'
+        run: bun install --frozen-lockfile
+      # the same gate as CI, so a release is never the first run of the checks
+      - if: steps.version.outputs.publish == 'yes'
+        run: bunx turbo run lint typecheck test check build
+
+      - if: steps.version.outputs.publish == 'yes'
+        name: Publish to npm
+        working-directory: apps/runner
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - if: steps.version.outputs.publish == 'yes'
+        name: Tag the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          V: ${{ steps.version.outputs.local }}
+        run: |
+          gh release create "runner-v$V" \
+            --title "switchyard-runner $V" \
+            --notes "\`npm install -g switchyard-runner@$V\`, or run it once with \`bunx switchyard-runner\`." \
+            --target "$GITHUB_SHA"

@@ -1,0 +1,719 @@
+id: editions-and-stability-exam
+title: "[[editions-and-stability]] exam: Editions and stability"
+intro: |
+  The practical part asks you to move a crate in git to Rust 2024 with `cargo fix` and finish what it leaves, to make a program and its lock file build with its minimum supported Rust version, and to make a library that needs nightly build with stable, with nightly as an option.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: ed-one-compiler
+    question: "Rust 1.99.0 builds a program in Rust 2024 that depends on a library in Rust 2015. How many compilers does that take?"
+    options:
+      - text: "One: a compiler knows every edition up to its release, and compiles each crate by the rules of that crate's edition"
+        correct: true
+      - "Two: rustup installs a compiler for each edition the build needs"
+      - "One, after Cargo moves the library to the program's edition"
+      - "None: the library has to be migrated before a 2024 crate can use it"
+    explain: "\"All Rust compiler versions support any edition that existed prior to that compiler's release, and they can link crates of any supported editions together.\" Cargo passes `--edition=2015` for the library and `--edition=2024` for the program."
+
+  - id: ed-dyn-dependency
+    question: "A Rust 2015 library has `fn bracket(item: &Display)`, and builds with the warning `this is accepted in the current edition (Rust 2015) but is a hard error in Rust 2021!`. Does a Rust 2024 program that depends on it build?"
+    options:
+      - text: "Yes: the library is compiled by the 2015 rules, where it's a warning"
+        correct: true
+      - "No: a dependency is compiled in the edition of the program that uses it"
+      - "No, until the library's author runs `cargo fix --edition`"
+      - "Only with `edition = \"2015\"` in the program's `Cargo.toml`"
+    explain: "Each crate keeps its own edition, and the warning is for the library's author: it's an error once the library itself moves to 2021. \"crates in one edition must seamlessly interoperate with those compiled with other editions.\""
+
+  - id: ed-rustc-default
+    question: "`rustc main.rs`, with no `--edition`, on Rust 1.99. Which edition is `main.rs` compiled in?"
+    options:
+      - text: "2015"
+        correct: true
+      - "2024, the newest this compiler knows"
+      - "The edition in the nearest `Cargo.toml`"
+      - "None: rustc refuses to compile a file without an edition"
+    explain: "rustc's `--edition` \"takes a value of 2015, 2018,2021, or 2024. The default is 2015.\" A package with no `edition` key gets 2015 from Cargo too, so code from before editions keeps compiling as it did."
+
+  - id: ed-values
+    question: "Which editions does `cargo new --edition` accept, on Cargo 1.99?"
+    options:
+      - text: "2015, 2018, 2021 and 2024"
+        correct: true
+      - "Any year from 2015 on"
+      - "2021 and 2024: older editions are no longer supported"
+      - "2015, 2018, 2021, 2024 and `future`"
+    explain: "`--edition 2019` is an error, `[possible values: 2015, 2018, 2021, 2024]`: there's a new edition every three years or so, and a compiler knows the ones released before it. `future` is a value of rustc's own `--edition`, and only nightly builds with it."
+
+  - id: old-mod-files
+    question: "A Rust 2015 crate has `geometry.rs`, with `pub mod circle;` in it, and `geometry/circle.rs`, and no `mod.rs`. Does it build?"
+    options:
+      - text: "Yes: the change broke no code, so every edition got it, 2015 too"
+        correct: true
+      - "No: 2015 needs `geometry/mod.rs` for a module with submodules"
+      - "Only with `--edition 2018` or later"
+      - "Only with a `#[path]` attribute on `mod circle;`"
+    explain: "\"A foo.rs and foo/ subdirectory may coexist; mod.rs is no longer needed when placing submodules in a subdirectory.\" It's in the 2018 chapter, but no code used the two together before, so it needed no edition."
+
+  - id: old-anon-params
+    question: "A Rust 2015 trait has `fn scale(&self, f64) -> f64;`. What does Rust 2018 make of it?"
+    options:
+      - text: "A parse error: `f64` reads as a parameter's name, with no type. `_: f64` fixes it"
+        correct: true
+      - "The same warning as 2015, `anonymous_parameters`"
+      - "Nothing: a method without a body may leave its parameters' names out in every edition"
+      - "`E0782`: `expected a type, found a trait`"
+    explain: "\"In the 2018 edition, all parameters must be given an argument name (even if it's just _)\". 2015 warned: `accepted in the current edition (Rust 2015) but is a hard error in Rust 2018!`"
+
+  - id: old-features
+    question: "A program depends on `flags` without features, and its build script depends on `flags` with the feature `extra`. Does the program's `flags` have `extra`, in edition 2018 and in edition 2021?"
+    options:
+      - text: "2018: yes, Cargo merges the features into one build of `flags`. 2021: no, `flags` is built twice"
+        correct: true
+      - "2018: no. 2021: yes"
+      - "No in both: a build script's features never reach the program"
+      - "Yes in both: a package is built once, with every feature asked for it"
+    explain: "Edition 2021 implies resolver 2: \"The new feature resolver no longer merges all requested features for crates that are depended on in multiple ways.\" A virtual workspace has no edition to imply it, and needs `resolver = \"2\"` under `[workspace]`."
+
+  - id: old-prelude
+    question: "A Rust 2018 crate has its own trait, `Assemble`, with a method `from_iter`, implemented for `Vec<i32>`, and calls `<Vec<i32>>::from_iter(None)`. In 2021 the call is `E0034`, `multiple applicable items in scope`. Why, and what fixes it?"
+    options:
+      - text: "`FromIterator` is in the 2021 prelude, and `Vec` implements it too: `<Vec<i32> as Assemble>::from_iter(None)` names the trait"
+        correct: true
+      - "2021 takes `Assemble` out of scope: `use crate::Assemble;` brings it back"
+      - "`from_iter` is a reserved name in 2021: the method needs another name"
+      - "`None` has no type in 2021: `None::<i32>` gives it one"
+    explain: "\"adding a trait to the prelude can break existing code in a subtle way.\" The lint `rust_2021_prelude_collisions`, which `cargo fix --edition` turns on, writes such calls in the qualified form."
+
+  - id: old-sysroot
+    question: "Since Rust 2018, `extern crate` is \"no longer needed in 99% of circumstances\". Which crate does a 2018 crate still declare with it?"
+    options:
+      - text: "`alloc`, in a `#![no_std]` crate: Cargo passes no `--extern` for it"
+        correct: true
+      - "Every dependency that a submodule uses"
+      - "Every dependency with a `-` in its name"
+      - "None: `extern crate` is an error since 2018"
+    explain: "\"There's one exception to this rule, and that's the “sysroot” crates. These are the crates distributed with Rust itself.\" A dependency from `Cargo.toml` is in scope in the whole crate, submodules too."
+
+  - id: e24-capture
+    question: "In Rust 2021, `fn lengths(words: &[String]) -> impl Iterator<Item = usize> { words.iter().map(|w| w.len()) }` is `E0700`: the hidden type `captures lifetime that does not appear in bounds`. What does Rust 2024 do with it?"
+    options:
+      - text: "It builds as it is: a returned `impl Trait` captures every generic parameter in scope, lifetimes too"
+        correct: true
+      - "`E0700` again: it needs `+ use<'_>` in every edition"
+      - "It builds, because 2024 makes the iterator `'static`"
+      - "`E0700` again: only a `Captures<..>` helper trait fixes it"
+    explain: "\"In Rust 2024, all in-scope generic parameters, including lifetime parameters, are implicitly captured when the use<..> bound is not present.\" `+ use<>` captures nothing, for the functions that don't want that."
+
+  - id: e24-tail
+    question: "`fn len() -> usize { let c = RefCell::new(\"..\".to_string()); c.borrow().len() }` is `E0597`, `c does not live long enough`, in 2021, and builds in 2024. What changed?"
+    options:
+      - text: "2024 drops the tail expression's temporaries, here the `Ref`, before the block's local variables"
+        correct: true
+      - "2024's `RefCell::borrow` returns a copy of the value"
+      - "2024 keeps `c` alive to the end of the caller's statement"
+      - "2024 makes the error a warning"
+    explain: "\"The 2024 Edition changes this so that the temporary value c.borrow() is dropped first, followed by dropping the local variable c\". In 2021, `let x = c.borrow().len(); x` ends the `Ref` with its statement."
+
+  - id: e24-static-mut
+    question: "Why is a reference to a `static mut` an error in Rust 2024, even one that's never read or written through?"
+    options:
+      - text: "Taking it while any other reference to the static is alive is undefined behavior, and nothing can check that"
+        correct: true
+      - "2024 makes every `static mut` read-only"
+      - "2024 removed `static mut` from the language"
+      - "A reference to a static needs the `'static` lifetime, which 2024 checks"
+    explain: "\"Merely taking such a reference in violation of Rust's mutability XOR aliasing requirement has always been instantaneous undefined behavior, even if the reference is never read from or written to.\" The lint is `static_mut_refs`, a warning in 2021 and `deny` in 2024."
+
+  - id: e24-set-var
+    question: "Why is `std::env::set_var` an unsafe function in Rust 2024?"
+    options:
+      - text: "In a program with other threads, code in one of them, C library code too, can read the environment while it changes"
+        correct: true
+      - "It changes the environment of every process on the computer"
+      - "It needs root to run"
+      - "It's deprecated, and `unsafe` is the warning"
+    explain: "\"It can be unsound to call std::env::set_var or std::env::remove_var in a multithreaded program due to safety limitations of the way the process environment is handled on some platforms.\" The `unsafe` block's `SAFETY` comment says why no other thread is running."
+
+  - id: e24-rustfmt
+    question: "rustfmt formats `use std::num::{NonZeroU16, NonZeroU8};`. In which order does each style edition put the two names?"
+    options:
+      - text: "2021: `NonZeroU16, NonZeroU8`, character by character. 2024: `NonZeroU8, NonZeroU16`, numbers by value"
+        correct: true
+      - "Both: `NonZeroU8, NonZeroU16`"
+      - "Both: `NonZeroU16, NonZeroU8`"
+      - "2021: `NonZeroU8, NonZeroU16`. 2024: `NonZeroU16, NonZeroU8`"
+    explain: "2024 uses \"a version-sort like algorithm that compares Unicode characters lexicographically and provides better results in ASCII digit comparisons.\" 2021 sorts \"ASCIIbetical\", so `1` comes before `8`."
+
+  - id: e24-unsafe-op
+    question: "In Rust 2024, an `unsafe fn` calls `get_unchecked` with no `unsafe` block in its body. What happens?"
+    options:
+      - text: "A warning, `unsafe_op_in_unsafe_fn`: the body is safe by default, and the call needs an `unsafe` block of its own"
+        correct: true
+      - "Nothing: an `unsafe fn`'s body is one big `unsafe` block"
+      - "An error, and the crate doesn't build"
+      - "A warning that the function should be safe"
+    explain: "The note says why: `an unsafe function restricts its caller, but its body is safe by default`. In 2021 it's silent. The block around the call gets its own `SAFETY` comment."
+
+  - id: fix-order
+    question: "In which order does the Edition Guide move a crate to the next edition?"
+    options:
+      - text: "`cargo update`, `cargo fix --edition`, the new edition in `Cargo.toml`, `cargo build` and `cargo test`, then `cargo fmt`"
+        correct: true
+      - "The new edition in `Cargo.toml`, then `cargo fix --edition`, then `cargo fmt`"
+      - "`cargo fmt`, then `cargo fix --edition`, which sets the new edition itself"
+      - "`cargo fix --edition --broken-code`, then `cargo update`"
+    explain: "`cargo fix --edition` builds the crate in its current edition, and makes code that compiles in both. \"This will not update the edition in the Cargo.toml manifest, which must be updated manually after cargo fix --edition has finished.\""
+
+  - id: fix-cfg
+    question: "A crate has a module behind `#[cfg(target_os = \"windows\")]`. On Linux, `cargo fix --edition --all-features` finishes with no warnings. What about the Windows module?"
+    options:
+      - text: "It wasn't compiled, so it wasn't fixed: that takes a run with `--target` for a Windows target"
+        correct: true
+      - "`--all-features` compiled it too"
+      - "`cargo fix` reads every file in `src`, compiled or not"
+      - "It stays in the old edition, which Cargo allows for one module"
+    explain: "\"cargo fix cannot update code for inactive features or cfg expressions.\" One run for each platform the crate supports, and one for each set of features that can't be on together."
+
+  - id: fix-safety
+    question: "Moving to 2024, `cargo fix` put a `set_var` call in an `unsafe` block, with the comment `FIXME: Audit that the environment access only happens in single-threaded code.` What's left to do?"
+    options:
+      - text: "Check the callers, and write a `SAFETY` comment that says why no other thread is running then, or change the design"
+        correct: true
+      - "Nothing: the fix is complete, and the comment is a record of it"
+      - "Take the `unsafe` block out again: `cargo fix` adds one when it isn't sure"
+      - "Run `cargo fix` again, which replaces the comment"
+    explain: "`cargo fix` can add the `unsafe`, but not the reason it's sound. That reason is in the callers: whether any other thread could be reading the environment at the time."
+
+  - id: fix-idioms
+    question: "What does `cargo fix --edition-idioms` apply?"
+    options:
+      - text: "The edition's idiom lints: code that compiles, rewritten the way the edition prefers it"
+        correct: true
+      - "The fixes for the next edition, as `--edition` does"
+      - "Clippy's suggestions"
+      - "rustfmt's style edition"
+    explain: "2018 has two, `unused-extern-crates` and `explicit-outlives-requirements`, which \"may make incorrect suggestions which may fail to compile\". \"Edition 2021 does not have any idiom lints.\""
+
+  - id: fix-backout
+    question: "A fix that `cargo fix --edition` applies makes the crate fail to build. What does `cargo fix` do with it?"
+    options:
+      - text: "Backs it out, unless `--broken-code` says to keep it"
+        correct: true
+      - "Keeps it, and stops with the build's error"
+      - "Keeps it, and puts the old edition back in `Cargo.toml`"
+      - "Undoes every change it made, with `git checkout`"
+    explain: "After it applies the suggestions, `cargo fix` checks the build again. `--broken-code` keeps a fix that broke the build, so it can be finished by hand."
+
+  - id: msrv-eol
+    question: "Rust 1.100.0 is released. What happens to Rust 1.99.0?"
+    options:
+      - text: "It reaches its end of life: only the newest stable release is supported"
+        correct: true
+      - "It's supported for another year, as a long-term release"
+      - "It becomes the beta"
+      - "It's supported until the next edition"
+    explain: "\"When a new stable version is released, the old version reaches its end of life (EOL). This means each version is supported for six weeks.\" A crate's `rust-version` is how it says which older releases it still supports."
+
+  - id: msrv-format
+    question: "Which of these `rust-version` values does Cargo accept?"
+    options:
+      - text: "`rust-version = \"1.70\"`"
+        correct: true
+      - "`rust-version = \"^1.70\"`"
+      - "`rust-version = \"1.70.0-beta.1\"`"
+      - "`rust-version = \">=1.70\"`"
+    explain: "The value is a bare version: \"it cannot include semver operators or pre-release identifiers\". `^1.70` is an `unexpected version requirement`, and `1.70.0-beta.1` an `unexpected prerelease field`."
+
+  - id: msrv-config
+    question: "A package in edition 2021, with `rust-version = \"1.70\"`, should get a lock file of versions that support Rust 1.70, with no change to its `Cargo.toml`. What does it?"
+    options:
+      - text: "`incompatible-rust-versions = \"fallback\"` in the `[resolver]` table of `.cargo/config.toml`"
+        correct: true
+      - "Nothing more: `rust-version` alone makes the resolver pick them"
+      - "`cargo add --ignore-rust-version`"
+      - "`edition = \"2024\"`, which brings resolver 3"
+    explain: "Edition 2021's resolver 2 has `allow`, which means \"treat rust-version-incompatible versions like any other version\". `fallback`, resolver 3's default, means \"only consider rust-version-incompatible versions if no other version matched\". Edition 2024 needs Rust 1.85."
+
+  - id: msrv-minor
+    question: "A library at version 1.3.2 raises its `rust-version` from 1.70 to 1.80. What should its next version be?"
+    options:
+      - text: "1.4.0: a new minor version"
+        correct: true
+      - "1.3.3: it's a patch"
+      - "2.0.0: it breaks users on older compilers"
+      - "1.3.2 again: `rust-version` isn't part of the version"
+    explain: "\"Changing rust-version is assumed to be a minor incompatibility\". Users on older compilers can stay on 1.3.x, and with resolver 3, Cargo picks it for them."
+
+  - id: nt-library
+    question: "`[\"a\", \"b\"].into_iter().intersperse(\", \")` with stable Rust 1.99. What happens?"
+    options:
+      - text: "`error[E0658]: use of unstable library feature iter_intersperse`: the method is there, marked unstable"
+        correct: true
+      - "`no method named intersperse`: stable's standard library doesn't have it"
+      - "It builds, with a warning that the method is unstable"
+      - "`E0554`, for the crate as a whole"
+    explain: "An unstable API is in every toolchain's standard library, with a gate: \"This is a nightly-only experimental API.\" On nightly, `#![feature(iter_intersperse)]` turns it on."
+
+  - id: nt-cfg-attr
+    question: "A library should build with stable, and let users with nightly turn on an unstable feature. How?"
+    options:
+      - text: "A Cargo feature, say `nightly`, and `#![cfg_attr(feature = \"nightly\", feature(…))]`"
+        correct: true
+      - "`#![feature(…)]`: stable leaves out the gates it can't turn on"
+      - "A `rust-toolchain.toml` that names both channels"
+      - "A `[package]` table for each channel"
+    explain: "Without the Cargo feature there's no gate, and stable builds the crate. With it, stable refuses the gate, `E0554`, and nightly turns the feature on."
+
+  - id: nt-env
+    question: "A project's `rust-toolchain.toml` says `channel = \"nightly\"`, and `RUSTUP_TOOLCHAIN=stable` is set. Which toolchain does `cargo build` use in the project?"
+    options:
+      - text: "Stable: the environment variable comes before the file"
+        correct: true
+      - "Nightly: the project's file comes first"
+      - "The default toolchain, since the two disagree"
+      - "Neither: rustup stops with an error"
+    explain: "The order is `+toolchain`, `RUSTUP_TOOLCHAIN`, a directory override, `rust-toolchain.toml`, then the default. \"The toolchain is chosen in the order listed above, using the first one that is specified.\""
+
+  - id: nt-components
+    question: "A project pins `channel = \"nightly-2026-10-10\"` in its `rust-toolchain.toml`, and its CI runs `cargo clippy`. What else should the file have?"
+    options:
+      - text: "`components = [\"clippy\", \"rustfmt\"]`, so that rustup installs them with that nightly"
+        correct: true
+      - "Nothing: every toolchain comes with Clippy"
+      - "`profile = \"minimal\"`"
+      - "`targets = [\"clippy\"]`"
+    explain: "A toolchain has the components installed with it, and a nightly only the ones that built that night: the sandbox's nightly has no Clippy. \"The components setting contains a list of additional components to install.\""
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. Each folder is a project that has to move to a newer edition, to an older compiler, or off nightly.
+  tasks:
+    - id: p-depot
+      title: A crate in Rust 2024
+      goal: |
+        `~/lab/exam_depot` is a Rust 2021 library in git, with everything committed:
+
+            pub fn record(event: &str)
+            pub fn history() -> Vec<String>
+            pub fn region() -> String
+            pub fn counter(shelves: &[String]) -> impl Fn() -> usize
+            pub fn distance(a: i64, b: i64) -> i64
+
+        `record` and `history` keep a log in a `static mut`. `distance` is only there with the Cargo feature `ffi`, and `region` has a doctest.
+
+        Move the library to Rust 2024, and commit it. When you're done:
+
+        - every function does what it does now;
+        - the log is in a `static` that's safe to share between threads, and the library has no `static mut`;
+        - `cargo build --all-features` builds with no warnings, and `cargo test --doc --all-features` runs the doctest, which passes;
+        - Clippy and rustfmt are clean, and nothing is left uncommitted.
+      hints:
+        - "`cargo fix --edition` only fixes the code it compiles, and `distance` is only compiled with its feature."
+        - "A reference to a `static mut` has no automatic fix. `Mutex` gives interior mutability, and `Mutex::new` can be called in a `static`'s value."
+        - "`cargo fix` doesn't change doctests. Which function that the doctest calls is unsafe in 2024?"
+      folder: /home/learner/lab/exam_depot
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_depot/Cargo.toml ]; then
+          pkg /home/learner/lab/exam_depot 2021
+          printf '\n[features]\nffi = []\n' >> /home/learner/lab/exam_depot/Cargo.toml
+          cat > /home/learner/lab/exam_depot/src/lib.rs <<'RS'
+        //! A depot of shelves, and a log of what happens in it.
+
+        static mut LOG: Vec<String> = Vec::new();
+
+        /// Writes `event` at the end of the depot's log.
+        pub fn record(event: &str) {
+            unsafe { LOG.push(event.to_string()) }
+        }
+
+        /// Everything written to the log so far, oldest first.
+        pub fn history() -> Vec<String> {
+            unsafe { LOG.clone() }
+        }
+
+        /// The depot's region: the environment variable `DEPOT_REGION`, or `main` when it isn't set.
+        ///
+        /// ```
+        /// std::env::set_var("DEPOT_REGION", "north");
+        /// assert_eq!(exam_depot::region(), "north");
+        /// ```
+        pub fn region() -> String {
+            std::env::var("DEPOT_REGION").unwrap_or_else(|_| "main".to_string())
+        }
+
+        /// A closure that says how many shelves `shelves` has.
+        pub fn counter(shelves: &[String]) -> impl Fn() -> usize {
+            let count = shelves.len();
+            move || count
+        }
+
+        #[cfg(feature = "ffi")]
+        extern "C" {
+            fn labs(x: i64) -> i64;
+        }
+
+        /// How far apart shelves `a` and `b` are, worked out by C's `labs`.
+        #[cfg(feature = "ffi")]
+        pub fn distance(a: i64, b: i64) -> i64 {
+            unsafe { labs(a - b) }
+        }
+        RS
+          repo /home/learner/lab/exam_depot "depot, in Rust 2021"
+        fi
+      checks:
+        - name: Every function does what it did
+          run: |
+            sy-test /home/learner/lab/exam_depot <<'RS'
+            use exam_depot::{counter, history, record, region};
+
+            #[test]
+            fn the_log_keeps_every_event() {
+                record("opened");
+                record("shelf 4 full");
+                assert_eq!(history(), ["opened", "shelf 4 full"]);
+            }
+
+            #[test]
+            fn region_is_main_without_the_variable() {
+                assert_eq!(region(), "main");
+            }
+
+            #[test]
+            fn counter_outlives_the_shelves() {
+                let count = {
+                    let shelves = vec![String::from("a"), String::from("b")];
+                    counter(&shelves)
+                };
+                assert_eq!(count(), 2);
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: The library is in Rust 2024, and committed
+          run: |
+            cd /home/learner/lab/exam_depot || exit 1
+            e=$(cargo metadata -q --format-version 1 --no-deps | grep -o '"edition":"[0-9]*"' | sort -u | cut -d '"' -f 4 | tr '\n' ' ')
+            u=$(git status --porcelain 2>/dev/null | wc -l)
+            git rev-parse -q --verify HEAD >/dev/null 2>&1 || u=no-git
+            echo "edition=${e% } uncommitted=$u"
+          expect: "edition=2024 uncommitted=0"
+          timeout: 60
+        - name: Every feature builds with no warnings, the doctest passes, and there's no static mut
+          run: |
+            cd /home/learner/lab/exam_depot || exit 1
+            b=$(cargo build -q --all-features 2>&1 | grep -c -E '^(warning|error)')
+            d=$(cargo test -q --doc --all-features 2>&1 | grep -c -E '^test result: ok\. 1 passed')
+            s=$(find src -name '*.rs' -exec cat {} + | grep -c 'static mut')
+            echo "build=$b doctests=$d static-mut=$s"
+          expect: "build=0 doctests=1 static-mut=0"
+          timeout: 240
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_depot
+          expect: ok
+          timeout: 180
+      solution: |
+        cd /home/learner/lab/exam_depot
+        cargo fix --edition --all-features
+        sed -i 's/^edition = "2021"$/edition = "2024"/' Cargo.toml
+        python3 - <<'PY'
+        p = "src/lib.rs"; t = open(p).read()
+        for old, new in [
+            ("static mut LOG: Vec<String> = Vec::new();", "use std::sync::Mutex;\n\nstatic LOG: Mutex<Vec<String>> = Mutex::new(Vec::new());"),
+            ("    unsafe { LOG.push(event.to_string()) }", "    LOG.lock().unwrap().push(event.to_string());"),
+            ("    unsafe { LOG.clone() }", "    LOG.lock().unwrap().clone()"),
+            ('/// std::env::set_var("DEPOT_REGION", "north");', '/// // SAFETY: the doctest has one thread, so nothing reads the environment while it changes.\n/// unsafe { std::env::set_var("DEPOT_REGION", "north") };'),
+        ]:
+            assert t.count(old) == 1, old
+            t = t.replace(old, new)
+        open(p, "w").write(t)
+        PY
+        cargo fmt
+        cargo build --all-features
+        git commit -q -am "depot, in Rust 2024"
+
+    - id: p-gauge
+      title: A program for Rust 1.80
+      goal: |
+        `~/lab/exam_gauge` is a program with `rust-version = "1.80"`, in edition 2021, and one dependency, `clap = "4"`:
+
+            $ cargo run -q -- 120
+            120 mm [##]: ok
+            $ GAUGE_LIMIT=1000 cargo run -q -- 900 -u cm
+            900 cm [#########]: ok
+
+        Its users build it with Rust 1.80, and it doesn't build there: its code uses parts of the standard library that are newer, and its `Cargo.lock` has versions that need a newer Rust.
+
+        Make it build with Rust 1.80, and keep it that way:
+
+        - the code uses nothing newer than Rust 1.80, and the program prints what it prints now;
+        - `Cargo.lock` has, for every package built on this computer, versions that support Rust 1.80, and a `cargo update` later doesn't bring back one that doesn't.
+
+        Keep `rust-version = "1.80"`, edition 2021 and a dependency on clap 4, and don't turn off or change what Clippy checks the MSRV against.
+      hints:
+        - "`cargo clippy` names each item that's newer than the `rust-version`, and the version it's stable since. What's 1.80 or older can stay."
+        - "`is_none_or` has an older form, with `map_or`, and a `str` can be repeated with no iterator."
+        - "The resolver only respects `rust-version` with a setting: a resolver version in `Cargo.toml`, or `incompatible-rust-versions` in `.cargo/config.toml`. Then `cargo update`."
+      folder: /home/learner/lab/exam_gauge
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_gauge/Cargo.toml ]; then
+          pkg /home/learner/lab/exam_gauge 2021
+          sed -i 's/^edition = "2021"$/edition = "2021"\nrust-version = "1.80"/' /home/learner/lab/exam_gauge/Cargo.toml
+          printf 'clap = "4"\n' >> /home/learner/lab/exam_gauge/Cargo.toml
+          cat > /home/learner/lab/exam_gauge/src/main.rs <<'RS'
+        use clap::{value_parser, Arg, Command};
+        use std::sync::LazyLock;
+
+        /// The highest reading that's in range: `GAUGE_LIMIT`, or 500 when it isn't set to a number.
+        static LIMIT: LazyLock<u32> = LazyLock::new(|| {
+            std::env::var("GAUGE_LIMIT")
+                .ok()
+                .and_then(|limit| limit.parse().ok())
+                .unwrap_or(500)
+        });
+
+        /// Whether `reading`, if there is one, is at most the limit.
+        fn in_range(reading: Option<u32>) -> bool {
+            reading.is_none_or(|r| r <= *LIMIT)
+        }
+
+        /// A bar with a `#` for each hundred that `reading` reaches into: `###` for 201 to 300.
+        fn bar(reading: u32) -> String {
+            std::iter::repeat_n('#', reading.div_ceil(100) as usize).collect()
+        }
+
+        fn main() {
+            let matches = Command::new("gauge")
+                .about("Checks a reading against the gauge's limit")
+                .arg(Arg::new("reading").value_parser(value_parser!(u32)))
+                .arg(Arg::new("unit").short('u').long("unit").default_value("mm"))
+                .get_matches();
+            let unit = matches
+                .get_one::<String>("unit")
+                .expect("unit has a default");
+            let reading = matches.get_one::<u32>("reading").copied();
+            let verdict = if in_range(reading) { "ok" } else { "over" };
+            match reading {
+                Some(r) => println!("{r} {unit} [{}]: {verdict}", bar(r)),
+                None => println!("no reading: {verdict}"),
+            }
+        }
+        RS
+          (cd /home/learner/lab/exam_gauge && cargo generate-lockfile -q)
+        fi
+      checks:
+        - name: The program prints what it did
+          run: |
+            cd /home/learner/lab/exam_gauge || exit 1
+            a=$(cargo run -q -- 120 2>&1 | tail -n 3)
+            b=$(cargo run -q -- 900 -u cm 2>&1 | tail -n 3)
+            c=$(cargo run -q 2>&1 | tail -n 3)
+            d=$(GAUGE_LIMIT=1000 cargo run -q -- 900 2>&1 | tail -n 3)
+            echo "$a | $b | $c | $d"
+          expect: "120 mm [##]: ok | 900 cm [#########]: over | no reading: ok | 900 mm [#########]: ok"
+          timeout: 300
+        - name: Every package supports Rust 1.80, now and after cargo update
+          run: |
+            cd /home/learner/lab/exam_gauge || exit 1
+            host=$(rustc -vV | sed -n 's/^host: //p')
+            newer() {
+              cargo metadata -q --format-version 1 --filter-platform "$host" | python3 -c '
+            import json, sys
+            def v(s): return tuple(int(x) for x in (s.split(".") + ["0", "0"])[:3])
+            d = json.load(sys.stdin)
+            root = d["resolve"]["root"]
+            bad = sorted(p["name"] for p in d["packages"] if p["id"] != root and p.get("rust_version") and v(p["rust_version"]) > (1, 80, 0))
+            print(",".join(bad) or "none")'
+            }
+            now=$(newer)
+            t=$(mktemp -d)
+            tar --exclude=./target -cf - . | tar -xf - -C "$t"
+            after=$(cd "$t" && cargo update -q 2>/dev/null && newer)
+            rm -rf "$t"
+            echo "now=$now after-update=${after:-error}"
+          expect: "now=none after-update=none"
+          timeout: 180
+        - name: rust-version, edition and clap are kept, and Clippy still checks the MSRV
+          run: |
+            cd /home/learner/lab/exam_gauge || exit 1
+            m=$(cargo metadata -q --format-version 1 --no-deps | python3 -c '
+            import json, sys
+            p = json.load(sys.stdin)["packages"][0]
+            clap = [d["req"] for d in p["dependencies"] if d["name"] == "clap"]
+            print("rust-version=%s edition=%s clap=%s" % (p["rust_version"], p["edition"], clap[0].lstrip("^=~").split(".")[0] if clap else "none"))')
+            o=$(grep -r -l -E 'incompatible_msrv|clippy::msrv|^[[:space:]]*msrv[[:space:]]*=' src Cargo.toml clippy.toml .clippy.toml 2>/dev/null | wc -l)
+            echo "$m overrides=$o"
+          expect: "rust-version=1.80 edition=2021 clap=4 overrides=0"
+          timeout: 60
+        - name: Clippy, with nothing newer than the MSRV, and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_gauge
+          expect: ok
+          timeout: 240
+      solution: |
+        cd /home/learner/lab/exam_gauge
+        python3 - <<'PY'
+        p = "src/main.rs"; t = open(p).read()
+        for old, new in [
+            ("reading.is_none_or(|r| r <= *LIMIT)", "reading.map_or(true, |r| r <= *LIMIT)"),
+            ("std::iter::repeat_n('#', reading.div_ceil(100) as usize).collect()", '"#".repeat(reading.div_ceil(100) as usize)'),
+        ]:
+            assert t.count(old) == 1, old
+            t = t.replace(old, new)
+        open(p, "w").write(t)
+        PY
+        sed -i 's/^rust-version = "1.80"$/rust-version = "1.80"\nresolver = "3"/' Cargo.toml
+        cargo update
+        cargo build
+
+    - id: p-wave
+      title: Nightly, as an option
+      goal: |
+        `~/lab/exam_wave` is a Rust 2024 library of number sequences, made with `gen` blocks, and pinned to nightly by its `rust-toolchain.toml`:
+
+            pub fn countdown(from: u32) -> impl Iterator<Item = u32>
+            pub fn wave(peak: u32) -> impl Iterator<Item = u32>
+
+        Most of its users build with stable. Make nightly an option, with a Cargo feature, `nightly`:
+
+        - without the feature, the library builds with stable, the sandbox's default toolchain, with no gate and no warnings;
+        - with it, `cargo +nightly build --features nightly` builds the `gen` blocks, with no warnings, and stable refuses the gate;
+        - both ways, the functions give the numbers they give now.
+
+        Keep both `gen` blocks, for the nightly build.
+      hints:
+        - "`#![cfg_attr(feature = \"nightly\", feature(gen_blocks))]` turns the gate on only with the feature, which is a line in `[features]`."
+        - "Without the feature, the functions can be made of ranges, with `rev` and `chain`. `#[cfg(not(feature = \"nightly\"))]` keeps an item to the build without it."
+        - "Stable says `gen blocks are experimental` even for a `gen` block behind a `#[cfg]` that's off: that syntax is checked as the file is parsed, before `cfg` removes anything. A module in its own file, declared with `#[cfg(feature = \"nightly\")] mod …;`, isn't read at all without the feature."
+        - "Which file makes every build in the folder use nightly?"
+      folder: /home/learner/lab/exam_wave
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_wave/Cargo.toml ]; then
+          pkg /home/learner/lab/exam_wave 2024
+          printf '[toolchain]\nchannel = "nightly"\n' > /home/learner/lab/exam_wave/rust-toolchain.toml
+          cat > /home/learner/lab/exam_wave/src/lib.rs <<'RS'
+        //! Waves of numbers, made with gen blocks.
+
+        #![feature(gen_blocks)]
+
+        /// `from`, then each number below it, down to 1: `3, 2, 1` for 3.
+        pub fn countdown(from: u32) -> impl Iterator<Item = u32> {
+            gen move {
+                let mut n = from;
+                while n > 0 {
+                    yield n;
+                    n -= 1;
+                }
+            }
+        }
+
+        /// From 1 up to `peak`, and back down to 1: `1, 2, 3, 2, 1` for 3.
+        pub fn wave(peak: u32) -> impl Iterator<Item = u32> {
+            gen move {
+                for n in 1..peak {
+                    yield n;
+                }
+                for n in (1..=peak).rev() {
+                    yield n;
+                }
+            }
+        }
+        RS
+        fi
+      checks:
+        - name: countdown and wave give the right numbers
+          run: |
+            sy-test /home/learner/lab/exam_wave <<'RS'
+            use exam_wave::{countdown, wave};
+
+            #[test]
+            fn countdowns() {
+                assert_eq!(countdown(3).collect::<Vec<_>>(), [3, 2, 1]);
+                assert_eq!(countdown(1).collect::<Vec<_>>(), [1]);
+                assert_eq!(countdown(0).count(), 0);
+            }
+
+            #[test]
+            fn waves() {
+                assert_eq!(wave(3).collect::<Vec<_>>(), [1, 2, 3, 2, 1]);
+                assert_eq!(wave(1).collect::<Vec<_>>(), [1]);
+                assert_eq!(wave(0).count(), 0);
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: Stable builds it without the feature, and refuses the gate with it
+          run: |
+            cd /home/learner/lab/exam_wave || exit 1
+            t=$(rustup show active-toolchain | cut -d ' ' -f 1); case $t in nightly*) t=nightly;; *) t=default;; esac
+            s=$(cargo build -q 2>&1 | grep -c -E '^(warning|error)')
+            g=$(cargo build -q --features nightly 2>&1 | grep -c 'E0554')
+            [ "$g" -ge 1 ] && g=yes || g=no
+            echo "toolchain=$t stable-build=$s feature-gated=$g"
+          expect: "toolchain=default stable-build=0 feature-gated=yes"
+          timeout: 120
+        - name: Nightly with the feature builds the gen blocks, and they give the same numbers
+          run: |
+            cd /home/learner/lab/exam_wave || exit 1
+            g=$(find src -name '*.rs' -exec cat {} + | grep -c -E '(^|[^[:alnum:]_])gen (move )?\{')
+            [ "$g" -ge 2 ] && g=2+
+            t=$(mktemp -d)
+            tar --exclude=./target -cf - . | tar -xf - -C "$t"
+            mkdir -p "$t/tests"
+            cat > "$t/tests/zz_nightly.rs" <<'RS'
+            use exam_wave::{countdown, wave};
+
+            #[test]
+            fn the_same_numbers() {
+                assert_eq!(countdown(3).collect::<Vec<_>>(), [3, 2, 1]);
+                assert_eq!(countdown(0).count(), 0);
+                assert_eq!(wave(3).collect::<Vec<_>>(), [1, 2, 3, 2, 1]);
+                assert_eq!(wave(0).count(), 0);
+            }
+            RS
+            b=$(cd "$t" && cargo +nightly build -q --features nightly 2>&1 | grep -c -E '^(warning|error)')
+            r=$(cd "$t" && cargo +nightly test -q --features nightly --test zz_nightly 2>&1 | grep -c '^test result: ok\. 1 passed')
+            rm -rf "$t"
+            echo "gen-blocks=$g nightly-build=$b nightly-tests=$r"
+          expect: "gen-blocks=2+ nightly-build=0 nightly-tests=1"
+          timeout: 240
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_wave
+          expect: ok
+          timeout: 180
+      solution: |
+        cd /home/learner/lab/exam_wave
+        rm rust-toolchain.toml
+        printf '\n[features]\nnightly = []\n' >> Cargo.toml
+        python3 - <<'PY'
+        t = open("src/lib.rs").read()
+        gens = t[t.index("/// `from`"):]
+        open("src/gens.rs", "w").write("//! The functions as gen blocks, for nightly.\n\n" + gens)
+        open("src/lib.rs", "w").write("""//! Waves of numbers: made with gen blocks with the feature `nightly`, which needs a nightly
+        //! toolchain, and with ranges without it.
+
+        #![cfg_attr(feature = "nightly", feature(gen_blocks))]
+
+        #[cfg(feature = "nightly")]
+        mod gens;
+        #[cfg(feature = "nightly")]
+        pub use gens::{countdown, wave};
+
+        /// `from`, then each number below it, down to 1: `3, 2, 1` for 3.
+        #[cfg(not(feature = "nightly"))]
+        pub fn countdown(from: u32) -> impl Iterator<Item = u32> {
+            (1..=from).rev()
+        }
+
+        /// From 1 up to `peak`, and back down to 1: `1, 2, 3, 2, 1` for 3.
+        #[cfg(not(feature = "nightly"))]
+        pub fn wave(peak: u32) -> impl Iterator<Item = u32> {
+            (1..peak).chain((1..=peak).rev())
+        }
+        """)
+        PY
+        cargo build
+        cargo +nightly build --features nightly

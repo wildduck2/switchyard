@@ -1,0 +1,396 @@
+id: capstone-cli-exam
+title: "[[capstone-cli]] exam: a command-line tool"
+intro: |
+  The questions are about `logq`: its spec, the library under it, the clap layer, the exit statuses, the tests and the release. The practical part asks you to add an option and a format to the tool you built, in both halves — the library and the command — with the tests and the lint to match.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: sd-error-wins
+    question: "A run of `logq` keeps four records and meets one line that isn't a record. What is its exit status?"
+    options:
+      - text: "2: an error wins over a match, and the bad line is reported on standard error while the rest are still read"
+        correct: true
+      - "0, because records were kept; the bad line is only a warning"
+      - "1, because the run was not completely successful"
+      - "2, and the run stops at the bad line"
+    explain: "The spec's words: the status is 0 if any record was kept, 1 if none was, and 2 if there was an error, and an error wins."
+
+  - id: sd-library-and-binary
+    question: "Why does the spec put the work in a library and leave `main` thin?"
+    options:
+      - text: "The library can be tested without starting a process, and `main` is left with arguments, files and reporting — the parts that need one"
+        correct: true
+      - "A binary crate can't have unit tests"
+      - "Because `clap` can only be used from a library"
+      - "To make the release binary smaller"
+    explain: "Lesson 5's 20 unit tests call the library and the `Run` over a `Vec<u8>`; only the 10 integration tests need the binary."
+
+  - id: sd-level-order
+    question: "`-l warn` keeps `warn` and `error`. What makes that comparison work?"
+    options:
+      - text: "`Level` derives `PartialOrd` and `Ord`, and an enum's derived order is the order its variants are declared in — `Trace` first, `Error` last"
+        correct: true
+      - "`Level` implements `FromStr`, which parses them in order"
+      - "The filter compares the levels' names as text"
+      - "A `match` in `Filter::matches` lists the levels that are above each level"
+    explain: "Which is why the declaration order of those five variants is part of the spec, not a style choice."
+
+  - id: cl-untyped-json
+    question: "Why does `Record::parse` read the line into a `serde_json::Value` instead of deriving `Deserialize` for a struct?"
+    options:
+      - text: "A record may have any other fields, of any JSON type, and the tool has to keep them all — a struct would have to name them"
+        correct: true
+      - "`serde_json` can't derive `Deserialize` for a struct with a `BTreeMap` in it"
+      - "Deriving it would need the `derive` feature, which the project doesn't have"
+      - "A `Value` parses faster than a struct"
+    explain: "`#[serde(flatten)]` into a map is the other way to do it; `Value` keeps the error messages the spec asks for close by."
+
+  - id: cl-btreemap
+    question: "The other fields are kept in a `BTreeMap<String, String>`. What does the `BTree` part buy?"
+    options:
+      - text: "The fields come out sorted by name, which is what the `text` format prints"
+        correct: true
+      - "Lookups are faster than a `HashMap`'s, which `--where` needs"
+      - "A `BTreeMap` can hold values of different types"
+      - "It keeps the fields in the order the line had them"
+    explain: "A `HashMap` would print them in a different order on different runs, and the integration tests compare whole lines."
+
+  - id: cl-values-as-text
+    question: "Why are the other fields' values stored as text, and not as the `serde_json::Value` they were parsed from?"
+    options:
+      - text: "`--where ms=1840` compares text, and the `text` format prints text: one conversion, done once, makes the two agree"
+        correct: true
+      - "A `Value` can't be stored in a `BTreeMap`"
+      - "Because `--where` only works on string fields"
+      - "To drop the numbers' precision, which the spec asks for"
+    explain: "The spec says a string is written without its quotes and a number as JSON writes it, which is one function and both jobs."
+
+  - id: cl-source
+    question: "`ParseError::NotJson` holds a `serde_json::Error`, and `source` returns it. What is `source` for, when `Display` already prints that error's own message?"
+    options:
+      - text: "It keeps the chain for anything that wants to walk it; `logq` prints the top message, but a caller could print the whole chain"
+        correct: true
+      - "Without it, `ParseError` wouldn't implement `Error`"
+      - "`source` is what `Display` prints"
+      - "It is what makes `?` convert the error"
+    explain: "The API guidelines' rule: an error that wraps another returns it from `source`, whatever it prints."
+
+  - id: cl-keeps-the-line
+    question: "`Record` has a `line` field holding the text it was parsed from. Why?"
+    options:
+      - text: "The `json` format prints each record's line exactly as it was read, which no amount of re-serializing would reproduce"
+        correct: true
+      - "For the error messages, which quote the line"
+      - "To count the lines, which `count` prints"
+      - "So that `--where` can search the whole line"
+    explain: "Re-serializing a `Value` would reorder the keys and reformat the numbers. Keeping the line is both cheaper and exact."
+
+  - id: cli-env-and-option
+    question: "`-f, --format` falls back to `LOGQ_FORMAT`. With `LOGQ_FORMAT=json` set and `-f count` given, what does `logq` print?"
+    options:
+      - text: "The count: an option on the command line beats the environment variable, which is clap's own rule for `env`"
+        correct: true
+      - "The records as JSON: the environment is read last, so it wins"
+      - "A usage error, because the format is given twice"
+      - "The records as text, because the two cancel out"
+    explain: "`#[arg(short, long, env = \"LOGQ_FORMAT\", default_value_t)]` is the whole of that rule, and one integration test checks both halves of it."
+
+  - id: cli-two-enums
+    question: "The binary has a `Form` enum with `#[derive(ValueEnum)]` and a `From<Form> for Format`. Why not derive `ValueEnum` for the library's `Format`?"
+    options:
+      - text: "That would make the library depend on clap, which nothing but the command needs"
+        correct: true
+      - "`ValueEnum` can only be derived in the crate with `main` in it"
+      - "`Format` has a `#[default]` variant, which `ValueEnum` forbids"
+      - "The two enums have different variants"
+    explain: "Three lines of `From` keep the dependency where it belongs; a library that parses JSON lines has no business knowing about an argument parser."
+
+  - id: cli-dash
+    question: "What does `logq -l warn - app.jsonl` read?"
+    options:
+      - text: "Standard input first, then `app.jsonl` — a FILE of `-` is standard input, and the files are read in order"
+        correct: true
+      - "`app.jsonl` only: the `-` is a flag with no name and is ignored"
+      - "Nothing: `-` is a usage error"
+      - "`app.jsonl`, and then standard input, because standard input is always last"
+    explain: "The spec: with no FILE, or for a FILE that's `-`, it reads standard input. The errors for those lines are reported against the name `-`."
+
+  - id: ec-broken-pipe
+    question: "`logq big.jsonl | head -n 1` — what does `logq` do when `head` has its line and closes the pipe?"
+    options:
+      - text: "It stops, prints nothing more, and exits 0: a reader that goes away early is not an error"
+        correct: true
+      - "It exits 2, because a write failed"
+      - "It keeps reading the file to the end, writing into a closed pipe"
+      - "It is killed by `SIGPIPE` before it can decide"
+    explain: "Rust ignores `SIGPIPE`, so the write returns `ErrorKind::BrokenPipe` and the program decides — here, to stop quietly."
+
+  - id: ec-full-disk
+    question: "`logq app.jsonl > /dev/full` fails to write. What does the spec ask for?"
+    options:
+      - text: "`logq: app.jsonl: No space left on device (os error 28)` on standard error, and status 2"
+        correct: true
+      - "Nothing on standard error, and status 2"
+      - "The same quiet stop as a closed pipe, with status 0"
+      - "A panic, since there is nothing sensible to do"
+    explain: "One `ErrorKind` is the whole difference between the two: `BrokenPipe` is quiet, and every other write error is a failure with the file's name on it."
+
+  - id: ec-exit-code
+    question: "Why does `main` return `ExitCode` rather than `Result<(), Box<dyn Error>>`?"
+    options:
+      - text: "A returned `Err` would print `Error: …` and exit 1, and the spec asks for its own two message shapes and 0, 1 or 2"
+        correct: true
+      - "A `Result` from `main` can't be used in a binary with a library"
+      - "`ExitCode` is the only way to exit with a status other than 0"
+      - "Returning a `Result` would stop at the first error, which the spec forbids"
+    explain: "`std::process::exit` is the other way, and it skips destructors; returning an `ExitCode` from `main` doesn't."
+
+  - id: td-bin-exe
+    question: "An integration test in `tests/cli.rs` runs the binary. Where does `env!(\"CARGO_BIN_EXE_logq\")` come from?"
+    options:
+      - text: "Cargo sets it while building the test, so the path of the binary from this build is compiled into the test"
+        correct: true
+      - "The test reads it from the environment at run time, so a shell has to set it"
+      - "It is `target/debug/logq`, which the macro writes out"
+      - "A dependency on `assert_cmd` provides it"
+    explain: "There is one per binary in the package, `CARGO_BIN_EXE_<name>`, and it needs no dependency at all."
+
+  - id: td-vec-writer
+    question: "`Run<W>` is generic over where it writes. What does that buy the tests?"
+    options:
+      - text: "`Run::new(Vec::new())` collects the output in memory, so a test can read what a run printed without starting a process"
+        correct: true
+      - "It lets the tests write to a file instead of a terminal"
+      - "It makes the release binary smaller, because `W` is monomorphized"
+      - "Nothing: it is there for the `BufWriter`"
+    explain: "The three unit tests in `src/main.rs` are the whole return on one type parameter."
+
+  - id: td-missing-docs
+    question: "`#![warn(missing_docs)]` with `-D warnings` found ten items in a crate whose types all had doc comments. What were they?"
+    options:
+      - text: "`Level`'s five variants and `Record`'s five fields: the lint reaches public fields and variants, not only the items that hold them"
+        correct: true
+      - "The ten private functions in the three modules"
+      - "The three modules' `//!` lines, which don't count as documentation"
+      - "The ten items `pub use`d from `lib.rs`"
+    explain: "A comment on the type says what it is; a comment on a field says what the value means, which is what a reader of `record.fields` needs."
+
+  - id: td-readme-doctest
+    question: "`#![doc = include_str!(\"../README.md\")]` went into `src/lib.rs`, and `cargo test --doc` went from 2 tests to 3. What is the third?"
+    options:
+      - text: "The README's Rust block, which is now a doctest; its `console` block is shown and not run"
+        correct: true
+      - "The crate's own description, which counts as a test"
+      - "The `include_str!` itself, which rustdoc checks"
+      - "Both of the README's blocks, one of which was already counted"
+    explain: "Which is why a README's example can't rot, and why a shell transcript in one can be pasted in as it is."
+
+  - id: rp-strip
+    question: "`strip = \"symbols\"` took 179,192 bytes off the release binary. What went?"
+    options:
+      - text: "The symbol table: a name for every function in the program and in the standard library it pulled in"
+        correct: true
+      - "The debug info, which the release profile emits by default"
+      - "The unwinding tables, which a panic would have walked"
+      - "The dependencies' code that nothing calls"
+    explain: "A release build has no debug info to strip, and the unwinding tables are `panic = \"abort\"`'s 29,472 bytes. What is left to remove is names."
+
+  - id: rp-exclude
+    question: "`exclude = [\"*.jsonl\"]` took `app.jsonl` out of `cargo package --list`. What else does it change?"
+    options:
+      - text: "Nothing: the file stays in the folder and the build still ignores it — `exclude` is about what a publish sends"
+        correct: true
+      - "The build: Cargo no longer watches the excluded files for changes"
+      - "The folder: Cargo moves the excluded files into `target/package`"
+      - "The tests: an excluded file can't be opened by a test"
+    explain: "`include` is the same key from the other end — the only files to package — which is the safer one for a folder with a lot of scratch in it."
+
+  - id: rp-install-profile
+    question: "`cargo install --registry sy logq` took 13 seconds and said `release profile`. Why so long, and with which settings?"
+    options:
+      - text: "It builds the crate from source, and the `[profile.release]` in the published manifest is in force, LTO and all"
+        correct: true
+      - "It downloads a binary, and the seconds are the download"
+      - "It builds from source with the default release profile, because a profile isn't published"
+      - "It builds twice, once to verify the package and once to install it"
+    explain: "A profile in a dependency's manifest is ignored, but an installed tool is the root package — so the profile is the author's, not the installer's."
+
+  - id: rp-immutable
+    question: "`cargo publish` of `logq 0.1.0` a second time is an error. Why can't a version be replaced?"
+    options:
+      - text: "Because a lock file names a version and a checksum: if the files behind one could change, nothing that pins it would mean anything"
+        correct: true
+      - "Because the registry has no way to delete a file"
+      - "Because the first publish is still being verified"
+      - "It can, with `--force`; the error is about the token"
+    explain: "`cargo yank` is the nearest thing: it keeps the files and tells new resolutions to pass the version by."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. Each folder holds `logq` as lesson 6 left it — library, binary, tests, README and manifest — with the spec's sample log beside it.
+  tasks:
+    - id: p-msg
+      title: One more way to filter
+      goal: |
+        `~/lab/exam_logq_msg` is the finished tool. Add one more rule to it: `-m, --msg TEXT` keeps the records whose `msg` contains TEXT, and it holds together with every other option.
+
+        - The rule goes in the library, where the others are, and the option in the command.
+        - `logq -m request -f count app.jsonl` is 3, and `logq -l warn -m request -f count app.jsonl` is 2.
+        - A run that keeps nothing is still 1: `logq -m nothing app.jsonl` prints nothing and exits 1.
+        - `logq --help` lists the option on a line of its own.
+        - `cargo test` passes, and `cargo clippy --all-targets -- -D warnings` is clean.
+      hints:
+        - "`Filter` has a field for each rule and `matches` is one expression over them; `Option<String>` is the shape the two times take."
+        - "`str::contains` is the whole check, and `Option::is_none_or` is how the other optional rules say they are in force or not there."
+        - "In the command, one more field on `Args` with `#[arg(short, long, value_name = \"TEXT\")]`, and one more line in the `Filter` it builds."
+        - "A test in `src/filter.rs` for the rule and one in `tests/cli.rs` for the option are what the lessons would have asked for."
+      folder: /home/learner/lab/exam_logq_msg
+      setup: |
+        @include shared/logq.sh
+        L=/home/learner/lab/exam_logq_msg
+        logq_spec
+        if [ ! -e $L/Cargo.toml ]; then
+          logq_lib
+          logq_cli
+          logq_codes
+          logq_docs
+          cp /home/learner/lab/logq-spec/app.jsonl $L/
+        fi
+      checks:
+        - name: "`--msg` keeps the records whose message has the text in it"
+          run: |
+            cd /home/learner/lab/exam_logq_msg || exit 0
+            cargo build -q --offline 2>/var/tmp/msg.err || { echo "the build fails: $(grep -m 1 -E '^error' /var/tmp/msg.err)"; exit 0; }
+            printf 'count %s\n' "$(./target/debug/logq -m request -f count app.jsonl 2>&1)"
+            printf 'and a level %s\n' "$(./target/debug/logq -l warn -m request -f count app.jsonl 2>&1)"
+          expect: "count 3\nand a level 2"
+          timeout: 300
+        - name: "A run that keeps nothing prints nothing, and is 1"
+          run: |
+            cd /home/learner/lab/exam_logq_msg || exit 0
+            ./target/debug/logq -m nothing app.jsonl > /var/tmp/msg.out 2>&1
+            printf 'status %s\n' "$?"
+            printf 'printed %s\n' "$(wc -c < /var/tmp/msg.out)"
+          expect: "status 1\nprinted 0"
+          timeout: 300
+        - name: "`--help` lists it, and the tests and the lint are clean"
+          run: |
+            cd /home/learner/lab/exam_logq_msg || exit 0
+            ./target/debug/logq --help 2>&1 | grep -q -E '^ +-m, --msg ' && echo "--help lists it" || echo "--help has no --msg line"
+            cargo test -q --offline > /var/tmp/msg.test 2>&1 && echo "tests pass" || echo "cargo test fails: $(grep -m 1 -E 'panicked|^error' /var/tmp/msg.test)"
+            sy-lint /home/learner/lab/exam_logq_msg
+          expect: "--help lists it\ntests pass\nok"
+          timeout: 300
+      solution: |
+        cd /home/learner/lab/exam_logq_msg
+        python3 - <<'PY'
+        p = "src/filter.rs"
+        t = open(p).read()
+        a = "    /// The `ts` to stop before\n    pub until: Option<String>,\n"
+        t = t.replace(a, a + "    /// The text the message has to contain\n    pub msg: Option<String>,\n", 1)
+        a = "                .all(|(field, value)| record.fields.get(field) == Some(value))\n"
+        t = t.replace(a, a + "            && self.msg.as_ref().is_none_or(|text| record.msg.contains(text))\n", 1)
+        open(p, "w").write(t)
+
+        p = "src/main.rs"
+        t = open(p).read()
+        a = '    /// Keep the records before this time\n    #[arg(long, value_name = "TS")]\n    until: Option<String>,\n'
+        new = '\n    /// Keep the records whose message contains TEXT\n    #[arg(short, long, value_name = "TEXT")]\n    msg: Option<String>,\n'
+        t = t.replace(a, a + new, 1)
+        a = "            until: self.until.clone(),\n"
+        t = t.replace(a, a + "            msg: self.msg.clone(),\n", 1)
+        open(p, "w").write(t)
+        PY
+        cargo fmt
+        cargo build -q
+        ./target/debug/logq -m request -f count app.jsonl
+        ./target/debug/logq -l warn -m request -f count app.jsonl
+        ./target/debug/logq --help | grep -E '^ +-m'
+        cargo test -q
+        sy-lint .
+
+    - id: p-tsv
+      title: One more way to print
+      goal: |
+        `~/lab/exam_logq_tsv` is the finished tool. Add one more format to it: `-f tsv` prints a line for each record with three fields separated by tab characters — the `ts`, the level in capitals and not padded, and the `msg`. The other fields are left out.
+
+        - The format goes in the library's `Format` and `render`, and the command's `-f` takes it as a fourth value, after `count`.
+        - `logq -f tsv app.jsonl` printed through `tr '\t' '|'` starts with `2026-10-16T08:00:01Z|INFO|server started`.
+        - `LOGQ_FORMAT=tsv logq app.jsonl` prints the same as `-f tsv`, and `-f table` is still a usage error with status 2 that lists the four values the option does take, `tsv` last.
+        - `logq --help` lists `tsv` among the format's possible values, with a line of its own saying what it prints.
+        - `cargo test` passes, and `cargo clippy --all-targets -- -D warnings` is clean.
+      hints:
+        - "`Format` is the library's enum and `Form` is the command's; both need the variant, and the `From` between them needs the arm."
+        - "`render` returns `Option<String>`: the line to print, or `None` for a format that prints nothing for each record."
+        - "`{}` on a `Level` is its name in capitals, and the `{:5}` in the `text` arm is the padding that `tsv` doesn't want."
+        - "A tab in a Rust string is `\\t`. Piping the output through `tr '\\t' '|'` is how to see where they landed."
+      folder: /home/learner/lab/exam_logq_tsv
+      setup: |
+        @include shared/logq.sh
+        L=/home/learner/lab/exam_logq_tsv
+        logq_spec
+        if [ ! -e $L/Cargo.toml ]; then
+          logq_lib
+          logq_cli
+          logq_codes
+          logq_docs
+          cp /home/learner/lab/logq-spec/app.jsonl $L/
+        fi
+      checks:
+        - name: "`-f tsv` prints the three fields, separated by tabs"
+          run: |
+            cd /home/learner/lab/exam_logq_tsv || exit 0
+            cargo build -q --offline 2>/var/tmp/tsv.err || { echo "the build fails: $(grep -m 1 -E '^error' /var/tmp/tsv.err)"; exit 0; }
+            ./target/debug/logq -f tsv app.jsonl 2>&1 | tr '\t' '|' | head -n 2
+            ./target/debug/logq -f tsv app.jsonl 2>/dev/null | awk -F'\t' 'NF != 3 { print "a line has " NF " fields, not 3"; exit }'
+          expect: "2026-10-16T08:00:01Z|INFO|server started\n2026-10-16T08:00:05Z|DEBUG|cache warmed"
+          timeout: 300
+        - name: "The variable takes it too, and a format that isn't one lists the four that are"
+          run: |
+            cd /home/learner/lab/exam_logq_tsv || exit 0
+            ./target/debug/logq -f tsv app.jsonl > /var/tmp/tsv.a 2>&1
+            LOGQ_FORMAT=tsv ./target/debug/logq app.jsonl > /var/tmp/tsv.b 2>&1
+            cmp -s /var/tmp/tsv.a /var/tmp/tsv.b && echo "the same" || echo "LOGQ_FORMAT=tsv prints something else"
+            ./target/debug/logq -f table app.jsonl > /var/tmp/tsv.bad 2>&1
+            printf 'status %s\n' "$?"
+            grep -q -F 'possible values: text, json, count, tsv' /var/tmp/tsv.bad && echo "the four it takes" || echo "the values it lists aren't the four, in that order"
+          expect: "the same\nstatus 2\nthe four it takes"
+          timeout: 300
+        - name: "`--help` lists it, and the tests and the lint are clean"
+          run: |
+            cd /home/learner/lab/exam_logq_tsv || exit 0
+            ./target/debug/logq --help 2>&1 | grep -q -E '^ +- tsv: ' && echo "--help lists it" || echo "--help has no tsv among the format's possible values"
+            cargo test -q --offline > /var/tmp/tsv.test 2>&1 && echo "tests pass" || echo "cargo test fails: $(grep -m 1 -E 'panicked|^error' /var/tmp/tsv.test)"
+            sy-lint /home/learner/lab/exam_logq_tsv
+          expect: "--help lists it\ntests pass\nok"
+          timeout: 300
+      solution: |
+        cd /home/learner/lab/exam_logq_tsv
+        python3 - <<'PY'
+        p = "src/format.rs"
+        t = open(p).read()
+        a = "    /// Nothing for each record: only how many there were\n    Count,\n}\n"
+        new = "    /// Nothing for each record: only how many there were\n    Count,\n    /// `TS`, the level and `MSG`, separated by tabs\n    Tsv,\n}\n"
+        t = t.replace(a, new, 1)
+        a = "        Format::Count => None,\n"
+        new = '        Format::Tsv => Some(format!("{}\\t{}\\t{}", record.ts, record.level, record.msg)),\n'
+        t = t.replace(a, new + a, 1)
+        open(p, "w").write(t)
+
+        p = "src/main.rs"
+        t = open(p).read()
+        a = "    /// How many records were kept\n    Count,\n}\n"
+        new = "    /// How many records were kept\n    Count,\n    /// The time, the level and the message, separated by tabs\n    Tsv,\n}\n"
+        t = t.replace(a, new, 1)
+        a = "            Form::Count => Format::Count,\n"
+        t = t.replace(a, a + "            Form::Tsv => Format::Tsv,\n", 1)
+        open(p, "w").write(t)
+        PY
+        cargo fmt
+        cargo build -q
+        ./target/debug/logq -f tsv app.jsonl | tr '\t' '|'
+        LOGQ_FORMAT=tsv ./target/debug/logq app.jsonl | head -n 1
+        ./target/debug/logq --help | grep -E '^ +-f'
+        cargo test -q
+        sy-lint .

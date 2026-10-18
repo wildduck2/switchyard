@@ -1,0 +1,1061 @@
+id: api-design-exam
+title: "[[api-design]] exam: API design"
+intro: |
+  The practical part asks you to give a money type and a ledger the traits the standard library's types have, to replace an alarm's numbers and flags with types that can't be set wrong, and to turn a release that breaks its users into the minor release it was meant to be.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: nm-mut-order
+    question: "A method returns a `Vec`'s contents as a mutable slice. Which name follows the conventions?"
+    options:
+      - text: "`as_mut_slice`"
+        correct: true
+      - "`as_slice_mut`"
+      - "`get_mut_slice`"
+      - "`to_mut_slice`"
+    explain: "C-CONV: when `mut` is part of the return type, it goes where it would go in the type, `&mut [T]`: \"Vec::as_mut_slice returns a mut slice; it does what it says.\" Getters don't take `get_`, and `to_` would mean an expensive conversion."
+
+  - id: nm-get-single
+    question: "Getters are named for what they return, without `get_`. When is a method named plain `get` right?"
+    options:
+      - text: "When there's a single, obvious thing to get, as with `Cell::get`, which returns the cell's content"
+        correct: true
+      - "When the getter returns a copy rather than a reference"
+      - "When the type has exactly one field"
+      - "Never: `get` is reserved for collections"
+    explain: "C-GETTER: \"The get naming is used only when there is a single and obvious thing that could reasonably be gotten by a getter.\" For a getter that checks at run time, like a lookup by index, the guideline suggests an `unsafe` `_unchecked` variant beside it, as in `get_unchecked`."
+
+  - id: nm-iter-trio
+    question: "A collection of `Rgb` has `iter`, `iter_mut` and `into_iter`. What do the three iterators yield?"
+    options:
+      - text: "`&Rgb`, `&mut Rgb` and `Rgb`"
+        correct: true
+      - "`Rgb`, `&mut Rgb` and `&Rgb`"
+      - "`&Rgb` from all three, and `iter_mut` can change them through a `Cell`"
+      - "`Rgb` copies from `iter`, and `&mut Rgb` from the other two"
+    explain: "C-ITER: `iter(&self)` yields `&U`, `iter_mut(&mut self)` yields `&mut U`, and `into_iter(self)` yields `U`, using up the collection. C-ITER-TY names the iterator types after the methods: `Iter`, `IterMut` and `IntoIter`."
+
+  - id: nm-error-order
+    question: "A crate has three error types for text that fails to parse. Which name follows the standard library's word order?"
+    options:
+      - text: "`ParseHexError`"
+        correct: true
+      - "`HexParseError`"
+      - "`HexErrorParse`"
+      - "`ErrorParseHex`"
+    explain: "C-WORD-ORDER: `ParseIntError`, `ParseFloatError` and `ParseBoolError` put the verb, then the object, then `Error`: \"All of these use verb-object-error word order.\" The guideline would call an address's parse error `ParseAddrError`, even though the standard library's own is `AddrParseError`."
+
+  - id: io-orphan-who
+    question: "A program wants `serde::Serialize` for `tint::Rgb`, which doesn't implement it. Which crates can write `impl Serialize for Rgb`?"
+    options:
+      - text: "`serde` and `tint`: the crate that defines the trait, and the crate that defines the type"
+        correct: true
+      - "Only the program, since it's the one that needs the impl"
+      - "Any crate that depends on both `serde` and `tint`"
+      - "Only `serde`, since it defines the trait"
+    explain: "\"Rust's trait system does not allow orphans: roughly, every impl must live either in the crate that defines the trait or the implementing type.\" `serde` doesn't know `tint`, so the impl is `tint`'s to write, and C-SERDE puts it behind an optional feature named `serde`."
+
+  - id: io-from-gives
+    question: "`tint` implements `From<[u8; 3]> for Rgb`, and no other conversion. Which of these compiles?"
+    options:
+      - text: "`let c: Rgb = [1, 2, 3].into();` and `let t = Rgb::try_from([1, 2, 3]);`"
+        correct: true
+      - "Only `Rgb::from([1, 2, 3])`: `.into()` needs an `impl Into<Rgb> for [u8; 3]` too"
+      - "`let a: [u8; 3] = c.into();`, since a `From` works both ways"
+      - "`Rgb::try_from([1, 2, 3])`, but not `.into()`"
+    explain: "C-CONV-TRAITS: never implement `Into` or `TryInto` yourself. \"These traits have a blanket impl based on From and TryFrom. Implement those instead.\" One `From` gives the `Into` in the same direction, and a `TryFrom` whose error is `Infallible`. The way back, to `[u8; 3]`, is an impl of its own."
+
+  - id: io-collect
+    question: "Which traits does C-COLLECT ask a collection type to implement?"
+    options:
+      - text: "`FromIterator`, so `collect()` can build one, and `Extend`, so an iterator's items can be added to one"
+        correct: true
+      - "`Iterator` and `DoubleEndedIterator`"
+      - "`IntoIterator` only, since the others come with it"
+      - "`Index` and `IndexMut`"
+    explain: "\"Collections implement FromIterator and Extend\" is the guideline's title. `IntoIterator` goes the other way, out of the collection, and C-ITER's methods produce iterators. A collection isn't an `Iterator` itself."
+
+  - id: io-err-threads
+    question: "Why should an error type be `Send` and `Sync`?"
+    options:
+      - text: "So it can come back from a spawned thread, and be shared between threads in an `Arc`"
+        correct: true
+      - "The `Error` trait requires both"
+      - "So that `main` can return it"
+      - "So that it can be printed with `{}`"
+    explain: "C-GOOD-ERR: \"An error that is not Send cannot be returned by a thread run with thread::spawn. An error that is not Sync cannot be passed across threads using an Arc.\" `Error` itself requires neither, and `main` asks only that the error be `Debug`."
+
+  - id: io-num-fmt
+    question: "By C-NUM-FMT, which type should implement `Binary`, `Octal`, `LowerHex` and `UpperHex`?"
+    options:
+      - text: "A bitflags type like `Channels`, whose values are combined with `|` and `&`"
+        correct: true
+      - "`struct Nanoseconds(u64)`, since it wraps a number"
+      - "Every public type that implements `Display`"
+      - "`Rgb`, since colors are written in hex"
+    explain: "\"Implement these traits for any number type on which you would consider doing bitwise manipulations like | or &. This is especially appropriate for bitflag types. Numeric quantity types like struct Nanoseconds(u64) probably do not need these.\" A `Channels` from the `bitflags` crate already has them: `{:b}` on `RED | BLUE` prints `101`."
+
+  - id: fp-owned-arg
+    question: "`fn rename(&mut self, name: &str)` stores `name.to_string()` in the palette. What does C-CALLER-CONTROL suggest?"
+    options:
+      - text: "Taking ownership, as `name: String` or `impl Into<String>`, so a caller with a `String` hands it over and nothing is copied"
+        correct: true
+      - "Keeping `&str`, since borrowing is always cheaper than taking ownership"
+      - "Taking `name: &String`, so the caller's `String` is borrowed"
+      - "Taking `name: Box<str>`, since it's smaller than a `String`"
+    explain: "\"If a function requires ownership of an argument, it should take ownership of the argument rather than borrowing and cloning the argument.\" With `&str`, a caller that has a `String` it no longer needs pays for a copy anyway. With `String`, the caller that has only a `&str` makes the copy, where it can see it."
+
+  - id: fp-intermediate
+    question: "`String::from_utf8(bytes)` fails on bytes that aren't UTF-8. What does its error give the caller?"
+    options:
+      - text: "Where the valid UTF-8 ends, and the bytes themselves, so nothing is lost or checked twice"
+        correct: true
+      - "Only a message saying the bytes weren't UTF-8"
+      - "The text with replacement characters, as `from_utf8_lossy` would make it"
+      - "The index of every byte that isn't valid"
+    explain: "C-INTERMEDIATE: \"In the error case it returns an intermediate result that exposes the byte offset up to which the input was valid UTF-8, as well as handing back ownership of the input bytes.\" A caller can fix the bytes or fall back to something else without a copy, and without checking the valid part again."
+
+  - id: fp-object-safe
+    question: "A trait `Sensor` has a generic method, `fn log<W: Write>(&self, w: W)`, and a program wants a `Vec<Box<dyn Sensor>>`. What keeps `Sensor` usable as a trait object?"
+    options:
+      - text: "`where Self: Sized` on `log`, which leaves `log` out of `dyn Sensor`"
+        correct: true
+      - "`#[inline]` on `log`"
+      - "Nothing: a trait with a generic method can never be a trait object"
+      - "A default body for `log`"
+    explain: "C-OBJECT: \"A where clause of Self: Sized may be used to exclude specific methods from the trait's object.\" `Iterator` does it on its generic methods, like `map`, and `dyn Iterator` works. `log` can't be called on a `dyn Sensor`, and every other method can."
+
+  - id: fp-conv-specific
+    question: "There are conversions from `&str` to `&[u8]` and back. Where does the standard library put them?"
+    options:
+      - text: "Both with `str`: `as_bytes` one way, and `from_utf8` the other"
+        correct: true
+      - "Both on `[u8]`, as `to_str` and `from_str`"
+      - "One on each type: `str::as_bytes`, and a `to_str` on `[u8]`"
+      - "In `From` impls, both ways"
+    explain: "C-CONV-SPECIFIC: \"Conversions should live with the more specific of the involved types.\" A `str` is bytes that are known to be UTF-8, so `str` gets both, and `[u8]`, which countless types convert to and from, isn't crowded with conversion methods. `From` can't go back: the bytes may not be UTF-8."
+
+  - id: fp-default-new
+    question: "`Ledger::new()` takes no arguments. What does C-CTOR expect beside it?"
+    options:
+      - text: "A `Default` impl that does the same, for generic code and `..Default::default()`"
+        correct: true
+      - "Nothing: `new` and `Default` are alternatives, and a type should have one of them"
+      - "A `From<()>` impl"
+      - "A `Ledger::empty()` too, since `new` doesn't say what's in the ledger"
+    explain: "\"Note that it is common and expected for types to implement both Default and a new constructor. For types that have both, they should have the same behavior.\" Clippy's `new_without_default` lint asks for the `Default`."
+
+  - id: ts-static-cost
+    question: "`Luma` wraps a `u8`, and functions take a `Luma` instead of a `u8`. What does that cost when the program runs?"
+    options:
+      - text: "Next to nothing: a `Luma` takes one byte, like a `u8`, and any check happens once, where a `u8` becomes a `Luma`"
+        correct: true
+      - "A pointer per value, since a struct lives on the heap"
+      - "A type tag per value, checked at each call"
+      - "A range check on every use"
+    explain: "C-VALIDATE: \"Static enforcement usually comes at little run-time cost: it pushes the costs to the boundaries (e.g. when a u8 is first converted into an Ascii).\" A struct with one field is the size of that field, and the compiler checks the types and then forgets them."
+
+  - id: ts-builder-when
+    question: "Which of these is a reason C-BUILDER gives for constructing a type with a builder?"
+    options:
+      - text: "Optional configuration: many settings, most left at their defaults, which a constructor would need as a long list of arguments"
+        correct: true
+      - "The type implements `Drop`"
+      - "The type has private fields"
+      - "The type is generic"
+    explain: "Its list: \"a large number of inputs\", \"compound data (e.g. slices)\", \"optional configuration data\", and a choice between several flavors. A builder names each setting with a method, and the caller leaves out the ones it doesn't change."
+
+  - id: ts-phantom
+    question: "`GplWriter<W, S>` keeps its state only in its type, with a field `state: PhantomData<S>`. Why is that field there?"
+    options:
+      - text: "A struct must use each of its type parameters in a field, and `PhantomData<S>` uses `S` without storing anything"
+        correct: true
+      - "`PhantomData` checks at run time that the states change in order"
+      - "Without it, `S` would take a byte in every writer"
+      - "It makes `GplWriter` `Send`"
+    explain: "Without the field, `S` is error E0392, a type parameter that's never used. `PhantomData<S>` has no size, so the typestate costs nothing at run time: a writer holds the same bytes in every state, and only the compiler tells the states apart."
+
+  - id: ts-flags-combine
+    question: "With `bitflags`, what is the type of `Channels::RED | Channels::BLUE`, and what does its `contains(Channels::RED)` return?"
+    options:
+      - text: "`Channels`, and `true`: a set of flags has the same type as one flag"
+        correct: true
+      - "`u8`, and `contains` doesn't exist on a `u8`"
+      - "`(Channels, Channels)`, and `true`"
+      - "`Channels`, and `false`, since the set isn't exactly `RED`"
+    explain: "`bitflags!` makes a struct around the bits, with `|`, `&` and `-` as set operations, and methods like `contains` and `intersects`. `{:?}` shows the set as `Channels(RED | BLUE)`. One flag and several have one type, which is why a function can take any set of channels as a `Channels`."
+
+  - id: ts-macro-attrs
+    question: "A macro declares several constants at once: `colors! { WARM = ..., COOL = ... }`. What does C-MACRO-ATTR ask of it?"
+    options:
+      - text: "That an attribute written on one of them in the input, like a `#[cfg(...)]` or a doc comment, ends up on that item alone"
+        correct: true
+      - "That the macro be marked `#[macro_export]`"
+      - "That every item it declares derive `Debug`"
+      - "That it accept no attributes, so its output is predictable"
+    explain: "\"Macros that produce more than one output item should support adding attributes to any one of those items. One common use case would be putting individual items behind a cfg.\" C-MACRO-VIS asks the same of `pub`: \"Private by default, public if pub is specified.\""
+
+  - id: dd-enforce-order
+    question: "C-VALIDATE lists ways to make sure a function's arguments are valid. Which does it prefer, where it's possible?"
+    options:
+      - text: "An argument type that rules out bad inputs"
+        correct: true
+      - "An `assert!` at the top of the function"
+      - "A `debug_assert!`, which costs nothing in release builds"
+      - "An `_unchecked` variant, so the caller chooses"
+    explain: "Static enforcement: \"Choose an argument type that rules out bad inputs.\" The other three are dynamic: a check in every build, a check in debug builds only, and an opt-out for callers who've checked already. \"Static enforcement usually comes at little run-time cost\", and it catches the bug when the program compiles."
+
+  - id: dd-errors-doc
+    question: "What does clippy's `missing_errors_doc` lint report?"
+    options:
+      - text: "A public function that returns a `Result` and has no `# Errors` section in its documentation"
+        correct: true
+      - "A `Result` that's thrown away with `let _ =`"
+      - "An error type without a doc comment"
+      - "A function that can panic, with no `# Panics` section"
+    explain: "It's a pedantic lint, off by default, so it runs with `-W clippy::missing_errors_doc`. A missing `# Panics` section is `missing_panics_doc`'s job. Both check that the section is there, not what it says."
+
+  - id: dd-dtor-abort
+    question: "Why shouldn't a destructor panic?"
+    options:
+      - text: "Destructors also run while a panic unwinds the stack, and a second panic then aborts the program"
+        correct: true
+      - "A panic in `drop` is a compile error, since `drop` returns `()`"
+      - "A panic in `drop` leaks the value's memory, and does nothing else"
+      - "It's fine: the panic becomes an error for the code that dropped the value"
+    explain: "C-DTOR-FAIL: \"Destructors are executed while panicking, and in that context a failing destructor causes the program to abort.\" A type whose cleanup can fail offers a method that returns the error, like `BufWriter::flush`, and its `Drop` does the cleanup anyway and ignores what it can't report."
+
+  - id: dd-debug-why
+    question: "Why does C-DEBUG ask for `Debug` on every public type, even one the crate itself never prints?"
+    options:
+      - text: "Users need it: `#[derive(Debug)]` on their own types that hold one, `assert_eq!` and `{:?}` on it, and `unwrap` on a `Result` whose error it is"
+        correct: true
+      - "`match` on a type needs its `Debug`"
+      - "`Display` falls back to `Debug` when there's no `Display` impl"
+      - "Rustdoc shows a type's fields only when it has `Debug`"
+    explain: "A user can't add the impl, because of the orphan rule, so one missing `Debug` stops a derive on every type that contains the value. The rustc lint `missing_debug_implementations`, allowed by default, finds the public types without one."
+
+  - id: fs-public-field
+    question: "`pub struct Reading { pub sensor: u32, pub celsius: f64 }` gets a third public field. Why is that a major change?"
+    options:
+      - text: "Code that builds a `Reading` with a struct literal, or matches one without `..`, no longer compiles"
+        correct: true
+      - "The struct gets bigger, which breaks code compiled against the old size"
+      - "It isn't: adding to an API is always minor"
+      - "A public field can only be added with a new constructor"
+    explain: "Cargo's SemVer reference: \"Major: adding a public field when no private field exists\". With a private field, or `#[non_exhaustive]`, other crates can't write the literal in the first place, and adding a field is minor. Rust doesn't promise a struct's layout, so its size isn't what breaks."
+
+  - id: fs-default-item
+    question: "Adding a method with a default body to a public trait is usually a minor change. When can it still break a user's code?"
+    options:
+      - text: "When a type implements this trait and another trait with a method of the same name, so calls to that name become ambiguous"
+        correct: true
+      - "When a user's impl of the trait doesn't write the new method"
+      - "Never: a default body can't break anyone"
+      - "Whenever the method is generic"
+    explain: "Cargo's SemVer reference calls it possibly-breaking: \"It is usually safe to add a defaulted trait item. However, this can sometimes cause a compile error. For example, this can introduce an ambiguity if a method of the same name exists in another trait.\" An impl that doesn't write the method gets the default, which is the point of it."
+
+  - id: fs-zero-x
+    question: "A crate at 0.4.2 removes a public function. What should the new release's version be?"
+    options:
+      - text: "0.5.0: before 1.0, a change in the middle number is the incompatible one"
+        correct: true
+      - "0.4.3"
+      - "1.0.0: removing an item needs a new major version, and 1.0 is the next one"
+      - "0.4.2-1"
+    explain: "Cargo's convention is that \"only changes in the left-most non-zero component are considered incompatible.\" A dependency on `0.4.2` means `^0.4.2`, which takes 0.4.3 and never 0.5.0, so the users who'd break don't get the release until they ask for it."
+
+  - id: fs-checks-miss
+    question: "`cargo semver-checks` reports nothing for a new minor release. Does that mean no user's code can break?"
+    options:
+      - text: "No: it has lints for many breaking changes, not all, so building older code against the release is still worth doing"
+        correct: true
+      - "Yes: it compares the whole public API, so whatever it doesn't report isn't a break"
+      - "Yes, for minor releases. It's only for major releases that it skips its checks"
+      - "No: it checks functions, and not types or traits"
+    explain: "Its README asks whether it catches every semver violation, and answers: \"No, it will not — not yet!\" Version 0.51.0, for one, says nothing when a public function's return type changes from `f64` to `Option<f64>`, and a caller that used the `f64` doesn't compile."
+
+  - id: fs-sealed-why
+    question: "Why can a sealed trait get a new required method in a minor release, when a public trait other crates implement can't?"
+    options:
+      - text: "No other crate can implement it, so every impl that has to change is in the crate itself"
+        correct: true
+      - "A sealed trait can't have required methods"
+      - "Other crates can't call a sealed trait's methods"
+      - "The compiler writes missing methods of sealed traits"
+    explain: "C-SEALED: \"Some traits are only meant to be implemented within the crate that defines them. In such cases, we can retain the ability to make changes to the trait in a non-breaking way by using the sealed trait pattern.\" Its supertrait lives in a private module: other crates can name the trait and call its methods, and can't write an impl."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. Each folder is a library whose API works, and could be better to use, or safer to upgrade to.
+  tasks:
+    - id: p-money
+      title: Money that works with everything else
+      goal: |
+        `~/lab/exam_money` is a library for amounts of money: `Money`, an amount in cents, and `ledger::Ledger`, a list of amounts. They work, and they work with nothing else: a `Money` can't be printed with `{}`, compared, sorted, put in a `HashSet`, added with `+` or parsed with `.parse()`, and a `Ledger` can't be collected into or looped over. Make them work like the standard library's types:
+
+        - `Money` implements `Clone`, `Copy`, `Debug`, `Default` (zero), `PartialEq`, `Eq`, `PartialOrd`, `Ord` (by amount) and `Hash`.
+        - `cents()` replaces `get_cents()`.
+        - `Display` replaces `as_string`, and writes the same text: `12.34`, `-0.05`.
+        - `FromStr` replaces `parse`, and accepts the same text. Its `Err` is an error type of your own that implements `std::error::Error` and is `Send` and `Sync`, with a message that starts with a lowercase letter and doesn't end with a period.
+        - `+`, binary `-` and unary `-` replace `add`, and `.sum()` adds up an iterator of `Money` or of `&Money`.
+        - `Ledger` implements `Clone`, `Debug` and `Default`, can be built with `collect()` and grown with `extend`, and a `for` loop runs over a `Ledger`, giving `Money`, and over a `&Ledger`, giving `&Money`.
+        - `cargo clippy --all-targets -- -D warnings` has nothing to say.
+      hints:
+        - "`#[derive(...)]` gives `Money` all nine traits of the first item. The derived `Ord` compares its one field, the amount in cents."
+        - "`Sum<&'a Money>` is a second `Sum` impl, `impl<'a> Sum<&'a Money> for Money`, which can call the first with `iter.copied().sum()`."
+        - "`Ledger`'s two `IntoIterator` impls can hand out the `Vec`'s own iterators: `std::vec::IntoIter<Money>` and `std::slice::Iter<'a, Money>`."
+      folder: /home/learner/lab/exam_money
+      setup: |
+        @include shared/exam.sh
+        money /home/learner/lab/exam_money
+      checks:
+        - name: "`Money` has the common traits, and `cents()`"
+          run: |
+            @include shared/exam.sh
+            exam_client exam_money <<'RS'
+            use std::collections::HashSet;
+            use std::fmt::Debug;
+            use std::hash::Hash;
+
+            use exam_money::Money;
+
+            fn common<T: Clone + Copy + Debug + Default + PartialEq + Eq + PartialOrd + Ord + Hash>() {}
+
+            fn main() {
+                common::<Money>();
+                let mut v: Vec<Money> = [1234, 300, -5, 300].into_iter().map(Money::from_cents).collect();
+                v.sort();
+                let set: HashSet<Money> = v.iter().copied().collect();
+                let cents: Vec<String> = v.iter().map(|m| m.cents().to_string()).collect();
+                println!("{} | {} | {}", cents.join(" "), set.len(), Money::default().cents());
+            }
+            RS
+          expect: "-5 300 300 1234 | 3 | 0"
+          timeout: 120
+        - name: "`Display` and `FromStr` write and read the same text"
+          run: |
+            @include shared/exam.sh
+            exam_client exam_money <<'RS'
+            use exam_money::Money;
+
+            fn main() {
+                let shown: Vec<String> = ["12.34", "-0.05", "0.00", "-100.10"]
+                    .iter()
+                    .map(|s| s.parse::<Money>().map_or_else(|_| format!("{s} failed"), |m| m.to_string()))
+                    .collect();
+                println!("{} | {}", shown.join(" "), Money::from_cents(-5));
+            }
+            RS
+          expect: "12.34 -0.05 0.00 -100.10 | -0.05"
+          timeout: 120
+        - name: Text that isn't an amount is an error that's `Send` and `Sync`, with a good message
+          run: |
+            @include shared/exam.sh
+            exam_client exam_money <<'RS'
+            use std::error::Error;
+
+            use exam_money::Money;
+
+            fn main() {
+                let (mut errors, mut good) = (0, 0);
+                for s in ["12.3", "", "1.2.3", "abc", "-", "12.345"] {
+                    if let Err(e) = s.parse::<Money>() {
+                        let e: Box<dyn Error + Send + Sync> = Box::new(e);
+                        let m = e.to_string();
+                        errors += 1;
+                        if m.chars().next().is_some_and(char::is_lowercase) && !m.ends_with('.') {
+                            good += 1;
+                        }
+                    }
+                }
+                println!("{errors} errors, {good} good messages");
+            }
+            RS
+          expect: "6 errors, 6 good messages"
+          timeout: 120
+        - name: "`+`, `-` and `.sum()` work on amounts and on references to them"
+          run: |
+            @include shared/exam.sh
+            exam_client exam_money <<'RS'
+            use exam_money::Money;
+
+            fn main() {
+                let a = Money::from_cents(1234);
+                let b = Money::from_cents(66);
+                let list = [a, b, -b];
+                let by_ref: Money = list.iter().sum();
+                let by_value: Money = list.into_iter().sum();
+                println!(
+                    "{} {} {} {} {}",
+                    (a + b).cents(),
+                    (a - b).cents(),
+                    (-a).cents(),
+                    by_ref.cents(),
+                    by_value.cents()
+                );
+            }
+            RS
+          expect: "1300 1168 -1234 1234 1234"
+          timeout: 120
+        - name: "`Ledger` collects, extends, and loops, owned and borrowed"
+          run: |
+            @include shared/exam.sh
+            exam_client exam_money <<'RS'
+            use std::fmt::Debug;
+
+            use exam_money::Money;
+            use exam_money::ledger::Ledger;
+
+            fn common<T: Clone + Debug + Default>() {}
+
+            fn main() {
+                common::<Ledger>();
+                let mut ledger: Ledger = [150, 225].into_iter().map(Money::from_cents).collect();
+                ledger.extend([Money::from_cents(-75)]);
+                let mut borrowed = Vec::new();
+                for m in &ledger {
+                    borrowed.push(m.cents());
+                }
+                let copy = ledger.clone();
+                let mut owned = Vec::new();
+                for m in ledger {
+                    owned.push(m.cents());
+                }
+                println!("{borrowed:?} {owned:?} | {} {}", copy.total().cents(), Ledger::default().total().cents());
+            }
+            RS
+          expect: "[150, 225, -75] [150, 225, -75] | 300 0"
+          timeout: 120
+        - name: "`cargo clippy --all-targets` has no warnings"
+          run: |
+            @include shared/exam.sh
+            exam_copy exam_money || exit 0
+            log=$(cargo clippy --offline --all-targets --target-dir $T -- -D warnings 2>&1) && echo "clippy: clean" || printf '%s\n' "$log" | grep -E '^(error|warning)' | sort -u | head -n 5
+          expect: "clippy: clean"
+          timeout: 180
+      solution: |
+        cd /home/learner/lab/exam_money
+        cat > src/lib.rs <<'RS'
+        //! Amounts of money, in cents, and ledgers of them.
+
+        use std::fmt;
+        use std::iter::Sum;
+        use std::ops::{Add, Neg, Sub};
+        use std::str::FromStr;
+
+        pub mod ledger;
+
+        /// An amount of money, in cents: 1234 is 12.34.
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        pub struct Money {
+            cents: i64,
+        }
+
+        impl Money {
+            /// The amount `cents` cents.
+            pub fn from_cents(cents: i64) -> Money {
+                Money { cents }
+            }
+
+            /// The amount in cents.
+            pub fn cents(&self) -> i64 {
+                self.cents
+            }
+        }
+
+        /// Writes the amount like `12.34` or `-0.05`.
+        impl fmt::Display for Money {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                let sign = if self.cents < 0 { "-" } else { "" };
+                let n = self.cents.unsigned_abs();
+                write!(f, "{sign}{}.{:02}", n / 100, n % 100)
+            }
+        }
+
+        /// Text that isn't an amount, from [`Money`]'s `FromStr`.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub struct ParseMoneyError;
+
+        impl fmt::Display for ParseMoneyError {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("not an amount like 12.34 or -0.05")
+            }
+        }
+
+        impl std::error::Error for ParseMoneyError {}
+
+        /// Reads an amount written like `12.34` or `-0.05`: an optional `-`, digits, `.`, and two
+        /// digits.
+        impl FromStr for Money {
+            type Err = ParseMoneyError;
+
+            fn from_str(s: &str) -> Result<Money, ParseMoneyError> {
+                let (negative, rest) = match s.strip_prefix('-') {
+                    Some(rest) => (true, rest),
+                    None => (false, s),
+                };
+                let (whole, cents) = rest.split_once('.').ok_or(ParseMoneyError)?;
+                let digits = |d: &str| d.bytes().all(|b| b.is_ascii_digit());
+                if digits(whole) && digits(cents) && cents.len() == 2 {
+                    let whole: i64 = whole.parse().map_err(|_| ParseMoneyError)?;
+                    let cents: i64 = cents.parse().map_err(|_| ParseMoneyError)?;
+                    let n = whole
+                        .checked_mul(100)
+                        .and_then(|n| n.checked_add(cents))
+                        .ok_or(ParseMoneyError)?;
+                    Ok(Money::from_cents(if negative { -n } else { n }))
+                } else {
+                    Err(ParseMoneyError)
+                }
+            }
+        }
+
+        impl Add for Money {
+            type Output = Money;
+
+            fn add(self, other: Money) -> Money {
+                Money::from_cents(self.cents + other.cents)
+            }
+        }
+
+        impl Sub for Money {
+            type Output = Money;
+
+            fn sub(self, other: Money) -> Money {
+                Money::from_cents(self.cents - other.cents)
+            }
+        }
+
+        impl Neg for Money {
+            type Output = Money;
+
+            fn neg(self) -> Money {
+                Money::from_cents(-self.cents)
+            }
+        }
+
+        impl Sum for Money {
+            fn sum<I: Iterator<Item = Money>>(iter: I) -> Money {
+                iter.fold(Money::default(), Add::add)
+            }
+        }
+
+        impl<'a> Sum<&'a Money> for Money {
+            fn sum<I: Iterator<Item = &'a Money>>(iter: I) -> Money {
+                iter.copied().sum()
+            }
+        }
+        RS
+        cat > src/ledger.rs <<'RS'
+        //! Ledgers: lists of amounts.
+
+        use crate::Money;
+
+        /// A list of amounts, in the order they were added.
+        #[derive(Clone, Debug, Default)]
+        pub struct Ledger {
+            entries: Vec<Money>,
+        }
+
+        impl Ledger {
+            /// An empty ledger.
+            pub fn new() -> Ledger {
+                Ledger::default()
+            }
+
+            /// Adds an amount at the end.
+            pub fn push(&mut self, m: Money) {
+                self.entries.push(m);
+            }
+
+            /// The amounts.
+            pub fn entries(&self) -> &[Money] {
+                &self.entries
+            }
+
+            /// The sum of the amounts.
+            pub fn total(&self) -> Money {
+                self.entries.iter().sum()
+            }
+        }
+
+        impl FromIterator<Money> for Ledger {
+            fn from_iter<I: IntoIterator<Item = Money>>(iter: I) -> Ledger {
+                Ledger {
+                    entries: iter.into_iter().collect(),
+                }
+            }
+        }
+
+        impl Extend<Money> for Ledger {
+            fn extend<I: IntoIterator<Item = Money>>(&mut self, iter: I) {
+                self.entries.extend(iter);
+            }
+        }
+
+        impl IntoIterator for Ledger {
+            type Item = Money;
+            type IntoIter = std::vec::IntoIter<Money>;
+
+            fn into_iter(self) -> Self::IntoIter {
+                self.entries.into_iter()
+            }
+        }
+
+        impl<'a> IntoIterator for &'a Ledger {
+            type Item = &'a Money;
+            type IntoIter = std::slice::Iter<'a, Money>;
+
+            fn into_iter(self) -> Self::IntoIter {
+                self.entries.iter()
+            }
+        }
+        RS
+        cargo clippy --all-targets -- -D warnings
+    - id: p-alarm
+      title: An alarm that can't be set wrong
+      goal: |
+        `~/lab/exam_alarm` sets alarms with `Alarm::new(7, 30, true, false)`. Which `bool` is which, and when does `Alarm::new(25, 99, true, false)` ring? Make the types answer:
+
+        - `Time::new(hour: u8, minute: u8) -> Result<Time, TimeError>` returns an error unless `hour` is at most 23 and `minute` at most 59, and it's the only way to make a `Time`: `Time { hour: 24, minute: 0 }` doesn't compile outside the crate. `TimeError` implements `std::error::Error`.
+        - `Repeat`, with the variants `Once` and `Daily`, and `Volume`, with `Quiet` and `Loud`, take the place of the two `bool`s.
+        - `Alarm::new(time: Time, repeat: Repeat, volume: Volume) -> Alarm`. `describe` returns what it returns now, like `07:30 daily, loud`.
+        - `snooze(minutes)` still wraps past midnight, and panics if `minutes` is 0 or more than 60: a snooze like that is a bug in the caller.
+        - `Time::new` has a `# Errors` section, `snooze` a `# Panics` section, and every public type implements `Debug`, so `cargo clippy -- -D warnings -W clippy::missing_errors_doc -W clippy::missing_panics_doc -W missing_debug_implementations` has nothing to say.
+
+        Keep every type at the crate's root, next to `Alarm`.
+      hints:
+        - "A struct with a private field can only be built in its own module, so private fields leave `Time::new` as the only way to make a `Time` anywhere else."
+        - "`assert!((1..=60).contains(&minutes), \"...\")` checks the argument, and panics with the message when it's out of range."
+        - "`describe` can `match` on the enums where it used `if` on the `bool`s."
+      folder: /home/learner/lab/exam_alarm
+      setup: |
+        @include shared/exam.sh
+        alarm /home/learner/lab/exam_alarm
+      checks:
+        - name: "`Time::new` accepts every time of day, and nothing else"
+          run: |
+            @include shared/exam.sh
+            exam_client exam_alarm <<'RS'
+            use std::error::Error;
+
+            use exam_alarm::Time;
+
+            fn main() {
+                let good = [(0, 0), (23, 59), (12, 30)].iter().all(|&(h, m)| Time::new(h, m).is_ok());
+                let bad = [(24, 0), (0, 60), (255, 255)]
+                    .iter()
+                    .filter(|&&(h, m)| Time::new(h, m).is_err())
+                    .count();
+                if let Err(e) = Time::new(24, 0) {
+                    let _: Box<dyn Error> = Box::new(e);
+                }
+                println!("{good} {bad}");
+            }
+            RS
+          expect: "true 3"
+          timeout: 120
+        - name: "A `Time` can't be made without `Time::new`"
+          run: |
+            @include shared/exam.sh
+            exam_client exam_alarm > /var/tmp/exam-out.txt <<'RS' || { cat /var/tmp/exam-out.txt; exit 0; }
+            fn main() {
+                let _ = exam_alarm::Time::new(7, 30);
+            }
+            RS
+            exam_client_log exam_alarm > /var/tmp/exam-build.log <<'RS' && echo "Time { hour: 24, minute: 0 } compiles" || echo "a Time comes only from Time::new"
+            fn main() {
+                let _ = exam_alarm::Time { hour: 24, minute: 0 };
+            }
+            RS
+          expect: "a Time comes only from Time::new"
+          timeout: 120
+        - name: "`Alarm::new` takes a `Time`, a `Repeat` and a `Volume`, and `describe` is as it was"
+          run: |
+            @include shared/exam.sh
+            exam_client exam_alarm <<'RS'
+            use exam_alarm::{Alarm, Repeat, Time, Volume};
+
+            fn main() {
+                let a = Alarm::new(Time::new(7, 5).unwrap(), Repeat::Daily, Volume::Loud);
+                let b = Alarm::new(Time::new(23, 50).unwrap(), Repeat::Once, Volume::Quiet);
+                println!("{} | {}", a.describe(), b.describe());
+            }
+            RS
+          expect: "07:05 daily, loud | 23:50 once, quiet"
+          timeout: 120
+        - name: "`snooze` wraps past midnight, and panics on 0 and on more than 60"
+          run: |
+            @include shared/exam.sh
+            exam_client exam_alarm <<'RS'
+            use std::panic;
+
+            use exam_alarm::{Alarm, Repeat, Time, Volume};
+
+            fn late() -> Alarm {
+                Alarm::new(Time::new(23, 50).unwrap(), Repeat::Once, Volume::Quiet)
+            }
+
+            fn main() {
+                panic::set_hook(Box::new(|_| {}));
+                let mut a = late();
+                a.snooze(60);
+                let zero = panic::catch_unwind(|| late().snooze(0)).is_err();
+                let long = panic::catch_unwind(|| late().snooze(61)).is_err();
+                println!("{} {zero} {long}", a.describe());
+            }
+            RS
+          expect: "00:50 once, quiet true true"
+          timeout: 120
+        - name: Errors and panics are documented, and every type has `Debug`
+          run: |
+            @include shared/exam.sh
+            exam_copy exam_alarm || exit 0
+            log=$(cargo clippy --offline --all-targets --target-dir $T -- -D warnings -W clippy::missing_errors_doc -W clippy::missing_panics_doc -W missing_debug_implementations 2>&1) && echo "clippy: clean" || printf '%s\n' "$log" | grep -E '^(error|warning)' | sort -u | head -n 5
+          expect: "clippy: clean"
+          timeout: 180
+      solution: |
+        cd /home/learner/lab/exam_alarm
+        cat > src/lib.rs <<'RS'
+        //! Alarms: a time of day, and how the alarm rings.
+
+        use std::fmt;
+
+        /// A time of day, to the minute.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub struct Time {
+            hour: u8,
+            minute: u8,
+        }
+
+        impl Time {
+            /// The time `hour`:`minute`.
+            ///
+            /// # Errors
+            ///
+            /// [`TimeError`] if `hour` is more than 23 or `minute` more than 59.
+            pub fn new(hour: u8, minute: u8) -> Result<Time, TimeError> {
+                if hour <= 23 && minute <= 59 {
+                    Ok(Time { hour, minute })
+                } else {
+                    Err(TimeError { hour, minute })
+                }
+            }
+        }
+
+        /// An hour and minute that aren't a time of day, from [`Time::new`].
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub struct TimeError {
+            hour: u8,
+            minute: u8,
+        }
+
+        impl fmt::Display for TimeError {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                write!(f, "{}:{} is not a time of day", self.hour, self.minute)
+            }
+        }
+
+        impl std::error::Error for TimeError {}
+
+        /// How often an alarm rings.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum Repeat {
+            /// Once, and not again.
+            Once,
+            /// Every day.
+            Daily,
+        }
+
+        /// How loud an alarm rings.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum Volume {
+            /// Quietly.
+            Quiet,
+            /// Loudly.
+            Loud,
+        }
+
+        /// An alarm.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub struct Alarm {
+            time: Time,
+            repeat: Repeat,
+            volume: Volume,
+        }
+
+        impl Alarm {
+            /// An alarm at `time`, ringing as `repeat` and `volume` say.
+            pub fn new(time: Time, repeat: Repeat, volume: Volume) -> Alarm {
+                Alarm {
+                    time,
+                    repeat,
+                    volume,
+                }
+            }
+
+            /// The alarm, like `07:30 daily, loud`.
+            pub fn describe(&self) -> String {
+                let repeat = match self.repeat {
+                    Repeat::Once => "once",
+                    Repeat::Daily => "daily",
+                };
+                let volume = match self.volume {
+                    Volume::Quiet => "quiet",
+                    Volume::Loud => "loud",
+                };
+                format!("{:02}:{:02} {repeat}, {volume}", self.time.hour, self.time.minute)
+            }
+
+            /// Moves the alarm `minutes` later, past midnight if need be.
+            ///
+            /// # Panics
+            ///
+            /// Panics if `minutes` is 0 or more than 60.
+            pub fn snooze(&mut self, minutes: u32) {
+                assert!((1..=60).contains(&minutes), "a snooze is 1 to 60 minutes, not {minutes}");
+                let t = self.time;
+                let total = (u32::from(t.hour) * 60 + u32::from(t.minute) + minutes) % (24 * 60);
+                self.time = Time {
+                    hour: (total / 60) as u8,
+                    minute: (total % 60) as u8,
+                };
+            }
+        }
+        RS
+        cargo clippy -- -D warnings -W clippy::missing_errors_doc -W clippy::missing_panics_doc -W missing_debug_implementations
+    - id: p-gauge
+      title: A minor release that is one
+      goal: |
+        `~/lab/exam_gauge-1.2.0` is version 1.2.0 of a library for temperature sensors, as it was published. `~/lab/exam_gauge` is the next version, 1.3.0, meant as a minor release, with four new things in it: a name for each sensor, a strict parse that reports the first bad line, `to_fahrenheit` for `fahrenheit`, and an average that says when there are no readings. As written, all four break programs written for 1.2.0.
+
+        Keep all four, and make 1.3.0 a minor release, which a program written for 1.2.0 builds against and works with as before:
+
+        - `Sensor::name` stays, with a default: `sensor` and the sensor's `id`, like `sensor 4`.
+        - `parse(text)` returns a `Vec<Reading>` and skips the lines that aren't readings, as in 1.2.0. The strict parse is a function of its own: `parse_strict(text) -> Result<Vec<Reading>, ParseError>`.
+        - `Reading::to_fahrenheit` stays, and `Reading::fahrenheit` is back, deprecated, with a note that points to `to_fahrenheit`.
+        - `average(readings) -> f64` returns NaN for no readings, as in 1.2.0. The average that says so is `checked_average(readings) -> Option<f64>`.
+        - The version stays 1.3.0, and `cargo semver-checks --baseline-root ~/lab/exam_gauge-1.2.0` finds nothing to complain about.
+      hints:
+        - "A trait method with a body is a default: the implementations that don't write their own get it."
+        - "`#[deprecated(since = \"1.3.0\", note = \"...\")]` goes on the method, and the compiler prints the note wherever the method is used."
+        - "`cargo semver-checks` doesn't see every break. On the starter, it reports three of the four: an older program, built against the new version, is the test for the rest."
+      folder: /home/learner/lab/exam_gauge
+      setup: |
+        @include shared/exam.sh
+        gauge /home/learner/lab/exam_gauge
+      checks:
+        - name: "`cargo semver-checks` finds nothing, for a minor release"
+          run: |
+            @include shared/exam.sh
+            gauge /var/tmp/exam-base/exam_gauge
+            exam_copy exam_gauge || exit 0
+            cargo semver-checks --baseline-root /var/tmp/exam-base/exam_gauge-1.2.0 2>&1 | grep -E '^ *(Checking|Summary) ' | awk '{ $1 = $1; printf "%s%s", (NR > 1 ? " / " : ""), $0 } END { print "" }'
+          expect: "Checking exam_gauge v1.2.0 -> v1.3.0 (minor change) / Summary no semver update required"
+          timeout: 240
+        - name: A program written for 1.2.0 builds, and works as it did
+          run: |
+            @include shared/exam.sh
+            exam_client exam_gauge <<'RS'
+            use exam_gauge::{Reading, Sensor, average, parse};
+
+            struct Fixed(u32, f64);
+
+            impl Sensor for Fixed {
+                fn id(&self) -> u32 {
+                    self.0
+                }
+
+                fn sample(&mut self) -> f64 {
+                    self.1
+                }
+            }
+
+            fn main() {
+                let r = Reading::take(&mut Fixed(4, 20.0));
+                let readings = parse("3 17\nnot a reading\n4 20\n");
+                println!(
+                    "{} {} {} {} {}",
+                    r.fahrenheit(),
+                    readings.len(),
+                    r.celsius,
+                    average(&[]).is_nan(),
+                    average(&readings)
+                );
+            }
+            RS
+          expect: "68 2 20 true 18.5"
+          timeout: 120
+        - name: "`name`, `parse_strict`, `to_fahrenheit` and `checked_average` work"
+          run: |
+            @include shared/exam.sh
+            exam_client exam_gauge <<'RS'
+            use exam_gauge::{Reading, Sensor, checked_average, parse_strict};
+
+            struct Fixed(u32, f64);
+
+            impl Sensor for Fixed {
+                fn id(&self) -> u32 {
+                    self.0
+                }
+
+                fn sample(&mut self) -> f64 {
+                    self.1
+                }
+            }
+
+            struct Roof;
+
+            impl Sensor for Roof {
+                fn id(&self) -> u32 {
+                    9
+                }
+
+                fn name(&self) -> String {
+                    "roof".to_string()
+                }
+
+                fn sample(&mut self) -> f64 {
+                    -5.0
+                }
+            }
+
+            fn main() {
+                let r = Reading::take(&mut Fixed(4, -5.0));
+                let readings = parse_strict("3 17\n4 20\n").unwrap_or_default();
+                let error = parse_strict("3 17\nnot a reading\n").map(|_| "no error".to_string());
+                println!(
+                    "{} {} | {} {} | {:?} {:?} {}",
+                    Fixed(4, 0.0).name(),
+                    Roof.name(),
+                    r.to_fahrenheit(),
+                    error.unwrap_or_else(|e| e.to_string()),
+                    checked_average(&readings[1..]),
+                    checked_average(&[]),
+                    readings.len()
+                );
+            }
+            RS
+          expect: "sensor 4 roof | 23 line 2: not a reading | Some(20.0) None 2"
+          timeout: 120
+        - name: "`fahrenheit` is deprecated"
+          run: |
+            @include shared/exam.sh
+            exam_client_log exam_gauge <<'RS' | grep -o -m 1 'use of deprecated method `exam_gauge::Reading::fahrenheit`' || echo "no deprecation warning for fahrenheit"
+            fn main() {
+                let r = exam_gauge::Reading { sensor: 1, celsius: 0.0 };
+                println!("{}", r.fahrenheit());
+            }
+            RS
+          expect: "use of deprecated method `exam_gauge::Reading::fahrenheit`"
+          timeout: 120
+      solution: |
+        cd /home/learner/lab/exam_gauge
+        cat > src/lib.rs <<'RS'
+        //! Gauge: temperature sensors, their readings, and what the readings average.
+
+        use std::fmt;
+
+        /// Something that measures a temperature, in degrees Celsius.
+        pub trait Sensor {
+            /// The sensor's number.
+            fn id(&self) -> u32;
+
+            /// The sensor's name, for people to read: by default, `sensor` and its number, like
+            /// `sensor 4`.
+            fn name(&self) -> String {
+                format!("sensor {}", self.id())
+            }
+
+            /// Measures the temperature.
+            fn sample(&mut self) -> f64;
+        }
+
+        /// A temperature from a sensor.
+        #[derive(Clone, Copy, Debug, PartialEq)]
+        pub struct Reading {
+            /// The sensor's number.
+            pub sensor: u32,
+            /// The temperature, in degrees Celsius.
+            pub celsius: f64,
+        }
+
+        impl Reading {
+            /// Takes a reading from `sensor`.
+            pub fn take(sensor: &mut impl Sensor) -> Reading {
+                Reading {
+                    sensor: sensor.id(),
+                    celsius: sensor.sample(),
+                }
+            }
+
+            /// The temperature in degrees Fahrenheit.
+            pub fn to_fahrenheit(&self) -> f64 {
+                self.celsius * 9.0 / 5.0 + 32.0
+            }
+
+            /// The temperature in degrees Fahrenheit.
+            #[deprecated(since = "1.3.0", note = "use `to_fahrenheit`")]
+            pub fn fahrenheit(&self) -> f64 {
+                self.to_fahrenheit()
+            }
+        }
+
+        /// A line that isn't a reading, from [`parse_strict`].
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub struct ParseError {
+            /// The line's number, counting from 1.
+            pub line: usize,
+        }
+
+        impl fmt::Display for ParseError {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                write!(f, "line {}: not a reading", self.line)
+            }
+        }
+
+        impl std::error::Error for ParseError {}
+
+        /// Reads one reading per line, written as `SENSOR CELSIUS`, like `3 21.5`, and skips the lines
+        /// that aren't readings.
+        pub fn parse(text: &str) -> Vec<Reading> {
+            text.lines().filter_map(reading).collect()
+        }
+
+        /// Reads one reading per line, like [`parse`], and stops at the first line that isn't one.
+        ///
+        /// # Errors
+        ///
+        /// A [`ParseError`] for the first line that isn't a reading.
+        pub fn parse_strict(text: &str) -> Result<Vec<Reading>, ParseError> {
+            text.lines()
+                .enumerate()
+                .map(|(i, line)| reading(line).ok_or(ParseError { line: i + 1 }))
+                .collect()
+        }
+
+        fn reading(line: &str) -> Option<Reading> {
+            let (sensor, celsius) = line.trim().split_once(' ')?;
+            Some(Reading {
+                sensor: sensor.parse().ok()?,
+                celsius: celsius.trim().parse().ok()?,
+            })
+        }
+
+        /// The mean temperature of `readings`, in degrees Celsius: NaN if there are none.
+        pub fn average(readings: &[Reading]) -> f64 {
+            readings.iter().map(|r| r.celsius).sum::<f64>() / readings.len() as f64
+        }
+
+        /// The mean temperature of `readings`, in degrees Celsius, or `None` if there are none.
+        pub fn checked_average(readings: &[Reading]) -> Option<f64> {
+            if readings.is_empty() {
+                None
+            } else {
+                Some(average(readings))
+            }
+        }
+        RS
+        cargo semver-checks --baseline-root ../exam_gauge-1.2.0

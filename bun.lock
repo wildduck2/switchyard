@@ -88,8 +88,80 @@
         "react": "^19.3.0",
       },
     },
+    "courses/git-and-ci": {
+      "name": "@switchyard/course-git-and-ci",
+      "version": "0.0.0",
+      "dependencies": {
+        "@switchyard/diagrams": "workspace:*",
+      },
+      "devDependencies": {
+        "@switchyard/kit": "workspace:*",
+        "@switchyard/tsconfig": "workspace:*",
+        "@types/bun": "^1.3.10",
+        "@types/react": "^19.3.0",
+        "react": "^19.3.0",
+        "typescript": "~5.9.3",
+      },
+      "peerDependencies": {
+        "react": "^19.3.0",
+      },
+    },
+    "courses/kubernetes": {
+      "name": "@switchyard/course-kubernetes",
+      "version": "0.0.0",
+      "dependencies": {
+        "@switchyard/diagrams": "workspace:*",
+      },
+      "devDependencies": {
+        "@switchyard/kit": "workspace:*",
+        "@switchyard/tsconfig": "workspace:*",
+        "@types/bun": "^1.3.10",
+        "@types/react": "^19.3.0",
+        "react": "^19.3.0",
+        "typescript": "~5.9.3",
+      },
+      "peerDependencies": {
+        "react": "^19.3.0",
+      },
+    },
+    "courses/linux-and-networking": {
+      "name": "@switchyard/course-linux-and-networking",
+      "version": "0.0.0",
+      "dependencies": {
+        "@switchyard/diagrams": "workspace:*",
+      },
+      "devDependencies": {
+        "@switchyard/kit": "workspace:*",
+        "@switchyard/tsconfig": "workspace:*",
+        "@types/bun": "^1.3.10",
+        "@types/react": "^19.3.0",
+        "react": "^19.3.0",
+        "typescript": "~5.9.3",
+      },
+      "peerDependencies": {
+        "react": "^19.3.0",
+      },
+    },
     "courses/rust": {
       "name": "@switchyard/course-rust",
+      "version": "0.0.0",
+      "dependencies": {
+        "@switchyard/diagrams": "workspace:*",
+      },
+      "devDependencies": {
+        "@switchyard/kit": "workspace:*",
+        "@switchyard/tsconfig": "workspace:*",
+        "@types/bun": "^1.3.10",
+        "@types/react": "^19.3.0",
+        "react": "^19.3.0",
+        "typescript": "~5.9.3",
+      },
+      "peerDependencies": {
+        "react": "^19.3.0",
+      },
+    },
+    "courses/rust-in-production": {
+      "name": "@switchyard/course-rust-in-production",
       "version": "0.0.0",
       "dependencies": {
         "@switchyard/diagrams": "workspace:*",
@@ -315,7 +387,15 @@
 
     "@switchyard/course-docker": ["@switchyard/course-docker@workspace:courses/docker"],
 
+    "@switchyard/course-git-and-ci": ["@switchyard/course-git-and-ci@workspace:courses/git-and-ci"],
+
+    "@switchyard/course-kubernetes": ["@switchyard/course-kubernetes@workspace:courses/kubernetes"],
+
+    "@switchyard/course-linux-and-networking": ["@switchyard/course-linux-and-networking@workspace:courses/linux-and-networking"],
+
     "@switchyard/course-rust": ["@switchyard/course-rust@workspace:courses/rust"],
+
+    "@switchyard/course-rust-in-production": ["@switchyard/course-rust-in-production@workspace:courses/rust-in-production"],
 
     "@switchyard/diagrams": ["@switchyard/diagrams@workspace:packages/diagrams"],
 

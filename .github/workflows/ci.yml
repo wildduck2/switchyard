@@ -6,8 +6,11 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2
-        with: { bun-version: 1.3.10 }
+        with: { bun-version: 1.4.2 }
+      # the sandbox's own ~/.zshrc and theme are tested by running zsh over them, and the
+      # runners do not ship it
+      - run: sudo apt-get update && sudo apt-get install -y zsh
       - run: bun install --frozen-lockfile
       - run: bunx turbo run lint typecheck test check build

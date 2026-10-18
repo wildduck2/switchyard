@@ -15,10 +15,13 @@ arrayvec = "*"
 assert_cmd = "*"
 assert_fs = "*"
 async-trait = "*"
+axum = "*"
+axum-extra = { version = "*", features = ["typed-header"] }
 bindgen = "*"
 bytes = "*"
 cargo_metadata = "*"
 cc = "*"
+chrono = { version = "*", features = ["serde"] }
 clap = { version = "*", features = ["derive"] }
 clap_complete = "*"
 clap_mangen = "*"
@@ -26,6 +29,7 @@ criterion = "*"
 crossbeam = "*"
 ctrlc = "*"
 dhat = "*"
+diesel = { version = "*", features = ["sqlite", "returning_clauses_for_sqlite_3_35"] }
 directories = "*"
 env_logger = "*"
 exitcode = "*"
@@ -37,7 +41,10 @@ itertools = "*"
 libc = "*"
 log = "*"
 mini-redis = "*"
+nom = "*"
 parking_lot = "*"
+pest = "*"
+pest_derive = "*"
 pin-project = "*"
 predicates = "*"
 proc-macro2 = "*"
@@ -46,12 +53,15 @@ quote = "*"
 rand = "0.10"
 rayon = "*"
 regex = "*"
+reqwest = { version = "*", default-features = false, features = ["json", "rustls-tls"] }
+rusqlite = { version = "*", features = ["bundled"] }
 rustc-hash = "*"
 semver = "*"
 serde = { version = "*", features = ["derive"] }
 serde_json = "*"
 signal-hook = "*"
 smallvec = "*"
+sqlx = { version = "*", default-features = false, features = ["runtime-tokio", "tls-rustls", "sqlite", "postgres", "macros", "migrate", "chrono", "uuid"] }
 syn = { version = "*", features = ["full", "extra-traits"] }
 tempfile = "*"
 thiserror = "*"
@@ -60,9 +70,12 @@ tokio-stream = "*"
 tokio-test = "*"
 tokio-util = { version = "*", features = ["full"] }
 toml = "*"
+tower = { version = "*", features = ["util", "limit", "timeout"] }
+tower-http = { version = "*", features = ["trace", "timeout", "limit", "cors"] }
 tracing = "*"
 tracing-subscriber = { version = "*", features = ["env-filter"] }
 trpl = "*"
 trybuild = "*"
+uuid = { version = "*", features = ["v4", "serde"] }
 walkdir = "*"
 wasm-bindgen = "*"

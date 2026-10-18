@@ -563,6 +563,21 @@ options:
 explain: "Editions are chosen per crate. `cargo new` writes the current one, 2024, and older crates keep theirs."
 ```
 
+```quiz
+id: no-or-in-a-let-chain
+question: "A let chain is written with `||` between two `let` patterns. Why is that refused?"
+options:
+  - text: "A binding would exist on one side only, so the block could not know whether it has a value — the chain joins its parts with `&&` and nothing else"
+    correct: true
+  - text: "Because `||` has lower precedence than `let`, which the grammar cannot express"
+    correct: false
+  - text: "Because it would make the condition non-exhaustive"
+    correct: false
+  - text: "It is allowed, as long as both patterns bind the same names"
+    correct: false
+explain: "Two alternatives that each bind something are a `match` with two arms, or two `if let` branches. The chain is for conditions that all have to hold."
+```
+
 ```command
 id: clippy-run
 question: Run Clippy on the current package, without Cargo's progress lines, to see lints such as single_match and while_let_loop.

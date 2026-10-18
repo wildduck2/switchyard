@@ -5,6 +5,8 @@ import { courses, fetchExam, fetchLesson } from "@/content"
 import { examsToLoad, lessonsToLoad, missedInExam, missedInLesson, type ReviewItem } from "@/progress/review"
 import { type ItemState, progress } from "@/progress/store"
 import { CommandBlock, QuizBlock } from "@/blocks/quiz"
+import { PAGE } from "@/blocks/page"
+import { cn } from "@/lib/utils"
 
 /** course, module and lesson position of a key, so the list reads in course order */
 function place(key: string) {
@@ -71,7 +73,7 @@ export function ReviewPage() {
 
   let lastModule: string | undefined
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-5 py-10 md:px-8">
+    <div className={cn(PAGE, "flex flex-col gap-6 py-10")}>
       <header className="flex flex-col gap-2">
         <h1 className="text-3xl font-semibold tracking-tight">Review</h1>
         <p className="text-muted-foreground">

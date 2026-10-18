@@ -1,0 +1,838 @@
+id: cli-and-io-exam
+title: "[[cli-and-io]] exam: Command-line programs and I/O"
+intro: |
+  The practical part asks you to make a word count count any file, from any input, to give a tool's settings their places in a config file, the environment and the command line, and to run a command again and report what happened the way a shell would.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: cl-args-os
+    question: "A program reads its arguments with `std::env::args()`, and is given a file name with the byte 0xE9 in it. What happens?"
+    options:
+      - text: "The iterator panics when it gets to that argument; `env::args_os` yields `OsString`s, which hold any bytes"
+        correct: true
+      - "The byte is replaced with U+FFFD, and the program goes on with the changed name"
+      - "`args()` skips that argument, so the program never sees the file"
+      - "The program can't start: the kernel only passes arguments that are UTF-8"
+    explain: "The docs: \"The returned iterator will panic during iteration if any argument to the process is not valid Unicode. If this is not desired, use the args_os function instead.\" With clap, a field of type `PathBuf` or `OsString` takes the bytes as they are, where a `String` field makes clap report invalid UTF-8 and exit with 2."
+
+  - id: cl-count
+    question: "In a struct that derives `Parser`, which field makes `-v -v -v`, or `-vvv`, give the number 3?"
+    options:
+      - text: "`verbose: u8`, with `#[arg(short, action = ArgAction::Count)]`"
+        correct: true
+      - "`verbose: Vec<bool>`, whose length is the number of times"
+      - "`verbose: Option<u8>`, which clap fills with the number of times"
+      - "`verbose: usize` with `#[arg(short)]`, since clap counts any flag of an integer type"
+    explain: "A count is an action: `ArgAction::Count` adds one for each time the flag is given, and the field holds the total. A `bool` is a flag given once, a `Vec<T>` collects an option's values, one each time it's given, and an `Option<T>` is an option that can be left out."
+
+  - id: cl-parse-exits
+    question: "`Cli::parse()` gets `--colour`, where the option is `--color`. What happens?"
+    options:
+      - text: "clap prints an error on stderr, with a suggestion and the usage, and exits the program with status 2"
+        correct: true
+      - "`parse` returns an `Err`, which `main` has to report"
+      - "clap ignores the option it doesn't know, and the program runs with the default"
+      - "clap panics, and the program exits with status 101"
+    explain: "clap's docs: \"The parse method is meant to be used in your main function. When it fails, it will print out an error or help message and immediately exit the program.\" Status 2 is the usual one for a usage error. Bash: \"All builtins return an exit status of 2 to indicate incorrect usage, generally invalid options or missing arguments.\" `--help` and `--version` go to stdout, with status 0, and `try_parse` returns the error instead, for tests."
+
+  - id: cl-debug-assert
+    question: "Why should a crate with a clap `Parser` have a test that calls `Cli::command().debug_assert()`?"
+    options:
+      - text: "Mistakes in the definition, like two arguments with one name, are only found when clap builds the parser, and the test builds it for every subcommand at once"
+        correct: true
+      - "It checks that `--help` fits in 80 columns"
+      - "It makes `cargo build` fail when the definition has a mistake"
+      - "It runs the program with each option, and checks the exit status"
+    explain: "clap's docs: \"clap reports most development errors as debug_assert!s. Rather than checking every subcommand, you should have a test that calls Command::debug_assert\". Without the test, a mistake in a subcommand nobody has run yet is a panic for the first person who does."
+
+  - id: fp-osstr
+    question: "Why is `Path` a wrapper around `OsStr`, and not around `str`?"
+    options:
+      - text: "A file name on Linux can be any bytes but `/` and NUL, so a path doesn't have to be UTF-8, and a `str` always is"
+        correct: true
+      - "`OsStr` is faster to compare, since it skips the Unicode checks"
+      - "A `str` can't hold a `/`"
+      - "`OsStr` is for Windows; on Linux, a `Path` is always UTF-8"
+    explain: "The module docs: \"This module provides two types, PathBuf and Path (akin to String and str), for working with paths abstractly. These types are thin wrappers around OsString and OsStr respectively\". `display()` and `to_string_lossy()` make text for people to read, and lose bytes doing it: \"Any non-UTF-8 sequences are replaced with U+FFFD REPLACEMENT CHARACTER.\""
+
+  - id: fp-filter-entry
+    question: "A walk with walkdir should leave out every `target` directory and everything in it. Why use `filter_entry`, rather than `.filter()` on the iterator?"
+    options:
+      - text: "`filter_entry` doesn't go into a directory it rejects; `.filter()` only drops entries, and the walk still reads everything under `target`"
+        correct: true
+      - "`.filter()` only sees files, not directories"
+      - "`filter_entry` walks the tree on several threads"
+      - "They do the same thing, and `filter_entry` is the older name"
+    explain: "walkdir's docs: \"This uses the filter_entry iterator adapter to avoid yielding hidden files and directories efficiently (i.e. without recursing into hidden directories)\". With `.filter()`, every directory under `target` is still opened and read, only for its entries to be dropped."
+
+  - id: fp-rename-xdev
+    question: "`fs::rename` from a directory in `~/lab` into `/var/tmp` failed with `Invalid cross-device link (os error 18)`. What does a move have to do instead?"
+    options:
+      - text: "Copy the file to the new place, then remove the original: a rename only moves a name within one file system"
+        correct: true
+      - "Call `fs::rename` again, with absolute paths"
+      - "Make the destination directory first, which is what the error is about"
+      - "Change the file's permissions first, since the error is about access"
+    explain: "A rename changes which directory holds the name, and both directories have to be on the same file system, since the file's data doesn't move. `fs::copy` moves the data, and \"will also copy the permission bits of the original file to the destination file\". Then `fs::remove_file` takes away the original."
+
+  - id: fp-carry-on
+    question: "A walk gets to a directory it can't read. What should a tool like `sweep find` do?"
+    options:
+      - text: "Print the path and the error on stderr, go on with the rest, and exit with a status that says not everything was read"
+        correct: true
+      - "Stop at once, since the list would be incomplete"
+      - "Leave it out without a word, since it can't be read anyway"
+      - "Print the error on stdout, between the paths, so it's seen where it happened"
+    explain: "stderr keeps the message out of what another program reads: \"stdout is for the program’s actual output while stderr allows errors and other messages to be kept separate from stdout.\" The exit status tells a script that the list may be missing something, which the list itself can't."
+
+  - id: io-short-read
+    question: "A `read` into a buffer of 4096 bytes returned `Ok(1000)`. What does that say?"
+    options:
+      - text: "Only that this call put 1000 bytes in the buffer: the end is a read that returns `Ok(0)`"
+        correct: true
+      - "That the reader is at its end, since the buffer wasn't filled"
+      - "That 3096 bytes were lost, and the next read returns an error"
+      - "That the file is 1000 bytes long"
+    explain: "The `Read` docs: \"It is not an error if the returned value n is smaller than the buffer size, even when the reader is not at the end of the stream yet.\" A pipe returns what's in it, 64 KiB at most on Linux, however big the buffer. `read_exact` loops until the buffer is full, and `read_to_end` until the end."
+
+  - id: io-flush
+    question: "Why call `flush` on a `BufWriter` before it's dropped, when dropping it flushes too?"
+    options:
+      - text: "An error from the flush in `drop` is ignored, so a full disk would go unreported; `flush` returns the error"
+        correct: true
+      - "Dropping a `BufWriter` throws away what's in its buffer"
+      - "`drop` only flushes when the writer is a terminal"
+      - "`flush` is faster, since `drop` writes a byte at a time"
+    explain: "\"It is critical to call flush before BufWriter<W> is dropped. Though dropping will attempt to flush the contents of the buffer, any errors that happen in the process of dropping will be ignored.\" That's how a write to `/dev/full` printed nothing and exited with 0 before `sweep` called `flush`."
+
+  - id: io-broken-pipe
+    question: "A Rust program that prints with `println!` in a loop, piped into `head -n 1`, ends with a panic and status 101. `cat` in the same place just stops. What's the difference?"
+    options:
+      - text: "A Rust program ignores `SIGPIPE`, so its `write` fails with `BrokenPipe`, and `println!` panics when a write fails; the signal kills `cat`"
+        correct: true
+      - "`head` sends Rust programs `SIGTERM`, and `cat` `SIGPIPE`"
+      - "`println!` buffers more than `cat`, so it fills the pipe"
+      - "A Rust program can't tell a pipe from a file, so it writes past the end"
+    explain: "`writeln!` to a locked standard output returns the error instead. A tool then takes `BrokenPipe` as whatever reads its output having had enough, and exits quietly with 0, as `sweep` does."
+
+  - id: io-split
+    question: "`BufRead::lines()` stopped with stream did not contain valid UTF-8 on a list of paths. What reads the same lines as bytes?"
+    options:
+      - text: "`split(b'\\n')`, whose `Vec<u8>`s, without the newline, `OsString::from_vec` turns into paths"
+        correct: true
+      - "`lines()`, with `String::from_utf8_lossy` on each line"
+      - "`read_to_string`, which reads everything at once"
+      - "`chars()`, which skips the bytes that aren't UTF-8"
+    explain: "\"The iterator returned from this function will return instances of io::Result<Vec<u8>>. Each vector returned will not have the delimiter byte at the end.\" `lines()` makes `String`s, and `read_line` \"will also return an error if the read bytes are not valid UTF-8\". A lossy conversion would name a different file."
+
+  - id: sd-data-model
+    question: "What does `#[derive(Serialize)]` on a struct know about JSON?"
+    options:
+      - text: "Nothing: it describes the struct in serde's data model, and `serde_json` turns anything described that way into JSON"
+        correct: true
+      - "It writes the JSON itself, with the fields' names as keys"
+      - "It makes one method for each format crate in `Cargo.toml`"
+      - "It knows JSON and TOML, the formats serde comes with"
+    explain: "\"The Serde data model is the API by which data structures and data formats interact. You can think of it as Serde's type system.\" That's why the same derive works with `toml`, and the same `serde_json` with any type that derives it."
+
+  - id: sd-external-tag
+    question: "`enum Event { Moved { from: String, to: String }, Skipped }` derives `Serialize`, with no attributes. What does `serde_json` write for a `Moved`?"
+    options:
+      - text: "`{\"Moved\":{\"from\":\"a\",\"to\":\"b\"}}`: the variant's name, around its content"
+        correct: true
+      - "`{\"event\":\"Moved\",\"from\":\"a\",\"to\":\"b\"}`"
+      - "`{\"from\":\"a\",\"to\":\"b\"}`, with nothing to say which variant it is"
+      - "`[\"Moved\",\"a\",\"b\"]`"
+    explain: "\"The default representation for this enum in Serde is called the externally tagged enum representation.\" The others take attributes: `tag` for internally tagged, `tag` and `content` for adjacently tagged, and `untagged`. A `Skipped` is just `\"Skipped\"`."
+
+  - id: sd-path-json
+    question: "Serializing a `PathBuf` that isn't UTF-8 with `serde_json` fails. Why doesn't it write the path anyway?"
+    options:
+      - text: "A JSON string is Unicode text, and a lossy version would name a different file, so it's an error instead"
+        correct: true
+      - "`PathBuf` doesn't implement `Serialize`"
+      - "`serde_json` can only write `String`s, so every path fails"
+      - "A JSON string can't hold a `/`"
+    explain: "`Path`'s `Serialize` fails with path contains invalid UTF-8 characters. To write any path, a program has to choose another form for the ones that aren't text, like `sweep`'s `{\"bytes\":[…]}`, an array of the path's bytes."
+
+  - id: sd-default
+    question: "A config struct has `#[serde(default)]` on the struct, and `deny_unknown_fields`. A file sets one of its three fields. What do the other two get?"
+    options:
+      - text: "Their values in the struct's `Default` impl"
+        correct: true
+      - "Nothing: reading the file fails, since two fields are missing"
+      - "Their types' own defaults, whatever the struct's `Default` impl says"
+      - "`None`, whatever their types"
+    explain: "\"When deserializing, any missing fields should be filled in from the struct's implementation of Default.\" `deny_unknown_fields` is about keys the struct doesn't have, not ones the file leaves out. `#[serde(default)]` on a field instead uses that field's type's `Default`."
+
+  - id: pe-var-os
+    question: "`HOME` isn't set. What do `env::var(\"HOME\")` and `env::var_os(\"HOME\")` return?"
+    options:
+      - text: "`Err(VarError::NotPresent)` and `None`"
+        correct: true
+      - "`Ok(\"\")` and `Some(\"\")`"
+      - "Both panic"
+      - "`Err(VarError::NotUnicode(…))` and `None`"
+    explain: "`var` can fail two ways, not set and not Unicode: \"Returns VarError::NotUnicode if the variable’s value is not valid Unicode. If this is not desired, consider using var_os.\" `var_os` has one, `None`, and returns whatever bytes are there."
+
+  - id: pe-deadlock
+    question: "A program writes 1 MiB to a child's stdin, then reads the child's stdout. The child writes as it reads. Why can that hang?"
+    options:
+      - text: "When the stdout pipe is full, the child blocks writing to it and stops reading, and the parent blocks on the full stdin pipe: each waits for the other"
+        correct: true
+      - "The child waits for its stdin to close before it writes anything"
+      - "A pipe can't carry 1 MiB"
+      - "`write_all` waits for the child to exit"
+    explain: "The docs: \"Writing more than a pipe buffer’s worth of input to stdin without also reading stdout and stderr at the same time may cause a deadlock.\" Writing from another thread keeps both pipes moving."
+
+  - id: pe-no-shell
+    question: "`Command::new(\"echo\").arg(\"$HOME\").arg(\"*\")` prints `$HOME *`. Why?"
+    options:
+      - text: "The arguments go to the program as they are, and there's no shell to expand a variable or a glob"
+        correct: true
+      - "`Command` escapes `$` and `*`, so the shell leaves them alone"
+      - "Only the shell's own `echo` expands variables"
+      - "`HOME` isn't passed on to a child"
+    explain: "\"Note that the arguments are not passed through a shell, but given literally to the program. This means that shell syntax like quotes, escaped characters, word splitting, glob patterns, variable substitution, etc. have no effect.\" A program that wants a shell runs `sh -c`, and then the quoting is its job."
+
+  - id: pe-signal
+    question: "A child was ended by `SIGKILL`. What do `status.code()` and `status.success()` return?"
+    options:
+      - text: "`None` and `false`"
+        correct: true
+      - "`Some(9)` and `false`"
+      - "`Some(137)` and `false`"
+      - "`None` and `true`, since the child didn't fail by itself"
+    explain: "\"On Unix, this will return None if the process was terminated by a signal.\" `ExitStatusExt::signal()` has the number, 9, and \"Signal termination is not considered a success, and success is defined as a zero exit status.\" A shell would report 137, 128 + 9."
+
+  - id: se-exit
+    question: "`main` writes a line into a `BufWriter` around standard output, then calls `process::exit(0)`. Nothing comes out. Why?"
+    options:
+      - text: "`exit` ends the process without running destructors, so the `BufWriter` is never dropped, and its buffer never written"
+        correct: true
+      - "`exit(0)` closes standard output before it ends the process"
+      - "A `BufWriter` only writes at a newline"
+      - "`exit` throws away what was written in the last second"
+    explain: "\"Note that because this function never returns, and that it terminates the process, no destructors on the current stack or any other thread’s stack will be run.\" Returning an `ExitCode` from `main` ends the program after the destructors have run."
+
+  - id: se-exitcode
+    question: "`process::exit(300)` gave exit status 44. Why can't `ExitCode::from` make that mistake?"
+    options:
+      - text: "`ExitCode::from` takes a `u8`, so 300 doesn't compile; the system keeps only the low eight bits of `exit`'s `i32`"
+        correct: true
+      - "`ExitCode` turns 300 into 255"
+      - "`ExitCode` panics on numbers above 255"
+      - "`ExitCode` holds an `i32`, and the shell reads all of it"
+    explain: "`exit`'s docs: \"On most Unix-like platforms, only the eight least-significant bits are considered.\" 300 is 256 + 44."
+
+  - id: se-130
+    question: "A tool handles Ctrl-C itself, stops at a safe point, and exits. Which exit status says it was interrupted?"
+    options:
+      - text: "130, 128 and `SIGINT`'s number, 2, which a shell reports for a program `SIGINT` ended"
+        correct: true
+      - "2, `SIGINT`'s number"
+      - "1, like any other failure"
+      - "0, since the user asked it to stop"
+    explain: "Bash: \"When a command terminates on a fatal signal whose number is N, Bash uses the value 128+N as the exit status.\" A program that handles the signal exits by itself, so it has to choose that number for scripts to see the same thing."
+
+  - id: se-no-color
+    question: "When should a program that colours its messages leave the colour out?"
+    options:
+      - text: "When the stream isn't a terminal, or `NO_COLOR` is set and not empty, unless the user asked for colour, like `--color always`"
+        correct: true
+      - "Only when `TERM` is `dumb`"
+      - "Only when `NO_COLOR` is `1`"
+      - "Never: terminals and pipes both ignore escape codes they don't know"
+    explain: "no-color.org: a program \"should check for a NO_COLOR environment variable that, when present and not an empty string (regardless of its value), prevents the addition of ANSI color.\" `anstream` checks that, and asks `IsTerminal` about the stream, unless it's told to colour anyway."
+
+  - id: cd-xdg-relative
+    question: "`XDG_CONFIG_HOME` is `conf`, a relative path. Where does `ProjectDirs::from(\"\", \"\", \"exam_backup\")` put the config directory?"
+    options:
+      - text: "`~/.config/exam_backup`: a relative path in an XDG variable is ignored, and the default used"
+        correct: true
+      - "`conf/exam_backup`, in the current directory"
+      - "`~/conf/exam_backup`, in the home directory"
+      - "Nowhere: `ProjectDirs::from` returns `None`"
+    explain: "The XDG specification says the paths in its variables have to be absolute, and `directories` follows \"the XDG base directory and the XDG user directory specifications on Linux\". `sweep` saw the same with `XDG_DATA_HOME=data`."
+
+  - id: cd-layers
+    question: "A setting can come from a config file, an environment variable and a command-line option. Which one usually wins?"
+    options:
+      - text: "The option, then the variable, then the file, then the program's default: the closer to this one run, the more it says about what's wanted now"
+        correct: true
+      - "The file, since it's the one written with care"
+      - "The variable, since it's set for the whole session"
+      - "The one set last, by the clock"
+    explain: "A file holds what's true for every run, a variable what's true for a session or a script, and an option what's wanted this once. With clap's `env`, the option and the variable arrive in one field, so `cli.keep.or(config.keep)` puts both above the file."
+
+  - id: cd-locked
+    question: "`cargo install --path .` printed `Locking 80 packages`, and built with newer versions than the crate's `Cargo.lock`. What makes it use the lock file?"
+    options:
+      - text: "`--locked`: by default `cargo install` ignores the lock file, and works out the versions again"
+        correct: true
+      - "`--release`: only debug builds ignore the lock file"
+      - "Nothing: `cargo install` never uses a lock file"
+      - "Running `cargo update` first"
+    explain: "The cargo book: \"By default, the Cargo.lock file that is included with the package will be ignored.\" and \"The --locked flag can be used to force Cargo to use the packaged Cargo.lock file if it is available.\" `cargo install` already builds in release mode."
+
+  - id: cd-musl
+    question: "Why build a release for `x86_64-unknown-linux-musl`, rather than the default `x86_64-unknown-linux-gnu`?"
+    options:
+      - text: "The musl build has its C library inside it, so it runs on any Linux system for that architecture, whatever its glibc"
+        correct: true
+      - "The musl build runs on macOS and Windows too"
+      - "A musl build is always faster"
+      - "`cargo install` can't install a binary for the default target"
+    explain: "The CLI book: \"on Linux we can compile for the current system or the x86_64-unknown-linux-musl target and not depend on default system libraries.\" Crates are linked in either way: \"Rust is a language that compiles to native code and statically links all dependencies by default.\" Only the C library differs."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. Each folder is a command-line tool that works when everything goes right, and needs to keep working when it doesn't.
+  tasks:
+    - id: p-count
+      title: A count of any file
+      goal: |
+        `~/lab/exam_count` counts the lines, words and bytes in files, like `wc`. It works on small text files, and panics on most others. Make it count any file:
+
+        - For each FILE, it prints `LINES WORDS BYTES FILE`, with the numbers `wc` prints: lines are newline bytes, so a last line without one isn't counted, words are runs of bytes other than ASCII whitespace, and bytes are all of them. A file that isn't UTF-8 is counted like any other.
+        - With no FILE, it counts standard input, and prints the three numbers alone. A FILE that's `-` is standard input too.
+        - A FILE whose name isn't UTF-8 is counted, and its name printed as `Path::display` shows it.
+        - Files are read a piece at a time, so a file bigger than the memory `exam_count` may use is counted too. A word cut in two between pieces still counts once.
+        - A FILE that can't be read gets a line `exam_count: FILE: MESSAGE` on stderr, with the error's own message, like `No such file or directory (os error 2)`, and the other files are still counted. Then `exam_count` exits with 1.
+        - When what reads the output stops early, like `head -n 1`, `exam_count` stops quietly, with status 0.
+      hints:
+        - "`fs::read_to_string` reads the whole file, and fails on bytes that aren't UTF-8. A loop that calls `read` with a buffer of a fixed size reads any file a piece at a time, and a `bool` kept outside the loop knows whether the last piece ended inside a word."
+        - "`File` and `io::stdin().lock()` both implement `Read`, so one function that takes `impl Read` can count both."
+        - "`println!` panics when the pipe is closed. `writeln!` to a locked standard output returns the error instead, and `main` can pick out its kind, as `sweep`'s does."
+      folder: /home/learner/lab/exam_count
+      setup: |
+        @include shared/exam.sh
+        count /home/learner/lab/exam_count
+      checks:
+        - name: "Counts like `wc`, also a file that isn't UTF-8"
+          run: |
+            @include shared/exam.sh
+            exam_bin exam_count || exit 0
+            C=/var/tmp/exam-cf; rm -rf $C; mkdir -p $C
+            printf 'one two\nthree\tfour five\n' > $C/a.txt; printf 'caf\351 au lait\n\377\376 x\n' > $C/b.bin
+            printf 'no newline at the end' > $C/c.txt
+            $b $C/a.txt $C/b.bin $C/c.txt 2>&1 | sed "s|$C/||" | head -n 4
+          expect: "2 5 24 a.txt\n2 5 18 b.bin\n0 5 21 c.txt"
+          timeout: 180
+        - name: Counts standard input with no FILE, and for `-`
+          run: |
+            @include shared/exam.sh
+            exam_bin exam_count || exit 0
+            C=/var/tmp/exam-cf; rm -rf $C; mkdir -p $C
+            printf 'one two\nthree\tfour five\n' > $C/a.txt; printf 'caf\351 au lait\n\377\376 x\n' > $C/b.bin
+            printf 'no newline at the end' > $C/c.txt
+            printf 'a b\nc\n' | $b 2>&1 | head -n 2
+            printf 'a b\nc\n' | $b $C/a.txt - 2>&1 | sed "s|$C/||" | head -n 3
+          expect: "2 3 6\n2 5 24 a.txt\n2 3 6 -"
+          timeout: 180
+        - name: A file that can't be read is reported, and the rest are counted
+          run: |
+            @include shared/exam.sh
+            exam_bin exam_count || exit 0
+            C=/var/tmp/exam-cf; rm -rf $C; mkdir -p $C
+            printf 'one two\nthree\tfour five\n' > $C/a.txt; printf 'caf\351 au lait\n\377\376 x\n' > $C/b.bin
+            printf 'no newline at the end' > $C/c.txt
+            $b $C/a.txt $C/nope $C $C/c.txt > $C/out 2> $C/err; echo "exit status $?"
+            sed "s|$C/||" $C/out; sed "s|$C|C|; s/ (os error [0-9]*)\$//" $C/err | head -n 3
+          expect: "exit status 1\n2 5 24 a.txt\n0 5 21 c.txt\nexam_count: C/nope: No such file or directory\nexam_count: C: Is a directory"
+          timeout: 180
+        - name: A file whose name isn't UTF-8 is counted
+          run: |
+            @include shared/exam.sh
+            exam_bin exam_count || exit 0
+            C=/var/tmp/exam-cf; rm -rf $C; mkdir -p $C
+            printf 'one two\nthree\tfour five\n' > $C/a.txt; printf 'caf\351 au lait\n\377\376 x\n' > $C/b.bin
+            printf 'no newline at the end' > $C/c.txt
+            n=$(printf "$C/caf\351.txt"); printf 'x y\n' > "$n"
+            $b "$n" > $C/out 2>&1; echo "exit status $?"; cut -d ' ' -f 1-3 $C/out | head -n 2
+          expect: "exit status 0\n1 2 4"
+          timeout: 180
+        - name: A file bigger than its memory, and words cut between reads
+          run: |
+            @include shared/exam.sh
+            exam_bin exam_count || exit 0
+            C=/var/tmp/exam-cf; rm -rf $C; mkdir -p $C
+            printf 'one two\nthree\tfour five\n' > $C/a.txt; printf 'caf\351 au lait\n\377\376 x\n' > $C/b.bin
+            printf 'no newline at the end' > $C/c.txt
+            # 100 MiB of zero bytes, with no space to put them on: one word, no lines
+            truncate -s 100M $C/big; (ulimit -v 50000; $b $C/big) 2>&1 | sed "s|$C/||" | head -n 3
+            yes 'abc defg' | head -c 3000000 > $C/words; $b $C/words 2>&1 | sed "s|$C/||" | head -n 3
+          expect: "0 1 104857600 big\n333333 666667 3000000 words"
+          timeout: 180
+        - name: A pipe closed early ends it quietly
+          run: |
+            @include shared/exam.sh
+            exam_bin exam_count || exit 0
+            C=/var/tmp/exam-cf; rm -rf $C; mkdir -p $C
+            printf 'one two\nthree\tfour five\n' > $C/a.txt; printf 'caf\351 au lait\n\377\376 x\n' > $C/b.bin
+            printf 'no newline at the end' > $C/c.txt
+            yes $C/a.txt | head -n 20000 > $C/list
+            { $b $(cat $C/list) 2> $C/err; echo "exit status $?" > $C/st; } | head -n 1 | sed "s|$C/||"
+            cat $C/st; echo "panics: $(grep -c panicked $C/err)"
+          expect: "2 5 24 a.txt\nexit status 0\npanics: 0"
+          timeout: 180
+      solution: |
+        cd /home/learner/lab/exam_count
+        cat > src/main.rs <<'RS'
+        //! exam_count: counts the lines, words and bytes in files, like `wc`.
+        
+        use std::fmt;
+        use std::fs::File;
+        use std::io::{self, BufWriter, Read, Write};
+        use std::path::PathBuf;
+        use std::process::ExitCode;
+        
+        use clap::Parser;
+        
+        /// Counts the lines, words and bytes in each FILE
+        #[derive(Parser)]
+        #[command(version)]
+        struct Cli {
+            /// The files to count: with none, or for -, standard input
+            files: Vec<PathBuf>,
+        }
+        
+        /// What `count` found
+        #[derive(Default)]
+        struct Counts {
+            lines: u64,
+            words: u64,
+            bytes: u64,
+        }
+        
+        impl fmt::Display for Counts {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                write!(f, "{} {} {}", self.lines, self.words, self.bytes)
+            }
+        }
+        
+        /// Counts what `r` reads, to its end, a buffer at a time. A word can go on from one buffer into
+        /// the next, so `between_words` is kept from one to the next
+        fn count(mut r: impl Read) -> io::Result<Counts> {
+            let mut buf = [0; 64 * 1024];
+            let mut counts = Counts::default();
+            let mut between_words = true;
+            loop {
+                let n = match r.read(&mut buf) {
+                    Ok(0) => return Ok(counts),
+                    Ok(n) => n,
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(e) => return Err(e),
+                };
+                for &b in &buf[..n] {
+                    if b == b'\n' {
+                        counts.lines += 1;
+                    }
+                    if b.is_ascii_whitespace() {
+                        between_words = true;
+                    } else if between_words {
+                        between_words = false;
+                        counts.words += 1;
+                    }
+                }
+                counts.bytes += n as u64;
+            }
+        }
+        
+        /// Counts each file, and writes a line for each to `out`. A file that can't be read is reported
+        /// on stderr, and makes it return `Ok(false)`; an error writing to `out` ends it
+        fn run(cli: &Cli, out: &mut impl Write) -> io::Result<bool> {
+            let stdin_only = cli.files.is_empty();
+            let files = if stdin_only {
+                Vec::from([PathBuf::from("-")])
+            } else {
+                cli.files.clone()
+            };
+            let mut ok = true;
+            for path in &files {
+                let counted = if path.as_os_str() == "-" {
+                    count(io::stdin().lock())
+                } else {
+                    File::open(path).and_then(count)
+                };
+                match counted {
+                    Ok(c) if stdin_only => writeln!(out, "{c}")?,
+                    Ok(c) => writeln!(out, "{c} {}", path.display())?,
+                    Err(e) => {
+                        eprintln!("exam_count: {}: {e}", path.display());
+                        ok = false;
+                    }
+                }
+            }
+            out.flush()?;
+            Ok(ok)
+        }
+        
+        fn main() -> ExitCode {
+            let cli = Cli::parse();
+            let mut out = BufWriter::new(io::stdout().lock());
+            match run(&cli, &mut out) {
+                Ok(true) => ExitCode::SUCCESS,
+                Ok(false) => ExitCode::FAILURE,
+                Err(e) if e.kind() == io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("exam_count: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        RS
+    - id: p-config
+      title: Settings in their places
+      goal: |
+        `~/lab/exam_backup` will make backups, one day. For now it works out its settings, and prints them as JSON: how many backups to keep, the directory to put them in, and whether to compress them. It finds its config file from `HOME`, reads it by hand, and prints the JSON with `format!`. Give it the tools this module used:
+
+        - The config file is `config.toml` in the config directory the `directories` crate gives for `exam_backup`, `ProjectDirs::from("", "", "exam_backup")`, so `XDG_CONFIG_HOME` moves it. The default for `dir` is `backups` in the data directory it gives, which `XDG_DATA_HOME` moves.
+        - The file is TOML, read with serde: `keep`, a whole number, `dir`, a path, and `compress`, `true` or `false`, any of which can be left out. A missing file sets nothing. A key that isn't one of the three, a value of the wrong type, or text that isn't TOML is an error that names the file: `exam_backup` prints it on stderr, prints nothing on stdout, and exits with 1.
+        - `EXAM_BACKUP_KEEP` and `EXAM_BACKUP_DIR` win over the file, and `--keep N` and `--dir DIR` win over the variables. `--help` lists each option's variable, like `[env: EXAM_BACKUP_KEEP=]`.
+        - The output is one line of JSON written with `serde_json`, with the keys `keep`, `dir` and `compress`, so a `dir` with a `"` or a `\` in it is still JSON.
+
+        The crates are in `Cargo.toml` already.
+      hints:
+        - "A struct of `Option`s, with `#[serde(deny_unknown_fields)]`, is what the file can say. A key that's left out is `None`, and the defaults go in when the layers are put together."
+        - "With `env = \"EXAM_BACKUP_KEEP\"` on `--keep`, clap fills `keep` from the variable when the option isn't there, so `cli.keep.or(config.keep)` puts the command line and the variable above the file."
+        - "`ProjectDirs::from` returns an `Option`: `None` when there's no home directory to put anything in."
+      folder: /home/learner/lab/exam_backup
+      setup: |
+        @include shared/exam.sh
+        backup /home/learner/lab/exam_backup
+      checks:
+        - name: With no config file, the defaults, in the XDG data directory
+          run: |
+            @include shared/exam.sh
+            exam_bin exam_backup || exit 0
+            C=/var/tmp/exam-cf; rm -rf $C; mkdir -p $C/none $C/data
+            for k in full part bad1 bad2 bad3; do mkdir -p $C/$k/exam_backup; done
+            printf 'keep = 3\ndir = "%s"\ncompress = true\n' $C/b > $C/full/exam_backup/config.toml
+            printf 'keep = 2\n' > $C/part/exam_backup/config.toml
+            printf 'keeps = 3\n' > $C/bad1/exam_backup/config.toml; printf 'keep = "three"\n' > $C/bad2/exam_backup/config.toml
+            printf 'keep = \n' > $C/bad3/exam_backup/config.toml
+            unset EXAM_BACKUP_KEEP EXAM_BACKUP_DIR; export XDG_DATA_HOME=$C/data XDG_CONFIG_HOME=$C/none
+            show() { python3 -c 'import json,sys; d=json.load(sys.stdin); print("keep", d["keep"], "dir", d["dir"], "compress", d["compress"])' 2>&1 | tail -n 1 | sed "s|$C/|C/|g"; }
+            $b | show
+          expect: "keep 7 dir C/data/exam_backup/backups compress False"
+          timeout: 180
+        - name: The config file in the XDG config directory is read, and keys can be left out
+          run: |
+            @include shared/exam.sh
+            exam_bin exam_backup || exit 0
+            C=/var/tmp/exam-cf; rm -rf $C; mkdir -p $C/none $C/data
+            for k in full part bad1 bad2 bad3; do mkdir -p $C/$k/exam_backup; done
+            printf 'keep = 3\ndir = "%s"\ncompress = true\n' $C/b > $C/full/exam_backup/config.toml
+            printf 'keep = 2\n' > $C/part/exam_backup/config.toml
+            printf 'keeps = 3\n' > $C/bad1/exam_backup/config.toml; printf 'keep = "three"\n' > $C/bad2/exam_backup/config.toml
+            printf 'keep = \n' > $C/bad3/exam_backup/config.toml
+            unset EXAM_BACKUP_KEEP EXAM_BACKUP_DIR; export XDG_DATA_HOME=$C/data XDG_CONFIG_HOME=$C/none
+            show() { python3 -c 'import json,sys; d=json.load(sys.stdin); print("keep", d["keep"], "dir", d["dir"], "compress", d["compress"])' 2>&1 | tail -n 1 | sed "s|$C/|C/|g"; }
+            XDG_CONFIG_HOME=$C/full $b | show
+            XDG_CONFIG_HOME=$C/part $b | show
+          expect: "keep 3 dir C/b compress True\nkeep 2 dir C/data/exam_backup/backups compress False"
+          timeout: 180
+        - name: The variables win over the file, and the options over the variables
+          run: |
+            @include shared/exam.sh
+            exam_bin exam_backup || exit 0
+            C=/var/tmp/exam-cf; rm -rf $C; mkdir -p $C/none $C/data
+            for k in full part bad1 bad2 bad3; do mkdir -p $C/$k/exam_backup; done
+            printf 'keep = 3\ndir = "%s"\ncompress = true\n' $C/b > $C/full/exam_backup/config.toml
+            printf 'keep = 2\n' > $C/part/exam_backup/config.toml
+            printf 'keeps = 3\n' > $C/bad1/exam_backup/config.toml; printf 'keep = "three"\n' > $C/bad2/exam_backup/config.toml
+            printf 'keep = \n' > $C/bad3/exam_backup/config.toml
+            unset EXAM_BACKUP_KEEP EXAM_BACKUP_DIR; export XDG_DATA_HOME=$C/data XDG_CONFIG_HOME=$C/none
+            show() { python3 -c 'import json,sys; d=json.load(sys.stdin); print("keep", d["keep"], "dir", d["dir"], "compress", d["compress"])' 2>&1 | tail -n 1 | sed "s|$C/|C/|g"; }
+            EXAM_BACKUP_KEEP=4 EXAM_BACKUP_DIR=$C/x XDG_CONFIG_HOME=$C/full $b | show
+            EXAM_BACKUP_KEEP=4 EXAM_BACKUP_DIR=$C/x XDG_CONFIG_HOME=$C/full $b --keep 5 --dir $C/y | show
+          expect: "keep 4 dir C/x compress True\nkeep 5 dir C/y compress True"
+          timeout: 180
+        - name: A mistake in the file is an error that names it
+          run: |
+            @include shared/exam.sh
+            exam_bin exam_backup || exit 0
+            C=/var/tmp/exam-cf; rm -rf $C; mkdir -p $C/none $C/data
+            for k in full part bad1 bad2 bad3; do mkdir -p $C/$k/exam_backup; done
+            printf 'keep = 3\ndir = "%s"\ncompress = true\n' $C/b > $C/full/exam_backup/config.toml
+            printf 'keep = 2\n' > $C/part/exam_backup/config.toml
+            printf 'keeps = 3\n' > $C/bad1/exam_backup/config.toml; printf 'keep = "three"\n' > $C/bad2/exam_backup/config.toml
+            printf 'keep = \n' > $C/bad3/exam_backup/config.toml
+            unset EXAM_BACKUP_KEEP EXAM_BACKUP_DIR; export XDG_DATA_HOME=$C/data XDG_CONFIG_HOME=$C/none
+            show() { python3 -c 'import json,sys; d=json.load(sys.stdin); print("keep", d["keep"], "dir", d["dir"], "compress", d["compress"])' 2>&1 | tail -n 1 | sed "s|$C/|C/|g"; }
+            for k in bad1 bad2 bad3; do
+              XDG_CONFIG_HOME=$C/$k $b > $C/out 2> $C/err; st=$?
+              case $(cat $C/err) in
+                *"$C/$k/exam_backup/config.toml"*) echo "$k: names the file, exit status $st, $(wc -c < $C/out) bytes on stdout" ;;
+                *) echo "$k: exit status $st, the error: $(head -c 300 $C/err)" ;;
+              esac
+            done
+          expect: "bad1: names the file, exit status 1, 0 bytes on stdout\nbad2: names the file, exit status 1, 0 bytes on stdout\nbad3: names the file, exit status 1, 0 bytes on stdout"
+          timeout: 180
+        - name: The output is JSON, whatever is in `dir`
+          run: |
+            @include shared/exam.sh
+            exam_bin exam_backup || exit 0
+            C=/var/tmp/exam-cf; rm -rf $C; mkdir -p $C/none $C/data
+            for k in full part bad1 bad2 bad3; do mkdir -p $C/$k/exam_backup; done
+            printf 'keep = 3\ndir = "%s"\ncompress = true\n' $C/b > $C/full/exam_backup/config.toml
+            printf 'keep = 2\n' > $C/part/exam_backup/config.toml
+            printf 'keeps = 3\n' > $C/bad1/exam_backup/config.toml; printf 'keep = "three"\n' > $C/bad2/exam_backup/config.toml
+            printf 'keep = \n' > $C/bad3/exam_backup/config.toml
+            unset EXAM_BACKUP_KEEP EXAM_BACKUP_DIR; export XDG_DATA_HOME=$C/data XDG_CONFIG_HOME=$C/none
+            show() { python3 -c 'import json,sys; d=json.load(sys.stdin); print("keep", d["keep"], "dir", d["dir"], "compress", d["compress"])' 2>&1 | tail -n 1 | sed "s|$C/|C/|g"; }
+            $b --dir 'a "quoted" \dir' | python3 -c 'import json,sys; print(json.load(sys.stdin)["dir"])' 2>&1 | tail -n 1
+          expect: 'a "quoted" \dir'
+          timeout: 180
+        - name: "`--help` lists the variables"
+          run: |
+            @include shared/exam.sh
+            exam_bin exam_backup || exit 0
+            C=/var/tmp/exam-cf; rm -rf $C; mkdir -p $C/none $C/data
+            for k in full part bad1 bad2 bad3; do mkdir -p $C/$k/exam_backup; done
+            printf 'keep = 3\ndir = "%s"\ncompress = true\n' $C/b > $C/full/exam_backup/config.toml
+            printf 'keep = 2\n' > $C/part/exam_backup/config.toml
+            printf 'keeps = 3\n' > $C/bad1/exam_backup/config.toml; printf 'keep = "three"\n' > $C/bad2/exam_backup/config.toml
+            printf 'keep = \n' > $C/bad3/exam_backup/config.toml
+            unset EXAM_BACKUP_KEEP EXAM_BACKUP_DIR; export XDG_DATA_HOME=$C/data XDG_CONFIG_HOME=$C/none
+            show() { python3 -c 'import json,sys; d=json.load(sys.stdin); print("keep", d["keep"], "dir", d["dir"], "compress", d["compress"])' 2>&1 | tail -n 1 | sed "s|$C/|C/|g"; }
+            $b --help | grep -o -E '\[env: EXAM_BACKUP_[A-Z]+=\]'
+          expect: "[env: EXAM_BACKUP_KEEP=]\n[env: EXAM_BACKUP_DIR=]"
+          timeout: 180
+      solution: |
+        cd /home/learner/lab/exam_backup
+        cat > src/main.rs <<'RS'
+        //! exam_backup: will back up files. For now, it works out the settings it would use, and prints
+        //! them.
+        
+        use std::fs;
+        use std::io::{self, Write};
+        use std::path::{Path, PathBuf};
+        use std::process::ExitCode;
+        
+        use clap::Parser;
+        use directories::ProjectDirs;
+        use serde::{Deserialize, Serialize};
+        
+        /// Prints the settings exam_backup would make backups with, as JSON
+        #[derive(Parser)]
+        #[command(version)]
+        struct Cli {
+            /// How many backups to keep
+            #[arg(long, value_name = "N", env = "EXAM_BACKUP_KEEP")]
+            keep: Option<u32>,
+        
+            /// The directory to put the backups in
+            #[arg(long, value_name = "DIR", env = "EXAM_BACKUP_DIR")]
+            dir: Option<PathBuf>,
+        }
+        
+        /// What config.toml can set: a key that isn't there is `None`
+        #[derive(Default, Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Config {
+            keep: Option<u32>,
+            dir: Option<PathBuf>,
+            compress: Option<bool>,
+        }
+        
+        /// The settings exam_backup uses
+        #[derive(Serialize)]
+        struct Settings {
+            keep: u32,
+            dir: PathBuf,
+            compress: bool,
+        }
+        
+        /// Reads the config file at `path`, which may not be there. Errors start with the path
+        fn load(path: &Path) -> io::Result<Config> {
+            let text = match fs::read_to_string(path) {
+                Ok(text) => text,
+                Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Config::default()),
+                Err(e) => return Err(io::Error::new(e.kind(), format!("{}: {e}", path.display()))),
+            };
+            toml::from_str(&text).map_err(|e| {
+                let message = format!("{}: {e}", path.display());
+                io::Error::new(io::ErrorKind::InvalidData, message)
+            })
+        }
+        
+        /// The command line wins over the variables, which clap reads into `cli` too, and they win over
+        /// the config file, which wins over the defaults
+        fn run(cli: Cli) -> io::Result<()> {
+            let dirs = ProjectDirs::from("", "", "exam_backup")
+                .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "there's no home directory"))?;
+            let config = load(&dirs.config_dir().join("config.toml"))?;
+            let settings = Settings {
+                keep: cli.keep.or(config.keep).unwrap_or(7),
+                dir: cli
+                    .dir
+                    .or(config.dir)
+                    .unwrap_or_else(|| dirs.data_dir().join("backups")),
+                compress: config.compress.unwrap_or(false),
+            };
+            let mut out = io::stdout().lock();
+            serde_json::to_writer(&mut out, &settings)?;
+            writeln!(out)
+        }
+        
+        fn main() -> ExitCode {
+            match run(Cli::parse()) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("exam_backup: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        RS
+    - id: p-retry
+      title: A command, again
+      goal: |
+        `~/lab/exam_retry -n N -- COMMAND ARGS…` runs COMMAND, and runs it again while it fails, up to N times in all. It joins COMMAND and its ARGS into one string for a shell, keeps the command's output until it ends, and exits with 1 whatever happened. Make it run the command the way a shell would, and report what happened the way a shell would:
+
+        - COMMAND runs with its ARGS directly, without a shell, so each ARG reaches it exactly as it was given, spaces, quotes, `$` and `*` included.
+        - COMMAND's standard input, output and error are `exam_retry`'s own: nothing is kept back, and it can read what's piped into `exam_retry`.
+        - `-n` is 3 by default, and has to be at least 1: `-n 0` is a usage error, with exit status 2.
+        - After each attempt that fails, the last one too, `exam_retry: attempt K of N failed` goes to stderr, as now.
+        - The exit status is 0 after an attempt that succeeds. When every attempt fails, it's the last attempt's exit status, or 128 plus the signal's number when a signal ended it.
+        - A COMMAND that can't be run isn't tried again: `exam_retry: COMMAND: MESSAGE` goes to stderr, with the error's own message, and the exit status is 127 when there's no such command, and 126 for any other reason, like a file without permission to run.
+      hints:
+        - "`Command::new(program).args(args)` passes each argument on its own, with no shell to split or expand them. `status()` runs the command with the parent's standard input, output and error, where `output()` keeps them."
+        - "`ExitStatus::code()` is `None` when a signal ended the process. `std::os::unix::process::ExitStatusExt` adds `signal()`, which has the signal's number."
+        - "`value_parser = clap::value_parser!(u32).range(1..)` lets clap reject 0 for you, with its usual error and status 2."
+      folder: /home/learner/lab/exam_retry
+      setup: |
+        @include shared/exam.sh
+        retry /home/learner/lab/exam_retry
+      checks:
+        - name: Each argument reaches the command as it was given
+          run: |
+            @include shared/exam.sh
+            exam_bin exam_retry || exit 0
+            R=/var/tmp/exam-rt; rm -rf $R; mkdir -p $R
+            printf '#!/bin/sh\nn=$(( $(cat %s/n 2>/dev/null || echo 0) + 1 ))\necho $n > %s/n\necho "run $n"\n[ $n -ge 3 ] || exit 3\n' $R $R > $R/flaky
+            printf '#!/bin/sh\necho hi\n' > $R/noexec; chmod 755 $R/flaky; chmod 644 $R/noexec
+            cd $R && $b -- printf '[%s]' 'a b' '$HOME' '"q"' '*' 2>&1; echo
+          expect: '[a b][$HOME]["q"][*]'
+          timeout: 180
+        - name: The command reads `exam_retry`'s input, and writes to its output
+          run: |
+            @include shared/exam.sh
+            exam_bin exam_retry || exit 0
+            R=/var/tmp/exam-rt; rm -rf $R; mkdir -p $R
+            printf '#!/bin/sh\nn=$(( $(cat %s/n 2>/dev/null || echo 0) + 1 ))\necho $n > %s/n\necho "run $n"\n[ $n -ge 3 ] || exit 3\n' $R $R > $R/flaky
+            printf '#!/bin/sh\necho hi\n' > $R/noexec; chmod 755 $R/flaky; chmod 644 $R/noexec
+            printf 'piped in\n' | $b -- cat 2>&1
+            script -qc "$b -- sh -c 'test -t 1 && echo stdout is the terminal'" /dev/null 2>&1 | tr -d '\r'
+          expect: "piped in\nstdout is the terminal"
+          timeout: 180
+        - name: It runs again while the command fails, up to N times, and exits with its status
+          run: |
+            @include shared/exam.sh
+            exam_bin exam_retry || exit 0
+            R=/var/tmp/exam-rt; rm -rf $R; mkdir -p $R
+            printf '#!/bin/sh\nn=$(( $(cat %s/n 2>/dev/null || echo 0) + 1 ))\necho $n > %s/n\necho "run $n"\n[ $n -ge 3 ] || exit 3\n' $R $R > $R/flaky
+            printf '#!/bin/sh\necho hi\n' > $R/noexec; chmod 755 $R/flaky; chmod 644 $R/noexec
+            rm -f $R/n; $b -- $R/flaky 2>&1; echo "exit status $?"
+            rm -f $R/n; $b -n 2 -- $R/flaky 2>&1; echo "exit status $?"
+          expect: "run 1\nexam_retry: attempt 1 of 3 failed\nrun 2\nexam_retry: attempt 2 of 3 failed\nrun 3\nexit status 0\nrun 1\nexam_retry: attempt 1 of 2 failed\nrun 2\nexam_retry: attempt 2 of 2 failed\nexit status 3"
+          timeout: 180
+        - name: A signal's status is 128 plus its number
+          run: |
+            @include shared/exam.sh
+            exam_bin exam_retry || exit 0
+            R=/var/tmp/exam-rt; rm -rf $R; mkdir -p $R
+            printf '#!/bin/sh\nn=$(( $(cat %s/n 2>/dev/null || echo 0) + 1 ))\necho $n > %s/n\necho "run $n"\n[ $n -ge 3 ] || exit 3\n' $R $R > $R/flaky
+            printf '#!/bin/sh\necho hi\n' > $R/noexec; chmod 755 $R/flaky; chmod 644 $R/noexec
+            $b -n 1 -- sh -c 'kill -TERM $$' 2>&1; echo "exit status $?"
+            $b -n 2 -- sh -c 'kill -KILL $$' 2>&1; echo "exit status $?"
+          expect: "exam_retry: attempt 1 of 1 failed\nexit status 143\nexam_retry: attempt 1 of 2 failed\nexam_retry: attempt 2 of 2 failed\nexit status 137"
+          timeout: 180
+        - name: A command that can't be run is reported once, with 127 or 126
+          run: |
+            @include shared/exam.sh
+            exam_bin exam_retry || exit 0
+            R=/var/tmp/exam-rt; rm -rf $R; mkdir -p $R
+            printf '#!/bin/sh\nn=$(( $(cat %s/n 2>/dev/null || echo 0) + 1 ))\necho $n > %s/n\necho "run $n"\n[ $n -ge 3 ] || exit 3\n' $R $R > $R/flaky
+            printf '#!/bin/sh\necho hi\n' > $R/noexec; chmod 755 $R/flaky; chmod 644 $R/noexec
+            $b -- exam-retry-no-such-command 2> $R/err; echo "exit status $?, $(wc -l < $R/err) line(s)"
+            sed 's/ (os error [0-9]*)$//' $R/err | head -n 2
+            $b -- $R/noexec 2> $R/err; echo "exit status $?, $(wc -l < $R/err) line(s)"
+            sed "s|$R/||; s/ (os error [0-9]*)\$//" $R/err | head -n 2
+          expect: "exit status 127, 1 line(s)\nexam_retry: exam-retry-no-such-command: No such file or directory\nexit status 126, 1 line(s)\nexam_retry: noexec: Permission denied"
+          timeout: 180
+        - name: "`-n 0` is a usage error"
+          run: |
+            @include shared/exam.sh
+            exam_bin exam_retry || exit 0
+            R=/var/tmp/exam-rt; rm -rf $R; mkdir -p $R
+            printf '#!/bin/sh\nn=$(( $(cat %s/n 2>/dev/null || echo 0) + 1 ))\necho $n > %s/n\necho "run $n"\n[ $n -ge 3 ] || exit 3\n' $R $R > $R/flaky
+            printf '#!/bin/sh\necho hi\n' > $R/noexec; chmod 755 $R/flaky; chmod 644 $R/noexec
+            $b -n 0 -- true > /dev/null 2>&1; echo "exit status $?"
+          expect: "exit status 2"
+          timeout: 180
+      solution: |
+        cd /home/learner/lab/exam_retry
+        cat > src/main.rs <<'RS'
+        //! exam_retry: runs a command again while it fails.
+        
+        use std::ffi::OsString;
+        use std::io;
+        use std::os::unix::process::ExitStatusExt;
+        use std::process::{Command, ExitCode, ExitStatus};
+        
+        use clap::Parser;
+        
+        /// Runs COMMAND, and runs it again while it fails, up to N times in all
+        #[derive(Parser)]
+        #[command(version)]
+        struct Cli {
+            /// How many times to run COMMAND at most
+            #[arg(short = 'n', long, value_name = "N", default_value_t = 3)]
+            #[arg(value_parser = clap::value_parser!(u32).range(1..))]
+            times: u32,
+        
+            /// The command to run, and its arguments
+            #[arg(required = true, trailing_var_arg = true, value_name = "COMMAND")]
+            command: Vec<OsString>,
+        }
+        
+        /// The exit status a shell reports for `status`: its exit code, or 128 and the signal's number
+        /// when a signal ended it
+        fn shell_status(status: ExitStatus) -> u8 {
+            match (status.code(), status.signal()) {
+                (Some(code), _) => code as u8,
+                (None, Some(signal)) => (128 + signal) as u8,
+                (None, None) => 1,
+            }
+        }
+        
+        fn main() -> ExitCode {
+            let cli = Cli::parse();
+            let (program, args) = cli.command.split_first().expect("clap requires COMMAND");
+            let mut last = 1;
+            for attempt in 1..=cli.times {
+                // status() runs the command with exam_retry's own stdin, stdout and stderr
+                let status = match Command::new(program).args(args).status() {
+                    Ok(status) => status,
+                    Err(e) => {
+                        eprintln!("exam_retry: {}: {e}", program.display());
+                        let code = match e.kind() {
+                            io::ErrorKind::NotFound => 127,
+                            _ => 126,
+                        };
+                        return ExitCode::from(code);
+                    }
+                };
+                if status.success() {
+                    return ExitCode::SUCCESS;
+                }
+                eprintln!("exam_retry: attempt {attempt} of {} failed", cli.times);
+                last = shell_status(status);
+            }
+            ExitCode::from(last)
+        }
+        RS

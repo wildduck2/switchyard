@@ -704,6 +704,21 @@ options:
 explain: "A path starting with `::` always names an external crate."
 ```
 
+```quiz
+id: prelude-names-are-not-members
+question: "`let names: self::Vec<&str> = …` fails with E0425, cannot find type `Vec` in module `self`, though plain `Vec` works everywhere. Why?"
+options:
+  - text: "A prelude name is not a member of the module: it is queried during name resolution when the module's own items and imports do not have it, so it has no path through `self`"
+    correct: true
+  - text: "`self::` may only name functions, never types"
+    correct: false
+  - text: "`Vec` is a macro in the prelude, and `self::` does not reach the macro namespace"
+    correct: false
+  - text: "The prelude is a member of the crate root rather than of this module, so it is `crate::Vec`"
+    correct: false
+explain: "The order is what matters: own items and imports first, preludes only as a fallback. That is also why a module's own `Result` alias wins over the prelude's, with the standard library's still reachable by its full path."
+```
+
 ```command
 id: explain-e0404
 question: Ask the compiler to explain E0404, the error for a name used as a trait that isn't one.

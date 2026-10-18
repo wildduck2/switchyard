@@ -228,7 +228,7 @@ export interface Module {
 }
 
 /** the logos the site can draw for a course; a new course adds its own here and in the web app's CourseIcon */
-export type CourseIcon = "docker" | "rust"
+export type CourseIcon = "docker" | "git" | "kubernetes" | "linux" | "rust"
 
 export interface Course {
   id: string
@@ -242,6 +242,8 @@ export interface Course {
   tagline: string
   description: string
   level: string
+  /** two or three words each, the topics the catalog card shows under a course's thumbnail */
+  tags: string[]
   sandbox: SandboxReq | null
   modules: Module[]
 }

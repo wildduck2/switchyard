@@ -3,6 +3,8 @@ import { ArrowLeftIcon, LibraryBigIcon } from "lucide-react"
 import { getCourse } from "@/content"
 import { ModuleCard } from "./course"
 import { NotFound } from "./not-found"
+import { PAGE } from "@/blocks/page"
+import { cn } from "@/lib/utils"
 
 export function ModulePage({ courseId, moduleId }: { courseId: string; moduleId: string }) {
   const course = getCourse(courseId)
@@ -12,7 +14,7 @@ export function ModulePage({ courseId, moduleId }: { courseId: string; moduleId:
   const prev = course.modules[index - 1]
   const next = course.modules[index + 1]
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-5 py-10 md:px-8">
+    <div className={cn(PAGE, "flex flex-col gap-6 py-10")}>
       <a href={`#/learn/${course.id}`} className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground md:hidden">
         <ArrowLeftIcon className="size-3.5" />
         {course.title}

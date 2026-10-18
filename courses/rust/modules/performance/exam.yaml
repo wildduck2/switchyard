@@ -1,0 +1,758 @@
+id: performance-exam
+title: "[[performance]] exam: Performance"
+intro: |
+  The practical part asks you to make a slow report fast without changing what it prints, measured in instructions, allocations and write calls; to take a bounds check and a call across crates out of two image kernels, with criterion measuring the change; and to set up a command-line tool's dependencies, profiles and linker.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: bench-interval
+    question: "criterion prints `time: [81.047 µs 81.310 µs 81.595 µs]` for a benchmark. What are the three numbers?"
+    options:
+      - text: "The lower bound, the best estimate and the upper bound of a confidence interval for the time of one iteration"
+        correct: true
+      - "The fastest, the median and the slowest of the 100 samples"
+      - "The times of the first, the middle and the last sample"
+      - "The mean times of the warm-up, the measurement and the analysis"
+    explain: "The criterion book: \"The left and right values show the lower and upper bounds of the confidence interval respectively, while the center value shows Criterion.rs' best estimate of the time taken for each iteration of the benchmarked routine.\" The interval is at 95%: `estimates.json` stores a `confidence_level` of 0.95."
+
+  - id: bench-group-input
+    question: "A benchmark group runs `group.bench_with_input(BenchmarkId::new(\"sieve\", n), &n, |b, &n| b.iter(|| count_sieve(n)))`. Does `n` need a `black_box` of its own?"
+    options:
+      - text: "No: `bench_with_input` passes the input through `black_box` itself"
+        correct: true
+      - "Yes: without it, the compiler works out `count_sieve(n)` once, at compile time"
+      - "Yes, but only when `n` is a constant"
+      - "No: `b.iter` hides everything inside its closure from the optimizer"
+    explain: "The criterion book: \"it automatically passes the input through a black_box so that you don't need to call that directly.\" `b.iter` doesn't hide what's inside its closure: with `bench_function` and a constant input, the input needs its own `black_box`."
+
+  - id: bench-flat
+    question: "With `--measurement-time 3`, criterion prints `Collecting 100 samples in estimated 3.0159 s (1500 iterations)` for a function that takes 2 ms a call. Why 1,500 iterations, and not the 5,050 of a faster benchmark?"
+    options:
+      - text: "1 + 2 + … + 100 iterations, 5,050, wouldn't fit in 3 seconds, so criterion chose flat sampling: 15 iterations in each of the 100 samples"
+        correct: true
+      - "criterion stops any benchmark after 1,500 iterations, whatever the time"
+      - "The warm-up used the other 3,550 iterations"
+      - "It ran 15 samples of 100 iterations, since criterion cuts the sample count for slow benchmarks"
+    explain: "Linear sampling runs 1, 2, 3 and so on up to 100 iterations in the 100 samples, 5,050 in all, and fits a line through them: at 2 ms a call, about 10 seconds. Flat sampling runs the same number in every sample. There's no line to fit, so the report gives the mean, and `slope` in `estimates.json` is `null`."
+
+  - id: bench-estimates
+    question: "A CI job should fail when a benchmark's mean goes over a limit, read from criterion's saved results. Where is the mean, and in which unit?"
+    options:
+      - text: "In `target/criterion/<ID>/<baseline>/estimates.json`, as `mean.point_estimate`, in nanoseconds"
+        correct: true
+      - "On criterion's stdout, the middle number of `time:`, always in microseconds"
+      - "In `target/criterion/report/index.html`, in the unit the report shows"
+      - "In `Cargo.lock`, where `cargo bench` records the last results"
+    explain: "`estimates.json` holds `mean`, `median`, `median_abs_dev`, `slope` and `std_dev`, each with a `point_estimate` and a `confidence_interval`, all in nanoseconds. The printed report changes its unit with the size of the time, so it's no place to compare numbers from."
+
+  - id: bc-profile-in-dependency
+    question: "A library you depend on has `[profile.release]` with `opt-level = \"z\"` in its own `Cargo.toml`. How is it built in your release build?"
+    options:
+      - text: "With your release profile: profile settings in a dependency's `Cargo.toml` are ignored"
+        correct: true
+      - "With `opt-level = \"z\"`: each package's profile applies to its own code"
+      - "Cargo stops with an error about conflicting profiles"
+      - "With `opt-level = \"z\"`, unless your profile sets `opt-level` too"
+    explain: "The Cargo book: \"Profile settings defined in dependencies will be ignored.\" Only the workspace root's `Cargo.toml` counts. To build one dependency differently, the root sets `[profile.release.package.NAME]`."
+
+  - id: bc-opt-z
+    question: "On `tally`, `opt-level = \"z\"` gave a 557,416-byte binary that ran in 44.3 ms, and the default, `3`, 550,120 bytes and 38.0 ms. What follows for a team that wants a small binary?"
+    options:
+      - text: "Measure: for this program, `\"z\"` made the binary larger and slower, and `strip = \"symbols\"` is what made it small"
+        correct: true
+      - "`\"z\"` always gives the smallest binary, so the measurement must be wrong"
+      - "`\"z\"` only shrinks the debug info, so it only helps in dev builds"
+      - "`\"s\"` and `\"z\"` are two names for the same setting"
+    explain: "`opt-level` only changes the machine code. In the lesson's `small` profile, `\"z\"` saved nothing on top of `strip = \"symbols\"`, which removes the symbol table, and cost 17% more instructions and 15% more time."
+
+  - id: bc-target-cpu
+    question: "A release pipeline builds with `RUSTFLAGS='-C target-cpu=native'` on its build server, and ships the binary to customers. What's the risk?"
+    options:
+      - text: "The binary may use instructions that the build server's CPU has and a customer's doesn't, and crash there with an illegal instruction"
+        correct: true
+      - "None: `native` makes the binary detect each CPU's features when it starts"
+      - "The binary gets slower on every CPU but the build server's"
+      - "Cargo ignores `target-cpu` in release builds"
+    explain: "`native` lets the compiler use every feature of the CPU it runs on, with no check at run time. It suits a program built and run on the same machine. `rustc --print cfg -C target-cpu=native`, compared with plain `rustc --print cfg`, lists the features it adds."
+
+  - id: bc-panic-tests
+    question: "`[profile.release]` has `panic = \"abort\"`. A test with `#[should_panic]` runs under `cargo test --release`. What happens?"
+    options:
+      - text: "It passes: tests ignore the `panic` setting, since the test harness needs unwinding to catch the panic"
+        correct: true
+      - "The test process aborts at the panic, and the whole run fails"
+      - "Cargo refuses to build tests while `panic = \"abort\"` is set"
+      - "The test is skipped, since a panic can't be caught under `abort`"
+    explain: "The Cargo book: \"Tests, benchmarks, build scripts, and proc macros ignore the panic setting.\" The harness catches each test's panic to report it and go on to the next test, and that takes unwinding."
+
+  - id: prof-valgrind-vs-sampling
+    question: "Two versions of a function differ by about 1% in speed. Why might you compare them with cachegrind rather than a sampling profiler such as perf?"
+    options:
+      - text: "cachegrind runs the program on a simulated CPU and counts its instructions, so every run gives the same counts, and a small difference shows"
+        correct: true
+      - "cachegrind is faster: the program runs at full speed under it"
+      - "cachegrind measures wall-clock time, including time spent waiting for the disk"
+      - "cachegrind needs the program rebuilt with instrumentation, which makes it exact"
+    explain: "The Valgrind tools need no changes to the program and give the same counts on every run, but they make it many times slower. Sampling profilers measure real time with little slowdown, and real time varies from run to run by more than 1%."
+
+  - id: prof-unannotated
+    question: "`cg_annotate` shows the lines of `core/src/slice/cmp.rs` under `~/.rustup`, but for `fmt/mod.rs` under `/rustc/b940084d…` it says `Unannotated because one or more of these original files are unreadable`. Why the difference?"
+    options:
+      - text: "`/rustc/…` is where the precompiled standard library was built, and it doesn't exist here; generic and inlined code compiled into your crate points at the `rust-src` copy in `~/.rustup`"
+        correct: true
+      - "The `rust-src` component is missing, and installing it fixes both"
+      - "`fmt/mod.rs` was compiled without line tables, because `debug = \"line-tables-only\"` skips the standard library"
+      - "`cg_annotate` only reads files under the project's own folder"
+    explain: "Code that comes precompiled in the standard library carries the paths of the machine that built it. Code that is compiled into your crate, such as a generic function used with your types, carries the paths of your toolchain's own copy of the source."
+
+  - id: prof-hash-borrow
+    question: "`clients` is a `HashSet<String>` and `client` a `&str`. `clients.contains(&client.to_string())` allocates a `String` for every lookup. What's the fix?"
+    options:
+      - text: "`clients.contains(client)`: `String` implements `Borrow<str>`, so the set can be searched with a `&str`, which hashes the same as the `String`"
+        correct: true
+      - "`clients.iter().any(|c| c == client)`, which compares without allocating"
+      - "`clients.contains(&client.to_owned())`, since `to_owned` borrows"
+      - "Change the set to `HashSet<&'static str>`"
+    explain: "`HashSet::contains` takes any `&Q` where the key type implements `Borrow<Q>`. `iter().any` allocates nothing, but compares against every client: a linear search where the set had a hash lookup. `to_owned` on a `&str` makes a `String`."
+
+  - id: prof-dhat-peak
+    question: "DHAT prints `Total: 35,940,774 bytes in 725,444 blocks` and `At t-gmax: 7,801,611 bytes in 100,911 blocks`. What does the second line measure?"
+    options:
+      - text: "The heap at its largest, counted in bytes: what was allocated and not yet freed at that moment"
+        correct: true
+      - "The memory still allocated when the program exited"
+      - "The largest single allocation of the run"
+      - "The allocations made by the main thread"
+    explain: "The DHAT manual: \"the time when the heap size reached its global maximum (as measured in bytes)\". `Total` counts every allocation of the run, freed or not, and `At t-end` is what's left at exit."
+
+  - id: heap-vec-bytes
+    question: "`line.split(' ').collect::<Vec<&str>>()` on a line with five fields allocates 192 bytes in two blocks: 64, then 128 when the vector grows. What does `Vec::with_capacity(5)`, filled with `extend`, allocate instead?"
+    options:
+      - text: "One block of 80 bytes: exactly 5 slots of 16 bytes"
+        correct: true
+      - "One block of 128 bytes, since capacities are rounded up to a power of two"
+      - "Two blocks, 64 and 128, the same as `collect`"
+      - "Nothing: a `Vec` with a known capacity lives on the stack"
+    explain: "A `&str` is a pointer and a length, 16 bytes. `collect` starts with 4 slots and grows to 8. `with_capacity(n)` asks the allocator for exactly n elements, so the line takes 80 bytes, 112 fewer. A loop that calls `next` on the `split` iterator needs no `Vec` at all."
+
+  - id: heap-growth-count
+    question: "A `Vec<u64>` starts as `Vec::new()` and gets 1,000 `push`es. How many blocks does DHAT count for it?"
+    options:
+      - text: "9: one `malloc` for 4 slots, then a `realloc` for each doubling, to 8, 16 and so on up to 1,024"
+        correct: true
+      - "1: a `Vec` allocates once, and moves its elements when it grows"
+      - "1,000: one for each `push`"
+      - "10: `Vec::new()` allocates one block before the first `push`"
+    explain: "`Vec::new()` allocates nothing. The first `push` makes room for 4 `u64`s, and every `push` into a full vector doubles the capacity: 4, 8, 16, 32, 64, 128, 256, 512 and 1,024, nine sizes. DHAT counts a `realloc` as one more block. `Vec::with_capacity(1000)` makes it one."
+
+  - id: heap-one-global
+    question: "A program sets `#[global_allocator]` to count its allocations, and one of its dependencies sets a `#[global_allocator]` of its own. What happens?"
+    options:
+      - text: "The build fails: there can be only one global allocator in a crate and all of its dependencies"
+        correct: true
+      - "The program's own wins, since it's the root crate"
+      - "The dependency's wins, since it's linked first"
+      - "Each crate's allocations go to its own allocator"
+    explain: "The `global_allocator` docs: it \"can only be used once in a crate or its recursive dependencies.\" That's why a counting allocator and a bump allocator in one program sit behind `cfg` on a feature: exactly one of them is compiled into any build."
+
+  - id: heap-bump-fit
+    question: "A bump allocator hands out memory by moving a pointer forward, and never frees. Which program does it suit?"
+    options:
+      - text: "A short-lived program that allocates little in all, since everything it ever allocates stays in memory until it exits"
+        correct: true
+      - "A server that runs for weeks, since it never pays for `free`"
+      - "Any program that allocates a lot, since it runs fewer instructions than `malloc`"
+      - "A program with many threads, since it needs no locks"
+    explain: "With the bump allocator, `logread` ran a quarter fewer instructions and was no faster: its peak memory was 25,216 kB against 1,928 kB with `System`, with 3,368 page faults, because every allocation was fresh memory. `malloc` reuses the blocks the program has just freed, still in the cache."
+
+  - id: inl-first-last
+    question: "In `cg_annotate`'s annotated source, `fn parse_line` has counts on the lines of its body, and `.` on its `fn` line and on its closing `}`. What does that say?"
+    options:
+      - text: "`parse_line` was inlined into its callers: a function of its own runs instructions at its first and last lines"
+        correct: true
+      - "`parse_line` was never called"
+      - "The binary has no line tables for `parse_line`"
+      - "`parse_line` is marked `#[cold]`"
+    explain: "The Performance Book: \"you can tell that a function has been inlined if (and only if) its first and last lines are not marked with event counts.\" A function of its own sets up at its first line and returns at its last. Inlined, its body's instructions count in the caller, under the inlined function's own lines."
+
+  - id: inl-cold
+    question: "In a release build's `objdump` listing of a loop that indexes a slice, the `bl …panic_bounds_check` sits after the function's `ret`. Why there?"
+    options:
+      - text: "`panic_bounds_check` is `#[cold]` and `#[inline(never)]`, so the failing path is moved out of the loop's way: each check costs a compare and a branch that isn't taken"
+        correct: true
+      - "objdump lists every call at the end of the function"
+      - "The call runs after the function returns, to check the indexes it used"
+      - "It's dead code that the linker leaves in"
+    explain: "The Performance Book: \"You can add a `#[cold]` attribute to such functions to tell the compiler that the function is rarely called.\" `core` does that for every panic, so the hot path stays short and straight."
+
+  - id: inl-unchecked
+    question: "When is `get_unchecked` the right way to get rid of a bounds check?"
+    options:
+      - text: "As a last resort, when no safe rewrite removes the check and a measurement shows it matters: an index out of range is then undefined behavior"
+        correct: true
+      - "In every release build, since release builds don't check indexes anyway"
+      - "Whenever the index is a `u8` and the slice has 256 entries"
+      - "Never: it checks the index too, only with a different panic message"
+    explain: "The Performance Book: \"As a last resort, there are the unsafe methods `get_unchecked` and `get_unchecked_mut`.\" Release builds do check. A slice cut to 256 entries, or an array of 256, already lets the compiler drop the check for a `u8` index, safely."
+
+  - id: inl-transitive
+    question: "In crate `geo`, `#[inline] pub fn area()` calls `pub fn scale()`, which has no attribute and isn't tiny. Another crate calls `area` in a loop. What can it expect?"
+    options:
+      - text: "`area` can be inlined into the loop, but it still calls `scale`: inlining is non-transitive, so `scale` needs `#[inline]` too"
+        correct: true
+      - "Both are inlined: `#[inline]` on `area` covers what `area` calls"
+      - "Neither: `#[inline]` doesn't work across crates"
+      - "The compiler rejects `#[inline]` on a function that calls one without it"
+    explain: "The Performance Book: \"Inlining is non-transitive. If a function f calls a function g and you want both functions to be inlined together at a callsite to f, both functions should be marked with an inline attribute.\" LTO is the other way across crates: it lets the compiler inline anything it judges worth it."
+
+  - id: std-eager-unwrap-or
+    question: "A hot path runs `let cfg = cache.get(key).cloned().unwrap_or(load_default());`, and the key is almost always in the cache. What's wrong with it?"
+    options:
+      - text: "`load_default()` runs on every call, hit or miss, since an argument is evaluated before the call; `unwrap_or_else(load_default)` runs it only on a miss"
+        correct: true
+      - "Nothing: `unwrap_or` only evaluates its argument when the value is `None`"
+      - "`unwrap_or` panics when the key is missing"
+      - "Release builds turn `unwrap_or` into `unwrap_or_else`, so only debug builds pay"
+    explain: "The same holds for `ok_or`, `map_or` and `or`: their argument is a value, computed first. `ok_or(format!(…))` on a parser's fields cost 57% of a program's instructions for errors that never happened. The `_else` forms take a closure and call it only when it's needed."
+
+  - id: std-fx-untrusted
+    question: "A web service counts requests per user name in a `HashMap<String, u64>`, and the profile shows SipHash at 10%. Why is switching to `FxHashMap` a risk here?"
+    options:
+      - text: "The names come from clients, and Fx has no seed: anyone can work out names that collide, and make every lookup a long scan"
+        correct: true
+      - "`FxHashMap` can't hold `String` keys"
+      - "Fx is slower than SipHash for every string key"
+      - "`FxHashMap` can't be shared between threads, and `HashMap` can"
+    explain: "The `HashMap` docs: \"By default, HashMap uses a hashing algorithm selected to provide resistance against HashDoS attacks. The algorithm is randomly seeded\". `FxBuildHasher` is a unit struct with nothing to seed. The Performance Book's condition for a faster hasher is that \"HashDoS attacks are not a concern for your application\"."
+
+  - id: std-vec-zeroed
+    question: "64 MiB of zeros: `vec![0u8; 64 << 20]` took 0.01 ms and 3 page faults, and `Vec::new()` with `resize(64 << 20, 0)` about 12 ms and 12,810 page faults. Why the difference?"
+    options:
+      - text: "`vec![0; n]` asks for memory that's already zeroed, which fresh pages from the kernel are, so nothing is written; `resize` writes every byte, and every page has to be supplied"
+        correct: true
+      - "`vec!` is a macro, so the zeros are made at compile time"
+      - "`resize` copies the vector twice"
+      - "`vec![0; n]` makes an empty vector, with the capacity but a length of 0"
+    explain: "The Performance Book: \"The best way to create a zero-filled Vec of length n is with vec![0; n]. This is simple and probably as fast or faster than alternatives, such as using resize, extend, or anything involving unsafe, because it can use OS assistance.\" The kernel supplies a page when it's first touched, and nothing touched these."
+
+  - id: std-bytes-cost
+    question: "A log report switched from `lines()` and `str::parse` to `read_until` into one reused `Vec<u8>` and a digit parser of its own. Heap blocks fell from 501,452 to 39. What did it give up?"
+    options:
+      - text: "Detail in its errors, since `bad time` no longer says why, and the UTF-8 check, so it suits ASCII input"
+        correct: true
+      - "The last line, when the file doesn't end with a newline"
+      - "Nothing: the output and the error messages are the same"
+      - "Speed: parsing bytes by hand is slower than `str::parse`"
+    explain: "`str::parse` said \"invalid digit found in string\"; the byte parser can only say the time is bad. `lines()` checks each line with `from_utf8` because a `String` must be valid UTF-8, and the bytes skip that. It got faster too: 509 million instructions down to 390."
+
+  - id: ct-units
+    question: "`cargo build --timings` reports 47 units for a project whose `cargo tree` lists 32 packages. Where do the other units come from?"
+    options:
+      - text: "Build scripts: each `build.rs` is compiled, and then run, before its crate, two units more than the crate itself"
+        correct: true
+      - "Each package is compiled twice, once for dev and once for release"
+      - "`cargo tree` leaves out the dev-dependencies, and they make up the difference"
+      - "Large crates are split into codegen units, and each one counts"
+    explain: "The `--timings` report: \"A “unit” is a single compiler invocation\". The Cargo Book calls a build script's units \"custom build\", and the report draws them in orange. `cargo build` doesn't build dev-dependencies, and codegen units are inside one invocation."
+
+  - id: ct-features-format
+    question: "Which command lists a project's direct dependencies with the features each is built with?"
+    options:
+      - text: "`cargo tree -f '{p} {f}' --depth 1`"
+        correct: true
+      - "`cargo tree --features --depth 1`"
+      - "`cargo metadata --features`"
+      - "`cargo build -v --features`"
+    explain: "`-f` takes a format: `{p}` is the package and its version, `{f}` the features it's built with. `--depth 1` stops at the direct dependencies. `--features` turns features on; it doesn't print them."
+
+  - id: ct-generic-inner
+    question: "`pub fn load<P: AsRef<Path>>(path: P) -> io::Result<Config>` has 40 lines of parsing, and is called with five path types. How do you cut what gets compiled, the way `std::fs::read` does?"
+    options:
+      - text: "Move the body into an inner, non-generic function that takes `&Path`, and have `load` call it with `path.as_ref()`: the body is compiled once"
+        correct: true
+      - "Mark `load` `#[inline]`, so that each caller compiles it once"
+      - "Make `load` an `async fn`"
+      - "Add `where P: 'static`"
+    explain: "Each type a generic function is used with gets its own copy compiled, \"instantiated dozens or even hundreds of times in large programs.\" Only the conversion depends on `P`. `#[inline]` adds copies instead of removing them."
+
+  - id: ct-readelf
+    question: "How can you tell which linker made a Linux binary?"
+    options:
+      - text: "`readelf -p .comment BINARY`: `lld` leaves a `Linker: LLD …` line there, and GNU `ld` leaves none"
+        correct: true
+      - "`file BINARY` names the linker"
+      - "`nm BINARY | grep lld`"
+      - "`ldd BINARY` lists the linker that made it"
+    explain: "Each tool that made the binary can leave a note in the `.comment` section: GCC, rustc and clang leave theirs, and `lld` adds `Linker: LLD` with its version. `ldd` lists the shared libraries the binary loads, which says nothing about how it was linked."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. Each folder is a project to make faster, or to build better, without changing what it does.
+  tasks:
+    - id: p-report
+      title: A report in a tenth of the instructions
+      goal: |
+        `~/lab/exam_orders` reads a shop's order log, `orders.log`: 100,000 lines of `CUSTOMER PRODUCT QUANTITY PRICE`, the price in cents. `cargo run --release -- orders.log` prints how many customers and products there are, then each customer's orders and spending. It's right, and slow: on `orders.log`, about 2.1 billion instructions, 700,000 heap allocations and 10,000 write calls.
+
+        Make it fast, without changing what it does. With a release build, on `orders.log`:
+
+        - The report is byte for byte the same.
+        - At most 200 million instructions, as cachegrind's `I refs` counts them.
+        - At most 5,000 heap blocks, as DHAT's `Total:` line counts them.
+        - At most 100 write system calls, `syscw` in `/proc/self/io`.
+
+        And everything else works as it does now:
+
+        - A last line without a newline counts like any other.
+        - A broken line stops the program with an error that names the line and what's wrong, word for word as now: `line 2: no price`, `line 3: bad quantity: invalid digit found in string`.
+        - A report that can't be written makes the program fail, even a short one: try `> /dev/full`.
+      hints:
+        - "Measure before you change anything, and after each change. A `[profile.profiling]` with `inherits = \"release\"` and `debug = \"line-tables-only\"` lets `cg_annotate` and DHAT name the lines. DHAT's output file is JSON: each entry of its `pps` list is a place that allocated, with its block count in `tbk`."
+        - "5,000 allocations for 100,000 lines means nothing may allocate once per line, and that includes the error messages of lines that have no error. Each product is new only once."
+        - "A program can read its own `syscw` from `/proc/self/io` at the end of `main`, and print it with `eprintln!`, so that stdout stays the report."
+      folder: /home/learner/lab/exam_orders
+      setup: |
+        @include shared/exam.sh
+        orders /home/learner/lab/exam_orders
+      checks:
+        - name: The report on orders.log is the same
+          run: |
+            @include shared/exam.sh
+            orders_bin || exit 0
+            s=$($b orders.log 2>/dev/null | md5sum | cut -d ' ' -f 1)
+            [ "$s" = 2d3be134f850468d91fa83fff379800c ] && echo "report: same" || echo "report: different, starting with: $($b orders.log 2>&1 | head -n 1)"
+          expect: "report: same"
+          timeout: 240
+        - name: A last line without a newline counts, and a broken line names its line and what's wrong
+          run: |
+            @include shared/exam.sh
+            orders_bin || exit 0
+            printf '100007 sku-0001 3 250\n100014 sku-0002 4 120' > short.log
+            printf '100007 sku-0001 3 250\n100014 sku-0002 4\n100021 sku-0003 5 99\n' > missing.log
+            printf '100007 sku-0001 3 250\n100014 sku-0002 4 120\n100021 sku-0003 x5 99\n' > bad.log
+            short=$($b short.log 2>&1 | paste -s -d '|' -)
+            $b missing.log >/dev/null 2>err1.txt && s1="exits 0" || s1=fails
+            $b bad.log >/dev/null 2>err2.txt && s2="exits 0" || s2=fails
+            m1=$(grep -c 'line 2: no price' err1.txt)
+            m2=$(grep -c 'line 3: bad quantity: invalid digit found in string' err2.txt)
+            echo "short.log: $short; no price: $m1, $s1; bad quantity: $m2, $s2"
+          expect: "short.log: 2 customers, 2 products|100007 1 7.50|100014 1 4.80; no price: 1, fails; bad quantity: 1, fails"
+          timeout: 240
+        - name: A report that can't be written fails, even a short one
+          run: |
+            @include shared/exam.sh
+            orders_bin || exit 0
+            printf '100007 sku-0001 3 250\n100014 sku-0002 4 120\n' > short.log
+            $b short.log >/dev/full 2>/dev/null && echo "to /dev/full: exits 0" || echo "to /dev/full: fails"
+          expect: "to /dev/full: fails"
+          timeout: 240
+        - name: At most 200 million instructions
+          run: |
+            @include shared/exam.sh
+            orders_bin || exit 0
+            i=$(valgrind --tool=cachegrind --cachegrind-out-file=/dev/null $b orders.log 2>&1 >/dev/null | awk '/I *refs/ { gsub(/,/, "", $NF); print $NF }')
+            [ -n "$i" ] || { echo "cachegrind printed no count"; exit 0; }
+            [ "$i" -le 200000000 ] && echo "instructions: at most 200 million" || echo "instructions: $i, more than 200 million"
+          expect: "instructions: at most 200 million"
+          timeout: 300
+        - name: At most 5,000 heap blocks
+          run: |
+            @include shared/exam.sh
+            orders_bin || exit 0
+            h=$(valgrind --tool=dhat --dhat-out-file=/dev/null $b orders.log 2>&1 >/dev/null | awk '/Total:/ { gsub(/,/, "", $(NF-1)); print $(NF-1) }')
+            [ -n "$h" ] || { echo "DHAT printed no total"; exit 0; }
+            [ "$h" -le 5000 ] && echo "heap blocks: at most 5,000" || echo "heap blocks: $h, more than 5,000"
+          expect: "heap blocks: at most 5,000"
+          timeout: 300
+        - name: At most 100 write calls
+          run: |
+            @include shared/exam.sh
+            orders_bin || exit 0
+            syscw() { w=; while read -r k n; do [ "$k" = "syscw:" ] && w=$n; done < /proc/$$/io; }
+            syscw; a=$w
+            $b orders.log >/dev/null 2>&1
+            syscw; z=$w
+            [ -n "$a" ] && [ -n "$z" ] || { echo "can't read /proc/$$/io"; exit 0; }
+            n=$((z - a))
+            [ "$n" -le 100 ] && echo "write calls: at most 100" || echo "write calls: $n, more than 100"
+          expect: "write calls: at most 100"
+          timeout: 240
+      solution: |
+        cd /home/learner/lab/exam_orders
+        cat > src/main.rs <<'RS'
+        //! Orders: each customer's orders and spending, from a shop's order log, and how many different
+        //! products were sold.
+
+        use std::collections::{HashMap, HashSet};
+        use std::env;
+        use std::error::Error;
+        use std::fs::File;
+        use std::io::{self, BufRead, BufReader, BufWriter, Write};
+
+        /// One customer's totals.
+        #[derive(Default)]
+        struct Totals {
+            orders: u64,
+            cents: u64,
+        }
+
+        /// One line of the log: the customer, the product, the quantity and the unit price in cents.
+        fn parse(line: &str, n: usize) -> Result<(u64, &str, u64, u64), String> {
+            let mut fields = line.split(' ');
+            let customer = fields.next().ok_or_else(|| format!("line {n}: no customer"))?;
+            let product = fields.next().ok_or_else(|| format!("line {n}: no product"))?;
+            let quantity = fields.next().ok_or_else(|| format!("line {n}: no quantity"))?;
+            let price = fields.next().ok_or_else(|| format!("line {n}: no price"))?;
+            let customer = customer
+                .parse()
+                .map_err(|e| format!("line {n}: bad customer: {e}"))?;
+            let quantity = quantity
+                .parse()
+                .map_err(|e| format!("line {n}: bad quantity: {e}"))?;
+            let price = price
+                .parse()
+                .map_err(|e| format!("line {n}: bad price: {e}"))?;
+            Ok((customer, product, quantity, price))
+        }
+
+        fn main() -> Result<(), Box<dyn Error>> {
+            let file = env::args().nth(1).ok_or("usage: exam_orders FILE")?;
+            let mut reader = BufReader::new(File::open(file)?);
+            let mut totals: HashMap<u64, Totals> = HashMap::new();
+            let mut products: HashSet<String> = HashSet::new();
+            let mut line = String::new();
+            let mut n = 0;
+            while reader.read_line(&mut line)? != 0 {
+                n += 1;
+                let (customer, product, quantity, price) = parse(line.trim_end(), n)?;
+                let t = totals.entry(customer).or_default();
+                t.orders += 1;
+                t.cents += quantity * price;
+                if !products.contains(product) {
+                    products.insert(product.to_string());
+                }
+                line.clear();
+            }
+            let mut customers: Vec<(u64, Totals)> = totals.into_iter().collect();
+            customers.sort_by_key(|&(customer, _)| customer);
+            let mut out = BufWriter::new(io::stdout().lock());
+            writeln!(out, "{} customers, {} products", customers.len(), products.len())?;
+            for (customer, t) in customers {
+                writeln!(out, "{customer} {} {}.{:02}", t.orders, t.cents / 100, t.cents % 100)?;
+            }
+            out.flush()?;
+            Ok(())
+        }
+        RS
+        cargo build --release
+        target/release/exam_orders orders.log > report.txt && head -n 3 report.txt
+        valgrind --tool=cachegrind --cachegrind-out-file=/dev/null target/release/exam_orders orders.log 2>&1 >/dev/null | grep 'I *refs'
+        valgrind --tool=dhat --dhat-out-file=/dev/null target/release/exam_orders orders.log 2>&1 >/dev/null | grep 'Total:'
+
+    - id: p-kernels
+      title: Two kernels, measured
+      goal: |
+        `~/lab/exam_pixels` is a library with two image kernels, and a program that runs them. `apply_table` replaces each pixel with its entry in a lookup table. `total_luma` adds up the pixels' brightness with `weight`, from the team's own `luma` crate in `~/lab/exam_pixels/luma`. Both are slower than they should be.
+
+        - First, before changing anything, benchmark them with criterion: a group named `kernels`, with the IDs `apply_table/65536` and `total_luma/65536`, each on 65,536 pixels. Save that run as a baseline named `before`.
+        - `apply_table`'s machine code, in a release build, has no call to `panic_bounds_check`. No `unsafe` code and no `get_unchecked`. A table with fewer than 256 entries still panics.
+        - `total_luma`'s machine code calls no function: `luma::weight` is inlined into it. It still uses `luma::weight`, rather than a copy of its code.
+        - Then compare with `before`, and leave that baseline as it is. `total_luma` gets at least twice as fast.
+
+        `cargo run --release` prints what it prints now. Keep `#[inline(never)]` and `#[unsafe(no_mangle)]` on both kernels, so that their machine code stays in functions of their own, under those names.
+      hints:
+        - "`cargo bench -- OPTIONS` passes the options to every benchmark harness in the package. The benchmarking lesson's `Unrecognized option` came from the library's harness, and this package has a program too, with a harness of its own."
+        - "`objdump -d -C --no-show-raw-insn --disassemble=apply_table target/release/exam_pixels` shows one function. The check stays because the compiler can't prove that `pixels[i] as usize` is less than `table.len()`."
+        - "A function from another crate can be inlined only where its code is available: with `#[inline]` on it, or with LTO in the profile that builds the program."
+      folder: /home/learner/lab/exam_pixels
+      setup: |
+        @include shared/exam.sh
+        pixels /home/learner/lab/exam_pixels
+      checks:
+        - name: The kernels compute what they did, and a table shorter than 256 panics
+          run: |
+            sy-test /home/learner/lab/exam_pixels <<'RS'
+            use exam_pixels::{apply_table, total_luma};
+
+            #[test]
+            fn apply_table_maps_each_pixel() {
+                let table: Vec<u8> = (0..=255u8).map(|v| v / 2).collect();
+                let mut pixels = vec![0, 1, 100, 255];
+                apply_table(&mut pixels, &table);
+                assert_eq!(pixels, vec![0, 0, 50, 127]);
+            }
+
+            #[test]
+            #[should_panic]
+            fn a_short_table_panics() {
+                let table = [0u8; 255];
+                let mut pixels = vec![255u8];
+                apply_table(&mut pixels, &table);
+            }
+
+            #[test]
+            fn total_luma_weighs_each_pixel() {
+                assert_eq!(total_luma(&[0, 16, 235, 255, 125]), 636);
+            }
+            RS
+          expect: ok
+          timeout: 180
+        - name: The program prints what it did
+          run: |
+            cd /home/learner/lab/exam_pixels || exit 1
+            out=$(cargo run --offline -q --release --target-dir /var/tmp/exam-pixels-target 2>/dev/null | paste -s -d '|' -)
+            echo "${out:-nothing}"
+          expect: "pixel 1000: 167|total luma: 8458752"
+          timeout: 180
+        - name: apply_table has no bounds check, and no unsafe code
+          run: |
+            cd /home/learner/lab/exam_pixels || exit 1
+            cargo build --offline -q --release --target-dir /var/tmp/exam-pixels-target 2>/dev/null || { echo "cargo build --release fails"; exit 0; }
+            objdump -d -C --no-show-raw-insn --disassemble=apply_table /var/tmp/exam-pixels-target/release/exam_pixels | sed -n '/<apply_table>:/,$p' > /var/tmp/exam-pixels-apply.txt
+            [ -s /var/tmp/exam-pixels-apply.txt ] || { echo "the program has no function named apply_table"; exit 0; }
+            c=$(grep -c panic_bounds_check /var/tmp/exam-pixels-apply.txt)
+            u=$(grep -r -l -E 'unsafe[[:space:]]*\{|get_unchecked' src luma/src 2>/dev/null | tr '\n' ' ')
+            echo "bounds-check calls: $c; unsafe code: ${u:-none}"
+          expect: "bounds-check calls: 0; unsafe code: none"
+          timeout: 180
+        - name: total_luma calls no function, and luma::weight still decides the weights
+          run: |
+            cd /home/learner/lab/exam_pixels || exit 1
+            cargo build --offline -q --release --target-dir /var/tmp/exam-pixels-target 2>/dev/null || { echo "cargo build --release fails"; exit 0; }
+            objdump -d -C --no-show-raw-insn --disassemble=total_luma /var/tmp/exam-pixels-target/release/exam_pixels | sed -n '/<total_luma>:/,$p' > /var/tmp/exam-pixels-total.txt
+            [ -s /var/tmp/exam-pixels-total.txt ] || { echo "the program has no function named total_luma"; exit 0; }
+            calls=$(grep -E '[[:space:]]bl[[:space:]]' /var/tmp/exam-pixels-total.txt | sed 's/.*<//; s/>.*//' | sort -u | paste -s -d ' ' -)
+            rm -rf /var/tmp/exam-pixels-probe && mkdir -p /var/tmp/exam-pixels-probe
+            rsync -a --exclude target --exclude .git /home/learner/lab/exam_pixels/ /var/tmp/exam-pixels-probe/
+            cd /var/tmp/exam-pixels-probe
+            sed -i 's/219/200/g' luma/src/lib.rs
+            mkdir -p examples && printf 'fn main() {\n    println!("{}", exam_pixels::total_luma(&[235]));\n}\n' > examples/exam_probe.rs
+            w=$(cargo run --offline -q --release --example exam_probe --target-dir /var/tmp/exam-pixels-target 2>/dev/null)
+            [ "$w" = 279 ] && luma=yes || luma="no, with 200 for 219 in luma, total_luma(&[235]) gave ${w:-nothing}, not 279"
+            echo "total_luma calls: ${calls:-nothing}; luma::weight decides: $luma"
+          expect: "total_luma calls: nothing; luma::weight decides: yes"
+          timeout: 240
+        - name: The benchmarks are kernels/apply_table/65536 and kernels/total_luma/65536, each running its function, and cargo test --benches passes
+          run: |
+            [ -f /home/learner/lab/exam_pixels/Cargo.toml ] || { echo "there is no ~/lab/exam_pixels/Cargo.toml"; exit 0; }
+            rm -rf /var/tmp/exam-pixels-probe && mkdir -p /var/tmp/exam-pixels-probe
+            rsync -a --exclude target --exclude .git /home/learner/lab/exam_pixels/ /var/tmp/exam-pixels-probe/
+            cd /var/tmp/exam-pixels-probe
+            cat > src/lib.rs <<'RS'
+            pub fn apply_table(pixels: &mut [u8], table: &[u8]) {
+                eprintln!("called apply_table {}", pixels.len());
+                let _ = table;
+            }
+
+            pub fn total_luma(pixels: &[u8]) -> u64 {
+                eprintln!("called total_luma {}", pixels.len());
+                pixels.len() as u64
+            }
+            RS
+            out=$(cargo test --offline --benches --target-dir /var/tmp/exam-pixels-target 2>&1) || { echo "cargo test --benches fails: $(printf '%s\n' "$out" | grep -m 1 -E '^error|panicked')"; exit 0; }
+            pairs=$(printf '%s\n' "$out" | awk '/^Testing /{id=$2} /^called /{print id "=" $2 " " $3}' | sort -u | paste -s -d ' ' -)
+            n=$(printf '%s\n' "$out" | grep -c '^Success')
+            echo "${pairs:-no calls}; passed: $n"
+          expect: "kernels/apply_table/65536=apply_table 65536 kernels/total_luma/65536=total_luma 65536; passed: 2"
+          timeout: 300
+        - name: The before baseline holds both benchmarks, from before the fix, and total_luma's latest run is at least twice as fast
+          run: |
+            python3 - <<'PY'
+            import json
+
+            d = "/home/learner/lab/exam_pixels/target/criterion/kernels"
+
+            def mean(bench, name):
+                try:
+                    with open(f"{d}/{bench}/65536/{name}/estimates.json") as f:
+                        return json.load(f)["mean"]["point_estimate"]
+                except (OSError, ValueError, KeyError, TypeError):
+                    return None
+
+            have = [b for b in ("apply_table", "total_luma") if mean(b, "before") is not None]
+            before, latest = mean("total_luma", "before"), mean("total_luma", "new")
+            if before is None or latest is None:
+                speed = "no before and latest run to compare"
+            elif before >= 2 * latest:
+                speed = "at least twice as fast as before"
+            else:
+                speed = f"{before / latest:.2f} times as fast as before"
+            print(f"before: {' '.join(have) or 'nothing'}; total_luma: {speed}")
+            PY
+          expect: "before: apply_table total_luma; total_luma: at least twice as fast as before"
+      solution: |
+        cd /home/learner/lab/exam_pixels
+        cargo add --dev criterion
+        printf '\n[[bench]]\nname = "kernels"\nharness = false\n\n[lib]\nbench = false\n\n[[bin]]\nname = "exam_pixels"\nbench = false\n' >> Cargo.toml
+        mkdir -p benches
+        cat > benches/kernels.rs <<'RS'
+        use std::hint::black_box;
+
+        use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
+        use exam_pixels::{apply_table, total_luma};
+
+        fn kernels(c: &mut Criterion) {
+            let size = 65536usize;
+            let pixels: Vec<u8> = (0..size).map(|i| (i * 7 % 256) as u8).collect();
+            let table: Vec<u8> = (0..=255u8).map(|v| 255 - v).collect();
+            let mut group = c.benchmark_group("kernels");
+            group.bench_with_input(BenchmarkId::new("apply_table", size), &pixels, |b, pixels| {
+                let mut work = pixels.clone();
+                b.iter(|| apply_table(black_box(&mut work), black_box(&table)))
+            });
+            group.bench_with_input(BenchmarkId::new("total_luma", size), &pixels, |b, pixels| {
+                b.iter(|| total_luma(pixels))
+            });
+            group.finish();
+        }
+
+        criterion_group!(benches, kernels);
+        criterion_main!(benches);
+        RS
+        cargo bench -- --warm-up-time 1 --measurement-time 1 --save-baseline before
+        cat > src/lib.rs <<'RS'
+        //! Pixels: a lookup table applied to an image, and the image's total brightness.
+
+        /// Replaces each pixel with its entry in `table`, a lookup table of 256 levels.
+        ///
+        /// # Panics
+        ///
+        /// If `table` has fewer than 256 entries.
+        #[inline(never)]
+        #[unsafe(no_mangle)]
+        pub fn apply_table(pixels: &mut [u8], table: &[u8]) {
+            let table = &table[..256];
+            for p in pixels.iter_mut() {
+                *p = table[*p as usize];
+            }
+        }
+
+        /// The pixels' total brightness, each pixel weighted by [`luma::weight`].
+        #[inline(never)]
+        #[unsafe(no_mangle)]
+        pub fn total_luma(pixels: &[u8]) -> u64 {
+            pixels.iter().map(|&p| luma::weight(p)).sum()
+        }
+        RS
+        cat > luma/src/lib.rs <<'RS'
+        //! Luma: how bright a pixel looks.
+
+        /// A pixel's brightness from 0 to 255. Video levels run from 16, black, to 235, white: `weight`
+        /// stretches them to the full range.
+        #[inline]
+        pub fn weight(p: u8) -> u64 {
+            let p = p.clamp(16, 235) - 16;
+            u64::from(p) * 255 / 219
+        }
+        RS
+        cargo bench -- --warm-up-time 1 --measurement-time 1 --baseline before
+        objdump -d -C --no-show-raw-insn --disassemble=apply_table target/release/exam_pixels | grep -c panic_bounds_check
+        objdump -d -C --no-show-raw-insn --disassemble=total_luma target/release/exam_pixels | grep -c -E '[[:space:]]bl[[:space:]]'
+        cargo run --release
+
+    - id: p-build
+      title: Builds the team ships
+      goal: |
+        `~/lab/exam_stamp` prints Unix timestamps as dates, each with the seconds since the one before: `exam_stamp 1700000000 1700003600`. It uses `clap` and `chrono`. Set its builds up:
+
+        - Fewer crates: at most 13 packages in `cargo tree --prefix none -e normal`, `exam_stamp` included, against 21 now. Turn off `chrono`'s and `clap`'s default features, and turn on only what the program needs. `--help` and the dates stay the same. The tip for a misspelled option may go.
+        - A profile named `dist`, for the binaries the team ships: everything `release` has, plus fat LTO, one codegen unit, abort on panic, and no symbols.
+        - `release` stays as it is: no LTO, codegen units or symbols setting of its own, and a panic unwinds.
+        - Dev builds: line tables only for `exam_stamp`, and no debug info for its dependencies.
+        - Every build links with `lld`, set up in the project's own `.cargo/config.toml`.
+
+        Leave `src/main.rs` as it is.
+      hints:
+        - "`cargo tree -f '{p} {f}' --depth 1` shows the features each dependency is built with, and `cargo tree -e normal -i NAME` why a package is there. Save `--help` and some dates before you start, to compare."
+        - "A custom profile starts from another with `inherits`, and `cargo build --profile NAME -v` shows the `-C` flags it gives rustc. `[profile.dev.package.\"*\"]` sets options for the dependencies alone."
+        - "Rust ships `lld` as `rust-lld`, with an `ld.lld` wrapper in `$(rustc --print sysroot)/lib/rustlib/aarch64-unknown-linux-gnu/bin/gcc-ld`. `readelf -p .comment` shows which linker made a binary."
+      folder: /home/learner/lab/exam_stamp
+      setup: |
+        @include shared/exam.sh
+        stamp /home/learner/lab/exam_stamp
+      checks:
+        - name: At most 13 packages, and --help and the dates are the same
+          run: |
+            @include shared/exam.sh
+            cd /home/learner/lab/exam_stamp 2>/dev/null || { echo "there is no ~/lab/exam_stamp"; exit 0; }
+            n=$(cargo tree --offline --prefix none -e normal 2>/dev/null | sed 's/ (\*)$//' | sort -u | wc -l)
+            stamp_probe || exit 0
+            cargo build --offline -q --release --target-dir $T 2>/dev/null || { echo "cargo build --release fails"; exit 0; }
+            b=$T/release/exam_stamp
+            h=$($b --help | md5sum | cut -d ' ' -f 1)
+            o=$({ $b 1700000000 1700003600 1699999000 -86400; $b -f '%d %b %Y' 0 86400; } | md5sum | cut -d ' ' -f 1)
+            [ "$h" = d8c7cc8a8706f3dcbb661c14fe03192f ] && h=same || h=different
+            [ "$o" = f2c692bbaead6a30f9d3fb70f24e3435 ] && o=same || o=different
+            [ "$n" -gt 0 ] && [ "$n" -le 13 ] && p="at most 13" || p="$n"
+            echo "packages: $p; help: $h; dates: $o"
+          expect: "packages: at most 13; help: same; dates: same"
+          timeout: 300
+        - name: dist is release with fat LTO, one codegen unit, abort on panic and no symbols
+          run: |
+            @include shared/exam.sh
+            stamp_probe || exit 0
+            log=$(cargo build --offline --profile dist -v --target-dir $T 2>&1) || { echo "cargo build --profile dist fails: $(printf '%s\n' "$log" | grep -m 1 -E '^error')"; exit 0; }
+            f=$(printf '%s\n' "$log" | grep 'Running' | grep -- '--crate-name exam_stamp' | grep -o -E -- '-C [a-z-]+(=[^ `]+)?' | sed 's/^-C //; s/^lto$/lto=fat/')
+            y() { printf '%s\n' "$f" | grep -q -x -- "$1" && echo yes || echo no; }
+            symbols=some; nm $T/dist/exam_stamp 2>&1 | grep -q 'no symbols' && symbols=none
+            $T/dist/exam_stamp 99999999999999 >/dev/null 2>&1; s=$?
+            echo "opt-level=3: $(y opt-level=3); lto=fat: $(y lto=fat); codegen-units=1: $(y codegen-units=1); panic=abort: $(y panic=abort); symbols: $symbols; panic exit status: $s"
+          expect: "opt-level=3: yes; lto=fat: yes; codegen-units=1: yes; panic=abort: yes; symbols: none; panic exit status: 134"
+          timeout: 300
+        - name: release is as it was, and a panic unwinds
+          run: |
+            @include shared/exam.sh
+            stamp_probe || exit 0
+            log=$(cargo build --offline --release -v --target-dir $T 2>&1) || { echo "cargo build --release fails: $(printf '%s\n' "$log" | grep -m 1 -E '^error')"; exit 0; }
+            f=$(printf '%s\n' "$log" | grep 'Running' | grep -- '--crate-name exam_stamp' | grep -o -E -- '-C [a-z-]+(=[^ `]+)?' | sed 's/^-C //')
+            changed=$(printf '%s\n' "$f" | grep -E '^(lto|codegen-units|panic|strip=symbols|opt-level=[^3])' | paste -s -d ' ' -)
+            $T/release/exam_stamp 99999999999999 >/dev/null 2>&1; s=$?
+            echo "release's settings changed: ${changed:-none}; panic exit status: $s"
+          expect: "release's settings changed: none; panic exit status: 101"
+          timeout: 300
+        - name: A dev build has line tables for exam_stamp, and no debug info for its dependencies
+          run: |
+            @include shared/exam.sh
+            stamp_probe || exit 0
+            log=$(cargo build --offline -v --target-dir $T 2>&1) || { echo "cargo build fails: $(printf '%s\n' "$log" | grep -m 1 -E '^error')"; exit 0; }
+            d() { printf '%s\n' "$log" | grep 'Running' | grep -- "--crate-name $1 " | grep -o -E -- '-C (debuginfo|strip)=[^ `]+' | paste -s -d ' ' -; }
+            echo "exam_stamp: $(d exam_stamp); chrono: $(d chrono); clap_builder: $(d clap_builder)"
+          expect: "exam_stamp: -C debuginfo=line-tables-only; chrono: -C strip=debuginfo; clap_builder: -C strip=debuginfo"
+          timeout: 300
+        - name: The project's .cargo/config.toml makes dev and dist builds link with lld
+          run: |
+            @include shared/exam.sh
+            stamp_probe || exit 0
+            [ -f .cargo/config.toml ] && cfg=yes || cfg=no
+            cargo build --offline -q --target-dir $T 2>/dev/null || { echo "cargo build fails"; exit 0; }
+            cargo build --offline -q --profile dist --target-dir $T 2>/dev/null || { echo "cargo build --profile dist fails"; exit 0; }
+            l() { readelf -p .comment "$1" 2>/dev/null | grep -q 'Linker: LLD' && echo LLD || echo "not LLD"; }
+            echo "project's .cargo/config.toml: $cfg; dev: $(l $T/debug/exam_stamp); dist: $(l $T/dist/exam_stamp)"
+          expect: "project's .cargo/config.toml: yes; dev: LLD; dist: LLD"
+          timeout: 300
+      solution: |
+        cd /home/learner/lab/exam_stamp
+        cargo add chrono --no-default-features --features alloc
+        cargo add clap --no-default-features --features std,derive,help,usage,error-context
+        cat >> Cargo.toml <<'TOML'
+
+        [profile.dev]
+        debug = "line-tables-only"
+
+        [profile.dev.package."*"]
+        debug = false
+
+        [profile.dist]
+        inherits = "release"
+        lto = "fat"
+        codegen-units = 1
+        panic = "abort"
+        strip = "symbols"
+        TOML
+        mkdir -p .cargo
+        printf '[target.aarch64-unknown-linux-gnu]\nrustflags = ["-C", "link-arg=-fuse-ld=lld", "-C", "link-arg=-B%s/lib/rustlib/aarch64-unknown-linux-gnu/bin/gcc-ld"]\n' "$(rustc --print sysroot)" > .cargo/config.toml
+        cargo tree --prefix none -e normal | sed 's/ (\*)$//' | sort -u | wc -l
+        cargo build --profile dist
+        readelf -p .comment target/dist/exam_stamp
+        target/dist/exam_stamp 1700000000 1700003600

@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "description": "Learn by doing: short lessons, a real terminal in a private sandbox, and exams that grade what you actually did.",
-  "packageManager": "bun@1.3.10",
+  "packageManager": "bun@1.4.2",
   "workspaces": [
     "apps/*",
     "packages/*",

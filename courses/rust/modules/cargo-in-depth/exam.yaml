@@ -1,0 +1,999 @@
+id: cargo-in-depth-exam
+title: "[[cargo-in-depth]] exam: Cargo in depth"
+intro: |
+  The practical part asks you to give a program a profile of its own and settings for its dependencies; to turn two packages into a workspace that shares a version, dependencies and one lock file, with a feature; and to publish a library whose build script reads a data file to `sy`, then a new version of it.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: rp-dev-flags
+    question: "Which `-C` options does Cargo pass to rustc for your package in a plain `cargo build`, with the dev profile as it comes?"
+    options:
+      - text: "`-C debuginfo=2`, and no `-C opt-level`"
+        correct: true
+      - "`-C opt-level=0` and `-C debuginfo=2`"
+      - "`-C opt-level=3` and `-C strip=debuginfo`"
+      - "None: the dev profile is rustc's defaults"
+    explain: "rustc's own default `opt-level` is 0, which is dev's, so Cargo doesn't pass it. Dev's debug information is full, `-C debuginfo=2`. The release build passed `-C opt-level=3` and `-C strip=debuginfo`."
+
+  - id: rp-opt1-assertions
+    question: "`[profile.dev]` has `opt-level = 1`. Which flag does Cargo pass with `-C opt-level=1` that the plain dev build didn't need?"
+    options:
+      - text: "`-C debug-assertions=on`"
+        correct: true
+      - "`-C overflow-checks=off`"
+      - "`-C debuginfo=1`"
+      - "`-C codegen-units=1`"
+    explain: "rustc turns debug assertions on by itself only when it doesn't optimize. With `opt-level = 1`, Cargo passes `-C debug-assertions=on`, to keep dev's debug assertions, and `debug_assert!` with them, on."
+
+  - id: rp-test-panic
+    question: "`[profile.dev]` has `panic = \"abort\"`. A `#[should_panic]` test calls a function that panics. What does `cargo test` report?"
+    options:
+      - text: "The test passes: tests ignore the `panic` setting, and the harness catches the panic"
+        correct: true
+      - "The test process aborts, and `cargo test` reports a crash"
+      - "The test fails: with `abort`, a panic can't be caught"
+      - "It doesn't compile: `#[should_panic]` needs `panic = \"unwind\"`"
+    explain: "\"Tests, benchmarks, build scripts, and proc macros ignore the panic setting. The rustc test harness currently requires unwind behavior.\" `cargo test -v` passed no `-C panic`."
+
+  - id: rp-abort-status
+    question: "A program built with `panic = \"abort\"` panics. What's its exit status on Linux?"
+    options:
+      - text: "134: 128 plus 6, the number of `SIGABRT`"
+        correct: true
+      - "101, as with any panic"
+      - "1"
+      - "0: the process ends before it can set one"
+    explain: "An unwinding panic exits with 101. An abort ends the process with the signal `SIGABRT`, and the shell reports 128 plus its number: the release build printed `Aborted` and exited with 134."
+
+  - id: rp-custom-inherits
+    question: "`Cargo.toml` has `[profile.dist]` with `lto = true`, and nothing else. What does `cargo build --profile dist` do?"
+    options:
+      - text: "It stops: `dist` is missing an `inherits` directive"
+        correct: true
+      - "It builds with release's settings and `lto`: a custom profile inherits release"
+      - "It builds with dev's settings and `lto`"
+      - "It builds into `target/release`, with `lto`"
+    explain: "\"When defining a custom profile, you must specify the inherits key to specify which profile the custom profile inherits settings from when the setting is not specified.\" Only `dev` and `release` need no `inherits`."
+
+  - id: rp-package-panic
+    question: "What does Cargo say about `[profile.release.package.\"*\"]` with `panic = \"unwind\"`?"
+    options:
+      - text: "An error: Cargo says `panic` may not be specified in a `package` profile"
+        correct: true
+      - "Nothing: the dependencies unwind, and the package aborts"
+      - "A warning, and it ignores the setting"
+      - "Nothing: `\"*\"` matches no package"
+    explain: "\"Overrides cannot specify the panic, lto, or rpath settings.\" A program unwinds or aborts as a whole."
+
+  - id: rp-strip
+    question: "What does `strip = true` in a profile pass to rustc?"
+    options:
+      - text: "`-C strip=symbols`, which removes the symbol table as well as the debug information"
+        correct: true
+      - "`-C strip=debuginfo`, which removes the debug information only"
+      - "`-C debuginfo=0`, so there's nothing to strip"
+      - "Nothing: Cargo runs the `strip` program after linking"
+    explain: "\"strip = true is equivalent to strip = \"symbols\".\" After it, `nm` found `no symbols`. Release's default, `-C strip=debuginfo`, strips the standard library's debug information only."
+
+  - id: dp-zero-range
+    question: "Which versions does the requirement `\"0.2.3\"` accept?"
+    options:
+      - text: "`>=0.2.3, <0.3.0`"
+        correct: true
+      - "`>=0.2.3, <1.0.0`"
+      - "`=0.2.3`"
+      - "`>=0.2.3, <0.2.4`"
+    explain: "It's a caret requirement, `^0.2.3`. \"Versions are considered compatible if their left-most non-zero major/minor/patch component is the same\": below 1.0, the minor number is the breaking one."
+
+  - id: dp-compare-list
+    question: "A crate has the versions 0.2.0, 1.0.0, 1.0.1 and 1.1.0. Which does `version = \">=0.2, <1.1\"` get?"
+    options:
+      - text: "1.0.1"
+        correct: true
+      - "0.2.0"
+      - "1.1.0"
+      - "None: a requirement can't have two comparisons"
+    explain: "Every requirement in a list separated by commas has to hold, and Cargo picks the newest version that meets them all. sy-palette, with the same versions, got 1.0.1."
+
+  - id: dp-rename
+    question: "`[dependencies]` has `palette1 = { version = \"1\", registry = \"sy\", package = \"sy-palette\" }` and `sy-palette = { version = \"2\", registry = \"sy\" }`. What does the code call?"
+    options:
+      - text: "`palette1::hex` for 1.x, and `sy_palette::hex` for 2.x"
+        correct: true
+      - "Only `sy_palette::hex`: the two lines are one dependency"
+      - "`sy_palette::v1::hex` and `sy_palette::hex`"
+      - "Nothing: Cargo refuses two versions of one crate"
+    explain: "A dependency's key is the name the code uses, and `package` names the crate. Two versions in one build are possible because 1.x and 2.x aren't compatible. To the compiler they're two crates, whose types don't mix."
+
+  - id: dp-path-version
+    question: "`shades = { version = \"0.2\", path = \"../shades\" }`, and the package in `../shades` is 0.1.0. What does `cargo build` do?"
+    options:
+      - text: "It stops: the version is checked against the folder's, and `0.2` doesn't accept 0.1.0"
+        correct: true
+      - "It builds `../shades`: with `path`, the version is ignored"
+      - "It downloads shades 0.2 from crates.io"
+      - "It warns, and builds 0.1.0"
+    explain: "The error listed `candidate versions found which didn't match: 0.1.0` and `location searched: /home/learner/lab/shades`. The version is for publishing: the published package depends on the registry's shades."
+
+  - id: dp-dev-propagate
+    question: "`paint` has `tempfile` in `[dev-dependencies]`. Another package depends on `paint`. Does that package's `cargo test` compile `tempfile`?"
+    options:
+      - text: "No: `paint`'s dev-dependencies aren't passed on"
+        correct: true
+      - "Yes: it builds `paint`'s tests too"
+      - "Yes, but only in `cargo test`, not in `cargo build`"
+      - "Only with `--all-features`"
+    explain: "\"These dependencies are not propagated to other packages which depend on this package\". `cargo test` builds the package's own tests, with its own dev-dependencies, and `paint` as a normal dependency."
+
+  - id: dp-build-dep
+    question: "A package has sy-palette 1 in `[build-dependencies]` and sy-palette 2 in `[dependencies]`. Which does its build compile?"
+    options:
+      - text: "Both: 1.x for `build.rs`, and 2.x for the package"
+        correct: true
+      - "Only 2.x: `[dependencies]` wins"
+      - "Only 1.x: the build script runs first"
+      - "Neither: the resolver can't unify 1 and 2"
+    explain: "The build script and the package have their own dependencies: \"Build dependencies will likewise not be available to the package itself unless listed under the dependencies section as well.\" The lesson's build compiled sy-palette 1.1.0 for the script."
+
+  - id: dp-yanked-exact
+    question: "sy-palette 1.1.1 is yanked. A new package has `sy-palette = { version = \"=1.1.1\", registry = \"sy\" }` and no `Cargo.lock`. What does `cargo build` do?"
+    options:
+      - text: "It stops: `version 1.1.1 is yanked`"
+        correct: true
+      - "It builds with 1.1.1: `=` asks for it"
+      - "It builds with 1.1.0, the newest that isn't yanked"
+      - "It builds with 1.1.1, and warns"
+    explain: "The resolver ignores yanked releases \"unless they already exist in the Cargo.lock file or are explicitly requested by the --precise flag of cargo update.\" A requirement in `Cargo.toml` is neither."
+
+  - id: lr-lock-entry
+    question: "What does `Cargo.lock` hold for a dependency from a registry?"
+    options:
+      - text: "Its name, exact version, `source` and `checksum`, and what it depends on"
+        correct: true
+      - "Its name and the requirement from `Cargo.toml`"
+      - "Its name, its version and the URL it was downloaded from"
+      - "The crate's source, compressed"
+    explain: "The `source` is the registry's index, and the `checksum` the SHA-256 of the `.crate` file, which Cargo checks every download against. A path dependency has only its `name` and `version`."
+
+  - id: lr-update-all
+    question: "What does `cargo update`, with no package named, change?"
+    options:
+      - text: "Every package in `Cargo.lock`, each to the newest version its requirements accept"
+        correct: true
+      - "Only the dependencies listed in `Cargo.toml`"
+      - "The requirements in `Cargo.toml`, to the newest versions"
+      - "Every package, to its newest version, compatible or not"
+    explain: "The requirements in `Cargo.toml` stay as they are. `cargo update NAME` is \"a conservative update of the lockfile\": \"only the dependency specified by SPEC will be updated.\""
+
+  - id: lr-precise-yanked
+    question: "`cargo update sy-palette --precise 1.1.1` set sy-palette to a yanked version. Then `cargo update sy-palette` runs. Which version does the lock file get?"
+    options:
+      - text: "1.1.0: an update doesn't choose a yanked version, so it goes down"
+        correct: true
+      - "1.1.1: the lock file wins"
+      - "2.0.0, the newest"
+      - "1.1.1, with the warning again"
+    explain: "`--precise` took 1.1.1, with `warning: selected package `sy-palette@1.1.1` was yanked by the author`. The plain update printed `Downgrading` to 1.1.0."
+
+  - id: lr-build-rewrites
+    question: "`Cargo.lock` has sy-palette 1.1.0. Someone changes its requirement in `Cargo.toml` from `\"1\"` to `\"~1.0\"`. What does a plain `cargo build` do?"
+    options:
+      - text: "It resolves sy-palette again, to 1.0.1, and writes `Cargo.lock`"
+        correct: true
+      - "It builds with 1.1.0: the lock file wins"
+      - "It stops: the lock file doesn't match"
+      - "It moves to 1.0.0, the lowest version `~1.0` accepts"
+    explain: "A build changes the lock file when `Cargo.toml` asks for it, and only for what it asks: `Downgrading sy-palette v1.1.0 (registry `sy`) -> v1.0.1`. With `--locked`, it would stop."
+
+  - id: lr-ambiguous
+    question: "A build has sy-palette 1.0.1 and 2.0.0. What does `cargo tree -i sy-palette` do?"
+    options:
+      - text: "It fails: the name is ambiguous, and `sy-palette@1.0.1` would name one"
+        correct: true
+      - "It inverts the tree from both versions"
+      - "It inverts the tree from 2.0.0, the newest"
+      - "It prints `nothing to print`"
+    explain: "`specification `sy-palette` is ambiguous`. `NAME@VERSION` names one version, for `cargo tree -i` and for `cargo update` alike."
+
+  - id: lr-own-rust-version
+    question: "Your package has `rust-version = \"1.120\"`, and the toolchain is 1.99.0. What does `cargo build` do?"
+    options:
+      - text: "It stops: the package requires rustc 1.120"
+        correct: true
+      - "It warns, and builds"
+      - "It picks dependency versions for 1.120, and builds"
+      - "It installs Rust 1.120 first"
+    explain: "`gallery@0.1.0 requires rustc 1.120`. \"When your package is compiled on an unsupported toolchain, Cargo will report that as an error to the user.\" `--ignore-rust-version` builds anyway."
+
+  - id: ft-no-default
+    question: "A library's `[features]` has `hex = []`, `names = []` and `css = [\"hex\"]`, and no `default`. Which features does a plain `cargo build` turn on?"
+    options:
+      - text: "None"
+        correct: true
+      - "All three"
+      - "`hex`, which `css` needs"
+      - "The first one listed"
+    explain: "\"By default, all features are disabled unless explicitly enabled.\" A `default` feature is the way to have some on."
+
+  - id: ft-cfg-flag
+    question: "How does Cargo tell rustc that the feature `css` is on?"
+    options:
+      - text: "With `--cfg 'feature=\"css\"'`, which `#[cfg(feature = \"css\")]` reads"
+        correct: true
+      - "With an environment variable, which `#[cfg]` reads"
+      - "With a `features.rs` file in `OUT_DIR`"
+      - "With `-C feature=css`"
+    explain: "\"Cargo sets features in the package using the rustc --cfg flag\". `--check-cfg` lists every feature the package has, so rustc warns about a name that isn't one."
+
+  - id: ft-renamed
+    question: "`swatch` has `palette = [\"dep:sy-palette\"]`, and `poster` depends on `swatch` with `features = [\"sy-palette\"]`. What happens?"
+    options:
+      - text: "The build stops: `swatch` has no feature `sy-palette`"
+        correct: true
+      - "sy-palette is turned on: an optional dependency is always a feature"
+      - "`palette` is turned on, which turns sy-palette on"
+      - "The feature is ignored, with a warning"
+    explain: "\"If you specify the optional dependency with the dep: prefix anywhere in the [features] table, that disables the implicit feature.\" Cargo said `package `poster` depends on `swatch` with feature `sy-palette` but `swatch` does not have that feature`."
+
+  - id: ft-unify
+    question: "`poster` uses `swatch` with `default-features = false` and `features = [\"css\"]`. `border` uses it with its default features, which are `names`. Both are in one build. Which features does `swatch` have?"
+    options:
+      - text: "`css`, `hex` and `names`: the union"
+        correct: true
+      - "`css` and `hex` in one copy for `poster`, and `names` in another for `border`"
+      - "`css` and `hex`: `default-features = false` turns `names` off for everyone"
+      - "Only `names`: the defaults come first"
+    explain: "\"When a dependency is used by multiple packages, Cargo will use the union of all features enabled on that dependency when building it. This helps ensure that only a single copy of the dependency is used.\""
+
+  - id: ft-required
+    question: "The example `card` has `required-features = [\"css\"]`. What does `cargo run --example card` do without `--features css`?"
+    options:
+      - text: "It refuses, and says which features the example needs and how to pass them"
+        correct: true
+      - "It builds the example without `css`"
+      - "It turns `css` on by itself"
+      - "It runs the example's last build"
+    explain: "\"The required-features field can be used to disable specific Cargo targets if a feature is not enabled.\" With the features it named, the example ran."
+
+  - id: ft-dev-exception
+    question: "With resolver \"2\" or later, a crate is a normal dependency of your package, and also a dev-dependency that turns on its feature `extra`. Is it built with `extra` in `cargo build`?"
+    options:
+      - text: "No: a dev-dependency turns features on only for the targets that need it, such as tests"
+        correct: true
+      - "Yes: features are unified across the whole package"
+      - "Yes, and `cargo test` turns it off"
+      - "No, and `cargo test` doesn't turn it on either"
+    explain: "\"Dev-dependencies do not activate features unless building a Cargo target that needs them (like tests or examples).\" In such cases a crate can be built twice, with different features."
+
+  - id: ws-virtual-resolver
+    question: "Why does a virtual manifest set `resolver` itself?"
+    options:
+      - text: "It has no package, so there's no edition to choose the resolver from"
+        correct: true
+      - "Each member has its own resolver, and the root picks one of them"
+      - "It doesn't need to: Cargo takes the members' edition"
+      - "To choose which members a build in the root builds"
+    explain: "\"resolver must be set explicitly in virtual workspaces as they have no package.edition to infer it from resolver version.\" `3` is edition 2024's."
+
+  - id: ws-inherit-path
+    question: "The root has `[workspace.dependencies] blend = { path = \"crates/blend\" }`, and the member in `crates/report` has `blend.workspace = true`. Which folder does `report` get?"
+    options:
+      - text: "`crates/blend`, from the root: the path is relative to the root, where it's written"
+        correct: true
+      - "`crates/report/crates/blend`"
+      - "None: a path dependency can't be inherited"
+      - "Whichever `[patch]` names"
+    explain: "Each member that inherits it gets the right path, wherever the member is."
+
+  - id: ws-inherit-name
+    question: "Which key can't a member take from `[workspace.package]`?"
+    options:
+      - text: "`name`"
+        correct: true
+      - "`version`"
+      - "`edition`"
+      - "`license`"
+    explain: "Each package has its own name. The keys that can be inherited include `authors`, `description`, `documentation`, `edition`, `homepage`, `license`, `publish`, `readme`, `repository`, `rust-version` and `version`."
+
+  - id: ws-forbid
+    question: "`[workspace.lints.rust]` has `unsafe_code = \"forbid\"`, and a member has `[lints] workspace = true`. A function in it has `#[allow(unsafe_code)]` and an `unsafe` block. What happens?"
+    options:
+      - text: "Errors: `forbid` can't be relaxed by `allow`"
+        correct: true
+      - "It compiles: the `allow` on the function wins"
+      - "A warning"
+      - "It compiles: lints in `Cargo.toml` don't reach rustc"
+    explain: "`forbid` is `deny` that code can't relax: rustc reports `allow(unsafe_code) incompatible with previous forbid`, and the `unsafe` block. Cargo passes the lint as a flag, `-F unsafe-code`."
+
+  - id: ws-lints-optin
+    question: "The root has `[workspace.lints.rust]`. A member's `Cargo.toml` has no `[lints]` table. Do the lints apply to it?"
+    options:
+      - text: "No: a member takes them with `[lints] workspace = true`"
+        correct: true
+      - "Yes: workspace lints apply to every member"
+      - "Only in `cargo clippy`"
+      - "Only to the default members"
+    explain: "`[workspace.lints]` is inherited like `[workspace.package]`: by the members that ask. `cargo new` in such a workspace writes the `[lints]` table for you."
+
+  - id: ws-glob
+    question: "`members = [\"crates/*\"]`. What does `cargo new crates/swatches` add to `members`?"
+    options:
+      - text: "Nothing: the glob already takes it in"
+        correct: true
+      - "`\"crates/swatches\"`, after the glob"
+      - "It replaces the glob with a line for each folder"
+      - "It refuses: the folder isn't listed"
+    explain: "The Cargo Book recommends this layout: \"Keep all member packages in a flat directory (commonly crates/) and use a glob pattern for the members field\"."
+
+  - id: ws-two-majors
+    question: "In one workspace, `blend` depends on sy-palette 2 and `report` on sy-palette 1. What's in the root's `Cargo.lock`?"
+    options:
+      - text: "Both versions: 1.x and 2.x aren't compatible"
+        correct: true
+      - "2.0.0 only: a workspace has one version of each crate"
+      - "Nothing: the build fails, since the members disagree"
+      - "Neither: each member has its own lock file for it"
+    explain: "\"Cargo will ensure that every crate in every package in the workspace using the rand package will use the same version as long as they specify compatible versions of rand\". 1 and 2 aren't."
+
+  - id: bs-cwd
+    question: "A build script runs `fs::read_to_string(\"colors.txt\")`. Where does it look for the file?"
+    options:
+      - text: "In the package's root, next to `Cargo.toml`"
+        correct: true
+      - "In `OUT_DIR`"
+      - "In the folder `cargo build` was run from"
+      - "In `src`"
+    explain: "\"the build script's current directory is the root directory of the build script's package.\" The script printed `build.rs runs in /home/learner/lab/chart`."
+
+  - id: bs-out-dir-kept
+    question: "Does Cargo empty `OUT_DIR` before it runs a build script again?"
+    options:
+      - text: "No: the script writes its files over the old ones"
+        correct: true
+      - "Yes, every time"
+      - "Only for a release build"
+      - "Only when `build.rs` changed"
+    explain: "\"Cargo does not clean or reset OUT_DIR between builds\". `cargo clean` deletes it, with the rest of `target`."
+
+  - id: bs-env-not-watched
+    question: "`build.rs` reads `CHART_THEME`, and prints only `cargo::rerun-if-changed=build.rs`. After a plain `cargo build`, you run `CHART_THEME=dark cargo build`. Does the script run again?"
+    options:
+      - text: "No: nothing it watches changed, so the build keeps the first answer"
+        correct: true
+      - "Yes: Cargo watches every variable a script reads"
+      - "Yes: a new environment variable rebuilds every package"
+      - "No, and the build fails"
+    explain: "`cargo::rerun-if-env-changed=CHART_THEME` asks for a run when the variable changes. With it, `CHART_THEME=dark cargo run` ran the script and built the dark one."
+
+  - id: bs-cargo-error
+    question: "A build script prints `cargo::error=colors.txt is missing` and returns. What does Cargo do?"
+    options:
+      - text: "It shows the message, then `error: build script logged errors`, and stops the build"
+        correct: true
+      - "It shows it as a warning, and builds"
+      - "Nothing: only an exit status that isn't 0 stops a build"
+      - "It runs the script once more"
+    explain: "\"The error instruction tells Cargo to display an error after the build script has finished running, and then fail the build.\""
+
+  - id: bs-dep-warnings
+    question: "A crate from a registry has a build script that prints `cargo::warning=...`. Does a normal build of your package show it?"
+    options:
+      - text: "No: warnings are shown for path dependencies, or when the build fails"
+        correct: true
+      - "Yes, with the crate's name and version"
+      - "Only in a release build"
+      - "Yes, as an error"
+    explain: "\"Warnings are only shown for path dependencies (that is, those you’re working on locally), so for example warnings printed out in crates.io crates are not emitted by default, unless the build fails.\" `-vv` shows every crate's."
+
+  - id: bs-one-colon
+    question: "`cc` prints `cargo:rustc-link-lib=static=blend`, with one colon. What is it?"
+    options:
+      - text: "An instruction in the older form, which Cargo before 1.77 understands too"
+        correct: true
+      - "A line Cargo ignores, since it doesn't start with `cargo::`"
+      - "A warning"
+      - "An error from `cc`"
+    explain: "\"MSRV: 1.77 is required for cargo::KEY=VALUE syntax. To support older versions, use the cargo:KEY=VALUE syntax.\" It tells rustc to link `libblend.a`."
+
+  - id: bs-links
+    question: "Two packages in one build both have `links = \"z\"`. What does Cargo do?"
+    options:
+      - text: "It refuses: one package per `links` value"
+        correct: true
+      - "It links `z` twice"
+      - "It keeps the newer package's"
+      - "Nothing: `links` is only documentation"
+    explain: "\"Cargo requires that there is at most one package per links value\", so two copies of a native library never meet in one program."
+
+  - id: rg-orig
+    question: "A `.crate` file has `Cargo.toml` and `Cargo.toml.orig`. What's the difference?"
+    options:
+      - text: "`.orig` is the manifest you wrote, and `Cargo.toml` a normalized one, without `[patch]`, `[replace]` and `[workspace]`"
+        correct: true
+      - "`.orig` is the previous version's manifest"
+      - "`Cargo.toml` is yours, and `.orig` the registry's copy"
+      - "Nothing: `.orig` is a backup"
+    explain: "The normalized one has every setting Cargo had to work out written out, so that every version of Cargo reads it the same."
+
+  - id: rg-gitignored
+    question: "A file is listed in the package's `.gitignore`. Does `cargo package` put it in the `.crate`?"
+    options:
+      - text: "No: Cargo leaves out the files the version control system ignores"
+        correct: true
+      - "Yes: only `exclude` leaves files out"
+      - "Yes, unless it's in `target`"
+      - "It refuses to package"
+    explain: "\"Cargo will automatically ignore files ignored by your version control system when packaging\", and `exclude` leaves out more. `cargo package --list` prints what goes in."
+
+  - id: rg-no-verify
+    question: "What does `cargo publish --no-verify` skip?"
+    options:
+      - text: "Building the extracted `.crate` before uploading it"
+        correct: true
+      - "Checking the token"
+      - "Checking that the version is new"
+      - "The checksum the registry keeps"
+    explain: "It's quicker, and it's how a broken version gets out: a file the build needs and the package left out then fails for the people who download it."
+
+  - id: rg-yank-new-lock
+    question: "prism 0.1.1 is yanked, and 0.1.0 isn't. A new project runs `cargo add prism`. Which version does it get?"
+    options:
+      - text: "0.1.0"
+        correct: true
+      - "0.1.1, the newest"
+      - "None: a yank blocks the crate"
+      - "0.1.1, with a warning"
+    explain: "\"any future Cargo.lock files generated will not list the yanked version.\" A project whose lock file already has 0.1.1 keeps it."
+
+  - id: rg-yank-secret
+    question: "Version 0.2.0 of your crate has a token in its source. What does yanking it do about the token?"
+    options:
+      - text: "Nothing: a yanked version can still be downloaded, so the token has to be reset"
+        correct: true
+      - "It deletes the code from the registry"
+      - "It hides the source, and keeps the version"
+      - "It replaces 0.2.0 with your next upload"
+    explain: "\"A yank does not delete any code.\" For a leaked secret, \"you must reset those secrets immediately.\""
+
+  - id: rg-credentials
+    question: "Where does `cargo login --registry sy` save the token?"
+    options:
+      - text: "In `~/.cargo/credentials.toml`, in a table for `sy`"
+        correct: true
+      - "In `~/.cargo/config.toml`, under `[registries.sy]`"
+      - "In the package's `Cargo.toml`"
+      - "Nowhere: it checks the token and forgets it"
+    explain: "`credentials.toml` has \"a separate table for each registry\". `cargo logout` deletes it. Anyone who has the token can publish as you."
+
+  - id: rg-vendor-edit
+    question: "A project builds from `vendor/` with source replacement. You edit `vendor/prism/src/lib.rs`. What does `cargo build` do?"
+    options:
+      - text: "It stops: the file's checksum doesn't match `.cargo-checksum.json`"
+        correct: true
+      - "It builds with your change"
+      - "It downloads prism again"
+      - "It writes a new `.cargo-checksum.json`"
+    explain: "\"Cargo treats vendored sources as read-only as it does to registry and git sources.\" A change to a dependency goes in a `[patch]`."
+
+  - id: rg-dirty
+    question: "In a git repository with changes that aren't committed, what does `cargo package` do?"
+    options:
+      - text: "It refuses, unless you pass `--allow-dirty`"
+        correct: true
+      - "It packages the last commit"
+      - "It commits the changes first"
+      - "It packages, and warns"
+    explain: "A package is published from a commit, so that the `.crate` matches something in the repository's history: `2 files in the working directory contain changes that were not yet committed into git`."
+
+  - id: ic-replace
+    question: "`sy-todo 0.2.0` is installed. What does `cargo install sy-todo@0.1.0 --registry sy` do?"
+    options:
+      - text: "It builds 0.1.0, and replaces 0.2.0's `cargo-todo`"
+        correct: true
+      - "Nothing: sy-todo is already installed"
+      - "It installs 0.1.0 next to 0.2.0"
+      - "It refuses to go down a version without `--force`"
+    explain: "A different version is a reason to install again: `Replaced package `sy-todo v0.2.0 (registry `sy`)` with `sy-todo v0.1.0 (registry `sy`)``. One package has one installed version."
+
+  - id: ic-path-always
+    question: "Which `cargo install` builds and installs every time, even when nothing changed?"
+    options:
+      - text: "`cargo install --path DIR`"
+        correct: true
+      - "`cargo install NAME --locked`"
+      - "`cargo install NAME --registry sy`"
+      - "`cargo install NAME@VERSION`"
+    explain: "\"Installing with --path will always build and install, unless there are conflicting binaries from another package.\" From a registry, a version that's installed is `Ignored`, unless `--force`."
+
+  - id: ic-install-config
+    question: "In a project whose `.cargo/config.toml` sets `build.target-dir`, you run `cargo install sy-todo --registry sy`. Does the project's config apply?"
+    options:
+      - text: "No: `cargo install` ignores the current folder's config"
+        correct: true
+      - "Yes: every Cargo command reads the current folder's config"
+      - "Only its `[alias]` table"
+      - "Only `build.target-dir`"
+    explain: "\"This command operates on system or user level, not project level. This means that the local configuration discovery is ignored. Instead, the configuration discovery begins at $CARGO_HOME/config.toml.\" With `--path`, it reads the config of the folder it installs from."
+
+  - id: ic-help
+    question: "`cargo-loc` is an installed subcommand. What does `cargo help loc` run?"
+    options:
+      - text: "`cargo-loc loc --help`"
+        correct: true
+      - "`cargo-loc --help`"
+      - "`cargo loc -h`"
+      - "Nothing: Cargo has no help for other programs"
+    explain: "\"Cargo assumes that the subcommand will print a help message if its third argument is --help.\""
+
+  - id: ic-direct
+    question: "You run `cargo-loc` directly, without Cargo. What does it get that's different from `cargo loc`?"
+    options:
+      - text: "No `loc` argument, and no `CARGO` variable"
+        correct: true
+      - "Nothing: it's the same program"
+      - "It refuses to run outside Cargo"
+      - "`loc`, but no `CARGO` variable"
+    explain: "`cargo-loc` on its own printed `arguments: []`, and fell back to `CARGO: cargo`."
+
+  - id: ic-alias-array
+    question: "When does an `[alias]` value need to be an array, rather than a string?"
+    options:
+      - text: "When one of its arguments has a space in it"
+        correct: true
+      - "When it runs a subcommand"
+      - "When it has more than one argument"
+      - "Never: arrays are for `[env]`"
+    explain: "A string \"will be split on spaces into subcommand and arguments\", and an array is already split. `loud = [\"run\", \"--\", \"--loud\"]` is the same as `loud = \"run -- --loud\"`."
+
+  - id: ic-env-name
+    question: "Which environment variable sets the config key `net.git-fetch-with-cli`?"
+    options:
+      - text: "`CARGO_NET_GIT_FETCH_WITH_CLI`"
+        correct: true
+      - "`NET_GIT_FETCH_WITH_CLI`"
+      - "`CARGO_CONFIG_NET_GIT_FETCH_WITH_CLI`"
+      - "`CARGO_NET_GIT-FETCH-WITH-CLI`"
+    explain: "\"Keys are converted to uppercase, dots and dashes are converted to underscores.\" `build.target-dir` is `CARGO_BUILD_TARGET_DIR`."
+
+  - id: ic-merge-arrays
+    question: "`~/.cargo/config.toml` and a project's `.cargo/config.toml` set the same key to an array. What does Cargo use in the project?"
+    options:
+      - text: "Both arrays joined, with the project's items last"
+        correct: true
+      - "The project's array only"
+      - "The home folder's array only"
+      - "Neither: it's an error to set a key twice"
+    explain: "\"Arrays will be joined together with higher precedence items being placed later in the merged array.\" For numbers, strings and booleans, the deeper file's value wins."
+
+  - id: ic-cli-wins
+    question: "`.cargo/config.toml` has `target-dir = \"out\"` in `[build]`, and `CARGO_BUILD_TARGET_DIR=env-out` is set. Where does `cargo build --config 'build.target-dir=\"flag-out\"'` build?"
+    options:
+      - text: "`flag-out`"
+        correct: true
+      - "`env-out`"
+      - "`out`"
+      - "`target`"
+    explain: "\"Configuration values specified this way take precedence over environment variables, which take precedence over configuration files.\""
+
+  - id: cmd-update-dry
+    question: "Show what `cargo update` would change, without changing `Cargo.lock`."
+    accept:
+      - cargo update --dry-run
+    pattern: '^cargo update --dry-run$'
+    explain: "It printed `Updating sy-palette v1.0.0 (registry `sy`) -> v1.1.0`, then `not updating lockfile due to dry run`."
+
+  - id: cmd-install-path
+    question: "Install the binary package in the current folder into `~/.cargo/bin`."
+    accept:
+      - cargo install --path .
+    pattern: '^cargo install --path[ =]\./?$'
+    explain: "`--path` installs from a folder, and builds in that package's own `target`. `cargo install --list` then lists it with its folder as its source."
+
+  - id: cmd-metadata
+    question: "Print the current workspace's packages as JSON, in format version 1, without resolving their dependencies."
+    accept:
+      - cargo metadata --format-version 1 --no-deps
+      - cargo metadata --no-deps --format-version 1
+    pattern: '^cargo metadata(?=.* --no-deps( |$))(?=.* --format-version[ =]1( |$))( --format-version[ =]1| --no-deps){2}$'
+    explain: "`--no-deps` lists the workspace's members only, and `resolve` is `null`. `--format-version 1` pins the format, so a newer Cargo prints the same one."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab` and puts `sy`, the sandbox's registry, back as it was.
+  tasks:
+    - id: p-profiles
+      title: A profile of its own
+      goal: |
+        `~/lab/exam_bench` is a program that depends on `sy-brush`, which depends on `sy-palette`. Change its `Cargo.toml`, and nothing else, so that:
+
+        - a profile named `fast` has release's settings, plus fat link-time optimization, one codegen unit, and aborting on a panic; `cargo build --profile fast` builds `target/fast/exam_bench`;
+        - a dev build compiles every dependency with `opt-level = 3`, and `exam_bench` itself as before, without optimization;
+        - a release build checks integer arithmetic for overflow.
+
+        `cargo run --profile fast` prints:
+
+        ```
+        painting red with #ff0000, sy-palette 2.0.0
+        painting green with #00ff00, sy-palette 2.0.0
+        painting blue with #0000ff, sy-palette 2.0.0
+        ```
+      hints:
+        - "A custom profile needs `inherits`. `cargo build -v` prints the `-C` options of each rustc command."
+        - "`[profile.dev.package.\"*\"]` is for every dependency, and not for the package itself."
+      folder: /home/learner/lab/exam_bench
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_bench/Cargo.toml ]; then
+          pkg /home/learner/lab/exam_bench
+          printf 'sy-brush = { version = "1", registry = "sy" }\n' >> /home/learner/lab/exam_bench/Cargo.toml
+          cat > /home/learner/lab/exam_bench/src/main.rs <<'RS'
+        fn main() {
+            for color in ["red", "green", "blue"] {
+                println!("{}", sy_brush::paint(color));
+            }
+        }
+        RS
+          (cd /home/learner/lab/exam_bench && cargo generate-lockfile -q) >/dev/null 2>&1
+        fi
+      checks:
+        - name: The fast profile has release's opt-level, fat LTO, one codegen unit and panic=abort
+          run: |
+            cd /home/learner/lab/exam_bench || exit 1
+            T=/var/cache/sy-grade/exam_bench_fast
+            rm -rf $T
+            CARGO_TARGET_DIR=$T cargo build -v --profile fast > $T.log 2>&1 || { grep -m1 '^error' $T.log; exit 0; }
+            grep -E 'rustc --crate-name exam_bench ' $T.log | python3 -c '
+            import sys
+            line = sys.stdin.read().replace("`", " ") + " "
+            for flag in ["-C opt-level=3", "-C codegen-units=1", "-C panic=abort"]:
+                print(flag + ":", "yes" if " " + flag + " " in line else "no")
+            print("-C lto:", "yes" if " -C lto " in line or " -C lto=fat " in line else "no")'
+            if [ -x $T/fast/exam_bench ]; then echo "target/fast/exam_bench: yes"; else echo "target/fast/exam_bench: no"; fi
+          expect: |
+            -C opt-level=3: yes
+            -C codegen-units=1: yes
+            -C panic=abort: yes
+            -C lto: yes
+            target/fast/exam_bench: yes
+          timeout: 120
+        - name: A dev build optimizes the dependencies, and not exam_bench
+          run: |
+            cd /home/learner/lab/exam_bench || exit 1
+            T=/var/cache/sy-grade/exam_bench_dev
+            rm -rf $T
+            CARGO_TARGET_DIR=$T cargo build -v > $T.log 2>&1 || { grep -m1 '^error' $T.log; exit 0; }
+            python3 -c '
+            import re
+            for line in open("/var/cache/sy-grade/exam_bench_dev.log"):
+                m = re.search(r"rustc --crate-name (\w+) ", line)
+                if m and m[1] in ("sy_palette", "sy_brush", "exam_bench"):
+                    o = re.search(r"-C opt-level=(\w+)", line)
+                    print(m[1] + ":", "opt-level=" + (o[1] if o else "0"))' | sort
+          expect: |
+            exam_bench: opt-level=0
+            sy_brush: opt-level=3
+            sy_palette: opt-level=3
+          timeout: 120
+        - name: A release build checks for overflow
+          run: |
+            cd /home/learner/lab/exam_bench || exit 1
+            T=/var/cache/sy-grade/exam_bench_release
+            rm -rf $T
+            CARGO_TARGET_DIR=$T cargo build -v --release > $T.log 2>&1 || { grep -m1 '^error' $T.log; exit 0; }
+            grep -E 'rustc --crate-name exam_bench ' $T.log | grep -o -E -- '-C overflow-checks=(on|off)' || echo "no -C overflow-checks"
+          expect: "-C overflow-checks=on"
+          timeout: 120
+        - name: cargo run --profile fast paints the three colors
+          run: |
+            cd /home/learner/lab/exam_bench || exit 1
+            cargo run -q --profile fast 2>/var/cache/sy-grade/exam_bench.err || grep -m1 '^error' /var/cache/sy-grade/exam_bench.err
+          expect: |
+            painting red with #ff0000, sy-palette 2.0.0
+            painting green with #00ff00, sy-palette 2.0.0
+            painting blue with #0000ff, sy-palette 2.0.0
+          timeout: 120
+      solution: |
+        cd /home/learner/lab/exam_bench
+        cat >> Cargo.toml <<'TOML'
+
+        [profile.fast]
+        inherits = "release"
+        lto = true
+        codegen-units = 1
+        panic = "abort"
+
+        [profile.dev.package."*"]
+        opt-level = 3
+
+        [profile.release]
+        overflow-checks = true
+        TOML
+        cargo run --profile fast
+
+    - id: p-garden
+      title: A garden as a workspace
+      goal: |
+        `~/lab/exam_garden` has two packages, each with its own `Cargo.lock`: `plants`, a library, and `planner`, a program that uses it and `sy-palette`. Make the folder a workspace:
+
+        - `~/lab/exam_garden/Cargo.toml` is a virtual manifest, with resolver `"3"` and both packages as members;
+        - the workspace sets `version = "2.0.0"` and `edition = "2024"`, once, and both packages inherit them;
+        - the workspace's dependencies have `plants` and `sy-palette` (`1`, from `sy`), and `planner` inherits both;
+        - `plants` has a feature `seasons`, off by default, without which `season` isn't compiled; `planner` turns it on;
+        - the workspace has one `Cargo.lock`, in its root.
+
+        In `~/lab/exam_garden`, `cargo run -p planner` prints:
+
+        ```
+        poppy: #ff0000, sow in spring
+        basil: #00ff00, sow in spring
+        cornflower: #0000ff, sow in spring
+        ```
+      hints:
+        - "A member inherits a key with `version.workspace = true`, and a dependency with `plants = { workspace = true }`, which can add `features`."
+        - "`#[cfg(feature = \"seasons\")]` on `season` compiles it only with the feature."
+      folder: /home/learner/lab/exam_garden
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_garden/plants/Cargo.toml ]; then
+          G=/home/learner/lab/exam_garden
+          pkg $G/plants
+          pkg $G/planner
+          cat > $G/plants/src/lib.rs <<'RS'
+        //! Plants for a garden, and when to sow them.
+
+        /// Each plant, with its color in the garden.
+        pub const PLANTS: [(&str, &str); 3] = [("poppy", "red"), ("basil", "green"), ("cornflower", "blue")];
+
+        /// The season of a month, 1 to 12, in the northern half of the world.
+        pub fn season(month: u32) -> &'static str {
+            match month {
+                3..=5 => "spring",
+                6..=8 => "summer",
+                9..=11 => "autumn",
+                _ => "winter",
+            }
+        }
+        RS
+          printf 'plants = { path = "../plants" }\nsy-palette = { version = "1", registry = "sy" }\n' >> $G/planner/Cargo.toml
+          cat > $G/planner/src/main.rs <<'RS'
+        fn main() {
+            for (plant, color) in plants::PLANTS {
+                let hex = sy_palette::hex(color).unwrap_or("?");
+                println!("{plant}: {hex}, sow in {}", plants::season(4));
+            }
+        }
+        RS
+          (cd $G/plants && cargo generate-lockfile -q; cd $G/planner && cargo generate-lockfile -q) >/dev/null 2>&1
+        fi
+      checks:
+        - name: A virtual manifest, with plants and planner at 2.0.0
+          run: |
+            cd /home/learner/lab/exam_garden || exit 1
+            python3 -c '
+            import tomllib
+            try:
+                r = tomllib.load(open("Cargo.toml", "rb"))
+            except (OSError, ValueError):
+                r = {}
+            print("root package:", "yes" if "package" in r else "none")
+            print("resolver:", r.get("workspace", {}).get("resolver"))'
+            cargo metadata -q --format-version 1 --no-deps 2>/dev/null | python3 -c '
+            import json, sys
+            try:
+                m = json.load(sys.stdin)
+            except ValueError:
+                raise SystemExit(print("cargo metadata fails"))
+            for p in sorted(m["packages"], key=lambda p: p["name"]):
+                if p["id"] in m["workspace_members"]:
+                    print(p["name"], p["version"])'
+          expect: |
+            root package: none
+            resolver: 3
+            planner 2.0.0
+            plants 2.0.0
+          timeout: 120
+        - name: plants and planner inherit from the workspace
+          run: |
+            python3 -c '
+            import tomllib
+            def load(path):
+                try:
+                    return tomllib.load(open("/home/learner/lab/exam_garden/" + path, "rb"))
+                except (OSError, ValueError):
+                    return {}
+            for member in ["plants", "planner"]:
+                p = load(member + "/Cargo.toml").get("package", {})
+                for key in ["version", "edition"]:
+                    print(member, key + ":", "inherited" if p.get(key) == {"workspace": True} else "not inherited")
+            deps = load("planner/Cargo.toml").get("dependencies", {})
+            for dep in ["plants", "sy-palette"]:
+                d = deps.get(dep)
+                print("planner", dep + ":", "inherited" if isinstance(d, dict) and d.get("workspace") is True else "not inherited")'
+          expect: |
+            plants version: inherited
+            plants edition: inherited
+            planner version: inherited
+            planner edition: inherited
+            planner plants: inherited
+            planner sy-palette: inherited
+          timeout: 120
+        - name: season is compiled with the seasons feature only
+          run: |
+            # a package outside the workspace that calls plants::season, without and with the feature
+            P=/var/cache/sy-grade/garden-probe
+            rm -rf $P && mkdir -p $P/src
+            printf 'fn main() {\n    println!("{}", plants::season(7));\n}\n' > $P/src/main.rs
+            for f in none seasons; do
+              if [ $f = none ]; then extra=''; else extra=', features = ["seasons"]'; fi
+              printf '[package]\nname = "garden-probe"\nversion = "0.1.0"\nedition = "2024"\n\n[workspace]\n\n[dependencies]\nplants = { path = "/home/learner/lab/exam_garden/plants"%s }\n' "$extra" > $P/Cargo.toml
+              if (cd $P && cargo build -q --offline >/dev/null 2>&1); then echo "$f: season is there"; else echo "$f: no season"; fi
+            done
+          expect: |
+            none: no season
+            seasons: season is there
+          timeout: 120
+        - name: One Cargo.lock, in the root
+          run: |
+            cd /home/learner/lab/exam_garden || exit 1
+            for f in Cargo.lock plants/Cargo.lock planner/Cargo.lock; do
+              if [ -e $f ]; then echo "$f: there"; else echo "$f: none"; fi
+            done
+          expect: |
+            Cargo.lock: there
+            plants/Cargo.lock: none
+            planner/Cargo.lock: none
+          timeout: 120
+        - name: cargo run -p planner prints the plan
+          run: |
+            cd /home/learner/lab/exam_garden || exit 1
+            cargo run -q -p planner 2>/var/cache/sy-grade/garden.err || grep -m1 '^error' /var/cache/sy-grade/garden.err
+          expect: |
+            poppy: #ff0000, sow in spring
+            basil: #00ff00, sow in spring
+            cornflower: #0000ff, sow in spring
+          timeout: 120
+      solution: |
+        cd /home/learner/lab/exam_garden
+        cat > Cargo.toml <<'TOML'
+        [workspace]
+        resolver = "3"
+        members = ["plants", "planner"]
+
+        [workspace.package]
+        version = "2.0.0"
+        edition = "2024"
+
+        [workspace.dependencies]
+        plants = { path = "plants" }
+        sy-palette = { version = "1", registry = "sy" }
+        TOML
+        cat > plants/Cargo.toml <<'TOML'
+        [package]
+        name = "plants"
+        version.workspace = true
+        edition.workspace = true
+
+        [features]
+        seasons = []
+
+        [dependencies]
+        TOML
+        cat > planner/Cargo.toml <<'TOML'
+        [package]
+        name = "planner"
+        version.workspace = true
+        edition.workspace = true
+
+        [dependencies]
+        plants = { workspace = true, features = ["seasons"] }
+        sy-palette = { workspace = true }
+        TOML
+        sed -i 's|^pub fn season|#[cfg(feature = "seasons")]\n&|' plants/src/lib.rs
+        rm -rf plants/Cargo.lock planner/Cargo.lock plants/target planner/target
+        cargo run -p planner
+
+    - id: p-sizes
+      title: Sizes on sy
+      goal: |
+        `~/lab/exam_sizes` is a library, `exam_sizes`, whose `build.rs` turns `data/sizes.txt` into a function, `chest(size)`. `notes/` has notes and measurements that aren't for anyone else. Publish it to `sy`, with:
+
+        - `description` and `license` (`MIT OR Apache-2.0`) in `Cargo.toml`, and `publish` set so that the package can go to `sy` and nowhere else;
+        - `notes/` kept out of the package, and kept in `~/lab/exam_sizes`; the package has what its build needs;
+        - version `0.1.0`, as the folder is now, then version `0.1.1`, with the line `XXL 52` added to `data/sizes.txt`.
+
+        A program that depends on `exam_sizes` 0.1.1 from `sy` gets `Some(52)` from `chest("XXL")`.
+      hints:
+        - "`cargo package --list` prints what a publish would send, and `cargo package` builds it as the people who download it would."
+        - "`sy` takes any token: `cargo login --registry sy`, then type one, such as `labtoken`."
+      folder: /home/learner/lab/exam_sizes
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_sizes/Cargo.toml ]; then
+          S=/home/learner/lab/exam_sizes
+          pkg $S
+          mkdir -p $S/data $S/notes
+          printf 'S 36\nM 40\nL 44\nXL 48\n' > $S/data/sizes.txt
+          cat > $S/build.rs <<'RS'
+        use std::{env, fs, path::Path};
+
+        // generates $OUT_DIR/sizes.rs from data/sizes.txt: a function with a match arm for each size
+        fn main() {
+            println!("cargo::rerun-if-changed=data/sizes.txt");
+            let text = fs::read_to_string("data/sizes.txt").expect("data/sizes.txt is missing");
+            let mut arms = String::new();
+            for line in text.lines() {
+                let (size, chest) = line.split_once(' ').unwrap();
+                arms += &format!("        {size:?} => Some({chest}),\n");
+            }
+            let code = format!("/// The chest measurement of a size, in inches.\npub fn chest(size: &str) -> Option<u32> {{\n    match size {{\n{arms}        _ => None,\n    }}\n}}\n");
+            fs::write(Path::new(&env::var("OUT_DIR").unwrap()).join("sizes.rs"), code).unwrap();
+        }
+        RS
+          printf '//! Clothing sizes.\n\ninclude!(concat!(env!("OUT_DIR"), "/sizes.rs"));\n' > $S/src/lib.rs
+          printf 'ideas: sleeve lengths, sizes for children\n' > $S/notes/ideas.md
+          seq 1 40000 > $S/notes/measurements.txt
+        fi
+      checks:
+        - name: exam_sizes 0.1.0 and 0.1.1 are on sy
+          run: |
+            curl -sf http://127.0.0.1:3500/index/ex/am/exam_sizes | python3 -c '
+            import json, sys
+            vs = [json.loads(l)["vers"] for l in sys.stdin if l.strip()]
+            print("versions on sy:", " ".join(vs) if vs else "none")'
+          expect: "versions on sy: 0.1.0 0.1.1"
+          timeout: 120
+        - name: 0.1.1's package has its metadata, build.rs and data/sizes.txt, and no notes/
+          run: |
+            c=/var/cache/sy-grade/exam_sizes.crate
+            rm -f $c
+            curl -sf -o $c http://127.0.0.1:3500/api/v1/crates/exam_sizes/0.1.1/download || { echo "0.1.1 is not on sy"; exit 0; }
+            tar xzf $c -O exam_sizes-0.1.1/Cargo.toml | python3 -c '
+            import sys, tomllib
+            p = tomllib.loads(sys.stdin.read())["package"]
+            for k in ["description", "license"]:
+                print(k + ":", "set" if p.get(k) else "missing")'
+            tar tzf $c | sed 's|^exam_sizes-0.1.1/||' | python3 -c '
+            import sys
+            files = set(l.strip() for l in sys.stdin)
+            print("build.rs:", "in" if "build.rs" in files else "out")
+            print("data/sizes.txt:", "in" if "data/sizes.txt" in files else "out")
+            print("notes/:", "in" if any(f.startswith("notes/") for f in files) else "out")'
+          expect: |
+            description: set
+            license: set
+            build.rs: in
+            data/sizes.txt: in
+            notes/: out
+          timeout: 120
+        - name: notes/ is still in ~/lab/exam_sizes
+          run: |
+            if [ -e /home/learner/lab/exam_sizes/notes/ideas.md ]; then echo "notes/ is there"; else echo "notes/ is gone"; fi
+          expect: notes/ is there
+          timeout: 120
+        - name: Cargo.toml allows sy only
+          run: |
+            cd /home/learner/lab/exam_sizes || exit 1
+            cargo metadata -q --no-deps --format-version 1 2>/dev/null | python3 -c '
+            import json, sys
+            print("publish:", json.load(sys.stdin)["packages"][0]["publish"])' || echo "the package doesn't load"
+          expect: "publish: ['sy']"
+          timeout: 120
+        - name: A program that depends on 0.1.1 gets XXL
+          run: |
+            P=/var/cache/sy-grade/sizes-probe
+            rm -rf $P && mkdir -p $P/src
+            printf '[package]\nname = "sizes-probe"\nversion = "0.1.0"\nedition = "2024"\n\n[workspace]\n\n[dependencies]\nexam_sizes = { version = "=0.1.1", registry = "sy" }\n' > $P/Cargo.toml
+            printf 'fn main() {\n    println!("XXL is {:?}", exam_sizes::chest("XXL"));\n}\n' > $P/src/main.rs
+            cd $P && cargo run -q 2>$P.err || grep -m1 '^error' $P.err
+          expect: "XXL is Some(52)"
+          timeout: 120
+      solution: |
+        cd /home/learner/lab/exam_sizes
+        sed -i 's|^edition = "2024"$|&\ndescription = "Clothing sizes and their chest measurements"\nlicense = "MIT OR Apache-2.0"\nexclude = ["notes/"]\npublish = ["sy"]|' Cargo.toml
+        cargo package --list
+        echo labtoken | cargo login --registry sy
+        cargo publish
+        echo 'XXL 52' >> data/sizes.txt
+        sed -i 's/^version = "0.1.0"$/version = "0.1.1"/' Cargo.toml
+        cargo publish

@@ -1,0 +1,242 @@
+id: git-and-ci
+title: Git
+icon: git
+# an outline: no lesson is written yet, so it stays a draft, shown in `bun run dev` only
+status: draft
+order: 5
+tagline: Commits, branches and the pipeline after.
+level: Beginner to advanced
+# the topics the catalog card shows under the course's name
+tags: ["Branching", "History", "Pipelines"]
+description: >-
+  Version control and delivery, the way teams use them. It is built on the Git reference and Pro Git,
+  and on the GitHub Actions documentation, and takes you from your first commit to rewriting
+  history safely, recovering lost work, and building pipelines that test, release and deploy. Every
+  lesson explains one idea, shows it with Git's real output, then checks that you can do it
+  yourself. Each module ends with an exam: a timed theory part and a practical part graded in the
+  sandbox.
+sandbox: { profile: linux, addons: [docker], nodes: 1 }
+resources:
+  - title: "Pro Git"
+    url: https://git-scm.com/book/en/v2
+    kind: book
+    note: "Scott Chacon and Ben Straub's free book: everyday Git, branching, servers and internals."
+  - title: "Git reference"
+    url: https://git-scm.com/docs
+    kind: reference
+    note: "The manual page of every Git command, the same pages `git help` shows."
+  - title: "GitHub Actions documentation"
+    url: https://docs.github.com/en/actions
+    kind: docs
+    note: "Workflows, triggers, runners, actions, secrets and deployments."
+  - title: "act"
+    url: https://github.com/nektos/act
+    kind: tool
+    note: "Runs GitHub Actions workflows locally in containers: how the sandbox runs pipelines."
+
+modules:
+  - id: getting-started
+    title: "Getting started"
+    part: "Git"
+    outcome: "Explain what version control does, set Git up, and make your first commits."
+    lessons:
+      - id: what-version-control-is
+        title: "What version control is"
+        objective: "Explain what a repository, a commit and a branch are, and what Git keeps that a folder of copies doesn't."
+      - id: setting-up-git
+        title: "Setting up Git"
+        objective: "Set your name, email, editor and defaults, and read where each setting comes from with `git config --show-origin`."
+      - id: a-first-repository
+        title: "A first repository"
+        objective: "Create a repository, commit files, and read `git status` and `git log`."
+      - id: the-three-areas
+        title: "The working tree, the index and HEAD"
+        objective: "Follow a change from the working tree to the index to a commit, and compare any two of them with `git diff`."
+  - id: everyday-git
+    title: "Everyday Git"
+    part: "Git"
+    outcome: "Record, inspect and undo work with confidence."
+    lessons:
+      - id: staging-and-committing
+        title: "Staging and committing"
+        objective: "Stage whole files and single hunks, write good commit messages, and amend the last commit."
+      - id: reading-history
+        title: "Reading history"
+        objective: "Search history with `log` options, `show`, `blame` and `log -S`, and read the commit graph."
+      - id: undoing-changes
+        title: "Undoing changes"
+        objective: "Undo with `restore`, `reset` and `revert`, and know which of them rewrite history."
+      - id: ignoring-files
+        title: "Ignoring files"
+        objective: "Keep files out of a repository with `.gitignore`, and find which rule ignores a file with `check-ignore`."
+      - id: stashing
+        title: "Stashing"
+        objective: "Put unfinished work aside with `stash`, and bring it back to the same branch or another."
+  - id: branches-and-merging
+    title: "Branches and merging"
+    part: "Git"
+    outcome: "Work on several lines of development at once, and bring them together."
+    lessons:
+      - id: branches
+        title: "Branches"
+        objective: "Create, switch, rename and delete branches, and see that a branch is a pointer to a commit."
+      - id: merging
+        title: "Merging"
+        objective: "Merge with fast-forwards and merge commits, and read the graph each one leaves."
+      - id: merge-conflicts
+        title: "Merge conflicts"
+        objective: "Resolve conflicts by hand and with a merge tool, and read the conflict markers and the three versions behind them."
+      - id: rebasing
+        title: "Rebasing"
+        objective: "Replay a branch onto another with `rebase`, and know when rebasing is safe and when it isn't."
+      - id: cherry-pick-and-tags
+        title: "Cherry-picking and tags"
+        objective: "Copy single commits with `cherry-pick`, and mark releases with lightweight and annotated tags."
+  - id: remotes-and-collaboration
+    title: "Remotes and collaboration"
+    part: "Git"
+    outcome: "Work with others through shared repositories and pull requests."
+    lessons:
+      - id: remotes
+        title: "Remotes"
+        objective: "Clone, fetch, pull and push, and read remote-tracking branches and their upstreams."
+      - id: pull-requests
+        title: "Pull requests and code review"
+        objective: "Open a pull request from a branch, review one, and update it after review."
+      - id: team-workflows
+        title: "Team workflows"
+        objective: "Compare trunk-based development, feature branches and release branches, and choose one for a team."
+      - id: shared-history
+        title: "Keeping shared history clean"
+        objective: "Squash, fix up and reorder commits before sharing them, and push rewritten branches safely with `--force-with-lease`."
+  - id: git-internals
+    title: "Git internals"
+    part: "Git"
+    outcome: "Explain how Git stores everything, and recover work that looks lost."
+    lessons:
+      - id: objects
+        title: "Objects"
+        objective: "Read blobs, trees, commits and tags with `cat-file`, and build a commit by hand with the plumbing commands."
+      - id: refs-and-the-reflog
+        title: "Refs and the reflog"
+        objective: "Read refs, HEAD and the reflog, and use the reflog to find where a branch used to point."
+      - id: packfiles-and-gc
+        title: "Packfiles and garbage collection"
+        objective: "See loose objects packed, and know when unreachable objects are deleted for good."
+      - id: recovering-lost-work
+        title: "Recovering lost work"
+        objective: "Recover a deleted branch, a bad reset and a dropped stash."
+  - id: advanced-git
+    title: "Advanced Git"
+    part: "Git"
+    outcome: "Use the tools for large repositories and hard problems."
+    lessons:
+      - id: interactive-rebase
+        title: "Interactive rebase"
+        objective: "Edit, split, squash and reorder commits with `rebase -i`, and use autosquash."
+      - id: bisect
+        title: "Finding bugs with bisect"
+        objective: "Find the commit that broke something with `bisect`, by hand and with a test script."
+      - id: worktrees
+        title: "Worktrees"
+        objective: "Check out several branches at once with `worktree`, and clean them up."
+      - id: submodules-and-subtrees
+        title: "Submodules and subtrees"
+        objective: "Include another repository with a submodule and with a subtree, and compare the two."
+      - id: hooks
+        title: "Hooks"
+        objective: "Run checks before commits and pushes with hooks, and share them with a team."
+      - id: large-repositories
+        title: "Large repositories"
+        objective: "Work with large repositories using sparse checkout, partial clones and Git LFS."
+  - id: ci-fundamentals
+    title: "CI fundamentals"
+    part: "CI/CD"
+    outcome: "Explain what continuous integration does, and how pipelines are built from jobs, runners, caches and artifacts."
+    lessons:
+      - id: what-ci-is
+        title: "What CI/CD is"
+        objective: "Explain continuous integration, delivery and deployment, and what each one asks of a team."
+      - id: pipelines-and-jobs
+        title: "Pipelines, stages and jobs"
+        objective: "Read a pipeline as a graph of jobs, and order jobs with dependencies."
+      - id: runners
+        title: "Runners"
+        objective: "Explain what a runner is, and run a workflow locally in containers with `act`."
+      - id: caches-and-artifacts
+        title: "Caches and artifacts"
+        objective: "Speed pipelines up with caches, and pass files between jobs with artifacts."
+      - id: secrets-in-pipelines
+        title: "Secrets in pipelines"
+        objective: "Pass secrets to jobs, keep them out of logs, and limit which workflows can read them."
+  - id: github-actions
+    title: "GitHub Actions"
+    part: "CI/CD"
+    outcome: "Write workflows that test and build code on every change."
+    lessons:
+      - id: workflows-and-triggers
+        title: "Workflows and triggers"
+        objective: "Write a workflow that runs on pushes, pull requests, schedules and by hand, filtered by branch and path."
+      - id: jobs-steps-and-actions
+        title: "Jobs, steps and actions"
+        objective: "Combine run steps and actions, pass outputs between steps and jobs, and use expressions and contexts."
+      - id: matrices
+        title: "Matrices"
+        objective: "Test across versions and platforms with a matrix, with includes, excludes and fail-fast."
+      - id: reusable-workflows
+        title: "Reusable workflows and composite actions"
+        objective: "Share steps with a composite action and whole jobs with a reusable workflow."
+      - id: securing-workflows
+        title: "Securing workflows"
+        objective: "Set token permissions, pin actions by commit, and keep untrusted pull requests away from secrets."
+  - id: testing-in-pipelines
+    title: "Testing in pipelines"
+    part: "CI/CD"
+    outcome: "Gate every change on tests, linters and coverage, and keep the pipeline fast and trusted."
+    lessons:
+      - id: test-gates
+        title: "Test gates"
+        objective: "Run tests on every pull request, and require them to pass before a merge."
+      - id: linting-and-formatting
+        title: "Linting and formatting"
+        objective: "Check style and formatting in CI, and fix it before commit with hooks."
+      - id: coverage-and-reports
+        title: "Coverage and reports"
+        objective: "Measure coverage, publish test reports, and read them from a pull request."
+      - id: fast-and-reliable-pipelines
+        title: "Fast and reliable pipelines"
+        objective: "Find the slowest jobs, run what can run in parallel, and track down flaky tests."
+  - id: delivery
+    title: "Delivery"
+    part: "CI/CD"
+    outcome: "Build, version, release and deploy software from a pipeline."
+    lessons:
+      - id: building-artifacts
+        title: "Building artifacts"
+        objective: "Build release artifacts and container images in a pipeline, and push them to a registry."
+      - id: versioning-and-releases
+        title: "Versioning and releases"
+        objective: "Version with SemVer, generate changelogs, and publish releases from tags."
+      - id: deployment-strategies
+        title: "Deployment strategies"
+        objective: "Compare rolling, blue-green and canary deployments, and roll back a bad release."
+      - id: environments-and-approvals
+        title: "Environments and approvals"
+        objective: "Promote a build through staging to production, with approvals and per-environment secrets."
+  - id: capstone
+    title: "Capstone: a full pipeline"
+    part: "CI/CD"
+    outcome: "Take a small service from a bare repository to an automated pipeline that tests, releases and deploys every change."
+    lessons:
+      - id: set-up-the-repository
+        title: "Set up the repository"
+        objective: "Lay out the repository, its branch rules, hooks and a contribution workflow."
+      - id: build-the-pipeline
+        title: "Build the pipeline"
+        objective: "Write workflows that lint, test, build and scan every change."
+      - id: release-and-deploy
+        title: "Release and deploy"
+        objective: "Release from tags, publish the image, and deploy it to a staging and a production environment."
+      - id: break-and-fix-it
+        title: "Break it and fix it"
+        objective: "Find and fix a failing pipeline, a bad merge and a broken release, using history and the pipeline's logs."

@@ -1,0 +1,1021 @@
+id: concurrency-exam
+title: "[[concurrency]] exam: Concurrency"
+intro: |
+  The practical part asks you to share one channel's receiver between four worker threads that parse lines for `main`; to fix a cache behind an `RwLock` so that each value is computed once, without holding a read lock while it writes; and to count the words in a text in parallel with rayon.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: th-main-ends
+    question: "`main` spawns a thread that prints nine lines, a millisecond apart, then prints four lines of its own and returns without joining. How many of the spawned thread's lines are printed?"
+    options:
+      - text: "It varies from run to run: the process ends when `main` returns, wherever the spawned thread is"
+        correct: true
+      - "Always nine: a process waits for every thread it started"
+      - "None: a thread that isn't joined never runs"
+      - "Always four, one for each of `main`'s lines"
+    explain: "The Book: \"when the main thread of a Rust program completes, all spawned threads are shut down, whether or not they have finished running.\" Five runs of the Book's example printed different counts."
+
+  - id: th-join-value
+    question: "`let h = thread::spawn(|| 6 * 7);` What does `h.join()` return?"
+    options:
+      - text: "`Ok(42)`, a `thread::Result<i32>`"
+        correct: true
+      - "`42`, an `i32`"
+      - "`()`, since `join` only waits"
+      - "`Some(42)`"
+    explain: "\"The join method returns a thread::Result containing Ok of the final value produced by the spawned thread, or Err of the value given to a call to panic! if the thread panicked.\""
+
+  - id: th-e0373
+    question: "`let v = vec![1, 2, 3]; let h = thread::spawn(|| println!(\"{v:?}\")); h.join().unwrap();` What does the compiler say?"
+    options:
+      - text: "E0373: the closure may outlive the current function, but it borrows `v`; use `move`"
+        correct: true
+      - "Nothing: the `join` on the next line proves the thread ends first"
+      - "E0382: `v` was moved into the closure"
+      - "E0277: `Vec<i32>` cannot be sent between threads safely"
+    explain: "`spawn` requires `F: 'static`, and \"the compiler cannot prove that this behavior is safe\" even with the `join`. `move` gives the thread `v` itself."
+
+  - id: th-move-then-use
+    question: "A thread is spawned with `move || println!(\"{v:?}\")`, and `main` then prints `v`. Which error is it?"
+    options:
+      - text: "E0382, borrow of moved value: `v`, since it moved into the closure"
+        correct: true
+      - "E0373, since the closure borrows `v`"
+      - "E0277, since `v` is used on two threads"
+      - "None: `move` copies `v`"
+    explain: "`move` moves. `Vec` isn't `Copy`, so `main` no longer has it. Clone it before the spawn, and move the clone."
+
+  - id: th-panic-join
+    question: "A spawned thread panics with `index out of bounds`. `main` calls `handle.join().unwrap()`. What happens?"
+    options:
+      - text: "`join` returns `Err`, the `unwrap` panics the main thread, and the program exits with status 101"
+        correct: true
+      - "The program ended when the spawned thread panicked, before `join`"
+      - "`join` returns `Ok`, since the thread ended"
+      - "`join` blocks forever"
+    explain: "A panic ends only its own thread. `unwrap` on the `Err` passes it on, and \"If the main thread panics without the panic being caught, the application will exit with a non-zero exit code.\""
+
+  - id: th-payload
+    question: "`join` returned `Err(payload)` for a thread that called `panic!(\"job {n} failed\")`. How does `main` get the message?"
+    options:
+      - text: "`payload.downcast_ref::<String>()`: a formatted message is a `String`"
+        correct: true
+      - "`payload.to_string()`: the payload is a `String`"
+      - "`payload.downcast_ref::<&str>()`: every panic message is a `&str`"
+      - "It can't: the payload holds no message"
+    explain: "The payload is a `Box<dyn Any + Send>`. `panic!` with a formatted message carries a `String`, and with a plain literal a `&str`, so code tries both."
+
+  - id: th-scope
+    question: "Why can threads spawned with `s.spawn` in `thread::scope` borrow `main`'s local variables?"
+    options:
+      - text: "The scope joins every thread spawned in it before it returns, so the borrows end before the locals do"
+        correct: true
+      - "Scoped threads get a copy of each local"
+      - "Scoped threads run one after another"
+      - "The locals are moved into the scope"
+    explain: "\"Unlike non-scoped threads, scoped threads can borrow non-'static data, as the scope guarantees all threads will be joined at the end of the scope.\""
+
+  - id: th-scope-panic
+    question: "In `thread::scope`, one thread panics and its handle is never joined. What does `thread::scope` do?"
+    options:
+      - text: "It joins all the threads, then panics itself"
+        correct: true
+      - "It returns normally, and the panic is lost"
+      - "It stops the other threads at once"
+      - "It returns `Err` with the panic"
+    explain: "\"If any of the automatically joined threads panicked, this function will panic.\" To handle the panic, join the handle inside the scope."
+
+  - id: th-builder
+    question: "What does `thread::Builder::new().name(\"loader\".to_string()).spawn(f)` return, and what does the name change?"
+    options:
+      - text: "An `io::Result<JoinHandle<T>>`; the name shows in panic messages and in `thread::current().name()`"
+        correct: true
+      - "A `JoinHandle<T>`; the name sets the thread's priority"
+      - "An `io::Result<JoinHandle<T>>`; the name is only for the operating system"
+      - "A `Thread`; the name must be unique"
+    explain: "`Builder::spawn` returns `Err` when the thread can't be created, where `thread::spawn` panics. A panic in it says `thread 'loader' panicked at ...`."
+
+  - id: mp-mpsc
+    question: "In `std::sync::mpsc`, which halves of a channel can be cloned?"
+    options:
+      - text: "The `Sender`: many producers, one consumer"
+        correct: true
+      - "The `Receiver`: one producer, many consumers"
+      - "Both"
+      - "Neither: each channel has one sender and one receiver"
+    explain: "\"Both senders are clone-able (multi-producer) such that many threads can send simultaneously to one receiver (single-consumer).\""
+
+  - id: mp-send-moves
+    question: "After `tx.send(val).unwrap();`, the sending thread prints `val`. What happens?"
+    options:
+      - text: "It doesn't compile: `send` took ownership of `val`"
+        correct: true
+      - "It prints `val`, since `send` copies it"
+      - "It prints an empty `String`"
+      - "It panics, since the receiver owns `val`"
+    explain: "\"The send function takes ownership of its parameter, and when the value is moved the receiver takes ownership of it.\" E0382."
+
+  - id: mp-iter-end
+    question: "`for msg in rx { ... }` is waiting, with the channel empty. Which ends the loop?"
+    options:
+      - text: "The last `Sender` being dropped"
+        correct: true
+      - "The channel staying empty for a second"
+      - "Any `Sender` being dropped"
+      - "Calling `rx.close()`"
+    explain: "Iterating calls `recv`, which returns an error only when the channel is empty and no sender is left. A channel \"is said to be closed if either the transmitter or receiver half is dropped.\""
+
+  - id: mp-forgot-drop
+    question: "`main` clones `tx` into three producer threads, then loops over `rx`. The producers finish. The loop never ends. What was missed?"
+    options:
+      - text: "`drop(tx)` after the loop that spawned the producers: `main`'s own sender keeps the channel open"
+        correct: true
+      - "Joining the producers before the loop"
+      - "A `sync_channel` instead of `channel`"
+      - "Calling `rx.recv()` once before the loop"
+    explain: "`recv` blocks while \"at least one sender still exists\". The only one left was in `main`, which was waiting in `recv`."
+
+  - id: mp-recv-after-drop
+    question: "A thread sends `7` and ends, dropping the only sender. `main` then calls `rx.recv()` twice. What do the calls return?"
+    options:
+      - text: "`Ok(7)`, then `Err(RecvError)`"
+        correct: true
+      - "`Err(RecvError)` both times: the sender is gone"
+      - "`Ok(7)` both times"
+      - "`Ok(7)`, then it blocks forever"
+    explain: "Messages sent before the sender went away stay in the channel. Once it's empty and no sender is left, `recv` returns `Err`."
+
+  - id: mp-try-recv
+    question: "`rx.try_recv()` returns `Err(TryRecvError::Empty)`. What does that say?"
+    options:
+      - text: "There's nothing to receive now, but a sender still exists, so something may come"
+        correct: true
+      - "The channel is closed"
+      - "The receiver was dropped"
+      - "The next `recv` will return an error"
+    explain: "`Disconnected` is the other error, for no message and no sender. `try_recv` never blocks, so it needs both."
+
+  - id: mp-send-err
+    question: "`tx.send(s)` returns `Err(e)`. Why, and where is `s`?"
+    options:
+      - text: "The receiver was dropped; `s` is in the error, as `e.0`"
+        correct: true
+      - "The channel was full; `s` is still in the channel"
+      - "The receiver was dropped; `s` was dropped with it"
+      - "Another thread was sending; `s` will be sent later"
+    explain: "\"A send operation can only fail if the receiving end of a channel is disconnected … The error contains the data being sent as a payload so it can be recovered.\""
+
+  - id: mp-sync-channel
+    question: "`let (tx, rx) = mpsc::sync_channel(2);` Nothing receives yet. What does a third `tx.try_send(3)` return?"
+    options:
+      - text: "`Err(TrySendError::Full(3))`"
+        correct: true
+      - "`Ok(())`, since the buffer grows"
+      - "`Err(TrySendError::Disconnected(3))`"
+      - "It blocks until a `recv`"
+    explain: "The buffer holds two. `send` would block until a `recv` makes room; `try_send` returns `Full` with the value instead."
+
+  - id: mp-rendezvous
+    question: "What does `mpsc::sync_channel(0)` give?"
+    options:
+      - text: "A rendezvous channel: each `send` waits until a `recv` takes its value"
+        correct: true
+      - "A channel whose sends always fail"
+      - "An unbounded channel"
+      - "A compile error: the bound must be at least 1"
+    explain: "\"Note that a buffer size of 0 is valid, in which case this becomes “rendezvous channel” where each send will not return until a recv is paired with it.\""
+
+  - id: ss-guard
+    question: "When is the lock released in `*counter.lock().unwrap() += 1;`?"
+    options:
+      - text: "At the end of the statement, when the temporary `MutexGuard` is dropped"
+        correct: true
+      - "When the thread ends"
+      - "When `unlock` is called"
+      - "When the next thread calls `lock`"
+    explain: "The guard's `Drop` releases the lock. A temporary guard lives to the end of its statement; one in a variable, to the end of its block."
+
+  - id: ss-rc-e0277
+    question: "Ten threads each get an `Rc::clone` of an `Rc<Mutex<i32>>`. What does the compiler say?"
+    options:
+      - text: "E0277: `Rc<Mutex<i32>>` cannot be sent between threads safely"
+        correct: true
+      - "E0382: the `Rc` was moved in an earlier iteration"
+      - "Nothing: the `Mutex` makes it safe"
+      - "E0373: the closure borrows the `Rc`"
+    explain: "`Rc`'s count isn't changed atomically, so `Rc` isn't `Send`, whatever it holds. `Arc` is the thread-safe version."
+
+  - id: ss-arc-mutex
+    question: "Why is the shared counter `Arc<Mutex<i32>>`, and not `Arc<i32>` or `Mutex<i32>` alone, for threads made with `thread::spawn`?"
+    options:
+      - text: "The `Arc` gives every thread an owner of the same value; the `Mutex` lets one thread at a time change it"
+        correct: true
+      - "The `Arc` makes the `i32` atomic; the `Mutex` makes it `Send`"
+      - "`Mutex` alone can't be shared; `Arc` alone can't hold an `i32`"
+      - "The `Mutex` is for reading, the `Arc` for writing"
+    explain: "`Arc` derefs to a shared reference only, and a `Mutex` can't have ten owners. Scoped threads can share a plain `&Mutex` instead."
+
+  - id: ss-try-unwrap
+    question: "After joining every thread, `main` holds the only `Arc<Mutex<u64>>`. What takes the `u64` out, without locking?"
+    options:
+      - text: "`Arc::try_unwrap(counter).unwrap().into_inner().unwrap()`"
+        correct: true
+      - "`counter.lock().unwrap().take()`"
+      - "`*counter`"
+      - "`Arc::into_raw(counter)`"
+    explain: "`try_unwrap` returns the inner value \"if the Arc has exactly one strong reference\", and `Mutex::into_inner` consumes the mutex. Owning both, nothing else can be using them."
+
+  - id: ss-match-scrutinee
+    question: "`match queue.lock().unwrap().pop() { Some(n) => queue.lock().unwrap().push(n * 10), None => {} }` hangs. Why?"
+    options:
+      - text: "The guard made in the scrutinee lives until the end of the `match`, so the arm's `lock` waits for it"
+        correct: true
+      - "`pop` holds the lock until the `Vec` is empty"
+      - "`push` and `pop` can't be on the same mutex"
+      - "The mutex is poisoned by the `pop`"
+    explain: "Temporaries in a `match` scrutinee live to the end of the `match`. `let next = queue.lock().unwrap().pop();` first drops the guard at its `;`."
+
+  - id: ss-deadlock
+    question: "Thread one locks `a` then `b`; thread two locks `b` then `a`. What's the standard fix for the deadlock?"
+    options:
+      - text: "Every thread takes the locks in one agreed order"
+        correct: true
+      - "A sleep between the two locks"
+      - "Locking each mutex twice"
+      - "Using `RwLock` instead of `Mutex`"
+    explain: "With one order, whichever thread gets the first lock gets the second too, and the other waits holding nothing."
+
+  - id: ss-poison
+    question: "A thread panics while holding a `Mutex`'s guard. What do later `lock()` calls return?"
+    options:
+      - text: "`Err(PoisonError)`, holding the guard, until `clear_poison` is called"
+        correct: true
+      - "`Ok`, with the data from before the thread's changes"
+      - "They block forever"
+      - "`Err`, with no way to reach the data"
+    explain: "\"a mutex becomes poisoned if it recognizes that the thread holding it has panicked.\" `into_inner` on the error gives the guard anyway, and `clear_poison` marks it recovered."
+
+  - id: ss-rwlock
+    question: "Two threads hold read guards from an `RwLock`. What does a third thread's `write()` do?"
+    options:
+      - text: "It blocks until both read guards are dropped"
+        correct: true
+      - "It returns a write guard at once"
+      - "It returns `Err(TryLockError::WouldBlock)`"
+      - "It upgrades one of the read guards"
+    explain: "Many readers or one writer, never both. `try_write` would return `Err(TryLockError::WouldBlock)` instead of blocking."
+
+  - id: sn-defs
+    question: "Which pair of definitions is right?"
+    options:
+      - text: "`Send`: values can move to another thread. `Sync`: `&T` can be used from several threads, that is, `&T` is `Send`"
+        correct: true
+      - "`Send`: values can be sent on a channel. `Sync`: values are in a `Mutex`"
+      - "`Send`: values are `Copy`. `Sync`: values are `Clone`"
+      - "`Send`: values live in a `static`. `Sync`: values are atomic"
+    explain: "\"any type T implements Sync if &T (an immutable reference to T) implements Send, meaning the reference can be sent safely to another thread.\""
+
+  - id: sn-cell
+    question: "Is `Cell<i32>` `Send`? Is it `Sync`?"
+    options:
+      - text: "`Send`, not `Sync`"
+        correct: true
+      - "Both"
+      - "Neither"
+      - "`Sync`, not `Send`"
+    explain: "Moving a `Cell` to one other thread is fine. Sharing it would let two threads change it through `&` at once."
+
+  - id: sn-mutex-cell
+    question: "Is `Mutex<Cell<i32>>` `Sync`?"
+    options:
+      - text: "Yes: `Mutex<T>` is `Sync` when `T` is `Send`"
+        correct: true
+      - "No: `Cell` isn't `Sync`"
+      - "Only inside an `Arc`"
+      - "Only if the `Cell` is never changed"
+    explain: "The lock lets only one thread at a time reach the `Cell`, so the `Cell` is never shared. That's what a mutex adds."
+
+  - id: sn-arc-refcell
+    question: "Why isn't `Arc<RefCell<i32>>` `Send`?"
+    options:
+      - text: "`Arc<T>` is `Send` only when `T` is `Send` and `Sync`, and `RefCell` isn't `Sync`"
+        correct: true
+      - "`Arc` is never `Send`"
+      - "`RefCell` isn't `Send`"
+      - "It is `Send`; it isn't `Sync`"
+    explain: "Every thread with a clone reaches the same `RefCell`, whose borrow count isn't thread-safe. The error says it `cannot be shared between threads safely`."
+
+  - id: sn-ref-cell
+    question: "Is `&Cell<i32>` `Send`?"
+    options:
+      - text: "No: `&T` is `Send` exactly when `T` is `Sync`"
+        correct: true
+      - "Yes: references are always `Send`"
+      - "Yes, because `Cell<i32>` is `Send`"
+      - "Only if it's `&'static`"
+    explain: "Two threads holding the same `&Cell` could both `set` it. That's the case `Sync` exists to rule out."
+
+  - id: sn-auto
+    question: "`struct Job { id: u32, tags: Rc<Vec<String>> }`. Without any `impl`, is `Job` `Send`?"
+    options:
+      - text: "No: it gets `Send` only if every field is `Send`, and `Rc` isn't"
+        correct: true
+      - "Yes: a struct is `Send` unless it says otherwise"
+      - "No: a struct is never `Send` without `impl Send`"
+      - "Yes, because `u32` is `Send`"
+    explain: "`Send` and `Sync` are auto traits. The error points at the field: `required because it appears within the type `Job``."
+
+  - id: sn-guard
+    question: "Why isn't `MutexGuard` `Send`?"
+    options:
+      - text: "Dropping it unlocks the mutex, and with POSIX threads a lock has to be released on the thread that took it"
+        correct: true
+      - "Its data might not be `Send`"
+      - "It holds a raw pointer"
+      - "It is `Send`; it isn't `Sync`"
+    explain: "The std source: \"On platforms that use POSIX threads … there is a requirement to release mutex locks on the same thread they were acquired.\" It's `Sync` when `T` is."
+
+  - id: sn-unsafe-impl
+    question: "What does `unsafe impl Send for Slot {}` do for a struct holding a `*const u8`?"
+    options:
+      - text: "It promises the compiler that `Slot` is safe to send, which it takes on trust"
+        correct: true
+      - "It makes the compiler check the pointer's target"
+      - "It makes every `Slot` `Sync` too"
+      - "It turns the raw pointer into a reference"
+    explain: "`Send` is an unsafe trait: \"they are unsafe to implement, and other unsafe code can assume that they are correctly implemented.\" A `SAFETY` comment says why the promise holds."
+
+  - id: at-fetch-add
+    question: "Eight threads each call `HITS.fetch_add(1, Ordering::Relaxed)` 100,000 times. What is `HITS` after?"
+    options:
+      - text: "800,000, every run"
+        correct: true
+      - "Less than 800,000, because `Relaxed` loses updates"
+      - "800,000 only with `SeqCst`"
+      - "It varies, but averages 800,000"
+    explain: "Each `fetch_add` is one indivisible read-modify-write on `HITS`, whatever the ordering. The ordering is about other memory."
+
+  - id: at-load-store
+    question: "`let now = HITS.load(Relaxed); HITS.store(now + 1, Relaxed);` on eight threads gives totals below the right one. Why?"
+    options:
+      - text: "Another thread's store can land between this thread's load and store, and gets written over"
+        correct: true
+      - "`Relaxed` stores are sometimes dropped"
+      - "`load` returns a cached value that never changes"
+      - "The atomic overflows"
+    explain: "Each operation is atomic; the pair isn't. One read-modify-write, such as `fetch_add`, has no gap."
+
+  - id: at-cas
+    question: "Eight threads call `FLAG.compare_exchange(false, true, AcqRel, Acquire)` on a flag that starts `false`. What do they get?"
+    options:
+      - text: "One gets `Ok(false)`; the other seven get `Err(true)`"
+        correct: true
+      - "All eight get `Ok(false)` if they run at once"
+      - "All eight get `Err(false)`"
+      - "One gets `Ok(true)`; the others `Err(false)`"
+    explain: "The compare and the store are one step. `Ok` and `Err` both hold the value that was there: `false` for the winner, `true` for the rest."
+
+  - id: at-try-update
+    question: "`a` holds 100. `a.try_update(Relaxed, Relaxed, |v| (v < 1000).then_some(v * 2))` returns what, and what's in `a` after?"
+    options:
+      - text: "`Ok(100)`, and `a` holds 200"
+        correct: true
+      - "`Ok(200)`, and `a` holds 200"
+      - "`Some(200)`, and `a` holds 200"
+      - "`Err(100)`, and `a` holds 100"
+    explain: "The closure returned `Some(200)`, so it was stored. Like the `fetch_` methods, it returns the value from before. `None` would have given `Err` with the current value."
+
+  - id: at-relaxed-ok
+    question: "Which of these needs only `Relaxed`?"
+    options:
+      - text: "A counter of requests that nothing else reads until the threads are joined"
+        correct: true
+      - "A flag that tells another thread a buffer is filled and ready to read"
+      - "A pointer to a newly built value that another thread will use"
+      - "The unlock of a hand-written spin lock"
+    explain: "\"incrementing a counter can be safely done by multiple threads using a relaxed fetch_add if you're not using the counter to synchronize any other accesses.\" The other three publish other data."
+
+  - id: at-release-acquire
+    question: "Thread A writes `DATA`, then stores `READY = true` with `Release`. Thread B loads `READY` with `Acquire` and sees `true`. What does B's next load of `DATA` see?"
+    options:
+      - text: "A's write, or a later one: the release store synchronizes with the acquire load that reads it"
+        correct: true
+      - "Either A's write or the old value"
+      - "A's write only if `DATA` is also `Release`"
+      - "The old value, until B calls `fence`"
+    explain: "\"all previous writes become visible to all threads that perform an Acquire (or stronger) load of this value.\" The litmus test's Release/Acquire run had no stale reads."
+
+  - id: at-relaxed-flag
+    question: "The litmus test: the writer stores `DATA = n`, then `FLAG = n`, both `Relaxed`. The reader loads `FLAG`, then `DATA`. On the ARM sandbox it found no stale reads in eighty million rounds. What does that show?"
+    options:
+      - text: "Only that the reordering didn't happen in those runs: `Relaxed` still allows it"
+        correct: true
+      - "That `Relaxed` stores happen in program order on ARM"
+      - "That `Relaxed` is enough for a flag that publishes data"
+      - "That the two threads never ran at the same time"
+    explain: "\"In its weakest Ordering::Relaxed, only the memory directly touched by the operation is synchronized.\" Another CPU or compiler may reorder. `Release` on the store and `Acquire` on the load rule it out."
+
+  - id: at-x86
+    question: "Code with a `Relaxed` flag that publishes data passes its tests on x86. What's the right conclusion?"
+    options:
+      - text: "Nothing: x86 hides the bug, and the compiler or an ARM CPU can still reorder"
+        correct: true
+      - "The ordering is right, since the tests pass"
+      - "It's right on x86 only, and the compiler won't reorder there"
+      - "x86 doesn't support `Relaxed`, so it ran as `SeqCst`"
+    explain: "\"Asking for guarantees that are too weak on strongly-ordered hardware is more likely to happen to work, even though your program is strictly incorrect.\""
+
+  - id: at-seqcst
+    question: "What does `SeqCst` add to `Acquire`, `Release` and `AcqRel`?"
+    options:
+      - text: "One total order of all `SeqCst` operations that every thread agrees on"
+        correct: true
+      - "A lock around the operation"
+      - "It makes the operation faster on ARM"
+      - "Nothing: it's another name for `AcqRel`"
+    explain: "`SeqCst` is like the others \"with the additional guarantee that all threads see all sequentially consistent operations in the same order.\""
+
+  - id: cv-wait
+    question: "What does `cvar.wait(guard)` do with the lock?"
+    options:
+      - text: "Releases it while the thread waits, and takes it again before returning a guard"
+        correct: true
+      - "Keeps it, so nothing changes during the wait"
+      - "Releases it, and the caller has to lock again"
+      - "Nothing: condvars don't use locks"
+    explain: "It \"will atomically unlock the mutex specified (represented by guard) and block the current thread\", and \"When this function call returns, the lock specified will have been re-acquired.\""
+
+  - id: cv-loop
+    question: "Why must a condvar's waiter check its condition each time `wait` returns?"
+    options:
+      - text: "`wait` can return without a notification, a spurious wakeup"
+        correct: true
+      - "`wait` returns after a fixed timeout"
+      - "Each `notify_one` wakes every waiter"
+      - "The guard it returns may be for a different mutex"
+    explain: "\"Note that this function is susceptible to spurious wakeups.\" `wait_while` is the loop, written once."
+
+  - id: cv-lost
+    question: "A worker sets the config and calls `notify_one` before `main` starts waiting. `main` then calls a plain `wait`. What happens?"
+    options:
+      - text: "`main` waits forever: notifications aren't stored"
+        correct: true
+      - "`wait` returns at once, with the stored notification"
+      - "`wait` panics"
+      - "`main` misses the config but carries on"
+    explain: "\"Calls to notify_one are not buffered in any way.\" `wait_while(guard, |c| c.is_none())` checks the data first, and doesn't wait at all."
+
+  - id: cv-notify-all
+    question: "Workers wait on a queue's condvar while it's empty and open. `main` closes the queue. Which call wakes them all to see it?"
+    options:
+      - text: "`notify_all`"
+        correct: true
+      - "`notify_one`, once"
+      - "`drop` on the condvar"
+      - "None: closing the queue wakes them"
+    explain: "`notify_all` \"will ensure that any current waiters on the condition variable are awoken.\" `notify_one` would wake one, and leave the rest waiting."
+
+  - id: cv-barrier
+    question: "Three threads print `phase 1`, call `wait` on a `Barrier::new(3)`, then print `phase 2`. Which is guaranteed?"
+    options:
+      - text: "Every `phase 1` line comes before every `phase 2` line"
+        correct: true
+      - "The threads print in the order they were spawned"
+      - "Thread 1 is always the leader"
+      - "Each thread's two lines come together"
+    explain: "`wait` \"Blocks the current thread until all threads have rendezvoused here.\" The order within each phase varies, and the leader is \"A single (arbitrary) thread\"."
+
+  - id: cv-park-token
+    question: "Thread B calls `unpark` on thread A while A is running. Later A calls `park`. What happens?"
+    options:
+      - text: "`park` returns at once, taking the token"
+        correct: true
+      - "A parks until another `unpark`"
+      - "The `unpark` panics, because A wasn't parked"
+      - "A parks for the time B was running"
+    explain: "\"Because the token can be held by a thread even if it is currently not parked, unpark followed by park will result in the second call returning immediately.\""
+
+  - id: cv-park-loop
+    question: "Why does code that parks check a flag in a loop around `thread::park()`?"
+    options:
+      - text: "`park` may return spuriously, without an `unpark`"
+        correct: true
+      - "`park` returns after one millisecond"
+      - "The token counts each `unpark`, so the loop takes them all"
+      - "The flag tells `park` how long to wait"
+    explain: "`park` \"may also return spuriously, without consuming the token\", like a condvar's `wait`."
+
+  - id: cv-oncelock
+    question: "Eight threads call `CONFIG.get_or_init(load)` at once on an empty `static CONFIG: OnceLock<Config>`. What happens?"
+    options:
+      - text: "`load` runs once; the other threads wait for it, and all eight get the same `&Config`"
+        correct: true
+      - "`load` runs eight times, and the last value is kept"
+      - "`load` runs eight times, and the first value is kept"
+      - "Seven of the calls return `None`"
+    explain: "\"it is guaranteed that only one function will be executed if the function doesn't panic.\""
+
+  - id: cv-lazylock
+    question: "`static PRIMES: LazyLock<Vec<u32>> = LazyLock::new(compute);` When does `compute` run?"
+    options:
+      - text: "The first time `PRIMES` is dereferenced, once"
+        correct: true
+      - "When the program starts, before `main`"
+      - "Every time `PRIMES` is used"
+      - "At compile time"
+    explain: "\"LazyLock<T, F> “looks like” &T because it initializes with F on deref!\" `OnceLock` is for a value that needs something only the caller has."
+
+  - id: ry-par-iter
+    question: "What's the change that runs `v.iter().map(f).sum::<u64>()` on rayon's pool?"
+    options:
+      - text: "`use rayon::prelude::*;` and `v.par_iter()` in place of `v.iter()`"
+        correct: true
+      - "Wrapping it in `rayon::spawn`"
+      - "Wrapping it in `thread::scope`"
+      - "Adding `#[rayon::parallel]` to the function"
+    explain: "\"typically all you have to do is convert the first .iter() … into par_iter()\". The methods come from traits in the prelude."
+
+  - id: ry-pool
+    question: "How large is rayon's global pool by default?"
+    options:
+      - text: "`RAYON_NUM_THREADS` if set, or the number of CPUs the program may use"
+        correct: true
+      - "One thread per item"
+      - "The number that `nproc` prints, whatever the sandbox's quota"
+      - "As many threads as `main` has spawned"
+    explain: "Rayon counts the CPUs with `std::thread::available_parallelism`, which on Linux takes a cgroup quota into account: 2 in the sandbox, where `nproc` printed 4. `rayon::current_num_threads()` reports the size."
+
+  - id: ry-collect
+    question: "`words.par_iter().map(|w| w.len()).collect::<Vec<_>>()`: what order are the results in?"
+    options:
+      - text: "The order of `words`, whichever thread finished first"
+        correct: true
+      - "The order the threads finished in"
+      - "Sorted"
+      - "Unspecified, and different each run"
+    explain: "`collect` puts each result at its item's position. `for_each` is the one whose calls happen in any order."
+
+  - id: ry-join
+    question: "What does `rayon::join(a, b)` do when it's called inside the pool?"
+    options:
+      - text: "Runs `a` on the current thread and offers `b` to idle threads; if none takes it, runs `b` after `a`"
+        correct: true
+      - "Spawns two new threads, one for each closure"
+      - "Runs `a` and `b` one after the other, always"
+      - "Runs `b` first, then `a`"
+    explain: "\"The underlying technique is called “work stealing”\": `join` \"potentially\" runs them in parallel, and costs little when it doesn't."
+
+  - id: ry-blocking
+    question: "Why shouldn't the closures given to `rayon::join` wait on network requests?"
+    options:
+      - text: "A blocked closure holds one of the pool's few threads, and waiting on another closure can deadlock"
+        correct: true
+      - "Rayon forbids I/O, and the call panics"
+      - "The closures run at compile time"
+      - "`join` cancels a closure that takes longer than a second"
+    explain: "\"The assumption is that the closures given to join() are CPU-bound tasks that do not perform I/O or other blocking operations.\""
+
+  - id: ry-sync-closure
+    question: "`(0..100).into_par_iter().for_each(|_| count.set(count.get() + 1))`, with `count: Cell<i32>`. Why doesn't it compile?"
+    options:
+      - text: "`for_each`'s closure must be `Sync`, and capturing `&Cell<i32>` makes it not"
+        correct: true
+      - "`Cell` can't be used in a closure"
+      - "`into_par_iter` doesn't exist for ranges"
+      - "`for_each` must return a value"
+    explain: "Rayon calls the closure from several threads at once. An atomic counter, or `count()` on the iterator, fixes it."
+
+  - id: ry-install
+    question: "`let pool = ThreadPoolBuilder::new().num_threads(3).build().unwrap();` How do parallel iterators run on it?"
+    options:
+      - text: "Inside `pool.install(|| ...)`"
+        correct: true
+      - "They always do, once it's built"
+      - "With `par_iter_in(&pool)`"
+      - "After `pool.join()`"
+    explain: "Inside `install`, `current_num_threads()` said 3. Outside it, the global pool's size came back, 2."
+
+  - id: ry-scope
+    question: "Two tasks spawned in `rayon::scope(|s| ...)` each write a different local variable of `main`'s. Why does that compile?"
+    options:
+      - text: "`rayon::scope` waits for every task spawned in it before returning, so the borrows end in time"
+        correct: true
+      - "Rayon copies the locals into each task"
+      - "The tasks run one after the other"
+      - "It doesn't compile without `Arc<Mutex<_>>`"
+    explain: "\"When the closure returns, it will block until all tasks that have been spawned into s complete.\" Two `&mut` borrows of different variables don't conflict."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`.
+  tasks:
+    - id: p-pipeline
+      title: Four parsers, one queue
+      goal: |
+        `~/lab/exam_pipeline` adds up a thousand lines of numbers, of which every tenth is bad. The library, `src/lib.rs`, has `parse`, which reads one line, and says on stderr which thread it runs on. Don't change the library. `main` parses every line on the main thread.
+
+        Change `main` so that:
+
+        - four worker threads parse the lines, each line exactly once, between them;
+        - the workers send what they parse back to `main`, which adds it up;
+        - the program ends once every line is done.
+
+        `cargo run` prints:
+
+        ```
+        total: 450000
+        bad lines: 100
+        ```
+      hints:
+        - "One channel can carry the lines to the workers, and a second one the results back. A `Receiver` has one owner: four workers can share it through `Arc<Mutex<Receiver<String>>>`."
+        - "A worker's loop ends when `recv` returns `Err`, after every `Sender` of its channel is gone. So does `main`'s loop over the results."
+      folder: /home/learner/lab/exam_pipeline
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_pipeline/Cargo.toml ]; then
+          pkg /home/learner/lab/exam_pipeline
+          cat > /home/learner/lab/exam_pipeline/src/lib.rs <<'RS'
+        /// The number on `line`, or None if it isn't one. Says on stderr which thread parsed it.
+        pub fn parse(line: &str) -> Option<u64> {
+            eprintln!("parsed on {:?}", std::thread::current().id());
+            line.trim().parse().ok()
+        }
+        RS
+          cat > /home/learner/lab/exam_pipeline/src/main.rs <<'RS'
+        use exam_pipeline::parse;
+
+        fn main() {
+            // the numbers 1 to 1000, with every tenth line bad
+            let lines: Vec<String> = (1..=1000)
+                .map(|n| if n % 10 == 0 { format!("bad {n}") } else { n.to_string() })
+                .collect();
+
+            let mut total = 0;
+            let mut bad = 0;
+            for line in &lines {
+                match parse(line) {
+                    Some(n) => total += n,
+                    None => bad += 1,
+                }
+            }
+            println!("total: {total}");
+            println!("bad lines: {bad}");
+        }
+        RS
+        fi
+      checks:
+        - name: Three runs, each ends with the total
+          run: |
+            cd /home/learner/lab/exam_pipeline || exit 1
+            cargo build -q 2>/var/cache/sy-grade/exam_pipeline.err || { grep -m 1 -E '^error' /var/cache/sy-grade/exam_pipeline.err; exit 0; }
+            for run in 1 2 3; do
+              timeout 20 ./target/debug/exam_pipeline 2>/dev/null
+              [ $? -eq 124 ] && echo "a run didn't end in 20 seconds"
+            done | sort | uniq -c | sed 's/^ *//'
+          expect: |
+            3 bad lines: 100
+            3 total: 450000
+          timeout: 120
+        - name: Four threads parse each line once, and main parses none
+          run: |
+            cd /home/learner/lab/exam_pipeline || exit 1
+            cargo build -q 2>/dev/null || { echo "it doesn't build"; exit 0; }
+            ids=$(timeout 20 ./target/debug/exam_pipeline 2>&1 >/dev/null | grep '^parsed on')
+            echo "lines parsed: $(printf '%s\n' "$ids" | grep -c .)"
+            echo "threads: $(printf '%s\n' "$ids" | sort -u | grep -c .)"
+            if printf '%s\n' "$ids" | grep -q 'ThreadId(1)$'; then echo "main parsed"; else echo "main didn't parse"; fi
+          expect: |
+            lines parsed: 1000
+            threads: 4
+            main didn't parse
+          timeout: 120
+        - name: lib.rs is as it was
+          run: |
+            grep -c -F 'eprintln!("parsed on {:?}", std::thread::current().id());' /home/learner/lab/exam_pipeline/src/lib.rs
+          expect: "1"
+          timeout: 30
+      solution: |
+        cd /home/learner/lab/exam_pipeline
+        cat > src/main.rs <<'RS'
+        use exam_pipeline::parse;
+        use std::sync::mpsc;
+        use std::sync::{Arc, Mutex};
+        use std::thread;
+
+        fn main() {
+            // the numbers 1 to 1000, with every tenth line bad
+            let lines: Vec<String> = (1..=1000)
+                .map(|n| if n % 10 == 0 { format!("bad {n}") } else { n.to_string() })
+                .collect();
+
+            let (line_tx, line_rx) = mpsc::channel::<String>();
+            let line_rx = Arc::new(Mutex::new(line_rx));
+            let (result_tx, result_rx) = mpsc::channel();
+
+            for _ in 0..4 {
+                let line_rx = Arc::clone(&line_rx);
+                let result_tx = result_tx.clone();
+                thread::spawn(move || {
+                    loop {
+                        // the guard is dropped at the end of this statement, before parse runs
+                        let line = line_rx.lock().unwrap().recv();
+                        match line {
+                            Ok(line) => result_tx.send(parse(&line)).unwrap(),
+                            Err(_) => break,
+                        }
+                    }
+                });
+            }
+            drop(result_tx);
+
+            for line in lines {
+                line_tx.send(line).unwrap();
+            }
+            drop(line_tx);
+
+            let mut total = 0;
+            let mut bad = 0;
+            for result in result_rx {
+                match result {
+                    Some(n) => total += n,
+                    None => bad += 1,
+                }
+            }
+            println!("total: {total}");
+            println!("bad lines: {bad}");
+        }
+        RS
+        cargo run 2>/dev/null
+
+    - id: p-cache
+      title: Computed once
+      goal: |
+        `~/lab/exam_cache` has a library with a `Cache`, in `src/lib.rs`: a `RwLock<HashMap<String, u64>>` of values that are slow to compute. `get` looks the key up under a read lock, and on a miss computes the value with `compute`, from `src/slow.rs`, and inserts it under a write lock. `compute` says on stderr which key it computed. Don't change `slow.rs`, or `main`.
+
+        `main` starts eight threads together, each asking for the same three keys. They miss at once, and each key is computed by several threads, not once. Change `get` so that each key is computed exactly once, however the threads race, while a key that's already there is still read under a read lock only. `cargo run` prints:
+
+        ```
+        alpha=5 beta=4 gamma=5
+        computed: 3
+        ```
+      hints:
+        - "Between dropping the read lock and taking the write lock, another thread can compute and insert the same key. Look again once you hold the write lock."
+        - "`HashMap::entry(key).or_insert_with(...)` runs its closure only when the key isn't there."
+      folder: /home/learner/lab/exam_cache
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_cache/Cargo.toml ]; then
+          pkg /home/learner/lab/exam_cache
+          cat > /home/learner/lab/exam_cache/src/slow.rs <<'RS'
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::thread;
+        use std::time::Duration;
+
+        /// How many times `compute` has run.
+        pub static COMPUTED: AtomicUsize = AtomicUsize::new(0);
+
+        /// The value for `key`: its length. Slow. Says on stderr which key it computed.
+        pub fn compute(key: &str) -> u64 {
+            eprintln!("computing {key}");
+            COMPUTED.fetch_add(1, Ordering::Relaxed);
+            thread::sleep(Duration::from_millis(50));
+            key.len() as u64
+        }
+        RS
+          cat > /home/learner/lab/exam_cache/src/lib.rs <<'RS'
+        pub mod slow;
+
+        use std::collections::HashMap;
+        use std::sync::RwLock;
+
+        /// Values that are slow to compute, kept once computed. Many threads share one.
+        pub struct Cache {
+            pub values: RwLock<HashMap<String, u64>>,
+        }
+
+        impl Cache {
+            pub fn new() -> Cache {
+                Cache { values: RwLock::new(HashMap::new()) }
+            }
+
+            /// The value for `key`, computed the first time it's asked for.
+            pub fn get(&self, key: &str) -> u64 {
+                if let Some(&value) = self.values.read().unwrap().get(key) {
+                    return value;
+                }
+                let value = slow::compute(key);
+                self.values.write().unwrap().insert(key.to_string(), value);
+                value
+            }
+        }
+        RS
+          cat > /home/learner/lab/exam_cache/src/main.rs <<'RS'
+        use exam_cache::{slow, Cache};
+        use std::sync::atomic::Ordering;
+        use std::sync::Barrier;
+        use std::thread;
+
+        fn main() {
+            let cache = Cache::new();
+            let start = Barrier::new(8);
+            let answers: Vec<String> = thread::scope(|s| {
+                let handles: Vec<_> = (0..8)
+                    .map(|_| {
+                        s.spawn(|| {
+                            start.wait();
+                            let [a, b, g] = ["alpha", "beta", "gamma"].map(|key| cache.get(key));
+                            format!("alpha={a} beta={b} gamma={g}")
+                        })
+                    })
+                    .collect();
+                handles.into_iter().map(|h| h.join().unwrap()).collect()
+            });
+            let mut answers = answers;
+            answers.dedup();
+            for answer in answers {
+                println!("{answer}");
+            }
+            println!("computed: {}", slow::COMPUTED.load(Ordering::Relaxed));
+        }
+        RS
+        fi
+      checks:
+        - name: Three runs, and each computes the three keys once
+          run: |
+            cd /home/learner/lab/exam_cache || exit 1
+            cargo build -q 2>/var/cache/sy-grade/exam_cache.err || { grep -m 1 -E '^error' /var/cache/sy-grade/exam_cache.err; exit 0; }
+            for run in 1 2 3; do
+              timeout 20 ./target/debug/exam_cache 2>/dev/null
+              [ $? -eq 124 ] && echo "a run didn't end in 20 seconds"
+            done | sort | uniq -c | sed 's/^ *//'
+          expect: |
+            3 alpha=5 beta=4 gamma=5
+            3 computed: 3
+          timeout: 120
+        - name: A key that's there is read under a read lock, while another thread holds one
+          run: |
+            # a test of the learner's library: the test holds a read lock, so a get that takes
+            # the write lock for a key that's already there waits, and one that reads doesn't
+            d=/var/cache/sy-grade/exam_cache
+            rm -rf $d && mkdir -p $d && cp -r /home/learner/lab/exam_cache/src /home/learner/lab/exam_cache/Cargo.toml $d/ && cd $d || exit 1
+            mkdir -p tests && cat > tests/read.rs <<'RS'
+            use exam_cache::Cache;
+            use std::sync::mpsc;
+            use std::thread;
+            use std::time::Duration;
+
+            #[test]
+            fn read_while_read() {
+                let cache = Cache::new();
+                assert_eq!(cache.get("delta"), 5);
+                let held = cache.values.read().unwrap();
+                let (tx, rx) = mpsc::channel();
+                thread::scope(|s| {
+                    s.spawn(|| tx.send(cache.get("delta")).unwrap());
+                    let got = rx.recv_timeout(Duration::from_secs(2));
+                    drop(held);
+                    assert_eq!(got.ok(), Some(5), "get waited for the write lock");
+                });
+            }
+            RS
+            if timeout 60 cargo test -q --test read >/dev/null 2>&1; then echo "a cached key: read"; else echo "a cached key: waited, or wrong"; fi
+          expect: "a cached key: read"
+          timeout: 120
+      solution: |
+        cd /home/learner/lab/exam_cache
+        python3 - <<'PY'
+        p = "src/lib.rs"; t = open(p).read()
+        t = t.replace("""        let value = slow::compute(key);
+                self.values.write().unwrap().insert(key.to_string(), value);
+                value""", """        let mut values = self.values.write().unwrap();
+                *values.entry(key.to_string()).or_insert_with(|| slow::compute(key))""")
+        open(p, "w").write(t)
+        PY
+        cargo run 2>/dev/null
+
+    - id: p-wordcount
+      title: Words on the pool
+      goal: |
+        `~/lab/exam_words` counts the words in 400 short texts, made by `text(i)` in `src/lib.rs`, and finds the most common word. `count` counts one text's words, and the library keeps a tally of the threads that call it. Don't change the library. Rayon is already a dependency.
+
+        Change `main` so that the texts are counted in parallel on rayon's pool: each text's words go into a `HashMap<String, usize>`, and the maps are merged into one. Then `main` prints the totals, the same as now. `cargo run` prints:
+
+        ```
+        words: 8000
+        different words: 8
+        most common: the, 2400 times
+        ```
+      hints:
+        - "`(0..400).into_par_iter().map(...)` makes a map per text, and `reduce(HashMap::new, |a, b| ...)` merges two maps into one, until one is left."
+        - "Merging moves each count of one map into the other: `*a.entry(word).or_insert(0) += n`."
+      folder: /home/learner/lab/exam_words
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_words/Cargo.toml ]; then
+          pkg /home/learner/lab/exam_words
+          echo 'rayon = "1.12.0"' >> /home/learner/lab/exam_words/Cargo.toml
+          cat > /home/learner/lab/exam_words/src/lib.rs <<'RS'
+        use std::cell::Cell;
+        use std::collections::HashMap;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        thread_local! {
+            static COUNTED: Cell<bool> = const { Cell::new(false) };
+        }
+        static WORKERS: AtomicUsize = AtomicUsize::new(0);
+
+        /// Text number `i`: twenty words.
+        pub fn text(i: usize) -> String {
+            let words = ["the", "cat", "sat", "on", "the", "mat", "and", "the", "dog", "ran"];
+            (0..20).map(|w| words[(i + w) % 10]).collect::<Vec<_>>().join(" ")
+        }
+
+        /// How many times each word is in `text`. Counts each thread that calls it, once.
+        pub fn count(text: &str) -> HashMap<String, usize> {
+            COUNTED.with(|counted| {
+                if !counted.replace(true) {
+                    WORKERS.fetch_add(1, Ordering::Relaxed);
+                }
+            });
+            let mut counts = HashMap::new();
+            for word in text.split_whitespace() {
+                *counts.entry(word.to_string()).or_insert(0) += 1;
+            }
+            counts
+        }
+
+        /// How many threads have called `count`.
+        pub fn workers() -> usize {
+            WORKERS.load(Ordering::Relaxed)
+        }
+        RS
+          cat > /home/learner/lab/exam_words/src/main.rs <<'RS'
+        use exam_words::{count, text, workers};
+        use std::collections::HashMap;
+
+        fn main() {
+            let mut totals: HashMap<String, usize> = HashMap::new();
+            for i in 0..400 {
+                for (word, n) in count(&text(i)) {
+                    *totals.entry(word).or_insert(0) += n;
+                }
+            }
+
+            let (top, times) = totals.iter().max_by_key(|&(_, &n)| n).unwrap();
+            println!("words: {}", totals.values().sum::<usize>());
+            println!("different words: {}", totals.len());
+            println!("most common: {top}, {times} times");
+            eprintln!("threads that counted: {}", workers());
+        }
+        RS
+        fi
+      checks:
+        - name: cargo run prints the totals
+          run: |
+            cd /home/learner/lab/exam_words || exit 1
+            cargo run -q 2>/var/cache/sy-grade/exam_words.err || grep -m 1 -E '^error' /var/cache/sy-grade/exam_words.err
+          expect: |
+            words: 8000
+            different words: 8
+            most common: the, 2400 times
+          timeout: 300
+        - name: In a pool of four, more than one thread counts, and none outside it
+          run: |
+            cd /home/learner/lab/exam_words || exit 1
+            cargo build -q 2>/dev/null || { echo "it doesn't build"; exit 0; }
+            n=$(RAYON_NUM_THREADS=4 ./target/debug/exam_words 2>&1 >/dev/null | sed -n 's/^threads that counted: //p')
+            if [ "${n:-0}" -ge 2 ] && [ "${n:-0}" -le 4 ]; then echo "two to four threads counted"; else echo "$n threads counted"; fi
+          expect: "two to four threads counted"
+          timeout: 300
+        - name: lib.rs is as it was
+          run: |
+            grep -c -F 'WORKERS.fetch_add(1, Ordering::Relaxed);' /home/learner/lab/exam_words/src/lib.rs
+          expect: "1"
+          timeout: 30
+      solution: |
+        cd /home/learner/lab/exam_words
+        cat > src/main.rs <<'RS'
+        use exam_words::{count, text, workers};
+        use rayon::prelude::*;
+        use std::collections::HashMap;
+
+        fn main() {
+            let totals: HashMap<String, usize> = (0..400usize)
+                .into_par_iter()
+                .map(|i| count(&text(i)))
+                .reduce(HashMap::new, |mut a, b| {
+                    for (word, n) in b {
+                        *a.entry(word).or_insert(0) += n;
+                    }
+                    a
+                });
+
+            let (top, times) = totals.iter().max_by_key(|&(_, &n)| n).unwrap();
+            println!("words: {}", totals.values().sum::<usize>());
+            println!("different words: {}", totals.len());
+            println!("most common: {top}, {times} times");
+            eprintln!("threads that counted: {}", workers());
+        }
+        RS
+        cargo run

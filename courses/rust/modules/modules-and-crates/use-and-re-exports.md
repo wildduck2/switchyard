@@ -729,6 +729,21 @@ options:
 explain: "A re-export is a new public name for the item; the canonical path keeps its privacy."
 ```
 
+```quiz
+id: self-inside-braces
+question: "`use std::collections::{self, BTreeMap};` — what does the `self` bring in?"
+options:
+  - text: "The module `collections` itself, so `collections::HashSet` works with no further `use`, alongside `BTreeMap` by its own name"
+    correct: true
+  - text: "The current module, which is then reachable as `collections`"
+    correct: false
+  - text: "Nothing: `self` in braces is a no-op kept for compatibility"
+    correct: false
+  - text: "Every public item of `collections`, as a glob would"
+    correct: false
+explain: "`self` inside braces means the path written before the braces. It is how one declaration imports both a module and a name out of it."
+```
+
 ```command
 id: explain-e0252
 question: Ask the compiler to explain E0252, the error for two imports that bind the same name.

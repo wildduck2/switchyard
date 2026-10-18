@@ -1,0 +1,1129 @@
+id: testing-exam
+title: "[[testing]] exam: Testing"
+intro: |
+  The practical part asks you to document a line-wrapping function with an example that runs as a doc test, and to test it with properties; to test a notes program from the outside, each test in a folder of its own; and to put a retry's waits behind a trait, so its tests don't wait.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: wt-assert-ne
+    question: "`count` is 3. What does a failing `assert_ne!(count, 3);` print?"
+    options:
+      - text: "``assertion `left != right` failed``, then `left: 3` and `right: 3`"
+        correct: true
+      - "``assertion `left == right` failed``, then `left: 3` and `right: 3`"
+      - "``assertion failed: count != 3``, with no values"
+      - "`left: 3`, `right: 3`, and nothing else"
+    explain: "`assert_ne!` fails when its two arguments are equal, and prints both, as `assert_eq!` does. The first line names the comparison that failed: `left != right`. `assert!(count != 3)` is the one that prints the expression, with no values."
+
+  - id: wt-eq-message
+    question: "`total` is 5. What's the first line that `assert_eq!(total, 4, \"the cart has {total} items\");` prints?"
+    options:
+      - text: "``assertion `left == right` failed: the cart has 5 items``"
+        correct: true
+      - "`the cart has 5 items`, in place of the assertion's own message"
+      - "``assertion `left == right` failed: the cart has {total} items``"
+      - "``assertion `left == right` failed``, and the message on the last line, after `right: 4`"
+    explain: "The arguments after the two values are a `format!` string and its arguments, and the message goes after the colon of the first line, with `{total}` filled in. Then come `left: 5` and `right: 4`, as without a message."
+
+  - id: wt-should-panic-result
+    question: "What does rustc say about a test with `#[should_panic]` whose signature is `fn panics() -> Result<(), String>`?"
+    options:
+      - text: "``error: functions using `#[should_panic]` must return `()` ``"
+        correct: true
+      - "Nothing: the test passes if it panics or returns `Err`"
+      - "Nothing: the test passes if it returns `Err`"
+      - "A warning that the `Result` is unused"
+    explain: "A test that returns a `Result` fails by returning `Err`, and `#[should_panic]` expects a panic: the two don't mix. The Book: \"You can't use the `#[should_panic]` annotation on tests that use `Result<T, E>`.\" To check that an expression is an `Err`, assert `value.is_err()`."
+
+  - id: wt-question-mark
+    question: "A test returns `Result<(), std::num::ParseIntError>`, and has `let n: i32 = \"x1\".parse()?;`. What happens?"
+    options:
+      - text: "It fails, and prints `Error: ParseIntError { kind: InvalidDigit }`"
+        correct: true
+      - "It passes: the `?` returns early, before any assertion"
+      - "It doesn't compile: `?` can't be used in a test"
+      - "It panics at the `?`, with `called Result::unwrap() on an Err value`"
+    explain: "The `?` returns the `Err`, and a test that returns `Err` fails. The test harness prints the error with its `Debug` format, after `Error: `."
+
+  - id: wt-expected-mismatch
+    question: "`div(1, 0)` panics with `divide by 0`. Its test has `#[should_panic(expected = \"zero\")]`. What happens?"
+    options:
+      - text: "It fails: `panic did not contain expected string`, with the panic's message and the expected substring"
+        correct: true
+      - "It passes: the function panicked"
+      - "It passes: `0` and `zero` are the same number"
+      - "It doesn't compile: `expected` must be the whole message"
+    explain: "`expected` is a substring that the panic's message must contain, and `divide by 0` doesn't contain `zero`. The note shows both: `panic message: \"divide by 0\"` and `expected substring: \"zero\"`."
+
+  - id: rt-filter-path
+    question: "A library has the tests `parser::tests::empty`, `parser::tests::one_field`, `tests::slow_import`, `tests::slow_export` and `tests::fast`. What does `cargo test --lib parse` run?"
+    options:
+      - text: "The two `parser::tests` tests, and it reports `3 filtered out`"
+        correct: true
+      - "Nothing: no test is named `parse`"
+      - "All five: the filter matches the crate's name"
+      - "Nothing, and an error: `parse` isn't a module"
+    explain: "A filter matches any part of a test's full path, with its modules, so `parse` matches `parser::tests::empty` and `parser::tests::one_field`. The other three are counted as filtered out."
+
+  - id: rt-skip
+    question: "The same five tests. What's the summary of `cargo test --lib -- --skip slow`?"
+    options:
+      - text: "`3 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out`"
+        correct: true
+      - "`5 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out`"
+      - "`2 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out`"
+      - "`3 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out`"
+    explain: "`--skip slow` leaves out every test whose name contains `slow`, `tests::slow_import` and `tests::slow_export`, and the summary counts them as filtered out. Ignored is for `#[ignore]`."
+
+  - id: rt-show-output
+    question: "`parser::tests::one_field` passes and prints `one field parsed`. Which command shows that line?"
+    options:
+      - text: "`cargo test --lib parser -- --show-output`"
+        correct: true
+      - "`cargo test --lib parser`"
+      - "`cargo test --lib parser --show-output`"
+      - "`cargo test --lib parser -- --quiet`"
+    explain: "The harness keeps a passing test's output to itself. `--show-output`, after `--` since it's the test binary's option, adds a `successes:` section with `---- parser::tests::one_field stdout ----` and the line. Before the `--`, Cargo takes it as its own: `error: unexpected argument '--show-output' found`, with the tip \"to pass '--show-output' as a value, use '-- --show-output'\"."
+
+  - id: rt-exit-status
+    question: "One test fails. What's the exit status of `cargo test`?"
+    options:
+      - text: "101"
+        correct: true
+      - "1"
+      - "The number of tests that failed"
+      - "0: the failure is reported in the output"
+    explain: "The Cargo Book's exit statuses: \"0: Cargo succeeded.\" and \"101: Cargo failed to complete.\" A test that fails makes `cargo test` fail, so a script or a CI job can stop on it."
+
+  - id: rt-list
+    question: "What does `cargo test -q --lib -- --list` print for the test `tests::fast`?"
+    options:
+      - text: "`tests::fast: test`, without running it"
+        correct: true
+      - "`test tests::fast ... ok`, after running it"
+      - "`tests::fast`, after running it"
+      - "Nothing: `--list` takes a filter"
+    explain: "`--list` prints each test's path and its kind, `test` or `bench`, and runs nothing."
+
+  - id: to-dev-dep-in-src
+    question: "`tempfile` is under `[dev-dependencies]`. What does `cargo build` say about `tempfile::tempdir()` in a function of `src/lib.rs` that isn't a test?"
+    options:
+      - text: "``error[E0433]: cannot find module or crate `tempfile` in this scope``"
+        correct: true
+      - "Nothing: the dependency is in `Cargo.toml`"
+      - "A warning that `tempfile` is a dev-dependency"
+      - "Nothing until `cargo publish`"
+    explain: "A dev-dependency is built for tests, examples and benchmarks, not for the library itself. A function that's compiled into the library can't use it; one in `#[cfg(test)]` can."
+
+  - id: to-binaries-per-file
+    question: "A library has unit tests, `tests/a.rs`, `tests/b.rs`, `tests/c.rs` and `tests/common/mod.rs`. How many `Running` lines does `cargo test --tests` print?"
+    options:
+      - text: "4: the unit tests, `a`, `b` and `c`"
+        correct: true
+      - "5: one more for `common`"
+      - "2: the unit tests and the integration tests"
+      - "1: everything is built into one test binary"
+    explain: "Each file directly in `tests/` is a crate of its own, built into a binary of its own. A folder's `mod.rs` isn't: it's a module that `a`, `b` and `c` each include with `mod common;`."
+
+  - id: to-test-common
+    question: "The same package. What does `cargo test --test common` say?"
+    options:
+      - text: "``error: no test target named `common` in default-run packages``, then the available targets: `a b c`"
+        correct: true
+      - "It runs the tests in `tests/common/mod.rs`"
+      - "It runs `a`, `b` and `c`, which use `common`"
+      - "`0 passed`: `common` has no tests"
+    explain: "`--test` takes a test target's name, and a target is a file directly in `tests/`. `common/mod.rs` is a module, with no target of its own, and the help lists the targets there are."
+
+  - id: to-bin-integration
+    question: "A package has only `src/main.rs`, named `mainonly`, with a `fn double`. What does `tests/cli.rs` with `mainonly::double(2)` give?"
+    options:
+      - text: "``error[E0433]: cannot find module or crate `mainonly` ``: a binary crate can't be used by another crate"
+        correct: true
+      - "It works, if `double` is `pub`"
+      - "It works: integration tests see the binary's functions"
+      - "It compiles, and fails at run time"
+    explain: "An integration test uses the package's library, as any other crate would, and this package has none. The Book: \"Only library crates expose functions that other crates can use; binary crates are meant to be run on their own.\" The usual layout puts the logic in `src/lib.rs` and keeps `main.rs` small."
+
+  - id: to-main-tests
+    question: "In the same package, `src/main.rs` has a `mod tests` with a test of `double`. Does `cargo test` run it?"
+    options:
+      - text: "Yes, from `Running unittests src/main.rs`"
+        correct: true
+      - "No: only a library's unit tests run"
+      - "No: it has to be moved to `tests/`"
+      - "Only with `cargo test --bins --ignored`"
+    explain: "Unit tests can be in any crate, and a binary's are built into a test binary of their own. `mod tests` is a child module, so it can call a private `double`."
+
+  - id: dt-should-panic-succeeds
+    question: "A doc example is marked ` ```should_panic ` and doesn't panic. What does `cargo test --doc` report?"
+    options:
+      - text: "A failure: ``Test executable succeeded, but it's marked `should_panic`.``"
+        correct: true
+      - "A pass: `should_panic` is only a hint for readers"
+      - "It's skipped, as `ignore` is"
+      - "A compile error"
+    explain: "`should_panic` on a doc example works as it does on a test: the example has to panic. It ran to the end, so the doc test failed."
+
+  - id: dt-no-run
+    question: "A doc example marked ` ```no_run ` has `let n: i32 = my_crate::double(\"2\");`, where `double` takes an `i32`. What does `cargo test --doc` do with it?"
+    options:
+      - text: "Fails it: `no_run` examples are compiled, and this one is E0308"
+        correct: true
+      - "Skips it: `no_run` examples aren't compiled"
+      - "Passes it: it's never run"
+      - "Reports it as ignored"
+    explain: "rustdoc's book: \"The no_run attribute will compile your code but not run it.\" The type error is found, as in any other example. `ignore` is the one that skips the example altogether."
+
+  - id: dt-ignore
+    question: "What does `cargo test --doc` report for a doc example marked ` ```ignore `?"
+    options:
+      - text: "It's counted as `1 ignored`, and not compiled"
+        correct: true
+      - "It's compiled, and not run"
+      - "Nothing: it isn't a test at all"
+      - "It's run, and its failures are ignored"
+    explain: "An `ignore` example is listed with the doc tests and neither compiled nor run. `no_run` is the one that compiles. rustdoc's book: \"This is useful if you would like to have Rust syntax highlighting but the snippet is incomplete or pseudocode.\""
+
+  - id: dt-hyphen
+    question: "A package is named `my-crate`. What does a doc example with `use my-crate::double;` give?"
+    options:
+      - text: "``error: expected one of `::`, `;`, or `as`, found `-` ``: the crate's name in code is `my_crate`"
+        correct: true
+      - "It works: a doc example uses the package's name"
+      - "``error[E0433]: cannot find module or crate `my-crate` ``"
+      - "It works with `extern crate my-crate;` first"
+    explain: "A hyphen isn't allowed in a path, so the parser stops at it. Cargo names the library after the package, with each `-` replaced by `_`: `use my_crate::double;`."
+
+  - id: dt-bin-only
+    question: "A package has only `src/main.rs`, with doc comments with examples. What does `cargo test --doc` say?"
+    options:
+      - text: "``error: no library targets found in package `mainonly` ``"
+        correct: true
+      - "It runs the examples from `main.rs`"
+      - "`0 passed`, with no error"
+      - "It runs `main` as a doc test"
+    explain: "Doc tests are a library's: an example uses the crate as a user would, and a binary can't be used. The Cargo Book, of the `doctest` field: \"This is only relevant for libraries\"."
+
+  - id: pt-shrink-range
+    question: "`fn under_500(x in 10u32..1000) { prop_assert!(x < 500); }`. What does proptest report as the minimal failing input?"
+    options:
+      - text: "`x = 500`"
+        correct: true
+      - "`x = 10`: the start of the range"
+      - "`x = 999`: the end of the range"
+      - "The first value that failed, whatever it was"
+    explain: "proptest shrinks a failing value toward the start of its range, and keeps the smallest that still fails. Any `x` from 500 fails and 499 passes, so it stops at 500."
+
+  - id: pt-vec-minimal
+    question: "`fn short(v in prop::collection::vec(any::<u8>(), 0..10)) { prop_assert!(v.len() < 9); }`. What's the minimal failing input?"
+    options:
+      - text: "`v = [0, 0, 0, 0, 0, 0, 0, 0, 0]`"
+        correct: true
+      - "`v = []`"
+      - "`v = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]`"
+      - "Nine random bytes, the ones of the first failure"
+    explain: "A vector shrinks toward fewer elements, and each element toward its smallest value, 0. Nine elements is the fewest that fail, so it keeps nine zeros."
+
+  - id: pt-reject
+    question: "`fn seven(x in any::<u32>()) { prop_assume!(x == 7); }`. What happens?"
+    options:
+      - text: "It fails: `Test aborted: Too many global rejects`"
+        correct: true
+      - "It passes, having tried only `x = 7`"
+      - "It passes: rejected cases don't count"
+      - "It doesn't compile: `prop_assume!` takes a range"
+    explain: "`prop_assume!` throws a case away, and proptest makes another. Almost every `u32` is rejected, so it gives up before it has its cases. A strategy that makes only what the property applies to, `Just(7)` here, rejects nothing."
+
+  - id: pt-regressions
+    question: "A property failed, and proptest wrote `proptest-regressions/lib.txt`. What does the Proptest Book recommend doing with it?"
+    options:
+      - text: "Committing it, so other runs, a collaborator's or CI's, replay the failure first"
+        correct: true
+      - "Adding it to `.gitignore`: it's a build artifact"
+      - "Deleting it once the bug is fixed"
+      - "Nothing: `cargo clean` removes it"
+    explain: "The Book: \"It is recommended to check these files in to your source control so that other test runners (e.g., collaborators or a CI system) also replay these cases.\" Each line keeps the seed of a failing case."
+
+  - id: pt-compose
+    question: "Which macro defines a function that returns a strategy built from other strategies, as in `fn time()(hour in 0..24u32, minute in 0..60u32) -> Time`?"
+    options:
+      - text: "`prop_compose!`"
+        correct: true
+      - "`proptest!`"
+      - "`prop_oneof!`"
+      - "`prop_assume!`"
+    explain: "`prop_compose!` takes the strategies in its second parameter list and the body that makes a value from them, and `time()` is a strategy of `Time`: `fn reads_what_it_writes(t in time())`. `proptest!` defines the tests, and `prop_oneof!` picks one of several strategies."
+
+  - id: fm-shrink-prefix
+    question: "A deletion-only shrinker gave back the seven-byte input it was given. Adding one step found a one-byte case. Which step?"
+    options:
+      - text: "Trying whole prefixes: the input from byte 1 on, from byte 2 on, and so on, keeping the first that still panics"
+        correct: true
+      - "Running more cases, so that a smaller input turns up on its own"
+      - "Changing bytes to 0 instead of removing them"
+      - "Shrinking from the end instead of the start"
+    explain: "Removing any single byte made the frame walk land somewhere else, so every one-byte deletion stopped panicking and the search was stuck. Cutting the front throws away the frames before the bad one in a single step."
+
+  - id: fm-crash-oracle
+    question: "A harness decides a case is a bug with `panic::catch_unwind(…).is_err()`. Which bug does that oracle miss?"
+    options:
+      - text: "A wrong answer, a hang, or an abort: none of them unwinds"
+        correct: true
+      - "An index out of bounds"
+      - "A panic in a function the target calls"
+      - "An `unwrap` on `None`"
+    explain: "`catch_unwind` returns `Err` only when the closure unwound, so every panic counts whatever raised it, and nothing else does. libFuzzer adds a timeout for hangs and sanitizers for memory errors; a wrong answer needs a property, not a crash oracle."
+
+  - id: fm-loom-table
+    question: "A library's own code uses loom's `AtomicUsize` under `#[cfg(loom)]`. Where does loom belong in `Cargo.toml`?"
+    options:
+      - text: "`[target.'cfg(loom)'.dependencies]`"
+        correct: true
+      - "`[target.'cfg(loom)'.dev-dependencies]`"
+      - "`[dependencies]`, with an optional feature named `loom`"
+      - "`[build-dependencies]`"
+    explain: "A dev-dependency is there for tests and examples only, so the library itself can't name it. The cfg table keeps loom out of every build that doesn't set the cfg, and the loom documentation recommends a cfg over a feature: \"It is recommended to use a loom cfg flag to signal using the loom types.\""
+
+  - id: fm-interleavings
+    question: "A two-thread loom model printed 27 interleavings, and the same model with a third thread printed 6,225. What is that number?"
+    options:
+      - text: "How many times loom ran the closure: one run per schedule it didn't prune as equivalent"
+        correct: true
+      - "How many schedules passed, of a larger number tried"
+      - "A sample size, which `loom::model` picks at random"
+      - "The number of thread switches in the longest run"
+    explain: "loom enumerates: it runs every schedule it can't prove equivalent to one it already ran. A failing schedule ends the model, which is why a failing run reports one assertion and not a count."
+
+  - id: fm-preemption-bound
+    question: "`LOOM_MAX_PREEMPTIONS=1` took a model from 6,225 interleavings to 42. What did that trade away?"
+    options:
+      - text: "Any bug that only shows when the scheduler interrupts threads more than once"
+        correct: true
+      - "Nothing: the bound only prunes schedules that are equivalent anyway"
+      - "The model's determinism: the 42 are chosen at random"
+      - "The atomics' orderings, which the bound relaxes to `Relaxed`"
+    explain: "Equivalent-schedule pruning happens with or without a bound. The bound drops schedules that are genuinely different, and loom's advice is that few bugs need more: \"In practice, setting the thread pre-emption bound to 2 or 3 is enough to catch most bugs while significantly reducing the number of possible executions.\""
+
+  - id: fm-kani-outcomes
+    question: "Kani checks a function. Which set of outcomes does the documentation describe?"
+    options:
+      - text: "It proves the property, disproves it with a counterexample, or runs out of resources"
+        correct: true
+      - "It passes or fails, like a test"
+      - "It reports a percentage of the inputs it covered"
+      - "It proves the property or loops forever"
+    explain: "The Kani documentation: \"Since Kani uses model checking, Kani will either prove the property, disprove the property (with a counterexample), or may run out of resources.\" That third answer is the price of asking about every input rather than sampling."
+
+  - id: tp-bin-exe-unit
+    question: "A binary package named `tp` has `env!(\"CARGO_BIN_EXE_tp\")` in a unit test, in `src/main.rs`. What happens?"
+    options:
+      - text: "``error: environment variable `CARGO_BIN_EXE_tp` not defined at compile time``"
+        correct: true
+      - "It's the path of the binary, as in an integration test"
+      - "It's an empty string"
+      - "It compiles, and the test panics"
+    explain: "The Cargo Book: \"The CARGO_BIN_EXE_<name> environment variable is set when the integration test is built and run\". A unit test is built with the binary itself, and the help says so: it \"may not be available for the current Cargo target\"."
+
+  - id: tp-output-status
+    question: "`Command::new(env!(\"CARGO_BIN_EXE_tp\")).output()` runs `tp`, which exits with status 1. What does `output()` return?"
+    options:
+      - text: "`Ok`, with an `Output` whose `status` is `exit status: 1`"
+        correct: true
+      - "`Err`, with the status in the error"
+      - "It panics, with the program's stderr"
+      - "`Ok`, with the stdout only: a failing program's output is dropped"
+    explain: "`output()` is `Err` only when the program couldn't be run at all, as when it isn't found. A program that ran and failed is an `Ok`, and the test checks `output.status`, `stdout` and `stderr` itself."
+
+  - id: tp-current-dir
+    question: "What's the current directory of a test while `cargo test` runs it?"
+    options:
+      - text: "The root of the package the test belongs to"
+        correct: true
+      - "The directory `cargo test` was started in"
+      - "`target/debug/deps`, where the test binary is"
+      - "A new temporary directory for each test"
+    explain: "The Cargo Book: \"The working directory when running each unit and integration test is set to the root directory of the package the test belongs to.\" A file a program writes there with a relative path is left in the package, which a `TempDir` and `current_dir` avoid."
+
+  - id: tp-write-stdin
+    question: "`tp` counts the words on its standard input. Which assert_cmd call gives it `one two three`?"
+    options:
+      - text: "`.write_stdin(\"one two three\\n\")`"
+        correct: true
+      - "`.arg(\"one two three\")`"
+      - "`.env(\"STDIN\", \"one two three\")`"
+      - "`.stdout(\"one two three\\n\")`"
+    explain: "`write_stdin` writes the text to the program's input, and `.assert().success().stdout(\"3\\n\")` checks what it printed. `arg` is an argument, and `stdout` on an assert checks the output, it doesn't set anything."
+
+  - id: cd-dyn-double
+    question: "`pub fn later(clock: &dyn Clock) -> u64`. In `mod tests`, `struct At(u64);` implements `Clock`, which isn't `pub`. What does `later(&At(5))` do?"
+    options:
+      - text: "Compiles: `&At` is coerced to `&dyn Clock`"
+        correct: true
+      - "E0277: `At` would have to be `pub`"
+      - "E0308: it takes `&Box::new(At(5))`"
+      - "E0308: it takes `&At(5) as &dyn Clock`, written out"
+    explain: "A reference to a type that implements the trait is coerced to a trait object where one is expected. A test double needs no `pub`: it's in the same crate, and only the trait has to be visible to it."
+
+  - id: cd-profraw-count
+    question: "A library has unit tests, `tests/one.rs` and `tests/two.rs`. How many `.profraw` files does `RUSTFLAGS=\"-C instrument-coverage\" cargo test --tests` leave in the package folder?"
+    options:
+      - text: "3, one per test binary"
+        correct: true
+      - "1, for the whole run"
+      - "1 per test function"
+      - "2: the unit tests have no profile"
+    explain: "Each instrumented program writes a profile when it exits, in the current directory, the package root. `llvm-profdata merge` makes one `.profdata` of the three, and `llvm-cov` reads it with each test binary as an `--object`."
+
+  - id: cd-doc-tests-no-profile
+    question: "The same package, with a doc example. `RUSTFLAGS=\"-C instrument-coverage\" cargo test`, without `--tests`, runs it too. How many `.profraw` files are there?"
+    options:
+      - text: "Still 3: the doc test isn't instrumented, since rustdoc doesn't take `RUSTFLAGS`"
+        correct: true
+      - "4: the doc test writes one too"
+      - "0: doc tests turn coverage off"
+      - "It fails: `-C instrument-coverage` can't build doc tests"
+    explain: "Doc tests are built by rustdoc, which takes its flags from `RUSTDOCFLAGS`. Their coverage takes nightly Rust's `-Z unstable-options`, which is why the lessons ran `cargo test --tests`."
+
+  - id: cd-regions
+    question: "`fn either(a: bool, b: bool) -> bool { if a || b { true } else { false } }`, all on one line, is tested only with `either(true, false)`. What does `llvm-cov report` show for it?"
+    options:
+      - text: "Lines at 100%, and regions at 66.67%, 2 of 6 missed: `b` and `false`"
+        correct: true
+      - "Lines and regions at 100%: the line ran"
+      - "Lines at 50%: half the branches ran"
+      - "Regions at 100% and lines at 66.67%"
+    explain: "A line counts as covered if any of it ran. Regions are finer: with `a` true, `||` never evaluates `b`, and the `else` block never runs. `--show-regions` marks both with `^0` under the line."
+
+  - id: cd-unused-generic
+    question: "`pub fn largest<T: PartialOrd + Copy>(items: &[T]) -> T` is never called, by the tests or the library. Is it in `llvm-cov report`?"
+    options:
+      - text: "Yes, at 0%: rustc records unused functions, generic ones too"
+        correct: true
+      - "No: a generic function with no instance has no code to count"
+      - "Yes, at 100%: no line of it can fail"
+      - "No: only functions that a test calls are listed"
+    explain: "A generic function is compiled only for the types it's used with, and this one has none. rustc still writes a record of it, so the report counts its lines and regions as missed, which is where an untested function should show."
+
+  - id: cmd-test-target
+    question: "Run only the tests in `tests/cli.rs`."
+    accept:
+      - cargo test --test cli
+    pattern: '^cargo test( -q)? --test[ =]cli( -q)?$'
+    explain: "`--test` takes a test target's name, the file's name without `.rs`. The unit tests and the doc tests don't run, and the summary is the one of the `Running tests/cli.rs` binary."
+
+  - id: cmd-skip
+    question: "Run all the tests except those whose names contain `slow`."
+    accept:
+      - cargo test -- --skip slow
+    pattern: '^cargo test( -q)? -- --skip[ =]slow$'
+    explain: "`--skip` is the test binary's option, after `--`. It can be given more than once, and each test it skips is counted in `filtered out`."
+
+  - id: cmd-loom-file
+    question: "Run the tests in `tests/loom.rs` with loom's types in play."
+    accept:
+      - RUSTFLAGS="--cfg loom" cargo test --test loom
+    pattern: '^RUSTFLAGS="--cfg loom" cargo test( -q)? --test[ =]loom( -q)?$'
+    explain: "Nothing else sets the cfg: `#![cfg(loom)]` makes the file compile to nothing in a plain `cargo test`, and the loom dependency table only applies when the cfg is set."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. The checks build your packages without a network, as the lessons' checks did.
+  tasks:
+    - id: p-wrap
+      title: An example and properties for wrap
+      goal: |
+        `~/lab/exam_wrap` has `wrap(text, width)`, which breaks a text into lines of at most `width` characters, between words. A word longer than `width` gets a line of its own. It has no tests. Don't change `wrap`; add:
+
+        - an example in `wrap`'s documentation that runs as a doc test: `wrap("the quick brown fox", 10)` returns `["the quick", "brown fox"]`
+        - three properties, in a `proptest!` block in `mod tests` of `src/lib.rs`, over texts of lowercase letters and spaces and widths from 1: `no_line_too_long`, no line is longer than `width` unless it's one word; `keeps_the_words`, the words of the lines, split on spaces, are the words of the text, in order; and `no_empty_lines`
+
+        The tests pass, and fail if `wrap` drops its last line, lets a line be one character too long, starts with an empty line before a long word, or joins two words without their space.
+      hints:
+        - "A doc example goes in a ` ``` ` block in the `///` comment above `wrap`, with `use exam_wrap::wrap;`. `assert_eq!` compares a `Vec<String>` with an array of `&str`."
+        - "`\"[a-z ]{0,80}\"` is a strategy for such texts, and `1usize..30` for widths: `fn no_line_too_long(text in \"[a-z ]{0,80}\", width in 1usize..30)`."
+        - "`line.chars().count() <= width || !line.contains(' ')` is the first property. `text.split_whitespace()` gives the text's words, and `flat_map(|line| line.split(' '))` the lines'."
+        - "Short texts and wide lines never wrap, and hide the bugs. A text as long as several widths does."
+      folder: /home/learner/lab/exam_wrap
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_wrap/Cargo.toml ]; then
+          lib /home/learner/lab/exam_wrap
+          cat >> /home/learner/lab/exam_wrap/Cargo.toml <<'TOML'
+        [dev-dependencies]
+        proptest = "1.12.0"
+        TOML
+          cat > /home/learner/lab/exam_wrap/src/lib.rs <<'RS'
+        /// Splits `text` into lines of at most `width` characters, breaking between words. A word longer
+        /// than `width` gets a line of its own.
+        pub fn wrap(text: &str, width: usize) -> Vec<String> {
+            let mut lines = Vec::new();
+            let mut line = String::new();
+            for word in text.split_whitespace() {
+                if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > width {
+                    lines.push(std::mem::take(&mut line));
+                }
+                if !line.is_empty() {
+                    line.push(' ');
+                }
+                line.push_str(word);
+            }
+            if !line.is_empty() {
+                lines.push(line);
+            }
+            lines
+        }
+        RS
+          (cd /home/learner/lab/exam_wrap && cargo generate-lockfile --offline -q)
+        fi
+      checks:
+        - name: the tests pass
+          run: |
+            cd /home/learner/lab/exam_wrap || exit 1
+            if out=$(cargo test --offline -q 2>&1); then echo ok; else printf '%s\n' "$out" | grep -E '^(error|---- )|panicked at|^minimal|left:|right:|^test result' | head -20; fi
+          expect: ok
+          timeout: 120
+        - name: wrap still wraps as it did
+          run: |
+            sy-test /home/learner/lab/exam_wrap <<'RS'
+            use exam_wrap::wrap;
+
+            #[test]
+            fn wraps() {
+                assert_eq!(wrap("the quick brown fox", 10), ["the quick", "brown fox"]);
+                assert_eq!(wrap("a verylongword b", 4), ["a", "verylongword", "b"]);
+                assert_eq!(wrap("ab cd", 5), ["ab cd"]);
+                assert_eq!(wrap("ab cde", 5), ["ab", "cde"]);
+                assert_eq!(wrap("  two   spaces ", 20), ["two spaces"]);
+                assert!(wrap("", 5).is_empty());
+            }
+            RS
+          expect: ok
+          timeout: 120
+        - name: the example is a doc test that checks the lines
+          run: |
+            cd /home/learner/lab/exam_wrap || exit 1
+            grep -q '^ *///.*wrap("the quick brown fox", 10)' src/lib.rs || { echo 'There is no example of wrap("the quick brown fox", 10) in a /// comment'; exit 0; }
+            w=/var/cache/sy-grade/testing-exam-wrap-doc
+            mkdir -p $w/copy && rsync -rlpD --checksum --delete --exclude /target ./ $w/copy/ && cd $w/copy || exit 1
+            if ! out=$(CARGO_TARGET_DIR=$w/target cargo test --offline -q --doc 2>&1); then
+              echo "The doc tests fail"; printf '%s\n' "$out" | grep -E '^error|panicked at|left:|right:' | head -10; exit 0
+            fi
+            printf '%s\n' "$out" | grep -q -E 'test result: ok\. [1-9]' || { echo "cargo test --doc runs no doc test"; exit 0; }
+            cp src/lib.rs $w/lib.rs
+            sed '1,/^#\[cfg(test)\]/{s/^        lines.push(line);$/        drop(line);/}' $w/lib.rs > src/lib.rs
+            if cmp -s src/lib.rs $w/lib.rs; then echo "wrap has changed, so the doc test can't be tried on a bug"
+            elif CARGO_TARGET_DIR=$w/target cargo test --offline -q --doc >/dev/null 2>&1; then echo "The doc tests pass when wrap drops its last line"
+            else echo ok; fi
+            cp $w/lib.rs src/lib.rs
+          expect: ok
+          timeout: 300
+        - name: the three properties are in a proptest! block
+          run: |
+            cd /home/learner/lab/exam_wrap || exit 1
+            src=$(tr '\n' ' ' < src/lib.rs)
+            bad=0
+            for f in no_line_too_long keeps_the_words no_empty_lines; do
+              printf '%s\n' "$src" | grep -q -E "proptest! *\{.*fn $f\([^)]*[a-z_] in " || { echo "There's no fn $f(… in …) in a proptest! block"; bad=1; }
+            done
+            [ $bad = 0 ] && echo ok
+          expect: ok
+        - name: the tests catch each bug
+          run: |
+            cd /home/learner/lab/exam_wrap || exit 1
+            w=/var/cache/sy-grade/testing-exam-wrap
+            mkdir -p $w/copy && rsync -rlpD --checksum --delete --exclude /target ./ $w/copy/ && cd $w/copy || exit 1
+            cp src/lib.rs $w/lib.rs
+            t() { CARGO_TARGET_DIR=$w/target PROPTEST_RNG_SEED=1 PROPTEST_DISABLE_FAILURE_PERSISTENCE=1 cargo test --offline -q --lib >/dev/null 2>&1; }
+            t || { echo "The tests fail on the code as it is"; exit 0; }
+            missed=0
+            while read -r bug && read -r edit; do
+              sed "1,/^#\[cfg(test)\]/{$edit}" $w/lib.rs > src/lib.rs
+              if cmp -s src/lib.rs $w/lib.rs; then echo "wrap has changed, so this bug can't be planted: $bug"; missed=1
+              elif t; then echo "The tests pass when $bug"; missed=1; fi
+            done <<'BUGS'
+            wrap drops its last line
+            s/^        lines.push(line);$/        drop(line);/
+            a line can be one character too long
+            s/word.chars().count() > width/word.chars().count() > width + 1/
+            an empty line comes before a long word
+            s/if !line.is_empty() && line/if line/
+            two words are joined without their space
+            /line.push(' ');/d
+            BUGS
+            cp $w/lib.rs src/lib.rs
+            [ $missed = 0 ] && echo ok
+          expect: ok
+          timeout: 300
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_wrap
+          expect: ok
+          timeout: 120
+      solution: |
+        cd /home/learner/lab/exam_wrap
+        cat > src/lib.rs <<'RS'
+        /// Splits `text` into lines of at most `width` characters, breaking between words. A word longer
+        /// than `width` gets a line of its own.
+        ///
+        /// ```
+        /// use exam_wrap::wrap;
+        ///
+        /// assert_eq!(wrap("the quick brown fox", 10), ["the quick", "brown fox"]);
+        /// ```
+        pub fn wrap(text: &str, width: usize) -> Vec<String> {
+            let mut lines = Vec::new();
+            let mut line = String::new();
+            for word in text.split_whitespace() {
+                if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > width {
+                    lines.push(std::mem::take(&mut line));
+                }
+                if !line.is_empty() {
+                    line.push(' ');
+                }
+                line.push_str(word);
+            }
+            if !line.is_empty() {
+                lines.push(line);
+            }
+            lines
+        }
+
+        #[cfg(test)]
+        mod tests {
+            use super::*;
+            use proptest::prelude::*;
+
+            proptest! {
+                #[test]
+                fn no_line_too_long(text in "[a-z ]{0,80}", width in 1usize..30) {
+                    for line in wrap(&text, width) {
+                        prop_assert!(
+                            line.chars().count() <= width || !line.contains(' '),
+                            "{:?} is longer than {}", line, width
+                        );
+                    }
+                }
+
+                #[test]
+                fn keeps_the_words(text in "[a-z ]{0,80}", width in 1usize..30) {
+                    let lines = wrap(&text, width);
+                    let words: Vec<&str> = lines.iter().flat_map(|line| line.split(' ')).collect();
+                    prop_assert_eq!(words, text.split_whitespace().collect::<Vec<_>>());
+                }
+
+                #[test]
+                fn no_empty_lines(text in "[a-z ]{0,80}", width in 1usize..30) {
+                    for line in wrap(&text, width) {
+                        prop_assert!(!line.is_empty());
+                    }
+                }
+            }
+        }
+        RS
+        cargo test
+
+    - id: p-notes
+      title: A notes program, tested from the outside
+      goal: |
+        `~/lab/exam_notes` is a program that keeps notes in a file: `notes.txt` in the current directory, or the file that `NOTES_FILE` names. `exam_notes add NOTE` adds a note and prints `added note N`, `exam_notes list` prints each note with its number, `1. buy milk`, and `exam_notes search WORD` prints the notes that contain `WORD`, with their numbers in the list. A search that finds nothing prints `notes: nothing matches WORD` on stderr, and exits with status 1. It has no tests. Write them in `tests/cli.rs`, with assert_cmd:
+
+        - `add_then_list`: after adding `buy milk` and `call Ada`, `list` prints `1. buy milk` and `2. call Ada`, and nothing else
+        - `search_finds`: with the same two notes, `search Ada` prints `2. call Ada`, and nothing else
+        - `search_misses_fails`: with the same two notes, `search bread` exits with status 1, prints nothing on stdout, and `notes: nothing matches bread` on stderr
+        - `uses_notes_file`: with `NOTES_FILE` naming a file, `add` writes the note there, and no `notes.txt`
+
+        Each test runs the program in a temporary directory of its own, with `NOTES_FILE` removed from its environment unless the test sets it. The tests pass however many times they run, whatever `NOTES_FILE` is in the shell, and fail if the program numbers from 0, numbers a search's notes from 1, prints nothing and exits with status 0 when a search finds nothing, prints its error on stdout, exits with status 0 on an error, ignores `NOTES_FILE`, or keeps only the last note.
+      hints:
+        - "A helper, `fn notes(dir: &TempDir) -> assert_cmd::Command`, can make the command with `cargo_bin_cmd!(\"exam_notes\")`, `current_dir(dir.path())` and `env_remove(\"NOTES_FILE\")`. Each test adds its arguments."
+        - "`.stdout(\"1. buy milk\\n2. call Ada\\n\")` checks all of stdout. `.code(1)`, `.stdout(\"\")` and `.stderr(predicate::str::contains(\"…\"))` check a failure."
+        - "`.env(\"NOTES_FILE\", &file)` sets the variable for one run. `dir.path().join(\"notes.txt\").exists()` tells whether the program wrote the default file."
+      folder: /home/learner/lab/exam_notes
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_notes/Cargo.toml ]; then
+          lib /home/learner/lab/exam_notes
+          cat >> /home/learner/lab/exam_notes/Cargo.toml <<'TOML'
+        [dev-dependencies]
+        assert_cmd = "2.2.2"
+        predicates = "3.1.4"
+        tempfile = "3.27.0"
+        TOML
+          cat > /home/learner/lab/exam_notes/src/main.rs <<'RS'
+        use std::env;
+        use std::fs;
+        use std::path::PathBuf;
+        use std::process::ExitCode;
+
+        /// Where the notes are kept: `$NOTES_FILE`, or `notes.txt` in the current directory.
+        fn notes_file() -> PathBuf {
+            env::var_os("NOTES_FILE").map_or_else(|| PathBuf::from("notes.txt"), PathBuf::from)
+        }
+
+        /// A note, with its number in the list.
+        fn numbered((i, note): (usize, &&str)) -> String {
+            format!("{}. {note}\n", i + 1)
+        }
+
+        /// Runs the command in `args`, and returns what to print, or an error message.
+        fn run(args: &[String]) -> Result<String, String> {
+            let path = notes_file();
+            let text = fs::read_to_string(&path).unwrap_or_default();
+            let notes: Vec<&str> = text.lines().collect();
+            match args {
+                [cmd, note] if cmd == "add" => {
+                    let mut saved = text.clone();
+                    saved.push_str(note);
+                    saved.push('\n');
+                    fs::write(&path, saved).map_err(|e| format!("can't write {}: {e}", path.display()))?;
+                    Ok(format!("added note {}\n", notes.len() + 1))
+                }
+                [cmd] if cmd == "list" => Ok(notes.iter().enumerate().map(numbered).collect()),
+                [cmd, word] if cmd == "search" => {
+                    let found: String = notes
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, note)| note.contains(word.as_str()))
+                        .map(numbered)
+                        .collect();
+                    if found.is_empty() {
+                        Err(format!("nothing matches {word}"))
+                    } else {
+                        Ok(found)
+                    }
+                }
+                _ => {
+                    Err("usage: exam_notes add NOTE | exam_notes list | exam_notes search WORD".to_string())
+                }
+            }
+        }
+
+        fn main() -> ExitCode {
+            let args: Vec<String> = env::args().skip(1).collect();
+            match run(&args) {
+                Ok(out) => {
+                    print!("{out}");
+                    ExitCode::SUCCESS
+                }
+                Err(message) => {
+                    eprintln!("notes: {message}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        RS
+          (cd /home/learner/lab/exam_notes && cargo generate-lockfile --offline -q)
+        fi
+      checks:
+        - name: the tests pass
+          run: |
+            cd /home/learner/lab/exam_notes || exit 1
+            rm -f notes.txt
+            if out=$(cargo test --offline -q 2>&1); then echo ok; else printf '%s\n' "$out" | grep -E '^(error|---- )|panicked at|^Unexpected|^code=|^std(out|err)=|^test result' | head -20; fi
+          expect: ok
+          timeout: 120
+        - name: the four tests are there, with assert_cmd
+          run: |
+            cd /home/learner/lab/exam_notes || exit 1
+            src=$(cat tests/*.rs 2>/dev/null)
+            bad=0
+            for f in add_then_list search_finds search_misses_fails uses_notes_file; do
+              printf '%s\n' "$src" | grep -q "fn $f()" || { echo "There's no fn $f() in tests/"; bad=1; }
+            done
+            printf '%s\n' "$src" | grep -q -E 'cargo_bin_cmd!|cargo_bin\(' || { echo "tests/ doesn't make a command with assert_cmd: cargo_bin_cmd!(\"exam_notes\")"; bad=1; }
+            printf '%s\n' "$src" | grep -q -E 'tempdir\(|TempDir::|Builder::new' || { echo "tests/ makes no temporary directory with tempfile"; bad=1; }
+            [ $bad = 0 ] && echo ok
+          expect: ok
+        - name: three runs pass, with NOTES_FILE set, and leave nothing
+          run: |
+            cd /home/learner/lab/exam_notes || exit 1
+            mkdir -p /var/cache/sy-grade && env=/var/cache/sy-grade/notes-env.txt
+            rm -f notes.txt $env
+            for i in 1 2 3; do
+              NOTES_FILE=$env cargo test --offline -q >/dev/null 2>&1 || { echo "Run $i of 3 failed, with NOTES_FILE=$env set where cargo test ran"; exit 0; }
+            done
+            if [ -e notes.txt ]; then echo "The tests left notes.txt in the package folder"
+            elif [ -e $env ]; then echo "The tests wrote the file NOTES_FILE names: $env"
+            else echo ok; fi
+            rm -f notes.txt $env
+          expect: ok
+          timeout: 300
+        - name: the tests catch each bug
+          run: |
+            cd /home/learner/lab/exam_notes || exit 1
+            w=/var/cache/sy-grade/testing-exam-notes
+            mkdir -p $w/copy && rsync -rlpD --checksum --delete --exclude /target ./ $w/copy/ && cd $w/copy || exit 1
+            rm -f notes.txt
+            cp src/main.rs $w/main.rs
+            t() { CARGO_TARGET_DIR=$w/target cargo test --offline -q >/dev/null 2>&1; }
+            t || { echo "The tests fail on the program as it is"; exit 0; }
+            missed=0
+            while read -r bug && read -r edit; do
+              sed "$edit" $w/main.rs > src/main.rs
+              rm -f notes.txt
+              if cmp -s src/main.rs $w/main.rs; then echo "src/main.rs has changed, so this bug can't be planted: $bug"; missed=1
+              elif t; then echo "The tests pass when $bug"; missed=1; fi
+            done <<'BUGS'
+            the notes are numbered from 0
+            s/format!("{}. {note}\\n", i + 1)/format!("{}. {note}\\n", i)/
+            a search numbers its notes from 1
+            s/\.filter(|(_, note)| note.contains(word.as_str()))/.filter(|(_, note)| note.contains(word.as_str())).enumerate().map(|(i, (_, note))| (i, note))/
+            a search that finds nothing prints nothing and exits with status 0
+            s/Err(format!("nothing matches {word}"))/Ok(String::new())/
+            the error is printed on stdout
+            s/eprintln!("notes: {message}");/println!("notes: {message}");/
+            an error exits with status 0
+            s/ExitCode::FAILURE/ExitCode::SUCCESS/
+            NOTES_FILE is ignored
+            s/env::var_os("NOTES_FILE")/env::var_os("NOTES_PATH")/
+            add keeps only the last note
+            s/let mut saved = text.clone();/let mut saved = String::new();/
+            BUGS
+            cp $w/main.rs src/main.rs
+            [ $missed = 0 ] && echo ok
+          expect: ok
+          timeout: 300
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_notes
+          expect: ok
+          timeout: 120
+      solution: |
+        cd /home/learner/lab/exam_notes
+        mkdir -p tests
+        cat > tests/cli.rs <<'RS'
+        use assert_cmd::cargo::cargo_bin_cmd;
+        use predicates::prelude::*;
+        use std::fs;
+        use tempfile::TempDir;
+
+        /// `exam_notes`, run in `dir`, with no `NOTES_FILE` from the environment.
+        fn notes(dir: &TempDir) -> assert_cmd::Command {
+            let mut cmd = cargo_bin_cmd!("exam_notes");
+            cmd.current_dir(dir.path()).env_remove("NOTES_FILE");
+            cmd
+        }
+
+        /// A temporary directory with the notes `buy milk` and `call Ada`.
+        fn two_notes() -> TempDir {
+            let dir = TempDir::new().unwrap();
+            notes(&dir).args(["add", "buy milk"]).assert().success();
+            notes(&dir).args(["add", "call Ada"]).assert().success();
+            dir
+        }
+
+        #[test]
+        fn add_then_list() {
+            let dir = two_notes();
+            notes(&dir)
+                .arg("list")
+                .assert()
+                .success()
+                .stdout("1. buy milk\n2. call Ada\n");
+        }
+
+        #[test]
+        fn search_finds() {
+            let dir = two_notes();
+            notes(&dir)
+                .args(["search", "Ada"])
+                .assert()
+                .success()
+                .stdout("2. call Ada\n");
+        }
+
+        #[test]
+        fn search_misses_fails() {
+            let dir = two_notes();
+            notes(&dir)
+                .args(["search", "bread"])
+                .assert()
+                .code(1)
+                .stdout("")
+                .stderr(predicate::str::contains("notes: nothing matches bread"));
+        }
+
+        #[test]
+        fn uses_notes_file() {
+            let dir = TempDir::new().unwrap();
+            let file = dir.path().join("work.txt");
+            notes(&dir)
+                .env("NOTES_FILE", &file)
+                .args(["add", "write the report"])
+                .assert()
+                .success();
+            assert_eq!(fs::read_to_string(&file).unwrap(), "write the report\n");
+            assert!(!dir.path().join("notes.txt").exists());
+        }
+        RS
+        cargo test
+
+    - id: p-retry
+      title: Waits the tests control
+      goal: |
+        `~/lab/exam_retry` has `retry(attempts, op)`, which calls `op` until it returns `Ok`, at most `attempts` times, and waits between the calls: 100 ms after the first failure, then twice as long after each one. It returns the first `Ok`, or the last `Err`. It waits with `thread::sleep`, so its one test takes 300 ms, and a test of 10 attempts would take more than 100 seconds.
+
+        Put the wait behind a trait, and test the waits with a sleeper of the tests' own:
+
+        - `pub trait Sleeper`, with `fn sleep(&self, duration: Duration)`
+        - `pub struct ThreadSleeper;`, which implements `Sleeper` with `thread::sleep`
+        - `pub fn retry<T, E>(attempts: u32, sleeper: &impl Sleeper, op: impl FnMut() -> Result<T, E>) -> Result<T, E>`, or with `&dyn Sleeper`, which waits with `sleeper`
+        - tests in `mod tests`, none of them sleeping, with an `op` that returns the number of the call: no wait when the first call returns `Ok`; waits of 100 ms and 200 ms when the third call returns `Ok`, which `retry` returns; and with 4 attempts that all fail, `Err(4)`, the last call's, after waits of 100, 200 and 400 ms, and no wait after the last call
+
+        `retry` still returns what it did. The tests pass, and fail if the wait doesn't double, there's a wait after the last failure, `retry` returns the first error, calls `op` once too often, starts at 200 ms, or waits with `thread::sleep` instead of `sleeper`.
+      hints:
+        - "`ThreadSleeper`'s `sleep` calls `thread::sleep(duration)`, and `retry` calls `sleeper.sleep(wait)` where the starter calls `thread::sleep(wait)`."
+        - "A sleeper that keeps the waits: `#[derive(Default)] struct Recorder { waits: RefCell<Vec<Duration>> }`, whose `sleep` pushes the duration. `sleep` takes `&self`, so the `RefCell` lets it change the `Vec`."
+        - "An `op` that counts its calls: `let mut calls = 0;` and `|| { calls += 1; Err(calls) }`. `assert_eq!(*recorder.waits.borrow(), [ms(100), ms(200)])` checks the waits, with `fn ms(n: u64) -> Duration`."
+      folder: /home/learner/lab/exam_retry
+      setup: |
+        @include shared/lib.sh
+        if [ ! -e /home/learner/lab/exam_retry/src/lib.rs ]; then
+          lib /home/learner/lab/exam_retry
+          cat > /home/learner/lab/exam_retry/src/lib.rs <<'RS'
+        use std::thread;
+        use std::time::Duration;
+
+        /// Calls `op` until it succeeds, at most `attempts` times, waiting 100 ms after the first
+        /// failure, and twice as long after each failure after it. Returns the first `Ok`, or the last
+        /// `Err`.
+        pub fn retry<T, E>(attempts: u32, mut op: impl FnMut() -> Result<T, E>) -> Result<T, E> {
+            let mut wait = Duration::from_millis(100);
+            let mut tries = 1;
+            loop {
+                match op() {
+                    Ok(value) => return Ok(value),
+                    Err(e) if tries >= attempts => return Err(e),
+                    Err(_) => {
+                        thread::sleep(wait);
+                        wait *= 2;
+                        tries += 1;
+                    }
+                }
+            }
+        }
+
+        #[cfg(test)]
+        mod tests {
+            use super::*;
+
+            #[test]
+            fn retries_until_it_works() {
+                let mut calls = 0;
+                let result = retry(5, || {
+                    calls += 1;
+                    if calls < 3 { Err(calls) } else { Ok(calls) }
+                });
+                assert_eq!(result, Ok(3));
+            }
+        }
+        RS
+          (cd /home/learner/lab/exam_retry && cargo generate-lockfile --offline -q)
+        fi
+      checks:
+        - name: the tests pass
+          run: |
+            cd /home/learner/lab/exam_retry || exit 1
+            if out=$(cargo test --offline -q 2>&1); then echo ok; else printf '%s\n' "$out" | grep -E '^(error|---- )|panicked at|left:|right:|^test result' | head -20; fi
+          expect: ok
+          timeout: 120
+        - name: retry, Sleeper and ThreadSleeper are as the task says
+          run: |
+            sy-test /home/learner/lab/exam_retry <<'RS'
+            use exam_retry::{Sleeper, ThreadSleeper, retry};
+            use std::cell::RefCell;
+            use std::time::{Duration, Instant};
+
+            #[derive(Default)]
+            struct Waits(RefCell<Vec<u128>>);
+
+            impl Sleeper for Waits {
+                fn sleep(&self, duration: Duration) {
+                    self.0.borrow_mut().push(duration.as_millis());
+                }
+            }
+
+            #[test]
+            fn waits() {
+                let waits = Waits::default();
+                let mut calls = 0;
+                let result = retry(5, &waits, || {
+                    calls += 1;
+                    if calls < 4 { Err(calls) } else { Ok("done") }
+                });
+                assert_eq!(result, Ok("done"), "the 4th call of 5 attempts returns Ok");
+                assert_eq!(*waits.0.borrow(), [100, 200, 400], "the waits when the 4th call returns Ok");
+
+                let waits = Waits::default();
+                let mut calls = 0;
+                let result: Result<(), u32> = retry(2, &waits, || {
+                    calls += 1;
+                    Err(calls)
+                });
+                assert_eq!(result, Err(2), "2 attempts that fail");
+                assert_eq!(*waits.0.borrow(), [100], "the waits of 2 attempts that fail");
+
+                let waits = Waits::default();
+                let result: Result<u8, ()> = retry(3, &waits, || Ok(1));
+                assert_eq!(result, Ok(1));
+                assert!(waits.0.borrow().is_empty(), "a wait when the first call returns Ok");
+            }
+
+            #[test]
+            fn thread_sleeper_waits() {
+                let start = Instant::now();
+                ThreadSleeper.sleep(Duration::from_millis(60));
+                let took = start.elapsed();
+                assert!(took >= Duration::from_millis(50), "ThreadSleeper.sleep(60 ms) returned after {took:?}");
+            }
+            RS
+          expect: ok
+          timeout: 120
+        - name: no test sleeps
+          run: |
+            cd /home/learner/lab/exam_retry || exit 1
+            if sed -n '/^#\[cfg(test)\]/,$p' src/lib.rs | grep -n -E 'thread::sleep|ThreadSleeper'; then echo "A test waits: give retry a sleeper of the tests' own"; else echo ok; fi
+          expect: ok
+        - name: the tests catch each bug
+          run: |
+            cd /home/learner/lab/exam_retry || exit 1
+            w=/var/cache/sy-grade/testing-exam-retry
+            mkdir -p $w/copy && rsync -rlpD --checksum --delete --exclude /target ./ $w/copy/ && cd $w/copy || exit 1
+            cp src/lib.rs $w/lib.rs
+            grep -q -E '^pub fn retry[(<]' $w/lib.rs || { echo "src/lib.rs has no pub fn retry"; exit 0; }
+            grep -q -E '^pub trait Sleeper' $w/lib.rs || { echo "src/lib.rs has no pub trait Sleeper"; exit 0; }
+            t() { CARGO_TARGET_DIR=$w/target cargo test --offline -q >/dev/null 2>&1; }
+            t || { echo "The tests fail on the code as it is"; exit 0; }
+            plant() {
+              printf 'pub fn retry<T, E>(attempts: u32, sleeper: &(impl Sleeper + ?Sized), mut op: impl FnMut() -> Result<T, E>) -> Result<T, E> {\n    let mut wait = std::time::Duration::from_millis(100);\n    let mut tries = 1;\n    %s\n}\n' "$1" > $w/bug.rs
+              awk -v f="$w/bug.rs" '/^pub fn retry[(<]/ { while ((getline l < f) > 0) print l; skip = 1; next } skip && /^}/ { skip = 0; next } !skip' $w/lib.rs > src/lib.rs
+            }
+            missed=0
+            while read -r bug && read -r body; do
+              plant "$body"
+              if t; then echo "The tests pass when $bug"; missed=1; fi
+            done <<'BUGS'
+            the wait doesn't double
+            loop { match op() { Ok(v) => return Ok(v), Err(e) if tries >= attempts => return Err(e), Err(_) => { sleeper.sleep(wait); wait *= 1; tries += 1; } } }
+            there's a wait after the last failure
+            loop { match op() { Ok(v) => return Ok(v), Err(e) => { sleeper.sleep(wait); wait *= 2; if tries >= attempts { return Err(e); } tries += 1; } } }
+            retry returns the first error
+            let mut first = None; loop { match op() { Ok(v) => return Ok(v), Err(e) => { let e = first.take().unwrap_or(e); if tries >= attempts { return Err(e); } first = Some(e); sleeper.sleep(wait); wait *= 2; tries += 1; } } }
+            op is called once too often
+            loop { match op() { Ok(v) => return Ok(v), Err(e) if tries > attempts => return Err(e), Err(_) => { sleeper.sleep(wait); wait *= 2; tries += 1; } } }
+            the first wait is 200 ms
+            wait *= 2; loop { match op() { Ok(v) => return Ok(v), Err(e) if tries >= attempts => return Err(e), Err(_) => { sleeper.sleep(wait); wait *= 2; tries += 1; } } }
+            retry waits with thread::sleep, not the sleeper
+            let _ = sleeper; loop { match op() { Ok(v) => return Ok(v), Err(e) if tries >= attempts => return Err(e), Err(_) => { std::thread::sleep(wait); wait *= 2; tries += 1; } } }
+            BUGS
+            cp $w/lib.rs src/lib.rs
+            [ $missed = 0 ] && echo ok
+          expect: ok
+          timeout: 300
+        - name: Clippy and rustfmt are clean
+          run: sy-lint /home/learner/lab/exam_retry
+          expect: ok
+          timeout: 120
+      solution: |
+        cd /home/learner/lab/exam_retry
+        cat > src/lib.rs <<'RS'
+        use std::thread;
+        use std::time::Duration;
+
+        /// Waits.
+        pub trait Sleeper {
+            fn sleep(&self, duration: Duration);
+        }
+
+        /// Waits with the thread's sleep.
+        pub struct ThreadSleeper;
+
+        impl Sleeper for ThreadSleeper {
+            fn sleep(&self, duration: Duration) {
+                thread::sleep(duration);
+            }
+        }
+
+        /// Calls `op` until it succeeds, at most `attempts` times, waiting 100 ms after the first
+        /// failure, and twice as long after each failure after it. Returns the first `Ok`, or the last
+        /// `Err`.
+        pub fn retry<T, E>(
+            attempts: u32,
+            sleeper: &impl Sleeper,
+            mut op: impl FnMut() -> Result<T, E>,
+        ) -> Result<T, E> {
+            let mut wait = Duration::from_millis(100);
+            let mut tries = 1;
+            loop {
+                match op() {
+                    Ok(value) => return Ok(value),
+                    Err(e) if tries >= attempts => return Err(e),
+                    Err(_) => {
+                        sleeper.sleep(wait);
+                        wait *= 2;
+                        tries += 1;
+                    }
+                }
+            }
+        }
+
+        #[cfg(test)]
+        mod tests {
+            use super::*;
+            use std::cell::RefCell;
+
+            /// Keeps the waits instead of waiting.
+            #[derive(Default)]
+            struct Recorder {
+                waits: RefCell<Vec<Duration>>,
+            }
+
+            impl Sleeper for Recorder {
+                fn sleep(&self, duration: Duration) {
+                    self.waits.borrow_mut().push(duration);
+                }
+            }
+
+            fn ms(n: u64) -> Duration {
+                Duration::from_millis(n)
+            }
+
+            #[test]
+            fn no_wait_when_it_works_at_once() {
+                let recorder = Recorder::default();
+                let mut calls = 0;
+                let result: Result<u32, u32> = retry(3, &recorder, || {
+                    calls += 1;
+                    Ok(7)
+                });
+                assert_eq!(result, Ok(7));
+                assert_eq!(calls, 1);
+                assert!(recorder.waits.borrow().is_empty());
+            }
+
+            #[test]
+            fn waits_twice_as_long_each_time() {
+                let recorder = Recorder::default();
+                let mut calls = 0;
+                let result = retry(5, &recorder, || {
+                    calls += 1;
+                    if calls < 3 { Err(calls) } else { Ok(calls) }
+                });
+                assert_eq!(result, Ok(3));
+                assert_eq!(*recorder.waits.borrow(), [ms(100), ms(200)]);
+            }
+
+            #[test]
+            fn gives_up_with_the_last_error() {
+                let recorder = Recorder::default();
+                let mut calls = 0;
+                let result: Result<(), u32> = retry(4, &recorder, || {
+                    calls += 1;
+                    Err(calls)
+                });
+                assert_eq!(result, Err(4));
+                assert_eq!(calls, 4);
+                assert_eq!(*recorder.waits.borrow(), [ms(100), ms(200), ms(400)]);
+            }
+        }
+        RS
+        cargo test

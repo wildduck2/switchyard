@@ -1,0 +1,764 @@
+---
+id: registries-and-publishing
+title: "Registries and publishing"
+summary: "A registry holds published packages for anyone to depend on: crates.io is the default one, and the sandbox has its own, `sy`. This lesson packages a library with `cargo package` and looks inside the `.crate` file, fills in the metadata a registry shows, and keeps files out with `exclude`. It logs in to `sy`, publishes the library, and publishes new versions of it. One of them is broken, and the lesson yanks it, and watches what that does to lock files that already have it and to new ones. Last, `cargo vendor` copies every dependency into the project, with the source replacement that makes Cargo build from that copy."
+minutes: 45
+objectives:
+  - "Package a library with `cargo package`, and say what goes in the `.crate` file and how `exclude` and `include` change it"
+  - "Fill in the metadata a registry shows: `description`, `license`, `repository`, `readme`, `keywords` and `categories`"
+  - "Log in to a registry, restrict a package to it with `publish`, and publish a version and the next one"
+  - "Yank a broken version, and explain what a yank does to existing and new lock files"
+  - "Vendor dependencies with `cargo vendor`, and build from the copy with source replacement"
+sources:
+  - title: The Cargo Book, Publishing on crates.io
+    url: https://doc.rust-lang.org/cargo/reference/publishing.html
+  - title: The Cargo Book, Registries
+    url: https://doc.rust-lang.org/cargo/reference/registries.html
+  - title: The Cargo Book, Source Replacement
+    url: https://doc.rust-lang.org/cargo/reference/source-replacement.html
+  - title: The Cargo Book, cargo package
+    url: https://doc.rust-lang.org/cargo/commands/cargo-package.html
+  - title: The Cargo Book, cargo vendor
+    url: https://doc.rust-lang.org/cargo/commands/cargo-vendor.html
+  - title: The Rust Programming Language, Publishing a Crate to Crates.io
+    url: https://doc.rust-lang.org/book/ch14-02-publishing-to-crates-io.html
+resources:
+  - title: The Cargo Book, The Manifest Format, the package section
+    url: https://doc.rust-lang.org/cargo/reference/manifest.html#the-package-section
+    kind: reference
+    note: "Every metadata key, with what crates.io requires of each: the SPDX license expressions, at most 5 keywords, and the category slugs."
+  - title: The Cargo Book, Registry Index
+    url: https://doc.rust-lang.org/cargo/reference/registry-index.html
+    kind: reference
+    note: "The index's files and the fields of each version's line, the ones `sy` serves and the lesson printed."
+  - title: The Cargo Book, cargo yank
+    url: https://doc.rust-lang.org/cargo/commands/cargo-yank.html
+    kind: reference
+    note: "`cargo yank` and `--undo`."
+---
+
+## A package as a .crate
+
+Publishing uploads a `.crate` file: the package's source, compressed. `cargo package` makes one without uploading it. It's the first steps of `cargo publish`, so it's the way to see what a publish would send:
+
+```console runnable
+$ cargo new --lib prism
+    Creating library `prism` package
+note: see more `Cargo.toml` keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+$ cat src/lib.rs
+//! Color arithmetic on 0xRRGGBB values.
+
+/// The color opposite `rgb` on the color wheel: each channel subtracted from 255.
+pub fn complement(rgb: u32) -> u32 {
+    0xffffff ^ rgb
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn red_and_cyan() {
+        assert_eq!(complement(0xff0000), 0x00ffff);
+    }
+}
+$ cargo package
+warning: manifest has no description, license, license-file, documentation, homepage or repository
+  |
+  = note: see https://doc.rust-lang.org/cargo/reference/manifest.html#package-metadata for more info
+error: 2 files in the working directory contain changes that were not yet committed into git:
+
+Cargo.toml
+src/lib.rs
+
+to proceed despite this and include the uncommitted changes, pass the `--allow-dirty` flag
+$ git config user.name Learner && git config user.email learner@example.com && git add -A && git commit -q -m 'prism 0.1.0' && git log --oneline
+af66d79 prism 0.1.0
+$ cargo package
+warning: manifest has no description, license, license-file, documentation, homepage or repository
+  |
+  = note: see https://doc.rust-lang.org/cargo/reference/manifest.html#package-metadata for more info
+   Packaging prism v0.1.0 (/home/learner/lab/prism)
+    Packaged 6 files, 1.3KiB (1013B compressed)
+   Verifying prism v0.1.0 (/home/learner/lab/prism)
+   Compiling prism v0.1.0 (/home/learner/lab/prism/target/package/prism-0.1.0)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+$ ls target/package
+prism-0.1.0
+prism-0.1.0.crate
+tmp-crate
+$ tar tzf target/package/prism-0.1.0.crate
+prism-0.1.0/.cargo_vcs_info.json
+prism-0.1.0/.gitignore
+prism-0.1.0/Cargo.lock
+prism-0.1.0/Cargo.toml
+prism-0.1.0/Cargo.toml.orig
+prism-0.1.0/src/lib.rs
+$ tar xzf target/package/prism-0.1.0.crate -O prism-0.1.0/Cargo.toml
+# THIS FILE IS AUTOMATICALLY GENERATED BY CARGO
+#
+# When uploading crates to the registry Cargo will automatically
+# "normalize" Cargo.toml files for maximal compatibility
+# with all versions of Cargo and also rewrite `path` dependencies
+# to registry (e.g., crates.io) dependencies.
+#
+# If you are reading this file be aware that the original Cargo.toml
+# will likely look very different (and much more reasonable).
+# See Cargo.toml.orig for the original contents.
+
+[package]
+edition = "2024"
+name = "prism"
+version = "0.1.0"
+build = false
+autolib = false
+autobins = false
+autoexamples = false
+autotests = false
+autobenches = false
+readme = false
+
+[lib]
+name = "prism"
+path = "src/lib.rs"
+
+[dependencies]
+```
+
+- `cargo new` made a git repository, and `cargo package` refused: `2 files in the working directory contain changes that were not yet committed into git`. A package is published from a commit, so that the `.crate` matches something in the repository's history. `--allow-dirty` packages it anyway.
+- The warning, `manifest has no description, license, license-file, documentation, homepage or repository`, is about metadata, the next section's subject.
+- After the commit, `Packaging` compressed 6 files into `target/package/prism-0.1.0.crate`. `Verifying` then extracted it into `target/package/prism-0.1.0` and built it there: "This will rebuild your package from scratch to ensure that it can be built from a pristine state." A file the build needs and the package left out fails here, not for the people who download it.
+- `tar tzf` lists the `.crate`, a gzipped tar of a folder named `prism-0.1.0`.
+- `.cargo_vcs_info.json` "contains information about the current VCS checkout hash if available, as well as a flag if the worktree is dirty."
+- `Cargo.lock`: "Cargo.lock is always included." `cargo install --locked` builds with it.
+- `Cargo.toml` is a rewritten one, "normalized": every setting Cargo had to work out, such as `[lib]`'s path, is written out, so that every version of Cargo reads it the same. "[patch], [replace], and [workspace] sections are removed from the manifest." `Cargo.toml.orig` is the one you wrote.
+
+## Metadata
+
+A registry shows a package's metadata on its page and in searches. Before publishing, the Cargo Book says, "make sure you have filled out the following fields": `license` or `license-file`, `description`, `homepage`, `repository` and `readme`. crates.io refuses a package without a `description`, and without a `license` or `license-file`:
+
+```console runnable
+$ cat Cargo.toml
+[package]
+name = "prism"
+version = "0.1.0"
+edition = "2024"
+description = "Color arithmetic on 0xRRGGBB values"
+license = "MIT OR Apache-2.0"
+repository = "https://git.example.com/learner/prism"
+readme = "README.md"
+keywords = ["color", "rgb"]
+categories = ["graphics"]
+exclude = ["samples/"]
+publish = ["sy"]
+
+[dependencies]
+$ cat README.md
+# prism
+
+Color arithmetic on 0xRRGGBB values: `prism::complement(0xff0000)` is `0x00ffff`.
+$ mkdir samples && seq 1 50000 > samples/wheel.txt && ls -lh samples
+total 284K
+-rw-r--r-- 1 learner learner 283K Oct 14 21:38 wheel.txt
+$ git add -A && git commit -q -m metadata && cargo package --list
+.cargo_vcs_info.json
+.gitignore
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+README.md
+src/lib.rs
+$ sed -i '/^exclude = /d' Cargo.toml && cargo package --list --allow-dirty | grep samples
+samples/wheel.txt
+$ git checkout Cargo.toml && cargo package
+Updated 1 path from the index
+   Packaging prism v0.1.0 (/home/learner/lab/prism)
+    Packaged 7 files, 1.9KiB (1.2KiB compressed)
+   Verifying prism v0.1.0 (/home/learner/lab/prism)
+   Compiling prism v0.1.0 (/home/learner/lab/prism/target/package/prism-0.1.0)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.01s
+```
+
+- `description`: "a short blurb about the package". It's what `cargo search` prints.
+- `license`: an SPDX expression, here two licenses to choose from. `license-file` names a file instead, for a license that has no SPDX name.
+- `repository`: where the source is. `homepage` and `documentation` are URLs too; without `documentation`, crates.io links the docs that docs.rs builds.
+- `readme`: "This file will be transferred to the registry when you publish." Without the key, Cargo uses a `README.md` in the root anyway.
+- `keywords` and `categories` help a search: crates.io takes up to 5 keywords, and categories from its own list.
+- `exclude = ["samples/"]`: `cargo package --list` printed the files the package would have, and `samples/wheel.txt`, 283K, isn't among them. Without the line, it was. "Cargo will automatically ignore files ignored by your version control system when packaging", and `exclude` leaves out more. `include` is the other way round, a list of the only files to package. `Cargo.toml` and `Cargo.lock` are always in.
+- `publish = ["sy"]`: the next section's.
+
+## Publishing
+
+`cargo publish` packages, verifies and uploads. The registry needs a token, which `cargo login` saves:
+
+```console runnable
+$ cargo publish --registry sy
+    Updating `sy` index
+error: no token found for `sy`, please run `cargo login --registry sy`
+or use environment variable CARGO_REGISTRIES_SY_TOKEN
+$ echo labtoken | cargo login --registry sy
+       Login token for `sy` saved
+$ cat ~/.cargo/credentials.toml
+[registries.sy]
+token = "labtoken"
+$ cargo publish
+note: found `sy` as only allowed registry. Publishing to it automatically.
+    Updating `sy` index
+   Packaging prism v0.1.0 (/home/learner/lab/prism)
+    Packaged 7 files, 1.9KiB (1.2KiB compressed)
+   Verifying prism v0.1.0 (/home/learner/lab/prism)
+   Compiling prism v0.1.0 (/home/learner/lab/prism/target/package/prism-0.1.0)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.01s
+   Uploading prism v0.1.0 (/home/learner/lab/prism)
+    Uploaded prism v0.1.0 to registry `sy`
+note: waiting for prism v0.1.0 to be available at registry `sy`
+help: you may press ctrl-c to skip waiting; the crate should be available shortly
+   Published prism v0.1.0 at registry `sy`
+$ cargo search --registry sy prism
+prism = "0.1.0"    # Color arithmetic on 0xRRGGBB values
+note: to learn more about a package, run `cargo info <name>`
+$ curl -s http://127.0.0.1:3500/index/pr/is/prism | python3 -m json.tool
+{
+    "name": "prism",
+    "vers": "0.1.0",
+    "deps": [],
+    "cksum": "69e851595445cbf3f21aa2244df8daf8e6a8913f5b70fa81cd454d15949c40b6",
+    "features": {},
+    "yanked": false,
+    "links": null,
+    "v": 2
+}
+$ cargo new hues
+    Creating binary (application) `hues` package
+note: see more `Cargo.toml` keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+$ cargo add prism --registry sy
+    Updating `sy` index
+      Adding prism v0.1.0 to dependencies
+    Updating `sy` index
+     Locking 1 package to highest Rust 1.99.0 compatible version
+$ cat src/main.rs
+fn main() {
+    for rgb in [0xff0000, 0x008080] {
+        println!("{rgb:#08x} is opposite {:#08x}", prism::complement(rgb));
+    }
+}
+$ cargo run
+ Downloading crates ...
+  Downloaded prism v0.1.0 (registry `sy`)
+   Compiling prism v0.1.0 (registry `sy`)
+   Compiling hues v0.1.0 (/home/learner/lab/hues)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running `target/debug/hues`
+0xff0000 is opposite 0x00ffff
+0x008080 is opposite 0xff7f7f
+$ cargo publish
+note: found `sy` as only allowed registry. Publishing to it automatically.
+    Updating `sy` index
+error: crate prism@0.1.0 already exists on `sy` index
+```
+
+- `cargo publish --registry sy` stopped before packaging: `no token found for `sy``. On crates.io, the token comes from your account's settings page. `sy` takes any token: here it's `labtoken`.
+- `cargo login --registry sy` read the token from its input and saved it in `~/.cargo/credentials.toml`, "a separate table for each registry". A token is a secret: anyone who has it can publish as you. `cargo logout` deletes it.
+- `publish = ["sy"]` allows `sy` and nothing else, so `cargo publish` used it without `--registry`: `found `sy` as only allowed registry`. It "is useful to prevent accidentally publishing a closed-source package to crates.io". `publish = false` allows none.
+- `cargo publish` did what `cargo package` does, then `Uploading` and `Uploaded`. Then it waited until the registry's index listed the version: `Published prism v0.1.0`.
+- `cargo search --registry sy prism` found it, with its description.
+- The index has a line of JSON for each version: its `vers`, its `deps`, its `features`, `cksum`, the SHA-256 of the `.crate` that Cargo checks after downloading it, and `yanked`. `sy` serves the index at `http://127.0.0.1:3500/index/`, and `~/.cargo/config.toml` names it: `[registries.sy]` with `index = "sparse+http://127.0.0.1:3500/index/"`.
+- `hues` depends on it with `registry = "sy"`, and built it like any other dependency: `Downloaded prism v0.1.0 (registry `sy`)`.
+- The second `cargo publish` of `0.1.0` failed: `crate prism@0.1.0 already exists`. "The version can never be overwritten, and the code cannot be deleted." Each publish is a new version.
+
+## Yanking a version
+
+`0.1.1` changed `complement`, and got it wrong:
+
+```console runnable
+$ sed -i 's/0xffffff ^ rgb/0xffffff - rgb + 1/; s/^version = "0.1.0"/version = "0.1.1"/' Cargo.toml src/lib.rs && git commit -q -am 'prism 0.1.1' && cargo publish --no-verify
+note: found `sy` as only allowed registry. Publishing to it automatically.
+    Updating `sy` index
+   Packaging prism v0.1.1 (/home/learner/lab/prism)
+    Packaged 7 files, 1.9KiB (1.2KiB compressed)
+   Uploading prism v0.1.1 (/home/learner/lab/prism)
+    Uploaded prism v0.1.1 to registry `sy`
+note: waiting for prism v0.1.1 to be available at registry `sy`
+help: you may press ctrl-c to skip waiting; the crate should be available shortly
+   Published prism v0.1.1 at registry `sy`
+$ cargo update
+    Updating `sy` index
+     Locking 1 package to highest Rust 1.99.0 compatible version
+    Updating prism v0.1.0 (registry `sy`) -> v0.1.1
+$ cargo run
+ Downloading crates ...
+  Downloaded prism v0.1.1 (registry `sy`)
+   Compiling prism v0.1.1 (registry `sy`)
+   Compiling hues v0.1.0 (/home/learner/lab/hues)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running `target/debug/hues`
+0xff0000 is opposite 0x010000
+0x008080 is opposite 0xff7f80
+$ cargo yank prism@0.1.1 --registry sy
+    Updating `sy` index
+        Yank prism@0.1.1
+$ curl -s http://127.0.0.1:3500/index/pr/is/prism | grep -o '"vers":"[^"]*"\|"yanked":[a-z]*'
+"vers":"0.1.0"
+"yanked":false
+"vers":"0.1.1"
+"yanked":true
+$ cargo run
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running `target/debug/hues`
+0xff0000 is opposite 0x010000
+0x008080 is opposite 0xff7f80
+$ cargo update
+    Updating `sy` index
+     Locking 1 package to highest Rust 1.99.0 compatible version
+ Downgrading prism v0.1.1 (registry `sy`) -> v0.1.0
+$ cargo run
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running `target/debug/hues`
+0xff0000 is opposite 0x00ffff
+0x008080 is opposite 0xff7f7f
+$ cargo new -q dial && cd dial && cargo add prism --registry sy && cd .. && rm -rf dial
+    Updating `sy` index
+      Adding prism v0.1.0 to dependencies
+    Updating `sy` index
+     Locking 1 package to highest Rust 1.99.0 compatible version
+$ sed -i 's/0xffffff - rgb + 1/0xffffff ^ rgb/; s/^version = "0.1.1"/version = "0.1.2"/' Cargo.toml src/lib.rs && git commit -q -am 'prism 0.1.2' && cargo publish
+note: found `sy` as only allowed registry. Publishing to it automatically.
+    Updating `sy` index
+   Packaging prism v0.1.2 (/home/learner/lab/prism)
+    Packaged 7 files, 1.9KiB (1.2KiB compressed)
+   Verifying prism v0.1.2 (/home/learner/lab/prism)
+   Compiling prism v0.1.2 (/home/learner/lab/prism/target/package/prism-0.1.2)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.01s
+   Uploading prism v0.1.2 (/home/learner/lab/prism)
+    Uploaded prism v0.1.2 to registry `sy`
+note: waiting for prism v0.1.2 to be available at registry `sy`
+help: you may press ctrl-c to skip waiting; the crate should be available shortly
+   Published prism v0.1.2 at registry `sy`
+$ cargo update
+    Updating `sy` index
+     Locking 1 package to highest Rust 1.99.0 compatible version
+    Updating prism v0.1.0 (registry `sy`) -> v0.1.2
+$ cargo run
+ Downloading crates ...
+  Downloaded prism v0.1.2 (registry `sy`)
+   Compiling prism v0.1.2 (registry `sy`)
+   Compiling hues v0.1.0 (/home/learner/lab/hues)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running `target/debug/hues`
+0xff0000 is opposite 0x00ffff
+0x008080 is opposite 0xff7f7f
+```
+
+- `cargo publish --no-verify` skipped the build of the extracted package. It's quicker, and it's how a broken version gets out.
+- `cargo update` in `hues` moved it to `0.1.1`, and red's opposite became `0x010000`.
+- `cargo yank prism@0.1.1 --registry sy`: the index line's `yanked` is now `true`. "A yank does not delete any code."
+- `hues` still ran with `0.1.1`: its `Cargo.lock` asked for it, and "all existing dependencies continue to work". A yank never breaks a build that has a lock file.
+- `cargo update` resolved again, and a yanked version is one the resolver doesn't choose: `Downgrading prism v0.1.1 (registry `sy`) -> v0.1.0`.
+- A new package's `cargo add` chose `0.1.0` too: "any future Cargo.lock files generated will not list the yanked version."
+- `0.1.2` fixed it, and `cargo update` moved `hues` to it.
+
+`cargo yank prism@0.1.1 --undo` puts a version back. A yank isn't for a leaked secret: the code stays downloadable, so "you must reset those secrets immediately."
+
+## Vendoring
+
+`cargo vendor` copies every dependency's source into the project, into `vendor/`, so that it builds without the registry, from source you can read and check in. It prints the configuration that makes Cargo use the copy:
+
+```console runnable
+$ cargo add sy-palette@2 --registry sy
+    Updating `sy` index
+      Adding sy-palette v2 to dependencies
+    Updating `sy` index
+     Locking 1 package to highest Rust 1.99.0 compatible version
+      Adding sy-palette v2.0.0 (registry `sy`)
+$ mkdir -p .cargo && cargo vendor > .cargo/config.toml
+   Vendoring prism v0.1.2 (registry `sy`) (/home/learner/.cargo/registry/src/127.0.0.1-b8748864f0694316/prism-0.1.2) to vendor/prism
+   Vendoring sy-palette v2.0.0 (registry `sy`) (/home/learner/.cargo/registry/src/127.0.0.1-b8748864f0694316/sy-palette-2.0.0) to vendor/sy-palette
+To use vendored sources, add this to your .cargo/config.toml for this project:
+
+$ cat .cargo/config.toml
+[source."sparse+http://127.0.0.1:3500/index/"]
+registry = "sparse+http://127.0.0.1:3500/index/"
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "vendor"
+$ ls vendor vendor/prism
+vendor:
+prism
+sy-palette
+
+vendor/prism:
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+README.md
+src
+$ cut -c1-150 vendor/prism/.cargo-checksum.json
+{"$comment":"This file only protects against accidental modifications. It is not a security mechanism and does not protect against malicious changes."
+$ cargo build --offline
+   Compiling sy-palette v2.0.0 (registry `sy`)
+   Compiling prism v0.1.2 (registry `sy`)
+   Compiling hues v0.1.0 (/home/learner/lab/hues)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.07s
+$ cargo clean && cargo build --offline -v 2>&1 | grep -o 'Compiling [^ ]* [^ ]*\|src/lib.rs --[a-z-]*\|[^ ]*vendor/[^ ]*lib.rs'
+     Removed 119 files, 23.3MiB total
+Compiling sy-palette v2.0.0
+/home/learner/lab/hues/vendor/sy-palette/src/lib.rs
+Compiling prism v0.1.2
+/home/learner/lab/hues/vendor/prism/src/lib.rs
+Compiling hues v0.1.0
+$ echo '// changed' >> vendor/prism/src/lib.rs && cargo clean -q && cargo build
+error: the listed checksum of `/home/learner/lab/hues/vendor/prism/src/lib.rs` has changed:
+expected: f88aedcd86ec7316a55b07c14a6240410a15b0b405273e5882c02c801010076a
+actual:   cc639bca45aeaf762e53ecde87a7aa17f4e8187b9256f6c0cc09a020f4ae88db
+
+directory sources are not intended to be edited, if modifications are required then it is recommended that `[patch]` is used with a forked copy of the source
+$ sed -i '$d' vendor/prism/src/lib.rs && cargo build
+   Compiling prism v0.1.2 (registry `sy`)
+   Compiling sy-palette v2.0.0 (registry `sy`)
+   Compiling hues v0.1.0 (/home/learner/lab/hues)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.07s
+```
+
+- The `Vendoring` lines are on stderr, and the configuration is on stdout, so `> .cargo/config.toml` saved the configuration alone. `.cargo/config.toml` is the project's own Cargo configuration, which lesson 8 is about.
+- `[source."sparse+http://127.0.0.1:3500/index/"]` names `sy`'s index as a source, and `replace-with = "vendored-sources"` replaces it. `[source.vendored-sources]` is a folder of sources, `directory = "vendor"`. That's source replacement: Cargo reads the dependencies from another place, and "the source code is exactly the same from both sources". A project with crates.io dependencies gets a `[source.crates-io]` table the same way.
+- `vendor/prism` is the extracted `.crate`, and `.cargo-checksum.json` has a SHA-256 for each of its files. "It is not a security mechanism and does not protect against malicious changes", as its first line says.
+- `cargo build --offline` built without the network, and `-v` showed rustc compiling `vendor/prism/src/lib.rs`.
+- A changed vendored file stopped the build: `the listed checksum of ... has changed`. "Cargo treats vendored sources as read-only as it does to registry and git sources." A dependency you need to change gets a `[patch]`, as in lesson 2.
+
+Source replacement is also how a company points Cargo at a mirror of crates.io: `[source.crates-io] replace-with = "mirror"` and a `[source.mirror]` with `registry = "..."`. It's not for a private registry with crates of its own, which is what `[registries]` and `registry = "..."` are for: "a replacement source is not allowed to have crates which are not present in the original source."
+
+## Check yourself
+
+```quiz
+id: package-steps
+question: "What does `cargo package` do that `cargo publish` also does?"
+options:
+  - text: "It checks the package, compresses it into a `.crate`, and builds the extracted `.crate`"
+    correct: true
+  - text: "Nothing: `cargo publish` uploads the source folder as it is"
+    why: "`cargo publish` showed the same `Packaging` and `Verifying` lines before `Uploading`. It uploads the `.crate`."
+  - text: "It uploads the `.crate` to a test registry"
+    why: "`cargo package` uploads nothing. It writes the `.crate` to `target/package`."
+explain: "\"It is recommended that you first run cargo publish --dry-run (or cargo package which is equivalent) to ensure there aren’t any warnings or errors before publishing.\""
+```
+
+```quiz
+id: crates-io-required
+question: "Which keys does crates.io require before it accepts a package?"
+options:
+  - text: "`description`, and `license` or `license-file`"
+    correct: true
+  - text: "`description`, `license`, `repository` and `readme`"
+    why: "The Cargo Book asks for all of them, and `repository` and `readme` make a page more useful, but crates.io requires a description and a license."
+  - text: "None: they're shown if they're there"
+    why: "\"crates.io requires the description to be set.\" And \"crates.io requires either license or license-file to be set.\""
+explain: "`cargo package` warned about the ones `prism` was missing: `manifest has no description, license, license-file, documentation, homepage or repository`."
+```
+
+```quiz
+id: yank-lock
+question: "A program's `Cargo.lock` has `prism 0.1.1`, and then `0.1.1` is yanked. What does `cargo build` in the program do?"
+options:
+  - text: "It builds with 0.1.1, as its lock file says"
+    correct: true
+  - text: "It fails, because 0.1.1 is gone"
+    why: "\"A yank does not delete any code.\" `hues` built and ran with the yanked 0.1.1."
+  - text: "It switches to the newest version that isn't yanked"
+    why: "Only resolving again does: `cargo update` downgraded `hues` to 0.1.0. A build uses the lock file as it is."
+explain: "\"Essentially a yank means that all packages with a Cargo.lock will not break, while any future Cargo.lock files generated will not list the yanked version.\""
+```
+
+```quiz
+id: republish
+question: "You published `prism 0.1.0`, then found a typo in its README. How do you fix the README on the registry?"
+options:
+  - text: "Publish a new version, such as 0.1.1, with the fixed README"
+    correct: true
+  - text: "Run `cargo publish` again: it replaces 0.1.0"
+    why: "It refused: `crate prism@0.1.0 already exists`. \"The version can never be overwritten\"."
+  - text: "Yank 0.1.0, then publish 0.1.0 again"
+    why: "A yanked version still exists. Its number is used for good."
+explain: "A published version never changes, which is what makes a lock file mean the same thing years later."
+```
+
+```quiz
+id: publish-key
+question: "A company's library has `publish = [\"internal\"]` in `Cargo.toml`. What does `cargo publish` with no `--registry` do?"
+options:
+  - text: "It publishes to `internal`, the only registry the list allows"
+    correct: true
+  - text: "It publishes to crates.io, the default registry"
+    why: "\"If not specified, and there is a package.publish field in Cargo.toml with a single registry, then it will publish to that registry.\" With `sy`, it printed `found `sy` as only allowed registry`."
+  - text: "It refuses until you pass `--registry internal`"
+    why: "With one registry in the list, it needs no `--registry`. With two, it would."
+explain: "The key is a guard: `cargo publish --registry crates-io` would refuse, since crates.io isn't in the list."
+```
+
+```quiz
+id: vendor-config
+question: "You run `cargo vendor` in a project, and don't save what it prints. What does the next `cargo build` use?"
+options:
+  - text: "The registries, as before: `vendor/` is only used once the configuration replaces the sources"
+    correct: true
+  - text: "`vendor/`, because Cargo looks for it in every project"
+    why: "Cargo doesn't look for `vendor/`. `[source.vendored-sources]` with `directory = \"vendor\"` names it, and `replace-with` sends the registry's crates there."
+  - text: "Nothing: the build fails until the configuration is saved"
+    why: "Without the configuration, Cargo uses the registries as it always does."
+explain: "\"You will need to add or redirect it to your Cargo configuration file, which is usually .cargo/config.toml locally for the current package.\""
+```
+
+```quiz
+id: replace-private
+question: "Your company runs a registry with its own crates, which aren't on crates.io. How do its projects use it?"
+options:
+  - text: "A `[registries]` entry for it, and `registry = \"...\"` on the dependencies from it"
+    correct: true
+  - text: "`[source.crates-io] replace-with` pointing at it"
+    why: "\"a replacement source is not allowed to have crates which are not present in the original source.\" Replacement is for an exact copy, such as a mirror or `vendor/`."
+  - text: "A `[patch.crates-io]` entry for each of its crates"
+    why: "`[patch]` swaps in another version of a crate that is on crates.io. The company's crates aren't."
+explain: "That's what `sy` is: `[registries.sy]` in `~/.cargo/config.toml`, and `registry = \"sy\"` in the dependencies."
+```
+
+```command
+id: dry-run
+question: "Check that the package in this folder would publish, without uploading it."
+accept: ["cargo publish --dry-run", "cargo package"]
+pattern: '^cargo (publish --dry-run|package)$'
+placeholder: cargo …
+```
+
+```command
+id: yank-meter
+question: "Yank version 1.0.1 of the package `meter` from the registry `sy`."
+accept: ["cargo yank meter@1.0.1 --registry sy", "cargo yank --version 1.0.1 meter --registry sy"]
+pattern: '^cargo yank (meter@1\.0\.1 --registry[ =]sy|--registry[ =]sy meter@1\.0\.1|--vers(ion)?[ =]1\.0\.1 meter --registry[ =]sy|meter --vers(ion)?[ =]1\.0\.1 --registry[ =]sy|--registry[ =]sy --vers(ion)?[ =]1\.0\.1 meter)$'
+placeholder: cargo yank …
+```
+
+## Practice
+
+```task
+id: stamp-publish
+title: Ready for a registry
+goal: |
+  `~/lab/stamp` is a library that makes date stamps. It has a `README.md`, and a `drafts/` folder of notes and test data that aren't for anyone else.
+
+  Publish it to `sy`, with:
+
+  - `description`, `license` (`MIT OR Apache-2.0`), `repository` (`https://git.example.com/learner/stamp`) and `readme` in `Cargo.toml`;
+  - `drafts/` kept out of the package, and kept in `~/lab/stamp`;
+  - `publish` set so that the package can go to `sy` and nowhere else.
+hints:
+  - "`cargo package --list` prints what a publish would send."
+  - "`sy` takes any token: `cargo login --registry sy`, then type one, such as `labtoken`."
+folder: /home/learner/lab/stamp
+setup: |
+  @include shared/lib.sh
+  if [ ! -e /home/learner/lab/stamp/Cargo.toml ]; then
+    pkg /home/learner/lab/stamp
+    cat > /home/learner/lab/stamp/src/lib.rs <<'RS'
+  //! Date stamps for file names.
+
+  /// A stamp for a year, month and day: `stamp(2026, 3, 9)` is `"2026-03-09"`.
+  pub fn stamp(year: u32, month: u32, day: u32) -> String {
+      format!("{year:04}-{month:02}-{day:02}")
+  }
+  RS
+    printf '# stamp\n\nDate stamps for file names: `stamp::stamp(2026, 3, 9)` is `"2026-03-09"`.\n' > /home/learner/lab/stamp/README.md
+    mkdir -p /home/learner/lab/stamp/drafts
+    printf 'ideas: week numbers, times\n' > /home/learner/lab/stamp/drafts/notes.md
+    seq 1 50000 > /home/learner/lab/stamp/drafts/days.txt
+  fi
+checks:
+  - name: stamp is on sy
+    run: |
+      curl -sf http://127.0.0.1:3500/index/st/am/stamp | python3 -c '
+      import json, sys
+      print("stamp is on sy" if any(l.strip() for l in sys.stdin) else "stamp is not on sy")'
+    expect: stamp is on sy
+    timeout: 120
+  - name: The published package has its metadata and README, and no drafts
+    run: |
+      # the newest version on sy, downloaded as Cargo would
+      v=$(curl -sf http://127.0.0.1:3500/index/st/am/stamp | python3 -c '
+      import json, sys
+      vs = [json.loads(l)["vers"] for l in sys.stdin if l.strip()]
+      print(vs[-1] if vs else "")')
+      [ -n "$v" ] || { echo "stamp is not on sy"; exit 0; }
+      c=/var/cache/sy-grade/stamp.crate
+      mkdir -p /var/cache/sy-grade && curl -s -o $c http://127.0.0.1:3500/api/v1/crates/stamp/$v/download
+      tar xzf $c -O stamp-$v/Cargo.toml | python3 -c '
+      import sys, tomllib
+      p = tomllib.loads(sys.stdin.read())["package"]
+      for k in ["description", "license", "repository", "readme"]:
+          print(k + ":", "set" if p.get(k) else "missing")'
+      tar tzf $c | sed "s|^stamp-$v/||" | grep -E '^README.md$|^drafts/'
+    expect: |
+      description: set
+      license: set
+      repository: set
+      readme: set
+      README.md
+    timeout: 120
+  - name: drafts/ is still in ~/lab/stamp
+    run: |
+      if [ -e /home/learner/lab/stamp/drafts/notes.md ]; then echo "drafts/ is there"; else echo "drafts/ is gone"; fi
+    expect: drafts/ is there
+    timeout: 120
+  - name: Cargo.toml allows sy only
+    run: |
+      cd /home/learner/lab/stamp || exit 1
+      cargo metadata -q --no-deps --format-version 1 2>/dev/null | python3 -c '
+      import json, sys
+      print("publish:", json.load(sys.stdin)["packages"][0]["publish"])' || echo "the package doesn't load"
+    expect: "publish: ['sy']"
+    timeout: 120
+solution: |
+  cd /home/learner/lab/stamp
+  sed -i 's|^edition = "2024"$|&\ndescription = "Date stamps for file names"\nlicense = "MIT OR Apache-2.0"\nrepository = "https://git.example.com/learner/stamp"\nreadme = "README.md"\nexclude = ["drafts/"]\npublish = ["sy"]|' Cargo.toml
+  cargo package --list
+  echo labtoken | cargo login --registry sy
+  cargo publish
+```
+
+```task
+id: needle-yank
+title: A broken release
+goal: |
+  `~/lab/needle` has two packages. `meter` is a library on `sy`: 1.0.0's `percent(part, whole)` rounded down, and 1.0.1 meant to round to the nearest percent, but gets it wrong. `dial` is a program that depends on `meter = "1"`, and its lock file has 1.0.1:
+
+  ```
+  1 of 4 is 26%
+  2 of 3 is 67%
+  3 of 3 is 101%
+  ```
+
+  `~/lab/needle/meter` is 1.0.1's source. Stop new lock files from choosing 1.0.1, publish a fixed `meter` as 1.0.2, and move `dial` to it, so that `cargo run` in `~/lab/needle/dial` prints:
+
+  ```
+  1 of 4 is 25%
+  2 of 3 is 67%
+  3 of 3 is 100%
+  ```
+hints:
+  - "Rounding to the nearest adds half of `whole` before dividing."
+  - "Yanking and publishing need a token: `cargo login --registry sy`."
+folder: /home/learner/lab/needle
+setup: |
+  @include shared/lib.sh
+  if [ ! -e /home/learner/lab/needle/dial/Cargo.toml ]; then
+    N=/home/learner/lab/needle
+    pkg $N/meter
+    sed -i 's/^edition = "2024"$/&\ndescription = "Percentages"\nlicense = "MIT OR Apache-2.0"\npublish = ["sy"]/; s/^version = "0.1.0"$/version = "1.0.0"/' $N/meter/Cargo.toml
+    printf '//! Percentages.\n\n/// `part` as a percentage of `whole`, rounded down: `percent(1, 4)` is 25.\npub fn percent(part: u32, whole: u32) -> u32 {\n    part * 100 / whole\n}\n' > $N/meter/src/lib.rs
+    (cd $N/meter && CARGO_REGISTRIES_SY_TOKEN=labtoken cargo publish -q --no-verify) >/dev/null 2>&1
+    sed -i 's/^version = "1.0.0"$/version = "1.0.1"/' $N/meter/Cargo.toml
+    printf '//! Percentages.\n\n/// `part` as a percentage of `whole`, rounded to the nearest: `percent(1, 3)` is 33.\npub fn percent(part: u32, whole: u32) -> u32 {\n    (part * 100 + whole) / whole\n}\n' > $N/meter/src/lib.rs
+    (cd $N/meter && CARGO_REGISTRIES_SY_TOKEN=labtoken cargo publish -q --no-verify) >/dev/null 2>&1
+    rm -rf $N/meter/target
+    pkg $N/dial
+    echo 'meter = { version = "1", registry = "sy" }' >> $N/dial/Cargo.toml
+    printf 'fn main() {\n    for (part, whole) in [(1, 4), (2, 3), (3, 3)] {\n        println!("{part} of {whole} is {}%%", meter::percent(part, whole));\n    }\n}\n' > $N/dial/src/main.rs
+    (cd $N/dial && cargo generate-lockfile -q && cargo update -q -p meter --precise 1.0.1) >/dev/null 2>&1
+  fi
+checks:
+  - name: dial prints the right percentages
+    run: |
+      cd /home/learner/lab/needle/dial || exit 1
+      out=$(cargo run -q 2>&1) || { printf '%s\n' "$out" | grep -m 1 -E '^error'; exit 0; }
+      printf '%s\n' "$out"
+    expect: |
+      1 of 4 is 25%
+      2 of 3 is 67%
+      3 of 3 is 100%
+    timeout: 120
+  - name: 1.0.1 is yanked, and 1.0.0 and 1.0.2 aren't
+    run: |
+      curl -sf http://127.0.0.1:3500/index/me/te/meter | python3 -c '
+      import json, sys
+      for l in sys.stdin:
+          if l.strip():
+              e = json.loads(l)
+              print(e["vers"], "yanked" if e["yanked"] else "live")'
+    expect: |
+      1.0.0 live
+      1.0.1 yanked
+      1.0.2 live
+    timeout: 120
+  - name: dial's lock file has meter 1.0.2
+    run: |
+      cd /home/learner/lab/needle/dial || exit 1
+      python3 -c '
+      import tomllib
+      for p in tomllib.load(open("Cargo.lock", "rb"))["package"]:
+          if p["name"] == "meter":
+              print("dial uses meter", p["version"])'
+    expect: dial uses meter 1.0.2
+    timeout: 120
+solution: |
+  cd /home/learner/lab/needle/meter
+  echo labtoken | cargo login --registry sy
+  cargo yank meter@1.0.1 --registry sy
+  sed -i 's|(part \* 100 + whole) / whole|(part * 100 + whole / 2) / whole|' src/lib.rs
+  sed -i 's/^version = "1.0.1"$/version = "1.0.2"/' Cargo.toml
+  cargo publish
+  cd ../dial
+  cargo update
+  cargo run
+```
+
+```task
+id: kiln-vendor
+title: Everything in the folder
+goal: |
+  `~/lab/kiln` is a program that depends on `sy-palette` and `sy-brush` from `sy`. It's going somewhere without the registry.
+
+  Vendor its dependencies into `~/lab/kiln/vendor`, and configure Cargo in the project's own `.cargo/config.toml` to use them, so that the folder builds offline anywhere, with no copy of the registry's crates, and prints:
+
+  ```
+  painting red with #ff0000, sy-palette 2.0.0
+  blue is 0x0000ff
+  ```
+hints:
+  - "`cargo vendor` prints the configuration on stdout."
+  - "`~/.cargo/config.toml` is yours, not the project's: a copy of the folder elsewhere wouldn't have it."
+folder: /home/learner/lab/kiln
+setup: |
+  @include shared/lib.sh
+  if [ ! -e /home/learner/lab/kiln/Cargo.toml ]; then
+    pkg /home/learner/lab/kiln
+    printf 'sy-brush = { version = "1", registry = "sy" }\nsy-palette = { version = "2", registry = "sy" }\n' >> /home/learner/lab/kiln/Cargo.toml
+    printf 'fn main() {\n    println!("{}", sy_brush::paint("red"));\n    println!("blue is {:#08x}", sy_palette::hex("blue").unwrap());\n}\n' > /home/learner/lab/kiln/src/main.rs
+    (cd /home/learner/lab/kiln && cargo generate-lockfile -q) >/dev/null 2>&1
+  fi
+checks:
+  - name: A copy of kiln builds offline, with no registry cache
+    run: |
+      # a copy of the folder, and a Cargo home with sy's name and none of its crates
+      d=/var/cache/sy-grade/kiln h=/var/cache/sy-grade/kiln-home
+      rm -rf $d $h && mkdir -p $d $h && cp -r /home/learner/lab/kiln/. $d/ && cd $d && rm -rf target || exit 1
+      printf '[registries.sy]\nindex = "sparse+http://127.0.0.1:3500/index/"\n' > $h/config.toml
+      out=$(CARGO_HOME=$h cargo run -q --offline 2>&1) || { printf '%s\n' "$out" | grep -m 1 -E '^error'; exit 0; }
+      printf '%s\n' "$out"
+    expect: |
+      painting red with #ff0000, sy-palette 2.0.0
+      blue is 0x0000ff
+    timeout: 120
+  - name: vendor/ has both crates
+    run: |
+      cd /home/learner/lab/kiln || exit 1
+      for c in sy-brush sy-palette; do
+        if [ -e vendor/$c/.cargo-checksum.json ]; then echo "vendor/$c is there"; else echo "no vendor/$c"; fi
+      done
+    expect: |
+      vendor/sy-brush is there
+      vendor/sy-palette is there
+    timeout: 120
+solution: |
+  cd /home/learner/lab/kiln
+  mkdir -p .cargo
+  cargo vendor > .cargo/config.toml
+  cargo run --offline
+```

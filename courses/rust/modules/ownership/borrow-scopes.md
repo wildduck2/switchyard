@@ -436,6 +436,21 @@ options:
 explain: "Copy out the `Copy` value you need, and the borrow ends in the same statement."
 ```
 
+```quiz
+id: two-phase-borrows
+question: "`v.push(v.len())` compiles and `Vec::push(&mut v, v.len())` does not. What is the difference?"
+options:
+  - text: "The method call's `&mut self` is a two-phase borrow — reserved while the argument reads `v`, activated only when `push` is called — and an `&mut` written in the source is never two-phase"
+    correct: true
+  - text: "`Vec::push` takes its arguments in the other order, so the borrow starts earlier"
+    correct: false
+  - text: "`v.len()` is evaluated before the method call and after the function call"
+    correct: false
+  - text: "Nothing: the second form compiles too, with a warning"
+    correct: false
+explain: "The reservation phase allows reading only. `v.push(v.pop().unwrap() * 10)` is E0499 for that reason — the argument wants `v` mutably, and two mutable borrows cannot overlap however they were written."
+```
+
 ```command
 id: explain-e0499
 question: Print rustc's full explanation of E0499, two mutable borrows at once.

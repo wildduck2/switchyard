@@ -1,10 +1,12 @@
 id: rust
-title: Rust from zero to pro
+title: Rust
 icon: rust
-status: draft
+status: published
 order: 2
-tagline: Ownership, traits, lifetimes, concurrency, async, macros and unsafe code, learned by writing Rust that your sandbox grades.
+tagline: Ownership, traits, async and unsafe code.
 level: Beginner to advanced
+# the topics the catalog card shows under the course's thumbnail
+tags: ["Ownership", "Async", "Unsafe"]
 description: >-
   A hands-on course built on the official documentation at doc.rust-lang.org, with the Rust Book
   as its spine. Every lesson explains one idea, shows it with the compiler's real output, then
@@ -423,6 +425,9 @@ modules:
       - id: property-testing
         title: "Property testing"
         objective: "Write property tests with proptest, read a shrunk failing case, and choose properties worth testing."
+      - id: fuzzing-and-model-checking
+        title: "Fuzzing and model checking"
+        objective: "Write a fuzz harness that mutates bytes and shrinks a crash, name what cargo-fuzz and libFuzzer add, and run a thread test under loom."
       - id: testing-programs
         title: "Testing programs"
         objective: "Test file and process behaviour with temporary directories and by running the built binary from an integration test, keeping tests hermetic."
@@ -504,6 +509,9 @@ modules:
       - id: condvars-barriers-and-park
         title: "Condvars, barriers and park"
         objective: "Coordinate threads with `Condvar`, `Barrier`, `OnceLock` and `thread::park`."
+      - id: a-mutex-by-hand
+        title: "A mutex by hand"
+        objective: "Build a lock from an atomic flag, an `UnsafeCell` and a guard, park the waiters instead of spinning, and let Miri check the orderings."
       - id: rayon
         title: "Rayon"
         objective: "Parallelize iterators with rayon, and use `join` and `scope` for divide-and-conquer work."
@@ -670,7 +678,7 @@ modules:
         objective: "Write `for<'a>` bounds for closures and traits that take references."
       - id: drop-check
         title: "Drop check"
-        objective: "See drop check reject a struct, and fix it by ordering fields or with `PhantomData`."
+        objective: "See drop check reject a type with a destructor that borrows, and fix it by declaration order or by moving the destructor to a part that borrows nothing."
       - id: phantom-data
         title: "PhantomData"
         objective: "Use `PhantomData` to express ownership, variance and unused type parameters."
@@ -683,6 +691,9 @@ modules:
       - id: impl-trait-captures
         title: "impl Trait captures"
         objective: "Know which lifetimes `impl Trait` captures in edition 2024, and narrow them with `use<..>`."
+      - id: generic-associated-types
+        title: "Generic associated types"
+        objective: "Write a trait whose associated type takes a lifetime, and put the bounds the compiler requires where it can use them."
   - id: unsafe-rust
     part: "The language in depth"
     title: "Unsafe Rust"
@@ -737,7 +748,7 @@ modules:
         objective: "Pass Rust callbacks to C, and stop panics at the boundary with `catch_unwind` or `extern \"C-unwind\"`."
       - id: bindgen
         title: "bindgen"
-        objective: "Generate bindings for a C header with bindgen (an `optional` task, because bindgen needs libclang)."
+        objective: "Generate bindings for a C header with bindgen, and wrap them in a safe API."
   - id: editions-and-stability
     part: "The language in depth"
     title: "Editions and stability"
@@ -807,6 +818,9 @@ modules:
       - id: inlining-bounds-and-machine-code
         title: "Inlining, bounds checks and machine code"
         objective: "Control inlining, remove bounds checks safely, and confirm both in the generated assembly."
+      - id: simd-and-target-features
+        title: "SIMD and target features"
+        objective: "Read the vector instructions a loop compiled to, write the lanes by hand with `std::arch` under `#[target_feature]`, and guard them with run-time detection."
       - id: std-types-hashing-and-io
         title: "std types, hashing and I/O"
         objective: "Choose faster hashers and the right std types, and buffer and lock standard I/O."
@@ -826,13 +840,13 @@ modules:
         objective: "Implement the common traits and conversions, keep types `Send` and `Sync` where possible, and offer serde support behind a feature."
       - id: flexibility-and-predictability
         title: "Flexibility and predictability"
-        objective: "Use builders and newtypes, take generic parameters where they help, and return the types callers can use."
+        objective: "Take generic parameters where they help, return the types callers can use, keep operators and Deref unsurprising, and use builders."
       - id: type-safety
         title: "Type safety"
-        objective: "Make invalid states unrepresentable, and use the typestate pattern for multi-step APIs."
+        objective: "Make invalid states unrepresentable with newtypes, enums and bitflags, follow the guidelines for macros, and use the typestate pattern for multi-step APIs."
       - id: dependability-and-debuggability
         title: "Dependability and debuggability"
-        objective: "Validate arguments, document errors and panics, and give every public type a useful `Debug`."
+        objective: "Validate arguments, document errors and panics, keep destructors from failing, and give every public type a useful `Debug`."
       - id: future-proofing-and-semver
         title: "Future-proofing and SemVer"
         objective: "Use sealed traits, `#[non_exhaustive]` and private fields, follow Cargo's SemVer rules, check a release with cargo-semver-checks, and meet the guidelines' necessities: stable public dependencies and a permissive licence."
@@ -869,19 +883,97 @@ modules:
     lessons:
       - id: targets-and-cross-compilation
         title: "Targets and cross-compilation"
-        objective: "Add targets with rustup and cross-compile, including a static musl binary."
+        objective: "Read a target triple, add targets with rustup, give one a linker and a runner, write code for some targets only with `#[cfg]` and `cfg_select!`, and build static binaries with musl and glibc."
       - id: no-std-libraries
         title: "no_std libraries"
-        objective: "Write a `#![no_std]` library on `core` and `alloc`, and see what `std` adds on top."
+        objective: "Write a `#![no_std]` library on `core` and `alloc`, prove it with a build for a target without `std`, put what needs an operating system behind a `std` feature, and see what a `no_std` program provides for itself."
       - id: wasm-with-wasi
         title: "Wasm with WASI"
-        objective: "Compile to `wasm32-wasip2` and run the module with wasmtime."
+        objective: "Build a component for `wasm32-wasip2`, run it with `wasmtime` with the arguments, variables and directories it is granted, limit its time and memory, and run its tests through a Cargo runner."
       - id: wasm-in-the-browser
         title: "Wasm in the browser"
-        objective: "Build a browser module with wasm-bindgen (shown in `console` blocks, with an `optional` task)."
+        objective: "Export plain functions from a `wasm32-unknown-unknown` module, then use wasm-bindgen and its CLI to pass strings to and from JavaScript and load the module in a web page."
       - id: embedded-overview
         title: "Embedded overview"
-        objective: "Map the embedded landscape: PACs, HALs, `cortex-m-rt`, probe-rs and the Embedded Book (self-checked)."
+        objective: "Build a Cortex-M program with `cortex-m-rt`, read its sections and vector table with the LLVM tools, and write an `embedded-hal` driver that is tested on the host."
+  - id: web-services
+    part: "Applications"
+    title: "Web services with axum"
+    outcome: "Build an HTTP service on axum: routes, extractors, shared state, errors as responses, middleware, a client, authentication and tests."
+    lessons:
+      - id: from-sockets-to-a-router
+        title: "From sockets to a router"
+        objective: "Serve a `Router` on a tokio listener, write handlers, and read the router's own 404, 405 and 400."
+      - id: extractors-and-responses
+        title: "Extractors and responses"
+        objective: "Take a JSON body, a query string and the headers, and answer with a status, a header and a body."
+      - id: state-and-shared-data
+        title: "State and shared data"
+        objective: "Share a store between handlers with `with_state` and the `State` extractor, and keep its lock out of an await."
+      - id: errors-as-responses
+        title: "Errors as responses"
+        objective: "Give the service one error type, make it a response, and put axum's own refusals and its unmatched paths into the same shape."
+      - id: middleware-and-layers
+        title: "Middleware and layers"
+        objective: "Wrap the router in middleware of your own and in tower-http's, and pass a value from a layer to a handler."
+      - id: clients-and-serde
+        title: "Clients and serde"
+        objective: "Call another service with reqwest, and shape what goes out and what comes back with serde."
+      - id: auth-and-headers
+        title: "Authentication and headers"
+        objective: "Read a credential off the request, guard the routes that need it, and say what CORS is and is not."
+      - id: testing-a-service
+        title: "Testing a service"
+        objective: "Hold the router in a test, drive it with oneshot, and serve it on a port the system picks."
+  - id: databases
+    part: "Applications"
+    title: "Databases with sqlx"
+    outcome: "Keep what a program knows in a database: SQL from Rust with sqlx, queries the compiler checks against the schema, migrations, transactions, relations, a PostgreSQL server, and the drivers that are not sqlx."
+    lessons:
+      - id: sql-from-rust
+        title: "SQL from Rust"
+        objective: "Open a SQLite database as a pool, run statements with bound parameters, and read rows back as types of your own."
+      - id: queries-checked-at-compile-time
+        title: "Queries checked at compile time"
+        objective: "Have the compiler check every query against the real schema, and keep building where there is no database."
+      - id: migrations
+        title: "Migrations"
+        objective: "Keep the schema in numbered files the database records, and change a table that already has rows in it."
+      - id: transactions-and-isolation
+        title: "Transactions and isolation"
+        objective: "Group statements so they all happen or none do, and know what two writers do to each other."
+      - id: relations-and-queries
+        title: "Relations and queries"
+        objective: "Join two tables, read the nullability a join creates, count across it, and let the database enforce the key."
+      - id: a-real-server
+        title: "A real server"
+        objective: "Move the same program onto PostgreSQL, and meet what a server does that a file cannot."
+      - id: other-drivers
+        title: "Other drivers"
+        objective: "Meet rusqlite and diesel, see where each one checks your work, and choose between the three."
+  - id: parsing
+    part: "Applications"
+    title: "Parsing"
+    outcome: "Turn text into something a program can act on: a lexer and a parser written by hand, the regex crate, nom's combinators, errors that point at the mistake, precedence and recursion, and the same language as a grammar file."
+    lessons:
+      - id: by-hand
+        title: "By hand"
+        objective: "Cut a line into tokens and build a tree out of them with nothing but the standard library, keeping the position of every piece."
+      - id: the-regex-crate
+        title: "The regex crate"
+        objective: "Pull fields out of a line with patterns that run in linear time, compiling each one once, and say what a regular expression cannot match at all."
+      - id: combinators-with-nom
+        title: "Combinators with nom"
+        objective: "Build the same language out of small parsers glued together: a sequence, a choice, a list, and nothing left over."
+      - id: errors-and-spans
+        title: "Errors and spans"
+        objective: "Turn a byte offset into the diagnostic a compiler would print: the line, carets under the mistake, what was expected and what to do."
+      - id: precedence-and-recursion
+        title: "Precedence and recursion"
+        objective: "Give the language or and brackets, and build the tree that says what binds to what — with a function per level, and again as a table."
+      - id: pest-and-grammars
+        title: "pest and grammars"
+        objective: "Put the grammar in a file and let a macro generate the parser, then walk the pairs it gives back into the same tree."
   - id: capstone-cli
     part: "Capstones"
     title: "Capstone: a command-line tool"
@@ -951,3 +1043,26 @@ modules:
       - id: c-api
         title: "A C API"
         objective: "Expose the structure to C with a header from cbindgen, and test it from a C program."
+  - id: capstone-web-service
+    part: "Capstones"
+    title: "Capstone: a service over SQLite"
+    outcome: "Build a REST API that keeps log events in SQLite and filters them with the query language from the parsing module."
+    lessons:
+      - id: spec-and-design
+        title: "The spec and the shape"
+        objective: "Settle what the service does and how the crate is laid out, and get a skeleton serving."
+      - id: storage-layer
+        title: "The storage layer"
+        objective: "Put events in SQLite with a migration, a pool and three statements, behind a command line."
+      - id: http-layer
+        title: "The HTTP layer"
+        objective: "Put the store behind a router with shared state, and meet the refusals axum makes first."
+      - id: the-query-endpoint
+        title: "The query endpoint"
+        objective: "Carry the filter language to the wire: a tree becomes a WHERE clause with bound values, and a bad filter becomes a 400 with carets."
+      - id: observability-and-limits
+        title: "Observability and limits"
+        objective: "Give the service a log an operator can read, a filter to turn it down, and a deadline on every request."
+      - id: tests-and-release
+        title: "Tests and the release build"
+        objective: "Start the service inside its own tests, lint everything with warnings as errors, and build it the way it would ship."

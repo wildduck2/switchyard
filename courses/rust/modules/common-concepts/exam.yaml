@@ -471,6 +471,36 @@ questions:
       - "Neither; a compound assignment to an element is an error"
     explain: "With primitive types, a compound assignment evaluates its right side first, like `=`. With other types, `+=` is a method call, and the left side runs first."
 
+  - id: e-shebang-bracket
+    question: "Two files each start with `#!`. One's first line is `#!/usr/bin/env rust-script`, the other's is `#![forbid(unsafe_code)]`. Which first lines reach the parser?"
+    options:
+      - text: "Only the second: the first is a shebang and is removed"
+        correct: true
+      - "Both: a shebang is removed only when the file is run, not when it is compiled"
+      - "Neither: a first line starting with `#!` is always removed"
+      - "Only the first: `#!` starts a shebang, and an inner attribute is written `#!!`"
+    explain: "Shebang removal looks at the token after the `#!`. A `[` makes it an inner attribute; anything else makes it a shebang, and a line break between the two changes nothing."
+
+  - id: e-bom-position
+    question: "A file has the bytes `ef bb bf` — a byte order mark — in front of its second line. What does rustc do?"
+    options:
+      - text: "It stops with an unknown start of token error at that column"
+        correct: true
+      - It removes the mark, as it does one at the front of the file
+      - It treats the mark as whitespace, so the file compiles
+      - "It stops with a message that the file is not valid UTF-8"
+    explain: "A mark is removed only as the very first character of the file. Anywhere else it is a character no token may start with, and the file is valid UTF-8, so the error is about the token, not the encoding."
+
+  - id: e-include-shebang
+    question: "A file whose first line is a shebang is pulled in twice: `include!` at item position, and `include_str!`. Which one still has the shebang?"
+    options:
+      - text: "`include_str!`, which does none of the three transformations"
+        correct: true
+      - "`include!`, which only reads the file as items"
+      - Both, since the transformations apply to the file named on the command line only
+      - Neither, since both read the file the same way
+    explain: "`include!` applies byte order mark removal, CRLF normalization and — at item position — shebang removal. `include_str!` and `include_bytes!` hand over the file as it is."
+
 practical:
   intro: Starting resets the sandbox, which empties `~/lab`. The checks build your packages without a network, as the lessons' checks did.
   tasks:

@@ -1,7 +1,7 @@
-import { ArrowRightIcon, CheckCircle2Icon, FileCheck2Icon, LockIcon } from "lucide-react"
+import { ArrowRightIcon, CheckCircle2Icon, FileCheck2Icon, LockIcon, PlusIcon } from "lucide-react"
 
 import { CourseIcon } from "@/blocks/course-icon"
-import { CourseFacts } from "@/blocks/course-facts"
+import { CourseFacts, courseHours, LevelBadge } from "@/blocks/course-facts"
 import { cn } from "@/lib/utils"
 import { Badge } from "@/ui/badge"
 import { Button } from "@/ui/button"
@@ -10,8 +10,10 @@ import type { Course, Module } from "@switchyard/kit/types"
 import { InlineMarkdown } from "@/blocks/markdown"
 import { lessonCount, ProgressRing, StatusIcon, useCourseProgress, useLessonStatus, useModuleProgress } from "@/blocks/status"
 import { useLessonLocked, useLessonsLeft } from "@/progress/gating"
+import { progress, useEnrolled } from "@/progress/store"
 import { useContinue } from "./catalog"
 import { NotFound } from "./not-found"
+import { PAGE } from "@/blocks/page"
 
 /** `planned`: the whole module is still being written, which its card already says */
 function LessonRow({ course, module, lesson, n, planned }: { course: Course; module: Module; lesson: Module["lessons"][number]; n: number; planned: boolean }) {
@@ -147,14 +149,14 @@ export function CoursePage({ courseId }: { courseId: string }) {
 function CourseView({ course }: { course: Course }) {
   const p = useCourseProgress(course)
   const next = useContinue(course)
+  const enrolled = useEnrolled(course.id)
   // asked of the counts rather than of the missing next lesson, which a course still being written
   // also has
   const complete = p.ready > 0 && p.done >= p.ready
-  const minutes = course.modules.flatMap((m) => m.lessons).reduce((a, l) => a + (l.minutes ?? 0), 0)
   const firstPlanned = course.modules.findIndex((m) => !m.lessons.some((l) => l.ready))
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-8 px-5 py-10 md:px-8">
+    <div className={cn(PAGE, "flex flex-col gap-8 py-10")}>
       {/* as the course's card in the catalog has it: logo and title, its words, then a rule over its badges and the way in */}
       <header className="flex flex-col gap-4">
         <h1 className="flex items-center gap-3 text-3xl font-semibold tracking-tight text-balance">
@@ -162,9 +164,26 @@ function CourseView({ course }: { course: Course }) {
           {course.title}
         </h1>
         <p className="max-w-3xl text-base leading-7 text-muted-foreground">{course.description}</p>
+        <ul aria-label="Topics" className="flex flex-wrap items-center gap-1.5">
+          <li>
+            <LevelBadge level={course.level} />
+          </li>
+          {course.tags.map((tag) => (
+            <li key={tag}>
+              <Badge variant="secondary" size="sm" className="font-normal">
+                {tag}
+              </Badge>
+            </li>
+          ))}
+        </ul>
         <div className="flex flex-col items-start gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <CourseFacts lessons={lessonCount(p.ready, p.total)} hours={minutes / 60} />
-          {next ? (
+          <CourseFacts lessons={lessonCount(p.ready, p.total)} hours={courseHours(course)} />
+          {!enrolled ? (
+            <Button variant="outline" onClick={() => progress.enroll(course.id)}>
+              <PlusIcon />
+              Enroll
+            </Button>
+          ) : next ? (
             <Button asChild>
               <a href={next.href}>
                 {next.started ? "Continue" : p.done ? "Next lesson" : "Start"}
