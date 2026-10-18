@@ -12,8 +12,10 @@ import type { Plugin, ViteDevServer } from "vite"
 
 import { type BuildEnv, buildExam, buildLesson, buildResources, type CourseSource, checkCourse, type Fs, readOutline } from "@switchyard/kit/build"
 import { dirFs, findRoot, readProfiles } from "@switchyard/kit/fs"
+import type { Exam, Lesson } from "@switchyard/kit/types"
 
 import { highlightsOf } from "./highlight.ts"
+import { hasLegacyDiagrams, lessonModule } from "./figures.ts"
 
 const VIRTUAL = "virtual:courses"
 const RESOURCES = "virtual:course-resources/"
@@ -60,7 +62,7 @@ export function courses(): Plugin {
     const exams: string[] = []
     const resources: string[] = []
     const diagrams: string[] = []
-    for (const { dir, src } of list) {
+    for (const { dir, src, fs: courseFs, env } of list) {
       const id = src.course.id
       for (const m of src.course.modules) {
         for (const l of m.lessons) {
@@ -72,7 +74,8 @@ export function courses(): Plugin {
       }
       resources.push(`${JSON.stringify(id)}: () => import(${JSON.stringify(RESOURCES + id)})`)
       const registry = path.join(dir, "diagrams/registry.tsx")
-      if (fs.existsSync(registry)) diagrams.push(`${JSON.stringify(id)}: () => import(${JSON.stringify(registry)})`)
+      // Converted courses ship images only. Retain the registry loader for legacy lessons.
+      if (fs.existsSync(registry) && hasLegacyDiagrams(src, courseFs, env)) diagrams.push(`${JSON.stringify(id)}: () => import(${JSON.stringify(registry)})`)
     }
     const profiles = [...readProfiles(root).values()].map(({ name, title, description, nodes, addons }) => ({
       name,
@@ -143,14 +146,14 @@ export function courses(): Plugin {
       const e = all().get(course)
       if (!e) return
       const seen: string[] = []
-      let data: unknown
+      let data: Lesson | Exam
       if (name === "exam.yaml") data = buildExam(e.src, mid, e.fs, e.env, seen)
       else if (name.endsWith(".md")) data = buildLesson(e.src, `${mid}/${name.slice(0, -3)}`, e.fs, e.env, seen)
       else return
       for (const s of seen) this.addWatchFile(path.join(e.dir, s))
       // code fences, coloured here rather than in the browser
-      const withCode = { ...(data as object), highlights: highlightsOf(data, highlighted) }
-      return { code: `export default ${JSON.stringify(withCode)}`, map: null }
+      const withCode = { ...data, highlights: highlightsOf(data, highlighted) }
+      return { code: lessonModule(withCode, e.dir), map: null }
     },
     handleHotUpdate(ctx) {
       if (!inside(ctx.file, "courses", "sandboxes")) return

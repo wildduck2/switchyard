@@ -1,5 +1,5 @@
 import type { SandboxReq } from "../protocol"
-import type { Block } from "../types"
+import type { Block, FigureAsset } from "../types"
 import { ContentError } from "./errors"
 import { compileChecklist, compileCommand, compileExercise, compileQuiz, compileTask } from "./items"
 import { boundItem, boundNode } from "./sandbox"
@@ -15,7 +15,7 @@ const ITEMS = new Set(["quiz", "command", "task", "exercise", "checklist"])
  * button -- needs the same list, and a copy of it drifts: `exercise` was missing from one
  * such copy, which highlighted 126 of them as if they were a programming language.
  */
-export const BLOCK_LANGS: ReadonlySet<string> = new Set([...CALLOUTS, ...ITEMS, "diagram"])
+export const BLOCK_LANGS: ReadonlySet<string> = new Set([...CALLOUTS, ...ITEMS, "diagram", "figure"])
 /** the block languages whose body is a YAML item: a quiz, a command, a task, an exercise or a checklist */
 export const ITEM_LANGS: ReadonlySet<string> = ITEMS
 const SHELLS = new Set(["sh", "bash", "shell"])
@@ -23,6 +23,8 @@ const SHELLS = new Set(["sh", "bash", "shell"])
 export interface BlockOptions {
   /** known diagram names; unknown names are an error when given */
   diagrams?: readonly string[]
+  /** Resolve and validate a course's committed scene and exported images. */
+  resolveFigure?: (name: string) => FigureAsset | undefined
   /**
    * the lesson's effective sandbox. undefined skips the sandbox checks; null means the
    * lesson has none, so tasks and exercises are an error; a requirement bounds `node`.
@@ -95,6 +97,15 @@ export function parseBlocks(body: string, bodyLine: number, file: string, opts: 
     } else if (CALLOUTS.has(lang)) {
       flush()
       blocks.push({ kind: "callout", tone: lang as "note", title: info.trim() || undefined, md: inner.join("\n").trim() })
+    } else if (lang === "figure") {
+      flush()
+      const name = info.trim()
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) {
+        throw new ContentError(file, at, "figure fence needs a lowercase, hyphen-separated id, for example ```figure container-vs-vm")
+      }
+      const figure = opts.resolveFigure?.(name)
+      if (!figure) throw new ContentError(file, at, `unknown figure "${name}". Expected figures/${name}.excalidraw and its SVG exports`)
+      blocks.push({ kind: "figure", name, caption: inner.join("\n").trim() || undefined, figure })
     } else if (lang === "diagram") {
       flush()
       const name = info.trim()

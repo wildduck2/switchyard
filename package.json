@@ -19,7 +19,9 @@
     "format": "biome format --write .",
     "verify": "bun apps/runner/src/verify.ts",
     "runner": "bun apps/runner/src/index.ts",
-    "new:course": "bun packages/kit/cli/switchyard.ts new-course"
+    "new:course": "bun packages/kit/cli/switchyard.ts new-course",
+    "figures:generate": "bun apps/web/scripts/figures.ts",
+    "figures:migrate": "bun apps/web/scripts/figures.ts --migrate"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.14",

@@ -11,6 +11,25 @@
 @source "../../../packages/diagrams/src";
 @source "../../../courses/*/diagrams/*.tsx";
 
+/* Explicit app theme selection also works when it differs from the OS preference.
+   Intrinsic image dimensions reserve space before either SVG finishes loading. */
+.lesson-figure-images {
+  width: 100%;
+  margin-inline: auto;
+}
+.lesson-figure-images img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.lesson-figure-images [data-figure-theme="dark"],
+.dark .lesson-figure-images [data-figure-theme="light"] {
+  display: none;
+}
+.dark .lesson-figure-images [data-figure-theme="dark"] {
+  display: block;
+}
+
 /* zinc theme */
 :root {
   --radius: 0.5rem;

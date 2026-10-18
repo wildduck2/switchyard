@@ -8,7 +8,7 @@
     "build": "bun --bun vite build",
     "preview": "bun --bun vite preview",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
-    "test": "bun test src",
+    "test": "bun test src vite scripts",
     "lint": "biome check ."
   },
   "dependencies": {

@@ -144,10 +144,20 @@ export type Gradable = QuizItem | CommandItem | TaskItem | ExerciseItem | Checkl
 
 /* ---------- lesson blocks ---------- */
 
+/** Prebuilt figure images. Paths are course-relative until the web build imports them. */
+export interface FigureAsset {
+  width: number
+  height: number
+  alt: string
+  light: string
+  dark: string
+}
+
 export type Block =
   | { kind: "markdown"; md: string }
   | { kind: "callout"; tone: "note" | "tip" | "warning" | "mistakes"; title?: string; md: string }
   | { kind: "diagram"; name: string; caption?: string }
+  | { kind: "figure"; name: string; caption?: string; figure: FigureAsset }
   | Gradable
 
 export interface LessonMeta {

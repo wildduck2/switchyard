@@ -6,6 +6,7 @@ import type { Block } from "@switchyard/kit/types"
 import { Markdown } from "./markdown"
 import { ChecklistBlock } from "./checklist"
 import { Diagram } from "./diagram"
+import { LessonFigure } from "./figure"
 import { ExerciseBlock } from "./exercise"
 import { CommandBlock, QuizBlock } from "./quiz"
 import { TaskBlock } from "./task"
@@ -74,6 +75,8 @@ export function Blocks({ blocks, lessonKey, onItem }: { blocks: Block[]; lessonK
             return <Callout key={i} tone={b.tone} title={b.title} md={b.md} />
           case "diagram":
             return <Diagram key={i} course={lessonKey.split("/")[0]} name={b.name} caption={b.caption} />
+          case "figure":
+            return <LessonFigure key={i} figure={b.figure} caption={b.caption} />
           case "quiz":
             return <QuizBlock key={b.id} item={b} state={items?.[b.id]} onResult={record(b.id)} />
           case "command":

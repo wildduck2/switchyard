@@ -4,7 +4,8 @@
  *
  * Lesson format: Markdown with YAML frontmatter. Fenced blocks with these languages are
  * interactive and are parsed as YAML (quiz, command, task, exercise, checklist) or Markdown
- * (note, tip, warning, mistakes). A `diagram` fence names a diagram component.
+ * (note, tip, warning, mistakes). A `figure` fence names a prebuilt Excalidraw figure;
+ * legacy `diagram` fences still name diagram components.
  */
 export { BLOCK_LANGS } from "./blocks"
 export { compileCourse, moduleNumbers, RESERVED } from "./course"

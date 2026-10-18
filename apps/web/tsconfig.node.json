@@ -1,4 +1,5 @@
 {
   "extends": "@switchyard/tsconfig/bun.json",
-  "include": ["vite.config.ts", "vite/**/*.ts"]
+  "compilerOptions": { "jsx": "react-jsx", "lib": ["ES2023", "DOM", "DOM.Iterable"] },
+  "include": ["vite.config.ts", "vite/**/*.ts", "scripts/**/*.ts"]
 }
