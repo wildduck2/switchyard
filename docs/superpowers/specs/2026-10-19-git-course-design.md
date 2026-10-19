@@ -17,11 +17,12 @@ Two claims, each checkable against a table below.
    headings is taught by at least one lesson (§8). The section list was verified against the
    published table of contents at git-scm.com/book/en/v2 on 2026-10-19: 101 sections, 10 chapters
    and 3 appendices, and the table's numbers and titles are that set exactly.
-2. **Every command Git ships.** All 170 entries `git help -a` prints in the node — 151 commands
-   and 19 manual topics — plus the two external commands the `git` add-on puts in `PATH`,
-   `filter-repo` and `lfs`, have either a lesson or an explicit exclusion with its reason (§9).
-   155 entries are mapped; 17 are excluded. The list was read out of the node on 2026-10-19 —
-   Git 2.53.0 on Ubuntu 26.04.1 — and every row names the group Git itself prints it under.
+2. **Every command Git ships.** All 172 entries `git help -a` prints in the course's node have
+   either a lesson or an explicit exclusion with its reason (§9): 151 commands and 19 manual
+   topics from Git itself, and the two the `git` add-on adds under *External commands*,
+   `filter-repo` and `lfs`. 155 entries are mapped; 17 are excluded. The list was read out of the
+   node on 2026-10-19 — Git 2.53.0 on Ubuntu 26.04.1 — and every row names the group Git itself
+   prints it under.
 
 Completeness is a claim about sources, not about options: every section and every command has a
 disposition, and no lesson is a tour of one command's flags. The reverse claim is the lessons' own
@@ -255,9 +256,9 @@ published table of contents on 2026-10-19.
 
 ## 9. Command coverage
 
-Every entry `git help -a` prints in the node: 151 commands and 19 manual topics, in the ten
-groups Git prints them under, and after them the two commands Git lists as external once the
-`git` add-on puts them in `PATH`. Each row carries that group and either the lesson that teaches
+Every entry `git help -a` prints in the course's node, 172 of them: 151 commands and 19 manual
+topics in the ten groups Git prints them under, and the two Git lists as external because the
+`git` add-on put them in `PATH`. Each row carries that group and either the lesson that teaches
 the entry or its exclusion with the reason. The lesson that owns a command teaches it; other
 lessons use it.
 
