@@ -31,6 +31,7 @@ bun run test         # unit tests
 bun run check        # compile every course and report content errors
 bun run verify docker            # with the runner up: run every task's solution and confirm its checks pass
 bun run new:course kubernetes    # scaffold courses/kubernetes from the template
+bun run modes                    # reset tracked file modes, after a file-sync tool widens them
 ```
 
 Turborepo runs each of these across the workspaces and caches the results.
