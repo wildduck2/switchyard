@@ -9,7 +9,7 @@ browser ──ws://127.0.0.1:4839──▶ runner (Bun) ──Docker API──�
    └──http://127.0.0.1:8090/<token>/──▶ VS Code in node 1, behind its gate
 ```
 
-Every node is a whole Linux machine. The `linux` profile is that machine: Ubuntu 26.04 with Git, the everyday tools and, in node 1, VS Code in the browser ([The base machine](#the-base-machine)). **Add-ons** put more on it: Docker and Rust today ([Add-ons](#add-ons)). The learner switches them on and off on the Sandbox page. They go into the running nodes, and a lesson asks before it turns on one it needs. The Docker course uses the Docker add-on and `docker-tools`, the tools its lessons need beside Docker.
+Every node is a whole Linux machine. The `linux` profile is that machine: Ubuntu 26.04 with Git, the everyday tools and, in node 1, VS Code in the browser ([The base machine](#the-base-machine)). **Add-ons** put more on it: Docker, Rust and the Git tools today ([Add-ons](#add-ons)). The learner switches them on and off on the Sandbox page. They go into the running nodes, and a lesson asks before it turns on one it needs. The Docker course uses the Docker add-on and `docker-tools`, the tools its lessons need beside Docker; the Git course uses `git`, the four pieces Git's own documentation assumes and Ubuntu packages separately.
 
 Courses say which profile and add-ons they need (see [authoring.md](authoring.md#sandbox-requirements)). The runner only starts profiles and add-ons it finds in the repo, so a page can never name an image, a script, a command to build with or a mount.
 
