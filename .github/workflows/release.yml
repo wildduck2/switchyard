@@ -4,7 +4,7 @@ name: Release
 # and a merge that does not touch the version publishes nothing.
 #
 # It needs one secret, NPM_TOKEN — an npm automation token for the switchyard-runner package.
-# Without it the publish step fails loudly rather than skipping, because a release that silently
+# Without it the preflight fails loudly rather than skipping, because a release that silently
 # does nothing is worse than a red run.
 on:
   push:
@@ -24,6 +24,14 @@ jobs:
       contents: write # the tag and the release notes
       id-token: write # npm provenance, which ties the tarball to this run
     steps:
+      - name: Check npm credentials
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "${NPM_TOKEN:-}" ]; then
+            echo "::error::Missing NPM_TOKEN. Add the NPM_TOKEN repository secret to publish switchyard-runner."
+            exit 1
+          fi
       - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: 1.4.2 }
