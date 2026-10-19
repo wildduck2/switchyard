@@ -71,8 +71,9 @@ courses. They need accounts, production infrastructure or a different subject.
 
 ## 5. The sandbox
 
-One node, `learner` with passwordless `sudo`, VS Code in the browser, and no network. What that
-gives and costs:
+One node, `learner` with passwordless `sudo`, VS Code in the browser, and an outbound network that
+works: in the node on 2026-10-19, `getent hosts github.com` resolved and `curl https://github.com/`
+answered 200. What that gives and costs:
 
 - **Git, python3, less, vim, the man pages** are in the base image, so `git daemon`, `bundle`,
   `worktree`, `bisect`, `rerere`, `notes`, `replace`, `sparse-checkout`, `maintenance`, `fsck`,
@@ -84,9 +85,14 @@ gives and costs:
 - **`docker-tools`** already provides OpenSSH, `act`, `actionlint` and Docker's pinned actions, so
   the `CI/CD` lessons name `[docker, docker-tools]` themselves. Lesson add-ons merge with the
   course's, so nobody installs an engine to learn to commit.
-- **Every remote is local**: a bare repository reached over `file://`, `ssh://` to this node, or
-  `git://` from `git daemon`, with smart HTTP in its own lesson. Clones, forks, upstreams and
-  divergent histories are separate repositories on the one node.
+- **Every remote is local, by choice, and every check is**: a bare repository reached over
+  `file://`, `ssh://` to this node, or `git://` from `git daemon`, with smart HTTP in its own
+  lesson. Clones, forks, upstreams and divergent histories are separate repositories on the one
+  node. The node can reach the internet, but a learner behind a proxy, on a plane, or on a node
+  whose network is down finishes every lesson and passes every check, so no check may touch it.
+  Where reaching a real server is the only honest way to show something — a shallow or partial
+  clone of a large project, `git ls-remote` against a public repository — the lesson says that it
+  is reaching out, marks the block as optional, and needs no account for it.
 - **Every workflow run is `act`**, from event JSON, with local actions and the cached pinned ones.
   Scheduled runs, hosted tokens, Windows and macOS runners and concurrency across runs are taught
   from prepared evidence, never inferred from an `act` run that cannot show them.
