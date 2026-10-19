@@ -39,7 +39,7 @@ resources:
 
 [[buildkit-builds]] showed that a builder is one BuildKit instance. Its **driver** decides where that instance runs:
 
-```diagram build-drivers
+```figure build-drivers
 ```
 
 The `default` builder uses the `docker` driver, and for everyday builds it is the right one: there is nothing to create, and every result lands in `docker images`. What it cannot change is BuildKit itself:

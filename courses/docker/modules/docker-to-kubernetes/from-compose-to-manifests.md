@@ -112,7 +112,7 @@ Compose has one health check; Kubernetes splits it into three questions:
 | `readinessProbe` | Should it get traffic now? | The Pod is taken out of its Services, and nothing is restarted |
 | `livenessProbe` | Is it stuck? | The container is restarted |
 
-```diagram probes
+```figure probes
 ```
 
 The database's health check becomes:

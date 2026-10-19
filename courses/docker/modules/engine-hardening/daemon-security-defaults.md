@@ -132,7 +132,7 @@ explain: "HostConfig.SecurityOpt lists only what a container asked for. Daemon d
 
 Containers on the same bridge can open any port on each other. `"icc": false`, for inter-container communication, makes the node drop traffic from one container on the default bridge to another:
 
-```diagram icc-bridge
+```figure icc-bridge
 ```
 
 With `icc` off, one container cannot reach another's own address:

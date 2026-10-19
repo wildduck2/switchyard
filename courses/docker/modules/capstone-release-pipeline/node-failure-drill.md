@@ -446,7 +446,7 @@ $ ./watch.sh report
 | 3 | node2 | 0, 1, 1 | 1, 1, 1 | node1 |
 | 2 | node2 | 1, 0, 1 | 2, 0, 1 | node2 |
 
-```diagram rebalance-order
+```figure rebalance-order
 ```
 
 - One task on each node. Here, whatever the order of the slots, stop-first ends even: each new task goes to a node that has none.

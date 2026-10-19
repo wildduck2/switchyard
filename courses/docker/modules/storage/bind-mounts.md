@@ -91,7 +91,7 @@ $ docker exec devtest grep ' /app ' /proc/self/mountinfo | cut -d' ' -f4- | cut 
 - **`/app`**: where it is mounted.
 - **`overlay`**: the filesystem the host directory lives on. On node1, `~/lab` is in the node's own overlay root filesystem; on a typical Linux host it would be `ext4` or `xfs`.
 
-```diagram mount-types
+```figure mount-types
 ```
 
 The docs list three uses: "Sharing source code or build artifacts between a development environment on the Docker host and a container", files a container generates that should land "onto the host's filesystem", and "Sharing configuration files from the host machine to containers. This is how Docker provides DNS resolution to containers by default, by mounting `/etc/resolv.conf` from the host machine into each container." Docker's own bind mounts:

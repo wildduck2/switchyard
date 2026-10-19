@@ -411,7 +411,7 @@ localhost:5000/lab/app@sha256:2e1a7aa4cbc4e9e5222bb4c24a839aa1a6170ea5492d644777
 
 A subject points from the artifact to the image. To go the other way, from an image to what refers to it, the distribution specification has two mechanisms:
 
-```diagram referrers-graph
+```figure referrers-graph
 Referrers point to their subject by digest. Clients find them through the referrers API, or, where the registry has none, through a tag named after the subject's digest.
 ```
 

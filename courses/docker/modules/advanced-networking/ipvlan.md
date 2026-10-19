@@ -57,7 +57,7 @@ The kernel's words: the **master** is the parent interface (`eth0` here), a **sl
 
 It has three modes. **L2** puts containers on the parent's LAN. **L3** gives them a subnet of their own that the node routes. **L3S** is L3 with the node's firewall and connection tracking in the path.
 
-```diagram ipvlan-modes
+```figure ipvlan-modes
 L2: addresses on the LAN, one MAC. L3: a subnet of its own, routed through the node.
 ```
 

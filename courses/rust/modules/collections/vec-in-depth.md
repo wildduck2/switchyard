@@ -121,7 +121,7 @@ other has 17 too
 - Now three of the four growths moved: the memory after the block was taken by `other`, so the allocator gave out a new block, the elements were copied there, and the old block was freed. The fourth found room after all.
 - You can't tell ahead of time which push moves the elements. This is why the borrow checker refuses every push while a reference into the vector is alive, from the last lesson.
 
-```diagram vec-growth
+```figure vec-growth
 `v.push(5)` on a full `Vec<i32>` of capacity 4: a block with room for 8, the four elements copied over, the old block freed, and `v`'s pointer, length and capacity updated. When the memory after the old block is free, it grows in place instead.
 ```
 

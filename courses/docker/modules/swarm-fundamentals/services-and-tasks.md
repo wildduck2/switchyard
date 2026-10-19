@@ -82,7 +82,7 @@ t49t07aubkyq   web.3     nginx:alpine   node1     Running         Running 5 seco
 - `docker service ls`: one line per service. **`MODE replicated`**, **`REPLICAS 3/3`**: three tasks running out of three wanted. **`PORTS *:8080->80/tcp`**: port 8080 on every node, to port 80 in the tasks (*The routing mesh and overlay networks*).
 - `docker service ps web`: one line per **task**. **`NAME web.1`** to **`web.3`**, each on its own **`NODE`**, with a **`DESIRED STATE`**, what the swarm wants, and a **`CURRENT STATE`**, what the node reports. **`ERROR`** is empty while all is well.
 
-```diagram service-tasks
+```figure service-tasks
 A service is the desired state; the orchestrator keeps one task per slot, the scheduler assigns it to a node, and the node runs it as a container.
 ```
 

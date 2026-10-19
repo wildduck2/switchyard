@@ -283,7 +283,7 @@ uid=0(root) gid=0(root) groups=0(root),0(root),1(bin),2(daemon),3(sys),4(adm),6(
 - **`0  42`**: `/etc/shadow` as the image had it. The kernel shifts the IDs back at every system call.
 - **`0  165536  65536`**, twice: `uid_map`, then `gid_map`. Container ID 0 is host ID 165536, for 65536 IDs: the whole range, starting at container ID 0.
 
-```diagram userns-remap
+```figure userns-remap
 ```
 
 ## Processes on the host

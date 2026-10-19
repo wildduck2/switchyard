@@ -154,7 +154,7 @@ explain: Each layer shows `Pulling fs layer`, `Download complete`, then `Pull co
 
 The name you pulled has parts, and every part except the repository has a default:
 
-```diagram image-reference
+```figure image-reference
 ```
 
 - **Registry**: no host means `docker.io`, Docker Hub.
@@ -389,7 +389,7 @@ explain: Layers are identified by digest, and a layer the store already has is n
 
 "A container is a runnable instance of an image" (from the docs, *Docker overview*). When Docker creates a container, it adds a thin writable layer on top of the image's read-only layers. Everything the container writes goes there.
 
-```diagram image-layers
+```figure image-layers
 Many containers can run from one image. The image itself is never modified by them.
 ```
 

@@ -47,7 +47,7 @@ resources:
 
 "By default, `docker logs` shows the command's `STDOUT` and `STDERR`" (from the docs). The command is the container's main process, PID 1. Docker connects a pipe to its standard output and another to its standard error, reads both, and hands every line to the container's **logging driver**, which stores it. `docker logs` asks the daemon to read the lines back.
 
-```diagram log-flow
+```figure log-flow
 ```
 
 The node's default driver:

@@ -285,7 +285,7 @@ RUN /bin/sh -c ls -ln /run/secrets/ && wc -c < /run/secrets/api_token > /token-l
 
 The step's output, the length, is in the image. The secret file and even the `/run/secrets` folder are not. The history records the command, with the `--mount` flag dropped and no value anywhere.
 
-```diagram build-mounts
+```figure build-mounts
 ```
 
 ```quiz
@@ -1392,7 +1392,7 @@ for _, secret := range secretNames {
 
 Side by side with the Git rules:
 
-```diagram auth-secrets
+```figure auth-secrets
 ```
 
 Both rules, tried after `tool.txt` was changed to `tool v2`:

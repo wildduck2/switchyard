@@ -204,7 +204,7 @@ Invariant 4 is also the one the next lesson cannot check. With `Box<[Option<T>]>
 
 Three fields against six slots, with the four invariants under them and the one the next lesson will no longer be able to assert:
 
-```diagram ring-slots
+```figure ring-slots
 A ring of six slots holding three elements from head onwards, and the invariant that stops being checkable once the Option goes.
 ```
 

@@ -97,7 +97,7 @@ api
 base for data
 ```
 
-```diagram bake-chain
+```figure bake-chain
 ```
 
 The same works for any use of a named context, such as `COPY --from=deps /out /out` with `contexts = { deps = "target:deps" }`. `--print` is the quickest way to confirm a chain is wired the way you meant, since it resolves the whole file without building anything:

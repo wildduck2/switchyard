@@ -255,7 +255,7 @@ end of main
 - `drop Nil` comes first: the assignment in the `if let` dropped the `Rc` to the `Nil`, its only owner.
 - Then 2 and 2, `end of main`, and nothing else. Dropping `b` takes its count from 2 to 1, dropping `a` takes its own from 2 to 1, and neither list's `drop` runs.
 
-```diagram rc-cycle
+```figure rc-cycle
 The two lists after `cargo run -q -- cycle`: at the end of `main`, each strong count is 1, held by the other list.
 ```
 
@@ -686,7 +686,7 @@ drop node 3
 - `leaf strong = 1, weak = 0`, and `drop node 3` when `main` ends.
 - The warning names only `children`: `drop` reads `value`.
 
-```diagram weak-tree
+```figure weak-tree
 Listing 15-29 in the inner scope: the solid arrows are `Rc`s, counted in `strong`; the dashed one, `leaf.parent`, is a `Weak`, counted in `weak`.
 ```
 

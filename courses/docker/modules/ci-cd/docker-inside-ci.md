@@ -41,7 +41,7 @@ GitHub's hosted runners are virtual machines with Docker installed, so a step ca
 | Cache | empty each job | the host's, shared by every job | a cache backend, or a shared BuildKit's |
 | Can run containers | yes | yes, beside the job | no, only build |
 
-```diagram docker-in-ci
+```figure docker-in-ci
 ```
 
 ## Docker-in-Docker

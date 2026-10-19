@@ -83,7 +83,7 @@ Hello, world!
 
 "Rust is an ahead-of-time compiled language, meaning you can compile a program and give the executable to someone else, and they can run it even without having Rust installed" (from the Book, *Hello, World!*). Compiling and running are two steps, and the second one needs nothing from the first but the file.
 
-```diagram toolchain-map
+```figure toolchain-map
 What runs when you type `cargo build`: lesson 2 follows the proxy and rustup's choice of toolchain, lesson 3 follows Cargo, lesson 7 follows crates.io.
 ```
 

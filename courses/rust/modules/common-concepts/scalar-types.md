@@ -122,7 +122,7 @@ $ uname -m
 aarch64
 ```
 
-```diagram integer-ranges
+```figure integer-ranges
 Each width holds 2ⁿ values. A signed type puts half of them below zero; an unsigned type starts at zero.
 ```
 

@@ -32,7 +32,7 @@ resources:
 
 [[images-and-registries]] showed that `alpine:3.22` points to an **index** rather than to one image. The index lists one image manifest per **platform**, and each manifest names that platform's config and layers:
 
-```diagram image-anatomy
+```figure image-anatomy
 ```
 
 A platform is written `OS/ARCHITECTURE[/VARIANT]`:

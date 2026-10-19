@@ -305,7 +305,7 @@ ERROR: failed to build: push-by-digest is currently not implemented for docker d
 
 In Actions that is already handled, because `setup-buildx-action` creates a `docker-container` builder; locally it is a `docker buildx create` away, and the error says so plainly enough to be worth recognising rather than debugging.
 
-```diagram imagetools-merge
+```figure imagetools-merge
 Each runner pushes its platform by digest; the merge job creates the index that the tags point to.
 ```
 

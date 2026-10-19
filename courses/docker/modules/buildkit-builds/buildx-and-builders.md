@@ -210,7 +210,7 @@ Sending build context to Docker daemon     20MB
 
 `Sending build context to Docker daemon 20MB` is the whole folder, sent before the first instruction runs.
 
-```diagram buildx-builders
+```figure buildx-builders
 ```
 
 ## Builders
@@ -678,7 +678,7 @@ $ BUILDX_BUILDER=hostnet docker buildx build --builder default --progress=plain 
 #0 building with "default" instance using docker driver
 ```
 
-```diagram builder-choice
+```figure builder-choice
 ```
 
 A name that does not exist fails everywhere:

@@ -50,7 +50,7 @@ A **control group** (cgroup) is a set of processes whose use of memory, CPU, I/O
 - Its **files** are the controls and the counters: `memory.max`, `cpu.max`, `pids.current`…
 - **`cgroup.procs`** lists the processes in it. "A process can be migrated into a cgroup by writing its PID to the target cgroup's "cgroup.procs" file" (from the docs, the kernel's `cgroup-v2.rst`), and its children are born there.
 
-```diagram cgroup-tree
+```figure cgroup-tree
 The cgroup tree in a sandbox node: your shell and dockerd in init, each container in docker, and one of your own.
 ```
 

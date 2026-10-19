@@ -689,7 +689,7 @@ explain: "The value is read as CSV. Wrap the whole option in double quotes, esca
 
 "A frontend container may be connected to a bridge network with external access, and a `--internal` network to communicate with containers running backend services that do not need external network access" (from the docs, *Networking overview*). The classic three tiers: web on frontnet, db on an internal backnet, and app on both.
 
-```diagram multi-network
+```figure multi-network
 ```
 
 ```console runnable

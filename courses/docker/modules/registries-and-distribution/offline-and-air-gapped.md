@@ -674,7 +674,7 @@ explain: "The same combination is not always quiet: `--preserve-digests` to a `d
 
 The whole journey, with the digest checked at every step. node1 plays both sides: the registry on port 5000 is the connected side, and a second registry, `inside`, on port 5004, the isolated one. The image is `team/web:3`, built for two platforms and pushed with its attestations:
 
-```diagram air-gap-transfer
+```figure air-gap-transfer
 From a registry to a layout to a single file, across the gap, and back into a registry on the other side.
 ```
 

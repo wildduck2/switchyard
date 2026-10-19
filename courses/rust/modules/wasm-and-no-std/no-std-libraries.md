@@ -299,7 +299,7 @@ error: could not compile `units` (lib) due to 1 previous error
 
 The three layers, and what each one needs underneath it:
 
-```diagram core-alloc-std
+```figure core-alloc-std
 core, alloc and std: what each one brings, and the errors that say a layer is missing.
 ```
 

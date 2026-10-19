@@ -69,7 +69,7 @@ Two ways to reach a daemon safely from elsewhere:
 - **SSH**, from the previous lesson: nothing new listens, and the accounts and keys you already manage decide who gets in. Prefer it.
 - **Mutual TLS** on port 2376: the daemon proves who it is with a server certificate, and each client with a client certificate signed by a CA the daemon trusts. It suits tools that speak TCP but not SSH.
 
-```diagram mutual-tls
+```figure mutual-tls
 One CA signs a server certificate for node2 and a client certificate for each client; each side checks the other's against the CA.
 ```
 

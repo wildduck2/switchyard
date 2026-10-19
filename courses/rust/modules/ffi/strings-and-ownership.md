@@ -332,7 +332,7 @@ exit 0
 
 The three crossings so far, side by side, with the rules they come down to:
 
-```diagram strings-across-the-boundary
+```figure strings-across-the-boundary
 Strings across the boundary: borrowed each way, owned one way, and who has to free it.
 ```
 

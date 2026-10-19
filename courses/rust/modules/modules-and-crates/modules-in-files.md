@@ -117,7 +117,7 @@ added to the waitlist
 - `src/front_of_house.rs` and the folder `src/front_of_house/` sit side by side: the file is the module's body, and the folder holds its children's files.
 - The output is unchanged; `hosting` is still `crate::front_of_house::hosting`.
 
-```diagram module-files
+```figure module-files
 ```
 
 The diagram puts the module tree beside the files. Each module's file is found from its declaration: `src/lib.rs`, the crate root, declares `front_of_house`, whose body is `src/front_of_house.rs`; that file declares `hosting`, whose body is in the `front_of_house` folder. The Reference: "Ancestor module path components are directories, and the module's contents are in a file with the name of the module plus the .rs extension."

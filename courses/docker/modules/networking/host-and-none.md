@@ -684,7 +684,7 @@ $ docker volume rm uploads >/dev/null
 
 The first container writes a CSV file into the volume; the second, with no network, turns commas into tabs. Volumes, bind mounts and standard input and output all work without a network.
 
-```diagram network-drivers
+```figure network-drivers
 ```
 
 ```quiz

@@ -364,7 +364,7 @@ exit 125
 
 ## Which value wins
 
-```diagram env-precedence
+```figure env-precedence
 ```
 
 ```console runnable

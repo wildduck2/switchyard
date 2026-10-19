@@ -49,7 +49,7 @@ $ docker info | grep -A4 'Insecure Registries:'
   http://mirror:5000/
 ```
 
-```diagram registry-mirror-flow
+```figure registry-mirror-flow
 The daemon tries each mirror in turn for Docker Hub images, then Hub itself; other registries are always contacted directly.
 ```
 

@@ -97,7 +97,7 @@ A variable takes the first of these that sets it:
 
 The override file can set a variable with a bare `TAG = "mine"` line, or with a second `variable "TAG"` block. Either way the environment still beats it, and `--var` beats both:
 
-```diagram bake-variables
+```figure bake-variables
 ```
 
 ```console runnable

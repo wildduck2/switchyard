@@ -60,7 +60,7 @@ replaced
 - **`greeting: docker`**, **`greeting: to you all`**: everything after the image name replaced `CMD`, word by word, and was appended to the entrypoint.
 - **`replaced`**: `--entrypoint echo` replaced the entrypoint, and dropped the image's `CMD` with it; `replaced` became the arguments.
 
-```diagram entrypoint-and-cmd
+```figure entrypoint-and-cmd
 The same rules as in [[configuring-containers]], now set by your Dockerfile.
 ```
 

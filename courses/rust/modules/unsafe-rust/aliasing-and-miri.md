@@ -186,7 +186,7 @@ error: aborting due to 1 previous error
 
 `x`'s stack, line by line:
 
-```diagram borrow-stack
+```figure borrow-stack
 x's borrow stack after each line. Making b from p is a write through p, which pops a, so the use of a after it has no item.
 ```
 

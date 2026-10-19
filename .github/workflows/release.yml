@@ -4,8 +4,8 @@ name: Release
 # and a merge that does not touch the version publishes nothing.
 #
 # It needs one secret, NPM_TOKEN — an npm automation token for the switchyard-runner package.
-# Without it the publish step fails loudly rather than skipping, because a release that silently
-# does nothing is worse than a red run.
+# A run with a release due and no token fails loudly rather than skipping, because a release that
+# silently does nothing is worse than a red run; a run with nothing to release stays green.
 on:
   push:
     branches: [main]
@@ -46,6 +46,18 @@ jobs:
           else
             echo "publish=yes" >> "$GITHUB_OUTPUT"
             echo "Releasing switchyard-runner $local (npm has $live)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # a release that is due and cannot sign in says so in one line, instead of leaving the
+      # reason at the bottom of npm's output half a build later
+      - if: steps.version.outputs.publish == 'yes'
+        name: The token the publish will need
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "${NPM_TOKEN:-}" ]; then
+            echo "::error::switchyard-runner ${{ steps.version.outputs.local }} is ready to publish, but the NPM_TOKEN repository secret is missing. Add an npm automation token for the package and re-run this workflow."
+            exit 1
           fi
 
       - if: steps.version.outputs.publish == 'yes'

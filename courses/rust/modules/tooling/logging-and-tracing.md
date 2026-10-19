@@ -584,7 +584,7 @@ Without spans, the line number would have to be in every message `take` and `par
 
 One of those lines taken apart, and the spans it came out of:
 
-```diagram span-tree
+```figure span-tree
 Two nested spans, the events inside them, and what a target filter takes out of the path.
 ```
 

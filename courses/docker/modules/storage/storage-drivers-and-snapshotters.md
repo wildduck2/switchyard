@@ -152,7 +152,7 @@ tmpmounts
 
 A pull stores each layer twice: compressed, as it came from the registry, in the content store, and unpacked, in a **snapshot**:
 
-```diagram image-store
+```figure image-store
 ```
 
 > The containerd image store uses more disk space than the legacy storage drivers for the same images. This is because containerd stores images in both compressed and uncompressed formats, while the legacy drivers stored only the uncompressed layers.

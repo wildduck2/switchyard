@@ -95,7 +95,7 @@ world: 0xaaaadea4cd56, len 5, "world"
 
 `start` is the first byte in the slice and `end` is one past the last, so `6..11` is bytes 6 to 10. `hello` points at the same address as `s`'s buffer, and `world` points 6 bytes further on (`…d50` + 6 = `…d56`). No text was copied. The Book: "Internally, the slice data structure stores the starting position and the length of the slice, which corresponds to `ending_index` minus `starting_index`."
 
-```diagram slice-layout
+```figure slice-layout
 `let world = &s[6..11];` is a pointer to byte 6 of `s`'s buffer and a length, 5. It owns nothing; `s` still owns all 11 bytes.
 ```
 

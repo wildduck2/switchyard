@@ -664,7 +664,7 @@ $1 = (*mut [usize; 4]) 0xaaaac939dfb8
 - `info files` prints a line for each section of the program and of each library it loaded, with its address range. `grep` keeps `$1` and the lines that end in `.data.rel.ro`. A library's line goes on with `in` and the library's path, so only the program's own is left.
 - The vtable, at `…dfb8` in this run, is between `…dd90` and `…fad8`: in the program's `.data.rel.ro`. That section holds data that is read-only once the program has started, but that has addresses in it, which can only be filled in after the program is loaded at its random place. The function addresses in a vtable are such data.
 
-```diagram trait-object-layout
+```figure trait-object-layout
 The lesson's Screen holds three Box<dyn Draw>: each is two words, a pointer to its value and a pointer to the vtable of the value's type. The two Buttons share one vtable.
 ```
 

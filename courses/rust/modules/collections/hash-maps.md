@@ -514,7 +514,7 @@ Some(10) None
 
 A map keeps its pairs in an array of buckets on the heap. To insert a key, it hashes it: a hash function turns the key into a `u64`, the hash, and the hash picks a bucket. To find the key again, it hashes it again and looks in that bucket. It doesn't search every pair, so a lookup takes about the same time in a map of ten pairs as in a map of a million. The std::collections docs give `get`, `insert` and `remove` on a `HashMap` an expected cost of O(1), and add: "It is theoretically possible, though very unlikely, for HashMap to experience significantly worse performance than the expected cost."
 
-```diagram hash-buckets
+```figure hash-buckets
 Three keys going into a map with 8 buckets: each key's hash picks a bucket, and Red, whose bucket Blue has taken, goes on to the next free one. The hashes are made up.
 ```
 

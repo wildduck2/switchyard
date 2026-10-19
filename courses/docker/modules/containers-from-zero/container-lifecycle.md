@@ -93,7 +93,7 @@ exit 1
 
 A container is always in one of seven states. The `status` filter lists them (from the docs, *docker container ls*): "One of `created`, `restarting`, `running`, `removing`, `paused`, `exited`, or `dead`."
 
-```diagram container-lifecycle
+```figure container-lifecycle
 The commands that move a container between states.
 ```
 

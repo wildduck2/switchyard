@@ -524,7 +524,7 @@ swatch v0.1.0 (/home/learner/lab/swatch)
 - `cargo tree -e features -i swatch` shows where each of them comes from: `css` from `poster`, `default` from `border`, `names` from `default`. `(command-line)` marks the package Cargo was asked to build.
 - A consequence: "features should be additive. That is, enabling a feature should not disable functionality, and it should usually be safe to enable any combination of features." A feature that took something out of `swatch` would take it out for `border` too, because `poster` asked for it.
 
-```diagram feature-unification
+```figure feature-unification
 One swatch in the build, with every feature poster and border ask for.
 ```
 

@@ -302,7 +302,7 @@ $ docker build --no-cache --target fresh .
 
 `COPY --from=build` copies files from `build`. It brings no variables along.
 
-```diagram build-variables
+```figure build-variables
 ```
 
 ## Giving an argument its value

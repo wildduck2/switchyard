@@ -61,7 +61,7 @@ localhost:5001/lab/private@sha256:4acc9eebab5d484bb5443dc6d98effbe0d523f154a4239
 | `Always` | asks the registry what the reference points to, and pulls only if that digest is not on the node |
 | `Never` | never pulls; the container fails to start if the image is not there |
 
-```diagram pull-policy
+```figure pull-policy
 ```
 
 If you leave it out, Kubernetes picks one when the Pod is created:

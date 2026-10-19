@@ -432,7 +432,7 @@ www-authenticate: Bearer realm="https://auth.docker.io/token",service="registry.
 
 A manifest request adds the `scope` it needs: `repository:ratelimitpreview/test:pull`. (`ratelimitpreview/test` is the repository the docs use for checking limits.)
 
-```diagram hub-token-flow
+```figure hub-token-flow
 The client asks the token server for a token for a scope, then sends it to the registry. The manifest response carries the rate-limit headers.
 ```
 

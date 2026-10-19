@@ -227,7 +227,7 @@ Whether it is faster is a measurement, not a given: four lanes of `f32` is a qua
 
 The regrouping, drawn: four lanes carried through the loop and folded at the end.
 
-```diagram simd-lanes
+```figure simd-lanes
 The same sum one at a time and four at a time, and what the build assumes about the processor.
 ```
 

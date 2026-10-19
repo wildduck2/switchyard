@@ -1535,7 +1535,7 @@ The events, in order:
 - `db` has a new ID; `web` and `side` kept theirs, since `web` was only stopped and started.
 - `/data/f` is still there: the new container was given the old container's anonymous volume. This is the reference's "(preserving mounted volumes)".
 
-```diagram compose-recreate
+```figure compose-recreate
 When the config hash of db changes, up stops web (restart: true), creates the new db under a temporary name, removes the old one, renames the new one, then starts db and web. side is not touched.
 ```
 

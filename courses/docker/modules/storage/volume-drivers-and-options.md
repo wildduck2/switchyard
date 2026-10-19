@@ -55,7 +55,7 @@ mount -t <type> <device> <mountpoint> -o <o>
 | `o` | the mount options, comma-separated | `addr=127.0.0.1,nfsvers=4.2`, `size=64m`, `bind` |
 | `size` | a disk quota, not a mount option | `10m` |
 
-```diagram volume-options
+```figure volume-options
 ```
 
 When you create the volume, the daemon checks the option names, and nothing else:

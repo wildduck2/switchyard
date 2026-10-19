@@ -69,7 +69,7 @@ resources:
 
 Two helpers come with them: `docker-proxy`, which forwards a published port, and `docker-init`, a tiny init process that `--init` puts in a container.
 
-```diagram engine-chain
+```figure engine-chain
 docker run passes through five programs. Only the shim and the container itself keep running.
 ```
 

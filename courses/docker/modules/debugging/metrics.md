@@ -34,7 +34,7 @@ resources:
 
 Metrics come from two places: the Engine counts its containers and what it does with them, and the kernel counts what each container uses. Prometheus can collect both.
 
-```diagram metrics
+```figure metrics
 ```
 
 `metrics-addr` in daemon.json makes dockerd serve its metrics in Prometheus's format. Until it is set nothing listens, and a reload does not pick it up; it takes a restart, which stops the containers that have no restart policy (see [[engine-administration]]):

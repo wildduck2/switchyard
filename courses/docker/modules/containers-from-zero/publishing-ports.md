@@ -78,7 +78,7 @@ The container's own address, `172.17.0.2` on the default bridge, works from the 
 
 "Use the `--publish` or `-p` flag to make a port available outside the host, and to containers in other bridge networks. This creates a firewall rule in the host, mapping a container port to a port on the Docker host to the outside world" (from the docs). `-p 8080:80` means **host port 8080 to container port 80**. The two numbers do not need to match, and the host side always comes first.
 
-```diagram port-publishing
+```figure port-publishing
 ```
 
 ```console runnable

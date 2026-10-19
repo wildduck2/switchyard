@@ -304,7 +304,7 @@ could not read it: No such file or directory (os error 2)
 - The first call reads `count.txt` twice: 41 and 41 make 82.
 - The second reads `count.txt`, then fails on `missing.txt`. `total` returns at once, and `bad.txt` is never read.
 
-```diagram question-mark-chain
+```figure question-mark-chain
 The error from reading missing.txt on its way back up: each ? passes it through From::from and returns it, until report's match handles it.
 ```
 

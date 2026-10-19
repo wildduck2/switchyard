@@ -52,7 +52,7 @@ script ran on 3.22.6
 manual.md
 ```
 
-```diagram named-contexts
+```figure named-contexts
 ```
 
 - `COPY --from=docs` copies from the named context, as it would from a stage. `RUN --mount=from=scripts` mounts it for one step only, so the scripts never land in a layer.

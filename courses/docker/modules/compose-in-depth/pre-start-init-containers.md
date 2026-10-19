@@ -133,7 +133,7 @@ app-1  | seed
 - `ps -a` includes stopped containers, and still lists only the two services. A successful step leaves no container behind, not even an exited one.
 - `logs app` shows what `app`'s own `cat /data/steps` printed: both steps wrote to the volume, in order, before `app` started.
 
-```diagram compose-pre-start
+```figure compose-pre-start
 Every container is created first; the dependency conditions are met; then each step of app runs in its own container and is removed when it exits 0; app's container starts last.
 ```
 
@@ -1117,7 +1117,7 @@ runs_default ["runs-db-1","db"] ["runs-db-1","db","571d2931ff29"]
 
 So a step runs after every `stop`, and every start of a stopped project. Write steps that are safe to run many times: a migration tool that skips applied migrations, a `chown` that sets the same owner again, a download that checks whether the file is there.
 
-```diagram compose-pre-start-reruns
+```figure compose-pre-start-reruns
 Steps run whenever up or start starts a service none of whose containers is running; a running replica, restart, the restart policy, create and run's own one-off container never run them.
 ```
 

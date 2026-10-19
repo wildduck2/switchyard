@@ -73,7 +73,7 @@ The decision is a few lines in the daemon's restart manager:
 
 (from the source, moby `daemon/internal/restartmanager/restartmanager.go`). `always` restarts on any exit, `unless-stopped` unless it was stopped by hand, `on-failure` on a non-zero code while retries remain.
 
-```diagram restart-policies
+```figure restart-policies
 ```
 
 This lesson watches each rule with `docker events`. A small helper prints each exit and the delay before the next start:

@@ -240,7 +240,7 @@ error: could not compile `longest` (bin "longest") due to 1 previous error
 
 At run time this would be safe: `string1` is longer, so `result` would point into `string1`, which is alive at the `println!`. The Book: "the compiler can't see that the reference is valid in this case. We've told Rust that the lifetime of the reference returned by the `longest` function is the same as the smaller of the lifetimes of the references passed in." The compiler goes by the promise, not by what happens to be returned on this run.
 
-```diagram longest-regions
+```figure longest-regions
 The region `'a` runs from the call to the last use of `result`, and must fit inside the life of both arguments. In Listing 10-22 it does; in Listing 10-23 the `println!` after the inner block stretches `'a` past the end of `string2`.
 ```
 

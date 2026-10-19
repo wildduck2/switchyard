@@ -266,7 +266,7 @@ $ DOCKER_CONFIG=/home/learner/dcfg COMPOSE_BAKE=false docker compose --progress 
 
 Here `~/dcfg/config.json` held `{"plugins": {"compose": {"build": "classic"}}}`, and `DOCKER_CONFIG` points the CLI at that folder.
 
-```diagram compose-build-bake
+```figure compose-build-bake
 Compose writes one Bake target per service with a build section, runs docker buildx bake with the file on standard input, and reads the image digests back from the metadata file. The classic builder is used only when BuildKit is off or buildx is missing.
 ```
 
@@ -1214,7 +1214,7 @@ mine
 
 The Dockerfile was `FROM busybox:1.37` and `RUN echo mine > /mine`. After the build, `busybox:1.36` is that image, BusyBox 1.37 with a `/mine` file, and every other project on the machine that runs `busybox:1.36` gets it. Give built images names of their own.
 
-```diagram compose-build-image-rules
+```figure compose-build-image-rules
 For a service with image and build, up uses a local image if there is one; otherwise it pulls, and builds only if the pull fails. pull_policy: build builds every time, up --build builds once, and docker compose build always builds.
 ```
 

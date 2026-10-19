@@ -38,7 +38,7 @@ resources:
 
 Until now `compose.yaml` said `build: ./api`: whoever ran it built the image on the spot. That is right for development and wrong for a server, where a deployment should run **exactly** the artifact you tested, byte for byte. The release flow:
 
-```diagram release-flow
+```figure release-flow
 ```
 
 The registry at `localhost:5000` is the same `registry:3` as in [[images-and-registries]]:

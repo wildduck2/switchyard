@@ -535,7 +535,7 @@ $ docker inspect -f '{{json .NetworkSettings.Networks}}' catalog | jq .
 
 ## Names
 
-```diagram embedded-dns
+```figure embedded-dns
 ```
 
 Every container on a user-defined network uses Docker's embedded DNS server:

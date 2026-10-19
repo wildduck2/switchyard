@@ -1,6 +1,6 @@
 # Writing courses
 
-A course is a folder under `courses/`, compiled at build time by `@switchyard/kit`. The web app and `bun run check` use the same compiler, so a broken quiz, an invalid regex, an unknown diagram or a task that needs a sandbox the lesson does not have fails with the file and line.
+A course is a folder under `courses/`, compiled at build time by `@switchyard/kit`. The web app and `bun run check` use the same compiler, so a broken quiz, an invalid regex, an unknown figure, a stale SVG export or a task that needs a sandbox the lesson does not have fails with the file and line.
 
 Start a new one from the template:
 
@@ -18,8 +18,10 @@ courses/<course>/
   modules/<module>/<lesson>.md        a lesson; the file name is its id
   modules/<module>/exam.yaml          the module exam (optional)
   modules/<module>/shared/*.sh        scripts lessons pull in with @include (optional)
-  diagrams/names.json                 the diagram names lessons may use
-  diagrams/registry.tsx               those names mapped to React components
+  figures/<id>.excalidraw             editable Excalidraw scene (JSON)
+  figures/<id>.light.svg              committed light export
+  figures/<id>.dark.svg               committed dark export
+  diagrams/names.json, registry.tsx   legacy diagram definitions (migration input)
   package.json, tsconfig.json         a workspace package, so lint, typecheck and test run on it
 ```
 
@@ -116,10 +118,10 @@ Markdown.
 ```
 ````
 
-**Diagrams** name an entry in `diagrams/names.json`; the block body is the caption:
+**Figures** name a scene in the course's `figures/` folder; the block body is an optional plain-text caption:
 
 ````md
-```diagram container-vs-vm
+```figure container-vs-vm
 Optional caption.
 ```
 ````
@@ -290,17 +292,23 @@ practical:
 
 Every exam needs a practical part: tasks, a checklist, or both. A module with no sandbox uses a checklist and no tasks. Question, task and checklist ids must be unique within the exam. An intro that does state the numbers ("a pool of 25", "20 minutes") must state the real ones; the check compares them with `draw`, the questions and `minutes`. The module passes when the theory part reaches `passPercent` and every practical task and checklist item is done.
 
-## Diagrams
+## Figures
 
-Diagrams are React components drawing SVG with the helpers in `@switchyard/diagrams` (`Figure` and friends), which take their colors from the theme so they work in light and dark mode.
+Figures use the [Excalidraw JSON format](https://docs.excalidraw.com/docs/codebase/json-schema). Each stable, course-local id has one `.excalidraw` scene and two SVG exports. Repeated lesson references share that scene. The lesson page loads the SVG images; neither the editor nor the generator runs in the browser.
 
-1. Write the component in `diagrams/<topic>.tsx`.
-2. Add it to `DIAGRAMS` in `diagrams/registry.tsx` under a kebab-case name.
-3. Add the same name to `diagrams/names.json`. The compiler reads this file to reject unknown names, and `diagrams/__tests__/registry.test.ts` fails when the two lists differ.
+```sh
+bun run figures:generate     # export all committed scenes, without rewriting them
+bun run figures:migrate     # convert remaining legacy diagram fences, then export
+bun run check               # reject missing ids, invalid scenes, missing or stale exports
+```
 
-Each course's registry loads as its own chunk the first time a lesson shows a diagram.
+The migration reads each legacy fence's registry name and resolves its existing SVG component at generation time, preserving its coordinates, labels, colors and caption. It rewrites only real diagram fences, leaving examples inside longer code fences alone. Existing scenes are never overwritten by migration, so drawing edits survive subsequent runs. The old diagram compiler and component toolkit remain available for unmigrated content.
 
-`Figure` draws to the column's width and scrolls sideways below its `minWidth` (560 by default), fading the edge that has more. Every figure also has an enlarge button in its corner, which the app supplies through `FigureContext`; the dialog draws the same component again, as wide as the screen allows and never narrower than its `viewBox`, so on a phone it pans at full size. A diagram needs nothing extra for this: render one `Figure` and pass `caption` through.
+To edit a figure, open its `.excalidraw` file in Excalidraw, edit the drawing, save locally over the original scene, and run `bun run figures:generate`. Commit the scene and both SVGs together. Exports are deterministic, and `check` compares their complete contents with what the renderer produces. The web build imports SVG files with hashed asset URLs, reserves their intrinsic dimensions, selects the app's light/dark theme, and provides an enlarge dialog.
+
+The scene's `customData.switchyard` holds `{ id, width, height, alt, palette }`: canvas dimensions, a descriptive accessible label, and an optional mapping of light hex colors to dark hex colors. Migration also stores this metadata on the first element because an editor save can discard top-level custom fields; the generator accepts that preserved copy. Keep that element's metadata when replacing a drawing. When creating a new scene, add this metadata to the scene JSON and save it as `figures/<id>.excalidraw`. Keep the id lowercase with hyphens. Increase width/height if the drawing extends beyond its original canvas, and update the alt text when the meaning changes.
+
+The portable renderer in `packages/kit/src/figures/` draws seeded, hand-drawn strokes without a DOM, downloaded fonts or an Excalidraw runtime dependency. It supports rectangles, ellipses, diamonds, text, regular lines/arrows and freehand paths. It uses installed system fonts and a supported subset of editor styling; it is not the editor's pixel-identical exporter. Unsupported elements (such as images and frames) and elbow-routing features fail validation instead of disappearing from exports. Use regular multi-point arrows for elbows. Theme colors come from the scene palette and the renderer's zinc defaults; add palette entries when introducing custom colors.
 
 ## Checking your work
 

@@ -161,7 +161,7 @@ For 1000 lines the difference is small. A program that prints a million lines of
 
 Both halves in one picture: how much a read returns, and how many writes the same thousand lines cost.
 
-```diagram buffer-and-syscalls
+```figure buffer-and-syscalls
 The same bytes, and the system calls they take: the other end decides on the way in, the buffer decides on the way out.
 ```
 
