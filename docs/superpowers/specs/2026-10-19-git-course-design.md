@@ -17,9 +17,11 @@ Two claims, each checkable against a table below.
    headings is taught by at least one lesson (§8). The section list was verified against the
    published table of contents at git-scm.com/book/en/v2 on 2026-10-19: 101 sections, 10 chapters
    and 3 appendices, and the table's numbers and titles are that set exactly.
-2. **Every command Git ships.** All 172 entries printed by `git help -a` on Git 2.53.0 — 153
-   commands and 19 manual topics — have either a lesson or an explicit exclusion with its reason
-   (§9). 154 entries are mapped; 18 are excluded.
+2. **Every command Git ships.** All 170 entries `git help -a` prints in the node — 151 commands
+   and 19 manual topics — plus the two external commands the `git` add-on puts in `PATH`,
+   `filter-repo` and `lfs`, have either a lesson or an explicit exclusion with its reason (§9).
+   155 entries are mapped; 17 are excluded. The list was read out of the node on 2026-10-19 —
+   Git 2.53.0 on Ubuntu 26.04.1 — and every row names the group Git itself prints it under.
 
 Completeness is a claim about sources, not about options: every section and every command has a
 disposition, and no lesson is a tour of one command's flags. The reverse claim is the lessons' own
@@ -57,9 +59,10 @@ The 18 excluded commands are listed one by one in §9. They fall into six groups
   `whatchanged`, and `pack-redundant`.
 - **Git's private helpers** — `sh-i18n`, `sh-setup`: implementation support for Git's own scripts,
   not an interface to teach.
-- **What needs an account** — `imap-send` and `credential-gcloud`. The credential-helper protocol
-  itself is taught in full; only the two helpers that need a mail account and a cloud account are
-  left out.
+- **What needs an account** — `imap-send`, the one way of sending patches that wants a mail
+  account of its own; `send-email` is taught against a local sink instead. The credential-helper
+  protocol itself is taught in full, and this build ships only the helpers that need nothing:
+  `credential`, `credential-cache` and `credential-store`.
 
 Beyond commands: operating real GitHub or GitLab organizations, SSO, hosted runner fleets,
 production signing infrastructure, live SVN or Perforce migration, implementing pack, protocol or
@@ -246,9 +249,11 @@ published table of contents on 2026-10-19.
 
 ## 9. Command coverage
 
-Every entry `git help -a` prints on Git 2.53.0: 153 commands and 19 manual topics, each with the
-group Git itself prints it under, and each mapped to the lesson that teaches it or excluded with
-its reason. The lesson that owns a command teaches it; other lessons use it.
+Every entry `git help -a` prints in the node: 151 commands and 19 manual topics, in the ten
+groups Git prints them under, and after them the two commands Git lists as external once the
+`git` add-on puts them in `PATH`. Each row carries that group and either the lesson that teaches
+the entry or its exclusion with the reason. The lesson that owns a command teaches it; other
+lessons use it.
 
 | Entry | Printed group | Lesson ID or explicit exclusion |
 | --- | --- | --- |
@@ -422,16 +427,18 @@ its reason. The lesson that owns a command teaches it; other lessons use it.
 | `protocol-http` | Developer-facing file formats, protocols and other interfaces | `http-protocol-and-tracing` (protocols-and-negotiation) |
 | `protocol-pack` | Developer-facing file formats, protocols and other interfaces | `filters-shallows-and-pack-transfer` (protocols-and-negotiation) |
 | `protocol-v2` | Developer-facing file formats, protocols and other interfaces | `protocol-v2` (protocols-and-negotiation) |
-| `credential-gcloud` | External commands | out of scope: Machine-installed external helper requiring Google Cloud authentication; no cloud account is available and the generic credential-helper protocol is taught. |
-| `filter-repo` | External commands | `extracting-and-rewriting-history` (migration-and-history-repair) |
+| `filter-repo` | External commands, from the `git` add-on | `extracting-and-rewriting-history` (migration-and-history-repair) |
+| `lfs` | External commands, from the `git` add-on | `lfs-and-large-binary-content` (monorepo-operations) |
 
 ## 10. Open items
 
-- **The node's Git version.** The inventory above is Git 2.53.0. The node installs Ubuntu's `git`,
-  which may be older, and three subjects sit near the line: reftable and `git refs migrate`,
-  `scalar`, and the 2.53 experimental interfaces (`replay`, `last-modified`, `repo`, `diff-pairs`).
-  The first authoring session runs `git --version` and `git help -a` in the node and records the
-  difference here; a lesson about an interface the node's Git lacks is not written until then.
+- **The node's Git version — settled on 2026-10-19.** `git --version` in the node says
+  `git version 2.53.0`, on Ubuntu 26.04.1; `git help -a` prints 170 entries. The three subjects
+  that sat near the line are all in: `git refs` (so reftable and `git refs migrate`), `scalar`,
+  and the experimental interfaces `replay`, `last-modified`, `repo`, `diff-pairs` and `backfill`.
+  Two notes for the lessons: `git survey` is not in this build, so nothing teaches it, and the
+  version is Ubuntu's, so a lesson that turns on an experimental interface says which release
+  brought it.
 - **The fixtures to build before the lessons.** Seeded bare repositories and histories; a CGI
   adapter for `git http-backend` and a static HTTP server, both on loopback; an SMTP sink that
   keeps what `send-email` hands it; a local LFS transfer; event JSON and cached actions for `act`;
