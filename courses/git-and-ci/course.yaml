@@ -15,7 +15,9 @@ description: >-
   lesson explains one idea, shows it with Git's real output, then checks that you can do it
   yourself. Each module ends with an exam: a timed theory part and a practical part graded in the
   sandbox.
-sandbox: { profile: linux, addons: [docker], nodes: 1 }
+# the Git part needs only Git and the four tools packaged away from it; the CI/CD lessons add
+# [docker, docker-tools] themselves, so nobody pays for an engine and act to learn to commit
+sandbox: { profile: linux, addons: [git], nodes: 1 }
 resources:
   - title: "Pro Git"
     url: https://git-scm.com/book/en/v2
