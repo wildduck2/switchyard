@@ -480,8 +480,8 @@ modules:
         title: "Subtree import and updates"
         objective: "Import and update a local dependency with `git subtree add --prefix --squash` and `git subtree pull`, then export local changes with `git subtree split` and `git subtree push`."
       - id: subrepo-and-vendor-comparison
-        title: "Subrepo and vendor comparison"
-        objective: "Use the supplied external `git subrepo clone`, `pull` and `push` against local bare remotes, inspect `.gitrepo`, and compare ownership and history with submodules, subtrees and copied vendor files."
+        title: "Vendored copies and the comparison"
+        objective: "Vendor a dependency by hand with a recorded upstream commit, re-vendor an update while keeping local patches, and compare ownership, history and clone cost against submodules, subtrees and external tools such as `git subrepo`."
       - id: dependency-policy-lab
         title: "Dependency policy and offline builds"
         objective: "Pin dependency SHAs, verify them with `git submodule status --recursive` and `git ls-tree`, and build from a supplied offline dependency mirror while detecting missing commits."
