@@ -144,12 +144,12 @@ Shortening a command is fine, because the short name is not taken: `co` for `swi
 
 ```console runnable
 $ GIT_TRACE=1 git lg -1 2>&1 | head -6
-09:29:46.848540 git.c:808               trace: exec: git-lg -1
-09:29:46.848547 run-command.c:673       trace: run_command: git-lg -1
-09:29:46.848568 git.c:447               trace: alias expansion: lg => log --oneline --no-decorate
-09:29:46.848573 git.c:882               trace: exec: git log --oneline --no-decorate -1
-09:29:46.848574 run-command.c:673       trace: run_command: git log --oneline --no-decorate -1
-09:29:46.848576 run-command.c:765       trace: start_command: /usr/lib/git-core/git log --oneline --no-decorate -1
+09:40:52.038605 git.c:808               trace: exec: git-lg -1
+09:40:52.038616 run-command.c:673       trace: run_command: git-lg -1
+09:40:52.038646 git.c:447               trace: alias expansion: lg => log --oneline --no-decorate
+09:40:52.038651 git.c:882               trace: exec: git log --oneline --no-decorate -1
+09:40:52.038652 run-command.c:673       trace: run_command: git log --oneline --no-decorate -1
+09:40:52.038654 run-command.c:765       trace: start_command: /usr/lib/git-core/git log --oneline --no-decorate -1
 ```
 
 `GIT_TRACE=1` prints what Git does to run your command. The interesting line is the third: Git first tries to run `git-lg`, fails to find it, expands the alias, and then runs the real command with your arguments on the end. The order is the explanation for everything above — the expansion happens after the built-in lookup, which is why an alias cannot shadow one.
@@ -241,7 +241,7 @@ Aliases are not the only way to add a command. If Git does not recognise a word,
 ```console runnable
 $ ls -l ../tools
 total 4
--rwxr-xr-x 1 learner learner 370 Oct 20 09:29 git-stalls
+-rwxr-xr-x 1 learner learner 370 Oct 20 09:40 git-stalls
 
 $ cat ../tools/git-stalls
 #!/bin/sh
@@ -258,7 +258,7 @@ git: 'stalls' is not a git command. See 'git --help'.
 The most similar command is
 	status
 
-$ export PATH="$L/tools:$PATH"
+$ export PATH=~/lab/configuration-and-credentials/aliases/tools:$PATH
 
 $ git stalls
 from book
