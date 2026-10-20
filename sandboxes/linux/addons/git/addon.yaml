@@ -16,14 +16,18 @@ install: |
   # Go in the image: python3 is already in the base. OpenSSH is both halves: the client, which is
   # what `git clone ssh://...` runs, and the server, which the hosting lessons start themselves on
   # a port of their own. Its install generates the machine's host keys and leaves the system
-  # service stopped, which is where those lessons expect to begin
+  # service stopped, which is where those lessons expect to begin. The three Perl modules are
+  # named here because git-email only recommends them, and this helper installs without
+  # recommendations: `git send-email` is Perl, and without Mail::Address it stops before it reads
+  # a single patch. Authen::SASL is what it logs in to a server with, Email::Valid what it checks
+  # an address with
   packages install gnupg git-lfs git-filter-repo git-email patch python3-dulwich \
-    openssh-client openssh-server
+    openssh-client openssh-server libmailtools-perl libauthen-sasl-perl libemail-valid-perl
   # `git lfs install` is the learner's to run: the lesson that teaches it reads the filters out of
   # the config afterwards, which only says something if they were not there already
 remove: |
   packages remove gnupg git-lfs git-filter-repo git-email patch python3-dulwich \
-    openssh-client openssh-server
+    openssh-client openssh-server libmailtools-perl libauthen-sasl-perl libemail-valid-perl
   # the system config, which exists only because `git lfs install --system` or a lesson about
   # config scopes wrote it, and the keyring gnupg made. A learner's own ~/.gitconfig is left
   # alone: git stays on the node when this add-on goes, and so does the identity they set
