@@ -600,13 +600,13 @@ solution: |
 id: preview-record-the-merge
 title: Turn a preview into history
 goal: |
-  In `~/lab/merge-engine/record/`, the clean merge of `oven-list` into `main` is the one you want. Make it real without ever running `git merge oven-list`.
+  In `~/lab/merge-engine/promote/`, the clean merge of `oven-list` into `main` is the one you want. Make it real without ever running `git merge oven-list`.
 
   Preview the merge, build a commit from the tree it wrote with `main` and `oven-list` as its parents and the message `Merge branch oven-list`, then move `main` onto that commit so that the working tree has `oven.md` in it.
 
   Finish with `main` pointing at a merge commit with two parents and a clean tree.
 setup: |
-  PREVIEW_DIR=/home/learner/lab/merge-engine/record
+  PREVIEW_DIR=/home/learner/lab/merge-engine/promote
   @include shared/preview-start.sh
 hints:
   - 'git commit-tree takes a tree, a -p for each parent and a -m, and prints the new commit.'
@@ -614,18 +614,18 @@ hints:
   - 'git merge --ff-only accepts a raw commit hash, not only a branch name.'
 checks:
   - name: main is a merge commit with the right message
-    run: cd /home/learner/lab/merge-engine/record && git rev-list --count --merges HEAD && git show -s --format=%s HEAD
+    run: cd /home/learner/lab/merge-engine/promote && git rev-list --count --merges HEAD && git show -s --format=%s HEAD
     expect: |
       1
       Merge branch oven-list
   - name: It has two parents and brought the file across
-    run: cd /home/learner/lab/merge-engine/record && git rev-list --count --merges HEAD && git show -s --format=%p HEAD | wc -w && ls -1 oven.md
+    run: cd /home/learner/lab/merge-engine/promote && git rev-list --count --merges HEAD && git show -s --format=%p HEAD | wc -w && ls -1 oven.md
     expect: |
       1
       2
       oven.md
   - name: The tree is clean and holds all four files
-    run: cd /home/learner/lab/merge-engine/record && git rev-list --count --merges HEAD && git status --short --untracked-files=no && git ls-files
+    run: cd /home/learner/lab/merge-engine/promote && git rev-list --count --merges HEAD && git status --short --untracked-files=no && git ls-files
     expect: |
       1
       oven.md
@@ -633,7 +633,7 @@ checks:
       sweep.md
       yard.md
 solution: |
-  cd /home/learner/lab/merge-engine/record
+  cd /home/learner/lab/merge-engine/promote
   T=$(git merge-tree --write-tree main oven-list)
   N=$(git commit-tree $T -p main -p oven-list -m 'Merge branch oven-list')
   git merge --ff-only $N

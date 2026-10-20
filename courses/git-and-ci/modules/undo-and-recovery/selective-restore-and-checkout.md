@@ -560,7 +560,7 @@ solution: |
 id: restore-put-the-file-back
 title: Reset one file in both places
 goal: |
-  In `~/lab/undo-and-recovery/both/yard` the rota has been edited twice: the Monday line is staged and the oven check at the bottom is not. The whole lot was a bad idea.
+  In `~/lab/undo-and-recovery/both-copies/yard` the rota has been edited twice: the Monday line is staged and the oven check at the bottom is not. The whole lot was a bad idea.
 
   Put `rota.md` back to exactly what the last commit holds, in the index and in the file, with one command.
 
@@ -570,27 +570,27 @@ hints:
   - 'With no --source, the content for the index comes from HEAD.'
   - 'rota.md should disappear from git status entirely.'
 setup: |
-  RESTORE_DIR=/home/learner/lab/undo-and-recovery/both
+  RESTORE_DIR=/home/learner/lab/undo-and-recovery/both-copies
   RESTORE_SHAPE=staged
   @include shared/restore-start.sh
 checks:
   - name: The rota is out of the status altogether
-    run: cd /home/learner/lab/undo-and-recovery/both/yard && git status --short
+    run: cd /home/learner/lab/undo-and-recovery/both-copies/yard && git status --short
     expect: |
       M  loaves.md
   - name: Both edits are gone from the file
-    run: cd /home/learner/lab/undo-and-recovery/both/yard && head -1 rota.md && tail -1 rota.md
+    run: cd /home/learner/lab/undo-and-recovery/both-copies/yard && head -1 rota.md && tail -1 rota.md
     expect: |
       Monday: Night Baker
       Oven check: Monday
   - name: The staged list is the loaves alone
-    run: cd /home/learner/lab/undo-and-recovery/both/yard && git diff --cached --name-only && cat loaves.md
+    run: cd /home/learner/lab/undo-and-recovery/both-copies/yard && git diff --cached --name-only && cat loaves.md
     expect: |
       loaves.md
       White: 40
       Rye: 12
 solution: |
-  cd /home/learner/lab/undo-and-recovery/both/yard
+  cd /home/learner/lab/undo-and-recovery/both-copies/yard
   git status --short
   git restore --staged --worktree rota.md
   git status --short

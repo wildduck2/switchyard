@@ -604,7 +604,7 @@ solution: |
 id: topo-move-the-stack
 title: Move the whole stack
 goal: |
-  `~/lab/rewriting-history/stack/` holds a different repository: `step-one`, `step-two` and `step-three` are stacked on one another, two commits each, and `main` has moved on underneath them.
+  `~/lab/rewriting-history/whole-stack/` holds a different repository: `step-one`, `step-two` and `step-three` are stacked on one another, two commits each, and `main` has moved on underneath them.
 
   Rebase the stack onto `main` in one command, so that all three branch names end up on the new commits and nothing is left pointing at the old ones.
 hints:
@@ -612,25 +612,25 @@ hints:
   - '--update-refs moves the branch names that point inside that range.'
   - 'git branch -v afterwards should show all three on top of main.'
 setup: |
-  TOPO_DIR=/home/learner/lab/rewriting-history/stack
+  TOPO_DIR=/home/learner/lab/rewriting-history/whole-stack
   TOPO_SHAPE=stacked
   @include shared/topo-start.sh
 checks:
   - name: The stack sits on main, in one copy
-    run: cd /home/learner/lab/rewriting-history/stack && git merge-base --is-ancestor main step-one && git merge-base --is-ancestor main step-two && echo all-on-main && git rev-list --count step-three && git log --all --oneline | wc -l
+    run: cd /home/learner/lab/rewriting-history/whole-stack && git merge-base --is-ancestor main step-one && git merge-base --is-ancestor main step-two && echo all-on-main && git rev-list --count step-three && git log --all --oneline | wc -l
     expect: |
       all-on-main
       9
       9
   - name: Each branch is still on its own commit
-    run: cd /home/learner/lab/rewriting-history/stack && git merge-base --is-ancestor main step-three && echo on-main && git log --format=%s -1 step-one && git log --format=%s -1 step-two && git log --format=%s -1 step-three
+    run: cd /home/learner/lab/rewriting-history/whole-stack && git merge-base --is-ancestor main step-three && echo on-main && git log --format=%s -1 step-one && git log --format=%s -1 step-two && git log --format=%s -1 step-three
     expect: |
       on-main
       Add Wednesday to the rota
       Add the back sign
       Draft the rye recipe
 solution: |
-  cd /home/learner/lab/rewriting-history/stack
+  cd /home/learner/lab/rewriting-history/whole-stack
   git branch -v
   git rebase --update-refs main step-three
   git branch -v
