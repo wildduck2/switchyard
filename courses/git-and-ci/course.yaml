@@ -818,7 +818,7 @@ modules:
     part: "CI/CD"
     title: "CI fundamentals"
     outcome: "Run reproducible local pipelines and distinguish CI mechanics from hosted scheduling, permissions and delivery policy."
-    sandbox: { addons: [docker, docker-tools] }
+    sandbox: { addons: [git, docker, docker-tools] }
     lessons:
       - id: what-ci-is
         title: "What CI/CD is"
@@ -845,7 +845,7 @@ modules:
     part: "CI/CD"
     title: "GitHub Actions"
     outcome: "Author and test workflow syntax and reusable automation against local events and preloaded actions."
-    sandbox: { addons: [docker, docker-tools] }
+    sandbox: { addons: [git, docker, docker-tools] }
     lessons:
       - id: workflows-and-triggers
         title: "Workflows and triggers"
@@ -872,7 +872,7 @@ modules:
     part: "CI/CD"
     title: "Testing in pipelines"
     outcome: "Make local pipeline evidence a verifiable prerequisite for accepting changes into a shared repository."
-    sandbox: { addons: [docker, docker-tools] }
+    sandbox: { addons: [git, docker, docker-tools] }
     lessons:
       - id: test-gates
         title: "Test gates"
@@ -899,7 +899,7 @@ modules:
     part: "CI/CD"
     title: "Delivery"
     outcome: "Build once, version and verify releases, and promote or roll back artifacts using only local infrastructure."
-    sandbox: { addons: [docker, docker-tools] }
+    sandbox: { addons: [git, docker, docker-tools] }
     lessons:
       - id: building-artifacts
         title: "Building artifacts"
@@ -926,7 +926,7 @@ modules:
     part: "CI/CD"
     title: "Capstone: a full pipeline"
     outcome: "Take a local bare repository through reviewed changes, tested releases, deployment and recovery with complete provenance."
-    sandbox: { addons: [docker, docker-tools] }
+    sandbox: { addons: [git, docker, docker-tools] }
     lessons:
       - id: set-up-the-repository
         title: "Set up the repository"
