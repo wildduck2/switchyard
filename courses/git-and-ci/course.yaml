@@ -790,7 +790,7 @@ modules:
         objective: "Enable supplied Zsh `compinit` and `vcs_info` integration, compare completion with `git help -a`, and verify branch and worktree state with `git symbolic-ref --short HEAD`."
       - id: powershell-and-posh-git
         title: "Git in PowerShell"
-        objective: "Run supplied portable PowerShell and posh-git fixtures on Linux, compare `git status --porcelain=v2` and `$LASTEXITCODE`, and inspect Windows-specific path and credential transcripts."
+        objective: "Read supplied PowerShell and posh-git fixtures, reproduce their Git half with `git status --porcelain=v2`, map `$LASTEXITCODE` onto the exit statuses Git scripts rely on, and identify the Windows-specific line-ending, path and credential behaviour that a Linux sandbox cannot show."
       - id: editor-integration-boundaries
         title: "Editor integration boundaries"
         objective: "Use `git config get core.editor`, `git config get sequence.editor` and `git -c core.editor='code --wait' commit` to verify editor waiting, refresh behavior and recovery when an editor exits unsuccessfully."
