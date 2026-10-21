@@ -1,0 +1,622 @@
+id: remotes-and-collaboration-exam
+title: "[[remotes-and-collaboration]] exam: Remotes and collaboration"
+intro: |
+  The practical part asks you to catch a clone up safely, prepare the right diff for a proposal after its base has moved, and publish an acceptable branch without leaving a partial push behind.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-bare-working-directory
+    question: "`git clone --bare yard yard.git` has finished. Which detail distinguishes `yard.git` from an ordinary clone?"
+    options:
+      - text: "It has no working directory; its repository files such as `HEAD`, `objects` and `refs` are at the top level"
+        correct: true
+      - "It contains only the latest snapshot, without the commit history"
+      - "It has no branches until a client pushes one"
+      - "It has a working directory but no `.git` metadata"
+    explain: "A bare repository has the contents normally found in `.git` at its top level and no checked-out files. It still holds branch refs and their history."
+
+  - id: e-file-transport
+    question: "Why does the lesson clone the shared repository through a `file://` URL instead of a plain path?"
+    options:
+      - text: "The URL makes Git use a real transport instead of the same-filesystem hardlink shortcut"
+        correct: true
+      - "A plain path cannot clone a bare repository"
+      - "The URL makes the clone read-only"
+      - "A plain path copies the working directory but not the objects"
+    explain: "The `file://` form uses transport negotiation and pack transfer as a network URL would. A plain local path can hardlink object files."
+
+  - id: e-clone-upstream
+    question: "A fresh clone shows `* main ... [origin/main]` in `git branch -vv`. What is `origin/main` here?"
+    options:
+      - text: "The upstream remote-tracking ref that the local branch compares with and uses for argument-free push and pull"
+        correct: true
+      - "The server's live branch, read each time `git branch` runs"
+      - "A second local branch that is checked out automatically after every fetch"
+      - "The name of the branch stored inside each commit"
+    explain: "The upstream is a local setting pairing the branch with a remote-tracking ref. That ref records the last fetched server state; Git does not query the server for this listing."
+
+  - id: e-fetch-meaning
+    question: "After a colleague pushes, you run `git fetch` and see `main -> origin/main`. What changed?"
+    options:
+      - text: "The object store and remote-tracking ref were updated; the local `main` and working files were left alone"
+        correct: true
+      - "Your local `main` was fast-forwarded to the server"
+      - "The working tree was replaced with the server's files"
+      - "The server's `main` was changed to match your local branch"
+    explain: "Fetch downloads needed objects and moves the remote-tracking ref. Integration is a separate decision, for example with `git pull --ff-only`."
+
+  - id: e-pull-ff-only-diverged
+    question: "`git pull --ff-only` ends with `fatal: Not possible to fast-forward, aborting`. What does this tell you?"
+    options:
+      - text: "The fetch ran, but both sides have commits the other lacks, so the local branch cannot just move forward"
+        correct: true
+      - "The server could not be contacted, so no refs were read"
+      - "The current branch has no upstream"
+      - "The working tree has uncommitted changes that were discarded"
+    explain: "The fetch part can update `origin/main` before the integration stops. Choose a merge or rebase after inspecting the divergence."
+
+  - id: e-command-push-upstream
+    kind: command
+    question: "Publish the current branch `cooling` to `origin` and set its upstream in the same step."
+    accept:
+      - git push -u origin cooling
+      - git push --set-upstream origin cooling
+    pattern: '^git push (-u|--set-upstream) origin cooling$'
+    explain: "`-u` is short for `--set-upstream`; a successful push both publishes the branch and records the pairing."
+
+  - id: e-review-branch-and-conversation
+    question: "A local simulation has a pushed `specials` branch but no hosting service. Which part of a pull request is missing?"
+    options:
+      - text: "The review conversation, status checks and buttons that the hosting service adds"
+        correct: true
+      - "The proposed changes, because Git does not store branches"
+      - "The branch's commits, because a pull request must be a merge commit"
+      - "The ability to compare two refs locally"
+    explain: "Git supplies the pushed branch. The hosting service supplies the conversation and interface around it."
+
+  - id: e-review-commit-range
+    question: "Which command lists commits on `origin/specials` that are not on `main`?"
+    options:
+      - text: "`git log --oneline main..origin/specials`"
+        correct: true
+      - "`git log --oneline origin/specials..main`"
+      - "`git log --oneline origin/specials`"
+      - "`git diff --stat main...origin/specials`"
+    explain: "For `git log`, the two-dot range lists commits reachable from the right side and not the left. Reversing the sides lists what `main` gained."
+
+  - id: e-review-three-dot
+    question: "`main` gained `deliveries.md` after `specials` forked. Why is `git diff main...origin/specials` the useful review diff?"
+    options:
+      - text: "It compares the merge base with the topic tip, so it shows what the branch changed rather than suggesting it deleted unseen work"
+        correct: true
+      - "It compares the two tips but ignores files added on either side"
+      - "It compares `main` with its parent, showing only the latest commit"
+      - "It lists the commits on the topic branch without showing file changes"
+    explain: "The two-tip diff can show the missing `deliveries.md` as a deletion. In `git diff`, three dots compare the merge base to the right-hand tip."
+
+  - id: e-review-base
+    question: "What does `git merge-base main origin/specials` identify in the review example?"
+    options:
+      - text: "The commit from which the topic branch forked"
+        correct: true
+      - "The newest commit on either branch"
+      - "The remote-tracking ref's last fetch time"
+      - "The merge commit that will be created when the branch is integrated"
+    explain: "That fork-point commit is the left side of the three-dot diff comparison."
+
+  - id: e-review-read-file
+    question: "You have fetched `origin/reviews` and want to read `reviews/specials.md` without checking out that ref. Which command does it?"
+    options:
+      - text: "`git show origin/reviews:reviews/specials.md`"
+        correct: true
+      - "`git show origin/reviews reviews/specials.md`"
+      - "`git log origin/reviews -- reviews/specials.md`"
+      - "`git remote show origin/reviews:reviews/specials.md`"
+    explain: "A ref, a colon and a path names a file in that commit. The checkout form would write a copy into the working directory."
+
+  - id: e-command-three-dot-name
+    kind: command
+    question: "List the filenames changed by the proposal from the merge base of `main` and `origin/specials` to the topic tip."
+    accept:
+      - git diff --name-only main...origin/specials
+    pattern: '^git diff --name-only main\.\.\.origin/specials$'
+    explain: "For a review diff the three-dot form compares the merge base with the topic branch. `--name-only` prints the changed paths."
+
+  - id: e-trunk-rejected-push
+    question: "A trunk-based contributor sees `! [rejected] main -> main (fetch first)` after pushing. Why did Git reject it?"
+    options:
+      - text: "Someone pushed first, so the proposed update was not a fast-forward and would leave their commit out"
+        correct: true
+      - "The branch has no upstream configured"
+      - "The server rejected all direct pushes by policy"
+      - "The local branch has no commits"
+    explain: "Git protects shared history by refusing a push that would move a branch sideways or lose the other commit. Catch up, then push."
+
+  - id: e-trunk-rebase
+    question: "What does `git pull --rebase` do for the contributor whose push was rejected?"
+    options:
+      - text: "Fetches and replays the contributor's commits on top of the fetched branch, making new commits"
+        correct: true
+      - "Fetches and creates a merge commit for every incoming commit"
+      - "Overwrites the remote branch with the local branch"
+      - "Cherry-picks the remote commits onto a new branch and leaves `main` unchanged"
+    explain: "The rebase makes a straight line and changes the ids of the replayed commits. The next push can then fast-forward the server."
+
+  - id: e-feature-merge-shape
+    question: "Why does the feature-branch example use `git merge --no-ff` for each topic branch?"
+    options:
+      - text: "It records each branch as a merge even when a fast-forward would work, keeping the change visible as a group"
+        correct: true
+      - "It prevents the branch commits from appearing in `git log`"
+      - "It rebases the topic branch while preserving its original ids"
+      - "It is required to push a branch that has been reviewed"
+    explain: "The merge commit marks where the named branch arrived. The trade-off is a wider graph."
+
+  - id: e-release-cherry-pick
+    question: "A release needs a fix from `main` but not a new feature. What does `git cherry-pick -x <fix>` do on the release branch?"
+    options:
+      - text: "Applies that commit's change as a new commit and records the source commit in the message"
+        correct: true
+      - "Moves the original commit from `main` to the release branch"
+      - "Merges all commits from `main` and labels the feature as skipped"
+      - "Creates a tag pointing to the original commit"
+    explain: "The release branch gets a new commit with the same change; `-x` records where the pick came from."
+
+  - id: e-fork-remote
+    question: "A maintainer adds a contributor's repository as `baker` and runs `git fetch baker`. What refs appear?"
+    options:
+      - text: "Remote-tracking refs in the `baker/` namespace, which can be reviewed and merged"
+        correct: true
+      - "Local branches under `refs/heads/baker/` that are checked out"
+      - "A working copy of the contributor's repository in a subdirectory"
+      - "Write access to the canonical repository"
+    explain: "A remote supplies a name, URL and namespace for fetched refs. Fetching does not create checked-out local branches or grant access."
+
+  - id: e-command-cherry-pick
+    kind: command
+    question: "Apply commit `a03fc0f` to the current branch and record its source in the new commit message."
+    accept:
+      - git cherry-pick -x a03fc0f
+    pattern: '^git cherry-pick -x a03fc0f$'
+    explain: "The `-x` option adds the source commit id to the message, which helps match fixes across long-lived branches."
+
+  - id: e-rewrite-who
+    question: "Which branch is safe to rewrite under the lesson's rule?"
+    options:
+      - text: "A topic branch only you and a reviewer are using, if the reviewer knows to expect the rewrite"
+        correct: true
+      - "`main`, provided the push uses `--force-with-lease`"
+      - "Any branch, because the reflog means nobody can be affected"
+      - "Only a branch that has never been pushed"
+    explain: "The rule is about who depends on the commits. Rewriting a branch others build on hands them a problem even if recovery might be possible."
+
+  - id: e-autosquash
+    question: "An interactive todo list contains `fixup! Start the specials board`. What does `--autosquash` do?"
+    options:
+      - text: "Moves the fixup under its named target and marks it as a fixup in the todo list"
+        correct: true
+      - "Deletes every commit whose message starts with `fixup!` without applying its change"
+      - "Turns the whole series into one merge commit"
+      - "Pushes the rewritten branch after the rebase"
+    explain: "Autosquash arranges the fixup with its target so its change is folded into that commit during the rebase."
+
+  - id: e-range-diff-mark
+    question: "In `git range-diff`, what does `!` mark between two commit series?"
+    options:
+      - text: "A paired commit that exists in both series but differs"
+        correct: true
+      - "An unchanged commit pair that can be skipped"
+      - "A commit dropped from the old series"
+      - "A fast-forward push that needs approval"
+    explain: "A `!` pair is followed by a diff of the diffs. `=` means unchanged, while `<` and `>` mark dropped and added commits."
+
+  - id: e-lease-stale
+    question: "A `--force-with-lease` push is rejected as `(stale info)`. What should you conclude?"
+    options:
+      - text: "The server branch no longer matches the remote-tracking ref, so fetch and inspect what arrived before deciding"
+        correct: true
+      - "The local branch has been deleted by the hook"
+      - "The server lacks support for ordinary fast-forward pushes"
+      - "The push succeeded but the remote-tracking ref was not refreshed"
+    explain: "The lease refused because its expected value was stale. Fetching and inspecting the new commits lets you preserve them before another push."
+
+  - id: e-force-lease-vs-force
+    question: "What condition does `git push --force-with-lease` check by default?"
+    options:
+      - text: "That the server ref is still at the commit recorded by the corresponding remote-tracking ref"
+        correct: true
+      - "That every commit being overwritten is already in the current branch's reflog"
+      - "That the server has no other branches"
+      - "That the rewritten series has the same number of commits"
+    explain: "The lease compares with the remote-tracking ref. `--force` checks nothing; `--force-if-includes` adds a reachability check for commits you have integrated."
+
+  - id: e-command-lease-push
+    kind: command
+    question: "Republish the current rewritten branch only if its remote-tracking lease still matches."
+    accept:
+      - git push --force-with-lease
+    pattern: '^git push --force-with-lease$'
+    explain: "The lease protects against replacing a server value that differs from the remote-tracking ref you last observed."
+
+  - id: e-remote-config-lines
+    question: "What configuration does `git remote add mirror <url>` create?"
+    options:
+      - text: "A remote URL and a fetch refspec in this repository's config; it does not contact the address"
+        correct: true
+      - "A global URL shared by every repository and an immediately fetched set of branches"
+      - "A local branch for each branch on the remote"
+      - "A URL only; the fetch refspec is created the first time a fetch runs"
+    explain: "Adding a remote writes `remote.<name>.url` and `remote.<name>.fetch`. The address is used when a later fetch or push contacts it."
+
+  - id: e-remote-rename-upstream
+    question: "A local branch tracks `mirror/main`. After `git remote rename mirror backup`, what happens?"
+    options:
+      - text: "The config, fetch refspec, remote-tracking refs and upstream are renamed to use `backup`"
+        correct: true
+      - "Only the displayed remote name changes; refs remain under `mirror/`"
+      - "The branch's upstream is cleared"
+      - "Git creates a second remote called `backup` and keeps `mirror`"
+    explain: "Rename updates the remote's config and namespace, including existing remote-tracking refs and local upstreams."
+
+  - id: e-remote-show-offline
+    question: "What does `git remote show -n backup` tell you that is different from a live `git remote show backup`?"
+    options:
+      - text: "It reports cached information and marks server fields as not queried"
+        correct: true
+      - "It checks the server and lists only branches not yet fetched"
+      - "It prints only the push URL and hides the fetch URL"
+      - "It deletes stale refs without contacting the server"
+    explain: "The `-n` form uses the clone's last-known state. Its placeholders say which fields were not queried."
+
+  - id: e-prune-remote
+    question: "`git remote show origin` marks `origin/cooling` as stale. What does that mean?"
+    options:
+      - text: "The clone has a remote-tracking ref for a branch that no longer exists on the server"
+        correct: true
+      - "The server branch is newer than the local branch"
+      - "The branch was rewritten and is no longer a fast-forward"
+      - "The ref has not been fetched recently enough"
+    explain: "Fetch updates and adds refs but does not delete them. A prune removes stale remote-tracking refs."
+
+  - id: e-upstream-no-network
+    question: "Which command sets `specials` to track `origin/specials` without contacting the server?"
+    options:
+      - text: "`git branch --set-upstream-to=origin/specials specials`"
+        correct: true
+      - "`git push -u origin specials`"
+      - "`git fetch origin specials`"
+      - "`git switch specials`"
+    explain: "The branch command writes the upstream settings locally. `git push -u` also sets an upstream, but as part of a successful network operation."
+
+  - id: e-command-remote-set-url
+    kind: command
+    question: "Change the fetch URL of `origin` to `file:///home/learner/lab/new/yard.git`."
+    accept:
+      - git remote set-url origin file:///home/learner/lab/new/yard.git
+    pattern: '^git remote set-url origin file:///home/learner/lab/new/yard\.git$'
+    explain: "`set-url` replaces the existing address. If there is no separate push URL, the push address follows the fetch URL."
+
+  - id: e-refspec-direction
+    question: "How should `+refs/heads/*:refs/remotes/origin/*` be read as a fetch refspec?"
+    options:
+      - text: "Copy server branches into the matching `origin/` remote-tracking refs and allow non-fast-forward updates"
+        correct: true
+      - "Copy local branches to the server and allow non-fast-forward updates"
+      - "Copy every ref, including tags and review refs, to local branches"
+      - "Copy server tags into `refs/remotes/origin/` only when they are annotated"
+    explain: "The left side is the source, the right side the local destination, and the leading plus allows a rewritten ref to update the destination."
+
+  - id: e-refspec-review-scope
+    question: "The default fetch refspec is `+refs/heads/*:refs/remotes/origin/*`. Why does it miss `refs/review/1`?"
+    options:
+      - text: "It selects branches under `refs/heads/`; review refs need another positive refspec"
+        correct: true
+      - "Review refs are tags and tags cannot be fetched"
+      - "The leading plus excludes refs outside the current branch"
+      - "`git fetch` cannot copy refs outside the `refs/remotes/` namespace"
+    explain: "A refspec copies only what its source selects. A review ref can be mapped under `refs/remotes/origin/review/` with an additional refspec."
+
+  - id: e-negative-refspec
+    question: "You append `^refs/heads/deliveries` to the fetch refspecs. What happens to an existing `origin/deliveries` ref?"
+    options:
+      - text: "It remains until removed separately; the negative refspec only excludes it from future fetches"
+        correct: true
+      - "The next fetch deletes it"
+      - "`git fetch --prune` deletes it because it is out of scope"
+      - "It becomes a local branch called `deliveries`"
+    explain: "A negative refspec has no destination and removes a source from consideration. Pruning does not delete a destination outside the positive refspecs."
+
+  - id: e-fetch-head
+    question: "Where does `git fetch origin deliveries` write the fetched commit when no destination is supplied?"
+    options:
+      - text: "`FETCH_HEAD`, which can be used as a revision until a later fetch overwrites it"
+        correct: true
+      - "A new local branch called `deliveries`"
+      - "Only `refs/remotes/origin/deliveries`"
+      - "The current branch, if the fetched branch is ahead"
+    explain: "Without a destination refspec, Git records the fetched commit in `FETCH_HEAD`; it does not check out or merge it."
+
+  - id: e-prune-tags-two-flags
+    question: "The server deleted tag `v1`. Which fetch command removes the local tag as well as pruning a deleted branch?"
+    options:
+      - text: "`git fetch --prune --prune-tags`"
+        correct: true
+      - "`git fetch --prune-tags`"
+      - "`git fetch --prune`"
+      - "`git remote prune origin`"
+    explain: "`--prune` does the deleting, while `--prune-tags` adds tags to the refs considered. The two together remove a gone tag."
+
+  - id: e-command-review-refspec
+    kind: command
+    question: "Fetch all server refs under `refs/review/` into the matching `origin/review/` namespace, allowing rewritten refs."
+    accept:
+      - git fetch origin '+refs/review/*:refs/remotes/origin/review/*'
+    pattern: '^git fetch origin (\x27|\x22)\+refs/review/\*:refs/remotes/origin/review/\*(\x27|\x22)$'
+    explain: "The quoted refspec maps each review ref to its matching remote-tracking location. Quoting keeps the shell from expanding the stars."
+
+  - id: e-push-refspec-direction
+    question: "In `git push origin specials:refs/heads/evening`, which side is the source?"
+    options:
+      - text: "The local `specials` branch; `refs/heads/evening` is the server destination"
+        correct: true
+      - "The server's `specials` branch; `refs/heads/evening` is a local branch"
+      - "Both sides are remote-tracking refs"
+      - "The source is inferred from the current branch; the left side is only a label"
+    explain: "For a push, the source is in your repository and the destination is on the server; the fetch direction read the other way round."
+
+  - id: e-push-hook-rejection
+    question: "The server responds with `! [remote rejected] wip/experiment -> wip/experiment (hook declined)`. What happened?"
+    options:
+      - text: "The server-side hook refused that ref; the rejected push left that ref unchanged"
+        correct: true
+      - "The local clone could not find the branch"
+      - "The server accepted the ref but did not update the remote-tracking ref"
+      - "The push was a dry run"
+    explain: "A non-zero update hook rejects that ref and the push reports the server's reason."
+
+  - id: e-atomic-partial-push
+    question: "A push sends two refs and one is rejected by a hook. Without `--atomic`, what may the server contain?"
+    options:
+      - text: "The accepted ref may have landed even though the other was rejected and the command reported an error"
+        correct: true
+      - "Neither ref, because any non-zero push is rolled back"
+      - "Both refs, because hooks only print warnings"
+      - "The accepted ref lands only if the client retries"
+    explain: "Refs are decided independently by default. `--atomic` asks the server to apply all refs or none."
+
+  - id: e-push-follow-tags
+    question: "What does `git push --follow-tags origin main` send from local tags?"
+    options:
+      - text: "Annotated tags reachable from the commits being pushed"
+        correct: true
+      - "Every local tag, whether annotated or lightweight"
+      - "Only lightweight tags on the current branch"
+      - "Every tag missing from the server, including unrelated tags"
+    explain: "`--tags` sends every tag. `--follow-tags` is narrower: annotated tags reachable from pushed commits."
+
+  - id: e-push-delete
+    question: "What does the empty source in `git push origin :board` mean?"
+    options:
+      - text: "Delete the server ref named `board`"
+        correct: true
+      - "Create a branch named `board` from the current commit"
+      - "Delete the local branch `board`"
+      - "Fetch `board` into `FETCH_HEAD`"
+    explain: "An empty source sends no commit and asks the remote to remove the destination. `git push origin --delete board` spells out the same action."
+
+  - id: e-command-atomic-push
+    kind: command
+    question: "Atomically try to push local `specials` to server branch `evening` and local `wip/experiment` under its same name."
+    accept:
+      - git push --atomic origin specials:refs/heads/evening wip/experiment
+    pattern: '^git push --atomic origin specials:refs/heads/evening wip/experiment$'
+    explain: "The explicit refspec chooses `evening` as the destination for `specials`; `--atomic` makes the server apply all refs or none if one is rejected."
+
+practical:
+  tasks:
+    - id: p-catch-up-the-day-clone
+      title: A clone caught up with the shared branch
+      goal: |
+        In `/home/learner/lab/exam-catch-up` the `night` clone has committed and pushed a delivery note to `main`. Bring `day` up to date by fetching first, inspecting what is incoming, and integrating with a fast-forward only.
+
+        The shared `yard.git` and both clones must end with `main` at the commit `Add the delivery window`. The file `deliveries.md` must contain exactly `Deliveries before seven.` as its line, and `day` must have no merge commit and no ahead or behind count.
+      hints:
+        - 'Use `git fetch` before reading `main..origin/main`.'
+        - 'The pull option that refuses a merge commit is `--ff-only`.'
+      folder: /home/learner/lab/exam-catch-up
+      setup: |
+        [ -d /home/learner/lab/exam-catch-up ] || {
+          mkdir -p /home/learner/lab/exam-catch-up
+          git init -q --bare -b main /home/learner/lab/exam-catch-up/yard.git
+          git clone -q file:///home/learner/lab/exam-catch-up/yard.git /home/learner/lab/exam-catch-up/day
+          git -C /home/learner/lab/exam-catch-up/day config set --local user.name 'Ada Lovelace'
+          git -C /home/learner/lab/exam-catch-up/day config set --local user.email ada@yard.example
+          printf 'The yard opens at five.\n' > /home/learner/lab/exam-catch-up/day/yard.md
+          git -C /home/learner/lab/exam-catch-up/day add yard.md
+          git -C /home/learner/lab/exam-catch-up/day commit -q -m 'Start the yard book'
+          git -C /home/learner/lab/exam-catch-up/day push -q -u origin main
+          git clone -q file:///home/learner/lab/exam-catch-up/yard.git /home/learner/lab/exam-catch-up/night
+          git -C /home/learner/lab/exam-catch-up/night config set --local user.name 'Night Baker'
+          git -C /home/learner/lab/exam-catch-up/night config set --local user.email night@yard.example
+          printf 'Deliveries before seven.\n' > /home/learner/lab/exam-catch-up/night/deliveries.md
+          git -C /home/learner/lab/exam-catch-up/night add deliveries.md
+          git -C /home/learner/lab/exam-catch-up/night commit -q -m 'Add the delivery window'
+          git -C /home/learner/lab/exam-catch-up/night push -q
+        }
+      checks:
+        - name: Both clones and the shared branch name the delivery commit
+          run: git -C /home/learner/lab/exam-catch-up/yard.git log -1 --format=%s main && git -C /home/learner/lab/exam-catch-up/day log -1 --format=%s main
+          expect: |
+            Add the delivery window
+            Add the delivery window
+        - name: The shared snapshot and day clone contain the delivery note
+          run: git -C /home/learner/lab/exam-catch-up/yard.git show main:deliveries.md && cat /home/learner/lab/exam-catch-up/day/deliveries.md
+          expect: |
+            Deliveries before seven.
+            Deliveries before seven.
+        - name: day has the delivery note in its working tree
+          run: cat /home/learner/lab/exam-catch-up/day/deliveries.md
+          expect: Deliveries before seven.
+        - name: day caught up without a merge commit and is level with its upstream
+          run: git -C /home/learner/lab/exam-catch-up/day log --merges --format=%s main && git -C /home/learner/lab/exam-catch-up/day log -1 --format=%s main && git -C /home/learner/lab/exam-catch-up/day status -sb
+          expect: |
+            Add the delivery window
+            ## main...origin/main
+        - name: night and day name the delivery commit
+          run: git -C /home/learner/lab/exam-catch-up/night log -1 --format=%s main && git -C /home/learner/lab/exam-catch-up/day log -1 --format=%s main
+          expect: |
+            Add the delivery window
+            Add the delivery window
+        - name: day has the same committed delivery file as the shared branch
+          run: git -C /home/learner/lab/exam-catch-up/day show HEAD:deliveries.md && git -C /home/learner/lab/exam-catch-up/yard.git show main:deliveries.md
+          expect: |
+            Deliveries before seven.
+            Deliveries before seven.
+      solution: |
+        cd ~/lab/exam-catch-up
+        git -C day fetch
+        git -C day log --oneline main..origin/main
+        git -C day pull --ff-only
+        git -C day status -sb
+
+    - id: p-review-the-proposal
+      title: A proposal diff from its fork point
+      goal: |
+        In `/home/learner/lab/exam-review` the `specials` branch has been pushed, and `main` has since gained `deliveries.md`. In the `night` clone, write `added.txt` containing only the filenames changed by the proposal from its fork point, one per line, and `base.txt` containing the full id of that merge base.
+
+        Use Git output for both files. The proposal changes only `specials.md`; `added.txt` must contain exactly that path and `base.txt` must contain the full merge-base id. Do not change any branch or commit.
+      hints:
+        - 'The review diff uses three dots, not the two-tip comparison.'
+        - '`git diff --name-only` prints the paths from the selected comparison.'
+        - '`git merge-base` prints the full fork-point id.'
+      folder: /home/learner/lab/exam-review
+      setup: |
+        [ -d /home/learner/lab/exam-review ] || {
+          mkdir -p /home/learner/lab/exam-review
+          git init -q --bare -b main /home/learner/lab/exam-review/yard.git
+          git clone -q file:///home/learner/lab/exam-review/yard.git /home/learner/lab/exam-review/day
+          git -C /home/learner/lab/exam-review/day config set --local user.name 'Ada Lovelace'
+          git -C /home/learner/lab/exam-review/day config set --local user.email ada@yard.example
+          printf 'The yard opens at five.\n' > /home/learner/lab/exam-review/day/yard.md
+          git -C /home/learner/lab/exam-review/day add yard.md
+          git -C /home/learner/lab/exam-review/day commit -q -m 'Start the yard book'
+          git -C /home/learner/lab/exam-review/day push -q -u origin main
+          git -C /home/learner/lab/exam-review/day switch -q -c specials
+          printf 'Monday: rye\nTuesday: sourdough\n' > /home/learner/lab/exam-review/day/specials.md
+          git -C /home/learner/lab/exam-review/day add specials.md
+          git -C /home/learner/lab/exam-review/day commit -q -m 'Start the specials board'
+          git -C /home/learner/lab/exam-review/day push -q -u origin specials
+          git -C /home/learner/lab/exam-review/day switch -q main
+          printf 'Deliveries before seven.\n' > /home/learner/lab/exam-review/day/deliveries.md
+          git -C /home/learner/lab/exam-review/day add deliveries.md
+          git -C /home/learner/lab/exam-review/day commit -q -m 'Add the delivery window'
+          git -C /home/learner/lab/exam-review/day push -q
+          git clone -q file:///home/learner/lab/exam-review/yard.git /home/learner/lab/exam-review/night
+          git -C /home/learner/lab/exam-review/night config set --local user.name 'Ada Lovelace'
+          git -C /home/learner/lab/exam-review/night config set --local user.email ada@yard.example
+          git -C /home/learner/lab/exam-review/night fetch -q
+        }
+      checks:
+        - name: The review path list contains the proposal file
+          run: cat /home/learner/lab/exam-review/added.txt
+          expect: specials.md
+        - name: The review path list contains one path
+          run: wc -l < /home/learner/lab/exam-review/added.txt
+          expect: '1'
+        - name: The comparison base is a full object id
+          run: wc -c < /home/learner/lab/exam-review/base.txt
+          expect: '41'
+        - name: The recorded base is the actual merge base and the proposal path is recorded
+          run: git -C /home/learner/lab/exam-review/night merge-base main origin/specials | diff - /home/learner/lab/exam-review/base.txt && cat /home/learner/lab/exam-review/added.txt
+          expect: specials.md
+        - name: The review file matches the three-dot comparison
+          run: git -C /home/learner/lab/exam-review/night diff --name-only main...origin/specials && cat /home/learner/lab/exam-review/added.txt
+          expect: |
+            specials.md
+            specials.md
+        - name: main remains ahead of the proposal base
+          run: git -C /home/learner/lab/exam-review/night log -1 --format=%s main && cat /home/learner/lab/exam-review/added.txt
+          expect: |
+            Add the delivery window
+            specials.md
+      solution: |
+        cd ~/lab/exam-review
+        git -C night diff --name-only main...origin/specials > added.txt
+        git -C night merge-base main origin/specials > base.txt
+        cat added.txt base.txt
+
+    - id: p-atomic-publish
+      title: An all-or-nothing branch publication
+      goal: |
+        In `/home/learner/lab/exam-push` the server rejects branches under `wip/`. Try to publish local `specials` as server branch `evening` together with `wip/experiment` in one atomic push, so the rejected ref leaves the server unchanged. Then publish `specials` alone as `evening`.
+
+        At the end, `yard.git` must have exactly `main` and `evening` under `refs/heads/`. `evening` must contain `specials.md` with `Monday: rye` and `Tuesday: sourdough`. The local `specials` branch must remain named `specials`.
+      hints:
+        - 'Use `git push --atomic` with both refspecs in one attempt.'
+        - 'Spell out the destination as `refs/heads/evening`.'
+        - 'Check the server with `git ls-remote --heads origin`.'
+      folder: /home/learner/lab/exam-push
+      setup: |
+        [ -d /home/learner/lab/exam-push ] || {
+          mkdir -p /home/learner/lab/exam-push
+          git init -q --bare -b main /home/learner/lab/exam-push/yard.git
+          cat > /home/learner/lab/exam-push/yard.git/hooks/update <<'HOOK'
+        #!/bin/sh
+        case "$1" in
+          refs/heads/wip/*) echo 'branches under wip/ are not accepted on this server' >&2; exit 1 ;;
+        esac
+        exit 0
+        HOOK
+          chmod +x /home/learner/lab/exam-push/yard.git/hooks/update
+          git clone -q file:///home/learner/lab/exam-push/yard.git /home/learner/lab/exam-push/day
+          git -C /home/learner/lab/exam-push/day config set --local user.name 'Ada Lovelace'
+          git -C /home/learner/lab/exam-push/day config set --local user.email ada@yard.example
+          printf 'The yard opens at five.\n' > /home/learner/lab/exam-push/day/yard.md
+          git -C /home/learner/lab/exam-push/day add yard.md
+          git -C /home/learner/lab/exam-push/day commit -q -m 'Start the yard book'
+          git -C /home/learner/lab/exam-push/day push -q -u origin main
+          git -C /home/learner/lab/exam-push/day switch -q -c specials
+          printf 'Monday: rye\nTuesday: sourdough\n' > /home/learner/lab/exam-push/day/specials.md
+          git -C /home/learner/lab/exam-push/day add specials.md
+          git -C /home/learner/lab/exam-push/day commit -q -m 'Start the specials board'
+          git -C /home/learner/lab/exam-push/day switch -q main
+          git -C /home/learner/lab/exam-push/day switch -q -c wip/experiment
+          printf 'Trying a longer prove.\n' > /home/learner/lab/exam-push/day/experiment.md
+          git -C /home/learner/lab/exam-push/day add experiment.md
+          git -C /home/learner/lab/exam-push/day commit -q -m 'Try a longer prove'
+          git -C /home/learner/lab/exam-push/day switch -q main
+          git -C /home/learner/lab/exam-push/day switch -q specials
+        }
+      checks:
+        - name: The server has exactly the intended branches
+          run: git -C /home/learner/lab/exam-push/yard.git for-each-ref --format='%(refname)' refs/heads
+          expect: |
+            refs/heads/evening
+            refs/heads/main
+        - name: evening contains the specials board
+          run: git -C /home/learner/lab/exam-push/yard.git show evening:specials.md
+          expect: |
+            Monday: rye
+            Tuesday: sourdough
+        - name: evening carries the requested commit
+          run: git -C /home/learner/lab/exam-push/yard.git log -1 --format=%s evening
+          expect: Start the specials board
+        - name: The local branch keeps its name and the server has its publication
+          run: git -C /home/learner/lab/exam-push/day branch --show-current && git -C /home/learner/lab/exam-push/yard.git log -1 --format=%s evening
+          expect: |
+            specials
+            Start the specials board
+        - name: The evening branch contains only the proposal change over main
+          run: git -C /home/learner/lab/exam-push/yard.git log --format=%s main..evening
+          expect: Start the specials board
+        - name: The server lists two branch refs after the accepted push
+          run: git -C /home/learner/lab/exam-push/yard.git for-each-ref --format='%(refname)' refs/heads | wc -l
+          expect: '2'
+      solution: |
+        cd ~/lab/exam-push
+        git -C day push --atomic origin specials:refs/heads/evening wip/experiment
+        git -C day ls-remote --heads origin
+        git -C day push origin specials:refs/heads/evening
+        git -C day ls-remote --heads origin
