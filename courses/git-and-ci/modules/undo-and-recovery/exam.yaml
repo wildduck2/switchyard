@@ -1,0 +1,636 @@
+id: undo-and-recovery-exam
+title: "[[undo-and-recovery]] exam: Undo and lost-work recovery"
+intro: |
+  The practical part asks you to restore a deleted file from an earlier commit, recover a lost branch tip, and undo a published change while preserving shared history.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-reset-default-mode
+    question: "You run `git reset HEAD~1` with no mode flag. What happens to an edited, unstaged file?"
+    options:
+      - text: "The branch and index move, but the worktree file is left alone because `--mixed` is the default"
+        correct: true
+      - "The file is overwritten from the older commit because `--hard` is the default"
+      - "The file is staged because `--soft` is the default"
+      - "Git refuses unless the worktree is clean"
+    explain: "The default mixed reset rewrites the index to match the new commit while leaving files untouched. The edit remains in the worktree."
+
+  - id: e-reset-soft-state
+    question: "After `git reset --soft HEAD~1`, what happens to the change that was in the commit you stepped off?"
+    options:
+      - text: "It is staged, because the index was not changed"
+        correct: true
+      - "It is discarded from both the index and worktree"
+      - "It becomes an unstaged change because the index is reset"
+      - "Git creates a stash for it"
+    explain: "Soft moves only the branch. The index still holds the former tip's content, which is staged against the new HEAD."
+
+  - id: e-reset-hard-untracked
+    question: "You run `git reset --hard HEAD~1` while `notes.md` is untracked. What happens to `notes.md`?"
+    options:
+      - text: "It stays in the worktree; reset does not touch untracked files"
+        correct: true
+      - "It is deleted along with all other worktree changes"
+      - "It is added to the index before the reset"
+      - "The reset refuses until it is removed"
+    explain: "Hard resets tracked content in the index and worktree, but does not clean untracked files. `git clean` is separate."
+
+  - id: e-reset-merge-keep
+    question: "A staged edit in a file changed between the target and current commits is identical in the index and worktree. How do `--merge` and `--keep` differ?"
+    options:
+      - text: "`--merge` can discard that staged edit, while `--keep` preserves it as an unstaged edit"
+        correct: true
+      - "`--merge` preserves it and `--keep` always discards it"
+      - "Both modes refuse because any staged change blocks a reset"
+      - "Both modes commit the edit before moving the branch"
+    explain: "Merge preserves the index-to-worktree difference, so a staged change with no further worktree edit is not kept. Keep counts any local change and leaves it in the file."
+
+  - id: e-reset-orig-head
+    question: "A hard reset moved a branch back one commit. What can `git reset --hard ORIG_HEAD` recover?"
+    options:
+      - text: "The commit tip before the reset, but not uncommitted edits discarded by the reset"
+        correct: true
+      - "Both the old commit and every staged or unstaged edit"
+      - "Only the worktree edits, because ORIG_HEAD stores files"
+      - "Nothing; ORIG_HEAD is only written by a merge"
+    explain: "Reset writes its prior tip to ORIG_HEAD. It records commits, not work that was never committed."
+
+  - id: e-cmd-unstage-path
+    kind: command
+    question: "Unstage `menu.txt` with `git reset`, keeping its worktree edit."
+    accept:
+      - git reset -- menu.txt
+      - git reset menu.txt
+    pattern: '^git reset (-- )?("?)menu\.txt\2$'
+    explain: "The path form of reset changes the index only. The explicit `--` separates the path from revision names."
+
+  - id: e-cmd-undo-reset
+    kind: command
+    question: "Move the current branch and tracked files back to the tip saved by the last reset."
+    accept:
+      - git reset --hard ORIG_HEAD
+    pattern: '^git reset --hard ORIG_HEAD$'
+    explain: "ORIG_HEAD holds the previous tip for a reset. Hard restores the tracked snapshot as well as moving the branch."
+
+  - id: e-restore-default-source
+    question: "What does `git restore rota.md` do when no options are given?"
+    options:
+      - text: "Rewrites the worktree file from the index, discarding unstaged edits"
+        correct: true
+      - "Rewrites both the index and worktree from HEAD"
+      - "Unstages the file and leaves the worktree as it is"
+      - "Reads the previous commit and stages its version"
+    explain: "The defaults are worktree as the target and index as the source. `--staged` and `--source` change those choices."
+
+  - id: e-restore-source-only
+    question: "You run `git restore --source=HEAD~1 rota.md` without other options. What changed?"
+    options:
+      - text: "Only the worktree was written; the index is unchanged"
+        correct: true
+      - "Both worktree and index now contain the older version"
+      - "Only the index was written"
+      - "The branch moved to `HEAD~1`"
+    explain: "`--source` chooses where content comes from, but the default target remains the worktree."
+
+  - id: e-restore-staged
+    question: "You run `git restore --staged loaves.md`. Where does the file content go?"
+    options:
+      - text: "The index entry is reset from HEAD, while the worktree file keeps its edit"
+        correct: true
+      - "The worktree is overwritten from the index"
+      - "The file is removed from both places"
+      - "The edit is committed"
+    explain: "With `--staged`, restore rewrites the index from HEAD. The worktree is not targeted, so the edit remains as unstaged work."
+
+  - id: e-restore-deleted-path
+    question: "The last commit deleted `sign.md`, and the previous commit still has it. Which operation puts the file back on disk and stages the addition?"
+    options:
+      - text: "`git restore --source=HEAD~1 --staged --worktree sign.md`"
+        correct: true
+      - "`git restore sign.md`"
+      - "`git restore --staged sign.md`"
+      - "`git checkout sign.md`"
+    explain: "The source must be the earlier commit, and both the worktree and index need to be written. Without the options the file is not in the index to restore from."
+
+  - id: e-restore-overlay
+    question: "A tracked file exists now but not in the source tree. What does `git restore --source=HEAD~2 .` do by default?"
+    options:
+      - text: "Removes that file from the worktree because restore uses no-overlay mode"
+        correct: true
+      - "Leaves it alone because restore never removes files"
+      - "Stages its deletion but leaves the worktree copy"
+      - "Refuses until the file is untracked"
+    explain: "No-overlay restore makes the selected worktree paths match the source, including removing tracked paths the source lacks. Checkout's path form uses overlay mode."
+
+  - id: e-restore-ambiguous-checkout
+    question: "A branch and file are both called `rota.md`. What does `git checkout rota.md` prefer in the lesson's example?"
+    options:
+      - text: "The branch, so it switches branches rather than restoring the file"
+        correct: true
+      - "The file, because a file always takes precedence"
+      - "It refuses until the name is disambiguated"
+      - "It stages the file from the branch"
+    explain: "Checkout has an ambiguous path form and branch form, and it chose the branch. `git restore rota.md` is path-only and avoids that ambiguity."
+
+  - id: e-cmd-restore-old-file
+    kind: command
+    question: "Take `sign.md` from `HEAD~1`, writing both the index and worktree."
+    accept:
+      - git restore --source=HEAD~1 --staged --worktree sign.md
+      - git restore --source HEAD~1 --staged --worktree sign.md
+    pattern: '^git restore --source(=| )HEAD~1 --staged --worktree sign\.md$'
+    explain: "`--source` chooses the older commit, and both targets are named so the file is staged as well as present on disk."
+
+  - id: e-reflog-records
+    question: "You delete branch `gate`. Where can you find the tip it pointed to?"
+    options:
+      - text: "In `git reflog --all`, because the old ref value is recorded when a ref moves or is deleted"
+        correct: true
+      - "Only in the working tree, because branch tips are not stored as objects"
+      - "In `.git/ORIG_HEAD`, which stores every branch tip"
+      - "In the remote-tracking branch, which updates automatically on deletion"
+    explain: "The branch reflog goes away with the deleted branch, but HEAD's reflog still records the switch to it. `--all` includes the refs' reflogs."
+
+  - id: e-orig-head-one-step
+    question: "After two resets, which record can still point to the tip before the first reset?"
+    options:
+      - text: "The reflog; `ORIG_HEAD` holds only the previous tip from the latest operation"
+        correct: true
+      - "ORIG_HEAD, because it keeps every previous tip"
+      - "The index, which retains the former commit id"
+      - "The remote-tracking branch, which follows local resets"
+    explain: "ORIG_HEAD is a one-slot reminder. The reflog records the sequence of ref updates and is needed to reach further back."
+
+  - id: e-detached-head
+    question: "You committed while HEAD was detached, then switched to `main`. Where can you find the commit?"
+    options:
+      - text: "In the HEAD reflog, which records the detached commit even though no branch points to it"
+        correct: true
+      - "In the main branch reflog, because every commit is added to main"
+      - "Only with `git fsck`, since detached commits are never reflogged"
+      - "In ORIG_HEAD until the next commit"
+    explain: "The HEAD reflog records commits made while detached and the move away from them. A branch can then be created at the recovered tip."
+
+  - id: e-reflog-local
+    question: "A commit is recoverable from one clone's reflog. What does that imply about another clone?"
+    options:
+      - text: "Nothing: reflogs belong to that local repository and are not shared by push"
+        correct: true
+      - "The other clone has the same reflog after its next fetch"
+      - "The remote stores the reflog for every clone"
+      - "The commit is already on every remote-tracking branch"
+    explain: "Reflogs are local. Pushing shares reachable commits and refs, not the local record of where refs used to point."
+
+  - id: e-cmd-rescue-branch
+    kind: command
+    question: "Create branch `rescue` at the commit named by `HEAD@{2}`."
+    accept:
+      - git branch rescue HEAD@{2}
+    pattern: '^git branch rescue HEAD@\{2\}$'
+    explain: "The reflog selector names an earlier HEAD value, and `git branch <name> <start-point>` gives that commit a durable ref."
+
+  - id: e-stash-commit
+    question: "What is a stash entry in Git?"
+    options:
+      - text: "A commit, with parents for the base, index state and possibly untracked files"
+        correct: true
+      - "A patch stored only in `.git/index`"
+      - "A special branch that always remains reachable after it is dropped"
+      - "A copy of the worktree that cannot be inspected with Git commands"
+    explain: "The stash commit has three parents in the lesson's example: base, staged state and untracked files. The worktree changes are recorded in its own tree."
+
+  - id: e-stash-drop
+    question: "After `git stash drop`, what happens to the stash commit?"
+    options:
+      - text: "The stash ref is removed, but the commit objects remain until they become eligible for pruning"
+        correct: true
+      - "The commit is immediately deleted from the object database"
+      - "The worktree is reset to the stash automatically"
+      - "The stash is moved to ORIG_HEAD"
+    explain: "Dropping removes the name from the stash list. The objects can still be found as unreachable until pruning removes them."
+
+  - id: e-fsck-unreachable
+    question: "What does `git fsck --no-reflogs --unreachable` help find after a stash was dropped?"
+    options:
+      - text: "Objects no longer reachable through refs or reflogs, including the dropped stash commit"
+        correct: true
+      - "Only corrupted files in the working directory"
+      - "All commits whose branch names were deleted, whether or not they are reachable"
+      - "Stashes in the current stash list"
+    explain: "`--no-reflogs` tells fsck not to treat reflogs as roots, making dropped stash commits and other unreachable objects visible."
+
+  - id: e-fsck-unreachable-v-dangling
+    question: "In the lesson's `fsck` output, what is the distinction between `unreachable` and `dangling`?"
+    options:
+      - text: "Unreachable means no ref path reaches the object; dangling identifies an unreachable object that nothing points to directly"
+        correct: true
+      - "Unreachable means a missing object; dangling means a corrupted object"
+      - "They are two spellings for a staged file"
+      - "Dangling objects are still reachable from a branch"
+    explain: "A dangling commit can be the tip of a lost history. Other objects in that history may be unreachable without being dangling themselves."
+
+  - id: e-stash-store
+    question: "You found the commit id of a dropped stash. Which command puts it back in the stash list?"
+    options:
+      - text: "`git stash store -m 'recovered' <id>`"
+        correct: true
+      - "`git stash apply <id>`"
+      - "`git stash drop <id>`"
+      - "`git reset --hard <id>`"
+    explain: "`git stash store` attaches a stash ref to the existing stash commit. Apply would put its changes into the worktree instead."
+
+  - id: e-cmd-cat-file
+    kind: command
+    question: "Print the contents of blob object `deadbeef` as raw text."
+    accept:
+      - git cat-file blob deadbeef
+      - git cat-file blob 'deadbeef'
+      - git cat-file blob "deadbeef"
+    pattern: '^git cat-file blob (["'']?)deadbeef\1$'
+    explain: "`git cat-file blob <id>` prints the raw blob contents. `-p` is the lesson's pretty-print form for inspecting objects where that is useful."
+
+  - id: e-revert-shared-history
+    question: "A mistaken commit has been pushed and another clone has pulled it. Why is `git revert` the repair taught here?"
+    options:
+      - text: "It adds a new commit that reverses the change while keeping the shared commit ids intact"
+        correct: true
+      - "It moves the shared branch back without changing its history"
+      - "It deletes the mistaken commit from every clone"
+      - "It resets the other clone when they fetch"
+    explain: "Once others have the commit, rewriting the shared branch is not yours alone to decide. Revert records an inverse change as a new commit."
+
+  - id: e-revert-no-commit
+    question: "What does `git revert --no-commit HEAD~3..HEAD` do before the final commit?"
+    options:
+      - text: "Applies the inverse changes to the index and worktree without making each revert commit"
+        correct: true
+      - "Deletes three commits and rewrites the branch"
+      - "Reverts only the oldest commit in the range"
+      - "Creates one commit per selected change immediately"
+    explain: "The range selects commits after its left endpoint through HEAD, and `--no-commit` applies their inverses without committing each one."
+
+  - id: e-revert-range-order
+    question: "In the lesson, why does `git revert HEAD~3..HEAD` process the range in reverse order?"
+    options:
+      - text: "The newest commit is undone first, so later changes are removed before their prerequisites"
+        correct: true
+      - "Git always sorts commits by author name"
+      - "The range syntax lists commits oldest first and Git does not reorder them"
+      - "Reverse order is needed only when using `--no-commit`"
+    explain: "Reverting newer changes first follows the history safely and is the order used in the lesson's range examples."
+
+  - id: e-revert-conflict-continue
+    question: "A revert conflicts. After resolving the file and staging it, what finishes the revert sequence?"
+    options:
+      - text: "`git revert --continue`"
+        correct: true
+      - "`git reset --hard ORIG_HEAD`"
+      - "`git merge --continue`"
+      - "`git revert --abort`"
+    explain: "After the conflict is resolved and staged, `git revert --continue` writes the revert commit. Abort would abandon the operation."
+
+  - id: e-revert-merge-mainline
+    question: "Why does `git revert` of a merge commit need `-m 1` in the lesson?"
+    options:
+      - text: "It identifies the first parent as the mainline whose changes should remain"
+        correct: true
+      - "It means revert exactly one file"
+      - "It selects the first commit in the branch"
+      - "It tells Git to make one revert commit per parent"
+    explain: "A merge has more than one parent, so Git needs the mainline parent to determine which side's changes to reverse."
+
+  - id: e-cmd-revert
+    kind: command
+    question: "Apply the inverse of `HEAD` to the index and worktree without committing it yet."
+    accept:
+      - git revert --no-commit HEAD
+    pattern: '^git revert --no-commit HEAD$'
+    explain: "`--no-commit` applies the inverse but leaves the result ready for inspection and a commit."
+
+  - id: e-unrecorded-worktree
+    question: "After an unstaged edit is discarded, what can `git fsck --lost-found` recover from that edit?"
+    options:
+      - text: "Nothing: an unstaged edit was never written as a Git object"
+        correct: true
+      - "The complete file from the last automatic snapshot"
+      - "A commit containing the edit"
+      - "The edit from the index reflog"
+    explain: "Git can find staged content because add writes a blob. An unstaged edit and an untracked file are only bytes in the filesystem."
+
+  - id: e-fsck-lost-found
+    question: "What does `git fsck --lost-found` do with unreachable objects it reports?"
+    options:
+      - text: "It writes names under `.git/lost-found`, with commits under `commit/` and other objects under `other/`"
+        correct: true
+      - "It creates a branch for every unreachable commit"
+      - "It restores every missing file to its original path"
+      - "It deletes objects not named by a branch"
+    explain: "Lost-found gives unreachable objects a pathname for inspection. It does not know the original filename for a loose blob."
+
+  - id: e-fsck-pruned
+    question: "A blob is unreachable and has already been removed by pruning. What can Git do with it?"
+    options:
+      - text: "Nothing; the object is gone and recovery needs an external copy such as a filesystem backup"
+        correct: true
+      - "Find it in the reflog, which is a copy of every blob"
+      - "Rebuild it from the commit that used to point to it"
+      - "Restore it from the index automatically"
+    explain: "Once pruning removes an unreachable object there is no Git copy left to inspect. The lesson's pruned fixture uses the outside snapshot for recovery."
+
+  - id: e-unrecorded-backup
+    question: "The lesson's filesystem snapshot contains a deleted untracked `notes.md`. Why can it recover the file when Git cannot?"
+    options:
+      - text: "The snapshot copied ordinary files outside Git, including bytes Git had never recorded"
+        correct: true
+      - "It is a Git clone with a hidden ref for every file"
+      - "It stores the repository reflog beside each file"
+      - "Git automatically writes untracked files into snapshots"
+    explain: "A plain filesystem copy can preserve untracked and unstaged bytes. Git's object database only contains content Git was asked to record."
+
+  - id: e-cmd-fsck
+    kind: command
+    question: "List unreachable objects without treating reflogs as roots."
+    accept:
+      - git fsck --no-reflogs --unreachable
+    pattern: '^git fsck --no-reflogs --unreachable$'
+    explain: "`--no-reflogs` removes reflogs from the roots and `--unreachable` asks fsck to report objects not reachable from those roots."
+
+  - id: e-remote-tracking-stale
+    question: "`git branch -vv` still shows `[origin/gate]` after somebody deleted `gate` on the server. What does that establish?"
+    options:
+      - text: "Only what this clone last remembered; `git ls-remote origin` asks the server now"
+        correct: true
+      - "That the server still has the branch"
+      - "That the local branch has been deleted too"
+      - "That a fetch already restored the branch"
+    explain: "Remote-tracking refs are the clone's memory from a fetch. `git ls-remote` lists the refs currently advertised by the server."
+
+  - id: e-push-lost-ref
+    question: "A server lost the name of a branch, and a clone still has the branch. Why can `git push origin gate` restore it without sending the full history?"
+    options:
+      - text: "Deleting a ref does not delete the commit objects, so the server can accept the ref again"
+        correct: true
+      - "The clone recreates all commits from the working files"
+      - "Push reads the branch from the server's reflog"
+      - "The branch name is stored in every commit"
+    explain: "The bare repository still has the objects. The push writes the missing ref and reports a new branch."
+
+  - id: e-remote-bare-reflog
+    question: "Why can a deleted ref on the lesson's bare server have no reflog entry to recover from?"
+    options:
+      - text: "Bare repositories keep no reflogs by default"
+        correct: true
+      - "Bare repositories cannot store commits"
+      - "The server reflog is always copied into every clone"
+      - "Deleting a ref also deletes its reflog on every client"
+    explain: "With no reflog protecting the commit, the remaining object may be found with fsck only until garbage collection removes it."
+
+  - id: e-remote-index
+    question: "The index is corrupt and `git status` says `index file smaller than expected`. What does `git read-tree HEAD` rebuild?"
+    options:
+      - text: "The index from HEAD; worktree edits survive but staging choices are lost"
+        correct: true
+      - "The worktree from HEAD, discarding edits"
+      - "The branch and its latest commit"
+      - "The missing objects from a backup clone"
+    explain: "Read-tree writes a new index from the committed tree. The files on disk are untouched, so former staged changes become unstaged or untracked."
+
+  - id: e-remote-missing-blob
+    question: "You copy a blob from a good clone with `git cat-file blob <id> | git hash-object -w -t blob --stdin`. What proves the repair wrote the right object?"
+    options:
+      - text: "The id printed by `hash-object` matches the missing id from `fsck --full`"
+        correct: true
+      - "`cat-file` prints the branch name after writing"
+      - "The working tree becomes clean automatically"
+      - "The command updates every tree that references the blob"
+    explain: "Object ids hash type and content. A matching id shows the bytes written are exactly the object the damaged repository lacked."
+
+  - id: e-remote-fresh-clone
+    question: "A repository has many missing objects or damaged packs. What does the lesson recommend?"
+    options:
+      - text: "Make a fresh clone, while preserving the damaged copy for local-only work"
+        correct: true
+      - "Run `git read-tree --full` to reconstruct every object"
+      - "Reset hard to HEAD to fetch missing data"
+      - "Delete the damaged repository before checking what it contains"
+    explain: "A clone is the sensible repair for widespread damage, but it does not bring local branches, stashes, hooks, configuration or unpushed commits."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. Each task has its own folder and can be completed in any order.
+  tasks:
+    - id: p-restore-deleted-file
+      title: A deleted sign brought back
+      goal: |
+        `~/lab/exam-restore/yard` has three commits. The last commit deleted `sign.md`; the commit before it contains `Closed on Sundays`. Bring `sign.md` back from that earlier commit with the file on disk and the addition staged.
+
+        Leave the existing staged change to `loaves.md` and the unstaged edits to `rota.md` as they are. Keep branch `main` at message `Put the night shift on Monday and take the sign down`, with exactly three commits.
+      hints:
+        - '`git log --diff-filter=D -- sign.md` finds the commit that deleted the path.'
+        - 'Use `--source` to choose the commit that still contains it.'
+        - '`--staged` and `--worktree` write both copies.'
+      folder: /home/learner/lab/exam-restore/yard
+      setup: |
+        [ -d /home/learner/lab/exam-restore/yard ] || {
+          mkdir -p /home/learner/lab/exam-restore/yard
+          cd /home/learner/lab/exam-restore/yard
+          git init -q -b main
+          git config set --local user.name 'Ada Lovelace'
+          git config set --local user.email ada@yard.example
+          printf 'Monday: Day Baker\nSunday: closed\n' > rota.md
+          git add rota.md
+          git commit -q -m 'Post the rota'
+          printf 'Closed on Sundays\n' > sign.md
+          printf 'White: 40\n' > loaves.md
+          git add sign.md loaves.md
+          git commit -q -m 'Add the loaves and the sign'
+          printf 'Monday: Night Baker\nSunday: closed\n' > rota.md
+          git rm -q sign.md
+          git commit -q -am 'Put the night shift on Monday and take the sign down'
+          printf 'White: 40\nRye: 12\n' > loaves.md
+          git add loaves.md
+          printf 'Monday: Night Baker and a trainee\nSunday: closed\n' > rota.md
+        }
+      checks:
+        - name: The sign is present with its earlier contents
+          run: cat /home/learner/lab/exam-restore/yard/sign.md
+          expect: Closed on Sundays
+        - name: The sign is staged and the loaves edit is preserved
+          run: git -C /home/learner/lab/exam-restore/yard diff --cached --name-only && git -C /home/learner/lab/exam-restore/yard show :loaves.md
+          expect: |-
+            loaves.md
+            sign.md
+            White: 40
+            Rye: 12
+        - name: The sign addition is recorded on the unchanged main tip
+          run: git -C /home/learner/lab/exam-restore/yard diff --cached --name-status -- sign.md && git -C /home/learner/lab/exam-restore/yard branch --show-current && git -C /home/learner/lab/exam-restore/yard log -1 --format=%s
+          expect: |-
+            A	sign.md
+            main
+            Put the night shift on Monday and take the sign down
+        - name: The final staged and unstaged paths are the requested ones
+          run: git -C /home/learner/lab/exam-restore/yard status --short
+          expect: |-
+            M  loaves.md
+             M rota.md
+            A  sign.md
+        - name: The rota edit remains unstaged in the worktree
+          run: |
+            git -C /home/learner/lab/exam-restore/yard diff --name-only
+            cat /home/learner/lab/exam-restore/yard/rota.md
+            git -C /home/learner/lab/exam-restore/yard diff --cached --name-only -- sign.md
+          expect: |-
+            rota.md
+            Monday: Night Baker and a trainee
+            Sunday: closed
+            sign.md
+        - name: The three-commit history remains and the index holds the restored sign
+          run: git -C /home/learner/lab/exam-restore/yard rev-list --count HEAD && git -C /home/learner/lab/exam-restore/yard show :sign.md
+          expect: |-
+            3
+            Closed on Sundays
+      solution: |
+        cd ~/lab/exam-restore/yard
+        git log --oneline --diff-filter=D -- sign.md
+        git restore --source=HEAD~1 --staged --worktree sign.md
+        git status --short
+
+    - id: p-rescue-lost-branch
+      title: A branch tip recovered from its log
+      goal: |
+        `~/lab/exam-rescue/yard` has branch `main` and a deleted branch whose tip commit message was `Note the bell`. Recover that commit from the local reflog and create branch `rescue` at it.
+
+        Leave `main` at `Add the delivery window`. The rescued branch must contain the `gate.md` line `Gate code: 4821` and the `bell.md` line `Bell: by the shutter`. Do not rewrite `main` or make a new commit.
+      hints:
+        - '`git reflog --all` shows previous ref tips.'
+        - 'A commit message can identify the candidate with `git log --oneline`.'
+        - '`git branch` takes a start point after the new branch name.'
+      folder: /home/learner/lab/exam-rescue/yard
+      setup: |
+        [ -d /home/learner/lab/exam-rescue/yard ] || {
+          mkdir -p /home/learner/lab/exam-rescue/yard
+          cd /home/learner/lab/exam-rescue/yard
+          git init -q -b main
+          git config set --local user.name 'Old Maintainer'
+          git config set --local user.email old@example.invalid
+          printf 'The yard opens at five.\n' > yard.md
+          git add yard.md
+          git commit -q -m 'Start the yard book'
+          printf 'Deck oven: 40 minutes\n' > oven.md
+          git add oven.md
+          git commit -q -m 'Add the oven list'
+          git switch -q -c gate
+          printf 'Gate code: 4821\n' > gate.md
+          git add gate.md
+          git commit -q -m 'Add the gate code'
+          printf 'Bell: by the shutter\n' > bell.md
+          git add bell.md
+          git commit -q -m 'Note the bell'
+          git switch -q main
+          printf 'The yard opens at five.\nDeliveries leave at six.\n' > yard.md
+          git commit -q -am 'Add the delivery window'
+          git branch -D gate >/dev/null
+        }
+      checks:
+        - name: The rescue branch exists at the former tip
+          run: git -C /home/learner/lab/exam-rescue/yard log -1 --format=%s rescue
+          expect: Note the bell
+        - name: main is unchanged and rescue names the lost tip
+          run: git -C /home/learner/lab/exam-rescue/yard log -1 --format=%s main && git -C /home/learner/lab/exam-rescue/yard log -1 --format=%s rescue
+          expect: |-
+            Add the delivery window
+            Note the bell
+        - name: The rescued branch has the gate code
+          run: git -C /home/learner/lab/exam-rescue/yard show rescue:gate.md
+          expect: "Gate code: 4821"
+        - name: The rescued branch has the bell note
+          run: git -C /home/learner/lab/exam-rescue/yard show rescue:bell.md
+          expect: "Bell: by the shutter"
+        - name: The rescued branch points to the original four-commit side line
+          run: git -C /home/learner/lab/exam-rescue/yard rev-list --count rescue
+          expect: "4"
+        - name: The rescue name exists and no commit was added
+          run: git -C /home/learner/lab/exam-rescue/yard branch --list rescue && git -C /home/learner/lab/exam-rescue/yard rev-list --count --all
+          expect: |-
+            rescue
+            5
+      solution: |
+        cd ~/lab/exam-rescue/yard
+        git reflog --all
+        git log --oneline --all
+        git branch rescue HEAD@{2}
+        git log -1 --oneline rescue
+
+    - id: p-revert-published-change
+      title: A published change reversed
+      goal: |
+        `~/lab/exam-published/day` is a clone of the shared bare repository `yard.git`. The mistaken commit `Write the gate code in the book` is already published, and clone `night` also has it.
+
+        Reverse that change with one new commit whose message is exactly `Remove the gate code`. Keep the original commit in history, keep branch `main`, remove tracked file `gate.md`, and push the repair so both `day` and `night` end at the same commit. Set the repair commit identity to `Ada Lovelace <ada@yard.example>` in `day` only.
+      hints:
+        - 'The target commit is named by its message in `git log --oneline`.'
+        - '`git revert --no-commit` applies the inverse without writing its commit yet.'
+        - '`git push` updates the shared branch after the new commit is made.'
+      folder: /home/learner/lab/exam-published/day
+      setup: |
+        [ -d /home/learner/lab/exam-published/day ] || {
+          mkdir -p /home/learner/lab/exam-published
+          cd /home/learner/lab/exam-published
+          git init -q --bare -b main yard.git
+          git clone -q yard.git day 2>/dev/null
+          cd /home/learner/lab/exam-published/day
+          git config set --local user.name 'Old Maintainer'
+          git config set --local user.email old@example.invalid
+          printf 'The yard opens at five.\n' > yard.md
+          git add yard.md
+          git commit -q -m 'Start the yard book'
+          printf 'Deck oven: 40 minutes\n' > oven.md
+          git add oven.md
+          git commit -q -m 'Add the oven list'
+          printf 'Gate code: 4821\n' > gate.md
+          git add gate.md
+          git commit -q -m 'Write the gate code in the book'
+          printf 'Deck oven: 40 minutes\nSecond deck: 50 minutes\n' > oven.md
+          git commit -q -am 'Add the second deck'
+          git push -q -u origin main
+          cd /home/learner/lab/exam-published
+          git clone -q yard.git night
+          git -C night config set --local user.name 'Night Baker'
+          git -C night config set --local user.email night@example.invalid
+        }
+      checks:
+        - name: gate.md is absent from the repaired main tree
+          run: git -C /home/learner/lab/exam-published/day ls-tree --name-only HEAD
+          expect: |-
+            oven.md
+            yard.md
+        - name: The inverse is a new commit with the requested message
+          run: git -C /home/learner/lab/exam-published/day log -1 --format=%s
+          expect: Remove the gate code
+        - name: The new inverse sits above the original published commit
+          run: git -C /home/learner/lab/exam-published/day log -3 --format=%s
+          expect: |-
+            Remove the gate code
+            Add the second deck
+            Write the gate code in the book
+        - name: The shared main ref has the repair tip
+          run: git -C /home/learner/lab/exam-published/yard.git log -1 --format=%s main
+          expect: Remove the gate code
+        - name: The night clone has fetched the repair tip
+          run: git -C /home/learner/lab/exam-published/night log -1 --format=%s && test "$(git -C /home/learner/lab/exam-published/night rev-parse HEAD)" = "$(git -C /home/learner/lab/exam-published/day rev-parse HEAD)" && printf synced
+          expect: |-
+            Remove the gate code
+            synced
+        - name: The repair commit has Ada's local identity
+          run: git -C /home/learner/lab/exam-published/day log -1 --format='%an <%ae>'
+          expect: Ada Lovelace <ada@yard.example>
+      solution: |
+        cd ~/lab/exam-published/day
+        git config set --local user.name 'Ada Lovelace'
+        git config set --local user.email ada@yard.example
+        git log --oneline
+        git revert --no-commit HEAD~1
+        git commit -m 'Remove the gate code'
+        git push origin main
+        git -C ../night pull --ff-only
