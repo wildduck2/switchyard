@@ -1,0 +1,593 @@
+id: branches-and-merging-exam
+title: "[[branches-and-merging]] exam: Branches and merging"
+intro: |
+  The practical part asks you to build and merge a branch, resolve a stopped merge, and copy a commit while recording its source.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-branch-ref
+    question: "You run `git branch oven-timer` and then make a commit. Which ref moves?"
+    options:
+      - text: "The branch named by `HEAD`, because creating a branch does not switch to it"
+        correct: true
+      - "Both branches, because they point at the same commit first"
+      - "`oven-timer`, because the newest branch becomes current"
+      - "Neither: Git requires a switch before every commit"
+    explain: "A commit updates the ref named by `HEAD`. Use `git switch -c oven-timer` when creating and switching should happen together."
+
+  - id: e-branch-start-point
+    question: "`main` has three commits. What does `git branch delivery-notes HEAD~2` point `delivery-notes` at?"
+    options:
+      - text: "The first commit, two parents behind `HEAD`"
+        correct: true
+      - "The commit before the newest one"
+      - "The current commit, because `git branch` ignores a start point"
+      - "A new commit whose parent is `HEAD`"
+    explain: "The second argument is a start point, and `HEAD~2` names the first of those three commits. The command creates a ref without making a commit."
+
+  - id: e-branch-switch-minus
+    question: "After switching from `main` to `oven-timer`, what does `git switch -` do?"
+    options:
+      - text: "Returns to the branch checked out before `oven-timer`"
+        correct: true
+      - "Switches to the branch whose name is a single hyphen"
+      - "Detaches `HEAD` at the previous branch's tip"
+      - "Checks out the previous commit on `oven-timer`"
+    explain: "The dash is shorthand for the previous branch, like `cd -` for a previous directory. It does not mean a parent commit."
+
+  - id: e-switch-refusal
+    question: "`git switch main` says `Your local changes to the following files would be overwritten by checkout`. Which action does not address that refusal?"
+    options:
+      - text: "Deleting the branch you are leaving with `git branch -d`"
+        correct: true
+      - "Committing the edit before switching"
+      - "Stashing the edit before switching"
+      - "Running `git restore` on the named file when the edit can be discarded"
+    explain: "The refusal protects an uncommitted edit in the working tree. Deleting a branch does not remove that edit, and Git will not delete the branch currently in use."
+
+  - id: e-branch-name-collision
+    question: "A branch named `kitchen/oven` already exists. Why can `git branch kitchen` fail with `cannot lock ref`?"
+    options:
+      - text: "The nested ref uses `kitchen` as a directory, so that path cannot also be a ref file"
+        correct: true
+      - "Git reserves the first component of every slash-separated branch name"
+      - "Branch names cannot share any characters before a slash"
+      - "The working tree already has a `kitchen` directory"
+    explain: "Refs are stored as paths. `refs/heads/kitchen/oven` makes `kitchen` a directory, which cannot at the same time be the file for `refs/heads/kitchen`."
+
+  - id: e-cmd-create-and-switch
+    kind: command
+    question: "Create a branch called `oven-timer` and switch to it in one command."
+    accept:
+      - git switch -c oven-timer
+      - git checkout -b oven-timer
+    pattern: '^git (switch -c|checkout -b) oven-timer$'
+    explain: "`git switch -c` is the newer form; `git checkout -b` is the older spelling for the same operation."
+
+  - id: e-merge-fast-forward
+    question: "`git merge --ff-only oven-timer` prints `Updating ...` followed by `Fast-forward`. What happened?"
+    options:
+      - text: "Git moved the current branch ref forward and updated the working tree without making a commit"
+        correct: true
+      - "Git made a merge commit with two parents but hid it from `git log`"
+      - "Git staged the changes and left `HEAD` where it was"
+      - "Git rebased `oven-timer` onto the current branch"
+    explain: "A fast-forward only moves the current branch pointer when it has no commits of its own. The resulting commit still has its original single parent."
+
+  - id: e-merge-diverged
+    question: "What does `fatal: Not possible to fast-forward, aborting.` tell you after `git merge --ff-only delivery-window`?"
+    options:
+      - text: "Both branches have commits the other does not, so the current ref cannot simply move forward"
+        correct: true
+      - "The files conflicted and are now waiting in an unmerged index"
+      - "The named branch does not exist"
+      - "Git has already made a merge commit and refused to update the working tree"
+    explain: "Diverged branches need an actual integration decision. The fast-forward refusal itself makes no changes and is not a file conflict."
+
+  - id: e-merge-parent-order
+    question: "You are on `main` and run `git merge --no-edit oven-timer`. The result is a merge commit. What does `HEAD^2` name?"
+    options:
+      - text: "The tip of `oven-timer`, the branch merged into `main`"
+        correct: true
+      - "The commit `main` was on before the merge"
+      - "The commit where the two branches split"
+      - "The second-newest commit reachable from `main`"
+    explain: "The first parent is the branch you were on, and the second parent is the tip merged in. `--first-parent` follows the former."
+
+  - id: e-merge-no-ff
+    question: "A branch is one commit ahead and could fast-forward. What does `git merge --no-ff --no-edit price-list` ensure?"
+    options:
+      - text: "Git makes a two-parent merge commit anyway, recording the integration"
+        correct: true
+      - "Git combines the branch changes into the index without updating `HEAD`"
+      - "Git refuses because the branches have not diverged"
+      - "Git copies the branch commit with a new hash and one parent"
+    explain: "`--no-ff` forbids a fast-forward and keeps an explicit merge commit, which can mark an integration as one unit in the history."
+
+  - id: e-merge-squash
+    question: "After `git merge --squash rota-sheet`, the output says `Squash commit -- not updating HEAD`. What is true?"
+    options:
+      - text: "The combined change is staged, but no commit was made and `HEAD` has not moved"
+        correct: true
+      - "A merge commit was created, but its second parent was omitted from the display"
+      - "The source branch was rebased onto the current branch"
+      - "The working tree is unchanged until `git merge --continue`"
+    explain: "A squash prepares the combined content for a commit you write yourself. The individual branch commits are not connected to the resulting commit."
+
+  - id: e-cmd-merge-ff-only
+    kind: command
+    question: "Merge `oven-timer` only if the current branch can fast-forward."
+    accept:
+      - git merge --ff-only oven-timer
+    pattern: '^git merge --ff-only oven-timer$'
+    explain: "`--ff-only` means fast-forward or fail; it will not create a merge commit if the branches have diverged."
+
+  - id: e-conflict-status
+    question: "During a merge, `git status --short` prints `UU rota.md`. What does `UU` tell you?"
+    options:
+      - text: "The path is unmerged in the index and the working tree has a conflict"
+        correct: true
+      - "The file is untracked and has been updated on both branches"
+      - "The file is staged in both the index and the working tree"
+      - "The file was deleted by both sides"
+    explain: "The two letters mark the unmerged state. The working file usually contains conflict markers, while the index holds multiple stages for the path."
+
+  - id: e-conflict-stages
+    question: "During a merge conflict, what does `git show :3:rota.md` print?"
+    options:
+      - text: "The version from the branch being merged in, the `theirs` side"
+        correct: true
+      - "The common base version"
+      - "The current branch's version, the `ours` side"
+      - "The working-tree file with its conflict markers"
+    explain: "For a merge, stage 1 is the base, stage 2 is ours, and stage 3 is theirs. The working file is read with `cat`, not with a stage prefix."
+
+  - id: e-conflict-list-unmerged
+    question: "Which command lists only paths that are still unmerged?"
+    options:
+      - text: "`git diff --name-only --diff-filter=U`"
+        correct: true
+      - "`git diff --cached --name-only`"
+      - "`git ls-files --stage`"
+      - "`git log --merge --name-only`"
+    explain: "The `U` diff filter selects unmerged paths. `git log --merge` instead lists commits on either side that touched a conflicted file."
+
+  - id: e-conflict-add-resolution
+    question: "After editing `rota.md` to the intended result, what does `git add rota.md` do during a merge?"
+    options:
+      - text: "It replaces the three unmerged index stages with one staged result"
+        correct: true
+      - "It creates the merge commit with the prepared message"
+      - "It removes the file from the working tree and keeps stage 2"
+      - "It clears `MERGE_HEAD` but leaves the conflict markers indexed"
+    explain: "Adding the resolved file marks that path resolved; `git ls-files -u` then prints nothing. `git merge --continue` is what finishes the merge."
+
+  - id: e-conflict-abort-vs-quit
+    question: "What is the key difference between `git merge --abort` and `git merge --quit` during a conflict?"
+    options:
+      - text: "`--abort` restores the pre-merge state; `--quit` forgets the merge but leaves the index and working tree as they are"
+        correct: true
+      - "`--quit` restores the pre-merge state; `--abort` leaves the conflicted index"
+      - "Both discard the conflict, but only `--quit` makes a commit"
+      - "`--abort` works only after staging a resolution"
+    explain: "`--quit` clears the merge operation state without restoring the files. After it removes `MERGE_HEAD`, `--abort` can no longer abort that merge."
+
+  - id: e-conflict-continue
+    question: "The conflict is resolved and staged. Which command concludes the merge using the prepared message?"
+    options:
+      - text: "`git merge --continue`"
+        correct: true
+      - "`git merge --skip`"
+      - "`git merge --quit`"
+      - "`git merge --resolve`"
+    explain: "`--continue` concludes the merge with the message in `.git/MERGE_MSG`. `--skip` is a rebase or cherry-pick action, not a merge resolution command."
+
+  - id: e-cmd-show-conflict-theirs
+    kind: command
+    question: "Read the `theirs` version of `rota.md` from stage 3 of a merge conflict."
+    accept:
+      - git show :3:rota.md
+    pattern: '^git show :3:rota\.md$'
+    explain: "Stage 3 is the incoming side during a merge. The colon, stage number, colon and path address that index entry."
+
+  - id: e-rebase-new-commits
+    question: "After `git rebase main` succeeds, the branch's commits keep their subjects but have new hashes. Why?"
+    options:
+      - text: "Each change was replayed with a new parent, so Git wrote new commit objects"
+        correct: true
+      - "Git renames commits whenever the branch moves to a new base"
+      - "The old commits were edited in place to add a parent"
+      - "Rebase copies only the tree and keeps the old commit object ids"
+    explain: "A commit's parent is part of the object. Replaying onto a different base changes the parent and therefore creates a different commit."
+
+  - id: e-rebase-orig-head
+    question: "What does `ORIG_HEAD` name immediately after a rebase?"
+    options:
+      - text: "The commit where the branch was before the rebase began"
+        correct: true
+      - "The new base that the branch was replayed onto"
+      - "The last commit successfully replayed"
+      - "The common ancestor of the branch and the new base"
+    explain: "`ORIG_HEAD` is written by commands that move a branch wholesale and provides the pre-operation position. `git log ORIG_HEAD` can inspect the old line."
+
+  - id: e-rebase-ours-theirs
+    question: "A rebase conflict occurs while replaying a commit onto `main`. Which side is stage 2 (`ours`)?"
+    options:
+      - text: "The new base, `main`'s version"
+        correct: true
+      - "The commit currently being replayed"
+      - "The common base before either side changed"
+      - "The original branch tip before rebase"
+    explain: "During a rebase, stage 2 is the new base and stage 3 is your commit being replayed. This is inverted from the usual merge intuition."
+
+  - id: e-rebase-skip
+    question: "A replay stops on a commit that is no longer wanted, and later commits should still be replayed. What does `git rebase --skip` do?"
+    options:
+      - text: "Drops the stopped commit and carries on with the remaining replay instructions"
+        correct: true
+      - "Restores the branch to its position before the rebase"
+      - "Keeps the stopped change but discards all later commits"
+      - "Stages the conflict resolution and makes the stopped commit"
+    explain: "`--skip` drops the commit that stopped and proceeds. `--abort` instead abandons the entire rebase and returns to the starting point."
+
+  - id: e-rebase-autostash
+    question: "A rebase refuses with `You have unstaged changes`. What does `git rebase --autostash main` do?"
+    options:
+      - text: "Temporarily stashes the edit, replays the branch, then applies the edit again"
+        correct: true
+      - "Commits the edit before replay and amends it afterwards"
+      - "Drops the edit so the rebase can start cleanly"
+      - "Leaves a regular stash entry that must be popped before the rebase finishes"
+    explain: "An autostash is applied after the replay, and ordinarily is not left in `git stash list`. If applying it conflicts, the stash remains for you to handle."
+
+  - id: e-rebase-continue
+    question: "You resolve a rebase conflict and run `git add rota.md`. What command tells the sequencer to make that replayed commit and proceed?"
+    options:
+      - text: "`git rebase --continue`"
+        correct: true
+      - "`git merge --continue`"
+      - "`git rebase --quit`"
+      - "`git commit --amend`"
+    explain: "After staging the resolved path, `--continue` makes the replayed commit and proceeds to the next instruction, if there is one."
+
+  - id: e-cmd-rebase-abort
+    kind: command
+    question: "Return a stopped rebase to the state from before the replay began."
+    accept:
+      - git rebase --abort
+    pattern: '^git rebase --abort$'
+    explain: "`--abort` undoes the replay and checks out the original branch at its starting commit."
+
+  - id: e-cherry-pick-new-commit
+    question: "A cherry-pick succeeds on `main`. What happened to the source commit on `hotfix`?"
+    options:
+      - text: "It remains on `hotfix`; `main` has a new commit carrying the change with a different parent and hash"
+        correct: true
+      - "It moved from `hotfix` to `main`, so only one commit remains"
+      - "It became the second parent of a merge commit on `main`"
+      - "It was removed from `hotfix` after its tree was copied"
+    explain: "Cherry-pick applies the source commit's change and commits it on the current branch. The original commit and its branch are untouched."
+
+  - id: e-cherry-pick-x
+    question: "What does `git cherry-pick -x hotfix~1` add to the new commit?"
+    options:
+      - text: "A message trailer naming the source commit's full hash"
+        correct: true
+      - "A second parent pointing to the source commit"
+      - "A lightweight tag on the source commit"
+      - "A ref that Git updates whenever the source branch moves"
+    explain: "The trailer is plain text at the bottom of the message. It records provenance for a reader but is not a link Git follows or verifies."
+
+  - id: e-cherry-pick-range-order
+    question: "What order does `git cherry-pick sweep~2..sweep` apply the two commits in?"
+    options:
+      - text: "Oldest first, leaving the newest of the two at `HEAD`"
+        correct: true
+      - "Newest first, leaving the oldest at `HEAD`"
+      - "It includes `sweep~2` and applies three commits"
+      - "It merges `sweep` and keeps both original commit objects as parents"
+    explain: "The range excludes its left endpoint, and cherry-pick applies the included commits oldest first."
+
+  - id: e-pick-conflict-head
+    question: "During a stopped cherry-pick, what does `.git/CHERRY_PICK_HEAD` contain?"
+    options:
+      - text: "The hash of the commit currently being applied"
+        correct: true
+      - "The common ancestor used as the merge base"
+      - "The hash of the current branch before the pick began"
+      - "The hash of the new commit that will be made by `--continue`"
+    explain: "The ref records the picked commit and is what `git cherry-pick --continue` uses when it makes the commit."
+
+  - id: e-lightweight-tag
+    question: "`git cat-file -t v1.0` prints `commit`. What does that say about `v1.0`?"
+    options:
+      - text: "It is a lightweight tag that points straight at a commit"
+        correct: true
+      - "It is an annotated tag with an empty message"
+      - "It is a branch because branches point directly at commits"
+      - "It is an annotated tag, and `cat-file` always peels tags first"
+    explain: "An annotated tag has an object of its own, so `cat-file -t` reports `tag`. A lightweight tag resolves directly to its commit."
+
+  - id: e-cmd-cherry-pick-x
+    kind: command
+    question: "Copy the commit named by `hotfix~1` onto the current branch and record its source in the message."
+    accept:
+      - git cherry-pick -x hotfix~1
+    pattern: '^git cherry-pick -x hotfix~1$'
+    explain: "`-x` adds the source hash trailer to the commit message."
+
+  - id: e-detached-head-value
+    question: "After `git switch --detach v1.0`, what does `.git/HEAD` hold?"
+    options:
+      - text: "The commit hash directly, rather than a `ref: refs/heads/...` line"
+        correct: true
+      - "The tag name `v1.0` as a symbolic ref"
+      - "The name of the last branch checked out"
+      - "An empty file until the next commit"
+    explain: "Detached `HEAD` names a commit directly. `git symbolic-ref HEAD` fails and `git branch --show-current` prints nothing in that state."
+
+  - id: e-detached-commit
+    question: "You commit while detached and then switch to `main`. Why does Git warn that one commit is being left behind?"
+    options:
+      - text: "No branch ref points to the detached commit, so moving `HEAD` makes it unreachable from branches"
+        correct: true
+      - "The commit was never written to the object database"
+      - "Git automatically moves the commit onto `main` but warns about the changed parent"
+      - "The commit has no parent, as if it came from an orphan branch"
+    explain: "The commit is real and can be found in the reflog, but no branch follows it. Creating a branch at it keeps it reachable."
+
+  - id: e-detached-rescue
+    question: "A detached commit was left behind and appears at `HEAD@{1}`. How can it be made reachable again?"
+    options:
+      - text: "Create a branch with `git branch rescue 'HEAD@{1}'`"
+        correct: true
+      - "Run `git switch rescue`, which recreates the last unnamed commit"
+      - "Run `git restore --source=HEAD@{1}` to attach the commit to a branch"
+      - "Run `git merge --abort`, which moves the branch back to it"
+    explain: "A ref is all the commit needs. `git branch` can use the reflog expression or the hash printed in the warning as its start point."
+
+  - id: e-orphan-switch-vs-checkout
+    question: "What is the working-tree difference between `git switch --orphan recipes` and `git checkout --orphan scratch`?"
+    options:
+      - text: "`switch --orphan` empties the working tree; `checkout --orphan` keeps and stages the existing files as additions"
+        correct: true
+      - "`switch --orphan` stages current files; `checkout --orphan` empties the working tree"
+      - "Both keep the files but leave them untracked"
+      - "Both empty the working tree and create an initial commit"
+    explain: "Both make an unborn branch with no commits. The difference is whether the existing files and index are cleared or retained as additions."
+
+  - id: e-cmd-switch-detach
+    kind: command
+    question: "Check out the tag `v1.0` without being on a branch."
+    accept:
+      - git switch --detach v1.0
+      - git checkout --detach v1.0
+    pattern: '^git (switch|checkout) --detach v1\.0$'
+    explain: "Both explicit forms detach `HEAD` at the tagged commit."
+
+  - id: e-audit-merged
+    question: "`git branch --merged main` lists `oven-timer`. What does that establish?"
+    options:
+      - text: "Its tip is an ancestor of `main`, so all its commits are reachable from `main`"
+        correct: true
+      - "Git recorded that the `oven-timer` branch was merged with `git merge`"
+      - "Its tip is exactly the same commit as `main`"
+      - "The branch has no commits"
+    explain: "The test is about reachability, not which command produced the history. Fast-forwarded and rebased work can both pass it."
+
+  - id: e-audit-head-default
+    question: "Why can `git branch --merged` list different branches after switching from `main` to `sweep`?"
+    options:
+      - text: "Without an argument it checks ancestry against `HEAD`, so changing the current branch changes the comparison"
+        correct: true
+      - "It checks against the upstream, which changes when the branch changes"
+      - "It lists only branches newer than the current one"
+      - "It sorts branches by the current branch's commit date"
+    explain: "`HEAD` is the default comparison commit. Use `git branch --merged main` when a repeatable answer should always be about `main`."
+
+  - id: e-audit-contains
+    question: "A fix is in commit `8c2ed63`. Which command lists branches that can reach it?"
+    options:
+      - text: "`git branch --contains 8c2ed63`"
+        correct: true
+      - "`git branch --merged 8c2ed63`"
+      - "`git branch --points-at 8c2ed63`"
+      - "`git branch -vv 8c2ed63`"
+    explain: "`--contains` asks which branches include the commit in their history. `--points-at` is narrower and requires the branch tip to be exactly that commit."
+
+  - id: e-audit-upstream-detail
+    question: "What does `git branch -vv` show that `git branch -v` does not?"
+    options:
+      - text: "The name of each branch's upstream, alongside any ahead or behind count"
+        correct: true
+      - "The tip hash and subject line"
+      - "Remote-tracking branches only"
+      - "The date of the last commit on each branch"
+    explain: "`-v` already shows the ahead or behind count for a branch with an upstream. `-vv` adds the upstream's name."
+
+  - id: e-audit-points-at
+    question: "`git branch --points-at main` lists `main` and `release/1.0`. What does that mean?"
+    options:
+      - text: "Those branch refs point exactly at the commit named by `main`"
+        correct: true
+      - "Those branches contain every commit reachable from `main` and no others"
+      - "Those branches have been merged into `main` using a merge commit"
+      - "Those branches are both tracking the same remote"
+    explain: "`--points-at` compares each branch tip directly to the named commit. `--contains` would include branches whose tips are later but whose history includes it."
+
+practical:
+  tasks:
+    - id: p-merge-a-branch
+      title: A merged timer branch
+      goal: |
+        In `/home/learner/lab/exam-merge/`, create a branch named `timer-work` from `main`. Add `timer.md` with the single line `Timer runs from the wall socket.` and commit it with the message `Describe the timer`.
+
+        Merge `timer-work` into `main` with a merge commit, using the message `Merge timer work`. Leave `main` checked out with a clean working tree. The merge commit must have two parents and both branch names must remain.
+      hints:
+        - '`git switch -c` creates the branch and switches to it.'
+        - '`git merge --no-ff` keeps a merge commit when fast-forward is possible.'
+        - '`git show -s --format` can inspect the subject and parents.'
+      folder: /home/learner/lab/exam-merge
+      setup: |
+        [ -d /home/learner/lab/exam-merge ] || {
+          mkdir -p /home/learner/lab/exam-merge
+          cd /home/learner/lab/exam-merge
+          git init -b main -q
+          git config set --local user.name 'Ada Lovelace'
+          git config set --local user.email ada@yard.example
+          printf 'The yard opens at five.\n' > yard.md
+          git add yard.md
+          git commit -q -m 'Start the yard book'
+        }
+      checks:
+        - name: The timer branch and main both exist
+          run: git -C /home/learner/lab/exam-merge branch --format='%(refname:short)'
+          expect: |
+            main
+            timer-work
+        - name: The integration is recorded as a merge commit
+          run: git -C /home/learner/lab/exam-merge show -s --format='%s' HEAD && git -C /home/learner/lab/exam-merge show -s --format='%P' HEAD | awk '{print NF}'
+          expect: |
+            Merge timer work
+            2
+        - name: The timer file has the required contents
+          run: git -C /home/learner/lab/exam-merge show main:timer.md
+          expect: |
+            Timer runs from the wall socket.
+        - name: The branch tip is reachable from main
+          run: git -C /home/learner/lab/exam-merge merge-base --is-ancestor timer-work main && echo yes
+          expect: yes
+        - name: The timer commit is the first parent of the merge
+          run: git -C /home/learner/lab/exam-merge show -s --format='%s' HEAD^2
+          expect: Describe the timer
+        - name: The merge is authored by the required learner identity
+          run: git -C /home/learner/lab/exam-merge show -s --format='%s%n%an <%ae>' HEAD
+          expect: |-
+            Merge timer work
+            Ada Lovelace <ada@yard.example>
+        - name: Main is checked out with no tracked changes
+          run: git -C /home/learner/lab/exam-merge branch --show-current && git -C /home/learner/lab/exam-merge show -s --format='%s' HEAD && git -C /home/learner/lab/exam-merge status --short --untracked-files=no
+          expect: |
+            main
+            Merge timer work
+      solution: |
+        cd ~/lab/exam-merge
+        git switch -c timer-work
+        printf 'Timer runs from the wall socket.\n' > timer.md
+        git add timer.md
+        git commit -q -m 'Describe the timer'
+        git switch main
+        git merge --no-ff -m 'Merge timer work' timer-work
+
+    - id: p-resolve-rota-conflict
+      title: A resolved rota merge
+      goal: |
+        In `/home/learner/lab/exam-conflict/`, merge `night-rota` into `main`. Resolve `rota.md` so it contains exactly `Monday: Day Baker`, `Tuesday: Day Baker`, and `Wednesday: Day Baker and Night Baker`, each on its own line.
+
+        Finish the merge with the message `Merge the night rota`. Leave no merge in progress, no unmerged index entries, and no tracked changes. Your merge commit must be made by `Ada Lovelace <ada@yard.example>`.
+      hints:
+        - '`git status` and `git ls-files -u` show the stopped merge state.'
+        - '`git add` marks a resolved path; `git merge --continue` finishes the merge.'
+        - '`git show -s --format` can check the merge message and parents.'
+      folder: /home/learner/lab/exam-conflict
+      setup: |
+        [ -d /home/learner/lab/exam-conflict ] || {
+          CONFLICT_DIR=/home/learner/lab/exam-conflict
+          @include shared/conflict-start.sh
+          git -C /home/learner/lab/exam-conflict config set --local user.name 'Ada Lovelace'
+          git -C /home/learner/lab/exam-conflict config set --local user.email ada@yard.example
+        }
+      checks:
+        - name: The merged rota keeps both Wednesday assignments
+          run: git -C /home/learner/lab/exam-conflict show main:rota.md
+          expect: |
+            Monday: Day Baker
+            Tuesday: Day Baker
+            Wednesday: Day Baker and Night Baker
+        - name: Main records the requested merge message
+          run: git -C /home/learner/lab/exam-conflict show -s --format='%s' HEAD
+          expect: Merge the night rota
+        - name: The merge commit has two parents
+          run: git -C /home/learner/lab/exam-conflict show -s --format='%P' HEAD | awk '{print NF}'
+          expect: 2
+        - name: The incoming branch commit is the second parent
+          run: git -C /home/learner/lab/exam-conflict show -s --format='%s' HEAD^2
+          expect: Put the night shift on Wednesday
+        - name: The merge commit has the required identity
+          run: git -C /home/learner/lab/exam-conflict show -s --format='%an <%ae>' HEAD
+          expect: Ada Lovelace <ada@yard.example>
+        - name: No unmerged index entries remain
+          run: git -C /home/learner/lab/exam-conflict show -s --format='%s' HEAD && git -C /home/learner/lab/exam-conflict ls-files -u | wc -l | tr -d ' '
+          expect: |
+            Merge the night rota
+            0
+        - name: The merge is finished and the tracked tree is clean
+          run: git -C /home/learner/lab/exam-conflict show -s --format='%s' HEAD; git -C /home/learner/lab/exam-conflict rev-parse --verify MERGE_HEAD 2>/dev/null || echo no-merge; git -C /home/learner/lab/exam-conflict status --short --untracked-files=no
+          expect: |
+            Merge the night rota
+            no-merge
+      solution: |
+        cd ~/lab/exam-conflict
+        git merge --no-edit night-rota
+        printf 'Monday: Day Baker\nTuesday: Day Baker\nWednesday: Day Baker and Night Baker\n' > rota.md
+        git add rota.md
+        git commit -m 'Merge the night rota'
+
+    - id: p-backport-with-proof
+      title: A backported oven list
+      goal: |
+        In `/home/learner/lab/exam-pick/`, copy the `Add the oven list` commit from `hotfix` onto `main` with `git cherry-pick -x`. Keep `hotfix` unchanged. The new commit must keep the subject `Add the oven list` and include the trailer naming the source commit.
+
+        Make an annotated tag named `v1.0` on the new `main` tip with the message `Release 1.0: oven list`. Leave `main` checked out with a clean tracked tree. The copy keeps the author it already had, records you as its committer, and the tag is made by `Ada Lovelace <ada@yard.example>`.
+      hints:
+        - '`git log --oneline hotfix` identifies the commit; `hotfix~2` is the oldest of its three commits.'
+        - '`-x` records the source in the new commit message.'
+        - '`git tag -a` makes an annotated tag, and `git cat-file -t` reports its object type.'
+      folder: /home/learner/lab/exam-pick
+      setup: |
+        [ -d /home/learner/lab/exam-pick ] || {
+          PICK_DIR=/home/learner/lab/exam-pick
+          @include shared/pick-start.sh
+          git -C /home/learner/lab/exam-pick config set --local user.name 'Ada Lovelace'
+          git -C /home/learner/lab/exam-pick config set --local user.email ada@yard.example
+        }
+      checks:
+        - name: The copied commit has the requested subject and a source trailer
+          run: git -C /home/learner/lab/exam-pick show -s --format='%s%n%b' HEAD | sed '/^$/d'
+          match: '^Add the oven list\n\(cherry picked from commit [0-9a-f]{40}\)$'
+        - name: The copied file is present on main
+          run: git -C /home/learner/lab/exam-pick show main:oven.md
+          expect: |
+            Deck oven: 40 minutes
+        - name: The cherry-pick added one commit to main
+          run: git -C /home/learner/lab/exam-pick rev-list --count main
+          expect: 4
+        - name: The source branch still points to its original commit
+          run: git -C /home/learner/lab/exam-pick show -s --format='%s' HEAD && git -C /home/learner/lab/exam-pick show -s --format='%s' hotfix~2
+          expect: |
+            Add the oven list
+            Add the oven list
+        - name: The copy keeps the original author and records the learner as its committer
+          run: git -C /home/learner/lab/exam-pick show -s --format='%an <%ae>%n%cn <%ce>' HEAD
+          expect: |-
+            Hillside Bakery <bakery@example.com>
+            Ada Lovelace <ada@yard.example>
+        - name: The release tag is annotated and carries its message
+          run: git -C /home/learner/lab/exam-pick cat-file -t v1.0 && git -C /home/learner/lab/exam-pick for-each-ref --format='%(contents:subject)' refs/tags/v1.0
+          expect: |
+            tag
+            Release 1.0: oven list
+        - name: The release tag records the required tagger
+          run: git -C /home/learner/lab/exam-pick for-each-ref --format='%(taggername) %(taggeremail)' refs/tags/v1.0
+          expect: Ada Lovelace <ada@yard.example>
+        - name: Main is checked out with no tracked changes
+          run: git -C /home/learner/lab/exam-pick branch --show-current && git -C /home/learner/lab/exam-pick show -s --format='%s' HEAD && git -C /home/learner/lab/exam-pick status --short --untracked-files=no
+          expect: |
+            main
+            Add the oven list
+      solution: |
+        cd ~/lab/exam-pick
+        git cherry-pick -x hotfix~2
+        git tag -a v1.0 -m 'Release 1.0: oven list'
