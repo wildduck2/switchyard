@@ -547,7 +547,7 @@ $ act push --eventpath events/tag-push.json -P self-hosted=-self-hosted --env RE
 [tag release/release] 🏁  Job succeeded
 ```
 
-`act push --eventpath` feeds that event to the workflow, and the workflow's `tags: ["v*"]` filter is satisfied by the ref in it. Then the job prints what it was given: `event push ref refs/tags/v1.1.0 type tag`, and `sha f2e78835cf12…` — wait for it — `is a tag`. The second step takes the version out of the ref with `${GITHUB_REF#refs/tags/v}` and nothing else: no argument, no file, no guess. `1.1.0`, and the metadata that follows is the same eight lines `meta.sh` printed by hand.
+`act push --eventpath` feeds that event to the workflow, and the ref in it satisfies the workflow's `tags: ["v*"]` filter — on GitHub that filter is what decides whether a run starts at all; locally `act` reads it and runs the job either way, so here it is documentation. Then the job prints what it was given: `event push ref refs/tags/v1.1.0 type tag`, and `sha f2e78835cf12…` — wait for it — `is a tag`. The second step takes the version out of the ref with `${GITHUB_REF#refs/tags/v}` and nothing else: no argument, no file, no guess. `1.1.0`, and the metadata that follows is the same eight lines `meta.sh` printed by hand.
 
 That is the whole shape of a release pipeline. A human decides to release and makes a signed tag; the tag is the event; the pipeline derives everything else. Nothing in the job needs to be told what version it is building, which means nothing in the job can be told the wrong one.
 
