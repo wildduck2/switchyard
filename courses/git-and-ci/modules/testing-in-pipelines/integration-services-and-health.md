@@ -631,7 +631,7 @@ $ tail -n 12 .github/workflows/machine.yml
           cd "$REPO"
           bash tools/store.sh 127.0.0.1 6379 PING
 
-$ act push -W .github/workflows/machine.yml -P self-hosted=-self-hosted --env REPO=$L/work 2>&1 | grep -E "docker (create|run) image|health of|Run Main|\| |Success|Failure|Job "
+$ act push -W .github/workflows/machine.yml -P self-hosted=-self-hosted --env REPO="$PWD" 2>&1 | grep -E "docker (create|run) image|health of|Run Main|\| |Success|Failure|Job "
 [machine/integration]   ✅  Success - Set up job
 [machine/integration] ⭐ Run Main asking for a service nobody started
 [machine/integration]   | tools/store.sh: connect: Connection refused
@@ -642,7 +642,7 @@ $ act push -W .github/workflows/machine.yml -P self-hosted=-self-hosted --env RE
 Error: Job 'integration' failed
 ```
 
-This job declares the store exactly as `ci.yml` does. The one difference is `runs-on: self-hosted`: the job runs on the machine rather than in a container. Read what the runner then does, which is nothing. No network named after the job, no service container, no health lines, and `Set up job` succeeds in silence. The step that follows asks `127.0.0.1:6379` for a `PING` and gets `Connection refused`.
+This job declares the store exactly as `ci.yml` does. The one difference is `runs-on: self-hosted`: the job runs on the machine rather than in a container, in a working directory of the runner's own — which is why the step begins by changing into the repository, and why the run has to pass that path in as `REPO`. Read what the runner then does, which is nothing. No network named after the job, no service container, no health lines, and `Set up job` succeeds in silence. The step that follows asks `127.0.0.1:6379` for a `PING` and gets `Connection refused`.
 
 Nothing warned anybody. The declaration was read, accepted and ignored, because this runner creates service containers only for a job that is itself a container. That is worth knowing by name, because it is the kind of gap that wastes an afternoon: a workflow that is correct on the hosted service fails here in a step that does not mention services at all, and the only clue in the log is a refused connection.
 
@@ -671,7 +671,7 @@ jobs:
         if: always()
         run: docker rm -f own-store
 
-$ act push -W .github/workflows/own.yml -P self-hosted=-self-hosted --env REPO=$L/work 2>&1 | grep -E "Run Main|\| |Success - Main|Failure - Main|Job "
+$ act push -W .github/workflows/own.yml -P self-hosted=-self-hosted --env REPO="$PWD" 2>&1 | grep -E "Run Main|\| |Success - Main|Failure - Main|Job "
 [own/integration] ⭐ Run Main the service this job starts for itself
 [own/integration]   | wait: 127.0.0.1:6382 answered PING on try 2
 [own/integration]   ✅  Success - Main the service this job starts for itself [338.379667ms]
