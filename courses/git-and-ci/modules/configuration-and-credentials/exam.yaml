@@ -1,0 +1,529 @@
+id: configuration-and-credentials-exam
+title: "[[configuration-and-credentials]] exam: Configuration and credentials"
+intro: |
+  The practical part asks you to resolve competing configuration, use a credential helper without exposing a real secret, and make a safe, temporary exception for a repository or transport.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-scope-order
+    question: "A global and a local `user.email` both exist. Which one does a normal commit use?"
+    options:
+      - text: "The local value, because narrower scopes override broader ones"
+        correct: true
+      - "The global value, because it is read after the local file"
+      - "Both, with one used for author and one for committer"
+      - "Neither, until one value is unset"
+    explain: "Git reads system, global, local, worktree and command scopes in that order; the last value wins."
+  - id: e-command-scope
+    question: "What scope does `git -c user.email=stand-in@yard.example config get --show-scope user.email` report?"
+    options:
+      - text: "`command`"
+        correct: true
+      - "`local`"
+      - "`global`"
+      - "`worktree`"
+    explain: "`-c` supplies a value for that command in the highest configuration scope."
+  - id: e-include-origin
+    question: "An `includeIf` in the global file brings in `user.email`. What scope does Git report for that included value?"
+    options:
+      - text: "`global`, because included settings take the scope of the file that includes them"
+        correct: true
+      - "`local`, because the included file is under the repository directory"
+      - "`include`, a separate scope"
+      - "`command`, because Git reads it only when the condition matches"
+    explain: "The origin can name the included file while the scope stays global."
+  - id: e-config-include-expansion
+    question: "Why does `git config list --global` omit values from an included file, while `--includes` shows them?"
+    options:
+      - text: "Naming a specific config file turns include processing off unless `--includes` turns it back on"
+        correct: true
+      - "Includes only work for local configuration"
+      - "`--global` prints names but never values"
+      - "The included values are hidden when their scope is global"
+    explain: "The global query names one file; `--includes` asks Git to expand its include directives."
+  - id: e-config-bool
+    question: "A script needs `pull.rebase` as a normalised true or false value. Which query does the lesson use?"
+    options:
+      - text: "`git config get --type=bool pull.rebase`"
+        correct: true
+      - "`git config get --type=int pull.rebase`"
+      - "`git config list --show-origin pull.rebase`"
+      - "`git var GIT_PULL_REBASE`"
+    explain: "`--type=bool` normalises spellings such as `yes`, `on`, `1` and an empty value."
+  - id: e-url-config
+    question: "A setting is written as `http.https://example.com.sslVerify`. How can a query ask which value applies to a particular URL?"
+    options:
+      - text: "`git config get --url https://example.com/x http.sslVerify`"
+        correct: true
+      - "`git config get --regexp https://example.com/x http.sslVerify`"
+      - "`git config list --url http.sslVerify`"
+      - "`git var http.sslVerify https://example.com/x`"
+    explain: "`--url` applies the URL matching rules and chooses the longest matching prefix."
+  - id: e-alias-shadow
+    question: "You set `alias.log` to `log --format=nonsense`. What does `git log -1` run?"
+    options:
+      - text: "The built-in `log`; an alias cannot shadow a built-in command"
+        correct: true
+      - "The alias, because repository aliases take precedence"
+      - "Both the alias and the built-in in sequence"
+      - "Neither; Git rejects every alias named after a built-in"
+    explain: "Git aliases expand only when the name does not already identify a built-in command."
+  - id: e-alias-arguments
+    question: "A plain alias is `recent = log --oneline`. What happens to `git recent -2`?"
+    options:
+      - text: "`-2` is appended to the expanded `log --oneline` command"
+        correct: true
+      - "The alias discards all arguments"
+      - "Git passes `-2` to the shell before expanding the alias"
+      - "Git treats `-2` as a revision before finding the alias"
+    explain: "Arguments supplied after the alias name are added to the expanded Git command."
+  - id: e-shell-alias-prefix
+    question: "A shell alias needs to act on the directory from which it was invoked, even after Git moves to the work-tree top. Which value helps it recover that location?"
+    options:
+      - text: "`GIT_PREFIX`"
+        correct: true
+      - "`GIT_DIR`"
+      - "`GIT_INDEX_FILE`"
+      - "`GIT_EXEC_PATH`"
+    explain: "The shell-alias lesson uses `GIT_PREFIX` to find where the learner was standing."
+  - id: e-alias-list
+    question: "Which command lists alias names Git can run?"
+    options:
+      - text: "`git --list-cmds=alias`"
+        correct: true
+      - "`git help -g`"
+      - "`git --exec-path`"
+      - "`git config list --show-scope`"
+    explain: "`--list-cmds=alias` lists aliases; `--exec-path` instead prints where Git looks for its own commands."
+  - id: e-external-command
+    question: "A program named `git-stalls` is on `PATH`. How can Git invoke it?"
+    options:
+      - text: "As `git stalls`, because a `git-<name>` program on `PATH` can supply a command"
+        correct: true
+      - "Only after adding it to `.git/config` as an alias"
+      - "Only by copying it into `.git/objects`"
+      - "As `git --exec-path stalls`, which runs every external command"
+    explain: "Git command discovery includes external programs whose names begin with `git-`."
+  - id: e-env-upward-search
+    question: "From a subdirectory, Git finds a repository by what default search?"
+    options:
+      - text: "Walking up through parent directories until it finds `.git` or runs out of parents"
+        correct: true
+      - "Searching downwards for every `.git` directory"
+      - "Reading a repository list from the global config"
+      - "Requiring `GIT_DIR` to be set"
+    explain: "`GIT_CEILING_DIRECTORIES` can stop that upward search at a chosen boundary."
+  - id: e-env-git-dir-tree
+    question: "`GIT_DIR` names a repository, but `GIT_WORK_TREE` is unset. Where does Git treat the working tree as being?"
+    options:
+      - text: "The directory where the command was run"
+        correct: true
+      - "The directory containing the repository"
+      - "Nowhere; every command that reads history fails"
+      - "The path stored in the last commit"
+    explain: "Set `GIT_WORK_TREE` as well, or use `git -C` to run in the intended checkout."
+  - id: e-env-index
+    question: "A file is added with `GIT_INDEX_FILE=../scratch.index git add one.md`. What does ordinary `git status` report if the real index was clean?"
+    options:
+      - text: "`one.md` is untracked, because the real index was not changed"
+        correct: true
+      - "`one.md` is staged in the real index"
+      - "`one.md` is committed automatically"
+      - "Git refuses to create an alternate index"
+    explain: "`GIT_INDEX_FILE` replaces `.git/index` for the command it is given."
+  - id: e-env-global
+    question: "What does setting `GIT_CONFIG_GLOBAL=/dev/null` do for a Git command?"
+    options:
+      - text: "It makes that command read an empty file in place of the user's global config"
+        correct: true
+      - "It disables local and system configuration too"
+      - "It writes all settings to `/dev/null`"
+      - "It turns every config value into command scope"
+    explain: "The lesson uses `/dev/null` to run as if the account had no global configuration."
+  - id: e-env-injected-scope
+    question: "Settings supplied with `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_0` and `GIT_CONFIG_VALUE_0` appear in which scope?"
+    options:
+      - text: "`command`, above values from configuration files"
+        correct: true
+      - "`global`, inside `~/.gitconfig`"
+      - "`local`, inside `.git/config`"
+      - "`system`, replacing `/etc/gitconfig`"
+    explain: "The injected settings have command scope and are inherited by Git commands run beneath the process."
+  - id: e-env-bare
+    question: "A bare repository has no working tree. Which kind of operation still works?"
+    options:
+      - text: "Reading history with `git log`"
+        correct: true
+      - "`git status`"
+      - "Comparing a working file with the index"
+      - "Staging a path with `git add`"
+    explain: "History commands work against the object database; commands needing working files fail with `this operation must be run in a work tree`."
+  - id: e-credential-fields
+    question: "With no helper configured, `git credential fill` receives `url=https://yard.example/team/yard.git`. Which fields does Git derive before asking for a password?"
+    options:
+      - text: "`protocol=https`, `host=yard.example` and `path=team/yard.git`"
+        correct: true
+      - "`protocol=https`, `host=yard.example` and `path=/`"
+      - "`host=yard.example`, `username=team` and `password=yard.git`"
+      - "Only the original `url=` line; it is never split"
+    explain: "Git parses the URL into protocol, host and path; path is not sent to helpers by default unless `credential.useHttpPath` is enabled."
+  - id: e-credential-approve
+    question: "A credential has worked and should be remembered by configured helpers. Which operation records that result?"
+    options:
+      - text: "`git credential approve`"
+        correct: true
+      - "`git credential reject`"
+      - "`git credential fill`"
+      - "`git credential verify`"
+    explain: "`approve` sends the `store` operation to the configured helpers; `reject` sends `erase`."
+  - id: e-credential-path-default
+    question: "Why might two HTTPS paths on one host receive the same credential?"
+    options:
+      - text: "`credential.useHttpPath` is off by default, so helpers match the host without the URL path"
+        correct: true
+      - "Git removes the host from every credential request"
+      - "Helpers always match only the username"
+      - "Git stores one credential per repository object id"
+    explain: "Setting `credential.useHttpPath` makes the path part of the credential context."
+  - id: e-credential-helper-order
+    question: "The first configured helper returns both a username and password. What happens to the next helper?"
+    options:
+      - text: "It is not consulted because Git has a complete credential"
+        correct: true
+      - "It receives the first helper's password and must approve it"
+      - "It always runs once to erase any older value"
+      - "Git ignores the first answer and asks askpass"
+    explain: "Git stops consulting helpers once it has the fields needed to fill the credential."
+  - id: e-credential-failed-push
+    question: "An authentication attempt fails. Which helper operation tells configured helpers to forget that credential?"
+    options:
+      - text: "`erase`"
+        correct: true
+      - "`store`"
+      - "`get`"
+      - "`reject` as the helper operation name"
+    explain: "The Git command is `git credential reject`; the protocol operation sent to helpers is `erase`."
+  - id: e-credential-url-scope
+    question: "A setting is written under `credential.https://yard.example/team`. Which command asks whether it applies to a URL?"
+    options:
+      - text: "`git config get --url https://yard.example/other/x credential.helper`"
+        correct: true
+      - "`git config get --regexp https://yard.example/other/x credential.helper`"
+      - "`git credential fill --url https://yard.example/other/x`"
+      - "`git config list --local --url`"
+    explain: "The URL-aware config query resolves the longest matching prefix; a different path may not match this narrower setting."
+  - id: e-store-plaintext
+    question: "What protects the credentials written by `git credential-store`?"
+    options:
+      - text: "File permissions only; the credential text itself is plain text"
+        correct: true
+      - "Git encrypts the file with the repository's object hash"
+      - "The helper stores only a one-way hash of the password"
+      - "The file is unreadable even by its owner"
+    explain: "Anyone who can read the store file can read its credentials, so its permissions matter."
+  - id: e-cache-expiry
+    question: "What does `git credential-cache --timeout=60` control?"
+    options:
+      - text: "How many seconds the cached credential remains available before expiry"
+        correct: true
+      - "How long Git waits for a helper to start"
+      - "The cache socket's file mode"
+      - "How many credentials the daemon can hold"
+    explain: "The cache is a short-lived daemon; `--timeout` sets the credential lifetime."
+  - id: e-cache-socket-mode
+    question: "Why does the cache helper refuse a socket directory with mode `0755`?"
+    options:
+      - text: "The directory is readable by other users, so the helper will not use it"
+        correct: true
+      - "The directory needs execute permission removed from its owner"
+      - "The cache daemon only accepts directories owned by root"
+      - "Mode `0755` means the directory is missing"
+    explain: "The helper refuses a socket directory others can read; the lesson deliberately starts with that unsafe mode."
+  - id: e-cache-exit
+    question: "What does `git credential-cache exit` do when no daemon is running?"
+    options:
+      - text: "It exits without starting a daemon"
+        correct: true
+      - "It starts a daemon and immediately expires it"
+      - "It removes the store helper's plaintext file"
+      - "It reports that the credential was rejected"
+    explain: "`exit` shuts down an existing cache daemon; it does not start one."
+  - id: e-helper-bare-word
+    question: "`credential.helper` is set to `manager`. What does Git look for?"
+    options:
+      - text: "A `git-credential-manager` helper, using Git's helper lookup"
+        correct: true
+      - "An alias called `manager`"
+      - "A file named `.git/manager`"
+      - "An SSH agent called `manager`"
+    explain: "A bare helper word is expanded to a `git-credential-<name>` command."
+  - id: e-helper-decline-fail
+    question: "A helper exits successfully without printing a credential. How does Git treat that?"
+    options:
+      - text: "As a decline, so Git can try the next source"
+        correct: true
+      - "As a fatal error that stops the exchange"
+      - "As approval to store an empty password"
+      - "As a request to disable askpass"
+    explain: "A helper that knows nothing exits zero without output; a nonzero failure is reported and Git carries on to the next source."
+  - id: e-helper-askpass
+    question: "After trying credential helpers, which source can Git try before prompting in the terminal?"
+    options:
+      - text: "`GIT_ASKPASS` or configured `core.askPass`"
+        correct: true
+      - "The repository's commit message template"
+      - "`GIT_INDEX_FILE`"
+      - "The last author's identity"
+    explain: "The lesson's order is helpers, then askpass, then the terminal."
+  - id: e-helper-ssh
+    question: "A remote uses `git@yard.example:team/yard.git` and asks for a passphrase. Which credential helper answers it?"
+    options:
+      - text: "None of Git's HTTP credential helpers; SSH authentication uses an SSH agent or key"
+        correct: true
+      - "`credential-store`, because every remote uses it"
+      - "`GIT_ASKPASS`, which supplies the SSH key"
+      - "Git Credential Manager, because it handles every transport"
+    explain: "SSH does not use the HTTP credential helper protocol."
+  - id: e-safe-directory-sources
+    question: "Why can a `safe.directory` setting inside a repository not make that repository trusted?"
+    options:
+      - text: "Git reads this exception only from protected configuration sources outside the untrusted repository"
+        correct: true
+      - "`safe.directory` is only a command alias"
+      - "The setting is ignored when it contains an absolute path"
+      - "Git checks file permissions only after running repository config"
+    explain: "An untrusted repository cannot vouch for itself; the lesson uses command-scope or global configuration for the exception."
+  - id: e-safe-owner
+    question: "Git reports dubious ownership for a readable repository. What is it checking?"
+    options:
+      - text: "Whether the repository owner differs from the user running Git"
+        correct: true
+      - "Whether the branch has an upstream"
+      - "Whether files are world-readable"
+      - "Whether the repository contains a remote URL"
+    explain: "The ownership check prevents repository-controlled configuration from being trusted across users."
+  - id: e-protocol-file
+    question: "A submodule update fails with `transport 'file' not allowed`. Why?"
+    options:
+      - text: "Git restricts the file transport when it is used by a submodule operation"
+        correct: true
+      - "The superproject cannot contain a local path"
+      - "The submodule has no `.git` file yet, so Git forbids all transports"
+      - "Git permits only HTTPS for every clone"
+    explain: "The lesson temporarily permits the local file transport with `git -c protocol.file.allow=always`."
+  - id: e-protocol-ext
+    question: "Why is the `ext` transport refused by default?"
+    options:
+      - text: "It runs a command supplied through the transport URL"
+        correct: true
+      - "It stores credentials in plain text"
+      - "It cannot authenticate to SSH hosts"
+      - "It reads from a bare repository"
+    explain: "Because `ext` can run a command of the URL's choosing, it should remain restricted."
+  - id: e-command-scope-query
+    kind: command
+    question: "Ask Git for the effective boolean value of `pull.rebase`."
+    accept:
+      - git config get --type=bool pull.rebase
+    pattern: '^git config get --type=bool pull\.rebase$'
+    explain: "`--type=bool` makes Git report a normalised boolean value."
+  - id: e-command-url-config
+    kind: command
+    question: "Ask which `credential.helper` applies to `https://yard.example/team/yard.git`."
+    accept:
+      - git config get --url https://yard.example/team/yard.git credential.helper
+    pattern: '^git config get --url https://yard\.example/team/yard\.git credential\.helper$'
+    explain: "`--url` resolves URL-specific configuration for the address supplied."
+  - id: e-command-stop-search
+    kind: command
+    question: "Name the environment variable that stops Git's search for a repository at a directory boundary."
+    accept:
+      - GIT_CEILING_DIRECTORIES
+    pattern: '^GIT_CEILING_DIRECTORIES$'
+    explain: "This colon-separated variable prevents the upward repository search from climbing past the named directories."
+  - id: e-command-alias-list
+    kind: command
+    question: "List Git's configured alias command names."
+    accept:
+      - git --list-cmds=alias
+    pattern: '^git --list-cmds=alias$'
+    explain: "The `alias` category lists configured aliases."
+  - id: e-command-credential-reject
+    kind: command
+    question: "Send the credential erase operation for a credential read from standard input."
+    accept:
+      - git credential reject
+    pattern: '^git credential reject$'
+    explain: "The `reject` command sends the helper protocol's `erase` operation."
+  - id: e-command-safe-once
+    kind: command
+    question: "Give one Git command an exception for the repository at `/home/learner/lab/theirs`, using `git status`."
+    accept:
+      - git -c safe.directory=/home/learner/lab/theirs -C /home/learner/lab/theirs status
+    pattern: '^git -c safe\.directory=/home/learner/lab/theirs -C /home/learner/lab/theirs status$'
+    explain: "`-c safe.directory=...` scopes the trust exception to this command."
+
+practical:
+  tasks:
+    - id: p-configuration-scopes
+      title: Configuration sources
+      goal: |
+        In `/home/learner/lab/exam-scopes/book`, set a local `pull.rebase` value of `true` and a local identity of `Ada Lovelace <ada@yard.example>`. Create `/home/learner/lab/exam-scopes/global.conf` with a global `pull.rebase` value of `false` and `user.email` of `other@yard.example`.
+
+        Write `/home/learner/lab/exam-scopes/effective.txt` with the effective boolean `pull.rebase` value, then write `/home/learner/lab/exam-scopes/scopes.txt` with the scope and value for all `pull.rebase` entries in scope order. Make a commit named `Record the local settings`.
+      hints:
+        - "Use `git config set --file` to write the separate configuration file."
+        - "`GIT_CONFIG_GLOBAL` selects a global file for a command."
+        - "Use `git config get --all --show-scope` to show both values."
+      folder: /home/learner/lab/exam-scopes/book
+      setup: |
+        [ -d /home/learner/lab/exam-scopes ] || {
+          mkdir -p /home/learner/lab/exam-scopes
+          git init -q -b main /home/learner/lab/exam-scopes/book
+          git -C /home/learner/lab/exam-scopes/book config set --local user.name 'Ada Lovelace'
+          git -C /home/learner/lab/exam-scopes/book config set --local user.email ada@yard.example
+          printf 'A yard note.\n' > /home/learner/lab/exam-scopes/book/note.txt
+        }
+      checks:
+        - name: The effective rebase setting is true
+          run: "cat /home/learner/lab/exam-scopes/effective.txt"
+          expect: |
+            true
+        - name: Both configuration scopes are recorded in order
+          run: "cat /home/learner/lab/exam-scopes/scopes.txt"
+          expect: |
+            global false
+            local true
+        - name: The change is committed with the requested subject
+          run: "git -C /home/learner/lab/exam-scopes/book log -1 --format=%s"
+          expect: |
+            Record the local settings
+        - name: The commit uses the required identity
+          run: "git -C /home/learner/lab/exam-scopes/book log -1 --format='%an <%ae>'"
+          expect: |
+            Ada Lovelace <ada@yard.example>
+        - name: The committed note has the required contents
+          run: "git -C /home/learner/lab/exam-scopes/book show HEAD:note.txt"
+          expect: |
+            A yard note.
+        - name: The committed project has no remaining changes
+          run: "git -C /home/learner/lab/exam-scopes/book status --short --untracked-files=all"
+          expect: |
+            
+      solution: |
+        cd ~/lab/exam-scopes/book
+        git config set --local pull.rebase true
+        git config set --file /home/learner/lab/exam-scopes/global.conf pull.rebase false
+        git config set --file /home/learner/lab/exam-scopes/global.conf user.email other@yard.example
+        GIT_CONFIG_GLOBAL=/home/learner/lab/exam-scopes/global.conf git config get --type=bool pull.rebase > /home/learner/lab/exam-scopes/effective.txt
+        GIT_CONFIG_GLOBAL=/home/learner/lab/exam-scopes/global.conf git config get --all --show-scope pull.rebase | awk '{print $1, $2}' > /home/learner/lab/exam-scopes/scopes.txt
+        git add note.txt
+        git commit -m 'Record the local settings'
+
+    - id: p-credential-store
+      title: A local credential store
+      goal: |
+        In `/home/learner/lab/exam-store/book`, configure the `store` credential helper to use `/home/learner/lab/exam-store/credentials` and set `credential.useHttpPath` to `true`. Store the fake HTTPS credential for `https://yard.example/team/yard.git` with username `ada` and password `labpass`.
+
+        The credential file must contain the helper's URL-shaped plaintext entry, and a later `git credential fill` for that URL must return the username and password. Do not contact a network host.
+      hints:
+        - "`git credential-store --file` selects the file used by the helper."
+        - "The protocol accepts `url=` input and returns named fields."
+        - "`git credential approve` tells helpers to remember a working credential."
+      folder: /home/learner/lab/exam-store/book
+      setup: |
+        [ -d /home/learner/lab/exam-store ] || {
+          mkdir -p /home/learner/lab/exam-store
+          git init -q -b main /home/learner/lab/exam-store/book
+          git -C /home/learner/lab/exam-store/book config set --local user.name 'Ada Lovelace'
+          git -C /home/learner/lab/exam-store/book config set --local user.email ada@yard.example
+          printf 'A local fixture.\n' > /home/learner/lab/exam-store/book/readme.txt
+        }
+      checks:
+        - name: The configured helper points to the credential file
+          run: "git -C /home/learner/lab/exam-store/book config get --local credential.helper"
+          expect: |
+            store --file /home/learner/lab/exam-store/credentials
+        - name: The file contains the URL-shaped fake credential
+          run: "cat /home/learner/lab/exam-store/credentials"
+          expect: |
+            https://ada:labpass@yard.example/team/yard.git
+        - name: A fill request returns the stored username and password
+          run: "printf 'url=https://yard.example/team/yard.git\\n\\n' | git -C /home/learner/lab/exam-store/book credential fill"
+          expect: |
+            protocol=https
+            host=yard.example
+            path=team/yard.git
+            username=ada
+            password=labpass
+        - name: The configured credential context keeps the URL path
+          run: "git -C /home/learner/lab/exam-store/book config get --local credential.useHttpPath"
+          expect: |
+            true
+        - name: A fill request identifies the requested repository path
+          run: "printf 'url=https://yard.example/team/yard.git\\n\\n' | git -C /home/learner/lab/exam-store/book credential fill | grep '^path='"
+          expect: |
+            path=team/yard.git
+        - name: The credential file is readable only by its owner
+          run: "stat -c %a /home/learner/lab/exam-store/credentials"
+          expect: |
+            600
+      solution: |
+        cd ~/lab/exam-store/book
+        git config set --local credential.helper 'store --file /home/learner/lab/exam-store/credentials'
+        git config set --local credential.useHttpPath true
+        printf 'url=https://ada:labpass@yard.example/team/yard.git\n\n' | git credential approve
+
+    - id: p-temporary-trust
+      title: A temporary trust exception
+      goal: |
+        In `/home/learner/lab/exam-trust/project`, create a repository on branch `main`, set the local identity to `Ada Lovelace <ada@yard.example>`, and commit `note.txt` containing `Trusted for one command.` with the message `Add the trust note`.
+
+        Write `/home/learner/lab/exam-trust/branch.txt` with the branch name and `/home/learner/lab/exam-trust/subject.txt` with the latest commit subject. Then write `/home/learner/lab/exam-trust/trusted.txt` with the output from `git -c safe.directory=... status --short` for this repository. Do not add a lasting `safe.directory` setting.
+      hints:
+        - "`git init -b main` creates the requested initial branch."
+        - "`git -c safe.directory=...` applies the exception to one Git command."
+        - "`git symbolic-ref --short HEAD` prints the current branch."
+      folder: /home/learner/lab/exam-trust/project
+      setup: |
+        [ -d /home/learner/lab/exam-trust ] || {
+          mkdir -p /home/learner/lab/exam-trust
+          git init -q -b main /home/learner/lab/exam-trust/project
+          git -C /home/learner/lab/exam-trust/project config set --local user.name 'Ada Lovelace'
+          git -C /home/learner/lab/exam-trust/project config set --local user.email ada@yard.example
+        }
+      checks:
+        - name: The project remains on its main branch
+          run: "cat /home/learner/lab/exam-trust/branch.txt"
+          expect: |
+            main
+        - name: The expected commit subject is recorded
+          run: "cat /home/learner/lab/exam-trust/subject.txt"
+          expect: |
+            Add the trust note
+        - name: The commit uses the required identity
+          run: "git -C /home/learner/lab/exam-trust/project log -1 --format='%an <%ae>'"
+          expect: |
+            Ada Lovelace <ada@yard.example>
+        - name: The committed note has the required contents
+          run: "git -C /home/learner/lab/exam-trust/project show HEAD:note.txt"
+          expect: |
+            Trusted for one command.
+        - name: The clean status is recorded after the project commit
+          run: "cat /home/learner/lab/exam-trust/trusted.txt; git -C /home/learner/lab/exam-trust/project rev-list --count HEAD"
+          expect: |
+            1
+        - name: The project contains exactly one recorded commit
+          run: "git -C /home/learner/lab/exam-trust/project rev-list --count HEAD"
+          expect: |
+            1
+      solution: |
+        cd ~/lab/exam-trust/project
+        printf 'Trusted for one command.\n' > note.txt
+        git add note.txt
+        git commit -m 'Add the trust note'
+        git symbolic-ref --short HEAD > /home/learner/lab/exam-trust/branch.txt
+        git log -1 --format=%s > /home/learner/lab/exam-trust/subject.txt
+        git -c safe.directory=/home/learner/lab/exam-trust/project -C /home/learner/lab/exam-trust/project status --short > /home/learner/lab/exam-trust/trusted.txt
