@@ -1,0 +1,629 @@
+id: rewriting-history-exam
+title: "[[rewriting-history]] exam: Rewriting private and shared history"
+intro: |
+  The practical part asks you to move selected commits onto a new base, repair a commit series and its metadata, and coordinate a history rewrite without discarding somebody else's work.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-range-onto
+    question: "`git rebase --onto main hotfix feature` is run. Which commits are replayed, and where do they land?"
+    options:
+      - text: "Commits in `hotfix..feature` are replayed onto `main`"
+        correct: true
+      - "Commits in `main..feature` are replayed onto `hotfix`"
+      - "Commits in `hotfix..main` are replayed onto `feature`"
+      - "Every commit reachable from `feature` is replayed onto the root"
+    explain: "The second argument marks the cut, and the first names the destination. The branch argument chooses what moves."
+  - id: e-plain-rebase-skipped
+    question: "A plain rebase prints `warning: skipped previously applied commit ...`. What has Git detected?"
+    options:
+      - text: "An equivalent patch is already upstream, so that commit was not replayed"
+        correct: true
+      - "The commit is a merge and cannot be replayed"
+      - "The commit has no author identity and was discarded"
+      - "The working tree was dirty, so Git postponed the commit"
+    explain: "Git compares patch identities, not just commit hashes. `--reapply-cherry-picks` is the hint shown when the skip was not wanted."
+  - id: e-orig-head
+    question: "Immediately after a rebase, what does `ORIG_HEAD` name?"
+    options:
+      - text: "The branch position from before that rebase"
+        correct: true
+      - "The new tip after the rebase"
+      - "The merge base used by the rebase"
+      - "The oldest commit that can still be recovered"
+    explain: "`git reset --hard ORIG_HEAD` can undo the last rebase, but another operation that moves HEAD can overwrite this one-deep pointer."
+  - id: e-range-diff-equals
+    question: "`git range-diff` pairs each old commit with a new one using `=`. What does that show?"
+    options:
+      - text: "The paired patches are unchanged by the move"
+        correct: true
+      - "The commit hashes are identical"
+      - "The commits have been merged into one"
+      - "The old commits have been deleted"
+    explain: "A rebase normally makes new commit ids because the base changed. `=` in range-diff says the paired patches stayed the same."
+  - id: e-drop-middle
+    question: "You want to remove one middle commit while keeping a contiguous run above it. What does `git rebase --onto drafts~2 drafts~1` do on `drafts`?"
+    options:
+      - text: "Replays the commits above `drafts~1` directly onto `drafts~2`, leaving the middle commit out"
+        correct: true
+      - "Moves the whole branch to `drafts~1` and keeps the middle commit"
+      - "Deletes `drafts~2` and every commit above it"
+      - "Replays the branch from its root onto `drafts~1`"
+    explain: "The range is `drafts~1..drafts`, so the commit named by the cut is excluded."
+  - id: e-root-rebase
+    question: "What is the cost of amending the initial commit with `git rebase -i --root`?"
+    options:
+      - text: "Every commit after the root is rebuilt on top of the changed root"
+        correct: true
+      - "Only the root gets a new id; its descendants keep theirs"
+      - "The repository loses its branch names"
+      - "Git creates an empty parent commit before the root"
+    explain: "Changing a parent changes the identities of commits that descend from it, so the whole later chain is new."
+
+  - id: e-plain-merge-topology
+    question: "A topic with a merge commit is rebased without special options. What happens to the junction?"
+    options:
+      - text: "The merge itself is omitted and its side commits are replayed in a line"
+        correct: true
+      - "The merge is recreated with its original parents"
+      - "Rebase stops and requires a manual merge command"
+      - "The side commits are dropped with the merge"
+    explain: "A plain rebase replays commits one at a time and does not replay merge commits."
+  - id: e-rebase-merges-todo
+    question: "In a `--rebase-merges` todo list, what does `label` do?"
+    options:
+      - text: "Marks the current sequencer position so a later `reset` or `merge` can refer to it"
+        correct: true
+      - "Moves a branch ref as soon as the current commit is replayed"
+      - "Drops the next commit from the todo list"
+      - "Renames the commit message"
+    explain: "`label`, `reset` and `merge` describe the topology the sequencer should rebuild."
+  - id: e-merge-rebuild-conflict
+    question: "A merge made with a hand-resolved conflict is replayed using `git rebase -r`. What should you expect?"
+    options:
+      - text: "The merge is performed again, so the conflict may need resolving again"
+        correct: true
+      - "The old conflict resolution is copied automatically into the new merge"
+      - "The merge is flattened because only `--update-refs` preserves merges"
+      - "The old merge object is reused unchanged"
+    explain: "`-r` restores the shape, not the old resolution; the merge machinery runs again."
+  - id: e-update-refs-purpose
+    question: "`step-one` and `step-two` point inside a range rebased as `step-three`. What does `--update-refs` change?"
+    options:
+      - text: "It adds `update-ref` todo entries and moves those branch names to the rebuilt commits when the rebase finishes"
+        correct: true
+      - "It deletes the old branches before replay begins"
+      - "It merges both branches into `main` before replay"
+      - "It updates remote branches without a push"
+    explain: "Without it, those names stay on the original commits and the stack appears twice."
+  - id: e-update-refs-config
+    question: "Which setting makes rebases update refs by default in one repository?"
+    options:
+      - text: "`git config set --local rebase.updateRefs true`"
+        correct: true
+      - "`git config set --local rebase.rebaseMerges true`"
+      - "`git config set --global update.refs true`"
+      - "`git config set --local branch.autoMove true`"
+    explain: "`rebase.updateRefs = true` enables the behaviour by default; `--no-update-refs` opts out for one command."
+
+  - id: e-fixup-plain
+    question: "A staged change should be folded into an earlier commit while keeping that commit's message. Which command creates the correction?"
+    options:
+      - text: "`git commit --fixup <commit>`"
+        correct: true
+      - "`git commit --fixup=reword:<commit>`"
+      - "`git commit --fixup=amend:<commit>`"
+      - "`git commit --amend <commit>`"
+    explain: "Plain `--fixup` records a correction labelled for the target and uses the target subject; it does not rewrite history until autosquash."
+  - id: e-fixup-amend
+    question: "You need a fixup commit to carry both a staged correction and a replacement message. Which form is intended?"
+    options:
+      - text: "`git commit --fixup=amend:<commit>`"
+        correct: true
+      - "`git commit --fixup=<commit>`"
+      - "`git commit --fixup=reword:<commit>`"
+      - "`git commit --amend --fixup=<commit>`"
+    explain: "The `amend:` form carries both the content and message correction, and autosquash labels it `amend!`."
+  - id: e-autosquash-effect
+    question: "What does `git rebase -i --autosquash` do with a `fixup!` commit?"
+    options:
+      - text: "Moves it beside its target and folds its change into that commit"
+        correct: true
+      - "Leaves it as a separate commit at the branch tip"
+      - "Deletes it before applying its change"
+      - "Moves it to the start of the branch and turns it into a merge"
+    explain: "Autosquash reads the subject label, reorders the todo line and turns the correction into a fixup."
+  - id: e-exec-stop
+    question: "A `git rebase --exec ./check.sh` stops because the check exits non-zero after a replay. What is true?"
+    options:
+      - text: "The replayed commit exists and the rebase is paused at that point for repair or continuation"
+        correct: true
+      - "The failed commit was automatically rolled back and the rebase completed"
+      - "The check ran only once after the entire series"
+      - "The working tree is reset to the branch tip from before the rebase"
+    explain: "`--exec` runs after every replayed commit. A non-zero result stops the rebase there, so the commit can be amended before continuing."
+  - id: e-fixup-command
+    kind: command
+    question: "Create a message-only correction for commit `HEAD~2`."
+    accept:
+      - git commit --fixup=reword:HEAD~2
+    pattern: '^git commit --fixup=reword:HEAD~2$'
+    explain: "The `reword:` form changes the target message and carries no content change."
+  - id: e-exec-command
+    kind: command
+    question: "Run `./check.sh` after every commit replayed from `main` in an interactive rebase."
+    accept:
+      - git rebase -i --exec ./check.sh main
+    pattern: '^git rebase -i --exec ./check\.sh main$'
+    explain: "`--exec` adds the command after each pick in the interactive todo list."
+
+  - id: e-amend-author
+    question: "You amend a commit authored by someone else with only a new message. What happens to authorship by default?"
+    options:
+      - text: "The original author and author date remain; the committer becomes the person making the amendment"
+        correct: true
+      - "The amender becomes both author and committer"
+      - "The author remains but both dates are reset to now"
+      - "Git refuses to amend a commit with another author"
+    explain: "`--amend` preserves authorship unless `--author` or `--reset-author` changes it."
+  - id: e-reset-author
+    question: "A commit you made has the wrong email because it was created before configuration was fixed. Which option claims it with the configured identity?"
+    options:
+      - text: "`git commit --amend --reset-author`"
+        correct: true
+      - "`git commit --amend --author`"
+      - "`git commit --amend --author-only`"
+      - "`git commit --amend --reuse-message=HEAD`"
+    explain: "`--reset-author` sets the author to the configured identity and resets the author date to now."
+  - id: e-author-other
+    question: "A change came from another contributor, and you are recording it. What does `git commit --author=...` do?"
+    options:
+      - text: "Sets the named author while leaving the author date alone; the committer is still you"
+        correct: true
+      - "Sets both author and committer to the named person"
+      - "Changes only the committer and keeps the author"
+      - "Sets the named author and resets the author date to now"
+    explain: "`--author=` attributes the work to somebody else without changing their author date."
+  - id: e-trailer-parse
+    question: "`git interpret-trailers --parse` prints no lines for a commit message. What does that indicate?"
+    options:
+      - text: "The final paragraph does not contain a trailer block"
+        correct: true
+      - "The commit has no body"
+      - "The message has invalid UTF-8"
+      - "The command changed the message but hid the result"
+    explain: "Trailers are parsed from the final paragraph when it consists of key, separator and value lines."
+  - id: e-trailer-duplicate
+    question: "The same `Reviewed-by` trailer is added during an amend. What is the default duplicate behaviour described in the lesson?"
+    options:
+      - text: "The default `addIfDifferentNeighbor` policy avoids adding the adjacent duplicate"
+        correct: true
+      - "Every duplicate is appended, with no configuration available"
+      - "The existing trailer is replaced automatically"
+      - "The entire trailer block is removed"
+    explain: "`trailer.<token>.ifexists` can select other policies such as `doNothing`, `add`, or `replace`."
+  - id: e-trailer-place
+    question: "Which `--where` value puts a new trailer above the existing trailer block?"
+    options:
+      - text: "`before`"
+        correct: true
+      - "`after`"
+      - "`start`"
+      - "`outside`"
+    explain: "The lesson also names `after`, `start` and `end`; `before` puts it above the existing block."
+  - id: e-trailer-command
+    kind: command
+    question: "Parse the trailers from a commit message with Git."
+    accept:
+      - git interpret-trailers --parse
+    pattern: '^git interpret-trailers --parse$'
+    explain: "`--parse` prints only the trailers, one per line, unfolded."
+
+  - id: e-rebase-abort
+    question: "A rebase stops on a conflict. What does `git rebase --abort` restore?"
+    options:
+      - text: "The branch and working tree to their state before the rebase"
+        correct: true
+      - "Only the conflicted file, leaving earlier replayed commits in place"
+      - "It forgets the operation but leaves the conflict and any landed commits"
+      - "It skips the current commit and continues"
+    explain: "Abort uses the saved branch name and original tip to put the whole operation back."
+  - id: e-sequencer-quit
+    question: "A cherry-pick lands one commit, conflicts on the next, and you run `git cherry-pick --quit`. What remains?"
+    options:
+      - text: "The landed commit stays, the operation state is removed, and the conflict remains in the index and working tree"
+        correct: true
+      - "The landed commit is undone and the conflict is cleared"
+      - "The conflict is skipped and later cherry-picks run"
+      - "The operation remains active but the branch resets to its start"
+    explain: "`--quit` forgets the sequencer operation without undoing what has already happened."
+  - id: e-cherry-abort
+    question: "In the same multi-commit cherry-pick, what does `git cherry-pick --abort` do to the commit that already landed?"
+    options:
+      - text: "It undoes the whole operation, including the commit that already landed"
+        correct: true
+      - "It leaves that commit and removes only the sequencer state"
+      - "It keeps that commit and skips the conflicted one"
+      - "It converts the landed commit into a stash"
+    explain: "Abort applies to the whole sequence. `--quit` is the option that keeps landed work."
+  - id: e-rebase-skip
+    question: "When is `git rebase --skip` appropriate?"
+    options:
+      - text: "When the change from the stopped commit has already arrived another way and should not be applied again"
+        correct: true
+      - "Whenever a conflict is inconvenient, because Git saves the patch elsewhere"
+      - "When you want to restore the branch to its pre-rebase state"
+      - "When you want to keep the current commit and leave the sequencer active"
+    explain: "Skip drops the current commit from the result, so it is wrong when the conflict still represents needed work."
+  - id: e-show-current-patch
+    question: "A rebase is stopped and you need to inspect the commit being applied, including its message and diff. What command does the lesson recommend?"
+    options:
+      - text: "`git rebase --show-current-patch`"
+        correct: true
+      - "`git show ORIG_HEAD`"
+      - "`git status --porcelain`"
+      - "`git rebase --edit-todo`"
+    explain: "It prints the stopped commit's message and diff together."
+  - id: e-sequencer-commands
+    kind: command
+    question: "Continue a rebase after resolving the current conflict."
+    accept:
+      - git rebase --continue
+    pattern: '^git rebase --continue$'
+    explain: "After staging the resolution, `--continue` resumes the remaining todo commands."
+
+  - id: e-lease-default-value
+    question: "What does a plain `git push --force-with-lease` compare the server branch against?"
+    options:
+      - text: "The value in the local remote-tracking ref, usually updated by the last fetch"
+        correct: true
+      - "The current local branch tip, without any cached value"
+      - "The branch's merge base with the server"
+      - "The last commit message stored by the remote"
+    explain: "The expected value is cached locally rather than read live as part of the push."
+  - id: e-lease-command
+    kind: command
+    question: "Force-push `topic` to `origin` only if its current value matches the explicit expected object id `abc123`."
+    accept:
+      - git push --force-with-lease=refs/heads/topic:abc123 origin topic
+    pattern: '^git push --force-with-lease=refs/heads/topic:abc123 origin topic$'
+    explain: "The explicit form names both the remote ref and the value the server must still have."
+  - id: e-lease-stale
+    question: "A lease push says `stale info`. What does that tell you?"
+    options:
+      - text: "The server ref no longer matches the expected remote-tracking value, so the protection rejected the push"
+        correct: true
+      - "The local branch has no upstream configured"
+      - "The server has no commits"
+      - "The push was accepted but the output is delayed"
+    explain: "A stale lease is the protection working: another update changed the server ref after the cached expected value."
+  - id: e-lease-fetch-trap
+    question: "After a stale lease rejection, you fetch without inspecting the new commit and retry the same lease push. What risk does the lesson identify?"
+    options:
+      - text: "The fetch refreshes the expected value, so the retry can overwrite work you have not incorporated"
+        correct: true
+      - "The fetch deletes the local rewrite and makes the push impossible"
+      - "The lease is permanently disabled after one rejection"
+      - "The retry becomes a normal fast-forward push"
+    explain: "Refreshing the remote-tracking ref makes the cached value agree with the server; it does not mean the new work was included."
+  - id: e-force-if-includes
+    question: "What extra check does `--force-if-includes` make with a force-with-lease push?"
+    options:
+      - text: "It checks whether your branch contains the commit the remote-tracking ref now names"
+        correct: true
+      - "It checks whether the remote branch contains your local tip already"
+      - "It permits a force push only when no one else has fetched"
+      - "It rewrites every branch pointing into the range"
+    explain: "It checks that the newly observed remote work has actually been included in your work."
+  - id: e-deny-non-ff
+    question: "A bare shared repository has `receive.denyNonFastForwards` enabled. What does it do?"
+    options:
+      - text: "Rejects a push that would move a branch backwards or replace its history"
+        correct: true
+      - "Automatically rebases every incoming push"
+      - "Allows force pushes only from the repository owner"
+      - "Deletes stale remote-tracking refs after a push"
+    explain: "The receiving repository makes and reports this decision; it acts as server-side protection."
+
+  - id: e-replay-bare
+    question: "Why can `git replay` rewrite commits in a bare repository where `git rebase` cannot?"
+    options:
+      - text: "Replay performs merges in memory and writes commits without checking out a worktree"
+        correct: true
+      - "Replay creates a temporary index in the remote user's home directory"
+      - "Rebase is restricted to branches with a remote"
+      - "A bare repository cannot contain commits that need changing"
+    explain: "Rebase needs files in a worktree. Replay's hard limit is that it cannot stop for an interactive conflict resolution."
+  - id: e-replay-output
+    question: "A replay proposal prints `update refs/heads/timer <new> <old>`. Which value is the expected old ref?"
+    options:
+      - text: "The third field, `<old>`"
+        correct: true
+      - "The second field, `<new>`"
+      - "The ref name itself"
+      - "There is no expected value in this format"
+    explain: "The proposed update gives the new value followed by the old value; `git update-ref --stdin` uses the old value as a condition."
+  - id: e-replay-contained
+    question: "You replay `main..timer` onto `main`; `oven` points to a commit inside that range. What does `--contained` add?"
+    options:
+      - text: "It proposes updates for every branch pointing inside the replayed range, including `oven`"
+        correct: true
+      - "It keeps the old oven commit reachable without moving the branch"
+      - "It prevents conflicts by replaying only the tip commit"
+      - "It makes the repository non-bare for the duration of replay"
+    explain: "Without `--contained`, the branch at the range tip moves and the interior branch can be left on the old copy."
+  - id: e-update-ref-atomic
+    question: "A `git update-ref --stdin` transaction has one valid create and then an update whose expected old value is stale. What happens?"
+    options:
+      - text: "No ref is changed because all old values are checked before any writes"
+        correct: true
+      - "The create succeeds and only the stale update fails"
+      - "The stale update is ignored and the rest are applied"
+      - "Git retries the transaction after fetching"
+    explain: "The transaction is atomic: one failed expected value rolls back the entire batch."
+  - id: e-replay-command
+    kind: command
+    question: "Print the proposed ref updates while replaying `main..timer` onto `main`."
+    accept:
+      - git replay --onto main --ref-action=print main..timer
+    pattern: '^git replay --onto main --ref-action=print main\.\.timer$'
+    explain: "`--ref-action=print` prints proposed updates instead of applying them."
+
+practical:
+  tasks:
+    - id: p-transplant-range
+      title: A topic on its intended base
+      goal: |
+        In `/home/learner/lab/exam-transplant`, move branch `feature` onto `main`, replaying only the `Add the rota` and `Add the signs` commits. Leave the `hotfix` branch where it is, and leave the current branch as `feature`.
+
+        The final `feature` history must have exactly two commits above `main`, with subjects `Add the rota` and `Add the signs`; its tree must contain `yard.md`, `hours.md`, `rota.md` and `signs.md`, but not `oven.md`. Leave the worktree clean.
+      hints:
+        - The range cut point and destination are different answers to `git rebase --onto`.
+        - '`git log --oneline main..feature` shows only the commits unique to the branch.'
+        - '`git merge-base --is-ancestor main feature` can prove the new base.'
+      folder: /home/learner/lab/exam-transplant
+      setup: |
+        [ -d /home/learner/lab/exam-transplant ] || {
+          mkdir -p /home/learner/lab/exam-transplant
+          cd /home/learner/lab/exam-transplant
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf 'The yard opens at five.\n' > yard.md
+          git add yard.md
+          git commit -q -m 'Start the yard book'
+          printf 'The counter opens at seven.\n' > hours.md
+          git add hours.md
+          git commit -q -m 'Post the opening hours'
+          git switch -q -c hotfix HEAD~1
+          printf 'Deck oven: 45 minutes\n' > oven.md
+          git add oven.md
+          git commit -q -m 'Fix the deck oven timing'
+          git switch -q -c feature
+          printf 'Monday: Day Baker\nTuesday: Day Baker\n' > rota.md
+          git add rota.md
+          git commit -q -m 'Add the rota'
+          printf 'Front: Open at five\n' > signs.md
+          git add signs.md
+          git commit -q -m 'Add the signs'
+        }
+      checks:
+        - name: The feature branch is based on main
+          run: git -C /home/learner/lab/exam-transplant merge-base --is-ancestor main feature && echo based
+          expect: based
+        - name: Exactly two commits sit above main
+          run: git -C /home/learner/lab/exam-transplant log --format=%s main..feature
+          expect: |-
+            Add the signs
+            Add the rota
+        - name: The feature tree has the required files
+          run: git -C /home/learner/lab/exam-transplant ls-tree -r --name-only feature | sort
+          expect: |-
+            hours.md
+            rota.md
+            signs.md
+            yard.md
+        - name: The rota has both shifts
+          run: git -C /home/learner/lab/exam-transplant merge-base --is-ancestor main feature && git -C /home/learner/lab/exam-transplant show feature:rota.md
+          expect: |-
+            Monday: Day Baker
+            Tuesday: Day Baker
+        - name: The original hotfix remains on its own branch
+          run: git -C /home/learner/lab/exam-transplant log -1 --format=%s hotfix && git -C /home/learner/lab/exam-transplant merge-base --is-ancestor main feature && echo based
+          expect: |-
+            Fix the deck oven timing
+            based
+        - name: Feature is checked out and the worktree is clean
+          run: |
+            git -C /home/learner/lab/exam-transplant branch --show-current
+            git -C /home/learner/lab/exam-transplant merge-base --is-ancestor main feature && echo based
+            git -C /home/learner/lab/exam-transplant status --porcelain
+          expect: |-
+            feature
+            based
+      solution: |
+        cd ~/lab/exam-transplant
+        git rebase --onto main hotfix feature
+        git log --oneline --graph --all
+
+    - id: p-repair-series
+      title: A corrected commit series
+      goal: |
+        In `/home/learner/lab/exam-series`, branch `counter` contains three commits above `main`. Repair the missing `p` in `prices.md` so it reads `Pasty: 240p`, and add `Tart: 275p` to `cakes.md`.
+
+        Fold the price correction into the commit whose final subject is `Add the pasties`. Fold the tart into the commit whose final subject is `Add the cakes and the tarts`. Correct the first series subject to `Add the price list`. The final three subjects, oldest first, must be `Add the price list`, `Add the pasties`, `Add the cakes and the tarts`. Keep every commit authored and committed by `Ada Lovelace <ada@yard.example>`, and leave the worktree clean.
+      hints:
+        - '`git commit --fixup=amend:` can carry a change and its message together.'
+        - Autosquash only arranges correction commits during an interactive rebase.
+        - Run the supplied `check.sh` against the finished price files.
+      folder: /home/learner/lab/exam-series
+      setup: |
+        [ -d /home/learner/lab/exam-series ] || {
+          mkdir -p /home/learner/lab/exam-series
+          cd /home/learner/lab/exam-series
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf 'The yard opens at five.\n' > yard.md
+          printf '%s\n' "if cat prices.md cakes.md 2>/dev/null | grep -nE '^[A-Za-z][A-Za-z ]*: [0-9]+\$'; then exit 1; fi" > check.sh
+          git add yard.md check.sh
+          git commit -q -m 'Start the yard book'
+          git switch -q -c counter
+          printf 'Loaf: 450p\n' > prices.md
+          git add prices.md
+          git commit -q -m 'Ad the price list'
+          printf 'Pasty: 240\n' >> prices.md
+          git add prices.md
+          git commit -q -m 'Add the pasties'
+          printf 'Cake: 300p\n' > cakes.md
+          git add cakes.md
+          git commit -q -m 'Add the cakes'
+        }
+      checks:
+        - name: The three corrected subjects are in order
+          run: git -C /home/learner/lab/exam-series log --reverse --format=%s main..counter
+          expect: |-
+            Add the price list
+            Add the pasties
+            Add the cakes and the tarts
+        - name: The price checker accepts the finished files
+          run: cd /home/learner/lab/exam-series && sh check.sh && echo passed
+          expect: passed
+        - name: The corrected pasty price is committed
+          run: git -C /home/learner/lab/exam-series show counter:prices.md
+          expect: |-
+            Loaf: 450p
+            Pasty: 240p
+        - name: The tart is committed after the cake
+          run: git -C /home/learner/lab/exam-series show counter:cakes.md
+          expect: |-
+            Cake: 300p
+            Tart: 275p
+        - name: Each series commit has Ada as author and committer
+          run: git -C /home/learner/lab/exam-series log --format='%an <%ae> / %cn <%ce>' main..counter && git -C /home/learner/lab/exam-series log -1 --format=%s counter
+          expect: |-
+            Ada Lovelace <ada@yard.example> / Ada Lovelace <ada@yard.example>
+            Ada Lovelace <ada@yard.example> / Ada Lovelace <ada@yard.example>
+            Ada Lovelace <ada@yard.example> / Ada Lovelace <ada@yard.example>
+            Add the cakes and the tarts
+        - name: The corrected series has three commits and a clean tree
+          run: |
+            git -C /home/learner/lab/exam-series rev-list --count main..counter
+            git -C /home/learner/lab/exam-series log -1 --format=%s counter
+            git -C /home/learner/lab/exam-series status --porcelain
+          expect: |-
+            3
+            Add the cakes and the tarts
+      solution: |
+        cd ~/lab/exam-series
+        sed -i 's/^Pasty: 240$/Pasty: 240p/' prices.md
+        printf 'Tart: 275p\n' >> cakes.md
+        git add prices.md
+        git commit --fixup=HEAD~1
+        GIT_EDITOR="sed -i '3s/.*/Add the price list/'" git commit --fixup=reword:HEAD~3
+        git add cakes.md
+        GIT_EDITOR="sed -i '3s/.*/Add the cakes and the tarts/'" git commit --fixup=amend:HEAD~2
+        GIT_SEQUENCE_EDITOR=true git rebase -i --autosquash main
+        git log --oneline main..counter
+
+    - id: p-protect-shared-rewrite
+      title: A rewrite that must not run over anybody
+      goal: |
+        `~/lab/exam-shared` holds a bare `yard.git` and two clones of it, `day` and `night`. In `day`, on branch `topic`, there is one commit of your own that has never been pushed, and its subject is misspelt as `Note the gate cod`. The night shift has meanwhile pushed `Add the night loaves list` to the shared `topic`.
+
+        Working in `day`, correct that subject and get your commit onto the shared branch without discarding anybody else's work: when the lease-protected push is refused, read what the refusal is telling you, integrate what is already on the remote and push again.
+
+        The shared `topic` must end with your corrected commit sitting on top of the night commit, the misspelt subject must be gone from the branch, `topic` in `day` must agree with `origin/topic`, and the `day` working tree must be clean.
+      hints:
+        - A commit that has never left your own clone is private, so amending it is safe.
+        - '`--force-with-lease` compares the remote with your `origin/topic`, so it refuses once somebody else has pushed since your last fetch.'
+        - 'A refused lease is a signal to fetch and replay your own work on what is there, not to reach for `--force`.'
+      folder: /home/learner/lab/exam-shared/day
+      setup: |
+        [ -d /home/learner/lab/exam-shared ] || {
+          mkdir -p /home/learner/lab/exam-shared
+          git init --bare -q /home/learner/lab/exam-shared/yard.git
+          git clone -q /home/learner/lab/exam-shared/yard.git /home/learner/lab/exam-shared/day
+          cd /home/learner/lab/exam-shared/day
+          git switch -q -c main
+          git config set --local user.name 'Ada Lovelace'
+          git config set --local user.email ada@yard.example
+          printf 'The yard opens at five.\n' > yard.md
+          git add yard.md
+          git commit -q -m 'Start the yard book'
+          git push -q -u origin main
+          git switch -q -c topic
+          printf 'Deliveries leave at six.\n' >> yard.md
+          git commit -q -a -m 'Note the delivery window'
+          git push -q -u origin topic
+          git clone -q /home/learner/lab/exam-shared/yard.git /home/learner/lab/exam-shared/night
+          cd /home/learner/lab/exam-shared/night
+          git config set --local user.name 'Night Baker'
+          git config set --local user.email night@yard.example
+          git switch -q topic
+          printf 'Night loaves: 20\n' > night.md
+          git add night.md
+          git commit -q -m 'Add the night loaves list'
+          git push -q origin topic
+          cd /home/learner/lab/exam-shared/day
+          printf 'Gate code: 1990\n' > gate.md
+          git add gate.md
+          git commit -q -m 'Note the gate cod'
+        }
+      checks:
+        - name: The shared branch ends with the corrected commit on top of the night commit
+          run: git -C /home/learner/lab/exam-shared/day log --format=%s origin/topic
+          expect: |-
+            Note the gate code
+            Add the night loaves list
+            Note the delivery window
+            Start the yard book
+        - name: Both the night work and the gate work are in the shared tip
+          run: |
+            git -C /home/learner/lab/exam-shared/day show origin/topic:night.md
+            git -C /home/learner/lab/exam-shared/day show origin/topic:gate.md
+          expect: |-
+            Night loaves: 20
+            Gate code: 1990
+        - name: The misspelt subject is gone from the branch
+          run: |
+            git -C /home/learner/lab/exam-shared/day log -1 --format=%s origin/topic
+            git -C /home/learner/lab/exam-shared/day log --format=%s origin/topic | grep -c '^Note the gate cod$'
+          expect: |-
+            Note the gate code
+            0
+        - name: Nothing was forced past the shared history
+          run: |
+            git -C /home/learner/lab/exam-shared/day merge-base --is-ancestor origin/main origin/topic && echo main-kept
+            git -C /home/learner/lab/exam-shared/day rev-list --count origin/main..origin/topic
+          expect: |-
+            main-kept
+            3
+        - name: The day branch agrees with the shared one and leaves nothing behind
+          run: |
+            git -C /home/learner/lab/exam-shared/day branch --show-current
+            test "$(git -C /home/learner/lab/exam-shared/day rev-parse topic)" = "$(git -C /home/learner/lab/exam-shared/day rev-parse origin/topic)" && echo in-step
+            git -C /home/learner/lab/exam-shared/day status --porcelain
+          expect: |-
+            topic
+            in-step
+        - name: The other clone sees the same shared branch
+          run: |
+            git -C /home/learner/lab/exam-shared/night fetch -q origin
+            git -C /home/learner/lab/exam-shared/night log --format=%s origin/topic
+          expect: |-
+            Note the gate code
+            Add the night loaves list
+            Note the delivery window
+            Start the yard book
+      solution: |
+        cd ~/lab/exam-shared/day
+        git commit -q --amend -m 'Note the gate code'
+        git push --force-with-lease origin topic
+        git fetch origin
+        git log --oneline --graph --all
+        git pull --rebase origin topic
+        git push origin topic
+        git log --oneline origin/topic
