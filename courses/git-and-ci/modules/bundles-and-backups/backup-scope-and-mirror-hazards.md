@@ -286,7 +286,7 @@ The server copy was the easy half. A developer's working copy accumulates state 
 - `build/` is ignored, so it takes a second flag to see it at all. `git status --short --ignored` adds the `!!` line;
 - there is a stash, which is a commit under `refs/stash`;
 - there is a submodule at `dep`, registered and populated. The leading space in `git submodule status` means its checkout is at the commit the superproject records;
-- `blob.bin` is tracked through LFS. The `*` in `git lfs ls-files` means the real content — two hundred thousand bytes of it — is present in this repository's LFS store under `.git/lfs/objects`;
+- `blob.bin` is tracked through LFS. The `*` in `git lfs ls-files` means the file on disk is the full object rather than a pointer — two hundred thousand bytes of it, kept in this repository's LFS store under `.git/lfs/objects`;
 - the ref list has six entries, and two of them are interesting for backups: `refs/stash`, and the three `refs/remotes/origin/*` refs that record where the server was;
 - four hooks are installed, none of them samples. `git lfs install --local` wrote them: `post-checkout`, `post-commit`, `post-merge` and `pre-push`. Without the `pre-push` hook, pushing from this repository uploads nothing to the LFS endpoint;
 - the local config holds the identity, the submodule's url and active flag, and the four `filter.lfs.*` keys that make LFS work. Those filters are why `blob.bin` is readable as a file at all.
@@ -374,7 +374,7 @@ version https://git-lfs.github.com/spec/v1
 
 The LFS losses deserve their own look, because this is the one case where the restore produces a file that *looks* right.
 
-There is no `lfs` directory in the restored repository, and `git config list --local` has no `filter.lfs.*` keys — the `grep -c` prints 0 and exits 1. `git lfs ls-files` still lists `blob.bin`, because the pointer is committed and the attribute is committed, but the marker is `-` instead of `*`: the object is not here.
+There is no `lfs` directory in the restored repository, and `git config list --local` has no `filter.lfs.*` keys — the `grep -c` prints 0 and exits 1. `git lfs ls-files` still lists `blob.bin`, because the pointer is committed and the attribute is committed, but the marker is `-` instead of `*` — the manual defines an asterisk as a full object and a minus as a pointer. The content is not here.
 
 And look at the file. The original is two hundred thousand bytes; the restored one is a hundred and thirty-one, and its first line is the LFS pointer header. That is what was always in the commit. The large object lives on an LFS server, and `git bundle`, `git clone` and `git push` have never had anything to do with it.
 
@@ -661,5 +661,5 @@ options:
   - id: d
     text: "LFS content is stored in the bundle but compressed, and `git lfs install` will decompress it in place"
 explanation: |
-  The pointer is the whole of what Git tracks for an LFS file, and `git lfs ls-files` marks the difference: `*` means the object is in the local store, `-` means it is not. The restore also has no `filter.lfs.*` config and no `.git/lfs` directory, so nothing even tries to replace the pointer on checkout. A restore plan for a repository that uses LFS has a second half: `git lfs fetch --all` against a surviving endpoint, or a copy of the LFS store taken alongside the history.
+  The pointer is the whole of what Git tracks for an LFS file, and `git lfs ls-files` marks the difference: an asterisk means the file on disk is the full object, a minus means it is still a pointer. The restore also has no `filter.lfs.*` config and no `.git/lfs` directory, so nothing even tries to replace the pointer on checkout. A restore plan for a repository that uses LFS has a second half: `git lfs fetch --all` against a surviving endpoint, or a copy of the LFS store taken alongside the history.
 ```
