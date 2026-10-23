@@ -1,8 +1,7 @@
 id: git-and-ci
 title: Git
 icon: git
-# an outline: no lesson is written yet, so it stays a draft, shown in `bun run dev` only
-status: draft
+status: published
 order: 5
 tagline: Commits, branches and the pipeline after.
 level: Beginner to advanced
