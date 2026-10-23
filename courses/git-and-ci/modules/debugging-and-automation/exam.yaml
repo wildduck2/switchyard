@@ -1,0 +1,557 @@
+id: debugging-and-automation-exam
+title: "[[debugging-and-automation]] exam: Debugging and robust Git automation"
+intro: |
+  The practical part asks you to automate a regression search, investigate commits without changing the working tree, and handle awkward filenames safely in scripts.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-bisect-run-zero
+    question: "A `git bisect run` script exits 0 at the known-good tag. How does Git read that result?"
+    options:
+      - text: "The commit is good, so it searches the other half of the range"
+        correct: true
+      - "The commit is untestable, so Git retries it"
+      - "The commit is bad because the test did not fail"
+      - "The bisect stops successfully without naming a commit"
+    explain: "Exit 0 marks good. A status from 1 to 127 other than 125 marks bad; 125 skips the commit."
+
+  - id: e-bisect-unparseable
+    question: "A historical `src/tally.sh` does not parse. Which script check makes that commit untestable?"
+    options:
+      - text: "`sh -n src/tally.sh 2>/dev/null || exit 125`"
+        correct: true
+      - "`sh src/tally.sh 10 || exit 0`"
+      - "`grep -qx 55 src/tally.sh || exit 1`"
+      - "`git bisect bad`"
+    explain: "`sh -n` checks syntax without running the script, and 125 tells bisect to skip an untestable commit."
+
+  - id: e-bisect-run-abort
+    question: "A run script exits 255. What does `git bisect run` do?"
+    options:
+      - text: "Stops with an error because statuses 128 and above mean the script failed to run correctly"
+        correct: true
+      - "Marks the commit bad and continues"
+      - "Skips the commit and continues"
+      - "Marks the commit good because 255 wraps to zero"
+    explain: "Statuses 128 and above abort the run. They are not good, bad or skip answers."
+
+  - id: e-bisect-log-replay
+    question: "What does `git bisect replay session.txt` use the file for?"
+    options:
+      - text: "It replays the recorded start and good, bad or skip commands without rerunning the tests"
+        correct: true
+      - "It checks out every commit listed in the file for manual testing"
+      - "It turns the log into a patch for the first bad commit"
+      - "It restores a bisect session only if the original process is still running"
+    explain: "The bisect log is a replayable sequence of commands and object ids, rather than a transcript of test output."
+
+  - id: e-bisect-reset
+    question: "After `git bisect run` names the first bad commit, why run `git bisect reset`?"
+    options:
+      - text: "It ends the session and returns HEAD to the branch where the search began"
+        correct: true
+      - "It deletes the first bad commit from history"
+      - "It marks the result as good"
+      - "It saves the session to `git bisect log`"
+    explain: "A bisect leaves the worktree at a tested commit with detached HEAD; reset returns to the starting branch."
+
+  - id: e-bisect-skip-all
+    question: "Every tested revision returns 125. What does the end of the run report?"
+    options:
+      - text: "`There are only 'skip'ped commits left` and a list of possible first bad commits"
+        correct: true
+      - "The tip is the first bad commit"
+      - "The starting tag is the first bad commit"
+      - "Git silently marks all skipped commits good"
+    explain: "If nothing can be tested, Git cannot choose one answer and reports the remaining candidates."
+
+  - id: e-custom-bisect-terms
+    question: "A session starts with `--term-old absent --term-new present`. Which command marks the tip as having the property?"
+    options:
+      - text: "`git bisect present main`"
+        correct: true
+      - "`git bisect bad main`"
+      - "`git bisect new main`"
+      - "`git bisect good main`"
+    explain: "Custom terms become the bisect subcommands for that session. The default words are refused once custom terms are active."
+
+  - id: e-custom-term-exit-status
+    question: "For a search with old term `broken` and new term `fixed`, what should a run script return when the bug is still present?"
+    options:
+      - text: "0, because zero always marks the old term"
+        correct: true
+      - "1, because the test failed"
+      - "125, because the fixed behaviour is absent"
+      - "128, because the terms are reversed"
+    explain: "Custom names do not change the exit status contract: zero is old, 1 through 127 except 125 is new, and 125 is untestable."
+
+  - id: e-first-parent-answer
+    question: "A feature was written in a branch and arrived in `main` through a merge. What does `--first-parent` make bisect identify?"
+    options:
+      - text: "The merge commit where the property first reached the trunk"
+        correct: true
+      - "The branch commit that first wrote the feature"
+      - "The newest commit on the feature branch"
+      - "The merge base of the branch and trunk"
+    explain: "The whole graph can find where the change was written; first-parent asks when the trunk state changed."
+
+  - id: e-path-limited-bisect
+    question: "A bisect is started with `-- src/`. What assumption does that make?"
+    options:
+      - text: "Only commits that changed `src/` need to be candidates, so causes outside that path are invisible"
+        correct: true
+      - "All commits that changed `src/` will be marked bad"
+      - "Merge commits are removed from the graph"
+      - "Git checks files under `src/` without checking out commits"
+    explain: "A pathspec narrows the candidate set. If a build file or dependency outside that path caused the problem, the answer can be wrong."
+
+  - id: e-skip-range-meaning
+    question: "What does `git bisect skip v2.5..v2.6` exclude?"
+    options:
+      - text: "Commits after `v2.5` through and including `v2.6`; `v2.5` itself needs to be named separately to skip it"
+        correct: true
+      - "Both endpoints and every commit between them"
+      - "Only `v2.5` and `v2.6`"
+      - "Every commit reachable from `v2.5`"
+    explain: "Git's range excludes the left endpoint and includes the right endpoint, so skipping the start too requires naming it separately."
+
+  - id: e-no-checkout-ref
+    question: "With `git bisect start --no-checkout`, what identifies the commit currently under test?"
+    options:
+      - text: "`BISECT_HEAD`; ordinary `HEAD` does not move to that commit"
+        correct: true
+      - "`HEAD`, which is detached at each candidate"
+      - "`refs/bisect/good`, which always points to the candidate"
+      - "The index file, whose timestamp changes for each candidate"
+    explain: "No-checkout leaves the working tree and HEAD alone. The candidate is named by BISECT_HEAD."
+
+  - id: e-no-checkout-object-test
+    question: "A no-checkout bisect script greps `src/tally.sh` in the working tree. Why can it report nonsense?"
+    options:
+      - text: "The working tree is not updated to BISECT_HEAD, so the file may belong to another commit"
+        correct: true
+      - "`grep` cannot read a detached HEAD"
+      - "No-checkout deletes all files before each test"
+      - "The index is automatically staged at BISECT_HEAD"
+    explain: "The predicate must read objects for the candidate with `git show <rev>:<path>`, rather than inspecting the unchanged worktree."
+
+  - id: e-no-checkout-ref-state
+    question: "During a bisect, what does `refs/bisect/bad` name?"
+    options:
+      - text: "The commit marked bad, while `refs/bisect/good-<oid>` refs record good commits"
+        correct: true
+      - "The next candidate to test"
+      - "The starting branch, while good refs are tags"
+      - "The current contents of the index"
+    explain: "The refs preserve the session's known endpoints and answers. The good ref includes an object id so several good commits can be recorded."
+
+  - id: e-no-checkout-bare
+    question: "Why is `--no-checkout` especially useful inside a bare repository?"
+    options:
+      - text: "A bare repository has no working tree to update"
+        correct: true
+      - "Bare repositories cannot store refs"
+      - "Bare repositories cannot run `git bisect run`"
+      - "It makes the repository create a temporary worktree"
+    explain: "A bare repository contains Git data but has no checkout, so a bisect that does not try to update files fits it."
+
+  - id: e-porcelain-output-contract
+    question: "Why is `git status --porcelain=v2` a better parsing interface than human-oriented `git status --short`?"
+    options:
+      - text: "Porcelain v2 is a named stable format, while presentation output may change to improve the human experience"
+        correct: true
+      - "Porcelain output contains no filenames"
+      - "The short form is not produced by Git itself"
+      - "Porcelain v2 is guaranteed never to gain fields"
+    explain: "The lesson distinguishes human presentation from stable, versioned porcelain output; stability does not mean formats can never evolve."
+
+  - id: e-nul-record-boundary
+    question: "Why can `git ls-files -z` safely separate pathnames with NUL bytes?"
+    options:
+      - text: "A NUL cannot occur inside a Unix filename"
+        correct: true
+      - "Git removes NUL bytes from filenames before printing them"
+      - "A filename cannot contain whitespace, so NUL is only decorative"
+      - "The shell converts each newline in a filename to NUL"
+    explain: "NUL is the byte that terminates a filename in the kernel representation, so it is an unambiguous delimiter."
+
+  - id: e-nul-consumer
+    question: "A script consumes `git ls-files -z`. Which command keeps each unusual path as one argument?"
+    options:
+      - text: "`git ls-files -z | xargs -0 command`"
+        correct: true
+      - "`git ls-files | xargs command`"
+      - '`for f in $(git ls-files); do command "$f"; done`'
+      - "`git ls-files -z | xargs -n1 command`"
+    explain: "`xargs -0` splits on NUL. Default shell and xargs splitting treats spaces and newlines as separators."
+
+  - id: e-status-v2-rename
+    question: "In a `git status --porcelain=v2 -z` stream, what follows a record beginning with `2 `?"
+    options:
+      - text: "A second NUL-terminated path, the original name for the rename"
+        correct: true
+      - "The commit id of the rename source"
+      - "A newline and then the similarity score"
+      - "No extra field; the path is always the final token"
+    explain: "A v2 rename record has one record body and a following original path. A parser must consume both NUL-delimited pieces as one entry."
+
+  - id: e-status-rename-order
+    question: "A rename is read from `git status -z`. Which path comes first?"
+    options:
+      - text: "The new path, followed by the old path"
+        correct: true
+      - "The old path, followed by the new path"
+      - "Only the new path"
+      - "Only the old path"
+    explain: "Status's NUL form reverses the human arrow order: new first, old second. `git diff --name-status -z` uses old then new."
+
+  - id: e-for-each-ref-nul
+    question: "What happens when you run `git for-each-ref -z --format='%(refname)'`?"
+    options:
+      - text: "Git reports an unknown switch; use `%00` in the format or `--shell` instead"
+        correct: true
+      - "Git prints pure NUL-separated refs"
+      - "Git silently ignores `-z` and quotes each ref"
+      - "Git treats `-z` as shorthand for `--shell`"
+    explain: "`for-each-ref` has no `-z` option. Its format can include `%00`, or `--shell` can quote values for shell use."
+
+  - id: e-revision-path-separator
+    question: "A repository has both a branch `report` and a file `report`. Which command selects the file for `git log`?"
+    options:
+      - text: "`git log -- report`"
+        correct: true
+      - "`git log report`"
+      - "`git log report --`"
+      - "`git log --revision report`"
+    explain: "The `--` before a path ends revision parsing and makes following names pathspecs."
+
+  - id: e-path-leading-dash
+    question: "A tracked filename is `-v.txt`. How should `git add` receive it as a path?"
+    options:
+      - text: "`git add -- -v.txt`"
+        correct: true
+      - "`git add -v.txt --`"
+      - "`git add --verbose -v.txt`"
+      - "`git add -v -- -txt`"
+    explain: "The separator tells Git that the following argument is a path, even when it begins with a dash."
+
+  - id: e-revision-tag-branch-name
+    question: "Both a branch and a tag are named `dup`. What does an unqualified `git rev-parse dup` resolve first?"
+    options:
+      - text: "The branch, because branch names precede tags in revision name resolution"
+        correct: true
+      - "The tag, because tags are immutable"
+      - "Git rejects the name as ambiguous every time"
+      - "The file named `dup`, if one exists"
+    explain: "An ambiguous short ref resolves by Git's documented precedence; spell out `refs/heads/dup` or `refs/tags/dup` when the distinction matters."
+
+  - id: e-rev-parse-verify-type
+    question: "Why add `^{commit}` to `git rev-parse --verify` when an input must name a commit?"
+    options:
+      - text: "It peels the object and requires that the result be a commit"
+        correct: true
+      - "It verifies that the commit is signed"
+      - "It restricts the name to a local branch"
+      - "It suppresses all error output"
+    explain: "`--verify` checks that the name resolves to an object; the peel suffix adds the required object type."
+
+  - id: e-end-options
+    question: "A revision string comes from untrusted input. What does `--end-of-options` protect against?"
+    options:
+      - text: "It prevents the supplied name from being interpreted as another option"
+        correct: true
+      - "It stops Git from resolving tags"
+      - "It makes every invalid revision resolve to HEAD"
+      - "It ends revision walking at the first parent"
+    explain: "Place `--end-of-options` before untrusted revision text so a leading dash cannot add options to the command."
+
+  - id: e-diff-exit-code
+    question: "`git diff --quiet` returns 1. What does that status mean?"
+    options:
+      - text: "The compared content differs; status 128 indicates a command error instead"
+        correct: true
+      - "The command failed to start"
+      - "The repository is not valid"
+      - "The compared content is identical"
+    explain: "For this command, 0 means no difference, 1 means differences, and 128 or similar signals an error."
+
+  - id: e-trace2-targets
+    question: "Which Trace2 target gives a human-readable summary such as `start`, `worktree`, `cmd_name` and `exit`?"
+    options:
+      - text: "`GIT_TRACE2`"
+        correct: true
+      - "`GIT_TRACE2_PERF`"
+      - "`GIT_TRACE2_EVENT`"
+      - "`GIT_TRACE_SETUP`"
+    explain: "The normal Trace2 target prints a human-readable summary; perf and event targets expose different detail."
+
+  - id: e-trace2-perf-path
+    question: "`GIT_TRACE2_PERF=perf.txt git status` warns that the value is unknown. Why?"
+    options:
+      - text: "The trace target needs `1`, `2`, `true`, a file descriptor or an absolute path, not a relative filename"
+        correct: true
+      - "Perf tracing only works for network commands"
+      - "The variable must be named `GIT_TRACE_PERFORMANCE`"
+      - "Trace2 refuses to write any file"
+    explain: "Use an absolute path to direct the performance trace to a file; a relative path triggers the shown warning."
+
+  - id: e-trace2-counts
+    question: "Two `git status` perf traces have different elapsed times. Which values can help explain the work independently of timing?"
+    options:
+      - text: "Data counts such as `directories-visited` and `paths-visited`"
+        correct: true
+      - "The timestamps in each source-file column"
+      - "The elapsed time of the outermost process only"
+      - "The order of environment variables"
+    explain: "Timings vary with machine and run conditions. Counts of traversed directories and paths describe the work done."
+
+  - id: e-trace2-fetch-children
+    question: "Two processes in a traced fetch each report starting a child with id 0. What does that indicate?"
+    options:
+      - text: "Each process has its own child-id sequence, so both can have a first child numbered 0"
+        correct: true
+      - "The fetch started the same child twice in one process"
+      - "One of the trace records is corrupt"
+      - "The two records refer to the same process id"
+    explain: "Child ids are local to each process; the session and parent information show the process tree."
+
+  - id: e-trace2-config-scope
+    question: "Why is `trace2.perfTarget` in a repository's `.git/config` ignored?"
+    options:
+      - text: "Git ignores trace2 configuration from repository config to avoid tracing configuration reads recursively"
+        correct: true
+      - "Trace2 settings can only be set in system config"
+      - "`.git/config` is read only after the command finishes"
+      - "The key is valid only as an environment variable"
+    explain: "Tracing config read from the repository would create a recursion problem, so repository-local settings are ignored."
+
+  - id: e-help-command-list
+    question: "Which help command lists installed commands and extensions?"
+    options:
+      - text: "`git help -a`"
+        correct: true
+      - "`git help -g`"
+      - "`git help -c`"
+      - "`git help --user-interfaces`"
+    explain: "`-a` lists commands, `-g` concept guides, `-c` config variable names, and user-interfaces lists formats."
+
+  - id: e-help-plumbing-promise
+    question: "What does the manual say about the interface of low-level plumbing commands?"
+    options:
+      - text: "It is meant to be more stable than porcelain because plumbing is primarily for scripted use"
+        correct: true
+      - "It can never change after a release"
+      - "It is faster because it skips object verification"
+      - "It is intended only for graphical interfaces"
+    explain: "The stability is a stated aim, not an absolute guarantee. Porcelain interfaces may change to improve the experience for people."
+
+  - id: e-external-command
+    question: "An executable named `git-tally` is on `PATH`. What lets `git tally` run it?"
+    options:
+      - text: "Git searches for a matching `git-<name>` external command when no built-in handles the name"
+        correct: true
+      - "Git compiles the script into `.git/objects`"
+      - "Git requires an alias named `tally` in every repository"
+      - "The package manager registers the command in `git help -c`"
+    explain: "External Git commands use the `git-<something>` naming convention and can be found on PATH."
+
+  - id: e-help-user-interface
+    question: "Where does Git list formats such as `attributes`, `ignore` and `mailmap`?"
+    options:
+      - text: "`git help --user-interfaces`"
+        correct: true
+      - "`git help -a`"
+      - "`git help -g`"
+      - "`git help -c`"
+    explain: "These are user-facing file and command interfaces, not commands, guides or config keys."
+
+  - id: e-command-trace-target
+    kind: command
+    question: "Name the Trace2 environment variable for the event target."
+    accept:
+      - GIT_TRACE2_EVENT
+    pattern: '^GIT_TRACE2_EVENT$'
+    explain: "`GIT_TRACE2_EVENT` writes structured event records, including process and region events."
+
+  - id: e-command-no-checkout
+    kind: command
+    question: "Write the `git bisect start` command that begins a session without updating the worktree."
+    accept:
+      - git bisect start --no-checkout
+    pattern: '^git bisect start --no-checkout$'
+    explain: "`--no-checkout` leaves the working tree alone and identifies the candidate through `BISECT_HEAD`."
+
+  - id: e-command-verify-end-options
+    kind: command
+    question: "Write the revision validation command for untrusted `$input`, requiring a commit object and stopping option parsing."
+    accept:
+      - git rev-parse --verify --end-of-options "$input^{commit}"
+    pattern: '^git rev-parse --verify --end-of-options ("\$input\^\{commit\}"|\$input\^\{commit\})$'
+    explain: "`--end-of-options` protects against option-like input, while `^{commit}` requires the resolved object to be a commit."
+
+  - id: e-command-nul-safe-list
+    kind: command
+    question: "Write the command that passes every tracked pathname, including names with spaces or newlines, to `printf '%s\\n'` safely."
+    accept:
+      - git ls-files -z | xargs -0 printf '%s\n'
+    pattern: '^git ls-files -z \| xargs -0 printf .*$'
+    explain: "`-z` emits NUL-separated raw names and `xargs -0` preserves each name as one argument."
+
+  - id: e-command-first-parent
+    kind: command
+    question: "Write the option used with `git bisect start` to keep the search on the trunk's first-parent history."
+    accept:
+      - git bisect start --first-parent
+    pattern: '^git bisect start --first-parent$'
+    explain: "`--first-parent` follows only the first parent when the search reaches a merge."
+
+  - id: e-command-trace-perf
+    kind: command
+    question: "Write the environment assignment that sends performance trace output to `/tmp/perf.txt`."
+    accept:
+      - GIT_TRACE2_PERF=/tmp/perf.txt
+    pattern: '^GIT_TRACE2_PERF=/tmp/perf\.txt$'
+    explain: "The trace target accepts an absolute path when writing to a file."
+
+practical:
+  tasks:
+    - id: p-automated-bisect
+      title: Automated regression search
+      goal: |
+        The repository at `/home/learner/lab/exam-automated-bisect/yard` has a `v1` tag where `src/tally.sh 10` prints `55` and a `main` tip where it prints `45`. Write `/home/learner/lab/exam-automated-bisect/run.sh` so it returns 125 when the script is absent or does not parse, 0 when it prints `55`, and 1 otherwise.
+
+        Run the search with `git bisect run sh ../run.sh`, save the full output as `/home/learner/lab/exam-automated-bisect/run.log`, and reset the session. Use local identity `Ada Lovelace <ada@yard.example>` for any commit you make.
+      hints:
+        - '`sh -n` checks syntax without running the script.'
+        - '`git bisect start main v1` supplies the bad and good ends.'
+        - 'Save both output streams with `> file 2>&1`.'
+      folder: /home/learner/lab/exam-automated-bisect/yard
+      setup: |
+        [ -d /home/learner/lab/exam-automated-bisect ] || {
+          BISECT_DIR=/home/learner/lab/exam-automated-bisect
+          @include shared/bisect-start.sh
+        }
+      checks:
+        - name: The search identifies the regression commit
+          run: grep 'is the first bad commit' /home/learner/lab/exam-automated-bisect/run.log | awk '{print $1, $NF}'
+          expect: 9c22647c18051136725cb19743ac4c90b7057fb1 commit
+        - name: The run script exists beside the repository
+          run: test -x /home/learner/lab/exam-automated-bisect/run.sh && head -1 /home/learner/lab/exam-automated-bisect/run.sh
+          expect: '#!/bin/sh'
+        - name: The script sends unparseable history to skip
+          run: grep -F 'sh -n src/tally.sh' /home/learner/lab/exam-automated-bisect/run.sh
+          expect: 'sh -n src/tally.sh 2>/dev/null || exit 125'
+        - name: The session is closed on the main branch
+          run: "git -C /home/learner/lab/exam-automated-bisect/yard rev-parse --abbrev-ref HEAD; test -s /home/learner/lab/exam-automated-bisect/run.log && grep -c 'is the first bad commit' /home/learner/lab/exam-automated-bisect/run.log"
+          expect: |
+            main
+            1
+        - name: The saved run contains the first bad report
+          run: grep -c 'is the first bad commit' /home/learner/lab/exam-automated-bisect/run.log
+          expect: 1
+        - name: The saved report identifies the changed tally file
+          run: grep -A1 'is the first bad commit' /home/learner/lab/exam-automated-bisect/run.log | tail -1
+          expect: 'commit 9c22647c18051136725cb19743ac4c90b7057fb1'
+      solution: |
+        cd ~/lab/exam-automated-bisect
+        printf '%s\n' '#!/bin/sh' '[ -f src/tally.sh ] || exit 125' 'sh -n src/tally.sh 2>/dev/null || exit 125' 'sh src/tally.sh 10 | grep -qx 55 || exit 1' 'exit 0' > run.sh
+        chmod 755 run.sh
+        cd /home/learner/lab/exam-automated-bisect/yard
+        git config set --local user.name "Ada Lovelace"
+        git config set --local user.email ada@yard.example
+        git bisect start main v1
+        git bisect run sh ../run.sh > ../run.log 2>&1
+        git bisect reset
+
+    - id: p-no-checkout-bisect
+      title: Object-level bisect
+      goal: |
+        The repository at `/home/learner/lab/exam-no-checkout-bisect/yard` has a `limits.yml` file that moved to `conf/limits.yml` and gained a `retries` key. Start a bisect with `--no-checkout`, use `BISECT_HEAD` to inspect the candidate commit, and save that full object id in `/home/learner/lab/exam-no-checkout-bisect/candidate.txt`.
+
+        Mark `main` bad and `v1` good, save the full candidate id in `candidate.txt`, and write the `README.md` content from `BISECT_HEAD` to `candidate-readme.txt` before ending the session with `git bisect reset`. Do not commit changes. Any identity setting must be local and use `Ada Lovelace <ada@yard.example>`.
+      hints:
+        - '`git bisect start --no-checkout` prevents worktree updates.'
+        - '`git rev-parse BISECT_HEAD` names the current candidate.'
+        - '`git show BISECT_HEAD:path` reads a path from that candidate tree.'
+      folder: /home/learner/lab/exam-no-checkout-bisect/yard
+      setup: |
+        [ -d /home/learner/lab/exam-no-checkout-bisect ] || {
+          LIMITS_DIR=/home/learner/lab/exam-no-checkout-bisect
+          @include shared/limits-start.sh
+        }
+      checks:
+        - name: The candidate id was recorded while a session was open
+          run: test -s /home/learner/lab/exam-no-checkout-bisect/candidate.txt && wc -c < /home/learner/lab/exam-no-checkout-bisect/candidate.txt
+          expect: 41
+        - name: The recorded candidate is a commit in the project
+          run: git -C /home/learner/lab/exam-no-checkout-bisect/yard cat-file -t "$(cat /home/learner/lab/exam-no-checkout-bisect/candidate.txt)"
+          expect: commit
+        - name: The candidate tree was read through BISECT_HEAD
+          run: cat /home/learner/lab/exam-no-checkout-bisect/candidate-readme.txt
+          expect: the atlas service
+        - name: The repository is back on its main branch
+          run: test -s /home/learner/lab/exam-no-checkout-bisect/candidate.txt && git -C /home/learner/lab/exam-no-checkout-bisect/yard rev-parse --abbrev-ref HEAD
+          expect: main
+        - name: The checked out limits file keeps its local queue edit
+          run: test -s /home/learner/lab/exam-no-checkout-bisect/candidate.txt && git -C /home/learner/lab/exam-no-checkout-bisect/yard diff -- conf/limits.yml | grep '^+queue:'
+          expect: "+queue: 100"
+        - name: The original limits path remains in history
+          run: test -s /home/learner/lab/exam-no-checkout-bisect/candidate.txt && git -C /home/learner/lab/exam-no-checkout-bisect/yard show v1:limits.yml | head -1
+          expect: "workers: 4"
+        - name: The checkout was not changed by the search
+          run: test -s /home/learner/lab/exam-no-checkout-bisect/candidate.txt && git -C /home/learner/lab/exam-no-checkout-bisect/yard status --short
+          expect: ' M conf/limits.yml'
+      solution: |
+        cd ~/lab/exam-no-checkout-bisect/yard
+        git config set --local user.name "Ada Lovelace"
+        git config set --local user.email ada@yard.example
+        git bisect start --no-checkout
+        git bisect bad main
+        git bisect good v1
+        git rev-parse BISECT_HEAD > /home/learner/lab/exam-no-checkout-bisect/candidate.txt
+        git show BISECT_HEAD:README.md > /home/learner/lab/exam-no-checkout-bisect/candidate-readme.txt
+        git bisect reset
+
+    - id: p-safe-filename-records
+      title: Safe filename records
+      goal: |
+        The repository at `/home/learner/lab/exam-safe-filename-records/yard` contains tracked filenames with spaces, a single quote, a non-ASCII character and a newline, plus staged, unstaged and untracked changes. Write `/home/learner/lab/exam-safe-filename-records/count.txt` with the number of tracked paths by counting NUL separators from `git ls-files -z`.
+
+        Write `/home/learner/lab/exam-safe-filename-records/status-nuls.txt` with the NUL count from `git status --porcelain=v2 -z`. Do not commit changes. Any identity setting must be local and use `Ada Lovelace <ada@yard.example>`.
+      hints:
+        - '`git ls-files -z` emits raw NUL-separated paths.'
+        - '`tr -dc "\\0" | wc -c` counts NUL bytes.'
+        - 'Status v2 can use two NUL-terminated paths for one rename record.'
+      folder: /home/learner/lab/exam-safe-filename-records/yard
+      setup: |
+        [ -d /home/learner/lab/exam-safe-filename-records ] || {
+          AWKWARD_DIR=/home/learner/lab/exam-safe-filename-records
+          @include shared/awkward-start.sh
+        }
+      checks:
+        - name: The tracked path count is recorded
+          run: cat /home/learner/lab/exam-safe-filename-records/count.txt
+          expect: 5
+        - name: The path count came from NUL records
+          run: cat /home/learner/lab/exam-safe-filename-records/status-nuls.txt
+          expect: 5
+        - name: The working tree still has a rename in the index
+          run: test -s /home/learner/lab/exam-safe-filename-records/count.txt && git -C /home/learner/lab/exam-safe-filename-records/yard status --porcelain=v2 | cut -c1-2 | head -1
+          expect: '2 '
+        - name: The deleted file is still reported in status
+          run: test -s /home/learner/lab/exam-safe-filename-records/status-nuls.txt && git -C /home/learner/lab/exam-safe-filename-records/yard status --porcelain=v2 | grep '^1 \.D' | wc -l
+          expect: 1
+        - name: The new untracked path remains visible
+          run: test -s /home/learner/lab/exam-safe-filename-records/count.txt && git -C /home/learner/lab/exam-safe-filename-records/yard status --porcelain=v2 | grep '^? a new file.txt$'
+          expect: '? a new file.txt'
+        - name: The repository has no new commit
+          run: test -s /home/learner/lab/exam-safe-filename-records/count.txt && git -C /home/learner/lab/exam-safe-filename-records/yard log -1 --format=%s
+          expect: a second day
+      solution: |
+        cd ~/lab/exam-safe-filename-records/yard
+        git config set --local user.name "Ada Lovelace"
+        git config set --local user.email ada@yard.example
+        git ls-files -z | tr -dc '\0' | wc -c > /home/learner/lab/exam-safe-filename-records/count.txt
+        git status --porcelain=v2 -z | tr -dc '\0' | wc -c > /home/learner/lab/exam-safe-filename-records/status-nuls.txt
