@@ -1,0 +1,612 @@
+id: refs-and-storage-exam
+title: "[[refs-and-storage]] exam: Reference storage and reftable"
+intro: |
+  The practical part asks you to apply a guarded ref transaction, migrate a repository while preserving its refs and reflogs, and inspect and expire recovery history without losing reachable entries.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-ref-list-three-columns
+    question: "`git for-each-ref` prints an object name, `tag`, and `refs/tags/v2` on one row. What does the type tell you?"
+    options:
+      - text: "The ref points to an annotated tag object, which can be peeled to its target"
+        correct: true
+      - "The ref is lightweight, and the object is always a commit"
+      - "The tag has a reflog that records each move"
+      - "The ref is symbolic and its target is another tag"
+    explain: "An annotated tag is an object of type `tag`; a lightweight tag points straight at its target object. The `*` format fields peel annotated tags to report the target."
+
+  - id: e-ref-peel-lightweight
+    question: "A `for-each-ref` format prints empty `%(*objecttype)` and `%(*objectname)` for `refs/tags/v1`. What does that show?"
+    options:
+      - text: "`v1` is lightweight, so there is no tag object to peel"
+        correct: true
+      - "`v1` is a broken annotated tag"
+      - "The tag target is a blob, which `for-each-ref` hides"
+      - "The ref is packed and cannot be peeled"
+    explain: "The star fields are empty when the ref does not point at a tag object. The lesson's lightweight tag points straight at a commit."
+
+  - id: e-ref-upstream-brackets
+    question: "A format adds square brackets around `%(upstream:track)` and prints `[[ahead 1]]`. Why are there two pairs?"
+    options:
+      - text: "The field already includes brackets, and the format adds another pair"
+        correct: true
+      - "The branch has two upstreams"
+      - "One pair marks ahead and one marks behind"
+      - "The ref is symbolic, so Git brackets its target"
+    explain: "`%(upstream:track)` includes its own brackets. Add `,nobracket` when the surrounding format supplies them."
+
+  - id: e-ref-count-after-sort
+    question: "What does `git for-each-ref --count=2 --sort=refname` do?"
+    options:
+      - text: "Sorts by ref name, then prints the first two rows"
+        correct: true
+      - "Prints two rows first, then sorts only those rows"
+      - "Prints the two most recently updated refs"
+      - "Limits each ref name to two path components"
+    explain: "`--count` is applied after sorting, so it selects a top-N from the requested order. A leading minus reverses the sort."
+
+  - id: e-ref-show-exists-status
+    question: "`git show-ref --exists refs/heads/nope` prints `error: reference does not exist`. Which status distinguishes that from a broken ref store?"
+    options:
+      - text: "2 means the ref is absent; other failure statuses indicate a genuine problem"
+        correct: true
+      - "1 means absent, while 2 means malformed"
+      - "128 means absent, while 1 means the store is broken"
+      - "0 means absent because `--exists` is quiet"
+    explain: "`--exists` reserves status 2 for a missing ref and prints no output when the ref exists. `--verify --quiet` instead gives a simple 1 for a negative answer."
+
+  - id: e-cmd-validate-ref-branch
+    kind: command
+    question: "Validate a proposed branch name `release/next` with Git's branch-name rules."
+    accept:
+      - git check-ref-format --branch release/next
+    pattern: '^git check-ref-format --branch release/next$'
+    explain: "`--branch` validates a branch name rather than requiring a fully qualified ref such as `refs/heads/release/next`."
+
+  - id: e-tx-stale-update-guard
+    question: "A guarded `git update-ref` says `is at X but expected Y`. What happened to the ref?"
+    options:
+      - text: "The expected old value was stale, so the update was refused and the ref stayed at X"
+        correct: true
+      - "Git moved it to Y before checking the new value"
+      - "The ref was deleted, then recreated at X"
+      - "The update succeeded, but the reflog write failed"
+    explain: "The old-value guard is a compare-and-swap check. A stale update fails with status 128 and leaves the ref untouched."
+
+  - id: e-tx-zero-old-value
+    question: "In `git update-ref`, what does an old value of forty zeroes mean?"
+    options:
+      - text: "The ref must not exist yet"
+        correct: true
+      - "The ref must point to the empty tree"
+      - "The new value is ignored"
+      - "Git should create a reflog without changing a ref"
+    explain: "The all-zero object name is Git's standard spelling of absence. It lets a create fail safely if another ref appeared first."
+
+  - id: e-tx-delete-status
+    question: "A guarded `git update-ref -d` refuses because its expected value is stale. Which status does the lesson show?"
+    options:
+      - text: "1, with an `error:` message"
+        correct: true
+      - "128, with a `fatal:` message"
+      - "2, with `error: reference does not exist`"
+      - "255, with a migration error"
+    explain: "A stale update prints `fatal:` and exits 128, while a stale delete is reported as an ordinary `error:` and exits 1."
+
+  - id: e-tx-batch-rollback
+    question: "The fourth update in a five-line `git update-ref --stdin` batch has a stale guard. What state remains?"
+    options:
+      - text: "All refs remain unchanged, including the first three whose guards were correct"
+        correct: true
+      - "The first three updates happen and the rest are skipped"
+      - "The first four happen, then the command exits 128"
+      - "The result depends on which refs were loose"
+    explain: "A standard-input batch is one transaction. It applies all changes or none, even when a later line fails its guard."
+
+  - id: e-tx-prepare-state
+    question: "An explicit ref transaction has printed `prepare: ok` but has not received `commit`. What is true?"
+    options:
+      - text: "The locks are held and old values checked, but refs have not moved"
+        correct: true
+      - "The refs have moved and only their reflogs are pending"
+      - "No locks are held until `commit`"
+      - "The transaction is already aborted"
+    explain: "`prepare` acquires locks and checks the guards without changing refs. `commit` completes the change; `abort` releases the prepared transaction without applying it."
+
+  - id: e-cmd-batch-verify
+    kind: command
+    question: "Write the standard-input batch command that reads commands from `refs.txt`."
+    accept:
+      - git update-ref --stdin < refs.txt
+    pattern: '^git update-ref --stdin < refs\.txt$'
+    explain: "`--stdin` reads commands such as `create`, guarded `update`, `delete` and `verify` from the supplied file."
+
+  - id: e-symbolic-head-file
+    question: "`.git/HEAD` contains `ref: refs/heads/main`. What does `git rev-parse HEAD` report?"
+    options:
+      - text: "The object name of the commit reached by resolving `refs/heads/main`"
+        correct: true
+      - "The literal string `refs/heads/main`"
+      - "The contents of the index"
+      - "The full path to `.git/HEAD`"
+    explain: "`HEAD` is symbolic in this state. `rev-parse HEAD` resolves through the branch to its commit, while `--symbolic-full-name` stops at the ref name."
+
+  - id: e-symbolic-switch-index
+    question: "After `git symbolic-ref HEAD refs/heads/night`, `git status` shows a staged modification. Why?"
+    options:
+      - text: "The command changed HEAD only; the index and working tree still match the branch previously checked out"
+        correct: true
+      - "`symbolic-ref` stages the difference between the branches"
+      - "The new branch has a merge conflict"
+      - "The index stores the symbolic ref target"
+    explain: "`git symbolic-ref` writes the name in HEAD without updating the index or working tree. `git switch` performs those coordinated changes."
+
+  - id: e-symbolic-detached-status
+    question: "On detached HEAD, `git symbolic-ref -q HEAD` prints nothing and exits 1. What does `git branch --show-current` return?"
+    options:
+      - text: "It also prints nothing, but exits 0"
+        correct: true
+      - "It prints `HEAD` and exits 1"
+      - "It prints the detached commit id and exits 0"
+      - "It prints `detached` and exits 128"
+    explain: "An empty branch name is a valid answer to `branch --show-current`, so its exit status is 0. `symbolic-ref -q` distinguishes detached HEAD by status 1."
+
+  - id: e-symbolic-pseudoref-listing
+    question: "`FETCH_HEAD` exists after a fetch, but `git for-each-ref` does not list it. Why?"
+    options:
+      - text: "It is a pseudoref file outside the namespaced ref store, which listings enumerate"
+        correct: true
+      - "`for-each-ref` hides capitalised ref names"
+      - "It is listed only after `git fetch --all`"
+      - "It has expired because fetch rewrites it"
+    explain: "Pseudorefs are resolved by known name, not enumerated. `FETCH_HEAD` is written as a file in the git directory rather than under `refs/`."
+
+  - id: e-symbolic-orig-head-depth
+    question: "Two resets have happened. Can `ORIG_HEAD` still name the position before the first reset?"
+    options:
+      - text: "No; the second reset overwrote its single slot"
+        correct: true
+      - "Yes, as `ORIG_HEAD@{1}`"
+      - "Yes, as `ORIG_HEAD~1`"
+      - "Only if the resets were on different branches"
+    explain: "`ORIG_HEAD` records the previous position for the most recent qualifying operation. Older positions require the reflog."
+
+  - id: e-cmd-fetch-head
+    kind: command
+    question: "Resolve the object name stored in the pseudoref `FETCH_HEAD`."
+    accept:
+      - git rev-parse FETCH_HEAD
+    pattern: '^git rev-parse FETCH_HEAD$'
+    explain: "Pseudorefs are not listed with ordinary refs, but Git resolves known names such as `FETCH_HEAD` directly."
+
+  - id: e-packed-loose-precedence
+    question: "A ref has a loose file and a `packed-refs` line with different object names. Which value does Git use?"
+    options:
+      - text: "The loose file; the packed line is ignored while that loose name exists"
+        correct: true
+      - "The packed line because it is read after loose refs"
+      - "Whichever has the newer timestamp"
+      - "Neither; Git reports an error"
+    explain: "Loose always wins. This makes a packed ref cheap to update, and is why manually deleting its loose file can reveal an old packed value again."
+
+  - id: e-packed-default-selection
+    question: "Why does `git pack-refs` with no options pack tags by default?"
+    options:
+      - text: "Tags usually do not move, while a moved branch would be written loose again"
+        correct: true
+      - "Branches cannot be stored in `packed-refs`"
+      - "Only tags are visible to `git show-ref`"
+      - "Packing branches breaks `git branch`"
+    explain: "Packing a ref that soon moves buys little because the next update writes a loose copy. `--all` is available when packing branches is useful."
+
+  - id: e-packed-peel-marker
+    question: "In `packed-refs`, what does a line beginning with `^` record?"
+    options:
+      - text: "The peeled commit for the annotated tag on the preceding line"
+        correct: true
+      - "A deleted ref waiting to be pruned"
+      - "The previous value of the ref"
+      - "A comment containing the tag message"
+    explain: "The peel line caches the commit an annotated tag points to, so readers need not open the tag object."
+
+  - id: e-packed-head-not-packed
+    question: "After `git pack-refs --all`, why is `HEAD` still absent from `packed-refs`?"
+    options:
+      - text: "`HEAD` is a per-worktree pseudoref outside the `refs/` namespace"
+        correct: true
+      - "`HEAD` is always a tag and tags are excluded"
+      - "Git cannot pack the currently checked-out branch"
+      - "`packed-refs` stores only reflogs"
+    explain: "`packed-refs` holds refs under `refs/`. `HEAD` stays in its own per-worktree file and packing does not touch it."
+
+  - id: e-packed-optimize-neutral
+    question: "What makes `git refs optimize --all` useful across files and reftable backends?"
+    options:
+      - text: "It asks each backend to optimise its store, packing files refs or compacting reftable tables"
+        correct: true
+      - "It always rewrites `packed-refs`, even on reftable"
+      - "It optimises the object database as well as refs"
+      - "It skips ref logs and tags"
+    explain: "The backend-neutral command describes the goal. The files backend writes `packed-refs`; reftable merges its table stack."
+
+  - id: e-cmd-pack-refs
+    kind: command
+    question: "Pack every ref in the current repository and prune its loose copy."
+    accept:
+      - git pack-refs --all
+    pattern: '^git pack-refs --all$'
+    explain: "`--all` includes refs beyond the default tag set, and pruning loose copies is the default."
+
+  - id: e-reflog-head-versus-branch
+    question: "A switch from `main` to `night` and back makes no commits. Which reflogs gain entries?"
+    options:
+      - text: "Only the `HEAD` reflog, one entry per switch"
+        correct: true
+      - "The HEAD log and both branch logs"
+      - "Only the log of `night`"
+      - "None, because no commit object changed"
+    explain: "A checkout moves HEAD but does not move either branch ref. Branch logs record changes to the branch values themselves."
+
+  - id: e-reflog-entry-address
+    question: "`main@{1}` addresses which value?"
+    options:
+      - text: "The value `main` had before its most recent move"
+        correct: true
+      - "The first parent of the current `main` commit"
+      - "The first reflog line ever written"
+      - "The value of the branch one day ago"
+    explain: "The number counts moves backwards from the current value: `@{0}` is current and `@{1}` is the value before the latest move."
+
+  - id: e-reflog-dry-run
+    question: "A verbose `git reflog expire --dry-run --expire=now --all` says `would prune` for entries. What happened to them?"
+    options:
+      - text: "Nothing; the preview reports the decision without removing entries"
+        correct: true
+      - "They were removed from the logs but their objects remain"
+      - "Only unreachable entries were removed"
+      - "The command moved each ref to its oldest entry"
+    explain: "`--dry-run` leaves the logs unchanged. `would prune` marks what the real expiry would remove."
+
+  - id: e-reflog-no-expiry-default
+    question: "With no reflog policy configured, a direct dry run of `git reflog expire --verbose refs/heads/main` marks every entry `prune`. Why?"
+    options:
+      - text: "The manual command has no age to compare unless an option or config supplies one; `git gc` passes its own defaults"
+        correct: true
+      - "`--verbose` sets the expiry time to now"
+      - "Reachable entries are always pruned before unreachable ones"
+      - "The repository is too small for reflogs"
+    explain: "The familiar ninety-day and thirty-day values are what `git gc` passes in. A direct invocation needs an explicit expiry or configured policy."
+
+  - id: e-reflog-reachable-policy
+    question: "What makes an entry unreachable for `--expire-unreachable`?"
+    options:
+      - text: "Its commit cannot be reached from the current tip of the ref whose log it is"
+        correct: true
+      - "It is older than the newest log entry"
+      - "It was written by a reset rather than a commit"
+      - "Its commit has no parent"
+    explain: "The reachability check starts from that ref's current tip. Entries for commits still reachable from it are governed by `--expire`; unreachable ones use the other policy."
+
+  - id: e-reflog-bare-default
+    question: "A fresh bare repository creates no reflog when a ref is updated. What enables logging?"
+    options:
+      - text: "Set `core.logAllRefUpdates` to `true`"
+        correct: true
+      - "Set `gc.reflogExpire` to `never`"
+      - "Create `.git/logs` by hand"
+      - "Run `git reflog show` once"
+    explain: "Unset logging defaults on for a repository with a working tree and off for a bare repository. Explicitly setting the key to true enables it in the bare repository."
+
+  - id: e-cmd-reflog-exists
+    kind: command
+    question: "Check whether the full ref `refs/heads/main` has a reflog."
+    accept:
+      - git reflog exists refs/heads/main
+    pattern: '^git reflog exists refs/heads/main$'
+    explain: "`git reflog exists` takes a full ref name, prints nothing, and returns status 0 when a log exists or 1 when it does not."
+
+  - id: e-reftable-append-only
+    question: "Why does an update in a reftable repository add a table rather than changing the current table?"
+    options:
+      - text: "Tables are append-only; a transaction writes a new table and compaction merges the stack later"
+        correct: true
+      - "Each table can hold only one ref"
+      - "The reflog locks the existing table permanently"
+      - "The format requires a table for every ref name"
+    explain: "A transaction is recorded as a new table, so existing bytes are not rewritten. Reads consult newer tables first; optimisation compacts the stack."
+
+  - id: e-reftable-layout-head
+    question: "A new reftable repository has `.git/HEAD` containing `ref: refs/heads/.invalid`. What does that file do?"
+    options:
+      - text: "It is a compatibility stub; the real HEAD is stored in the reftable tables"
+        correct: true
+      - "It marks the repository as bare"
+      - "It is the branch name to be created by the next commit"
+      - "It tells old Git to read `packed-refs` instead"
+    explain: "The stub remains because software expects a HEAD file, but its deliberately invalid target is not used for ref resolution. The actual HEAD is in the tables."
+
+  - id: e-reftable-dry-run-leftover
+    question: "A reftable migration dry run succeeds. What remains afterward?"
+    options:
+      - text: "The repository keeps its original format, and a built store remains in a `ref_migration` directory inside `.git`"
+        correct: true
+      - "The repository is migrated, then automatically converted back"
+      - "Nothing is written anywhere"
+      - "The new store is written outside the repository"
+    explain: "The dry run builds the new store but does not install it. The migration directory is left for inspection or removal."
+
+  - id: e-reftable-linked-worktree
+    question: "What happens when `git refs migrate --ref-format=reftable --dry-run` runs while a linked worktree exists?"
+    options:
+      - text: "It refuses with `error: migrating repositories with worktrees is not supported yet` and status 255"
+        correct: true
+      - "It migrates the main worktree and leaves the linked one on files"
+      - "It silently skips the linked worktree"
+      - "It reports a warning but succeeds with status 0"
+    explain: "Migration does not handle linked worktrees and refuses before touching the repository, even for a dry run."
+
+  - id: e-reftable-config-marker
+    question: "Which configuration values mark a repository migrated to reftable?"
+    options:
+      - text: "`core.repositoryformatversion` becomes `1` and `extensions.refstorage` is set to `reftable`"
+        correct: true
+      - "`core.repositoryformatversion` becomes `2` and `gc.refFormat` is set"
+      - "`extensions.refstorage` is removed and `HEAD` points to `refs/heads/main`"
+      - "Only `core.logAllRefUpdates` changes"
+    explain: "The format version permits extensions, and `extensions.refstorage` records which store is in use. Unknown extensions make older Git refuse instead of misreading the repository."
+
+  - id: e-cmd-reftable-verify
+    kind: command
+    question: "Verify the current ref store strictly, without verbose output."
+    accept:
+      - git refs verify --strict
+    pattern: '^git refs verify --strict$'
+    explain: "A healthy store produces no output and exits 0. `--strict` turns warnings into errors."
+
+  - id: e-compare-batch-one-table
+    question: "A batch creates three hundred refs in one transaction. What does each backend write before optimisation?"
+    options:
+      - text: "The files store writes three hundred loose ref files; reftable writes one table"
+        correct: true
+      - "Both write one file because the batch is atomic"
+      - "The files store writes one packed file; reftable writes three hundred tables"
+      - "Both write one file per ref"
+    explain: "A transaction creates one reftable table, regardless of the number of refs. In the files backend each ref has its own loose file until packing."
+
+  - id: e-compare-deletion-tombstone
+    question: "Why does deleting a reftable ref increase the table count?"
+    options:
+      - text: "A new table records a tombstone, which compaction can remove from the merged result"
+        correct: true
+      - "The deleted ref's reflog moves to a separate table"
+      - "Reftable cannot delete refs, so it hides them permanently"
+      - "The old table is copied as a backup before deletion"
+    explain: "Tables are append-only, so deletion is another update. Newer tables' tombstones make the ref absent; compaction omits it from the merged table."
+
+  - id: e-compare-start-after-sort
+    question: "Why does `git refs list --start-after=refs/heads/shelf/298 --sort=refname` fail?"
+    options:
+      - text: "Paging works in the store's own order; a custom sort must read every ref before it can order them"
+        correct: true
+      - "`--start-after` only accepts a short name"
+      - "`--start-after` is limited to reftable"
+      - "`--sort` cannot be used with `--count`"
+    explain: "A resume point is meaningful for the store's own order. A custom sort defeats paging, so Git rejects the combination."
+
+  - id: e-compare-portable-exists
+    question: "Which check remains valid after moving from files to reftable?"
+    options:
+      - text: "`git refs exists refs/heads/main`"
+        correct: true
+      - "`test -f .git/refs/heads/main`"
+      - "`grep refs/heads/main .git/packed-refs`"
+      - "`cat .git/logs/refs/heads/main`"
+    explain: "`git refs exists` asks the backend-neutral ref store. The other commands depend on loose files, packed refs, or a logs directory that reftable does not use."
+
+  - id: e-compare-auto-optimise
+    question: "What does `git refs optimize --auto` do when the store does not need compaction?"
+    options:
+      - text: "It decides no work is needed and exits successfully without output"
+        correct: true
+      - "It always compacts every table and packed file"
+      - "It removes all reflogs"
+      - "It prints the number of refs and exits 1"
+    explain: "`--auto` optimises only when the store has grown enough to justify the work, which lets maintenance call it regularly."
+
+  - id: e-cmd-refs-list
+    kind: command
+    question: "List refs whose names are under `refs/heads` using the backend-neutral command."
+    accept:
+      - git refs list refs/heads
+    pattern: '^git refs list refs/heads$'
+    explain: "`git refs list` is the backend-neutral listing command with the same formatting and selection options as `git for-each-ref`."
+
+practical:
+  tasks:
+    - id: p-guarded-ref-change
+      title: Guarded branch change
+      goal: |
+        Work in `/home/learner/lab/exam-guarded-ref/book`. Create `refs/heads/exam/release` at `main~1`, requiring that the ref does not already exist, and record the reflog message `exam release created`. Then move it to `main` with the old value guarded and the reflog message `exam release promoted`.
+
+        Write `/home/learner/lab/exam-guarded-ref/result.txt` with two lines: the full object name of `refs/heads/exam/release`, then the two reflog reasons newest first. The finished branch must point at `main`.
+      hints:
+        - "Use `git update-ref` with forty zeroes as the expected old value for creation."
+        - "Guard the second update with the value the branch had before the move."
+        - "`git reflog show --format=%gs` prints just the reasons."
+      folder: /home/learner/lab/exam-guarded-ref/book
+      setup: |
+        [ -d /home/learner/lab/exam-guarded-ref ] || {
+          REFS_DIR=/home/learner/lab/exam-guarded-ref
+          @include shared/refs-start.sh
+          cd /home/learner/lab/exam-guarded-ref/book
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+        }
+      checks:
+        - name: The promoted ref names main's commit
+          run: "git -C /home/learner/lab/exam-guarded-ref/book rev-parse refs/heads/exam/release"
+          expect: "d382c36e2247d971aa504b7b5f0682a4f3c95608"
+        - name: The result records the ref value and both reasons
+          run: "cat /home/learner/lab/exam-guarded-ref/result.txt"
+          expect: |
+            d382c36e2247d971aa504b7b5f0682a4f3c95608
+            exam release promoted
+            exam release created
+        - name: The branch listing includes the finished ref
+          run: "git -C /home/learner/lab/exam-guarded-ref/book for-each-ref --format='%(refname)' refs/heads/exam"
+          expect: "refs/heads/exam/release"
+        - name: Its newest reflog entry records the promotion
+          run: "git -C /home/learner/lab/exam-guarded-ref/book reflog show --format=%gs -n 1 refs/heads/exam/release"
+          expect: "exam release promoted"
+        - name: The branch has two recorded moves
+          run: "git -C /home/learner/lab/exam-guarded-ref/book reflog show refs/heads/exam/release | wc -l"
+          expect: "2"
+        - name: Its value agrees with the current branch tip
+          run: "git -C /home/learner/lab/exam-guarded-ref/book rev-parse refs/heads/exam/release main"
+          expect: |
+            d382c36e2247d971aa504b7b5f0682a4f3c95608
+            d382c36e2247d971aa504b7b5f0682a4f3c95608
+        - name: The task left the working tree clean
+          run: "git -C /home/learner/lab/exam-guarded-ref/book rev-parse refs/heads/exam/release; git -C /home/learner/lab/exam-guarded-ref/book status --short | wc -l"
+          expect: |
+            d382c36e2247d971aa504b7b5f0682a4f3c95608
+            0
+      solution: |
+        cd ~/lab/exam-guarded-ref/book
+        M=$(git rev-parse main)
+        P=$(git rev-parse main~1)
+        Z=0000000000000000000000000000000000000000
+        git update-ref -m "exam release created" refs/heads/exam/release $P $Z
+        git update-ref -m "exam release promoted" refs/heads/exam/release $M $P
+        git rev-parse refs/heads/exam/release > ../result.txt
+        git reflog show --format=%gs refs/heads/exam/release >> ../result.txt
+
+    - id: p-reftable-migration
+      title: Backend migration
+      goal: |
+        Work in `/home/learner/lab/exam-reftable/book`. Verify the files ref store, migrate the repository to reftable, and run strict verification after migration. The refs and reflog must remain available through Git after the migration.
+
+        Write `/home/learner/lab/exam-reftable/result.txt` with four lines: `references.format` after migration, the exit status of strict verification, the number of refs shown by `git show-ref`, and the number of entries in the `main` reflog. The store must end in reftable format.
+      hints:
+        - "Use `git refs verify --strict` before and after the migration."
+        - "The supported migration command is `git refs migrate --ref-format=reftable`."
+        - "`git repo info references.format` reads the backend name."
+      folder: /home/learner/lab/exam-reftable/book
+      setup: |
+        [ -d /home/learner/lab/exam-reftable ] || {
+          REFS_DIR=/home/learner/lab/exam-reftable
+          @include shared/refs-start.sh
+          cd /home/learner/lab/exam-reftable/book
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+        }
+      checks:
+        - name: The repository uses reftable
+          run: "git -C /home/learner/lab/exam-reftable/book repo info references.format"
+          expect: "references.format=reftable"
+        - name: Strict verification succeeds
+          run: "git -C /home/learner/lab/exam-reftable/book repo info references.format; git -C /home/learner/lab/exam-reftable/book refs verify --strict; echo $?"
+          expect: |
+            references.format=reftable
+            0
+        - name: The original refs remain visible
+          run: "git -C /home/learner/lab/exam-reftable/book repo info references.format; git -C /home/learner/lab/exam-reftable/book show-ref | wc -l"
+          expect: |
+            references.format=reftable
+            7
+        - name: The main branch reflog remains available
+          run: "git -C /home/learner/lab/exam-reftable/book repo info references.format; git -C /home/learner/lab/exam-reftable/book reflog show main | wc -l"
+          expect: |
+            references.format=reftable
+            3
+        - name: The reftable records the initial migration table
+          run: "wc -l < /home/learner/lab/exam-reftable/book/.git/reftable/tables.list"
+          expect: "1"
+        - name: The new backend marker is present
+          run: "git -C /home/learner/lab/exam-reftable/book config get extensions.refstorage"
+          expect: "reftable"
+        - name: The completed migration is recorded for review
+          run: "cat /home/learner/lab/exam-reftable/result.txt"
+          expect: |
+            references.format=reftable
+            0
+            7
+            3
+      solution: |
+        cd ~/lab/exam-reftable/book
+        git refs verify --strict
+        git refs migrate --ref-format=reftable
+        git refs verify --strict
+        git repo info references.format > ../result.txt
+        git refs verify --strict
+        echo $? >> ../result.txt
+        git show-ref | wc -l >> ../result.txt
+        git reflog show main | wc -l >> ../result.txt
+
+    - id: p-reflog-retention
+      title: Recovery log retention
+      goal: |
+        Work in `/home/learner/lab/exam-reflog/book`. Add `scrap.md` containing exactly `Scrapped.` followed by a newline, commit it as `book: exam scrap`, and reset `main` one commit back so that commit becomes unreachable from the branch tip. Expire only unreachable entries on `refs/heads/main`, keeping reachable entries forever.
+
+        Write `/home/learner/lab/exam-reflog/result.txt` with three lines: the number of entries remaining in the `main` reflog, the subject of the newest remaining entry, and the object type of the scrapped commit recorded before the reset. The reachable history and its reflog entries must remain.
+      hints:
+        - "Record the commit id with `git rev-parse HEAD` before resetting."
+        - "Keep reachable entries with `--expire=never` and expire unreachable entries with `--expire-unreachable=now`."
+        - "Read the reflog reason with `git reflog show --format=%gs`."
+      folder: /home/learner/lab/exam-reflog/book
+      setup: |
+        [ -d /home/learner/lab/exam-reflog ] || {
+          REFLOG_DIR=/home/learner/lab/exam-reflog
+          @include shared/reflog-start.sh
+          cd /home/learner/lab/exam-reflog/book
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+        }
+      checks:
+        - name: Five reachable reflog entries remain
+          run: "git -C /home/learner/lab/exam-reflog/book reflog show main | wc -l; test -s /home/learner/lab/exam-reflog/scrap.txt && git -C /home/learner/lab/exam-reflog/book cat-file -t $(cat /home/learner/lab/exam-reflog/scrap.txt)"
+          expect: |
+            5
+            commit
+        - name: The scrapped commit left the reflog but survives as an object
+          run: |
+            git -C /home/learner/lab/exam-reflog/book reflog show main --format=%H | grep -c "$(cat /home/learner/lab/exam-reflog/scrap.txt)"
+            git -C /home/learner/lab/exam-reflog/book reflog show --format=%gs -n 1 main
+            git -C /home/learner/lab/exam-reflog/book cat-file -t "$(cat /home/learner/lab/exam-reflog/scrap.txt)"
+          expect: |-
+            0
+            reset: moving to ORIG_HEAD
+            commit
+        - name: The unreachable commit object still exists
+          run: "git -C /home/learner/lab/exam-reflog/book cat-file -t $(cat /home/learner/lab/exam-reflog/scrap.txt)"
+          expect: "commit"
+        - name: The result records the remaining history
+          run: "cat /home/learner/lab/exam-reflog/result.txt"
+          expect: |
+            5
+            reset: moving to ORIG_HEAD
+            commit
+        - name: The branch still resolves to the mill commit
+          run: "git -C /home/learner/lab/exam-reflog/book rev-parse main; test -s /home/learner/lab/exam-reflog/scrap.txt && git -C /home/learner/lab/exam-reflog/book rev-parse main"
+          expect: |
+            d382c36e2247d971aa504b7b5f0682a4f3c95608
+            d382c36e2247d971aa504b7b5f0682a4f3c95608
+        - name: The reachable initial commit remains in the log
+          run: "test -s /home/learner/lab/exam-reflog/scrap.txt && git -C /home/learner/lab/exam-reflog/book reflog show --format=%gs main | tail -n 1"
+          expect: "commit (initial): book: the opening page"
+        - name: The scratch file records a commit id
+          run: "test -s /home/learner/lab/exam-reflog/scrap.txt && git -C /home/learner/lab/exam-reflog/book cat-file -t $(cat /home/learner/lab/exam-reflog/scrap.txt)"
+          expect: "commit"
+      solution: |
+        cd ~/lab/exam-reflog/book
+        printf 'Scrapped.\n' > scrap.md
+        git add scrap.md
+        git commit -m "book: exam scrap"
+        git rev-parse HEAD > ../scrap.txt
+        git reset --hard HEAD~1
+        git reflog expire --expire=never --expire-unreachable=now refs/heads/main
+        git reflog show main | wc -l > ../result.txt
+        git reflog show --format=%gs -n 1 main >> ../result.txt
+        git cat-file -t $(cat ../scrap.txt) >> ../result.txt
