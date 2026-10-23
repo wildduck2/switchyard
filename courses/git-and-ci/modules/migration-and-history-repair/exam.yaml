@@ -1,0 +1,600 @@
+id: migration-and-history-repair-exam
+title: "[[migration-and-history-repair]] exam: Migration and history repair"
+intro: |
+  The practical part asks you to extract a project from a larger history, remove a fake credential from every commit, and join two histories for analysis without rewriting them.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-known-vs-installed
+    question: "`git help -a` lists `svn`, but `git svn --version` says it is not a git command and `man -w git-svn` finds no page. What does the inventory tell you?"
+    options:
+      - text: "Git knows the command name, but this machine does not have the importer or its manual installed"
+        correct: true
+      - "The importer is installed, but it needs a Subversion server before it can print its version"
+      - "The help index is generated from manuals, so the missing page means the index is stale"
+      - "`git svn` is built in, but only works inside a Subversion working copy"
+    explain: "The help index lists commands Git knows about, not the programs this machine has installed. The refusal and missing manual page are consistent with the optional package being absent."
+
+  - id: e-cvs-revision-count
+    question: "The CVS handover lists five file revisions while the import has two commits. What should the migration review conclude?"
+    options:
+      - text: "Neither number is necessarily wrong: CVS revisions are per file, and related changes can be grouped into Git commits"
+        correct: true
+      - "The import lost three commits because each CVS revision must become one Git commit"
+      - "The import duplicated history because Git commits should count each changed file"
+      - "CVS revisions count branches, so the two Git commits should be tags"
+    explain: "CVS has no changesets; a converter groups file revisions into snapshots. The grouping needs to be checked against dates, authors and file contents rather than inferred from the raw revision count."
+
+  - id: e-svn-empty-dir
+    question: "`git ls-tree main:logs` shows a single `.gitkeep` blob with the empty-blob id. Why is it present?"
+    options:
+      - text: "Git cannot store an empty directory, so the import used a placeholder file to preserve its presence"
+        correct: true
+      - "Git requires every tree to have a README file"
+      - "Subversion represents empty directories as empty files, and Git copied that file literally"
+      - "The importer uses `.gitkeep` as a special Git object type"
+    explain: "A tree with no entries cannot name an empty directory in Git. `.gitkeep` is only a convention; Git gives it no special meaning."
+
+  - id: e-hg-bookmark
+    question: "An imported Mercurial repository has `main` and `topic` pointing at the same object id. The source inventory says `topic` was a bookmark. What was lost in the import?"
+    options:
+      - text: "The bookmark and named-branch distinction; Git refs can preserve the heads, but not Mercurial's different kinds of name"
+        correct: true
+      - "A merge commit, because equal refs mean Git discarded the second parent"
+      - "The contents of the topic commit, because bookmarks do not point to commits"
+      - "The author map, because Mercurial bookmarks contain author identities"
+    explain: "Mercurial named branches and bookmarks are different concepts, while the Git import represents both as refs. The inventory is needed to explain the mapping."
+
+  - id: e-perforce-file-mode
+    question: "The Perforce inventory records a `+x` file type, and `git ls-tree` reports mode `100755` for the imported script. What survived?"
+    options:
+      - text: "The executable bit survived as a Git file mode"
+        correct: true
+      - "The full Perforce file type survived in the blob header"
+      - "Git stored the file as a symbolic link"
+      - "The mode is an authorisation rule applied only by the server"
+    explain: "Git's tree mode can represent an executable regular file as `100755`. It does not preserve arbitrary foreign-system metadata just because the content survived."
+
+  - id: e-trailer-provenance
+    question: "An imported commit message ends with `Svn-revision: trunk@5`. What review purpose does that trailer serve?"
+    options:
+      - text: "It lets a reviewer match an imported commit back to its source revision in the handover inventory"
+        correct: true
+      - "It changes the commit's parent to the named Subversion revision"
+      - "It records the Subversion userid as Git's committer identity"
+      - "It makes Git treat the commit as a tag object"
+    explain: "The trailer is provenance: it provides a source reference that can be checked line by line. It does not alter ancestry or the author and committer fields."
+
+  - id: e-stream-data-count
+    question: "A production fast-import frontend is writing file contents that might include the delimiter used by `data <<EOT`. Which form should it use, and why?"
+    options:
+      - text: "The byte-count form, such as `data 8`, because the payload cannot be confused with a delimiter in its contents"
+        correct: true
+      - "The delimited form, because fast-import ignores delimiters inside file content"
+      - "Either form, because fast-import converts delimiters to byte counts before reading"
+      - "A separate blob command for every line, because `data` cannot carry file contents"
+    explain: "The byte count describes exactly how many payload bytes follow. The manual recommends it for production frontends because it is robust and performs better; delimiter form is mainly useful for hand-written tests."
+
+  - id: e-import-does-not-checkout
+    question: "A fresh repository receives commits and refs `main`, `rota` and `v1` from fast-import. `git status` still shows an unborn `master` and an empty working directory. What happened?"
+    options:
+      - text: "The stream created objects and refs, but did not move `HEAD` to a branch or check out files"
+        correct: true
+      - "The import failed after creating refs, so all imported trees are empty"
+      - "Fast-import stores commits but never creates refs"
+      - "The repository must be cloned before fast-import can populate the working tree"
+    explain: "Fast-import writes objects and refs. `HEAD` and the working tree are separate state, so set the intended symbolic HEAD and check out the branch when needed."
+
+  - id: e-mark-local-name
+    question: "An import marks a commit as `:11`, while a later export assigns the same commit `:7`. What does that show?"
+    options:
+      - text: "Marks are temporary stream-local names for objects, not permanent object ids"
+        correct: true
+      - "The export changed the commit because a mark is stored in the commit object"
+      - "The object id was shortened from eleven characters to seven"
+      - "The mark identifies the branch tip, so the commit moved branches"
+    explain: "Marks map to object ids in a marks file for a particular stream operation. A later export may number the same object differently."
+
+  - id: e-date-format-import
+    question: "A stream uses raw epoch-and-offset dates. Why must the import command name `--date-format=raw`?"
+    options:
+      - text: "The stream's date spelling must match the date format fast-import is told to parse"
+        correct: true
+      - "The flag converts the machine clock to UTC before committing"
+      - "Raw mode tells fast-import to ignore author dates and keep committer dates only"
+      - "The flag makes object ids independent of timestamps"
+    explain: "Fast-import parses dates according to its selected format. A different format can be rejected or interpreted incorrectly; the format belongs in the reproducible conversion plan."
+
+  - id: e-author-committer-import
+    question: "Imported commits have mapped historical authors and the same `Import <import@example.invalid>` committer. Is that expected?"
+    options:
+      - text: "Yes; author records who made the original change, while committer records who performed the conversion"
+        correct: true
+      - "No; Git requires author and committer to be identical on imported commits"
+      - "No; the importer must put the source userid in both fields"
+      - "Yes, but only because a tag object stores the real author"
+    explain: "Preserving authorship while identifying the conversion operator is correct provenance. An import that writes the operator into both fields has discarded historical authorship."
+
+  - id: e-fast-import-inline
+    question: "A stream contains `M 100755 inline run.sh` followed by a data payload. What does the mode say?"
+    options:
+      - text: "The path is a regular file with the executable bit set"
+        correct: true
+      - "The path is a symbolic link whose target is `run.sh`"
+      - "The path is a Git submodule entry"
+      - "The file is executable only while the import process is running"
+    explain: "`100755` is the executable regular-file mode in the tree. Inline says the blob content follows in the stream."
+
+  - id: e-ref-name-validation
+    question: "`git check-ref-format 'refs/heads/rel 1.0'` fails before a conversion writes objects. Why check this early?"
+    options:
+      - text: "A foreign branch name may not be a valid Git ref, so the conversion needs an explicit mapping before import"
+        correct: true
+      - "Git refs cannot contain digits in release names"
+      - "The check creates the branch so fast-import can attach commits to it"
+      - "The command rejects all names copied from another version control system"
+    explain: "A branch map is part of the conversion design. Catching an invalid ref name before generating objects avoids a late failure and makes the changed spelling reviewable."
+
+  - id: e-tag-object
+    question: "`git for-each-ref` reports `refs/tags/v1 tag` rather than `commit`. What does that tell you?"
+    options:
+      - text: "The tag points to an annotated tag object, which can carry tagger identity, time and a message"
+        correct: true
+      - "The tag points to a branch, because lightweight tags are reported as tag objects"
+      - "The tag has no target commit until someone checks it out"
+      - "The importer made a blob named `v1` instead of a tag"
+    explain: "An annotated tag is its own object and includes tagger metadata and a message. A lightweight tag is a ref directly to the target object."
+
+  - id: e-unmapped-author-changes-id
+    question: "Mapped and unmapped imports have the same trees, dates and messages, but no commit ids match. Why?"
+    options:
+      - text: "Author identity is part of the commit object, so changing it changes that commit id and the ids of descendants"
+        correct: true
+      - "Git includes the map filename in every blob id"
+      - "Unmapped commits are compressed with a different algorithm"
+      - "A commit id is assigned by branch order rather than object content"
+    explain: "Commit objects include author and committer records as well as tree, parents and message. Different identity bytes change the object id, and parent changes propagate to later commits."
+
+  - id: e-filter-repo-fresh-clone
+    question: "`git filter-repo` refuses to rewrite a repository that is not a fresh clone. What is the refusal protecting?"
+    options:
+      - text: "It reduces the chance that local refs and work will be lost or left pointing into the old history"
+        correct: true
+      - "It prevents rewriting repositories with more than one branch"
+      - "It ensures the remote server can be contacted during every commit rewrite"
+      - "It stops filter-repo from changing file contents"
+    explain: "A fresh disposable clone is a controlled starting point, with a clear recovery path and less unrelated local state to strand. The lesson treats this as a safety property of the workflow."
+
+  - id: e-filter-branch-original-refs
+    question: "After `git filter-branch`, a deleted path remains reachable through `refs/original`. Why did deleting the visible branch not remove it?"
+    options:
+      - text: "filter-branch keeps backup refs under `refs/original`, which still make the old commits reachable"
+        correct: true
+      - "Git stores deleted paths in the index until the next checkout"
+      - "The path is pinned by `HEAD` even after every branch moves"
+      - "The object database cannot contain unreachable objects"
+    explain: "The backup refs are additional roots. Removing them and dealing with reflogs and unreachable objects is separate cleanup, one reason filter-branch's workflow is hazardous."
+
+  - id: e-analysis-packed-size
+    question: "The analysis report says `data/big.bin` is 200000 unpacked and 200074 packed. What does that help estimate?"
+    options:
+      - text: "How much repository data a rewrite that removes this path may make eligible for removal"
+        correct: true
+      - "The exact final repository size after filter-repo finishes"
+      - "The number of commits that mention the path"
+      - "The number of bytes Git will download on the next fetch"
+    explain: "The analysis reports object sizes by path, including packed size, to identify large historical payloads. It is an estimate of affected data, not a promise about final pack size."
+
+  - id: e-filter-branch-performance
+    question: "Why does the filter-branch manual warn about both performance and safety?"
+    options:
+      - text: "Its design runs filters over revisions and has correctness hazards that are difficult to avoid; the backward-compatible interface also limits performance fixes"
+        correct: true
+      - "It rewrites only tags, so branches silently keep old content"
+      - "It requires a network connection for every commit and can expose credentials"
+      - "It cannot preserve author dates or parent relationships"
+    explain: "The manual calls the performance glacial and warns of pitfalls that can produce a mangled repository. The lesson recommends filter-repo for its clearer, faster rewrite workflow."
+
+  - id: e-filter-repo-analyze
+    question: "What does `git filter-repo --analyze` do before a rewrite?"
+    options:
+      - text: "Writes reports about paths and objects so the repository can be inspected without rewriting history"
+        correct: true
+      - "Removes every path that is absent from the current tip"
+      - "Creates a filtered clone and moves all refs to it"
+      - "Exports a fast-import stream and deletes the source repository"
+    explain: "Analysis produces reports under `.git/filter-repo/analysis`; it is an inspection step and leaves the history alone."
+
+  - id: e-path-filter-pruned-commits
+    question: "After `git filter-repo --path app/`, a commit-map row ends in forty zeroes. What does that mean?"
+    options:
+      - text: "That commit was pruned because it contributed no change to the selected paths"
+        correct: true
+      - "The commit id was redacted because it contained a secret"
+      - "The commit was converted to a tag object"
+      - "The commit was kept with the same id, but its tree is empty"
+    explain: "A zero new id marks a commit absent from the rewritten history, commonly because path selection left it with no change and the default prune-empty behaviour removed it."
+
+  - id: e-path-filter-renames
+    question: "A file was `app/helpers.py` and later became `app/util.py`. What can `git filter-repo --path app/util.py` miss?"
+    options:
+      - text: "The portion of its history recorded under the old path, because path filters do not follow renames"
+        correct: true
+      - "The current file, because `--path` accepts directories only"
+      - "Every commit after the rename, because paths are matched only at the root commit"
+      - "Nothing; filter-repo detects all historical renames before applying a path filter"
+    explain: "Path filters match the names as recorded in each commit and do not follow renames. Include every historical spelling when selecting a file's full history."
+
+  - id: e-path-rename-directory
+    question: "You want to move all of `app/` to `src/` throughout history and also rename one document. How do you express both transformations?"
+    options:
+      - text: "Give `--path-rename app/:src/` and a second `--path-rename docs/guide.md:docs/handbook.md`"
+        correct: true
+      - "Use `--path app/ --path docs/guide.md`; path selection renames both"
+      - "Use `--invert-paths app/:src/` and a mailmap for the document"
+      - "Run filter-repo once per commit with `git mv`"
+    explain: "`--path-rename` takes an old and new path mapping, and can be given more than once. Path selection and path renaming are separate operations."
+
+  - id: e-mailmap-display-vs-rewrite
+    question: "A `.mailmap` makes `git log` display a corrected address. When is `git filter-repo --mailmap` the appropriate choice?"
+    options:
+      - text: "When the corrected identity must be written into the commit history itself, accepting new commit ids from the first changed commit onward"
+        correct: true
+      - "Whenever a display-only correction is needed, because `.mailmap` changes commit objects"
+      - "Only when a commit has no author field"
+      - "When correcting a remote URL without changing commits"
+    explain: "`.mailmap` changes how identities are presented. A rewrite changes commit data; the commit-map shows that commits from the first corrected identity onward get new ids."
+
+  - id: e-commit-map-prefix
+    question: "A mailmap rewrite leaves the first two commits mapped to themselves, while later commits have new ids. Why?"
+    options:
+      - text: "The earlier commits did not change; later objects changed directly or inherited a changed parent id"
+        correct: true
+      - "filter-repo rewrites only the last two commits by design"
+      - "Commit ids are random after the root, regardless of content"
+      - "The map records branch tips only, not every commit"
+    explain: "Commit ids hash commit content, including parent ids. A changed commit and every descendant whose parent id changes must be recreated."
+
+  - id: e-replace-text-scope
+    question: "`git filter-repo --replace-text expressions.txt` removes the fake key from every file in every reachable commit, but an all-object scan still finds it in a commit message. What was missed?"
+    options:
+      - text: "Commit messages are not file contents; use `--replace-message` as well"
+        correct: true
+      - "The `--replace-text` file must use a glob for every branch"
+      - "The old key is in the index, which filter-repo never rewrites"
+      - "The key is in a tag name, which `--replace-text` rewrites automatically"
+    explain: "`--replace-text` changes blob content. Commit and tag messages need the same expression file passed through `--replace-message`."
+
+  - id: e-replace-rules
+    question: "In a replace-text expressions file, what does the line `regex:LABKEYID[0-9]+==>removed` specify?"
+    options:
+      - text: "A regular-expression match and an explicit replacement string"
+        correct: true
+      - "A literal string whose replacement is always `***REMOVED***`"
+      - "A glob match that applies only to file names"
+      - "A commit-message rule that is active without `--replace-message`"
+    explain: "Lines are literal by default; the `regex:` prefix selects regex matching and `==>` sets the replacement. The expressions file can be used for both blobs and messages with the matching option."
+
+  - id: e-sensitive-rotation-order
+    question: "A real credential was committed and pushed. Why does the lesson put revocation and rotation before rewriting history?"
+    options:
+      - text: "Rewriting cannot make an exposed credential safe again; revoke it before beginning cleanup"
+        correct: true
+      - "Rotation changes Git object ids, making the rewrite faster"
+      - "The server refuses force pushes until the credential expires"
+      - "A rotated credential lets stale clones fetch the repaired history"
+    explain: "Anyone who could read the old commit may already have the credential. History cleanup reduces future exposure but does not invalidate access, so revoke and rotate first."
+
+  - id: e-rev-list-grep-proof
+    question: "Why check `git grep` across `git rev-list --all` after a secret rewrite?"
+    options:
+      - text: "Together they search file contents in every commit reachable from the refs being checked, not only the current checkout"
+        correct: true
+      - "They search every unreachable object, including all dangling blobs"
+      - "They prove the server has pruned its object database"
+      - "They search commit messages and tag names but skip files"
+    explain: "The pair checks reachable history across refs. It does not by itself prove that unreachable objects or every server-side copy has been erased."
+
+  - id: e-pushed-old-objects
+    question: "A force push moves the server's `main` to the rewritten commit, but an object scan on the server still finds the secret. What remains to be addressed?"
+    options:
+      - text: "Old objects may still be retained by other refs or server storage; moving the branch ref alone is not proof that all copies are gone"
+        correct: true
+      - "The force push failed, because a successful push deletes all old objects immediately"
+      - "The new branch must be renamed before Git can prune the old objects"
+      - "The secret is necessarily in the new history because the commit id changed"
+    explain: "A ref update changes advertised history, but objects can remain stored and reachable through other refs or caches. Server cleanup and verification are a separate part of the response."
+
+  - id: e-stale-clone
+    question: "A colleague's old clone fetches and prunes after a sensitive-data rewrite. Why is that not enough to make the clone clean?"
+    options:
+      - text: "The old commits and objects remain in the local clone; it must be replaced with a fresh clone or cleaned according to the recovery plan"
+        correct: true
+      - "Fetch always copies unreachable objects back from the server"
+      - "Prune rewrites local commits but leaves remote-tracking refs unchanged"
+      - "The remote keeps a copy of the old files in Git's index"
+    explain: "Fetch updates refs; pruning removes obsolete remote-tracking refs. Neither rewrites the clone's old local objects, so stale clones need explicit cleanup."
+
+  - id: e-replace-ref-object
+    question: "`git replace -l --format=long` shows `old (commit) -> new (commit)`. What does Git store?"
+    options:
+      - text: "A `refs/replace/old` ref whose value names `new`; the original commit object is not edited"
+        correct: true
+      - "The old commit overwritten in place with the new commit's bytes"
+      - "A line in `.git/info/grafts` containing a new parent"
+      - "A note whose display changes only in `git log`"
+    explain: "The ref name is the id being replaced and its value is the replacement id. Objects are immutable, and ordinary Git commands use the replacement by default."
+
+  - id: e-no-replace-objects
+    question: "Which command reads the stored commit message without applying replacement refs for that one invocation?"
+    options:
+      - text: "`git --no-replace-objects log`"
+        correct: true
+      - "`git log --no-replace-objects`"
+      - "`git replace --no-replace-objects log`"
+      - "`git log --no-grafts`"
+    explain: "`--no-replace-objects` is a Git-level option, so it appears before the subcommand. `GIT_NO_REPLACE_OBJECTS=1` provides the same control for a script."
+
+  - id: e-replace-graft-ancestry
+    question: "After `git replace --graft` attaches a root commit to another history, which commands can see the joined ancestry?"
+    options:
+      - text: "History walkers and ancestry queries such as `git log`, `git merge-base` and `git rev-list`, because replacements apply by default"
+        correct: true
+      - "Only `git log`, because a graft is a display setting"
+      - "Only commands that explicitly enable replacement refs"
+      - "No commands until the repository is repacked"
+    explain: "Replacement refs change what Git reads for the replaced commit by default. This affects ancestry queries too, not only log output."
+
+  - id: e-grafts-conversion
+    question: "A repository has a deprecated `.git/info/grafts` file. Which command converts it to replacement refs and removes the old file on success?"
+    options:
+      - text: "`git replace --convert-graft-file`"
+        correct: true
+      - "`git replace --graft --convert`"
+      - "`git filter-repo --grafts`"
+      - "`git gc --convert-grafts`"
+    explain: "The replace manual documents `--convert-graft-file` as creating graft commits for entries in the old file and deleting that file upon success."
+
+  - id: e-replace-not-rewrite
+    question: "What is the key distinction between a replace overlay and baking the same change in with filter-repo?"
+    options:
+      - text: "The overlay changes Git's view through refs while preserving stored history; a rewrite creates new commits and changes ids from the rewritten point onward"
+        correct: true
+      - "The overlay changes every commit id, while filter-repo preserves them"
+      - "Both permanently replace the original commit objects"
+      - "Filter-repo only changes the worktree and leaves refs untouched"
+    explain: "A replace ref is reversible with `git replace -d` and leaves old ids in place. A permanent rewrite creates new objects and requires coordinated publication."
+
+  - id: e-cmd-filter-analyze
+    kind: command
+    question: "Analyse the current repository with filter-repo without selecting a rewrite."
+    accept:
+      - git filter-repo --analyze
+    pattern: '^git filter-repo --analyze$'
+    explain: "The analysis mode writes reports for reviewing paths and objects without performing the history rewrite."
+
+  - id: e-cmd-path-selection
+    kind: command
+    question: "Keep only the `app/` directory across history with filter-repo."
+    accept:
+      - git filter-repo --path app/
+    pattern: '^git filter-repo --path app/$'
+    explain: "`--path` selects the named path. If it had older names, each historical spelling must be included separately."
+
+  - id: e-cmd-invert-paths
+    kind: command
+    question: "Remove both `data/` and `logs/` from all history with filter-repo."
+    accept:
+      - git filter-repo --path data/ --path logs/ --invert-paths
+    pattern: '^git filter-repo --path data/ --path logs/ --invert-paths$'
+    explain: "`--invert-paths` keeps everything outside the union of the selected paths."
+
+  - id: e-cmd-path-rename
+    kind: command
+    question: "Rename `app/` to `src/` throughout history with filter-repo."
+    accept:
+      - git filter-repo --path-rename app/:src/
+    pattern: '^git filter-repo --path-rename app/:src/$'
+    explain: "`--path-rename` maps one path spelling to another; directory names use trailing slashes in the mapping."
+
+  - id: e-cmd-secret-message
+    kind: command
+    question: "Rewrite file contents and commit or tag messages using `expressions.txt`, declaring sensitive-data removal."
+    accept:
+      - git filter-repo --replace-text expressions.txt --replace-message expressions.txt --sensitive-data-removal
+    pattern: '^git filter-repo --replace-text expressions\.txt --replace-message expressions\.txt --sensitive-data-removal$'
+    explain: "Text replacements affect blobs; message replacements are a separate option. The sensitive-data flag records the intended incident workflow."
+
+  - id: e-cmd-graft
+    kind: command
+    question: "Make a replacement commit for `<child>` whose parent is `<parent>`, using Git's graft option."
+    accept:
+      - git replace --graft <child> <parent>
+    pattern: '^git replace --graft <child> <parent>$'
+    explain: "`--graft` creates and installs the replacement commit with the specified parent list, leaving the original commit object intact."
+
+practical:
+  intro: Each task starts in its own repository. Inspect the history and leave the requested result recorded in Git.
+  tasks:
+    - id: p-extract-application
+      title: An application extracted from a larger project
+      goal: |
+        `~/lab/exam-extract/work` is a repository with an `app/` directory and unrelated project files. Create a fresh clone at `~/lab/exam-extract/result`, then use `git filter-repo` to keep only `app/` and promote its contents to the repository root.
+
+        The resulting `main` history must contain exactly two commits. Its tree must contain `main.py` and `util.py`, with the contents provided in the source history, and no `app/` directory or unrelated files. Leave the source repository unchanged.
+      hints:
+        - A fresh clone gives filter-repo a safe, disposable starting point.
+        - '`--path app/` selects history and `--path-rename` can promote a directory.'
+        - Check both the final tree and the commit-map after rewriting.
+      folder: /home/learner/lab/exam-extract/work
+      setup: |
+        [ -d /home/learner/lab/exam-extract/work ] || {
+          mkdir -p /home/learner/lab/exam-extract/work
+          cd /home/learner/lab/exam-extract/work
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          mkdir -p app docs
+          printf 'the yard\n' > README.md
+          git add README.md
+          git commit -q -m "start project"
+          printf 'def main():\n    print("yard")\n' > app/main.py
+          git add app/main.py
+          git commit -q -m "add application entry"
+          printf 'def helper():\n    return 1\n' > app/util.py
+          git add app/util.py
+          git commit -q -m "add application helper"
+          printf '# guide\n' > docs/guide.md
+          git add docs/guide.md
+          git commit -q -m "add guide"
+        }
+      checks:
+        - name: The extracted project has its two application files at the root
+          run: git -C /home/learner/lab/exam-extract/result ls-tree -r --name-only main
+          expect: |-
+            main.py
+            util.py
+        - name: The application history contains two commits
+          run: git -C /home/learner/lab/exam-extract/result rev-list --count main
+          expect: "2"
+        - name: The entry point kept its content
+          run: git -C /home/learner/lab/exam-extract/result show main:main.py
+          expect: |-
+            def main():
+                print("yard")
+        - name: The helper kept its content
+          run: git -C /home/learner/lab/exam-extract/result show main:util.py
+          expect: |-
+            def helper():
+                return 1
+        - name: The extracted commits keep Ada as their author
+          run: git -C /home/learner/lab/exam-extract/result log --format='%an <%ae>' main | sort -u
+          expect: Ada Lovelace <ada@yard.example>
+        - name: The source repository still has its unrelated guide
+          run: cd /home/learner/lab/exam-extract && test "$(git -C work show main:docs/guide.md)" = "# guide" && test "$(git -C result rev-list --count main)" = "2" && echo source-and-result-verified
+          expect: source-and-result-verified
+      solution: |
+        cd ~/lab/exam-extract
+        git clone -q work result
+        git -C /home/learner/lab/exam-extract/result filter-repo --path app/ --path-rename app/:
+
+    - id: p-remove-secret
+      title: A credential removed from reachable history
+      goal: |
+        `~/lab/exam-secret/work` has a fake credential, `LABKEYID0001EXAMPLE`, in historical file content and in a commit message. The current files have already stopped using it.
+
+        Clone the repository into `~/lab/exam-secret/result`. Replace the credential with `***REMOVED***` in both file content and commit messages, then leave the rewritten `main` history with no reachable occurrence of the original key. The latest `config/service.env` must still contain `SERVICE_KEY=${SERVICE_KEY}`. Do not alter the source repository.
+      hints:
+        - The expressions file accepts literal text and an explicit `==>` replacement.
+        - Blob content and commit messages use separate filter-repo options.
+        - Verify every commit reachable from `main`, not only the current worktree.
+      folder: /home/learner/lab/exam-secret/work
+      setup: |
+        [ -d /home/learner/lab/exam-secret/work ] || {
+          mkdir -p /home/learner/lab/exam-secret/work
+          cd /home/learner/lab/exam-secret/work
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          mkdir -p config docs
+          printf 'the yard\n' > README.md
+          git add README.md
+          git commit -q -m "start project"
+          printf 'SERVICE_KEY=LABKEYID0001EXAMPLE\n' > config/service.env
+          git add config/service.env
+          git commit -q -m "rotate LABKEYID0001EXAMPLE later"
+          printf 'SERVICE_KEY=${SERVICE_KEY}\n' > config/service.env
+          git add config/service.env
+          git commit -q -m "read the key from the environment"
+        }
+      checks:
+        - name: The current configuration reads the key from the environment
+          run: cd /home/learner/lab/exam-secret && test "$(git -C result show main:config/service.env)" = 'SERVICE_KEY=${SERVICE_KEY}' && test "$(git -C work show HEAD~1:config/service.env)" = "SERVICE_KEY=LABKEYID0001EXAMPLE" && echo source-and-result-verified
+          expect: source-and-result-verified
+        - name: No reachable file or message contains the original key
+          run: |
+            cd /home/learner/lab/exam-secret/result
+            test "$(git rev-list --count main)" = "3" || exit 1
+            if git log --format=%s main | grep -q LABKEYID0001EXAMPLE; then exit 1; fi
+            for c in $(git rev-list main); do if git grep -q LABKEYID0001EXAMPLE "$c" --; then exit 1; fi; done
+            echo reachable-history-clean
+          expect: reachable-history-clean
+        - name: The replacement marker is present in historical content
+          run: test "$(git -C /home/learner/lab/exam-secret/result log -p --all | grep -c -F '***REMOVED***')" -gt 0 && echo present
+          expect: present
+        - name: The old message now carries the replacement marker
+          run: git -C /home/learner/lab/exam-secret/result log --format=%s main | grep -F -c '***REMOVED***'
+          expect: "1"
+        - name: The rewritten history has three commits
+          run: git -C /home/learner/lab/exam-secret/result rev-list --count main
+          expect: "3"
+        - name: The original author identity remains on the rewritten commits
+          run: git -C /home/learner/lab/exam-secret/result log --format='%an <%ae>' main | sort -u
+          expect: Ada Lovelace <ada@yard.example>
+      solution: |
+        cd ~/lab/exam-secret
+        git clone -q work result
+        printf 'LABKEYID0001EXAMPLE==>***REMOVED***\n' > expressions.txt
+        git -C /home/learner/lab/exam-secret/result filter-repo --replace-text /home/learner/lab/exam-secret/expressions.txt --replace-message /home/learner/lab/exam-secret/expressions.txt
+
+    - id: p-join-for-analysis
+      title: Two histories joined for analysis
+      goal: |
+        `~/lab/exam-join/yard` has two unrelated branches: `legacy` contains three commits and `main` contains four. Join the root commit of `main` to the tip of `legacy` with `git replace --graft`, creating an analysis overlay rather than rewriting history.
+
+        Afterwards, `git log main` must walk seven commits, while `git --no-replace-objects log main` still walks four. The replacement ref must name the original root commit, and `git merge-base main legacy` must identify the legacy tip. Leave the overlay in place.
+      hints:
+        - '`git replace --graft` takes the commit to replace, then its new parent.'
+        - Replacement refs affect ancestry questions by default, not only log display.
+        - '`git --no-replace-objects` belongs before the subcommand.'
+      folder: /home/learner/lab/exam-join/yard
+      setup: |
+        [ -d /home/learner/lab/exam-join/yard ] || {
+          mkdir -p /home/learner/lab/exam-join/yard
+          cd /home/learner/lab/exam-join/yard
+          git init -q -b legacy
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf 'legacy\n' > legacy.txt
+          git add legacy.txt
+          git commit -q -m "legacy root"
+          printf 'one\n' >> legacy.txt
+          git commit -qam "legacy change one"
+          printf 'two\n' >> legacy.txt
+          git commit -qam "legacy change two"
+          git checkout -q --orphan main
+          git rm -q -rf .
+          printf 'current\n' > current.txt
+          git add current.txt
+          git commit -q -m "current root"
+          printf 'one\n' >> current.txt
+          git commit -qam "current change one"
+          printf 'two\n' >> current.txt
+          git commit -qam "current change two"
+          printf 'three\n' >> current.txt
+          git commit -qam "current change three"
+        }
+      checks:
+        - name: The current view walks all seven commits
+          run: git -C /home/learner/lab/exam-join/yard log --oneline main | wc -l
+          expect: "7"
+        - name: The two lines now share the legacy tip as their base
+          run: cd /home/learner/lab/exam-join/yard && test "$(git merge-base main legacy)" = "$(git rev-parse legacy)" && echo joined
+          expect: joined
+        - name: The replace ref joins the view and preserves stored history
+          run: cd /home/learner/lab/exam-join/yard && test "$(git replace -l)" = "$(git rev-parse main~3)" && test "$(git --no-replace-objects log --oneline main | wc -l | tr -d ' ')" = "4" && echo root-replaced-without-rewriting
+          expect: root-replaced-without-rewriting
+        - name: The grafted root now has the legacy tip as its parent
+          run: cd /home/learner/lab/exam-join/yard && test "$(git rev-parse main~3^)" = "$(git rev-parse legacy)" && echo grafted
+          expect: grafted
+        - name: The joined view retains the original legacy root
+          run: git -C /home/learner/lab/exam-join/yard log --format=%s --reverse main | head -1
+          expect: legacy root
+        - name: The replacement commit preserves the main root tree
+          run: cd /home/learner/lab/exam-join/yard && test "$(git show -s --format=%T main~3)" = "$(git show -s --format=%T refs/replace/$(git rev-parse main~3))" && echo root-tree-preserved
+          expect: root-tree-preserved
+      solution: |
+        cd ~/lab/exam-join/yard
+        git replace --graft $(git rev-parse main~3) legacy
