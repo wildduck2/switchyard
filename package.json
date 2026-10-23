@@ -17,6 +17,7 @@
     "check": "turbo run check",
     "lint": "turbo run lint",
     "format": "biome format --write .",
+    "modes": "sh scripts/file-modes.sh",
     "verify": "bun apps/runner/src/verify.ts",
     "runner": "bun apps/runner/src/index.ts",
     "new:course": "bun packages/kit/cli/switchyard.ts new-course",

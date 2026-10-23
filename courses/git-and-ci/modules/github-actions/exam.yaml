@@ -1,0 +1,595 @@
+id: github-actions-exam
+title: "[[github-actions]] exam: GitHub Actions"
+intro: |
+  The practical part asks you to build a filtered workflow, declare and pass a value across jobs, and repair a workflow that exposes an untrusted title to a shell.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-trigger-on-shapes
+    question: "A workflow has `on: [push, pull_request]`. Where would you add a branch and path filter?"
+    options:
+      - text: "Change `on` to a map, with each event as a key and its filters below it"
+        correct: true
+      - "Keep the list and add `branches` beside `on`; lists accept sibling filters"
+      - "Write a second `on:` key below the first, one for each filter"
+      - "Put `branches` and `paths` under `jobs`, because filters belong to a job"
+    explain: "Only the map form carries filters for an event. A string and a list declare event names without filter values."
+
+  - id: e-trigger-last-pattern
+    question: "A push branch is `release/old-1.9`; its ordered filter list is `main`, `release/**`, `!release/old-*`. What does the trigger checker decide?"
+    options:
+      - text: "It would not run, because the later negation overrides the earlier release match"
+        correct: true
+      - "It would run, because any positive match overrides later negations"
+      - "It would run only if the branch also has a matching tag"
+      - "It is invalid, because a filter list cannot contain both positive and negative patterns"
+    explain: "Patterns are evaluated in order and the last matching pattern decides. The `release/**` match includes the branch, then `!release/old-*` excludes it."
+
+  - id: e-trigger-paths-ignore
+    question: "A push changes `docs/guide.md` and `src/app.js`; a workflow has `paths-ignore: [docs/**, '**.md']`. Does it run?"
+    options:
+      - text: "Yes, because `src/app.js` is left after the ignored paths are removed"
+        correct: true
+      - "No, because one changed file matches an ignore pattern"
+      - "No, because `paths-ignore` accepts only one pattern"
+      - "Yes, but only if the branch filter is omitted"
+    explain: "An ignore list skips a push only when every changed file it covers is ignored. A source file remains, so the workflow runs."
+
+  - id: e-trigger-pr-base
+    question: "A `pull_request` workflow has `branches: [main]`. Which branch does that filter test?"
+    options:
+      - text: "The base branch the pull request targets"
+        correct: true
+      - "The contributor's head branch"
+      - "Both branches, which must both be named main"
+      - "The branch that receives the merge commit after the pull request closes"
+    explain: "For pull requests, `branches` filters the base, the branch receiving the proposed changes. The head branch is not what this filter names."
+
+  - id: e-trigger-tags-namespace
+    question: "A push has ref `refs/tags/v1.2.0`; the workflow declares `branches: [main]`. What does the trigger checker say?"
+    options:
+      - text: "A tag push never matches a branch filter"
+        correct: true
+      - "It matches `main` because tags point to commits on branches"
+      - "The branch filter is ignored, so every tag push runs"
+      - "It tests the tag name `v1.2.0` against the pattern `main`"
+    explain: "A push ref is either a branch or a tag. They are separate namespaces, so a tag push cannot match a branch filter."
+
+  - id: e-trigger-cron-fields
+    kind: command
+    question: "Write the cron expression shown in this module for 03:17 UTC each day."
+    accept:
+      - '17 3 * * *'
+    pattern: '^17 3 \* \* \*$'
+    explain: "The five fields are minute, hour, day of month, month and day of week. The lesson uses `17 3 * * *` and notes that schedule times are UTC."
+
+  - id: e-steps-workspace-empty
+    question: "A workflow step runs `cat src/app.js` and fails with `No such file or directory`. What is the lesson's explanation?"
+    options:
+      - text: "The runner starts with an empty workspace; the workflow needs a checkout step before reading repository files"
+        correct: true
+      - "The runner checks out only files named in `GITHUB_OUTPUT`"
+      - "The `run` key starts in the workflow file's directory, not the workspace"
+      - "The `act` runner requires every job to use a container image"
+    explain: "A runner does not check out the repository automatically. A checkout step conventionally comes first; the local fixture can instead use `--bind` to expose the working tree."
+
+  - id: e-steps-output-file
+    question: "A step with id `pick` appends `fruit=plum` to `$GITHUB_OUTPUT`. How can a later step read it?"
+    options:
+      - text: "`${{ steps.pick.outputs.fruit }}`"
+        correct: true
+      - "`${{ env.fruit }}`"
+      - "`${{ needs.pick.outputs.fruit }}`"
+      - "`$GITHUB_OUTPUT.fruit`"
+    explain: "The runner reads named pairs from `GITHUB_OUTPUT` when the step ends and exposes them through that step's id in the `steps` context. `needs` is for job outputs."
+
+  - id: e-steps-env-boundary
+    question: "A step appends `COLOUR=violet` to `$GITHUB_ENV`, then prints `$COLOUR`. What does it see in that step?"
+    options:
+      - text: "Nothing; the runner applies the value only to later steps"
+        correct: true
+      - "`violet`, because appending updates the current shell immediately"
+      - "The literal text `COLOUR=violet`"
+      - "The job fails because `GITHUB_ENV` is read-only"
+    explain: "The runner reads the file after the step finishes. Use a shell variable within the same script; `GITHUB_ENV` carries a value across the step boundary."
+
+  - id: e-steps-job-needs
+    question: "Job `use` reads an output from job `pick`. What does `needs: pick` provide?"
+    options:
+      - text: "It orders the jobs and grants `use` access to `pick`'s outputs"
+        correct: true
+      - "It merges the two jobs into one runner and one workspace"
+      - "It copies every file from `pick` into `use`"
+      - "It makes `use` run first so it can reserve the output name"
+    explain: "Jobs may run on different machines and share no workspace. `needs` orders the jobs and makes the named dependency's outputs available."
+
+  - id: e-steps-act-job-dependencies
+    question: "You run `act push --job use`, and `use` has `needs: pick`. Which jobs run?"
+    options:
+      - text: "Both `pick` and `use`, because the dependency must run to provide its outputs"
+        correct: true
+      - "Only `use`; `--job` always excludes dependencies"
+      - "Only `pick`; `--job` names the job to skip"
+      - "Neither, because `--job` requires `--list`"
+    explain: "The flag selects the requested job, but its dependency must run first to satisfy `needs` and produce outputs."
+
+  - id: e-steps-command-env
+    kind: command
+    question: "Write the workflow command that makes `violet` available as `COLOUR` to later steps."
+    accept:
+      - 'echo "COLOUR=violet" >> $GITHUB_ENV'
+      - 'echo COLOUR=violet >> $GITHUB_ENV'
+    pattern: '^echo ("?COLOUR=violet"?) >> \$GITHUB_ENV$'
+    explain: "Appending a `NAME=value` line to `GITHUB_ENV` makes it available to following steps in the job. The writing step itself cannot see the new variable."
+
+  - id: e-matrix-product
+    question: "A matrix has `os` with 3 values, `node` with 4 and `flavour` with 2. How many variants does it declare before excludes and includes?"
+    options:
+      - text: "24, the product of the axis lengths"
+        correct: true
+      - "9, the sum of the axis lengths"
+      - "3, the length of the first axis"
+      - "4, the length of the shortest axis"
+    explain: "The matrix expands to the cartesian product: three times four times two is twenty-four."
+
+  - id: e-matrix-exclude-pair
+    question: "A matrix has `fruit` plum/pear and `size` small/big. One `exclude` entry names `fruit: pear` and `size: big`. How many base combinations remain?"
+    options:
+      - text: "Three; the entry removes the one combination matching both keys"
+        correct: true
+      - "Two; naming one fruit removes that whole row"
+      - "Four; exclusions are only labels and do not change the expansion"
+      - "One; an exclude entry removes the entire matrix"
+    explain: "An exclude entry naming both keys removes only that combination. Naming one key would remove the whole row."
+
+  - id: e-matrix-include-matching
+    question: "The same matrix gets `include: [{fruit: plum, note: ripe}]`. How many variants are there, and which carry `note`?"
+    options:
+      - text: "Still four; the two variants whose fruit is plum gain the note"
+        correct: true
+      - "Five; every include entry appends a new variant"
+      - "Two; include restricts the matrix to matching variants"
+      - "Four; every variant gains the note"
+    explain: "An include entry that matches existing combinations adds its extra keys to those combinations without creating new variants."
+
+  - id: e-matrix-fail-fast
+    question: "A matrix declares `fail-fast: false`. What policy does that state?"
+    options:
+      - text: "Keep the remaining variants running after one fails"
+        correct: true
+      - "Stop every variant as soon as the first one starts"
+      - "Run only variants that are expected to pass"
+      - "Run the variants one at a time"
+    explain: "`fail-fast: false` keeps variants going and costs the full product. `max-parallel` controls how many run at once, not how many exist."
+
+  - id: e-matrix-platform-proof
+    question: "A local matrix run exits 0, one Linux variant passes, and the log says Windows and macOS are unsupported. What has been verified?"
+    options:
+      - text: "The Linux variant and the declared expansion; the two unsupported variants were not run"
+        correct: true
+      - "All three platforms passed because skipped variants do not fail the run"
+      - "The Windows and macOS variants are invalid YAML"
+      - "Nothing; a local matrix cannot verify a Linux variant"
+    explain: "A skipped platform is not a passing platform, and the zero exit status says nothing about work that never ran. The file's shape can be checked separately."
+
+  - id: e-matrix-command-filter
+    kind: command
+    question: "Run only the variants whose matrix axis `node` is `22` with `act`."
+    accept:
+      - 'act push -W .github/workflows/basic.yml --matrix node:22'
+    pattern: '^act push -W \.github/workflows/basic\.yml --matrix node:22$'
+    explain: "`act --matrix node:22` restricts the run to variants whose `node` value is 22. The flag can be repeated to constrain another axis."
+
+  - id: e-reuse-package-jobs
+    question: "A repeated sequence needs its own runner, services and matrix. Which reuse form fits?"
+    options:
+      - text: "A reusable workflow, because it packages jobs behind `on: workflow_call`"
+        correct: true
+      - "A composite action, because its steps declare `runs-on` and services"
+      - "A shell alias, because workflows cannot call other files"
+      - "Either form; both create a separate job and runner"
+    explain: "Composite actions package steps inside the calling job. Reusable workflows package jobs, with their own runner and job-level configuration."
+
+  - id: e-reuse-action-shell
+    question: "A composite action contains two `run` steps. What must each step declare?"
+    options:
+      - text: "A `shell`"
+        correct: true
+      - "A separate `runs-on` label"
+      - "A `workflow_call` trigger"
+      - "A `needs` entry"
+    explain: "Every script step in a composite action must name its shell. Workflow steps may rely on the job's default shell, but composite action steps cannot."
+
+  - id: e-reuse-input-types
+    question: "A composite action input has `default: false` and a step tests `if: ${{ inputs.verbose }}`. What happens when the caller omits it?"
+    options:
+      - text: "The default is the non-empty string `false`, so it is truthy"
+        correct: true
+      - "The default is a boolean false, so the condition is false"
+      - "The input is absent and the action fails before running"
+      - "The default is converted to an empty string"
+    explain: "Composite action inputs are strings and do not have a `type` field. Compare the input to the string `true` instead of relying on truthiness."
+
+  - id: e-reuse-path-resolution
+    question: "Without a checkout step, which local path can the runner resolve before any job starts?"
+    options:
+      - text: "A job-level reusable workflow path such as `./.github/workflows/called.yml`"
+        correct: true
+      - "A step-level action path such as `./.github/actions/pack`"
+      - "Neither; all local paths are resolved inside the job workspace"
+      - "Both; both paths are read from the runner workspace"
+    explain: "A reusable workflow is resolved from the repository at the triggering ref while the run is planned. A local action is resolved in the job workspace, which starts empty until checkout or a local bind."
+
+  - id: e-reuse-call-contract
+    question: "A local run is green even though a caller omitted a required reusable-workflow input. Which tool in the lesson catches that contract defect?"
+    options:
+      - text: "`actionlint`, which compares the caller with the local callee"
+        correct: true
+      - "`act --verbose`, which validates every required input"
+      - "`git status`, which checks the workflow call schema"
+      - "The action metadata checker, because it reads reusable workflows only"
+    explain: "The runner resolves the missing value as an empty string and can still finish green. `actionlint` reads local reusable workflows and reports missing required inputs."
+
+  - id: e-reuse-command-inherit
+    kind: command
+    question: "Write the `secrets:` value that passes the caller's whole secrets context to a reusable workflow."
+    accept:
+      - 'inherit'
+    pattern: '^inherit$'
+    explain: "The caller can use `secrets: inherit` to pass its secrets context through. An explicit map instead names exactly which secrets to pass."
+
+  - id: e-security-permissions-replace
+    question: "A workflow sets `permissions: contents: read`; one job sets only `permissions: pull-requests: write`. What permissions does the job block leave?"
+    options:
+      - text: "Only `pull-requests: write`; the job block replaces the workflow block"
+        correct: true
+      - "Both values, because the job block merges into the workflow block"
+      - "Only `contents: read`, because workflow permissions always win"
+      - "The repository default, because a job block is ignored"
+    explain: "Permission blocks replace rather than merge. Any scope omitted from the job-level block becomes `none`, so both required scopes must be listed there."
+
+  - id: e-security-tag-pin
+    question: "A workflow uses `docker/login-action@v3`. Why does the module policy reject it even though the linter accepts it?"
+    options:
+      - text: "A tag can move; a commit pin identifies one fixed tree"
+        correct: true
+      - "A major tag is invalid workflow syntax"
+      - "The action is local, so it must start with `./`"
+      - "The runner requires a forty-character ref for every action, including local paths"
+    explain: "A tag is a movable name and is valid syntax, so the linter is silent. The policy checker requires external actions to use a commit reference."
+
+  - id: e-security-untrusted-env
+    question: "An issue title is interpolated directly inside a `run:` script. What is the risk?"
+    options:
+      - text: "Expression substitution happens before the shell starts, so the title becomes part of the script"
+        correct: true
+      - "The shell treats every expression as a quoted string automatically"
+      - "The runner rejects issue titles containing dollar signs"
+      - "The title is evaluated only after the step has finished"
+    explain: "The shell receives the expanded script, not a protected data argument. Put the title in an environment variable and reference that variable, quoted."
+
+  - id: e-security-secret-condition
+    question: "Why does `if: ${{ secrets.DEPLOY_KEY != '' }}` fail validation?"
+    options:
+      - text: "The `secrets` context is unavailable while conditions are evaluated"
+        correct: true
+      - "A condition can read secrets only when `permissions` is write-all"
+      - "The expression must use `env.DEPLOY_KEY` even if it is not declared"
+      - "Secret values cannot be compared to an empty string inside a script either"
+    explain: "Conditions are evaluated during planning, before secrets reach a runner. Lift the secret into `env` and test that variable inside a script."
+
+  - id: e-security-fork-pr
+    question: "A fork pull request triggers `pull_request` and the deployment key is absent. What should a correctly guarded workflow do?"
+    options:
+      - text: "Run tests and take the non-deploy branch"
+        correct: true
+      - "Skip the whole workflow and wait for the fork author to provide the key"
+      - "Run the deploy with the base repository's secrets"
+      - "Switch to `pull_request_target` and check out the fork head"
+    explain: "A fork's `pull_request` run has a read-only token and no secrets. The workflow should take its tests-only path when the key is empty."
+
+  - id: e-security-command-pin
+    kind: command
+    question: "Write the forty-character commit-pinned reference used in the lesson for `docker/login-action`."
+    accept:
+      - 'docker/login-action@0d4c9c5ea7693da7b068278f7b52bda2a190a446'
+    pattern: '^docker/login-action@[0-9a-f]{40}$'
+    explain: "The lesson distinguishes the movable `@v3` tag from the fixed forty-character commit reference."
+
+  - id: e-services-network-name
+    question: "A job runs in a container and declares a service under the key `web`. How should a step reach its HTTP server?"
+    options:
+      - text: "By the service name, such as `http://web:80/`"
+        correct: true
+      - "By `http://127.0.0.1:8080/`, because the published port is inside the job container"
+      - "By the image name `nginx:alpine` as the hostname"
+      - "By the host's default gateway; service names are only labels in logs"
+    explain: "The runner attaches the job and service containers to a job network, where the service answers to its declared key."
+
+  - id: e-services-published-port
+    question: "A service maps `8080:80`; a request from inside the job container to `127.0.0.1:8080` is refused. Why?"
+    options:
+      - text: "The published port is bound on the engine host, while the job container has its own loopback"
+        correct: true
+      - "The mapping is ignored for every kind of job"
+      - "The service name must be changed to `8080`"
+      - "The mapping works only after a health check succeeds"
+    explain: "A job container uses the service name on the job network. The published port is for processes on the engine host."
+
+  - id: e-services-host-job-gap
+    question: "A job has `services:` but no `container:`. The local `act` run is green. What has happened locally?"
+    options:
+      - text: "The local runner did not create the service and gave no warning"
+        correct: true
+      - "The service ran and was reachable on loopback exactly as on GitHub"
+      - "The service was skipped with a warning, and the job status is unreliable"
+      - "The service started but the runner silently changed the image to a job container"
+    explain: "The local runner does not implement services for a job running on itself. A green run does not prove that the service-dependent work happened."
+
+  - id: e-services-health-check
+    question: "One service has health options; a second has none. What does the runner wait for before starting the first step?"
+    options:
+      - text: "It waits for the health-checked service to become healthy, but the unchecked service can still race"
+        correct: true
+      - "It waits for both services to become healthy"
+      - "It starts immediately because health options never gate a job"
+      - "It waits until the unchecked service exits its starting state"
+    explain: "A service with a health command is reported starting and then healthy before the steps begin. A service without a health check offers no such readiness gate."
+
+  - id: e-services-killed-run
+    question: "A run with a job container and service is killed outright, without its cleanup handler. What remains on the engine?"
+    options:
+      - text: "Both containers and the job network"
+        correct: true
+      - "Nothing; containers are children of the runner process"
+      - "Only the service, with no network"
+      - "Both containers stopped and removed, but the network remains"
+    explain: "The engine owns the containers, not the runner process. A run allowed to unwind cleans them up; a killed run leaves them running with their network."
+
+  - id: e-services-command-name
+    kind: command
+    question: "Write the readiness probe command from the lesson that checks whether `web` has port 80 open."
+    accept:
+      - 'nc -z web 80'
+    pattern: '^nc -z web 80$'
+    explain: "The lesson uses `nc -z host port` to test whether a port is open, then bounds and counts retries in a loop."
+
+  - id: e-conditions-default
+    question: "A step has no `if`; an earlier step failed. Why is the step skipped?"
+    options:
+      - text: "No condition defaults to `success()`, which is no longer true after the failure"
+        correct: true
+      - "Every step after a failure is skipped regardless of its condition"
+      - "A step without `if` runs only if the previous step has an id"
+      - "The runner stops parsing a workflow after a failed step"
+    explain: "A missing condition is not unconditional. A later `failure()` or `always()` step can still run."
+
+  - id: e-conditions-tolerated-failure
+    question: "A step fails with `continue-on-error: true`. What does the later step context report?"
+    options:
+      - text: "Its outcome is `failure` and its conclusion is `success`"
+        correct: true
+      - "Both outcome and conclusion are `success`"
+      - "Both values are `failure`"
+      - "Its outcome is `success` and its conclusion is `failure`"
+    explain: "Outcome records what the step did; conclusion records how the run counted it. Conditions read conclusions, so `failure()` is not satisfied by this tolerated step."
+
+  - id: e-conditions-needs-report
+    question: "`build` fails, `deploy` needs `build`, and `report` needs both with `if: always()`. What does the report see?"
+    options:
+      - text: "`build` is `failure` and `deploy` is `skipped`; the run still exits non-zero"
+        correct: true
+      - "Both are failures, and the report is skipped"
+      - "Both are skipped, and the report rescues the run to zero"
+      - "`deploy` is successful because it never failed"
+    explain: "Skipped is distinct from failure. `always()` allows the report job to collect both results, but a successful report does not erase the failed build."
+
+  - id: e-conditions-concurrency
+    question: "A workflow declares `concurrency` and two local runs finish. What does that establish about hosted cancellation?"
+    options:
+      - text: "Nothing; the local runner ignores `concurrency`, so the declaration was not tested"
+        correct: true
+      - "The declaration is wrong because the first run was not cancelled"
+      - "The declaration works because both runs completed successfully"
+      - "The linter has verified that the hosted queue will cancel runs"
+    explain: "The local runner starts what it is given and has no hosted concurrency queue. The lesson uses a local state-machine simulator and a table to test the intended policy."
+
+  - id: e-conditions-timeout
+    kind: command
+    question: "Run the extra steps workflow with verbose output using the command form shown in the lesson."
+    accept:
+      - 'act push -W extra/steps.yml --pull=false --verbose'
+    pattern: '^act push -W extra/steps\.yml --pull=false --verbose$'
+    explain: "`--verbose` reports skipped steps and the conditions they evaluated. The quiet form does not show those skips."
+
+  - id: e-conditions-verbose-skips
+    question: "A step produced no output in a quiet run. Which flag makes `act` name skipped steps and their conditions?"
+    options:
+      - text: "`--verbose`"
+        correct: true
+      - "`--debug-skips`"
+      - "`--list`"
+      - "`--eventpath`"
+    explain: "A quiet log omits skipped steps. `--verbose` reports each skipped step and the condition it evaluated."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. Each task is independent, and its checks read the finished repository files and history.
+  tasks:
+    - id: p-trigger-workflow
+      title: A filtered workflow
+      goal: |
+        `~/lab/exam-triggers` starts as an empty repository on `main`. Create `.github/workflows/docs.yml` with the workflow name `docs`, a `push` trigger filtered to branch `main` and paths `docs/**` with `!docs/drafts/**`, and a `pull_request` trigger with types `opened` and `reopened` targeting base branch `main`.
+
+        Commit the workflow as `Ada Lovelace <ada@yard.example>` with the exact message `add filtered docs workflow`. Keep the work in one commit on `main`.
+      hints:
+        - The filtered form of `on:` is a map with an event key and its filter keys below it.
+        - Ordered patterns allow a later `!` pattern to exclude an earlier match.
+        - Set both local identity keys before committing.
+      folder: /home/learner/lab/exam-triggers
+      setup: |
+        [ -d /home/learner/lab/exam-triggers ] || {
+          mkdir -p /home/learner/lab/exam-triggers
+          cd /home/learner/lab/exam-triggers
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+        }
+      checks:
+        - name: The workflow is on main in one commit
+          run: |
+            git -C /home/learner/lab/exam-triggers branch --show-current
+            git -C /home/learner/lab/exam-triggers rev-list --count HEAD
+          expect: |-
+            main
+            1
+        - name: The push filter names its branch and its paths
+          run: >-
+            git -C /home/learner/lab/exam-triggers show HEAD:.github/workflows/docs.yml | sed -n '/^  push:/,/^  pull_request:/p' | grep -E '^    (branches|paths):' | sed 's/^ *//'
+          expect: |-
+            branches: [main]
+            paths:
+        - name: The repository contains only the workflow file
+          run: git -C /home/learner/lab/exam-triggers ls-tree -r --name-only HEAD
+          expect: .github/workflows/docs.yml
+        - name: The path filter includes docs and excludes drafts
+          run: git -C /home/learner/lab/exam-triggers show HEAD:.github/workflows/docs.yml | grep -E '^      - "(docs/\*\*|!docs/drafts/\*\*)"' | sed 's/^ *//'
+          expect: |-
+            - "docs/**"
+            - "!docs/drafts/**"
+        - name: Pull requests use the requested event types and base
+          run: >-
+            git -C /home/learner/lab/exam-triggers show HEAD:.github/workflows/docs.yml | sed -n '/^  pull_request:/,$p' | grep -E '^    (types|branches):' | sed 's/^ *//'
+          expect: |-
+            types: [opened, reopened]
+            branches: [main]
+        - name: Ada recorded the requested commit message
+          run: git -C /home/learner/lab/exam-triggers log -1 --format="%an <%ae> %s"
+          expect: Ada Lovelace <ada@yard.example> add filtered docs workflow
+      solution: |
+        cd ~/lab/exam-triggers
+        mkdir -p .github/workflows
+        bang=$(printf '\041')
+        printf '%s\n' 'name: docs' 'on:' '  push:' '    branches: [main]' '    paths:' '      - "docs/**"' "      - \"$bang""docs/drafts/**\"" '  pull_request:' '    types: [opened, reopened]' '    branches: [main]' 'jobs:' '  check:' '    runs-on: ubuntu-latest' '    steps:' '      - run: echo "docs workflow"' > .github/workflows/docs.yml
+        git add .github/workflows/docs.yml
+        git commit -m "add filtered docs workflow"
+
+    - id: p-matrix-output
+      title: A matrix with a job result
+      goal: |
+        `~/lab/exam-matrix` starts as an empty repository on `main`. Create `.github/workflows/build.yml`, triggered by `push`, with one job called `build` on `ubuntu-latest`. Its matrix has `node` values `20` and `22`, `os` values `ubuntu-latest` and `ubuntu-24.04`, and excludes the combination `node: 20` with `os: ubuntu-24.04`.
+
+        The job must have id `pick` on its first step, write `selected=ready` to `$GITHUB_OUTPUT`, and expose that step value as the job output `selected`. Commit the workflow as `Ada Lovelace <ada@yard.example>` with message `add matrix result`. Keep the work in one commit on `main`.
+      hints:
+        - Matrix combinations multiply; an exclude entry can name both axes to remove one pair.
+        - Step outputs are written to `GITHUB_OUTPUT` and exposed through the step id.
+        - A job output maps the step output to a name another job could read through `needs`.
+      folder: /home/learner/lab/exam-matrix
+      setup: |
+        [ -d /home/learner/lab/exam-matrix ] || {
+          mkdir -p /home/learner/lab/exam-matrix
+          cd /home/learner/lab/exam-matrix
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+        }
+      checks:
+        - name: The workflow is on main in one commit
+          run: |
+            git -C /home/learner/lab/exam-matrix branch --show-current
+            git -C /home/learner/lab/exam-matrix rev-list --count HEAD
+          expect: |-
+            main
+            1
+        - name: The matrix has both requested axes
+          run: |
+            git -C /home/learner/lab/exam-matrix show HEAD:.github/workflows/build.yml | sed 's/^ *//' | grep -E '^(node|os): \[|^exclude:$'
+          expect: |-
+            node: [20, 22]
+            os: [ubuntu-latest, ubuntu-24.04]
+            exclude:
+        - name: The matrix removes the requested pair
+          run: git -C /home/learner/lab/exam-matrix show HEAD:.github/workflows/build.yml | sed 's/^ *//' | grep -A2 '^exclude:'
+          expect: |-
+            exclude:
+            - node: 20
+            os: ubuntu-24.04
+        - name: The first step carries the required id
+          run: git -C /home/learner/lab/exam-matrix show HEAD:.github/workflows/build.yml | sed 's/^ *//' | grep -A2 '^steps:'
+          expect: |-
+            steps:
+            - id: pick
+            run: echo "selected=ready" >> "$GITHUB_OUTPUT"
+        - name: The job publishes the step output
+          run: git -C /home/learner/lab/exam-matrix show HEAD:.github/workflows/build.yml | sed 's/^ *//' | grep -A1 '^outputs:'
+          expect: |-
+            outputs:
+            selected: ${{ steps.pick.outputs.selected }}
+        - name: Ada recorded the requested commit message
+          run: git -C /home/learner/lab/exam-matrix log -1 --format="%an <%ae> %s"
+          expect: Ada Lovelace <ada@yard.example> add matrix result
+      solution: |
+        cd ~/lab/exam-matrix
+        mkdir -p .github/workflows
+        printf '%s\n' 'name: build' 'on: push' 'jobs:' '  build:' '    runs-on: ubuntu-latest' '    strategy:' '      matrix:' '        node: [20, 22]' '        os: [ubuntu-latest, ubuntu-24.04]' '        exclude:' '          - node: 20' '            os: ubuntu-24.04' '    outputs:' '      selected: ${{ steps.pick.outputs.selected }}' '    steps:' '      - id: pick' '        run: echo "selected=ready" >> "$GITHUB_OUTPUT"' > .github/workflows/build.yml
+        git add .github/workflows/build.yml
+        git commit -m "add matrix result"
+
+    - id: p-repair-untrusted-title
+      title: An issue workflow with a safe boundary
+      goal: |
+        `~/lab/exam-security` contains a repository with one commit and `.github/workflows/issue.yml`. The workflow currently interpolates `github.event.issue.title` directly into a `run:` script and asks for `write-all` permissions.
+
+        Repair it so it triggers on `issues`, declares workflow permission `contents: read`, passes the issue title through an environment variable named `TITLE`, and has the script print `safe title is $TITLE` with the variable quoted. Do not interpolate the issue title in the script. Commit the repair as `Ada Lovelace <ada@yard.example>` with the exact message `pass issue title as data`.
+      hints:
+        - Expression substitution happens before the shell runs; a variable in `env:` carries the title as data.
+        - Replace `write-all` with the narrow permission block the workflow needs.
+        - Check the committed file and the commit identity as well as the message.
+      folder: /home/learner/lab/exam-security
+      setup: |
+        [ -d /home/learner/lab/exam-security ] || {
+          mkdir -p /home/learner/lab/exam-security
+          cd /home/learner/lab/exam-security
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          mkdir -p .github/workflows
+          printf '%s\n' 'name: issue' 'on: issues' 'permissions: write-all' 'jobs:' '  inspect:' '    runs-on: ubuntu-latest' '    steps:' '      - run: echo "title is ${{ github.event.issue.title }}"' > .github/workflows/issue.yml
+          git add .github/workflows/issue.yml
+          git commit -q -m "unsafe issue title"
+        }
+      checks:
+        - name: The repair is the second commit on main
+          run: git -C /home/learner/lab/exam-security rev-list --count HEAD
+          expect: "2"
+        - name: The workflow uses the issue event with narrow permissions
+          run: >-
+            git -C /home/learner/lab/exam-security show HEAD:.github/workflows/issue.yml | grep -E '^(on: issues|permissions:|  contents: read)$'
+          expect: |-
+            on: issues
+            permissions:
+              contents: read
+        - name: The title crosses through the step environment
+          run: git -C /home/learner/lab/exam-security show HEAD:.github/workflows/issue.yml | sed -e 's/^ *//' -e 's/^- //' | grep -A1 '^env:'
+          expect: |-
+            env:
+            TITLE: ${{ github.event.issue.title }}
+        - name: The script does not interpolate the title directly
+          run: git -C /home/learner/lab/exam-security show HEAD:.github/workflows/issue.yml | sed 's/^ *//' | grep '^run:'
+          expect: 'run: echo "safe title is $TITLE"'
+        - name: The repair is on main with the requested subject
+          run: |
+            git -C /home/learner/lab/exam-security branch --show-current
+            git -C /home/learner/lab/exam-security log -1 --format=%s
+          expect: |-
+            main
+            pass issue title as data
+        - name: Ada recorded the repair with the required message
+          run: git -C /home/learner/lab/exam-security log -1 --format="%an <%ae> %s"
+          expect: Ada Lovelace <ada@yard.example> pass issue title as data
+      solution: |
+        cd ~/lab/exam-security
+        printf '%s\n' 'name: issue' 'on: issues' 'permissions:' '  contents: read' 'jobs:' '  inspect:' '    runs-on: ubuntu-latest' '    steps:' '      - env:' '          TITLE: ${{ github.event.issue.title }}' '        run: echo "safe title is $TITLE"' > .github/workflows/issue.yml
+        git add .github/workflows/issue.yml
+        git commit -m "pass issue title as data"

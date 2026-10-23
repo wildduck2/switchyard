@@ -14,7 +14,7 @@ import type { SandboxReq } from "@switchyard/kit/protocol"
 import { runner, useRunner } from "@/sandbox/runner-client"
 import { linkPairing } from "@/sandbox/runner-url"
 import { PairOffer } from "@/sandbox/pair-offer"
-import { openEditor } from "@/sandbox/editor"
+import { editorTarget, openEditor } from "@/sandbox/editor"
 import { sandboxReady } from "@/sandbox/runner-state"
 import { lessonSandboxHref } from "@/sandbox/setup"
 import { CatalogPage } from "@/pages/catalog"
@@ -147,6 +147,20 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
       setQuery({ pair: null, port: null, runner: null })
     }
   }, [query])
+
+  // ?path=/home/learner/lab/app.tsx opens the editor on that path, so a link can put whoever
+  // follows it straight on what they are meant to work on. A path whose last part has no
+  // extension, or that ends in a slash, is a folder to open; anything else is a file, opened on
+  // top of the folder the editor already has. It waits for the editor, so a link that arrives
+  // before the sandbox is up still lands; the address is cleared once it has, and VS Code
+  // restores its own tabs from there on.
+  useEffect(() => {
+    const path = query.get("path")
+    if (!path || !editorReady) return
+    const { folder, file } = editorTarget(path)
+    openEditor(folder, file)
+    setQuery({ path: null })
+  }, [query, editorReady])
 
   useEffect(() => {
     const t = setTimeout(prefetchPages, 1500)

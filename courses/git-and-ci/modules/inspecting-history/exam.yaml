@@ -1,0 +1,597 @@
+id: inspecting-history-exam
+title: "[[inspecting-history]] exam: Reading history precisely"
+intro: |
+  The practical part asks you to compare two lines of history, search different repository snapshots, and prepare a focused review of a mixed set of changes.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-tilde-merge-parent
+    question: "`HEAD` is a merge commit. Which parent does `HEAD~1` select?"
+    options:
+      - text: "The first parent, the line that was checked out when the merge was made"
+        correct: true
+      - "The second parent, the branch named on the `git merge` command"
+      - "Both parents, as a symmetric difference"
+      - "The most recently committed parent by timestamp"
+    explain: "`~n` follows the first-parent line. Use `^2` to select the second parent of a merge."
+
+  - id: e-reflog-move
+    question: "`HEAD@{1}` points to a commit made before you switched branches. Why can it name a commit that is not an ancestor of current `HEAD`?"
+    options:
+      - text: "A reflog selector counts recent ref movements, including checkouts, rather than walking ancestry"
+        correct: true
+      - "The `@{1}` suffix follows the second parent whenever a branch switch occurred"
+      - "Git automatically merges the old branch into the current branch for reflog lookups"
+      - "Reflog selectors search all refs by commit date"
+    explain: "The reflog records where a ref pointed after each move. A checkout can make the previous entry a commit outside current ancestry."
+
+  - id: e-two-dot-direction
+    question: "`git log main..evening` lists two commits. What set did that command select?"
+    options:
+      - text: "Commits reachable from `evening` but not reachable from `main`"
+        correct: true
+      - "Commits reachable from either ref but not both"
+      - "Commits reachable from `main` but not `evening`"
+      - "The two latest commits shared by both refs"
+    explain: "Two-dot range is subtraction: `A..B` is `^A B`. Reverse the refs to ask the opposite question."
+
+  - id: e-three-dot-left-right
+    question: "In `git log --left-right main...evening`, what does a `>` before a commit mean?"
+    options:
+      - text: "The commit is reachable from the right-hand revision, `evening`"
+        correct: true
+      - "The commit is newer than the merge base"
+      - "The commit is reachable from both refs"
+      - "The commit is reachable only from the left-hand revision, `main`"
+    explain: "Three dots selects the symmetric difference. With `--left-right`, `<` marks the left side and `>` marks the right side."
+
+  - id: e-path-after-separator
+    question: "A branch and a file are both named `main`. Which command makes the path interpretation explicit?"
+    options:
+      - text: "`git log --oneline -- main`"
+        correct: true
+      - "`git log --oneline main`"
+      - "`git log --oneline main --`"
+      - "`git rev-parse --verify main`"
+    explain: "After `--`, Git treats the following name as a path. Before it, an ambiguous name is resolved as a revision."
+
+  - id: e-command-parent-two
+    kind: command
+    question: "Name the second parent of the commit one first-parent step behind `HEAD`."
+    accept:
+      - git rev-parse 'HEAD~1^2'
+      - git rev-parse "HEAD~1^2"
+    pattern: '^git rev-parse ([\x27"]?)HEAD~1\^2\1$'
+    explain: "`~1` reaches the preceding first-parent commit; `^2` then selects that merge commit's second parent."
+
+  - id: e-iso-strict-date
+    question: "A history report must print author dates in the strict ISO form with a numeric time-zone offset. Which option controls that output?"
+    options:
+      - text: "`--date=iso-strict`"
+        correct: true
+      - "`--format=%ct`"
+      - "`--date=short`"
+      - "`--since=iso-strict`"
+    explain: "`--date=iso-strict` gives an ISO-style date with an explicit offset. `%ct` is a timestamp field, not that presentation."
+
+  - id: e-first-parent-report
+    question: "A report should show only the commits on the main line through merges, omitting commits brought in from merged branches. Which option fits?"
+    options:
+      - text: "`--first-parent`"
+        correct: true
+      - "`--ancestry-path`"
+      - "`--no-merges`"
+      - "`--all`"
+    explain: "`--first-parent` follows only the first parent at each merge. `--no-merges` would remove the merge commits themselves as well."
+
+  - id: e-ancestry-path
+    question: "You have a known starting commit and a later commit on a route through a merge. What does `--ancestry-path A..B` constrain?"
+    options:
+      - text: "It keeps commits that lie on an ancestry path between the range endpoints"
+        correct: true
+      - "It follows only the first parent from `A` to `B`"
+      - "It includes every commit authored by the author of `A`"
+      - "It selects commits whose timestamps fall between those of `A` and `B`"
+    explain: "An ancestry path is a graph relationship, not a date or author filter. `--first-parent` is the option for the mainline walk."
+
+  - id: e-author-filter
+    question: "Which command limits `git log` to commits whose author matches the supplied name or address pattern?"
+    options:
+      - text: "`git log --author='Day Baker'`"
+        correct: true
+      - "`git log --committer='Day Baker'`"
+      - "`git log --format='%an=Day Baker'`"
+      - "`git log --since='Day Baker'`"
+    explain: "`--author` filters the author identity. The committer can be different, for example when someone applies another person's patch."
+
+  - id: e-log-format-subject
+    question: "A script needs one commit subject per line and no hashes or dates. Which format placeholder supplies the subject?"
+    options:
+      - text: "`--format=%s`"
+        correct: true
+      - "`--format=%h`"
+      - "`--format=%an`"
+      - "`--format=%d`"
+    explain: "`%s` is the subject. `%h` is an abbreviated object id, `%an` the author name and `%d` decorations."
+
+  - id: e-command-subject-format
+    kind: command
+    question: "Write a log command that prints only commit subjects."
+    accept:
+      - git log --format=%s
+      - 'git log --format="%s"'
+      - "git log --format='%s'"
+    pattern: '^git log --format=(%s|[\x27"]%s[\x27"])$'
+    explain: "`%s` expands to the subject, and `--format` selects the fields printed for each commit."
+
+  - id: e-follow-rename
+    question: "A path-specific log stops at the commit where `menu/prices.csv` was created, though its contents existed earlier under another name. What should you add?"
+    options:
+      - text: "`--follow`, with exactly one pathspec"
+        correct: true
+      - "`--all`, which makes path history cross renames"
+      - "`--reverse`, which tells Git to search old filenames"
+      - "`--diff-filter=R`, which follows every renamed path automatically"
+    explain: "A pathspec asks about that path name. `--follow` detects a rename and continues under the old name, but accepts one pathspec only."
+
+  - id: e-pickaxe-count
+    question: "A function is moved without changing its text. Which search can miss that move because the number of string occurrences stayed the same?"
+    options:
+      - text: "`git log -S'def line_total'`"
+        correct: true
+      - "`git log -G'def line_total'`"
+      - "`git log --follow -- billing.py`"
+      - "`git log -L :line_total:billing.py`"
+    explain: "`-S` reports commits where the occurrence count changes. `-G` matches added or removed lines, so a removal and re-addition is visible there."
+
+  - id: e-pickaxe-regex
+    question: "You want `-S` to count matches of `0.0[78]` as a regular expression. Which option changes its default literal-string behaviour?"
+    options:
+      - text: "`--pickaxe-regex`"
+        correct: true
+      - "`--word-diff-regex`"
+      - "`-G`"
+      - "`--regexp-ignore-case`"
+    explain: "`-S` takes a literal string by default. `--pickaxe-regex` makes it a regular expression; `-G` is always a regex over changed lines."
+
+  - id: e-log-line-history
+    question: "`git log -L :compute_total:billing.py --no-patch` lists commits affecting the function but omits a commit that edited a constant above it. Why?"
+    options:
+      - text: "`-L` follows only the named function's lines, so the constant edit is outside its range"
+        correct: true
+      - "`--no-patch` drops commits whose patches do not include the whole file"
+      - "`-L` cannot cross a rename, so it stops before that edit"
+      - "Git ignores changes to constant assignments in function history"
+    explain: "`-L` tracks the selected line range, not every change to the file. A pathspec log would include the constant edit."
+
+  - id: e-command-pickaxe-move
+    kind: command
+    question: "Find commits where an added or removed line matches `def line_total` in `billing.py`."
+    accept:
+      - "git log -G'def line_total' -- billing.py"
+      - 'git log -G"def line_total" -- billing.py'
+    pattern: '^git log -G[\x27"]def line_total[\x27"] -- billing\.py$'
+    explain: "`-G` searches changed lines with a regular expression, so it catches the remove and add produced by a pure move."
+
+  - id: e-blame-w-whitespace
+    question: "`git blame` credits a column-alignment commit that changed only spaces. Which option asks blame to ignore that change?"
+    options:
+      - text: "`-w`"
+        correct: true
+      - "`-M`"
+      - "`-C`"
+      - "`--ignore-revs-file`"
+    explain: "`-w` ignores whitespace when deciding whether a line changed. An ignore file is for explicitly named commits, often bulk reformats that change text."
+
+  - id: e-blame-m-bound
+    question: "Why can `git blame -w -M` leave short data lines attributed to the commit that moved them?"
+    options:
+      - text: "`-M` uses a 20 alphanumeric character minimum by default, and the lines fall below it"
+        correct: true
+      - "`-M` detects only moves between files"
+      - "`-M` cannot be used with `-w`"
+      - "`-M` requires the move commit to be the root commit"
+    explain: "`-M` has a numeric bound that defaults to 20 alphanumeric characters. A smaller value such as `-M5` can detect shorter data lines."
+
+  - id: e-blame-copy-depth
+    question: "A new file copies lines from a file that the creating commit did not modify. Why can one `-C` miss their source?"
+    options:
+      - text: "One `-C` searches files that the commit also modified; `-C -C` additionally searches every file in the creating commit"
+        correct: true
+      - "One `-C` only works with `git annotate`, not `git blame`"
+      - "Copy detection requires `--follow` before `-C`"
+      - "The filename column appears only with `--porcelain`, so blame suppresses the match"
+    explain: "Copy detection expands in stages. The second `-C` searches every file of the commit that created the file being blamed."
+
+  - id: e-blame-porcelain
+    question: "A script needs blame data without relying on padded human columns. Which output should it parse?"
+    options:
+      - text: "`git blame --porcelain`"
+        correct: true
+      - "`git annotate`, because it guarantees fixed-width fields"
+      - "`git blame -s`, because that output has no line content"
+      - "`git last-modified`, because it includes author and committer fields"
+    explain: "Porcelain output names fields such as `author`, `author-mail`, `author-time` and `filename`. The human layout changes with names and options."
+
+  - id: e-last-modified-recursive
+    question: "By default, `git last-modified` reports a recently changed directory as one row. Which option reports files beneath it instead?"
+    options:
+      - text: "`--recursive`"
+        correct: true
+      - "`--show-trees`"
+      - "`--porcelain`"
+      - "`--follow`"
+    explain: "`--recursive` descends into trees and reports the files. `--show-trees` adds directory rows alongside recursive file rows."
+
+  - id: e-diff-three-scopes
+    question: "A rename is staged and seven other files have unstaged edits. Why does plain `git diff` omit the rename?"
+    options:
+      - text: "Plain `git diff` compares the working tree with the index, and the rename is already staged in the index"
+        correct: true
+      - "Git diff never detects renames unless `--follow` is given"
+      - "A rename is shown only after it has been committed"
+      - "The rename is hidden because the working file still exists under both names"
+    explain: "Plain `git diff` is working tree against index. `--cached` compares index against `HEAD`, and `git diff HEAD` includes both scopes."
+
+  - id: e-numstat-purpose
+    question: "A script needs added and removed line counts and an untruncated path. Which summary is designed for it?"
+    options:
+      - text: "`--numstat`, with tab-separated added, removed and path fields"
+        correct: true
+      - "`--stat`, whose bar length is an exact line count"
+      - "`--shortstat`, which prints one row per file"
+      - "`--summary`, which prints the changed lines as a patch"
+    explain: "`--numstat` is unscaled data for scripts. The bar in `--stat` is scaled to terminal width, while `--shortstat` gives one total line."
+
+  - id: e-word-diff-csv
+    question: "Under `--word-diff`, a changed CSV row is shown as one replaced word. What makes the output compare fields instead?"
+    options:
+      - text: "`--word-diff-regex='[^,]+'` defines a word as a run of non-comma characters"
+        correct: true
+      - "`--word-diff=porcelain` treats each comma-separated field as a word"
+      - "`--ignore-blank-lines` splits a row at commas"
+      - "`--diff-algorithm=histogram` changes the word boundary"
+    explain: "The default word is a run of non-whitespace characters, making a CSV row one word. A regex sets the desired token boundary."
+
+  - id: e-rename-threshold
+    question: "A staged rename has a 54% similarity score. What does `--find-renames=60%` do to it?"
+    options:
+      - text: "Reports a delete and a create because 54% is below the requested threshold"
+        correct: true
+      - "Keeps the rename and rounds its score up to 60%"
+      - "Fails because the threshold must be 50% or lower"
+      - "Skips comparison and reports no changed paths"
+    explain: "Rename detection compares similarity with a threshold. A stricter threshold above the score yields separate delete and create entries."
+
+  - id: e-diff-check-exit
+    question: "A pre-commit check should inspect staged added lines for whitespace errors. Which command checks the right snapshot?"
+    options:
+      - text: "`git diff --cached --check`"
+        correct: true
+      - "`git diff --quiet --cached`"
+      - "`git diff --check HEAD~1`"
+      - "`git diff --ignore-space-at-eol --cached`"
+    explain: "`--cached --check` checks the lines that would be committed and exits 2 when it finds whitespace errors. `--quiet` answers whether there is any difference."
+
+  - id: e-command-diff-unstaged
+    kind: command
+    question: "Print a machine-readable list of paths changed between the working tree and the index."
+    accept:
+      - git diff --name-only
+      - 'git diff --name-only --'
+    pattern: '^git diff --name-only( --)?$'
+    explain: "Plain `git diff` compares the working tree with the index; `--name-only` prints only the paths."
+
+  - id: e-grep-index-snapshot
+    question: "`SURCHARGE` is staged in `orders.py`, but `REFUND` was appended afterwards and is unstaged. Which search finds `SURCHARGE` but not `REFUND`?"
+    options:
+      - text: "`git grep --cached`"
+        correct: true
+      - "`git grep --untracked`"
+      - "`git grep HEAD --`"
+      - "`git grep --no-index`"
+    explain: "`--cached` searches the index, the content the next commit would record. The working tree search sees both values, while `HEAD` sees neither."
+
+  - id: e-grep-old-snapshot
+    question: "The current tree has `loaf_total`, but an earlier commit has `total_loaves`. How do you search that earlier snapshot?"
+    options:
+      - text: "`git grep total_loaves HEAD~1 --`"
+        correct: true
+      - "`git grep --cached total_loaves HEAD~1`"
+      - "`git log -G total_loaves HEAD~1`"
+      - "`git grep --untracked total_loaves`"
+    explain: "A revision before `--` makes `git grep` search that commit's tree. `git log -G` searches changed lines across history, a different question."
+
+  - id: e-grep-fixed-string
+    question: "The pattern `3.20` also matches `3920`. Which option treats the dot as a literal character?"
+    options:
+      - text: "`-F`"
+        correct: true
+      - "`-E`"
+      - "`-P`"
+      - "`-w`"
+    explain: "The default basic regular expression treats `.` as any character. `-F` searches a fixed string."
+
+  - id: e-grep-untracked-scope
+    question: "A tracked notes file and an untracked scratch file both contain `delivery`. Which option includes the untracked file while keeping Git's tracked-file search?"
+    options:
+      - text: "`--untracked`"
+        correct: true
+      - "`--cached`"
+      - "`--no-index`"
+      - "`--all-match`"
+    explain: "`--untracked` adds untracked files. `--no-index` ignores Git altogether and searches the directory like recursive grep."
+
+  - id: e-grep-function-context
+    question: "You want the whole enclosing function around a match, rather than a fixed number of nearby lines. Which option does that?"
+    options:
+      - text: "`-W`"
+        correct: true
+      - "`-p`"
+      - "`-C`"
+      - "`--heading`"
+    explain: "`-W` prints the whole function. `-p` prints only the function's starting line, and `-C` takes a fixed context count."
+
+  - id: e-command-grep-fixed
+    kind: command
+    question: "Search tracked files for the literal string `3.20`, without treating the dot as a wildcard."
+    accept:
+      - "git grep -F '3.20'"
+      - 'git grep -F "3.20"'
+    pattern: '^git grep -F [\x27"]3\.20[\x27"]$'
+    explain: "`-F` selects fixed-string matching, so the dot has no regular-expression meaning."
+
+  - id: e-mailmap-two-field
+    question: "A mailmap rule is `<bakery@example.com> <bakery@localhost>`. What does this form change?"
+    options:
+      - text: "The email address only; the name recorded in the commit remains"
+        correct: true
+      - "Both the email and the name, inferred from the new address"
+      - "The author and committer fields in the commit object"
+      - "Only the committer address in `git shortlog`"
+    explain: "The two-address form rewrites the email and keeps the name. Include the canonical name before the first address to rewrite both fields."
+
+  - id: e-mailmap-canonical-placeholders
+    question: "A script must print mailmapped author names and addresses regardless of local configuration. Which placeholders should it use?"
+    options:
+      - text: "`%aN <%aE>`"
+        correct: true
+      - "`%an <%ae>`"
+      - "`%cN <%cE>`"
+      - "`%h <%s>`"
+    explain: "Upper-case `%aN` and `%aE` always apply the mailmap. Lower-case author placeholders show the recorded identity even when mailmap use is enabled."
+
+  - id: e-mailmap-stdin
+    question: "A script has one identity per line and needs each resolved through the mailmap. Which command reads that list?"
+    options:
+      - text: "`git check-mailmap --stdin`"
+        correct: true
+      - "`git shortlog --stdin`"
+      - "`git log --use-mailmap --stdin`"
+      - "`git config --stdin mailmap.file`"
+    explain: "`git check-mailmap --stdin` resolves identities line by line and passes through identities with no matching rule. It does not alter commits."
+
+  - id: e-mailmap-bare-repo
+    question: "Why does a committed `.mailmap` help a bare repository report canonical identities?"
+    options:
+      - text: "In a bare repository, `mailmap.blob` defaults to `HEAD:.mailmap`"
+        correct: true
+      - "Bare repositories automatically clone each developer's `.mailmap` from their home directory"
+      - "`git shortlog` downloads the working tree before counting authors"
+      - "Committing `.mailmap` rewrites the names stored in every commit"
+    explain: "The bare repository reads the mailmap from the object database. The file changes displayed identities without rewriting commit objects."
+
+  - id: e-mailmap-trailer-group
+    question: "A repository wants counts by author plus `Co-authored-by` trailers. How does `git shortlog` express both groups?"
+    options:
+      - text: "Repeat `--group`, once for `author` and once for `trailer:Co-authored-by`"
+        correct: true
+      - "Use `--group=author,trailer:Co-authored-by` as one comma-separated value"
+      - "Use `--author` and `--committer` together"
+      - "Shortlog cannot count commit trailers"
+    explain: "`--group` can be repeated and the counts add up. Trailer values pass through the mailmap too."
+
+  - id: e-command-mailmap-check
+    kind: command
+    question: "Resolve the identity `hillside <bakery@localhost>` through the repository's mailmap."
+    accept:
+      - "git check-mailmap 'hillside <bakery@localhost>'"
+      - 'git check-mailmap "hillside <bakery@localhost>"'
+    pattern: '^git check-mailmap [\x27"]hillside <bakery@localhost>[\x27"]$'
+    explain: "`git check-mailmap` tests one identity; quoting keeps the angle brackets from being interpreted by the shell."
+
+practical:
+  intro: |
+    Complete each repository task and leave the requested evidence files in place.
+  tasks:
+    - id: p-revision-report
+      title: A concise divergence report
+      goal: |
+        In `/home/learner/lab/exam-revisions`, create a branch called `evening` from `main` and add two commits on it. Return to `main` and add one different commit, leaving the branches diverged. Keep all four commits under the local identity `Ada Lovelace <ada@yard.example>`.
+
+        Write `report.txt` with the subjects of commits reachable from `evening` but not `main`, newest first. Write `mainline.txt` with the subjects on the first-parent line of `main`, newest first. Leave both files untracked and do not add them to any commit.
+      hints:
+        - '`git switch -c` creates the branch, and `git switch` returns to an existing one.'
+        - '`A..B` subtracts commits reachable from A from commits reachable from B.'
+        - '`--first-parent` follows the first-parent line of the branch.'
+      folder: /home/learner/lab/exam-revisions
+      setup: |
+        [ -d /home/learner/lab/exam-revisions ] || {
+          mkdir -p /home/learner/lab/exam-revisions
+          cd /home/learner/lab/exam-revisions
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf 'The evening plan\n' > plan.txt
+          git add plan.txt
+          git commit -q -m "Record the first plan"
+        }
+      checks:
+        - name: The evening branch contains two commits beyond main
+          run: git -C /home/learner/lab/exam-revisions log --format=%s main..evening
+          expect: |
+            Add the later stop
+            Draft the evening route
+        - name: Main has its own later commit
+          run: git -C /home/learner/lab/exam-revisions log -1 --format=%s main
+          expect: Add the morning stop
+        - name: The mainline report follows first parents
+          run: cat /home/learner/lab/exam-revisions/mainline.txt
+          expect: |
+            Add the morning stop
+            Record the first plan
+        - name: The divergence report lists only the two evening commits
+          run: cat /home/learner/lab/exam-revisions/report.txt
+          expect: |
+            Add the later stop
+            Draft the evening route
+        - name: Both reports are untracked files
+          run: git -C /home/learner/lab/exam-revisions status --short
+          expect: |
+            ?? mainline.txt
+            ?? report.txt
+        - name: The commits use Ada's local identity
+          run: git -C /home/learner/lab/exam-revisions log -1 --format="%an <%ae> %s" main
+          expect: Ada Lovelace <ada@yard.example> Add the morning stop
+      solution: |
+        cd ~/lab/exam-revisions
+        git switch -c evening
+        printf 'Draft route\n' > evening.txt
+        git add evening.txt
+        git commit -m "Draft the evening route"
+        printf 'Later stop\n' >> evening.txt
+        git commit -am "Add the later stop"
+        git switch main
+        printf 'Morning stop\n' >> plan.txt
+        git commit -am "Add the morning stop"
+        git log --format=%s main..evening > report.txt
+        git log --first-parent --format=%s main > mainline.txt
+        cat report.txt
+        cat mainline.txt
+
+    - id: p-snapshot-search
+      title: Search the right snapshot
+      goal: |
+        `/home/learner/lab/exam-search` contains `orders.txt` with `bread` and `rye` committed. Add `SURCHARGE = 0.05` and stage it, then append `REFUND = 0.0` without staging that later edit. Create an untracked `scratch.txt` containing `delivery delayed`.
+
+        Write `index.txt` with the `git grep` matches for `SURCHARGE` in the index, and `work.txt` with the matches for `REFUND` in the working tree. Write `old.txt` with matches for `bread` in `HEAD`. All three reports must include line numbers and paths. Leave the report files untracked.
+      hints:
+        - '`git grep --cached` searches the index; a plain search reads tracked working-tree files.'
+        - 'Name a revision before `--` to search its tree.'
+        - '`-n` includes line numbers, and the path follows the line number.'
+      folder: /home/learner/lab/exam-search
+      setup: |
+        [ -d /home/learner/lab/exam-search ] || {
+          mkdir -p /home/learner/lab/exam-search
+          cd /home/learner/lab/exam-search
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf 'bread 3.20\nrye 2.80\n' > orders.txt
+          git add orders.txt
+          git commit -q -m "Record the first prices"
+        }
+      checks:
+        - name: The staged surcharge appears in the index report
+          run: cat /home/learner/lab/exam-search/index.txt
+          expect: orders.txt:3:SURCHARGE = 0.05
+        - name: The unstaged refund appears in the worktree report
+          run: cat /home/learner/lab/exam-search/work.txt
+          expect: orders.txt:4:REFUND = 0.0
+        - name: The historical search reads the committed bread row
+          run: cat /home/learner/lab/exam-search/old.txt
+          expect: "HEAD:orders.txt:1:bread 3.20"
+        - name: The scratch file remains untracked and is excluded from ordinary grep
+          run: git -C /home/learner/lab/exam-search status --short scratch.txt && git -C /home/learner/lab/exam-search grep -n delivery; test "$?" -eq 1 && echo no-tracked-match
+          expect: |
+            ?? scratch.txt
+            no-tracked-match
+        - name: The index and working tree still hold different added lines
+          run: git -C /home/learner/lab/exam-search show :orders.txt && cat /home/learner/lab/exam-search/orders.txt
+          expect: |
+            bread 3.20
+            rye 2.80
+            SURCHARGE = 0.05
+            bread 3.20
+            rye 2.80
+            SURCHARGE = 0.05
+            REFUND = 0.0
+        - name: The history is still one commit, with the three reports beside it
+          run: |
+            git -C /home/learner/lab/exam-search rev-list --count HEAD
+            git -C /home/learner/lab/exam-search status --short | grep '^??'
+          expect: |-
+            1
+            ?? index.txt
+            ?? old.txt
+            ?? scratch.txt
+            ?? work.txt
+      solution: |
+        cd ~/lab/exam-search
+        printf 'SURCHARGE = 0.05\n' >> orders.txt
+        git add orders.txt
+        printf 'REFUND = 0.0\n' >> orders.txt
+        printf 'delivery delayed\n' > scratch.txt
+        git grep -n --cached SURCHARGE > index.txt
+        git grep -n REFUND > work.txt
+        git grep -n bread HEAD -- > old.txt
+        cat index.txt work.txt old.txt
+
+    - id: p-review-the-change
+      title: A review with the noise removed
+      goal: |
+        `/home/learner/lab/exam-review` has `notes.md` committed with `Delivery leaves at six.` and `settings.conf` committed with `retries = 3`. Change the delivery time to five, add two trailing spaces to the `retries` line, and leave both edits unstaged.
+
+        Write `words.txt` with a word diff of `notes.md`, so the changed words appear in `[-old-]{+new+}` form. Write `paths.txt` with the changed paths only. Write `whitespace.txt` with the path and line number reported by `git diff --check`, without the diagnostic text. Do not commit the edits or the report files.
+      hints:
+        - '`--word-diff` marks removed and added words on one output line.'
+        - '`--name-only` prints changed paths without a stat bar.'
+        - '`git diff --check` reports whitespace errors; filter its location line separately from the message.'
+      folder: /home/learner/lab/exam-review
+      setup: |
+        [ -d /home/learner/lab/exam-review ] || {
+          mkdir -p /home/learner/lab/exam-review
+          cd /home/learner/lab/exam-review
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf 'Delivery leaves at six.\n' > notes.md
+          printf 'retries = 3\n' > settings.conf
+          git add notes.md settings.conf
+          git commit -q -m "Record delivery and retry settings"
+        }
+      checks:
+        - name: The word report shows the changed delivery time
+          run: cat /home/learner/lab/exam-review/words.txt
+          expect: "Delivery leaves at [-six.-]{+five.+}"
+        - name: The path report lists both edited project files
+          run: cat /home/learner/lab/exam-review/paths.txt
+          expect: |
+            notes.md
+            settings.conf
+        - name: The whitespace report names the trailing-space location
+          run: cat /home/learner/lab/exam-review/whitespace.txt
+          expect: settings.conf:1
+        - name: The delivery edit remains unstaged
+          run: git -C /home/learner/lab/exam-review diff -- notes.md | grep '^+Delivery'
+          expect: +Delivery leaves at five.
+        - name: The retry line still carries its two trailing spaces, unstaged
+          run: git -C /home/learner/lab/exam-review diff -- settings.conf | tail -1 | cat -e
+          expect: "+retries = 3  $"
+        - name: The repository has one commit and both report files are untracked
+          run: git -C /home/learner/lab/exam-review rev-list --count HEAD && git -C /home/learner/lab/exam-review status --short | grep '^??'
+          expect: |
+            1
+            ?? paths.txt
+            ?? whitespace.txt
+            ?? words.txt
+      solution: |
+        cd ~/lab/exam-review
+        printf 'Delivery leaves at five.\n' > notes.md
+        printf 'retries = 3  \n' > settings.conf
+        git diff --word-diff -- notes.md | tail -1 > words.txt
+        git diff --name-only > paths.txt
+        git diff --check | grep 'trailing whitespace' | cut -d: -f1,2 > whitespace.txt
+        cat words.txt paths.txt whitespace.txt

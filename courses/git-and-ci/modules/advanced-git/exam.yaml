@@ -1,0 +1,614 @@
+id: advanced-git-exam
+title: "[[advanced-git]] exam: Advanced Git: a first working pass"
+intro: |
+  The practical part asks you to tidy a private commit series, find a regression in a repository, and work on a branch from a second working tree.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-rebase-todo-order
+    question: "An interactive rebase todo list has four commits. Which commit is on its first line?"
+    options:
+      - text: "The oldest commit in the range, because Git executes the list from top to bottom"
+        correct: true
+      - "The newest commit, matching the order in git log"
+      - "The commit nearest the base, but only after a rebase --continue"
+      - "The commit whose message changed most recently"
+    explain: "The todo list is an instruction sequence, oldest first; git log normally displays newest first."
+  - id: e-rebase-fixup
+    question: "In a rebase todo list, what does changing a commit to fixup do?"
+    options:
+      - text: "Folds it into the commit above and discards its message"
+        correct: true
+      - "Folds it into the commit above and opens both messages to edit"
+      - "Moves it to the end of the todo list"
+      - "Keeps the commit but changes its author"
+    explain: "Both fixup and squash fold into the previous commit; squash offers both messages for editing, while fixup keeps only the earlier message."
+  - id: e-reset-head-parent-split
+    question: "A rebase stopped on a commit marked edit. What does git reset HEAD^ do for splitting it?"
+    options:
+      - text: "Moves HEAD back one commit while leaving the changes in the working tree, ready to stage in pieces"
+        correct: true
+      - "Deletes the commit and its changes from disk"
+      - "Moves HEAD back and leaves all changes staged"
+      - "Continues the rebase without the commit"
+    explain: "The reset keeps the changes in the working tree, so separate pieces can be staged and committed before continuing."
+  - id: e-rebase-autosquash-name
+    question: "Which commit subject does --autosquash recognise as a fixup for 'Add the loaf prices'?"
+    options:
+      - text: "fixup! Add the loaf prices"
+        correct: true
+      - "fixup: Add the loaf prices"
+      - "Add the loaf prices (fixup)"
+      - "squash! Add the pasties"
+    explain: "A subject beginning with fixup! or squash! followed by the target subject is moved under that commit."
+  - id: e-rebase-abort
+    question: "A rebase is paused and you want to return to the branch state from before it began. Which command does that?"
+    options:
+      - text: "git rebase --abort"
+        correct: true
+      - "git rebase --continue"
+      - "git reset --hard HEAD^"
+      - "git rebase --skip"
+    explain: "--abort ends the in-progress rebase and restores its starting state; --continue proceeds with the replay."
+  - id: e-bisect-range-size
+    question: "There are about a thousand commits between known good and bad revisions. Roughly how many commits does bisect need you to test?"
+    options:
+      - text: "About ten, because each result halves the range"
+        correct: true
+      - "About one hundred, because it tests every tenth commit"
+      - "About five hundred, because it tests one side of each half"
+      - "All one thousand, because bisect only records results"
+    explain: "Bisect searches by halves, so a range of about a thousand takes roughly ten decisions."
+  - id: e-bisect-start-markers
+    question: "You run git bisect start, then git bisect bad, then git bisect good <revision>. What has Git learned?"
+    options:
+      - text: "The current revision is bad and the named revision is good, defining the search range"
+        correct: true
+      - "The named revision is bad and the current one is good"
+      - "Every commit between them is good"
+      - "Git has already identified the first bad commit without tests"
+    explain: "These two endpoints establish the known-bad and known-good sides; each test result narrows the range."
+  - id: e-bisect-skip-code
+    question: "A script used by git bisect run exits with status 125. What does that mean?"
+    options:
+      - text: "This commit cannot be tested, so bisect should skip it"
+        correct: true
+      - "The commit is bad"
+      - "The commit is good"
+      - "The bisect session has ended"
+    explain: "Exit status 125 is the special skip result for an untestable commit."
+  - id: e-bisect-test-location
+    question: "Why should a bisect test script normally be untracked rather than committed in the repository being searched?"
+    options:
+      - text: "Checking out older commits could replace or remove a tracked script, while an untracked script stays in place"
+        correct: true
+      - "Bisect refuses to run a tracked script"
+      - "A committed script is always included in the product being tested"
+      - "Untracked scripts make each bisect step skip automatically"
+    explain: "Bisect checks out many revisions, so a tracked test script can disappear or change with them."
+  - id: e-bisect-reset
+    question: "What does git bisect reset do after a hunt?"
+    options:
+      - text: "Ends the session, clears the bisect state and returns HEAD to the branch where the hunt began"
+        correct: true
+      - "Deletes the first bad commit"
+      - "Marks the current commit good and keeps searching"
+      - "Restores the test script from the starting branch"
+    explain: "Reset exits the bisect session and restores the starting branch checkout."
+  - id: e-worktree-git-file
+    question: "In a linked worktree, what is the .git file?"
+    options:
+      - text: "A gitdir: pointer into the original repository's .git/worktrees area"
+        correct: true
+      - "A complete second copy of the object database"
+      - "A symlink to the main working tree"
+      - "A list of branches that are safe to check out"
+    explain: "The linked tree has its own administrative directory, while objects and branches are shared with the common repository."
+  - id: e-worktree-shared
+    question: "Which parts are shared by worktrees belonging to one repository?"
+    options:
+      - text: "The object store and branches"
+        correct: true
+      - "The index and working files"
+      - "The current directory and checked-out branch"
+      - "The per-worktree HEAD and index"
+    explain: "Each worktree has its own checkout, index and HEAD; the object store and refs are common."
+  - id: e-worktree-branch-lock
+    question: "A branch is already checked out in one worktree. What happens if you try to switch another worktree to it?"
+    options:
+      - text: "Git refuses and identifies the worktree that has the branch checked out"
+        correct: true
+      - "Both worktrees switch to the branch together"
+      - "Git silently detaches the first worktree"
+      - "Git creates a second branch with the same name"
+    explain: "Git prevents one branch from being checked out in two worktrees; a detached worktree can provide a second view of a commit."
+  - id: e-worktree-prune
+    question: "You remove a linked worktree folder with rm -rf. What does git worktree list report until cleanup?"
+    options:
+      - text: "The registration remains and is marked prunable until git worktree prune removes it"
+        correct: true
+      - "The worktree disappears from the list immediately"
+      - "The branch is deleted and the worktree is marked locked"
+      - "The common repository is converted to bare"
+    explain: "Deleting files behind Git's back leaves stale administrative metadata; prune clears that registration."
+  - id: e-submodule-record
+    question: "What does the parent repository record when a dependency is added as a submodule?"
+    options:
+      - text: "A URL and a gitlink naming the dependency commit at that path"
+        correct: true
+      - "Every dependency file as ordinary blobs in the parent tree"
+      - "Only the dependency branch name, which always follows its tip"
+      - "A copy of the dependency's entire object database"
+    explain: "A submodule is a repository of its own; the parent records a pointer to a specific commit plus configuration for its URL."
+  - id: e-submodule-gitlink
+    question: "In git ls-files -s, what does mode 160000 identify?"
+    options:
+      - text: "A gitlink entry pointing at a submodule commit"
+        correct: true
+      - "An executable shell script"
+      - "A symbolic link"
+      - "A sparse-checkout placeholder"
+    explain: "The gitlink is the index representation of the submodule pointer, rather than a normal directory full of parent-repository blobs."
+  - id: e-submodule-update-remote
+    question: "After git submodule update --remote moves a submodule checkout forward, what must the parent project do to record the new pointer?"
+    options:
+      - text: "Stage and commit the changed submodule entry"
+        correct: true
+      - "Commit inside the parent repository without staging"
+      - "Run git submodule deinit"
+      - "Push the dependency branch from the parent repository"
+    explain: "The submodule checkout moves, but the parent still needs a commit updating its gitlink."
+  - id: e-submodule-clone
+    question: "A fresh clone contains a submodule path but not its checked-out files. Which command initialises it?"
+    options:
+      - text: "git submodule update --init"
+        correct: true
+      - "git submodule deinit"
+      - "git checkout --recurse-submodules"
+      - "git fetch --all --submodules"
+    explain: "The lesson uses git submodule update --init to populate the submodules of a fresh clone; clone can also use --recurse-submodules."
+  - id: e-subtree-files
+    question: "How are files from a subtree represented in the parent project?"
+    options:
+      - text: "As ordinary files in its tree, with the dependency history merged into the project"
+        correct: true
+      - "As a gitlink into a separate working tree"
+      - "As files downloaded only when checked out"
+      - "As a remote-tracking branch without files"
+    explain: "A subtree grafts dependency history into the project and writes its files under the chosen prefix as ordinary tracked files."
+  - id: e-hooks-sample
+    question: "Why does a hook file ending in .sample not run?"
+    options:
+      - text: "Git looks for the hook's exact name, and the sample suffix means it is not that executable"
+        correct: true
+      - "Git runs sample hooks only after a push"
+      - "Git ignores hooks unless they are stored in the object database"
+      - "Git requires a .hook suffix instead"
+    explain: "A hook runs when an executable with the exact hook name is in the configured hooks directory."
+  - id: e-hooks-nonzero
+    question: "A pre-commit hook exits with status 1. What happens to the commit?"
+    options:
+      - text: "Git abandons the commit"
+        correct: true
+      - "The commit is made and then rolled back"
+      - "Git records the status as a commit note"
+      - "Git ignores the result because the hook ran before the commit"
+    explain: "A pre hook runs before the operation and can refuse it by exiting non-zero."
+  - id: e-hooks-post
+    question: "Can a post-commit hook stop a commit by exiting non-zero?"
+    options:
+      - text: "No; it runs afterwards, so its exit status cannot undo the commit"
+        correct: true
+      - "Yes, if it writes to standard error"
+      - "Yes, unless --no-verify was used"
+      - "Only when the commit has no message"
+    explain: "Hooks that run after the operation cannot veto work that has already happened."
+  - id: e-hooks-commit-msg
+    question: "What does Git pass to a commit-msg hook?"
+    options:
+      - text: "The path of the proposed commit message file"
+        correct: true
+      - "The complete diff on standard input"
+      - "The new commit's object id"
+      - "The branch name as its only argument"
+    explain: "The hook can inspect the message file Git passes it before the commit is created."
+  - id: e-hooks-no-verify
+    question: "What is the limit of git commit --no-verify?"
+    options:
+      - text: "It skips applicable client-side verification hooks, but cannot bypass a hook on the receiving repository"
+        correct: true
+      - "It disables every hook in the repository permanently"
+      - "It skips only post-commit hooks"
+      - "It bypasses an update hook on a bare remote"
+    explain: "The option affects local verification hooks; a receiving repository enforces its own update hook independently."
+  - id: e-hooks-clone
+    question: "What happens to a custom hooks directory when someone clones the repository?"
+    options:
+      - text: "The hooks are not installed just because the directory was committed; the clone does not automatically get active hooks"
+        correct: true
+      - "Git runs every tracked hook immediately after cloning"
+      - "Git copies the sender's .git/hooks directory"
+      - "Git enables only pre-commit hooks"
+    explain: "Hook executables are local behaviour and are not made active in another clone by tracking their files."
+  - id: e-large-sparse
+    question: "A repository has too many files in the working tree, but the full history is still wanted. Which feature reduces checked-out files?"
+    options:
+      - text: "Sparse-checkout"
+        correct: true
+      - "A shallow clone"
+      - "Git LFS"
+      - "A partial clone"
+    explain: "Sparse-checkout narrows files on disk; shallow clone reduces commits, and partial clone reduces downloaded objects."
+  - id: e-large-partial
+    question: "Which clone option asks a remote for blobs only when needed?"
+    options:
+      - text: "--filter=blob:none"
+        correct: true
+      - "--depth=1"
+      - "--no-cone"
+      - "--recurse-submodules"
+    explain: "A blobless partial clone omits file-content objects initially and can fetch them on demand."
+  - id: e-large-local-file-url
+    question: "Why does the lesson use a file:// URL for a local clone with --filter or --depth?"
+    options:
+      - text: "A local path clone otherwise takes a local optimisation that does not exercise those server transfer options"
+        correct: true
+      - "Git filters only work with URLs containing a hostname"
+      - "The file:// URL makes the clone bare"
+      - "Depth is measured in bytes for local paths"
+    explain: "Using file:// makes the local transfer use the transport path that honours filter and depth requests."
+  - id: e-large-shallow
+    question: "Which command fetches the rest of the history from a shallow clone?"
+    options:
+      - text: "git fetch --unshallow"
+        correct: true
+      - "git sparse-checkout disable"
+      - "git fetch --deepen=0"
+      - "git clone --filter=blob:none"
+    explain: "--unshallow turns the shallow repository into a complete history by fetching the missing commits."
+  - id: e-large-lfs
+    question: "What does Git commit for a path tracked by Git LFS?"
+    options:
+      - text: "A small pointer file, while the large content is stored outside ordinary Git history"
+        correct: true
+      - "A normal blob plus a pointer file in another branch"
+      - "A shallow commit with no file content"
+      - "A submodule gitlink"
+    explain: "LFS changes what gets committed for large files: Git stores a pointer and LFS stores the content."
+  - id: e-review-range-markers
+    question: "In git range-diff output, what does a pair marked ! mean?"
+    options:
+      - text: "The commits were paired, but the patch or message changed"
+        correct: true
+      - "The patch is identical and the hashes match"
+      - "The old patch was dropped and no new patch was paired"
+      - "The new patch has no likely match"
+    explain: "The marker indicates a changed pair; its diff-of-diffs shows whether the change is in the patch or only its message."
+  - id: e-review-three-dot
+    question: "Why can git range-diff old...new include a commit that was not part of the revised series?"
+    options:
+      - text: "The shorthand uses the merge base for both ranges, so commits added to the new base can appear as new patches"
+        correct: true
+      - "Three dots always mean compare every commit in both repositories"
+      - "range-diff includes all tags by default"
+      - "The shorthand compares commit messages only"
+    explain: "When the base moved, name each round's base explicitly; one merge base for both sides may pull in the newer base's own commits."
+  - id: e-review-patch-id
+    question: "Two commits have different hashes but the same stable patch id. What can be concluded?"
+    options:
+      - text: "Their patches match after ignoring line numbers and context position; their messages and parents may differ"
+        correct: true
+      - "They have identical trees and are the same commit"
+      - "One commit is an ancestor of the other"
+      - "Their author dates match"
+    explain: "Patch identity describes the change rather than the commit object; that makes it useful after rebasing or cherry-picking."
+  - id: e-review-cherry-minus
+    question: "git cherry -v upstream topic prints - beside a topic commit. What does that mark?"
+    options:
+      - text: "An equivalent patch already exists upstream under some commit, even though this commit is not there"
+        correct: true
+      - "A merge conflict with upstream"
+      - "A commit removed from topic"
+      - "A commit whose message was reworded"
+    explain: "git cherry compares patch identities; a minus means the patch is already applied upstream."
+  - id: e-review-cherry-pick
+    question: "What does git log --left-right --cherry-pick omit?"
+    options:
+      - text: "Commits with equivalent patches on the other side of the comparison"
+        correct: true
+      - "All commits on the right side"
+      - "Merge commits only"
+      - "Commits whose messages differ"
+    explain: "--cherry-pick filters equivalent patches out, leaving commits genuinely unique to either side."
+  - id: e-command-fixup
+    kind: command
+    question: "Create a fixup commit targeting the commit two parents behind HEAD."
+    accept:
+      - git commit --fixup HEAD~2
+      - git commit --fixup=HEAD~2
+    pattern: '^git commit --fixup(=| )HEAD~2$'
+    explain: "--fixup names the commit to correct; autosquash later places the resulting fixup under it."
+  - id: e-command-bisect-skip
+    kind: command
+    question: "Mark the current bisect revision as impossible to test."
+    accept:
+      - git bisect skip
+    pattern: '^git bisect skip$'
+    explain: "skip tells bisect that this revision cannot provide a good or bad result."
+  - id: e-command-worktree-list
+    kind: command
+    question: "List worktrees in the porcelain format."
+    accept:
+      - git worktree list --porcelain
+    pattern: '^git worktree list --porcelain$'
+    explain: "--porcelain gives the structured worktree listing shown in the lesson."
+  - id: e-command-submodule-init
+    kind: command
+    question: "Initialise and check out the submodules of a fresh clone."
+    accept:
+      - git submodule update --init
+    pattern: '^git submodule update --init$'
+    explain: "update --init populates submodules recorded by the parent repository."
+  - id: e-command-sparse-set
+    kind: command
+    question: "Set a sparse checkout to the recipes directory."
+    accept:
+      - git sparse-checkout set recipes
+    pattern: '^git sparse-checkout set recipes$'
+    explain: "The set subcommand writes the chosen directories into the sparse checkout."
+  - id: e-command-range-diff
+    kind: command
+    question: "Compare two explicit patch ranges without printing the diff of diffs."
+    accept:
+      - git range-diff --no-patch main~1..rota-v1 main..rota-v2
+    pattern: '^git range-diff --no-patch main~1\.\.rota-v1 main\.\.rota-v2$'
+    explain: "--no-patch leaves the pairings and markers; each range is measured from its own base."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. Each task is a folder of its own, prepared by the module's own setup scripts, and the checks read the repository rather than your terminal.
+  tasks:
+    - id: p-tidy-the-counter-series
+      title: A series fit to show somebody
+      goal: |
+        `~/lab/exam-rebase` is the counter price list, with one commit on `main` and four on `counter`. Two things are wrong with the private series. The rye price went in as `3.08` in `Add the loaf prices` and should be `3.80`, and the last subject is misspelt as `Ad the cake prices`.
+
+        Rewrite the series so that it still has its four commits, in the same order, with the subject corrected to `Add the cake prices` and with `Rye: 3.80` recorded by the commit that first adds the loaf prices, so that no commit on the branch mentions `3.08` at all. Leave `main` as it is, finish with `counter` checked out and the working tree clean, and leave the `messy` tag pointing at the series as it was.
+      hints:
+        - '`git commit --fixup <commit>` files a correction, and `git rebase -i --autosquash main` folds it into the commit it belongs to.'
+        - 'A subject is changed by setting that line of the todo list to `reword`.'
+        - 'The editors can be given on the command line: `GIT_SEQUENCE_EDITOR` edits the todo list and `GIT_EDITOR` edits the message.'
+      folder: /home/learner/lab/exam-rebase
+      setup: |
+        [ -d /home/learner/lab/exam-rebase ] || {
+          REBASE_DIR=/home/learner/lab/exam-rebase
+          @include shared/rebase-start.sh
+        }
+      checks:
+        - name: The series keeps its four commits, newest first, with the subject corrected
+          run: git -C /home/learner/lab/exam-rebase log --format=%s main..counter
+          expect: |-
+            Add the cake prices
+            Add the pasties and start the allergen list
+            Add the loaf prices
+            Note the opening hours
+        - name: Every commit that records a rye price records the corrected one
+          run: |
+            for r in counter~2 counter~1 counter; do git -C /home/learner/lab/exam-rebase show "$r:prices.md" | grep -m1 '^Rye'; done
+          expect: |-
+            Rye: 3.80
+            Rye: 3.80
+            Rye: 3.80
+        - name: No commit on the branch mentions the wrong price any more
+          run: git -C /home/learner/lab/exam-rebase log -G'3[.]08' --format=%s main..counter | wc -l | tr -d ' '
+          expect: "0"
+        - name: The finished price list is the whole counter
+          run: git -C /home/learner/lab/exam-rebase show counter:prices.md
+          expect: |-
+            # Counter prices
+
+            Sourdough: 4.20
+            Rye: 3.80
+            Seeded: 4.50
+            Cheese pasty: 3.60
+            Steak pasty: 4.10
+            Carrot slice: 2.90
+            Lemon slice: 2.80
+        - name: The rewrite made new commits and left the messy tag on the old ones
+          run: |
+            git -C /home/learner/lab/exam-rebase show -s --format=%s messy
+            test "$(git -C /home/learner/lab/exam-rebase rev-parse counter)" != "$(git -C /home/learner/lab/exam-rebase rev-parse messy)" && echo rewritten
+          expect: |-
+            Ad the cake prices
+            rewritten
+        - name: Main was left alone
+          run: |
+            git -C /home/learner/lab/exam-rebase show -s --format=%s counter
+            git -C /home/learner/lab/exam-rebase rev-list --count main
+            git -C /home/learner/lab/exam-rebase log --format=%s main
+          expect: |-
+            Add the cake prices
+            1
+            Start the price list
+        - name: The branch is checked out with nothing left over
+          run: |
+            git -C /home/learner/lab/exam-rebase status --short --branch
+            git -C /home/learner/lab/exam-rebase show -s --format=%s counter
+          expect: |-
+            ## counter
+            Add the cake prices
+      solution: |
+        cd ~/lab/exam-rebase
+        sed -i 's/^Rye: 3.08$/Rye: 3.80/' prices.md
+        git commit -q -a --fixup HEAD~2
+        GIT_SEQUENCE_EDITOR="grep -v '^#'" git rebase -i --autosquash main
+        GIT_SEQUENCE_EDITOR='sed -i /cake/s/^pick/reword/' GIT_EDITOR="sed -i '1s/.*/Add the cake prices/'" git rebase -i main
+        git log --oneline main..counter
+        git status --short
+
+    - id: p-find-the-regression
+      title: The commit that changed the total
+      goal: |
+        `~/lab/exam-bisect` is sixteen commits of yard work. `sh total.sh` printed `20.50` at the first commit and prints `20.5` at the tip, and one commit in between is responsible.
+
+        Find it with a bisect, and leave four untracked files behind in the repository: `culprit.txt` holding the subject of the first bad commit, `hunt.txt` holding the session's own record of the search, `before.txt` holding the total the script printed in the commit before it, and `after.txt` holding the total it printed from that commit on. End the search with `main` checked out again.
+      hints:
+        - '`git bisect start <bad> <good>` can take both ends at once, and `git bisect run` drives the search with a test command.'
+        - 'The test command has to say good or bad by its exit status, so compare the output with the total you expect.'
+        - '`git bisect log` is the record of the search, and it is only available while the session is open.'
+      folder: /home/learner/lab/exam-bisect
+      setup: |
+        [ -d /home/learner/lab/exam-bisect ] || {
+          mkdir -p /home/learner/lab/exam-bisect
+          cd /home/learner/lab/exam-bisect
+          git init -q -b main
+          git config set --local user.name 'Hillside Bakery'
+          git config set --local user.email bakery@example.com
+          printf 'sourdough:4.20\nrye:3.80\nseeded:4.50\ncheese pasty:3.60\ncarrot slice:4.40\n' > prices.txt
+          printf '#!/bin/sh\n# Add up the counter price list.\n%s\n' "awk -F: '{ total += \$2 } END { printf \"%.2f\n\", total }' prices.txt" > total.sh
+          git add -A
+          GIT_AUTHOR_DATE=2026-09-01T07:00:00+00:00 GIT_COMMITTER_DATE=2026-09-01T07:00:00+00:00 git commit -q -m 'Start the price total'
+          printf 'Monday: ovens on at five.\n' > diary.md
+          git add -A
+          GIT_AUTHOR_DATE=2026-09-02T07:00:00+00:00 GIT_COMMITTER_DATE=2026-09-02T07:00:00+00:00 git commit -q -m 'Open the yard diary'
+          i=3
+          for day in Tuesday Wednesday Thursday Friday Saturday Sunday; do
+            printf '%s: nothing out of the ordinary.\n' "$day" >> diary.md
+            git add -A
+            GIT_AUTHOR_DATE="2026-09-0${i}T07:00:00+00:00" GIT_COMMITTER_DATE="2026-09-0${i}T07:00:00+00:00" git commit -q -m "Note $day in the diary"
+            i=$((i + 1))
+          done
+          printf '#!/bin/sh\n# Add up the counter price list.\n%s\n' "awk -F: '{ total += \$2 } END { print total }' prices.txt" > total.sh
+          git add -A
+          GIT_AUTHOR_DATE=2026-09-09T07:00:00+00:00 GIT_COMMITTER_DATE=2026-09-09T07:00:00+00:00 git commit -q -m 'Tidy the total script'
+          i=10
+          for day in Monday Tuesday Wednesday Thursday Friday Saturday Sunday; do
+            printf 'Second %s: nothing out of the ordinary.\n' "$day" >> diary.md
+            git add -A
+            GIT_AUTHOR_DATE="2026-09-${i}T07:00:00+00:00" GIT_COMMITTER_DATE="2026-09-${i}T07:00:00+00:00" git commit -q -m "Note the second $day in the diary"
+            i=$((i + 1))
+          done
+        }
+      checks:
+        - name: The first bad commit is named by its subject
+          run: cat /home/learner/lab/exam-bisect/culprit.txt
+          expect: Tidy the total script
+        - name: The totals either side of it were recorded
+          run: |
+            cat /home/learner/lab/exam-bisect/before.txt
+            cat /home/learner/lab/exam-bisect/after.txt
+          expect: |-
+            20.50
+            20.5
+        - name: The record of the search is a bisect session with at least two verdicts in it
+          run: |
+            grep -c '^git bisect start' /home/learner/lab/exam-bisect/hunt.txt
+            grep -c -E '^git bisect (good|bad)' /home/learner/lab/exam-bisect/hunt.txt | awk '{ print ($1 >= 2 ? "two or more verdicts" : "too few verdicts") }'
+          expect: |-
+            1
+            two or more verdicts
+        - name: The commit the record calls first bad is the one that changed the script
+          run: |
+            cd /home/learner/lab/exam-bisect
+            test "$(sed -n 's/^# first bad commit: \[\([0-9a-f]*\)\].*/\1/p' hunt.txt)" = "$(git rev-parse main~7)" && echo recorded
+            git show main~8:total.sh | tail -1
+            git show main~7:total.sh | tail -1
+          expect: |-
+            recorded
+            awk -F: '{ total += $2 } END { printf "%.2f\n", total }' prices.txt
+            awk -F: '{ total += $2 } END { print total }' prices.txt
+        - name: The search is over and main is checked out with the four reports beside it
+          run: |
+            git -C /home/learner/lab/exam-bisect status --short --branch
+            test -e /home/learner/lab/exam-bisect/.git/BISECT_START && echo still-bisecting || echo session-ended
+          expect: |-
+            ## main
+            ?? after.txt
+            ?? before.txt
+            ?? culprit.txt
+            ?? hunt.txt
+            session-ended
+        - name: Nothing was added to the history or taken from it
+          run: |
+            cat /home/learner/lab/exam-bisect/culprit.txt
+            git -C /home/learner/lab/exam-bisect rev-list --count main
+            git -C /home/learner/lab/exam-bisect log -1 --format=%s main
+          expect: |-
+            Tidy the total script
+            16
+            Note the second Sunday in the diary
+      solution: |
+        cd ~/lab/exam-bisect
+        git bisect start main main~15
+        git bisect run sh -c 'test "$(sh total.sh)" = 20.50'
+        git bisect log > hunt.txt
+        git show -s --format=%s HEAD > culprit.txt
+        git bisect reset
+        git show main~8:total.sh | sh > before.txt
+        git show main~7:total.sh | sh > after.txt
+        cat culprit.txt before.txt after.txt
+
+    - id: p-two-working-trees
+      title: Two trees of the same repository
+      goal: |
+        `~/lab/exam-worktrees/yard` is a repository whose `main` has three commits and whose `signs` branch has one of its own. The counter sign needs a second line, and the yard book is in the middle of something, so the work has to happen somewhere else.
+
+        Add a linked working tree at `~/lab/exam-worktrees/yard-signs` checked out on the existing `signs` branch, and in it commit `hours.md`, containing `Counter hours: seven until two.`, with the message `Note the counter hours`. Leave the first working tree on `main` and both trees clean, and write the paths of the two registered trees into `trees.txt` in the first one, leaving it untracked.
+      hints:
+        - '`git worktree add <path> <branch>` checks an existing branch out somewhere else.'
+        - '`git worktree list --porcelain` prints one `worktree <path>` line for each registered tree.'
+        - 'The branch list marks a branch that is checked out in another working tree.'
+      folder: /home/learner/lab/exam-worktrees/yard
+      setup: |
+        [ -d /home/learner/lab/exam-worktrees/yard ] || {
+          WORKTREE_DIR=/home/learner/lab/exam-worktrees
+          WORKTREE_SHAPE=plain
+          @include shared/worktree-start.sh
+        }
+      checks:
+        - name: The signs branch has the new commit on top of its own
+          run: git -C /home/learner/lab/exam-worktrees/yard-signs log --format=%s
+          expect: |-
+            Note the counter hours
+            Write the counter sign
+            Add the oven list
+            Start the yard book
+        - name: The counter hours were committed in the linked tree
+          run: git -C /home/learner/lab/exam-worktrees/yard-signs show HEAD:hours.md
+          expect: "Counter hours: seven until two."
+        - name: The first tree reports the branch as checked out somewhere else
+          run: git -C /home/learner/lab/exam-worktrees/yard branch --list signs
+          expect: "+ signs"
+        - name: Both registered trees are written down, the first one first
+          run: cat /home/learner/lab/exam-worktrees/yard/trees.txt
+          expect: |-
+            worktree /home/learner/lab/exam-worktrees/yard
+            worktree /home/learner/lab/exam-worktrees/yard-signs
+        - name: The two trees are on their own branches, both clean
+          run: |
+            git -C /home/learner/lab/exam-worktrees/yard status --short --branch
+            git -C /home/learner/lab/exam-worktrees/yard-signs status --short --branch
+          expect: |-
+            ## main
+            ?? trees.txt
+            ## signs
+        - name: The first tree's own branch was not touched
+          run: |
+            git -C /home/learner/lab/exam-worktrees/yard-signs rev-list --count signs
+            git -C /home/learner/lab/exam-worktrees/yard rev-list --count main
+            git -C /home/learner/lab/exam-worktrees/yard log -1 --format=%s main
+          expect: |-
+            4
+            3
+            Note the delivery window
+      solution: |
+        cd ~/lab/exam-worktrees/yard
+        git worktree add ../yard-signs signs
+        cd ../yard-signs
+        printf 'Counter hours: seven until two.\n' > hours.md
+        git add hours.md
+        git commit -m 'Note the counter hours'
+        cd ../yard
+        git worktree list --porcelain | grep '^worktree ' > trees.txt
+        git worktree list

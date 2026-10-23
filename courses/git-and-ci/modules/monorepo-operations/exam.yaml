@@ -1,0 +1,643 @@
+id: monorepo-operations-exam
+title: "[[monorepo-operations]] exam: Monorepo operations and worktrees"
+intro: |
+  The practical part asks you to build a second working tree, choose build roots from a branch change, and put large files behind Git LFS pointers.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-worktree-shares
+    question: "A commit is made in a linked worktree on `nightwork`. What does the main worktree see without fetching?"
+    options:
+      - text: "The commit on the shared `nightwork` branch, because both trees use one object store and one branch ref"
+        correct: true
+      - "Nothing until `git worktree sync` copies the commit across"
+      - "The commit only after the main worktree checks out `nightwork`"
+      - "A separate commit with a different object name"
+    explain: "Worktrees have separate HEADs and indexes, but share objects and branches. The branch moves once, so every worktree sees the new tip."
+
+  - id: e-worktree-git-file
+    question: "In a linked worktree, `.git` contains `gitdir: /repo/.git/worktrees/night`. What does that path name?"
+    options:
+      - text: "The per-worktree administrative directory holding its own HEAD and index"
+        correct: true
+      - "A second object database copied from the main worktree"
+      - "The common configuration file for every worktree"
+      - "The branch ref itself"
+    explain: "A linked worktree's `.git` is a pointer to its administrative directory. Objects, branches and configuration remain in the common directory."
+
+  - id: e-branch-one-worktree
+    question: "`git switch nightwork` prints `fatal: 'nightwork' is already used by worktree at '/lab/night'`. What is the reason?"
+    options:
+      - text: "A branch can be checked out by only one worktree at a time"
+        correct: true
+      - "The branch is locked and must be unlocked before switching"
+      - "The worktree path is missing, so Git cannot move the branch"
+      - "The branch is shared, so switching requires a push first"
+    explain: "The branch ref is shared and Git prevents two working trees from committing on top of the same checked-out branch. A detached worktree can use the same commit."
+
+  - id: e-worktree-mv-repair
+    question: "A linked tree was moved with `mv`; its listing still shows the old path and `prunable`, though Git commands work inside it. What repairs the bookkeeping?"
+    options:
+      - text: "`git worktree repair <current-path>`"
+        correct: true
+      - "`git worktree prune --dry-run <current-path>`"
+      - "`git worktree unlock <current-path>`"
+      - "`git worktree move <old-path> <current-path>` after the move"
+    explain: "The worktree's own `.git` still reaches its administrative directory, but the back-pointer is stale. `repair` updates that pointer while keeping its index and reflog."
+
+  - id: e-worktree-lock
+    question: "After `git worktree lock --reason 'on a removable disk' ../by-hand`, what happens to a normal `git worktree remove ../by-hand`?"
+    options:
+      - text: "It refuses and quotes the lock reason"
+        correct: true
+      - "It removes the directory but leaves the lock file behind"
+      - "It unlocks the worktree, then removes it"
+      - "It succeeds only if the branch has no commits"
+    explain: "The reason is stored in the administrative `locked` file and the refusal explains that it must be unlocked or overridden with `-f -f`."
+
+  - id: e-cmd-worktree-add
+    kind: command
+    question: "Create a linked worktree at `../review` with branch `review`."
+    accept:
+      - git worktree add ../review review
+    pattern: '^git worktree add \.\./review review$'
+    explain: "`git worktree add` takes the new path followed by the branch to check out."
+
+  - id: e-cmd-worktree-repair
+    kind: command
+    question: "Repair the linked worktree whose current directory is `../by-hand`."
+    accept:
+      - git worktree repair ../by-hand
+    pattern: '^git worktree repair \.\./by-hand$'
+    explain: "Pass the path where the moved worktree exists now, from the common repository."
+
+  - id: e-worktree-worktreeconfig
+    question: "What does `extensions.worktreeConfig` allow a repository to do?"
+    options:
+      - text: "Store configuration values separately for each worktree"
+        correct: true
+      - "Give every worktree a separate object database"
+      - "Let multiple worktrees check out the same branch"
+      - "Move branch refs into each worktree's index"
+    explain: "With the extension enabled, `git config --worktree` writes values specific to the current worktree. Shared objects and branch restrictions remain."
+
+  - id: e-config-worktree-flag
+    kind: command
+    question: "Set `color.ui` to `always` for this worktree with Git configuration."
+    accept:
+      - git config set --worktree color.ui always
+    pattern: '^git config set --worktree color\.ui always$'
+    explain: "The `--worktree` scope writes the value for the current worktree."
+
+  - id: e-worktreeconfig-extension
+    question: "Before using `git config --worktree`, which extension must be enabled?"
+    options:
+      - text: "`extensions.worktreeConfig`"
+        correct: true
+      - "`extensions.partialClone`"
+      - "`core.worktree`"
+      - "`worktree.guessRemote`"
+    explain: "The lesson enables `extensions.worktreeConfig` so worktree-specific configuration has its own place."
+
+  - id: e-worktree-concurrent-branch
+    question: "A second worktree tries to check out a branch already checked out by the first. What does Git do?"
+    options:
+      - text: "Refuses and identifies the worktree that already uses the branch"
+        correct: true
+      - "Allows it when each worktree has a separate index"
+      - "Moves the branch automatically to the second worktree"
+      - "Creates a private copy of the branch ref"
+    explain: "Separate indexes do not make branch refs private. Git names the existing worktree to prevent concurrent checkouts of that branch."
+
+  - id: e-scalar-enlistment-layout
+    question: "After `scalar clone ... mine`, where is the repository inside the enlistment?"
+    options:
+      - text: "In the `mine/src` subdirectory"
+        correct: true
+      - "Directly in `mine/.git` with no working tree"
+      - "In `mine/yard.git`, beside the checked-out files"
+      - "In the global Scalar registry"
+    explain: "Scalar makes an enlistment directory and places the repository in `src`, leaving its parent available for output and caches."
+
+  - id: e-scalar-partial-filter
+    question: "A Scalar clone reports `remote.origin.partialclonefilter=blob:none`. What does the filter defer?"
+    options:
+      - text: "Blob contents that have not been needed by the checkout or a later command"
+        correct: true
+      - "All commits except the current one"
+      - "The index and branch refs"
+      - "Every file at the top level"
+    explain: "The clone can have history while leaving blobs on the server until something needs them. Its sparse checkout separately controls what is written to disk."
+
+  - id: e-scalar-register-not-sparse
+    question: "An ordinary full clone is adopted with `scalar register`. What does registration change about its checkout?"
+    options:
+      - text: "It keeps the full checkout and applies Scalar settings and registration; it does not make the clone sparse or partial"
+        correct: true
+      - "It converts the clone to `blob:none` and removes all but root files"
+      - "It moves the repository into a new `src` directory"
+      - "It replaces its remote with a Scalar server"
+    explain: "Partial and sparse choices happen during `scalar clone`. Register adopts an existing repository, applies settings and records it."
+
+  - id: e-scalar-list-registry
+    question: "What backs `scalar list` on the machine described in the lesson?"
+    options:
+      - text: "The multi-valued global `scalar.repo` setting"
+        correct: true
+      - "A database inside each repository's `.git` directory"
+      - "The scheduled maintenance logs"
+      - "The `refs/prefetch` namespace"
+    explain: "Each registered enlistment is one `scalar.repo` line in global configuration; there is no separate database in this lab."
+
+  - id: e-scalar-prefetch
+    question: "After `scalar run fetch`, where can the fetched refs appear without moving `origin/main`?"
+    options:
+      - text: "Under `refs/prefetch/`"
+        correct: true
+      - "Under `refs/heads/prefetch/`"
+      - "In `.git/worktrees/prefetch/`"
+      - "Under `refs/remotes/origin/`, replacing the tracking refs"
+    explain: "Scalar's fetch task writes to prefetch refs so objects are available while the ordinary `origin/*` refs stay where they were."
+
+  - id: e-scalar-run-tasks
+    question: "Which task writes an incremental commit-graph chain when run with Scalar?"
+    options:
+      - text: "`scalar run commit-graph`"
+        correct: true
+      - "`scalar run fetch`"
+      - "`scalar run loose-objects`"
+      - "`scalar run pack-files`"
+    explain: "The `commit-graph` task writes under `objects/info/commit-graphs`. Fetch prefetches refs; the other tasks handle loose objects and pack consolidation."
+
+  - id: e-status-v2-state
+    question: "A porcelain v2 record begins `1 .M N...`, and the two object names are equal. What state is the file in?"
+    options:
+      - text: "The index matches HEAD, and the working file has an unstaged modification"
+        correct: true
+      - "The file is staged and unchanged in the working tree"
+      - "The file is untracked and has no index entry"
+      - "The file has a staged mode change but no content change"
+    explain: "The first status letter is the staged state and the second is the working-tree state. `.M` means only the working file changed, so the HEAD and index object names match."
+
+  - id: e-status-untracked-cache
+    question: "`git update-index --untracked-cache` makes a status walk cheaper locally. Why might a clone not inherit that benefit?"
+    options:
+      - text: "It writes an index extension, which is local; `core.untrackedCache=true` is the setting that recreates it"
+        correct: true
+      - "The clone must enable `core.fsmonitor=true` before reading the index"
+      - "The untracked cache is stored in the commit and is omitted by shallow clones"
+      - "The command writes only a Trace2 configuration value"
+    explain: "The index extension does not travel in a clone. The configuration setting makes Git recreate it when the index is rewritten."
+
+  - id: e-status-test-cache
+    question: "What does `git update-index --test-untracked-cache` report when the filesystem is safe for the cache?"
+    options:
+      - text: "It tests directory mtimes and prints `OK` when the test succeeds"
+        correct: true
+      - "It enables the cache and prints the number of ignored files"
+      - "It tests the built-in fsmonitor daemon and prints `running`"
+      - "It rewrites the index and prints the number of cached paths"
+    explain: "The test checks whether directory timestamps change reliably when files are created or deleted. It does not turn the cache on by itself."
+
+  - id: e-status-fsmonitor-hook
+    question: "A hook fsmonitor answers with a token followed by `/` and a NUL byte. What does `/` tell Git?"
+    options:
+      - text: "Assume everything has changed"
+        correct: true
+      - "Assume the whole working tree is clean"
+      - "Treat `/` as a path relative to the hook directory"
+      - "Stop querying the hook until the token changes"
+    explain: "A single slash means every path may have changed, so the example hook is useful for showing the protocol but saves no scan work."
+
+  - id: e-status-daemon-platform
+    question: "On the lesson's Linux container, `git fsmonitor--daemon status` says it is unsupported. Which fsmonitor option still works?"
+    options:
+      - text: "Set `core.fsmonitor` to the path of a hook that speaks Git's query protocol"
+        correct: true
+      - "Set `core.fsmonitor=true` and Git will fall back to Watchman"
+      - "Set `core.untrackedCache=false` to make the daemon available"
+      - "Enable the index extension with `git update-index --fsmonitor` alone"
+    explain: "The built-in daemon is platform-limited in the lesson. The hook form remains supported, while enabling an index extension without a monitor only produces a warning."
+
+  - id: e-lfs-pointer
+    question: "`git cat-file -s HEAD:photo.bin` prints `130`, while the pointer says `size 99000`. What is Git storing in the commit?"
+    options:
+      - text: "A 130-byte pointer blob; the real 99000-byte content is stored separately by LFS"
+        correct: true
+      - "A compressed 99000-byte blob whose size is rounded down"
+      - "The first 130 bytes of the file, with the rest in the index"
+      - "A binary delta against the LFS object"
+    explain: "The commit contains a three-line pointer with the SHA-256 oid and real size. The file bytes live under `.git/lfs/objects` or a separate store."
+
+  - id: e-lfs-track-quotes
+    question: 'Why does the lesson quote `*.bin` in `git lfs track "*.bin"`?'
+    options:
+      - text: "So the shell passes the pattern to Git instead of expanding it to filenames in the current directory"
+        correct: true
+      - "Git requires quotes to interpret the argument as a regular expression"
+      - "Quotes tell LFS to track only binary files"
+      - "The pattern is stored with literal quote characters in `.gitattributes`"
+    explain: "Quoted, the wildcard reaches Git's pattern handling and applies to matching files beyond today's directory contents."
+
+  - id: e-lfs-fresh-clone
+    question: "A fresh clone has the committed pointer but `git lfs ls-files --long` marks the object with `-`. What does that marker mean?"
+    options:
+      - text: "The pointer is present but the LFS content is not present locally"
+        correct: true
+      - "The object was rejected by `git lfs fsck`"
+      - "The file is not tracked by LFS"
+      - "The object has been uploaded but not committed"
+    explain: "The marker `*` means the object is present locally; `-` means the clone has the pointer without the content."
+
+  - id: e-lfs-fetch-checkout
+    question: "What is the difference between `git lfs fetch` and `git lfs checkout` in the lesson?"
+    options:
+      - text: "Fetch downloads objects into the local LFS store; checkout puts their bytes into working-tree files"
+        correct: true
+      - "Fetch checks pointer syntax; checkout uploads objects to the remote"
+      - "Fetch changes Git branches; checkout changes the LFS remote"
+      - "They both download content, but checkout also commits it"
+    explain: "The two steps are separate: the object can be local under `.git/lfs/objects` while the working file remains a pointer until checkout."
+
+  - id: e-lfs-backup
+    question: "A team backs up only `yard.git`, the Git bare repository pushed by the lesson. What is missing from that backup?"
+    options:
+      - text: "The real LFS content objects; the Git repository contains the pointer history"
+        correct: true
+      - "The branch refs, which are stored only in the LFS store"
+      - "All commit objects, because LFS replaces Git history"
+      - "The `.gitattributes` rules, which are generated at clone time"
+    explain: "The bare Git repository holds complete history but only pointer blobs. The separate object store needs its own backup and verification plan."
+
+  - id: e-cmd-lfs-track
+    kind: command
+    question: "Track all files matching `*.bin` with Git LFS."
+    accept:
+      - git lfs track '*.bin'
+      - 'git lfs track "*.bin"'
+    pattern: '^git lfs track (\x27\*\.bin\x27|"\*\.bin")$'
+    explain: "Quoting keeps the wildcard from being expanded by the shell before Git LFS receives it."
+
+  - id: e-many-for-each-repo
+    question: "`git for-each-repo --config=...` visits repositories named by which kind of configuration?"
+    options:
+      - text: "A multi-valued config key containing repository paths"
+        correct: true
+      - "The current repository's branch list"
+      - "A `.gitmodules` file that names submodules"
+      - "The object database's pack index"
+    explain: "The command reads repository locations from a config key and runs the requested Git command in each one. The lesson uses a local list held by a control repository."
+
+  - id: e-many-remote-path
+    question: "In the local repository-list fixture, why can `git fetch` work without a network?"
+    options:
+      - text: "Each origin is a bare repository path on the same machine"
+        correct: true
+      - "`for-each-repo` simulates remote refs from the branch names"
+      - "Fetch reads commits from the working tree"
+      - "The fixture replaces fetch with `git update-ref`"
+    explain: "The fixture's remotes are local paths, so object transfer happens between directories on disk."
+
+  - id: e-many-merge-base-diff
+    question: "Why does the lesson use `git diff --name-only --merge-base main...rota` to find changed paths?"
+    options:
+      - text: "It compares the branch with its merge base, avoiding unrelated changes made later on `main`"
+        correct: true
+      - "It lists every path ever changed on either branch"
+      - "It compares only the two branch tips and ignores their common history"
+      - "It includes untracked files as well as committed changes"
+    explain: "The merge-base comparison selects changes introduced on the topic branch from the common starting point. The fixture deliberately makes a two-dot diff disagree."
+
+  - id: e-many-dependencies
+    question: "A changed path belongs to `libs/clock`, and `apps/gate` depends on that library. What should dependency-aware selection include?"
+    options:
+      - text: "Both `libs/clock` and `apps/gate`"
+        correct: true
+      - "Only `apps/gate`, because libraries are not build roots"
+      - "Only `libs/clock`, because changes do not propagate to dependants"
+      - "Every root, because any library change invalidates the whole repository"
+    explain: "A root is affected by a path it owns and by any dependency root that is affected. The script repeats passes until that propagation stops."
+
+  - id: e-many-two-dot
+    question: "On the fixture, a two-dot branch diff includes `libs/dough/order.txt`, although it was committed on `main` after `rota` split off. What is the practical fix?"
+    options:
+      - text: "Use the merge-base diff for the topic branch changes"
+        correct: true
+      - "Use `git diff --cached` to ignore main's commit"
+      - "Reset `main` to the branch point before building"
+      - "Use `git status --porcelain=v2` instead of comparing commits"
+    explain: "The fixture makes the branch tips diverge in both directions. The merge-base form selects changes since their common ancestor rather than the unrelated main-side change."
+
+  - id: e-cmd-merge-base-diff
+    kind: command
+    question: "List committed path names changed between `main`'s merge base and the current branch."
+    accept:
+      - git diff --name-only --merge-base main
+    pattern: '^git diff --name-only --merge-base main$'
+    explain: "This form uses the named branch as the other side and the merge base as the comparison point."
+
+  - id: e-scale-filter-transfer
+    question: "A `--filter=blob:none` clone still checks out every file in its current branch. What did the filter save?"
+    options:
+      - text: "Historical blobs not needed by that checkout; the working tree still needs its current file contents"
+        correct: true
+      - "Every blob, including the ones needed to write the checked-out files"
+      - "Commit and tree objects, but no file contents"
+      - "Only the index; all objects still cross the wire"
+    explain: "Checkout needs current blobs. The filter can leave historical versions behind, so it may reduce transfer without reducing the working tree or its index."
+
+  - id: e-scale-sparse-index
+    question: "With two directories in a cone out of six, what does the sparse index do to directories entirely outside the cone?"
+    options:
+      - text: "Collapses each outside directory to one index entry"
+        correct: true
+      - "Deletes those entries from the index permanently"
+      - "Stores each outside file as an LFS pointer"
+      - "Keeps all file entries but compresses the index bytes only"
+    explain: "A sparse directory entry stands for the files outside the cone. Widening the cone expands it; nothing is deleted from the repository tree."
+
+  - id: e-scale-trace2
+    question: "A status command takes only a few milliseconds. How does the lesson compare the work before and after a change?"
+    options:
+      - text: "Read Trace2 counters such as `sum_lstat`, `paths-visited` and `opendir`"
+        correct: true
+      - "Average a large number of wall-clock timings"
+      - "Compare the size of `.git/index` only"
+      - "Count output lines from `git status`"
+    explain: "At this scale wall-clock variation overwhelms the change. Trace2 counters show the actual files and directories Git visited."
+
+  - id: e-scale-commit-graph-floor
+    question: "A commit-graph makes no measurable difference on the lesson's 120-commit fixture. What should a report say?"
+    options:
+      - text: "The change is below this fixture's measurement floor, and the repository size where it should be measured again"
+        correct: true
+      - "The published benchmark result as if it were measured here"
+      - "That commit-graphs cannot help history walks"
+      - "A wall-clock average will prove a change even when counters do not"
+    explain: "The fixture is too small for a trustworthy measurement. Reporting that limit is more useful than borrowing somebody else's result."
+
+  - id: e-scale-object-size-vs-du
+    question: "`git count-objects -vH` reports less data than `du -sh` for a repository full of loose objects. Why can both be right?"
+    options:
+      - text: "Git reports compressed object bytes, while the filesystem allocates blocks for many small files"
+        correct: true
+      - "Git omits every loose object from its count"
+      - "`du` includes only unreachable commits"
+      - "The object database contains a second unreported working tree"
+    explain: "Each loose object consumes filesystem allocation beyond its contents. Packing reduces the overhead by putting objects into pack files."
+
+  - id: e-cmd-sparse-index
+    kind: command
+    question: "Initialise cone-mode sparse checkout and enable the sparse index."
+    accept:
+      - git sparse-checkout init --cone --sparse-index
+    pattern: '^git sparse-checkout init --cone --sparse-index$'
+    explain: "The `--sparse-index` option changes the index format while `--cone` keeps the directory-based sparse checkout."
+
+practical:
+  tasks:
+    - id: p-build-release-worktree
+      title: Release worktree
+      goal: |
+        Work in `/home/learner/lab/exam-release`. The repository is `book`, with `main` and `release` branches. Create a linked worktree at `/home/learner/lab/exam-release/release` with `release` checked out, and leave `book` on `main`.
+
+        The worktree's `.git` must point to the `book/.git/worktrees/release` administrative directory. Leave all working trees clean.
+      hints:
+        - "`git worktree add` accepts a path and a branch."
+        - "Run the command from inside `book`."
+        - "`git worktree list --porcelain` reports each tree in a separate stanza."
+      folder: /home/learner/lab/exam-release/book
+      setup: |
+        [ -d /home/learner/lab/exam-release ] || {
+          mkdir -p /home/learner/lab/exam-release
+          cd /home/learner/lab/exam-release
+          git init -q -b main book
+          cd /home/learner/lab/exam-release/book
+          git config set --local user.name 'Ada Lovelace'
+          git config set --local user.email ada@yard.example
+          printf '%s\n' 'The yard book.' > README.md
+          git add README.md
+          git commit -q -m 'book: start the yard book'
+          git switch -q -c release
+          printf '%s\n' 'The release page.' > release.md
+          git add release.md
+          git commit -q -m 'release: add the release page'
+          git switch -q main
+        }
+      checks:
+        - name: The linked checkout is on release
+          run: git -C /home/learner/lab/exam-release/release branch --show-current
+          expect: release
+        - name: The new checkout points to its administrative directory
+          run: cat /home/learner/lab/exam-release/release/.git
+          expect: 'gitdir: /home/learner/lab/exam-release/book/.git/worktrees/release'
+        - name: The porcelain listing contains both working trees
+          run: git -C /home/learner/lab/exam-release/book worktree list --porcelain | grep '^worktree '
+          expect: |
+            worktree /home/learner/lab/exam-release/book
+            worktree /home/learner/lab/exam-release/release
+        - name: The release page has the required content
+          run: cat /home/learner/lab/exam-release/release/release.md
+          expect: The release page.
+        - name: The release branch has the required commit message
+          run: git -C /home/learner/lab/exam-release/release branch --show-current && git -C /home/learner/lab/exam-release/release log -1 --format=%s
+          expect: |
+            release
+            release: add the release page
+        - name: Both worktrees are clean and remain on their required branches
+          run: git -C /home/learner/lab/exam-release/book status --short --branch && git -C /home/learner/lab/exam-release/release status --short --branch
+          expect: |
+            ## main
+            ## release
+      solution: |
+        cd ~/lab/exam-release/book
+        git worktree add ../release release
+        git worktree list --porcelain
+
+    - id: p-target-build-roots
+      title: Affected build roots
+      goal: |
+        Work in `/home/learner/lab/exam-roots`. The `works` repository has `main` and `rota` branches, a `deps` file, and the executable `policy/affected` script. Select changes from the merge base of `main` and `rota`, pass those paths to the script, and save its output in `/home/learner/lab/exam-roots/selected.txt`.
+
+        `selected.txt` must contain `apps/gate`, `apps/oven`, and `libs/clock`, each once and in that order. The two paths in the diff are `apps/gate/source.txt` and `libs/clock/source.txt`; `apps/oven` is included because it depends on the changed clock library. Do not include the later `main` change in `libs/dough`.
+      hints:
+        - "`git diff --name-only --merge-base` selects topic-branch paths from the common starting point."
+        - "Pipe the path list to the supplied `policy/affected` script."
+        - "The script reads one changed path per line and takes the dependency file as its argument."
+      folder: /home/learner/lab/exam-roots/works
+      setup: |
+        [ -d /home/learner/lab/exam-roots ] || {
+          mkdir -p /home/learner/lab/exam-roots/works/apps/gate /home/learner/lab/exam-roots/works/apps/oven /home/learner/lab/exam-roots/works/libs/clock /home/learner/lab/exam-roots/works/libs/dough /home/learner/lab/exam-roots/works/policy
+          cd /home/learner/lab/exam-roots/works
+          git init -q -b main .
+          git config set --local user.name 'Ada Lovelace'
+          git config set --local user.email ada@yard.example
+          printf '%s\n' 'apps/gate: libs/clock' 'apps/oven: libs/clock libs/dough' 'libs/clock:' 'libs/dough:' > deps
+          printf '%s\n' 'The gate unit.' > apps/gate/source.txt
+          printf '%s\n' 'The oven unit.' > apps/oven/source.txt
+          printf '%s\n' 'The clock unit.' > libs/clock/source.txt
+          printf '%s\n' 'The dough unit.' > libs/dough/source.txt
+          cat > policy/affected <<'AFFECTED'
+        #!/bin/sh
+        set -eu
+        deps_file=${1:-deps}
+        all=$(sed -e 's/:.*//' "$deps_file")
+        hit=""
+        mark() {
+          case " $hit " in
+            *" $1 "*) return 1 ;;
+          esac
+          hit="$hit $1"
+          return 0
+        }
+        while read -r path; do
+          for root in $all; do
+            case "$path" in
+              "$root"/*) mark "$root" || true ;;
+            esac
+          done
+        done
+        again=1
+        while [ "$again" = 1 ]; do
+          again=0
+          for root in $all; do
+            case " $hit " in
+              *" $root "*) continue ;;
+            esac
+            for dep in $(sed -n -e "s|^$root: ||p" "$deps_file"); do
+              case " $hit " in
+                *" $dep "*) mark "$root" && again=1 ;;
+              esac
+            done
+          done
+        done
+        for root in $all; do
+          case " $hit " in
+            *" $root "*) printf '%s\n' "$root" ;;
+          esac
+        done
+        AFFECTED
+          chmod 755 policy/affected
+          git add -A
+          git commit -q -m 'works: four roots and dependencies'
+          git switch -q -c rota
+          printf '%s\n' 'The clock unit, wound.' > libs/clock/source.txt
+          printf '%s\n' 'The gate unit, repainted.' > apps/gate/source.txt
+          git add apps/gate/source.txt libs/clock/source.txt
+          git commit -q -m 'works: wind clock and repaint gate'
+          git switch -q main
+          printf '%s\n' 'Flour on order.' > libs/dough/order.txt
+          git add libs/dough/order.txt
+          git commit -q -m 'works: order flour'
+          git switch -q rota
+        }
+      checks:
+        - name: The branch diff and affected-root report are recorded
+          run: git -C /home/learner/lab/exam-roots/works diff --name-only --merge-base main | sort && cat /home/learner/lab/exam-roots/selected.txt
+          expect: |
+            apps/gate/source.txt
+            libs/clock/source.txt
+            apps/gate
+            apps/oven
+            libs/clock
+        - name: The selected roots are in dependency file order
+          run: cat /home/learner/lab/exam-roots/selected.txt
+          expect: |
+            apps/gate
+            apps/oven
+            libs/clock
+        - name: The application root is included
+          run: grep -c '^apps/gate$' /home/learner/lab/exam-roots/selected.txt
+          expect: '1'
+        - name: Its changed library root is included
+          run: grep -c '^libs/clock$' /home/learner/lab/exam-roots/selected.txt
+          expect: '1'
+        - name: The dependent application is included
+          run: grep -c '^apps/oven$' /home/learner/lab/exam-roots/selected.txt
+          expect: '1'
+        - name: The unrelated main branch root is excluded
+          run: test -f /home/learner/lab/exam-roots/selected.txt && (grep -c '^libs/dough$' /home/learner/lab/exam-roots/selected.txt || true)
+          expect: '0'
+        - name: Each affected root is printed once
+          run: wc -l < /home/learner/lab/exam-roots/selected.txt
+          expect: '3'
+        - name: The topic branch remains checked out and clean
+          run: git -C /home/learner/lab/exam-roots/works status --short --branch && cat /home/learner/lab/exam-roots/selected.txt
+          expect: |
+            ## rota
+            apps/gate
+            apps/oven
+            libs/clock
+      solution: |
+        cd ~/lab/exam-roots/works
+        git diff --name-only --merge-base main | policy/affected deps > /home/learner/lab/exam-roots/selected.txt
+        cat /home/learner/lab/exam-roots/selected.txt
+
+    - id: p-lfs-pointer-history
+      title: LFS pointer history
+      goal: |
+        Work in `/home/learner/lab/exam-lfs/book`. Configure Git LFS locally, track the `*.bin` pattern, and commit `photo.bin` with the message `book: add the photograph` as Ada Lovelace `<ada@yard.example>`.
+
+        The committed `HEAD:photo.bin` must be the three-line LFS pointer for the real file: it starts with `version https://git-lfs.github.com/spec/v1`, has an `oid sha256:` line, and ends with `size 99000`. The working-tree file must still contain the real photograph text, beginning `row 00001 of the yard photograph` and `row 00002 of the yard photograph`. Leave the repository clean.
+      hints:
+        - "`git lfs install --local` enables the repository filters and hook."
+        - "Quote the wildcard passed to `git lfs track`."
+        - "Compare `git cat-file -p HEAD:photo.bin` with the working file using `head`."
+      folder: /home/learner/lab/exam-lfs/book
+      setup: |
+        [ -d /home/learner/lab/exam-lfs ] || {
+          mkdir -p /home/learner/lab/exam-lfs/book
+          cd /home/learner/lab/exam-lfs/book
+          git init -q -b main .
+          git config set --local user.name 'Ada Lovelace'
+          git config set --local user.email ada@yard.example
+          printf '%s\n' 'The book.' > README.md
+          i=1
+          while [ "$i" -le 3000 ]; do
+            printf 'row %05d of the yard photograph\n' "$i"
+            i=$((i + 1))
+          done > photo.bin
+          git add README.md
+          git commit -q -m 'book: start the book'
+        }
+      checks:
+        - name: The LFS pattern is recorded
+          run: cat /home/learner/lab/exam-lfs/book/.gitattributes
+          expect: '*.bin filter=lfs diff=lfs merge=lfs -text'
+        - name: The committed blob starts with the LFS pointer version
+          run: git -C /home/learner/lab/exam-lfs/book cat-file -p HEAD:photo.bin | sed -n '1p'
+          expect: 'version https://git-lfs.github.com/spec/v1'
+        - name: The pointer names its content with SHA-256
+          run: git -C /home/learner/lab/exam-lfs/book cat-file -p HEAD:photo.bin | sed -n '2p' | cut -c1-11
+          expect: 'oid sha256:'
+        - name: The pointer records the real content size
+          run: git -C /home/learner/lab/exam-lfs/book cat-file -p HEAD:photo.bin | sed -n '3p'
+          expect: 'size 99000'
+        - name: Git stores the short pointer blob
+          run: git -C /home/learner/lab/exam-lfs/book cat-file -s HEAD:photo.bin
+          expect: '130'
+        - name: The working file still holds the real content after the commit
+          run: |
+            head -2 /home/learner/lab/exam-lfs/book/photo.bin
+            git -C /home/learner/lab/exam-lfs/book log -1 --format=%s
+          expect: |-
+            row 00001 of the yard photograph
+            row 00002 of the yard photograph
+            book: add the photograph
+        - name: The commit has the required author and message
+          run: git -C /home/learner/lab/exam-lfs/book log -1 --format='%an <%ae>%n%s'
+          expect: |
+            Ada Lovelace <ada@yard.example>
+            book: add the photograph
+        - name: The repository is clean
+          run: git -C /home/learner/lab/exam-lfs/book status --short
+          expect: ''
+      solution: |
+        cd ~/lab/exam-lfs/book
+        git lfs install --local
+        git lfs track '*.bin'
+        git add .gitattributes photo.bin
+        git commit -m 'book: add the photograph'
+        git cat-file -p HEAD:photo.bin

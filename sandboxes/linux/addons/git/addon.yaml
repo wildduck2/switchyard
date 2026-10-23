@@ -1,0 +1,50 @@
+name: git
+title: Git tools
+description: >-
+  What the Git course needs beside the Git already in every node: GnuPG for signing commits and
+  tags, Git LFS for large files, git-filter-repo for rewriting history, `git send-email` for the
+  patch-by-mail workflow, OpenSSH for the lessons that serve repositories over SSH, and Dulwich,
+  the Git the embedding lessons drive from Python. About 60 MB on disk.
+install: |
+  echo "Installing the signing, large-file and history-rewriting tools"
+  # git itself is in the base image, and so are python3, less and the man pages the lessons read.
+  # These are the pieces Git's own documentation assumes and Ubuntu packages separately:
+  # gnupg (the metapackage, so gpg, gpg-agent, gpgconf, dirmngr and a pinentry are all there),
+  # git-lfs, git-filter-repo, and git-email for send-email. patch is here so a lesson can show
+  # what `git apply` does differently from the patch(1) the rest of the world uses, and Dulwich
+  # is the one Git implementation the embedding lessons can drive without a C toolchain, a JVM or
+  # Go in the image: python3 is already in the base. OpenSSH is both halves: the client, which is
+  # what `git clone ssh://...` runs, and the server, which the hosting lessons start themselves on
+  # a port of their own. Its install generates the machine's host keys and leaves the system
+  # service stopped, which is where those lessons expect to begin. The three Perl modules are
+  # named here because git-email only recommends them, and this helper installs without
+  # recommendations: `git send-email` is Perl, and without Mail::Address it stops before it reads
+  # a single patch. Authen::SASL is what it logs in to a server with, Email::Valid what it checks
+  # an address with
+  packages install gnupg git-lfs git-filter-repo git-email patch python3-dulwich \
+    openssh-client openssh-server libmailtools-perl libauthen-sasl-perl libemail-valid-perl
+  # `git lfs install` is the learner's to run: the lesson that teaches it reads the filters out of
+  # the config afterwards, which only says something if they were not there already
+remove: |
+  packages remove gnupg git-lfs git-filter-repo git-email patch python3-dulwich \
+    openssh-client openssh-server libmailtools-perl libauthen-sasl-perl libemail-valid-perl
+  # the system config, which exists only because `git lfs install --system` or a lesson about
+  # config scopes wrote it, and the keyring gnupg made. A learner's own ~/.gitconfig is left
+  # alone: git stays on the node when this add-on goes, and so does the identity they set
+  rm -rf /etc/gitconfig /home/learner/.gnupg /root/.gnupg
+  # the host keys the server's install generated and the keys the hosting lessons made for the
+  # learner: purging openssh leaves both behind, and neither means anything without it
+  rm -rf /etc/ssh /home/learner/.ssh /root/.ssh
+ready: { run: "git lfs version", timeout: 60 }
+reset: |
+  # Git keeps a lesson's identity, aliases, signing key, credential helper and LFS filters outside
+  # ~/lab, so the base's reset does not reach them and the next lesson would inherit them. Every
+  # lesson starts from a machine with Git installed and nothing configured, which is also the
+  # state the first module teaches against
+  rm -rf /home/learner/.gitconfig /home/learner/.config/git /home/learner/.git-credentials /etc/gitconfig
+  # the keys a signing lesson generated. The agent holding them is still running: the base's reset,
+  # which runs after this one, ends it
+  rm -rf /home/learner/.gnupg
+  # the keys, the known hosts and the client config a hosting lesson left outside ~/lab. The sshd
+  # those lessons start is theirs too, and the base's reset ends it along with the agent
+  rm -rf /home/learner/.ssh

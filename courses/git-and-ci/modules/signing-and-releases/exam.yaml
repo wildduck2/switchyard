@@ -1,0 +1,553 @@
+id: signing-and-releases-exam
+title: "[[signing-and-releases]] exam: Signing and release provenance"
+intro: |
+  The practical part asks you to make a release tag that identifies one commit, attach and propagate review notes through a rewrite, and build a verifiable source release with a signed tag and checksums.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-tag-object-type
+    question: "`git cat-file -t v1.0.0` prints `tag`. What does that tell you?"
+    options:
+      - text: "The name points to an annotated tag object, which in turn points at a commit"
+        correct: true
+      - "The name points straight at a commit, but Git has kept its message separately"
+      - "The tag is a branch ref stored under `refs/heads/`"
+      - "The commit itself has been converted into a tag"
+    explain: "An annotated tag has its own object containing the target, tagger, date and message. A lightweight tag points straight at a commit, so `cat-file -t` prints `commit`."
+
+  - id: e-tag-points-contains
+    question: "A fix is in commit `abc123`. Which command asks which tags can reach that commit in their history?"
+    options:
+      - text: "`git tag --contains abc123`"
+        correct: true
+      - "`git tag --points-at abc123`"
+      - "`git describe --abbrev=0 abc123`"
+      - "`git tag -l abc123`"
+    explain: "`--contains` finds tags whose history includes the commit. `--points-at` only finds tags sitting exactly on that commit."
+
+  - id: e-describe-count
+    question: "A build name is `v1.1.0-3-g7fa3458`. What does the `3` mean?"
+    options:
+      - text: "Three commits have been made since the nearest reachable tag"
+        correct: true
+      - "The third release after v1.1.0"
+      - "Three files differ from the tagged tree"
+      - "The tag object has three parents"
+    explain: "`git describe` reports the nearest reachable tag, the number of commits since it, and an abbreviated Git object name prefixed with `g`."
+
+  - id: e-describe-lightweight
+    question: "`git describe` ignores the nearby lightweight tag `nightly`. What change makes it consider that tag?"
+    options:
+      - text: "Add `--tags`"
+        correct: true
+      - "Add `--long`"
+      - "Add `--always`"
+      - "Add `--dirty`"
+    explain: "Plain `git describe` considers annotated tags only. `--tags` includes lightweight tags; the other flags change the output shape or fallback behaviour."
+
+  - id: e-tag-version-order
+    question: "A plain tag listing puts `v1.10.0` before `v1.2.0`. Which option gives version-aware order?"
+    options:
+      - text: "`--sort=v:refname`"
+        correct: true
+      - "`--sort=refname`"
+      - "`--format=%(contents:subject)`"
+      - "`--match='v1.*'`"
+    explain: "The default is alphabetical. `--sort=v:refname` treats the dotted version components as numbers, so ten follows two."
+
+  - id: e-command-tag-contains
+    question: "Which command lists the tags that contain commit `HEAD~2`?"
+    accept:
+      - "git tag --contains HEAD~2"
+    pattern: '^git tag --contains HEAD~2$'
+    explain: "`--contains` asks whether the commit is reachable from the commit named by each tag."
+
+  - id: e-gpg-author-proof
+    question: "A commit says `Author: Day Baker <day@yard.example>`. What does that line prove about who made it?"
+    options:
+      - text: "Nothing by itself: the author text can be set by anyone"
+        correct: true
+      - "That the matching private key signed the commit"
+      - "That the committer and author were the same person"
+      - "That the commit came from the named person's clone"
+    explain: "Author and committer fields are claims copied from settings. A signature is the separate evidence tied to key material."
+
+  - id: e-gpg-signature-location
+    question: "Where does a signed commit keep its GPG signature?"
+    options:
+      - text: "In a `gpgsig` header inside the commit object"
+        correct: true
+      - "In `.git/config`, keyed by the commit id"
+      - "In a tag object created automatically for every commit"
+      - "In the reflog until the commit is pushed"
+    explain: "The signature is part of the commit object and travels with it. Adding a signature later would change the object and therefore requires a new commit."
+
+  - id: e-gpg-status-n
+    question: "`git log --format=%G?` prints `N` for a commit. What does `N` mean?"
+    options:
+      - text: "The commit has no signature"
+        correct: true
+      - "The signature is valid but the signer is unknown"
+      - "The signature is broken"
+      - "The signature could not be checked because GPG is unavailable"
+    explain: "`N` means no signature. `U` is a good signature without trusted identity, `B` is bad, and `E` means it could not be checked."
+
+  - id: e-gpg-verify-unsigned
+    question: "What happens when `git verify-commit` is run on an unsigned commit?"
+    options:
+      - text: "It fails because there is no signature to verify"
+        correct: true
+      - "It succeeds and prints `N`"
+      - "It creates a signature using `user.signingKey`"
+      - "It checks only whether the author email is configured"
+    explain: "Verification requires a signature to exist and be good. An unsigned commit is a failure, which lets scripts treat success as evidence."
+
+  - id: e-gpg-isolated-home
+    question: "Why does the GPG lab set `GNUPGHOME` to a folder inside the lab?"
+    options:
+      - text: "The disposable keyring stays isolated and can be removed with the lab"
+        correct: true
+      - "Git requires all signing keys to be stored inside the repository"
+      - "It makes the signature use the author email as its key id"
+      - "It turns unsigned commits into signed commits during verification"
+    explain: "`GNUPGHOME` selects where GPG keeps its keys and state. The lab-local path keeps throwaway material separate from the account keyring."
+
+  - id: e-command-sign-commit
+    question: "Type the command that makes the next commit with a GPG signature, without changing the default for later commits."
+    accept:
+      - "git commit -S -m 'yard: record the gate'"
+      - 'git commit -S -m "yard: record the gate"'
+    pattern: '^git commit -S -m (''yard: record the gate''|"yard: record the gate")$'
+    explain: "`-S` signs this commit. The persistent default is `commit.gpgSign`, which is a separate configuration choice."
+
+  - id: e-ssh-needs-mapping
+    question: "Why does Git need an allowed signers file to verify SSH signatures?"
+    options:
+      - text: "SSH public keys do not carry a verified person identity, so the file maps a key to a principal"
+        correct: true
+      - "The file stores the private key used to decrypt each commit"
+      - "SSH signatures are encrypted and the file contains the decryption password"
+      - "Git cannot read an SSH public key unless it is copied into `.git/objects`"
+    explain: "An SSH key's comment is not an identity check. The allowed signers file supplies the principal Git can attribute the key to."
+
+  - id: e-ssh-signing-key
+    question: "With `gpg.format=ssh`, what is the usual value for `user.signingKey`?"
+    options:
+      - text: "The path to the public key, such as a file ending in `.pub`"
+        correct: true
+      - "The path to the private key only"
+      - "The principal text from the allowed signers file"
+      - "The fingerprint printed by `git log`"
+    explain: "Git passes the public key to `ssh-keygen`, which finds the corresponding private key beside it or through the agent."
+
+  - id: e-ssh-unknown-principal
+    question: "Verification prints a good signature fingerprint, then `No principal matched.` and reports `%G?` as `U`. What is missing?"
+    options:
+      - text: "An allowed signers entry that associates this key with a principal"
+        correct: true
+      - "The signature bytes in the commit"
+      - "A parent commit for the signed commit"
+      - "A matching `refs/notes/commits` entry"
+    explain: "The fingerprint line says the signature matches the key. `No principal matched.` says Git cannot identify that key through the configured file, so trust attribution failed."
+
+  - id: e-ssh-signature-header
+    question: "What header marks an SSH signature inside a commit object?"
+    options:
+      - text: "`gpgsig-sha256`"
+        correct: true
+      - "`ssh-signature`"
+      - "`allowedSignersFile`"
+      - "`gpg.format`"
+    explain: "SSH commit signatures are stored in the commit as `gpgsig-sha256`, so they travel with the object just like other commit signatures."
+
+  - id: e-ssh-file-namespace
+    question: 'An allowed signer entry restricts a key to `namespaces="file"`. What happens when that key signed a Git commit?'
+    options:
+      - text: "Git verification rejects it because Git uses the `git` namespace"
+        correct: true
+      - "It verifies because `file` includes all SSH signature uses"
+      - "Git changes the namespace to `file` based on the signer entry"
+      - "It verifies, but Git reports `%G?` as `N`"
+    explain: "Git signs and verifies in the `git` namespace. A key restricted to `file` cannot be used for a Git commit signature."
+
+  - id: e-command-ssh-config
+    question: "Type the command that selects SSH signatures for this repository."
+    accept:
+      - "git config set --local gpg.format ssh"
+    pattern: '^git config set --local gpg\.format ssh$'
+    explain: "`gpg.format=ssh` switches Git's signing and verification format for this repository."
+
+  - id: e-trust-two-questions
+    question: "`git verify-commit` reports a good SSH signature and then `No principal matched.`. Is the signature itself intact?"
+    options:
+      - text: "Yes; the key signed these bytes, but Git cannot attribute it to a trusted principal"
+        correct: true
+      - "No; `No principal matched.` means a byte changed"
+      - "No; the commit has no signature"
+      - "Yes; the command succeeded and the key is trusted automatically"
+    explain: "Signature validity and signer attribution are separate checks. A valid signature can still be unknown and exit with failure under the configured trust policy."
+
+  - id: e-trust-b-u
+    question: "What is the difference between `%G?` values `B` and `U`?"
+    options:
+      - text: "`B` is a bad signature; `U` is an intact signature whose signer is unknown or outside its validity window"
+        correct: true
+      - "`B` means unknown signer; `U` means altered content"
+      - "`B` applies to tags and `U` applies to commits"
+      - "They both mean the commit is unsigned"
+    explain: "`B` reports a signature failure, while `U` reports a signature that checks out without an accepted identity or time window."
+
+  - id: e-trust-merge-tip
+    question: "`git merge --verify-signatures` says `fatal: Commit ... does not have a GPG signature.` What does that indicate?"
+    options:
+      - text: "The branch tip has no signature at all"
+        correct: true
+      - "The branch tip has a valid signature from an unknown key"
+      - "The signature was made by a revoked key"
+      - "The merge completed but did not create a merge commit"
+    explain: "That message is the unsigned case. An unknown signer and a bad signature produce different verification messages, and the refused merge leaves the branch unchanged."
+
+  - id: e-trust-valid-before
+    question: "A retired key should keep validating old commits but not new ones. What belongs in its allowed signers entry?"
+    options:
+      - text: "`valid-before` set to the retirement time"
+        correct: true
+      - "A revocation file containing its public key"
+      - '`namespaces="file"`'
+      - "A new signature copied into each old commit"
+    explain: "Validity windows are compared with the commit timestamp. Revocation instead invalidates signatures from that key, including old ones."
+
+  - id: e-command-verify-tag
+    question: "Type the command that verifies the signature on tag `v1.0.0`."
+    accept:
+      - "git verify-tag v1.0.0"
+    pattern: '^git verify-tag v1\.0\.0$'
+    explain: "`git verify-tag` checks the tag signature; `git verify-commit` is for a commit object."
+
+  - id: e-notes-ref
+    question: "What does `refs/notes/commits` point to?"
+    options:
+      - text: "An ordinary commit whose tree maps annotated object names to note text"
+        correct: true
+      - "A special object embedded in each annotated commit"
+      - "A tag object containing all note messages"
+      - "A reflog entry that Git reads when displaying history"
+    explain: "Notes use an ordinary ref and commit history. The tree stores one file per annotated object, with the note as file content."
+
+  - id: e-notes-amend
+    question: "A commit with a note is amended, and `git notes show HEAD` finds no note. Why?"
+    options:
+      - text: "The amend created a different object name, while the note remains attached to the old one"
+        correct: true
+      - "Amend always deletes the whole notes ref"
+      - "Notes are stored in the working tree and were overwritten"
+      - "The new commit cannot have notes until it is pushed"
+    explain: "A note is attached to an object id. Rewrite propagation needs the appropriate `notes.rewriteRef` configuration; it is not configured by default."
+
+  - id: e-notes-display-vs-core
+    question: "What does `notes.displayRef` change compared with `core.notesRef`?"
+    options:
+      - text: "`notes.displayRef` widens what log displays; `core.notesRef` selects the ref bare notes commands use"
+        correct: true
+      - "`notes.displayRef` controls writes; `core.notesRef` controls only log output"
+      - "Both settings choose which remote notes are fetched"
+      - "Both settings rewrite notes onto amended commits"
+    explain: "One setting changes the notes shown in log output, while the other changes the notes ref targeted by commands."
+
+  - id: e-notes-append
+    question: "A commit already has a note. What does `git notes append -m 'Tested twice.'` do?"
+    options:
+      - text: "Adds the new text after the existing note, separated by a blank line"
+        correct: true
+      - "Replaces the existing note with the new text"
+      - "Refuses unless `-f` is added"
+      - "Creates a second note ref automatically"
+    explain: "`append` extends an existing note. `add` refuses to replace one unless forced, and `add -f` replaces the old text."
+
+  - id: e-command-notes-show
+    question: "Type the command that prints the note attached to `HEAD`."
+    accept:
+      - "git notes show HEAD"
+    pattern: '^git notes show HEAD$'
+    explain: "`git notes show` reads the note associated with the named object."
+
+  - id: e-notes-clone-default
+    question: "A fresh clone has branches but no server notes. Why?"
+    options:
+      - text: "The clone's default refspec fetches branches and does not request `refs/notes/*`"
+        correct: true
+      - "Notes are not stored in refs and cannot be fetched"
+      - "Git removes notes whenever a clone is made"
+      - "The server hides notes unless they are signed"
+    explain: "Notes are ordinary refs, but the default clone refspec asks for branches. Add a notes refspec or name the notes ref when fetching."
+
+  - id: e-notes-fetch-separate
+    question: "Why fetch remote notes to `refs/notes/origin/*` instead of overwriting `refs/notes/*`?"
+    options:
+      - text: "It keeps the fetched copy separate so local and remote annotations can be merged"
+        correct: true
+      - "Git refuses to fetch into any ref under `refs/notes/`"
+      - "The origin namespace makes notes visible to `git log` automatically"
+      - "It converts the notes into branches for pushing"
+    explain: "Keeping the incoming copy separate avoids silently replacing local notes and gives `git notes merge` both sides to combine."
+
+  - id: e-notes-conflict-file
+    question: "A notes merge has a conflict. What is in `.git/NOTES_MERGE_WORKTREE`?"
+    options:
+      - text: "The notes that could not be merged automatically, named by the object they annotate"
+        correct: true
+      - "Every note in both repositories"
+      - "The commit diff needed to resolve the merge"
+      - "A list of remote refs to fetch"
+    explain: "Only conflicting notes are placed in the worktree file. Edit the note and run `git notes merge --commit`, or abandon with `--abort`."
+
+  - id: e-notes-union
+    question: "Two machines append useful lines to the same build note. Which notes merge strategy keeps both sides by concatenating them?"
+    options:
+      - text: "`union`"
+        correct: true
+      - "`cat_sort_uniq`"
+      - "`ours`"
+      - "`theirs`"
+    explain: "`union` concatenates both note texts. `cat_sort_uniq` also sorts and removes duplicate lines, which is suited to a set of facts rather than ordered prose."
+
+  - id: e-command-notes-refspec
+    question: "Type the fetch refspec that stores remote notes under `refs/notes/origin/`."
+    accept:
+      - "+refs/notes/*:refs/notes/origin/*"
+    pattern: '^\+refs/notes/\*:refs/notes/origin/\*$'
+    explain: "The leading `+` permits the fetched notes ref to update, and the destination namespace keeps it separate from local notes."
+
+  - id: e-release-archive-commit
+    question: "What does `git get-tar-commit-id < release.tar` report for an archive made by `git archive`?"
+    options:
+      - text: "The commit recorded in the tar header"
+        correct: true
+      - "The tag name used to create the archive"
+      - "The SHA-256 checksum of the tar file"
+      - "The commit's tree id"
+    explain: "Git archives include the source commit in the tar header. The command reports a commit id, not the tag or checksum."
+
+  - id: e-release-export-ignore
+    question: "A path has the `export-ignore` attribute. What happens when `git archive` builds a release?"
+    options:
+      - text: "The path is omitted from the archive"
+        correct: true
+      - "The path is included with its contents replaced by a checksum"
+      - "The archive is refused unless the path is deleted first"
+      - "The path is renamed to `.gitignore`"
+    explain: "`export-ignore` removes a path from an archive. `export-subst` instead expands `$Format` placeholders in files that are included."
+
+  - id: e-release-manifest-tree
+    question: "A release manifest records both a commit and a tree id. What does the tree add?"
+    options:
+      - text: "It identifies the exact content snapshot, even if a different commit has the same tree"
+        correct: true
+      - "It proves which person signed the tag"
+      - "It identifies the branch that was checked out"
+      - "It records the archive compression settings"
+    explain: "The commit identifies history; its tree identifies the contents. Two commits can point at the same tree and produce identical archives."
+
+  - id: e-release-checksum-scope
+    question: "`sha256sum -c SHA256SUMS` succeeds. What has that established?"
+    options:
+      - text: "The files match the checksum list, but not who created that list"
+        correct: true
+      - "The files came from the release maintainer"
+      - "The source tag is signed and trusted"
+      - "The files can be rebuilt from any clone"
+    explain: "Checksums detect changes relative to the list, but anyone replacing files could replace the list too. A signature establishes who vouched for the list."
+
+  - id: e-release-reproducible
+    question: "Why can an archive rebuilt from the same tag have exactly the same bytes?"
+    options:
+      - text: "The archive uses commit-derived or fixed metadata instead of machine-specific values"
+        correct: true
+      - "Git stores a cached archive object under the tag"
+      - "The tag signature encrypts the file order"
+      - "Only uncompressed tar files are reproducible"
+    explain: "Timestamps, ownership, ordering and compression are fixed or derived from the commit, allowing an independent rebuild to match the checksum."
+
+  - id: e-command-archive
+    question: "Type the command that makes a tar archive with prefix `yard-1.0.0/` from tag `v1.0.0` and writes it to `../dist/yard-1.0.0.tar`."
+    accept:
+      - "git archive --format=tar --prefix=yard-1.0.0/ -o ../dist/yard-1.0.0.tar v1.0.0"
+    pattern: '^git archive --format=tar --prefix=yard-1\.0\.0/ -o \.\./dist/yard-1\.0\.0\.tar v1\.0\.0$'
+    explain: "`git archive` selects the tagged tree, and the prefix sets the top directory in the archive."
+
+practical:
+  tasks:
+    - id: p-release-tag
+      title: An annotated release tag
+      goal: |
+        In `/home/learner/lab/exam-release-tag/book`, make an annotated tag named `v1.0.0` on the current `main` commit, with the message `The first opening.`.
+
+        Write the tag object type to `/home/learner/lab/exam-release-tag/type.txt` and the tag object contents to `/home/learner/lab/exam-release-tag/object.txt`.
+      hints:
+        - '`git tag -a` creates an annotated tag and takes a message with `-m`.'
+        - '`git cat-file -t` reports the target object type.'
+        - '`git cat-file -p` prints the tag object contents.'
+      folder: /home/learner/lab/exam-release-tag/book
+      setup: |
+        [ -d /home/learner/lab/exam-release-tag ] || {
+          mkdir -p /home/learner/lab/exam-release-tag/book
+          cd /home/learner/lab/exam-release-tag
+          cd /home/learner/lab/exam-release-tag/book
+          git init -q -b main
+          git config set --local user.name 'Ada Lovelace'
+          git config set --local user.email ada@yard.example
+          printf '%s\n' 'The yard opens at five.' > /home/learner/lab/exam-release-tag/book/yard.md
+          git add /home/learner/lab/exam-release-tag/book/yard.md
+          git commit -q -m 'yard: start the book'
+        }
+      checks:
+        - name: The release label has its own tag object
+          run: "git -C /home/learner/lab/exam-release-tag/book cat-file -t v1.0.0"
+          expect: tag
+        - name: The tag object records its release name and message
+          run: "git -C /home/learner/lab/exam-release-tag/book cat-file -p v1.0.0 | grep -E '^(tag v1.0.0|The first opening\\.)$'"
+          expect: |
+            tag v1.0.0
+            The first opening.
+        - name: The recorded target is the current main commit
+          run: "test \"$(git -C /home/learner/lab/exam-release-tag/book rev-parse v1.0.0^{})\" = \"$(git -C /home/learner/lab/exam-release-tag/book rev-parse main)\" && echo same"
+          expect: same
+        - name: The object type was written beside the repository
+          run: "cat /home/learner/lab/exam-release-tag/type.txt"
+          expect: tag
+        - name: The saved object has the tag header
+          run: "grep '^tag v1.0.0$' /home/learner/lab/exam-release-tag/object.txt"
+          expect: tag v1.0.0
+        - name: The saved object carries the required message
+          run: "tail -n 1 /home/learner/lab/exam-release-tag/object.txt"
+          expect: The first opening.
+      solution: |
+        cd ~/lab/exam-release-tag/book
+        git tag -a v1.0.0 -m 'The first opening.'
+        git cat-file -t v1.0.0 > /home/learner/lab/exam-release-tag/type.txt
+        git cat-file -p v1.0.0 > /home/learner/lab/exam-release-tag/object.txt
+
+    - id: p-note-rewrite
+      title: Notes through a rewrite
+      goal: |
+        In `/home/learner/lab/exam-notes/book`, attach the note `Reviewed by Ada.` to `HEAD`, then amend the commit with the message `yard: record the gate` and the added line `The gate is locked at nine.` in `yard.md`.
+
+        Configure note rewrite propagation for `refs/notes/commits`. After the amend, the note must be attached to the new `HEAD`; write the note text to `/home/learner/lab/exam-notes/note.txt`.
+      hints:
+        - '`git notes add -m` attaches the metadata to the current object.'
+        - '`notes.rewriteRef` names which notes ref rewrite commands should carry.'
+        - '`git commit --amend` creates a new object, and `git notes show HEAD` checks its note.'
+      folder: /home/learner/lab/exam-notes/book
+      setup: |
+        [ -d /home/learner/lab/exam-notes ] || {
+          mkdir -p /home/learner/lab/exam-notes/book
+          cd /home/learner/lab/exam-notes
+          cd /home/learner/lab/exam-notes/book
+          git init -q -b main
+          git config set --local user.name 'Ada Lovelace'
+          git config set --local user.email ada@yard.example
+          printf '%s\n' 'The yard opens at five.' > /home/learner/lab/exam-notes/book/yard.md
+          git add /home/learner/lab/exam-notes/book/yard.md
+          git commit -q -m 'yard: start the book'
+        }
+      checks:
+        - name: The review note follows the rewritten commit
+          run: "git -C /home/learner/lab/exam-notes/book notes show HEAD"
+          expect: Reviewed by Ada.
+        - name: The amended commit has the required subject
+          run: "git -C /home/learner/lab/exam-notes/book log -1 --format=%s"
+          expect: 'yard: record the gate'
+        - name: The amendment contains the added line
+          run: "git -C /home/learner/lab/exam-notes/book show HEAD:yard.md | tail -n 1"
+          expect: The gate is locked at nine.
+        - name: The rewrite rule names the notes ref
+          run: "git -C /home/learner/lab/exam-notes/book config get notes.rewriteRef"
+          expect: refs/notes/commits
+        - name: The note text was recorded for review
+          run: "cat /home/learner/lab/exam-notes/note.txt"
+          expect: Reviewed by Ada.
+        - name: The amendment replaced the commit instead of adding one
+          run: |
+            git -C /home/learner/lab/exam-notes/book rev-list --count HEAD
+            git -C /home/learner/lab/exam-notes/book log -1 --format=%s
+          expect: |-
+            1
+            yard: record the gate
+      solution: |
+        cd ~/lab/exam-notes/book
+        git notes add -m 'Reviewed by Ada.'
+        git config set --local notes.rewriteRef refs/notes/commits
+        printf '%s\n' 'The gate is locked at nine.' >> yard.md
+        git add yard.md
+        git commit --amend -m 'yard: record the gate'
+        git notes show HEAD > /home/learner/lab/exam-notes/note.txt
+
+    - id: p-source-provenance
+      title: A signed source release
+      goal: |
+        In `/home/learner/lab/exam-provenance/book`, create an SSH signing key at `/home/learner/lab/exam-provenance/keys/day`, configure Git to use its public key and the allowed signers file, then create a signed annotated tag `v1.0.0` with message `The first opening.` on the current commit.
+
+        Build `/home/learner/lab/exam-provenance/dist/yard-1.0.0.tar` from that tag with prefix `yard-1.0.0/`. Write a four-line `/home/learner/lab/exam-provenance/dist/MANIFEST` containing `name: yard`, the tag description as `version:`, its commit id as `commit:`, and that commit's tree id as `tree:`. Include the manifest and tar in `SHA256SUMS` and verify the tag and checksum list.
+      hints:
+        - '`ssh-keygen -t ed25519` makes the disposable key; the allowed signers line pairs a principal with the public key.'
+        - '`gpg.format`, `user.signingKey` and `gpg.ssh.allowedSignersFile` configure SSH signing.'
+        - '`git archive`, `git describe --tags`, `git rev-parse` and `sha256sum -c` build and check the evidence.'
+      folder: /home/learner/lab/exam-provenance/book
+      setup: |
+        [ -d /home/learner/lab/exam-provenance ] || {
+          mkdir -p /home/learner/lab/exam-provenance/book /home/learner/lab/exam-provenance/keys /home/learner/lab/exam-provenance/dist
+          cd /home/learner/lab/exam-provenance
+          chmod 700 /home/learner/lab/exam-provenance/keys
+          cd /home/learner/lab/exam-provenance/book
+          git init -q -b main
+          git config set --local user.name 'Ada Lovelace'
+          git config set --local user.email ada@yard.example
+          printf '%s\n' 'The yard opens at five.' > /home/learner/lab/exam-provenance/book/README.md
+          git add /home/learner/lab/exam-provenance/book/README.md
+          git commit -q -m 'yard: start the book'
+        }
+      checks:
+        - name: The release tag verifies as an SSH signature
+          run: "git -C /home/learner/lab/exam-provenance/book verify-tag v1.0.0 2>&1 | grep -o 'Good \"git\" signature for day@yard.example'"
+          expect: 'Good "git" signature for day@yard.example'
+        - name: The configured signing format is SSH
+          run: "git -C /home/learner/lab/exam-provenance/book config get gpg.format"
+          expect: ssh
+        - name: The signed tag records its release message
+          run: "git -C /home/learner/lab/exam-provenance/book tag -l --format='%(contents:subject)' v1.0.0"
+          expect: The first opening.
+        - name: The archive carries the release source file
+          run: "tar -tf /home/learner/lab/exam-provenance/dist/yard-1.0.0.tar | grep 'yard-1.0.0/README.md'"
+          expect: yard-1.0.0/README.md
+        - name: The manifest names the release and version
+          run: "sed -n '1,2p' /home/learner/lab/exam-provenance/dist/MANIFEST"
+          expect: |
+            name: yard
+            version: v1.0.0
+        - name: The manifest records the tag commit
+          run: "test \"$(git -C /home/learner/lab/exam-provenance/book rev-parse v1.0.0^{commit})\" = \"$(sed -n '3s/^commit: //p' /home/learner/lab/exam-provenance/dist/MANIFEST)\" && echo same"
+          expect: same
+        - name: The manifest records the tagged tree
+          run: "test \"$(git -C /home/learner/lab/exam-provenance/book rev-parse v1.0.0^{tree})\" = \"$(sed -n '4s/^tree: //p' /home/learner/lab/exam-provenance/dist/MANIFEST)\" && echo same"
+          expect: same
+        - name: The checksum list verifies the manifest and archive
+          run: "cd /home/learner/lab/exam-provenance/dist && sha256sum -c SHA256SUMS"
+          expect: |
+            MANIFEST: OK
+            yard-1.0.0.tar: OK
+      solution: |
+        cd ~/lab/exam-provenance
+        ssh-keygen -q -t ed25519 -C 'day@yard.example' -N '' -f /home/learner/lab/exam-provenance/keys/day
+        printf 'day@yard.example %s\n' "$(cat /home/learner/lab/exam-provenance/keys/day.pub)" > /home/learner/lab/exam-provenance/keys/allowed_signers
+        cd ~/lab/exam-provenance/book
+        git config set --local gpg.format ssh
+        git config set --local user.signingKey /home/learner/lab/exam-provenance/keys/day.pub
+        git config set --local gpg.ssh.allowedSignersFile /home/learner/lab/exam-provenance/keys/allowed_signers
+        git tag -s v1.0.0 -m 'The first opening.'
+        git archive --format=tar --prefix=yard-1.0.0/ -o /home/learner/lab/exam-provenance/dist/yard-1.0.0.tar v1.0.0
+        printf "name: yard\nversion: %s\ncommit: %s\ntree: %s\n" "$(git describe --tags v1.0.0)" "$(git rev-parse v1.0.0^{commit})" "$(git rev-parse v1.0.0^{tree})" > /home/learner/lab/exam-provenance/dist/MANIFEST
+        cd /home/learner/lab/exam-provenance/dist
+        sha256sum MANIFEST yard-1.0.0.tar > SHA256SUMS
+        sha256sum -c SHA256SUMS

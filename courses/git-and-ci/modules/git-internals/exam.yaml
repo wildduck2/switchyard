@@ -1,0 +1,563 @@
+id: git-internals-exam
+title: "[[git-internals]] exam: Git internals"
+intro: |
+  The practical part asks you to build a commit from plumbing objects, recover a deleted branch from repository evidence, and create a SHA-256 repository whose object format and contents can be checked.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-objects-four-types
+    question: "`git cat-file -t HEAD:hours.md` prints `blob`. What kind of thing did Git resolve?"
+    options:
+      - text: "The file contents at that path in the commit"
+        correct: true
+      - "A tree entry that includes the path and permissions"
+      - "A commit containing only that file"
+      - "A lightweight tag object"
+    explain: "A blob is the file contents alone; its name, mode and timestamp live elsewhere. The tree supplies the path and mode."
+
+  - id: e-commit-tree-content
+    question: "You read a commit with `git cat-file -p HEAD`. Which line points to the complete snapshot?"
+    options:
+      - text: "The `tree <object-name>` line"
+        correct: true
+      - "A `diff` line listing changed files"
+      - "The `branch` line"
+      - "The `index` line"
+    explain: "A commit names a complete tree and its parent or parents, identities and message. Git computes a diff when asked; it is not stored in the commit."
+
+  - id: e-tree-entry-format
+    question: "`git ls-tree HEAD` shows `100644 blob <name>\thours.md`. What does `100644` describe?"
+    options:
+      - text: "An ordinary non-executable file"
+        correct: true
+      - "A directory entry"
+      - "An executable file"
+      - "A symbolic link"
+    explain: "The lesson lists `100644` for an ordinary file, `100755` for an executable and `120000` for a symbolic link. A directory is `040000`."
+
+  - id: e-annotated-tag-object
+    question: "`git cat-file -t v1` prints `tag`, while `git cat-file -t season-one` prints `commit`. What explains the difference?"
+    options:
+      - text: "`v1` is annotated and has a tag object; `season-one` is lightweight and points directly at a commit"
+        correct: true
+      - "`season-one` is annotated, but its object has not been packed yet"
+      - "`v1` is a branch, and branches have tag objects"
+      - "The two names point at different file blobs"
+    explain: "An annotated tag is an object with a tagger and message. A lightweight tag is a ref containing the target commit name, so resolving it reports `commit`."
+
+  - id: e-object-hash-includes-header
+    question: "The decompressed loose object begins `blob 52\0...`. Which bytes are hashed to produce its name?"
+    options:
+      - text: "The type, space, byte length, NUL byte and content together"
+        correct: true
+      - "Only the content after the NUL byte"
+      - "The path and file permissions followed by the content"
+      - "The compressed bytes as stored on disk"
+    explain: "The object name is computed from the uncompressed header and content. Hashing only the file contents omits the header Git includes."
+
+  - id: e-cmd-cat-file-type
+    kind: command
+    question: "Ask Git for the type of the object named by `HEAD^{tree}`."
+    accept:
+      - git cat-file -t HEAD^{tree}
+      - 'git cat-file -t "HEAD^{tree}"'
+    pattern: '^git cat-file -t ("?)HEAD\^\{tree\}\1$'
+    explain: "`-t` prints the type, and `^{tree}` peels the commit to its tree."
+
+  - id: e-branch-is-reference
+    question: "A branch has one hundred commits on it. Deleting the branch frees how much immediately?"
+    options:
+      - text: "No object storage necessarily; the branch ref is removed, while commits may remain reachable elsewhere or via reflogs"
+        correct: true
+      - "All one hundred commit objects, because each belongs to that branch"
+      - "Exactly the tip commit object; its parents are retained"
+      - "The working tree files, but not repository objects"
+    explain: "A branch is a reference to a commit, not a container of commits. Removing it changes reachability; it does not immediately delete the objects."
+
+  - id: e-show-ref-purpose
+    question: "What does `git show-ref --heads` list?"
+    options:
+      - text: "Branch references and the object names they point to"
+        correct: true
+      - "Every object, including blobs and trees"
+      - "Only the current branch's reflog entries"
+      - "The contents of each branch's latest tree"
+    explain: "`show-ref --heads` narrows the reference listing to branch refs. `git cat-file --batch-all-objects --batch-check` is the object inventory."
+
+  - id: e-head-symbolic-ref
+    question: "`cat .git/HEAD` contains `ref: refs/heads/main`. What state is HEAD in?"
+    options:
+      - text: "Attached to the `main` branch reference"
+        correct: true
+      - "Detached at a raw commit object name"
+      - "Pointing to the index file"
+      - "Naming the main branch reflog rather than the branch"
+    explain: "A symbolic HEAD stores the full ref path, so moving that branch advances HEAD. A detached HEAD stores a commit name instead."
+
+  - id: e-loose-ref-wins
+    question: "`packed-refs` gives `main` one object name, but `.git/refs/heads/main` exists with another. Which value does Git use?"
+    options:
+      - text: "The loose ref under `.git/refs`"
+        correct: true
+      - "The packed value, because packed refs always override loose refs"
+      - "Neither; Git treats the branch as corrupt"
+      - "The older value from the reflog"
+    explain: "A loose ref beats its packed copy. This lets a changed ref be written as a normal file while stale packed data remains until repacking."
+
+  - id: e-reflog-prior-tip
+    question: "A branch has advanced, and `git rev-parse main@{1}` succeeds. What does that name?"
+    options:
+      - text: "The previous position recorded for `main` in its reflog"
+        correct: true
+      - "The first parent of the current `main` commit, regardless of branch moves"
+      - "The second commit ever made on `main`"
+      - "The current commit's first reflog entry"
+    explain: "`main@{1}` addresses the prior reflog position. It tracks recorded ref movement, which is different from selecting a commit by ancestry."
+
+  - id: e-cmd-recover-ref
+    kind: command
+    question: "Create branch `mill` at the existing commit `2bb1dfa0738699ff27405cbd01da22f1bb556e7a` with `git update-ref`."
+    accept:
+      - git update-ref refs/heads/mill 2bb1dfa0738699ff27405cbd01da22f1bb556e7a
+    pattern: '^git update-ref refs/heads/mill 2bb1dfa0738699ff27405cbd01da22f1bb556e7a$'
+    explain: "A branch ref is stored under `refs/heads`; `git update-ref` writes the object name there and makes the commit reachable by that branch."
+
+  - id: e-update-ref-transaction
+    question: "A `git update-ref --stdin` transaction creates one ref and then a requested delete fails. What is the result?"
+    options:
+      - text: "The transaction rolls back, so the create is not applied"
+        correct: true
+      - "The create remains, but the failed delete is skipped"
+      - "Both refs are deleted to avoid a partial state"
+      - "The command retries the delete after writing the new ref"
+    explain: "The transaction is prepared before commit. If an operation fails, the transaction does not leave only its earlier updates applied."
+
+  - id: e-pack-counts
+    question: "After `git gc`, `git count-objects -v` reports `count: 0` and `in-pack: 124`. What changed?"
+    options:
+      - text: "The objects moved from loose files into pack storage"
+        correct: true
+      - "Git deleted all 124 objects and kept 124 names in the index"
+      - "The repository now has 124 packs"
+      - "The object names were recalculated using a different hash"
+    explain: "Packing changes where bytes are stored, not the object contents or names. `count` is loose objects and `in-pack` counts packed objects."
+
+  - id: e-pack-index-map
+    question: "What lookup does a pack's `.idx` file support?"
+    options:
+      - text: "Object name to offset in the `.pack` file"
+        correct: true
+      - "Pack offset to object name only"
+      - "Branch name to commit message"
+      - "Object content to working-tree path"
+    explain: "The `.idx` is sorted by object name and maps names to offsets. The `.rev` file provides the reverse direction from pack position."
+
+  - id: e-gc-prune-reflog-root
+    question: "An unreachable commit survives `git gc --prune=now`. What is the lesson's likely explanation?"
+    options:
+      - text: "A reflog entry still names it, and reflog entries count as roots"
+        correct: true
+      - "Packed objects cannot be pruned"
+      - "`--prune=now` only removes blobs"
+      - "A branch name is cached in the object itself"
+    explain: "By default, Git considers reflog entries when deciding reachability. Expiring unreachable reflog entries first removes that safety net."
+
+  - id: e-delta-direction
+    question: "In the pack example, the newest large blob is stored whole and older versions are deltas against it. Why prefer that direction?"
+    options:
+      - text: "Recent objects are read more often, and reading the base is cheaper than walking a delta chain"
+        correct: true
+      - "Git can only make deltas from newer objects to older ones"
+      - "The newest version is always the smallest object"
+      - "Older blobs are not valid objects once a newer one exists"
+    explain: "The newest version serves as a base for older versions. This favours frequent reads while compressing similar history."
+
+  - id: e-pack-three-files
+    question: "Which file in a pack set stores the objects themselves?"
+    options:
+      - text: "The `.pack` file"
+        correct: true
+      - "The `.idx` file"
+      - "The `.rev` file"
+      - "The `commit-graph` file"
+    explain: "The `.pack` holds object data, `.idx` maps names to offsets, and `.rev` maps pack positions back to names. The commit graph is a separate file written by `git gc`."
+
+  - id: e-cmd-expire-reflog
+    kind: command
+    question: "Expire unreachable reflog entries in all refs immediately."
+    accept:
+      - git reflog expire --expire-unreachable=now --all
+    pattern: '^git reflog expire --expire-unreachable=now --all$'
+    explain: "This is the lesson's command for removing unreachable reflog entries; a subsequent `git gc --prune=now` can then prune their objects."
+
+  - id: e-recover-reset
+    question: "After `git reset --hard`, two commits vanish from `git log`. What evidence should be checked first?"
+    options:
+      - text: "The reflog, which records the earlier branch or HEAD positions"
+        correct: true
+      - "`.git/index`, which keeps every removed commit in order"
+      - "The pack index, which stores branch movement history"
+      - "The commit's blob, because blobs contain parent names"
+    explain: "A reset moves a ref and changes the working tree, but the old commit object remains for recovery while a reflog entry names it."
+
+  - id: e-fsck-unreachable-recovery
+    question: "Why does `git fsck --unreachable --no-reflogs` help find a dropped stash?"
+    options:
+      - text: "It lists objects no longer reached from refs while ignoring reflog entries as roots"
+        correct: true
+      - "It searches stash messages in the working tree"
+      - "It restores every unreachable object automatically"
+      - "It lists only missing objects and excludes commits"
+    explain: "A dropped stash is no longer under `refs/stash`; ignoring reflogs exposes its unreachable commits so their subjects and parents can be inspected."
+
+  - id: e-stash-commit-shape
+    question: "Two unreachable commits came from a dropped stash. Which clue identifies the stash commit?"
+    options:
+      - text: "It has two `parent` lines and a subject such as `On main: half the rota`"
+        correct: true
+      - "It has no tree line and a subject beginning `index:`"
+      - "It is a blob whose name starts with the stash message"
+      - "It has exactly one parent and is the index commit"
+    explain: "The stash commit has two parents; the companion index commit is distinguishable by its structure. The subject helps confirm which candidate is the stash."
+
+  - id: e-lost-found
+    question: "What does `git fsck --lost-found` add when it finds dangling commits?"
+    options:
+      - text: "It writes names under `.git/lost-found/commit` for inspection"
+        correct: true
+      - "It creates a branch for each dangling commit"
+      - "It immediately deletes the dangling objects"
+      - "It copies every missing blob into the index"
+    explain: "The lost-found form writes a discoverable name for dangling commits. It does not make a normal branch or discard the object."
+
+  - id: e-cmd-reflog-reset
+    kind: command
+    question: "Restore the branch and working tree to the previous recorded position of `main`."
+    accept:
+      - git reset --hard main@{1}
+      - 'git reset --hard "main@{1}"'
+    pattern: '^git reset --hard ("?)main@\{1\}\1$'
+    explain: "The reflog selector names the prior branch position; `reset --hard` moves the branch there and updates the working tree."
+
+  - id: e-git-dir-vs-common-dir
+    question: "In a linked worktree, `git rev-parse --git-dir` and `--git-common-dir` can differ. What does the common directory hold?"
+    options:
+      - text: "Shared repository data such as objects and refs"
+        correct: true
+      - "Only the current worktree's index and working files"
+      - "The absolute path of the current directory"
+      - "The worktree's branch reflog alone"
+    explain: "A linked worktree has per-worktree metadata, while the common directory holds shared repository data."
+
+  - id: e-worktree-dot-git
+    question: "A linked worktree's `.git` file says `gitdir: /path/to/book/.git/worktrees/rota`. What is that path?"
+    options:
+      - text: "The per-worktree Git metadata directory"
+        correct: true
+      - "The common object database itself"
+      - "The working tree's top-level directory"
+      - "A packed reference file"
+    explain: "The file points Git to metadata for that worktree. `--git-common-dir` resolves to the shared repository metadata."
+
+  - id: e-bare-no-worktree
+    question: "Why does `git rev-parse --show-toplevel` fail in a bare repository?"
+    options:
+      - text: "A bare repository has Git metadata but no working tree top level"
+        correct: true
+      - "Its HEAD cannot name a branch"
+      - "Bare repositories have no object database"
+      - "`--show-toplevel` works only from a subdirectory"
+    explain: "A bare repository has no checked-out files, so there is no working tree top-level path to print."
+
+  - id: e-git-path
+    question: "What does `git rev-parse --git-path index` report?"
+    options:
+      - text: "The path Git uses for the repository's index"
+        correct: true
+      - "The current branch's object name"
+      - "The path from the repository root to the current directory"
+      - "The list of index entries"
+    explain: "`--git-path` resolves a named repository path such as `index`, `HEAD` or `objects`, accounting for the repository layout."
+
+  - id: e-git-dir-env-worktree
+    question: "A script sets `GIT_DIR=/srv/book.git` and runs `git status` from `/tmp`, without setting `GIT_WORK_TREE`. What does Git use as the working tree?"
+    options:
+      - text: "The current directory, `/tmp`"
+        correct: true
+      - "The parent of `/srv/book.git`"
+      - "The directory containing the current branch's ref"
+      - "There is no working tree unless `GIT_WORK_TREE` is set"
+    explain: "When only `GIT_DIR` is provided, Git assumes the current directory is the work tree. Set both when metadata and files are elsewhere."
+
+  - id: e-cmd-common-dir
+    kind: command
+    question: "Print the common Git directory for the current repository."
+    accept:
+      - git rev-parse --git-common-dir
+    pattern: '^git rev-parse --git-common-dir$'
+    explain: "`--git-common-dir` identifies metadata shared across linked worktrees."
+
+  - id: e-object-format-same-rule
+    question: "A SHA-256 repository hashes `blob 14\0Bread at six.\n`. What changes compared with SHA-1?"
+    options:
+      - text: "The header-and-content rule stays the same, but a different hash function produces a differently sized object name"
+        correct: true
+      - "SHA-256 hashes only content and omits the object header"
+      - "Git stores the SHA-1 name and adds a SHA-256 prefix"
+      - "The blob's path becomes part of its hash"
+    explain: "The object serialization is unchanged; the selected object format controls the hash function and object-name length."
+
+  - id: e-sha-repositories-cannot-fetch
+    question: "A fetch between a SHA-1 and SHA-256 repository fails with `mismatched algorithms`. What does the lesson prescribe?"
+    options:
+      - text: "The two repositories cannot fetch from each other because their object formats differ"
+        correct: true
+      - "Use `git fetch --force` to convert the object names"
+      - "Run `git gc` on the SHA-256 side first"
+      - "Rename the remote branch to match the local branch"
+    explain: "Git reports the mismatch because the repositories use different object-name algorithms; force and garbage collection do not translate formats."
+
+  - id: e-batch-check-shape
+    question: "What does `git cat-file --batch-check` print for each resolvable input name by default?"
+    options:
+      - text: "The resolved object name, type and size"
+        correct: true
+      - "The object contents followed by its path"
+      - "The type and parent names only"
+      - "A commit summary and its branch decorations"
+    explain: "The batch-check output gives object metadata without printing contents. `--batch` instead returns contents, and custom formats can choose fields."
+
+  - id: e-abbrev-name
+    question: "What does `git rev-parse --short=12 HEAD` ask Git to print?"
+    options:
+      - text: "A unique abbreviated form of HEAD's object name, at least twelve characters"
+        correct: true
+      - "The first twelve commits reachable from HEAD"
+      - "The commit message shortened to twelve characters"
+      - "Exactly twelve characters even if that prefix is ambiguous"
+    explain: "The requested abbreviation length is a minimum; Git can use more characters when needed to distinguish the object."
+
+  - id: e-cmd-sha256-init
+    kind: command
+    question: "Create a new repository on branch `main` using SHA-256 object names."
+    accept:
+      - git init -b main --object-format=sha256
+      - git init --initial-branch=main --object-format=sha256
+    pattern: '^git init (-b |--initial-branch=)main --object-format=sha256$'
+    explain: "`--object-format=sha256` selects the hash algorithm for the new repository; `-b main` names its initial branch."
+
+  - id: e-reachability-roots
+    question: "Why can an object remain in the repository even when no branch names it directly?"
+    options:
+      - text: "A walk from another root, such as another ref, HEAD, a reflog entry or the index, can still reach it"
+        correct: true
+      - "Every object has a reference count stored in its header"
+      - "Every object is kept forever once it has been packed"
+      - "A filename in a tree acts as a reference to all objects with that name"
+    explain: "Git has no reference count. Objects remain because a traversal from roots reaches them; packing alone does not make them permanent."
+
+  - id: e-rev-list-not-all
+    question: "`git rev-list --objects <candidate> --not --all` prints nothing while HEAD is detached at `<candidate>`. Why?"
+    options:
+      - text: "`--all` includes HEAD among the roots being subtracted, so the candidate excludes itself"
+        correct: true
+      - "`--objects` cannot walk a detached HEAD"
+      - "`--not` means do not print commits"
+      - "Packed objects are omitted from `rev-list`"
+    explain: "`--all` includes refs and HEAD. When HEAD is the candidate, subtracting all roots leaves no objects to print."
+
+  - id: e-dangling-definition
+    question: "An object is unreachable but another unreachable object points to it. Is it dangling?"
+    options:
+      - text: "No; dangling also requires that no other unreachable object point at it"
+        correct: true
+      - "Yes; dangling and unreachable mean exactly the same thing"
+      - "No; dangling means the object is missing from disk"
+      - "Yes, but only if it is a commit"
+    explain: "Every dangling object is unreachable, but a tree or blob below an abandoned commit is unreachable without being dangling."
+
+  - id: e-fsck-missing
+    question: "A loose blob file is deleted. `git log` and `git status` still succeed, but `git fsck` reports `missing blob`. What does that show?"
+    options:
+      - text: "Commands can avoid reading object contents they do not need; `fsck` checks object integrity across the repository"
+        correct: true
+      - "The blob is merely dangling, which is normal and needs no repair"
+      - "The index restored the missing bytes from the working tree automatically"
+      - "`git fsck` reports a missing blob whenever it is packed"
+    explain: "Unreachable is normal, but missing means damage. Log subjects and status may not read a blob; `fsck` is the integrity check that notices it."
+
+  - id: e-fsck-default-roots
+    question: "Why might plain `git fsck` omit a commit that `git fsck --no-reflogs --unreachable` reports?"
+    options:
+      - text: "Plain `git fsck` treats reflog entries as roots, while `--no-reflogs` excludes them"
+        correct: true
+      - "Plain `git fsck` skips every commit in a pack"
+      - "`--unreachable` includes objects that are reachable from branches"
+      - "The commit has no blob and therefore cannot be walked"
+    explain: "Reflog entries can keep abandoned history reachable for fsck and garbage collection. Ignoring reflogs exposes objects that only those entries retained."
+
+  - id: e-cmd-rev-list-walk
+    kind: command
+    question: "List object names reachable from all refs, with objects included in the walk."
+    accept:
+      - git rev-list --objects --all
+    pattern: '^git rev-list --objects --all$'
+    explain: "`--objects` includes trees and blobs in the revision walk, and `--all` starts from all refs plus HEAD."
+
+practical:
+  tasks:
+    - id: p-plumbing-commit
+      title: A commit assembled from objects
+      goal: |
+        In `/home/learner/lab/exam-plumbing`, create a blob from the exact contents `The orchard is quiet.` followed by a newline. Assemble a tree containing only `orchard.md` in mode `100644`, then make a commit with that tree and no parent. Point the branch `orchard` at the commit.
+
+        Set the local identity to `Ada Lovelace <ada@yard.example>`. The commit message must be exactly `book: an orchard, by hand`; its tree must contain only `orchard.md`, and the working directory must remain otherwise untouched.
+      hints:
+        - Use `git hash-object -w --stdin` to write the blob object.
+        - '`git mktree` reads a tree listing with a tab before the entry name.'
+        - '`git commit-tree` creates the commit; `git update-ref` makes it reachable.'
+      folder: /home/learner/lab/exam-plumbing
+      setup: |
+        [ -d /home/learner/lab/exam-plumbing ] || {
+          mkdir -p /home/learner/lab/exam-plumbing
+          cd /home/learner/lab/exam-plumbing
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+        }
+      checks:
+        - name: The orchard branch points to a commit under the local Ada identity
+          run: |
+            git -C /home/learner/lab/exam-plumbing config get --local user.email
+            git -C /home/learner/lab/exam-plumbing cat-file -t orchard
+          expect: |-
+            ada@yard.example
+            commit
+        - name: The branch is rooted at the requested commit message
+          run: git -C /home/learner/lab/exam-plumbing log -1 --format=%s orchard
+          expect: "book: an orchard, by hand"
+        - name: The commit records Ada as author and committer
+          run: git -C /home/learner/lab/exam-plumbing log -1 --format="%an <%ae> | %cn <%ce>" orchard
+          expect: "Ada Lovelace <ada@yard.example> | Ada Lovelace <ada@yard.example>"
+        - name: The tree contains only the orchard file
+          run: git -C /home/learner/lab/exam-plumbing ls-tree -r --name-only orchard
+          expect: orchard.md
+        - name: The blob has the required contents
+          run: git -C /home/learner/lab/exam-plumbing show orchard:orchard.md
+          expect: "The orchard is quiet."
+        - name: The commit has no parent
+          run: |
+            git -C /home/learner/lab/exam-plumbing cat-file -t orchard 2>/dev/null || echo missing
+            git -C /home/learner/lab/exam-plumbing cat-file -p orchard 2>/dev/null | grep -c '^parent ' || true
+          expect: |-
+            commit
+            0
+      solution: |
+        cd ~/lab/exam-plumbing
+        blob=$(printf 'The orchard is quiet.\n' | git hash-object -w --stdin)
+        tree=$(printf '100644 blob %s\torchard.md\n' "$blob" | git mktree)
+        commit=$(git commit-tree "$tree" -m "book: an orchard, by hand")
+        git update-ref refs/heads/orchard "$commit"
+
+    - id: p-recover-mill
+      title: A branch returned from the reflog
+      goal: |
+        Work in `/home/learner/lab/exam-recover/book`. The `mill` branch was deleted, but its commit remains in the repository. Find that commit from repository evidence and restore the branch name `mill` to it.
+
+        The restored branch must have the subject `book: the mill` and contain `mill.md` with the exact line `The mill grinds at seven.`. Keep `main` at its existing tip and leave the working tree clean.
+      hints:
+        - '`git reflog` records recent movements, including a branch that was deleted.'
+        - '`git log` can inspect a candidate object name directly.'
+        - '`git branch` can create the missing name at a commit.'
+      folder: /home/learner/lab/exam-recover/book
+      setup: |
+        [ -d /home/learner/lab/exam-recover/book ] || {
+          cd /home/learner/lab
+          LOST_DIR=/home/learner/lab/exam-recover
+          @include shared/lost-start.sh
+        }
+      checks:
+        - name: The mill branch exists at the recovered commit
+          run: git -C /home/learner/lab/exam-recover/book show-ref --verify --quiet refs/heads/mill && echo found
+          expect: found
+        - name: The recovered subject names the mill work
+          run: git -C /home/learner/lab/exam-recover/book log -1 --format=%s mill
+          expect: "book: the mill"
+        - name: The recovered file has its original contents
+          run: git -C /home/learner/lab/exam-recover/book show mill:mill.md
+          expect: "The mill grinds at seven."
+        - name: The recovered branch was added without moving main
+          run: |
+            git -C /home/learner/lab/exam-recover/book rev-parse main
+            git -C /home/learner/lab/exam-recover/book show-ref --verify --quiet refs/heads/mill && echo found
+          expect: |-
+            2bebb1e5615e1a6838c9f434070acdaf75d6b949
+            found
+        - name: The working tree remains clean
+          run: |
+            git -C /home/learner/lab/exam-recover/book status --porcelain | wc -l
+            git -C /home/learner/lab/exam-recover/book show-ref --verify --quiet refs/heads/mill && echo found
+          expect: |-
+            0
+            found
+        - name: The recovered branch is the only extra branch
+          run: git -C /home/learner/lab/exam-recover/book branch --list | wc -l
+          expect: "2"
+      solution: |
+        cd ~/lab/exam-recover/book
+        git reflog
+        git reflog | grep mill
+        git branch mill 2d29e0efe576639f3c06de9ca866351bb294e41f
+        git log -1 --oneline mill
+
+    - id: p-sha256-book
+      title: A repository with SHA-256 names
+      goal: |
+        In `/home/learner/lab/exam-sha256/yard256`, create a repository on branch `main` using the SHA-256 object format. Set its local identity to `Ada Lovelace <ada@yard.example>`.
+
+        Add `hours.md` containing `The yard opens at five.` and `bakery.md` containing `Bread at six.`, each followed by a newline. Commit both in one snapshot with the message `book: the opening page`.
+      hints:
+        - The initial branch and object format are options to `git init`.
+        - Set `user.name` and `user.email` locally before committing.
+        - '`git repo info object.format` reports the object format.'
+      folder: /home/learner/lab/exam-sha256/yard256
+      setup: |
+        [ -d /home/learner/lab/exam-sha256/yard256 ] || {
+          mkdir -p /home/learner/lab/exam-sha256
+        }
+      checks:
+        - name: The repository uses SHA-256
+          run: git -C /home/learner/lab/exam-sha256/yard256 repo info object.format
+          expect: object.format=sha256
+        - name: The first branch is main
+          run: git -C /home/learner/lab/exam-sha256/yard256 symbolic-ref --short HEAD
+          expect: main
+        - name: The opening page is the recorded commit
+          run: git -C /home/learner/lab/exam-sha256/yard256 log -1 --format=%s
+          expect: "book: the opening page"
+        - name: The snapshot contains both requested paths
+          run: git -C /home/learner/lab/exam-sha256/yard256 ls-tree -r --name-only HEAD
+          expect: |-
+            bakery.md
+            hours.md
+        - name: The bakery line is recorded
+          run: git -C /home/learner/lab/exam-sha256/yard256 show HEAD:bakery.md
+          expect: "Bread at six."
+        - name: Ada authored the commit
+          run: git -C /home/learner/lab/exam-sha256/yard256 log -1 --format="%an <%ae>"
+          expect: "Ada Lovelace <ada@yard.example>"
+        - name: The repository identity is local
+          run: git -C /home/learner/lab/exam-sha256/yard256 config get --local user.email
+          expect: ada@yard.example
+      solution: |
+        cd ~/lab/exam-sha256
+        git init -q -b main --object-format=sha256 yard256
+        cd ~/lab/exam-sha256/yard256
+        git config set --local user.name "Ada Lovelace"
+        git config set --local user.email ada@yard.example
+        printf 'The yard opens at five.\n' > hours.md
+        printf 'Bread at six.\n' > bakery.md
+        git add hours.md bakery.md
+        git commit -m "book: the opening page"

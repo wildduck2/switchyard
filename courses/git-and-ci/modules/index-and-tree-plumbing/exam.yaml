@@ -1,0 +1,615 @@
+id: index-and-tree-plumbing-exam
+title: "[[index-and-tree-plumbing]] exam: Index and tree plumbing"
+intro: |
+  The practical part asks you to assemble a snapshot in an alternate index, inspect and export a three-way result, and build a merge commit while keeping the ordinary checkout intact.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-index-entry-columns
+    question: "`git ls-files --stage` prints `100755 abc... 0 open.sh`. Which part of that entry says the file is executable?"
+    options:
+      - text: "`100755`, the mode"
+        correct: true
+      - "`0`, the stage number"
+      - "`abc...`, the object name"
+      - "`open.sh`, the cached stat entry"
+    explain: "The fields are mode, object name, stage number and path. Mode `100755` records the executable bit; stage zero means the entry is not one side of a conflict."
+
+  - id: e-symlink-blob
+    question: "The index lists `120000` for `today`, and `git cat-file -p` prints `hours.md` with no newline. What does the blob contain?"
+    options:
+      - text: "The symlink's target path, as its contents"
+        correct: true
+      - "The contents of `hours.md`"
+      - "A special link object with a target field"
+      - "The cached stat data for the link"
+    explain: "Git stores the target path as an ordinary blob and marks the index entry with mode `120000`. It does not store a separate link object."
+
+  - id: e-stat-cache-refresh
+    question: "After `touch hours.md`, the next `git status` is clean and the object name stays the same. What did status do?"
+    options:
+      - text: "It noticed stale cached stat data, read and hashed the file, then refreshed the index stat block"
+        correct: true
+      - "It reset the file's modification time to the cached value"
+      - "It replaced the blob with a new object name because the mtime changed"
+      - "It removed the file from the index because its stat data was stale"
+    explain: "The stat block is a shortcut, not content. When it no longer matches, Git reads and hashes the file; unchanged bytes keep the same object name."
+
+  - id: e-assume-unchanged-promise
+    question: "You set `git update-index --assume-unchanged hours.md`, edit the file, and see no status output. What does the lowercase `h` from `git ls-files -v` mean?"
+    options:
+      - text: "Git is taking your promise that this path will not change and is not checking it"
+        correct: true
+      - "Sparse checkout marked it skip-worktree"
+      - "The file has a merge conflict"
+      - "The path is untracked"
+    explain: "Lowercase `h` means assume-unchanged. It can hide edits until the bit is cleared or an operation rewrites the entry; it is not an ignore rule."
+
+  - id: e-conflict-stage-numbers
+    question: "`git ls-files -u` shows the same path at stages 1, 2 and 3. Which stage is the merge base?"
+    options:
+      - text: "Stage 1"
+        correct: true
+      - "Stage 0"
+      - "Stage 2"
+      - "Stage 3"
+    explain: "Stage 1 is the base, stage 2 is ours, and stage 3 is theirs. Stage zero is the agreed entry after a conflict is resolved."
+
+  - id: e-cmd-read-index-stage
+    kind: command
+    question: "Print the content of the merge-base version of `hours.md` directly from the index."
+    accept:
+      - git cat-file -p :1:hours.md
+    pattern: '^git cat-file -p :1:hours\.md$'
+    explain: "The `:<n>:<path>` form names a conflict stage. Stage 1 is the merge base, and reading it does not touch the working file."
+
+  - id: e-index-file-env
+    question: "You need `git write-tree` to read an index at `../alt.index` for one command. What is the lesson's safe form?"
+    options:
+      - text: "`GIT_INDEX_FILE=../alt.index git write-tree`"
+        correct: true
+      - "`git write-tree --index=../alt.index`"
+      - "`git config set --local GIT_INDEX_FILE ../alt.index`"
+      - "`git --index-file ../alt.index write-tree`"
+    explain: "`GIT_INDEX_FILE` selects the index. Prefixing it to one command avoids leaving later porcelain commands, including `status` and `commit`, pointed at the scratch index."
+
+  - id: e-read-tree-empty
+    question: "What is in the index after `GIT_INDEX_FILE=../alt.index git read-tree --empty`?"
+    options:
+      - text: "No entries"
+        correct: true
+      - "The current commit's entries"
+      - "All files in the working tree, as untracked entries"
+      - "The entries from the previous index, with stage numbers cleared"
+    explain: "`read-tree --empty` writes an index with no entries. To begin from a commit snapshot, the lesson uses `git read-tree HEAD` instead."
+
+  - id: e-cacheinfo-add
+    question: "`git update-index --add --cacheinfo 100644,<oid>,notes.md` succeeds even though `notes.md` is absent. Why?"
+    options:
+      - text: "`--cacheinfo` places the mode, object name and path directly without reading the working tree"
+        correct: true
+      - "Git creates an empty working file as a side effect"
+      - "The path is only provisional until a later `git add`"
+      - "The option reads the blob and restores it at `notes.md`"
+    explain: "An index entry can be assembled from an object name alone. The blob must already exist, but its path need not exist in the working tree."
+
+  - id: e-update-index-missing-object
+    question: "An alternate index accepts an entry naming `1111111111111111111111111111111111111111`, but plain `git write-tree` refuses. Which layer checks the object?"
+    options:
+      - text: "`git write-tree` checks that names in the index resolve to objects"
+        correct: true
+      - "`git update-index` checks each object when writing the entry"
+      - "`git read-tree --empty` verifies all names after the next update"
+      - "`git ls-files --stage` checks the object when displaying it"
+    explain: "`update-index` stores the name without looking it up. `write-tree` rejects the missing object unless `--missing-ok` is supplied."
+
+  - id: e-cacheinfo-without-add
+    question: "You use `git update-index --cacheinfo` for a path that is not yet in the index, without `--add`. What happens?"
+    options:
+      - text: "Git refuses, because without `--add` cacheinfo can only modify an existing entry"
+        correct: true
+      - "Git adds the entry but marks it skip-worktree"
+      - "Git silently reads the path from the working tree"
+      - "Git writes the entry at stage 1"
+    explain: "The lesson's refusal says `--cacheinfo cannot add` and points out the missing `--add` option. Add and replace are distinct requests."
+
+  - id: e-cmd-empty-index
+    kind: command
+    question: "Start the alternate index named by `../scratch.index` with no entries."
+    accept:
+      - GIT_INDEX_FILE=../scratch.index git read-tree --empty
+    pattern: '^GIT_INDEX_FILE=\.\./scratch\.index git read-tree --empty$'
+    explain: "The one-command environment assignment points `read-tree` at the scratch index, while `--empty` creates an index with no entries."
+
+  - id: e-tree-entry-fields
+    question: "What does a tree entry store?"
+    options:
+      - text: "A mode, a name and the object name of the entry"
+        correct: true
+      - "A path, timestamp, owner and object size"
+      - "A diff from the previous tree and the commit message"
+      - "A branch name and the author identity"
+    explain: "A tree is a sorted directory listing of mode, name and object name. Timestamps, owners, sizes and history are not stored in it."
+
+  - id: e-ls-tree-recursion
+    question: "You need `git ls-tree` to include files under nested directories with full paths, but not print directory entries. Which form does that?"
+    options:
+      - text: "`git ls-tree -r HEAD`"
+        correct: true
+      - "`git ls-tree -t HEAD`"
+      - "`git ls-tree -d -r HEAD`"
+      - "`git ls-tree HEAD`"
+    explain: "`-r` recurses and prints files with full paths. `-t` adds tree entries back, while `-d` keeps only directories."
+
+  - id: e-tree-nul-records
+    question: "What does `git ls-tree -z` change about its records?"
+    options:
+      - text: "It terminates each record with NUL instead of newline"
+        correct: true
+      - "It prints the object names in binary rather than hexadecimal"
+      - "It removes the TAB between fields and path"
+      - "It includes only entries whose names contain a NUL"
+    explain: "The output still has a TAB before the path, but each record ends in NUL. A path cannot contain NUL, so this is safe for arbitrary names."
+
+  - id: e-mktree-roundtrip
+    question: "`git ls-tree -z HEAD | git mktree -z` prints the same tree name as `HEAD^{tree}`. What does that show?"
+    options:
+      - text: "The listing contains exactly the tree entries, so reading it back writes the same tree object"
+        correct: true
+      - "`mktree` copied the commit object as well as its tree"
+      - "Tree names depend on the time `mktree` ran"
+      - "`mktree` ignored all paths and reused HEAD"
+    explain: "A tree is a function of its entries. `ls-tree` prints those entries and `mktree` reads them back, so an unchanged listing yields the same content-addressed object."
+
+  - id: e-tree-sort-file-dir
+    question: "Why does `yard.md` sort before a directory entry named `yard`?"
+    options:
+      - text: "Git compares a directory as though its name ended in `/`, and `.` sorts before `/`"
+        correct: true
+      - "Files always sort before directories regardless of name"
+      - "The directory name is compared as `yard/`, and `m` sorts before `/`"
+      - "Tree entries are sorted by object name, not by name"
+    explain: "The comparison is `yard.md` against `yard/`; the differing bytes are `.` and `/`, and `.` sorts first."
+
+  - id: e-cmd-write-prefix-tree
+    kind: command
+    question: "Write the `yard/mill` subtree from the current index."
+    accept:
+      - git write-tree --prefix=yard/mill
+    pattern: '^git write-tree --prefix=yard/mill$'
+    explain: "`git write-tree --prefix=<dir>` writes just that directory from the index. The prefix has no trailing slash."
+
+  - id: e-commit-object-fields
+    question: "Which information is stored in a commit object?"
+    options:
+      - text: "A tree name, zero or more parent names, author and committer identities and dates, and a message"
+        correct: true
+      - "A unified diff, branch name and index stat cache"
+      - "Every blob's contents copied directly into the commit"
+      - "The tag names that point at it and the working-tree status"
+    explain: "The commit names a snapshot tree and its parent commits, with author, committer and message headers. Git computes diffs when asked; branch names are refs."
+
+  - id: e-commit-tree-ref
+    question: "`git commit-tree` prints a new commit name. What has moved?"
+    options:
+      - text: "Only a new object was written; no ref, HEAD, index or working-tree file moved"
+        correct: true
+      - "The current branch now points at the new commit"
+      - "HEAD is detached at the new commit"
+      - "The index was committed and then cleared"
+    explain: "Creating the object and naming it are separate acts. `git update-ref` or another ref update is needed to make the commit reachable by a name."
+
+  - id: e-parent-order
+    question: "You run `git commit-tree <tree> -p A -p B`. Why does the parent order matter?"
+    options:
+      - text: "The first parent is the mainline followed by `HEAD^1` and `git log --first-parent`"
+        correct: true
+      - "Git sorts the parents by commit date, so the input order is only cosmetic"
+      - "The second parent determines which tree is recorded"
+      - "Order matters only to the graph drawing, not to the object"
+    explain: "Parent lines are stored in the order given. The first parent is used as the mainline by first-parent history and related calculations."
+
+  - id: e-tag-mktag-header
+    question: "Which required tag header does the lesson's malformed `git mktag` example lack?"
+    options:
+      - text: "`tagger`"
+        correct: true
+      - "`parent`"
+      - "`committer`"
+      - "`tree`"
+    explain: "A tag object has `object`, `type`, `tag` and `tagger` headers, then a blank line and message. It does not have commit parent or tree headers."
+
+  - id: e-annotated-tag-object
+    question: "`git cat-file -t v1` says `tag`, while `git cat-file -t v3` says `commit`. What is the difference?"
+    options:
+      - text: "`v1` points to an annotated tag object; `v3` points straight to the commit as a lightweight tag"
+        correct: true
+      - "`v1` is signed and `v3` is unsigned"
+      - "`v3` is a branch because refs under `refs/tags/` cannot point to commits"
+      - "`v1` is broken because a tag must point directly to a commit"
+    explain: "An annotated tag has its own object, with tagger, date and message. A lightweight tag is only a ref to its target."
+
+  - id: e-cmd-commit-tree-parent
+    kind: command
+    question: "Build a commit from `tree-id` with `HEAD` as its parent and the message `snapshot`."
+    accept:
+      - git commit-tree tree-id -p HEAD -m snapshot
+    pattern: '^git commit-tree tree-id -p HEAD -m snapshot$'
+    explain: "`git commit-tree` accepts the tree first, each parent with `-p`, and the message with `-m`. It writes an object but does not move a ref."
+
+  - id: e-checkout-index-source
+    question: "Which version does `git checkout-index --all` write when the index contains staged content newer than HEAD?"
+    options:
+      - text: "The content in the index"
+        correct: true
+      - "The content in HEAD"
+      - "A merge of HEAD and the working tree"
+      - "The newest blob reachable from any branch"
+    explain: "`checkout-index` reads only the index. It does not consult HEAD or move a branch."
+
+  - id: e-checkout-index-force
+    question: "`git checkout-index hours.md` prints `hours.md already exists, no checkout`. What would allow it to overwrite the file?"
+    options:
+      - text: "Add `-f`"
+        correct: true
+      - "Add `-n`"
+      - "Add `-q`"
+      - "Add `--all`"
+    explain: "`-f` forces an overwrite. `-n` avoids creating new files, `-q` silences missing-path output, and `--all` selects every index entry."
+
+  - id: e-checkout-index-prefix
+    question: "What does the trailing slash in `git checkout-index --all --prefix=../export/` do?"
+    options:
+      - text: "It makes the prefix a directory path, preserving the index paths beneath it"
+        correct: true
+      - "It tells Git to export only paths whose names end in a slash"
+      - "It makes Git switch to the branch named `export`"
+      - "It includes the repository's `.git` directory in the copy"
+    explain: "The prefix is a string prepended to every path. With a trailing slash it behaves as a directory; without it, names are glued to the prefix."
+
+  - id: e-export-alternate-tree
+    question: "To export an older commit without switching branches, what does the lesson do first?"
+    options:
+      - text: "Fill an alternate index with `GIT_INDEX_FILE=... git read-tree <commit>`"
+        correct: true
+      - "Run `git checkout <commit>` and switch back afterwards"
+      - "Set `GIT_WORK_TREE` to the export directory and run `git reset --hard`"
+      - "Copy `.git/index` into the export directory"
+    explain: "An alternate index loaded from the older tree becomes the input to `checkout-index --all --prefix=...`. The current branch, index and working tree stay where they are."
+
+  - id: e-checkout-unmerged-stage
+    question: "A path is unmerged. What does `git checkout-index --stage=3 -f hours.md` write?"
+    options:
+      - text: "Theirs, the stage 3 version, into the working file"
+        correct: true
+      - "The merge base, stage 1, into the working file"
+      - "Ours, stage 2, and resolves the conflict"
+      - "All three stages into one file with conflict markers"
+    explain: "`--stage=<n>` selects one version and `-f` overwrites the path. The index remains unmerged until the chosen result is staged."
+
+  - id: e-cmd-export-index
+    kind: command
+    question: "Write every path in the index under `../export/`, preserving the directory layout."
+    accept:
+      - git checkout-index --all --prefix=../export/
+      - git checkout-index -a --prefix=../export/
+    pattern: '^git checkout-index (--all|-a) --prefix=\.\./export/$'
+    explain: "`--all` (or `-a`) selects every index entry. A trailing slash on the prefix keeps the entries below the export directory."
+
+  - id: e-diff-three-pairs
+    question: "Which pair does `git diff-files` compare?"
+    options:
+      - text: "The index against the working tree"
+        correct: true
+      - "HEAD's tree against the index"
+      - "HEAD's tree against its parent"
+      - "Two commit trees"
+    explain: "`diff-files` compares index to working tree. `diff-index --cached HEAD` compares HEAD to index, and `diff-tree` compares trees."
+
+  - id: e-diff-index-cached
+    question: "What does `git diff-index --cached HEAD` compare?"
+    options:
+      - text: "HEAD's tree against the index"
+        correct: true
+      - "The index against the working tree"
+      - "HEAD's tree against the working tree"
+      - "HEAD against its first parent"
+    explain: "With `--cached`, the index is the second side. Without it, `diff-index` compares the tree to the working tree."
+
+  - id: e-diff-zero-object-name
+    question: "A raw `git diff-files` line has all zeroes in the destination object-name field, but the destination mode is not `000000`. What do the zeroes mean?"
+    options:
+      - text: "Git has not hashed the working file for this output, so there is no destination object name to print"
+        correct: true
+      - "The working file is empty"
+      - "The path was deleted"
+      - "The named blob is missing from the object database"
+    explain: "Diff-files avoids hashing every changed working file just to print a name. A deletion also has destination mode `000000`, which distinguishes it."
+
+  - id: e-diff-tree-recursive
+    question: "Without `-r`, `git diff-tree` reports a changed `yard` entry with mode `040000` on both sides. Why?"
+    options:
+      - text: "It stopped at the changed subtree and reported the directory as one tree entry"
+        correct: true
+      - "The directory permissions changed"
+      - "`yard` is necessarily a submodule"
+      - "The subtree object could not be read"
+    explain: "A tree has mode `040000` in its parent tree. `-r` opens changed subtrees and reports their contents."
+
+  - id: e-cmd-diff-pipeline
+    kind: command
+    question: "Print a patch from raw recursive, NUL-delimited pairs between `HEAD~1` and `HEAD`."
+    accept:
+      - git diff-tree -z -r HEAD~1 HEAD | git diff-pairs -z -p
+    pattern: '^git diff-tree -z -r HEAD~1 HEAD \| git diff-pairs -z -p$'
+    explain: "Both ends need `-z`: diff-tree emits NUL-delimited raw pairs and diff-pairs reads that format. `-p` asks diff-pairs for a patch."
+
+  - id: e-read-tree-base-stage
+    question: "After `GIT_INDEX_FILE=../m git read-tree -m base main night`, `hours.md` appears at stages 1, 2 and 3. Why did it not merge the non-overlapping line edits?"
+    options:
+      - text: "`read-tree -m` compares object names and leaves paths changed on both sides for file-level merging"
+        correct: true
+      - "`read-tree -m` only merges files with one line"
+      - "The `-m` option always marks every path conflicted"
+      - "The working tree did not contain conflict markers yet"
+    explain: "Tree-level merging does not read blobs to combine lines. `git merge-file` handles the file-level merge for entries left at three stages."
+
+  - id: e-write-tree-unmerged
+    question: "Why does `git write-tree` refuse an index with unmerged entries?"
+    options:
+      - text: "A tree has one object name per path and cannot represent three conflict-stage candidates"
+        correct: true
+      - "The index checksum is invalid during a merge"
+      - "`write-tree` needs `--missing-ok` to select a side"
+      - "The stage entries are stored outside the index"
+    explain: "Conflict stages exist only in the index. Resolving a path replaces them with one stage-zero entry before a tree can be written."
+
+  - id: e-merge-file-exit-status
+    question: "`git merge-file -p ours base theirs` prints conflict markers and exits with `1`. What does the status report?"
+    options:
+      - text: "One conflict; the output is still the complete file with markers"
+        correct: true
+      - "A missing input file"
+      - "The merge succeeded with no conflicts"
+      - "The base file was rejected as malformed"
+    explain: "`merge-file` uses its exit status as the number of conflicts. Zero is clean; a status above 127 indicates another error."
+
+  - id: e-merge-index-continue
+    question: "What does `git merge-index -o git-merge-one-file -a` request?"
+    options:
+      - text: "Run the helper for every unmerged path and continue after a path fails"
+        correct: true
+      - "Merge every tracked path, stopping at the first clean merge"
+      - "Write only stage 2 entries and ignore conflicts"
+      - "Run the helper once and overwrite the repository's index"
+    explain: "`-a` selects every unmerged path and `-o` continues past failures. The isolated `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` keep the work separate."
+
+  - id: e-cmd-merge-file
+    kind: command
+    question: "Print a three-way merge of `ours.txt`, `base.txt` and `theirs.txt`, labelling conflicts `ours`, `base` and `theirs` in that order."
+    accept:
+      - git merge-file -p -L ours -L base -L theirs ours.txt base.txt theirs.txt
+    pattern: '^git merge-file -p -L ours -L base -L theirs ours\.txt base\.txt theirs\.txt$'
+    explain: "The file order is ours, base, theirs, and `-L` labels follow that same order. `-p` prints the result instead of replacing the first file."
+
+practical:
+  tasks:
+    - id: p-build-alt-snapshot
+      title: An alternate snapshot
+      goal: |
+        In `/home/learner/lab/exam-alt`, build `snapshot.index` without changing the repository's ordinary index. The alternate index must contain exactly two entries: `memo.txt` with the current committed blob, and `dispatch.txt` with the single line `Deliveries leave at noon.`. Both modes must be `100644`.
+
+        Write the tree name to `tree.txt`. Neither `memo.txt` nor `dispatch.txt` may be created or changed in the working tree, and the repository's ordinary index and working tree must remain clean.
+      hints:
+        - "`git hash-object -w --stdin` writes the new blob before an index can name it."
+        - "Use `git read-tree --empty` and `git update-index --add --cacheinfo` with `GIT_INDEX_FILE`."
+        - "`git write-tree` turns the alternate index into a tree object."
+      folder: /home/learner/lab/exam-alt
+      setup: |
+        [ -d /home/learner/lab/exam-alt ] || {
+          mkdir -p /home/learner/lab/exam-alt
+          cd /home/learner/lab/exam-alt
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf 'Opening notes.\n' > memo.txt
+          git add memo.txt
+          git commit -q -m "record opening notes"
+        }
+      checks:
+        - name: The alternate index contains both required entries
+          run: GIT_INDEX_FILE=/home/learner/lab/exam-alt/snapshot.index git -C /home/learner/lab/exam-alt ls-files --stage | awk '{print $1, $4}'
+          expect: |
+            100644 dispatch.txt
+            100644 memo.txt
+        - name: The tree lists the required paths
+          run: git -C /home/learner/lab/exam-alt ls-tree -r --name-only "$(cat /home/learner/lab/exam-alt/tree.txt)"
+          expect: |
+            dispatch.txt
+            memo.txt
+        - name: The new blob has the requested line
+          run: git -C /home/learner/lab/exam-alt cat-file -p "$(cat /home/learner/lab/exam-alt/tree.txt):dispatch.txt"
+          expect: Deliveries leave at noon.
+        - name: The original memo is still in the tree
+          run: test -s /home/learner/lab/exam-alt/tree.txt && git -C /home/learner/lab/exam-alt cat-file -p "$(cat /home/learner/lab/exam-alt/tree.txt):memo.txt"
+          expect: Opening notes.
+        - name: Neither extra path was written into the working tree
+          run: test -s /home/learner/lab/exam-alt/tree.txt && test ! -e /home/learner/lab/exam-alt/dispatch.txt && echo absent
+          expect: absent
+        - name: The repository index and working tree remain clean
+          run: test -s /home/learner/lab/exam-alt/tree.txt && GIT_INDEX_FILE=/home/learner/lab/exam-alt/snapshot.index git -C /home/learner/lab/exam-alt ls-files | wc -l && git -C /home/learner/lab/exam-alt status --short --untracked-files=no | wc -l
+          expect: |
+            2
+            0
+        - name: The ordinary index still has only its original entry
+          run: test -s /home/learner/lab/exam-alt/tree.txt && git -C /home/learner/lab/exam-alt ls-files
+          expect: memo.txt
+      solution: |
+        cd ~/lab/exam-alt
+        printf 'Deliveries leave at noon.\n' | git hash-object -w --stdin
+        GIT_INDEX_FILE=/home/learner/lab/exam-alt/snapshot.index git read-tree --empty
+        GIT_INDEX_FILE=/home/learner/lab/exam-alt/snapshot.index git update-index --add --cacheinfo 100644,$(git rev-parse HEAD:memo.txt),memo.txt
+        GIT_INDEX_FILE=/home/learner/lab/exam-alt/snapshot.index git update-index --add --cacheinfo 100644,$(printf 'Deliveries leave at noon.\n' | git hash-object -w --stdin),dispatch.txt
+        GIT_INDEX_FILE=/home/learner/lab/exam-alt/snapshot.index git write-tree > tree.txt
+
+    - id: p-inspect-export-stages
+      title: The three versions of a path
+      goal: |
+        In `/home/learner/lab/exam-stages/book`, `main` and `night` have diverged on `hours.txt`. Use an alternate index at `/home/learner/lab/exam-stages/merge.index` to read the merge base, `main` and `night` together. Leave the book's own index and working tree untouched.
+
+        Write the contents of stages 1, 2 and 3 to `base.txt`, `ours.txt` and `theirs.txt`, respectively. Leave the alternate index unmerged, with three entries for `hours.txt`, and put the result of `git write-tree`'s last output line in `refusal.txt`.
+      hints:
+        - "`git merge-base main night` finds the third input for `git read-tree -m`."
+        - "`git checkout-index --stage=<n> -f` writes one stage to the working path."
+        - "`git write-tree` cannot write a tree while the path still has conflict stages."
+      folder: /home/learner/lab/exam-stages/book
+      setup: |
+        [ -d /home/learner/lab/exam-stages ] || {
+          mkdir -p /home/learner/lab/exam-stages
+          cd /home/learner/lab/exam-stages
+          mkdir /home/learner/lab/exam-stages/work
+          git init -q -b main book
+          cd /home/learner/lab/exam-stages/book
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf 'Start here.\n' > hours.txt
+          git add hours.txt
+          git commit -q -m "record the starting hours"
+          git switch -q -c night
+          printf 'Night closes late.\n' > hours.txt
+          git add hours.txt
+          git commit -q -m "set night hours"
+          git switch -q main
+          printf 'Day opens early.\n' > hours.txt
+          git add hours.txt
+          git commit -q -m "set day hours"
+        }
+      checks:
+        - name: The base version was written
+          run: cat /home/learner/lab/exam-stages/base.txt
+          expect: Start here.
+        - name: Our version was written
+          run: cat /home/learner/lab/exam-stages/ours.txt
+          expect: Day opens early.
+        - name: Their version was written
+          run: cat /home/learner/lab/exam-stages/theirs.txt
+          expect: Night closes late.
+        - name: All three stages remain in the alternate index
+          run: GIT_INDEX_FILE=/home/learner/lab/exam-stages/merge.index git -C /home/learner/lab/exam-stages/book ls-files --stage | awk '{print $3, $4}'
+          expect: |
+            1 hours.txt
+            2 hours.txt
+            3 hours.txt
+        - name: The tree writer refused the unmerged index
+          run: cat /home/learner/lab/exam-stages/refusal.txt
+          expect: "fatal: git-write-tree: error building trees"
+        - name: The regular checkout stays clean and on main
+          run: |
+            test -s /home/learner/lab/exam-stages/refusal.txt && git -C /home/learner/lab/exam-stages/book status --short | wc -l
+            test -s /home/learner/lab/exam-stages/refusal.txt && git -C /home/learner/lab/exam-stages/book branch --show-current
+          expect: |-
+            0
+            main
+      solution: |
+        cd ~/lab/exam-stages/book
+        B=$(git merge-base main night)
+        GIT_INDEX_FILE=/home/learner/lab/exam-stages/merge.index git read-tree -m "$B" main night
+        cd /home/learner/lab/exam-stages/work
+        GIT_DIR=/home/learner/lab/exam-stages/book/.git GIT_WORK_TREE=/home/learner/lab/exam-stages/work GIT_INDEX_FILE=/home/learner/lab/exam-stages/merge.index git checkout-index --stage=1 -f hours.txt
+        cp /home/learner/lab/exam-stages/work/hours.txt /home/learner/lab/exam-stages/base.txt
+        GIT_DIR=/home/learner/lab/exam-stages/book/.git GIT_WORK_TREE=/home/learner/lab/exam-stages/work GIT_INDEX_FILE=/home/learner/lab/exam-stages/merge.index git checkout-index --stage=2 -f hours.txt
+        cp /home/learner/lab/exam-stages/work/hours.txt /home/learner/lab/exam-stages/ours.txt
+        GIT_DIR=/home/learner/lab/exam-stages/book/.git GIT_WORK_TREE=/home/learner/lab/exam-stages/work GIT_INDEX_FILE=/home/learner/lab/exam-stages/merge.index git checkout-index --stage=3 -f hours.txt
+        cp /home/learner/lab/exam-stages/work/hours.txt /home/learner/lab/exam-stages/theirs.txt
+        GIT_DIR=/home/learner/lab/exam-stages/book/.git GIT_WORK_TREE=/home/learner/lab/exam-stages/work GIT_INDEX_FILE=/home/learner/lab/exam-stages/merge.index git write-tree 2>&1 | tail -1 > /home/learner/lab/exam-stages/refusal.txt
+
+    - id: p-build-isolated-merge
+      title: An isolated merge commit
+      goal: |
+        In `/home/learner/lab/exam-merge/book`, `main` and `night` have diverged. Build their merge in `/home/learner/lab/exam-merge/merge.index` and `/home/learner/lab/exam-merge/work`, without changing the book's own index, working tree or `main` ref.
+
+        Resolve `gate.txt` to the `main` version, `The gate is blue.`, stage it in the alternate index and write `tree.txt`. Then make a commit authored and committed by `Ada Lovelace <ada@yard.example>`, with `main` as first parent and `night` as second, message `yard: join the night shift`, and both dates `2026-09-05T07:00:00+00:00`. Point `refs/heads/merged` at it.
+      hints:
+        - "Set `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` in the separate work directory."
+        - "Stage the resolved path with `git update-index --add`, then use `git write-tree`."
+        - "`git commit-tree` creates the object; `git update-ref` gives it the branch name."
+      folder: /home/learner/lab/exam-merge/book
+      setup: |
+        [ -d /home/learner/lab/exam-merge ] || {
+          mkdir -p /home/learner/lab/exam-merge
+          cd /home/learner/lab/exam-merge
+          git init -q -b main book
+          cd /home/learner/lab/exam-merge/book
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf 'The gate is green.\n' > gate.txt
+          printf 'The yard opens at five.\nThe milk arrives at six.\nThe bread arrives at seven.\nThe yard closes at seven.\n' > hours.txt
+          git add gate.txt hours.txt
+          git commit -q -m "record the yard"
+          git switch -q -c night
+          printf 'The gate is red.\n' > gate.txt
+          printf 'The yard opens at four.\nThe milk arrives at six.\nThe bread arrives at seven.\nThe yard closes at seven.\n' > hours.txt
+          git add gate.txt hours.txt
+          git commit -q -m "set night shift"
+          git switch -q main
+          printf 'The gate is blue.\n' > gate.txt
+          printf 'The yard opens at five.\nThe milk arrives at six.\nThe bread arrives at seven.\nThe yard closes at eight.\n' > hours.txt
+          git add gate.txt hours.txt
+          git commit -q -m "paint the gate and close later"
+        }
+      checks:
+        - name: The merged branch exists and names a commit
+          run: git -C /home/learner/lab/exam-merge/book cat-file -t merged
+          expect: commit
+        - name: The merge commit has main then night as parents
+          run: test "$(git -C /home/learner/lab/exam-merge/book cat-file -p merged | grep '^parent')" = "$(git -C /home/learner/lab/exam-merge/book rev-parse main | sed 's/^/parent /'; git -C /home/learner/lab/exam-merge/book rev-parse night | sed 's/^/parent /')" && echo ordered
+          expect: ordered
+        - name: The required message was recorded
+          run: git -C /home/learner/lab/exam-merge/book log -1 --format=%s merged
+          expect: "yard: join the night shift"
+        - name: The chosen gate content is in the merge tree
+          run: git -C /home/learner/lab/exam-merge/book cat-file -p merged:gate.txt
+          expect: The gate is blue.
+        - name: The independent hours changes both survive
+          run: git -C /home/learner/lab/exam-merge/book cat-file -p merged:hours.txt
+          expect: |
+            The yard opens at four.
+            The milk arrives at six.
+            The bread arrives at seven.
+            The yard closes at eight.
+        - name: The merge tree was recorded
+          run: git -C /home/learner/lab/exam-merge/book cat-file -p merged | sed -n '1p'
+          match: '^tree [0-9a-f]+$'
+        - name: The required fixed dates are recorded
+          run: git -C /home/learner/lab/exam-merge/book cat-file -p merged | sed -n '/^author /p;/^committer /p'
+          expect: |
+            author Ada Lovelace <ada@yard.example> 1788591600 +0000
+            committer Ada Lovelace <ada@yard.example> 1788591600 +0000
+        - name: The ordinary branch and checkout were not moved
+          run: test -s /home/learner/lab/exam-merge/tree.txt && git -C /home/learner/lab/exam-merge/book rev-parse --abbrev-ref HEAD && git -C /home/learner/lab/exam-merge/book status --short | wc -l
+          expect: |
+            main
+            0
+        - name: The sandbox and tree record are present
+          run: test "$(cat /home/learner/lab/exam-merge/tree.txt)" = "$(git -C /home/learner/lab/exam-merge/book rev-parse merged^{tree})" && cat /home/learner/lab/exam-merge/work/gate.txt
+          expect: The gate is blue.
+      solution: |
+        cd ~/lab/exam-merge/book
+        B=$(git merge-base main night)
+        GIT_INDEX_FILE=/home/learner/lab/exam-merge/merge.index git read-tree -m "$B" main night
+        mkdir /home/learner/lab/exam-merge/work
+        cd /home/learner/lab/exam-merge/work
+        export GIT_DIR=/home/learner/lab/exam-merge/book/.git
+        export GIT_WORK_TREE=/home/learner/lab/exam-merge/work
+        export GIT_INDEX_FILE=/home/learner/lab/exam-merge/merge.index
+        git checkout-index -a -f
+        git merge-index -o git-merge-one-file -a
+        git checkout-index --stage=2 -f gate.txt
+        git update-index --add gate.txt
+        git write-tree > /home/learner/lab/exam-merge/tree.txt
+        TREE=$(cat /home/learner/lab/exam-merge/tree.txt)
+        COMMIT=$(GIT_AUTHOR_DATE="2026-09-05T07:00:00+00:00" GIT_COMMITTER_DATE="2026-09-05T07:00:00+00:00" git commit-tree "$TREE" -p main -p night -m "yard: join the night shift")
+        git update-ref refs/heads/merged "$COMMIT"
+        unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE

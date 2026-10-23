@@ -1,0 +1,543 @@
+id: ci-fundamentals-exam
+title: "[[ci-fundamentals]] exam: CI fundamentals"
+intro: |
+  The practical part asks you to connect a push to a local check, repair a broken job dependency graph, and record a reproducible run from an event fixture.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-push-hook-record
+    question: "A bare repository's `post-receive` hook receives `refs/heads/main <old> <new>`. What does that line describe?"
+    options:
+      - text: "The ref that moved, the id it had, and the id it has now"
+        correct: true
+      - "The ref, the committer identity, and the commit message"
+      - "The new commit's tree, its parent, and its branch name"
+      - "The working tree path, the old branch, and the new branch"
+    explain: "The receive hook gets the old id, new id and ref on standard input. It does not receive a commit message or a working tree."
+  - id: e-created-push
+    question: "In a push event fixture, `before` is forty zeroes and `after` is a commit id. What does `created` mean?"
+    options:
+      - text: "The ref is new; the event builder sets `created` true when `before` is all zeroes"
+        correct: true
+      - "The commit object was created during this push, so no other ref can name it"
+      - "The push created a tag, regardless of the ref name"
+      - "The workflow should create the branch before checking it"
+    explain: "The zero old id means the ref did not exist before the push. It does not say the commit object itself is new."
+  - id: e-act-event-sha
+    question: "A push event says `deleted: false` and has an `after` id. Which id does act use for `github.sha`?"
+    options:
+      - text: "The event's `after` value"
+        correct: true
+      - "The current branch name converted to an id"
+      - "The first parent of `HEAD`"
+      - "The newest tag object reachable from `HEAD`"
+    explain: "For a push event with `deleted: false`, act takes `github.sha` from `after`. The files still come from the directory where act was started."
+  - id: e-act-stale-event
+    question: "The clone has advanced, but its saved event fixture still names yesterday's `after` id. A local check reads the new files and records the old sha. What caused the mismatch?"
+    options:
+      - text: "act used the event for the reported sha and the current directory for the files; it did not check out that id"
+        correct: true
+      - "The hook rewrote the commit id when the branch moved"
+      - "`actions/checkout` fetched the old tree but left `HEAD` at the new commit"
+      - "`git rev-parse` abbreviates an id differently after a push"
+    explain: "A local event fixture supplies context, not the code checkout. Regenerate or correct the fixture so its id agrees with the project being tested."
+  - id: e-ci-three-questions
+    question: "Which statement distinguishes an integration check from a release job and a deployment?"
+    options:
+      - text: "The check asks whether a commit passes tests; a release chooses and builds versioned bytes; deployment puts those bytes live"
+        correct: true
+      - "The check publishes an artifact; release tests it; deployment chooses a tag"
+      - "The check approves a person; release runs on every branch; deployment computes a diff"
+      - "The three names describe the same job at different points in a log"
+    explain: "Each answers a different question: whether the commit is sound, what will ship, and whether the built artifact is put into service."
+  - id: e-hook-echo
+    kind: command
+    question: "In a `post-receive` hook, print the ref, old id and new id as three fields on one line. What printf format is used in the lesson?"
+    accept:
+      - printf '%s %s %s\n' "$ref" "$before" "$after"
+    pattern: '^printf ''%s %s %s\\n'' "\$ref" "\$before" "\$after"$'
+    explain: "The hook reads `before after ref`; the lesson prints the ref first, followed by the old and new ids."
+  - id: e-run-check-job
+    kind: command
+    question: "Run only the `check` job for the `push` event, using `../events/push.json` as its event payload."
+    accept:
+      - act push --eventpath ../events/push.json --job check
+    pattern: '^act push --eventpath \.\./events/push\.json --job check$'
+    explain: "`--job` selects the job to run, and `--eventpath` supplies the saved push payload."
+
+  - id: e-pipeline-list-plan
+    question: "You run `act --list` and see jobs grouped by stage. What does the stage number express?"
+    options:
+      - text: "The order imposed by `needs`; jobs in one stage are allowed to run at the same time"
+        correct: true
+      - "The order the workflow file lists the jobs, which is also their execution order"
+      - "The number of successful steps inside each job"
+      - "The runner image selected for that job"
+    explain: "Dependencies determine stages. Side by side means jobs may run together, not that they must."
+  - id: e-needs-failure-skip
+    question: "A job named `build` has `needs: [unit, style]`. `unit` fails and `style` succeeds. What normally happens to `build`?"
+    options:
+      - text: "It is skipped because a required job did not succeed"
+        correct: true
+      - "It runs as soon as `style` finishes and ignores `unit`"
+      - "It runs after `unit` is retried automatically"
+      - "It fails before starting because `needs` must name one job only"
+    explain: "`needs` makes the downstream job wait for its dependencies; a failed dependency prevents the normal downstream run."
+  - id: e-act-job-dependencies
+    question: "You ask act to run `fetch`, and `fetch` declares `needs: upload`. Which jobs does act run?"
+    options:
+      - text: "`upload` first, then `fetch`"
+        correct: true
+      - "Only `fetch`, because `--job` suppresses dependencies"
+      - "Only `upload`, because dependent jobs are never selected directly"
+      - "Every job in the workflow, in file order"
+    explain: "A selected job's prerequisites still need to run, so act runs the dependency before the requested job."
+  - id: e-act-list-events
+    question: "A workflow declares only `push`. What will `act pull_request --list` show?"
+    options:
+      - text: "No jobs for that event, because local selection uses the event name"
+        correct: true
+      - "The push jobs, because act treats every event as a push"
+      - "The jobs whose branch filters match the checked-out branch"
+      - "All jobs, with an annotation that the pull request is untrusted"
+    explain: "The event name selects workflows locally. The listing does not evaluate branch or path filters."
+  - id: e-needs-unknown
+    question: "act reports `unable to build dependency graph`. The workflow has a `needs` value naming `tests`, but there is no job with that id. What is the problem?"
+    options:
+      - text: "The dependency names a job that does not exist"
+        correct: true
+      - "The `tests` job is in a later stage than its dependent"
+      - "The job id needs to be repeated as its display name"
+      - "The graph requires every job to have an `if` condition"
+    explain: "A missing dependency and a cycle both prevent graph construction. Check that each `needs` id exists before looking for a cycle."
+
+  - id: e-runner-mapping
+    question: "A job says `runs-on: ubuntu-latest`. The node's act configuration maps that label to the host machine. Where do its steps run?"
+    options:
+      - text: "On the host machine, as the learner, with the host filesystem visible"
+        correct: true
+      - "In a fresh Ubuntu container pulled for the job"
+      - "On a hosted GitHub runner selected by the label"
+      - "In the shell that compiled the workflow, but with no filesystem access"
+    explain: "The label's local platform mapping decides where act runs it. Mapping to the machine means there is no runner container."
+  - id: e-runner-isolation
+    question: "Two jobs run in containers. Both print the same `GITHUB_WORKSPACE`, but the second cannot see a file created by the first. Why?"
+    options:
+      - text: "Each job gets its own container and workspace copy; the same path does not make them shared"
+        correct: true
+      - "The second job starts before the first step writes the file, regardless of `needs`"
+      - "`GITHUB_WORKSPACE` names a read-only copy in every container"
+      - "act removes all files after every step, even within one job"
+    explain: "A job container is isolated from another job's filesystem. Carry a file between jobs through an explicit artifact."
+  - id: e-runner-step-shell
+    question: "In the lesson's container log, act runs each step using `bash -e`. What does `-e` change?"
+    options:
+      - text: "The step stops when a command fails"
+        correct: true
+      - "The step continues and records each failing command for later"
+      - "The step runs as the learner instead of root"
+      - "The step receives the event fixture as standard input"
+    explain: "The shell exits on a failing command, so later commands in that step do not run normally."
+  - id: e-runner-image-pull
+    question: "A job is mapped to `ubuntu:24.04`, and the image is already present. Which option prevents act from pulling it on each run?"
+    options:
+      - text: "`--pull=false`"
+        correct: true
+      - "`--dryrun`"
+      - "`--platform=local`"
+      - "`--no-cache`"
+    explain: "act pulls mapped images by default. `--pull=false` tells it to use the local image without pulling."
+
+  - id: e-cache-missing
+    question: "A cache restore step fails when the cache store is empty. What is the sound design?"
+    options:
+      - text: "Treat a miss as normal, rebuild the needed files, then save the cache"
+        correct: true
+      - "Fail the pipeline because a cache is the authoritative copy of dependencies"
+      - "Upload the cache as an artifact before restoring it"
+      - "Use the previous job's workspace instead of restoring anything"
+    explain: "A cache is disposable acceleration. The job must be able to reconstruct its inputs when a key has no entry."
+  - id: e-artifact-boundary
+    question: "A build job creates `app.bin`, and a later job starts with an empty workspace. What carries the file between them?"
+    options:
+      - text: "An explicit artifact upload and download"
+        correct: true
+      - "The `needs` edge, which copies the first workspace into the second"
+      - "A cache restore with any key, because caches are run-scoped filesystems"
+      - "The shared `GITHUB_WORKSPACE` path printed by both jobs"
+    explain: "`needs` orders jobs but does not share their files. Artifacts are the deliberate handover."
+  - id: e-artifact-address
+    question: "In a local artifact store, the uploaded file is under `1/app/app.bin`. What does `app` identify?"
+    options:
+      - text: "The artifact name within that run"
+        correct: true
+      - "The workflow file, with `1` as the job id"
+      - "The cache key, with `1` as its first hash character"
+      - "The checkout branch, with `1` as its stage"
+    explain: "Local artifacts are stored under a run id and artifact name, then contain the uploaded paths."
+  - id: e-hashfiles-empty
+    question: "`hashFiles('deps.lock')` yields an empty value locally, while `sha256sum deps.lock` prints a digest. What explains this?"
+    options:
+      - text: "act does not implement `hashFiles` in this local context; the file itself can still be hashed with `sha256sum`"
+        correct: true
+      - "The lock file has zero bytes, which makes every hash command print nothing"
+      - "`hashFiles` hashes only files outside the repository, while sha256sum hashes tracked files"
+      - "The artifact server must be started before expression hashes are calculated"
+    explain: "The lesson shows an empty `hashFiles` result alongside a real sha256sum digest. The file exists; the local expression support is the difference."
+  - id: e-cache-key-lock
+    question: "A dependency lock file changes, and the cache key is derived from that file's hash. What should happen on the next run?"
+    options:
+      - text: "The key changes, so the old dependency cache is not mistaken for the new tree"
+        correct: true
+      - "The key stays fixed so the old cache is always restored"
+      - "The artifact name changes to match the new lock file"
+      - "The cache is converted into a job artifact automatically"
+    explain: "A lock file is a useful cache-key input because its contents decide the dependency tree; a changed file produces a different key."
+  - id: e-artifact-server-option
+    kind: command
+    question: "Run only the `upload` job and store its local artifacts under `../artifacts`."
+    accept:
+      - act push --job upload --artifact-server-path ../artifacts
+    pattern: '^act push --job upload --artifact-server-path \.\./artifacts$'
+    explain: "`--artifact-server-path` selects the local directory act uses for artifact data."
+
+  - id: e-secret-mask-substring
+    question: "The secret is `labpass`. A step prints `/srv/labpass/report.txt` and `labpass2`. What does masking do?"
+    options:
+      - text: "It replaces the matching substring, so the output contains `/srv/***/report.txt` and `***2`"
+        correct: true
+      - "It replaces only values that equal the whole secret exactly"
+      - "It hides the command line but leaves the step output unchanged"
+      - "It detects credentials in files, but never in logs"
+    explain: "Masking is text substitution on the log stream, so a secret substring can mangle unrelated output too."
+  - id: e-secret-register-order
+    question: "A job computes `northwind`, prints it, then emits `::add-mask::northwind` and prints it again. Which output is masked?"
+    options:
+      - text: "Only output after the mask is registered"
+        correct: true
+      - "Both lines, because the runner rewrites the completed log"
+      - "Neither line, because computed values cannot be masked"
+      - "Only the first line, because registration applies backwards to the step"
+    explain: "Registration applies from that point onwards; the already printed value stays in the log."
+  - id: e-secret-missing-empty
+    question: "A workflow reads `secrets.NOT_SET` and prints `length 0` and `value []`. What did act provide?"
+    options:
+      - text: "An empty string"
+        correct: true
+      - "The literal text `NOT_SET`"
+      - "A generated token with no permissions"
+      - "A job-level failure before the step ran"
+    explain: "An unprovided secret expands to an empty value locally. A workflow that needs it should check for emptiness and fail deliberately."
+  - id: e-secret-file
+    kind: command
+    question: "Pass the synthetic values from a secrets file to the local run of `push`. What act option names that file?"
+    accept:
+      - act push --secret-file ../secrets.env
+    pattern: '^act push --secret-file \.\./secrets\.env$'
+    explain: "`--secret-file` supplies the synthetic secrets file to act."
+  - id: e-secret-insecure
+    question: "A local run needs to show the supplied fake secret in clear text while debugging. Which act option does that, with care?"
+    options:
+      - text: "`--insecure-secrets`"
+        correct: true
+      - "`--secret-file`"
+      - "`--env-file`"
+      - "`--mask=false`"
+    explain: "The option disables masking and is explicitly not recommended. Use only synthetic values in a log that will not be published."
+
+  - id: e-fixture-context-only
+    question: "What does an event fixture supply to a local run?"
+    options:
+      - text: "The event payload context; it does not select the code checkout or environment"
+        correct: true
+      - "A complete clone at the commit named in `after`"
+      - "The runner image digest and all environment variables"
+      - "A record that proves the hosted service would schedule the workflow"
+    explain: "The fixture gives event fields definite values. The checkout and environment remain separate inputs."
+  - id: e-fixture-ref
+    question: "A fixture's `ref` is changed to `refs/heads/release`, although no local release branch exists. What can that change in the run?"
+    options:
+      - text: "The event context reports the release ref, so a condition reading `github.ref` can be exercised"
+        correct: true
+      - "The fixture creates and checks out a release branch automatically"
+      - "The event's commit id is replaced by the tag object's id"
+      - "The runner contacts the hosted service to find the branch"
+    explain: "The payload can set `github.ref` without making a matching branch. It tests event context, not branch existence."
+  - id: e-env-file-replaces
+    question: "You pass `--env-file ci.env` containing one variable, and the job can no longer find its usual `LAB` directory. Why?"
+    options:
+      - text: "The supplied env file replaces the default `.env` values, so it must include the other required variables too"
+        correct: true
+      - "`--env-file` accepts only secrets, not ordinary variables"
+      - "act treats every relative path in an env file as relative to the event JSON"
+      - "The file must be named `.env` or act silently switches to a hosted runner"
+    explain: "Providing an env file replaces the default `.env` input rather than merging the two. Include all values the workflow needs."
+  - id: e-image-digest
+    question: "A workflow pins its runner image to the tag `ubuntu:24.04`, but the image contents later change. What makes a replay more stable?"
+    options:
+      - text: "Record and pin the image digest as well as the tag"
+        correct: true
+      - "Use the floating `ubuntu-latest` label instead"
+      - "Record only the workflow's event name"
+      - "Use a new event fixture for each run; that freezes the image automatically"
+    explain: "A tag is a name for an image that can move. The digest identifies the image contents used by the run."
+  - id: e-fixture-command
+    kind: command
+    question: "Replay a push event using the event file `../events/push.json`."
+    accept:
+      - act push --eventpath ../events/push.json
+    pattern: '^act push --eventpath \.\./events/push\.json$'
+    explain: "`--eventpath` gives act the saved event payload for the chosen event."
+
+  - id: e-local-dryrun-host
+    question: "The default platform maps to the host machine. What can happen when you run `act --dryrun` there?"
+    options:
+      - text: "The step can execute and cause side effects, because there is no container creation to skip"
+        correct: true
+      - "No workflow step runs under any platform mapping"
+      - "Every shell command becomes a no-op, but output is simulated"
+      - "The workflow is uploaded to GitHub for validation"
+    explain: "Dry-run skips container creation, not step execution. With the host as the platform, a step can still write files."
+  - id: e-local-filter-limits
+    question: "A push workflow has branch and path filters that never match the current change. Why may it still run under act?"
+    options:
+      - text: "Local selection uses the event name and does not evaluate branch or path filters"
+        correct: true
+      - "act evaluates the filters only when no event file is supplied"
+      - "The current branch overrides every filter by default on a local run"
+      - "Filters are checked after the job succeeds, so they cannot prevent a run"
+    explain: "Local execution cannot prove that hosted trigger filters will select the workflow. It runs based on the event name."
+  - id: e-local-token-limits
+    question: "A job declares `permissions: {}`. Locally its token is empty until one is supplied, after which it reads the supplied value in full. What does that establish?"
+    options:
+      - text: "Local execution neither mints a token nor enforces the permissions declaration"
+        correct: true
+      - "The declaration correctly stripped all scopes from the supplied token"
+      - "The supplied token has the exact scopes required by the workflow"
+      - "act tested permissions but suppresses the authorization result"
+    explain: "act passes through what was supplied; it does not mint a scoped token or enforce the `permissions` block."
+  - id: e-skipped-platform-green
+    question: "A local run exits zero and logs `Skipping unsupported platform` for one job. What does green prove?"
+    options:
+      - text: "The jobs that ran did not fail; it does not prove the skipped job ran"
+        correct: true
+      - "Every job passed because unsupported labels use the default Linux image"
+      - "The workflow has no job for that platform"
+      - "The hosted service will also skip the job and report success"
+    explain: "An unplaceable local job is skipped without changing the exit status. Count expected jobs and treat the skip as missing evidence."
+  - id: e-local-schedule
+    question: "What can a local run establish about a workflow's `schedule` cron timing?"
+    options:
+      - text: "It can run the schedule event when asked, but it does not evaluate when the hosted service will trigger it"
+        correct: true
+      - "It waits until the next cron time and then runs automatically"
+      - "It proves the hosted service accepted the cron syntax"
+      - "It converts the cron field into a `workflow_dispatch` input"
+    explain: "The local runner runs when invoked. Scheduling is a hosted service behaviour, separate from executing the steps."
+  - id: e-dryrun-image
+    kind: command
+    question: "Make a dry run use the already available `ubuntu:24.04` container image for `ubuntu-latest`, without pulling it."
+    accept:
+      - act push --dryrun -P ubuntu-latest=ubuntu:24.04 --pull=false
+    pattern: '^act push --dryrun -P ubuntu-latest=ubuntu:24\.04 --pull=false$'
+    explain: "The image mapping supplies a container platform, and `--pull=false` avoids pulling it."
+
+practical:
+  tasks:
+    - id: p-local-push-check
+      title: A pushed commit with a recorded check
+      goal: |
+        In `/home/learner/lab/exam-push`, create a working repository named `work` and a bare repository named `origin.git`. The initial commit on `main` must contain `core.txt` with exactly `alpha` and `beta`, and `test.sh` must print `core.txt is quiet` and exit successfully for that file.
+
+        Set the local identity to `Ada Lovelace <ada@yard.example>`. Push `main` to `origin.git`, then write the exact ref name and new commit id from `git rev-parse main` to `record.txt`, one per line. The push hook must leave `received.log` in the bare repository with the same ref and id.
+      hints:
+        - Use `git init --bare -b` for the receiving repository.
+        - A `post-receive` hook reads the ref update from standard input.
+        - "`git push -u` records the upstream as well as sending the branch."
+      folder: /home/learner/lab/exam-push/work
+      setup: |
+        [ -d /home/learner/lab/exam-push ] || {
+          mkdir -p /home/learner/lab/exam-push
+          cd /home/learner/lab/exam-push
+          mkdir /home/learner/lab/exam-push/work
+          git init -q --bare -b main /home/learner/lab/exam-push/origin.git
+          cd /home/learner/lab/exam-push/work
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf 'alpha\n' > /home/learner/lab/exam-push/work/core.txt
+          printf 'beta\n' >> /home/learner/lab/exam-push/work/core.txt
+          printf '#!/bin/sh\nif grep -q '\''[A-Z]'\'' core.txt; then echo "core.txt shouts"; exit 1; fi\necho "core.txt is quiet"\n' > /home/learner/lab/exam-push/work/test.sh
+          chmod +x /home/learner/lab/exam-push/work/test.sh
+          git add /home/learner/lab/exam-push/work/core.txt /home/learner/lab/exam-push/work/test.sh
+          git commit -q -m "first import"
+        }
+      checks:
+        - name: Main is the branch received by the bare project
+          run: 'test "$(git -C /home/learner/lab/exam-push/work symbolic-ref --short HEAD)" = main && test "$(git -C /home/learner/lab/exam-push/origin.git symbolic-ref --short HEAD)" = main && test "$(git -C /home/learner/lab/exam-push/origin.git rev-parse refs/heads/main 2>/dev/null)" = "$(git -C /home/learner/lab/exam-push/work rev-parse main)" && echo main-pushed'
+          expect: main-pushed
+        - name: The pushed snapshot contains the quiet core file
+          run: 'git -C /home/learner/lab/exam-push/origin.git show refs/heads/main:core.txt && git -C /home/learner/lab/exam-push/origin.git show refs/heads/main:test.sh | grep -q "core.txt is quiet" && echo test-in-push'
+          expect: |-
+            alpha
+            beta
+            test-in-push
+        - name: The pushed test script reports its result
+          run: 'git -C /home/learner/lab/exam-push/origin.git show refs/heads/main:test.sh > /home/learner/lab/exam-push/work/check-test.sh && cd /home/learner/lab/exam-push/work && sh test.sh && git -C /home/learner/lab/exam-push/origin.git rev-parse refs/heads/main >/dev/null && echo test-pushed'
+          expect: |-
+            core.txt is quiet
+            test-pushed
+        - name: The push reached the bare repository
+          run: git -C /home/learner/lab/exam-push/origin.git rev-parse refs/heads/main
+          match: '^([0-9a-f]{40})$'
+        - name: The push record names the new branch and commit
+          run: 'git -C /home/learner/lab/exam-push/origin.git rev-parse refs/heads/main | while read id; do grep -F "refs/heads/main $id" /home/learner/lab/exam-push/origin.git/received.log >/dev/null && echo push-record-matches; done'
+          expect: push-record-matches
+        - name: The evidence file records the ref and commit id
+          run: 'id=$(git -C /home/learner/lab/exam-push/work rev-parse main); { printf "refs/heads/main\n%s\n" "$id"; } | diff - /home/learner/lab/exam-push/record.txt >/dev/null && echo evidence-matches'
+          expect: evidence-matches
+        - name: The commit uses the repository identity
+          run: 'git -C /home/learner/lab/exam-push/work log -1 --format="%an <%ae> %s"; git -C /home/learner/lab/exam-push/origin.git rev-parse refs/heads/main >/dev/null && echo pushed'
+          expect: |-
+            Ada Lovelace <ada@yard.example> first import
+            pushed
+      solution: |
+        cd ~/lab/exam-push/work
+        git config set --local user.name "Ada Lovelace"
+        git config set --local user.email ada@yard.example
+        cat > /home/learner/lab/exam-push/origin.git/hooks/post-receive <<'EOF'
+        #!/bin/sh
+        while read -r before after ref; do
+          printf '%s %s\n' "$ref" "$after" >> "$GIT_DIR/received.log"
+        done
+        EOF
+        chmod +x /home/learner/lab/exam-push/origin.git/hooks/post-receive
+        git remote add origin /home/learner/lab/exam-push/origin.git
+        git push -u origin main
+        git rev-parse main > /home/learner/lab/exam-push/record.txt
+        sed -i '1i refs/heads/main' /home/learner/lab/exam-push/record.txt
+
+    - id: p-repair-dependencies
+      title: A broken pipeline graph
+      goal: |
+        `/home/learner/lab/exam-graph/work` contains a repository with `.github/workflows/pipe.yml`. Repair its job dependencies so `unit` and `style` both need `lint`, `build` needs both `unit` and `style`, and `report` needs `unit`, `style` and `build`.
+
+        Keep `publish` dependent on `build` and keep its condition exactly `github.ref == 'refs/heads/release'`. Make one commit on `main` with the message `repair pipeline graph`. The repository identity must be `Ada Lovelace <ada@yard.example>`.
+      hints:
+        - Read the `needs` entries in the workflow before editing them.
+        - The dependency graph must not contain a cycle or a missing job id.
+        - Stage only the workflow file for the repair commit.
+      folder: /home/learner/lab/exam-graph/work
+      setup: |
+        [ -d /home/learner/lab/exam-graph ] || {
+          mkdir -p /home/learner/lab/exam-graph/work/.github/workflows
+          cd /home/learner/lab/exam-graph/work
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf 'name: pipe\non: [push]\njobs:\n  lint:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo lint\n  unit:\n    needs: style\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo unit\n  style:\n    needs: lint\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo style\n  build:\n    needs: [unit, missing]\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo build\n  publish:\n    needs: build\n    if: github.ref == '\''refs/heads/release'\''\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo publish\n  report:\n    needs: [unit, build]\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo report\n' > /home/learner/lab/exam-graph/work/.github/workflows/pipe.yml
+          git add /home/learner/lab/exam-graph/work/.github/workflows/pipe.yml
+          git commit -q -m "seed pipeline graph"
+        }
+      checks:
+        - name: The repair commit leaves lint at the root of the graph
+          run: 'sed -n "/^  lint:/,/^  unit:/p" /home/learner/lab/exam-graph/work/.github/workflows/pipe.yml | grep -c "needs:" || true; git -C /home/learner/lab/exam-graph/work log -1 --format=%s'
+          expect: |-
+            0
+            repair pipeline graph
+        - name: Unit follows lint
+          run: sed -n '/^  unit:/,/^  style:/p' /home/learner/lab/exam-graph/work/.github/workflows/pipe.yml | grep 'needs:'
+          expect: "    needs: lint"
+        - name: Style follows lint
+          run: 'sed -n "/^  style:/,/^  build:/p" /home/learner/lab/exam-graph/work/.github/workflows/pipe.yml | grep "needs:" | sed "s/^    //"; git -C /home/learner/lab/exam-graph/work log -1 --format=%s'
+          expect: |-
+            needs: lint
+            repair pipeline graph
+        - name: Build waits for both checks
+          run: sed -n '/^  build:/,/^  publish:/p' /home/learner/lab/exam-graph/work/.github/workflows/pipe.yml | grep 'needs:'
+          expect: "    needs: [unit, style]"
+        - name: Publish remains release-only
+          run: 'sed -n "/^  publish:/,/^  report:/p" /home/learner/lab/exam-graph/work/.github/workflows/pipe.yml | grep -E "needs:|if:" | sed "s/^    //"; git -C /home/learner/lab/exam-graph/work log -1 --format=%s'
+          expect: |-
+            needs: build
+            if: github.ref == 'refs/heads/release'
+            repair pipeline graph
+        - name: Report waits for both checks and the build
+          run: sed -n '/^  report:/,$p' /home/learner/lab/exam-graph/work/.github/workflows/pipe.yml | grep 'needs:'
+          expect: "    needs: [unit, style, build]"
+        - name: The graph repair is one commit with the requested message
+          run: git -C /home/learner/lab/exam-graph/work log -1 --format="%s %an <%ae>"
+          expect: repair pipeline graph Ada Lovelace <ada@yard.example>
+      solution: |
+        cd ~/lab/exam-graph/work
+        sed -i 's/needs: style/needs: lint/' .github/workflows/pipe.yml
+        sed -i 's/needs: \[unit, missing\]/needs: [unit, style]/' .github/workflows/pipe.yml
+        sed -i 's/needs: \[unit, build\]/needs: [unit, style, build]/' .github/workflows/pipe.yml
+        git add .github/workflows/pipe.yml
+        git commit -m "repair pipeline graph"
+
+    - id: p-replay-evidence
+      title: A pinned replay record
+      goal: |
+        `/home/learner/lab/exam-replay/work` contains a repository with a `main` commit and `.github/workflows/replay.yml`. The workflow writes the event name, ref, commit sha, and `BUILD_FLAVOUR` value to `manifest.txt` in the repository, which it reaches through the `LAB` path its environment file supplies: on this machine a job runs like a self-hosted runner, in a copy of the tree, so a relative path would land in the runner's own workspace.
+
+        Record the exact output of `git rev-parse HEAD` in `/home/learner/lab/exam-replay/pinned.txt`. Run act for `push` with `/home/learner/lab/exam-replay/events/push.json` and `/home/learner/lab/exam-replay/env/replay.env`. The resulting manifest must say `event=push`, `ref=refs/heads/main`, the pinned sha, and `flavour=plain`, each on its own line.
+      hints:
+        - "`git rev-parse HEAD` pins the current commit id."
+        - "`--eventpath` and `--env-file` supply separate inputs to a replay."
+        - "Keep the environment file's `LAB` path so the workflow can write the manifest."
+      folder: /home/learner/lab/exam-replay/work
+      setup: |
+        [ -d /home/learner/lab/exam-replay ] || {
+          mkdir -p /home/learner/lab/exam-replay/work/.github/workflows /home/learner/lab/exam-replay/events /home/learner/lab/exam-replay/env
+          cd /home/learner/lab/exam-replay/work
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf 'name: replay\non: [push]\njobs:\n  record:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          printf "event=%%s\\nref=%%s\\nsha=%%s\\nflavour=%%s\\n" "$GITHUB_EVENT_NAME" "$GITHUB_REF" "$GITHUB_SHA" "$BUILD_FLAVOUR" > "$LAB/work/manifest.txt"\n' > /home/learner/lab/exam-replay/work/.github/workflows/replay.yml
+          printf 'alpha\nbeta\n' > /home/learner/lab/exam-replay/work/core.txt
+          git add /home/learner/lab/exam-replay/work/.github/workflows/replay.yml /home/learner/lab/exam-replay/work/core.txt
+          git commit -q -m "first replayable commit"
+          printf '{\n  "ref": "refs/heads/main",\n  "after": "%s",\n  "deleted": false,\n  "head_commit": { "id": "%s", "message": "first replayable commit" }\n}\n' "$(git rev-parse HEAD)" "$(git rev-parse HEAD)" > /home/learner/lab/exam-replay/events/push.json
+          printf 'LAB=/home/learner/lab/exam-replay\nBUILD_FLAVOUR=plain\n' > /home/learner/lab/exam-replay/env/replay.env
+        }
+      checks:
+        - name: The pinned file records the repository commit
+          run: 'git -C /home/learner/lab/exam-replay/work rev-parse HEAD | while read id; do grep -Fx "$id" /home/learner/lab/exam-replay/pinned.txt >/dev/null && echo pin-matches; done'
+          expect: pin-matches
+        - name: The replay records the push event
+          run: 'sed "s/^sha=.*/sha=match/" /home/learner/lab/exam-replay/work/manifest.txt'
+          expect: |-
+            event=push
+            ref=refs/heads/main
+            sha=match
+            flavour=plain
+        - name: The manifest sha is the pinned sha
+          run: 'sed -n "s/^sha=//p" /home/learner/lab/exam-replay/work/manifest.txt | while read id; do grep -Fx "$id" /home/learner/lab/exam-replay/pinned.txt >/dev/null && echo sha-matches; done'
+          expect: sha-matches
+        - name: The local environment supplies the requested flavour
+          run: 'grep "^BUILD_FLAVOUR=" /home/learner/lab/exam-replay/env/replay.env; grep "^flavour=" /home/learner/lab/exam-replay/work/manifest.txt'
+          expect: |-
+            BUILD_FLAVOUR=plain
+            flavour=plain
+        - name: The fixture identifies the main push ref
+          run: 'grep "\"ref\"" /home/learner/lab/exam-replay/events/push.json | sed "s/^  //"; grep "^ref=" /home/learner/lab/exam-replay/work/manifest.txt'
+          expect: |-
+            "ref": "refs/heads/main",
+            ref=refs/heads/main
+        - name: The workflow writes all four recorded values
+          run: 'grep -Eo "event=|ref=|sha=|flavour=" /home/learner/lab/exam-replay/work/.github/workflows/replay.yml | wc -l; git -C /home/learner/lab/exam-replay/work status --short'
+          expect: |-
+            4
+            ?? manifest.txt
+        - name: The replay commit uses the local Ada identity
+          run: 'git -C /home/learner/lab/exam-replay/work log -1 --format="%an <%ae> %s"; test -f /home/learner/lab/exam-replay/work/manifest.txt && echo manifest-written'
+          expect: |-
+            Ada Lovelace <ada@yard.example> first replayable commit
+            manifest-written
+      solution: |
+        cd ~/lab/exam-replay/work
+        git rev-parse HEAD > /home/learner/lab/exam-replay/pinned.txt
+        act push --eventpath /home/learner/lab/exam-replay/events/push.json --env-file /home/learner/lab/exam-replay/env/replay.env

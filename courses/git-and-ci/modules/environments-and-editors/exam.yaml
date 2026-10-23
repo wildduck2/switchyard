@@ -1,0 +1,623 @@
+id: environments-and-editors-exam
+title: "[[environments-and-editors]] exam: Git in shells and editors"
+intro: |
+  The practical part asks you to stage a selected range and settle a merge, recover a commit message after an editor fails, and make a Bash prompt report the repository state.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-graph-command-missing
+    question: "`git help -a` lists `gui`, but `git gui` says it is not a Git command. What is the likely reason?"
+    options:
+      - text: "The separate `git-gui` package is not installed"
+        correct: true
+      - "The repository has no graphical history to display"
+      - "The `gui` command requires a configured `merge.tool`"
+      - "Git only recognises `gui` after `git instaweb` has run"
+    explain: "`git gui` comes from a separate Tcl/Tk package, so Git can list its name even when the program is absent. `git instaweb` is different: Git finds that script, then it fails if no web server is installed."
+
+  - id: e-graph-log-order
+    question: "The default `git log --graph` keeps commits from each line of development together. Which ordering does the lesson say it implies?"
+    options:
+      - text: "`--topo-order`"
+        correct: true
+      - "`--date-order`"
+      - "`--author-date-order`"
+      - "`--reverse`"
+    explain: "Graph mode implies topological order by default. `--date-order` can be requested instead, which may interleave commits from the two branches."
+
+  - id: e-graph-show-branch
+    question: "In `git show-branch`, what separates the branch headings from the per-commit rows?"
+    options:
+      - text: "A line of dashes"
+        correct: true
+      - "A line beginning with `*`"
+      - "A blank line followed by `HEAD`"
+      - "A row of plus signs"
+    explain: "The output has two parts separated by dashes: headings above and commits below. The columns use markers to show which branch contains each commit."
+
+  - id: e-graph-stage-hunks
+    question: "You answer `y` at the first prompt and `n` at the second prompt from `git add -p`. What short status does the lesson show for the partly staged file?"
+    options:
+      - text: "`MM`"
+        correct: true
+      - "`M `"
+      - "` M`"
+      - "`UU`"
+    explain: "The first edit is staged and the second remains unstaged, so the file has a modification in both index and working-tree columns. `MM` records that split."
+
+  - id: e-graph-extcmd
+    question: "What does `git difftool --extcmd` do to the configured diff tool?"
+    options:
+      - text: "Ignores it and runs the supplied command with temporary files for the two sides"
+        correct: true
+      - "Uses it only when the configured tool is unavailable"
+      - "Runs the configured tool with the supplied command as an extra argument"
+      - "Writes a patch file but does not launch a viewer"
+    explain: "`--extcmd` ignores configured defaults and runs the command with `$LOCAL` and `$REMOTE` as arguments, with `$BASE` also set in the environment. `--no-prompt` skips the launch confirmation."
+
+  - id: e-cmd-graph-history
+    kind: command
+    question: "Show every branch and tag in a one-line text graph, with refs decorated."
+    accept:
+      - git log --graph --oneline --decorate --all
+    pattern: '^git log --graph --oneline --decorate --all$'
+    explain: "`--graph` draws the history in text; `--all` includes every ref, `--oneline` keeps one commit per line and `--decorate` labels refs."
+
+  - id: e-vscode-stage-button
+    question: "In the VS Code source-control view, which command does the plus beside a changed file run?"
+    options:
+      - text: "`git add <path>`"
+        correct: true
+      - "`git restore --staged <path>`"
+      - "`git restore <path>`"
+      - "`git apply --cached <path>`"
+    explain: "The plus stages the path with `git add`. `git restore --staged` moves a staged change back out of the index, while `git restore <path>` discards the working-tree edit."
+
+  - id: e-vscode-discard
+    question: "A changed file is unstaged. What does the editor's discard button, backed by `git restore <path>`, do?"
+    options:
+      - text: "Overwrites the working file with the index copy and destroys that edit"
+        correct: true
+      - "Moves the edit into the index"
+      - "Copies the edit into a stash and cleans the file"
+      - "Restores the file from the newest commit without changing the index"
+    explain: "Plain `git restore <path>` overwrites the working file with the index version, so the edit is lost. The editor's confirmation is the safety net for this destructive button."
+
+  - id: e-vscode-index-stages
+    question: "During a merge conflict, what does `git show :2:show.txt` read?"
+    options:
+      - text: "The current branch's version, usually called ours"
+        correct: true
+      - "The common ancestor's version"
+      - "The branch being merged in"
+      - "The conflict-marked working-tree file"
+    explain: "For an unmerged path, stage 1 is the common ancestor, stage 2 is your side and stage 3 is the side being merged. The colon syntax reads those index blobs directly."
+
+  - id: e-vscode-zdiff3
+    question: "Both sides of a conflict region added the same trailing line. What does `zdiff3` do with it?"
+    options:
+      - text: "Moves the matching line out of the conflict region, below the closing marker"
+        correct: true
+      - "Keeps it inside both sides of the conflict markers"
+      - "Moves it into the common-ancestor section"
+      - "Deletes it from the working file"
+    explain: "`zdiff3` removes matching lines near the beginning or end of a conflict region. The shared line remains in the file but no longer appears as disputed text."
+
+  - id: e-vscode-smart-commit
+    question: "What does VS Code's `git.enableSmartCommit` setting allow when there is nothing staged?"
+    options:
+      - text: "A commit can include all changes"
+        correct: true
+      - "A commit stages only tracked files automatically"
+      - "A commit opens the merge editor for each changed file"
+      - "A commit is made without a message"
+    explain: "When enabled, Smart Commit makes a commit with nothing staged commit all changes. The setting is off in the lesson because it can include files that were not reviewed."
+
+  - id: e-vscode-range-command
+    kind: command
+    question: "Apply a prepared patch to the index only, leaving the working tree untouched."
+    accept:
+      - git apply --cached patch.txt
+    pattern: '^git apply --cached [^ ]+$'
+    explain: "`--cached` applies a patch to the index without touching the working tree. An editor stages selected ranges by building a patch containing the chosen hunks and applying it this way."
+
+  - id: e-jb-stash-untracked
+    question: "You use JetBrains Shelve to save a modified tracked file and a new untracked file. Which stash options capture both and label the entry?"
+    options:
+      - text: '`git stash push -u -m "the wip, shelved"`'
+        correct: true
+      - '`git stash push -m "the wip, shelved"`'
+      - '`git stash show -u -m "the wip, shelved"`'
+      - '`git stash pop -u -m "the wip, shelved"`'
+    explain: "`-u` includes untracked files, and `-m` labels the stash. Without `-u`, the untracked experiment is not part of the saved snapshot."
+
+  - id: e-jb-update-project
+    question: "After `git fetch`, a branch is ahead 1 and behind 1. Which range lists the incoming commit from its upstream?"
+    options:
+      - text: "`git log --oneline HEAD..@{u}`"
+        correct: true
+      - "`git log --oneline @{u}..HEAD`"
+      - "`git log --oneline HEAD...@{u}`"
+      - "`git log --oneline @{u}..HEAD~1`"
+    explain: "`HEAD..@{u}` lists commits reachable from the upstream but not from HEAD, so it is what is coming in. The reverse range lists the local commit going out."
+
+  - id: e-jb-force-lease
+    question: "Why does the lesson use `git push --force-with-lease` after rewording a commit that was already pushed?"
+    options:
+      - text: "It rewrites the remote only if it still points at the value the developer last expected"
+        correct: true
+      - "It fetches and merges a teammate's commits before pushing"
+      - "It guarantees the remote branch cannot move again"
+      - "It creates a backup branch on the remote automatically"
+    explain: "The lease checks that the remote ref still has the expected value before replacing it. Plain force would overwrite whatever is there, including a teammate's new work."
+
+  - id: e-jb-fixup
+    question: "You made a `fixup!` commit for an earlier commit. What does `git rebase -i --autosquash` do with it?"
+    options:
+      - text: "Moves it next to the commit it names and changes its action to fixup"
+        correct: true
+      - "Leaves it in place but renames its subject"
+      - "Deletes it before replaying the remaining commits"
+      - "Merges it into the current branch without rewriting history"
+    explain: "Autosquash matches the title after `fixup!` to an earlier commit, moves the fixup beside it and changes its action so its message disappears into that commit."
+
+  - id: e-jb-blame-vs-range
+    question: "Which command follows the history of lines 4 through 4 in `core.txt`, showing the commits and diffs that changed that range?"
+    options:
+      - text: "`git log --oneline -L 4,4:core.txt`"
+        correct: true
+      - "`git blame -L 4,4 core.txt`"
+      - '`git log -S "delta" -- core.txt`'
+      - "`git diff -L 4,4 core.txt`"
+    explain: "`git log -L` follows a selected range through history and prints each commit with that range's diff. `git blame -L` annotates the lines in the current version instead."
+
+  - id: e-cmd-stash
+    kind: command
+    question: "Save local modifications and untracked files in a stash labelled `before the update`."
+    accept:
+      - git stash push -u -m "before the update"
+      - "git stash push -u -m 'before the update'"
+    pattern: '^git stash push -u -m ("before the update"|\x27before the update\x27)$'
+    explain: "`git stash push` saves and rolls back the worktree and index. `-u` includes untracked paths and `-m` supplies the label."
+
+  - id: e-bash-prompt-library
+    question: "A shell sources only `/usr/share/bash-completion/completions/git`, but `__git_ps1` is undefined. Which file defines that prompt function?"
+    options:
+      - text: "`/usr/lib/git-core/git-sh-prompt`"
+        correct: true
+      - "`/etc/bash_completion.d/git-prompt` only; it contains the function itself"
+      - "`/usr/share/zsh/functions/Completion/Unix/_git`"
+      - "`/usr/share/bash-completion/completions/git-prompt`"
+    explain: "The completion script and prompt library are separate. `git-sh-prompt` defines `__git_ps1`; the distribution shim under `/etc/bash_completion.d` sources it for compatibility."
+
+  - id: e-bash-prompt-symbols
+    question: "With dirty-state markers enabled, what do `*` and `+` mean in `__git_ps1` output?"
+    options:
+      - text: "`*` means working tree differs from the index; `+` means index differs from HEAD"
+        correct: true
+      - "`*` means a stash exists; `+` means an untracked file exists"
+      - "`*` means ahead of upstream; `+` means behind upstream"
+      - "`*` means an operation is in progress; `+` means the branch is detached"
+    explain: "The dirty-state pair reports the two comparisons around the index: working tree against index and index against HEAD. A staged file can therefore show `+` while the working tree matches the index."
+
+  - id: e-bash-upstream-freshness
+    question: "The prompt shows `main =` with upstream reporting enabled. What can it not tell you?"
+    options:
+      - text: "Whether the remote has moved since the last fetch"
+        correct: true
+      - "Whether the branch has an upstream configured"
+      - "Whether local HEAD and the local remote-tracking ref are level"
+      - "Whether the prompt's upstream marker is enabled"
+    explain: "The comparison is against the local remote-tracking ref, which is only as fresh as the last fetch. An equals sign says the local refs are level, not that the server has not changed."
+
+  - id: e-bash-detached
+    question: "Detached at an annotated tag, what does the Bash prompt library report by default?"
+    options:
+      - text: "The tag name in a second pair of parentheses"
+        correct: true
+      - "The word `HEAD` without punctuation"
+      - "The full object id with no decoration"
+      - "The remote-tracking branch that contains the commit"
+    explain: "A detached HEAD is described instead of named as a branch, and the description is wrapped in a second pair of parentheses. An exact tag match is reported as the tag."
+
+  - id: e-bash-completion-guess
+    question: "Completion offers `topic` for `git checkout top`, even though only `origin/topic` exists. What is it suggesting?"
+    options:
+      - text: "A local branch that checkout would create from the matching remote-tracking branch"
+        correct: true
+      - "A detached checkout of the remote-tracking ref"
+      - "A cached local branch name that will appear after the next fetch"
+      - "A tag with the same name as the remote branch"
+    explain: "The completion offers a DWIM guess because `git checkout topic` can create a local tracking branch from the only matching remote branch. `GIT_COMPLETION_CHECKOUT_NO_GUESS=1` removes that group."
+
+  - id: e-cmd-status-brief
+    kind: command
+    question: "Show branch and per-path state in the compact form used by the Bash lesson."
+    accept:
+      - git status --short --branch
+    pattern: '^git status --short --branch$'
+    explain: "Short status adds the branch line and one two-character state per path. The lesson uses it to find the detail behind prompt markers."
+
+  - id: e-zsh-completion-owned
+    question: "A new Git command appears in `git help -a` but not in Zsh completion. Why can that happen?"
+    options:
+      - text: "Zsh's `_git` keeps its own command catalogue, updated on Zsh's release schedule"
+        correct: true
+      - "Zsh asks Git only for commands that have a manual page"
+      - "`compinit` disables commands unknown to the Git configuration"
+      - "Git completion reads only the current branch's reflog"
+    explain: "Zsh's completion catalogue is hard-coded in `_git_commands`; it does not ask Git for the latest list at completion time. Its descriptions are useful, but the list can lag behind Git."
+
+  - id: e-zsh-untracked-hook
+    question: "With `check-for-changes` enabled, a new untracked file does not change the `vcs_info` message. What is the lesson's explanation?"
+    options:
+      - text: "The staged and unstaged fields compare HEAD, index and working tree; an untracked path is in neither comparison"
+        correct: true
+      - "The Git backend only refreshes after a second call to `vcs_info`"
+      - "`check-for-changes` deliberately ignores all changes under the repository root"
+      - "Untracked paths are reported only by the `%c` staged field"
+    explain: "`%c` and `%u` report changes on either side of the index, so an untracked path is outside both. A `set-message` hook can fill `%m` after checking `git ls-files --others --exclude-standard`."
+
+  - id: e-zsh-actionformats
+    question: "You customised `formats` but left `actionformats` at its default. What happens when a merge is in progress?"
+    options:
+      - text: "`vcs_info` switches to the separate default action format"
+        correct: true
+      - "It appends the action name to the custom format"
+      - "It keeps the custom format because action formats apply only to rebases"
+      - "It reports an empty message until the merge ends"
+    explain: "`actionformats` is a separate template selected whenever the backend finds an operation in progress. Set it too if the prompt should keep its shape during a conflict."
+
+  - id: e-zsh-detached-quiet
+    question: "Detached HEAD, what does `git symbolic-ref -q --short HEAD` print and return?"
+    options:
+      - text: "Nothing, with status 1"
+        correct: true
+      - "`HEAD`, with status 0"
+      - "A fatal error, with status 128"
+      - "The tag name, with status 0"
+    explain: "Detached HEAD is not a symbolic branch ref. `-q` suppresses the fatal error and leaves the ordinary no-answer status 1; without `-q`, Git prints a fatal error and exits 128."
+
+  - id: e-zsh-prompt-subst
+    question: "What does `precmd_functions+=(vcs_info)` accomplish in the Zsh prompt setup?"
+    options:
+      - text: "Runs `vcs_info` before each prompt so its message variable stays current"
+        correct: true
+      - "Enables parameter expansion in `PROMPT`"
+      - "Loads the `_git` completion function into `fpath`"
+      - "Adds a hook that reports untracked paths in `%m`"
+    explain: "Zsh calls functions in `precmd_functions` before drawing a prompt. `prompt_subst` handles parameter expansion inside the prompt string; the hook is a separate mechanism."
+
+  - id: e-cmd-zsh-editor
+    kind: command
+    question: "Ask `vcs_info` to use the Git backend, for every backend context."
+    accept:
+      - 'zstyle ":vcs_info:*" enable git'
+      - "zstyle ':vcs_info:*' enable git"
+    pattern: '^zstyle ("|\x27):vcs_info:\*("|\x27) enable git$'
+    explain: "The `enable` style limits the backends `vcs_info` probes. The broad `:vcs_info:*` context applies the setting to all backends, while the format style can be narrower."
+
+  - id: e-pwsh-exit-code
+    question: "A PowerShell script tests `$?` after `git diff --quiet`. What important distinction has it lost?"
+    options:
+      - text: "The numeric exit code that distinguishes a difference from a command failure"
+        correct: true
+      - "Whether Git wrote anything to standard error"
+      - "The current branch name"
+      - "Whether the command used `--quiet`"
+    explain: "`$?` is only a boolean, while `$LASTEXITCODE` preserves the number. For `git diff --quiet`, 1 means a difference and other nonzero values can mean the command itself failed."
+
+  - id: e-pwsh-rename-z
+    question: "In version 2 status with `-z`, what follows a rename entry's `2` record?"
+    options:
+      - text: "A second NUL-separated record containing the original path"
+        correct: true
+      - "A tab and the original path in the same record"
+      - "Nothing; the original path is omitted"
+      - "A second `2` entry for the destination path"
+    explain: "With `-z`, pathnames are unquoted and records use NUL separators. For a rename, the original and destination paths are separate records, so a parser must consume the extra one."
+
+  - id: e-pwsh-merge-status
+    question: "A parser wants to know from `git status --porcelain=v2 --branch` whether a merge conflict exists. What should it inspect?"
+    options:
+      - text: "An entry beginning with `u`; version 2 has no merge-in-progress header"
+        correct: true
+      - "A `# branch.head` value of `merging`"
+      - "A `# branch.ab` line with two non-zero values"
+      - "A `# merge.head` header"
+    explain: "Version 2 branch headers describe the commit, branch, upstream and ahead/behind counts. A conflicted path has a `u` entry; resolved conflicts may require checking merge state files instead."
+
+  - id: e-pwsh-attributes
+    question: "Which line-ending policy follows the repository to the next contributor?"
+    options:
+      - text: "A committed `.gitattributes` rule such as `*.txt text eol=crlf`"
+        correct: true
+      - "The contributor's global `core.autocrlf` setting"
+      - "A local `core.autocrlf` setting in the current clone"
+      - "A one-time `git add --renormalize` operation"
+    explain: "`core.autocrlf` is machine configuration. A committed attribute travels with the repository and states the policy for everyone; renormalising once records bytes, not a policy."
+
+  - id: e-pwsh-porcelain-record
+    question: "What does `git status --porcelain=v2 -z` guarantee about pathname records?"
+    options:
+      - text: "Paths are emitted without quoting and separated by NUL bytes"
+        correct: true
+      - "Paths are shell-escaped and separated by tabs"
+      - "Only tracked paths are included"
+      - "Every changed path appears on one newline-terminated line"
+    explain: "The `-z` form removes quoting and uses NUL terminators, so spaces, newlines and arrow characters inside names do not become separators."
+
+  - id: e-cmd-diff-quiet
+    kind: command
+    question: "Ask Git to report a difference using its exit status and no diff output."
+    accept:
+      - git diff --quiet
+    pattern: '^git diff --quiet$'
+    explain: "The quiet form prints nothing and exits 1 if a difference exists, 0 if there is none. Scripts use the exit status as the answer."
+
+  - id: e-editor-selection
+    question: "What does `git var GIT_EDITOR` answer that `git config get core.editor` does not?"
+    options:
+      - text: "The editor Git would actually run after considering its effective sources"
+        correct: true
+      - "Only the value stored in the global Git configuration"
+      - "The editor that wrote the latest commit message"
+      - "Whether the configured editor executable exists on disk"
+    explain: "`git var GIT_EDITOR` resolves the effective editor choice. `git config get core.editor` checks just one source, and the selected command's existence is tested only when Git tries to run it."
+
+  - id: e-editor-wait-flag
+    question: "A windowed editor opens from `git commit`, but Git aborts before the message is typed. What is the underlying mistake?"
+    options:
+      - text: "The editor command returned before the window saved the message, so Git read the unchanged template"
+        correct: true
+      - "Git watches the message file and timed out before its next refresh"
+      - "The index was not staged before the editor opened"
+      - "Git reads the message before launching the editor in all cases"
+    explain: "Git waits for the editor process, then reads the message file. A windowed command without its waiting flag returns immediately, so Git sees the unchanged template and aborts it as empty."
+
+  - id: e-editor-recovery
+    question: "An editor wrote a message to `.git/COMMIT_EDITMSG` and then exited unsuccessfully. How can the message be committed without retyping it?"
+    options:
+      - text: "`git commit -F .git/COMMIT_EDITMSG`"
+        correct: true
+      - "`git commit --amend --no-edit`"
+      - "`git rebase --edit-todo .git/COMMIT_EDITMSG`"
+      - "`git restore --staged .git/COMMIT_EDITMSG`"
+    explain: "Git leaves the message file behind after an editor failure. `-F` takes the commit message from that file, allowing the staged change to be committed without typing the message again."
+
+  - id: e-editor-sequence-setting
+    question: "`core.editor` works for commit messages, but an interactive rebase opens its todo file in another editor. Which setting chain controls that todo?"
+    options:
+      - text: "`GIT_SEQUENCE_EDITOR`, then `sequence.editor`, then the effective `GIT_EDITOR`"
+        correct: true
+      - "`GIT_EDITOR`, then `core.editor`, then `EDITOR`"
+      - "`core.pager`, then `sequence.editor`, then `VISUAL`"
+      - "`VISUAL`, then `GIT_SEQUENCE_EDITOR`, then the compiled default"
+    explain: "Interactive rebase has a separate sequence editor. It falls back to the message editor only when neither sequence-specific setting is present."
+
+  - id: e-editor-index-lock
+    question: "An editor crash leaves `.git/index.lock`, and later Git commands refuse to write. What is the safe recovery order?"
+    options:
+      - text: "Make sure no Git process is still running, then remove the stale lock file"
+        correct: true
+      - "Remove the lock immediately, then let the active editor finish"
+      - "Run `git reset --hard` to overwrite the lock"
+      - "Rename `.git/index` so Git creates a new one"
+    explain: "The lock prevents concurrent index writers. Confirm first that no process is holding it; removing a live lock can let two writers corrupt the index."
+
+  - id: e-cmd-editor-recover
+    kind: command
+    question: "Commit using an existing message file instead of opening an editor."
+    accept:
+      - git commit -F .git/COMMIT_EDITMSG
+    pattern: '^git commit -F \.git/COMMIT_EDITMSG$'
+    explain: "`-F` reads the message from the named file. Git leaves `.git/COMMIT_EDITMSG` available after a failed editor run."
+
+practical:
+  tasks:
+    - id: p-editor-range-merge
+      title: Selected range and merge resolution
+      goal: |
+        The repository at `/home/learner/lab/exam-range-merge/project` starts on `main` with two edits to `list.txt`; the `evening` branch changes `show.txt` against `main`.
+
+        Merge `evening` and resolve `show.txt` to these exact lines: `title: the spring show`, `opens: ten`, `closes: nine`, `staff: two`. Commit with the message `Merge branch 'evening'`. Then stage only the first edit in `list.txt`, leaving the second edit unstaged.
+
+        The finished repository must have a merge commit on `main` with two parents, no unmerged entries, and `list.txt` still split between staged and unstaged work. A merge refuses to start while the selected edit is already staged, so the order matters.
+      hints:
+        - "Use `git diff -U1` to build a patch with small context."
+        - "`git apply --cached` changes the index without changing the working file."
+        - "After writing the resolution, `git add` the path and use `git commit --no-edit`."
+      folder: /home/learner/lab/exam-range-merge/project
+      setup: |
+        [ -d /home/learner/lab/exam-range-merge/project ] || {
+          mkdir -p /home/learner/lab/exam-range-merge/project
+          cd /home/learner/lab/exam-range-merge/project
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf 'one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\n' > list.txt
+          printf 'title: the spring show\nopens: ten\ncloses: five\n' > show.txt
+          git add list.txt show.txt
+          git commit -q -m 'the first plan'
+          git switch -q -c evening
+          printf 'title: the spring show\nopens: ten\ncloses: nine\nstaff: two\n' > show.txt
+          git add show.txt
+          git commit -q -m 'an evening timetable'
+          git switch -q main
+          printf 'title: the spring show\nopens: ten\ncloses: seven\nstaff: two\n' > show.txt
+          git add show.txt
+          git commit -q -m 'a later close'
+          sed -i 's/^two$/two, revised/; s/^nine$/nine, revised/' list.txt
+        }
+      checks:
+        - name: The first edit is staged and the second remains in the worktree
+          run: "git -C /home/learner/lab/exam-range-merge/project diff --cached --unified=0 -- list.txt | grep '^+two, revised$'; git -C /home/learner/lab/exam-range-merge/project diff --unified=0 -- list.txt | grep '^+nine, revised$'"
+          expect: |
+            +two, revised
+            +nine, revised
+        - name: Both staged and unstaged work remain visible
+          run: "git -C /home/learner/lab/exam-range-merge/project status --short -- list.txt"
+          expect: "MM list.txt"
+        - name: The index holds only the first selected edit
+          run: "git -C /home/learner/lab/exam-range-merge/project show :list.txt"
+          expect: |
+            one
+            two, revised
+            three
+            four
+            five
+            six
+            seven
+            eight
+            nine
+            ten
+        - name: The only staged path is the selected file
+          run: "git -C /home/learner/lab/exam-range-merge/project diff --cached --name-only"
+          expect: "list.txt"
+        - name: The resolved show keeps the incoming close and shared staff line
+          run: "git -C /home/learner/lab/exam-range-merge/project show HEAD:show.txt"
+          expect: |
+            title: the spring show
+            opens: ten
+            closes: nine
+            staff: two
+        - name: The requested merge is committed with both parents and no unmerged paths
+          run: "git -C /home/learner/lab/exam-range-merge/project symbolic-ref --short HEAD; git -C /home/learner/lab/exam-range-merge/project log --graph --format=%s -3; git -C /home/learner/lab/exam-range-merge/project ls-files -u | awk 'END {print NR}'; if test ! -e /home/learner/lab/exam-range-merge/project/.git/MERGE_HEAD; then printf 'merge settled\n'; fi"
+          expect: |
+            main
+            *   Merge branch 'evening'
+            |\
+            | * an evening timetable
+            * | a later close
+            |/
+            0
+            merge settled
+      solution: |
+        cd ~/lab/exam-range-merge/project
+        git merge evening
+        printf 'title: the spring show\nopens: ten\ncloses: nine\nstaff: two\n' > show.txt
+        git add show.txt
+        git commit --no-edit
+        git diff -U1 -- list.txt > /home/learner/lab/exam-range-merge/all.patch
+        head -9 /home/learner/lab/exam-range-merge/all.patch > /home/learner/lab/exam-range-merge/first.patch
+        git apply --cached /home/learner/lab/exam-range-merge/first.patch
+
+    - id: p-editor-message-recovery
+      title: Message recovery after editor failure
+      goal: |
+        The repository at `/home/learner/lab/exam-editor-recovery/project` has one tracked file, `core.txt`, a staged change to its second line, and a stale `.git/index.lock`. The supplied local editor at `/home/learner/lab/exam-editor-recovery/fail-ed` writes `Recovered from the editor` to the message file and then exits unsuccessfully.
+
+        Make sure no Git process is running, then remove the stale lock. Recover and commit the staged change without retyping the message. Leave `core.txt` containing `alpha`, `beta changed`, `gamma`. The final commit subject must be `Recovered from the editor`, the commit identity must be `Ada Lovelace <ada@yard.example>`, and the worktree must be clean.
+      hints:
+        - "The editor's failed attempt leaves its buffer in `.git/COMMIT_EDITMSG`."
+        - "`git commit -F` reads a saved message file."
+        - "Make sure no Git process is running before removing `.git/index.lock`."
+      folder: /home/learner/lab/exam-editor-recovery/project
+      setup: |
+        [ -d /home/learner/lab/exam-editor-recovery/project ] || {
+          mkdir -p /home/learner/lab/exam-editor-recovery/project /home/learner/lab/exam-editor-recovery/bin
+          cd /home/learner/lab/exam-editor-recovery/project
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf 'alpha\nbeta\ngamma\n' > core.txt
+          git add core.txt
+          git commit -q -m 'the first lines'
+          printf 'alpha\nbeta changed\ngamma\n' > core.txt
+          git add core.txt
+          printf '%s\n' '#!/bin/sh' 'printf "%s\n" "Recovered from the editor" > "$1"' 'exit 1' > /home/learner/lab/exam-editor-recovery/fail-ed
+          chmod +x /home/learner/lab/exam-editor-recovery/fail-ed
+          : > .git/index.lock
+        }
+      checks:
+        - name: The saved message is the final commit subject
+          run: "git -C /home/learner/lab/exam-editor-recovery/project log -1 --format=%s"
+          expect: "Recovered from the editor"
+        - name: The failed editor buffer remains available
+          run: "head -1 /home/learner/lab/exam-editor-recovery/project/.git/COMMIT_EDITMSG"
+          expect: "Recovered from the editor"
+        - name: The changed file has the required lines
+          run: "git -C /home/learner/lab/exam-editor-recovery/project show HEAD:core.txt"
+          expect: |
+            alpha
+            beta changed
+            gamma
+        - name: Branch, subject, author and committer identify the recovered work
+          run: "git -C /home/learner/lab/exam-editor-recovery/project symbolic-ref --short HEAD; git -C /home/learner/lab/exam-editor-recovery/project log -1 --format='%s%n%an <%ae>%n%cn <%ce>'"
+          expect: |
+            main
+            Recovered from the editor
+            Ada Lovelace <ada@yard.example>
+            Ada Lovelace <ada@yard.example>
+        - name: The stale index lock is gone and the repository is clean
+          run: |
+            if test ! -e /home/learner/lab/exam-editor-recovery/project/.git/index.lock && test -z "$(git -C /home/learner/lab/exam-editor-recovery/project status --porcelain)"; then printf 'clean\n'; fi
+          expect: "clean"
+        - name: The recovered commit has one parent
+          run: "git -C /home/learner/lab/exam-editor-recovery/project log -2 --format=%s"
+          expect: |
+            Recovered from the editor
+            the first lines
+      solution: |
+        cd ~/lab/exam-editor-recovery/project
+        rm -f /home/learner/lab/exam-editor-recovery/project/.git/index.lock
+        GIT_EDITOR=/home/learner/lab/exam-editor-recovery/fail-ed git commit
+        git commit -F .git/COMMIT_EDITMSG
+
+    - id: p-bash-prompt-evidence
+      title: Bash prompt state and status
+      goal: |
+        The repository at `/home/learner/lab/exam-bash-prompt/project` starts with `core.txt` committed on `main`. Make one unstaged change to `core.txt` and create the untracked file `scratch.txt` containing `scratch`.
+
+        Use the Bash prompt library to write `/home/learner/lab/exam-bash-prompt/prompt.txt` with the prompt description using `%s` as its format, and write `/home/learner/lab/exam-bash-prompt/status.txt` with the short status output. The prompt line must be `main *%`; status must show `## main`, ` M core.txt` and `?? scratch.txt` in that order.
+      hints:
+        - "Source `/usr/lib/git-core/git-sh-prompt` from Bash."
+        - "`GIT_PS1_SHOWDIRTYSTATE` enables the asterisk and plus markers."
+        - "Set `GIT_PS1_SHOWUNTRACKEDFILES` before asking `__git_ps1` for its output."
+      folder: /home/learner/lab/exam-bash-prompt/project
+      setup: |
+        [ -d /home/learner/lab/exam-bash-prompt/project ] || {
+          mkdir -p /home/learner/lab/exam-bash-prompt/project
+          cd /home/learner/lab/exam-bash-prompt/project
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf 'alpha\nbeta\ngamma\n' > core.txt
+          git add core.txt
+          git commit -q -m 'the first lines'
+        }
+      checks:
+        - name: The prompt records both kinds of change and the configured identity
+          run: "cat /home/learner/lab/exam-bash-prompt/prompt.txt; git -C /home/learner/lab/exam-bash-prompt/project log -1 --format='%an <%ae>'"
+          expect: |
+            main *%
+            Ada Lovelace <ada@yard.example>
+        - name: Short status names the current branch
+          run: "sed -n '1p' /home/learner/lab/exam-bash-prompt/status.txt"
+          expect: "## main"
+        - name: Short status reports the modified tracked file
+          run: "sed -n '2p' /home/learner/lab/exam-bash-prompt/status.txt"
+          expect: " M core.txt"
+        - name: Short status reports the untracked file
+          run: "sed -n '3p' /home/learner/lab/exam-bash-prompt/status.txt"
+          expect: "?? scratch.txt"
+        - name: The repository change remains unstaged
+          run: "git -C /home/learner/lab/exam-bash-prompt/project diff --quiet; result=$?; if test $result -eq 1; then printf 'unstaged change\n'; fi"
+          expect: "unstaged change"
+        - name: The scratch file has the required content
+          run: "cat /home/learner/lab/exam-bash-prompt/project/scratch.txt"
+          expect: "scratch"
+      solution: |
+        cd ~/lab/exam-bash-prompt/project
+        printf 'alpha\nbeta changed\ngamma\n' > core.txt
+        printf 'scratch\n' > scratch.txt
+        bash -c '
+        . /usr/lib/git-core/git-sh-prompt
+        cd /home/learner/lab/exam-bash-prompt/project
+        GIT_PS1_SHOWDIRTYSTATE=1
+        GIT_PS1_SHOWUNTRACKEDFILES=1
+        echo "$(__git_ps1 "%s")" > /home/learner/lab/exam-bash-prompt/prompt.txt
+        git status --short --branch > /home/learner/lab/exam-bash-prompt/status.txt
+        '

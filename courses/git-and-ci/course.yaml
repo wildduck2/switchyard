@@ -1,9 +1,8 @@
 id: git-and-ci
 title: Git
 icon: git
-# an outline: no lesson is written yet, so it stays a draft, shown in `bun run dev` only
-status: draft
-order: 5
+status: published
+order: 3
 tagline: Commits, branches and the pipeline after.
 level: Beginner to advanced
 # the topics the catalog card shows under the course's name
@@ -15,7 +14,9 @@ description: >-
   lesson explains one idea, shows it with Git's real output, then checks that you can do it
   yourself. Each module ends with an exam: a timed theory part and a practical part graded in the
   sandbox.
-sandbox: { profile: linux, addons: [docker], nodes: 1 }
+# the Git part needs only Git and the four tools packaged away from it; the CI/CD lessons add
+# [docker, docker-tools] themselves, so nobody pays for an engine and act to learn to commit
+sandbox: { profile: linux, addons: [git], nodes: 1 }
 resources:
   - title: "Pro Git"
     url: https://git-scm.com/book/en/v2
@@ -36,207 +37,914 @@ resources:
 
 modules:
   - id: getting-started
-    title: "Getting started"
     part: "Git"
-    outcome: "Explain what version control does, set Git up, and make your first commits."
+    title: "Getting started"
+    outcome: "Explain distributed version control, configure Git, and create and inspect a first repository."
     lessons:
       - id: what-version-control-is
         title: "What version control is"
-        objective: "Explain what a repository, a commit and a branch are, and what Git keeps that a folder of copies doesn't."
+        objective: "Use `git init`, `git commit` and `git log --oneline` to distinguish snapshots, history and distributed repositories from folder copies and centralized version control."
+      - id: git-history-and-design
+        title: "Git history and design"
+        objective: "Use `git cat-file -p HEAD` and `git rev-parse HEAD` to connect Git's Linux and BitKeeper origins to snapshots, content addressing and local operations."
+      - id: installing-and-getting-help
+        title: "Installation, versions and help"
+        objective: "Check the toolchain with `git version --build-options`, locate Git with `command -v git`, and navigate `git help -a`, `git help -g` and `git help commit` offline."
       - id: setting-up-git
         title: "Setting up Git"
-        objective: "Set your name, email, editor and defaults, and read where each setting comes from with `git config --show-origin`."
+        objective: "Set identity, editor and initial branch with `git config set`, and diagnose effective values with `git config list --show-origin --show-scope` and `git var GIT_AUTHOR_IDENT`."
       - id: a-first-repository
         title: "A first repository"
-        objective: "Create a repository, commit files, and read `git status` and `git log`."
+        objective: "Create a project with `git init -b main`, record files with `git add` and `git commit -m`, and verify it with `git status` and `git log`."
       - id: the-three-areas
         title: "The working tree, the index and HEAD"
-        objective: "Follow a change from the working tree to the index to a commit, and compare any two of them with `git diff`."
+        objective: "Follow a change through the working tree, index and HEAD using `git diff`, `git diff --cached` and `git diff HEAD`."
+      - id: command-line-and-paths
+        title: "The command line and paths"
+        objective: "Use `git -C`, `git --git-dir`, `git --work-tree`, `--` and quoted pathspecs to target repositories and files without confusing paths with revisions."
   - id: everyday-git
-    title: "Everyday Git"
     part: "Git"
-    outcome: "Record, inspect and undo work with confidence."
+    title: "Everyday Git"
+    outcome: "Record coherent changes, inspect snapshots, and safely set aside or undo unfinished work."
     lessons:
       - id: staging-and-committing
         title: "Staging and committing"
-        objective: "Stage whole files and single hunks, write good commit messages, and amend the last commit."
+        objective: "Build focused commits with `git add -p`, `git add -A`, `git diff --cached` and `git commit --amend`, checking which staged changes enter each commit."
       - id: reading-history
         title: "Reading history"
-        objective: "Search history with `log` options, `show`, `blame` and `log -S`, and read the commit graph."
+        objective: "Read a project's changes with `git log --graph --oneline --all`, `git show`, `git blame` and `git log -S`."
       - id: undoing-changes
         title: "Undoing changes"
-        objective: "Undo with `restore`, `reset` and `revert`, and know which of them rewrite history."
+        objective: "Compare `git restore`, `git restore --staged`, `git reset --soft` and `git revert` by checking their effects on files, index and history."
       - id: ignoring-files
         title: "Ignoring files"
-        objective: "Keep files out of a repository with `.gitignore`, and find which rule ignores a file with `check-ignore`."
+        objective: "Apply `.gitignore`, repository-local excludes and global excludes, then diagnose paths with `git check-ignore -v --no-index` and `git ls-files --ignored --exclude-standard --others`."
       - id: stashing
         title: "Stashing"
-        objective: "Put unfinished work aside with `stash`, and bring it back to the same branch or another."
-  - id: branches-and-merging
-    title: "Branches and merging"
+        objective: "Save and recover unfinished changes with `git stash push -u`, `git stash list`, `git stash show -p`, `git stash apply --index` and `git stash branch`."
+      - id: moving-and-removing-files
+        title: "Moving and removing files"
+        objective: "Use `git mv`, `git rm`, `git rm --cached` and `git add -u` to distinguish filesystem changes from changes to the next snapshot."
+      - id: cleaning-with-preview
+        title: "Cleaning with a preview"
+        objective: "Use `git clean -nd`, `git clean -ndX`, `git clean -ndx` and `git clean -fd` on expendable fixtures to distinguish untracked, ignored and unrecoverable files."
+  - id: inspecting-history
     part: "Git"
-    outcome: "Work on several lines of development at once, and bring them together."
+    title: "Reading history precisely"
+    outcome: "Select revisions, search changes and explain attribution and differences without altering history."
+    lessons:
+      - id: revision-selection
+        title: "Revisions, ranges and pathspecs"
+        objective: "Resolve `HEAD~2`, `HEAD^2`, reflog selectors, `A..B` and `A...B` with `git rev-parse --verify`, `git rev-list` and `git log`."
+      - id: log-formatting-and-traversal
+        title: "Log formatting and traversal"
+        objective: "Use `git log --format`, `--date=iso-strict`, `--first-parent`, `--ancestry-path`, `--since` and `--author` to produce a reproducible history report."
+      - id: following-code-through-time
+        title: "Following code through time"
+        objective: "Find renames, string-count changes, matching changed lines and function evolution with `git log --follow`, `git log -S`, `git log -G` and `git log -L`."
+      - id: blame-and-last-modified
+        title: "Attribution without blame"
+        objective: "Compare `git blame -w -M -C`, `git annotate`, `git blame --ignore-revs-file` and experimental `git last-modified --recursive` on refactored files."
+      - id: diffs-for-review
+        title: "Diffs for review"
+        objective: "Review changes with `git diff --word-diff`, `--color-moved`, `--find-renames`, `--diff-algorithm=patience` and `--check`, and invoke a terminal `git difftool --no-prompt`."
+      - id: searching-snapshots
+        title: "Searching snapshots"
+        objective: "Search tracked files, the index and historical trees using `git grep -n`, `git grep --cached`, `git grep -e` and `git grep HEAD~1 --`."
+      - id: mailmap-and-contributors
+        title: "Canonical contributor identities"
+        objective: "Normalize aliases in `.mailmap`, verify them with `git check-mailmap --stdin`, and compare `git shortlog -sne` with `git log --use-mailmap`."
+  - id: branches-and-merging
+    part: "Git"
+    title: "Branches and merging"
+    outcome: "Manage parallel work, integrate branches and recognize the graph produced by each operation."
     lessons:
       - id: branches
         title: "Branches"
-        objective: "Create, switch, rename and delete branches, and see that a branch is a pointer to a commit."
+        objective: "Create, switch, rename and delete branches with `git branch`, `git switch -c`, `git branch -m` and `git branch -d`, then inspect pointers with `git show-ref`."
       - id: merging
         title: "Merging"
-        objective: "Merge with fast-forwards and merge commits, and read the graph each one leaves."
+        objective: "Compare `git merge --ff-only`, `git merge --no-ff` and `git merge --squash`, verifying commit parents and graph shape with `git log --graph`."
       - id: merge-conflicts
         title: "Merge conflicts"
-        objective: "Resolve conflicts by hand and with a merge tool, and read the conflict markers and the three versions behind them."
+        objective: "Inspect stages with `git ls-files -u` and `git show :1:path`, resolve with `git add` or terminal `git mergetool`, and finish or abort with `git merge --continue` or `--abort`."
       - id: rebasing
         title: "Rebasing"
-        objective: "Replay a branch onto another with `rebase`, and know when rebasing is safe and when it isn't."
+        objective: "Replay private commits with `git rebase`, resolve or skip a conflict with `--continue` or `--skip`, and return to the starting point with `--abort`."
       - id: cherry-pick-and-tags
         title: "Cherry-picking and tags"
-        objective: "Copy single commits with `cherry-pick`, and mark releases with lightweight and annotated tags."
-  - id: remotes-and-collaboration
-    title: "Remotes and collaboration"
+        objective: "Backport a commit with `git cherry-pick -x`, recover with `--abort`, and distinguish `git tag` from `git tag -a` using `git show`."
+      - id: detached-and-orphan-heads
+        title: "Detached and orphan histories"
+        objective: "Use `git switch --detach`, `git switch --orphan` and `git checkout --detach`, then retain detached commits with `git switch -c`."
+      - id: branch-management
+        title: "Branch management"
+        objective: "Audit merged, unmerged and containing branches with `git branch --merged`, `--no-merged`, `--contains`, `-vv` and `git show-branch`."
+  - id: merge-engine
     part: "Git"
-    outcome: "Work with others through shared repositories and pull requests."
+    title: "The merge engine"
+    outcome: "Predict merge bases and strategy choices, preview integrations and reuse tested conflict resolutions."
     lessons:
-      - id: remotes
-        title: "Remotes"
-        objective: "Clone, fetch, pull and push, and read remote-tracking branches and their upstreams."
-      - id: pull-requests
-        title: "Pull requests and code review"
-        objective: "Open a pull request from a branch, review one, and update it after review."
-      - id: team-workflows
-        title: "Team workflows"
-        objective: "Compare trunk-based development, feature branches and release branches, and choose one for a team."
-      - id: shared-history
-        title: "Keeping shared history clean"
-        objective: "Squash, fix up and reorder commits before sharing them, and push rewritten branches safely with `--force-with-lease`."
-  - id: git-internals
-    title: "Git internals"
-    part: "Git"
-    outcome: "Explain how Git stores everything, and recover work that looks lost."
-    lessons:
-      - id: objects
-        title: "Objects"
-        objective: "Read blobs, trees, commits and tags with `cat-file`, and build a commit by hand with the plumbing commands."
-      - id: refs-and-the-reflog
-        title: "Refs and the reflog"
-        objective: "Read refs, HEAD and the reflog, and use the reflog to find where a branch used to point."
-      - id: packfiles-and-gc
-        title: "Packfiles and garbage collection"
-        objective: "See loose objects packed, and know when unreachable objects are deleted for good."
-      - id: recovering-lost-work
-        title: "Recovering lost work"
-        objective: "Recover a deleted branch, a bad reset and a dropped stash."
+      - id: merge-bases-and-ancestry
+        title: "Merge bases and ancestry"
+        objective: "Use `git merge-base --all`, `--is-ancestor` and `--fork-point` to explain ordinary and criss-cross merge bases on prepared graphs."
+      - id: ort-and-strategy-options
+        title: "ort and strategy options"
+        objective: "Compare `git merge -s ort`, `-Xours`, `-Xtheirs`, `-Xrenormalize` and `-Xfind-renames=50%`, including the Git 2.53 `recursive` alias for `ort`."
+      - id: special-merge-strategies
+        title: "Special merge strategies"
+        objective: "Run `git merge -s ours`, `-s resolve`, `-s octopus` and `-s subtree` on suitable fixtures and distinguish whole-tree replacement from conflict preferences."
+      - id: previewing-merges
+        title: "Previewing merges without checkout"
+        objective: "Use `git merge-tree --write-tree`, inspect its output with `git cat-file`, and distinguish clean, conflicted and invalid-input exit statuses without changing the index."
+      - id: conflict-styles-and-renames
+        title: "Conflict styles and rename conflicts"
+        objective: "Set `merge.conflictStyle=zdiff3`, inspect `git diff --cc`, and resolve rename/delete, modify/delete, add/add, binary and file/directory conflicts."
+      - id: rerere-resolutions
+        title: "Reusing conflict resolutions"
+        objective: "Enable `rerere.enabled`, inspect `git rerere status` and `git rerere diff`, reuse a resolution and remove a wrong one with `git rerere forget`."
+      - id: merge-messages-and-reverts
+        title: "Merge messages and reversions"
+        objective: "Generate a message with `git fmt-merge-msg`, revert a merge with `git revert -m 1`, and verify the effect of reverting that revert before reintegration."
   - id: advanced-git
-    title: "Advanced Git"
     part: "Git"
-    outcome: "Use the tools for large repositories and hard problems."
+    title: "Advanced Git: a first working pass"
+    outcome: "Apply advanced tools to a small project before studying their storage, policy and scaling details."
     lessons:
       - id: interactive-rebase
         title: "Interactive rebase"
-        objective: "Edit, split, squash and reorder commits with `rebase -i`, and use autosquash."
+        objective: "Edit, split and reorder private commits using `git rebase -i`, `git reset HEAD^`, `git commit --fixup` and `git rebase -i --autosquash`."
       - id: bisect
         title: "Finding bugs with bisect"
-        objective: "Find the commit that broke something with `bisect`, by hand and with a test script."
+        objective: "Find a regression with `git bisect start`, `git bisect good`, `git bisect bad`, `git bisect run` and `git bisect reset`."
       - id: worktrees
         title: "Worktrees"
-        objective: "Check out several branches at once with `worktree`, and clean them up."
+        objective: "Work on two branches with `git worktree add`, inspect them with `git worktree list --porcelain`, and remove an expendable tree with `git worktree remove`."
       - id: submodules-and-subtrees
         title: "Submodules and subtrees"
-        objective: "Include another repository with a submodule and with a subtree, and compare the two."
+        objective: "Add a dependency from a local bare repository using `git submodule add` with a command-scoped file transport allowance and `git subtree add --prefix`, then compare recorded history."
       - id: hooks
         title: "Hooks"
-        objective: "Run checks before commits and pushes with hooks, and share them with a team."
+        objective: "Install `pre-commit` and `pre-push` hooks through `git config set core.hooksPath`, then verify rejection with `git commit` and a push to a local bare repository."
       - id: large-repositories
         title: "Large repositories"
-        objective: "Work with large repositories using sparse checkout, partial clones and Git LFS."
+        objective: "Compare `git sparse-checkout set`, `git clone --filter=blob:none` from a filter-enabled local bare repository and `git lfs track` against full checkout and ordinary blobs."
+      - id: reviewing-a-revised-series
+        title: "Reviewing a revised series"
+        objective: "Use `git range-diff`, `git cherry -v` and `git patch-id --stable` to distinguish a rewritten patch series from changed behavior."
+  - id: rewriting-history
+    part: "Git"
+    title: "Rewriting private and shared history"
+    outcome: "Restructure commit series deliberately and verify that collaborators can recover from rewritten branches."
+    lessons:
+      - id: rebase-onto-and-root
+        title: "Moving commit ranges"
+        objective: "Use `git rebase --onto` and `git rebase -i --root` to transplant selected commits and edit the initial commit without retaining unwanted ancestry."
+      - id: rebase-merges-and-refs
+        title: "Rebasing branches with structure"
+        objective: "Compare `git rebase --rebase-merges` and `git rebase --update-refs`, checking which merge topology and branch tips survive."
+      - id: fixups-and-exec-checks
+        title: "Fixups and checks at each commit"
+        objective: "Create `git commit --fixup=amend:` and `--fixup=reword:` commits, then use `git rebase -i --autosquash --exec` to keep the final series testable."
+      - id: editing-messages-and-authorship
+        title: "Messages, authorship and trailers"
+        objective: "Use `git commit --amend --reset-author`, `git interpret-trailers --parse` and `git interpret-trailers --in-place --trailer` to repair metadata and validate structured trailers."
+      - id: sequencer-and-conflict-recovery
+        title: "Recovering interrupted rewrites"
+        objective: "Diagnose sequencer state with `git status`, retain a rescue ref, and distinguish `git rebase --abort`, `--quit` and `git cherry-pick --abort`."
+      - id: lease-races-and-coordination
+        title: "Lease races and coordinated rewrites"
+        objective: "Use two clones of a local bare repository to test `git push --force-with-lease=refs/heads/topic:<expected>` and prove a stale lease rejects another author's update."
+      - id: replaying-without-worktrees
+        title: "Experimental replay without checkout"
+        objective: "Run Git 2.53 `git replay --onto --ref-action=print` on a disposable bare repository, inspect proposed updates and compare atomic application with `git update-ref --stdin`."
+  - id: undo-and-recovery
+    part: "Git"
+    title: "Undo and lost-work recovery"
+    outcome: "Recover every class of Git-recorded work and identify when unrecorded or pruned data requires an external backup."
+    lessons:
+      - id: reset-demystified
+        title: "Reset demystified"
+        objective: "Compare `git reset --soft`, `--mixed`, `--hard`, `--merge` and `--keep` on expendable snapshots, recording each effect on HEAD, the index and local edits."
+      - id: selective-restore-and-checkout
+        title: "Selective restore and legacy checkout"
+        objective: "Recover selected paths and hunks with `git restore --source --staged --worktree`, `git restore -p` and legacy `git checkout <rev> -- <path>`."
+      - id: rescuing-commits-and-branches
+        title: "Lost branches, resets and amendments"
+        objective: "Recover deleted branches, detached commits, bad resets, amendments and rebases using `git reflog --all`, `ORIG_HEAD`, `git branch rescue` and `git cherry-pick`."
+      - id: lost-stashes-and-staged-blobs
+        title: "Dropped stashes and staged blobs"
+        objective: "Find dropped stash commits and overwritten staged blobs with `git fsck --no-reflogs --unreachable`, inspect them with `git cat-file -p`, and restore a stash with `git stash store`."
+      - id: undoing-published-changes
+        title: "Undoing published changes"
+        objective: "Use `git revert --no-commit`, `git revert --continue` and `git push` to repair a shared local bare repository without discarding collaborators' commits."
+      - id: unrecorded-and-pruned-work
+        title: "Unrecorded files and expired objects"
+        objective: "Compare `git fsck --lost-found` results for staged, unstaged, cleaned and deliberately pruned fixtures, recovering unrecorded data only from supplied editor history or filesystem backups."
+      - id: remote-loss-and-corrupt-metadata
+        title: "Remote loss and damaged metadata"
+        objective: "Restore lost remote refs from a surviving clone with `git push`, rebuild a disposable damaged index with `git read-tree HEAD`, and verify restored objects from a backup with `git fsck --full`."
+  - id: remotes-and-collaboration
+    part: "Git"
+    title: "Remotes and collaboration"
+    outcome: "Collaborate through local bare remotes, review proposed changes and choose explicit integration policies."
+    lessons:
+      - id: remotes
+        title: "Remotes"
+        objective: "Create a shared fixture with `git clone --bare`, then use two `file://` clones to practice `git remote -v`, `git fetch`, `git pull --ff-only` and `git push -u`."
+      - id: pull-requests
+        title: "Pull requests and code review"
+        objective: "Simulate a PR against a local bare repository by pushing a topic branch, writing a review record, inspecting `git diff main...topic` and updating the branch after review."
+      - id: team-workflows
+        title: "Team workflows"
+        objective: "Use contributor and integrator clones of a local bare repository to compare trunk, feature, release and fork workflows with `git fetch`, `git merge` and `git cherry-pick`."
+      - id: shared-history
+        title: "Keeping shared history clean"
+        objective: "Prepare a private topic with `git rebase -i --autosquash`, compare it with `git range-diff`, and update the local bare remote with `git push --force-with-lease`."
+      - id: upstreams-and-remote-lifecycle
+        title: "Upstreams and remote lifecycle"
+        objective: "Use `git remote add`, `rename`, `set-url`, `show`, `remove`, `git branch --set-upstream-to` and `git remote prune --dry-run` against local bare remotes."
+      - id: fetch-refspecs-and-pruning
+        title: "Fetch refspecs and pruning"
+        objective: "Fetch local review refs with `git fetch origin '+refs/review/*:refs/remotes/origin/review/*'`, exclude refs with negative refspecs, and compare `--prune` with `--prune-tags`."
+      - id: push-refspecs-and-atomicity
+        title: "Push refspecs and atomicity"
+        objective: "Use `git push --dry-run`, `--atomic`, `--delete`, `--follow-tags` and explicit source:destination refspecs against a local bare repository with a rejecting receive hook."
+  - id: hosting-and-transports
+    part: "Git"
+    title: "Hosting Git on one node"
+    outcome: "Serve and secure repositories over local filesystem, SSH, Git and HTTP transports and identify the hosting layer."
+    lessons:
+      - id: bare-repositories-and-permissions
+        title: "Bare repositories and shared permissions"
+        objective: "Compare `git init --bare --shared=group`, `git clone --bare` and `git clone --mirror`, then verify read and write access with separate local Unix users."
+      - id: ssh-keys-and-host-identity
+        title: "SSH keys and host identity"
+        objective: "Generate a lab key with `ssh-keygen -t ed25519`, configure a localhost sshd and pinned known-host entry, and clone a bare repository with an `ssh://` URL."
+      - id: restricted-ssh-service
+        title: "A restricted SSH Git service"
+        objective: "Restrict a local service account with `git-shell` and `authorized_keys`, then verify `git clone`, `git fetch` and `git push` over localhost SSH while shell access is refused."
+      - id: git-daemon-on-loopback
+        title: "The Git daemon"
+        objective: "Serve an exported bare fixture with `git daemon --listen=127.0.0.1 --export-all --base-path`, clone through `git://127.0.0.1`, and verify unauthenticated read-only behavior."
+      - id: smart-http-on-loopback
+        title: "Smart HTTP"
+        objective: "Serve `git http-backend` through a supplied localhost CGI adapter, then clone and push with `git -c http.extraHeader` against test authentication and inspect the adapter's request log."
+      - id: dumb-http-and-discovery
+        title: "Dumb HTTP and repository discovery"
+        objective: "Run `git update-server-info` on a bare fixture, serve it through a local static HTTP server, and compare `git clone http://127.0.0.1` with smart HTTP discovery."
+      - id: web-frontends-and-hosted-options
+        title: "GitWeb, GitLab and hosted options"
+        objective: "Use `git ls-remote` against a local bare fixture and inspect supplied GitWeb, GitLab and provider UI captures to separate Git transport, browsing, issues, review and access management."
+      - id: server-backup-and-rejection
+        title: "Server rejection and restoration"
+        objective: "Configure `receive.denyNonFastForwards` and `receive.denyDeletes` on a local bare server, observe failed `git push` attempts and restore its refs from a verified `git bundle`."
+  - id: hosted-project-workflows
+    part: "Git"
+    title: "Hosted project workflows without GitHub access"
+    outcome: "Translate GitHub collaboration and administration into verifiable local Git operations and explicit hosting simulations."
+    lessons:
+      - id: hosted-identity-and-account-security
+        title: "Accounts, keys and account security"
+        objective: "Use `ssh-keygen -lf` and `git config get user.email` to distinguish account, authentication and commit identities, and validate a supplied account/MFA recovery fixture without creating a hosted account."
+      - id: fork-and-contribution-cycle
+        title: "Forks and contributions"
+        objective: "Create origin and fork bare repositories with `git clone --bare`, open a local JSON review record, and implement a contribution using `git push`, `git fetch upstream` and `git rebase`."
+      - id: maintainer-review-and-merge
+        title: "Maintainer review and merge choices"
+        objective: "Fetch a topic from the local fork, compare `git diff` and `git range-diff`, then enact approved merge, squash and rebase policies with Git and record resulting commit IDs in the review fixture."
+      - id: organization-teams-and-permissions
+        title: "Organizations, teams and permissions"
+        objective: "Translate a supplied organization/team permission manifest into Unix groups and local bare receive-hook rules, then test allowed and denied `git push` attempts as local identities."
+      - id: hosting-api-and-webhook-fixtures
+        title: "Hosting APIs and webhook fixtures"
+        objective: "Use `curl --fail` and `jq` against a supplied localhost mock of PR REST endpoints and signed webhook payloads, correlating review SHAs with `git rev-parse`."
+      - id: protected-branches-and-review-status
+        title: "Protected branches and review status"
+        objective: "Make a local bare `pre-receive` hook reject `git push` unless the exact proposed SHA has approval and passing status records, then prove old approvals do not authorize new commits."
+      - id: issues-discussions-and-project-metadata
+        title: "Issues, discussions and project metadata"
+        objective: "Link local issue, review and release JSON fixtures to `git log --format` trailers and `git notes`, distinguishing hosting metadata from objects copied by `git clone`."
+  - id: email-and-patches
+    part: "Git"
+    title: "Patches and email collaboration"
+    outcome: "Prepare, transport, review and integrate patch series entirely through local files and a loopback mail sink."
+    lessons:
+      - id: applying-plain-patches
+        title: "Applying plain patches"
+        objective: "Create patches with `git diff --binary`, validate with `git apply --check`, apply with `--index` or `--3way`, and reverse with `git apply -R`."
+      - id: formatting-a-series
+        title: "Formatting a patch series"
+        objective: "Use `git format-patch --cover-letter --base --range-diff -v2` to prepare a rerolled series with author metadata, dependencies and reviewer guidance."
+      - id: mailbox-application-and-recovery
+        title: "Applying mailboxes and recovering"
+        objective: "Apply a supplied mbox with `git am --3way`, inspect the current patch with `--show-current-patch`, and handle failure with `--continue`, `--skip` and `--abort`."
+      - id: mail-parsing-plumbing
+        title: "Mail parsing plumbing"
+        objective: "Split an mbox with `git mailsplit -o`, extract authors and patches with `git mailinfo`, and compare extracted messages after `git stripspace --strip-comments`."
+      - id: sending-to-a-local-mail-sink
+        title: "Sending to a local mail sink"
+        objective: "Validate recipients with `git send-email --dry-run`, then send a series using `--smtp-server=127.0.0.1 --smtp-server-port` to a supplied loopback SMTP sink and inspect captured messages."
+      - id: requesting-and-integrating-pulls
+        title: "Requesting and integrating pulls"
+        objective: "Generate `git request-pull` for a branch available on a local bare remote, fetch it as a maintainer and compare accepted patches with `git cherry -v` and `git patch-id --stable`."
+      - id: quilt-and-series-review
+        title: "Quilt series and final review"
+        objective: "Import a supplied quilt directory with `git quiltimport --patches`, review the result using `git range-diff`, and verify author and trailer preservation with `git log --format`."
+  - id: configuration-and-credentials
+    part: "Git"
+    title: "Configuration and credentials"
+    outcome: "Control Git's configuration sources, aliases, environment and credential exchange without storing real secrets."
+    lessons:
+      - id: configuration-precedence
+        title: "Configuration scopes and conditional includes"
+        objective: "Use `git config list --show-origin --show-scope`, `git config get --type=bool`, `git -c` and `includeIf` to resolve system, global, local, worktree and command overrides."
+      - id: aliases-and-shell-extensions
+        title: "Aliases and shell extensions"
+        objective: "Define ordinary and shell aliases with `git config set alias.*`, compare them with `git --exec-path` external commands, and inspect command discovery using `git help -a`."
+      - id: environment-and-discovery
+        title: "Environment and repository discovery"
+        objective: "Test `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_CONFIG_GLOBAL` and `GIT_CEILING_DIRECTORIES` with `git rev-parse --git-dir` and `git var -l` in isolated fixtures."
+      - id: credential-protocol
+        title: "The credential helper protocol"
+        objective: "Use fake localhost credentials with `git credential fill`, `approve` and `reject`, and verify helper input fields, URL matching and `credential.useHttpPath`."
+      - id: credential-cache-and-store
+        title: "Memory and disk credential helpers"
+        objective: "Compare `git credential-cache --timeout`, `git credential-cache exit` and `git credential-store --file` using fake secrets and inspect expiry, file permissions and plaintext storage."
+      - id: credential-helper-selection
+        title: "Selecting and testing helpers"
+        objective: "Configure a fixture-backed custom `credential.helper` and test `git credential fill`, distinguishing OS keychains, Git Credential Manager, askpass, SSH agents and cloud-specific helpers."
+      - id: trust-safe-directory-and-protocols
+        title: "Trust and transport restrictions"
+        objective: "Test `git -c safe.directory`, `git -c protocol.file.allow=always` and `git -c protocol.ext.allow=never` on disposable owned and foreign-owned fixtures without broad global trust overrides."
+  - id: attributes-and-portability
+    part: "Git"
+    title: "Attributes and portable repositories"
+    outcome: "Use attributes to control normalization, comparison, merging, transformation and exported artifacts."
+    lessons:
+      - id: attribute-resolution
+        title: "Attribute resolution and inspection"
+        objective: "Apply repository and per-directory `.gitattributes`, inspect `git check-attr --all --stdin`, and distinguish unspecified, set, unset and string-valued attributes."
+      - id: text-eol-and-renormalization
+        title: "Text, EOL and renormalization"
+        objective: "Set `text`, `text=auto` and `eol`, compare `core.autocrlf`, and use `git add --renormalize` and `git ls-files --eol` to verify stored and checked-out line endings."
+      - id: custom-diff-drivers
+        title: "Custom diff drivers"
+        objective: "Configure `diff.<driver>.textconv`, function headers and binary attributes, then verify rendered differences with `git diff --textconv` and `git log -L`."
+      - id: custom-merge-drivers
+        title: "Custom merge drivers"
+        objective: "Configure a deterministic `merge.<driver>.driver`, test `%O`, `%A` and `%B` inputs through `git merge`, and verify failure status and `merge.renormalize` behavior."
+      - id: clean-smudge-and-process-filters
+        title: "Clean, smudge and process filters"
+        objective: "Configure `filter.<name>.clean`, `smudge`, `required` and a supplied process-filter fixture, then compare `git hash-object --path` with `git cat-file` to verify reversible conversion."
+      - id: archive-attributes-and-provenance
+        title: "Archive attributes and provenance"
+        objective: "Apply `export-ignore` and `export-subst`, build a release with `git archive --format=tar --prefix`, and recover its source commit using `git get-tar-commit-id`."
+      - id: portable-names-modes-and-encodings
+        title: "Names, modes and encodings"
+        objective: "Use `git ls-files --stage`, `git update-index --chmod=+x` and `git diff --summary` to test executable bits, symlinks, case collisions, Unicode names and `working-tree-encoding` fixtures."
+  - id: hooks-and-policy
+    part: "Git"
+    title: "Hooks and repository policy"
+    outcome: "Implement testable client and server policies, distinguishing advisory hooks from enforced receive rules."
+    lessons:
+      - id: hook-discovery-and-execution
+        title: "Hook discovery and execution"
+        objective: "Inspect `git help hooks`, configure `core.hooksPath`, and invoke a fixture with `git hook run --ignore-missing` while verifying executability, arguments and working directory."
+      - id: commit-message-and-commit-hooks
+        title: "Commit and message hooks"
+        objective: "Exercise `pre-commit`, `prepare-commit-msg`, `commit-msg` and `post-commit` through `git commit`, testing `--no-verify` and trailer normalization with `git interpret-trailers`."
+      - id: merge-rebase-and-worktree-hooks
+        title: "Merge, rewrite and worktree hooks"
+        objective: "Log `pre-merge-commit`, `pre-rebase`, `post-checkout`, `post-merge` and `post-rewrite` arguments during `git merge`, `git rebase`, `git switch` and `git commit --amend`."
+      - id: email-hooks
+        title: "Email workflow hooks"
+        objective: "Trigger `applypatch-msg`, `pre-applypatch`, `post-applypatch` and `sendemail-validate` using `git am` and `git send-email --dry-run`, then verify rejection and notification behavior."
+      - id: push-and-receive-hooks
+        title: "Push and receive hooks"
+        objective: "Use `git push` to a local bare server to test `pre-push`, `pre-receive`, `update`, `post-receive` and `post-update`, including per-ref versus whole-push rejection."
+      - id: reference-and-checkout-hooks
+        title: "Reference transactions and deployment checkouts"
+        objective: "Observe `reference-transaction` with `git update-ref --stdin` and test `push-to-checkout` on a disposable local repository configured with `receive.denyCurrentBranch=updateInstead`."
+      - id: advanced-hook-contracts
+        title: "Specialized hook contracts"
+        objective: "Exercise a supplied `proc-receive` protocol harness and `post-index-change` with `git update-index`, then inspect `pre-auto-gc`, `fsmonitor-watchman`, `p4-changelist`, `p4-prepare-changelist`, `p4-post-changelist` and `p4-pre-submit` fixtures for their invocation contracts."
+      - id: enforced-policy-lab
+        title: "A Git-enforced policy"
+        objective: "Implement message, path and fast-forward rules with `git rev-list`, `git diff-tree` and `git merge-base --is-ancestor` in a local bare receive hook and prove client bypass cannot bypass the server."
+  - id: signing-and-releases
+    part: "Git"
+    title: "Signing and release provenance"
+    outcome: "Create and verify release identities, signed commits, tags, notes and reproducible source artifacts."
+    lessons:
+      - id: release-tags-and-description
+        title: "Release tags and descriptions"
+        objective: "Use `git tag -a`, `git tag --points-at`, `git tag --contains` and `git describe --tags --dirty --always` to distinguish release identity from a mutable branch name."
+      - id: gpg-signing
+        title: "Signing with GPG"
+        objective: "Generate disposable local GPG keys, configure `user.signingKey`, create `git commit -S` and `git tag -s`, and inspect signatures with `git log --show-signature`."
+      - id: ssh-signing
+        title: "Signing with SSH"
+        objective: "Generate a disposable SSH key, set `gpg.format=ssh` and `gpg.ssh.allowedSignersFile`, and sign commits and tags with `git commit -S` and `git tag -s`."
+      - id: verifying-trust-and-revocation
+        title: "Verifying signatures and trust"
+        objective: "Run `git verify-commit`, `git verify-tag` and `git merge --verify-signatures` against valid, unknown, expired and revoked signer fixtures, separating signature validity from identity trust."
+      - id: notes-and-rewrite-propagation
+        title: "Notes and rewritten commits"
+        objective: "Attach metadata with `git notes add`, inspect with `git notes show`, copy with `git notes copy`, and test `notes.rewriteRef` during `git commit --amend`."
+      - id: sharing-and-merging-notes
+        title: "Sharing and merging notes"
+        objective: "Fetch and push `refs/notes/*` through a local bare remote, resolve conflicting annotations with `git notes merge`, and verify which data an ordinary clone omits."
+      - id: release-manifest-and-checksums
+        title: "Release manifests and checksums"
+        objective: "Build source artifacts with `git archive`, bind checksums and `git rev-parse HEAD` into a release manifest, and verify the tag and archive with `git verify-tag` and `sha256sum -c`."
+  - id: submodules-and-vendoring
+    part: "Git"
+    title: "Submodules, subtrees and vendored dependencies"
+    outcome: "Choose and operate dependency layouts while preserving reproducibility and recoverability."
+    lessons:
+      - id: submodule-layout-and-cloning
+        title: "Submodule layout and cloning"
+        objective: "Inspect `.gitmodules`, gitlinks and absorbed gitdirs with `git ls-tree`, `git submodule status` and `git submodule absorbgitdirs`, then clone localhost dependencies with `--recurse-submodules`."
+      - id: submodule-update-policies
+        title: "Submodule update policies"
+        objective: "Compare `git submodule update --init --recursive`, `--remote`, `--merge` and `--rebase` against local bare dependencies and verify pinned versus tracking behavior."
+      - id: submodule-publishing-and-conflicts
+        title: "Publishing and merging submodule changes"
+        objective: "Use `git diff --submodule=log`, `git push --recurse-submodules=check` and `--recurse-submodules=on-demand` to a local server, then resolve divergent gitlink commits."
+      - id: submodule-moves-removal-and-recovery
+        title: "Moving, removing and recovering submodules"
+        objective: "Use `git submodule sync --recursive`, `git submodule deinit`, `git rm` and saved module refs to recover a moved URL, missing checkout and deleted local submodule work."
+      - id: subtree-import-and-updates
+        title: "Subtree import and updates"
+        objective: "Import and update a local dependency with `git subtree add --prefix --squash` and `git subtree pull`, then export local changes with `git subtree split` and `git subtree push`."
+      - id: subrepo-and-vendor-comparison
+        title: "Vendored copies and the comparison"
+        objective: "Vendor a dependency by hand with a recorded upstream commit, re-vendor an update while keeping local patches, and compare ownership, history and clone cost against submodules, subtrees and external tools such as `git subrepo`."
+      - id: dependency-policy-lab
+        title: "Dependency policy and offline builds"
+        objective: "Pin dependency SHAs, verify them with `git submodule status --recursive` and `git ls-tree`, and build from a supplied offline dependency mirror while detecting missing commits."
+  - id: sparse-and-partial
+    part: "Git"
+    title: "Sparse checkouts and partial clones"
+    outcome: "Reduce checkout and transfer cost while distinguishing sparse paths, shallow history and missing promised objects."
+    lessons:
+      - id: sparse-checkout-cone
+        title: "Cone-mode sparse checkout"
+        objective: "Use `git sparse-checkout init --cone`, `set`, `add`, `list` and `disable` to select directories and verify which tracked paths remain available in history."
+      - id: sparse-patterns-and-reapplication
+        title: "Sparse patterns and reapplication"
+        objective: "Compare cone and `git sparse-checkout set --no-cone --stdin` patterns, then resolve out-of-cone conflict files and restore sparsity with `git sparse-checkout reapply`."
+      - id: sparse-index
+        title: "The sparse index"
+        objective: "Enable `git sparse-checkout reapply --sparse-index`, inspect collapsed directory entries with `git ls-files --sparse`, and expand with `--no-sparse-index` for incompatible tools."
+      - id: partial-clone-promisors
+        title: "Partial clones and promisor remotes"
+        objective: "Configure `uploadpack.allowFilter` on a local bare server, clone via `file://` with `git clone --filter=blob:none --no-checkout`, and inspect promised objects using `git rev-list --objects --missing=print`."
+      - id: lazy-fetch-and-backfill
+        title: "Lazy fetch and bulk backfill"
+        objective: "Trigger a lazy fetch with `git show` in a localhost partial clone, then compare experimental `git backfill --sparse --min-batch-size` with `--no-sparse` using packet traces."
+      - id: shallow-clone-boundaries
+        title: "Shallow history boundaries"
+        objective: "Clone a local bare repository via `file://` using `--depth` and `--shallow-since`, deepen with `git fetch --deepen`, and restore full ancestry with `git fetch --unshallow`."
+      - id: combining-scale-controls
+        title: "Combining sparse, partial and shallow controls"
+        objective: "Combine `git clone --sparse --filter=blob:none` with sparse-index settings, compare with a shallow clone, and verify effects on `git log`, `git blame` and offline operation."
+  - id: monorepo-operations
+    part: "Git"
+    title: "Monorepo operations and worktrees"
+    outcome: "Operate large working copies and many repositories with measurable performance and explicit tooling constraints."
+    lessons:
+      - id: worktree-lifecycle-and-repair
+        title: "Worktree lifecycle and repair"
+        objective: "Use `git worktree move`, `lock`, `unlock`, `repair` and `prune --dry-run` to recover moved directories and distinguish shared refs from per-worktree state."
+      - id: worktree-configuration-and-concurrency
+        title: "Worktree configuration and concurrency"
+        objective: "Enable `extensions.worktreeConfig`, set per-worktree values with `git config --worktree`, and test branch checkout restrictions, lock files and `git worktree list --porcelain`."
+      - id: scalar-enlistments
+        title: "Scalar enlistments"
+        objective: "Use `scalar clone` against a localhost bare server, inspect `scalar list`, and compare `scalar register`, `scalar run` and `scalar unregister` with equivalent Git maintenance and sparse settings."
+      - id: status-performance-and-fsmonitor
+        title: "Status performance and filesystem monitoring"
+        objective: "Measure `git status --porcelain=v2` with Trace2, test `git update-index --test-untracked-cache` and `--untracked-cache`, and compare fsmonitor hook support with platform-limited built-in daemon support."
+      - id: lfs-and-large-binary-content
+        title: "Git LFS and large binary content"
+        objective: "Use supplied Git LFS and a loopback LFS fixture to run `git lfs track`, `git lfs push`, `git lfs fetch` and `git lfs fsck`, distinguishing pointer commits from separately backed-up objects."
+      - id: many-repositories-and-targeted-builds
+        title: "Many repositories and targeted builds"
+        objective: "Run `git for-each-repo --config` over a local repository list and select changed build roots with `git diff --name-only --merge-base`, preserving dependency-aware test selection."
+      - id: monorepo-scaling-lab
+        title: "A measured scaling plan"
+        objective: "Compare `git count-objects -vH`, `git repo structure`, clone transfer traces and status timings before and after sparse-index, partial clone, commit-graph and maintenance changes on a generated fixture."
+  - id: git-internals
+    part: "Git"
+    title: "Git internals"
+    outcome: "Explain objects, references and reachability, and use that model to inspect storage and recover history."
+    lessons:
+      - id: objects
+        title: "Objects"
+        objective: "Read blobs, trees, commits and annotated tags with `git cat-file -p`, then build a commit with `git hash-object -w`, `git mktree` and `git commit-tree`."
+      - id: refs-and-the-reflog
+        title: "Refs and the reflog"
+        objective: "Inspect refs and HEAD with `git show-ref` and `git symbolic-ref`, read prior tips with `git reflog show`, and retain a recovered commit with `git update-ref`."
+      - id: packfiles-and-gc
+        title: "Packfiles and garbage collection"
+        objective: "Compare loose and packed object counts with `git count-objects -v`, run `git gc` in a disposable fixture, and inspect pack contents with `git verify-pack -v`."
+      - id: recovering-lost-work
+        title: "Recovering lost work"
+        objective: "Recover a deleted branch, bad reset and dropped stash using `git reflog`, `git fsck --no-reflogs --unreachable`, `git branch` and `git stash store`."
+      - id: repository-layout-and-discovery
+        title: "Repository layout and discovery"
+        objective: "Locate common, worktree, object and ref storage with `git rev-parse --git-common-dir --git-dir`, `git repo info --all` and the `git help repository-layout` reference."
+      - id: object-hashes-and-formats
+        title: "Object hashes and formats"
+        objective: "Compare content-addressed headers with `git hash-object --stdin` and `git cat-file --batch`, then create disposable SHA-1 and SHA-256 repositories using `git init --object-format`."
+      - id: reachability-and-object-walks
+        title: "Reachability and object walks"
+        objective: "Use `git rev-list --objects --all`, `git rev-list --objects <candidate> --not --all` and `git fsck --unreachable` to distinguish referenced, reachable, dangling and missing objects."
+  - id: index-and-tree-plumbing
+    part: "Git"
+    title: "Index and tree plumbing"
+    outcome: "Construct snapshots and merges through plumbing while keeping experiments separate from the ordinary index."
+    lessons:
+      - id: index-entries-and-stages
+        title: "Index entries and stages"
+        objective: "Read index modes, object IDs, conflict stages and flags with `git ls-files --stage --debug`, distinguishing `--assume-unchanged` from sparse checkout's skip-worktree semantics."
+      - id: constructing-an-index
+        title: "Constructing an alternate index"
+        objective: "Use `GIT_INDEX_FILE`, `git read-tree --empty` and `git update-index --add --cacheinfo` to assemble an alternate index without modifying the normal staging area."
+      - id: trees-from-index-and-input
+        title: "Trees from an index or stream"
+        objective: "Create trees with `git write-tree` and `git mktree`, inspect nested entries with `git ls-tree -rz`, and verify their object IDs with `git cat-file -t`."
+      - id: commits-and-tag-objects
+        title: "Commit and tag objects"
+        objective: "Build parented commits with `git commit-tree -p` and annotated tag objects with `git mktag`, checking required headers and object types with `git cat-file -p`."
+      - id: exporting-index-and-blobs
+        title: "Exporting index entries and blobs"
+        objective: "Export an alternate index using `git checkout-index --all --prefix` and extract a blob with `git unpack-file`, verifying content without switching branches."
+      - id: plumbing-diff-pipeline
+        title: "The plumbing diff pipeline"
+        objective: "Compare `git diff-files`, `git diff-index --cached` and `git diff-tree -r`, then feed full-ID NUL-delimited `git diff-tree -z --raw` output to `git diff-pairs -z`."
+      - id: three-way-index-merging
+        title: "Three-way index merging"
+        objective: "Populate conflict stages with `git read-tree -m`, merge a file using `git merge-file -p`, and run `git merge-index git-merge-one-file -a` on an isolated index and worktree."
+  - id: refs-and-storage
+    part: "Git"
+    title: "Reference storage and reftable"
+    outcome: "Manage refs transactionally and understand packed refs, symbolic refs, reflogs and reftable migration."
+    lessons:
+      - id: listing-validating-and-naming-refs
+        title: "Listing, validating and naming refs"
+        objective: "Use `git for-each-ref --format --sort`, `git show-ref --verify`, `git check-ref-format --branch` and `git name-rev` to validate and report branch and tag names."
+      - id: atomic-reference-transactions
+        title: "Atomic reference transactions"
+        objective: "Use `git update-ref --stdin` with old-value guards and transaction commands to atomically create, update and delete refs while rejecting stale expected values."
+      - id: symbolic-and-pseudorefs
+        title: "Symbolic refs and operation state"
+        objective: "Read and change symbolic refs with `git symbolic-ref`, inspect `HEAD`, `FETCH_HEAD`, `MERGE_HEAD` and `ORIG_HEAD`, and distinguish pseudoref files from ordinary namespaced refs."
+      - id: packed-refs-and-optimization
+        title: "Packed refs and optimization"
+        objective: "Run `git pack-refs --all --prune` and `git refs optimize --all`, then verify loose-versus-packed precedence through `git show-ref` without editing ref files directly."
+      - id: reflog-policy-and-expiration
+        title: "Reflog policy and expiration"
+        objective: "Inspect `git reflog show --date=iso`, preview `git reflog expire --dry-run --verbose --all`, and test per-ref expiry policies only on disposable recovery fixtures."
+      - id: reftable-migration-and-verification
+        title: "Reftable migration and verification"
+        objective: "Create `git init --ref-format=reftable`, inspect `git repo info references.format`, and test `git refs migrate --ref-format=reftable --dry-run` and `git refs verify --strict` on a quiesced copy without linked worktrees."
+      - id: reference-storage-comparison
+        title: "Comparing reference backends"
+        objective: "Compare `git refs list`, `git refs exists` and `git refs optimize` across files and reftable stores, measuring ref lookup and reflog preservation after a supported migration."
+  - id: packs-and-performance
+    part: "Git"
+    title: "Packfiles and history acceleration"
+    outcome: "Inspect and build packs and indexes, then measure the effects of commit-graphs and multi-pack indexes."
+    lessons:
+      - id: pack-format-and-deltas
+        title: "Pack format and delta compression"
+        objective: "Use `git verify-pack -v` and `git cat-file --batch-check` to distinguish full and delta representations while confirming that object IDs remain unchanged."
+      - id: creating-and-indexing-packs
+        title: "Creating and indexing packs"
+        objective: "Create a pack with `git pack-objects --stdout`, index it with `git index-pack --stdin`, and inspect its object offsets with `git show-index` in isolated object stores."
+      - id: unpacking-and-pruning-duplicates
+        title: "Unpacking and pruning duplicates"
+        objective: "Expand a supplied pack into an empty object store with `git unpack-objects`, preview `git prune-packed -n`, and remove duplicate loose objects with `git prune-packed`."
+      - id: repacking-and-cruft-packs
+        title: "Repacking and cruft packs"
+        objective: "Compare `git repack -ad`, `git repack --cruft -d` and `git repack --write-bitmap-index` on disposable fixtures, checking object retention and traversal cost."
+      - id: commit-graphs-and-bloom-filters
+        title: "Commit-graphs and Bloom filters"
+        objective: "Run `git commit-graph write --reachable --changed-paths --split` and `git commit-graph verify`, then measure ancestry and path-history queries against the generated graph."
+      - id: multi-pack-index-and-bitmaps
+        title: "Multi-pack indexes and bitmaps"
+        objective: "Build `git multi-pack-index write --bitmap`, verify it, and test `git multi-pack-index repack` and `expire` while checking object reachability across packs."
+      - id: chunk-formats-and-storage-audit
+        title: "Chunk formats and storage audit"
+        objective: "Correlate local `git help format-chunk`, `format-pack`, `format-index` and `format-commit-graph` descriptions with `git verify-pack`, `git commit-graph verify` and a supplied binary-header inspector."
+  - id: maintenance-and-integrity
+    part: "Git"
+    title: "Maintenance and integrity"
+    outcome: "Schedule repository upkeep, detect corruption and distinguish safe retention from irreversible pruning."
+    lessons:
+      - id: maintenance-tasks-and-scheduling
+        title: "Maintenance tasks and scheduling"
+        objective: "Compare `git maintenance run --task=commit-graph`, `--task=loose-objects` and `--task=incremental-repack`, then inspect disposable `register`, `start`, `stop` and `unregister` scheduling state."
+      - id: garbage-collection-and-pruning
+        title: "Garbage collection and pruning"
+        objective: "Compare `git gc --auto`, `git gc --prune=<date>` and `git prune --dry-run`, and demonstrate why immediate pruning requires quiesced disposable repositories."
+      - id: fsck-and-quarantine
+        title: "Integrity checks and quarantine"
+        objective: "Run `git fsck --full --strict`, classify missing and corrupt object fixtures, and test `receive.fsckObjects` rejection and quarantine through a localhost push."
+      - id: repairing-objects-and-packs
+        title: "Repairing objects and packs"
+        objective: "Detect damage with `git verify-pack` and `git fsck`, restore exact objects from a verified local backup, and rebuild a disposable missing pack index with `git index-pack`."
+      - id: retention-and-alternates
+        title: "Retention, alternates and shared objects"
+        objective: "Compare `git clone --shared`, `--reference` and `--dissociate` from a local source, then prove donor pruning risks and remove borrowing with `git repack -a`."
+      - id: repository-diagnostics
+        title: "Repository diagnostics"
+        objective: "Collect `git bugreport --output-directory`, `git diagnose --output-directory` and `git repo structure` output from a synthetic repository, then inspect and redact paths, identities and remotes before sharing."
+      - id: integrity-and-retention-drill
+        title: "An integrity and retention drill"
+        objective: "Use `git fsck --full`, `git reflog expire --dry-run` and `git maintenance run` to diagnose a prepared repository and produce a checked backup before any destructive repair."
+  - id: protocols-and-negotiation
+    part: "Git"
+    title: "Transfer protocols and negotiation"
+    outcome: "Trace local transfers and explain advertisements, negotiation, capabilities, pack exchange and protocol limits."
+    lessons:
+      - id: packet-lines-and-capabilities
+        title: "Packet lines and capabilities"
+        objective: "Use `GIT_TRACE_PACKET=1 git ls-remote` against a loopback Git daemon and compare captured pkt-lines with `git help protocol-common` and `git help protocol-capabilities`."
+      - id: protocol-v2
+        title: "Protocol v2"
+        objective: "Compare `git -c protocol.version=0 ls-remote` and `git -c protocol.version=2 ls-remote` against localhost transport and identify capability, ls-refs and fetch exchanges in traces."
+      - id: fetch-negotiation
+        title: "Fetch negotiation"
+        objective: "Compare `git -c fetch.negotiationAlgorithm=consecutive fetch` and `skipping`, then test `git fetch --negotiation-tip` and `--negotiate-only` against a populated local bare remote."
+      - id: fetch-pack-and-send-pack
+        title: "Fetch-pack and send-pack"
+        objective: "Transfer branches between isolated local repositories with `git fetch-pack` and `git send-pack`, correlating their work with `git upload-pack` and `git receive-pack` server processes."
+      - id: http-protocol-and-tracing
+        title: "HTTP protocol and tracing"
+        objective: "Use `GIT_TRACE_CURL=1 git fetch` against the loopback CGI server to distinguish discovery, GET and POST exchanges and verify that credential-bearing traces require redaction."
+      - id: filters-shallows-and-pack-transfer
+        title: "Filters, shallow boundaries and pack transfer"
+        objective: "Trace `git fetch --filter=blob:none` and `git fetch --deepen` against a configured local bare server, identifying wants, haves, shallow boundaries, sidebands and pack data."
+      - id: transport-errors-and-security
+        title: "Transport errors and security"
+        objective: "Reproduce denied refs, unsupported filtering, broken SSH and interrupted localhost transfers with `git fetch --verbose` and `git push --porcelain`, then repair configuration and verify `git fsck`."
+  - id: bundles-and-backups
+    part: "Git"
+    title: "Bundles, backups and offline exchange"
+    outcome: "Transport and restore Git data offline while identifying everything a bundle or mirror does not preserve."
+    lessons:
+      - id: full-and-incremental-bundles
+        title: "Full and incremental bundles"
+        objective: "Create `git bundle create --all` and revision-range bundles, then inspect `git bundle list-heads` and `git bundle verify` to identify prerequisite commits."
+      - id: air-gapped-exchange
+        title: "Air-gapped exchange"
+        objective: "Clone a full bundle with `git clone`, apply incremental bundles with `git fetch`, and reject an incremental bundle whose prerequisites are absent."
+      - id: bundle-uris-and-bootstrap
+        title: "Bundle URIs and clone bootstrap"
+        objective: "Run `git clone --bundle-uri=file:///...` against a local bare remote using supplied single-bundle and bundle-list fixtures, then verify the post-bundle fetch and shallow-option incompatibilities."
+      - id: backup-scope-and-mirror-hazards
+        title: "Backup scope and mirror hazards"
+        objective: "Compare `git clone --mirror` and `git bundle create --all` with a quiesced filesystem backup, and inventory omitted hooks, config, reflogs, untracked files, LFS objects and submodule repositories."
+      - id: verified-restore-drill
+        title: "Verified restoration after total loss"
+        objective: "Restore a local bare server from a bundle plus supplied configuration and LFS backups, check `git fsck --full`, and prove a fresh `git clone --recurse-submodules` builds offline."
+      - id: bundle-format-and-chain-validation
+        title: "Bundle format and prerequisite chains"
+        objective: "Read `git help format-bundle`, verify ordered incremental chains with `git bundle verify`, and compare advertised heads with `git ls-remote` on the restored repository."
+  - id: migration-and-history-repair
+    part: "Git"
+    title: "Migration and history repair"
+    outcome: "Import history, replace objects for analysis and perform deliberate repository-wide rewrites with an auditable recovery path."
+    lessons:
+      - id: foreign-systems-and-migration-plans
+        title: "Git as a client and migration planning"
+        objective: "Compare supplied SVN, CVS, Perforce, Mercurial and Bazaar histories with `git log` and `git ls-tree` on their Git imports, specifying author, branch, tag and empty-directory conversion checks."
+      - id: fast-import-and-export
+        title: "Fast import and export"
+        objective: "Create a repository from a supplied stream with `git fast-import --date-format=raw`, export with `git fast-export --all --export-marks`, and validate imported trees and parentage."
+      - id: importing-authors-branches-and-tags
+        title: "Importing authors, branches and tags"
+        objective: "Transform a supplied foreign-SCM export into a `git fast-import` stream, preserve mapped authors and annotated tags, and verify the result with `git for-each-ref` and `git log --format`."
+      - id: filter-repo-and-filter-branch
+        title: "Filter-repo and the filter-branch warning"
+        objective: "Use `git filter-repo --analyze` on a fresh disposable clone, inspect the installed `git help filter-branch` warning, and explain why filter-repo avoids filter-branch's correctness and performance hazards."
+      - id: extracting-and-rewriting-history
+        title: "Extracting paths and rewriting history"
+        objective: "Use `git filter-repo --path`, `--invert-paths`, `--path-rename` and `--mailmap` on separate fresh clones, then compare resulting trees, refs and commit maps."
+      - id: secret-removal-and-republication
+        title: "Secret removal and coordinated republication"
+        objective: "Remove a fake secret with `git filter-repo --replace-text`, verify all reachable history using `git rev-list` and `git grep`, and republish to a local bare server while recording credential rotation and stale-clone cleanup requirements."
+      - id: replace-objects-and-grafts
+        title: "Replace objects and grafted ancestry"
+        objective: "Create and remove analysis overlays with `git replace`, `git replace --graft` and `git replace -d`, compare `git --no-replace-objects log`, and distinguish replacement refs from permanent rewrites."
+  - id: debugging-and-automation
+    part: "Git"
+    title: "Debugging and robust Git automation"
+    outcome: "Automate regression searches and parse Git output safely without depending on presentation formats."
+    lessons:
+      - id: bisect-run-and-exit-codes
+        title: "Bisect scripts and exit codes"
+        objective: "Use `git bisect run` with a deterministic script returning good, bad and skip statuses, then inspect `git bisect log` and replay it with `git bisect replay`."
+      - id: bisect-terms-and-first-parent
+        title: "Bisect terms, paths and first-parent history"
+        objective: "Use `git bisect start --first-parent`, custom `--term-old` and `--term-new` values, and path restrictions to isolate a regression while recognizing untestable commits."
+      - id: bisect-without-checkout
+        title: "Bisect without checkout"
+        objective: "Use `git bisect start --no-checkout`, inspect `BISECT_HEAD` with `git show`, and drive a supplied object-level predicate without altering the working tree."
+      - id: robust-machine-output
+        title: "Robust machine-readable output"
+        objective: "Parse `git status --porcelain=v2 -z`, `git diff --name-status -z`, `git ls-files -z` and `git for-each-ref --format` against filenames containing whitespace and newlines."
+      - id: revision-validation-and-shell-safety
+        title: "Revision validation and shell safety"
+        objective: "Validate untrusted revision inputs with `git rev-parse --verify --end-of-options`, use `--` for path boundaries, and distinguish expected nonzero `git diff --exit-code` results from command failures."
+      - id: trace2-and-performance-debugging
+        title: "Trace2 and performance debugging"
+        objective: "Capture `GIT_TRACE2_EVENT`, `GIT_TRACE_SETUP` and `GIT_TRACE_PERFORMANCE` during `git status` and a localhost `git fetch`, then identify configuration, process and traversal bottlenecks."
+      - id: command-reference-audit
+        title: "Finding the right command"
+        objective: "Use `git help -a`, `git help -g`, `git help -c` and `git column --mode=column` to classify porcelain, plumbing, guides and installed extensions and resolve a sandbox troubleshooting brief."
+  - id: environments-and-editors
+    part: "Git"
+    title: "Git in shells and editors"
+    outcome: "Use editor and shell integrations while understanding the Git operations beneath them and the limits of unavailable environments."
+    lessons:
+      - id: graphical-interfaces-and-portability
+        title: "Graphical interfaces and portability"
+        objective: "Inspect supplied gitk, git-gui and other GUI captures, reproduce their graph and staging actions with `git log --graph` and `git add -p`, and identify commands that require a desktop session."
+      - id: visual-studio-and-vscode
+        title: "Visual Studio and VS Code"
+        objective: "Stage, commit and resolve a conflict in sandbox VS Code, verify the resulting `git diff --cached` and `git log`, and map supplied Visual Studio captures to those same operations."
+      - id: jetbrains-and-sublime
+        title: "JetBrains IDEs and Sublime Text"
+        objective: "Translate supplied IntelliJ, PyCharm, WebStorm, PhpStorm, RubyMine and Sublime Git-panel traces into `git status`, `git diff`, `git commit` and `git fetch` against a local bare fixture."
+      - id: bash-completion-and-prompts
+        title: "Git in Bash"
+        objective: "Source supplied Bash completion and prompt scripts, inspect `__git_ps1`, and verify branch and dirty-state reporting with `git status --short --branch`."
+      - id: zsh-completion-and-prompts
+        title: "Git in Zsh"
+        objective: "Enable supplied Zsh `compinit` and `vcs_info` integration, compare completion with `git help -a`, and verify branch and worktree state with `git symbolic-ref --short HEAD`."
+      - id: powershell-and-posh-git
+        title: "Git in PowerShell"
+        objective: "Read supplied PowerShell and posh-git fixtures, reproduce their Git half with `git status --porcelain=v2`, map `$LASTEXITCODE` onto the exit statuses Git scripts rely on, and identify the Windows-specific line-ending, path and credential behaviour that a Linux sandbox cannot show."
+      - id: editor-integration-boundaries
+        title: "Editor integration boundaries"
+        objective: "Use `git config get core.editor`, `git config get sequence.editor` and `git -c core.editor='code --wait' commit` to verify editor waiting, refresh behavior and recovery when an editor exits unsuccessfully."
+  - id: embedding-git
+    part: "Git"
+    title: "Embedding Git in applications"
+    outcome: "Choose between subprocesses and Git libraries and verify their behavior against the same local repository fixtures."
+    lessons:
+      - id: command-line-git-from-code
+        title: "Command-line Git from an application"
+        objective: "Invoke `git -C`, `git status --porcelain=v2 -z` and `git cat-file --batch` through a supplied Python subprocess harness without a shell, handling exit status, encoding and cancellation."
+      - id: dulwich-integration
+        title: "Dulwich"
+        objective: "Use a supplied offline Dulwich harness to inspect object stores, create a commit and fetch from a local bare fixture, comparing output with `git ls-tree` and `git rev-parse`."
+      - id: git-libraries-compared
+        title: "libgit2, JGit and go-git"
+        objective: "Read what libgit2, JGit and go-git each reimplement, and choose between a library and a subprocess from their documented support for hooks, configuration, SHA-256, reftable and partial clone."
+      - id: library-compatibility-and-credentials
+        title: "Library compatibility and credentials"
+        objective: "Probe SHA-256, reftable, partial-clone and signed-commit fixtures with Dulwich and `git repo info --all`, and record where a library lags the Git that wrote the repository."
+      - id: embedding-contract-lab
+        title: "An embedding contract"
+        objective: "Build a small repository-inspection endpoint with a supplied subprocess or library harness, validate paths and revisions, and check its reported object IDs and errors against `git rev-parse --verify` and `git cat-file -e`."
   - id: ci-fundamentals
-    title: "CI fundamentals"
     part: "CI/CD"
-    outcome: "Explain what continuous integration does, and how pipelines are built from jobs, runners, caches and artifacts."
+    title: "CI fundamentals"
+    outcome: "Run reproducible local pipelines and distinguish CI mechanics from hosted scheduling, permissions and delivery policy."
+    sandbox: { addons: [git, docker, docker-tools] }
     lessons:
       - id: what-ci-is
         title: "What CI/CD is"
-        objective: "Explain continuous integration, delivery and deployment, and what each one asks of a team."
+        objective: "Use `git push` to a local bare repository and `act push --eventpath` with a supplied event fixture to distinguish integration checks, release readiness and deployment."
       - id: pipelines-and-jobs
         title: "Pipelines, stages and jobs"
-        objective: "Read a pipeline as a graph of jobs, and order jobs with dependencies."
+        objective: "Declare job dependencies with `needs`, inspect `act --list` and `act --graph`, and verify success, failure and skipped-job outcomes from a local run."
       - id: runners
         title: "Runners"
-        objective: "Explain what a runner is, and run a workflow locally in containers with `act`."
+        objective: "Run `act --job` with a preloaded Linux runner image selected by `-P`, then inspect job isolation, workspace state and exit codes without contacting GitHub."
       - id: caches-and-artifacts
         title: "Caches and artifacts"
-        objective: "Speed pipelines up with caches, and pass files between jobs with artifacts."
+        objective: "Use fixture-backed local cache steps and `act --artifact-server-path` with cached upload/download actions to distinguish disposable cache reuse from explicit job artifacts."
       - id: secrets-in-pipelines
         title: "Secrets in pipelines"
-        objective: "Pass secrets to jobs, keep them out of logs, and limit which workflows can read them."
+        objective: "Pass synthetic secrets with `act --secret-file`, test masking and missing-secret failures, and inspect logs to reject interpolation that would expose credentials."
+      - id: event-fixtures-and-reproducibility
+        title: "Event fixtures and reproducibility"
+        objective: "Pin a commit from the local bare remote with `git rev-parse`, replay it using `act --eventpath --env-file`, and verify recorded inputs, image digests and artifacts."
+      - id: local-runner-limits
+        title: "What local execution cannot prove"
+        objective: "Compare `act --dryrun` and real local results with supplied hosted-run fixtures to identify unsupported event scheduling, token authorization, concurrency and environment enforcement."
   - id: github-actions
-    title: "GitHub Actions"
     part: "CI/CD"
-    outcome: "Write workflows that test and build code on every change."
+    title: "GitHub Actions"
+    outcome: "Author and test workflow syntax and reusable automation against local events and preloaded actions."
+    sandbox: { addons: [git, docker, docker-tools] }
     lessons:
       - id: workflows-and-triggers
         title: "Workflows and triggers"
-        objective: "Write a workflow that runs on pushes, pull requests, schedules and by hand, filtered by branch and path."
+        objective: "Declare push, pull_request, schedule and workflow_dispatch triggers with branch and path filters, then use `act --eventpath` and a supplied trigger-contract checker to test fixtures without assuming hosted scheduling."
       - id: jobs-steps-and-actions
         title: "Jobs, steps and actions"
-        objective: "Combine run steps and actions, pass outputs between steps and jobs, and use expressions and contexts."
+        objective: "Combine shell steps and local actions, write `GITHUB_OUTPUT` and `GITHUB_ENV`, and verify expressions, contexts and `needs` outputs with `act --job`."
       - id: matrices
         title: "Matrices"
-        objective: "Test across versions and platforms with a matrix, with includes, excludes and fail-fast."
+        objective: "Declare matrix include, exclude and fail-fast policies, run Linux variants with `act --matrix`, and validate Windows and macOS variants against supplied schema fixtures without claiming cross-platform execution."
       - id: reusable-workflows
         title: "Reusable workflows and composite actions"
-        objective: "Share steps with a composite action and whole jobs with a reusable workflow."
+        objective: "Create local composite actions and reusable workflows with typed inputs, outputs and secrets, then invoke the supported local paths with `act --workflows` and fixture contract checks."
       - id: securing-workflows
         title: "Securing workflows"
-        objective: "Set token permissions, pin actions by commit, and keep untrusted pull requests away from secrets."
+        objective: "Lint least-privilege `permissions` and commit-pinned action references, then replay an untrusted PR fixture with `act --secret-file` containing no deployment secrets and reject unsafe interpolation with `actionlint`."
+      - id: job-services-and-containers
+        title: "Job containers and service containers"
+        objective: "Run a workflow with job and service containers through `act --job`, checking service health, network names and cleanup using preloaded images and a loopback dependency fixture."
+      - id: conditions-cancellation-and-debugging
+        title: "Conditions, cancellation and debugging"
+        objective: "Test `if`, `always()`, `failure()`, `timeout-minutes` and `continue-on-error` with `act --verbose`, and validate hosted `concurrency` intent using a supplied local state-machine fixture."
   - id: testing-in-pipelines
-    title: "Testing in pipelines"
     part: "CI/CD"
-    outcome: "Gate every change on tests, linters and coverage, and keep the pipeline fast and trusted."
+    title: "Testing in pipelines"
+    outcome: "Make local pipeline evidence a verifiable prerequisite for accepting changes into a shared repository."
+    sandbox: { addons: [git, docker, docker-tools] }
     lessons:
       - id: test-gates
         title: "Test gates"
-        objective: "Run tests on every pull request, and require them to pass before a merge."
+        objective: "Run a PR fixture with `act pull_request --eventpath`, record the exact SHA and exit status, and require that record in a local bare `pre-receive` hook before `git push` updates main."
       - id: linting-and-formatting
         title: "Linting and formatting"
-        objective: "Check style and formatting in CI, and fix it before commit with hooks."
+        objective: "Run supplied formatter, linter and `actionlint` commands through `act --job lint`, then reuse the same checks in a `pre-commit` hook and demonstrate server-side enforcement."
       - id: coverage-and-reports
         title: "Coverage and reports"
-        objective: "Measure coverage, publish test reports, and read them from a pull request."
+        objective: "Generate coverage and JUnit files with a supplied offline test harness, upload them to the local `act --artifact-server-path`, and attach their paths and thresholds to a local PR JSON record."
       - id: fast-and-reliable-pipelines
         title: "Fast and reliable pipelines"
-        objective: "Find the slowest jobs, run what can run in parallel, and track down flaky tests."
+        objective: "Use `act --job` logs and deterministic flaky-test fixtures to measure job duration, split independent tests and distinguish infrastructure retry from a reproducible regression."
+      - id: changed-paths-and-test-selection
+        title: "Changed paths and test selection"
+        objective: "Fetch local base and head SHAs, compute `git diff --name-only --merge-base`, and use a supplied dependency manifest to select affected tests while retaining required global checks."
+      - id: integration-services-and-health
+        title: "Integration services and health checks"
+        objective: "Use `act --job integration` with preloaded service images to test database readiness, migration failure and cleanup without relying on remote SaaS services."
+      - id: status-provenance-and-stale-results
+        title: "Status provenance and stale results"
+        objective: "Record `git rev-parse HEAD`, workflow hash and artifact checksums after `act`, then prove the local receive hook rejects modified or stale status records and a missing required test."
   - id: delivery
-    title: "Delivery"
     part: "CI/CD"
-    outcome: "Build, version, release and deploy software from a pipeline."
+    title: "Delivery"
+    outcome: "Build once, version and verify releases, and promote or roll back artifacts using only local infrastructure."
+    sandbox: { addons: [git, docker, docker-tools] }
     lessons:
       - id: building-artifacts
         title: "Building artifacts"
-        objective: "Build release artifacts and container images in a pipeline, and push them to a registry."
+        objective: "Run `act --job build` to produce a binary and `docker build` image from a pinned Git SHA, push to a preloaded loopback registry and record artifact checksums and image digest."
       - id: versioning-and-releases
         title: "Versioning and releases"
-        objective: "Version with SemVer, generate changelogs, and publish releases from tags."
+        objective: "Use `git tag -s`, `git describe` and `git log` to create a SemVer release and changelog, then run `act push --eventpath` on a tag fixture and write local release metadata."
       - id: deployment-strategies
         title: "Deployment strategies"
-        objective: "Compare rolling, blue-green and canary deployments, and roll back a bad release."
+        objective: "Use `act --job deploy` and a supplied local two-slot service fixture to compare rolling, blue-green and canary promotion and restore the prior recorded image digest."
       - id: environments-and-approvals
         title: "Environments and approvals"
-        objective: "Promote a build through staging to production, with approvals and per-environment secrets."
+        objective: "Promote the same artifact digest through local staging and production fixtures with `act --secret-file`, requiring a SHA-bound approval file and distinguishing it from hosted environment protection."
+      - id: artifact-verification-and-sbom
+        title: "Artifact verification and provenance"
+        objective: "Run `act --job verify` with supplied offline scanning and SBOM tools, then verify `sha256sum -c`, source tag signatures and policy thresholds before local deployment."
+      - id: release-idempotence-and-rollbacks
+        title: "Release idempotence and rollback"
+        objective: "Replay a tag event with `act --eventpath` to prove duplicate publication preserves an immutable artifact, then use the local release manifest to roll back a failed deployment."
+      - id: delivery-evidence-and-retention
+        title: "Delivery evidence and retention"
+        objective: "Archive local workflow logs, approval records and release manifests, verify them with `sha256sum -c` and `git verify-tag`, and test restore after deleting an expendable deployment fixture."
   - id: capstone
-    title: "Capstone: a full pipeline"
     part: "CI/CD"
-    outcome: "Take a small service from a bare repository to an automated pipeline that tests, releases and deploys every change."
+    title: "Capstone: a full pipeline"
+    outcome: "Take a local bare repository through reviewed changes, tested releases, deployment and recovery with complete provenance."
+    sandbox: { addons: [git, docker, docker-tools] }
     lessons:
       - id: set-up-the-repository
         title: "Set up the repository"
-        objective: "Lay out the repository, its branch rules, hooks and a contribution workflow."
+        objective: "Create a local bare origin with `git init --bare`, establish contributor clones and receive hooks, and verify branch rules and a JSON contribution/review workflow through `git push`."
       - id: build-the-pipeline
         title: "Build the pipeline"
-        objective: "Write workflows that lint, test, build and scan every change."
+        objective: "Use `act --eventpath` with preloaded tools and images to execute lint, test, build and scan jobs, then bind required status evidence to the proposed commit SHA."
+      - id: review-and-integrate
+        title: "Review and integrate"
+        objective: "Review a contributor's local PR using `git diff`, `git range-diff` and exact-SHA pipeline evidence, then merge and push only when local approval and status gates pass."
       - id: release-and-deploy
         title: "Release and deploy"
-        objective: "Release from tags, publish the image, and deploy it to a staging and a production environment."
+        objective: "Create a signed tag with `git tag -s`, run the local release workflow with `act`, publish to the loopback registry and promote the same digest through staging and production."
       - id: break-and-fix-it
         title: "Break it and fix it"
-        objective: "Find and fix a failing pipeline, a bad merge and a broken release, using history and the pipeline's logs."
+        objective: "Repair a seeded failing pipeline, bad merge and broken release using `act --verbose`, `git bisect run`, `git revert` and the prior local release manifest."
+      - id: recover-the-project
+        title: "Recover the project"
+        objective: "Restore lost branch tips and a deleted local origin from `git reflog`, `git bundle` and artifact backups, then prove `git fsck --full` and a fresh `act` run succeed."
+      - id: final-provenance-audit
+        title: "Final provenance audit"
+        objective: "Trace a deployed digest back through signed tags, `git verify-commit`, review records and local workflow artifacts, then demonstrate rejection of an unapproved SHA and rehearse rollback."

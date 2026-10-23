@@ -1,0 +1,652 @@
+id: hosted-project-workflows-exam
+title: "[[hosted-project-workflows]] exam: Hosted project workflows without GitHub access"
+intro: |
+  The practical part asks you to build a contribution from a local fork, recover a topic branch after the project moves, and leave review evidence tied to the exact commit that lands.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-account-authentication-identity
+    question: "A push is accepted over SSH, but the author address in a commit is unverified. Which identity did the service use to accept the connection?"
+    options:
+      - text: "The authentication identity, such as the SSH key matched to the account"
+        correct: true
+      - "The commit identity, because Git checks user.email before sending objects"
+      - "The account identity, because the username in a URL proves ownership"
+      - "The author and committer fields, which must match the key comment"
+    explain: "The key authenticates the connection. Git writes author and committer values without checking them; a service can link an author address to an account afterwards."
+
+  - id: e-forged-author-field
+    question: "A commit says `Night Baker <night@yard.example>`, although that person did not make it. What does Git guarantee about that author field?"
+    options:
+      - text: "Nothing: `--author` can supply that text, and Git checks no account ownership"
+        correct: true
+      - "The SSH key used for the push signed the author field"
+      - "Git accepted it only because the address is verified"
+      - "The hosting service rewrote the commit after receiving it"
+    explain: "Author and committer are claims in the commit object. A signature over the commit is what can make the claim verifiable."
+
+  - id: e-mailmap-reading
+    question: "A `.mailmap` maps an old author address to a canonical one. What changes?"
+    options:
+      - text: "Mapped output changes, while the commit objects and their hashes stay as they were"
+        correct: true
+      - "Git rewrites the author field in every matching commit"
+      - "Only future commits use the canonical address"
+      - "The address changes only after setting `log.mailmap=true`"
+    explain: "A mailmap changes how history is read, including mapped placeholders such as `%aN` and `%aE`; the underlying commit still has its original address."
+
+  - id: e-token-revocation
+    question: "A token used to push is revoked. What happens to the commits it carried?"
+    options:
+      - text: "Nothing in the commits changes; credentials authenticate connections, not stored history"
+        correct: true
+      - "The commits become unreachable until the replacement token pushes them"
+      - "Their committer email changes to the replacement token owner"
+      - "Fetch rejects the commits because their credential has expired"
+    explain: "The token is not recorded in a commit object, so rotating it changes neither bytes nor history."
+
+  - id: e-credential-reject
+    kind: command
+    question: "A credential helper is already selected. Which command tells it to remove the credential for `https://yard.example` with username `yard-keeper`?"
+    accept:
+      - "printf 'protocol=https\\nhost=yard.example\\nusername=yard-keeper\\n\\n' | git credential reject"
+    pattern: '^printf ("|\x27)protocol=https\\nhost=yard\.example\\nusername=yard-keeper\\n\\n("|\x27) \| git credential reject$'
+    explain: "`git credential reject` passes the protocol, host and username to the helper, which removes the matching stored credential."
+
+  - id: e-recovery-code-mode
+    question: "An account manifest says it issued 10 recovery codes. Which local checks match the lesson's audit?"
+    options:
+      - text: "Compare `wc -l` with the manifest count and check that `stat -c '%a'` reports `600`"
+        correct: true
+      - "Print all ten codes and compare their text with the account page"
+      - "Check that the file is `644` and has ten bytes"
+      - "Run `git status` and confirm the file is not tracked"
+    explain: "The lesson checks count and access mode without printing secrets. Mode `600` makes the file readable and writable only by its owner."
+
+  - id: e-fork-kind
+    question: "You want a fork that can diverge when the project advances. Which clone form matches the lesson?"
+    options:
+      - text: "`git clone --bare`, which copies the repository without mirror ref updates"
+        correct: true
+      - "`git clone --mirror`, which is designed to preserve independent topic branches"
+      - "An ordinary clone, because a fork must contain a working tree"
+      - "`git clone --shared`, because a fork must share its object database"
+    explain: "A mirror configures `+refs/*:refs/*` and `mirror=true`, so updates can overwrite refs. A fork is meant to diverge and uses `--bare`."
+
+  - id: e-fork-remotes
+    question: "In the contribution clone, what do `origin` and `upstream` name in this workflow?"
+    options:
+      - text: "`origin` is the fork to push to; `upstream` is the project to follow"
+        correct: true
+      - "`origin` is always the project; `upstream` is always the fork"
+      - "They are special Git permissions that control who may push"
+      - "Both names refer to the same bare repository"
+    explain: "The names are conventions, not special Git roles. The clone is made from the fork, then the project is added as `upstream`."
+
+  - id: e-fork-proposal-row
+    question: "What does a hosted proposal record point at in the local simulation?"
+    options:
+      - text: "A branch name, a base branch and a commit hash, alongside service state"
+        correct: true
+      - "A private copy of every commit in the contributor's working tree"
+      - "An index entry containing the diff and the reviewer's files"
+      - "A Git tag that is automatically created on the project"
+    explain: "The proposal is a service row pointing to work stored in repositories. Cloning the repository does not copy that row."
+
+  - id: e-fork-rebase-ancestor
+    question: "After `git rebase upstream/main`, `git rev-list --left-right --count upstream/main...specials` prints `0  2`. What does that say?"
+    options:
+      - text: "The topic has no commits missing from the base and has two commits of its own"
+        correct: true
+      - "The base has two commits missing from the topic, and the topic has none"
+      - "The two branches have no common ancestor"
+      - "The topic contains two merge commits"
+    explain: "With this three-dot count the first number is commits only on the left side and the second only on the right. Here the topic is two commits ahead."
+
+  - id: e-fork-rewrite-approval
+    kind: command
+    question: "A topic was rebased onto `upstream/main`. Push the rewritten current branch to its configured upstream while checking that the remote has not moved unexpectedly."
+    accept:
+      - git push --force-with-lease
+    pattern: '^git push --force-with-lease$'
+    explain: "`--force-with-lease` updates the fork only if its branch is still at the value this clone last saw. A rewritten commit also means an approval for its old hash is stale."
+
+  - id: e-fork-merge-base-exit
+    question: "`git merge-base --is-ancestor upstream/main specials` prints nothing and exits with status `1`. What does that establish?"
+    options:
+      - text: "The project's tip is not an ancestor of the topic, so the topic cannot fast-forward to include it"
+        correct: true
+      - "The topic is already fully merged into the project's tip"
+      - "The command found no commits in either branch"
+      - "The upstream remote is unreachable"
+    explain: "This command reports the answer with its exit status. Status `1` means the first commit is not an ancestor of the second."
+
+  - id: e-review-ref-fetch
+    question: "Why fetch a proposal into `refs/review/7/head` instead of making a local branch for it?"
+    options:
+      - text: "The ref can name the reviewed commit without making it a branch shown by `git branch`"
+        correct: true
+      - "Review refs are required for every local branch to be pushed"
+      - "Git branches cannot track a fork's commits"
+      - "The ref automatically records the reviewer's approval"
+    explain: "A review ref is a ref of its own. It can be read by Git commands while staying out of the branch list."
+
+  - id: e-review-reroll-refspec
+    question: "A contributor rewrote the proposal branch. A normal fetch refspec is rejected as non-fast-forward when updating the review ref. What change lets that ref follow the rewrite?"
+    options:
+      - text: "Prefix the source refspec with `+` to allow a forced destination update"
+        correct: true
+      - "Add `--no-tags`, so Git ignores the old commit"
+      - "Use `git pull --rebase`, which updates all review refs"
+      - "Delete the remote-tracking branch before fetching"
+    explain: "The leading plus says the destination ref may move to a non-descendant. Review refs are meant to follow a branch that can be rewritten."
+
+  - id: e-review-land-policy
+    question: "A proposal is built as merge, squash and rebase landings. The three resulting branches have different commit counts but identical tree ids. What differs?"
+    options:
+      - text: "The content is the same; the history shape and retained contributor commits differ"
+        correct: true
+      - "The files differ, but Git reports the same tree because the branches share a name"
+      - "The squash branch lost the staged files"
+      - "The merge branch is the only one that contains the proposal's content"
+    explain: "The landing policies can produce three commit shapes for the same resulting tree. Choosing a policy is about history, not file contents."
+
+  - id: e-review-squash-output
+    question: "`git merge --squash` prints `Squash commit -- not updating HEAD`. What state follows?"
+    options:
+      - text: "The changes are in the index and working tree, but no commit has been made"
+        correct: true
+      - "A merge commit was made with one parent"
+      - "The operation failed and discarded the changes"
+      - "Git is waiting for `git merge --continue` to create the squash commit"
+    explain: "Squash prepares the combined changes and leaves the commit message and commit itself to the user."
+
+  - id: e-review-merged-as
+    question: "Why does a review record keep `merged_as` after a squash landing?"
+    options:
+      - text: "The proposed head may not exist in project history after squash, so the record links it to the landed commit"
+        correct: true
+      - "The squash commit has no tree, so the record stores one"
+      - "It replaces the `head` field before the review is approved"
+      - "Git needs it to resolve the remote branch name"
+    explain: "Under squash and rebase, the proposed commit may not reach the project. `merged_as` records what the work became."
+
+  - id: e-org-permissions-server
+    question: "A bare repository has no organization hook or other rules configured. What does Git enforce about who may update its refs?"
+    options:
+      - text: "Nothing about team permissions; a hosting policy layer must add that enforcement"
+        correct: true
+      - "The author address must match the pusher's login"
+      - "Only users listed by `git config` can push"
+      - "The default bare repository protects `main` and tags"
+    explain: "Git has no users or team permission system. A bare repository accepts updates the transport can reach unless server-side policy is added."
+
+  - id: e-org-strongest-grant
+    question: "A member belongs to one team with `read` and another with `write` on the same repository. Which grant applies?"
+    options:
+      - text: "`write`, the strongest grant from any team the member belongs to"
+        correct: true
+      - "`read`, because the more restrictive team always wins"
+      - "Neither, because conflicting team grants cancel out"
+      - "`write` only on the second team's branches"
+    explain: "Grants add up by strongest permission. A member in no team has `none`, which is distinct from `read`."
+
+  - id: e-org-pre-receive
+    question: "A push changes a writable topic branch and a tag the actor may not push. The `pre-receive` hook exits non-zero. What arrives on the server?"
+    options:
+      - text: "Neither ref changes, because one `pre-receive` refusal rejects the whole push"
+        correct: true
+      - "The topic branch updates and only the tag is rejected"
+      - "The topic branch updates first, then the server rolls it back later"
+      - "Whichever ref is listed last is rejected"
+    explain: "`pre-receive` sees every proposed ref and answers for the push as a whole. One refusal sinks the full update."
+
+  - id: e-org-push-option-actor
+    question: "A local hook trusts `--push-option=actor=night-baker`. What can that claim prove in the lesson's simulation?"
+    options:
+      - text: "Nothing about authentication; a pusher can claim any login, though the option demonstrates the policy decision"
+        correct: true
+      - "The server cryptographically verified the account"
+      - "Only members of the named team can send push options"
+      - "The author of each commit has that login"
+    explain: "The push option is an unauthenticated simulation. A real service derives the trusted actor from the authenticated connection."
+
+  - id: e-org-command-push-options
+    kind: command
+    question: "Turn on the server capability required to receive push options in the bare repository at `/srv/git/yard.git`."
+    accept:
+      - git -C /srv/git/yard.git config set receive.advertisePushOptions true
+    pattern: '^git -C /srv/git/yard\.git config set receive\.advertisePushOptions true$'
+    explain: "`receive.advertisePushOptions` is off by default. The receiving repository must advertise support before a push carrying options can reach a hook."
+
+  - id: e-org-tag-permission
+    question: "The manifest says `tags_require` is `admin`, and an actor has `write`. What does the policy need for a tag update?"
+    options:
+      - text: "The actor needs `admin` for the tag, even if they can write ordinary branches"
+        correct: true
+      - "The actor can push it because every tag points to a commit"
+      - "The actor needs `read`, since tags do not contain a working tree"
+      - "No permission check applies to tag refs"
+    explain: "The manifest has separate ref rules. In the lesson's policy, tags use `tags_require`, while ordinary branches need `write`."
+
+  - id: e-api-fail-body
+    question: "A missing proposal endpoint returns HTTP 404. Which curl form exits with status 22 while keeping the JSON error body on standard output?"
+    options:
+      - text: "`curl -sS --fail-with-body`"
+        correct: true
+      - "`curl -sS --fail`"
+      - "`curl -sS -i`"
+      - "`curl -sS -o /dev/null -w '%{http_code}'`"
+    explain: "Both fail options exit 22 on an HTTP error, but `--fail-with-body` preserves the server's explanation. `--fail` discards it."
+
+  - id: e-api-check-sha
+    question: "A REST response gives a commit hash. Which Git command checks that the object exists in the local clone and reports its type?"
+    options:
+      - text: "`git cat-file -t <sha>`"
+        correct: true
+      - "`git merge-base --is-ancestor <sha> main`"
+      - "`git ls-remote <sha>`"
+      - "`git diff --check <sha>`"
+    explain: "`cat-file -t` reports the stored object's type, and fails if the object is absent. An ancestry query answers a different question."
+
+  - id: e-api-review-commit-id
+    question: "An API review record includes `commit_id`. What does that field bind the review to?"
+    options:
+      - text: "The exact commit that was reviewed, rather than every future head of the proposal"
+        correct: true
+      - "The base branch name, which stays fixed for the proposal"
+      - "The fork's remote URL"
+      - "The first commit in the repository"
+    explain: "A review names a commit hash. If the proposal head moves, an old review is not evidence about the new commit."
+
+  - id: e-api-hmac-bytes
+    question: "Why must webhook verification use the received payload bytes rather than parsed and re-serialized JSON?"
+    options:
+      - text: "The HMAC covers the exact bytes; formatting or whitespace changes produce a different digest"
+        correct: true
+      - "JSON re-serialization removes the secret from the signature"
+      - "The signature covers only the JSON field names"
+      - "The HMAC is computed from the delivery id, not the body"
+    explain: "The signature is over raw body bytes. Any change, including whitespace, changes the digest and should fail verification."
+
+  - id: e-api-forced-claim
+    question: "A signed push event says `forced: true`. Which check establishes from Git history whether the old commit is an ancestor of the new one?"
+    options:
+      - text: "Fetch the new commit, then run `git merge-base --is-ancestor <before> <after>`"
+        correct: true
+      - "Trust the payload field without fetching the commit"
+      - "Run `git status --short` in the clone"
+      - "Compare the two short hashes alphabetically"
+    explain: "The payload is the claim being checked. Once the commit is available, the ancestry test establishes whether the update was a fast-forward."
+
+  - id: e-api-post-required-fields
+    question: "A review API answers 422 with `fields are missing` and lists `state` and `commit_id`. What is missing from the request?"
+    options:
+      - text: "Required JSON fields for the review record"
+        correct: true
+      - "A Git remote-tracking branch for the API"
+      - "An annotated tag named after the review"
+      - "The webhook's HMAC secret in the request URL"
+    explain: "The local API validates the POST body and names fields it requires. `--fail-with-body` makes that explanation visible."
+
+  - id: e-gate-record-exact-sha
+    question: "A protected-branch hook finds approval and passing checks for `c712903`, but the proposed update is `495bdc2`. What happens?"
+    options:
+      - text: "The update is refused because the records do not name the exact proposed commit"
+        correct: true
+      - "It is accepted because `495bdc2` descends from the approved commit"
+      - "It is accepted if the author is unchanged"
+      - "The hook moves the existing records to the new commit automatically"
+    explain: "Approvals and check runs name commit hashes. One more commit creates a different object and requires its own evidence."
+
+  - id: e-gate-deletion-input
+    question: "A `pre-receive` input line has an all-zero new object id. What does the line represent?"
+    options:
+      - text: "A ref deletion"
+        correct: true
+      - "A new branch creation"
+      - "A ref that did not move"
+      - "A commit object that failed to transfer"
+    explain: "An all-zero new value means there is no object at the destination ref. An all-zero old value, by contrast, means creation."
+
+  - id: e-gate-push-options-failure
+    question: "A push reports `the receiving end does not support push options`, before the hook prints anything. What setting is missing on the server?"
+    options:
+      - text: "`receive.advertisePushOptions=true`"
+        correct: true
+      - "`receive.denyDeletes=false`"
+      - "`user.email` in the bare repository"
+      - "A `post-receive` hook that prints the actor"
+    explain: "Push-option support is negotiated before the hook runs. The receive repository has to advertise the capability."
+
+  - id: e-gate-ordinary-branch
+    question: "A branch is not named in the protected branch records. What does the lesson's hook do with it?"
+    options:
+      - text: "It allows the branch to move without the protected-branch approval and check rules"
+        correct: true
+      - "It refuses all branch names other than `main`"
+      - "It treats the branch as a tag"
+      - "It requires two approvals but no checks"
+    explain: "The policy leaves unlisted branches open so contributors can share work before proposing it for a protected branch."
+
+  - id: e-gate-command-record-check
+    kind: command
+    question: "Use the supplied record helper to record a successful `tests` check for commit `$A`."
+    accept:
+      - /srv/git/gate/rules/record.sh check tests $A success
+    pattern: '^/srv/git/gate/rules/record\.sh check tests (\$A|[0-9a-f]{40}) success$'
+    explain: "The check helper takes the check name, the exact commit hash, and its conclusion. The commit hash has to be the one being proposed."
+
+  - id: e-gate-deny-nonfastforward
+    question: "Which repository settings can refuse branch deletions or non-fast-forward updates for every ref, independently of a custom branch policy?"
+    options:
+      - text: "`receive.denyDeletes` and `receive.denyNonFastForwards`"
+        correct: true
+      - "`receive.advertisePushOptions` and `core.bare`"
+      - "`branch.main.remote` and `branch.main.merge`"
+      - "`user.name` and `user.email`"
+    explain: "Those receive settings apply broadly to the repository. The lesson's hook can apply similar rules only to branches the records name."
+
+  - id: e-meta-clone-boundary
+    question: "A fresh clone has a tag but no issues, release body or review comments. Is it incomplete?"
+    options:
+      - text: "No: tags are repository refs, while those records live in the hosting service database"
+        correct: true
+      - "Yes: Git clone should always copy all service metadata"
+      - "Yes: the clone needs `--mirror` to get issues"
+      - "No: issues are stored as notes but hidden by default"
+    explain: "Clones copy Git objects and fetched refs. Issues, discussions, labels, release bodies and review comments are service records."
+
+  - id: e-meta-trailer-meaning
+    question: "A commit trailer says `Fixes: #12`, but the service has no issue 12. What does Git do?"
+    options:
+      - text: "Nothing; the trailer is message text, and only a join with service records exposes the mismatch"
+        correct: true
+      - "Rejects the commit during `git commit`"
+      - "Rewrites the number to the nearest open issue"
+      - "Omits the trailer from every log format"
+    explain: "Git does not assign meaning to a trailer. Projects can enforce conventions with hooks or reports, but the object store does not."
+
+  - id: e-meta-note-ref
+    question: "Where does `git notes add -m 'text' <commit>` store its annotation?"
+    options:
+      - text: "In a blob in a tree under a notes ref, by default `refs/notes/commits`"
+        correct: true
+      - "In the commit object, changing its hash"
+      - "In `.git/notes`, outside the object database"
+      - "In the annotated tag that points at the commit"
+    explain: "A note annotates an object without changing it. Its blob is stored under a separate notes ref."
+
+  - id: e-meta-notes-fetch
+    question: "A fresh clone has branches and tags but lacks `refs/notes/commits`. What fetch brings notes over under the same names?"
+    options:
+      - text: "`git fetch origin 'refs/notes/*:refs/notes/*'`"
+        correct: true
+      - "`git fetch --tags origin`"
+      - "`git pull --rebase origin main`"
+      - "`git fetch origin refs/heads/*:refs/notes/*`"
+    explain: "The default clone refspec does not include notes. An explicit notes refspec fetches that namespace."
+
+  - id: e-meta-command-notes-push
+    kind: command
+    question: "Push every notes ref to `origin` using the explicit refspec taught in the lesson."
+    accept:
+      - "git push origin 'refs/notes/*:refs/notes/*'"
+      - 'git push origin "refs/notes/*:refs/notes/*"'
+    pattern: '^git push origin (\x27refs/notes/\*:refs/notes/\*\x27|"refs/notes/\*:refs/notes/\*")$'
+    explain: "The explicit refspec covers the notes namespace on both sides. The default push rules do not send notes automatically."
+
+  - id: e-meta-tag-release
+    question: "A repository has an annotated `v1` tag and the service has a release called `v1` with a PDF asset. What does a clone receive?"
+    options:
+      - text: "The tag object, but not the release description or attached PDF"
+        correct: true
+      - "The release record and PDF, but not the annotated tag"
+      - "Both, because the names match"
+      - "Neither, because tags need an explicit refspec"
+    explain: "A tag is a Git object and travels with a clone. A release title, body and assets are service-side records."
+
+  - id: e-meta-notes-display
+    question: "A note was written with `git notes --ref=review add`. Why does plain `git log --notes` leave it out?"
+    options:
+      - text: "That form shows the default `refs/notes/commits` namespace; ask for `--notes=review` to display this note"
+        correct: true
+      - "The note is not visible until it is pushed"
+      - "Notes in a second namespace are not attached to commits"
+      - "`git log` cannot display notes"
+    explain: "Notes refs are separate namespaces. The default display reads only the default notes ref unless another is requested."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. Each task has its own folder; finish one before preparing another.
+  tasks:
+    - id: p-local-fork
+      title: A contribution on a local fork
+      goal: |
+        `/home/learner/lab/exam-fork/project.git` is the project and `/home/learner/lab/exam-fork/fork.git` is your fork. Build a working clone at `/home/learner/lab/exam-fork/work`, with `origin` pointing to the fork and `upstream` pointing to the project.
+
+        Create branch `specials`, add `specials.md` with exactly `Monday: rye` and `Tuesday: olive` on separate lines, and make two commits with messages `Start the specials board` and `Add the Tuesday loaf`. Set the local identity to `Ada Lovelace <ada@yard.example>`, push `specials` to `origin`, and set its upstream.
+      hints:
+        - '`git clone --bare` makes a bare repository copy; compare it with `--mirror` in the lesson.'
+        - '`git remote add` gives the project clone its `upstream` remote.'
+        - '`git push -u` creates the fork branch and records tracking.'
+      folder: /home/learner/lab/exam-fork/work
+      setup: |
+        [ -d /home/learner/lab/exam-fork ] || {
+          mkdir -p /home/learner/lab/exam-fork
+          git init --bare /home/learner/lab/exam-fork/project.git
+          git init -b main /home/learner/lab/exam-fork/seed
+          cd /home/learner/lab/exam-fork/seed
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf 'The yard opens at five.\n' > yard.md
+          git add yard.md
+          git commit -m 'Start the yard book'
+          git remote add origin /home/learner/lab/exam-fork/project.git
+          git push -u origin main
+          git --git-dir=/home/learner/lab/exam-fork/project.git symbolic-ref HEAD refs/heads/main
+          git clone --bare /home/learner/lab/exam-fork/project.git /home/learner/lab/exam-fork/fork.git
+        }
+      checks:
+        - name: The project and fork remain at the same main commit
+          run: test "$(git -C /home/learner/lab/exam-fork/project.git rev-parse main)" = "$(git -C /home/learner/lab/exam-fork/fork.git rev-parse main)" && test -e /home/learner/lab/exam-fork/work/specials.md && echo both main refs match and the topic exists
+          expect: both main refs match and the topic exists
+        - name: The working clone has the fork and project remotes
+          run: git -C /home/learner/lab/exam-fork/work remote -v | sed 's/ (fetch)//; s/ (push)//' | sort -u
+          expect: |-
+            origin	/home/learner/lab/exam-fork/fork.git
+            upstream	/home/learner/lab/exam-fork/project.git
+        - name: The contribution has its own branch and two commits
+          run: git -C /home/learner/lab/exam-fork/work rev-list --count upstream/main..specials && git -C /home/learner/lab/exam-fork/work log --format=%s upstream/main..specials
+          expect: |-
+            2
+            Add the Tuesday loaf
+            Start the specials board
+        - name: The contribution file has the requested contents
+          run: git -C /home/learner/lab/exam-fork/work show specials:specials.md
+          expect: |-
+            Monday: rye
+            Tuesday: olive
+        - name: The two commits carry Ada's local identity
+          run: git -C /home/learner/lab/exam-fork/work log --format='%an <%ae>' upstream/main..specials | sort -u
+          expect: Ada Lovelace <ada@yard.example>
+        - name: The fork has the pushed branch at the clone's tip
+          run: test "$(git -C /home/learner/lab/exam-fork/fork.git rev-parse specials)" = "$(git -C /home/learner/lab/exam-fork/work rev-parse specials)" && git -C /home/learner/lab/exam-fork/work rev-parse --abbrev-ref --symbolic-full-name specials@{upstream}
+          expect: origin/specials
+        - name: The project has not received the contribution branch
+          run: git -C /home/learner/lab/exam-fork/project.git for-each-ref --format='%(refname)' refs/heads && test "$(git -C /home/learner/lab/exam-fork/fork.git rev-parse specials)" = "$(git -C /home/learner/lab/exam-fork/work rev-parse specials)" && echo fork branch matches the contribution
+          expect: |-
+            refs/heads/main
+            fork branch matches the contribution
+      solution: |
+        cd ~/lab/exam-fork
+        git clone /home/learner/lab/exam-fork/fork.git /home/learner/lab/exam-fork/work
+        git -C /home/learner/lab/exam-fork/work remote add upstream /home/learner/lab/exam-fork/project.git
+        git -C /home/learner/lab/exam-fork/work fetch upstream
+        git -C /home/learner/lab/exam-fork/work config set --local user.name "Ada Lovelace"
+        git -C /home/learner/lab/exam-fork/work config set --local user.email ada@yard.example
+        git -C /home/learner/lab/exam-fork/work switch -c specials
+        printf 'Monday: rye\n' > /home/learner/lab/exam-fork/work/specials.md
+        git -C /home/learner/lab/exam-fork/work add specials.md
+        git -C /home/learner/lab/exam-fork/work commit -m 'Start the specials board'
+        printf 'Monday: rye\nTuesday: olive\n' > /home/learner/lab/exam-fork/work/specials.md
+        git -C /home/learner/lab/exam-fork/work commit -a -m 'Add the Tuesday loaf'
+        git -C /home/learner/lab/exam-fork/work push -u origin specials
+
+    - id: p-rebase-proposal
+      title: A topic after the project moves
+      goal: |
+        `/home/learner/lab/exam-rebase/project.git` has advanced by two commits since branch `specials` was made in `/home/learner/lab/exam-rebase/work`. Rebase `specials` onto `upstream/main`, keeping its two contribution commits and the messages `Start the specials board` and `Add the Tuesday loaf`.
+
+        Prove the topic is two commits ahead and contains the same patch series, then update the fork at `origin/specials` with `--force-with-lease`. Do not move either project's or fork's `main`. Set the clone's local identity to `Ada Lovelace <ada@yard.example>` before making any commit.
+      hints:
+        - '`git fetch upstream` updates the project-tracking ref before the rebase.'
+        - '`git range-diff` compares the old and new patch series.'
+        - '`git push --force-with-lease` checks the remote ref before rewriting it.'
+      folder: /home/learner/lab/exam-rebase/work
+      setup: |
+        [ -d /home/learner/lab/exam-rebase ] || {
+          mkdir -p /home/learner/lab/exam-rebase
+          git init --bare /home/learner/lab/exam-rebase/project.git
+          git init -b main /home/learner/lab/exam-rebase/seed
+          cd /home/learner/lab/exam-rebase/seed
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf 'The yard opens at five.\n' > yard.md
+          git add yard.md
+          git commit -m 'Start the yard book'
+          git remote add origin /home/learner/lab/exam-rebase/project.git
+          git push -u origin main
+          git --git-dir=/home/learner/lab/exam-rebase/project.git symbolic-ref HEAD refs/heads/main
+          git clone --bare /home/learner/lab/exam-rebase/project.git /home/learner/lab/exam-rebase/fork.git
+          git clone /home/learner/lab/exam-rebase/fork.git /home/learner/lab/exam-rebase/work
+          cd /home/learner/lab/exam-rebase/work
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          git remote add upstream /home/learner/lab/exam-rebase/project.git
+          git switch -c specials
+          printf 'Monday: rye\n' > specials.md
+          git add specials.md
+          git commit -m 'Start the specials board'
+          printf 'Monday: rye\nTuesday: olive\n' > specials.md
+          git commit -a -m 'Add the Tuesday loaf'
+          git push -u origin specials
+          git clone /home/learner/lab/exam-rebase/project.git /home/learner/lab/exam-rebase/maintainer
+          cd /home/learner/lab/exam-rebase/maintainer
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf 'Thursday: delivery at six\n' > delivery.md
+          git add delivery.md
+          git commit -m 'Add the delivery list'
+          printf 'The yard opens at five.\nThe gate is locked at nine.\n' > yard.md
+          git commit -a -m 'Note the gate hour'
+          git push origin main
+        }
+      checks:
+        - name: The topic includes the moved upstream tip and stays two commits ahead
+          run: B=$(git -C /home/learner/lab/exam-rebase/project.git rev-parse main) && git -C /home/learner/lab/exam-rebase/work merge-base --is-ancestor "$B" specials && git -C /home/learner/lab/exam-rebase/work rev-list --left-right --count "$B...specials"
+          expect: "0\t2"
+        - name: The rebased branch keeps both contribution messages
+          run: git -C /home/learner/lab/exam-rebase/work log --format=%s upstream/main..specials && B=$(git -C /home/learner/lab/exam-rebase/project.git rev-parse main) && git -C /home/learner/lab/exam-rebase/work merge-base --is-ancestor "$B" specials && echo topic includes current base
+          expect: |-
+            Add the Tuesday loaf
+            Start the specials board
+            topic includes current base
+        - name: The contribution file has both days
+          run: git -C /home/learner/lab/exam-rebase/work show specials:specials.md && B=$(git -C /home/learner/lab/exam-rebase/project.git rev-parse main) && git -C /home/learner/lab/exam-rebase/work merge-base --is-ancestor "$B" specials && echo rebased onto project main
+          expect: |-
+            Monday: rye
+            Tuesday: olive
+            rebased onto project main
+        - name: The fork branch matches the rebased topic tip
+          run: test "$(git -C /home/learner/lab/exam-rebase/fork.git rev-parse specials)" = "$(git -C /home/learner/lab/exam-rebase/work rev-parse specials)" && B=$(git -C /home/learner/lab/exam-rebase/project.git rev-parse main) && git -C /home/learner/lab/exam-rebase/work merge-base --is-ancestor "$B" specials && echo fork follows the rebased topic
+          expect: fork follows the rebased topic
+        - name: Neither main branch was moved
+          run: git -C /home/learner/lab/exam-rebase/project.git log -1 --format=%s main && git -C /home/learner/lab/exam-rebase/fork.git log -1 --format=%s main && B=$(git -C /home/learner/lab/exam-rebase/project.git rev-parse main) && git -C /home/learner/lab/exam-rebase/work merge-base --is-ancestor "$B" specials && echo topic rebased without moving main
+          expect: |-
+            Note the gate hour
+            Start the yard book
+            topic rebased without moving main
+        - name: The two topic commits use the required local identity
+          run: git -C /home/learner/lab/exam-rebase/work log --format='%an <%ae>' upstream/main..specials | sort -u && B=$(git -C /home/learner/lab/exam-rebase/project.git rev-parse main) && git -C /home/learner/lab/exam-rebase/work merge-base --is-ancestor "$B" specials && echo based on moved main
+          expect: |-
+            Ada Lovelace <ada@yard.example>
+            based on moved main
+      solution: |
+        cd ~/lab/exam-rebase/work
+        git config set --local user.name "Ada Lovelace"
+        git config set --local user.email ada@yard.example
+        git fetch upstream
+        git range-diff 'specials@{1}...specials'
+        git rebase upstream/main
+        git rev-list --left-right --count upstream/main...specials
+        git push --force-with-lease origin specials
+
+    - id: p-protected-review
+      title: A reviewed commit on main
+      goal: |
+        `/home/learner/lab/exam-review/work` is one commit ahead of the project's bare repository at `/home/learner/lab/exam-review/project.git`. Add `The compost goes out on Thursday.` to `yard.md` and commit it as `Note the compost day`, using the local identity `Ada Lovelace <ada@yard.example>`.
+
+        Record an approval by `Day Reviewer <reviewer@yard.example>` and successful `lint` and `tests` checks for that exact commit in `reviews.txt`. Fast-forward the project's `main` to it. Leave the approval and both check results in the evidence file, one per line as `approved <full-hash>`, `lint success <full-hash>`, and `tests success <full-hash>`.
+      hints:
+        - '`git rev-parse HEAD` gives the full commit hash the review evidence must name.'
+        - '`git merge-base --is-ancestor` can prove the proposed commit is included in main.'
+        - 'Keep a separate record for each required check and the approval.'
+      folder: /home/learner/lab/exam-review/work
+      setup: |
+        [ -d /home/learner/lab/exam-review ] || {
+          mkdir -p /home/learner/lab/exam-review
+          git init --bare /home/learner/lab/exam-review/project.git
+          git init -b main /home/learner/lab/exam-review/seed
+          cd /home/learner/lab/exam-review/seed
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf 'The yard opens at five.\n' > yard.md
+          git add yard.md
+          git commit -m 'Start the yard book'
+          git remote add origin /home/learner/lab/exam-review/project.git
+          git push -u origin main
+          git --git-dir=/home/learner/lab/exam-review/project.git symbolic-ref HEAD refs/heads/main
+          git clone /home/learner/lab/exam-review/project.git /home/learner/lab/exam-review/work
+          cd /home/learner/lab/exam-review/work
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf 'The yard opens at five.\nThe gate is locked at nine.\n' > yard.md
+          git commit -a -m 'Note the gate hour'
+        }
+      checks:
+        - name: The project main contains the new commit
+          run: git -C /home/learner/lab/exam-review/project.git log -1 --format=%s main && git -C /home/learner/lab/exam-review/project.git show main:yard.md | tail -1
+          expect: |-
+            Note the compost day
+            The compost goes out on Thursday.
+        - name: The reviewed commit is in the project's main history
+          run: git -C /home/learner/lab/exam-review/project.git merge-base --is-ancestor "$(git -C /home/learner/lab/exam-review/work rev-parse HEAD)" main && echo reviewed commit is in main
+          expect: reviewed commit is in main
+        - name: The approval names the exact commit and reviewer
+          run: H=$(git -C /home/learner/lab/exam-review/work rev-parse HEAD) && grep -Fx "approved $H" /home/learner/lab/exam-review/reviews.txt >/dev/null && grep -Fx 'reviewer Day Reviewer <reviewer@yard.example>' /home/learner/lab/exam-review/reviews.txt && git -C /home/learner/lab/exam-review/work log -1 --format='%an <%ae>'
+          expect: |-
+            reviewer Day Reviewer <reviewer@yard.example>
+            Ada Lovelace <ada@yard.example>
+        - name: The lint and test results name that same commit
+          run: H=$(git -C /home/learner/lab/exam-review/work rev-parse HEAD) && grep -Fx "lint success $H" /home/learner/lab/exam-review/reviews.txt >/dev/null && grep -Fx "tests success $H" /home/learner/lab/exam-review/reviews.txt >/dev/null && echo both checks passed for the commit
+          expect: both checks passed for the commit
+        - name: The evidence file has exactly four records
+          run: wc -l < /home/learner/lab/exam-review/reviews.txt
+          expect: "4"
+        - name: Every review record names the finished commit
+          run: H=$(git -C /home/learner/lab/exam-review/work rev-parse HEAD) && grep -Fxc "approved $H" /home/learner/lab/exam-review/reviews.txt && grep -Fxc "lint success $H" /home/learner/lab/exam-review/reviews.txt && grep -Fxc "tests success $H" /home/learner/lab/exam-review/reviews.txt
+          expect: |-
+            1
+            1
+            1
+      solution: |
+        cd ~/lab/exam-review/work
+        git config set --local user.name "Ada Lovelace"
+        git config set --local user.email ada@yard.example
+        printf 'The yard opens at five.\nThe gate is locked at nine.\nThe compost goes out on Thursday.\n' > yard.md
+        git commit -a -m 'Note the compost day'
+        H=$(git rev-parse HEAD)
+        printf 'reviewer Day Reviewer <reviewer@yard.example>\napproved %s\nlint success %s\ntests success %s\n' "$H" "$H" "$H" > /home/learner/lab/exam-review/reviews.txt
+        git push origin main

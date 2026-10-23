@@ -1,0 +1,598 @@
+id: hosting-and-transports-exam
+title: "[[hosting-and-transports]] exam: Hosting Git on one node"
+intro: |
+  The practical part asks you to build a bare server and push to it, protect a server against two unsafe ref changes, and make a mirror backup that can be checked against its source.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-bare-working-tree
+    question: "`git -C yard.git config get core.bare` prints `true`. What does that tell you about `yard.git`?"
+    options:
+      - text: "The repository has no working tree; its directory holds the repository metadata itself"
+        correct: true
+      - "The repository has no commits yet"
+      - "The repository can receive pushes but cannot be cloned"
+      - "The repository stores every object as a packed file"
+    explain: "A bare repository has no checked-out project files. Commands that need a working tree refuse there."
+
+  - id: e-group-setgid
+    question: "A shared repository directory is `drwxrwsr-x` and belongs to `yardteam`. What does the `s` in the group position do?"
+    options:
+      - text: "New files and directories inherit the directory's group"
+        correct: true
+      - "Every user who enters the directory joins `yardteam`"
+      - "Git runs hooks with the group owner's identity"
+      - "Only the group owner may delete files"
+    explain: "The setgid bit on a directory keeps new repository files in the shared group; group write permission is a separate part of the mode."
+
+  - id: e-dubious-ownership
+    question: "A readable repository owned by another account refuses a clone with `fatal: detected dubious ownership`. What kind of refusal is this?"
+    options:
+      - text: "Git's safety check on running in a repository whose config may name programs"
+        correct: true
+      - "A Unix read permission failure on the object database"
+      - "A stale lock left by another clone"
+      - "A corrupt object found while checking out the files"
+    explain: "The refusal can happen even when the files are readable. The account that needs access can trust the exact path with `safe.directory`."
+
+  - id: e-mirror-all-refs
+    question: "A server has `refs/heads/main`, `refs/tags/v1` and `refs/review/1`. Which clone option makes a bare copy whose fetch tracks every ref?"
+    options:
+      - text: "`git clone --mirror`, which maps `+refs/*:refs/*`"
+        correct: true
+      - "`git clone --bare`, which maps every ref by default"
+      - "`git clone --no-checkout`, which copies every ref"
+      - "`git clone --depth 1`, which keeps the server's ref names"
+    explain: "A bare clone copies the usual branches and tags and has no fetch refspec. A mirror copies all refs and configures the all-ref mapping."
+
+  - id: e-bare-fetch-head
+    question: "After the source server moves `main`, `git fetch` in a bare clone prints `* branch HEAD -> FETCH_HEAD` and its `main` stays put. Why?"
+    options:
+      - text: "The bare clone has no fetch refspec to update `main`"
+        correct: true
+      - "A bare repository cannot fetch after its first clone"
+      - "The server changed the branch name from `main` to `HEAD`"
+      - "Fetch updates only tags in a repository without a working tree"
+    explain: "Without a refspec the fetch writes `FETCH_HEAD` but does not advance the local branch. The mirror has a refspec that follows it."
+
+  - id: e-authorized-keys
+    question: "Which file lists public keys that can authenticate to an account over SSH?"
+    options:
+      - text: "That account's `~/.ssh/authorized_keys`"
+        correct: true
+      - "The client's `~/.ssh/known_hosts`"
+      - "The repository's `objects/` directory"
+      - "The clone's `.git/config`"
+    explain: "The server reads `authorized_keys` for keys allowed in. `known_hosts` belongs to the client and checks the server's identity."
+
+  - id: e-hostkey-strict-port
+    question: "The SSH server listens at `127.0.0.1` on port `2222`. How is its host identity named in `known_hosts`?"
+    options:
+      - text: "`[127.0.0.1]:2222`"
+        correct: true
+      - "`127.0.0.1/2222`"
+      - "`127.0.0.1:2222`"
+      - "`ssh://127.0.0.1:2222`"
+    explain: "For a non-default port, the known-host entry uses the address in square brackets followed by the port."
+
+  - id: e-batchmode-prompts
+    question: "A first SSH connection runs with `-o BatchMode=yes` and an unknown host key. Why does it fail without asking?"
+    options:
+      - text: "BatchMode disables prompts, so the unknown host key cannot be approved interactively"
+        correct: true
+      - "BatchMode disables host key checking"
+      - "BatchMode only permits keys loaded into an agent"
+      - "BatchMode rejects private keys without passphrases"
+    explain: "A prompt cannot be answered in a batch job. Pin the host key before using a strict non-interactive connection."
+
+  - id: e-ssh-command-persistence
+    question: "A clone worked while `GIT_SSH_COMMAND` was set, but its later fetch cannot find the key. What stores the SSH command in the clone?"
+    options:
+      - text: "`git config set --local core.sshCommand ...`"
+        correct: true
+      - "`git remote set-url origin ...` with the private key path appended"
+      - "`git config set --global safe.directory ...`"
+      - "`git fetch --all` to copy the environment variable into the remote"
+    explain: "The environment variable applies only to that command. Local `core.sshCommand` or an SSH config Host block makes the key choice durable."
+
+  - id: e-git-shell-commands
+    question: "A service account uses `git-shell`. Which requests does it allow?"
+    options:
+      - text: "`git-upload-pack`, `git-receive-pack` and `git-upload-archive`, and no ordinary shell commands"
+        correct: true
+      - "Every Git subcommand, but no non-Git programs"
+      - "Only `git-receive-pack`, because fetch needs no server process"
+      - "Any command in `/etc/shells`"
+    explain: "Fetch, push and remote archive use the three named service commands. `git-shell` rejects other commands."
+
+  - id: e-git-shell-interactive
+    question: "An SSH connection without a command prints `fatal: Interactive git shell is not enabled.` What enables its limited interactive prompt?"
+    options:
+      - text: "A `git-shell-commands` directory in the account's home with allowed programs"
+        correct: true
+      - "`PermitTTY yes` in the SSH server config"
+      - "An unrestricted shell in `authorized_keys`"
+      - "A `command=` option that names `git-shell`"
+    explain: "The prompt is only enabled when that directory exists; its programs are the commands the prompt can run."
+
+  - id: e-key-restrict-options
+    question: "Why put `restrict` on an authorized key when the account already has `git-shell`?"
+    options:
+      - text: "The key option blocks forwarding and terminal requests that the login shell does not handle"
+        correct: true
+      - "It stops the key being used for Git fetches"
+      - "It tells Git which author email to record"
+      - "It checks the server host key before authentication"
+    explain: "The shell constrains commands, while SSH key options control channels such as port forwarding, agent forwarding and terminals."
+
+  - id: e-service-account-identity
+    question: "Five contributors push through the Unix account `git`. What identity can the service distinguish at the SSH layer?"
+    options:
+      - text: "The key each contributor used, with separate lines in that account's `authorized_keys`"
+        correct: true
+      - "Their `user.name` values, which SSH reads from each clone"
+      - "Their branch names, which identify the Unix user"
+      - "Nothing, because one Unix account makes all keys indistinguishable"
+    explain: "SSH authenticates the key. A service can attach a command to each key line to map it to its own identity."
+
+  - id: e-daemon-loopback
+    question: "What address does the lesson's Git daemon use when it is restricted to loopback?"
+    options:
+      - text: "`127.0.0.1`"
+        correct: true
+      - "`0.0.0.0`"
+      - "The machine's public address"
+      - "The Unix socket under the repository"
+    explain: "Listening on `127.0.0.1` makes the service reachable from the same node, rather than from other machines."
+
+  - id: e-git-daemon-export
+    question: "A bare repository is present under a daemon's base path but clone cannot see it. What lesson setting makes it exported?"
+    options:
+      - text: "Create its `git-daemon-export-ok` marker, or use `--export-all`"
+        correct: true
+      - "Set `core.bare=false` so the daemon can read its files"
+      - "Add the repository to `known_hosts`"
+      - "Create a branch called `exported`"
+    explain: "The daemon serves exported repositories; the marker opts one repository in, while `--export-all` opts them all in."
+
+  - id: e-git-daemon-readonly
+    question: "A clone uses `git://127.0.0.1/...`. What write behaviour does the lesson show for that transport?"
+    options:
+      - text: "Unauthenticated read-only access"
+        correct: true
+      - "Authenticated read and write when the client has a Git identity"
+      - "Read-only access only after an SSH key exchange"
+      - "Write access when `--export-all` is enabled"
+    explain: "The daemon fixture is for unauthenticated reads. Exporting a repository does not give clients an authenticated push identity."
+
+  - id: e-daemon-base-path
+    question: "What does `--base-path` control in the lesson's `git daemon` command?"
+    options:
+      - text: "The root directory beneath which requested repository paths are resolved"
+        correct: true
+      - "The directory where the daemon writes received commits"
+      - "The host address on which the daemon listens"
+      - "The name of the initial branch in served repositories"
+    explain: "The requested path is interpreted under the base path; `--listen` separately chooses the listening address."
+
+  - id: e-smart-http-discovery
+    question: "A smart HTTP clone requests `info/refs?service=git-upload-pack`. What is that request for?"
+    options:
+      - text: "Discovering refs through the smart Git HTTP service"
+        correct: true
+      - "Uploading a pack file to the server"
+      - "Reading the repository's static `info/refs` file"
+      - "Checking the server's TLS certificate fingerprint"
+    explain: "The service query is the smart protocol discovery request. A push uses the receive-pack service instead."
+
+  - id: e-http-upload-pack
+    question: "Which smart HTTP service handles a client's request to fetch?"
+    options:
+      - text: "`git-upload-pack`"
+        correct: true
+      - "`git-receive-pack`"
+      - "`git-upload-archive`"
+      - "`git-daemon`"
+    explain: "Upload-pack serves fetch and clone data. Receive-pack is the service used to accept pushes."
+
+  - id: e-http-push-auth
+    question: "In the lesson's smart HTTP fixture, what does the fake token do when accepted?"
+    options:
+      - text: "It supplies an authenticated remote user so the backend can allow a push"
+        correct: true
+      - "It encrypts the pack sent by the client"
+      - "It pins the HTTP server's host key"
+      - "It enables `git-daemon-export-ok` for the repository"
+    explain: "The fixture maps the accepted token to `REMOTE_USER`; the backend can then treat the request as authenticated."
+
+  - id: e-http-project-root
+    question: "What does `GIT_PROJECT_ROOT` name for `git-http-backend`?"
+    options:
+      - text: "The directory under which the HTTP backend finds served repositories"
+        correct: true
+      - "The working tree to check out after a clone"
+      - "The HTTP client's home directory"
+      - "The path of the server's authorized SSH keys"
+    explain: "The backend combines its project root with the request path to find the repository."
+
+  - id: e-http-export-all
+    question: "What does `GIT_HTTP_EXPORT_ALL` change for the HTTP backend?"
+    options:
+      - text: "It allows serving repositories without requiring each one to have an export marker"
+        correct: true
+      - "It permits unauthenticated pushes to every repository"
+      - "It changes HTTP into the smart protocol"
+      - "It makes the backend advertise every hidden ref"
+    explain: "The variable bypasses the per-repository export marker check. It does not itself authenticate a client or grant push permission."
+
+  - id: e-dumb-http-static
+    question: "What is the essential difference between dumb HTTP and smart HTTP in the lessons?"
+    options:
+      - text: "Dumb HTTP serves static repository files; smart HTTP exchanges Git protocol requests with a backend"
+        correct: true
+      - "Dumb HTTP allows pushes, while smart HTTP allows only fetches"
+      - "Dumb HTTP requires SSH keys, while smart HTTP uses known_hosts"
+      - "Dumb HTTP stores objects in a work tree, while smart HTTP uses a bare repository"
+    explain: "Dumb HTTP exposes static files and needs repository metadata for discovery. Smart HTTP delegates Git service requests to the backend."
+
+  - id: e-dumb-info-refs
+    question: "Why does the dumb HTTP lesson run `git update-server-info`?"
+    options:
+      - text: "To update the metadata files that clients need to discover refs and objects over static HTTP"
+        correct: true
+      - "To enable receive-pack and accept pushes over HTTP"
+      - "To write the repository's branch names into `known_hosts`"
+      - "To create the repository's first commit"
+    explain: "Static HTTP has no Git service to answer discovery requests, so Git writes server information files for clients to read."
+
+  - id: e-dumb-read-only
+    question: "A repository is published over dumb HTTP with its server information refreshed. What does the lesson use it for?"
+    options:
+      - text: "Cloning and fetching from static files, without a smart push service"
+        correct: true
+      - "Authenticated pushes using the client's Git email"
+      - "Updating server refs through `git-receive-pack`"
+      - "Replacing the need for a bare repository"
+    explain: "Dumb HTTP lets clients read the published repository files. It does not provide the smart receive-pack operation for pushes."
+
+  - id: e-hosting-frontends
+    question: "What does a web frontend add on top of Git hosting?"
+    options:
+      - text: "A human-facing view of repository data and project collaboration features"
+        correct: true
+      - "A second object database that replaces the Git repository"
+      - "A new transport required for every clone"
+      - "A way for the Git server to infer commit authors from SSH keys"
+    explain: "A frontend presents and organises Git data for people; the repository and its transport remain separate pieces."
+
+  - id: e-hosted-options
+    question: "A team moves a repository to a hosted service. Which part is still a Git transport concern?"
+    options:
+      - text: "How a clone, fetch or push reaches the repository"
+        correct: true
+      - "The web page's issue labels"
+      - "The service's review discussion layout"
+      - "The colour scheme of the repository page"
+    explain: "Hosting can add project and collaboration features, while clone, fetch and push still use repository transports such as SSH or HTTP."
+
+  - id: e-receive-deny-nff
+    question: "A push is refused with `remote: error: denying non-fast-forward refs/heads/main`. Which server setting causes that rule?"
+    options:
+      - text: "`receive.denyNonFastForwards=true`"
+        correct: true
+      - "`receive.denyDeletes=true`"
+      - "`core.logAllRefUpdates=true`"
+      - "`remote.origin.mirror=true`"
+    explain: "This receive-pack setting blocks a ref update that is not a fast-forward. A client force option cannot override a server rule."
+
+  - id: e-lease-client-refusal
+    question: "A push prints `! [rejected] main -> main (stale info)` and has no `remote:` error line. Where was it refused?"
+    options:
+      - text: "By the client, because `--force-with-lease` found the remote somewhere unexpected"
+        correct: true
+      - "By the server's `receive.denyNonFastForwards` rule"
+      - "By the server's `receive.denyDeletes` rule"
+      - "By the network before the server received the request"
+    explain: "A lease compares the remote-tracking value known to the client. A server-side refusal is reported with a `remote:` line."
+
+  - id: e-deny-deletes
+    question: "A push deletion is rejected with `deletion prohibited`. Which setting refuses it?"
+    options:
+      - text: "`receive.denyDeletes=true`"
+        correct: true
+      - "`receive.denyNonFastForwards=true`"
+      - "`core.sharedRepository=group`"
+      - "`core.bare=true`"
+    explain: "The server setting refuses deletion of refs, whether requested with `--delete` or an empty-source refspec."
+
+  - id: e-bundle-all
+    question: "Which command makes a bundle containing every ref in a bare repository?"
+    options:
+      - text: "`git -C yard.git bundle create yard.bundle --all`"
+        correct: true
+      - "`git -C yard.git bundle verify yard.bundle --all`"
+      - "`git -C yard.git bundle list-heads yard.bundle --all`"
+      - "`git -C yard.git bundle create --all yard.bundle refs/heads/main`"
+    explain: "`bundle create` takes the output file and then the refs to include; `--all` selects every ref."
+
+  - id: e-bundle-verify
+    question: "Why run `git bundle verify` in the repository that produced a backup bundle?"
+    options:
+      - text: "It checks the bundle and whether that repository has the history needed to use it"
+        correct: true
+      - "It restores server configuration and hooks from the bundle"
+      - "It rewrites the refs to match the bundle's names"
+      - "It refreshes a static HTTP server's `info/refs` file"
+    explain: "Verification checks integrity and prerequisites. A bundle carries objects and refs, not server configuration or hooks."
+
+  - id: e-bundle-ref-restore
+    question: "A branch was deleted and no reflog retained it, but a bundle contains `refs/heads/specials`. How can it be restored to that same name?"
+    options:
+      - text: "Fetch `refs/heads/specials:refs/heads/specials` from the bundle in the bare repository"
+        correct: true
+      - "Run `git bundle verify` with `refs/heads/specials`"
+      - "Clone the bundle into a working tree named `specials`"
+      - "Set `core.logAllRefUpdates` and the branch returns automatically"
+    explain: "A bundle is a remote for fetch. The explicit source:destination refspec writes the branch back under the same name."
+
+  - id: e-bundle-not-config
+    question: "A server is rebuilt with `git clone --bare backup.bundle`. What must be set up again?"
+    options:
+      - text: "Configuration, hooks and description, since a bundle carries objects and refs"
+        correct: true
+      - "All commits, because bundles carry refs but no objects"
+      - "The tag objects, because bundles include branches only"
+      - "The work tree, because a bundle stores a checkout"
+    explain: "The rebuilt repository has history and refs, but server policy and other repository files are not in the bundle."
+
+  - id: e-command-daemon
+    kind: command
+    question: "Start the read-only daemon on loopback, exporting all repositories beneath `/srv/git` with base path `/srv/git`."
+    accept:
+      - git daemon --listen=127.0.0.1 --export-all --base-path=/srv/git
+    pattern: '^git daemon --listen=127\.0\.0\.1 --export-all --base-path=/srv/git$'
+    explain: "The daemon listens on loopback, exports all repositories and resolves request paths beneath the given base path."
+
+  - id: e-command-http-update
+    kind: command
+    question: "Refresh the server information used for dumb HTTP in the current bare repository."
+    accept:
+      - git update-server-info
+    pattern: '^git update-server-info$'
+    explain: "Dumb HTTP serves static files, so the repository's server information files must be updated for clients to discover its refs."
+
+  - id: e-command-bundle-create
+    kind: command
+    question: "Create `yard.bundle` containing every ref in the bare repository at `yard.git`."
+    accept:
+      - git -C yard.git bundle create yard.bundle --all
+    pattern: '^git -C yard\.git bundle create yard\.bundle --all$'
+    explain: "The command runs bundle creation in the bare repository and selects every ref with `--all`."
+
+  - id: e-command-safe-directory
+    kind: command
+    question: "For baker, append `/srv/git/yard.git` to the global `safe.directory` values."
+    accept:
+      - sudo -H -u baker git config set --global --append safe.directory /srv/git/yard.git
+    pattern: '^sudo -H -u baker git config set --global --append safe\.directory /srv/git/yard\.git$'
+    explain: "The exception is stored in baker's global config and applies to the named path."
+
+  - id: e-command-deny-deletes
+    kind: command
+    question: "Set the bare repository `yard.git` to refuse pushed ref deletions."
+    accept:
+      - git -C yard.git config set receive.denyDeletes true
+    pattern: '^git -C yard\.git config set receive\.denyDeletes true$'
+    explain: "The receive setting is stored in the server repository and rejects deletion requests from pushes."
+
+  - id: e-command-ssh-url
+    kind: command
+    question: "Write the explicit SSH URL form for user `learner`, host `127.0.0.1`, port `2222`, and path `/srv/git/yard.git`."
+    accept:
+      - ssh://learner@127.0.0.1:2222/srv/git/yard.git
+    pattern: '^ssh://learner@127\.0\.0\.1:2222/srv/git/yard\.git$'
+    explain: "The explicit URL puts the user before the host, the port after a colon, and the absolute repository path after the slash."
+
+practical:
+  tasks:
+    - id: p-build-bare-server
+      title: A bare server and its first push
+      goal: |
+        In `/home/learner/lab/exam-bare-server`, create a working repository named `work` with a local identity of `Ada Lovelace` and `ada@yard.example`. Its first commit must be `Add yard notes`, and `yard.md` must contain exactly `The yard opens at five.` followed by `The gate is locked at nine.` on the next line.
+
+        Create a bare repository named `yard.git` in the same folder, with `main` as its initial branch. Add it as `origin`, push `main`, and leave `main` on the server at the `Add yard notes` commit.
+      hints:
+        - '`git init -b main` creates the working repository with the requested branch name.'
+        - '`git init --bare` creates the server repository without a working tree.'
+        - '`git remote add` and `git push -u` connect the clone to the bare server.'
+      folder: /home/learner/lab/exam-bare-server
+      setup: |
+        [ -d /home/learner/lab/exam-bare-server ] || {
+          mkdir -p /home/learner/lab/exam-bare-server
+          cd /home/learner/lab/exam-bare-server
+          git init -q --bare -b main yard.git
+          git init -q -b main work
+          git -C work config set --local user.name 'Ada Lovelace'
+          git -C work config set --local user.email ada@yard.example
+        }
+      checks:
+        - name: The server is a bare repository on main
+          run: git -C /home/learner/lab/exam-bare-server/yard.git rev-parse --is-bare-repository && git -C /home/learner/lab/exam-bare-server/yard.git symbolic-ref --short HEAD && git -C /home/learner/lab/exam-bare-server/yard.git show-ref --verify --quiet refs/heads/main && echo pushed
+          expect: |
+            true
+            main
+            pushed
+        - name: The server has the required first commit
+          run: git -C /home/learner/lab/exam-bare-server/yard.git log --format=%s -1 main
+          expect: |
+            Add yard notes
+        - name: The server tree has the required file contents
+          run: git -C /home/learner/lab/exam-bare-server/yard.git show main:yard.md
+          expect: |
+            The yard opens at five.
+            The gate is locked at nine.
+        - name: The commit records Ada's identity
+          run: git -C /home/learner/lab/exam-bare-server/yard.git log -1 --format='%an <%ae>' main
+          expect: |
+            Ada Lovelace <ada@yard.example>
+        - name: The working repository tracks the server branch
+          run: git -C /home/learner/lab/exam-bare-server/work rev-parse --abbrev-ref --symbolic-full-name '@{u}'
+          expect: |
+            origin/main
+        - name: The working tree is clean and records the server commit
+          run: git -C /home/learner/lab/exam-bare-server/work status --porcelain && git -C /home/learner/lab/exam-bare-server/work log --format=%s -1
+          expect: |
+            Add yard notes
+        - name: The server ref points to the working repository commit
+          run: '[ "$(git -C /home/learner/lab/exam-bare-server/yard.git rev-parse refs/heads/main)" = "$(git -C /home/learner/lab/exam-bare-server/work rev-parse HEAD)" ] && echo same'
+          expect: |
+            same
+      solution: |
+        cd ~/lab/exam-bare-server
+        printf 'The yard opens at five.\nThe gate is locked at nine.\n' > work/yard.md
+        git -C work add yard.md
+        git -C work commit -m 'Add yard notes'
+        git -C work remote add origin ../yard.git
+        git -C work push -u origin main
+
+    - id: p-protect-server-refs
+      title: Server ref protections
+      goal: |
+        The bare server at `/home/learner/lab/exam-server-rules/yard.git` has `main` and `specials`. A force push to `main` and deletion of `specials` are currently allowed, and no reflogs are kept for ref updates.
+
+        Configure the server to refuse non-fast-forward updates and deletions, and to record ref updates. Use `true` for each setting.
+      hints:
+        - 'The two push refusal settings begin with `receive.`.'
+        - '`core.logAllRefUpdates` enables the ref update record on a bare server.'
+        - '`git config set --local` changes the server repository itself when used with `git -C`.'
+      folder: /home/learner/lab/exam-server-rules
+      setup: |
+        [ -d /home/learner/lab/exam-server-rules ] || {
+          mkdir -p /home/learner/lab/exam-server-rules
+          cd /home/learner/lab/exam-server-rules
+          git init -q -b main seed
+          git -C seed config set --local user.name 'Ada Lovelace'
+          git -C seed config set --local user.email ada@yard.example
+          printf 'The yard opens at five.\n' > seed/yard.md
+          git -C seed add yard.md
+          git -C seed commit -q -m 'Start yard book'
+          git -C seed switch -q -c specials
+          printf 'Monday: rye\n' > seed/specials.md
+          git -C seed add specials.md
+          git -C seed commit -q -m 'Start specials board'
+          git -C seed switch -q main
+          git init -q --bare -b main yard.git
+          git -C seed push -q ../yard.git main specials
+          rm -rf seed
+        }
+      checks:
+        - name: The protected main ref retains its seeded commit
+          run: git -C /home/learner/lab/exam-server-rules/yard.git config get receive.denyNonFastForwards && git -C /home/learner/lab/exam-server-rules/yard.git log --format=%s -1 main
+          expect: |
+            true
+            Start yard book
+        - name: The protected specials ref retains its seeded commit
+          run: git -C /home/learner/lab/exam-server-rules/yard.git config get receive.denyDeletes && git -C /home/learner/lab/exam-server-rules/yard.git log --format=%s -1 specials
+          expect: |
+            true
+            Start specials board
+        - name: The server records ref updates while keeping both branches
+          run: git -C /home/learner/lab/exam-server-rules/yard.git config get core.logAllRefUpdates && git -C /home/learner/lab/exam-server-rules/yard.git for-each-ref --format='%(refname:short)'
+          expect: |
+            true
+            main
+            specials
+        - name: Both receive rules are enabled together
+          run: git -C /home/learner/lab/exam-server-rules/yard.git config get receive.denyNonFastForwards && git -C /home/learner/lab/exam-server-rules/yard.git config get receive.denyDeletes
+          expect: |
+            true
+            true
+        - name: The reflog policy is enabled with the main branch present
+          run: git -C /home/learner/lab/exam-server-rules/yard.git config get core.logAllRefUpdates && git -C /home/learner/lab/exam-server-rules/yard.git show-ref --verify --quiet refs/heads/main && echo main
+          expect: |
+            true
+            main
+        - name: The protection values are stored in the server config
+          run: git -C /home/learner/lab/exam-server-rules/yard.git config list --local | grep -E '^(core.logallrefupdates|receive.denynonfastforwards|receive.denydeletes)='
+          expect: |
+            core.logallrefupdates=true
+            receive.denynonfastforwards=true
+            receive.denydeletes=true
+      solution: |
+        cd ~/lab/exam-server-rules
+        git -C yard.git config set receive.denyNonFastForwards true
+        git -C yard.git config set receive.denyDeletes true
+        git -C yard.git config set core.logAllRefUpdates true
+
+    - id: p-mirror-backup
+      title: A mirror backup
+      goal: |
+        The bare source repository is `/home/learner/lab/exam-mirror/source.git`. Make a bare mirror named `mirror.git` beside it. The mirror must have the source branches `main` and `specials`, tag `v1`, and proposal ref `refs/review/1`.
+
+        Leave the mirror configured with `remote.origin.mirror=true` and `remote.origin.fetch=+refs/*:refs/*`. Create `source.bundle` containing every ref and verify it against the source repository.
+      hints:
+        - '`git clone --mirror` copies refs beyond branches and tags.'
+        - '`git bundle create` takes the output path followed by `--all`.'
+        - '`git bundle verify` is run against a repository that has the bundle history.'
+      folder: /home/learner/lab/exam-mirror
+      setup: |
+        [ -d /home/learner/lab/exam-mirror ] || {
+          mkdir -p /home/learner/lab/exam-mirror
+          cd /home/learner/lab/exam-mirror
+          git init -q -b main seed
+          git -C seed config set --local user.name 'Ada Lovelace'
+          git -C seed config set --local user.email ada@yard.example
+          printf 'The yard opens at five.\n' > seed/yard.md
+          git -C seed add yard.md
+          git -C seed commit -q -m 'Start yard book'
+          git -C seed switch -q -c specials
+          printf 'Monday: rye\n' > seed/specials.md
+          git -C seed add specials.md
+          git -C seed commit -q -m 'Start specials board'
+          git -C seed switch -q main
+          git -C seed tag -a v1 -m 'First full week'
+          git init -q --bare -b main source.git
+          git -C seed push -q ../source.git main specials v1
+          git -C source.git update-ref refs/review/1 refs/heads/specials
+          rm -rf seed
+        }
+      checks:
+        - name: The copy is a bare mirror repository
+          run: git -C /home/learner/lab/exam-mirror/mirror.git rev-parse --is-bare-repository && git -C /home/learner/lab/exam-mirror/mirror.git config get remote.origin.mirror
+          expect: |
+            true
+            true
+        - name: Every source ref is present in the mirror
+          run: git -C /home/learner/lab/exam-mirror/mirror.git for-each-ref --format='%(refname)'
+          expect: |
+            refs/heads/main
+            refs/heads/specials
+            refs/review/1
+            refs/tags/v1
+        - name: The mirror fetches every ref by name
+          run: git -C /home/learner/lab/exam-mirror/mirror.git config get remote.origin.fetch
+          expect: |
+            +refs/*:refs/*
+        - name: The mirror origin names the supplied source
+          run: git -C /home/learner/lab/exam-mirror/mirror.git remote get-url origin
+          expect: |
+            /home/learner/lab/exam-mirror/source.git
+        - name: The backup bundle contains main and specials
+          run: git -C /home/learner/lab/exam-mirror/source.git bundle list-heads /home/learner/lab/exam-mirror/source.bundle | grep -q ' refs/heads/main$' && git -C /home/learner/lab/exam-mirror/source.git bundle list-heads /home/learner/lab/exam-mirror/source.bundle | grep -q ' refs/heads/specials$' && echo main-and-specials
+          expect: |
+            main-and-specials
+        - name: The backup bundle contains the proposal ref
+          run: git -C /home/learner/lab/exam-mirror/source.git bundle list-heads /home/learner/lab/exam-mirror/source.bundle | grep -q ' refs/review/1$' && echo proposal
+          expect: |
+            proposal
+        - name: The backup bundle verifies against its source
+          run: git -C /home/learner/lab/exam-mirror/source.git bundle verify /home/learner/lab/exam-mirror/source.bundle | grep -q 'records a complete history' && echo verified
+          expect: |
+            verified
+      solution: |
+        cd ~/lab/exam-mirror
+        git clone --mirror source.git mirror.git
+        git -C source.git bundle create /home/learner/lab/exam-mirror/source.bundle --all
+        git -C source.git bundle verify /home/learner/lab/exam-mirror/source.bundle

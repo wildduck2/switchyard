@@ -1,0 +1,561 @@
+id: testing-in-pipelines-exam
+title: "[[testing-in-pipelines]] exam: Testing in pipelines"
+intro: |
+  The practical part asks you to earn a gated push with evidence for the exact commit, repair lint enforcement across a commit boundary, and select tests from changed paths while retaining required checks.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-gate-sha-source
+    question: "The local PR event says one head sha, while github.sha differs. Which sha names the content the suite actually tested?"
+    options:
+      - text: "github.sha, which comes from the repository's HEAD"
+        correct: true
+      - "The event head sha, because it triggered the run"
+      - "The base branch sha"
+      - "Neither; a local run cannot identify a commit"
+    explain: "The event fixture can claim any sha; the runner's github.sha comes from Git and names the checked out content."
+  - id: e-gate-record-name
+    question: "Why name a result file after the commit sha rather than main?"
+    options:
+      - text: "A branch moves, so a later commit could inherit a result for content that was never tested"
+        correct: true
+      - "A receive hook is not given the ref name"
+      - "Git permits only sha filenames in a bare repository"
+      - "A branch record cannot say a run failed"
+    explain: "The hook receives ref names; the problem is that a branch is a moving target and a commit is fixed."
+  - id: e-gate-dirty-tree
+    question: "A bound local run sees an uncommitted tracked edit. Why does the recorder refuse to write a record?"
+    options:
+      - text: "The run tested content that the named commit does not contain"
+        correct: true
+      - "A dirty tree has no HEAD sha"
+      - "Git cannot run tests while changes are staged"
+      - "The server cannot read a record from a dirty tree"
+    explain: "A bind mounts the working tree, so a record would otherwise claim that the commit was tested when the runner saw additional edits."
+  - id: e-gate-failure-record
+    question: "A suite exits 1. What should the recorder do?"
+    options:
+      - text: "Write a record with status 1, which the gate rejects as a failing run"
+        correct: true
+      - "Write nothing because records are permission to push"
+      - "Write status 0 because the workflow finished"
+      - "Write a record only for runner failures"
+    explain: "A record describes what happened; keeping a failing result distinguishes it from a commit nobody tested."
+  - id: e-gate-amended-record
+    question: "An amended commit has the same tree as before, but a copied record names the earlier sha. What does the gate report?"
+    options:
+      - text: "The record names the old commit, not the new one"
+        correct: true
+      - "The record passes because the tree is unchanged"
+      - "Only the non-fast-forward update causes rejection"
+      - "The gate rejects because record timestamps are stale"
+    explain: "The hook compares the sha inside the record with the new commit id; identical trees do not make identical commits."
+  - id: e-lint-format-only
+    question: "The formatter has written a cleanly formatted backup script, but the lint job still fails. Why?"
+    options:
+      - text: "Formatting is one check; missing set -u, a fixed temporary path and echo -e remain separate findings"
+        correct: true
+      - "Formatter write mode always exits non-zero"
+      - "The lint job reads only the Git index"
+      - "The workflow only checks files in the previous commit"
+    explain: "The lesson fixture starts with four problems and formatting fixes only one."
+  - id: e-lint-hook-index
+    question: "A pre-commit hook reports a problem, but git diff HEAD -- src/backup.sh is empty. What did the hook inspect?"
+    options:
+      - text: "The index, which can differ from both HEAD and the working file"
+        correct: true
+      - "The working file, which must differ from HEAD"
+      - "The previous commit through git archive"
+      - "A cached report from an earlier run"
+    explain: "The hook checks the staged snapshot. A clean working file does not prove the staged copy is clean."
+  - id: e-lint-no-verify
+    question: "A commit made with --no-verify is rejected by the server with a lint finding. Why?"
+    options:
+      - text: "--no-verify skips a local hook, not a server hook in a repository the pusher does not control"
+        correct: true
+      - "Git reruns the local hook after the push"
+      - "The flag skips pre-push but not pre-commit hooks"
+      - "The server reads the local hook from the clone"
+    explain: "A contributor controls local hooks; server-side enforcement is independent."
+  - id: e-lint-bind-mount
+    question: "What does the bound workspace provide to the lint container?"
+    options:
+      - text: "The repository files to check; the read-only actionlint mount supplies a binary missing from the image"
+        correct: true
+      - "A copy of the last commit instead of the worktree"
+      - "The network access needed to install actionlint"
+      - "Only a faster way to start the image"
+    explain: "Without the bind, the container has no project tree; the mounted binary supplies the missing tool."
+  - id: e-lint-rule-contract
+    question: "Why keep fixtures and a cases table beside the linter?"
+    options:
+      - text: "The table checks that every rule still catches a fixture that breaks it"
+        correct: true
+      - "It selects changed paths for the workflow"
+      - "It converts lint output into Git status codes"
+      - "It makes the hook trust the working tree instead of the index"
+    explain: "The contract catches weakened or broken lint rules by testing known bad cases."
+  - id: e-cmd-fmt-write
+    kind: command
+    question: "Run the formatter in write mode on src/backup.sh."
+    accept:
+      - sh tools/fmt.sh --write src/backup.sh
+    pattern: '^sh tools/fmt\.sh --write src/backup\.sh$'
+    explain: "The --write mode fixes formatting in place; the other lint issues require separate edits."
+  - id: e-reports-coverage
+    question: "The suite has one failure while coverage says 100 per cent. What does that pair mean?"
+    options:
+      - text: "Coverage says which code ran, not whether its answer was correct"
+        correct: true
+      - "The coverage report was written before the tests"
+      - "A failing test cannot execute covered code"
+      - "Coverage counts failures as functions"
+    explain: "A regression can occur in code that ran; the suite measures correctness while coverage measures execution."
+  - id: e-reports-always
+    question: "Why does the publish job use needs: test with if: always()?"
+    options:
+      - text: "It can publish reports even when the test job fails; without always a dependent job normally waits for success"
+        correct: true
+      - "It reruns failed steps"
+      - "It makes the test job count as successful"
+      - "It changes conditions on every test step"
+    explain: "Failure reports still need publishing; always on the dependent job does not change later step conditions in the test job."
+  - id: e-reports-upload
+    question: "Where does the artifact upload script get its URL and credential?"
+    options:
+      - text: "Runner environment variables; locally act points these at its artifact server"
+        correct: true
+      - "The Git remote URL"
+      - "A workflow secret named GITHUB_TOKEN"
+      - "A directory path, with no service involved"
+    explain: "The script reads ACTIONS_RUNTIME_URL and ACTIONS_RUNTIME_TOKEN and creates, uploads and finalises an artifact."
+  - id: e-reports-digest
+    question: "What does a sha256 digest add beside a report path in a PR record?"
+    options:
+      - text: "It lets a later reader check that the file has the same bytes as the recorded report"
+        correct: true
+      - "It identifies the Git branch that uploaded the report"
+      - "It proves the coverage threshold passed"
+      - "It proves who authorised the upload"
+    explain: "The path says where the file was; the digest says what content was there."
+  - id: e-reports-threshold
+    question: "The report measures 79 per cent and the threshold file says coverage 80. What does threshold.sh do?"
+    options:
+      - text: "Exits 1 after reporting the measured and wanted values and missed functions"
+        correct: true
+      - "Rounds 79 up and exits 0"
+      - "Deletes the report and reruns the suite"
+      - "Changes the configured threshold to 79"
+    explain: "The script compares the measured percentage with the configured minimum and reports missed functions below it."
+  - id: e-reports-boundary
+    question: "Why test the coverage threshold with 80 against 80 and 79 against 80?"
+    options:
+      - text: "The contract table checks the boundary and catches an incorrect comparison operator"
+        correct: true
+      - "Those values create source files for coverage"
+      - "Workflow syntax requires a threshold table"
+      - "They convert function coverage to line coverage"
+    explain: "The table pins the expected pass or fail at and below the threshold."
+  - id: e-cmd-report
+    kind: command
+    question: "Read the uploaded JUnit report at ../arts2/1/reports/junit.xml."
+    accept:
+      - sh tools/report.sh ../arts2/1/reports/junit.xml
+    pattern: '^sh tools/report\.sh \.\./arts2/1/reports/junit\.xml$'
+    explain: "The script accepts a report path so it can read the uploaded copy."
+  - id: e-fast-budget
+    question: "Why compare the longest job with the pipeline budget instead of summing job durations?"
+    options:
+      - text: "Jobs run concurrently, so the longest job determines the wait along the pipeline's critical path"
+        correct: true
+      - "act reports only one job duration"
+      - "Summing is valid only for matrix jobs"
+      - "Only the longest job can be retried"
+    explain: "Independent jobs overlap, so their durations are not added to the elapsed pipeline time."
+  - id: e-fast-shared-state
+    question: "What can make a test split unsafe even when each test passes on its own?"
+    options:
+      - text: "Tests may write the same shared release marker and race when run together"
+        correct: true
+      - "Shards must contain the same number of tests"
+      - "Every shard must use a self-hosted runner"
+      - "Tests may not write temporary files"
+    explain: "The marker fixtures interfere through shared state; a private temporary directory gives each test isolation."
+  - id: e-fast-classify
+    question: "A test fails on some but not all attempts in classify.sh. Which verdict is printed?"
+    options:
+      - text: "verdict: sometimes"
+        correct: true
+      - "verdict: always"
+      - "verdict: never"
+      - "verdict: infrastructure"
+    explain: "Zero failures means never, all failures means always, and a mixture means sometimes."
+  - id: e-fast-retry
+    question: "A retry succeeds on its third attempt. Why preserve the retry output when the final exit status is zero?"
+    options:
+      - text: "It records the two failed attempts so the retry does not disguise a flaky result as a clean first run"
+        correct: true
+      - "The helper exits non-zero after any earlier failure"
+      - "The output resets the flaky counter"
+      - "Success only counts when every attempt passes"
+    explain: "retry.sh reports the attempt number and prior failures; the final success alone would hide unreliability."
+  - id: e-fast-quarantine
+    question: "A quarantined test still fails. What does the suite do?"
+    options:
+      - text: "Reports it as flaky, but excludes it from the failure count that sets the exit status"
+        correct: true
+      - "Skips it and removes it from the test count"
+      - "Retries it until it passes"
+      - "Treats the quarantine entry as a passing result"
+    explain: "Quarantined tests still run and are reported; quarantine is visible debt, not a fix."
+  - id: e-cmd-classifier
+    kind: command
+    question: "Run the classifier for tests/t-flaky.sh over four attempts."
+    accept:
+      - sh tools/classify.sh tests/t-flaky.sh 4
+    pattern: '^sh tools/classify\.sh tests/t-flaky\.sh 4$'
+    explain: "The test path and attempt count are positional arguments to classify.sh."
+  - id: e-path-merge-base
+    question: "Why use git diff --name-only --merge-base main HEAD to select changed tests?"
+    options:
+      - text: "It compares the branch tip from its common ancestor, isolating changes made on the branch"
+        correct: true
+      - "It compares the index with the branch"
+      - "It ignores all merge commits"
+      - "It compares the working tree against main"
+    explain: "Comparing two tips includes changes on both sides; the merge-base form measures from the fork point."
+  - id: e-path-first-match
+    question: "A path matches a specific rule and a broad rule in tools/deps.txt. Which rule applies?"
+    options:
+      - text: "The first matching rule"
+        correct: true
+      - "The last matching rule"
+      - "The rule selecting fewer tests"
+      - "Both rules execute, including duplicate tests"
+    explain: "Specific rules come first and the selector stops at the first match."
+  - id: e-path-unknown
+    question: "A changed Makefile matches no manifest rule. What does the selector do?"
+    options:
+      - text: "Selects every test, because an unknown path must not silently lose a relevant test"
+        correct: true
+      - "Selects no tests because the manifest is authoritative"
+      - "Stops the workflow with an invalid manifest error"
+      - "Selects tests whose filenames contain Makefile"
+    explain: "The safe default is all tests; a hand-maintained manifest can lag behind repository paths."
+  - id: e-path-skipped-job
+    question: "Why can skipping a required test job on a documentation-only change block a pull request?"
+    options:
+      - text: "A skipped job may report no status, leaving a required check waiting for a result"
+        correct: true
+      - "A skipped job always reports failure"
+      - "The selector must create an empty commit"
+      - "The global checks are skipped too"
+    explain: "Running the job and reporting that nothing was selected still produces a status; skipping it may not."
+  - id: e-path-global
+    question: "Why keep global checks when only a subset of tests is selected?"
+    options:
+      - text: "Parsing and source-file checks still apply regardless of which tests changed"
+        correct: true
+      - "The global job uploads artifacts"
+      - "It calculates the merge base after tests"
+      - "It forces test shards to run sequentially"
+    explain: "Selection narrows test execution, not checks that should always cover scripts and source headers."
+  - id: e-cmd-changed
+    kind: command
+    question: "List paths changed from the merge base of main and HEAD."
+    accept:
+      - git diff --name-only --merge-base main HEAD
+    pattern: '^git diff --name-only --merge-base main HEAD$'
+    explain: "This form measures changes made since the histories parted."
+  - id: e-health-service-alias
+    question: "In the local run, getent hosts store fails but 127.0.0.1:6379 answers. Why?"
+    options:
+      - text: "The local service uses the host loopback arrangement; hosted container jobs address a service by its name"
+        correct: true
+      - "getent cannot resolve names in workflow steps"
+      - "The service listens only on loopback in every environment"
+      - "act rewrites service names after the job"
+    explain: "The lesson distinguishes local networking from the hosted container job network, where the service name is available."
+  - id: e-health-ready
+    question: "Why check readiness rather than treating a running service container as ready?"
+    options:
+      - text: "The process can be running before the service accepts requests"
+        correct: true
+      - "Workflow steps cannot inspect containers"
+      - "A readiness check installs the image"
+      - "A running container proves migrations completed"
+    explain: "Startup and readiness are different states; testing readiness avoids racing initialization."
+  - id: e-health-partial-migration
+    question: "A migration fails after writing a setting. What does the fixture show?"
+    options:
+      - text: "The partial change remains; the version marker does not roll the operation back"
+        correct: true
+      - "The service restores the previous state automatically"
+      - "The version marker proves every command completed"
+      - "The two failures are duplicate reports of one fact"
+    explain: "The toy migration is not transactional; a version value does not describe or reverse partial data."
+  - id: e-health-disposable
+    question: "Why create and discard a service for each job run?"
+    options:
+      - text: "Each run starts from known state and cannot inherit another run's partial migration"
+        correct: true
+      - "A service container cannot live beyond a job"
+      - "Each job needs a new image digest"
+      - "The local runner cannot connect to an existing service"
+    explain: "Disposable state makes runs reproducible and avoids carrying partial changes into the next run."
+  - id: e-health-address
+    question: "What should a workflow avoid assuming from the local 127.0.0.1 service example?"
+    options:
+      - text: "That loopback identifies the service inside a hosted container job, where the service name is used"
+        correct: true
+      - "That a service accepts TCP connections"
+      - "That jobs can read environment variables"
+      - "That a health check can fail"
+    explain: "The local and hosted network arrangements differ; the hosted job addresses the service by its declared name."
+  - id: e-cmd-integration
+    kind: command
+    question: "Run only the integration job using ubuntu:24.04, with pulls disabled and the worktree bound."
+    accept:
+      - act --job integration -P ubuntu-latest=ubuntu:24.04 --pull=false --bind
+    pattern: '^act --job integration -P ubuntu-latest=ubuntu:24\.04 --pull=false --bind$'
+    explain: "The command selects the integration job and uses the local runner flags shown in the lesson."
+  - id: e-prov-notes
+    question: "Why put the status record in refs/notes/ci instead of committing it into the source tree?"
+    options:
+      - text: "Adding the record changes the tree and commit id, so it would describe the prior commit"
+        correct: true
+      - "A receive hook cannot read committed files"
+      - "Notes are the only Git objects that can store text"
+      - "A detached checkout cannot make commits"
+    explain: "The note attaches evidence from outside the commit and avoids a self-reference that changes the commit id."
+  - id: e-prov-push-both-refs
+    question: "Why does a branch push without a record fail, while a push naming main and refs/notes/ci together succeeds?"
+    options:
+      - text: "The hook requires the record note to arrive in the same push as the branch update"
+        correct: true
+      - "The server creates notes after the branch arrives"
+      - "The first push has no commit message"
+      - "The notes ref changes the branch name"
+    explain: "The receive hook checks the incoming note; a later push cannot supply evidence for an update already refused."
+  - id: e-prov-missing-test
+    question: "The suite passes after t-cli.sh is deleted, but server policy still requires it. What happens?"
+    options:
+      - text: "The gate rejects the push because the record has no result for that required test"
+        correct: true
+      - "The gate accepts because fewer tests ran with zero failures"
+      - "The server restores the test from main"
+      - "The server runs the missing test automatically"
+    explain: "Passing the remaining tests does not prove a required test ran; the server policy lists the required names."
+  - id: e-prov-workflow-hash
+    question: "A workflow adds || true and reports a green run. Why can the server reject its record?"
+    options:
+      - text: "The workflow blob differs from the content hash approved by server policy"
+        correct: true
+      - "The source tree hash includes the event fixture"
+      - "A workflow using || true cannot write a note"
+      - "The server checks only the workflow filename"
+    explain: "Policy approves the workflow by content hash, so a green result from a changed pipeline is not accepted."
+  - id: e-prov-verdict-claim
+    question: "Why can changing a recorded test verdict from fail to pass evade hash comparisons?"
+    options:
+      - text: "A verdict is a claim about an event, not a value recomputed from the commit; a trusted signature is needed to authenticate it"
+        correct: true
+      - "Git notes cannot be hashed"
+      - "The hook ignores test lines"
+      - "The verdict is stored in the commit message"
+    explain: "Commit-derived fields can be rechecked, but a test result is testimony; signatures establish who made that claim."
+  - id: e-cmd-note-show
+    kind: command
+    question: "Show the CI note attached to HEAD."
+    accept:
+      - git notes --ref=ci show HEAD
+    pattern: '^git notes --ref=ci show HEAD$'
+    explain: "The ref chooses the CI notes namespace and show prints the note on the requested revision."
+practical:
+  intro: Starting resets the sandbox, which empties ~/lab. Each task is independent; the checks read the repository or evidence files, so finish one before preparing another.
+  tasks:
+    - id: p-gated-record
+      title: A passing record at the gate
+      goal: |
+        `~/lab/exam-gate` is a clone on `main` beside a bare `origin.git`. The bare repository has a `pre-receive` hook that accepts an update to `main` only when `ci-records/<new-sha>` contains matching `sha` and `status 0` lines.
+
+        Change `README.txt` to add the line `pipeline evidence`, commit it as `pipeline evidence` with `Ada Lovelace <ada@yard.example>`, run the local suite in `work` and save its output as `run.log`. Write a record for the exact `HEAD` sha in the bare repository under the required name, then push `main` so `origin.git` points to the tested commit.
+      hints:
+        - "git rev-parse HEAD prints the full id for the record name and sha line."
+        - "Capture the suite output in run.log before writing the status line."
+        - "A bare repository has no working tree; ci-records is inside origin.git."
+      folder: /home/learner/lab/exam-gate/work
+      setup: |
+        [ -d /home/learner/lab/exam-gate ] || {
+          mkdir -p /home/learner/lab/exam-gate/work/tools
+          cd /home/learner/lab/exam-gate/work
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf '#!/bin/sh\nprintf "suite: all cases passed\\n"\n' > tools/suite.sh
+          chmod +x tools/suite.sh
+          printf 'project seed\n' > README.txt
+          git add README.txt tools/suite.sh
+          git commit -q -m 'project seed'
+          cd /home/learner/lab/exam-gate
+          git init -q --bare origin.git
+          mkdir -p /home/learner/lab/exam-gate/origin.git/ci-records
+          printf '#!/bin/sh\nset -u\nwhile read old new ref; do\n  [ "$ref" = refs/heads/main ] || continue\n  rec="$(dirname "$0")/../ci-records/$new"\n  [ -f "$rec" ] || { echo "gate: no record"; exit 1; }\n  grep -qx "sha $new" "$rec" || exit 1\n  grep -qx "status 0" "$rec" || exit 1\ndone\n' > /home/learner/lab/exam-gate/origin.git/hooks/pre-receive
+          chmod +x /home/learner/lab/exam-gate/origin.git/hooks/pre-receive
+          git -C /home/learner/lab/exam-gate/work remote add origin /home/learner/lab/exam-gate/origin.git
+        }
+      checks:
+        - name: The run output records a passing suite
+          run: cat /home/learner/lab/exam-gate/run.log
+          expect: "suite: all cases passed"
+        - name: The record names the current commit
+          run: 'grep -qx "sha $(git -C /home/learner/lab/exam-gate/work rev-parse HEAD)" /home/learner/lab/exam-gate/origin.git/ci-records/$(git -C /home/learner/lab/exam-gate/work rev-parse HEAD) && echo matching || echo missing'
+          expect: matching
+        - name: The record says the run passed
+          run: 'grep -qx "status 0" /home/learner/lab/exam-gate/origin.git/ci-records/* && echo passed || echo absent'
+          expect: passed
+        - name: Main on the bare repository is the tested commit
+          run: '[ "$(git -C /home/learner/lab/exam-gate/origin.git rev-parse main)" = "$(git -C /home/learner/lab/exam-gate/work rev-parse HEAD)" ] && echo arrived || echo absent'
+          expect: arrived
+        - name: The recorded change has the required message and identity
+          run: git -C /home/learner/lab/exam-gate/work log -1 --format='%s|%an <%ae>'
+          expect: 'pipeline evidence|Ada Lovelace <ada@yard.example>'
+        - name: The committed file has the tested content
+          run: git -C /home/learner/lab/exam-gate/work show HEAD:README.txt
+          expect: |-
+            project seed
+            pipeline evidence
+      solution: |
+        cd ~/lab/exam-gate/work
+        printf 'pipeline evidence\n' >> README.txt
+        git add README.txt
+        git commit -m 'pipeline evidence'
+        sh tools/suite.sh > ../run.log 2>&1
+        S=$(git rev-parse HEAD)
+        mkdir -p ../origin.git/ci-records
+        printf 'sha %s\nstatus 0\n' "$S" > "../origin.git/ci-records/$S"
+        git push origin main
+
+    - id: p-lint-index
+      title: A staged lint refusal
+      goal: |
+        `~/lab/exam-lint/work` is a repository with a pre-commit hook in `hooks/pre-commit` and a staged copy of `src/backup.sh` that contains a lint error. Install the hook as `.git/hooks/pre-commit` and make it executable.
+
+        Save the rejected commit attempt in `refusal.log`. Then repair the staged script, commit it as `repair the backup script`, and leave the working tree clean. The commit identity must be `Ada Lovelace <ada@yard.example>`.
+      hints:
+        - "Git ignores a hook that is not executable."
+        - "The hook reads the index; inspect it with git show :src/backup.sh."
+        - "After repairing the file, stage it again before committing."
+      folder: /home/learner/lab/exam-lint/work
+      setup: |
+        [ -d /home/learner/lab/exam-lint ] || {
+          mkdir -p /home/learner/lab/exam-lint/work/hooks
+          cd /home/learner/lab/exam-lint/work
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          mkdir -p src hooks
+          printf '#!/bin/sh\nset -u\nprintf "backup\\n"\n' > src/backup.sh
+          printf '#!/bin/sh\nif git show :src/backup.sh | grep -q "echo -e"; then echo "pre-commit: refusing backup script"; exit 1; fi\n' > hooks/pre-commit
+          chmod +x hooks/pre-commit
+          git add src/backup.sh hooks/pre-commit
+          git commit -q -m 'add backup script and hook'
+          printf '#!/bin/sh\nset -u\necho -e "backup"\n' > src/backup.sh
+          git add src/backup.sh
+        }
+      checks:
+        - name: The project hook is installed and executable
+          run: 'test -x /home/learner/lab/exam-lint/work/.git/hooks/pre-commit && echo executable || echo missing'
+          expect: executable
+        - name: The first commit attempt was refused by the hook
+          run: 'grep -q "pre-commit: refusing backup script" /home/learner/lab/exam-lint/refusal.log && echo refused || echo absent'
+          expect: refused
+        - name: The index no longer contains the prohibited command
+          run: 'git -C /home/learner/lab/exam-lint/work show :src/backup.sh | grep -q "echo -e" && echo still-bad || echo clean'
+          expect: clean
+        - name: The repair commit has the required message and author
+          run: git -C /home/learner/lab/exam-lint/work log -1 --format='%s|%an <%ae>'
+          expect: 'repair the backup script|Ada Lovelace <ada@yard.example>'
+        - name: The repaired project has its seed and repair commits
+          run: git -C /home/learner/lab/exam-lint/work rev-list --count HEAD
+          expect: "2"
+        - name: The working tree is clean
+          run: 'git -C /home/learner/lab/exam-lint/work status --porcelain && git -C /home/learner/lab/exam-lint/work log -1 --format=%s'
+          expect: repair the backup script
+      solution: |
+        cd ~/lab/exam-lint/work
+        cp hooks/pre-commit .git/hooks/pre-commit
+        chmod +x .git/hooks/pre-commit
+        git commit -m 'first attempt' > ../refusal.log 2>&1
+        sed -i 's/echo -e/printf/' src/backup.sh
+        git add src/backup.sh
+        git commit -m 'repair the backup script'
+
+    - id: p-path-selection
+      title: A safe test selection
+      goal: |
+        `~/lab/exam-selection/work` has `main` and `topic` branches. The `topic` branch changes `src/core.sh`, and `tools/deps.txt` maps that shared file to all three tests. Calculate changed paths from the fork point into `changed.txt`, select tests into `selected.txt`, and run the global checks into `globals.txt`.
+
+        `selected.txt` must contain the sorted lines `run tests/t-cli.sh`, `run tests/t-core.sh` and `run tests/t-report.sh`, followed by `select: 3 of 3 tests`. `globals.txt` must end with `globals: 2 checks, 0 failures`. Write the current branch name to `branch.txt`. Keep `Ada Lovelace <ada@yard.example>` as the local identity for any commit.
+      hints:
+        - "Use git diff --name-only --merge-base to measure from the branch point."
+        - "The selector reads changed paths on standard input."
+        - "Global checks remain required when only some tests run."
+      folder: /home/learner/lab/exam-selection/work
+      setup: |
+        [ -d /home/learner/lab/exam-selection ] || {
+          mkdir -p /home/learner/lab/exam-selection/work/tools /home/learner/lab/exam-selection/work/src /home/learner/lab/exam-selection/work/tests
+          cd /home/learner/lab/exam-selection/work
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf '#!/bin/sh\nset -u\nprintf "core source\\n"\n' > src/core.sh
+          printf '#!/bin/sh\nset -u\nprintf "report source\\n"\n' > src/report.sh
+          printf '#!/bin/sh\nset -u\nprintf "cli source\\n"\n' > src/cli.sh
+          printf '#!/bin/sh\nexit 0\n' > tests/t-core.sh
+          printf '#!/bin/sh\nexit 0\n' > tests/t-report.sh
+          printf '#!/bin/sh\nexit 0\n' > tests/t-cli.sh
+          printf 'src/core.sh\ttests/t-core.sh tests/t-report.sh tests/t-cli.sh\n' > tools/deps.txt
+          printf '#!/bin/sh\nset -u\nfor s in src/*.sh tests/t-*.sh tools/*.sh; do sh -n "$s" || exit 1; done\necho "globals: every script parses"\nfor s in src/*.sh; do head -n 1 "$s" | grep -qx "#!/bin/sh" || exit 1; done\necho "globals: every source file says what runs it"\necho "globals: 2 checks, 0 failures"\n' > tools/globals.sh
+          printf '#!/bin/sh\nset -u\nall="tests/t-cli.sh tests/t-core.sh tests/t-report.sh"\n: > .selected\nwhile IFS= read -r p; do\n  [ -n "$p" ] || continue\n  targets=""\n  while read -r glob rest; do\n    case "${glob:-}" in ""|"#"*) continue ;; esac\n    case "$p" in $glob) targets=$rest; break ;; esac\n  done < tools/deps.txt\n  [ -n "$targets" ] || targets=$all\n  for t in $targets; do printf "%%s\\n" "$t" >> .selected; done\ndone\nsort -u .selected | sed "s|^|run |"\nrm -f .selected\necho "select: 3 of 3 tests"\n' > tools/select.sh
+          chmod +x tools/select.sh tools/globals.sh
+          git add src tests tools
+          git commit -q -m 'add source and test manifest'
+          git switch -q -c topic
+          printf '# change measured on topic\n' >> src/core.sh
+          git add src/core.sh
+          git commit -q -m 'change the shared source'
+        }
+      checks:
+        - name: The fork point comparison found the shared source
+          run: cat /home/learner/lab/exam-selection/work/changed.txt
+          expect: src/core.sh
+        - name: All dependent tests were selected in order
+          run: 'grep "^run " /home/learner/lab/exam-selection/work/selected.txt'
+          expect: |-
+            run tests/t-cli.sh
+            run tests/t-core.sh
+            run tests/t-report.sh
+        - name: The selector reports the full test set
+          run: 'tail -n 1 /home/learner/lab/exam-selection/work/selected.txt'
+          expect: "select: 3 of 3 tests"
+        - name: The global checks remain green
+          run: 'tail -n 1 /home/learner/lab/exam-selection/work/globals.txt'
+          expect: "globals: 2 checks, 0 failures"
+        - name: The report test was not dropped
+          run: 'grep -qx "run tests/t-report.sh" /home/learner/lab/exam-selection/work/selected.txt && echo retained || echo missing'
+          expect: retained
+        - name: The recorded branch is the topic branch
+          run: cat /home/learner/lab/exam-selection/work/branch.txt
+          expect: topic
+      solution: |
+        cd ~/lab/exam-selection/work
+        git diff --name-only --merge-base main HEAD > changed.txt
+        sh tools/select.sh < changed.txt > selected.txt
+        sh tools/globals.sh > globals.txt
+        git branch --show-current > branch.txt
+
+
+

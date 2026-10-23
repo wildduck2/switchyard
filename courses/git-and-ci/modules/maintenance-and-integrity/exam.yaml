@@ -1,0 +1,591 @@
+id: maintenance-and-integrity-exam
+title: "[[maintenance-and-integrity]] exam: Maintenance and integrity"
+intro: |
+  The practical part asks you to schedule repository upkeep, investigate and repair a damaged repository, and protect borrowed objects before the donor prunes them.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-maintenance-loose-two-passes
+    question: "`git maintenance run --task=loose-objects` has packed twelve loose objects, but they are still in `.git/objects/??`. What should happen on the next run?"
+    options:
+      - text: "The already packed loose copies are deleted before any remaining loose objects are packed"
+        correct: true
+      - "The task failed because packed objects must disappear in the same run"
+      - "The next run moves the pack into a multi-pack index and leaves the loose files"
+      - "`git gc` must run first because this task only removes objects already in a cruft pack"
+    explain: "The task deletes packed loose objects first, then packs the loose objects it found. A second run removes the copies made by the first."
+
+  - id: e-maintenance-repack-expiry
+    question: "The first incremental-repack run leaves four packs with the same objects represented twice. What is the second run expected to do?"
+    options:
+      - text: "Expire the superseded packs from the previous run, leaving two packs"
+        correct: true
+      - "Repack again and leave six packs until `git gc` runs"
+      - "Delete the multi-pack index and leave the four packs unchanged"
+      - "Remove every packed object and restore the original loose objects"
+    explain: "Incremental repack expires before it repacks, so the second run removes the duplicate packs created by the first."
+
+  - id: e-maintenance-split-graph
+    question: "After `git maintenance run --task=commit-graph`, which output files show the split chain?"
+    options:
+      - text: "A `commit-graph-chain` file and a graph layer under `.git/objects/info/commit-graphs/`"
+        correct: true
+      - "One `commit-graph` file directly under `.git/objects/info/`"
+      - "A `packed-refs` file and a graph layer under `.git/objects/pack/`"
+      - "A `multi-pack-index` file under `.git/objects/info/commit-graphs/`"
+    explain: "The maintenance task writes a split chain in `objects/info/commit-graphs/`; `git commit-graph verify` reads the chain as one graph."
+
+  - id: e-maintenance-weekly-covers
+    question: "The incremental strategy lists `loose-objects` as daily and `pack-refs` as weekly. What does a weekly scheduled run include?"
+    options:
+      - text: "Weekly tasks and tasks scheduled more frequently, including daily and hourly work"
+        correct: true
+      - "Only tasks marked weekly; missed daily work is never run"
+      - "Only the most frequent task, because weekly is a maximum runtime"
+      - "Every task only when `maintenance.auto` is true"
+    explain: "A cadence includes the work scheduled more frequently than itself. Scheduled runs also need a strategy configured; without one they do nothing."
+
+  - id: e-maintenance-register-remains
+    question: "After registering with `git maintenance register --config-file ./mconf` and unregistering, what remains?"
+    options:
+      - text: "`mconf` is emptied, while local `maintenance.auto false` and `maintenance.strategy incremental` remain"
+        correct: true
+      - "All three keys are removed, so foreground maintenance returns to its previous setting"
+      - "The repository path remains in `mconf`, but the two local keys are removed"
+      - "Only `maintenance.strategy` remains in `mconf`"
+    explain: "Unregister removes the repository from the scheduler's config file. It leaves both local keys in place, including the setting that disables foreground automatic maintenance."
+
+  - id: e-gc-prune-loose-only
+    question: "`git gc` ran, and an unreachable blob is still readable while `git prune -n` prints nothing. Where is the likely explanation?"
+    options:
+      - text: "The blob is in a cruft pack; `git prune` only examines loose objects"
+        correct: true
+      - "`git prune` ignores blobs and only reports commits"
+      - "Packing made the blob reachable from the current branch"
+      - "The blob is younger than two weeks, so `git prune -n` hides it even when packed"
+    explain: "A cruft pack preserves unreachable objects with recorded modification times. `git prune` only walks the loose object directories."
+
+  - id: e-gc-reflog-retention
+    question: "A commit removed by `git reset --hard HEAD~1` is absent from `git log`, but `git prune -n` does not list it. What is the first place to look?"
+    options:
+      - text: "The reflog, whose entries count as references until they expire"
+        correct: true
+      - "The commit-graph, which makes old commits temporarily reachable"
+      - "The pack index, which prevents pruning until it is rebuilt"
+      - "The index file, which stores every commit ever made"
+    explain: "Reflog entries keep reset-away commits alive for reachability purposes. Expiring them can make the commit and its tree and blob prunable."
+
+  - id: e-gc-auto-estimate
+    question: "`git gc --auto` does nothing with 33 loose objects at the default threshold, but runs with `gc.auto=5`. What does the estimate sample?"
+    options:
+      - text: "One fan-out directory such as `objects/17`, treating its file count as roughly one 256th of the loose-object store"
+        correct: true
+      - "All loose object files, compared directly with the threshold"
+      - "The size of the largest loose object, in kilobytes"
+      - "The number of pack files multiplied by the threshold"
+    explain: "Git samples one fan-out directory instead of counting all 256. The estimate can miss a threshold when that directory happens to be sparse."
+
+  - id: e-gc-cruft-pack
+    question: "After `git gc`, an unreachable blob remains readable and a `.mtimes` file sits beside a pack. What has happened to the blob?"
+    options:
+      - text: "It was retained in a cruft pack, with its modification time recorded for a later expiry decision"
+        correct: true
+      - "It was made reachable by the pack index"
+      - "It remains loose, and `.mtimes` records the reflog expiry date"
+      - "It was deleted, and `git cat-file` is reading a cached copy"
+    explain: "Cruft packs hold unreachable objects and record their ages. A later collection with an expiry date can drop them when allowed."
+
+  - id: e-gc-prune-now-safety
+    question: "Why does `git gc --prune=now` need a repository with no concurrent writers?"
+    options:
+      - text: "It removes the age-based protection for an object a writer has stored but not yet referenced"
+        correct: true
+      - "It disables repository locks, so two writers can overwrite each other"
+      - "It deletes every object in a pack before rebuilding the pack index"
+      - "It expires all branches and remote-tracking refs before collecting"
+    explain: "The grace period protects recently written objects and objects reachable from them. `--prune=now` removes that protection while another process may still be preparing a reference."
+
+  - id: e-cmd-prune-preview
+    kind: command
+    question: "Preview which unreachable loose objects a plain prune would delete, without deleting them."
+    accept:
+      - git prune -n
+      - git prune --dry-run
+    pattern: '^git prune (-n|--dry-run)$'
+    explain: "`-n` and `--dry-run` report candidates and leave the object store untouched."
+
+  - id: e-fsck-status-three
+    question: "A corrupt loose object produces inflate errors, an `object corrupt or missing` line and `missing blob`; `git fsck` exits 3. What does the status mean?"
+    options:
+      - text: "Both an object-content error and a missing-object finding occurred"
+        correct: true
+      - "Three objects were corrupt"
+      - "The check found a malformed commit and no missing objects"
+      - "The object is corrupt but unreachable, so connectivity checking failed"
+    explain: "The statuses combine categories: 1 is an object rule error, 2 is a missing object, and 3 is both."
+
+  - id: e-fsck-connectivity-limits
+    question: "A loose object file exists at the expected path but will not decompress. Why can `git fsck --connectivity-only` still exit 0?"
+    options:
+      - text: "It checks that referenced objects are present but does not read their contents"
+        correct: true
+      - "It checks only objects that are already in packs"
+      - "It reports content failures as warnings and always exits 0"
+      - "It repairs the loose object before checking reachability"
+    explain: "Connectivity-only is fast because it does not decompress the object. It can detect a missing path, but not rot inside an existing file."
+
+  - id: e-fsck-quarantine-order
+    question: "With `receive.fsckObjects` enabled, a malformed push is refused and the `pre-receive` hook prints nothing. Why?"
+    options:
+      - text: "The objects are checked while unpacking into quarantine, before the hook runs"
+        correct: true
+      - "Enabling `receive.fsckObjects` disables all receive hooks"
+      - "The hook runs after refs move, so its output was discarded"
+      - "A push with malformed objects never creates a quarantine directory"
+    explain: "The receive-side object check runs before hooks. A failed unpack removes the quarantine and leaves refs and stored objects unchanged."
+
+  - id: e-fsck-literally
+    question: "A commit object has a valid hash and can be read by `git cat-file -p`, but `git fsck` reports `missingAuthor`. How was it most likely created?"
+    options:
+      - text: "With `git hash-object -w -t commit --stdin --literally`, which skips normal format validation"
+        correct: true
+      - "With `git commit-tree`, which omits author headers by default"
+      - "With `git update-ref`, which writes commit contents from a ref name"
+      - "With `git fsck --connectivity-only`, which repairs missing headers"
+    explain: "`--literally` permits writing an object that is hashable but malformed as a Git commit. Connectivity-only can still accept it because the object exists."
+
+  - id: e-cmd-fsck-full-strict
+    kind: command
+    question: "Run the full object-store check with strict format rules."
+    accept:
+      - git fsck --full --strict
+    pattern: '^git fsck --full --strict$'
+    explain: "`--full` checks every object in the store and `--strict` applies the stricter format rules."
+
+  - id: e-repair-verify-pack-fields
+    question: "A `git verify-pack -v` row has two columns after the offset: `1` and another object name. What do those extra columns describe?"
+    options:
+      - text: "A delta object's chain depth and the object it is based on"
+        correct: true
+      - "The object's author date and parent commit"
+      - "The compressed size and the pack checksum"
+      - "The index version and the number of refs pointing to the object"
+    explain: "Ordinary rows stop after offset. A delta row adds chain depth and the base object's name."
+
+  - id: e-repair-pack-vs-index
+    question: "The `.idx` file is missing but the `.pack` remains. Which command rebuilds the index from the pack?"
+    options:
+      - text: "`git index-pack <pack>`"
+        correct: true
+      - "`git pack-objects --index <pack>`"
+      - "`git verify-pack --rebuild <pack>`"
+      - "`git repack --index-only`"
+    explain: "The pack contains the object data; `git index-pack` reads it and writes a new index beside it."
+
+  - id: e-repair-hash-object-existing-corrupt
+    question: "Correct blob contents piped into `git hash-object -w` print the expected object name, but the corrupt loose file is unchanged. Why?"
+    options:
+      - text: "An object with that name already exists, so Git skips writing without checking the existing file's contents"
+        correct: true
+      - "`-w` writes the blob into the index, not the object store"
+      - "Git refuses to write blobs that are also named in a tree"
+      - "The backup object has a different hash algorithm from the repository"
+    explain: "Object writing is a no-op when the name already exists. Remove the corrupt loose file before writing the verified content back."
+
+  - id: e-repair-backup-verification
+    question: "Before replacing a damaged pack with a backup copy, which checks does the lesson use on the backup?"
+    options:
+      - text: "`git fsck --full` and `git verify-pack -s`"
+        correct: true
+      - "`git status --short` and `git count-objects -v`"
+      - "`git log --oneline` and `git gc --auto`"
+      - "`git index-pack --stdin` and `git prune -n`"
+    explain: "The backup is checked as a repository and the pack itself is verified before trusting its matching pack name."
+
+  - id: e-repair-derived-files
+    question: "The object files are intact, but `.idx`, `.rev` and commit-graph files were deleted. What does that imply?"
+    options:
+      - text: "They are derived files that can be rebuilt; the repository may be slower or temporarily unable to see pack contents"
+        correct: true
+      - "The object contents are gone because each index stores the only copy"
+      - "The commit history is permanently lost, but current file contents remain"
+      - "Nothing can read the repository until a full clone replaces it"
+    explain: "Indexes and graph files are derived from object data. The object data itself is what cannot be recreated without another copy."
+
+  - id: e-cmd-index-pack
+    kind: command
+    question: "Rebuild the index for the only pack in the current repository."
+    accept:
+      - git index-pack .git/objects/pack/*.pack
+    pattern: '^git index-pack \.git/objects/pack/\*\.pack$'
+    explain: "`git index-pack` reads the pack and creates its matching index."
+
+  - id: e-alternates-whole-store
+    question: "A `git clone --shared` borrower has no local pack, but can read an unreachable object held by its donor. Why?"
+    options:
+      - text: "The alternates file makes the donor's whole object directory readable, regardless of reachability"
+        correct: true
+      - "The clone copied every donor object into its index but reports zero packs"
+      - "`--shared` fetches unreachable objects into a hidden remote-tracking branch"
+      - "Git treats all objects in a donor as reachable while a borrower exists"
+    explain: "Alternates link at the object-store level, not by refs. The borrower can read objects even when no copied ref points to them."
+
+  - id: e-alternates-dissociate
+    question: "What does `git clone --reference ... --dissociate` do after using the reference repository?"
+    options:
+      - text: "Copies the objects needed by the clone into its own store and removes the alternates link"
+        correct: true
+      - "Leaves the alternates link and writes a backup of the reference store"
+      - "Deletes the reference repository after the clone completes"
+      - "Uses the donor only to choose a branch, without borrowing objects"
+    explain: "`--dissociate` uses the reference to avoid transfer during the clone, then makes the result independent by copying needed objects locally."
+
+  - id: e-alternates-repack-order
+    question: "An existing borrower needs to become independent. Which order preserves its ability to read borrowed objects?"
+    options:
+      - text: "Run `git repack -a -d` while the alternates file exists, then remove the file"
+        correct: true
+      - "Remove the alternates file, then run `git repack -a -d`"
+      - "Delete the donor branch, then remove alternates and run `git gc`"
+      - "Run `git remote prune origin`, then delete the borrower's pack"
+    explain: "The repack must still be able to read the donor's objects. Removing the link first leaves the repack without those objects."
+
+  - id: e-alternates-donor-prune-risk
+    question: "A donor prunes an object that a borrower used as the parent of its own commit. What is the risk?"
+    options:
+      - text: "The borrower's own commit may be unrecoverable because the parent object existed nowhere else"
+        correct: true
+      - "`git remote prune` always reconstructs the missing parent from the donor's refs"
+      - "The borrower can still read every object because alternates cache objects permanently"
+      - "Only the remote-tracking ref is damaged; the borrower's commit is unaffected"
+    explain: "A stale remote-tracking ref can be pruned when it is the only pointer. Work built on borrowed objects depends on those bytes, so donor pruning can destroy the only copy."
+
+  - id: e-cmd-dissociate-clone
+    kind: command
+    question: "Clone `upstream` using `donor` as a reference, then make the clone independent during the operation."
+    accept:
+      - git clone --reference donor --dissociate upstream own
+    pattern: '^git clone --reference donor --dissociate upstream own$'
+    explain: "`--reference` borrows existing objects during transfer; `--dissociate` copies the needed objects into the result and removes the link."
+
+  - id: e-diagnostics-repo-safe
+    question: "A maintainer needs public facts about a private repository, without paths, identities, remotes or file names. Which output is appropriate to attach without first inspecting an archive?"
+    options:
+      - text: "`git repo info` and `git repo structure`"
+        correct: true
+      - "`git diagnose --mode=stats`"
+      - "`git diagnose --mode=all`"
+      - "`git bugreport`, because it contains no machine details or hooks"
+    explain: "The `git repo` commands report layout and counts without paths or identity. Stats diagnostics include the repository root, and all mode includes config."
+
+  - id: e-diagnostics-all-contents
+    question: "An all-mode diagnostics archive is small even though the repository has a large history. What is excluded?"
+    options:
+      - text: "`.git/objects/`; the archive contains metadata such as config, index, refs, reflogs and hooks"
+        correct: true
+      - "`.git/config`; all mode excludes remotes and identity by design"
+      - "The index and refs; only pack files are added"
+      - "Every file under `.git`, including hooks, unless the archive is encrypted"
+    explain: "All mode adds repository metadata but does not include object contents, so large packs do not travel in the archive."
+
+  - id: e-diagnostics-stats-archive
+    question: "Which three entries does default `git diagnose` stats mode put in its zip?"
+    options:
+      - text: "`diagnostics.log`, `packs-local.txt` and `objects-local.txt`"
+        correct: true
+      - "`.git/config`, `.git/index` and `.git/HEAD`"
+      - "`diagnostics.log`, `.git/objects` and `refs/heads/main`"
+      - "`bugreport.txt`, `hooks.txt` and `remotes.txt`"
+    explain: "Stats mode records the diagnostic log, a pack listing and loose-object fan-out statistics."
+
+  - id: e-diagnostics-redact-source
+    question: "A diagnostics archive contains `https://day:labpass@git.example.com/yard.git`. What is the reliable correction before collecting another archive?"
+    options:
+      - text: "Replace the stored remote URL with a clean URL using `git remote set-url`"
+        correct: true
+      - "Edit the zip entry but leave the repository config unchanged"
+      - "Rename the archive so Git omits `.git/config`"
+      - "Delete the identity from the commit history; the remote URL is generated from it"
+    explain: "Redact at the source in repository configuration. Editing one archive leaves the credential in `.git/config` for future archives and backups."
+
+  - id: e-diagnostics-bugreport-editor
+    question: "Why does the lesson use `GIT_EDITOR=true git bugreport -o ../out -s lesson`?"
+    options:
+      - text: "The command opens the report in an editor when it finishes; the environment setting lets the scripted run continue without an interactive editor"
+        correct: true
+      - "`GIT_EDITOR=true` adds the system information section to the report"
+      - "The `-s` flag only works when an editor is configured"
+      - "`-o` writes to standard output unless the editor is disabled"
+    explain: "`-o` chooses the output directory and `-s` supplies a stable suffix. Setting the editor to `true` prevents an interactive launch."
+
+  - id: e-cmd-bugreport
+    kind: command
+    question: "Write a bug report with suffix `check` into `../out`, without opening an editor."
+    accept:
+      - GIT_EDITOR=true git bugreport -o ../out -s check
+    pattern: '^GIT_EDITOR=true git bugreport -o \.\./out -s check$'
+    explain: "`GIT_EDITOR=true` avoids the editor, while `-o` and `-s` choose the directory and filename suffix."
+
+  - id: e-drill-fsck-dangling
+    question: "At the start of the drill, `git fsck --full` reports two dangling blobs and exits 0. What does that establish?"
+    options:
+      - text: "The objects are unreferenced, but the repository has no reported damage or missing objects"
+        correct: true
+      - "The blobs are corrupt and need to be restored from a backup"
+      - "The repository has two missing blobs and the status should be 2"
+      - "The reflog is empty, so two reset-away commits were destroyed"
+    explain: "Dangling is a retention finding, not proof of corruption. The clean status means the objects present pass the check."
+
+  - id: e-drill-mirror-omits
+    question: "Why does a mirror clone made over `file://` omit a commit that is only in the source reflog?"
+    options:
+      - text: "A mirror transfers refs and objects reachable from them, not reflog-only commits"
+        correct: true
+      - "Mirror clones deliberately exclude every commit older than the prune grace period"
+      - "The `file://` transport copies only the current branch tip's tree"
+      - "The reflog commit is stored only in the working tree, not as an object"
+    explain: "The transport sends the refs and reachable history. A directory copy is needed when unreferenced or reflog-only objects must be retained."
+
+  - id: e-drill-dry-run-no-change
+    question: "After `git reflog expire --expire=now --all --dry-run --verbose`, the reflog still has eleven entries. What does the command output describe?"
+    options:
+      - text: "What the expiry would remove; the dry run has not changed the reflog"
+        correct: true
+      - "What was removed, with the eleven entries recreated from branch history"
+      - "The objects that `git prune -n` will delete, rather than reflog entries"
+      - "A count of all reflog files in every repository on the machine"
+    explain: "The dry run prints `would prune` lines and leaves all eleven entries in place, making it the preview for expiry."
+
+  - id: e-drill-rescue-before-expire
+    question: "Why create a `rescue` branch before expiring reflogs?"
+    options:
+      - text: "The reflog is where the discarded commit name is found; a branch preserves the work and keeps it reachable before that listing is removed"
+        correct: true
+      - "Branch creation is only permitted while `git reflog expire` is running"
+      - "Expiry deletes the object database immediately, even before `git prune`"
+      - "A branch changes the commit object so it can no longer be expired"
+    explain: "Expiry removes the record that helps locate reset-away commits. Creating the ref first both records the name and makes the selected history reachable."
+
+  - id: e-drill-directory-copy
+    question: "Why does the drill verify `git fsck --full` in a plain directory copy before destructive cleanup?"
+    options:
+      - text: "It confirms that the backup itself contains a consistent store, including objects no ref reaches"
+        correct: true
+      - "A directory copy automatically removes objects the source cannot reach"
+      - "It makes the source repository's reflog entries durable without copying them"
+      - "It proves every object in the source is wanted and should never be pruned"
+    explain: "A checked directory copy preserves all object files, including dangling and reflog-only work. Verifying the copy makes it evidence rather than a hope."
+
+  - id: e-cmd-reflog-expire-preview
+    kind: command
+    question: "Preview verbose expiry of all reflogs as though every entry had expired now."
+    accept:
+      - git reflog expire --expire=now --all --dry-run --verbose
+    pattern: '^git reflog expire --expire=now --all --dry-run --verbose$'
+    explain: "`--dry-run --verbose` reports what would be pruned while leaving the reflogs unchanged."
+
+  - id: e-drill-clean-not-lossless
+    question: "After `git gc --prune=now`, `git fsck --full` exits 0. What does that not prove?"
+    options:
+      - text: "It does not prove the pruned objects were unwanted; `fsck` checks what remains, not what was deleted"
+        correct: true
+      - "It does not prove any object can be read from the repository"
+      - "It does not prove the refs point to valid commits"
+      - "It does not prove the object database has been packed"
+    explain: "A clean check establishes consistency of the remaining store. The backup may still be the only copy of an object pruned by the cleanup."
+
+  - id: e-drill-gc-prune-now
+    question: "The drill has saved the scratch blob's name, rescued the discarded commit, and confirmed no other process is using the disposable copy. What cleanup does it run?"
+    options:
+      - text: "`git gc --prune=now -q`"
+        correct: true
+      - "`git prune -n --expire=now`"
+      - "`git maintenance start --scheduler=systemd-timer`"
+      - "`git reflog expire --dry-run --all`"
+    explain: "Once the retained work has a branch and the copy is idle, the drill runs garbage collection with immediate pruning, then verifies the remaining repository."
+
+practical:
+  tasks:
+    - id: p-maintenance-cycle
+      title: A maintenance cycle
+      goal: |
+        Work in `/home/learner/lab/exam-maintenance/yard`. The repository starts with two commits on `main`, local identity `Ada Lovelace <ada@yard.example>`, and one untracked `notes.txt` containing `untracked evidence` followed by a newline.
+
+        Run the `loose-objects` task twice, then the `commit-graph` task. Commit `notes.txt` with the message `yard: retain maintenance note`. The final branch must be `main`, the last commit must have the required identity and subject, the graph chain must have one line and verify, and no changes may remain unstaged or staged.
+      hints:
+        - "Use `git maintenance run --task=loose-objects` for each pass."
+        - "The graph files live under `.git/objects/info/commit-graphs/`."
+        - "Check the recorded identity with `git log -1 --format='%an <%ae>|%s'`."
+      folder: /home/learner/lab/exam-maintenance/yard
+      setup: |
+        [ -d /home/learner/lab/exam-maintenance/yard ] || {
+          mkdir -p /home/learner/lab/exam-maintenance/yard
+          cd /home/learner/lab/exam-maintenance/yard
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf 'first record\n' > ledger.txt
+          git add ledger.txt
+          git commit -q -m 'yard: open ledger'
+          printf 'second record\n' >> ledger.txt
+          git add ledger.txt
+          git commit -q -m 'yard: add entry'
+          printf 'untracked evidence\n' > notes.txt
+        }
+      checks:
+        - name: The maintenance note is in the latest snapshot
+          run: git -C /home/learner/lab/exam-maintenance/yard show HEAD:notes.txt
+          expect: untracked evidence
+        - name: The latest commit carries Ada's identity and the required message
+          run: "git -C /home/learner/lab/exam-maintenance/yard branch --show-current && git -C /home/learner/lab/exam-maintenance/yard log -1 --format='%an <%ae>|%s'"
+          expect: |
+            main
+            Ada Lovelace <ada@yard.example>|yard: retain maintenance note
+        - name: The split chain has one layer
+          run: wc -l < /home/learner/lab/exam-maintenance/yard/.git/objects/info/commit-graphs/commit-graph-chain
+          expect: "1"
+        - name: The one layer in the graph verifies
+          run: "git -C /home/learner/lab/exam-maintenance/yard commit-graph verify && wc -l < /home/learner/lab/exam-maintenance/yard/.git/objects/info/commit-graphs/commit-graph-chain"
+          expect: "1"
+        - name: The loose objects were cleared by the second run
+          run: "find /home/learner/lab/exam-maintenance/yard/.git/objects/?? -type f 2>/dev/null | wc -l"
+          expect: "0"
+        - name: The committed files match the working tree
+          run: git -C /home/learner/lab/exam-maintenance/yard status --porcelain
+          expect: ""
+      solution: |
+        cd ~/lab/exam-maintenance/yard
+        git add notes.txt
+        git commit -m 'yard: retain maintenance note'
+        git maintenance run --task=loose-objects
+        git maintenance run --task=loose-objects
+        git maintenance run --task=commit-graph
+
+    - id: p-rescue-and-retain
+      title: A rescued history
+      goal: |
+        Work in `/home/learner/lab/exam-retention/yard`. The repository starts on `main` with two commits, a loose unreachable blob containing `scratch note` and a newline, and local identity `Ada Lovelace <ada@yard.example>`.
+
+        Before expiring reflogs, find the reset-away commit whose subject is `yard: keep the oven plan` and create a branch named `rescue` at it. Its file `oven.md` must read `oven plan` followed by a newline. Then expire all reflogs, run `git gc --prune=now -q`, and leave `main` at its original tip. The rescued history must contain three commits, the scratch blob must be unreadable, `git fsck --full` must exit 0, and the working tree must be clean.
+      hints:
+        - "Use `git reflog --format='%H %gs'` to find the discarded commit by subject."
+        - "Create the `rescue` branch before `git reflog expire --expire=now --all`."
+        - "Save the blob name from `git prune -n` before the immediate prune."
+      folder: /home/learner/lab/exam-retention/yard
+      setup: |
+        [ -d /home/learner/lab/exam-retention/yard ] || {
+          mkdir -p /home/learner/lab/exam-retention/yard
+          cd /home/learner/lab/exam-retention/yard
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf 'ledger start\n' > ledger.txt
+          git add ledger.txt
+          git commit -q -m 'yard: open ledger'
+          printf 'main work\n' >> ledger.txt
+          git add ledger.txt
+          git commit -q -m 'yard: main entry'
+          printf 'oven plan\n' > oven.md
+          git add oven.md
+          git commit -q -m 'yard: keep the oven plan'
+          git reset -q --hard HEAD~1
+          printf 'scratch note\n' | git hash-object -w --stdin > /dev/null
+        }
+      checks:
+        - name: The rescue branch preserves work while main stays at its original tip
+          run: "git -C /home/learner/lab/exam-retention/yard status --porcelain && git -C /home/learner/lab/exam-retention/yard log -1 --format=%s rescue && git -C /home/learner/lab/exam-retention/yard log -1 --format=%s main"
+          expect: |
+            yard: keep the oven plan
+            yard: main entry
+        - name: The rescued file has its exact contents
+          run: git -C /home/learner/lab/exam-retention/yard show rescue:oven.md
+          expect: oven plan
+        - name: The rescued history has three commits
+          run: git -C /home/learner/lab/exam-retention/yard rev-list --count rescue
+          expect: "3"
+        - name: The rescued branch adds the oven plan
+          run: git -C /home/learner/lab/exam-retention/yard diff --name-status main..rescue | tr '\t' ' '
+          expect: A oven.md
+        - name: The reflog has been expired
+          run: git -C /home/learner/lab/exam-retention/yard reflog
+          expect: ""
+        - name: The scratch blob is no longer readable
+          run: "git -C /home/learner/lab/exam-retention/yard fsck --full"
+          expect: ""
+      solution: |
+        cd ~/lab/exam-retention/yard
+        J=$(git prune -n | head -1 | cut -d' ' -f1)
+        O=$(git reflog --format='%H %gs' | grep 'yard: keep the oven plan' | head -1 | cut -d' ' -f1)
+        git branch rescue "$O"
+        git reflog expire --expire=now --all
+        git gc --prune=now -q
+
+    - id: p-borrower-independent
+      title: An independent borrower
+      goal: |
+        Work in `/home/learner/lab/exam-borrower`, which contains a packed donor repository at `donor` with branches `main` and `spare`. Both branches have local identity `Ada Lovelace <ada@yard.example>`.
+
+        Create a `--shared` clone named `borrower`. While the alternates file exists, run `git repack -a -d` in the borrower, then remove `.git/objects/info/alternates`. The borrower must retain its `origin/spare` tracking ref, including the commit with subject `yard: donor spare`, and own at least one pack. The donor must still have both branch names. Verify the borrower with `git fsck` and leave no alternates file.
+      hints:
+        - "A `--shared` clone initially owns no pack of its own."
+        - "Run `git repack -a -d` before removing the alternates file."
+        - "Use `git show-ref --verify` for a branch and `git count-objects -v` for its pack count."
+      folder: /home/learner/lab/exam-borrower/borrower
+      setup: |
+        [ -d /home/learner/lab/exam-borrower/borrower ] || {
+          mkdir -p /home/learner/lab/exam-borrower/donor
+          cd /home/learner/lab/exam-borrower/donor
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf 'ledger start\n' > ledger.txt
+          git add ledger.txt
+          git commit -q -m 'yard: donor opens'
+          printf 'main entry\n' >> ledger.txt
+          git add ledger.txt
+          git commit -q -m 'yard: donor main'
+          git checkout -q -b spare
+          printf 'spare entry\n' > spare.txt
+          git add spare.txt
+          git commit -q -m 'yard: donor spare'
+          git checkout -q main
+          git repack -adq
+          cd /home/learner/lab/exam-borrower
+          git clone -q --shared /home/learner/lab/exam-borrower/donor /home/learner/lab/exam-borrower/borrower
+        }
+      checks:
+        - name: The borrower owns a pack and retains the spare commit
+          run: "git -C /home/learner/lab/exam-borrower/borrower count-objects -v | sed -n 's/^packs: /packs=/p' && git -C /home/learner/lab/exam-borrower/borrower log -1 --format=%s origin/spare && git -C /home/learner/lab/exam-borrower/borrower show origin/spare:spare.txt"
+          expect: |
+            packs=1
+            yard: donor spare
+            spare entry
+        - name: The independent borrower verifies and the donor keeps both branches
+          run: "test ! -f /home/learner/lab/exam-borrower/borrower/.git/objects/info/alternates && git -C /home/learner/lab/exam-borrower/borrower fsck --full && printf 'borrower clean\\n' && git -C /home/learner/lab/exam-borrower/donor branch --list main spare"
+          expect: |
+            borrower clean
+            * main
+              spare
+        - name: The borrower pack verifies
+          run: "git -C /home/learner/lab/exam-borrower/borrower verify-pack -s /home/learner/lab/exam-borrower/borrower/.git/objects/pack/*.idx"
+          match: '^non delta: [0-9]+ objects\nchain length = [0-9]+: [0-9]+ objects?$'
+        - name: The borrower tracking refs survive without the donor link
+          run: "test ! -f /home/learner/lab/exam-borrower/borrower/.git/objects/info/alternates && git -C /home/learner/lab/exam-borrower/borrower branch -r | sed 's/^ *//'"
+          expect: |
+              origin/HEAD -> origin/main
+              origin/main
+              origin/spare
+        - name: The borrower has no remaining donor link
+          run: "test ! -f /home/learner/lab/exam-borrower/borrower/.git/objects/info/alternates && echo independent"
+          expect: independent
+        - name: The repository identity and pack are in place
+          run: "git -C /home/learner/lab/exam-borrower/borrower count-objects -v | sed -n 's/^packs: /packs=/p' && git -C /home/learner/lab/exam-borrower/borrower log -1 --format='%an <%ae>' origin/spare"
+          expect: |
+            packs=1
+            Ada Lovelace <ada@yard.example>
+      solution: |
+        cd ~/lab/exam-borrower/borrower
+        git repack -a -d
+        rm -f /home/learner/lab/exam-borrower/borrower/.git/objects/info/alternates

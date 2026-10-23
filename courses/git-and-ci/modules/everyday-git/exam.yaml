@@ -1,0 +1,555 @@
+id: everyday-git-exam
+title: "[[everyday-git]] exam: Everyday Git"
+intro: |
+  The practical part asks you to record two file moves together, repair a commit that left out a file and has a misspelt subject, and clear ignored build output while keeping untracked work.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-add-u-scope
+    question: "You are in `docs/`. Two tracked files changed, one in `docs/` and one at the repository root, and a new root file is untracked. Which command stages the two tracked changes only?"
+    options:
+      - '`git add .`'
+      - text: '`git add -u`'
+        correct: true
+      - '`git add -A`'
+      - '`git add docs`'
+    explain: '`git add -u` stages updates to tracked paths across the project. `git add .` is limited to the current directory, while `-A` would stage the new file too.'
+
+  - id: e-add-p-selection
+    question: "After `git add -p recipes.txt`, `git status --short` prints `MM recipes.txt`. What does this report?"
+    options:
+      - '`recipes.txt` is both tracked and untracked'
+      - text: 'One part is staged, and a later working-tree edit is not staged'
+        correct: true
+      - 'The file has a merge conflict'
+      - 'The index and working file both match `HEAD`'
+    explain: 'The first status column describes the index and the second the working tree. `MM` is the expected result when only one hunk of a changed file was staged.'
+
+  - id: e-cached-diff
+    question: 'You are about to commit and want to inspect exactly what the commit will contain. Which comparison should you read?'
+    options:
+      - '`git diff`'
+      - text: '`git diff --cached`'
+        correct: true
+      - '`git diff HEAD~1`'
+      - '`git status --short`'
+    explain: '`git diff --cached` compares the index with `HEAD`, so it shows the proposed snapshot. Plain `git diff` shows only changes not yet staged.'
+
+  - id: e-add-u-command
+    kind: command
+    question: 'Stage updates to tracked paths across the whole working tree, including deletions, without adding untracked files.'
+    accept:
+      - git add -u
+    pattern: '^git add -u$'
+    explain: '`-u` updates paths already in the index and does not adopt new untracked paths.'
+
+  - id: e-amend-no-edit
+    question: 'You staged a forgotten file and want to include it in the last commit while keeping that commit message. Which command does this?'
+    options:
+      - '`git commit --no-edit`'
+      - text: '`git commit --amend --no-edit`'
+        correct: true
+      - '`git reset --soft HEAD~1`'
+      - '`git commit --fixup HEAD`'
+    explain: '`--amend` replaces the last commit using the current index, and `--no-edit` keeps its existing message. A plain new commit would add another history entry.'
+
+  - id: e-amend-new-object
+    question: 'After `git commit --amend -m ...`, what should `git log --oneline` show if the message changed?'
+    options:
+      - 'The same commit name with the new message'
+      - text: 'A new commit name at the top, with the commit count unchanged'
+        correct: true
+      - 'One additional commit above the old one'
+      - 'The old message until another commit is made'
+    explain: 'The message is part of the commit metadata, so the amended commit has a different name. Amending replaces the branch tip rather than adding a commit above it.'
+
+  - id: e-history-merge-parents
+    question: 'A default `git log` entry includes `Merge: dfac7a4 af8f832`. What does that line tell you?'
+    options:
+      - 'The commit has two authors'
+      - text: 'The commit has two parents, listed in order'
+        correct: true
+      - 'The commit changed two files'
+      - 'The first parent is the branch being merged in'
+    explain: 'A merge commit has more than one parent. The first is the commit checked out when merging; the second is the branch that was merged.'
+
+  - id: e-history-graph-parallel
+    question: 'In `git log --graph --oneline --all`, two commits appear in separate columns and both lead to the merge above them. What is their relationship?'
+    options:
+      - 'The right-column commit is an ancestor of the left-column commit'
+      - text: 'Neither is an ancestor of the other; they are parallel commits joined by the merge'
+        correct: true
+      - 'They are one commit shown twice'
+      - 'The left-column commit was created by the merge'
+    explain: 'The separate lines show that the commits were made on separate histories. The merge has both lines as parents.'
+
+  - id: e-history-first-parent
+    question: 'You want a log view of the mainline, showing a merge as one event without listing the merged branch commits. Which option is designed for that?'
+    options:
+      - '`--all`'
+      - '`--stat`'
+      - text: '`--first-parent`'
+        correct: true
+      - '`--name-status`'
+    explain: '`--first-parent` follows the first parent at each merge. `--all` includes refs, while `--stat` and `--name-status` change the detail shown.'
+
+  - id: e-history-show-old-file
+    question: 'You need the complete contents of `recipes.txt` as it was two commits before `HEAD`, without changing the working file. Which command reads it?'
+    options:
+      - '`git show recipes.txt@{2}`'
+      - text: '`git show HEAD~2:recipes.txt`'
+        correct: true
+      - '`git restore --source=HEAD~2 recipes.txt`'
+      - '`git diff HEAD~2 -- recipes.txt`'
+    explain: 'A revision, colon and path asks `git show` for the file content in that commit. `git restore --source` writes that older content into the working file.'
+
+  - id: e-history-pickaxe
+    question: 'A line changes from `timeout 30` to `timeout 60`. Which search includes that commit because its patch mentions the string, even though the occurrence count stays the same?'
+    options:
+      - '`git log -S timeout`'
+      - text: '`git log -G timeout`'
+        correct: true
+      - '`git blame timeout`'
+      - '`git shortlog -S timeout`'
+    explain: '`-G` matches patch text. `-S` reports commits where the number of occurrences changes, so an edit that preserves one occurrence is missed.'
+
+  - id: e-history-command
+    kind: command
+    question: 'Show one-line commit subjects and draw the history graph, including all branches.'
+    accept:
+      - git log --graph --oneline --all
+    pattern: '^git log --graph --oneline --all$'
+    explain: '`--graph` draws parent relationships, `--oneline` keeps each entry compact, and `--all` includes every branch.'
+
+  - id: e-restore-worktree
+    question: 'A tracked file has an unstaged edit that you want to discard, returning the working file to the index version. Which command names that operation?'
+    options:
+      - '`git restore --staged file.txt`'
+      - text: '`git restore file.txt`'
+        correct: true
+      - '`git reset --soft file.txt`'
+      - '`git revert file.txt`'
+    explain: 'Without `--staged`, `git restore` writes the index version over the working file. `--staged` changes the index and leaves the file edit in place.'
+
+  - id: e-restore-staged
+    question: 'You run `git restore --staged recipes.txt` after staging an edit. What happens to the edit in the working file?'
+    options:
+      - 'It is discarded along with the index change'
+      - text: 'It remains in the working file but is no longer staged'
+        correct: true
+      - 'It becomes a new commit'
+      - 'It is copied from the most recent stash'
+    explain: '`--staged` writes only the index, restoring it from `HEAD`. The working file still has the edit and status reports it as unstaged.'
+
+  - id: e-reset-soft-state
+    question: 'Immediately after `git reset --soft HEAD~1`, what state does the repository have?'
+    options:
+      - 'The branch moves back and the working files are deleted'
+      - text: 'The branch moves back one commit while the index and working tree stay as they were'
+        correct: true
+      - 'The previous commit is reversed by a new commit'
+      - 'Only the index is reset to `HEAD`'
+    explain: '`--soft` moves the branch only. The content from the commit that is no longer at the tip remains staged in the index.'
+
+  - id: e-revert-history
+    question: 'A commit has already been shared. Which undo leaves the original commit in history and records its inverse on top?'
+    options:
+      - '`git reset --hard HEAD~1`'
+      - '`git restore --source=HEAD~1 file.txt`'
+      - text: '`git revert HEAD`'
+        correct: true
+      - '`git clean -fd`'
+    explain: '`git revert` creates a new commit that reverses the selected commit. Reset moves a branch, while restore changes file content.'
+
+  - id: e-reset-command
+    kind: command
+    question: 'Move the current branch back one commit while keeping the index and working tree unchanged.'
+    accept:
+      - git reset --soft HEAD~1
+    pattern: '^git reset --soft HEAD~1$'
+    explain: '`--soft` moves the branch and leaves the index and working files in place.'
+
+  - id: e-ignore-tracked
+    question: 'A committed `audit.log` matches a new `*.log` rule. What happens when you edit it?'
+    options:
+      - 'The edit disappears from status because the file is ignored'
+      - text: 'Git reports the edit as a modification because ignore rules apply only to untracked files'
+        correct: true
+      - 'Git treats the edited file as untracked'
+      - 'Git refuses to save the file'
+    explain: 'Ignore rules remove untracked paths from the untracked list. A tracked path remains tracked and its changes continue to appear.'
+
+  - id: e-ignore-negation-order
+    question: 'Your `.gitignore` contains `*.log` and you want `keep.log` to remain unignored. Where should `!keep.log` go?'
+    options:
+      - 'Before `*.log`, because the broad rule must come last'
+      - text: 'After `*.log`, because the last matching pattern in one file wins'
+        correct: true
+      - 'In `.git/info/exclude`, which always outranks `.gitignore`'
+      - 'It cannot be done for a file extension pattern'
+    explain: 'Within one ignore file the last matching pattern wins, so the negation must follow the pattern it carves out.'
+
+  - id: e-ignore-directory-negation
+    question: 'A `build/` rule excludes a directory. Why does a later `!build/report.pdf` rule fail to re-include the file?'
+    options:
+      - 'Negations only work in global exclude files'
+      - text: 'Git does not descend into an excluded parent directory to test the child path'
+        correct: true
+      - 'A trailing slash means the rule applies only to empty directories'
+      - 'The file must be added with `git mv` first'
+    explain: 'Once Git excludes the parent directory it does not inspect the files inside it. Exclude the contents with `build/*` if a child needs to be re-included.'
+
+  - id: e-ignore-check-verbose
+    question: '`git check-ignore -v keep.log` prints `.gitignore:2:!keep.log keep.log`. What does this output establish?'
+    options:
+      - 'The file is ignored because the command exited zero'
+      - text: 'A negative pattern matched; the path is not ignored, despite the verbose command exiting zero'
+        correct: true
+      - 'The file is tracked in the index'
+      - 'The ignore file has a syntax error'
+    explain: 'With `-v`, exit status zero means a pattern matched, including a negation. Use the non-verbose form when the exit status should answer whether a path is ignored.'
+
+  - id: e-ignore-local-exclude
+    question: 'You want to ignore `scratch/` in this clone without committing the rule. Which file is for that?'
+    options:
+      - 'The repository root `.gitignore`'
+      - text: '`.git/info/exclude`'
+        correct: true
+      - '`~/.gitconfig`'
+      - '`HEAD`'
+    explain: '`.git/info/exclude` applies only to this clone and is not committed. A project `.gitignore` is shared through commits.'
+
+  - id: e-ignore-audit-command
+    kind: command
+    question: 'List untracked paths that are ignored by the standard ignore sources, spelling files inside ignored directories individually.'
+    accept:
+      - git ls-files --ignored --exclude-standard --others
+    pattern: '^git ls-files --ignored --exclude-standard --others$'
+    explain: '`--others` selects untracked files, `--exclude-standard` applies normal ignore rules, and `--ignored` selects the paths those rules hide.'
+
+  - id: e-stash-default-untracked
+    question: 'You run `git stash push` with a modified tracked file and a new untracked file. What happens to the new file?'
+    options:
+      - 'It is included in the stash automatically'
+      - text: 'It remains in the working tree unless you use `-u`'
+        correct: true
+      - 'It is deleted and cannot be recovered'
+      - 'The stash command refuses to run'
+    explain: 'A plain stash push takes tracked changes only. Use `-u` to include untracked files.'
+
+  - id: e-stash-apply-pop
+    question: 'Which statement distinguishes `git stash apply` from `git stash pop` when the restore succeeds?'
+    options:
+      - '`apply` restores staging and `pop` does not'
+      - text: '`apply` leaves the entry in the stash list, while `pop` drops it'
+        correct: true
+      - '`pop` includes untracked files and `apply` does not'
+      - '`apply` can only restore `stash@{0}`'
+    explain: 'Both restore the work, and both accept `--index` to restore the staged split. `pop` removes the entry on success; `apply` leaves it available.'
+
+  - id: e-stash-index
+    question: 'A stash contained one staged and one unstaged edit. Which option asks `apply` or `pop` to restore that distinction?'
+    options:
+      - '`--keep-index`'
+      - text: '`--index`'
+        correct: true
+      - '`--include-untracked`'
+      - '`--no-edit`'
+    explain: '`--index` restores the index as well as the working tree. Without it the changes return as unstaged.'
+
+  - id: e-stash-conflict-kept
+    question: '`git stash pop` conflicts while applying an entry. What does the stash list show afterwards?'
+    options:
+      - 'The entry is always dropped before the conflict is reported'
+      - text: 'The entry remains in the list so it can be tried or recovered later'
+        correct: true
+      - 'The entry becomes a new branch automatically'
+      - 'The entry is converted into an ordinary commit on the current branch'
+    explain: 'A failed pop behaves like apply: the entry is kept. Check `git stash list` before deciding how to resolve or abandon the attempt.'
+
+  - id: e-stash-branch-base
+    question: 'A stash no longer applies cleanly on the current branch. What does `git stash branch weekend-trial` do?'
+    options:
+      - 'Creates a branch at the current tip and drops the entry without applying it'
+      - text: 'Creates a branch at the commit where the stash was made, restores the work with its staging, and drops the entry'
+        correct: true
+      - 'Merges the stash into the current branch and keeps the entry'
+      - 'Creates a tag at the stash commit'
+    explain: 'The new branch starts at the base commit the stash was made on, where the changes apply. The command restores the staged split and drops the entry.'
+
+  - id: e-stash-push-command
+    kind: command
+    question: 'Save tracked changes and untracked files in one named stash entry, using the message `oven repair`.'
+    accept:
+      - git stash push -u -m 'oven repair'
+      - git stash push -u -m "oven repair"
+    pattern: '^git stash push -u -m (\x27oven repair\x27|"oven repair")$'
+    explain: '`-u` includes untracked files and `-m` gives the entry a useful message.'
+
+  - id: e-path-mv-snapshot
+    question: 'A tracked file is moved with shell `mv`, and both the deletion and new path are staged. What does the commit store?'
+    options:
+      - 'A rename record containing the old path'
+      - text: 'A snapshot with the old path gone and the new path present; rename is inferred later'
+        correct: true
+      - 'Only the new path, with the old path retained in the index'
+      - 'A pointer from the new file to the old file'
+    explain: 'Git commits store paths and contents, not a rename field. Git detects a likely rename later by comparing snapshots.'
+
+  - id: e-path-add-u
+    question: 'You deleted tracked files with `rm` and also created a new scratch file. Which command stages the deletions but leaves the new file untracked?'
+    options:
+      - '`git add .`'
+      - text: '`git add -u`'
+        correct: true
+      - '`git add -A`'
+      - '`git rm --cached`'
+    explain: '`git add -u` updates tracked paths, including deletions, and does not stage untracked paths.'
+
+  - id: e-path-rm-directory
+    question: '`git rm docs` replies `fatal: not removing ''docs'' recursively without -r`. What will remove the tracked contents of the directory?'
+    options:
+      - '`git rm docs --all`'
+      - text: '`git rm -r docs`'
+        correct: true
+      - '`git restore docs`'
+      - '`git clean -fd docs`'
+    explain: '`git rm` requires `-r` for a directory. This stages and removes its tracked files recursively.'
+
+  - id: e-path-rm-cached
+    question: 'After `git rm --cached local.env`, what does `git status --short` show before a commit?'
+    options:
+      - 'No output; the file is removed from disk too'
+      - text: 'A staged deletion and an untracked file with the same path'
+        correct: true
+      - 'A staged addition of `local.env`'
+      - 'An unstaged modification only'
+    explain: '`--cached` removes the path from the index but leaves the disk file. The index reports a deletion and the working tree reports the remaining file as untracked.'
+
+  - id: e-path-dry-run-command
+    kind: command
+    question: 'Preview recursively removing the tracked `docs` directory without changing the index or files.'
+    accept:
+      - git rm -r --dry-run docs
+    pattern: '^git rm -r --dry-run docs$'
+    explain: '`--dry-run` prints the paths that would be removed without changing the repository.'
+
+  - id: e-clean-default-refusal
+    question: 'What happens when you run bare `git clean` with the default `clean.requireForce` setting?'
+    options:
+      - 'It removes untracked files but leaves directories'
+      - text: 'It refuses to clean because `-f` was not given'
+        correct: true
+      - 'It previews ignored files only'
+      - 'It resets tracked edits to `HEAD`'
+    explain: 'Git requires an explicit force option for removal. Use `-n` for a preview or `-f` to remove after checking the list.'
+
+  - id: e-clean-X-x
+    question: 'An ignore file covers `build/` and `*.log`. Which preview lists ignored paths only, leaving untracked `draft.txt` alone?'
+    options:
+      - '`git clean -nd`'
+      - text: '`git clean -ndX`'
+        correct: true
+      - '`git clean -ndx`'
+      - '`git clean -n`'
+    explain: 'Capital `-X` selects only ignored paths. Lowercase `-x` includes ignored paths along with untracked ones.'
+
+  - id: e-clean-directory-option
+    question: 'Why does `git clean -n` omit the untracked `scratch/` directory that contains files?'
+    options:
+      - 'Untracked directories are never considered by `git clean`'
+      - text: 'The `-d` option is needed to include untracked directories'
+        correct: true
+      - '`-n` only lists ignored files'
+      - 'The directory must be staged first'
+    explain: '`-n` previews untracked files, while `-d` adds untracked directories to the selection.'
+
+  - id: e-clean-nested-force
+    question: '`git clean -fd` reports `Skipping repository vendor/lib`. What extra force is needed to remove that nested repository?'
+    options:
+      - '`-x`'
+      - '`-d`'
+      - text: 'A second `-f`, making `-ff`'
+        correct: true
+      - '`--cached`'
+    explain: 'Git skips a nested repository with one force because it has its own history. `-ff` allows removal, so its preview needs particular care.'
+
+  - id: e-clean-preview-command
+    kind: command
+    question: 'Preview removal of untracked files and directories, without including ignored paths.'
+    accept:
+      - git clean -nd
+      - git clean -dn
+    pattern: '^git clean -(nd|dn)$'
+    explain: '`-n` previews and `-d` includes untracked directories. Without `-x` or `-X`, ignored paths are not selected.'
+
+practical:
+  tasks:
+    - id: p-record-two-renames
+      title: Two file moves
+      goal: |
+        The prepared repository at `/home/learner/lab/exam-renames` has one commit. `hours.txt` has already been moved to `opening.txt` with the shell, while `recipes.txt` is still tracked under its old name.
+
+        Record both moves as renames in one commit with the message `Rename the order sheet and the hours file`. The committed paths must include `opening.txt` and `menu.txt`, no longer include `hours.txt` or `recipes.txt`, and the working tree must be clean.
+      hints:
+        - 'Use `git mv` for the move that has not happened yet.'
+        - '`git add -u` stages the old tracked path; stage the already moved file under its new name as well.'
+        - 'Read `git status --short` and `git diff --cached --name-status` before committing.'
+      folder: /home/learner/lab/exam-renames
+      setup: |
+        [ -d /home/learner/lab/exam-renames ] || {
+          PATHS_DIR=/home/learner/lab/exam-renames
+          PATHS_SHAPE=halfmoved
+          @include shared/paths-start.sh
+          git -C /home/learner/lab/exam-renames config set --local user.name 'Ada Lovelace'
+          git -C /home/learner/lab/exam-renames config set --local user.email ada@yard.example
+        }
+      checks:
+        - name: The committed changes show both paths as renames
+          run: git -C /home/learner/lab/exam-renames diff --name-status HEAD~1 HEAD | sort
+          expect: |
+            R100	hours.txt	opening.txt
+            R100	recipes.txt	menu.txt
+        - name: The requested subject identifies the paired move
+          run: git -C /home/learner/lab/exam-renames log -1 --format=%s
+          expect: Rename the order sheet and the hours file
+        - name: The repository contains two commits after the work
+          run: git -C /home/learner/lab/exam-renames rev-list --count HEAD
+          expect: '2'
+        - name: The renamed menu keeps the original recipe content
+          run: git -C /home/learner/lab/exam-renames show HEAD:menu.txt | sed -n 1p
+          expect: sourdough 12
+        - name: The renamed hours sheet keeps its original content
+          run: git -C /home/learner/lab/exam-renames show HEAD:opening.txt
+          expect: seven until two
+        - name: Only the new tracked names remain and the worktree is clean
+          run: git -C /home/learner/lab/exam-renames ls-files | grep -E '^(hours|recipes)\.txt$|^(menu|opening)\.txt$'; git -C /home/learner/lab/exam-renames status --porcelain; echo clean-tree
+          expect: |
+            menu.txt
+            opening.txt
+            clean-tree
+      solution: |
+        cd ~/lab/exam-renames
+        git status --short
+        git mv recipes.txt menu.txt
+        git add -u
+        git add opening.txt
+        git diff --cached --name-status
+        git commit -q -m 'Rename the order sheet and the hours file'
+        git status --short
+
+    - id: p-repair-last-commit
+      title: Repaired last commit
+      goal: |
+        The prepared repository at `/home/learner/lab/exam-amend` has two commits. The last commit's subject is misspelt as `Rase the sourdough order`, and `docs/schedule.csv` is present on disk but was left out of that commit.
+
+        Add `docs/schedule.csv` to the same commit and correct its subject to `Raise the sourdough order` without adding a commit on top. Keep the first commit unchanged and leave the working tree clean.
+      hints:
+        - 'Stage the forgotten path with `git add` before replacing the commit.'
+        - '`git commit --amend` replaces the tip using the current index.'
+        - 'Use `git rev-list --count HEAD` to confirm the history still has two commits.'
+      folder: /home/learner/lab/exam-amend
+      setup: |
+        [ -d /home/learner/lab/exam-amend ] || {
+          ORDERS_DIR=/home/learner/lab/exam-amend
+          ORDERS_SHAPE=amend
+          @include shared/orders-start.sh
+          git -C /home/learner/lab/exam-amend config set --local user.name 'Ada Lovelace'
+          git -C /home/learner/lab/exam-amend config set --local user.email ada@yard.example
+        }
+      checks:
+        - name: The last commit has the corrected subject
+          run: git -C /home/learner/lab/exam-amend log -1 --format=%s
+          expect: Raise the sourdough order
+        - name: The forgotten schedule is part of the current snapshot
+          run: git -C /home/learner/lab/exam-amend show HEAD:docs/schedule.csv
+          expect: deliveries,six
+        - name: The current snapshot retains the edited recipe line
+          run: git -C /home/learner/lab/exam-amend log -1 --format=%s; git -C /home/learner/lab/exam-amend show HEAD:recipes.txt | sed -n 1p
+          expect: |
+            Raise the sourdough order
+            sourdough 14
+        - name: The original first commit remains unchanged
+          run: git -C /home/learner/lab/exam-amend log -1 --format=%s; git -C /home/learner/lab/exam-amend log -1 --format=%s HEAD~1; git -C /home/learner/lab/exam-amend show HEAD~1:recipes.txt | sed -n 1p
+          expect: |
+            Raise the sourdough order
+            Record the first order sheet
+            sourdough 12
+        - name: The history still has two commits
+          run: git -C /home/learner/lab/exam-amend log -1 --format=%s; git -C /home/learner/lab/exam-amend rev-list --count HEAD
+          expect: |
+            Raise the sourdough order
+            2
+        - name: The repaired project has no pending changes
+          run: git -C /home/learner/lab/exam-amend status --porcelain; echo clean-tree
+          expect: clean-tree
+      solution: |
+        cd ~/lab/exam-amend
+        git add docs/schedule.csv
+        git commit --amend -m 'Raise the sourdough order'
+        git log --oneline
+        git status --short
+
+    - id: p-clean-ignored-output
+      title: Ignored build output
+      goal: |
+        The prepared repository at `/home/learner/lab/exam-clean` has an ignore file covering `*.log` and `build/`. It also contains ignored build output, untracked `draft.txt`, `notes.tmp` and `scratch/`, and a tracked recipe and hours sheet.
+
+        Remove only ignored paths after previewing them. `build/` and `delivery.log` must be gone; `draft.txt`, `notes.tmp` and `scratch/` must remain, as must the tracked files. Do not change the commit history.
+      hints:
+        - 'The capital `-X` option selects ignored paths alone.'
+        - 'The preview and removal both need `-d` to include a directory.'
+        - 'Check `git status --short --ignored` after cleaning.'
+      folder: /home/learner/lab/exam-clean
+      setup: |
+        [ -d /home/learner/lab/exam-clean ] || {
+          CLEAN_DIR=/home/learner/lab/exam-clean
+          CLEAN_SHAPE=messy
+          @include shared/clean-start.sh
+        }
+      checks:
+        - name: The ignored log has been removed
+          run: test ! -e /home/learner/lab/exam-clean/delivery.log && echo log-removed
+          expect: |
+            log-removed
+        - name: The ignored build tree has been removed from disk
+          run: test ! -e /home/learner/lab/exam-clean/build && echo build-removed
+          expect: build-removed
+        - name: The untracked draft and notes remain
+          run: git -C /home/learner/lab/exam-clean status --short --ignored | grep '^??'; ls /home/learner/lab/exam-clean/draft.txt /home/learner/lab/exam-clean/notes.tmp; test ! -e /home/learner/lab/exam-clean/build && echo ignored-output-cleared
+          expect: |
+            ?? draft.txt
+            ?? notes.tmp
+            ?? scratch/
+            /home/learner/lab/exam-clean/draft.txt
+            /home/learner/lab/exam-clean/notes.tmp
+            ignored-output-cleared
+        - name: The scratch notes directory remains intact
+          run: cat /home/learner/lab/exam-clean/scratch/more/deep.txt; git -C /home/learner/lab/exam-clean status --short --ignored
+          expect: |
+            deeper
+            ?? draft.txt
+            ?? notes.tmp
+            ?? scratch/
+        - name: The tracked order files remain in the committed snapshot
+          run: git -C /home/learner/lab/exam-clean ls-tree --name-only HEAD; test ! -e /home/learner/lab/exam-clean/build && echo build-removed
+          expect: |
+            .gitignore
+            hours.txt
+            recipes.txt
+            build-removed
+        - name: Cleaning leaves the original commit and only untracked work
+          run: git -C /home/learner/lab/exam-clean rev-list --count HEAD; git -C /home/learner/lab/exam-clean status --short --ignored
+          expect: |
+            1
+            ?? draft.txt
+            ?? notes.tmp
+            ?? scratch/
+      solution: |
+        cd ~/lab/exam-clean
+        git clean -ndX
+        git clean -fdX
+        git status --short --ignored
+        ls

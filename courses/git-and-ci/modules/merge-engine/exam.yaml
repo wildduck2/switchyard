@@ -1,0 +1,585 @@
+id: merge-engine-exam
+title: "[[merge-engine]] exam: The merge engine"
+intro: |
+  The practical part asks you to choose how a conflicting merge is resolved, reuse a tested resolution safely, and undo a merge while keeping its history.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-merge-base-purpose
+    question: "A merge has two versions of a file and cannot tell which lines changed on each side. What third version does it need?"
+    options:
+      - text: "The version from their merge base, before either side changed it"
+        correct: true
+      - "The version from the first parent of the current branch"
+      - "The version from the newest commit by date"
+      - "The version stored in the index before the merge"
+    explain: "The merge base supplies the common ancestor for the three-way comparison. Git uses it to distinguish each side's edits from the lines both inherited."
+
+  - id: e-merge-base-all
+    question: "`git merge-base main night-rota` prints one hash in a criss-cross history. How many best common ancestors may there still be?"
+    options:
+      - text: "There may be two; without `--all`, Git prints only one"
+        correct: true
+      - "Exactly one, because a merge-base command always finds a unique commit"
+      - "One per parent of `main`, even if none is shared with `night-rota`"
+      - "None; a criss-cross has no common ancestors"
+    explain: "When both branches merged one another, there can be two incomparable best common ancestors. `--all` prints both."
+
+  - id: e-ancestor-self
+    question: "`git merge-base --is-ancestor main main` exits 0 and prints nothing. Why?"
+    options:
+      - text: "A commit counts as reachable from itself, and the answer is reported by exit status"
+        correct: true
+      - "Exit 0 means the refs are different but share a parent"
+      - "It prints the answer to standard error, which this command hides"
+      - "The command compares the trees and found them identical"
+    explain: "Ancestor means reachable from, not strictly earlier than. The command prints nothing: 0 means yes and 1 means no."
+
+  - id: e-octopus-base
+    question: "You need the common ancestor shared by three refs. Which form asks that question?"
+    options:
+      - text: "`git merge-base --octopus main night-rota oven-timer`"
+        correct: true
+      - "`git merge-base --all main night-rota oven-timer`"
+      - "`git merge-base --independent main night-rota oven-timer`"
+      - "`git merge-base main night-rota oven-timer` always returns the ancestor shared by all three"
+    explain: "`--octopus` computes the ancestor shared by every ref. `--all` with multiple refs still reports pairwise bases; plain multi-argument use is not the all-ref calculation."
+
+  - id: e-fork-point-reflog
+    question: "`main` amended away a commit after `night-rota` branched from it. Why can `git merge-base --fork-point main night-rota` still find the old commit?"
+    options:
+      - text: "It consults `main`'s reflog, which records the earlier tip"
+        correct: true
+      - "It searches commit messages for the word `amend`"
+      - "It assumes the oldest common root was the branch point"
+      - "It reads the other branch's working tree"
+    explain: "The ordinary graph no longer links the amended commit to `main`; its reflog can still record the value `main` had when the topic branch began."
+
+  - id: e-three-dot
+    question: "What does `git log --left-right main...night-rota` mark with `<` and `>`?"
+    options:
+      - text: "Commits unique to the left ref with `<` and unique to the right ref with `>`"
+        correct: true
+      - "First-parent commits with `<` and second-parent commits with `>`"
+      - "The merge bases with `<` and their descendants with `>`"
+      - "Older commits with `<` and newer commits with `>`"
+    explain: "A three-dot range is the symmetric difference: commits on either side but not both. `--left-right` labels which side each came from."
+
+  - id: e-xours-conflicts
+    question: "You run `git merge -X ours night-rota`. What happens to a non-conflicting addition from `night-rota`?"
+    options:
+      - text: "It is included; `-X ours` prefers our side only for conflicting hunks"
+        correct: true
+      - "It is discarded because the entire other tree is ignored"
+      - "The merge stops because `ours` is not a valid strategy option"
+      - "It is included only if the file was renamed"
+    explain: "`-X ours` is a conflict preference within the normal merge. `-s ours` is the distinct strategy that ignores the other tree's content."
+
+  - id: e-recursive-alias
+    question: "A script uses `git merge -s recursive` with current Git. Which implementation handles the merge?"
+    options:
+      - text: "`ort`; `recursive` remains an accepted alias"
+        correct: true
+      - "The old recursive implementation, selected separately from `ort`"
+      - "`resolve`, because recursive was removed"
+      - "`octopus`, because the name is retained for compatibility"
+    explain: "The lesson notes that `recursive` remains accepted as an alias for `ort` in Git 2.53. The displayed strategy name may still say recursive."
+
+  - id: e-renames-detection
+    question: "A branch edits `rack.md` while `main` renames it to `rack-oven.md`. What does disabling rename detection risk?"
+    options:
+      - text: "Git treats the paths as unrelated, so the edit and deletion can conflict"
+        correct: true
+      - "Git refuses to use `ort` and switches to `resolve`"
+      - "Git records a rename but drops edits made on the branch"
+      - "Git applies the edit to every file with similar contents"
+    explain: "Renames are inferred by comparing contents; commits do not record a rename operation. Without the similarity search, the old and new paths can look unrelated."
+
+  - id: e-renormalize
+    question: "A merge crosses a change from CRLF to LF under `text=auto`. What does `-X renormalize` do?"
+    options:
+      - text: "Normalises the base and both sides before comparing them"
+        correct: true
+      - "Changes every working file to CRLF after the merge"
+      - "Turns off `.gitattributes` for the merge commit"
+      - "Keeps only the side with the newest line endings"
+    explain: "Renormalising all three inputs stops line-ending conversion from appearing as a change to every line."
+
+  - id: e-default-ort
+    question: "You run `git merge night-rota` with no strategy option. Which strategy does Git use for a one-branch merge?"
+    options:
+      - text: "`ort`, the default since Git 2.34"
+        correct: true
+      - "`recursive`, which is still the separate default implementation"
+      - "`resolve`, unless a rename is present"
+      - "`octopus`, even when only one branch is named"
+    explain: "The lesson identifies `ort` as the default one-branch merge strategy since Git 2.34."
+
+  - id: e-ours-strategy-tree
+    question: "You run `git merge -s ours old-plan` on `main`. What does the merge commit's tree contain?"
+    options:
+      - text: "The current branch's tree, while the other branch is recorded as a parent"
+        correct: true
+      - "A union of both trees, with our side winning conflicts"
+      - "The other branch's complete tree"
+      - "An empty tree until a later merge"
+    explain: "The `ours` strategy ignores the other tree and records its tip only as a parent, so Git considers that branch merged."
+
+  - id: e-octopus-strategy
+    question: "`git merge oven rota sweep` names three branches and no strategy. Which strategy is selected?"
+    options:
+      - text: "`octopus`, which creates one merge commit with a parent for each merged head"
+        correct: true
+      - "`ort`, run once for each pair of branches"
+      - "`ours`, because more than two heads cannot be compared"
+      - "`resolve`, which accepts any number of heads"
+    explain: "Naming multiple branches selects `octopus` automatically. It handles suitable non-conflicting joins in one commit."
+
+  - id: e-resolve-renames
+    question: "Why can `git merge -s resolve` fail on an edit to a file that the other side renamed, while the default merge succeeds?"
+    options:
+      - text: "`resolve` does not search for renames by comparing file similarity"
+        correct: true
+      - "`resolve` requires the renamed file to be staged before the merge"
+      - "The default merge ignores all edits to renamed files"
+      - "Rename information is stored only in the merge commit message"
+    explain: "The default `ort` strategy detects renames from content similarity. The older `resolve` strategy does not do that search."
+
+  - id: e-subtree-import
+    question: "Why does a subtree import use an `ours` merge before `git read-tree --prefix`?"
+    options:
+      - text: "The merge records the imported branch as a parent, giving later updates a merge base"
+        correct: true
+      - "`read-tree` cannot write files under a prefix unless a merge is in progress"
+      - "The merge copies the files, while `read-tree` writes the history"
+      - "The ours merge strips paths before they enter the tree"
+    explain: "`read-tree` places the files under the prefix but records no ancestry. The ours merge supplies the parent relationship that later permits a three-way update."
+
+  - id: e-octopus-conflict
+    question: "One of three topic branches needs a conflict decision during an octopus merge. What does the strategy do?"
+    options:
+      - text: "It refuses the merge; merge the topics one at a time to make the decision"
+        correct: true
+      - "It chooses the first branch's conflicting hunks automatically"
+      - "It leaves markers in the index and continues with the other branches"
+      - "It falls back to `ort` for the conflicting pair"
+    explain: "Octopus bundles topic branches that do not interfere. When one needs a decision, the lesson says to merge them one at a time."
+
+  - id: e-merge-tree-write-tree
+    question: "You run `git merge-tree --write-tree main oven-list` for a clean merge. What changes?"
+    options:
+      - text: "Git writes a tree object, but does not move a ref, stage files or touch the working tree"
+        correct: true
+      - "Git checks out the merge result but leaves the branch pointer alone"
+      - "Git stages the result in the index without committing"
+      - "Git creates a merge commit on the current branch"
+    explain: "`--write-tree` lets Git calculate and store the result tree without applying a merge to the current checkout."
+
+  - id: e-merge-tree-exit-one
+    question: "A single `git merge-tree --write-tree main night-rota` exits 1. What does that status mean?"
+    options:
+      - text: "There is a conflict, or the inputs are not mergeable; inspect the output to tell which"
+        correct: true
+      - "The preview was clean and the tree hash is on standard error"
+      - "The current branch was advanced but the work tree is dirty"
+      - "The two refs have no merge base, which always exits 1 with a tree hash"
+    explain: "Status 1 can mean a conflicted preview or invalid merge input. A conflicted run prints a tree hash first; an unmergeable input reports an error instead."
+
+  - id: e-merge-tree-batch-flag
+    question: "In `git merge-tree --stdin` batch output, what does a leading status flag `1` mean?"
+    options:
+      - text: "The merge is clean"
+        correct: true
+      - "The merge is conflicted"
+      - "The input refs were invalid"
+      - "The tree was written to the index"
+    explain: "The batch flag uses 1 for a clean merge and 0 for a conflicted one, the reverse of how a reader might assume from exit statuses."
+
+  - id: e-conflicted-tree-entry
+    question: "A conflicted `merge-tree --write-tree` preview prints a tree hash. What does that tree contain at a conflicted path?"
+    options:
+      - text: "A marked-up file entry; the per-stage versions are reported separately"
+        correct: true
+      - "Three index-stage entries stored together at that path"
+      - "No entry, because conflicted paths cannot be written to a tree"
+      - "The current working-tree file, copied into the tree"
+    explain: "The preview tree is an ordinary tree with one entry per path. Conflict stages appear in the command's conflict information, not as multiple entries in that tree."
+
+  - id: e-zdiff3-base
+    question: "What does `merge.conflictStyle=zdiff3` show that the default conflict markers omit?"
+    options:
+      - text: "The base version between `|||||||` and `=======`, with common edge lines trimmed"
+        correct: true
+      - "Both parent commit hashes inside each conflict block"
+      - "Only the base version, with ours and theirs omitted"
+      - "The full file from each side, regardless of the conflict region"
+    explain: "`zdiff3` adds the base as diff3 does, then trims identical lines at the beginning and end of the conflict region."
+
+  - id: e-diff-cc
+    question: "You resolved a merge conflict and want to inspect the combined diff of the resolution. Which command is taught?"
+    options:
+      - text: "`git diff --cc`"
+        correct: true
+      - "`git diff --cached --merge-base`"
+      - "`git diff --ours --theirs`"
+      - "`git show --first-parent`"
+    explain: "`git diff --cc` shows the combined conflict resolution. Unchanged paths from a parent are omitted, which is why a clean merge's combined diff is often empty."
+
+  - id: e-stage-two-absent
+    question: "During a merge, `git ls-files -u` lists stages 1 and 3 for `rack.md`, but no stage 2. What does that indicate?"
+    options:
+      - text: "The base and their version have the path, but our side deleted it"
+        correct: true
+      - "Our side added the file and their side deleted it"
+      - "The file is unmerged only because both sides renamed it"
+      - "The merge has no base for this path"
+    explain: "Stage 2 is our version. Stage 1 plus stage 3 and no stage 2 is a modify/delete conflict where our side deleted the path."
+
+  - id: e-filedir-conflict
+    question: "A merge leaves `stock~HEAD` in the working tree. What kind of conflict is this?"
+    options:
+      - text: "A file/directory conflict, with the path still unmerged in the index"
+        correct: true
+      - "A marker file produced by `zdiff3` for a text conflict"
+      - "A temporary copy of the stage-one file that Git has already resolved"
+      - "A rename conflict that has been staged automatically"
+    explain: "A file on one side and a directory at the same path on the other cannot both occupy the path. Git preserves content under a conflict name; resolution requires choosing a name or dropping it."
+
+  - id: e-binary-conflict
+    question: "Both sides changed `logo.bin`, and Git reports a conflict without text markers. Why?"
+    options:
+      - text: "A binary conflict has no text region for Git to mark up; choose which binary version to keep"
+        correct: true
+      - "Git resolved the binary automatically but left the path untracked"
+      - "The file was renamed on both sides, so the merge stopped before writing it"
+      - "The conflict style is `zdiff3`, which suppresses binary markers"
+    explain: "Binary content is not a text conflict that Git can annotate with marker lines. The lesson treats it as a path where the two versions must be chosen."
+
+  - id: e-rerere-recorded
+    question: "With `rerere.enabled` on, you resolve and stage a conflict but abandon the merge before committing. Has rerere recorded the resolution?"
+    options:
+      - text: "No; the commit is what records the postimage and reports `Recorded resolution`"
+        correct: true
+      - "Yes; staging alone writes the postimage to the cache"
+      - "Yes, but only if `rerere.autoUpdate` is off"
+      - "No; rerere records resolutions only after a second matching merge"
+    explain: "Staging is not enough. The lesson shows the resolution being recorded when the commit is made."
+
+  - id: e-rerere-key
+    question: "A different branch produces a conflict with exactly the same conflict text. How can rerere recognise the prior resolution?"
+    options:
+      - text: "Its cache key is based on the conflicted file text, not the branch names"
+        correct: true
+      - "It searches commit messages for the previous branch name"
+      - "It matches the merge-base hash and requires the same two refs"
+      - "It compares the author identities of the conflicting commits"
+    explain: "The cache name is derived from a hash of the conflicted file with branch names stripped from the markers. The source branch is not part of the key."
+
+  - id: e-rerere-replay-status
+    question: "A merge prints `Resolved 'rota.md' using previous resolution.` What is normally still required before committing?"
+    options:
+      - text: "Stage the replayed working-tree file yourself"
+        correct: true
+      - "Run `git rerere commit` to create the merge commit"
+      - "Run `git rerere forget` to unlock the index"
+      - "Nothing; replay automatically stages the result in every configuration"
+    explain: "Rerere writes the resolution into the working file. Staging remains your job unless `rerere.autoUpdate` is enabled."
+
+  - id: e-rerere-forget-file
+    question: "You run `git rerere forget rota.md` during a merge. What happens to the working file?"
+    options:
+      - text: "It is not changed; forgetting clears the cached resolution, not the file content"
+        correct: true
+      - "It is restored to the base version immediately"
+      - "It is deleted and recreated on the next `git status`"
+      - "It is replaced by the previously recorded resolution"
+    explain: "Forgetting affects the cache and index record of the preimage. Recreating a conflicted file from the index stages is separate."
+
+  - id: e-rerere-autoupdate
+    question: "A previous resolution is replayed and `rerere.autoUpdate` is on. What changes compared with the default replay?"
+    options:
+      - text: "Rerere stages the replayed resolution as well as writing the working file"
+        correct: true
+      - "Rerere commits the merge using the generated message"
+      - "Rerere stops writing the working file and updates only the cache"
+      - "Rerere disables itself after the first successful replay"
+    explain: "By default replay writes the working file and leaves staging to you. With `rerere.autoUpdate` on, the result is staged."
+
+  - id: e-merge-fmt-shortlog
+    question: "What does `git merge --log` add to the generated merge message?"
+    options:
+      - text: "A shortlog of incoming commits, newest first, under a branch heading"
+        correct: true
+      - "The complete patch from the other branch"
+      - "The merge base hash and both parent hashes"
+      - "A list of reflog entries for the merged branch"
+    explain: "It is the shortlog generated by `git fmt-merge-msg --log`; `merge.log` can enable the behaviour by default."
+
+  - id: e-revert-mainline
+    question: "Why does `git revert HEAD` refuse when `HEAD` is a merge commit?"
+    options:
+      - text: "Git needs `-m` to know which parent is the mainline for the reverse diff"
+        correct: true
+      - "A merge commit cannot be reverted without rewriting its parents"
+      - "The merge has no tree, so there is no change to reverse"
+      - "A revert can only target a commit from a different branch"
+    explain: "A merge has a different comparison against each parent. `-m 1` treats the first parent as mainline and removes what the second parent brought in."
+
+  - id: e-revert-keeps-ancestry
+    question: "After reverting a merge, `git merge oven-timer` says `Already up to date.` Why?"
+    options:
+      - text: "The merge commit remains in history, so the branch tip is still an ancestor"
+        correct: true
+      - "The revert placed the branch in `.git/MERGE_HEAD`"
+      - "Git remembers the old tree and refuses to merge it twice"
+      - "The revert moved `main` to the feature branch tip"
+    explain: "Revert adds a commit that reverses content. It does not remove the merge from the graph, so ancestry still says the branch was integrated."
+
+  - id: e-revert-revert
+    question: "You revert the commit that reverted a merge. What happens to the original branch's content?"
+    options:
+      - text: "It is applied again, while the branch remains recorded as merged"
+        correct: true
+      - "It stays absent until the feature branch is merged a second time"
+      - "The original merge commit is removed from history"
+      - "Only files added after the original merge return"
+    explain: "Reverting the revert reapplies the removed content. The ancestry did not change in either revert."
+
+  - id: e-fmt-merge-msg-limit
+    question: "`git fmt-merge-msg --log=2` has three incoming commits to describe. How does it limit the shortlog?"
+    options:
+      - text: "It prints two subjects and an ellipsis for the rest"
+        correct: true
+      - "It prints two hashes and omits every subject"
+      - "It refuses because the number must match the incoming commit count"
+      - "It includes the oldest two subjects only"
+    explain: "The lesson's output shows the count in parentheses, the first two subjects, and `...` for the remaining commit."
+
+  - id: e-cmd-merge-base-all
+    kind: command
+    question: "Print every merge base Git can find for `main` and `night-rota`."
+    accept:
+      - git merge-base --all main night-rota
+    pattern: '^git merge-base --all main night-rota$'
+    explain: "Without `--all`, Git prints only one best common ancestor when several exist."
+
+  - id: e-cmd-is-ancestor
+    kind: command
+    question: "Ask whether `oven-timer` is an ancestor of `main`, with the answer available as an exit status."
+    accept:
+      - git merge-base --is-ancestor oven-timer main
+    pattern: '^git merge-base --is-ancestor oven-timer main$'
+    explain: "The command prints nothing; exit status 0 means yes and 1 means no."
+
+  - id: e-cmd-merge-ours-option
+    kind: command
+    question: "Merge `night-rota` and prefer our side for conflicting hunks, while keeping non-conflicting changes."
+    accept:
+      - git merge -Xours night-rota
+    pattern: '^git merge -Xours night-rota$'
+    explain: "`-Xours` is a conflict preference. It does not discard non-conflicting changes from the other branch."
+
+  - id: e-cmd-preview-tree
+    kind: command
+    question: "Preview the merge of `main` and `oven-list`, writing its result tree without checking it out."
+    accept:
+      - git merge-tree --write-tree main oven-list
+    pattern: '^git merge-tree --write-tree main oven-list$'
+    explain: "The preview writes a tree object but leaves refs, index and working tree alone."
+
+  - id: e-cmd-conflict-style
+    kind: command
+    question: "Set this repository's conflict marker style to `zdiff3`."
+    accept:
+      - git config set --local merge.conflictStyle zdiff3
+      - git config --local merge.conflictStyle zdiff3
+    pattern: '^git config (set )?--local merge\.conflictStyle zdiff3$'
+    explain: "The local setting applies to this repository and makes later conflicts include the base with zdiff3 trimming."
+
+  - id: e-cmd-revert-mainline
+    kind: command
+    question: "Revert the current merge commit using its first parent as the mainline and accept Git's generated message."
+    accept:
+      - git revert -m 1 --no-edit HEAD
+    pattern: '^git revert -m 1 --no-edit HEAD$'
+    explain: "`-m 1` identifies the first parent as the mainline, and `--no-edit` accepts the generated revert message."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. Each task has its own folder, and the checks read the repository rather than your terminal, so finish a task before preparing the next.
+  tasks:
+    - id: p-conflict-preference
+      title: A rota with one disputed line
+      goal: |
+        `~/lab/exam-strategy` is a clean repository on `main`, with `night-rota` waiting. Merge the branch using the ort strategy and prefer our side for conflicting hunks. Keep the non-conflicting rack oven addition from `night-rota`.
+
+        The merge commit must be on `main` with message `Merge branch 'night-rota'`. The final `rota.md` must contain `Monday: Day Baker`, `Tuesday: Day Baker`, and `Wednesday: Two Day Bakers`, each on its own line. `oven.md` must contain `Deck oven: 40 minutes` followed by `Rack oven: 25 minutes`.
+      hints:
+        - The merge strategy is selected with `-s`, and the conflict preference with `-X`.
+        - "`git show` can check the committed version of each path."
+        - Check the current branch and merge commit subject with `git branch --show-current` and `git log`.
+      folder: /home/learner/lab/exam-strategy
+      setup: |
+        [ -d /home/learner/lab/exam-strategy ] || {
+          mkdir -p /home/learner/lab/exam-strategy
+          STRATEGY_DIR=/home/learner/lab/exam-strategy
+          STRATEGY_SHAPE=conflict
+          @include shared/strategy-start.sh
+          git -C /home/learner/lab/exam-strategy config set --local user.name 'Ada Lovelace'
+          git -C /home/learner/lab/exam-strategy config set --local user.email ada@yard.example
+        }
+      checks:
+        - name: The merge is recorded on main with the requested subject
+          run: git -C /home/learner/lab/exam-strategy branch --show-current && git -C /home/learner/lab/exam-strategy log -1 --format=%s
+          expect: |-
+            main
+            Merge branch 'night-rota'
+        - name: The selected strategy made a merge commit
+          run: git -C /home/learner/lab/exam-strategy rev-list --count --merges HEAD
+          expect: "1"
+        - name: Our rota line won the conflict
+          run: |
+            git -C /home/learner/lab/exam-strategy log -1 --format=%s
+            git -C /home/learner/lab/exam-strategy show HEAD:rota.md
+          expect: |-
+            Merge branch 'night-rota'
+            Monday: Day Baker
+            Tuesday: Day Baker
+            Wednesday: Two Day Bakers
+        - name: The branch's non-conflicting oven addition arrived
+          run: git -C /home/learner/lab/exam-strategy show HEAD:oven.md
+          expect: |-
+            Deck oven: 40 minutes
+            Rack oven: 25 minutes
+        - name: Both branch tips are parents of the result
+          run: git -C /home/learner/lab/exam-strategy show -s --format=%P HEAD | wc -w
+          expect: "2"
+        - name: The merge leaves no unresolved paths or tracked edits
+          run: git -C /home/learner/lab/exam-strategy rev-list --count --merges HEAD && git -C /home/learner/lab/exam-strategy status --porcelain
+          expect: |-
+            1
+      solution: |
+        cd ~/lab/exam-strategy
+        git merge -s ort -Xours --no-edit night-rota
+        git status --short
+
+    - id: p-rerere-correction
+      title: A resolution worth keeping
+      goal: |
+        `~/lab/exam-rerere` is a clean repository with rerere enabled and a previously recorded, incorrect resolution for the same rota conflict. Merge `late-rota`, inspect the replayed result, and remove the wrong recorded resolution with `git rerere forget`.
+
+        Resolve `rota.md` to exactly `Monday: Day Baker`, `Tuesday: Day Baker`, and `Wednesday: Day Baker and Night Baker`, one line each. Commit the merge as `Merge branch 'late-rota'`; leave the working tree clean and keep rerere enabled for this repository.
+      hints:
+        - "`git rerere status` and `git rerere diff` inspect the replay and its cached resolution."
+        - "`git rerere forget` removes the remembered answer for a path."
+        - After correcting the working file, stage it and complete the merge commit.
+      folder: /home/learner/lab/exam-rerere
+      setup: |
+        [ -d /home/learner/lab/exam-rerere ] || {
+          mkdir -p /home/learner/lab/exam-rerere
+          RERERE_DIR=/home/learner/lab/exam-rerere
+          RERERE_SHAPE=wrong
+          @include shared/rerere-start.sh
+          git -C /home/learner/lab/exam-rerere config set --local user.name 'Ada Lovelace'
+          git -C /home/learner/lab/exam-rerere config set --local user.email ada@yard.example
+        }
+      checks:
+        - name: The merge commit has the requested subject
+          run: git -C /home/learner/lab/exam-rerere log -1 --format=%s
+          expect: Merge branch 'late-rota'
+        - name: The rota contains the corrected combined line
+          run: git -C /home/learner/lab/exam-rerere show HEAD:rota.md
+          expect: |-
+            Monday: Day Baker
+            Tuesday: Day Baker
+            Wednesday: Day Baker and Night Baker
+        - name: The merge has two parents
+          run: git -C /home/learner/lab/exam-rerere show -s --format=%P HEAD | wc -w
+          expect: "2"
+        - name: Rerere is enabled locally and the merge is recorded
+          run: git -C /home/learner/lab/exam-rerere config get --local rerere.enabled && git -C /home/learner/lab/exam-rerere rev-list --count --merges HEAD
+          expect: |-
+            true
+            1
+        - name: The corrected resolution is committed and the merge is complete
+          run: git -C /home/learner/lab/exam-rerere rev-list --count --merges HEAD && git -C /home/learner/lab/exam-rerere status --porcelain
+          expect: |-
+            1
+        - name: The corrected topic is recorded as merged
+          run: git -C /home/learner/lab/exam-rerere branch --merged main --format='%(refname:short)'
+          expect: |-
+            late-rota
+            main
+        - name: The remembered postimage now contains the corrected rota
+          run: find /home/learner/lab/exam-rerere/.git/rr-cache -name postimage -exec cat {} \;
+          expect: |-
+            Monday: Day Baker
+            Tuesday: Day Baker
+            Wednesday: Day Baker and Night Baker
+      solution: |
+        cd ~/lab/exam-rerere
+        git merge --no-edit late-rota
+        git rerere status
+        git rerere diff
+        git rerere forget rota.md
+        git checkout --merge rota.md
+        printf 'Monday: Day Baker\nTuesday: Day Baker\nWednesday: Day Baker and Night Baker\n' > rota.md
+        git add rota.md
+        git commit --no-edit
+        git status --short
+
+    - id: p-revert-merge
+      title: An integration taken back out
+      goal: |
+        `~/lab/exam-revert` has `oven-timer` merged into `main`. The branch was not ready, so reverse its contribution without rewriting the merge history.
+
+        The finished `main` must have a new commit with subject `Revert "Merge branch 'oven-timer'"`, while the original merge remains immediately below it in the log. `oven.md` and `timer.md` must be absent from the tracked tree, `yard.md` must remain, and `still-merged.txt` must contain the output of `git branch --merged main`.
+      hints:
+        - A merge revert needs a mainline parent selected with `-m`.
+        - Use `--no-edit` to keep the message Git generates.
+        - A revert changes content, so inspect branch ancestry separately from the files.
+      folder: /home/learner/lab/exam-revert
+      setup: |
+        [ -d /home/learner/lab/exam-revert ] || {
+          mkdir -p /home/learner/lab/exam-revert
+          REVERT_DIR=/home/learner/lab/exam-revert
+          REVERT_SHAPE=merged
+          @include shared/revert-start.sh
+          git -C /home/learner/lab/exam-revert config set --local user.name 'Ada Lovelace'
+          git -C /home/learner/lab/exam-revert config set --local user.email ada@yard.example
+        }
+      checks:
+        - name: The new commit reverses the merge and leaves it in history
+          run: git -C /home/learner/lab/exam-revert log -2 --format=%s
+          expect: |-
+            Revert "Merge branch 'oven-timer'"
+            Merge branch 'oven-timer'
+        - name: The revert is a new commit after the merge
+          run: git -C /home/learner/lab/exam-revert rev-list --count HEAD
+          expect: "7"
+        - name: Only the yard book remains tracked
+          run: git -C /home/learner/lab/exam-revert ls-files
+          expect: yard.md
+        - name: The incoming branch is still considered merged
+          run: |
+            git -C /home/learner/lab/exam-revert log -1 --format=%s
+            git -C /home/learner/lab/exam-revert branch --merged main
+          expect: |-
+            Revert "Merge branch 'oven-timer'"
+            * main
+              oven-timer
+        - name: The recorded branch list matches Git's output
+          run: cat /home/learner/lab/exam-revert/still-merged.txt
+          expect: |-
+            * main
+              oven-timer
+        - name: The new revert leaves no tracked changes
+          run: git -C /home/learner/lab/exam-revert rev-list --count HEAD && git -C /home/learner/lab/exam-revert status --porcelain --untracked-files=no
+          expect: |-
+            7
+      solution: |
+        cd ~/lab/exam-revert
+        git revert -m 1 --no-edit HEAD
+        git branch --merged main > still-merged.txt
+        git status --short

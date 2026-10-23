@@ -1,0 +1,619 @@
+id: delivery-exam
+title: "[[delivery]] exam: Delivery"
+intro: |
+  The practical part asks you to build an artifact from a pinned commit, cut a release whose notes and tag agree, and leave a verifiable record of a deployment decision.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-archive-commit
+    question: "You edit `src/run.sh` after committing, then run `git archive --format=tar HEAD`. Which version of the file enters the archive?"
+    options:
+      - text: "The committed version at `HEAD`; the working edit is outside the tree object"
+        correct: true
+      - "The working version, because archive reads the checkout by default"
+      - "The index version, unless `--worktree` is added"
+      - "Neither version, because a dirty tree makes `git archive` refuse"
+    explain: "`git archive` walks the tree named by the revision, so an uncommitted edit cannot enter it."
+
+  - id: e-archive-timestamp
+    question: "Two people archive the same commit on different days. Why can the tar streams still be byte for byte identical?"
+    options:
+      - text: "The tree fixes the entries and content, and the archive takes its timestamp from the commit"
+        correct: true
+      - "Git normalises every file to the time the command runs"
+      - "The commit stores a compressed tar stream already"
+      - "The archive omits file modes and timestamps"
+    explain: "The archive is derived from the committed tree and its commit time, not the current filesystem metadata."
+
+  - id: e-build-revision
+    question: "A build script resolves `v1.0.0^{commit}` with `git rev-parse --verify --quiet`. Why use that form?"
+    options:
+      - text: "It requires one valid object and peels an annotated tag to the commit it names"
+        correct: true
+      - "It creates the tag if it does not exist"
+      - "It chooses the newest commit reachable from the tag"
+      - "It converts the tag message into a commit message"
+    explain: "The script gets one full commit id before doing any build work, even when its input is a tag object."
+
+  - id: e-tar-prefix
+    question: "Why does the source tarball use `--prefix=app-$v/`?"
+    options:
+      - text: "It places the files under one versioned top-level directory when unpacked"
+        correct: true
+      - "It excludes files outside `app-$v/` from the Git tree"
+      - "It records the version as the tarball's checksum"
+      - "It makes the archive use the working directory as its root"
+    explain: "The prefix gives a source release a single top-level directory, avoiding files scattered into the unpacking location."
+
+  - id: e-checksum-check
+    question: "`sha256sum -c SHA256SUMS` prints `app: OK` and `app-1.0.0.tar.gz: OK`. What has it established?"
+    options:
+      - text: "The named files match the hashes recorded in `SHA256SUMS`"
+        correct: true
+      - "The files were built from the commit named in `commit.txt`"
+      - "The files were signed by the release key"
+      - "The source tarball contains no untracked files"
+    explain: "A checksum verifies bytes against a recorded hash; it does not identify who built them or from which commit."
+
+  - id: e-cmd-archive
+    kind: command
+    question: "Write a tar archive of the committed tree at `HEAD`."
+    accept:
+      - git archive --format=tar HEAD
+    pattern: '^git archive --format=tar HEAD$'
+    explain: "The revision argument makes the archive read the commit's tree rather than the checkout."
+
+  - id: e-cmd-revision-verify
+    kind: command
+    question: "Resolve `HEAD` as one commit quietly, failing if it is not a commit."
+    accept:
+      - git rev-parse --verify --quiet HEAD^{commit}
+    pattern: '^git rev-parse --verify --quiet HEAD\^\{commit\}$'
+    explain: "`--verify` requires one object and `^{commit}` requires the resolved object to be a commit."
+
+  - id: e-semver-fields
+    question: "A change adds a feature while keeping everything that used to work. Which SemVer field changes?"
+    options:
+      - text: "The minor number; the patch returns to zero"
+        correct: true
+      - "The major number; features always change compatibility"
+      - "The patch number; minor is reserved for documentation"
+      - "All three numbers increase by one"
+    explain: "A compatible addition increments the minor field. A major change is for something that used to work no longer working."
+
+  - id: e-describe-long
+    question: "A commit is exactly at a release tag. What does `git describe --tags --long` preserve that plain `git describe --tags` may omit?"
+    options:
+      - text: "The distance and abbreviated commit in the three-field form"
+        correct: true
+      - "The complete tag message and signer"
+      - "The number of tags reachable from the commit"
+      - "The dirty marker even when the tree is clean"
+    explain: "`--long` forces the tag-distance-hash shape even on a tagged commit, so scripts have one output shape."
+
+  - id: e-describe-dirty
+    question: "What does `git describe --tags --dirty` append when the working tree differs from the commit?"
+    options:
+      - text: "`-dirty`"
+        correct: true
+      - "`-modified`"
+      - "`-worktree`"
+      - "The abbreviated index hash"
+    explain: "The marker warns that the build cannot be reproduced from the commit alone."
+
+  - id: e-breaking-ladder
+    question: "A release range has a `feat!:` commit and several ordinary `feat:` commits. The version tool chooses a major release. Why?"
+    options:
+      - text: "A breaking change sets the compatibility promise for the whole release, so it outranks additions"
+        correct: true
+      - "The tool ignores every feature whenever there is more than one commit"
+      - "SemVer allows only one commit in a minor release"
+      - "A `!` means the commit has no subject to count"
+    explain: "The version decision is a ladder: breaking changes first, otherwise features, otherwise fixes."
+
+  - id: e-changelog-order
+    question: "Why does the changelog tool use `git log --reverse` for release notes?"
+    options:
+      - text: "It lists the commits oldest first so the generated section follows that order"
+        correct: true
+      - "It sorts commit hashes numerically"
+      - "It reverses the commit contents before matching Conventional Commit types"
+      - "It makes the changelog oldest release first"
+    explain: "The range is traversed oldest first, while the new section is prepended above the older release section."
+
+  - id: e-tag-message-cleanup
+    question: "A tag made with `-F .git/release-notes.txt` has lost lines beginning with `#`. Which option keeps the markdown headings?"
+    options:
+      - text: "`--cleanup=verbatim`"
+        correct: true
+      - "`--cleanup=strip`"
+      - "`--format=markdown`"
+      - "`--sign=verbatim`"
+    explain: "Default message cleanup strips comment-looking heading lines. Verbatim preserves the supplied notes exactly."
+
+  - id: e-tag-verify
+    question: "After `git tag -s v1.1.0`, which command checks the tag signature?"
+    options:
+      - text: "`git tag -v v1.1.0`"
+        correct: true
+      - "`git verify-commit v1.1.0`"
+      - "`git describe --verify v1.1.0`"
+      - "`git show-ref --verify v1.1.0`"
+    explain: "`git tag -v` verifies a tag signature; `git verify-commit` is for signed commits."
+
+  - id: e-tag-push-sha
+    question: "A tag push workflow reports `git cat-file -t $GITHUB_SHA` as `tag`. What does that say about the SHA?"
+    options:
+      - text: "It names the annotated tag object; resolve it with `^{commit}` when a commit id is required"
+        correct: true
+      - "The tag is missing its target commit"
+      - "It is the tag's tree object"
+      - "The event carries the previous value of the ref"
+    explain: "An annotated tag has its own object. Dereferencing it for builds is convenient, but recording its raw id as a commit is wrong."
+
+  - id: e-version-tag-sorting
+    question: "A tag listing puts `v1.10.0` before `v1.9.0`. Which setting gives numeric version ordering?"
+    options:
+      - text: "`tag.sort` set to `version:refname`"
+        correct: true
+      - "`init.defaultBranch` set to `version:refname`"
+      - "`describe.abbrev` set to `10`"
+      - "`tag.gpgSign` set to `true`"
+    explain: "A plain ref listing sorts names lexically; version sorting compares the version fields."
+
+  - id: e-cmd-tag-sort
+    kind: command
+    question: "Set this repository's default tag order to version order."
+    accept:
+      - git config set --local tag.sort version:refname
+    pattern: '^git config set --local tag\.sort version:refname$'
+    explain: "`tag.sort` controls the default order for tag listings."
+
+  - id: e-rollout-rolling
+    question: "In the deployment lesson, what is the defining traffic behaviour of a rolling deployment?"
+    options:
+      - text: "Instances are replaced in groups while the service remains available through the rollout"
+        correct: true
+      - "All traffic is switched at once between two complete environments"
+      - "A small chosen share of requests goes to the new version for measurement"
+      - "The old version is kept only as a tag and never runs"
+    explain: "Rolling replaces capacity progressively. Blue-green switches between slots, while canary sends a controlled share."
+
+  - id: e-blue-green-switch
+    question: "A blue-green rollout has the new version healthy in the idle slot. What is the key promotion action?"
+    options:
+      - text: "Switch the router to the new slot"
+        correct: true
+      - "Delete the old slot before starting the new one"
+      - "Move the release tag to the new commit"
+      - "Change the approved digest to a version string"
+    explain: "The second slot is brought up and checked before traffic is switched, keeping the previous slot available for rollback."
+
+  - id: e-canary-weight
+    question: "A canary sends a small fraction of requests to a new version while most requests still use the old one. What is being tested?"
+    options:
+      - text: "The new version's behaviour under limited real traffic before wider promotion"
+        correct: true
+      - "Whether a source tag can be moved without rebuilding"
+      - "Whether all old instances can be stopped immediately"
+      - "Whether the image checksum matches a source archive"
+    explain: "Canary promotion uses a controlled share to observe the new version before sending it all traffic."
+
+  - id: e-health-before-route
+    question: "Why does the slot fixture poll `/health` before treating a slot as ready?"
+    options:
+      - text: "A running container may not yet be ready to serve, so routing waits for the service check"
+        correct: true
+      - "The health endpoint returns the image digest used as the slot name"
+      - "Docker reports a successful health check before the process starts"
+      - "The poll creates a new deployment approval"
+    explain: "The fixture waits for the service itself and gives up with logs if it never answers."
+
+  - id: e-digest-slot
+    question: "Why does the slot tool refuse a value that is not a `sha256:` digest?"
+    options:
+      - text: "A mutable tag can move, while a digest identifies the exact image bytes being run"
+        correct: true
+      - "Docker accepts only digests as container names"
+      - "A tag cannot be used to build an image"
+      - "The health check requires a checksum file"
+    explain: "A slot pinned to a digest can be described later even if a registry tag changes."
+
+  - id: e-cmd-slot-digest
+    kind: command
+    question: "Ask the slot tool to start slot `blue` from digest `sha256:abc123`."
+    accept:
+      - sh tools/slot.sh blue sha256:abc123
+    pattern: '^sh tools/slot\.sh blue sha256:abc123$'
+    explain: "The slot command takes the slot name and then the immutable image digest."
+
+  - id: e-approval-digest
+    question: "An approval file is named after a digest and repeats that digest in its body. What does that bind the approval to?"
+    options:
+      - text: "A specific set of image bytes, so a different digest no longer matches the approval"
+        correct: true
+      - "Any future image published with the same version string"
+      - "The branch that happened to be checked out when approval was written"
+      - "The workflow file that ran the deployment"
+    explain: "A version label can be reused or republished; a digest names a particular set of bytes."
+
+  - id: e-hosted-approval
+    question: "What distinction does the lesson make between a local approval file and hosted environment protection?"
+    options:
+      - text: "The file is a local record consumed by the deployment script; hosted protection is enforced by the hosting service"
+        correct: true
+      - "The file is a signed Git commit and hosted protection is a lightweight tag"
+      - "Both are enforced automatically by Git based on `CODEOWNERS`"
+      - "Hosted protection approves an image digest, while the file approves only a branch"
+    explain: "The local fixture demonstrates a SHA-bound record, not the hosting service's protection mechanism."
+
+  - id: e-approval-environment
+    question: "An approval record says `environment prod`. Why is that field present alongside the digest?"
+    options:
+      - text: "The same artifact may need separate approval for different environments"
+        correct: true
+      - "The environment name is part of the image digest algorithm"
+      - "It tells Git which branch to check out"
+      - "It allows the tag to be moved after approval"
+    explain: "The fixture records both the exact artifact and the environment the approval covers."
+
+  - id: e-approval-promotion
+    question: "What should stay the same when one artifact is promoted from staging to production?"
+    options:
+      - text: "Its image digest"
+        correct: true
+      - "Its approval file name, even if the digest changes"
+      - "The deployment environment field"
+      - "The tag push event's `before` value"
+    explain: "Promotion moves the same built artifact through environments; it does not rebuild a new image for production."
+
+  - id: e-cmd-approval-file
+    kind: command
+    question: "Verify every file listed by `SHA256SUMS` from inside the `dist` directory."
+    accept:
+      - '(cd dist && sha256sum -c SHA256SUMS)'
+    pattern: '^\(cd dist && sha256sum -c SHA256SUMS\)$'
+    explain: "The checksum file uses bare names, so run the check from the directory holding those files."
+
+  - id: e-manifest-chain
+    question: "A release manifest names a checksum file by its SHA-256, and that file lists the tarball and SBOM. What does this chain let verification establish?"
+    options:
+      - text: "That the signed manifest names the checksum file whose entries match the release files"
+        correct: true
+      - "That the SBOM packages are free of every vulnerability"
+      - "That the image was built reproducibly on every machine"
+      - "That the release tag cannot be deleted"
+    explain: "The manifest-to-sums-to-files chain checks integrity and identity; it does not make broader claims about safety."
+
+  - id: e-sbom-purpose
+    question: "Why is the SBOM included in the release checksum file?"
+    options:
+      - text: "Without it, the inventory itself could be swapped without failing the release's integrity check"
+        correct: true
+      - "The SBOM is required to create an annotated Git tag"
+      - "It makes the image digest reproducible"
+      - "It proves the source commit has a valid signature"
+    explain: "The evidence about contents needs integrity protection too."
+
+  - id: e-policy-minimum
+    question: "A policy says `min-components 20`, but the SBOM lists fewer components. What should the policy tool do?"
+    options:
+      - text: "Refuse the release because the inventory is below the required minimum"
+        correct: true
+      - "Add placeholder components until the count reaches twenty"
+      - "Ignore the threshold if the image has a tag"
+      - "Delete the SBOM and continue deployment"
+    explain: "The lesson treats an unexpectedly small SBOM as a broken inventory, not a small image."
+
+  - id: e-denied-package
+    question: "A policy lists `denied-package git` and the SBOM contains a component named `git`. What is the expected decision?"
+    options:
+      - text: "Refuse the release because a denied package is present"
+        correct: true
+      - "Allow it if the package is only in the SBOM, not the source tree"
+      - "Remove the line from the policy automatically"
+      - "Treat the entry as a denied licence"
+    explain: "The policy checks package names against the denied-package rules and refuses on a match."
+
+  - id: e-signed-manifest
+    question: "What does verification of the detached manifest signature establish?"
+    options:
+      - text: "That the manifest bytes were signed by an identity trusted through the allowed signers file"
+        correct: true
+      - "That every image layer is free of vulnerabilities"
+      - "That the tag points to the latest commit on `main`"
+      - "That the deployment health check has passed"
+    explain: "The signature authenticates the manifest under the configured trust list; the other checks establish separate claims."
+
+  - id: e-cmd-policy
+    kind: command
+    question: "Run the policy tool on `sbom/app-1.0.0.cdx.json` using its default policy file."
+    accept:
+      - sh tools/policy.sh sbom/app-1.0.0.cdx.json
+    pattern: '^sh tools/policy\.sh sbom/app-1\.0\.0\.cdx\.json$'
+    explain: "The second policy path is optional and defaults to `policy/policy.txt`."
+
+  - id: e-idempotent-publish
+    question: "A tag event is replayed and the existing version is already published. What should an idempotent release job do?"
+    options:
+      - text: "Recognise the existing release and preserve the immutable artifact rather than publish different bytes under the same version"
+        correct: true
+      - "Overwrite the old image because the event was delivered again"
+      - "Create a second tag with the same name"
+      - "Delete the existing manifest and start over"
+    explain: "The lesson replays a tag event to prove duplicate publication preserves the release artifact."
+
+  - id: e-rollback-manifest
+    question: "The new deployment fails its health check. Which record does the rollback tool use to restore the prior release?"
+    options:
+      - text: "The local release manifest naming the previous image digest"
+        correct: true
+      - "The newest commit on the current branch"
+      - "The tag name without resolving it"
+      - "The latest SBOM component count"
+    explain: "Rollback uses the prior recorded release identity so it can start the exact earlier image."
+
+  - id: e-release-ledgers
+    question: "What extra fact does `state/deployed.txt` record that `state/releases.txt` cannot know at build time?"
+    options:
+      - text: "Whether the deployment worked"
+        correct: true
+      - "The source tree's file modes"
+      - "The author of the tag message"
+      - "The archive prefix used for the tarball"
+    explain: "A release ledger records built version, digest and commit; the deployment ledger can record the runtime outcome."
+
+  - id: e-tag-event
+    question: "For a newly created tag ref in the lesson's event fixture, what is in the `before` field?"
+    options:
+      - text: "Forty zeroes, because the ref did not previously point at an object"
+        correct: true
+      - "The commit id the tag points to"
+      - "The tag object's id"
+      - "The previous release's version string"
+    explain: "A new ref has an all-zero old value; the `after` field names the newly created tag object."
+
+  - id: e-evidence-archive
+    question: "Why does the evidence archive include checksums and a signed tag verification result?"
+    options:
+      - text: "They let a later audit check that retained files match and that the source release tag verifies"
+        correct: true
+      - "They make the deployment run again when the archive is restored"
+      - "They replace the release manifest and SBOM"
+      - "They guarantee the registry will retain the image forever"
+    explain: "Retention preserves evidence that can be checked after the workflow logs and live deployment have gone."
+
+  - id: e-prune-retention
+    question: "A retention rule prunes old local evidence. What must the restore exercise demonstrate?"
+    options:
+      - text: "The archived evidence can be restored and its recorded checks still verify"
+        correct: true
+      - "The pruned files can be recreated from a moving tag"
+      - "The old deployment automatically becomes healthy again"
+      - "The registry digest changes back to its original value"
+    explain: "The lesson tests recovery after deleting an expendable fixture, with checksums and the signed tag as proof."
+
+  - id: e-cmd-verify-tag
+    kind: command
+    question: "Verify the signature on tag `v1.0.0`."
+    accept:
+      - git verify-tag v1.0.0
+    pattern: '^git verify-tag v1\.0\.0$'
+    explain: "`git verify-tag` checks the tag object signature directly."
+
+practical:
+  tasks:
+    - id: p-pinned-artifact
+      title: A pinned source artifact
+      goal: |
+        In `/home/learner/lab/exam-artifact`, build a source tarball from the committed tree at `HEAD`, not from the edited working file. Write it to `dist/app-1.0.0.tar.gz` with every path under `app-1.0.0/`, write the full source commit id to `dist/commit.txt`, and write checksums for the tarball and commit file in `dist/SHA256SUMS`.
+
+        The archive must not contain the uncommitted line `local edit`. Keep the output checksums in the format accepted by `sha256sum -c` when run from `dist`.
+      hints:
+        - '`git archive` accepts a revision and a `--prefix` for archive paths.'
+        - '`git rev-parse --verify` can resolve the full commit id.'
+        - 'Run `sha256sum` from inside the output directory so the recorded paths are bare names.'
+      folder: /home/learner/lab/exam-artifact
+      setup: |
+        [ -d /home/learner/lab/exam-artifact ] || {
+          mkdir -p /home/learner/lab/exam-artifact
+          cd /home/learner/lab/exam-artifact
+          git init -q -b main
+          git config set --local user.name 'Ada Lovelace'
+          git config set --local user.email ada@yard.example
+          mkdir src
+          printf 'app 1.0.0\n' > src/run.sh
+          git add src/run.sh
+          git commit -q -m 'feat: add the app command'
+          printf 'local edit\n' >> src/run.sh
+        }
+      checks:
+        - name: The archive has the requested release root
+          run: 'tar -tzf /home/learner/lab/exam-artifact/dist/app-1.0.0.tar.gz'
+          expect: |-
+            app-1.0.0/
+            app-1.0.0/src/
+            app-1.0.0/src/run.sh
+        - name: The archive excludes the checkout edit
+          run: 'tar -xOzf /home/learner/lab/exam-artifact/dist/app-1.0.0.tar.gz app-1.0.0/src/run.sh'
+          expect: app 1.0.0
+        - name: The full commit id is recorded
+          run: 'git -C /home/learner/lab/exam-artifact rev-parse HEAD | diff - /home/learner/lab/exam-artifact/dist/commit.txt && cat /home/learner/lab/exam-artifact/dist/commit.txt | wc -c'
+          expect: "41"
+        - name: Both release files pass their checksum records
+          run: 'cd /home/learner/lab/exam-artifact/dist && sha256sum -c SHA256SUMS'
+          expect: |-
+            app-1.0.0.tar.gz: OK
+            commit.txt: OK
+        - name: The recorded list names both files
+          run: 'cut -c67- /home/learner/lab/exam-artifact/dist/SHA256SUMS'
+          expect: |-
+            app-1.0.0.tar.gz
+            commit.txt
+      solution: |
+        cd ~/lab/exam-artifact
+        mkdir -p dist
+        c=$(git rev-parse --verify HEAD^{commit})
+        git archive --format=tar.gz --prefix="app-1.0.0/" HEAD > dist/app-1.0.0.tar.gz
+        printf '%s\n' "$c" > dist/commit.txt
+        (cd dist && sha256sum app-1.0.0.tar.gz commit.txt > SHA256SUMS)
+
+    - id: p-release-notes
+      title: A release with its notes
+      goal: |
+        `/home/learner/lab/exam-release` is a repository at `v1.0.0` with two commits after the tag: `feat: add json output` and `fix: handle empty input`. Its signing key and allowed signer are ready.
+
+        Release version `1.1.0`. The repository must have a new commit with subject `release: 1.1.0`, an annotated signed tag `v1.1.0`, a changelog section headed `## 1.1.0 - 2026-10-22`, and the same markdown headings in the tag message. The tag must verify for `Ada Lovelace <ada@yard.example>` and the worktree must be clean, so keep any scratch files outside the repository.
+      hints:
+        - '`git log` over `v1.0.0..HEAD` shows the commits that belong in this release.'
+        - '`git tag -s` signs an annotated tag; `--cleanup=verbatim` reads the notes from a file with `-F` and keeps their markdown headings.'
+        - 'A verbatim message must end in a newline of its own, or the signature is appended to the last line and the tag no longer verifies.'
+        - '`git tag -v` verifies a signed tag, and writes its verdict to standard error.'
+      folder: /home/learner/lab/exam-release
+      setup: |
+        [ -d /home/learner/lab/exam-release ] || {
+          mkdir -p /home/learner/lab/exam-release/keys
+          cd /home/learner/lab/exam-release
+          ssh-keygen -q -t ed25519 -C 'ada@yard.example' -N '' -f keys/signing
+          printf 'ada@yard.example %s\n' "$(cat keys/signing.pub)" > keys/allowed_signers
+          git init -q -b main
+          printf 'keys/\n' > .git/info/exclude
+          git config set --local user.name 'Ada Lovelace'
+          git config set --local user.email ada@yard.example
+          git config set --local gpg.format ssh
+          git config set --local user.signingKey /home/learner/lab/exam-release/keys/signing.pub
+          git config set --local gpg.ssh.allowedSignersFile /home/learner/lab/exam-release/keys/allowed_signers
+          printf '# Changelog\n\n## 1.0.0 - 2026-10-20\n\n### Added\n\n- first command\n' > CHANGELOG.md
+          git add CHANGELOG.md
+          git commit -q -m 'release: 1.0.0'
+          git tag -a v1.0.0 -m 'first release'
+          printf 'json\n' > app.txt
+          git add app.txt
+          git commit -q -m 'feat: add json output'
+          printf 'empty input is counted as zero\n' >> app.txt
+          git add app.txt
+          git commit -q -m 'fix: handle empty input'
+        }
+      checks:
+        - name: The release tag is a signed tag object
+          run: 'git -C /home/learner/lab/exam-release cat-file -t v1.1.0'
+          expect: tag
+        - name: The tag verifies for Ada
+          run: 'git -C /home/learner/lab/exam-release tag -v v1.1.0 2>&1 | grep -c "Good.*ada@yard.example"'
+          expect: "1"
+        - name: The release commit has the required subject
+          run: 'git -C /home/learner/lab/exam-release log -1 --format=%s v1.1.0'
+          expect: 'release: 1.1.0'
+        - name: The changelog has the fixed release heading
+          run: 'git -C /home/learner/lab/exam-release show v1.1.0:CHANGELOG.md | grep -c "^## 1.1.0 - 2026-10-22$"'
+          expect: "1"
+        - name: Both change categories are in the new changelog section
+          run: 'git -C /home/learner/lab/exam-release show v1.1.0:CHANGELOG.md | sed -n "/^## 1.1.0 /,/^## [0-9]/p" | grep -E "^### (Added|Fixed)$"'
+          expect: |-
+            ### Added
+            ### Fixed
+        - name: The tag message retains its markdown headings
+          run: 'git -C /home/learner/lab/exam-release tag -l --format="%(contents)" v1.1.0 | grep -E "^## 1.1.0|^### (Added|Fixed)$"'
+          expect: |-
+            ## 1.1.0 - 2026-10-22
+            ### Added
+            ### Fixed
+        - name: The release is recorded and leaves a clean worktree
+          run: |
+            git -C /home/learner/lab/exam-release log -1 --format=%s v1.1.0
+            git -C /home/learner/lab/exam-release status --porcelain
+          expect: 'release: 1.1.0'
+      solution: |
+        cd ~/lab/exam-release
+        git log --oneline v1.0.0..HEAD
+        printf '## 1.1.0 - 2026-10-22\n\n### Added\n\n- add json output\n\n### Fixed\n\n- handle empty input\n' > ~/lab/notes-1.1.0.md
+        printf '# Changelog\n\n' > ~/lab/changelog-1.1.0.md
+        cat ~/lab/notes-1.1.0.md >> ~/lab/changelog-1.1.0.md
+        printf '\n' >> ~/lab/changelog-1.1.0.md
+        tail -n +3 CHANGELOG.md >> ~/lab/changelog-1.1.0.md
+        cp ~/lab/changelog-1.1.0.md CHANGELOG.md
+        git add CHANGELOG.md
+        git commit -m 'release: 1.1.0'
+        git tag -s v1.1.0 --cleanup=verbatim -F ~/lab/notes-1.1.0.md
+        git tag -v v1.1.0
+        git status --short
+
+    - id: p-deployment-evidence
+      title: Deployment evidence for a digest
+      goal: |
+        `/home/learner/lab/exam-evidence` is a repository with commit `feat: publish app`, signed tag `v1.0.0`, and a release manifest naming `sha256:abc123` for the image. The tarball and SBOM already exist in `dist/` and `sbom/`.
+
+        Record that this exact digest was deployed to `staging` and passed its health check. Write `state/deployed.txt` with the lines `1.0.0 sha256:abc123 healthy` and `environment staging`. Write `evidence/SHA256SUMS` covering both release files, and write `evidence/tag.txt` with the output of verifying `v1.0.0`. Leave the repository worktree clean; the evidence files are retained outside Git.
+      hints:
+        - '`sha256sum` writes a checkable list when given the artifact paths.'
+        - '`git verify-tag` checks the signed release tag.'
+        - 'Use `2>&1` when capturing the tag verification output.'
+      folder: /home/learner/lab/exam-evidence
+      setup: |
+        [ -d /home/learner/lab/exam-evidence ] || {
+          mkdir -p /home/learner/lab/exam-evidence/keys /home/learner/lab/exam-evidence/dist /home/learner/lab/exam-evidence/sbom
+          cd /home/learner/lab/exam-evidence
+          ssh-keygen -q -t ed25519 -C 'ada@yard.example' -N '' -f keys/signing
+          printf 'ada@yard.example %s\n' "$(cat keys/signing.pub)" > keys/allowed_signers
+          git init -q -b main
+          printf 'keys/\nrelease.manifest\ndist/\nsbom/\nstate/\nevidence/\n' > .git/info/exclude
+          git config set --local user.name 'Ada Lovelace'
+          git config set --local user.email ada@yard.example
+          git config set --local gpg.format ssh
+          git config set --local user.signingKey /home/learner/lab/exam-evidence/keys/signing.pub
+          git config set --local gpg.ssh.allowedSignersFile /home/learner/lab/exam-evidence/keys/allowed_signers
+          printf 'app source\n' > app.txt
+          git add app.txt
+          git commit -q -m 'feat: publish app'
+          git tag -s v1.0.0 -m 'release 1.0.0'
+          printf 'version 1.0.0\ntag v1.0.0\ncommit %s\nimage sha256:abc123\n' "$(git rev-parse HEAD)" > release.manifest
+          printf 'source archive\n' > dist/app-1.0.0.tar.gz
+          printf '{"components":[]}\n' > sbom/app-1.0.0.cdx.json
+        }
+      checks:
+        - name: The deployed ledger names the approved release and environment
+          run: 'cat /home/learner/lab/exam-evidence/state/deployed.txt'
+          expect: |-
+            1.0.0 sha256:abc123 healthy
+            environment staging
+        - name: The checksum evidence verifies the retained release files
+          run: 'cd /home/learner/lab/exam-evidence && sha256sum -c evidence/SHA256SUMS'
+          expect: |-
+            dist/app-1.0.0.tar.gz: OK
+            sbom/app-1.0.0.cdx.json: OK
+        - name: The checksum list names the archive and SBOM
+          run: 'cut -c67- /home/learner/lab/exam-evidence/evidence/SHA256SUMS'
+          expect: |-
+            dist/app-1.0.0.tar.gz
+            sbom/app-1.0.0.cdx.json
+        - name: The retained tag evidence verifies as the configured signer
+          run: 'grep -c "Good.*ada@yard.example" /home/learner/lab/exam-evidence/evidence/tag.txt'
+          expect: "1"
+        - name: The manifest pins the same image digest as the ledger
+          run: 'grep -c "^image sha256:abc123$" /home/learner/lab/exam-evidence/release.manifest && grep -c "^1.0.0 sha256:abc123 healthy$" /home/learner/lab/exam-evidence/state/deployed.txt'
+          expect: |-
+            1
+            1
+        - name: The signed release tag has retained verification evidence
+          run: |
+            git -C /home/learner/lab/exam-evidence cat-file -t v1.0.0
+            grep -c "Good.*ada@yard.example" /home/learner/lab/exam-evidence/evidence/tag.txt
+          expect: |-
+            tag
+            1
+        - name: The evidence directory is outside the committed tree
+          run: |
+            cd /home/learner/lab/exam-evidence
+            git ls-files evidence state | wc -l
+            test -f evidence/SHA256SUMS && test -f state/deployed.txt && test -z "$(git status --porcelain)" && echo clean
+          expect: |-
+            0
+            clean
+      solution: |
+        cd ~/lab/exam-evidence
+        mkdir -p state evidence
+        printf '1.0.0 sha256:abc123 healthy\nenvironment staging\n' > state/deployed.txt
+        sha256sum dist/app-1.0.0.tar.gz sbom/app-1.0.0.cdx.json > evidence/SHA256SUMS
+        git verify-tag v1.0.0 > evidence/tag.txt 2>&1

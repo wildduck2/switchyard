@@ -1,0 +1,564 @@
+id: sparse-and-partial-exam
+title: "[[sparse-and-partial]] exam: Sparse checkouts and partial clones"
+intro: |
+  The practical part asks you to narrow and prove a checkout, resolve a merge conflict outside the cone, and build a partial clone whose missing objects are counted without fetching them.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-cone-top-level
+    question: "You select `bakery/recipes` in cone mode. Which other paths are on disk?"
+    options:
+      - text: "Top-level files and files directly in `bakery`, but no sibling directories"
+        correct: true
+      - "Only files inside `bakery/recipes`"
+      - "Every path under `bakery`, including sibling directories"
+      - "Top-level files and every top-level directory"
+    explain: "Cone mode keeps the path down to the selected directory, including files at each level. It does not include sibling directories."
+
+  - id: e-skip-worktree-marker
+    question: "`git ls-files -t` prints `S docs/handbook.md` although the file is absent. What does `S` mean?"
+    options:
+      - text: "The index entry has skip-worktree set; Git keeps the path in the index but skips writing it out"
+        correct: true
+      - "The file is staged for deletion"
+      - "The file is ignored and absent from the index"
+      - "The file is marked assume-unchanged, so Git will never track edits"
+    explain: "Sparse checkout keeps the path and blob in the index. `S` marks the skip-worktree bit; it is not a deletion or ignore rule."
+
+  - id: e-history-outside-cone
+    question: "`docs` is not on disk in a sparse checkout. What does `git log --oneline -- docs` do?"
+    options:
+      - text: "Shows commits that touched `docs`, as in a full checkout"
+        correct: true
+      - "Fails because the path is absent from the working tree"
+      - "Shows no commits until `docs` is added to the cone"
+      - "Fetches the directory from the remote before showing history"
+    explain: "Sparse checkout changes what is written to disk, not what commits and trees are available to history commands."
+
+  - id: e-sparse-add-or-set
+    question: "The cone currently contains `yard` and `docs`. Which command adds `tools` while keeping both selections?"
+    options:
+      - text: "`git sparse-checkout add tools`"
+        correct: true
+      - "`git sparse-checkout set tools`"
+      - "`git sparse-checkout init --cone tools`"
+      - "`git sparse-checkout list tools`"
+    explain: "`add` extends the selection. `set` replaces it, so `set tools` would drop the existing directories."
+
+  - id: e-cone-refuses-file
+    question: "In cone mode, `git sparse-checkout set yard README.md` refuses with `README.md is not a directory`. What is Git enforcing?"
+    options:
+      - text: "Cone selections are directories; the refused command leaves the previous rules unchanged"
+        correct: true
+      - "A file must be staged before it can be selected"
+      - "Top-level files cannot be present in a sparse checkout"
+      - "The repository must be cloned again in cone mode"
+    explain: "Cone mode selects whole directories, with top-level files kept by its starting rule. A refused command does not replace the existing selection."
+
+  - id: e-stray-file-skipped-path
+    question: "A file is written at a path marked `S`. What does Git do with that index entry?"
+    options:
+      - text: "It clears skip-worktree for that path and reports the file as modified"
+        correct: true
+      - "It deletes the file immediately to restore the sparse rules"
+      - "It silently stages the file"
+      - "It ignores the file because the path is outside the cone"
+    explain: "Writing at a skipped path makes Git watch it as an ordinary working file. `reapply` can restore the skip-worktree bit after the stray file is removed."
+
+  - id: e-pattern-order
+    question: "Raw patterns are `/*.md`, `/yard/`, then `!/yard/gate.md`. Which yard file remains on disk?"
+    options:
+      - text: "`yard/open.md`"
+        correct: true
+      - "`yard/gate.md`"
+      - "Neither file, because the negative pattern excludes all of `yard`"
+      - "Both files, because the directory pattern is later than the top-level pattern"
+    explain: "The last matching pattern wins. The directory is included and the later negative pattern removes only `gate.md`."
+
+  - id: e-no-cone-top-level
+    question: "`git sparse-checkout set --no-cone --stdin` receives only `/docs/` and `/tools/`. What happens to `README.md`?"
+    options:
+      - text: "It is absent; raw patterns keep exactly what they name"
+        correct: true
+      - "It remains because all sparse modes keep top-level files"
+      - "It becomes an untracked file"
+      - "Git rejects the patterns because they name directories"
+    explain: "The automatic top-level-file rule belongs to cone mode. Raw patterns include only matches explicitly kept by the patterns."
+
+  - id: e-pattern-merge-conflict
+    question: "A merge conflicts in `docs/handbook.md` outside the cone. What does Git do?"
+    options:
+      - text: "Writes the conflicted path to disk so it can be resolved"
+        correct: true
+      - "Leaves the conflict only in the index and refuses to write it out"
+      - "Skips the path and commits the other side automatically"
+      - "Widens the sparse rules permanently"
+    explain: "A conflict needs a human resolution, so Git materialises the path. The merge does not permanently change the sparse rules."
+
+  - id: e-reapply-unmerged
+    question: "`git sparse-checkout reapply` runs while `docs/handbook.md` is unresolved. What happens to it?"
+    options:
+      - text: "It remains on disk, is named in a warning, and reapply exits successfully"
+        correct: true
+      - "It is removed because the sparse rules exclude it"
+      - "Reapply resolves it using the index version"
+      - "The command refuses to process any path until the conflict is resolved"
+    explain: "Removing an unresolved file would destroy conflict content not stored in a commit. Reapply leaves unmerged paths alone and tells you to run it again later."
+
+  - id: e-add-sparse
+    question: "A resolved out-of-cone file is refused by `git add` with advice to use `--sparse`. What should be run?"
+    options:
+      - text: "`git add --sparse docs/handbook.md`"
+        correct: true
+      - "`git sparse-checkout reapply docs/handbook.md`"
+      - "`git add --force docs/handbook.md`"
+      - "`git sparse-checkout add docs/handbook.md`"
+    explain: "`--sparse` tells add that the out-of-cone update is deliberate. Reapply leaves unmerged paths alone and does not stage a resolution."
+
+  - id: e-pattern-cone-limit
+    question: "Which selection can raw patterns express that cone mode cannot?"
+    options:
+      - text: "Keep a directory but exclude one file inside it"
+        correct: true
+      - "Keep two directories at once"
+      - "Keep a nested directory and its ancestor files"
+      - "Keep top-level files"
+    explain: "Cone mode selects whole directories. Raw gitignore patterns support a negative pattern that excludes one file from an otherwise included directory."
+
+  - id: e-sparse-index-entry
+    question: "`git ls-files --sparse` prints `bakery/`. What does that entry represent?"
+    options:
+      - text: "A mode `040000` entry pointing at the directory's tree object"
+        correct: true
+      - "A placeholder with no object id, filled when the directory is selected"
+      - "A compressed list of each file's blob id"
+      - "A working-tree directory that Git does not track"
+    explain: "A sparse index collapses a directory into one entry that points to the tree already recorded by the commit. The directory contents are not lost."
+
+  - id: e-sparse-index-cone
+    question: "Why does a sparse index require cone mode?"
+    options:
+      - text: "A directory can collapse only when the rules give every path inside it the same inclusion answer"
+        correct: true
+      - "Raw patterns cannot be stored in `.git/info/sparse-checkout`"
+      - "Cone mode has a smaller object database"
+      - "The index format cannot represent file paths"
+    explain: "A cone gives a whole directory one answer. Arbitrary patterns can exclude an individual path within it, so that directory cannot stand for all its entries."
+
+  - id: e-index-expansion-warning
+    question: "A command prints `The sparse index is expanding to a full index, a slow operation.` What does that say about its result?"
+    options:
+      - text: "The result remains correct and complete; Git had to do extra work to produce it"
+        correct: true
+      - "The command output is incomplete and must be rerun"
+      - "The working tree has been widened"
+      - "The index is corrupt"
+    explain: "Expansion is a compatibility fallback for a command that does not understand directory entries. The warning is about performance, not correctness."
+
+  - id: e-index-settings-independent
+    question: "`index.sparse` is turned off while the sparse checkout remains active. What changes?"
+    options:
+      - text: "The index expands to individual paths; the working tree stays narrow"
+        correct: true
+      - "All files return to the working tree"
+      - "The sparse patterns are erased"
+      - "Nothing changes until a new clone is made"
+    explain: "`core.sparseCheckout` controls the working tree and `index.sparse` controls index representation. They are independent settings."
+
+  - id: e-index-expand-one-directory
+    question: "A sparse index contains `bakery/`, `docs/` and `tools/`. The cone is widened to include `bakery/recipes`. Which collapsed entry expands?"
+    options:
+      - text: "`bakery/`, because the selection changes what must be represented inside that directory"
+        correct: true
+      - "All three, because widening always expands the entire index"
+      - "`docs/` and `tools/`, because they are now out of cone"
+      - "None; a sparse index cannot be widened"
+    explain: "Expansion is per directory and only the directory whose rules changed must be expanded. The untouched `docs/` and `tools/` remain collapsed."
+
+  - id: e-promisor-meaning
+    question: "A clone has `remote.origin.promisor=true`. What does that tell you?"
+    options:
+      - text: "Git may ask that remote for an object it discovers is absent"
+        correct: true
+      - "Some object is certainly missing right now"
+      - "The remote is bare"
+      - "Every later fetch is filtered, regardless of configuration"
+    explain: "The promisor setting records where Git can request absent objects. A server may have ignored the requested filter, so the setting does not prove objects are missing."
+
+  - id: e-filter-blob-none
+    question: "A clone uses `--filter=blob:none`. Which objects does that filter hold back?"
+    options:
+      - text: "Blobs, while commits and trees are sent"
+        correct: true
+      - "Commits and blobs, while trees are sent"
+      - "Trees and blobs, leaving only commits"
+      - "Only blobs larger than one kilobyte"
+    explain: "`blob:none` asks the server to omit all blobs. `tree:0` is the filter that leaves commits without their trees."
+
+  - id: e-filter-size
+    question: "The clone command uses `--filter=blob:limit=1k`. What value is recorded in `remote.origin.partialclonefilter`?"
+    options:
+      - text: "`blob:limit=1024`"
+        correct: true
+      - "`blob:limit=1k`"
+      - "`blob:none`"
+      - "`blob:limit=1000`"
+    explain: "The `k` suffix is accepted on the command line, but Git stores the limit in bytes. One kilobyte is recorded as 1024."
+
+  - id: e-filter-server-ignore
+    question: "The server has not enabled filtering and clone prints `filtering not recognized by server, ignoring`. What did the client receive?"
+    options:
+      - text: "The full object set, although the clone can still record promisor configuration"
+        correct: true
+      - "Commits and trees only, with blobs promised"
+      - "An empty repository, because the server refused the clone"
+      - "A shallow history ending at the current commit"
+    explain: "The warning says the filter was ignored, so the server sent all objects. The client still marks the remote promisor because the clone requested a partial clone."
+
+  - id: e-no-checkout-index
+    question: "A filtered clone is made with `--no-checkout`. What is true immediately afterwards?"
+    options:
+      - text: "HEAD points at the last commit, the index is empty, and status shows tracked files as staged deletions"
+        correct: true
+      - "The working tree is fully checked out, but the index is empty"
+      - "No refs or commits arrived"
+      - "The index contains all paths marked skip-worktree"
+    explain: "No checkout leaves HEAD in place but does not populate the index or write the files. Status compares that commit with the empty index."
+
+  - id: e-tree-zero-count
+    question: "A `tree:0` clone has seven commits and reports seven missing objects. Why does the walk stop there?"
+    options:
+      - text: "The missing root trees cannot be enumerated, so their children are not yet known to the walk"
+        correct: true
+      - "`--missing=print` prints only one missing object per repository"
+      - "The filter omitted seven commits rather than trees"
+      - "All seven commits share one tree"
+    explain: "Each commit names a root tree. If that tree is absent, the walk cannot inspect its contents to find nested trees and blobs."
+
+  - id: e-partial-diff-lazy-fetch
+    question: "A partial clone has tree objects but not file blobs. What can `git log --oneline -- docs/handbook.md` do without fetching a blob?"
+    options:
+      - text: "List commits that touched the path, because the trees describe the names"
+        correct: true
+      - "Print the patch for each commit"
+      - "Show the file's oldest content"
+      - "Run blame over every version of the file"
+    explain: "Path history is a tree question. Patch output, old file contents and blame need blobs, which can trigger lazy fetches."
+
+  - id: e-backfill-bulk
+    question: "A partial clone is missing many objects and a task should fetch them in one bulk operation. Which command is intended for that?"
+    options:
+      - text: "`git backfill`"
+        correct: true
+      - "`git rev-list --objects --all`"
+      - "`git sparse-checkout reapply`"
+      - "`git fetch --deepen`"
+    explain: "`git backfill` walks the missing objects and requests them in bulk. A full `rev-list` walk can fetch missing blobs one at a time."
+
+  - id: e-backfill-batch
+    question: "What does `git backfill --min-batch-size=3` change?"
+    options:
+      - text: "It can split the same missing objects into more requests, reducing what is lost if one request fails"
+        correct: true
+      - "It fetches at most three objects in total"
+      - "It reduces the total number of objects fetched"
+      - "It repacks the result into three packs"
+    explain: "Smaller batches mean more requests and packs, but a failed request has less work to lose. It does not change the total set of objects wanted."
+
+  - id: e-backfill-sparse
+    question: "A narrowed partial clone runs `git backfill --sparse`. What does it fetch?"
+    options:
+      - text: "Missing versions of paths covered by the sparse checkout"
+        correct: true
+      - "Every missing object in the repository"
+      - "Only the current versions of files in the cone"
+      - "The commit history below a shallow boundary"
+    explain: "Checkout already fetched the current file contents needed to write the working tree. Sparse backfill fills the history for paths in the cone and leaves other directories outstanding."
+
+  - id: e-backfill-promisor-pack
+    question: "After `git repack -a -d`, why can a pack still have a `.promisor` file beside it?"
+    options:
+      - text: "It marks a promisor pack that may refer to objects absent from this repository"
+        correct: true
+      - "It records the partial clone filter string"
+      - "It prevents future repacks"
+      - "It lists the branch names that were fetched"
+    explain: "The marker tells Git and `git fsck` that missing referenced objects can be promised. The remote and filter are stored in configuration instead."
+
+  - id: e-shallow-depth
+    question: "A clone made with `--depth=1` reports one commit in `git log --oneline`. What happened to older ancestry?"
+    options:
+      - text: "It is cut off at a shallow boundary; older commits were not fetched"
+        correct: true
+      - "The older commits are available but all their blobs are promised"
+      - "The checkout is sparse, so older commits are hidden"
+      - "The branch was rewritten to have no parent"
+    explain: "Shallow clone limits history. It is a different control from sparse checkout, which changes paths on disk, and partial clone, which filters objects."
+
+  - id: e-shallow-merge-depth
+    question: "A clone uses `--depth=4` and encounters a merge among the four commits. How is depth counted?"
+    options:
+      - text: "Across every parent line of history, so the result can contain more than four commits"
+        correct: true
+      - "As four commits total, counting the merge once"
+      - "As four commits on the first-parent line only"
+      - "As four days of history"
+    explain: "Depth follows all parent edges. A merge can therefore bring in more commits than the depth number suggests."
+
+  - id: e-shallow-deepen
+    question: "A shallow clone needs more ancestry but should remain shallow. Which fetch option adds more commits?"
+    options:
+      - text: "`git fetch --deepen=<n>`"
+        correct: true
+      - "`git fetch --unshallow`"
+      - "`git sparse-checkout add`"
+      - "`git fetch --depth=<n>`"
+    explain: "`--deepen` moves the shallow boundary back by the requested number of commits. `--unshallow` asks for the full ancestry."
+
+  - id: e-shallow-unshallow
+    question: "Which command restores full ancestry to a shallow repository?"
+    options:
+      - text: "`git fetch --unshallow`"
+        correct: true
+      - "`git fetch --deepen=1`"
+      - "`git sparse-checkout disable`"
+      - "`git clone --no-single-branch`"
+    explain: "`--unshallow` removes the shallow boundary by fetching the remaining ancestry. Deepen adds a limited amount and leaves a boundary."
+
+  - id: e-shallow-ref-coverage
+    question: "`git fetch --unshallow` completes, but `origin/nightwork` is absent. Why?"
+    options:
+      - text: "Unshallowing history does not fetch refs that the clone did not ask to fetch"
+        correct: true
+      - "The nightwork branch is hidden by the sparse checkout"
+      - "An unshallow fetch deletes remote-tracking branches"
+      - "Branches are not fetched from a file URL"
+    explain: "History depth and refspec coverage are separate. Unshallow asks for ancestry of the refs being fetched, not every branch on the server."
+
+  - id: e-controls-three-axes
+    question: "Which statement correctly separates sparse, partial and shallow controls?"
+    options:
+      - text: "Sparse controls paths on disk, partial controls which objects are downloaded, and shallow controls ancestry"
+        correct: true
+      - "Sparse controls history, partial controls branches, and shallow controls working-tree paths"
+      - "Sparse and partial both omit paths, while shallow omits blobs"
+      - "All three controls limit the number of commits"
+    explain: "They act on different parts of a clone. Combining them can save disk and transfer while preserving different amounts of working tree, object content and ancestry."
+
+  - id: e-combine-blame
+    question: "Why can blame be more complete in a partial clone than in a shallow clone?"
+    options:
+      - text: "The partial clone has full commit history and can lazily fetch needed blobs; the shallow clone stops at its boundary"
+        correct: true
+      - "The shallow clone has every historical blob but no commits"
+      - "Partial clones rewrite blame dates to the original dates"
+      - "Sparse checkout supplies the missing parent commits"
+    explain: "Partial cloning filters objects such as blobs but retains commits and trees. A shallow clone omits ancestry, so blame cannot walk beyond its boundary."
+
+  - id: e-combine-backfill-purpose
+    question: "A team has `--filter=blob:none`, sparse checkout and sparse index. What does `git backfill --sparse` add?"
+    options:
+      - text: "The history of paths in the cone, so history commands there need no network fetch"
+        correct: true
+      - "The files outside the cone, making the working tree full"
+      - "Commits below a shallow boundary"
+      - "A collapsed index for directories outside the cone"
+    explain: "The checkout has the current files and the sparse index changes index representation. Sparse backfill adds older contents for paths in the cone while leaving unrelated paths missing."
+
+  - id: e-cmd-cone-set
+    kind: command
+    question: "Select `yard` and `docs` in a cone-mode checkout, replacing the current selection."
+    accept:
+      - git sparse-checkout set yard docs
+    pattern: '^git sparse-checkout set yard docs$'
+    explain: "`set` replaces the current selection with both directories."
+
+  - id: e-cmd-raw-patterns
+    kind: command
+    question: "Read sparse patterns from standard input in non-cone mode."
+    accept:
+      - git sparse-checkout set --no-cone --stdin
+    pattern: '^git sparse-checkout set --no-cone --stdin$'
+    explain: "`--no-cone --stdin` selects raw patterns supplied one per line."
+
+  - id: e-cmd-sparse-index
+    kind: command
+    question: "Reapply the sparse rules and enable the sparse index."
+    accept:
+      - git sparse-checkout reapply --sparse-index
+    pattern: '^git sparse-checkout reapply --sparse-index$'
+    explain: "The `--sparse-index` flag asks reapply to collapse eligible out-of-cone directories."
+
+  - id: e-cmd-partial-clone
+    kind: command
+    question: "Clone from `origin` with no blobs and do not populate the working tree."
+    accept:
+      - git clone --filter=blob:none --no-checkout origin mine
+    pattern: '^git clone --filter=blob:none --no-checkout origin mine$'
+    explain: "The filter omits blobs, and `--no-checkout` leaves the index and working tree unpopulated."
+
+  - id: e-cmd-backfill-sparse
+    kind: command
+    question: "Fetch missing objects in bulk, limited to the sparse checkout paths."
+    accept:
+      - git backfill --sparse
+    pattern: '^git backfill --sparse$'
+    explain: "`--sparse` limits backfill to paths covered by the current sparse checkout."
+
+  - id: e-cmd-shallow-deepen
+    kind: command
+    question: "Fetch three more commits of ancestry while keeping the repository shallow."
+    accept:
+      - git fetch --deepen=3
+    pattern: '^git fetch --deepen=3$'
+    explain: "`--deepen` moves the shallow boundary without requesting the complete history."
+
+practical:
+  tasks:
+    - id: p-cone-evidence
+      title: Cone checkout evidence
+      goal: |
+        In `book`, select `yard` and `docs` in cone mode. Leave the checkout clean and write the output of `git sparse-checkout list` to `/home/learner/lab/exam-cone/selection.txt`.
+
+        The file must contain `docs` followed by `yard`, each on its own line. The working tree must contain only `README.md`, `docs` and `yard` at top level, and both paths under `tools` must remain in the index with the skip-worktree marker.
+      hints:
+        - '`git sparse-checkout set` replaces the selection and accepts multiple directories.'
+        - '`git ls-files -t` shows paths carrying the skip-worktree bit.'
+        - 'Use `git status --short` to confirm the checkout is clean.'
+      folder: /home/learner/lab/exam-cone/book
+      setup: |
+        [ -d /home/learner/lab/exam-cone ] || {
+        SPAR_DIR=/home/learner/lab/exam-cone
+        @include shared/sparse-start.sh
+        }
+      checks:
+        - name: The selected directories are recorded in order
+          run: cat /home/learner/lab/exam-cone/selection.txt
+          expect: |
+            docs
+            yard
+        - name: The checkout contains its top level and selected directories
+          run: ls /home/learner/lab/exam-cone/book
+          expect: |
+            README.md
+            docs
+            yard
+        - name: The rules are in cone mode
+          run: git -C /home/learner/lab/exam-cone/book config get core.sparseCheckoutCone
+          expect: "true"
+        - name: The tools are skipped in the index
+          run: git -C /home/learner/lab/exam-cone/book ls-files -t tools
+          expect: |
+            S tools/count.sh
+            S tools/sweep.sh
+        - name: The checkout has no pending changes
+          run: git -C /home/learner/lab/exam-cone/book status --short; git -C /home/learner/lab/exam-cone/book sparse-checkout list
+          expect: |
+            docs
+            yard
+        - name: The selection file is the complete sparse list
+          run: |
+            saved=$(cat /home/learner/lab/exam-cone/selection.txt)
+            test -n "$saved" && test "$saved" = "$(git -C /home/learner/lab/exam-cone/book sparse-checkout list)" && printf '%s\n' "$saved"
+          expect: |
+            docs
+            yard
+      solution: |
+        cd ~/lab/exam-cone/book
+        git sparse-checkout set yard docs
+        git sparse-checkout list > /home/learner/lab/exam-cone/selection.txt
+        git status --short
+
+    - id: p-resolve-outside-cone
+      title: Out-of-cone merge resolution
+      goal: |
+        In `book`, set the cone to `yard`, merge `nightwork`, and resolve `docs/handbook.md` to exactly these three lines: `How the yard runs, for new hands.`, `Day shift keeps the keys.`, and `Night shift keeps the keys.`
+
+        Stage the resolution with the out-of-cone option, commit with message `docs: both shifts keep the keys`, then run reapply. The checkout must contain only `README.md` and `yard` at top level, and the resolved content must be in `HEAD`.
+      hints:
+        - 'A merge writes a conflicted path outside the cone so it can be resolved.'
+        - '`git add --sparse` stages an intentional out-of-cone change.'
+        - 'Reapply after the merge commit to restore the narrow tree.'
+      folder: /home/learner/lab/exam-merge/book
+      setup: |
+        [ -d /home/learner/lab/exam-merge ] || {
+        PATT_DIR=/home/learner/lab/exam-merge
+        @include shared/patterns-start.sh
+        }
+      checks:
+        - name: The merge resolution is the latest commit
+          run: git -C /home/learner/lab/exam-merge/book log -1 --format=%s
+          expect: "docs: both shifts keep the keys"
+        - name: Both shifts are recorded in the handbook
+          run: git -C /home/learner/lab/exam-merge/book show HEAD:docs/handbook.md
+          expect: |
+            How the yard runs, for new hands.
+            Day shift keeps the keys.
+            Night shift keeps the keys.
+        - name: The working tree is narrowed to yard
+          run: ls /home/learner/lab/exam-merge/book
+          expect: |
+            README.md
+            yard
+        - name: The resolved checkout is clean
+          run: git -C /home/learner/lab/exam-merge/book status --short; git -C /home/learner/lab/exam-merge/book log -1 --format=%s
+          expect: "docs: both shifts keep the keys"
+        - name: The conflict is no longer unmerged
+          run: git -C /home/learner/lab/exam-merge/book ls-files -u; git -C /home/learner/lab/exam-merge/book log -1 --format=%s
+          expect: "docs: both shifts keep the keys"
+        - name: The cone still selects yard
+          run: git -C /home/learner/lab/exam-merge/book sparse-checkout list
+          expect: yard
+      solution: |
+        cd ~/lab/exam-merge/book
+        git sparse-checkout set yard
+        git merge nightwork
+        printf '%s\n' "How the yard runs, for new hands." "Day shift keeps the keys." "Night shift keeps the keys." > docs/handbook.md
+        git add --sparse docs/handbook.md
+        git commit -q -m "docs: both shifts keep the keys"
+        git sparse-checkout reapply
+
+    - id: p-count-promised
+      title: Partial clone inventory
+      goal: |
+        In the lab, create a clone named `mine` from `yard.git` using a `file://` URL, the `blob:none` filter and `--no-checkout`.
+
+        Write exactly two lines to `/home/learner/lab/exam-partial/report.txt`: `objects here: 20` and `blobs promised: 10`. Derive both counts from Git's object walk, leaving the ten promised blobs unfetched. The clone must record `blob:none` as its filter and mark `origin` as a promisor remote.
+      hints:
+        - '`--missing=allow-promisor` counts objects held without fetching promised ones.'
+        - '`--missing=print` marks absent objects with `?`.'
+        - 'A `file://` URL uses the full path to the bare repository.'
+      folder: /home/learner/lab/exam-partial
+      setup: |
+        [ -d /home/learner/lab/exam-partial ] || {
+        PART_DIR=/home/learner/lab/exam-partial
+        @include shared/partial-start.sh
+        }
+      checks:
+        - name: The report records the object total
+          run: sed -n 1p /home/learner/lab/exam-partial/report.txt
+          expect: "objects here: 20"
+        - name: The report records the promised blobs
+          run: sed -n 2p /home/learner/lab/exam-partial/report.txt
+          expect: "blobs promised: 10"
+        - name: The report contains exactly two lines
+          run: wc -l < /home/learner/lab/exam-partial/report.txt
+          expect: "2"
+        - name: The clone records the blob filter
+          run: git -C /home/learner/lab/exam-partial/mine config --get remote.origin.partialclonefilter
+          expect: blob:none
+        - name: The clone marks origin as a promisor
+          run: git -C /home/learner/lab/exam-partial/mine config --get remote.origin.promisor
+          expect: "true"
+        - name: The promised objects remain unfetched
+          run: git -C /home/learner/lab/exam-partial/mine count-objects -v | grep '^in-pack:'
+          expect: "in-pack: 20"
+      solution: |
+        cd ~/lab/exam-partial
+        git clone -q --filter=blob:none --no-checkout "file:///home/learner/lab/exam-partial/yard.git" mine
+        here=$(git -C mine rev-list --objects --all --missing=allow-promisor | wc -l)
+        gone=$(git -C mine rev-list --objects --all --missing=print | grep -c '^?')
+        printf 'objects here: %s\n' "$here" > /home/learner/lab/exam-partial/report.txt
+        printf 'blobs promised: %s\n' "$gone" >> /home/learner/lab/exam-partial/report.txt
