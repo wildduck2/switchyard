@@ -170,7 +170,7 @@ The dependency moves on, in its own repository, with no idea that the project ha
 ```console runnable
 $ cd book
 
-$ git subtree pull --prefix=vendor/yardlib ../yardlib.git main --squash
+$ GIT_MERGE_AUTOEDIT=no git subtree pull --prefix=vendor/yardlib ../yardlib.git main --squash
 From ../yardlib
  * branch            main       -> FETCH_HEAD
 Merge made by the 'ort' strategy.
@@ -190,6 +190,8 @@ The side gate opens at six.
 ```
 
 `git subtree pull` fetches, squashes the new commits into one, and merges that under the prefix. The squash commit names the range it covers — `changes from 957bef7..521c3fc` — which is the record of what was taken and when.
+
+`git subtree pull` finishes with a merge, so run from a terminal it stops to open an editor for the message. `GIT_MERGE_AUTOEDIT=no` in front of the command takes the default `Merge commit ...` subject, which is what is shown here; `-m` would name it yourself, as in [[advanced-git]].
 
 The prefix and the `--squash` flag have to match what was used for `add`. Mixing them produces a merge that looks like a wholesale rewrite of the directory, which is the most common subtree complaint and almost always this mistake.
 
@@ -362,7 +364,7 @@ goal: |
   Back in `book`, take that update into the prefix.
 hints:
   - 'The clone is an ordinary `git clone yardlib.git work`; it needs its own identity before it can commit.'
-  - '`git subtree pull --prefix=vendor/yardlib ../yardlib.git main --squash` takes the update.'
+  - '`GIT_MERGE_AUTOEDIT=no git subtree pull --prefix=vendor/yardlib ../yardlib.git main --squash` takes the update, with the variable so the merge takes its default message instead of opening an editor.'
   - 'The `--prefix` and the `--squash` have to match the ones used for the import.'
 setup: |
   SUBT_DIR=/home/learner/lab/submodules-and-vendoring/updating
@@ -393,7 +395,7 @@ solution: |
   git commit -q -a -m "yardlib: the side gate"
   git push -q origin main
   cd ../book
-  git subtree pull --prefix=vendor/yardlib ../yardlib.git main --squash
+  GIT_MERGE_AUTOEDIT=no git subtree pull --prefix=vendor/yardlib ../yardlib.git main --squash
   git log --oneline -4
 ```
 

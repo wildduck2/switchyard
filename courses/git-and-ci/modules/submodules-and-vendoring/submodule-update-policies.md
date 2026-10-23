@@ -246,7 +246,7 @@ Now the other baker's pin move arrives. The superproject fast-forwards — the o
 A plain `git submodule update` here would check out the recorded commit, detached, and leave `sidework` and `oiling` behind. The commits would not be lost — they are on branches — but the checkout would stop being the thing being worked on, silently.
 
 ```console runnable
-$ git -c protocol.file.allow=always submodule update --merge deps/yardlib
+$ GIT_MERGE_AUTOEDIT=no git -c protocol.file.allow=always submodule update --merge deps/yardlib
 Merge made by the 'ort' strategy.
  yardlib.md | 2 ++
  1 file changed, 2 insertions(+)
@@ -265,6 +265,8 @@ $ git -C deps/yardlib status --short --branch
 ```
 
 `--merge` merges the recorded commit into the branch that is checked out. The branch stays checked out, the local commit stays in its history, and the result is an ordinary merge commit that can be pushed to the dependency.
+
+That merge inside the submodule is an ordinary merge, so run from a terminal it stops to open an editor for the message. `GIT_MERGE_AUTOEDIT=no` in front of the command takes the default message instead, which is the one shown above; the variable reaches the inner merge because `submodule update` runs `git merge` for you.
 
 ```console runnable
 $ git -c protocol.file.allow=always submodule update --rebase deps/benchkit
@@ -472,7 +474,7 @@ goal: |
 hints:
   - '`git -C deps/yardlib switch -c sidework`, then `git -C deps/yardlib config set --local user.name "Day Baker"` and the same for the email.'
   - '`git fetch origin nightwork` then `git merge FETCH_HEAD` moves the superproject onto the new pins.'
-  - '`git -c protocol.file.allow=always submodule update --merge deps/yardlib` is the mode that keeps the branch.'
+  - '`GIT_MERGE_AUTOEDIT=no git -c protocol.file.allow=always submodule update --merge deps/yardlib` is the mode that keeps the branch, with the variable so the inner merge takes its default message instead of opening an editor.'
 setup: |
   SUBU_DIR=/home/learner/lab/submodules-and-vendoring/merging
   @include shared/update-policies-start.sh
@@ -501,7 +503,7 @@ solution: |
   git -C deps/yardlib commit -q -m "yardlib: the day shift"
   git fetch origin nightwork
   git merge FETCH_HEAD
-  git -c protocol.file.allow=always submodule update --merge deps/yardlib
+  GIT_MERGE_AUTOEDIT=no git -c protocol.file.allow=always submodule update --merge deps/yardlib
   git -C deps/yardlib log --oneline --graph -4
 ```
 

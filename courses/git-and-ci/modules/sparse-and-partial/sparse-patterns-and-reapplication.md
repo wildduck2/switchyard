@@ -225,7 +225,7 @@ tools
 Note what is **not** there: `README.md`. Cone mode keeps the top-level files for you as a starting rule. Raw patterns keep exactly what they say and nothing else, and `/docs/` says nothing about files at the top.
 
 ```console runnable
-$ printf "%s\n" "/*.md" "/yard/" "!/yard/gate.md" | git sparse-checkout set --no-cone --stdin
+$ printf '%s\n' '/*.md' '/yard/' '!/yard/gate.md' | git sparse-checkout set --no-cone --stdin
 
 $ git sparse-checkout list
 /*.md
@@ -411,7 +411,7 @@ goal: |
   Use exactly three patterns, in this order: the top-level Markdown files, the directory, then the exclusion.
 hints:
   - 'These are gitignore patterns: `/*.md` matches Markdown files at the top level only.'
-  - 'A leading exclamation mark takes a path back out again.'
+  - 'A leading exclamation mark takes a path back out again. Write that pattern in single quotes: the shell reads a bare exclamation mark as a history reference.'
   - 'Order matters: the last pattern that matches a path decides.'
 checks:
   - name: The top-level file and the directory are there
@@ -436,7 +436,7 @@ setup: |
   @include shared/patterns-start.sh
 solution: |
   cd ~/lab/sparse-and-partial/excluding/book
-  printf "%s\n" "/*.md" "/yard/" "!/yard/gate.md" | git sparse-checkout set --no-cone --stdin
+  printf '%s\n' '/*.md' '/yard/' '!/yard/gate.md' | git sparse-checkout set --no-cone --stdin
   git sparse-checkout list
   ls
   ls yard

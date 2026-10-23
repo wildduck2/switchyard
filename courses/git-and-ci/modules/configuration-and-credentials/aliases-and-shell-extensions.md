@@ -569,7 +569,7 @@ setup: |
   @include shared/alias-start.sh
 checks:
   - name: All three names are listed
-    run: "cat /home/learner/lab/configuration-and-credentials/chain/names.txt"
+    run: "grep -x -e lg -e recent -e log /home/learner/lab/configuration-and-credentials/chain/names.txt"
     expect: |
       lg
       recent

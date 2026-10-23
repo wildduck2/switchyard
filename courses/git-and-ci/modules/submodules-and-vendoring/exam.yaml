@@ -475,7 +475,7 @@ practical:
       hints:
         - "Use `git subtree add --prefix=... --squash` for the initial import."
         - "The other side needs a local identity before it can commit."
-        - "`git subtree pull` must use the same `--prefix` and `--squash` choice."
+        - "`git subtree pull` must use the same `--prefix` and `--squash` choice, and `GIT_MERGE_AUTOEDIT=no` in front of it keeps the default `Merge commit ...` subject instead of opening an editor."
       folder: /home/learner/lab/exam-subtree-update/book
       setup: |
         [ -d /home/learner/lab/exam-subtree-update ] || {
@@ -520,7 +520,7 @@ practical:
         git commit -q -a -m "yardlib: the side gate"
         git push -q origin main
         cd /home/learner/lab/exam-subtree-update/book
-        git subtree pull --prefix=vendor/yardlib ../yardlib.git main --squash
+        GIT_MERGE_AUTOEDIT=no git subtree pull --prefix=vendor/yardlib ../yardlib.git main --squash
 
     - id: p-vendor-patch
       title: A vendored update with a local patch

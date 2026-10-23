@@ -612,3 +612,4 @@ practical:
         TREE=$(cat /home/learner/lab/exam-merge/tree.txt)
         COMMIT=$(GIT_AUTHOR_DATE="2026-09-05T07:00:00+00:00" GIT_COMMITTER_DATE="2026-09-05T07:00:00+00:00" git commit-tree "$TREE" -p main -p night -m "yard: join the night shift")
         git update-ref refs/heads/merged "$COMMIT"
+        unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
