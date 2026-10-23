@@ -1,0 +1,582 @@
+id: bundles-and-backups-exam
+title: "[[bundles-and-backups]] exam: Bundles, backups and offline exchange"
+intro: |
+  The practical part asks you to make a complete bundle, carry an offline change into a second repository, and restore a bare server from a backup while checking its refs.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-bundle-all-refs
+    question: "`git bundle create ../all.bundle --all` runs in `yard`, where `main`, `topic` and `v1` exist. What else appears in `git bundle list-heads all.bundle`?"
+    options:
+      - text: "`HEAD`, alongside the two branches and the tag"
+        correct: true
+      - "Only `HEAD`; `--all` excludes named refs"
+      - "No `HEAD`; it is never stored in a bundle"
+      - "The current branch twice, once as `HEAD` and once as a branch"
+    explain: "`--all` includes branches, tags and `HEAD`; the `HEAD` line tells a clone which branch to check out. `--branches` alone omits both tags and `HEAD`."
+
+  - id: e-bundle-prerequisite-header
+    question: "A bundle header contains `-b7fc59c... yard: entry 4`. What does the leading minus mark?"
+    options:
+      - text: "A prerequisite commit the receiving repository must already have"
+        correct: true
+      - "A commit excluded from the bundle because it was deleted"
+      - "The commit that begins the bundle's complete history"
+      - "A ref update that will force the receiver's branch backwards"
+    explain: "A minus line names a prerequisite; the subject after the object name is there to help a person identify it. A bundle that needs this commit will fail in a repository that lacks it."
+
+  - id: e-verify-prerequisite
+    question: "`git -C old bundle verify ../inc.bundle` prints `Repository lacks these prerequisite commits` and exits 1. What happened?"
+    options:
+      - text: "The bundle needs a commit that `old` does not have; verify checked before unpacking anything"
+        correct: true
+      - "The bundle is truncated, which verify detects by reading the pack"
+      - "The bundle is complete but `old` has too many refs"
+      - "The command changed `old` and then rejected its new branch"
+    explain: "Verify checks the header and prerequisites against the current repository, not the pack bytes. The refusal leaves the object store untouched."
+
+  - id: e-date-boundary
+    question: "A bundle made with `--since=<date> main` reports a prerequisite. Which commit does that boundary represent?"
+    options:
+      - text: "The newest commit before the cutoff"
+        correct: true
+      - "The oldest commit after the cutoff"
+      - "The current tip of every branch"
+      - "The commit that first added a tag"
+    explain: "`--since` is a `rev-list` option, and the newest commit before the date is the boundary the receiver must have."
+
+  - id: e-bundle-selectors
+    question: "A repository has branches `main` and `topic`, tag `v1`, and `HEAD`. What does `git bundle create tags.bundle --tags` select?"
+    options:
+      - text: "The tag ref and the objects reachable from it"
+        correct: true
+      - "Both branches and `HEAD`, but no tag"
+      - "Every ref, because tags are included in `--all`"
+      - "Only the commit currently checked out, without a ref"
+    explain: "`--tags` selects tags only. `--branches` selects branches; `--all` includes branches, tags and `HEAD`."
+
+  - id: e-bundle-v3-capability
+    question: "What extra header line can `git bundle create --version=3 ...` write that version 2 has no room for?"
+    options:
+      - text: "A capability line such as `@object-format=sha1`"
+        correct: true
+      - "A list of every prerequisite's subject"
+      - "The pack checksum followed by its byte size"
+      - "A remote URL used when the receiver fetches"
+    explain: "Version 3 has a capability line between the version and ref lines. Version 2 has no place for capabilities."
+
+  - id: e-verify-truncated
+    question: "`git bundle verify half.bundle` says the bundle is okay, but cloning from it fails with `fatal: early EOF`. What does that show?"
+    options:
+      - text: "Verify checked the header and prerequisites, but did not read the pack for truncation"
+        correct: true
+      - "Clone is the only command that checks whether prerequisites exist"
+      - "The bundle is valid and the clone failed because `HEAD` is absent"
+      - "Verify repaired the file but clone read an old copy"
+    explain: "A successful verify does not establish that the pack bytes are intact. A restore or clone reads the pack and exposes a truncated transfer."
+
+  - id: e-list-heads-repo
+    question: "You have only a bundle file and want to see its ref names without a repository. Which command does that?"
+    options:
+      - text: "`git bundle list-heads file.bundle`"
+        correct: true
+      - "`git bundle verify file.bundle`"
+      - "`git show-ref file.bundle`"
+      - "`git ls-remote file.bundle --objects`"
+    explain: "`list-heads` reads the ref list directly from the bundle and does not need a repository or satisfied prerequisites. `verify` needs a repository context."
+
+  - id: e-fetch-bundle-head
+    question: "`git fetch ../courier/ship2.bundle main` succeeds. Where does the fetched tip go when no destination ref is given?"
+    options:
+      - text: "`FETCH_HEAD`"
+        correct: true
+      - "`refs/remotes/origin/main`"
+      - "The current branch, by an automatic fast-forward"
+      - "A new local branch called `main`"
+    explain: "A one-off fetch with no destination updates `FETCH_HEAD`. Merge it with `git merge --ff-only FETCH_HEAD` to move the current branch."
+
+  - id: e-out-of-order-bundle
+    question: "A fresh clone has the complete bundle at entry 3. Fetching `ship3.bundle` first says the repository lacks entry 5. What is the correct next step?"
+    options:
+      - text: "Apply `ship2.bundle` first, then apply `ship3.bundle`"
+        correct: true
+      - "Run `git bundle unbundle --force` to ignore the prerequisite"
+      - "Merge `ship3.bundle` directly; merge ignores prerequisites"
+      - "Change `FETCH_HEAD` to entry 5 by hand"
+    explain: "Each incremental requires the previous shipment's tip. The receiver enforces the order before writing objects."
+
+  - id: e-incremental-clone
+    question: "Why can `git clone` not use `ship2.bundle` as its source when that bundle requires entry 3?"
+    options:
+      - text: "A clone starts without the prerequisite history, and the incremental bundle does not carry it"
+        correct: true
+      - "Incremental bundles contain no refs"
+      - "Clone accepts only bundles made with `--all`"
+      - "The bundle needs a remote URL as well as a file path"
+    explain: "An incremental bundle is usable only where its prerequisites already exist. A complete bundle is the clone source."
+
+  - id: e-unbundle-ref-behaviour
+    question: "After `git bundle unbundle full.bundle`, `git for-each-ref` prints no refs, but `git cat-file -t <tip>` prints `commit`. What happened?"
+    options:
+      - text: "The objects were imported, but unbundle did not create refs"
+        correct: true
+      - "The pack was verified but not imported"
+      - "The refs were created under `FETCH_HEAD` only"
+      - "The commit object was rewritten without its tree"
+    explain: "Unbundle reads objects into the object store and prints the bundle's ref list; placing a ref is a separate step, such as `git update-ref`."
+
+  - id: e-airgap-backleg
+    question: "A site makes a commit after receiving the latest shipment. Which range makes a bundle of only the site's new work?"
+    options:
+      - text: "`origin/main..main`"
+        correct: true
+      - "`main..origin/main`"
+      - "`main~1..origin/main`"
+      - "`HEAD..main`"
+    explain: "The remote-tracking ref records what the far end had at the last exchange. `origin/main..main` selects commits on the site's main that are not on that recorded tip."
+
+  - id: e-airgap-safe-destination
+    question: "At the receiving end, why fetch an incoming bundle with `main:refs/heads/fromsite`?"
+    options:
+      - text: "It places the incoming tip on a reviewable local branch and leaves `main` untouched"
+        correct: true
+      - "It forces the receiver's `main` to the sender's tip"
+      - "It imports objects without creating any ref"
+      - "It changes the bundle's prerequisite to `fromsite`"
+    explain: "The destination names a new local branch, so the incoming history can be inspected before integration."
+
+  - id: e-bundle-origin-file
+    question: "After cloning `full.bundle`, `remote.origin.url` names the bundle file. What will a later fetch from that unchanged file do?"
+    options:
+      - text: "It will be a no-op because the file remains the snapshot it was at clone time"
+        correct: true
+      - "It will update to the newest repository at the sender's site"
+      - "It will fail because bundles cannot be remotes"
+      - "It will delete `origin/main` before fetching"
+    explain: "The remote is a static file that never changes. A later shipment can be used as a one-off source or installed with `remote set-url`."
+
+  - id: e-bundle-list-token
+    question: "A bundle list contains `bundle.mode = all`. What does that mode say about the client?"
+    options:
+      - text: "The client needs every bundle in the list"
+        correct: true
+      - "The client may choose one bundle and skip the rest"
+      - "The server must advertise every ref hierarchy"
+      - "The bundle list is a complete mirror backup"
+    explain: "The lesson's list uses mode `all`, meaning a client needs each listed bundle to bootstrap from the set."
+
+  - id: e-bundle-token-fetch
+    question: "A clone records `fetch.bundleCreationToken = 2`, and the list later offers token 3. What does the lesson show a plain `git fetch` can do?"
+    options:
+      - text: "Use the newer bundle from the list before fetching the remaining changes"
+        correct: true
+      - "Replace `origin` with the bundle list permanently"
+      - "Ignore bundles after the initial clone"
+      - "Delete the older bundle refs and stop without contacting the server"
+    explain: "The list and creation token support later fetches taking the short route through a newer bundle, then fetching the remainder from the server."
+
+  - id: e-bundle-uri-hidden-ref
+    question: "A clone made with `--bundle-uri` has `refs/bundles/heads/main` at an older commit than `refs/heads/main`. Why is that ref there?"
+    options:
+      - text: "It records the bundle's tip so the clone can use those objects while fetching newer history"
+        correct: true
+      - "It is the clone's actual checked-out branch"
+      - "It is a backup of the remote's reflog"
+      - "It marks an incomplete pack that must be deleted before use"
+    explain: "Bundle refs are kept under `refs/bundles/`; the server fetch then advances the normal branch beyond the bundle's older tip."
+
+  - id: e-bundle-uri-client-opt-in
+    question: "Which client setting does the lesson use to decline a bundle URI advertised by the server?"
+    options:
+      - text: "`-c transfer.bundleURI=false`"
+        correct: true
+      - "`--no-bundle-uri`"
+      - "`-c bundle.mode=none`"
+      - "`--single-branch`"
+    explain: "`--no-bundle-uri` governs a URI passed as a clone option; `transfer.bundleURI=false` declines the server's offer, and is the default."
+
+  - id: e-bundle-uri-shallow
+    question: "What happens when `git clone --depth=1 --bundle-uri=...` is run?"
+    options:
+      - text: "Git refuses the combination because bundle URI and shallow options cannot be used together"
+        correct: true
+      - "It creates a shallow clone and ignores the bundle URI"
+      - "It downloads the bundle and silently removes `--depth=1`"
+      - "It fetches only tags from the bundle"
+    explain: "The error names `--depth`, `--shallow-since` and `--shallow-exclude` as incompatible with `--bundle-uri`."
+
+  - id: e-bundle-uri-failure
+    question: "The bundle URI points to a missing file, but the clone itself completes. How should that result be read?"
+    options:
+      - text: "The bundle is an optimisation; its failure warns, and the clone can continue from the server"
+        correct: true
+      - "The clone is incomplete and must always be discarded"
+      - "The missing file is recreated from the server automatically"
+      - "The remote was changed to the missing bundle path"
+    explain: "Bundle URI failures are warnings rather than clone failures. The risk is that the intended optimisation was not used."
+
+  - id: e-mirror-refs
+    question: "A repository has `refs/notes/commits`. Why can an ordinary clone lose it while `git clone --mirror` keeps it?"
+    options:
+      - text: "The ordinary clone fetches branches and tags; the mirror refspec covers every ref hierarchy"
+        correct: true
+      - "The notes object is excluded from bundles, but mirrors copy it from the filesystem"
+      - "Ordinary clones always omit annotated tags"
+      - "Mirror clones restore reflogs as well as refs"
+    explain: "The objects can be present in a bundle while the clone's refspec does not ask for notes. A mirror uses `+refs/*:refs/*`."
+
+  - id: e-bundle-mirror-scope
+    question: "Which item is not carried by either a complete bundle or a mirror clone?"
+    options:
+      - text: "A server hook"
+        correct: true
+      - "A branch ref"
+      - "A tag ref"
+      - "The commit and tree objects reachable from refs"
+    explain: "Bundles and mirror clones carry Git objects and refs. Hooks live beside the object database and need a separate backup."
+
+  - id: e-bundle-omissions
+    question: "A bundle backup is restored, but the old stash is absent. Why?"
+    options:
+      - text: "A stash is a ref in the working repository that `--all` may include only if it exists there; a server bundle cannot recover a different working copy's stash"
+        correct: true
+      - "Bundles always omit every ref under `refs/stash`"
+      - "Stashes are stored only in reflogs and bundles include reflogs"
+      - "A stash is an untracked file ignored by all bundle commands"
+    explain: "A stash belongs to the repository where it was made. A server backup cannot include work that was never in that server repository."
+
+  - id: e-filesystem-copy-quiesce
+    question: "Why should a filesystem backup be quiesced before copying a live repository?"
+    options:
+      - text: "A copy taken during writes can capture refs and object files from different moments and be torn"
+        correct: true
+      - "Git locks every object during a copy, so quiescing enables compression"
+      - "A quiesced copy includes LFS objects in the Git object database"
+      - "A live copy cannot contain branch refs"
+    explain: "A filesystem copy is a byte copy of several files and directories. If writes happen between those reads, the copied state may not agree; quiesce it or use a consistent snapshot."
+
+  - id: e-mirror-remote-origin
+    question: "A mirror clone restored from `backup/history.bundle` has `origin` pointing at that file. Why remove the remote?"
+    options:
+      - text: "The URL names a backup file that is not the live server and may not be available later"
+        correct: true
+      - "Removing the remote deletes all branches created by the mirror"
+      - "Bare repositories cannot store remotes"
+      - "The bundle objects remain reachable only while `origin` exists"
+    explain: "The mirror's refspec can make Git warn that a branch outside `refs/remotes/` was not removed, but the remote config should still go because its URL is only the backup file."
+
+  - id: e-restore-manifest-fsck
+    question: "A restored repository passes `git fsck --full`. Which separate question does comparing refs with a backup manifest answer?"
+    options:
+      - text: "Whether the refs that should have been restored are all present and unchanged"
+        correct: true
+      - "Whether every hook is executable"
+      - "Whether the pack file has its original byte size"
+      - "Whether reflogs contain the same entries as before the backup"
+    explain: "Fsck checks integrity of what is present; it cannot know that a ref was missing before the restore. The manifest records the expected ref listing."
+
+  - id: e-fsck-connectivity-only
+    question: "What does `git fsck --connectivity-only` skip that matters when checking restored file content?"
+    options:
+      - text: "Reading blob contents, so blob corruption can go undetected"
+        correct: true
+      - "Checking whether referenced blobs exist at all"
+      - "Checking commit and tree connectivity"
+      - "Reading refs"
+    explain: "Connectivity-only checks that referenced objects are present but avoids reading blob contents. For a restore drill, the blobs are part of what needs checking."
+
+  - id: e-restore-hooks-config
+    question: "A mirror clone has the right refs but its `pre-receive` hook does not run. What was missing from the backup?"
+    options:
+      - text: "The hook file and its executable mode, which must be restored separately"
+        correct: true
+      - "The bundle's `HEAD` line"
+      - "The remote-tracking refs under `refs/remotes`"
+      - "A commit to the hook's own branch"
+    explain: "A bundle carries Git history, not the hooks directory or its file modes. The restore drill copies the hook and makes it executable."
+
+  - id: e-submodule-independent-backup
+    question: "A restored superproject has a gitlink for `dep`, but offline submodule cloning fails. What is missing?"
+    options:
+      - text: "The submodule's own repository backup, placed where the relative URL resolves"
+        correct: true
+      - "A tag named `dep` in the superproject"
+      - "The submodule files inside the superproject bundle"
+      - "A `git reset --hard` in the bare server"
+    explain: "A gitlink records the other repository's commit, not its object database. The separate `dep.bundle` must be restored beside `srv.git` for `../dep.git` to resolve."
+
+  - id: e-file-protocol-submodule
+    question: "Why does the offline restore command use `-c protocol.file.allow=always` with `git clone --recurse-submodules`?"
+    options:
+      - text: "Git blocks the file transport for submodule clones by default, so the one command explicitly allows it"
+        correct: true
+      - "It converts the relative URL into an HTTP URL"
+      - "It tells Git to copy the submodule's LFS objects"
+      - "It makes a normal clone behave as a mirror clone"
+    explain: "The repositories were placed locally by the operator, but Git's default blocks the file transport for submodule clones. The `-c` setting scopes the allowance to that command."
+
+  - id: e-lfs-pointer-and-store
+    question: "After copying the backed-up LFS store into `.git/lfs/objects`, `git lfs ls-files` still shows `- blob.bin`. What remains to do?"
+    options:
+      - text: "Run `git lfs checkout` to replace the working copy pointer with the local object"
+        correct: true
+      - "Run `git bundle unbundle` on the LFS directory"
+      - "Commit the pointer again to refresh its object id"
+      - "Move the store into `.git/objects/lfs`"
+    explain: "The marker describes the working file: minus means pointer, asterisk means full object. Restoring the store and writing content over the pointer are separate steps."
+
+  - id: e-lfs-checkout-size
+    question: "In the restore drill, what byte count should `wc -c < fresh/blob.bin` report after checkout?"
+    options:
+      - text: "`200000`"
+        correct: true
+      - "`131`"
+      - "`200`"
+      - "`208000`"
+    explain: "The pointer is 131 bytes, while the restored full LFS content is 200000 bytes."
+
+  - id: e-restore-refspec-mirror
+    question: "Why does the restore procedure use `git clone --mirror backup/history.bundle srv.git`?"
+    options:
+      - text: "It restores every ref hierarchy, including `refs/notes/commits`, as a bare repository"
+        correct: true
+      - "It restores the original reflogs and hooks from the bundle"
+      - "It converts a bundle into a working tree with an `origin` branch"
+      - "It skips the bundle's object pack and fetches from the old server"
+    explain: "The mirror refspec covers every ref hierarchy, which matters for notes. Hooks, config and reflogs still need separate treatment."
+
+  - id: e-cmd-create-all-bundle
+    kind: command
+    question: "In the current repository, create `../backup.bundle` containing every ref and reachable object."
+    accept:
+      - git bundle create ../backup.bundle --all
+    pattern: '^git bundle create \.\./backup\.bundle --all$'
+    explain: "`--all` selects branches, tags and `HEAD`, and the bundle contains the objects reachable from those refs."
+
+  - id: e-cmd-list-bundle-heads
+    kind: command
+    question: "List the refs advertised by `courier/full.bundle` without needing a repository."
+    accept:
+      - git bundle list-heads courier/full.bundle
+    pattern: '^git bundle list-heads courier/full\.bundle$'
+    explain: "`git bundle list-heads` reads the bundle's ref list directly."
+
+  - id: e-cmd-range-bundle
+    kind: command
+    question: "Create `../update.bundle` containing commits on `main` after `main~2`."
+    accept:
+      - git bundle create ../update.bundle main~2..main
+    pattern: '^git bundle create \.\./update\.bundle main~2\.\.main$'
+    explain: "The revision range selects commits reachable from `main` but not from `main~2`."
+
+  - id: e-cmd-fetch-incremental
+    question: "Fetch `main` from `../courier/ship2.bundle` without naming a destination ref."
+    accept:
+      - git fetch ../courier/ship2.bundle main
+    pattern: '^git fetch \.\./courier/ship2\.bundle main$'
+    explain: "With no destination in the refspec, fetch records the fetched tip in `FETCH_HEAD`."
+
+  - id: e-cmd-apply-fetch-head
+    question: "Fast-forward the current branch to the fetched tip in `FETCH_HEAD`, refusing any non-fast-forward update."
+    accept:
+      - git merge --ff-only FETCH_HEAD
+    pattern: '^git merge --ff-only FETCH_HEAD$'
+    explain: "`--ff-only` advances the branch only when the fetched tip is a fast-forward."
+
+  - id: e-cmd-offline-recursive
+    question: "Clone `srv.git` as `fresh`, populating its submodules, while allowing their local file transport for this command."
+    accept:
+      - git -c protocol.file.allow=always clone --recurse-submodules srv.git fresh
+    pattern: '^git -c protocol\.file\.allow=always clone --recurse-submodules srv\.git fresh$'
+    explain: "The scoped `-c` permits the local file transport that submodule cloning blocks by default."
+
+practical:
+  tasks:
+    - id: p-build-complete-bundle
+      title: A complete repository bundle
+      goal: |
+        `~/lab/exam-complete` contains `yard`, with six entries on `main`, a `topic` branch and annotated tag `v1`. Create `all.bundle` in the lab directory from all refs.
+
+        Write `refs.txt` with the number of refs in `all.bundle`, `history.txt` with the complete-history line from `git bundle verify`, and `tag.txt` with the full tag ref name. Use the exact output text shown by the lesson.
+      hints:
+        - 'The `--all` selector includes `HEAD` as well as branches and tags.'
+        - '`git bundle list-heads` reads the file without a repository.'
+        - '`git bundle verify` prints a line containing `complete history`.'
+      folder: /home/learner/lab/exam-complete
+      setup: |
+        [ -d /home/learner/lab/exam-complete ] || {
+          mkdir -p /home/learner/lab/exam-complete/yard
+          git init -q -b main /home/learner/lab/exam-complete/yard
+          git -C /home/learner/lab/exam-complete/yard config set --local user.name 'Yard'
+          git -C /home/learner/lab/exam-complete/yard config set --local user.email yard@example.invalid
+          n=1
+          while [ "$n" -le 6 ]; do
+            printf 'entry %s\n' "$n" > "/home/learner/lab/exam-complete/yard/entry$n.md"
+            git -C /home/learner/lab/exam-complete/yard add "/home/learner/lab/exam-complete/yard/entry$n.md"
+            git -C /home/learner/lab/exam-complete/yard commit -q -m "yard: entry $n"
+            n=$((n + 1))
+          done
+          git -C /home/learner/lab/exam-complete/yard switch -q -c topic
+          printf 'the rota\n' > /home/learner/lab/exam-complete/yard/rota.md
+          git -C /home/learner/lab/exam-complete/yard add /home/learner/lab/exam-complete/yard/rota.md
+          git -C /home/learner/lab/exam-complete/yard commit -q -m 'yard: the rota'
+          git -C /home/learner/lab/exam-complete/yard switch -q main
+          git -C /home/learner/lab/exam-complete/yard tag -a v1 -m 'yard: first release' HEAD~4
+        }
+      checks:
+        - name: The bundle lists four refs including HEAD
+          run: "cd /home/learner/lab/exam-complete && cat refs.txt"
+          expect: "4"
+        - name: The bundle records complete history
+          run: "cd /home/learner/lab/exam-complete && cat history.txt"
+          expect: "The bundle records a complete history."
+        - name: The annotated tag ref travelled
+          run: "cd /home/learner/lab/exam-complete && cat tag.txt"
+          expect: "refs/tags/v1"
+        - name: The file is recognised as a bundle
+          run: "git -C /home/learner/lab/exam-complete/yard bundle list-heads /home/learner/lab/exam-complete/all.bundle | wc -l"
+          expect: "4"
+        - name: The bundle has a main branch head
+          run: "git bundle list-heads /home/learner/lab/exam-complete/all.bundle | cut -d' ' -f2 | grep '^refs/heads/main$'"
+          expect: "refs/heads/main"
+        - name: No work is left staged after recording the bundle notes
+          run: "cd /home/learner/lab/exam-complete && test -s refs.txt && test -z \"$(git -C yard status --porcelain)\" && echo recorded"
+          expect: "recorded"
+      solution: |
+        cd ~/lab/exam-complete
+        git -C yard bundle create ../all.bundle --all
+        git bundle list-heads all.bundle | wc -l > refs.txt
+        git -C yard bundle verify ../all.bundle | grep 'complete history' > history.txt
+        git bundle list-heads all.bundle | cut -d' ' -f2 | grep '^refs/tags/' > tag.txt
+
+    - id: p-exchange-incremental
+      title: An offline exchange
+      goal: |
+        `~/lab/exam-exchange` contains `hq` and a courier directory with `full.bundle`, `ship2.bundle` and `ship3.bundle`. Build `site` by cloning `courier/full.bundle`, apply both incremental shipments in order, and leave its `main` at `yard: entry 6`.
+
+        Set the local identity in `site` to `Ada Lovelace <ada@yard.example>`. Create and commit `reply.md` containing the single line `received offline` with commit message `site: acknowledgement`. Bundle only that new commit as `back.bundle`, then fetch it into `hq` under branch `fromsite`. Leave `hq`'s `main` at `yard: entry 6`.
+      hints:
+        - '`FETCH_HEAD` is the destination when the fetch refspec has no local destination.'
+        - 'Move each incoming tip with `git merge --ff-only` after fetching it.'
+        - '`origin/main..main` selects the new work since the last exchange.'
+      folder: /home/learner/lab/exam-exchange
+      setup: |
+        [ -d /home/learner/lab/exam-exchange ] || {
+          mkdir -p /home/learner/lab/exam-exchange/courier /home/learner/lab/exam-exchange/hq
+          git init -q -b main /home/learner/lab/exam-exchange/hq
+          git -C /home/learner/lab/exam-exchange/hq config set --local user.name 'Yard'
+          git -C /home/learner/lab/exam-exchange/hq config set --local user.email yard@example.invalid
+          n=1
+          while [ "$n" -le 3 ]; do
+            printf 'entry %s\n' "$n" > "/home/learner/lab/exam-exchange/hq/entry$n.md"
+            git -C /home/learner/lab/exam-exchange/hq add "/home/learner/lab/exam-exchange/hq/entry$n.md"
+            git -C /home/learner/lab/exam-exchange/hq commit -q -m "yard: entry $n"
+            n=$((n + 1))
+          done
+          git -C /home/learner/lab/exam-exchange/hq bundle create /home/learner/lab/exam-exchange/courier/full.bundle --all
+          before_four=$(git -C /home/learner/lab/exam-exchange/hq rev-parse main)
+          while [ "$n" -le 5 ]; do
+            printf 'entry %s\n' "$n" > "/home/learner/lab/exam-exchange/hq/entry$n.md"
+            git -C /home/learner/lab/exam-exchange/hq add "/home/learner/lab/exam-exchange/hq/entry$n.md"
+            git -C /home/learner/lab/exam-exchange/hq commit -q -m "yard: entry $n"
+            n=$((n + 1))
+          done
+          git -C /home/learner/lab/exam-exchange/hq bundle create /home/learner/lab/exam-exchange/courier/ship2.bundle "$before_four..main"
+          before_six=$(git -C /home/learner/lab/exam-exchange/hq rev-parse main)
+          printf 'entry 6\n' > /home/learner/lab/exam-exchange/hq/entry6.md
+          git -C /home/learner/lab/exam-exchange/hq add /home/learner/lab/exam-exchange/hq/entry6.md
+          git -C /home/learner/lab/exam-exchange/hq commit -q -m 'yard: entry 6'
+          git -C /home/learner/lab/exam-exchange/hq bundle create /home/learner/lab/exam-exchange/courier/ship3.bundle "$before_six..main"
+        }
+      checks:
+        - name: The receiving site reached the last shipment
+          run: "git -C /home/learner/lab/exam-exchange/site log -1 --format=%s"
+          expect: "site: acknowledgement"
+        - name: The acknowledgement has the required identity
+          run: "git -C /home/learner/lab/exam-exchange/site log -1 --format='%an <%ae>'"
+          expect: "Ada Lovelace <ada@yard.example>"
+        - name: The reply content was committed
+          run: "cat /home/learner/lab/exam-exchange/site/reply.md"
+          expect: "received offline"
+        - name: The return bundle contains the site main ref
+          run: "git bundle list-heads /home/learner/lab/exam-exchange/back.bundle | cut -d' ' -f2"
+          expect: "refs/heads/main"
+        - name: The incoming work landed on its own branch
+          run: "git -C /home/learner/lab/exam-exchange/hq log -1 --format=%s fromsite"
+          expect: "site: acknowledgement"
+        - name: The canonical main remains at entry six
+          run: "test -s /home/learner/lab/exam-exchange/back.bundle && git -C /home/learner/lab/exam-exchange/hq log -1 --format=%s main"
+          expect: "yard: entry 6"
+        - name: Both repositories have clean working trees
+          run: "test -s /home/learner/lab/exam-exchange/back.bundle && test -f /home/learner/lab/exam-exchange/site/reply.md && test -z \"$(git -C /home/learner/lab/exam-exchange/site status --porcelain)\" && test -z \"$(git -C /home/learner/lab/exam-exchange/hq status --porcelain)\" && echo clean"
+          expect: "clean"
+      solution: |
+        cd ~/lab/exam-exchange
+        git clone courier/full.bundle site
+        git -C site config set --local user.name 'Ada Lovelace'
+        git -C site config set --local user.email ada@yard.example
+        git -C site fetch ../courier/ship2.bundle main
+        git -C site merge --ff-only FETCH_HEAD
+        git -C site remote set-url origin ../courier/ship3.bundle
+        git -C site fetch origin
+        git -C site merge --ff-only
+        cd /home/learner/lab/exam-exchange/site
+        printf 'received offline\n' > reply.md
+        git add reply.md
+        git commit -m 'site: acknowledgement'
+        git bundle create ../back.bundle origin/main..main
+        cd /home/learner/lab/exam-exchange
+        git -C hq fetch ../back.bundle main:refs/heads/fromsite
+
+    - id: p-restore-server-mirror
+      title: A verified server restore
+      goal: |
+        `~/lab/exam-restore` contains only the `backup` directory, including `history.bundle` and `manifest.txt`. Restore a bare repository as `srv.git` with every ref hierarchy, and remove the `origin` remote that points at the backup file.
+
+        Write `verdict.txt` containing exactly `identical` when the restored ref listing in `<objectname> <refname>` format matches `backup/manifest.txt`. Leave `srv.git` in place and pass `git fsck --full`.
+      hints:
+        - '`git clone --mirror` retains ref hierarchies such as `refs/notes/commits`.'
+        - 'Use `for-each-ref --format="%(objectname) %(refname)"` for the manifest format.'
+        - '`diff` returns success when the listings match; the mirror remote can be removed with `git remote remove`.'
+      folder: /home/learner/lab/exam-restore
+      setup: |
+        [ -d /home/learner/lab/exam-restore ] || {
+          mkdir -p /home/learner/lab/exam-restore/backup
+          cd /home/learner/lab/exam-restore
+          git init -q -b main /home/learner/lab/exam-restore/source
+          git -C /home/learner/lab/exam-restore/source config set --local user.name 'Yard'
+          git -C /home/learner/lab/exam-restore/source config set --local user.email yard@example.invalid
+          printf 'entry one\n' > /home/learner/lab/exam-restore/source/entry.md
+          git -C /home/learner/lab/exam-restore/source add /home/learner/lab/exam-restore/source/entry.md
+          git -C /home/learner/lab/exam-restore/source commit -q -m 'yard: entry one'
+          git -C /home/learner/lab/exam-restore/source notes add -m 'checked by hand' main
+          git -C /home/learner/lab/exam-restore/source bundle create /home/learner/lab/exam-restore/backup/history.bundle --all
+          git -C /home/learner/lab/exam-restore/source for-each-ref --format='%(objectname) %(refname)' > /home/learner/lab/exam-restore/backup/manifest.txt
+        }
+      checks:
+        - name: The restore verdict matches the backup manifest
+          run: "cat /home/learner/lab/exam-restore/verdict.txt"
+          expect: "identical"
+        - name: The mirror retained the notes ref
+          run: "git -C /home/learner/lab/exam-restore/srv.git for-each-ref --format='%(refname)' refs/notes"
+          expect: "refs/notes/commits"
+        - name: The branch ref was restored
+          run: "git -C /home/learner/lab/exam-restore/srv.git for-each-ref --format='%(refname)' refs/heads"
+          expect: "refs/heads/main"
+        - name: The restored object database is consistent
+          run: "git -C /home/learner/lab/exam-restore/srv.git fsck --full && echo clean"
+          expect: "clean"
+        - name: The temporary source is not the restored repository
+          run: "git -C /home/learner/lab/exam-restore/srv.git rev-parse --is-bare-repository"
+          expect: "true"
+        - name: The bundle file is not left as the server remote
+          run: "git -C /home/learner/lab/exam-restore/srv.git rev-parse --is-bare-repository; git -C /home/learner/lab/exam-restore/srv.git config get remote.origin.url; echo \"status $?\""
+          expect: "true\nstatus 1"
+      solution: |
+        cd ~/lab/exam-restore
+        git clone --mirror backup/history.bundle srv.git
+        git -C srv.git remote remove origin
+        git -C srv.git for-each-ref --format='%(objectname) %(refname)' > restored.txt
+        diff backup/manifest.txt restored.txt > /dev/null && printf 'identical\n' > verdict.txt

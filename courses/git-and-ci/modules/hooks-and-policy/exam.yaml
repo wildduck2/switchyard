@@ -1,0 +1,567 @@
+id: hooks-and-policy-exam
+title: "[[hooks-and-policy]] exam: Hooks and repository policy"
+intro: |
+  The practical part asks you to install a commit-message rule, enforce a repository policy at a local bare server, and observe a reference transaction with a hook.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-hook-location
+    question: "`git rev-parse --git-path hooks` prints `.git/hooks`. What has Git answered?"
+    options:
+      - text: "The hooks directory for this repository"
+        correct: true
+      - "The hooks directory for every repository owned by this user"
+      - "The path to the currently installed pre-commit hook"
+      - "The path Git will use only if `core.hooksPath` is unset"
+    explain: "The command asks for the hooks path in this repository. A configured `core.hooksPath` can point elsewhere, so `.git/hooks` is not a universal location."
+
+  - id: e-hook-executable
+    question: "A correctly named `pre-commit` file is present but has mode `-rw-r--r--`. What happens when `git commit` reaches it?"
+    options:
+      - text: "Git skips it because it is not executable"
+        correct: true
+      - "Git runs it with `/bin/sh` because its name is recognised"
+      - "Git refuses the commit and prints the file's contents"
+      - "Git renames it to `pre-commit.sample`"
+    explain: "Git runs a hook only when the named file is executable. A correctly named but non-executable hook is silently ignored."
+
+  - id: e-hook-run
+    question: "You need to exercise `pre-commit` directly and pass the hook an argument. Which command does that?"
+    options:
+      - text: "`git hook run pre-commit -- check`"
+        correct: true
+      - "`git run hook pre-commit check`"
+      - "`git commit --hook pre-commit check`"
+      - "`git hook pre-commit -- check`"
+    explain: "`git hook run` invokes a hook by name, and arguments after `--` are passed to it."
+
+  - id: e-core-hooks-path
+    question: "A repository sets `core.hooksPath` to `/home/learner/lab/shared-hooks`. Where does Git look for its hooks?"
+    options:
+      - text: "In `/home/learner/lab/shared-hooks`"
+        correct: true
+      - "In `.git/hooks` as well as the configured directory"
+      - "In the configured directory only for `pre-commit`"
+      - "In the configured directory only when hooks are executable there"
+    explain: "`core.hooksPath` moves the hooks directory for the repository. Git does not search both locations."
+
+  - id: e-commit-hook-order
+    question: "During an ordinary commit, which sequence is correct?"
+    options:
+      - text: "`pre-commit`, `prepare-commit-msg`, `commit-msg`, `post-commit`"
+        correct: true
+      - "`prepare-commit-msg`, `pre-commit`, `post-commit`, `commit-msg`"
+      - "`pre-commit`, `commit-msg`, `prepare-commit-msg`, `post-commit`"
+      - "`pre-commit`, `prepare-commit-msg`, `post-commit`, `commit-msg`"
+    explain: "The content check runs before the message exists, the message is prepared, then validated, and only then does the post-commit notification run."
+
+  - id: e-prepare-source
+    question: "A `prepare-commit-msg` trace reports `source is commit, object is HEAD`. Which operation most likely started this commit?"
+    options:
+      - text: "`git commit --amend --no-edit`"
+        correct: true
+      - "`git commit -m 'yard: note the gate'`"
+      - "A merge with a message supplied using `-m`"
+      - "Opening an empty commit message in the editor"
+    explain: "The `commit` source is used for `--amend` or `-c`, and the third argument names the source commit. `-m` uses `message`."
+
+  - id: e-no-verify-commit
+    question: "A commit is run with `--no-verify`. Which installed hooks still run?"
+    options:
+      - text: "`prepare-commit-msg` and `post-commit`"
+        correct: true
+      - "`pre-commit` and `commit-msg`"
+      - "Only `post-commit`"
+      - "None of the commit hooks"
+    explain: "`--no-verify` skips `pre-commit` and `commit-msg`, the hooks that can refuse. It leaves the message preparation and notification hooks enabled."
+
+  - id: e-message-hook-argument
+    question: "What does `commit-msg` receive as its argument?"
+    options:
+      - text: "The path to the completed commit message file"
+        correct: true
+      - "The commit message text on standard input"
+      - "The new commit's object name"
+      - "The staged file list"
+    explain: "`commit-msg` receives the message file path and can read or rewrite that file. It does not receive the message text as an argument."
+
+  - id: e-merge-commit-hook
+    question: "A merge has to create a merge commit. Which pre-commit gate does Git run?"
+    options:
+      - text: "`pre-merge-commit`"
+        correct: true
+      - "`pre-commit`"
+      - "`post-merge`"
+      - "`post-rewrite`"
+    explain: "A merge commit runs `pre-merge-commit`, not `pre-commit`. `post-merge` follows a successful merge."
+
+  - id: e-post-checkout-flag
+    question: "`git restore yard.md` triggers `post-checkout` with the same old and new object names and a final argument of `0`. What does the flag mean?"
+    options:
+      - text: "Only paths were checked out, not a whole branch"
+        correct: true
+      - "The hook failed but Git continued"
+      - "The index changed without the working tree"
+      - "The branch was created at the current commit"
+    explain: "The third argument is `0` for a checkout of individual paths and `1` for a whole branch."
+
+  - id: e-fast-forward-hooks
+    question: "A `git merge side` finishes as a fast-forward. Which statement matches the lesson's trace?"
+    options:
+      - text: "`post-merge` runs with squash flag `0`; `post-checkout` and `pre-merge-commit` do not run"
+        correct: true
+      - "`post-checkout` runs with branch flag `1`, then `pre-merge-commit`"
+      - "`pre-commit` runs and `post-merge` is skipped"
+      - "Only `post-rewrite` runs"
+    explain: "A fast-forward moves the working tree but is not a checkout and makes no commit. `post-merge` still reports the successful merge."
+
+  - id: e-pre-rebase-args
+    question: "A `pre-rebase` hook prints `upstream main, branch topic`. What are the two arguments?"
+    options:
+      - text: "The upstream being rebased onto, then the branch being moved"
+        correct: true
+      - "The branch being moved, then the upstream"
+      - "The old commit name, then the new commit name"
+      - "The rebase todo file, then the editor command"
+    explain: "The first argument is the upstream and the second is the branch being moved. The branch argument is empty when rebasing the current branch."
+
+  - id: e-am-hooks
+    question: "`git am` is applying a patch. Which hook sequence does it use?"
+    options:
+      - text: "`applypatch-msg`, `pre-applypatch`, `post-applypatch`"
+        correct: true
+      - "`pre-commit`, `prepare-commit-msg`, `commit-msg`"
+      - "`applypatch-msg`, `commit-msg`, `post-commit`"
+      - "`pre-applypatch`, `pre-commit`, `post-applypatch`"
+    explain: "`git am` has its own three hooks and does not run the ordinary commit hooks."
+
+  - id: e-am-refusal-state
+    question: "`applypatch-msg` refuses a patch. What state does the lesson show afterwards?"
+    options:
+      - text: "The working tree is clean, but `git am` remains in progress until aborted"
+        correct: true
+      - "The patch is staged and `git am` has ended"
+      - "A commit exists but is not on the current branch"
+      - "The patch is applied and only the message is discarded"
+    explain: "`applypatch-msg` runs before the diff is touched. The `am` is interrupted, so `git am --abort` is needed even though the working tree is clean."
+
+  - id: e-pre-applypatch-state
+    question: "`pre-applypatch` refuses after an incoming patch was applied. What remains to inspect?"
+    options:
+      - text: "The change is staged, and `git am --abort` is needed to clear the interrupted operation"
+        correct: true
+      - "Nothing changed because all apply hooks run before the diff"
+      - "The commit is already on the branch"
+      - "Only the message file remains modified"
+    explain: "`pre-applypatch` runs after the patch is staged but before the commit. A refusal leaves the staged change and interrupted `am`."
+
+  - id: e-sendemail-hook
+    question: "When does `sendemail-validate` run for a patch series?"
+    options:
+      - text: "Once per patch, before `git send-email` connects to anything"
+        correct: true
+      - "Once for the entire series, after sending"
+      - "Once per recipient, after a connection opens"
+      - "Only when `git send-email` is used without `--dry-run`"
+    explain: "The hook validates each patch before sending. The lesson uses `--dry-run` to exercise the flow without a connection."
+
+  - id: e-email-no-verify
+    question: "`git am --no-verify` is used while `applypatch-msg` and `pre-applypatch` are installed. What happens?"
+    options:
+      - text: "Those two hooks are skipped, while `post-applypatch` can still run"
+        correct: true
+      - "All three apply hooks are skipped"
+      - "Only `applypatch-msg` is skipped"
+      - "The option skips `sendemail-validate` instead"
+    explain: "The option skips the two apply hooks that can refuse, leaving the post hook as a reporter."
+
+  - id: e-pre-push-fields
+    question: "Which fields does `pre-push` receive on standard input for each ref?"
+    options:
+      - text: "Local ref, local object name, remote ref, remote object name"
+        correct: true
+      - "Old object name, new object name, ref name"
+      - "Remote name, remote URL, local branch, remote branch"
+      - "Ref name, old object name, new object name"
+    explain: "`pre-push` receives four fields per line. The remote name and URL are arguments, not two of those fields."
+
+  - id: e-pre-receive-vs-update
+    question: "A server rule should reject the entire push if any offered branch violates policy. Where does it belong?"
+    options:
+      - text: "`pre-receive`, which runs once for the whole push"
+        correct: true
+      - "`update`, which runs once for the whole push"
+      - "`post-receive`, which can reject before refs move"
+      - "`pre-push`, which runs on the receiving server"
+    explain: "`pre-receive` sees every offered ref and one non-zero exit rejects the whole push. `update` is called per ref."
+
+  - id: e-update-refusal
+    question: "An `update` hook exits non-zero for `refs/heads/wip` while a push also updates `main`. What is refused?"
+    options:
+      - text: "Only `wip`; other refs in the push can still be updated"
+        correct: true
+      - "The entire push, including `main`"
+      - "Neither ref, because update hooks cannot refuse"
+      - "The local `wip` branch"
+    explain: "`update` runs once per ref, so its rejection applies to that ref alone. A `pre-receive` rejection would reject the whole push."
+
+  - id: e-quarantine
+    question: "During `pre-receive`, what does `GIT_QUARANTINE_PATH` identify?"
+    options:
+      - text: "A temporary directory holding newly received objects until the push is accepted"
+        correct: true
+      - "The permanent object database of the bare repository"
+      - "The directory containing the hook scripts"
+      - "A backup of refs that the push will replace"
+    explain: "Received objects are quarantined during `pre-receive` and `update`; acceptance moves them into the repository. A rejected push leaves no received objects behind."
+
+  - id: e-push-no-verify
+    question: "A pusher uses `git push --no-verify`. Which policy still applies?"
+    options:
+      - text: "The receiving server's hooks still run and can reject the push"
+        correct: true
+      - "The client `pre-push` hook still runs, but server hooks are skipped"
+      - "All hooks at both ends are skipped"
+      - "Only `post-receive` is skipped"
+    explain: "`--no-verify` can skip the client-side `pre-push` check. It cannot disable hooks on the other machine."
+
+  - id: e-push-options
+    question: "The server has `receive.advertisePushOptions` enabled. What does `git push --push-option=reviewer=sam` provide to receive hooks?"
+    options:
+      - text: "A push option available to the hooks, with the server advertising support first"
+        correct: true
+      - "A config value written permanently to the remote repository"
+      - "A hook argument appended to `pre-receive`"
+      - "A local branch named `reviewer=sam`"
+    explain: "The receiving server advertises push-option support; the client option is passed in the push options list rather than as a hook argument."
+
+  - id: e-reference-transaction-states
+    question: "A `reference-transaction` tracer reports `prepared`, then `committed`. What do these states mean?"
+    options:
+      - text: "The ref change is locked but not yet in force, then the change has taken effect"
+        correct: true
+      - "The hook is checking out files, then running after the checkout"
+      - "The push is accepted, then the objects are packed"
+      - "The index is staged, then written to disk"
+    explain: "`prepared` reports the pending transaction and `committed` reports that it took effect. An abandoned transaction can report `aborted` instead."
+
+  - id: e-reference-hook-refusal
+    question: "A `reference-transaction` hook exits non-zero while its state argument is `committed`. Can it undo the reference update?"
+    options:
+      - text: "No; only `prepared` can refuse the transaction"
+        correct: true
+      - "Yes; every state is a veto point"
+      - "Yes, but only for branch refs"
+      - "No; the hook never has a way to refuse"
+    explain: "The decision is still open at `prepared`. At `committed` the update has happened and the hook is being informed."
+
+  - id: e-push-to-checkout
+    question: "A push targets the checked-out branch of a non-bare repository. What setting allows Git to update its working tree to match?"
+    options:
+      - text: "`receive.denyCurrentBranch=updateInstead`"
+        correct: true
+      - "`receive.denyCurrentBranch=ignore`"
+      - "`core.hooksPath=updateInstead`"
+      - "`receive.updateInstead=true`"
+    explain: "`updateInstead` accepts the push and updates the checked-out working tree. Ignoring the check would leave the working tree inconsistent."
+
+  - id: e-proc-receive-namespace
+    question: "`receive.procReceiveRefs` is set to `refs/for`. What happens to a push targeting `refs/for/main/stalls`?"
+    options:
+      - text: "The ref is handed to `proc-receive`, which can store it under a different ref name"
+        correct: true
+      - "The server creates that ref and then calls `post-receive`"
+      - "The push is rejected because refs/for is reserved"
+      - "The client rewrites the ref before sending"
+    explain: "The configured namespace is not written by `receive-pack`; it is handed to `proc-receive`. The hook reports and writes the chosen destination."
+
+  - id: e-post-index-change
+    question: "A `post-index-change` hook receives `0 1`. What does this report?"
+    options:
+      - text: "The index changed without a working-tree update, through the code path that can change skip-worktree bits"
+        correct: true
+      - "The working tree changed, and a skip-worktree bit definitely changed"
+      - "The hook refused the index write"
+      - "The first argument means the branch flag from `post-checkout`"
+    explain: "The first argument reports whether the working tree was updated; the second says the write used the code path that can change skip-worktree bits, not that a bit necessarily changed."
+
+  - id: e-pre-auto-gc
+    question: "`pre-auto-gc` exits non-zero and prints `not now`. What happens to the command that triggered automatic housekeeping?"
+    options:
+      - text: "Housekeeping is declined without making the triggering command fail"
+        correct: true
+      - "The command fails because every hook refusal is fatal"
+      - "Git deletes the loose objects instead of packing them"
+      - "The hook runs after garbage collection and reports the result"
+    explain: "The hook is a permission check for housekeeping. A refusal prevents that cleanup but the commit, fetch or merge that triggered it carries on."
+
+  - id: e-sample-hook
+    question: "`git hook run fsmonitor-watchman` prints `error: cannot find a hook named fsmonitor-watchman`, but `.git/hooks/fsmonitor-watchman.sample` exists. Why?"
+    options:
+      - text: "A `.sample` file is inert; Git looks for the exact hook name"
+        correct: true
+      - "The hook only runs during `git push`"
+      - "The hook is built in but disabled by `git status`"
+      - "`git hook run` cannot run filesystem monitor hooks"
+    explain: "Git looks for an executable file named exactly `fsmonitor-watchman`. The sample suffix prevents the sample from running."
+
+  - id: e-policy-new-branch
+    question: "A server policy checks only new commits on a branch created by a push. Which range avoids rechecking commits already reachable from server refs?"
+    options:
+      - text: "`$new --not --all`"
+        correct: true
+      - "`$old..$new`, even when `$old` is forty zeros"
+      - "`$new`"
+      - "`HEAD~1..HEAD`"
+    explain: "A new branch has no old tip to subtract. `$new --not --all` lists commits on it that are not already reachable from another server ref."
+
+  - id: e-policy-ancestor
+    question: 'A receive hook runs `git merge-base --is-ancestor "$old" "$new"` and gets exit status `1`. What does that mean?'
+    options:
+      - text: "The old tip is not an ancestor of the proposed new tip, so the update is not fast-forward"
+        correct: true
+      - "The new tip is an ancestor of the old tip, so this is always safe"
+      - "The objects are missing from quarantine"
+      - "The branch is being created for the first time"
+    explain: "This command answers through its exit status: zero means ancestor, one means it is not, so the proposed move rewinds or rewrites history."
+
+  - id: e-policy-subject
+    question: "Which subject passes the lesson's rule requiring lower-case `area: what changed` and no more than fifty characters?"
+    options:
+      - text: "`yard: note the jam stall`"
+        correct: true
+      - "`Yard: note the jam stall`"
+      - "`yard: Note the jam stall`"
+      - "`yard - note the jam stall`"
+    explain: "The area and the first word after the colon begin in lower case, and the subject is below the fifty-character limit."
+
+  - id: e-policy-path
+    question: "Which command lists the paths changed by one commit, recursively, without printing the commit id?"
+    options:
+      - text: "`git diff-tree -r --no-commit-id --name-only <commit>`"
+        correct: true
+      - "`git diff --cached --name-only <commit>`"
+      - "`git log --name-only --format=%s <commit>`"
+      - "`git ls-tree --name-only -r <commit>`"
+    explain: "`git diff-tree` compares the commit with its parent; those flags recurse, omit the commit id, and print only path names."
+
+  - id: e-policy-client-server
+    question: "A contributor uses `git commit --no-verify` to bypass local policy hooks, then pushes to the policy server. What protects the repository?"
+    options:
+      - text: "The server's `pre-receive` hook evaluates incoming commits independently"
+        correct: true
+      - "The client's `commit-msg` hook is re-enabled by the push"
+      - "The server trusts that the local hook already checked the commits"
+      - "The push converts every commit into a merge commit"
+    explain: "Client hooks are advisory and can be bypassed. The receiving server inspects the incoming refs and can reject the whole push."
+
+  - id: e-command-hooks-path
+    kind: command
+    question: "Ask Git for the hooks directory path of the current repository."
+    accept:
+      - git rev-parse --git-path hooks
+    pattern: '^git rev-parse --git-path hooks$'
+    explain: "`git rev-parse --git-path hooks` reports the effective hooks directory for this repository."
+
+  - id: e-command-hook-run
+    kind: command
+    question: "Run the `pre-commit` hook directly, passing `check` as its argument."
+    accept:
+      - git hook run pre-commit -- check
+    pattern: '^git hook run pre-commit -- check$'
+    explain: "`git hook run` runs the named hook and the argument after `--` reaches that hook."
+
+  - id: e-command-trailer
+    kind: command
+    question: "Add the trailer `Yard: night shift` to a message file in place."
+    accept:
+      - "git interpret-trailers --in-place --trailer 'Yard: night shift' message.txt"
+    pattern: '^git interpret-trailers --in-place --trailer .+ message\.txt$'
+    explain: "`--in-place` edits the supplied message file, and `--trailer` gives the trailer to add."
+
+  - id: e-command-hook-location-config
+    kind: command
+    question: "Set this repository's hooks directory to `../policy` using Git's local configuration."
+    accept:
+      - git config set --local core.hooksPath ../policy
+    pattern: '^git config set --local core\.hooksPath \.\./policy$'
+    explain: "`core.hooksPath` selects the hooks directory; `--local` keeps the setting in this repository."
+
+  - id: e-command-ancestor
+    kind: command
+    question: "Ask whether `old-tip` is an ancestor of `new-tip`."
+    accept:
+      - git merge-base --is-ancestor old-tip new-tip
+    pattern: '^git merge-base --is-ancestor old-tip new-tip$'
+    explain: "The command reports the answer through its exit status, with zero when the first commit is an ancestor of the second."
+
+practical:
+  tasks:
+    - id: p-message-gate
+      title: Commit message gate
+      goal: |
+        In `/home/learner/lab/exam-message-gate`, install an executable `commit-msg` hook that accepts a first line beginning `yard: ` followed by lower-case text. The hook must print `message-rule: use yard: lower-case text` and refuse other subjects.
+
+        Create and commit `yard.md` with the exact content `The gate is locked at nine.` and the message `yard: record the gate`. Set the local identity to `Ada Lovelace <ada@yard.example>`.
+      hints:
+        - "Use `git rev-parse --git-path hooks` to confirm the hooks directory."
+        - "The message hook receives a file path; inspect its first line with `sed`."
+        - "Git only runs the hook when its executable bit is set."
+      folder: /home/learner/lab/exam-message-gate
+      setup: |
+        [ -d /home/learner/lab/exam-message-gate ] || {
+        mkdir -p /home/learner/lab/exam-message-gate
+        cd /home/learner/lab/exam-message-gate
+        git init -q -b main
+        git config set --local user.name 'Ada Lovelace'
+        git config set --local user.email ada@yard.example
+        printf '%s\n' 'The gate is locked at nine.' > /home/learner/lab/exam-message-gate/yard.md
+        }
+      checks:
+        - name: The gate note is committed on main
+          run: git -C /home/learner/lab/exam-message-gate log -1 --format=%s
+          expect: "yard: record the gate"
+        - name: Ada Lovelace authored the gate note
+          run: git -C /home/learner/lab/exam-message-gate log -1 --format='%an <%ae>'
+          expect: Ada Lovelace <ada@yard.example>
+        - name: The committed gate note has the required sentence
+          run: git -C /home/learner/lab/exam-message-gate show HEAD:yard.md
+          expect: The gate is locked at nine.
+        - name: The gate note is the only commit on main
+          run: git -C /home/learner/lab/exam-message-gate rev-list --count main
+          expect: '1'
+        - name: The commit-message gate is installed and executable
+          run: test -x /home/learner/lab/exam-message-gate/.git/hooks/commit-msg && echo installed
+          expect: installed
+        - name: The commit-message gate rejects a capitalised subject
+          run: >-
+            sh -c 'cd /home/learner/lab/exam-message-gate && printf x >> yard.md && git commit -a -m "Yard: bad subject" 2>&1 | tail -1'
+          expect: 'message-rule: use yard: lower-case text'
+        - name: The rejected edit remains unstaged for review
+          run: git -C /home/learner/lab/exam-message-gate status --short
+          expect: ' M yard.md'
+      solution: |
+        cd ~/lab/exam-message-gate
+        printf '%s\n' '#!/bin/sh' 'case "$(sed -n "1p" "$1")" in' '  "yard: "[a-z]*) exit 0 ;;' '  *) echo "message-rule: use yard: lower-case text" >&2; exit 1 ;;' 'esac' > .git/hooks/commit-msg
+        chmod 755 .git/hooks/commit-msg
+        git add yard.md
+        git commit -m 'yard: record the gate'
+
+    - id: p-receive-policy
+      title: Receive policy
+      goal: |
+        In `/home/learner/lab/exam-receive-policy`, create a bare server at `server.git` and a working repository at `book`. Both must use the local identity `Ada Lovelace <ada@yard.example>`. The book must have one commit on `main` with subject `yard: start the book` and file `yard.md` containing `The yard opens at five.`. Push `main` to the server.
+
+        Install an executable server `pre-receive` hook that refuses branch deletion and prints `policy: branches are not deleted by push` when a deletion is offered. The check requires the refusal to come from the server.
+      hints:
+        - "Use `git init --bare -b main` for the receiving repository."
+        - "A receive hook reads old name, new name and ref from standard input."
+        - "Forty zeroes in the new name indicate deletion."
+      folder: /home/learner/lab/exam-receive-policy/book
+      setup: |
+        [ -d /home/learner/lab/exam-receive-policy ] || {
+        mkdir -p /home/learner/lab/exam-receive-policy
+        cd /home/learner/lab/exam-receive-policy
+        git init -q --bare -b main /home/learner/lab/exam-receive-policy/server.git
+        git -C /home/learner/lab/exam-receive-policy/server.git config set --local user.name 'Ada Lovelace'
+        git -C /home/learner/lab/exam-receive-policy/server.git config set --local user.email ada@yard.example
+        git init -q -b main /home/learner/lab/exam-receive-policy/book
+        cd /home/learner/lab/exam-receive-policy/book
+        git config set --local user.name 'Ada Lovelace'
+        git config set --local user.email ada@yard.example
+        git remote add origin /home/learner/lab/exam-receive-policy/server.git
+        }
+      checks:
+        - name: The bare server holds main at the starting commit
+          run: git -C /home/learner/lab/exam-receive-policy/server.git log -1 --format=%s refs/heads/main
+          expect: "yard: start the book"
+        - name: The book starts from the required commit
+          run: git -C /home/learner/lab/exam-receive-policy/book rev-list --count main
+          expect: '1'
+        - name: The yard note has the required committed content
+          run: git -C /home/learner/lab/exam-receive-policy/book show HEAD:yard.md
+          expect: The yard opens at five.
+        - name: The server rejects a pushed branch deletion
+          run: |
+            git -C /home/learner/lab/exam-receive-policy/book push origin --delete main 2>&1 | grep -E 'policy: branches|remote rejected'
+          expect: |-
+            remote: policy: branches are not deleted by push
+             ! [remote rejected] main (pre-receive hook declined)
+        - name: The server keeps main after rejecting deletion
+          run: git -C /home/learner/lab/exam-receive-policy/server.git for-each-ref --format='%(refname)' refs/heads
+          expect: refs/heads/main
+        - name: The working repository still has main
+          run: |
+            git -C /home/learner/lab/exam-receive-policy/book branch --show-current
+            git -C /home/learner/lab/exam-receive-policy/server.git for-each-ref --format='%(refname)' refs/heads
+          expect: |
+            main
+            refs/heads/main
+        - name: The bare server hook is present and executable
+          run: test -x /home/learner/lab/exam-receive-policy/server.git/hooks/pre-receive && echo installed
+          expect: installed
+      solution: |
+        cd ~/lab/exam-receive-policy/book
+        printf '%s\n' '#!/bin/sh' 'zero=0000000000000000000000000000000000000000' 'while read -r old new ref; do' '  case "$ref" in' '    refs/heads/*)' '      if [ "$new" = "$zero" ]; then' '        echo "policy: branches are not deleted by push" >&2' '        exit 1' '      fi ;;' '  esac' 'done' 'exit 0' > /home/learner/lab/exam-receive-policy/server.git/hooks/pre-receive
+        chmod 755 /home/learner/lab/exam-receive-policy/server.git/hooks/pre-receive
+        printf '%s\n' 'The yard opens at five.' > yard.md
+        git add yard.md
+        git commit -m 'yard: start the book'
+        git push origin main
+
+    - id: p-reference-transaction
+      title: Reference transaction trace
+      goal: |
+        In `/home/learner/lab/exam-reference-transaction`, create a repository on `main` with local identity `Ada Lovelace <ada@yard.example>`, one committed file `yard.md` containing `The yard opens at five.`, and commit subject `yard: start the book`.
+
+        Install an executable `reference-transaction` hook that prints `reference-transaction prepared: <old> <new> <ref>` for each input row while the transaction is prepared. Create branch `side` at `HEAD`; leave the current branch on `main`.
+      hints:
+        - "The hook's first argument names the transaction state."
+        - "Read each old name, new name and ref from standard input."
+        - "`git branch` creates a branch at the current commit without leaving the branch you are on."
+      folder: /home/learner/lab/exam-reference-transaction
+      setup: |
+        [ -d /home/learner/lab/exam-reference-transaction ] || {
+        mkdir -p /home/learner/lab/exam-reference-transaction
+        cd /home/learner/lab/exam-reference-transaction
+        git init -q -b main
+        git config set --local user.name 'Ada Lovelace'
+        git config set --local user.email ada@yard.example
+        }
+      checks:
+        - name: The yard note is the sole commit on main
+          run: git -C /home/learner/lab/exam-reference-transaction log -1 --format=%s main
+          expect: "yard: start the book"
+        - name: The yard note has the required content
+          run: git -C /home/learner/lab/exam-reference-transaction show HEAD:yard.md
+          expect: The yard opens at five.
+        - name: The side reference points at the starting commit
+          run: git -C /home/learner/lab/exam-reference-transaction merge-base --is-ancestor main side && git -C /home/learner/lab/exam-reference-transaction merge-base --is-ancestor side main && echo same
+          expect: same
+        - name: The working tree remains on main
+          run: sh -c 'cd /home/learner/lab/exam-reference-transaction && git rev-parse --verify --quiet refs/heads/side > /dev/null && git branch --show-current && echo side-created'
+          expect: |
+            main
+            side-created
+        - name: The reference transaction hook is executable
+          run: test -x /home/learner/lab/exam-reference-transaction/.git/hooks/reference-transaction && echo installed
+          expect: installed
+        - name: The transaction hook traces a row it is handed while prepared
+          run: sh -c 'printf "%s %s %s\n" oldname newname refs/heads/probe | /home/learner/lab/exam-reference-transaction/.git/hooks/reference-transaction prepared'
+          expect: 'reference-transaction prepared: oldname newname refs/heads/probe'
+        - name: The branch list contains the two required branches
+          run: git -C /home/learner/lab/exam-reference-transaction branch --format='%(refname:short)'
+          expect: |
+            main
+            side
+      solution: |
+        cd ~/lab/exam-reference-transaction
+        printf '%s\n' 'The yard opens at five.' > yard.md
+        git add yard.md
+        git commit -m 'yard: start the book'
+        printf '%s\n' '#!/bin/sh' 'state=$1' 'while read -r old new ref; do' '  [ "$state" = prepared ] && printf "reference-transaction prepared: %s %s %s\n" "$old" "$new" "$ref"' 'done' 'exit 0' > .git/hooks/reference-transaction
+        chmod 755 .git/hooks/reference-transaction
+        git branch side
+

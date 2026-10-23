@@ -1,6 +1,6 @@
 # Switchyard
 
-Learn infrastructure by running it. Switchyard is a study platform with short lessons, a real terminal wired to a sandbox on your own machine, and exams that grade what you actually did. The first course is **Docker**, built on the official Docker documentation.
+Learn infrastructure by running it. Switchyard is a study platform with short lessons, a real terminal wired to a sandbox on your own machine, and exams that grade what you actually did. Three courses are written, each on the project's own documentation: **Docker**, **Rust** and **Git**. Kubernetes, Linux and a Rust follow-up are outlines.
 
 ## Run it
 
@@ -31,6 +31,7 @@ bun run test         # unit tests
 bun run check        # compile every course and report content errors
 bun run verify docker            # with the runner up: run every task's solution and confirm its checks pass
 bun run new:course kubernetes    # scaffold courses/kubernetes from the template
+bun run modes                    # reset tracked file modes, after a file-sync tool widens them
 ```
 
 Turborepo runs each of these across the workspaces and caches the results.

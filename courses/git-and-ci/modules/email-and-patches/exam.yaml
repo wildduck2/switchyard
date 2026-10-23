@@ -1,0 +1,639 @@
+id: email-and-patches-exam
+title: "[[email-and-patches]] exam: Patches and email collaboration"
+intro: |
+  The practical part asks you to create and apply a plain patch, prepare a numbered patch series, and recover a mailbox application that has stopped on a conflict.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-patch-check-silent
+    question: "`git apply --check change.patch` prints nothing. What can you conclude?"
+    options:
+      - text: "The patch would apply, and the repository has not been changed"
+        correct: true
+      - "The patch has been applied to the working tree"
+      - "The patch contains no changes"
+      - "Git skipped checking because the index is clean"
+    explain: "`--check` tests applicability without applying anything; silence is success."
+
+
+  - id: e-patch-cached-only
+    question: "A build is using the working file, which must stay untouched, but the patch must be staged. Which flag does that?"
+    options:
+      - text: "`git apply --cached`"
+        correct: true
+      - "`git apply --index`"
+      - "`git apply --3way`"
+      - "`git apply -R`"
+    explain: "`--cached` updates only the index. `--index` updates both the index and working tree."
+
+  - id: e-patch-threeway-preimage
+    question: "`git apply --3way change.patch` cannot find the preimage needed for its fallback. What is missing?"
+    options:
+      - text: "The blob named by the patch index line is absent from this repository's object database"
+        correct: true
+      - "The patch has no `---` line"
+      - "The branch has no upstream"
+      - "The working tree contains unstaged changes"
+    explain: "The three-way fallback needs the old blob named in the patch's index line. Without that object, Git has no common preimage."
+
+  - id: e-patch-reverse
+    question: "A patch has been applied and you want to put its removed lines back and remove its added lines. What do you run?"
+    options:
+      - text: "`git apply -R change.patch`"
+        correct: true
+      - "`git apply --cached change.patch`"
+      - "`git apply --reject change.patch`"
+      - "`git restore --staged change.patch`"
+    explain: "`-R` reverses the patch. `--check -R` can test whether the reverse would apply."
+
+  - id: e-patch-binary-data
+    question: "A patch only says `Binary files a/stamp.bin and b/stamp.bin differ`. Why can it not install the new bytes?"
+    options:
+      - text: "It reports a difference but carries no binary content or full index line for reconstruction"
+        correct: true
+      - "`git apply` never writes binary files"
+      - "The patch needs `-p0` because binary paths have no prefixes"
+      - "Git requires binary files to be staged before applying a patch"
+    explain: "`git diff --binary` carries the binary data in literal blocks and can be applied in either direction."
+
+  - id: e-command-check-patch
+    kind: command
+    question: "Check whether `../change.patch` applies, without applying it."
+    accept:
+      - git apply --check ../change.patch
+    pattern: '^git apply --check \.\./change\.patch$'
+    explain: "`--check` is the non-mutating applicability test."
+
+
+  - id: e-series-order
+    question: "`git format-patch main..series` writes three numbered messages. Which commit gets number 1?"
+    options:
+      - text: "The oldest commit in the range"
+        correct: true
+      - "The newest commit in the range"
+      - "The commit with the shortest subject"
+      - "The commit with the largest diff"
+    explain: "The numbered files are in application order, oldest first, unlike the usual newest-first `git log`."
+
+  - id: e-series-comment-location
+    question: "A reviewer note must be visible with a patch but must not become part of the commit message. Where does it go?"
+    options:
+      - text: "After the `---` separator and before the diff"
+        correct: true
+      - "Before the `From:` line"
+      - "In the subject after the patch number"
+      - "After the diff, because `git am` strips all trailing text"
+    explain: "The text between the separator and the diff is commentary and is not committed by `git am`."
+
+  - id: e-series-base-prerequisite
+    question: "A cover letter lists `base-commit:` and `prerequisite-patch-id:` values. What do the prerequisite values identify?"
+    options:
+      - text: "Changes between the base and series that a receiver may need, identified by patch ids"
+        correct: true
+      - "The first patches in the series, identified by their message numbers"
+      - "The commits to revert before applying the series"
+      - "Signatures for the patch authors"
+    explain: "The values are patch ids, which let a receiver recognise equivalent changes even when commit ids differ."
+
+  - id: e-series-interdiff-result
+    question: "A rerolled series has a changed commit message, but its final tree is unchanged. Why can the interdiff be empty?"
+    options:
+      - text: "The interdiff compares resulting changes, while the message-only edit does not alter the tree"
+        correct: true
+      - "An empty interdiff means the patches were not generated"
+      - "The cover letter excludes the first commit from comparison"
+      - "Interdiff compares author dates only"
+    explain: "A message edit can appear in `range-diff` while the resulting file changes remain identical."
+
+
+  - id: e-series-v2-prefix
+    question: "What does `-v2` do when formatting a rerolled series?"
+    options:
+      - text: "Adds a version marker such as `[PATCH v2]` to the subjects"
+        correct: true
+      - "Writes two copies of each patch"
+      - "Includes only the second commit"
+      - "Changes the author date to the current time"
+    explain: "The version marker distinguishes a reroll from the earlier patch series."
+
+
+  - id: e-am-author-committer
+    question: "A maintainer runs `git am` on a contributor's patch mail. Who is recorded in the new commit?"
+    options:
+      - text: "The contributor is author; the maintainer is committer"
+        correct: true
+      - "The maintainer is both author and committer"
+      - "The contributor is both author and committer"
+      - "The maintainer is author; the contributor is committer"
+    explain: "Mail headers carry the author identity and date; the person applying the patch supplies the committer identity and date."
+
+  - id: e-am-session-files
+    question: "A stopped `git am` session survives closing the shell. Where does its state live?"
+    options:
+      - text: "In `.git/rebase-apply`"
+        correct: true
+      - "In `.git/index.lock`"
+      - "In the branch reflog"
+      - "In a shell environment variable"
+    explain: "The session is stored in files under `.git/rebase-apply`, so a later shell can continue or abort it."
+
+  - id: e-am-show-current-patch
+    question: "An `am` operation has stopped and you need to inspect the patch currently being applied. Which option prints it?"
+    options:
+      - text: "`git am --show-current-patch`"
+        correct: true
+      - "`git am --format=patch`"
+      - "`git show --current`"
+      - "`git mailinfo --show-current`"
+    explain: "`--show-current-patch` displays the patch for the stopped step, which helps identify the conflict."
+
+  - id: e-am-skip-vs-abort
+    question: "The third patch in a series fails. You want to keep the first two commits and omit the third. What should you do?"
+    options:
+      - text: "Run `git am --skip`"
+        correct: true
+      - "Run `git am --abort`"
+      - "Run `git am --continue` without resolving it"
+      - "Run `git am --quit` to apply the third patch"
+    explain: "`--skip` drops the current patch and proceeds; `--abort` resets the whole operation, including earlier applied patches."
+
+  - id: e-am-already-applied
+    question: "`git am --3way` prints `No changes -- Patch already applied.` What happened?"
+    options:
+      - text: "No commit was added, and the am session ended"
+        correct: true
+      - "An empty commit was created and the session is waiting"
+      - "The patch is staged with conflict markers"
+      - "The branch was reset to before the series"
+    explain: "There is nothing left to commit when the patch's change is already present."
+
+
+  - id: e-command-am-abort
+    kind: command
+    question: "Cancel the current mailbox application and return to the state before it began."
+    accept:
+      - git am --abort
+    pattern: '^git am --abort$'
+    explain: "`--abort` stops the operation and restores the pre-session state."
+
+  - id: e-parse-messagesplit-flag
+    question: "`git mailsplit -o ../mail series.mbox` reports `fatal: unknown option: -o`. What is the correction?"
+    options:
+      - text: "Attach the directory to the option: `git mailsplit -o../mail series.mbox`"
+        correct: true
+      - "Create `../mail` first and run the same command"
+      - "Use `--output=../mail`"
+      - "Pass the mailbox on standard input instead"
+    explain: "This plumbing command expects the output directory attached directly to `-o`."
+
+  - id: e-parse-mailinfo-patch-file
+    question: "After `git mailinfo body.txt patch.txt < 0002`, what does `patch.txt` contain?"
+    options:
+      - text: "The diff section, including the diffstat when present"
+        correct: true
+      - "The complete email including its headers"
+      - "Only the cleaned commit message"
+      - "The four metadata header lines"
+    explain: "`mailinfo` writes the message body and patch to the two named files; metadata is printed on standard output."
+
+  - id: e-parse-scissors
+    question: "A reply contains a patch below a `-- >8 --` scissors line. What does `git mailinfo` include without scissors handling?"
+    options:
+      - text: "The reply text and scissors line as part of the message body"
+        correct: true
+      - "Only the text below the scissors line"
+      - "Nothing, because a patch below the line is invalid"
+      - "Only the patch, with all message text removed"
+    explain: "The scissors marker has no effect unless `--scissors` or `mailinfo.scissors` is enabled."
+
+  - id: e-parse-stripspace-comments
+    question: "You want to remove blank and whitespace-only lines but retain lines beginning with `#`. Which command is appropriate?"
+    options:
+      - text: "`git stripspace`"
+        correct: true
+      - "`git stripspace --strip-comments`"
+      - "`git mailsplit --strip-comments`"
+      - "`git mailinfo --scissors`"
+    explain: "Plain `git stripspace` tidies whitespace; `--strip-comments` removes comment lines as well."
+
+
+  - id: e-parse-stripspace-direction
+    question: "A message contains extra blank lines and `#` comment lines. You want both kinds removed. Which option is needed?"
+    options:
+      - text: "`git stripspace --strip-comments`"
+        correct: true
+      - "`git stripspace --comment-lines`"
+      - "`git mailinfo --keep`"
+      - "`git mailsplit --keep-cr`"
+    explain: "`--strip-comments` removes comment lines in addition to whitespace cleanup."
+
+  - id: e-command-mailsplit
+    kind: command
+    question: "Split `series.mbox` into messages under `../mail`."
+    accept:
+      - git mailsplit -o../mail series.mbox
+    pattern: '^git mailsplit -o\.\./mail series\.mbox$'
+    explain: "The output path is attached to `-o` for `git mailsplit`."
+
+  - id: e-send-dry-run-refuse
+    question: "`git send-email --dry-run` exits 25 because the cover letter still has the template subject. What has reached the mail sink?"
+    options:
+      - text: "Nothing; the refusal happens before sending any messages"
+        correct: true
+      - "The patches, but not the cover letter"
+      - "The first patch only"
+      - "All messages, because dry-run checks after sending"
+    explain: "The subject check refuses the whole run before messages are sent; `--force` is the documented way past it."
+
+  - id: e-send-suppress-sob
+    question: "A patch author has a `Signed-off-by:` trailer. Which option suppresses adding that sign-off address as a recipient?"
+    options:
+      - text: "`--suppress-cc=sob`"
+        correct: true
+      - "`--suppress-cc=author`"
+      - "`--no-cc`"
+      - "`--suppress-cc=all`"
+    explain: "The `sob` rule suppresses addresses found in sign-off trailers; the author rule is separate."
+
+  - id: e-send-author-in-body
+    question: "One person sends a patch authored by another. Where does format-patch carry the patch author's identity for `git am`?"
+    options:
+      - text: "As an in-body `From` line"
+        correct: true
+      - "In the email's `Sender:` header"
+      - "In the SMTP envelope sender"
+      - "In the `Subject:` header"
+    explain: "The mail header names the sender; the in-body `From` line preserves the patch author, and `mailinfo` prefers it."
+
+
+  - id: e-send-validate-all-or-none
+    question: "A `sendemail-validate` hook fails on the second of three patches. What happens to the send?"
+    options:
+      - text: "The entire run is refused before any patch is sent"
+        correct: true
+      - "The first patch is sent and then the run stops"
+      - "The second is skipped and the third is sent"
+      - "All are sent with a warning"
+    explain: "Validation runs before the mail connection opens, so the hook can refuse the series as a whole."
+
+  - id: e-send-dry-run-command
+    kind: command
+    question: "Validate recipients for `0001-cover-letter.patch` without sending it."
+    accept:
+      - git send-email --dry-run 0001-cover-letter.patch
+    pattern: '^git send-email --dry-run 0001-cover-letter\.patch$'
+    explain: "`--dry-run` previews and validates the recipient list without sending messages."
+
+  - id: e-pull-request-published
+    question: "`git request-pull` warns that it cannot find the end commit in the named repository, then prints a request. What does that tell you?"
+    options:
+      - text: "The branch may not have been published at that repository"
+        correct: true
+      - "The branch has no upstream configuration"
+      - "The maintainer's repository is newer than the branch"
+      - "The remote URL is necessarily invalid"
+    explain: "The warning is specifically about the requested end commit not being present at the supplied location."
+
+  - id: e-pull-cherry-minus
+    question: "`git cherry -v main contributor/series` marks a commit with `-`. What does the mark mean?"
+    options:
+      - text: "An equivalent patch is already reachable from `main`, under a different commit"
+        correct: true
+      - "The exact commit object is on both branches"
+      - "The commit has been reverted on `main`"
+      - "The patch could not be read"
+    explain: "`git cherry` compares patch ids; a minus means an equivalent change is already upstream."
+
+  - id: e-pull-patch-id-metadata
+    question: "Two commits have different authors, messages and parents but the same file changes. Why can `git patch-id --stable` give them the same id?"
+    options:
+      - text: "The id is computed from the diff, ignoring line numbers and commit metadata"
+        correct: true
+      - "The id is the hash of the commit subject alone"
+      - "The id uses the author and committer dates"
+      - "The id is the commit object id with the parent removed"
+    explain: "Patch ids represent the change in the diff, not the commit headers or parent links."
+
+  - id: e-pull-rebase-skipped
+    question: "A rebase warns `skipped previously applied commit`. What happened to that commit?"
+    options:
+      - text: "Git left it out because an equivalent patch id was already in the new base"
+        correct: true
+      - "Git made an empty commit for it"
+      - "Git stopped and left the branch detached"
+      - "Git rewrote it as a merge commit"
+    explain: "Rebase uses patch-id equivalence to avoid replaying a change already in the base."
+
+
+  - id: e-pull-command-cherry
+    kind: command
+    question: "Compare `main` with `contributor/series`, showing each commit and its patch-equivalence mark."
+    accept:
+      - git cherry -v main contributor/series
+    pattern: '^git cherry -v main contributor/series$'
+    explain: "`-v` shows the commits and their plus or minus patch-equivalence marks."
+
+  - id: e-quilt-series-order
+    question: "A quilt `series` file names three patches and begins with a `#` comment. Which patches does `git quiltimport` apply?"
+    options:
+      - text: "The three named patches, in the order listed"
+        correct: true
+      - "Every patch file in the directory, alphabetically"
+      - "The three named patches, alphabetically"
+      - "None; comments make the series invalid"
+    explain: "The `series` file defines both membership and order; unnamed files are ignored."
+
+  - id: e-quilt-author-fallback
+    question: "A quilt patch has no `From:` line and `--author` was omitted in a non-interactive import. What happens?"
+    options:
+      - text: "Git asks for an author, but there is no terminal answer"
+        correct: true
+      - "Git uses the configured committer as the author"
+      - "Git silently skips that patch"
+      - "Git uses the patch file's modification time as author"
+    explain: "Supply `--author` for patches with no author metadata; `--dry-run` can reveal the problem first."
+
+  - id: e-quilt-missing-date
+    question: "A quilt patch includes `From:` but no `Date:`. What author date does its imported commit receive?"
+    options:
+      - text: "The time of import, the same as its committer date"
+        correct: true
+      - "The patch file's modification time"
+      - "The parent commit's author date"
+      - "No author date"
+    explain: "With no date written into the patch, Git uses the import time."
+
+  - id: e-quilt-range-pairing
+    question: "`git range-diff` shows the same subject as a `<` commit on one side and `>` on the other. What can help pair the rerolled commit?"
+    options:
+      - text: "Raise `--creation-factor`, up to 100"
+        correct: true
+      - "Use `--no-patch`"
+      - "Sort each range by subject first"
+      - "Replace `range-diff` with `git diff --stat`"
+    explain: "Pairing is based on similarity cost; a changed small patch may exceed the default factor of 60."
+
+  - id: e-quilt-stopped-import
+    question: "`git quiltimport` stops and leaves `.git/rebase-apply`. Which command clears that interrupted state?"
+    options:
+      - text: "`git am --abort`"
+        correct: true
+      - "`git quiltimport --abort`"
+      - "`git reset --hard`"
+      - "`git rebase --skip`"
+    explain: "Quilt import uses the same apply machinery and state directory as `git am`."
+
+  - id: e-quilt-series-missing-file
+    question: "A name in the quilt `series` file has no matching patch file. What does the import do?"
+    options:
+      - text: "Prints that it does not exist and skips it, then carries on"
+        correct: true
+      - "Stops before applying any patches"
+      - "Creates an empty patch with that name"
+      - "Applies every other file in alphabetical order"
+    explain: "A missing named file is reported with `doesn't exist. Skipping.`; reading the printed file list catches omissions."
+
+  - id: e-quilt-creation-factor
+    kind: command
+    question: "Compare two rerolled ranges while setting the creation factor to 100."
+    accept:
+      - git range-diff --creation-factor=100 main..first main..second
+    pattern: '^git range-diff --creation-factor=100 main\.\.first main\.\.second$'
+    explain: "The higher factor helps pair a substantially changed commit between the ranges."
+
+practical:
+  tasks:
+    - id: p-plain-patch
+      title: A patch checked before it lands
+      goal: |
+        `~/lab/exam-plain-patch` has one commit and an unstaged edit: `menu.txt` reads `Coffee: 3` and `Tea: 4`, while the commit still has `Tea: 3`.
+
+        Save that edit as a patch at `menu.patch` in the same folder, put the working tree back to the committed state, satisfy yourself that the patch would still apply, then apply it with the change staged and commit it as `Update tea price`. The patch must touch nothing but `menu.txt`, the commit's author and committer must both be `Ada Lovelace <ada@yard.example>`, and nothing may be left staged or unstaged at the end but the patch file itself.
+      hints:
+        - '`git diff` with no revisions writes out the unstaged change, which is what a plain patch is.'
+        - '`git apply --check` says whether a patch would apply, without touching anything.'
+        - '`git apply --index` writes the index and the working tree together, so the change is staged as it lands.'
+      folder: /home/learner/lab/exam-plain-patch
+      setup: |
+        [ -d /home/learner/lab/exam-plain-patch ] || {
+          mkdir -p /home/learner/lab/exam-plain-patch
+          cd /home/learner/lab/exam-plain-patch
+          git init -q -b main
+          git config set --local user.name 'Ada Lovelace'
+          git config set --local user.email ada@yard.example
+          printf 'Coffee: 3\nTea: 3\n' > menu.txt
+          git add menu.txt
+          git commit -q -m 'Start menu'
+          printf 'Coffee: 3\nTea: 4\n' > menu.txt
+        }
+      checks:
+        - name: The patch records the tea price going up
+          run: "grep -E '^[+-]Tea: ' /home/learner/lab/exam-plain-patch/menu.patch"
+          expect: |-
+            -Tea: 3
+            +Tea: 4
+        - name: The patch touches nothing but the menu
+          run: grep '^+++ ' /home/learner/lab/exam-plain-patch/menu.patch
+          expect: "+++ b/menu.txt"
+        - name: The new price is committed under the requested message
+          run: |
+            cat /home/learner/lab/exam-plain-patch/menu.txt
+            git -C /home/learner/lab/exam-plain-patch log -1 --format=%s
+          expect: |-
+            Coffee: 3
+            Tea: 4
+            Update tea price
+        - name: The change arrived as one file on top of the starting menu
+          run: |
+            git -C /home/learner/lab/exam-plain-patch show HEAD~1:menu.txt
+            git -C /home/learner/lab/exam-plain-patch diff --name-only HEAD~1 HEAD
+          expect: |-
+            Coffee: 3
+            Tea: 3
+            menu.txt
+        - name: Ada is the author and the committer of the second commit
+          run: |
+            git -C /home/learner/lab/exam-plain-patch log -1 --format='%an <%ae>%n%cn <%ce>'
+            git -C /home/learner/lab/exam-plain-patch rev-list --count HEAD
+          expect: |-
+            Ada Lovelace <ada@yard.example>
+            Ada Lovelace <ada@yard.example>
+            2
+        - name: Nothing is left staged or unstaged but the patch file
+          run: |
+            git -C /home/learner/lab/exam-plain-patch status --short
+            git -C /home/learner/lab/exam-plain-patch log -1 --format=%s
+          expect: |-
+            ?? menu.patch
+            Update tea price
+      solution: |
+        cd ~/lab/exam-plain-patch
+        git diff -- menu.txt > menu.patch
+        git restore menu.txt
+        git apply --check menu.patch
+        git apply --index menu.patch
+        git commit -m 'Update tea price'
+        git status --short
+
+    - id: p-format-series
+      title: A numbered review series
+      goal: |
+        In `~/lab/exam-format-series`, branch `review` is checked out at the same commit as `main`. Put two commits on it, `Change tea price` and then `Add cake`, so that `menu.txt` ends with `Coffee: 3`, `Tea: 4` and `Cake: 5`, one item per line, both commits by `Ada Lovelace <ada@yard.example>`.
+
+        Then format the range `main..review` into the folder `out` as a second-round series: a cover letter, both patches, and `v2` in every subject.
+      hints:
+        - '`git format-patch` takes a revision range and an output directory.'
+        - '`--cover-letter` adds a message for the series as a whole.'
+        - '`-v2` marks the series as a reroll, in the subjects and in the file names.'
+      folder: /home/learner/lab/exam-format-series
+      setup: |
+        [ -d /home/learner/lab/exam-format-series ] || {
+          mkdir -p /home/learner/lab/exam-format-series
+          cd /home/learner/lab/exam-format-series
+          git init -q -b main
+          git config set --local user.name 'Ada Lovelace'
+          git config set --local user.email ada@yard.example
+          printf 'Coffee: 3\nTea: 3\n' > menu.txt
+          git add menu.txt
+          git commit -q -m 'Start menu'
+          git switch -q -c review
+        }
+      checks:
+        - name: The review branch carries the two required commits
+          run: git -C /home/learner/lab/exam-format-series log --format=%s main..review
+          expect: |-
+            Add cake
+            Change tea price
+        - name: The finished menu has all three items
+          run: cat /home/learner/lab/exam-format-series/menu.txt
+          expect: |-
+            Coffee: 3
+            Tea: 4
+            Cake: 5
+        - name: The tea change is Ada's and the series has a cover letter
+          run: |
+            git -C /home/learner/lab/exam-format-series log -1 --format='%an <%ae>' review~1
+            test -f /home/learner/lab/exam-format-series/out/v2-0000-cover-letter.patch && echo series-formatted
+          expect: |-
+            Ada Lovelace <ada@yard.example>
+            series-formatted
+        - name: The cake change is Ada's as well
+          run: |
+            git -C /home/learner/lab/exam-format-series log -1 --format='%an <%ae>' review
+            git -C /home/learner/lab/exam-format-series log -1 --format=%s review
+          expect: |-
+            Ada Lovelace <ada@yard.example>
+            Add cake
+        - name: The output folder holds the cover and both patches, marked as the second round
+          run: find /home/learner/lab/exam-format-series/out -type f -name '*.patch' -print | sed 's#.*/##' | sort
+          expect: |-
+            v2-0000-cover-letter.patch
+            v2-0001-Change-tea-price.patch
+            v2-0002-Add-cake.patch
+        - name: Every subject in the series names the version and its place
+          run: |
+            grep -h -m1 '^Subject' /home/learner/lab/exam-format-series/out/v2-0000-cover-letter.patch /home/learner/lab/exam-format-series/out/v2-0001-Change-tea-price.patch /home/learner/lab/exam-format-series/out/v2-0002-Add-cake.patch
+          expect: |-
+            Subject: [PATCH v2 0/2] *** SUBJECT HERE ***
+            Subject: [PATCH v2 1/2] Change tea price
+            Subject: [PATCH v2 2/2] Add cake
+      solution: |
+        cd ~/lab/exam-format-series
+        printf 'Coffee: 3\nTea: 4\n' > menu.txt
+        git commit -q -am 'Change tea price'
+        printf 'Coffee: 3\nTea: 4\nCake: 5\n' > menu.txt
+        git add menu.txt
+        git commit -m 'Add cake'
+        git format-patch --cover-letter -v2 -o out main..review
+
+    - id: p-am-recovery
+      title: A mailbox finished after a conflict
+      goal: |
+        In `~/lab/exam-am-recovery`, two patches from the `mail` folder are being applied to `main`. The first one landed, the local branch then went its own way with `Keep old tea price`, and the second patch has stopped on a conflict.
+
+        Finish the mailbox operation: resolve `menu.txt` so it reads `Coffee: 3`, `Tea: 4` and `Cake: 5`, one item per line, and record the stopped patch. The commit must keep its author `Night Baker <night@yard.example>` while the committer is `Ada Lovelace <ada@yard.example>`, and no am session may be left in progress.
+      hints:
+        - '`git am --show-current-patch` prints the patch that stopped.'
+        - '`git status` says when a mailbox operation is in progress and which paths are unmerged.'
+        - '`git am --continue` records the resolved patch and carries on.'
+      folder: /home/learner/lab/exam-am-recovery
+      setup: |
+        [ -d /home/learner/lab/exam-am-recovery ] || {
+          mkdir -p /home/learner/lab/exam-am-recovery
+          cd /home/learner/lab/exam-am-recovery
+          git init -q -b main
+          git config set --local user.name 'Ada Lovelace'
+          git config set --local user.email ada@yard.example
+          printf 'Coffee: 3\nTea: 3\n' > menu.txt
+          git add menu.txt
+          git commit -q -m 'Start menu'
+          git switch -q -c incoming
+          printf 'Coffee: 3\nTea: 4\n' > menu.txt
+          git commit -q -am 'Change tea price'
+          printf 'Coffee: 3\nTea: 5\nCake: 5\n' > menu.txt
+          git commit -q -am 'Add cake' --author='Night Baker <night@yard.example>'
+          git format-patch -q -o mail -2
+          git switch -q main
+          git am -q mail/0001-Change-tea-price.patch
+          printf 'Coffee: 3\nTea: 3\n' > menu.txt
+          git commit -q -am 'Keep old tea price'
+          git am mail/0002-Add-cake.patch || true
+        }
+      checks:
+        - name: The resolved menu is committed under the patch's own subject
+          run: |
+            cat /home/learner/lab/exam-am-recovery/menu.txt
+            git -C /home/learner/lab/exam-am-recovery log -1 --format=%s
+          expect: |-
+            Coffee: 3
+            Tea: 4
+            Cake: 5
+            Add cake
+        - name: The patch keeps its author while the maintainer is the committer
+          run: |
+            git -C /home/learner/lab/exam-am-recovery log -1 --format='%an <%ae>%n%cn <%ce>'
+            git -C /home/learner/lab/exam-am-recovery log -1 --format=%s
+          expect: |-
+            Night Baker <night@yard.example>
+            Ada Lovelace <ada@yard.example>
+            Add cake
+        - name: No mailbox operation is left in progress
+          run: |
+            test -d /home/learner/lab/exam-am-recovery/.git/rebase-apply && echo in-progress || echo finished
+            git -C /home/learner/lab/exam-am-recovery status --short --branch
+          expect: |-
+            finished
+            ## main
+            ?? mail/
+        - name: The branch keeps its own commit between the two patches
+          run: git -C /home/learner/lab/exam-am-recovery log -4 --format=%s
+          expect: |-
+            Add cake
+            Keep old tea price
+            Change tea price
+            Start menu
+        - name: The recorded patch changed nothing but the menu
+          run: |
+            git -C /home/learner/lab/exam-am-recovery diff --name-only HEAD~1 HEAD
+            git -C /home/learner/lab/exam-am-recovery log -1 --format=%s
+          expect: |-
+            menu.txt
+            Add cake
+        - name: The mailbox itself is untouched
+          run: |
+            ls /home/learner/lab/exam-am-recovery/mail
+            git -C /home/learner/lab/exam-am-recovery log -1 --format=%s
+          expect: |-
+            0001-Change-tea-price.patch
+            0002-Add-cake.patch
+            Add cake
+      solution: |
+        cd ~/lab/exam-am-recovery
+        git status --short
+        git am --show-current-patch
+        printf 'Coffee: 3\nTea: 4\nCake: 5\n' > menu.txt
+        git add menu.txt
+        git am --continue
+        git log --oneline -4

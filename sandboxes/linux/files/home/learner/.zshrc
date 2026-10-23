@@ -118,3 +118,10 @@ TIMEFMT=$'\nreal\t%*Es\nuser\t%*Us\nsys\t%*Ss'
 zmodload zsh/datetime
 # zsh keeps a pipe's statuses in $pipestatus, from 1; before each command, PIPESTATUS gets them from 0
 TRAPDEBUG() { local -a s=("${pipestatus[@]}"); local -i i; typeset -gA PIPESTATUS=(); for i in {1..$#s}; do PIPESTATUS[$((i - 1))]=$s[i]; done }
+
+# Oh My Zsh sets LESS to -R, and Git adds its own FRX only when LESS is unset, so `git log` opened a
+# full-screen pager for a one-line history and sat there until q. Git's three are back, with -R kept:
+# output that fits the screen prints and the pager exits (F), colours still pass through (R), and the
+# screen is not wiped when it leaves (X). A long log, a diff or a manual page still pages, and q
+# still quits it.
+export LESS=-FRX

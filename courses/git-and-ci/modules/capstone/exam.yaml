@@ -1,0 +1,586 @@
+id: capstone-exam
+title: "[[capstone]] exam: Capstone: a full pipeline"
+intro: |
+  The practical part asks you to build a reviewed change with commit-bound evidence, repair a bad integration, and recover work after a branch tip is lost.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-bare-worktree
+    question: "`git -C origin.git status` says `fatal: this operation must be run in a work tree`. What does that tell you about `origin.git`?"
+    options:
+      - text: "It is bare: it has repository data but no working tree"
+        correct: true
+      - "It has no commits yet, so status cannot inspect it"
+      - "Its `HEAD` points at a branch that has not been fetched"
+      - "The current user lacks permission to read the index"
+    explain: "A bare repository has the administrative half of a repository and no working tree. It can still answer history and tree queries such as `git log` and `git ls-tree`."
+
+  - id: e-bare-default
+    question: "A bare origin has `HEAD` containing `ref: refs/heads/main`. What does that name determine for a fresh clone?"
+    options:
+      - text: "The branch the clone checks out by default"
+        correct: true
+      - "The only branch the origin is allowed to receive"
+      - "The branch used for every push from the clone"
+      - "The working directory stored inside the bare repository"
+    explain: "With no work tree to check out, the origin's `HEAD` names its default branch; clones use it to choose their initial branch."
+
+  - id: e-pre-receive-input
+    question: "A `pre-receive` hook reads `old new ref` from standard input. What does an all-zero `old` value mean?"
+    options:
+      - text: "The ref does not exist yet, so this update creates it"
+        correct: true
+      - "The ref is being deleted"
+      - "The sender is pushing an empty commit"
+      - "The receiver could not resolve the new object"
+    explain: "The all-zero old value means there was no existing ref. An all-zero `new` value represents a deletion."
+
+  - id: e-pre-receive-all-or-none
+    question: "A push offers two refs. The hook accepts one, rejects the other, then exits non-zero. What does `receive-pack` do?"
+    options:
+      - text: "It updates neither ref; `pre-receive` gives one verdict for the push"
+        correct: true
+      - "It creates the accepted ref and rejects only the other one"
+      - "It updates both refs unless the client supplied `--atomic`"
+      - "It updates neither ref only if the hook prints a message to stderr"
+    explain: "A failing `pre-receive` rejects the whole push. The hook's stderr explains the refusal to the client, but the non-zero exit is what rejects it."
+
+  - id: e-bare-read-tree
+    question: "There is no work tree in `origin.git`. Which command can still read `src/index.html.in` from a pushed commit?"
+    options:
+      - text: "`git cat-file -p <commit>:src/index.html.in`"
+        correct: true
+      - "`git status -- src/index.html.in`"
+      - "`git checkout <commit> -- src/index.html.in`"
+      - "`git restore --source=<commit> src/index.html.in`"
+    explain: "The `<commit>:<path>` object syntax names a blob in a tree and does not need checkout. The restore and checkout forms need a working tree."
+
+  - id: e-proposal-fields
+    question: "A contribution proposal parses as JSON and has `id`, `title`, `author`, `base` and `branch`, but names `develop` as its base. What does the lesson's validator report?"
+    options:
+      - text: "It proposes a base of `develop`; this project integrates into `main`"
+        correct: true
+      - "It is valid because any existing branch is an acceptable base"
+      - "It rejects the file because JSON objects cannot contain a branch field"
+      - "It accepts the file but changes its base to `main`"
+    explain: "The validator requires the proposal's base to be exactly `main`; a complete JSON object can still fail that policy check."
+
+  - id: e-pipeline-jobs
+    question: "The pipeline lists `lint`, `test`, `build` and `scan`, with `build` needing `lint` and `test`, and `scan` needing `build`. What does this dependency shape mean?"
+    options:
+      - text: "Lint and test can run independently; build waits for both, and scan waits for build"
+        correct: true
+      - "All four jobs run in declaration order whether or not earlier jobs pass"
+      - "Scan runs before build so it can inspect the source tree"
+      - "Lint and test are skipped unless build has already succeeded"
+    explain: "`needs` describes job dependencies: the independent checks can start without one another, then the image dependent stages wait on their prerequisites."
+
+  - id: e-event-sha
+    question: "Why does the pipeline read the target commit from `events/push.json` instead of trusting `$GITHUB_SHA` from the runner?"
+    options:
+      - text: "The event file identifies the commit the run is about, while the runner's checkout can be a different commit"
+        correct: true
+      - "`$GITHUB_SHA` is available only on hosted GitHub runners"
+      - "The event file contains the commit's full source tree"
+      - "`act` always sets `$GITHUB_SHA` to the repository's oldest commit"
+    explain: "The event payload records the push being tested. The checkout in a runner can differ, so the guard compares the event SHA with the work tree before recording evidence."
+
+  - id: e-status-path
+    question: "A pipeline status is stored under `status/<full-commit-id>/lint`. Why use the full id in the path?"
+    options:
+      - text: "The record must identify one exact commit; a short id is for people, not a durable evidence path"
+        correct: true
+      - "Git status files can only be named with forty characters"
+      - "The directory name is a checksum of the log file"
+      - "The full id makes the status apply automatically to every later commit"
+    explain: "Evidence belongs to the exact commit it tested. The lesson uses all forty characters in its path so a status cannot be mistaken for a nearby revision."
+
+  - id: e-green-status-vocabulary
+    question: "A status record's conclusion is `success`. What other conclusion value does this pipeline use for a failed check?"
+    options:
+      - text: "`failure`"
+        correct: true
+      - "`red`"
+      - "`failed`"
+      - "`error`"
+    explain: "The lab uses the status vocabulary `success` and `failure`, matching the commit statuses API values it models."
+
+  - id: e-pipeline-no-scan
+    question: "A commit's status directory has `lint: success` and `test: failure`, with no `build` or `scan`. What does that show?"
+    options:
+      - text: "The run stopped at test failure, so the dependent jobs did not run and no green gate exists"
+        correct: true
+      - "The scan passed because no scan status means no findings"
+      - "The commit passed because two of its checks succeeded"
+      - "The status directory is corrupt because every run must write all four records"
+    explain: "A failed prerequisite prevents dependent jobs from running. Missing later records are not successes, and the required gate needs all four green records."
+
+  - id: e-record-before-fail
+    question: "Why does a check step save its exit status, write the status record, print the log, and only then fail the step?"
+    options:
+      - text: "If the check fails the step still leaves a record of that failure for the exact commit"
+        correct: true
+      - "The status writer can only run after the workflow has ended"
+      - "Printing the log changes the check's exit code to zero"
+      - "A failed step would otherwise rerun automatically until green"
+    explain: "Letting the failing command end the step immediately would skip the evidence write. Recording first preserves the result even when it is a failure."
+
+  - id: e-review-second-parent
+    question: "A `main` push is a merge commit. Why does the receiving hook inspect the merge's second parent for pipeline and review notes?"
+    options:
+      - text: "The second parent is the contribution being integrated; the merge commit was made by the maintainer and was not the contribution that ran the checks"
+        correct: true
+      - "The second parent is always the older commit and therefore has the longest history"
+      - "The first parent is not stored in a merge commit"
+      - "Notes can be attached only to second parents"
+    explain: "The evidence and approval are about the contributor's tip. The second parent identifies that work in the merge shape required by this project."
+
+  - id: e-notes-fetch
+    question: "`git ls-remote origin` shows `refs/notes/pipeline`, but `git fetch origin` does not make the note visible. What explains this?"
+    options:
+      - text: "A normal fetch refspec fetches branches, not notes, unless a notes refspec is configured or requested"
+        correct: true
+      - "Notes are not refs and cannot be fetched"
+      - "The note is available only after checking out the commit it annotates"
+      - "`git fetch` deletes notes whenever the remote contains them"
+    explain: "Notes are refs, but the usual fetch mapping covers branches. The lesson explicitly adds a `refs/notes/*:refs/notes/*` refspec so notes travel too."
+
+  - id: e-note-amend
+    question: "A contributor amends a commit and its pipeline and review notes disappear from the new commit. Why is that useful here?"
+    options:
+      - text: "The amended commit has a new object id and must earn fresh evidence and review for that exact object"
+        correct: true
+      - "Amend deletes every note in the repository"
+      - "Notes are stored in the working tree and amend clears it"
+      - "The origin removes notes whenever a branch is force-pushed"
+    explain: "Notes are addressed by commit id. Automatically copying them onto a rewritten commit would let evidence about the old object appear to attest the new one."
+
+  - id: e-review-reader-not-author
+    question: "A review note says `approved`, but its reviewer address is the same as the contribution author's. What does the hook do?"
+    options:
+      - text: "It refuses the review because the author cannot approve their own contribution"
+        correct: true
+      - "It accepts it because only the reviewer's name is compared"
+      - "It changes the review to `changes requested`"
+      - "It ignores reviewer identity if pipeline evidence is green"
+    explain: "The review reader checks that the reviewer's address differs from the contribution author's address. A green run does not replace independent review."
+
+  - id: e-range-diff
+    question: "A reviewer has already read the first version of a contribution. The contributor amends and force-pushes a revised series. Which command answers what changed between the two series?"
+    options:
+      - text: "`git range-diff`"
+        correct: true
+      - "`git diff --cached`"
+      - "`git merge-base --is-ancestor`"
+      - "`git notes list`"
+    explain: "`git range-diff` compares the old and revised commit series. A normal file diff does not show how the patches in one series correspond to those in another."
+
+  - id: e-command-publish-note
+    kind: command
+    question: "Publish the pipeline notes ref to the remote named `origin`."
+    accept:
+      - git push origin refs/notes/pipeline
+    pattern: '^git push origin refs/notes/pipeline$'
+    explain: "Notes are refs, so the lesson publishes this evidence by pushing `refs/notes/pipeline` by name."
+
+  - id: e-release-tag-signature
+    question: "The origin holds a public key and a fingerprint in `release-keys/authorized`. Why does it need both?"
+    options:
+      - text: "The keyring verifies which key made the signature; the authorized list decides whether that key may release"
+        correct: true
+      - "The authorized list verifies the signature and the keyring selects the release version"
+      - "The keyring stores private keys while the authorized file stores the tag message"
+      - "A valid signature is automatically authorized, so the list is only a backup"
+    explain: "Cryptographic validity and release policy answer different questions. A good signature from a key absent from the authorized list is still refused."
+
+  - id: e-release-on-main
+    question: "A signed tag points to a commit with green pipeline evidence, but that commit is not on `main`. Which release rule does it fail?"
+    options:
+      - text: "The release commit must be on `main`, because unreveiwed work is not releasable"
+        correct: true
+      - "The tag must have the same name as the main branch"
+      - "The image must already be deployed to production before tagging"
+      - "A release tag cannot point to a commit with pipeline notes"
+    explain: "The release policy requires the tagged commit to be integrated on `main`, as well as signed by an authorized key and carrying green evidence for that exact commit."
+
+  - id: e-build-digest-vs-tag
+    question: "The registry tag `0.1.0` is moved to a rebuilt image. What value should a deployment record use to identify the image immutably?"
+    options:
+      - text: "The image digest"
+        correct: true
+      - "The mutable registry tag alone"
+      - "The short commit id printed by `git log`"
+      - "The local image id from `docker build`"
+    explain: "Tags can be retargeted. The release workflow records the registry digest and promotes that same digest, so a later tag move cannot silently change what is deployed."
+
+  - id: e-release-event-workflow
+    question: "The release workflow is selected with `act -W` for a tag event. Why does the lesson pass `-W` explicitly?"
+    options:
+      - text: "`act` does not apply a workflow's own tag filter when selecting it"
+        correct: true
+      - "`-W` signs the tag before the workflow starts"
+      - "Tag events cannot be represented by an event file"
+      - "The workflow file is generated inside the registry"
+    explain: "The lesson runs the release workflow explicitly because `act` does not use the workflow's own tag filter to select it."
+
+  - id: e-deploy-same-digest
+    question: "A release is promoted from staging to production. Which property makes this a promotion of one tested artifact rather than a rebuild?"
+    options:
+      - text: "Both environments are pointed at the same recorded digest"
+        correct: true
+      - "The image is rebuilt separately under each environment name"
+      - "Both environments use a tag with the same text, regardless of its target"
+      - "Production is promoted from the current branch head instead of the release record"
+    explain: "The deployment lesson promotes the digest published by the release workflow. Rebuilding or trusting a mutable tag could produce different bytes."
+
+  - id: e-command-tag-sign
+    kind: command
+    question: "Create an annotated signed tag named `v0.1.0` with the message `release v0.1.0`."
+    accept:
+      - git tag -s v0.1.0 -m "release v0.1.0"
+    pattern: '^git tag -s v0\.1\.0 -m ("?)release v0\.1\.0\1$'
+    explain: "`git tag -s` makes a signed tag, and `-m` supplies its message without opening an editor."
+
+  - id: e-bisect-merge
+    question: "`git bisect run` tests both parents of a merge as good and identifies the merge itself as the first bad commit. How can that happen?"
+    options:
+      - text: "The merge's combined tree can introduce a failure even when each parent tested alone is good"
+        correct: true
+      - "Bisect treats every merge as bad without running the test"
+      - "The merge commit has no parents, so it is tested as a root"
+      - "A successful parent test is ignored when the commit message begins with `merge:`"
+    explain: "A merge combines changes from both sides. The combination can break the build even though neither parent tree does."
+
+  - id: e-revert-mainline
+    question: "Why does `git revert --no-edit -m 1 <merge>` need `-m 1`?"
+    options:
+      - text: "It selects the first parent as the mainline and reverses the merge's changes relative to it"
+        correct: true
+      - "It reverts only the first file changed by the merge"
+      - "It selects the first commit in the repository to remove"
+      - "It tells Git to create a merge commit for the revert"
+    explain: "A merge has multiple parents, so revert needs a mainline parent to define which side's changes are being undone."
+
+  - id: e-revert-merge-proposal
+    question: "A repair commit on `main` is refused because `main` advances only by merging a contribution. What is the policy-compliant repair shape?"
+    options:
+      - text: "Put the repair on a contribution branch, get its evidence and review, then merge it into `main`"
+        correct: true
+      - "Push the repair again with `--force`"
+      - "Tag the repair commit and push only the tag"
+      - "Reset the origin's policy log so it sees the commit as accepted"
+    explain: "The repair still has to use the project's contribution and merge path. Rewriting or bypassing the origin rule does not satisfy review and evidence requirements."
+
+  - id: e-command-revert-merge
+    kind: command
+    question: "Revert merge commit `HEAD` using its first parent as the mainline, without opening an editor."
+    accept:
+      - git revert --no-edit -m 1 HEAD
+    pattern: '^git revert --no-edit -m 1 HEAD$'
+    explain: "`-m 1` selects the first parent, while `--no-edit` keeps the revert's default message without invoking an editor."
+
+  - id: e-reflog-unreachable
+    question: "A branch was deleted and its commit no longer has a branch name. Where does the lesson first look for the old tip?"
+    options:
+      - text: "The reflog"
+        correct: true
+      - "`.gitignore`"
+      - "The index's stage 2 entry"
+      - "The remote's `HEAD` file"
+    explain: "A reflog records recent movements of refs, including local branch tips. It is the index into commits that remain in the object database but are no longer named by a branch."
+
+  - id: e-fsck-dangling
+    question: "`git fsck` reports a dangling commit. What does `dangling` mean here?"
+    options:
+      - text: "The object is intact, but no ref currently reaches it"
+        correct: true
+      - "The commit's tree object is corrupted and cannot be read"
+      - "The commit has been deleted from the object database"
+      - "The commit is on a remote branch that has not been fetched"
+    explain: "Dangling objects are present but unreachable from refs. They can still be inspected and recovered while they remain in the object database."
+
+  - id: e-bundle-verify-repository
+    question: "Why does `git bundle verify backups/yard.bundle` fail when run outside a repository, while `git -C day bundle verify ...` works?"
+    options:
+      - text: "Verification checks whether the repository has the objects the bundle expects as prerequisites"
+        correct: true
+      - "A bundle can only be opened from a clone made with `--mirror`"
+      - "The bundle is encrypted with the local repository's worktree path"
+      - "The first command deletes the bundle before verification"
+    explain: "Git needs a repository context to check the bundle's prerequisite objects. The lesson's first attempt reports `error: need a repository to verify a bundle`."
+
+  - id: e-mirror-bare
+    question: "Why does the recovery lesson rebuild the origin with `git clone --mirror backups/yard.bundle origin.git` instead of `--bare`?"
+    options:
+      - text: "A mirror copies all refs and configures ref mappings needed to restore the origin's non-branch refs too"
+        correct: true
+      - "A bare clone cannot contain commits or branches"
+      - "Only a mirror clone can receive pushes"
+      - "`--bare` checks out every branch into the origin directory"
+    explain: "The project needs the origin's complete set of refs and refspec behaviour, including notes and tags, rather than only a basic bare repository."
+
+  - id: e-signed-tag-object
+    question: "The recovery lesson restores a signed release tag with `git update-ref` using the dangling tag object id. What does that preserve?"
+    options:
+      - text: "The original signed tag object and its signature"
+        correct: true
+      - "The tagger's private key in the repository"
+      - "A new signature made at the recovery time"
+      - "The registry image layers named by the tag"
+    explain: "Recreating a signed tag makes a different tag object and signature. Re-pointing the ref at the original dangling tag object preserves the original signed object."
+
+  - id: e-command-bundle
+    kind: command
+    question: "Create `backups/yard.bundle` containing all refs from the bare repository at `origin.git`."
+    accept:
+      - git -C origin.git bundle create backups/yard.bundle --all
+    pattern: '^git -C origin\.git bundle create backups/yard\.bundle --all$'
+    explain: "`git bundle create ... --all` records all refs and their reachable history in one portable bundle."
+
+  - id: e-image-digest-kinds
+    question: "A provenance report uses the local image id from `docker build` as the registry digest. What is wrong with that?"
+    options:
+      - text: "The local image id is the configuration digest; the registry digest identifies different bytes, such as the pushed manifest or index"
+        correct: true
+      - "A local image id is the Git commit id written by the build"
+      - "The registry digest is always the Dockerfile checksum"
+      - "The two are interchangeable as long as the tag is unchanged"
+    explain: "The lesson distinguishes the registry index digest, its config digest, and the local image id recorded by the build. They identify different objects and are not interchangeable."
+
+  - id: e-good-signature-authorization
+    question: "`git tag -v` reports a good signature, but the origin refuses the release because the signer fingerprint is not in `authorized`. What is the correct reading?"
+    options:
+      - text: "The signature is cryptographically valid, but the signing key is not authorized by project policy"
+        correct: true
+      - "The tag is unsigned; `git tag -v` checks only the message"
+      - "The origin cannot read public keys from its own keyring"
+      - "A good signature automatically adds the key to the authorized list"
+    explain: "Verification establishes which key signed the tag. The authorized file separately decides which verified keys may release."
+
+  - id: e-audit-origin-record
+    question: "Which record in the final audit has the strongest claim to be evidence rather than a contributor's assertion?"
+    options:
+      - text: "The origin's policy log line written by its receive hook when it accepted the merge"
+        correct: true
+      - "The Docker image label written by the image builder"
+      - "The reviewer's local shell history"
+      - "The mutable registry tag name"
+    explain: "The origin's hook writes the acceptance record at push time in the receiving repository, outside the pusher's control. Image labels and local records are claims that need corroboration."
+
+  - id: e-rollback-label-limit
+    question: "Production rolls back from `v0.1.2` to `v0.1.1`, and the older image has no provenance labels. Where does the audit find the remaining link to its digest?"
+    options:
+      - text: "In the release note attached to the commit and stored at the origin"
+        correct: true
+      - "In a label inherited from the newer image"
+      - "In the working tree of the contributor who created `v0.1.1`"
+      - "By assuming the registry tag still points at the original bytes"
+    explain: "The labels arrived in `v0.1.2`, so rolling back past that change removes them. The release note remains the record that ties the older release to its digest."
+
+  - id: e-final-audit-what-proves
+    question: "The image label names a commit and the served page contains the same revision. What does that establish by itself?"
+    options:
+      - text: "The image's own claims are consistent with its served bytes, but the broader chain still needs signed tags, evidence and review records checked"
+        correct: true
+      - "That the image was built by the authorized release key"
+      - "That the origin accepted every commit on the branch"
+      - "That production and staging have always served this digest"
+    explain: "A label is a claim and the page is bytes. Agreement is useful corroboration, but the lesson traces the rest of provenance through signed tags, notes, reviews and origin records."
+
+  - id: e-command-rev-verify
+    kind: command
+    question: "Verify that the revision `v0.1.0^{commit}` resolves to a commit, suppressing error output."
+    accept:
+      - git rev-parse --verify --quiet 'v0.1.0^{commit}'
+      - git rev-parse --verify --quiet "v0.1.0^{commit}"
+    pattern: '^git rev-parse --verify --quiet ("|\x27)v0\.1\.0\^\{commit\}\1$'
+    explain: "`^{commit}` peels a tag to a commit, while `--verify --quiet` validates the revision and keeps an invalid-revision message out of the output."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. Each task is independent and its checks read the repository state, so finish one before preparing another.
+  tasks:
+    - id: p-reviewed-change
+      title: A change with review evidence
+      goal: |
+        `~/lab/exam-reviewed` contains a `day` clone and a bare `origin.git`, both on `main`. In `day`, create `contrib/ash/banner` from `main`, add `src/banner.txt` containing exactly `switchyard`, and commit it with the message `feat: add a banner` as `Ada Lovelace <ada@yard.example>`.
+
+        Add a pipeline note to that commit with `git notes --ref=pipeline add -m "lint success; test success; build success; scan success"`, then push the contribution branch and `refs/notes/pipeline` to `origin`. Leave the branch and note present in the origin.
+      hints:
+        - '`git switch -c` creates the contribution branch from the current `main`.'
+        - '`git notes --ref=pipeline` names the evidence ref; notes are attached to a commit id.'
+        - Push the branch and the notes ref by their full names.
+      folder: /home/learner/lab/exam-reviewed/day
+      setup: |
+        [ -d /home/learner/lab/exam-reviewed ] || {
+          mkdir -p /home/learner/lab/exam-reviewed/origin.git
+          git init -q --bare -b main /home/learner/lab/exam-reviewed/origin.git
+          git init -q -b main /home/learner/lab/exam-reviewed/seed
+          cd /home/learner/lab/exam-reviewed/seed
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          mkdir -p src
+          printf 'app 0.1.0\n' > src/index.txt
+          git add src/index.txt
+          git commit -q -m "feat: start the app"
+          git remote add origin /home/learner/lab/exam-reviewed/origin.git
+          git push -q -u origin main
+          git clone -q /home/learner/lab/exam-reviewed/origin.git /home/learner/lab/exam-reviewed/day
+          git -C /home/learner/lab/exam-reviewed/day config set --local user.name "Ada Lovelace"
+          git -C /home/learner/lab/exam-reviewed/day config set --local user.email ada@yard.example
+          rm -rf /home/learner/lab/exam-reviewed/seed
+        }
+      checks:
+        - name: The contribution is the branch offered to the origin
+          run: git -C /home/learner/lab/exam-reviewed/origin.git for-each-ref --format="%(refname)" refs/heads/contrib/ash/banner
+          expect: refs/heads/contrib/ash/banner
+        - name: The branch has the requested commit message and author
+          run: git -C /home/learner/lab/exam-reviewed/origin.git log -1 --format="%an <%ae> %s" refs/heads/contrib/ash/banner
+          expect: "Ada Lovelace <ada@yard.example> feat: add a banner"
+        - name: The contribution contains its banner file
+          run: git -C /home/learner/lab/exam-reviewed/origin.git show refs/heads/contrib/ash/banner:src/banner.txt
+          expect: switchyard
+        - name: The branch contains one new commit beyond main
+          run: git -C /home/learner/lab/exam-reviewed/origin.git rev-list --count main..refs/heads/contrib/ash/banner
+          expect: "1"
+        - name: The pipeline evidence names all four green checks
+          run: git -C /home/learner/lab/exam-reviewed/origin.git notes --ref=pipeline show refs/heads/contrib/ash/banner
+          expect: lint success; test success; build success; scan success
+        - name: The origin has the pipeline notes ref
+          run: git -C /home/learner/lab/exam-reviewed/origin.git show-ref refs/notes/pipeline | sed 's/^[0-9a-f]* //'
+          expect: refs/notes/pipeline
+        - name: The working clone is on the offered branch
+          run: git -C /home/learner/lab/exam-reviewed/day symbolic-ref --short HEAD
+          expect: contrib/ash/banner
+      solution: |
+        cd ~/lab/exam-reviewed/day
+        git switch -c contrib/ash/banner
+        printf 'switchyard\n' > src/banner.txt
+        git add src/banner.txt
+        git commit -m "feat: add a banner"
+        git notes --ref=pipeline add -m "lint success; test success; build success; scan success"
+        git push -u origin HEAD
+        git push origin refs/notes/pipeline
+
+    - id: p-repair-merge
+      title: A merge that broke the project
+      goal: |
+        `~/lab/exam-repair` has `main` at a merge whose second parent introduced an unwanted `src/banner.txt`. Restore the tree that the first parent had by reverting the merge with `-m 1`, and leave the repair committed on a contribution branch named `contrib/ash/banner-repair`.
+
+        The repair commit must have the message `revert: remove the banner`, be authored by `Ada Lovelace <ada@yard.example>`, and leave `src/app.txt` containing exactly `app 0.1.0`. Keep the original merge in history.
+      hints:
+        - '`git revert` on a merge needs a mainline parent selected with `-m`.'
+        - Make the repair branch before recording the revert.
+        - Check the first parent tree and the new commit separately with `git show` and `git log`.
+      folder: /home/learner/lab/exam-repair
+      setup: |
+        [ -d /home/learner/lab/exam-repair ] || {
+          mkdir -p /home/learner/lab/exam-repair
+          cd /home/learner/lab/exam-repair
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          mkdir -p src
+          printf 'app 0.1.0\n' > src/app.txt
+          git add src/app.txt
+          git commit -q -m "feat: start app"
+          git switch -q -c contrib/ash/banner
+          printf 'switchyard\n' > src/banner.txt
+          git add src/banner.txt
+          git commit -q -m "feat: add banner"
+          git switch -q main
+          git merge -q --no-ff -m "merge: add banner" contrib/ash/banner
+        }
+      checks:
+        - name: The repair has its own contribution branch
+          run: git -C /home/learner/lab/exam-repair symbolic-ref --short HEAD
+          expect: contrib/ash/banner-repair
+        - name: The repair commit has the requested author and message
+          run: git -C /home/learner/lab/exam-repair log -1 --format="%an <%ae> %s"
+          expect: "Ada Lovelace <ada@yard.example> revert: remove the banner"
+        - name: The merge being repaired remains in the history
+          run: git -C /home/learner/lab/exam-repair log --first-parent --format=%s -3
+          expect: |-
+            revert: remove the banner
+            merge: add banner
+            feat: start app
+        - name: The repaired app file is unchanged
+          run: git -C /home/learner/lab/exam-repair show contrib/ash/banner-repair:src/app.txt
+          expect: app 0.1.0
+        - name: The unwanted banner is absent from the repaired tree
+          run: git -C /home/learner/lab/exam-repair cat-file -e HEAD:src/banner.txt 2>/dev/null || echo absent
+          expect: absent
+        - name: The original merge still contains the banner
+          run: git -C /home/learner/lab/exam-repair cat-file -e HEAD^1^2:src/banner.txt && echo present
+          expect: present
+        - name: The repair is one commit above the merge
+          run: git -C /home/learner/lab/exam-repair rev-list --count HEAD^..
+          expect: "1"
+      solution: |
+        cd ~/lab/exam-repair
+        git switch -c contrib/ash/banner-repair
+        git revert --no-commit -m 1 HEAD
+        git commit -m "revert: remove the banner"
+
+    - id: p-recover-branch
+      title: A lost branch tip
+      goal: |
+        `~/lab/exam-recovery` has a `main` branch that was reset one commit too far. Recover the lost tip from the reflog as a branch named `rescue/release`, without moving `main`.
+
+        The recovered branch must point to the commit with message `release: add version`, authored by `Ada Lovelace <ada@yard.example>`, and its `VERSION` file must contain exactly `0.1.0`. Leave the working tree clean.
+      hints:
+        - '`git reflog` records recent movements of `HEAD` and branch refs.'
+        - Create a branch at the saved commit id; do not reset `main` forward.
+        - '`git status --short` and `git show rescue/release:VERSION` provide useful proof.'
+      folder: /home/learner/lab/exam-recovery
+      setup: |
+        [ -d /home/learner/lab/exam-recovery ] || {
+          mkdir -p /home/learner/lab/exam-recovery
+          cd /home/learner/lab/exam-recovery
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf 'app 0.1.0\n' > app.txt
+          git add app.txt
+          git commit -q -m "feat: start app"
+          printf '0.1.0\n' > VERSION
+          git add VERSION
+          git commit -q -m "release: add version"
+          git reset -q --hard HEAD^
+        }
+      checks:
+        - name: The recovered tip has the requested branch name
+          run: git -C /home/learner/lab/exam-recovery show-ref --verify --quiet refs/heads/rescue/release && echo refs/heads/rescue/release
+          expect: refs/heads/rescue/release
+        - name: The rescued commit has the requested author and subject
+          run: git -C /home/learner/lab/exam-recovery log -1 --format="%an <%ae> %s" rescue/release
+          expect: "Ada Lovelace <ada@yard.example> release: add version"
+        - name: The rescued snapshot contains the release version
+          run: git -C /home/learner/lab/exam-recovery show rescue/release:VERSION
+          expect: 0.1.0
+        - name: Main remains at the earlier commit while the rescue holds the tip
+          run: |
+            git -C /home/learner/lab/exam-recovery log -1 --format=%s main
+            git -C /home/learner/lab/exam-recovery log -1 --format=%s rescue/release
+          expect: |-
+            feat: start app
+            release: add version
+        - name: Main did not move while recovering the old tip
+          run: |
+            git -C /home/learner/lab/exam-recovery rev-list --count main
+            git -C /home/learner/lab/exam-recovery rev-list --count rescue/release
+          expect: |-
+            1
+            2
+        - name: The working tree is clean
+          run: 'cd /home/learner/lab/exam-recovery && git rev-parse --verify --quiet refs/heads/rescue/release >/dev/null && test -z "$(git status --porcelain)" && echo clean'
+          expect: clean
+        - name: The recovered release is one commit ahead of main
+          run: git -C /home/learner/lab/exam-recovery rev-list --count main..rescue/release
+          expect: "1"
+      solution: |
+        cd ~/lab/exam-recovery
+        git reflog
+        git branch rescue/release HEAD@{1}
+        git show rescue/release:VERSION

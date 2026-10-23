@@ -93,8 +93,10 @@ it("loads the linux base: Ubuntu by its digest, privileged with volumes for Dock
   expect(p.editor).toEqual({ port: 8090 })
   expect(p.nodes).toEqual({ default: 1, max: 3 })
   expect(p.resources).toEqual({ memory: 2048, cpus: 2 })
-  // 9090 too, where the Docker course's lessons publish Prometheus and the like
-  expect(p.ports).toEqual([...Array.from({ length: 10 }, (_, i) => 8080 + i), 9090])
+  // 3000, 4173 and 5173 are where a web project's dev and preview servers listen, published so a
+  // page served in the sandbox opens in a tab; 9090 is where the Docker course's lessons publish
+  // Prometheus and the like
+  expect(p.ports).toEqual([3000, 4173, 5173, ...Array.from({ length: 10 }, (_, i) => 8080 + i), 9090])
   expect(p.ready.run).toStartWith("sandbox-ready && ")
   expect(p.reset).toBe("sandbox-reset")
   // the NFS containers go before the node, and a node without Docker skips it
@@ -176,18 +178,28 @@ it("ships the linux base's commands executable, and its settings as JSON", () =>
   expect(Object.keys(settings)).not.toContain("docker.lsp.telemetry")
   // the font VS Code draws code in on each system, the Mac's Menlo first, then Windows' and Linux's,
   // and JetBrains Mono with its ligatures where the browser has none of them, which the editor's
-  // gate serves from Ubuntu's package; the terminal's is the editor's. VS Code's own weight and
-  // line height, at 16 px, the size the owner reads code at: VS Code gives Linux 14, and a
-  // browser on a Mac the Mac's 12
+  // gate serves from Ubuntu's package; the terminal's is the editor's. Bold, and at 16 px, the
+  // weight and size the owner reads code at: VS Code gives Linux 14 at a normal weight, and a
+  // browser on a Mac the Mac's 12. VS Code's own line height
   expect(settings).toMatchObject({
     "editor.fontFamily": "Menlo, Monaco, Consolas, 'Droid Sans Mono', 'JetBrains Mono', 'Courier New', monospace",
     "editor.fontLigatures": true,
     "editor.fontSize": 16,
+    "editor.fontWeight": "bold",
     "terminal.integrated.fontSize": 16,
   })
-  for (const k of ["editor.fontWeight", "editor.lineHeight", "terminal.integrated.fontFamily", "terminal.integrated.lineHeight"])
+  for (const k of ["editor.lineHeight", "terminal.integrated.fontFamily", "terminal.integrated.lineHeight"])
     expect(Object.keys(settings)).not.toContain(k)
   expect(prepareScript(l.profile)).toMatch(/ fonts-jetbrains-mono$/m)
+  // tsserver defaults to a 3 GB heap, which is more than a node's whole memory budget, so V8 grows
+  // past what the machine has and the kernel kills it: VS Code reports that as "Channel closed".
+  // A cap under the budget makes it collect instead. Type acquisition fetches @types the sandbox's
+  // own install already has, over a network the node may not have, in a process per window
+  expect(settings).toMatchObject({
+    "typescript.tsserver.maxTsServerMemory": 1024,
+    "typescript.disableAutomaticTypeAcquisition": true,
+  })
+  expect(settings["typescript.tsserver.maxTsServerMemory"]).toBeLessThan(l.profile.resources.memory)
   // one theme, Cursor's dark one, pinned, whatever the browser asks for; its package carries
   // node_modules its themes never load
   expect(settings["workbench.colorTheme"]).toBe("Cursor Dark")
@@ -250,7 +262,7 @@ it("gives the linux base the Docker add-on: the pinned engine and extension, hel
 
 it("writes every add-on's scripts as plain sh and its settings as JSON, and the clean test skips the folders that change on their own", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
-  expect(l.addons.map((a) => a.addon.name)).toEqual(["docker", "docker-tools", "rust"])
+  expect(l.addons.map((a) => a.addon.name)).toEqual(["docker", "docker-tools", "git", "rust"])
   for (const la of l.addons) {
     const a = la.addon
     const scripts = { install: a.install, remove: a.remove, reset: a.reset ?? "", ready: a.ready.run }

@@ -1,0 +1,574 @@
+id: attributes-and-portability-exam
+title: "[[attributes-and-portability]] exam: Attributes and portable repositories"
+intro: |
+  The practical part asks you to resolve and verify path attributes, normalise an old tree's line endings, and prepare a portable release archive with source provenance.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-attr-info-precedence
+    question: "`data/prices.csv` matches `diff=csv` in `.gitattributes` and `diff=table` in `.git/info/attributes`. What does `git check-attr diff data/prices.csv` print?"
+    options:
+      - text: "`data/prices.csv: diff: table`"
+        correct: true
+      - "`data/prices.csv: diff: csv`, because tracked rules outrank local rules"
+      - "`data/prices.csv: diff: unspecified`, because the rules conflict"
+      - "Both values, one line for each matching file"
+    explain: "`.git/info/attributes` is the highest-precedence source and overrides the repository rules for this clone."
+
+  - id: e-attr-reset-state
+    question: "A later rule says `oven.md !diff` after an earlier rule sets `diff=markdown`. What does `git check-attr diff oven.md` report?"
+    options:
+      - text: "`oven.md: diff: unspecified`"
+        correct: true
+      - "`oven.md: diff: unset`"
+      - "`oven.md: diff: markdown`"
+      - "`oven.md: diff: set`"
+    explain: "`!diff` resets the attribute to unspecified, as though no rule had mentioned it; `-diff` is the form that sets it to unset."
+
+  - id: e-attr-last-match
+    question: "Both lines in one `.gitattributes` match `yard.md`: `*.md audit` then `yard.md -audit`. What is the result?"
+    options:
+      - text: "`audit` is unset, because the later matching line wins"
+        correct: true
+      - "`audit` is set, because a bare attribute cannot be overridden"
+      - "`audit` is unspecified, because the two rules cancel"
+      - "The first matching line wins"
+    explain: "Within a single attributes file, Git uses the last matching line. The `-` form is an explicit unset value."
+
+  - id: e-attr-directory-pattern
+    question: "A rule `notes/ diff=markdown` in the top-level `.gitattributes` has no effect on files under `notes`. Why?"
+    options:
+      - text: "A trailing slash matches a directory, while attributes are looked up for file paths"
+        correct: true
+      - "Patterns in `.gitattributes` cannot contain a slash"
+      - "The rule must be written in `.git/info/attributes`"
+      - "`diff` can only be assigned in a subdirectory file"
+    explain: "A trailing slash is useful to ignore rules, but attributes attach to paths Git asks about as files; use a file-matching pattern such as `notes/*`."
+
+  - id: e-attr-macro-expansion
+    question: "A top-level rule defines `[attr]recipe diff=markdown merge=union`, and `notes/*.md recipe` matches `notes/rack.md`. A nearer rule sets `diff=notes`. What does the macro do?"
+    options:
+      - text: "It sets `merge=union` and marks `recipe` set, while the nearer `diff=notes` wins"
+        correct: true
+      - "It replaces all attributes on the path with `diff=markdown` and `merge=union`"
+      - "It is ignored because macros cannot be used in subdirectories"
+      - "It sets `diff=notes` only if `merge=union` is also configured locally"
+    explain: "A macro expands where it is used and participates in ordinary precedence; it does not make its values immune to nearer rules."
+
+  - id: e-attr-command-all
+    kind: command
+    question: "Ask Git to print every specified attribute for `images/logo.png` in the current repository."
+    accept:
+      - git check-attr --all images/logo.png
+    pattern: '^git check-attr --all images/logo\.png$'
+    explain: "`--all` lists the attributes Git has resolved for the path, including unset attributes, and omits unspecified ones."
+
+  - id: e-attr-cached-source
+    question: "The working `.gitattributes` says `yard.md diff=draft`, but the index still has `diff=markdown`. Which command asks about the index copy?"
+    options:
+      - text: "`git check-attr --cached diff yard.md`"
+        correct: true
+      - "`git check-attr --source HEAD diff yard.md` only; `--cached` means cache the answer"
+      - "`git check-attr --all diff yard.md`"
+      - "`git check-attr --index diff yard.md`"
+    explain: "`--cached` reads the index. `--source HEAD` reads a named tree, while the default reads the working tree."
+
+  - id: e-eol-index-column
+    question: "`git ls-files --eol` prints `i/crlf w/crlf attr/` for a tracked file. What does `i/crlf` describe?"
+    options:
+      - text: "The content stored in the index has CRLF line endings"
+        correct: true
+      - "The file must be checked out with CRLF endings"
+      - "The attributes explicitly request CRLF"
+      - "Git has classified the file as binary"
+    explain: "`i/`, `w/` and `attr/` report the index bytes, working-tree bytes and applicable attributes separately."
+
+  - id: e-eol-renormalize
+    question: "You add `* text=auto` to an old repository. Why run `git add --renormalize .`?"
+    options:
+      - text: "It converts the content already in the index through the new rules, rather than taking possibly unfinished working-tree edits"
+        correct: true
+      - "It rewrites line endings in every past commit"
+      - "It changes the working tree to CRLF on every operating system"
+      - "It stages `.gitattributes` without staging file content"
+    explain: "Renormalisation updates stored content under the new attributes; a plain add can also pick up unrelated edits from the working tree."
+
+  - id: e-eol-text-auto
+    question: "A top-level `.gitattributes` contains `* text=auto`. A tracked file contains a NUL byte. What does the automatic text test do?"
+    options:
+      - text: "Git treats it as binary, using the same NUL-byte heuristic used by diff"
+        correct: true
+      - "Git removes the NUL byte and stores the rest as LF text"
+      - "Git marks it `text` because the wildcard matched"
+      - "Git refuses to add it until it has an explicit `-text` rule"
+    explain: "`text=auto` asks Git to identify text by its NUL-byte heuristic, so binary files are not line-ending converted."
+
+  - id: e-eol-local-policy
+    question: "Why is a committed `* text=auto` rule more portable than relying on each contributor's `core.autocrlf` setting?"
+    options:
+      - text: "The repository carries the rule to every clone, so contributors need no matching local configuration"
+        correct: true
+      - "`core.autocrlf` is ignored when a repository has more than one branch"
+      - "The attribute always checks files out as CRLF"
+      - "`core.autocrlf` cannot convert CRLF to LF on add"
+    explain: "The attribute is project policy shared by the repository; `core.autocrlf` is a per-machine setting."
+
+  - id: e-eol-checkout-attribute
+    question: "What does `windows.txt eol=crlf` specify for a text file?"
+    options:
+      - text: "It asks for CRLF in the working tree while the index stores LF"
+        correct: true
+      - "It stores CRLF in the object database and checks out LF"
+      - "It sets `core.autocrlf=true` for every repository on the machine"
+      - "It prevents Git from normalising this file"
+    explain: "`eol` chooses the checkout representation and implies `text`; text content remains LF in the index."
+
+  - id: e-eol-command-list
+    kind: command
+    question: "Print the index, working-tree and attribute line-ending columns for tracked files."
+    accept:
+      - git ls-files --eol
+    pattern: '^git ls-files --eol$'
+    explain: "`git ls-files --eol` is the lesson's view of the three line-ending states side by side."
+
+  - id: e-diff-xfuncname
+    question: "`git log -L :deck:oven.py` reports `no match`, although `deck` is present. What change lets Git find the function?"
+    options:
+      - text: "Configure a diff driver whose function pattern recognises the indented `def` line"
+        correct: true
+      - "Add `textconv` to the `oven.py` attribute"
+      - "Rename the function so it starts with a capital letter"
+      - "Use `git log -W` instead of `-L` to register the method"
+    explain: "The `-L :name:` lookup uses the same function-name pattern that supplies hunk headers, so the driver needs an appropriate `xfuncname`."
+
+  - id: e-diff-driver-halves
+    question: "A repository's `.gitattributes` says `*.conf diff=yardconf`. Where must the regular expression for `yardconf` be configured?"
+    options:
+      - text: "In local Git configuration, such as `diff.yardconf.xfuncname`"
+        correct: true
+      - "In another line of `.gitattributes`, as `diff.yardconf.xfuncname=...`"
+      - "In `.git/info/attributes`, which stores all driver commands"
+      - "In the commit message that added the file"
+    explain: "Attributes name the driver in the project; configuration supplies what it does locally, so a clone cannot make Git run arbitrary commands."
+
+  - id: e-diff-textconv-view
+    question: "A configured `diff.gz.textconv` makes `git diff` show CSV rows instead of compressed bytes. What changed in the repository?"
+    options:
+      - text: "Nothing in the stored blobs; Git compared the deterministic textconv output as a view"
+        correct: true
+      - "Git decompressed and rewrote both blobs when the attribute was read"
+      - "The index now stores uncompressed CSV while commits keep gzip"
+      - "Git silently added `--textconv` to every command that reads history"
+    explain: "Textconv changes the comparison view only. The index line still names the real compressed blobs, and `--no-textconv` restores the binary comparison."
+
+  - id: e-diff-log-opt-in
+    question: "The textconv driver is configured, and `git diff` uses it automatically. Which option is needed for `git log -p` to use it?"
+    options:
+      - text: "`--textconv`"
+        correct: true
+      - "`--function-context`"
+      - "`--cached`"
+      - "`--name-only`"
+    explain: "History and grep commands do not run potentially costly textconv programs by default; `git log -p --textconv` opts in."
+
+  - id: e-diff-binary
+    question: "What is the effect of the built-in `binary` attribute on a text file?"
+    options:
+      - text: "It disables diff, merge and text conversion by expanding to `-diff -merge -text`"
+        correct: true
+      - "It compresses the file before storing it"
+      - "It makes Git ignore the file in archives"
+      - "It enables a binary-aware three-way merge"
+    explain: "`binary` is a macro that turns off diff, merge and text handling; Git still commits the file contents."
+
+  - id: e-diff-command-function
+    kind: command
+    question: "Show the full function containing each diff hunk."
+    accept:
+      - git diff -W
+      - git diff --function-context
+    pattern: '^git diff (-W|--function-context)$'
+    explain: "`-W` is the short form of `--function-context`, which extends hunks to the whole function."
+
+  - id: e-merge-union
+    question: "What is the main risk of assigning `merge=union` to a file?"
+    options:
+      - text: "It never reports a conflict, so a real disagreement can be concatenated without review"
+        correct: true
+      - "It always discards the other branch's changes"
+      - "It can only merge files sorted by Git's object id"
+      - "It writes the result to standard output rather than the working tree"
+    explain: "Union is useful where retaining both lines is correct, but it cannot stop a merge even if a duplicate or disagreement is meaningful."
+
+  - id: e-merge-binary-driver
+    question: "A path uses `merge=binary` during a merge. What should you expect?"
+    options:
+      - text: "Git leaves our version in the working tree and records a conflict for a human to resolve"
+        correct: true
+      - "Git chooses theirs and completes the merge"
+      - "Git combines both files byte by byte"
+      - "Git deletes the path from the index"
+    explain: "The binary merge driver declares the path unmergeable; it records a conflict rather than inventing a combined result."
+
+  - id: e-merge-driver-output
+    question: "A custom merge command receives `%O %A %B`. Which file must it overwrite with its result?"
+    options:
+      - text: "`%A`, the file containing our version"
+        correct: true
+      - "`%O`, the common ancestor"
+      - "`%B`, the other branch's version"
+      - "Its standard output, which Git captures as the result"
+    explain: "`%A` is both an input and the output location. Standard output is not where Git collects the merged file."
+
+  - id: e-merge-driver-status
+    question: "A custom merge driver writes a useful partial result into `%A` and exits with status 1. How does Git interpret it?"
+    options:
+      - text: "The path remains unmerged and the merge stops, while keeping the file the driver wrote"
+        correct: true
+      - "The result is accepted because `%A` exists"
+      - "Git deletes `%A` and retries the default driver"
+      - "The non-zero status is treated as a warning only"
+    explain: "The driver's exit status reports success or conflict: zero is clean, any non-zero status marks the path unmerged."
+
+  - id: e-merge-renormalize
+    question: "A branch committed CRLF before the project added `* text=auto`; old merges conflict on every line. What helps Git compare the three versions consistently?"
+    options:
+      - text: "Set `merge.renormalize=true` so conversion runs before merging"
+        correct: true
+      - "Set `core.autocrlf=true` only on the branch being merged"
+      - "Mark the file `binary`"
+      - "Run `git add --renormalize` on the merge result after the conflict"
+    explain: "The text attribute governs new content; `merge.renormalize` normalises existing ancestor and branch versions during the merge."
+
+  - id: e-merge-command-abort
+    kind: command
+    question: "Cancel an in-progress merge and restore the pre-merge state."
+    accept:
+      - git merge --abort
+    pattern: '^git merge --abort$'
+    explain: "`git merge --abort` puts the working tree and index back to the state before that merge began."
+
+  - id: e-filter-directions
+    question: "Which filter half controls the bytes placed in the object database when a file is added?"
+    options:
+      - text: "The clean filter"
+        correct: true
+      - "The smudge filter"
+      - "The process filter's handshake only"
+      - "The `required` setting"
+    explain: "Clean runs on the way into storage; smudge runs on checkout into the working tree."
+
+  - id: e-filter-roundtrip
+    question: "Why should `clean(smudge(x))` equal `x` for every stored form?"
+    options:
+      - text: "Otherwise a checkout followed by Git's clean comparison can make the unchanged file appear modified"
+        correct: true
+      - "Otherwise Git cannot create a commit object"
+      - "Otherwise the filter is automatically treated as a merge driver"
+      - "Otherwise `git hash-object --path` refuses to print a hash"
+    explain: "A reversible pair returns the canonical stored bytes after a checkout conversion, keeping status clean."
+
+  - id: e-filter-required-default
+    question: "A contributor has not installed a configured clean filter, and `filter.<name>.required` is not enabled. What happens by default?"
+    options:
+      - text: "Git continues without the unavailable filter rather than refusing the operation"
+        correct: true
+      - "Git blocks every checkout and commit until the filter is installed"
+      - "Git substitutes the smudge command for the missing clean command"
+      - "Git deletes the path from the index"
+    explain: "Filters are optional by default; setting `required` makes a missing or failing filter an error."
+
+  - id: e-filter-process-purpose
+    question: "What is the main reason to implement a long-running process filter?"
+    options:
+      - text: "Git can reuse one process for many files instead of starting a program for every file"
+        correct: true
+      - "It lets the filter write directly into past commits"
+      - "It removes the need for clean and smudge capabilities"
+      - "It makes every filter reversible automatically"
+    explain: "A process filter keeps a pkt-line conversation open for the command, reducing repeated process startup while still exchanging clean or smudge requests."
+
+  - id: e-filter-hash-object
+    question: "What does `git hash-object --path=yard.md` account for when hashing input?"
+    options:
+      - text: "The path's applicable clean conversion rules"
+        correct: true
+      - "The current branch name and commit message"
+      - "The smudged working-tree bytes only"
+      - "The process filter's capability list without running conversion"
+    explain: "The path option lets Git apply the path's conversion attributes, so it can be compared with the canonical stored object read by `git cat-file`."
+
+  - id: e-archive-tree-source
+    question: "You add `tests/ export-ignore` in the working tree but do not commit it, then run `git archive HEAD`. What happens?"
+    options:
+      - text: "The committed `tests/` files remain in the archive because the attributes are read from the archived tree"
+        correct: true
+      - "The tests are excluded because archive always reads the working `.gitattributes`"
+      - "The archive is empty because its rules are uncommitted"
+      - "Only tar archives ignore uncommitted attributes"
+    explain: "An archive is built from a commit, including that commit's attributes; `--worktree-attributes` is needed to use the working-tree rules."
+
+  - id: e-archive-subst-scope
+    question: "A committed file is marked `export-subst`. What does `git show HEAD:release.txt` show for its `$Format:%H$` marker?"
+    options:
+      - text: "The raw marker, because substitution happens only while writing an archive"
+        correct: true
+      - "The full commit id, because the attribute is committed"
+      - "An error saying substitution needs a tag"
+      - "The abbreviated id, because `git show` always shortens `%H`"
+    explain: "The stored blob and checkout remain unchanged; only the archived copy gets placeholders expanded."
+
+  - id: e-archive-source-proof
+    question: "How do you recover the source commit id from an uncompressed tar archive produced by `git archive`?"
+    options:
+      - text: "Pipe it to `git get-tar-commit-id`"
+        correct: true
+      - "Run `git get-tar-commit-id archive.tar`"
+      - "Run `git archive --verify archive.tar`"
+      - "Read the archive's first filename with `tar -tf`"
+    explain: "`git get-tar-commit-id` reads the tar stream on standard input and prints the commit recorded in its pax header."
+
+  - id: e-archive-reproducibility
+    question: "Why can two `git archive --format=tar` runs for the same tag produce identical bytes?"
+    options:
+      - text: "Entry times come from the commit and ownership is fixed, so the output does not depend on build time or user"
+        correct: true
+      - "Git caches the first tar file and returns it on every later run"
+      - "Tar does not store paths or timestamps"
+      - "Only archives built with `--mtime` are reproducible"
+    explain: "Git derives timestamps from the commit, fixes ownership, and uses the tree's order; `--mtime` can choose a different fixed time."
+
+  - id: e-archive-command
+    kind: command
+    question: "List the paths in a tar archive named `release.tar`."
+    accept:
+      - tar -tf release.tar
+    pattern: '^tar (-tf release\.tar|--list --file=release\.tar)$'
+    explain: "`tar -tf` lists archive members without extracting them."
+
+  - id: e-names-index-mode
+    question: "Which mode does Git record for an ordinary executable file?"
+    options:
+      - text: "`100755`"
+        correct: true
+      - "`100644`"
+      - "`120000`"
+      - "`160000`"
+    explain: "Git records regular non-executable files as `100644`, executable regular files as `100755`, symlinks as `120000`, and submodules as `160000`."
+
+  - id: e-names-symlink-disabled
+    question: "A clone is made where `core.symlinks` is false. How is a committed symbolic link represented on disk?"
+    options:
+      - text: "As a small regular file containing the link target"
+        correct: true
+      - "As a directory containing the target"
+      - "As a missing path with an error in the index"
+      - "As a regular file containing the target file's contents"
+    explain: "When the filesystem cannot create symlinks, Git checks the target text out as a regular file."
+
+  - id: e-names-mode-update
+    question: "A script's execute bit changed, but the filesystem or configuration did not preserve it in the index. Which command records it as executable?"
+    options:
+      - text: "`git update-index --chmod=+x sweep.sh`"
+        correct: true
+      - "`git config set core.filemode true sweep.sh`"
+      - "`git add --chmod=+x sweep.sh`"
+      - "`git update-ref --chmod=+x sweep.sh`"
+    explain: "`git update-index --chmod=+x` changes the index mode directly without relying on the filesystem's execute-bit handling."
+
+  - id: e-names-case-collision
+    question: "Why should a project detect `Readme.md` and `README.md` collisions before checkout on every platform?"
+    options:
+      - text: "Git can store both names, but a case-insensitive filesystem may map them to one path"
+        correct: true
+      - "Git refuses to store any two names with the same letters"
+      - "Case-sensitive filesystems cannot represent Unicode names"
+      - "Git automatically renames the second file during checkout"
+    explain: "Repository names are not constrained to the rules of every target filesystem, so portability checks must find collisions proactively."
+
+  - id: e-names-encoding
+    question: "What does `working-tree-encoding` do for a path?"
+    options:
+      - text: "It converts between the declared working-tree encoding and Git's UTF-8 representation"
+        correct: true
+      - "It changes the encoding of the path name in the tree object"
+      - "It transliterates unsupported filenames into ASCII"
+      - "It converts line endings without changing text encoding"
+    explain: "The attribute concerns file content on disk; Git stores the converted UTF-8 form, and conversion can fail when bytes are invalid."
+
+  - id: e-names-command-stage
+    kind: command
+    question: "Show the mode, object id and path for every index entry."
+    accept:
+      - git ls-files --stage
+    pattern: '^git ls-files --stage$'
+    explain: "`git ls-files --stage` exposes the index entries, including their recorded modes."
+
+practical:
+  tasks:
+    - id: p-attribute-policy
+      title: Repository attribute policy
+      goal: |
+        In `/home/learner/lab/exam-attribute-policy/book`, set the `text` attribute on `*.txt` and set `diff=notes` on `notes/*.md`. Add and commit `.gitattributes` with the message `Set project file attributes`, using the local identity `Ada Lovelace <ada@yard.example>`.
+
+        The tracked files `notes/rack.md` and `prices.txt` must resolve to `diff: notes` and `text: set` respectively. The working tree must be clean after the commit.
+      hints:
+        - "Use a top-level `.gitattributes` pattern for each path group."
+        - "`git check-attr` can check both values when attributes and paths are separated with `--`."
+        - "The repository needs a commit for the final clean-state check."
+      folder: /home/learner/lab/exam-attribute-policy/book
+      setup: |
+        [ -d /home/learner/lab/exam-attribute-policy ] || {
+          mkdir -p /home/learner/lab/exam-attribute-policy/book/notes
+          cd /home/learner/lab/exam-attribute-policy/book
+          git init -q -b main /home/learner/lab/exam-attribute-policy/book
+          git config set --local user.name 'Ada Lovelace'
+          git config set --local user.email ada@yard.example
+          printf '%s\n' 'Rack oven: 25 minutes.' > /home/learner/lab/exam-attribute-policy/book/notes/rack.md
+          printf '%s\n' 'stall,price' 'apples,2' > /home/learner/lab/exam-attribute-policy/book/prices.txt
+          git add /home/learner/lab/exam-attribute-policy/book/notes/rack.md /home/learner/lab/exam-attribute-policy/book/prices.txt
+          git commit -q -m 'Add yard files'
+        }
+      checks:
+        - name: The rack notes use the project diff driver
+          run: git -C /home/learner/lab/exam-attribute-policy/book check-attr diff -- notes/rack.md
+          expect: 'notes/rack.md: diff: notes'
+        - name: Text files are marked for normalisation
+          run: git -C /home/learner/lab/exam-attribute-policy/book check-attr text -- prices.txt
+          expect: 'prices.txt: text: set'
+        - name: The policy file contains both rules
+          run: cat /home/learner/lab/exam-attribute-policy/book/.gitattributes
+          expect: |
+            *.txt text
+            notes/*.md diff=notes
+        - name: The policy commit has the required subject and author
+          run: git -C /home/learner/lab/exam-attribute-policy/book log -1 --format='%s%n%an <%ae>'
+          expect: |-
+            Set project file attributes
+            Ada Lovelace <ada@yard.example>
+        - name: The recorded policy commit leaves the repository clean
+          run: git -C /home/learner/lab/exam-attribute-policy/book status --short; git -C /home/learner/lab/exam-attribute-policy/book log -1 --format=%s
+          expect: Set project file attributes
+      solution: |
+        cd ~/lab/exam-attribute-policy/book
+        printf '%s\n' '*.txt text' 'notes/*.md diff=notes' > .gitattributes
+        git add .gitattributes
+        git commit -m 'Set project file attributes'
+
+    - id: p-line-ending-repair
+      title: Line ending repair
+      goal: |
+        In `/home/learner/lab/exam-line-ending-repair/book`, declare `*.txt text`, then run `git add --renormalize .` so the indexed copy of `windows.txt` uses LF. Commit the rules and normalisation together with the message `Store text with LF`, using the local identity `Ada Lovelace <ada@yard.example>`.
+
+        Leave the checked-out `windows.txt` with CRLF endings. The final `git ls-files --eol` row for it must therefore show `i/lf w/crlf attr/text`.
+      hints:
+        - "The `text` attribute belongs in the repository, while `core.autocrlf` is local."
+        - "`git add --renormalize .` converts the content already in the index."
+        - "Set the local `core.autocrlf` value before checking the file back out."
+      folder: /home/learner/lab/exam-line-ending-repair/book
+      setup: |
+        [ -d /home/learner/lab/exam-line-ending-repair ] || {
+          mkdir -p /home/learner/lab/exam-line-ending-repair/book
+          cd /home/learner/lab/exam-line-ending-repair/book
+          git init -q -b main /home/learner/lab/exam-line-ending-repair/book
+          git config set --local user.name 'Ada Lovelace'
+          git config set --local user.email ada@yard.example
+          git config set --local core.autocrlf false
+          printf 'Stall 1: bread\r\nStall 2: jam\r\n' > /home/learner/lab/exam-line-ending-repair/book/windows.txt
+          git add /home/learner/lab/exam-line-ending-repair/book/windows.txt
+          git commit -q -m 'Add Windows text file'
+        }
+      checks:
+        - name: The index copy has LF endings and the checkout has CRLF
+          run: git -C /home/learner/lab/exam-line-ending-repair/book ls-files --eol windows.txt | sed -E 's/[[:space:]]+/ /g'
+          expect: 'i/lf w/crlf attr/text windows.txt'
+        - name: The file is declared text
+          run: git -C /home/learner/lab/exam-line-ending-repair/book check-attr text -- windows.txt
+          expect: 'windows.txt: text: set'
+        - name: The rule is committed in the attributes file
+          run: git -C /home/learner/lab/exam-line-ending-repair/book show HEAD:.gitattributes
+          expect: '*.txt text'
+        - name: The repair commit has the required subject and author
+          run: git -C /home/learner/lab/exam-line-ending-repair/book log -1 --format='%s%n%an <%ae>'
+          expect: |-
+            Store text with LF
+            Ada Lovelace <ada@yard.example>
+        - name: The normalised blob and repair commit are present
+          run: git -C /home/learner/lab/exam-line-ending-repair/book show HEAD:windows.txt | wc -l; git -C /home/learner/lab/exam-line-ending-repair/book log -1 --format=%s
+          expect: |-
+            2
+            Store text with LF
+        - name: The renormalisation commit leaves the repository clean
+          run: git -C /home/learner/lab/exam-line-ending-repair/book status --short; git -C /home/learner/lab/exam-line-ending-repair/book log -1 --format=%s
+          expect: Store text with LF
+      solution: |
+        cd ~/lab/exam-line-ending-repair/book
+        git config set --local core.autocrlf true
+        printf '%s\n' '*.txt text' > .gitattributes
+        git add --renormalize .
+        git add .gitattributes
+        git commit -m 'Store text with LF'
+        rm windows.txt
+        git checkout -- windows.txt
+
+    - id: p-release-provenance
+      title: Release provenance
+      goal: |
+        In `/home/learner/lab/exam-release-provenance/book`, write `.gitattributes` rules that exclude `tests/*` and `.gitattributes` from archives and apply `export-subst` to `release.txt`. Commit the rules with the message `Prepare release archive`, then create the lightweight tag `v1.0` on that commit using the local identity `Ada Lovelace <ada@yard.example>`.
+
+        Create `/home/learner/lab/exam-release-provenance/out/yard-1.0.tar` from tag `v1.0`, with the prefix `yard-1.0/`. Its entries must include `yard-1.0/release.txt` and `yard-1.0/yard.md`, omit `yard-1.0/tests/check.sh` and `yard-1.0/.gitattributes`, and its expanded release file must contain tag `v1.0`. `git get-tar-commit-id` must identify the commit named by `v1.0`.
+      hints:
+        - "`export-ignore` is applied to file paths in `.gitattributes`; a pattern ending in slash only matches the directory."
+        - "`export-subst` expands `$Format:...$` markers only in the archived copy."
+        - "`git get-tar-commit-id` reads a tar archive from standard input."
+      folder: /home/learner/lab/exam-release-provenance/book
+      setup: |
+        [ -d /home/learner/lab/exam-release-provenance ] || {
+          mkdir -p /home/learner/lab/exam-release-provenance/book/tests /home/learner/lab/exam-release-provenance/out
+          cd /home/learner/lab/exam-release-provenance/book
+          git init -q -b main /home/learner/lab/exam-release-provenance/book
+          git config set --local user.name 'Ada Lovelace'
+          git config set --local user.email ada@yard.example
+          printf '%s\n' 'The yard opens at five.' > /home/learner/lab/exam-release-provenance/book/yard.md
+          printf '%s\n' 'Check the gate.' > /home/learner/lab/exam-release-provenance/book/tests/check.sh
+          printf '%s\n' 'Release tag: $Format:%(describe:tags)$' > /home/learner/lab/exam-release-provenance/book/release.txt
+          git add /home/learner/lab/exam-release-provenance/book/yard.md /home/learner/lab/exam-release-provenance/book/tests/check.sh /home/learner/lab/exam-release-provenance/book/release.txt
+          git commit -q -m 'Add release files'
+        }
+      checks:
+        - name: The release carries the two files, and an emptied tests directory
+          run: tar -tf /home/learner/lab/exam-release-provenance/out/yard-1.0.tar
+          expect: |
+            yard-1.0/
+            yard-1.0/release.txt
+            yard-1.0/tests/
+            yard-1.0/yard.md
+        - name: The archive keeps release files and excludes the workshop test
+          run: tar -tf /home/learner/lab/exam-release-provenance/out/yard-1.0.tar | grep -E 'yard-1.0/(release.txt|yard.md|tests/check.sh)$'
+          expect: |
+            yard-1.0/release.txt
+            yard-1.0/yard.md
+        - name: The archive omits its attributes instructions
+          run: tar -tf /home/learner/lab/exam-release-provenance/out/yard-1.0.tar | grep -E 'yard-1.0/(release.txt|\.gitattributes)$'
+          expect: yard-1.0/release.txt
+        - name: The exported release file names its tag
+          run: tar -xOf /home/learner/lab/exam-release-provenance/out/yard-1.0.tar yard-1.0/release.txt
+          expect: 'Release tag: v1.0'
+        - name: The archive provenance matches the tag target
+          run: sh -c 'git -C /home/learner/lab/exam-release-provenance/book get-tar-commit-id < /home/learner/lab/exam-release-provenance/out/yard-1.0.tar; git -C /home/learner/lab/exam-release-provenance/book rev-parse "v1.0^{commit}"'
+          match: '^[0-9a-f]{40}[\s\S]*[0-9a-f]{40}$'
+        - name: The tagged release commit has the required subject
+          run: git -C /home/learner/lab/exam-release-provenance/book log -1 --format=%s v1.0
+          expect: Prepare release archive
+        - name: The tag points at the release commit
+          run: git -C /home/learner/lab/exam-release-provenance/book describe --tags v1.0
+          expect: v1.0
+      solution: |
+        cd ~/lab/exam-release-provenance/book
+        printf '%s\n' 'tests/* export-ignore' '.gitattributes export-ignore' 'release.txt export-subst' > .gitattributes
+        git add .gitattributes
+        git commit -m 'Prepare release archive'
+        git tag v1.0
+        git archive --format=tar --prefix=yard-1.0/ -o /home/learner/lab/exam-release-provenance/out/yard-1.0.tar v1.0

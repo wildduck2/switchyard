@@ -1,0 +1,572 @@
+id: protocols-and-negotiation-exam
+title: "[[protocols-and-negotiation]] exam: Transfer protocols and negotiation"
+intro: |
+  The practical tasks ask you to read a packet advertisement, transfer objects without moving a ref, and diagnose a refused update while preserving a clean repository.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-pkt-length-includes-prefix
+    question: "A packet starts with `003d`. How many payload bytes follow?"
+    options:
+      - text: "57, because 003d is 61 bytes including the four-byte prefix"
+        correct: true
+      - "61, because pkt-len counts only bytes after the prefix"
+      - "53, because the line feed is outside the packet"
+      - "It depends on whether the packet carries a ref or a capability"
+    explain: "Pkt-len counts the entire packet, including its four hexadecimal bytes, so 61 minus 4 leaves 57 payload bytes."
+  - id: e-flush-versus-empty
+    question: "What does `0000` mean in a packet trace?"
+    options:
+      - text: "A flush packet marking the end of a list"
+        correct: true
+      - "An empty data packet, equivalent to `0004`"
+      - "The server has closed the network connection"
+      - "A packet containing four NUL bytes"
+    explain: "`0000` is a special flush packet; `0004` would be a data packet with an empty payload and is not the same signal."
+  - id: e-trace-directions
+    question: "In `GIT_TRACE_PACKET=1`, a line marked `ls-remote<` came from where?"
+    options:
+      - text: "The server, received by the client"
+        correct: true
+      - "The client, sent to the server"
+      - "The local refs database"
+      - "The shell, before Git starts"
+    explain: "The trace uses `>` for packets sent by the named program and `<` for packets it receives."
+  - id: e-symref-purpose
+    question: "The advertisement includes `symref=HEAD:refs/heads/main`. What does it tell the client?"
+    options:
+      - text: "HEAD points symbolically to the main branch"
+        correct: true
+      - "The server will only accept pushes to main"
+      - "The repository uses SHA-1 object names"
+      - "The server has a branch named HEAD"
+    explain: "The symref capability identifies the branch HEAD names, helping a clone choose its initial branch."
+  - id: e-agent-capability
+    question: "A server advertises `agent=git/2.53.0-Linux`. How should a client use it?"
+    options:
+      - text: "For diagnostics, not to decide protocol behaviour"
+        correct: true
+      - "To choose whether object ids are SHA-1 or SHA-256"
+      - "To decide which capabilities to invent if one is missing"
+      - "To reject every client with a different version"
+    explain: "The agent string is diagnostic information and the specification says it must not determine behaviour."
+  - id: e-receive-capabilities
+    question: "An advertisement contains `report-status-v2` and `delete-refs`, but no `deepen-since`. Which service is speaking?"
+    options:
+      - text: "`git-receive-pack`, the push service"
+        correct: true
+      - "`git-upload-pack`, with shallow support disabled"
+      - "Both services, because capabilities depend only on transport"
+      - "The protocol v2 HTTP discovery endpoint"
+    explain: "Status reporting and ref deletion are receive-pack capabilities. Upload-pack advertises fetch features such as the deepen family."
+  - id: e-v2-default
+    question: "With no `protocol.version` configuration, what version does current Git use by default according to the lesson?"
+    options:
+      - text: "Version 2"
+        correct: true
+      - "Version 0"
+      - "Version 1"
+      - "It always negotiates version 0 first"
+    explain: "The lesson states that the default since Git 2.26 is protocol version 2."
+  - id: e-v1-change
+    question: "In the lesson's comparison, what does protocol v1 add to v0?"
+    options:
+      - text: "A version announcement, followed by the same advertisement"
+        correct: true
+      - "A command-oriented request and separate ref listing"
+      - "A packfile sent before refs are listed"
+      - "A new object format negotiation that v0 lacks"
+    explain: "Version 1 announces its version and otherwise keeps the v0 advertisement shape."
+  - id: e-v2-delimiter
+    question: "In a v2 command request, what separates arguments from the command's ordinary options?"
+    options:
+      - text: "The delimiter packet `0001`"
+        correct: true
+      - "The flush packet `0000`"
+      - "A NUL byte after every argument"
+      - "The first `want` line"
+    explain: "The lesson's v2 request uses `0001` as the delimiter between command arguments and options."
+  - id: e-v2-ref-prefix
+    question: "What does the v2 `ref-prefix` argument do in an `ls-refs` request?"
+    options:
+      - text: "Asks the server to return refs matching that prefix"
+        correct: true
+      - "Renames refs on the server before listing them"
+      - "Filters objects from the pack by path"
+      - "Selects the client's negotiation tip"
+    explain: "`ref-prefix` narrows the refs returned by `ls-refs`; it does not change server refs or filter pack objects."
+  - id: e-v2-clone-no-have
+    question: "Why does a newly created clone have no `have` lines in its first fetch?"
+    options:
+      - text: "It has no existing history to offer the server"
+        correct: true
+      - "Protocol v2 forbids `have` lines"
+      - "The server sends all objects before negotiation"
+      - "A clone sends its branch names as `have` lines instead"
+    explain: "A `have` names commits the client already possesses; a new clone has none."
+
+  - id: e-want-have-ack
+    question: "During fetch negotiation, what does a `have` line identify?"
+    options:
+      - text: "A commit the client already has and is offering as common history"
+        correct: true
+      - "An object the client wants the server to delete"
+      - "A ref the server must update"
+      - "A capability the client wants enabled"
+    explain: "The client offers existing commits with `have`; the server compares them with the requested `want` to find common history."
+  - id: e-negotiation-algorithms
+    question: "What is the practical difference the lesson compares between `consecutive` and `skipping`?"
+    options:
+      - text: "Which commits the client offers as `have` lines"
+        correct: true
+      - "Whether the fetch updates remote-tracking refs"
+      - "Whether Git uses packet lines or HTTP headers"
+      - "Whether the server accepts pushes"
+    explain: "The algorithms choose different commit samples to offer, changing negotiation cost and the common point found."
+  - id: e-negotiation-noop
+    question: "What is the consequence of setting `fetch.negotiationAlgorithm=noop` in the lesson's experiment?"
+    options:
+      - text: "The client offers no useful common-history negotiation, so more objects can arrive"
+        correct: true
+      - "The fetch contacts no server"
+      - "The client negotiates every commit in the repository"
+      - "The server refuses the fetch before advertising refs"
+    explain: "The lesson measures the objects that arrive: without useful `have` negotiation, the server cannot omit as much common history."
+  - id: e-negotiation-tip
+    question: "What does `git fetch --negotiation-tip <commit>` restrict?"
+    options:
+      - text: "The history Git considers when choosing commits to offer as `have`"
+        correct: true
+      - "The remote branches fetched into local refs"
+      - "The depth of the resulting history"
+      - "The object types permitted in the pack"
+    explain: "A negotiation tip narrows the local history used to form `have` offers; it is not a refspec or depth option."
+  - id: e-negotiate-only
+    question: "What is the purpose of `git fetch --negotiate-only`?"
+    options:
+      - text: "Run negotiation without transferring the resulting pack"
+        correct: true
+      - "Fetch objects but leave all refs unchanged"
+      - "List server refs without opening a fetch conversation"
+      - "Run a dry-run push negotiation"
+    explain: "The option exercises negotiation only, which lets the lesson inspect the conversation without moving objects."
+
+  - id: e-fetch-pack-refs
+    question: "You run `git fetch-pack` against a server. What does it do on its own?"
+    options:
+      - text: "Moves objects into the repository but does not create the ref for you"
+        correct: true
+      - "Updates the current branch and working tree"
+      - "Creates a remote-tracking branch for every advertised ref"
+      - "Sends the local branch to the server"
+    explain: "The lesson demonstrates creating the ref separately with `git update-ref`; fetch-pack transfers objects, not refs."
+  - id: e-fetch-pack-keep
+    question: "Why use `git fetch-pack -k` in the lesson?"
+    options:
+      - text: "Keep the received pack instead of unpacking it into loose objects"
+        correct: true
+      - "Keep the server connection open for another fetch"
+      - "Keep local refs unchanged after the transfer"
+      - "Keep the working tree clean by discarding fetched objects"
+    explain: "The experiment compares loose objects with a kept pack; `-k` asks fetch-pack to preserve the pack."
+  - id: e-send-pack-dry-run
+    question: "What does `git send-pack --dry-run` let the lesson inspect?"
+    options:
+      - text: "The push advertisement and proposed update without sending the pack or updating refs"
+        correct: true
+      - "A push that updates refs but keeps its pack locally"
+      - "A fetch negotiation without reading the server advertisement"
+      - "The server's receive hook output after accepting the update"
+    explain: "The dry run opens the push conversation and reads the advertisement while avoiding the actual update."
+  - id: e-push-non-fast-forward
+    question: "A push is rejected because the remote branch has advanced independently. What is the relevant reason?"
+    options:
+      - text: "The proposed update is not a fast-forward"
+        correct: true
+      - "The server did not advertise `side-band-64k`"
+      - "The client has more commits than the server"
+      - "The branch name contains a slash"
+    explain: "A non-fast-forward update would discard remote history, so receive-pack refuses it unless the update is forced."
+  - id: e-push-atomic
+    question: "What does an atomic push guarantee when one requested ref update cannot be accepted?"
+    options:
+      - text: "None of the requested refs are updated"
+        correct: true
+      - "Only the rejected ref is left unchanged; other updates still land"
+      - "The server rolls back the client's local commits"
+      - "The server accepts updates but suppresses its status report"
+    explain: "Atomic means the group succeeds together or none of its ref updates are applied."
+
+  - id: e-filter-blob-none
+    question: "What does `--filter=blob:none` leave out of the initial pack?"
+    options:
+      - text: "Blob objects"
+        correct: true
+      - "Commit objects"
+      - "Tree objects"
+      - "All objects reachable from the requested tip"
+    explain: "The filter omits blobs while retaining enough commits and trees to describe history; missing blobs can be fetched later."
+  - id: e-partial-clone-promisor
+    question: "A filtered clone has `promisor` configuration. What does that record?"
+    options:
+      - text: "The remote may provide objects intentionally omitted from this partial clone"
+        correct: true
+      - "The remote promises every push will be accepted"
+      - "The clone has no remote-tracking refs"
+      - "The repository is shallow at its current commit"
+    explain: "Promisor metadata tells Git that absent objects may be supplied by the configured remote on demand."
+  - id: e-filter-limit
+    question: "What does the filter `blob:limit=<n>` select?"
+    options:
+      - text: "Blobs larger than the chosen size limit are omitted"
+        correct: true
+      - "Only the newest n blobs are fetched"
+      - "Trees with more than n entries are omitted"
+      - "The pack is capped at n bytes"
+    explain: "The lesson compares blob size filtering with `blob:none` and `tree:0`; the limit applies to blob size."
+  - id: e-shallow-boundary
+    question: "What does a `shallow` line in a fetch response identify?"
+    options:
+      - text: "A commit treated as a history boundary in the shallow repository"
+        correct: true
+      - "A blob omitted by a partial-clone filter"
+      - "A server-side hidden branch"
+      - "A pack that has not been indexed yet"
+    explain: "Shallow metadata records where the local history stops even though the commit has a parent in the full repository."
+  - id: e-unshallow
+    question: "After `git fetch --unshallow`, what should happen to the shallow boundary?"
+    options:
+      - text: "The boundary is removed as the missing history is filled in"
+        correct: true
+      - "The boundary moves to the current branch tip"
+      - "The repository becomes a partial clone with no blobs"
+      - "The remote branch is renamed locally"
+    explain: "Unshallowing fetches the remaining history and removes the corresponding entry from the shallow boundary file."
+  - id: e-sideband-channels
+    question: "What does side-band channel 2 carry in the lesson?"
+    options:
+      - text: "Progress messages"
+        correct: true
+      - "Pack data"
+      - "Fatal errors only"
+      - "Ref names"
+    explain: "The three channels separate pack data, progress and fatal errors; channel 2 is progress."
+
+  - id: e-http-discovery-get
+    question: "In smart HTTP, what does the initial discovery GET do?"
+    options:
+      - text: "Obtains the service's ref advertisement"
+        correct: true
+      - "Uploads the client's pack"
+      - "Updates the remote refs"
+      - "Requests one v2 fetch command"
+    explain: "Smart HTTP begins with a GET discovery request; command requests follow as POSTs."
+  - id: e-http-posts
+    question: "After smart HTTP discovery, what carries a fetch command?"
+    options:
+      - text: "A POST request"
+        correct: true
+      - "A second discovery GET"
+      - "A WebSocket frame"
+      - "A packet sent directly to the server's SSH process"
+    explain: "The HTTP lesson traces one GET for discovery and a POST per command."
+  - id: e-http-anonymous-push
+    question: "The HTTP fixture refuses an anonymous push with 403 before any objects are sent. What does that show?"
+    options:
+      - text: "The server requires an authenticated user before accepting the push request"
+        correct: true
+      - "The pack was corrupt after upload"
+      - "The client failed to negotiate a common commit"
+      - "The remote branch was updated and then rolled back"
+    explain: "The refusal happens before object transfer, so it is an authorization decision at the request stage."
+  - id: e-trace-redaction
+    question: "What does `GIT_TRACE_CURL_NO_DATA` do in the lesson?"
+    options:
+      - text: "Suppresses request and response bodies in the curl trace"
+        correct: true
+      - "Redacts all HTTP headers and credentials"
+      - "Disables curl tracing but keeps packet tracing"
+      - "Encrypts the trace file"
+    explain: "It drops body data; it is not a promise that every sensitive header or other trace detail is hidden."
+  - id: e-push-porcelain-status
+    question: "A `git push --porcelain` status begins with `!`. What does that mark?"
+    options:
+      - text: "A ref update that was rejected or failed"
+        correct: true
+      - "A successful fast-forward update"
+      - "An up-to-date ref with nothing to send"
+      - "A newly created remote branch"
+    explain: "The porcelain status uses a compact leading character to distinguish update outcomes; `!` marks a failed or rejected ref."
+  - id: e-hidden-ref-limit
+    question: "A server hides a ref with `uploadpack.hideRefs`. What security conclusion does the lesson make?"
+    options:
+      - text: "Hiding a ref from advertisement is not, by itself, a guarantee that its objects are inaccessible"
+        correct: true
+      - "The ref and every object it names are deleted"
+      - "Every fetch is disabled for the repository"
+      - "Clients can no longer see any other refs"
+    explain: "The lesson distinguishes hiding a name from protecting data; hidden refs do not automatically make their objects unreachable to every request."
+  - id: e-unadvertised-object
+    question: "A client asks for an object the server has not advertised and receives a refusal. Which policy area controls whether such a request is allowed?"
+    options:
+      - text: "The upload-pack settings for requests by object id"
+        correct: true
+      - "The client's `fetch.negotiationAlgorithm`"
+      - "The receive-pack `report-status` capability"
+      - "The HTTP discovery content type"
+    explain: "The lesson identifies upload-pack settings that govern requests for unadvertised tips or objects; negotiation algorithms do not grant that permission."
+  - id: e-fsck-after-interruption
+    question: "After an interrupted transfer, what evidence does the lesson use to check repository integrity?"
+    options:
+      - text: "Run `git fsck` on both repositories"
+        correct: true
+      - "Compare their branch names only"
+      - "Run `git status` in the source alone"
+      - "Read the server's HTTP request count"
+    explain: "The repair exercise ends by checking both repositories with `git fsck`, which examines object connectivity and validity."
+
+  - id: e-command-protocol-version
+    kind: command
+    question: "Run `ls-remote` against the remote using protocol version 0."
+    accept:
+      - git -c protocol.version=0 ls-remote origin
+    pattern: '^git -c protocol\.version=0 ls-remote origin$'
+    explain: "Git's `-c` sets a one-command configuration value, and the lesson uses version 0 to expose the original advertisement shape."
+  - id: e-command-trace-packet
+    kind: command
+    question: "Run `git ls-remote origin` with packet tracing enabled for that command."
+    accept:
+      - GIT_TRACE_PACKET=1 git ls-remote origin
+    pattern: '^GIT_TRACE_PACKET=1 git ls-remote origin$'
+    explain: "`GIT_TRACE_PACKET=1` prints the sent and received packet lines around the transfer."
+  - id: e-command-negotiate-only
+    kind: command
+    question: "Negotiate with `origin` without transferring a pack."
+    accept:
+      - git fetch --negotiate-only origin
+    pattern: '^git fetch --negotiate-only origin$'
+    explain: "`--negotiate-only` performs the conversation used to find common history without transferring the resulting pack."
+  - id: e-command-filter-blobs
+    kind: command
+    question: "Fetch `main` from `origin` while omitting blobs from the pack."
+    accept:
+      - git fetch --filter=blob:none origin main
+    pattern: '^git fetch --filter=blob:none origin main$'
+    explain: "`--filter=blob:none` requests a partial transfer without blob objects."
+  - id: e-command-fetch-pack-keep
+    kind: command
+    question: "Use fetch-pack to request every advertised ref and keep the received pack."
+    accept:
+      - git fetch-pack --all -k origin
+      - git fetch-pack -k --all origin
+    pattern: '^git fetch-pack (--all -k|-k --all) origin$'
+    explain: "`--all` requests all advertised refs, and `-k` keeps the received pack."
+  - id: e-command-unshallow
+    kind: command
+    question: "Fetch from `origin` to fill in the rest of a shallow repository's history."
+    accept:
+      - git fetch --unshallow origin
+    pattern: '^git fetch --unshallow origin$'
+    explain: "`--unshallow` obtains the remaining history and removes the shallow boundary."
+  - id: e-command-http-no-data
+    kind: command
+    question: "Run a Git command with curl tracing enabled while suppressing trace body data."
+    accept:
+      - GIT_TRACE_CURL=1 GIT_TRACE_CURL_NO_DATA=1 git fetch origin
+    pattern: '^GIT_TRACE_CURL=1 GIT_TRACE_CURL_NO_DATA=1 git fetch origin$'
+    explain: "The lesson uses the two environment settings together to retain request tracing without body data."
+
+practical:
+  tasks:
+    - id: p-advertisement
+      title: A captured local advertisement
+      goal: |
+        In `/home/learner/lab/exam-advertisement`, capture the refs advertised by the local bare remote with `git ls-remote`. Save the output as `refs.txt`, then save the symbolic HEAD line as `head.txt` using `git ls-remote --symref`.
+
+        The finished repository must have `refs.txt` containing exactly `refs/heads/main` and `refs/tags/v1`, each on its own line, and `head.txt` holding the symbolic line exactly as `git ls-remote --symref` prints it, with a tab between the ref name and `HEAD`.
+      hints:
+        - Use `git ls-remote` to inspect advertised refs without cloning the working tree.
+        - The `--symref` option adds the symbolic target line for HEAD.
+        - Sort the ref names after removing the object ids and tabs.
+      folder: /home/learner/lab/exam-advertisement
+      setup: |
+        [ -d /home/learner/lab/exam-advertisement ] || {
+          mkdir -p /home/learner/lab/exam-advertisement/source
+          cd /home/learner/lab/exam-advertisement/source
+          git init -q --bare -b main /home/learner/lab/exam-advertisement/remote.git
+          cd /home/learner/lab/exam-advertisement/source
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf 'transfer fixture\n' > README.md
+          git add README.md
+          git commit -q -m "prepare transfer fixture"
+          git tag v1
+          git push -q /home/learner/lab/exam-advertisement/remote.git main --tags
+        }
+      checks:
+        - name: Both advertised refs were recorded
+          run: grep -v '^$' /home/learner/lab/exam-advertisement/refs.txt
+          expect: |
+            refs/heads/main
+            refs/tags/v1
+        - name: HEAD is identified symbolically
+          run: tr '\t' ' ' < /home/learner/lab/exam-advertisement/head.txt
+          expect: "ref: refs/heads/main HEAD"
+        - name: The captured ref list has no extra names
+          run: wc -l < /home/learner/lab/exam-advertisement/refs.txt
+          expect: "2"
+        - name: The saved listing agrees with the remote refs
+          run: |
+            cat /home/learner/lab/exam-advertisement/refs.txt
+            git -C /home/learner/lab/exam-advertisement/remote.git for-each-ref --format='%(refname)' | sort
+          expect: |
+            refs/heads/main
+            refs/tags/v1
+            refs/heads/main
+            refs/tags/v1
+        - name: The saved symbolic line identifies the remote HEAD
+          run: |
+            tr '\t' ' ' < /home/learner/lab/exam-advertisement/head.txt
+            git -C /home/learner/lab/exam-advertisement/remote.git symbolic-ref HEAD
+          expect: |
+            ref: refs/heads/main HEAD
+            refs/heads/main
+        - name: Both capture files contain nonempty results
+          run: wc -l /home/learner/lab/exam-advertisement/refs.txt /home/learner/lab/exam-advertisement/head.txt | tail -1
+          expect: " 3 total"
+      solution: |
+        cd ~/lab/exam-advertisement
+        git ls-remote /home/learner/lab/exam-advertisement/remote.git | cut -f2 | grep -v '^HEAD$' | sort > refs.txt
+        git ls-remote --symref /home/learner/lab/exam-advertisement/remote.git | grep '^ref:' > head.txt
+
+    - id: p-object-transfer
+      title: Objects without a branch move
+      goal: |
+        The bare source at `/home/learner/lab/exam-objects/remote.git` contains `main`. Transfer its objects into `/home/learner/lab/exam-objects/receiver` with `git fetch-pack` and create a local branch named `received` pointing at the transferred tip.
+
+        The branch must point at the same commit as the source `main`, contain the file `record.txt` with the line `pack arrived`, and leave the receiver's current branch named `main` unchanged.
+      hints:
+        - '`git fetch-pack` transfers objects; it does not make the ref for you.'
+        - Capture the returned object name and use `git update-ref` to create the ref.
+        - '`git show <ref>:<path>` reads a file from the transferred commit.'
+      folder: /home/learner/lab/exam-objects/receiver
+      setup: |
+        [ -d /home/learner/lab/exam-objects ] || {
+          mkdir -p /home/learner/lab/exam-objects/source /home/learner/lab/exam-objects/receiver
+          cd /home/learner/lab/exam-objects/source
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf 'pack arrived\n' > record.txt
+          git add record.txt
+          git commit -q -m "prepare pack"
+          git clone -q --bare /home/learner/lab/exam-objects/source /home/learner/lab/exam-objects/remote.git
+          cd /home/learner/lab/exam-objects/receiver
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+        }
+      checks:
+        - name: The received branch exists
+          run: git -C /home/learner/lab/exam-objects/receiver show-ref --verify --quiet refs/heads/received && echo yes
+          expect: yes
+        - name: It points to the source tip
+          run: test "$(git -C /home/learner/lab/exam-objects/receiver rev-parse received)" = "$(git -C /home/learner/lab/exam-objects/remote.git rev-parse main)" && echo same
+          expect: same
+        - name: The transferred file is readable
+          run: git -C /home/learner/lab/exam-objects/receiver show received:record.txt
+          expect: pack arrived
+        - name: The current branch remains main
+          run: |
+            git -C /home/learner/lab/exam-objects/receiver symbolic-ref --short HEAD
+            git -C /home/learner/lab/exam-objects/receiver show-ref --verify refs/heads/received | cut -d' ' -f2
+          expect: |
+            main
+            refs/heads/received
+        - name: The received tip has one commit
+          run: git -C /home/learner/lab/exam-objects/receiver rev-list --count received
+          expect: "1"
+        - name: The received message and source tip agree
+          run: |
+            git -C /home/learner/lab/exam-objects/receiver log -1 --format=%s received
+            test "$(git -C /home/learner/lab/exam-objects/receiver rev-parse received)" = "$(git -C /home/learner/lab/exam-objects/remote.git rev-parse main)" && echo same
+          expect: |
+            prepare pack
+            same
+      solution: |
+        cd ~/lab/exam-objects/receiver
+        oid=$(git fetch-pack /home/learner/lab/exam-objects/remote.git refs/heads/main | cut -d' ' -f1)
+        git update-ref refs/heads/received "$oid"
+
+    - id: p-refusal-and-repair
+      title: A rejected branch update
+      goal: |
+        The repository at `/home/learner/lab/exam-refusal/work` has a local `main` commit that is ahead of the remote, and the remote has an independent commit. Push `main` and record the machine-readable rejection in `push.txt`. Then fetch the remote branch and integrate it with a merge commit whose message is exactly `combine the remote update`.
+
+        Finish with a clean working tree, both changes present in `notes.txt`, and a successful push so the bare remote and local `main` point to the same merge commit.
+      hints:
+        - '`git push --porcelain` gives a machine-readable status for the rejected ref.'
+        - Fetch before merging so the remote-tracking ref names the independent commit.
+        - Check the resulting history with `git log` and compare the remote tip after the successful push.
+      folder: /home/learner/lab/exam-refusal/work
+      setup: |
+        [ -d /home/learner/lab/exam-refusal ] || {
+          mkdir -p /home/learner/lab/exam-refusal/seed
+          cd /home/learner/lab/exam-refusal/seed
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf 'base\none\ntwo\nthree\nfour\n' > notes.txt
+          git add notes.txt
+          git commit -q -m "base note"
+          git clone -q --bare /home/learner/lab/exam-refusal/seed /home/learner/lab/exam-refusal/remote.git
+          git clone -q /home/learner/lab/exam-refusal/remote.git /home/learner/lab/exam-refusal/work
+          cd /home/learner/lab/exam-refusal/work
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf 'local\n' >> notes.txt
+          git add notes.txt
+          git commit -q -m "add local note"
+          cd /home/learner/lab/exam-refusal/seed
+          printf 'remote\nbase\none\ntwo\nthree\nfour\n' > notes.txt
+          git add notes.txt
+          git commit -q -m "add remote note"
+          git push -q /home/learner/lab/exam-refusal/remote.git main
+        }
+      checks:
+        - name: The rejected attempt was recorded
+          run: grep '^!' /home/learner/lab/exam-refusal/work/push.txt
+          match: '^!\s+refs/heads/main:refs/heads/main\s+\[rejected\] \(fetch first\)$'
+        - name: Both notes are in the final file
+          run: cat /home/learner/lab/exam-refusal/work/notes.txt
+          expect: |
+            remote
+            base
+            one
+            two
+            three
+            four
+            local
+        - name: The merge commit has the required subject
+          run: git -C /home/learner/lab/exam-refusal/work log -1 --format=%s
+          expect: combine the remote update
+        - name: The merge has two parents
+          run: git -C /home/learner/lab/exam-refusal/work rev-list --parents -n 1 HEAD | awk '{print NF-1}'
+          expect: "2"
+        - name: The worktree is clean
+          run: |
+            git -C /home/learner/lab/exam-refusal/work status --porcelain --untracked-files=no
+            git -C /home/learner/lab/exam-refusal/work log -1 --format=%s
+          expect: combine the remote update
+        - name: The remote and local tips agree
+          run: test "$(git -C /home/learner/lab/exam-refusal/work rev-parse HEAD)" = "$(git -C /home/learner/lab/exam-refusal/remote.git rev-parse main)" && echo same
+          expect: same
+      solution: |
+        cd ~/lab/exam-refusal/work
+        git push --porcelain origin main > push.txt 2>&1 || true
+        git fetch origin
+        git merge --no-ff -m "combine the remote update" origin/main
+        git push origin main

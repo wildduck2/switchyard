@@ -1,0 +1,614 @@
+id: getting-started-exam
+title: "[[getting-started]] exam: Getting started"
+intro: |
+  The practical part asks you to turn a folder into a repository and record part of it, fix a project whose identity keeps coming out wrong, and build one file into three different versions at once.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-what-vcs-records
+    question: "A folder of dated copies holds every version of a project. What does a version control system record that the folder of copies cannot answer?"
+    options:
+      - text: "Who changed what, when, and why, as a chain of snapshots that can be asked questions"
+        correct: true
+      - "The contents of every version, which copies lose"
+      - "The newest version, which copies cannot identify"
+      - "The file sizes, which copies do not store"
+    explain: "Copies hold contents. A repository holds contents plus the history around them: author, date, message and the order they happened in."
+
+  - id: e-centralized-offline
+    question: "A team uses Subversion and the server goes down for a day. What can a developer still do with their checkout?"
+    options:
+      - text: "Edit files, and almost nothing else: the history lives on the server"
+        correct: true
+      - "Everything except committing, since history is checked out with the files"
+      - "Nothing, because the working copy is unreadable without the server"
+      - "Commit locally and push the commits when the server returns"
+    explain: "A centralized checkout holds one version of the files. Log, diff against old revisions and commit all need the server, which is the gap distributed version control closes."
+
+  - id: e-clone-holds
+    question: "You clone a repository over the network. What has arrived on your disk?"
+    options:
+      - text: "The whole object database and the refs, so every commit in that history is local"
+        correct: true
+      - "The newest snapshot, with older ones fetched on demand"
+      - "The commits, but not the file contents until you check them out"
+      - "A link to the original repository, which every command follows"
+    explain: "A clone is a copy of the repository. That is why log, diff, blame, checkout and commit work with the origin switched off."
+
+  - id: e-needs-the-network
+    question: "Which of these needs to reach another repository?"
+    options:
+      - text: "`git push`"
+        correct: true
+      - "`git log`"
+      - "`git commit`"
+      - "`git diff HEAD~5`"
+    explain: "Only the commands that move objects between repositories — clone, fetch, pull, push — need the network. Everything else reads the local object database."
+
+  - id: e-why-git-written
+    question: "Why was Git written in 2005?"
+    options:
+      - text: "The Linux kernel lost access to BitKeeper, and no free tool could handle a project of that size and that many contributors"
+        correct: true
+      - "Subversion had just been discontinued"
+      - "Linus Torvalds wanted a graphical version control system"
+      - "CVS could not store binary files"
+    explain: "The replacement had to be fast, simple in design, strong at non-linear development, fully distributed and able to handle a project the size of the kernel."
+
+  - id: e-object-name
+    question: "What determines an object's name in Git?"
+    options:
+      - text: "A hash of the object's own content, so identical content always has the same name"
+        correct: true
+      - "A counter in the repository, incremented per object"
+      - "The file path plus the commit it belongs to"
+      - "The author and the timestamp"
+    explain: "Content addressing is why copying objects between repositories never renames them, and why a corrupted object is detectable."
+
+  - id: e-commit-contains
+    question: "What does a commit object itself contain?"
+    options:
+      - text: "A tree id, zero or more parent ids, the author and committer, and the message"
+        correct: true
+      - "A diff against its parent"
+      - "The full content of every file in the project"
+      - "The branch name it was made on"
+    explain: "The tree names the snapshot. Diffs are computed between trees when you ask for one, not stored."
+
+  - id: e-shared-blobs
+    question: "Two commits in a row, and only one of ten files changed. How many blobs does the second commit's tree point at?"
+    options:
+      - text: "Ten, nine of which are the same objects the first commit's tree points at"
+        correct: true
+      - "One, because a commit stores only what changed"
+      - "Ten new blobs, because a snapshot copies everything"
+      - "Ten, but the nine unchanged ones are stored as diffs"
+    explain: "A snapshot is complete and cheap at the same time, because unchanged content is the same object under the same name."
+
+  - id: e-reset-hard-object
+    question: "`git reset --hard HEAD~1` and the commit is gone from `git log`. What happened to the commit object?"
+    options:
+      - text: "Nothing: it is still in the object database, and the reflog still names it"
+        correct: true
+      - "It was deleted from `.git/objects`"
+      - "It was rewritten into its parent"
+      - "It moved to a holding area and will be deleted on the next commit"
+    explain: "Git adds objects rather than replacing them. Nothing is really lost until garbage collection expires an unreachable object, which is why `git reflog` is the first stop after a bad reset."
+
+  - id: e-build-options
+    question: "`git version --build-options` prints a `sizeof-long` field. What is it telling you?"
+    options:
+      - text: "How this build was compiled, which is the kind of detail a bug report needs"
+        correct: true
+      - "The maximum size of a repository this build can handle"
+      - "The size of the Git binary"
+      - "How long the version string is"
+    explain: "The build options describe the binary: its CPU, its compiled-in sizes and the machine it was built for. They matter when behaviour differs between two installations of the same version."
+
+  - id: e-help-a-external
+    question: "`git help -a` lists `filter-repo` and `lfs` under external commands, with no description. Why are they there at all?"
+    options:
+      - text: "Anything named `git-<something>` on your PATH is a Git command, so the listing finds them beside the built-ins"
+        correct: true
+      - "They are built in but undocumented"
+      - "They were installed by `git help` as plugins"
+      - "They are aliases defined in the global configuration"
+    explain: "The dispatch rule is the whole plugin system: `git foo` runs `git-foo` from PATH when there is no built-in by that name."
+
+  - id: e-help-offline
+    question: "On a machine with the `git` and `git-man` packages installed and no network, which of these fails?"
+    options:
+      - text: "`git help --web commit`, which opens the hosted documentation"
+        correct: true
+      - "`git help commit`"
+      - "`git commit -h`"
+      - "`git help -g`"
+    explain: "The manual pages come from the documentation package and are on the disk. Only the web form of help needs the internet."
+
+  - id: e-dash-h-vs-help
+    question: "You want the name of the flag that amends the last commit, without leaving the terminal or reading the whole manual page. What do you run?"
+    options:
+      - text: "`git commit -h`"
+        correct: true
+      - "`git help commit`"
+      - "`git help -a`"
+      - "`git commit --help --all`"
+    explain: "`-h` prints the option summary to the terminal. `git help <command>` opens the full manual page in the pager, which is the longer read."
+
+  - id: e-config-scopes
+    question: "Which file does `git config set --global user.email` write to?"
+    options:
+      - text: "`~/.gitconfig`, which applies to every repository this user works in"
+        correct: true
+      - "`.git/config` of the current repository"
+      - "`/etc/gitconfig`, for every user on the machine"
+      - "`~/.config/git/attributes`"
+    explain: "System, global and local are three files with increasing precedence: the machine, the user, and the one repository."
+
+  - id: e-local-wins
+    question: "The global email is `john@example.com` and this repository's local email is `bakery@example.com`. You change the global one. What does the next commit here record?"
+    options:
+      - text: "`bakery@example.com`, because the local setting still wins"
+        correct: true
+      - "The new global email, because global settings override repository settings"
+      - "Both addresses, one as author and one as committer"
+      - "Neither: Git refuses the commit while the two disagree"
+    explain: "Narrower wins. That is also why a stray local override is the usual reason a corrected global identity seems to be ignored."
+
+  - id: e-show-scope
+    question: "What does `git config list --show-origin --show-scope` add to a plain listing?"
+    options:
+      - text: "Which scope each value came from and which file it is written in"
+        correct: true
+      - "The default values Git would use for unset keys"
+      - "Only the values that differ from Git's defaults"
+      - "The command that set each value"
+    explain: "With several files in play, the useful question is not what a value is but where it came from, which is what those two flags answer."
+
+  - id: e-git-var
+    question: "What does `git var GIT_AUTHOR_IDENT` report?"
+    options:
+      - text: "The identity Git would actually use for a commit right now, assembled from the effective settings"
+        correct: true
+      - "The value of `user.name` in the global file"
+      - "The identity of the last commit's author"
+      - "The environment variables Git has exported"
+    explain: "It answers the question the configuration files only imply: after all the scopes and environment variables, who is this commit going to be by."
+
+  - id: e-init-default-branch
+    question: "What does setting `init.defaultBranch` to `main` change?"
+    options:
+      - text: "The branch name `git init` creates in new repositories from then on"
+        correct: true
+      - "The name of the current branch in every existing repository"
+      - "The branch `git clone` checks out"
+      - "The branch pushes go to by default"
+    explain: "It affects creation only. Existing repositories keep whatever branch they already have, and a clone checks out whatever the remote's HEAD points at."
+
+  - id: e-one-command-override
+    question: "You want one commit to be authored by a different identity, changing nothing in any configuration file. What do you use?"
+    options:
+      - text: "`git -c user.email=other@example.com commit -m ...`"
+        correct: true
+      - "`git config set --local user.email other@example.com`"
+      - "`git commit --author-only other@example.com`"
+      - "`GIT_CONFIG=other git commit -m ...`"
+    explain: "`git -c <key>=<value>` sets a value for exactly one command, above every file, and leaves nothing behind."
+
+  - id: e-init-existing-files
+    question: "You run `git init -b main` in a folder that already contains two files. What has Git recorded about those files?"
+    options:
+      - text: "Nothing: they are untracked until you add and commit them"
+        correct: true
+      - "Their current contents, as the first commit"
+      - "Their names, but not their contents"
+      - "Their contents in the index, ready to commit"
+    explain: "`git init` creates an empty repository beside the files. Nothing is recorded until an add and a commit say so."
+
+  - id: e-status-states
+    question: "`git status` shows a file under *Changes to be committed* and the same file under *Changes not staged for commit*. What does that mean?"
+    options:
+      - text: "Part of its current content is staged and there are later edits that are not"
+        correct: true
+      - "Git cannot decide which version to commit and the commit will fail"
+      - "The file is both tracked and untracked"
+      - "The file was staged, then deleted from the working tree"
+    explain: "Staging copies the content at that moment into the index. Edits afterwards live only in the working tree until you stage them too."
+
+  - id: e-partial-commit
+    question: "You stage `README.md`, leave `hours.txt` untracked, and run an ordinary `git commit -m`. What is in the snapshot?"
+    options:
+      - text: "`README.md` only, and `hours.txt` is still untracked afterwards"
+        correct: true
+      - "Both files, because a commit snapshots the whole folder"
+      - "Neither, because untracked files block a commit"
+      - "`README.md`, and `hours.txt` is deleted from the working tree"
+    explain: "A commit records the index. Untracked files are not in the index, so they are simply not part of the snapshot."
+
+  - id: e-log-entry-fields
+    question: "Which of these does a `git log` entry show that is *not* stored in the commit object?"
+    options:
+      - text: "The branch name the commit was made on"
+        correct: true
+      - "The author's name and email"
+      - "The commit message"
+      - "The commit's own object id"
+    explain: "Branches are refs pointing at commits, not fields inside them. Decorations in the log come from the refs that currently reach the commit."
+
+  - id: e-clone-local-path
+    question: "You clone a repository from a path on the same disk and then create a file in the clone without adding it. What does the clone hold?"
+    options:
+      - text: "The source's whole history, plus one untracked file of its own"
+        correct: true
+      - "A reference to the source repository and one untracked file"
+      - "The source's newest commit only"
+      - "Nothing until the first fetch"
+    explain: "A clone of a local path is still a clone: a full copy of the objects and refs, with its own working tree on top."
+
+  - id: e-three-diffs
+    question: "Plain `git diff` prints nothing, and `git diff --cached` shows a line. What is true?"
+    options:
+      - text: "The working file matches the index, and the index differs from HEAD"
+        correct: true
+      - "There is nothing to commit"
+      - "HEAD already has that line"
+      - "The file is untracked"
+    explain: "Each form compares one pair: plain diff is working tree against index, `--cached` is index against HEAD, and `git diff HEAD` is working tree against HEAD."
+
+  - id: e-diff-head
+    question: "Which comparison does `git diff HEAD` make?"
+    options:
+      - text: "The working tree against the last commit, staged and unstaged changes together"
+        correct: true
+      - "The index against the last commit"
+      - "The last commit against its parent"
+      - "The working tree against the index"
+    explain: "It is the form that answers *what has changed since the last commit*, whether or not it has been staged."
+
+  - id: e-commit-records-index
+    question: "HEAD has one line, the index has two, and the working file has three. What does an ordinary `git commit -m` record?"
+    options:
+      - text: "The two lines in the index, leaving the third in the working tree"
+        correct: true
+      - "All three lines, because the working tree is what gets committed"
+      - "One line, because the commit starts from HEAD"
+      - "Nothing, because the three disagree"
+    explain: "The index is the snapshot being built. After the commit, the working file is one line ahead of HEAD and `git diff` says so."
+
+  - id: e-restore-staged
+    question: "You staged a change and then ran `git restore --staged menu.txt`. What happened?"
+    options:
+      - text: "The index copy went back to HEAD's version, and the working file kept the change"
+        correct: true
+      - "The change was discarded from both the index and the working file"
+      - "The file became untracked"
+      - "The staged change was committed"
+    explain: "`--staged` acts on the index alone. Without it, `git restore` overwrites the working file, which is the destructive one."
+
+  - id: e-index-reference
+    question: "How do you read the content of `menu.txt` as it sits in the index, without touching the working file?"
+    options:
+      - text: "`git show :menu.txt`"
+        correct: true
+      - "`git show HEAD:menu.txt`"
+      - "`git diff --cached menu.txt`"
+      - "`cat .git/index`"
+    explain: "The empty stage prefix means the index. `HEAD:` reads the commit, and the index file itself is binary."
+
+  - id: e-git-c-flag
+    question: "What does `git -C ~/lab/bakery status` do?"
+    options:
+      - text: "Runs the command as if the shell were in that directory, leaving the shell where it is"
+        correct: true
+      - "Creates the repository if it does not exist"
+      - "Sets the configuration file to read"
+      - "Changes the shell's directory for the rest of the session"
+    explain: "It is the flag that makes Git scriptable from anywhere, and it comes before the subcommand because it is Git's own option."
+
+  - id: e-git-dir-work-tree
+    question: "When do you need `--git-dir` and `--work-tree` together?"
+    options:
+      - text: "When the metadata and the files it tracks are in two different places, such as a bare repository and a checkout elsewhere"
+        correct: true
+      - "Whenever you run Git from outside a repository"
+      - "To make a repository readable by another user"
+      - "To use a worktree created by `git worktree add`"
+    explain: "`--git-dir` names the repository and `--work-tree` names the files. Give one without the other and Git will assume the wrong half."
+
+  - id: e-double-dash
+    question: "A repository has a branch called `main` and a file called `main`. Which command shows the history of the file?"
+    options:
+      - text: "`git log --oneline -- main`"
+        correct: true
+      - "`git log --oneline main`"
+      - "`git log --oneline main --`"
+      - "`git log --oneline ./main --`"
+    explain: "`--` says that everything after it is a path. Without it Git resolves an ambiguous name as a revision first, and the error message tells you to use the separator."
+
+  - id: e-pathspec-quoting
+    question: "Why does `git ls-files -- '*.txt'` list nested text files when the shell's unquoted `*.txt` lists only the ones in the current directory?"
+    options:
+      - text: "Quoted, the pattern reaches Git, whose pathspecs match across directories; unquoted, the shell expands it first"
+        correct: true
+      - "Git always matches recursively, and the shell never does"
+      - "`ls-files` ignores the shell's arguments and reads the index instead"
+      - "The quotes make Git treat the pattern as a regular expression"
+    explain: "Whoever expands the pattern decides what it means. Quoting is how you choose Git's rules over the shell's."
+
+  - id: e-show-prefix
+    question: "You are two directories deep inside a repository. What does `git rev-parse --show-prefix` print?"
+    options:
+      - text: "The path from the repository root to where you are, with a trailing slash"
+        correct: true
+      - "The absolute path of the repository root"
+      - "The path of the `.git` directory"
+      - "Nothing, unless you are in a subdirectory of a bare repository"
+    explain: "`--show-toplevel` gives the root, `--show-prefix` gives where you are inside it, and `--git-dir` gives the metadata directory. Scripts use all three."
+
+  - id: e-top-anchored
+    question: "From inside a subdirectory, which pathspec means *the file `notes.txt` at the top of the repository*?"
+    options:
+      - text: "`:/notes.txt`"
+        correct: true
+      - "`/notes.txt`"
+      - "`notes.txt`"
+      - "`./notes.txt`"
+    explain: "The `:/` prefix anchors a pathspec at the repository root, which is what lets a script name a file without knowing where it was run from."
+
+  - id: e-cmd-init-main
+    kind: command
+    question: "Make the current folder a repository whose first branch is called `main`."
+    accept:
+      - git init -b main
+      - git init --initial-branch=main
+    pattern: '^git init (-b main|--initial-branch(=| )main)$'
+    explain: "Without the flag the name comes from `init.defaultBranch`, or from Git's built-in default when that is unset."
+
+  - id: e-cmd-global-email
+    kind: command
+    question: "Set the email address Git uses in every repository on this machine to `ada@yard.example`."
+    accept:
+      - git config set --global user.email ada@yard.example
+      - git config --global user.email ada@yard.example
+    pattern: '^git config (set )?--global user\.email ("?)ada@yard\.example\2$'
+    explain: "`git config set` is the modern spelling; the older form without `set` still works. `--global` is the user's file, `--local` would be this repository only."
+
+  - id: e-cmd-diff-cached
+    kind: command
+    question: "Show what is staged, as a comparison between the index and the last commit."
+    accept:
+      - git diff --cached
+      - git diff --staged
+    pattern: '^git diff (--cached|--staged)$'
+    explain: "The two flags are the same thing. Plain `git diff` would show the other half, the edits that are not staged."
+
+  - id: e-cmd-unstage
+    kind: command
+    question: "Take `menu.txt` out of the next snapshot while keeping your edits to the file."
+    accept:
+      - git restore --staged menu.txt
+      - git restore --staged -- menu.txt
+    pattern: '^git restore --staged (-- )?("?)menu\.txt\2$'
+    explain: "Without `--staged` the same command would overwrite your working file from the index, which is the one that loses work."
+
+  - id: e-cmd-status-elsewhere
+    kind: command
+    question: "Ask for the status of the repository at `~/lab/bakery` without changing your shell's directory."
+    accept:
+      - git -C ~/lab/bakery status
+      - git -C /home/learner/lab/bakery status
+    pattern: '^git -C (~|/home/learner)/lab/bakery status$'
+    explain: "`-C` is Git's own option and comes before the subcommand. It behaves as if the shell had moved there for one command."
+
+  - id: e-cmd-toplevel
+    kind: command
+    question: "Print the absolute path of the root of the repository you are in."
+    accept:
+      - git rev-parse --show-toplevel
+    pattern: '^git rev-parse --show-toplevel$'
+    explain: "This is the first line of most Git scripts, because every other path can be built from it."
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab`. Each task is a folder of its own, and the checks read the repository rather than your terminal, so finish a task before you prepare the next.
+  tasks:
+    - id: p-init
+      title: A folder that is not a repository yet
+      goal: |
+        `~/lab/exam-init` holds three files and no repository. Make it one, with `main` as its first and only branch, and record a single commit holding `prices.txt` and `hours.txt` and nothing else — `notes.tmp` is scratch and must still be untracked when you are done.
+
+        That commit must be authored by `Ada Lovelace <ada@yard.example>`, set for this repository only, and its message must be exactly `first prices and hours`.
+      hints:
+        - The branch name is an option to `git init`, and the sandbox has no `init.defaultBranch` set.
+        - This machine has no identity at all yet, so an unconfigured commit will refuse to run and tell you so.
+        - Set the identity with `git config set --local`, which writes to this repository's own `.git/config`.
+      folder: /home/learner/lab/exam-init
+      setup: |
+        [ -d /home/learner/lab/exam-init ] || {
+          mkdir -p /home/learner/lab/exam-init
+          cd /home/learner/lab/exam-init
+          printf 'bread 3.20\nbuns 1.80\n' > prices.txt
+          printf 'open 7 to 3\n' > hours.txt
+          printf 'ask about the oven\n' > notes.tmp
+        }
+      checks:
+        - name: It is a repository, and its branch is main
+          run: git -C /home/learner/lab/exam-init symbolic-ref --short HEAD
+          expect: main
+        - name: There is exactly one commit
+          run: git -C /home/learner/lab/exam-init rev-list --count HEAD
+          expect: "1"
+        - name: The snapshot holds the two files and nothing else
+          run: git -C /home/learner/lab/exam-init ls-tree -r --name-only HEAD
+          expect: |-
+            hours.txt
+            prices.txt
+        - name: The prices went in as they were
+          run: git -C /home/learner/lab/exam-init show HEAD:prices.txt
+          expect: |-
+            bread 3.20
+            buns 1.80
+        - name: The scratch file is still untracked
+          run: git -C /home/learner/lab/exam-init status --porcelain notes.tmp
+          expect: "?? notes.tmp"
+        - name: The commit is Ada's, with the message asked for
+          run: git -C /home/learner/lab/exam-init log -1 --format="%an <%ae> %s"
+          expect: Ada Lovelace <ada@yard.example> first prices and hours
+        - name: The identity was set for this repository, in its own config file
+          run: git -C /home/learner/lab/exam-init config get --local user.email
+          expect: ada@yard.example
+      solution: |
+        cd ~/lab/exam-init
+        git init -b main
+        git config set --local user.name "Ada Lovelace"
+        git config set --local user.email ada@yard.example
+        git add prices.txt hours.txt
+        git commit -m "first prices and hours"
+        git status --short
+
+    - id: p-identity
+      title: A project whose author keeps coming out wrong
+      goal: |
+        `~/lab/exam-config` is a repository with one commit and one staged change waiting. Somebody set a local identity in it long ago, and it is wrong.
+
+        Make this machine commit as `Ada Lovelace <ada@yard.example>` everywhere, from the user's own settings, and leave nothing in this repository overriding them. While you are there, set the editor Git opens to `nano` and make new repositories start on `main`, both for the user rather than for one project. Then record the staged change with the message `priced the loaves`, and prove the identity with `git var`.
+      hints:
+        - '`git config list --local --show-origin` shows what this repository is saying for itself.'
+        - A local key is removed with `git config unset --local <key>`, which leaves the global value to win.
+        - '`git var GIT_AUTHOR_IDENT` is the one answer that accounts for every scope at once.'
+      folder: /home/learner/lab/exam-config
+      setup: |
+        [ -d /home/learner/lab/exam-config ] || {
+          mkdir -p /home/learner/lab/exam-config
+          cd /home/learner/lab/exam-config
+          git init -q -b main
+          git config set --local user.name "Old Laptop"
+          git config set --local user.email old@example.invalid
+          printf 'bread 3.20\n' > prices.txt
+          git add prices.txt
+          git commit -q -m "a price list"
+          printf 'buns 1.80\n' >> prices.txt
+          git add prices.txt
+        }
+      checks:
+        - name: The user's own settings name Ada
+          run: |
+            git config get --global user.name
+            git config get --global user.email
+          expect: |-
+            Ada Lovelace
+            ada@yard.example
+        - name: The editor and the initial branch are set for the user too
+          run: |
+            git config get --global core.editor
+            git config get --global init.defaultBranch
+          expect: |-
+            nano
+            main
+        - name: Nothing in this repository overrides the identity any more
+          run: git -C /home/learner/lab/exam-config config list --local | grep -c "^user\."
+          expect: "0"
+        - name: Git says the author it would use is Ada
+          run: git -C /home/learner/lab/exam-config var GIT_AUTHOR_IDENT | sed -E "s/ [0-9]+ [+-][0-9]+$//"
+          expect: Ada Lovelace <ada@yard.example>
+        - name: The staged change was recorded under the message asked for
+          run: git -C /home/learner/lab/exam-config log -1 --format="%s %an <%ae>"
+          expect: priced the loaves Ada Lovelace <ada@yard.example>
+        - name: And it is the second commit, with both prices in it
+          run: |
+            git -C /home/learner/lab/exam-config rev-list --count HEAD
+            git -C /home/learner/lab/exam-config show HEAD:prices.txt
+          expect: |-
+            2
+            bread 3.20
+            buns 1.80
+        - name: The first commit is untouched, still by the old laptop
+          run: git -C /home/learner/lab/exam-config log -1 --format="%ae" HEAD~1
+          expect: old@example.invalid
+      solution: |
+        cd ~/lab/exam-config
+        git config set --global user.name "Ada Lovelace"
+        git config set --global user.email ada@yard.example
+        git config set --global core.editor nano
+        git config set --global init.defaultBranch main
+        git config unset --local user.name
+        git config unset --local user.email
+        git var GIT_AUTHOR_IDENT
+        git commit -m "priced the loaves"
+
+    - id: p-areas
+      title: One file in three versions at once
+      goal: |
+        `~/lab/exam-areas` has `menu.txt` with one line, `sourdough`, committed. Build the state the three areas make possible, prove it, then take it apart again.
+
+        First get to where HEAD has one line, the index has two — `sourdough` and `rye` — and the working file has three, with `spelt` last. While you are standing there, write the three versions out as evidence, each read from where it lives rather than copied from another file: HEAD's into `evidence-head.txt`, the index's into `evidence-index.txt`, the working tree's into `evidence-work.txt`. Leave all three untracked.
+
+        Then commit, so that the snapshot holds the two lines the index was holding and your third line survives in the working tree. Finally stage `spelt` and take it back out again without losing it, so that when you finish nothing is staged, the working file still has all three lines, and the repository has exactly two commits — of `menu.txt` alone, with no evidence file in either of them.
+      hints:
+        - Staging copies the file as it is at that moment. Edit, stage, then edit again.
+        - '`git show HEAD:menu.txt` reads the commit and `git show :menu.txt` reads the index, neither of them touching your file.'
+        - The command that unstages while keeping your edits is `git restore --staged`.
+      folder: /home/learner/lab/exam-areas
+      setup: |
+        [ -d /home/learner/lab/exam-areas ] || {
+          mkdir -p /home/learner/lab/exam-areas
+          cd /home/learner/lab/exam-areas
+          git init -q -b main
+          git config set --local user.name "Ada Lovelace"
+          git config set --local user.email ada@yard.example
+          printf 'sourdough\n' > menu.txt
+          git add menu.txt
+          git commit -q -m "one line of menu"
+        }
+      checks:
+        - name: There are exactly two commits
+          run: git -C /home/learner/lab/exam-areas rev-list --count HEAD
+          expect: "2"
+        - name: The snapshot that was committed is the two-line one
+          run: git -C /home/learner/lab/exam-areas show HEAD:menu.txt
+          expect: |-
+            sourdough
+            rye
+        - name: The working file still has all three lines
+          run: cat /home/learner/lab/exam-areas/menu.txt
+          expect: |-
+            sourdough
+            rye
+            spelt
+        - name: The evidence shows HEAD held one line at that moment
+          run: cat /home/learner/lab/exam-areas/evidence-head.txt
+          expect: sourdough
+        - name: The evidence shows the index held two
+          run: cat /home/learner/lab/exam-areas/evidence-index.txt
+          expect: |-
+            sourdough
+            rye
+        - name: And the working tree three
+          run: cat /home/learner/lab/exam-areas/evidence-work.txt
+          expect: |-
+            sourdough
+            rye
+            spelt
+        - name: Both commits hold the menu and nothing else
+          run: git -C /home/learner/lab/exam-areas log --format="%H" | while read c; do git -C /home/learner/lab/exam-areas ls-tree -r --name-only "$c"; done | sort | uniq -c | tr -s " " | sed "s/^ //"
+          expect: 2 menu.txt
+        - name: Nothing is staged, and the working tree is one line ahead of the commit
+          run: |
+            git -C /home/learner/lab/exam-areas diff --cached --name-only | wc -l
+            git -C /home/learner/lab/exam-areas diff --name-only
+          expect: |-
+            0
+            menu.txt
+      solution: |
+        cd ~/lab/exam-areas
+        printf 'rye\n' >> menu.txt
+        git add menu.txt
+        printf 'spelt\n' >> menu.txt
+        git show HEAD:menu.txt > evidence-head.txt
+        git show :menu.txt > evidence-index.txt
+        cat menu.txt > evidence-work.txt
+        git commit -m "rye on the menu"
+        git add menu.txt
+        git restore --staged menu.txt
+        git status --short
