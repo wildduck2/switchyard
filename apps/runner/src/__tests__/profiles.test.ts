@@ -188,8 +188,7 @@ it("ships the linux base's commands executable, and its settings as JSON", () =>
     "editor.fontWeight": "bold",
     "terminal.integrated.fontSize": 16,
   })
-  for (const k of ["editor.lineHeight", "terminal.integrated.fontFamily", "terminal.integrated.lineHeight"])
-    expect(Object.keys(settings)).not.toContain(k)
+  for (const k of ["editor.lineHeight", "terminal.integrated.fontFamily", "terminal.integrated.lineHeight"]) expect(Object.keys(settings)).not.toContain(k)
   expect(prepareScript(l.profile)).toMatch(/ fonts-jetbrains-mono$/m)
   // tsserver defaults to a 3 GB heap, which is more than a node's whole memory budget, so V8 grows
   // past what the machine has and the kernel kills it: VS Code reports that as "Channel closed".
