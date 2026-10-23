@@ -7,7 +7,7 @@
 # steps and the channel methods to do; 8: those too; 9: lesson 5's lerp, luma search, error and
 # panic docs and Debug impls, with the palette's swaps and the gradient's Debug to do; 10: those too;
 # 11: lesson 6's non_exhaustive error and Nearest, sealed writer state and package metadata, at
-# 0.2.1, with Nearest's private fields and the palette's lumas to do
+# 0.2.1, with Nearest's private fields and the palette's lumas to do; 12: those too, at 0.3.0
 tint() {
   [ -e /home/learner/lab/tint/Cargo.toml ] && return 0
   mkdir -p /home/learner/lab && cd /home/learner/lab && cargo new -q --lib --name tint tint && cd tint || return 1
@@ -1219,4 +1219,52 @@ patch('src/gpl.rs', 'impl<W, S> fmt::Debug for GplWriter<W, S> {\n    /// Shows 
 patch('Cargo.toml', 'edition = "2024"\n', 'edition = "2024"\ndescription = "Colors as red, green and blue levels, and named palettes of them."\nlicense = "MIT OR Apache-2.0"\n')
 patch('Cargo.toml', 'version = "0.1.0"\n', 'version = "0.2.1"\n')
 PY
+  [ "$1" -ge 12 ] || return 0
+  sed -i '/^pub struct Nearest {$/,/^}$/s/^    pub /    /' src/palette.rs
+  cat >> src/palette.rs <<'RS'
+
+impl Nearest {
+    /// Where the color is in the palette.
+    pub fn index(&self) -> usize {
+        self.index
+    }
+
+    /// The color.
+    pub fn color(&self) -> Rgb {
+        self.color
+    }
+
+    /// How far it is from the target, squared: the sum of the squares of the three levels'
+    /// differences.
+    pub fn distance(&self) -> u32 {
+        self.distance
+    }
+
+    /// How bright the color looks.
+    pub fn luma(&self) -> Luma {
+        self.luma
+    }
+}
+RS
+  sed -i 's/^version = "0.2.1"$/version = "0.3.0"/' Cargo.toml
+  cat >> src/palette.rs <<'RS'
+
+/// An iterator over how bright a palette's colors look, from [`Palette::lumas`].
+#[derive(Clone, Debug)]
+pub struct Lumas<'a>(std::slice::Iter<'a, Rgb>);
+
+impl Iterator for Lumas<'_> {
+    type Item = Luma;
+    fn next(&mut self) -> Option<Luma> {
+        self.0.next().map(Rgb::luma)
+    }
+}
+
+impl Palette {
+    /// How bright each color looks, in order.
+    pub fn lumas(&self) -> Lumas<'_> {
+        Lumas(self.colors.iter())
+    }
+}
+RS
 }
