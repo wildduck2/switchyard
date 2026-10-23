@@ -1,0 +1,608 @@
+id: embedding-git-exam
+title: "[[embedding-git]] exam: Embedding Git in applications"
+intro: |
+  The practical part asks you to build a repository that preserves awkward names, investigate a repository format before opening it with a library, and leave a small inspection endpoint with explicit revision and path checks.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-argv-shell-expansion
+    question: "An application asks for the history of `a $HOME file.txt`. Why can `shell=True` make the request fail?"
+    options:
+      - text: "The shell expands `$HOME` and splits the spaces before Git receives the arguments"
+        correct: true
+      - "Git expands `$HOME` after it receives the path, even when the path is one argument"
+      - "The shell changes the repository named by `-C` to the user's home directory"
+      - "Git rejects every path containing a dollar sign"
+    explain: "A shell is a second parser: variable expansion and word splitting change the argument list. Passing an argument vector sends the filename intact."
+
+  - id: e-list-arguments
+    question: "Which subprocess form keeps spaces and shell metacharacters in a path as one argument?"
+    options:
+      - text: "A list such as `[GIT, '-C', repo, 'log', '--', name]` with no shell"
+        correct: true
+      - "A command string with `shell=True`, because the shell quotes each variable automatically"
+      - "A command string with `shell=False`, because Git parses whitespace in strings"
+      - "A list with `shell=True`, because the shell leaves list elements untouched"
+    explain: "The list form avoids the shell parser. A shell command string needs quoting and can expand `$`, `*` and other syntax."
+
+  - id: e-porcelain-v2-z
+    question: "Why does the status harness ask for `git status --porcelain=v2 -z`?"
+    options:
+      - text: "Version 2 has documented record types, and NUL separators cannot be confused with legal path bytes"
+        correct: true
+      - "Version 2 prints one record per changed file, including only UTF-8 paths"
+      - "`-z` sorts records and makes rename records disappear"
+      - "Version 2 includes the full contents of each changed file"
+    explain: "The format is stable and typed by its first character; `-z` safely delimits names. A rename still contributes a second record for the old path."
+
+  - id: e-status-rename-records
+    question: "The lesson's status output has a `2 R.` record ending in `renamed.txt`, followed by `core.txt`. What is `core.txt`?"
+    options:
+      - text: "The old path carried by the rename record"
+        correct: true
+      - "A fourth changed file, separate from the rename"
+      - "The destination path repeated as a checksum"
+      - "A status header that must be discarded before parsing"
+    explain: "A rename record contains the new name, then a separate NUL-delimited record contains the original name. The parser advances past that second record."
+
+  - id: e-cat-file-batch-body
+    question: "A `cat-file --batch` header reports a blob size of 24. How many body bytes should a reader consume before consuming the protocol newline?"
+    options:
+      - text: "Exactly 24 bytes"
+        correct: true
+      - "23 bytes, because the final newline is part of the blob"
+      - "Until the next newline, regardless of the size"
+      - "The whole response, because every object body is text"
+    explain: "The body can be binary, so read the declared byte count, then consume one protocol newline."
+
+  - id: e-cat-file-missing
+    question: "What does `git cat-file --batch-check` write for an object name that is absent?"
+    options:
+      - text: "`nosuchthing missing`"
+        correct: true
+      - "An empty line and exit status 128"
+      - "A zero size with type `blob`"
+      - "The missing name followed by the repository path"
+    explain: "Both batch forms answer with `<name> missing` for an absent object; `--batch-check` omits object bodies."
+
+  - id: e-exit-one-answer
+    question: "The harness runs `git cat-file -e` for an absent but well-formed object and gets status 1 with no output. How should the application treat that?"
+    options:
+      - text: "As the answer that the object is absent, not as a Git execution failure"
+        correct: true
+      - "As a fatal repository error equivalent to status 128"
+      - "As success, because `-e` prints nothing when the object exists"
+      - "As a request to retry with `git fsck`"
+    explain: "For this check, status 0 means present and 1 means absent. Status 128 is the example of Git refusing to run because the repository path does not exist."
+
+  - id: e-poll-readonly-index
+    question: "A status bar polls a shared repository. Which environment setting prevents a read from refreshing and writing the index?"
+    options:
+      - text: "`GIT_OPTIONAL_LOCKS=0`"
+        correct: true
+      - "`GIT_TERMINAL_PROMPT=0`"
+      - "`GIT_PAGER=cat`"
+      - "`LC_ALL=C`"
+    explain: "`GIT_OPTIONAL_LOCKS=0` prevents optional index writes during reads. The other settings suppress prompts, choose pager output, and stabilise message language."
+
+  - id: e-command-cached-object-check
+    kind: command
+    question: "Write a command that checks a list of object names from standard input and prints headers without object bodies."
+    accept:
+      - git cat-file --batch-check
+    pattern: '^git cat-file --batch-check$'
+    explain: "`--batch-check` reads object names from standard input and prints type and size headers without bodies."
+
+  - id: e-dulwich-head-bytes
+    question: "In the Dulwich inspection program, what does `Repo.head()` return?"
+    options:
+      - text: "The object id of HEAD as ASCII bytes"
+        correct: true
+      - "A decoded hexadecimal string"
+      - "A parsed commit object with its tree already loaded"
+      - "The current branch name as Unicode text"
+    explain: "Dulwich uses bytes for object ids, reference names, paths and messages. Decode only when a text representation is needed."
+
+  - id: e-dulwich-refs
+    question: "What does `Repo.get_refs()` return according to the lesson?"
+    options:
+      - text: "A dictionary of all reference names and ids, without loose-versus-packed distinction"
+        correct: true
+      - "Only local branch names, in creation order"
+      - "A list of refs that point directly to blobs"
+      - "The packed-refs file as raw bytes"
+    explain: "The method returns the whole reference namespace as a dictionary. The lesson notes no filtering, ordering guarantee, or distinction between loose and packed entries."
+
+  - id: e-tree-immutable
+    question: "A library changes one file deep in a directory tree. Which object model does the lesson describe?"
+    options:
+      - text: "Write a new blob and new tree objects along the changed directory path"
+        correct: true
+      - "Edit the existing tree object in place and keep its id"
+      - "Store a diff in the commit and leave every tree unchanged"
+      - "Move the branch first, then rewrite the old tree object"
+    explain: "Git objects are immutable. A changed directory needs a new tree, and each parent directory above it needs a new tree too."
+
+  - id: e-library-branch-ref
+    question: "A Dulwich script has written a commit object. Which operation moves `main` to it?"
+    options:
+      - text: "Assign the commit id to `r.refs[b'refs/heads/main']`"
+        correct: true
+      - "Call `r.object_store.add_object` on the branch name"
+      - "Rewrite the commit's parent id to the new id"
+      - "Set the commit's tree to `refs/heads/main`"
+    explain: "Objects enter the store separately from refs. Moving a branch means assigning the new commit id to that ref."
+
+  - id: e-library-index-mismatch
+    question: "A low-level library moves the branch to a commit with new `core.txt` content, but Git status shows `M  core.txt`. Why?"
+    options:
+      - text: "The branch moved, while the index and working file still contain the old content"
+        correct: true
+      - "The library wrote the new content only to the index, but left HEAD unchanged"
+      - "The status format treats every new commit as a staged modification"
+      - "The object id changed because the commit timestamp was not fixed"
+    explain: "Writing objects and moving a ref do not maintain a checkout. `git reset --hard HEAD` brings its index and working file into line with the new tip."
+
+  - id: e-dulwich-fetch-refs
+    question: "After `porcelain.fetch` from an absolute local path, the wanted objects exist but `origin/main` still has its old id. What remains to do?"
+    options:
+      - text: "Update the remote-tracking ref explicitly"
+        correct: true
+      - "Run `git add` so the index learns the new objects"
+      - "Rewrite the remote's bare HEAD to the new commit"
+      - "Run `git reset --hard` to make fetch update the ref"
+    explain: "The fetch transfers objects and reports the remote refs, but this Dulwich flow leaves updating `refs/remotes/origin/main` to the caller."
+
+  - id: e-dulwich-relative-remote
+    question: "Why does the lesson's `porcelain.fetch(r, 'origin')` fail from a different working directory?"
+    options:
+      - text: "The configured relative URL is resolved from the process working directory in this example"
+        correct: true
+      - "Dulwich refuses every configured remote name"
+      - "A bare repository cannot be fetched by a library"
+      - "The remote-tracking branch is missing, so the object store cannot open"
+    explain: "The configured URL is `../origin.git`; this call resolves it relative to the process directory, so the absolute path succeeds."
+
+  - id: e-dulwich-describe-prefix
+    question: "The example prints `g528a97d` for Dulwich `porcelain.describe` and `528a97d` for `git describe --always`. What explains the difference?"
+    options:
+      - text: "Dulwich emits the `g` prefix even when there is no tag prefix"
+        correct: true
+      - "Dulwich is reporting a different commit object"
+      - "Git always strips the leading character from an object id"
+      - "The `g` means the Dulwich result is a branch name"
+    explain: "The commit data agrees. The presentation differs: Git uses `g` in a tag distance suffix, while this Dulwich result includes it without a tag."
+
+  - id: e-command-verify-commit
+    kind: command
+    question: "Write the Git command used in this module to check quietly that a revision resolves to a commit, with revision options terminated."
+    accept:
+      - git rev-parse --verify --quiet --end-of-options 'HEAD^{commit}'
+      - 'git rev-parse --verify --quiet --end-of-options "HEAD^{commit}"'
+    pattern: '^git rev-parse --verify --quiet --end-of-options (HEAD\^\{commit\}|''HEAD\^\{commit\}''|"HEAD\^\{commit\}")$'
+    explain: "`--verify --quiet --end-of-options` validates the supplied revision and stops its text being parsed as a rev-parse option; `^{commit}` requires commit type."
+
+  - id: e-library-boundary-choice
+    question: "A service must honour Git hooks, configuration, filters and authentication helpers exactly as installed for a repository. Which boundary best matches the comparison lesson?"
+    options:
+      - text: "Use the Git executable as a subprocess when its complete behaviour is required"
+        correct: true
+      - "Use any library, because every library runs every Git hook and helper"
+      - "Use Dulwich, because a pure Python implementation delegates to Git for all repository behaviour"
+      - "Read `.git` files directly, because configuration and hooks are stored in commit objects"
+    explain: "Libraries reimplement selected behaviour and can diverge. A subprocess uses Git's own implementation and is the safer boundary when those behaviours matter."
+
+  - id: e-library-format-version
+    question: "A repository has `core.repositoryFormatVersion` 1 and an extension the library does not understand. What should a compatibility gate do?"
+    options:
+      - text: "Route it to Git rather than opening it with that library"
+        correct: true
+      - "Ignore all extensions when the version is 1"
+      - "Delete the extension from config before opening"
+      - "Convert the repository to SHA-1 by rewriting the config value"
+    explain: "Format version 1 signals extensions can change repository interpretation. The lesson's gate checks every extension and chooses the subprocess for an unknown one."
+
+  - id: e-sha256-object-ids
+    question: "What changes in the lesson's SHA-256 fixture compared with the plain fixture?"
+    options:
+      - text: "The object ids are longer because the repository uses a different object hash format"
+        correct: true
+      - "The commit message is stored outside the object database"
+      - "The branch ref is stored only in a loose file"
+      - "The repository becomes a partial clone automatically"
+    explain: "The `objectFormat` extension selects SHA-256, changing object id length. It does not by itself imply partial clone or a different commit model."
+
+  - id: e-reftable-storage
+    question: "In the reftable fixture, what does the lesson show about refs on disk?"
+    options:
+      - text: "The usual loose `refs/heads/main` file is absent because refs use reftable storage"
+        correct: true
+      - "HEAD is absent because reftable stores no current branch"
+      - "Refs are written into the commit object instead of repository metadata"
+      - "The `.git/refs` directory contains a copy of every object"
+    explain: "With reftable, refs are stored in the reftable files rather than as the usual loose branch file. Git still resolves HEAD normally."
+
+  - id: e-library-format-gate
+    question: "The lesson's Dulwich gate lists `objectformat`, `refstorage` and `worktreeconfig` as understood extensions. Which setting makes the gate choose the subprocess?"
+    options:
+      - text: "An extension name or value outside the allow-list"
+        correct: true
+      - "Any repository with format version 1, even if all extensions are understood"
+      - "A SHA-256 object format, because no library can read it"
+      - "A `main` branch, because branches need Git to resolve"
+    explain: "The gate permits the listed extensions and known values. It returns the subprocess route for an extension it does not understand."
+
+  - id: e-library-performance-batch
+    question: "The benchmark compares a process per object, one `cat-file --batch-check` process, and one library process. What is the central cost it demonstrates?"
+    options:
+      - text: "Starting a process for each question can cost more than keeping one process alive for a batch"
+        correct: true
+      - "A batch command creates a separate process for every input line"
+      - "A library always runs faster than Git for every repository operation"
+      - "Git cannot inspect more than one object per process"
+    explain: "The benchmark measures three shapes for the same 100 queries. Its point is process startup overhead, not a universal ranking of every library and workload."
+
+  - id: e-command-reftable-info
+    kind: command
+    question: "Write the Git command from the lesson that reports repository format and extensions."
+    accept:
+      - git -C plain repo info --all
+    pattern: '^git -C plain repo info --all$'
+    explain: "`git repo info --all` prints repository format details, including the active extensions shown in the compatibility fixtures."
+
+  - id: e-library-hooks
+    question: "The `hooks` fixture has `core.hooksPath` set to `policy`. What happens when Git and the library porcelain try to commit with the refusing pre-commit hook?"
+    options:
+      - text: "Git refuses, and the Dulwich porcelain commit also refuses by raising a hook error"
+        correct: true
+      - "Git refuses, but the library always bypasses hooks"
+      - "Git commits, but the library refuses because it cannot read hook paths"
+      - "Both commit because only server-side hooks can refuse a commit"
+    explain: "The lesson runs the actual fixture: Git exits 1, and Dulwich raises `CommitError` naming the hook and non-zero status. Hook behaviour must be probed for the library version in use."
+
+  - id: e-library-eol
+    question: "A library adds CRLF bytes to a repository with `* text=auto`. What difference does the lesson show?"
+    options:
+      - text: "Git applies its clean conversion, while the library writes the bytes it was given"
+        correct: true
+      - "The library always converts CRLF to LF because it reads `.gitattributes`"
+      - "Both store CRLF because committed blobs preserve working-tree bytes"
+      - "Git rejects the file until `core.autocrlf` is enabled"
+    explain: "The fixture demonstrates that the library does not implement Git's text conversion there; the committed blob can differ from Git's normalized content."
+
+  - id: e-library-clean-filter
+    question: "In the filter fixture, a file named `shouted.txt` has a configured clean filter. What does the library example show?"
+    options:
+      - text: "The library does not run that clean filter, so its blob can differ from Git's cleaned blob"
+        correct: true
+      - "The library invokes the configured filter process as part of every add"
+      - "Git ignores clean filters for files added by a library"
+      - "The filter changes only the displayed `git status` text"
+    explain: "The lesson contrasts Git's `filter.upper.clean` result with the bytes added directly by the library. Do not assume a library runs Git filters."
+
+  - id: e-library-ignore
+    question: "`git add local.env` refuses because the path is ignored. What does the library add example teach?"
+    options:
+      - text: "A library may add the ignored path without Git's refusal, so ignore policy must be checked explicitly"
+        correct: true
+      - "Ignored files are not stored in the working tree and cannot be added by any API"
+      - "Git and every library return the same ignored-path error"
+      - "The ignore rule is enforced only after a commit is made"
+    explain: "The fixture shows Git's refusal and the library's silence. The caller must decide whether to reproduce Git's ignore policy."
+
+  - id: e-signature-header
+    question: "A commit object contains a `gpgsig` header. What does the lesson say that header proves?"
+    options:
+      - text: "Only that signature data is present; verification still needs `git verify-commit` and a trusted key context"
+        correct: true
+      - "That the signature is valid and the signer is trusted"
+      - "That the commit was created by the Git command line"
+      - "That every library will verify the signature when reading the commit"
+    explain: "A signature-shaped header is not validation. The lesson uses Git's `verify-commit` and signature status to make that distinction."
+
+  - id: e-credential-helper-protocol
+    question: "What does a Git credential helper do in the lesson's fixture?"
+    options:
+      - text: "It participates in a protocol that reads fields such as protocol, host and path and returns credential fields"
+        correct: true
+      - "It reads a password from the commit message"
+      - "It is a file format that every library loads automatically"
+      - "It stores credentials in `.git/objects` under the remote name"
+    explain: "Credentials are exchanged through the helper protocol, not merely read from one standard file. A library may need explicit support or a callback."
+
+  - id: e-credential-http-path
+    question: "What changes when `credential.useHttpPath` is enabled in the example?"
+    options:
+      - text: "The credential query includes the repository path, allowing credentials to differ by path on one host"
+        correct: true
+      - "Git drops the host and matches credentials only by repository name"
+      - "The helper receives the password before it receives the protocol"
+      - "Credentials are stored in each commit under the path header"
+    explain: "By default the helper's matching is host-oriented; enabling `useHttpPath` includes the URL path in the credential context."
+
+  - id: e-command-credential-use-path
+    kind: command
+    question: "Write the command that enables URL-path matching for credentials in the current repository."
+    accept:
+      - git -C client config set credential.useHttpPath true
+    pattern: '^git -C client config set credential\.useHttpPath true$'
+    explain: "This local setting makes the path part of the credential helper context."
+
+  - id: e-contract-allow-list
+    question: "Why does the endpoint map a repository name through an `ALLOWED` dictionary?"
+    options:
+      - text: "It restricts callers to known repositories instead of treating an untrusted name as a filesystem path"
+        correct: true
+      - "It converts a revision into an object id"
+      - "It makes `os.path.join` safe for every possible input"
+      - "It permits Git options to be passed as repository names"
+    explain: "The lesson shows that joining an attacker-controlled name can escape the base directory. An allow-list avoids deriving a path from that name."
+
+  - id: e-contract-end-options
+    question: "Why does the endpoint put `--end-of-options` before an untrusted revision in `git rev-parse`?"
+    options:
+      - text: "It prevents revision text beginning with a dash from being interpreted as a command option"
+        correct: true
+      - "It tells Git to treat every revision as a pathspec"
+      - "It forces the revision to name a branch rather than a tag"
+      - "It permits multiple revisions in one verification call"
+    explain: "The lesson demonstrates that `--show-toplevel` can be consumed as an option when supplied as the alleged revision. `--end-of-options` closes that option channel."
+
+  - id: e-contract-commit-type
+    question: "Why does the endpoint validate `revision + '^{commit}'`?"
+    options:
+      - text: "It requires the resolved object to be a commit, not merely any object"
+        correct: true
+      - "It converts a path into a tree id"
+      - "It follows the commit's first parent"
+      - "It accepts only annotated tags"
+    explain: "`^{commit}` asks Git to peel and verify the result as a commit. A blob object id must not pass as a revision for this endpoint."
+
+  - id: e-contract-path-rejection
+    question: "Which path does the endpoint reject before asking Git to resolve it?"
+    options:
+      - text: "A path containing a `..` component"
+        correct: true
+      - "A path naming a tracked file in a subdirectory"
+      - "A path with a slash between ordinary components"
+      - "A path that names a blob in the commit"
+    explain: "The endpoint rejects absolute paths, `..` components and the empty string. Normal repository-relative paths such as `docs/readme.md` remain valid."
+
+  - id: e-contract-path-object
+    question: "What does `git rev-parse --verify <commit>:<path>` provide to the endpoint?"
+    options:
+      - text: "The object id for that path in the selected commit, if it exists"
+        correct: true
+      - "The file contents decoded as UTF-8"
+      - "The working-tree path after filters have run"
+      - "The branch containing the path"
+    explain: "The `<rev>:<path>` syntax resolves a path inside a tree to its object id. The endpoint can then ask `cat-file` for its size."
+
+  - id: e-contract-size-limit
+    question: "The example endpoint reports `too-large` when the blob size exceeds `LIMIT`. Which tool supplies the size?"
+    options:
+      - text: "`git cat-file -s`"
+        correct: true
+      - "`git status --porcelain=v2 -z`"
+      - "`git rev-parse --show-prefix`"
+      - "`git ls-files --stage`"
+    explain: "After resolving the blob id, `git cat-file -s` returns its size; the endpoint compares that number to its configured limit."
+
+  - id: e-contract-invalid-revision
+    question: "The endpoint verifies an object as `^{commit}` and Git returns status 1. Which response category does the lesson's endpoint use?"
+    options:
+      - text: "`no-such-revision`"
+        correct: true
+      - "`bad-path`"
+      - "`no-such-object`"
+      - "`too-large`"
+    explain: "A failed typed revision lookup is classified before path lookup, as `no-such-revision`. The status is an expected negative answer."
+
+  - id: e-contract-error-boundary
+    question: "Why does the endpoint discard Git's raw standard error and return its own categories?"
+    options:
+      - text: "Git errors can expose local details and vary; the endpoint should return stable, controlled results"
+        correct: true
+      - "Standard error always contains the requested file contents"
+      - "Git writes all successful object ids to standard error"
+      - "The endpoint needs standard error to distinguish SHA-1 from SHA-256"
+    explain: "The contract maps failures to its own result names and suppresses raw Git error text. That keeps the API stable and avoids forwarding internal paths."
+
+  - id: e-command-path-object
+    kind: command
+    question: "Write the Git command from the lesson that quietly verifies that `HEAD` resolves to a commit and treats the following text as a revision."
+    accept:
+      - git rev-parse --verify --quiet --end-of-options 'HEAD^{commit}'
+      - 'git rev-parse --verify --quiet --end-of-options "HEAD^{commit}"'
+    pattern: '^git rev-parse --verify --quiet --end-of-options (HEAD\^\{commit\}|''HEAD\^\{commit\}''|"HEAD\^\{commit\}")$'
+    explain: "The endpoint uses the typed suffix with `--verify --quiet --end-of-options` to validate a commit revision without option injection or diagnostic output."
+
+practical:
+  tasks:
+    - id: p-awkward-path-history
+      title: Awkward path history
+      goal: |
+        Build a repository in `/home/learner/lab/exam-paths` on branch `main`. Set the local identity to `Ada Lovelace` and `ada@yard.example` before committing. Track a file named `a $HOME file.txt` containing `first line`, commit it as `record awkward path`, then append `second line` and commit as `extend awkward path`. The working tree must finish clean.
+      hints:
+        - "Use `git init -b` and `git -C` to keep each command pointed at the repository."
+        - "Quote the filename so the shell passes its dollar sign and spaces literally."
+        - "Use `git log --oneline` to check the two commit subjects."
+      folder: /home/learner/lab/exam-paths/repo
+      setup: |
+        [ -d /home/learner/lab/exam-paths/repo ] || {
+          mkdir -p /home/learner/lab/exam-paths/repo
+          cd /home/learner/lab/exam-paths/repo
+          git init -q -b main
+          git config set --local user.name 'Ada Lovelace'
+          git config set --local user.email ada@yard.example
+        }
+      checks:
+        - name: The repository keeps main and records the second change
+          run: git -C /home/learner/lab/exam-paths/repo branch --show-current; git -C /home/learner/lab/exam-paths/repo log -1 --format=%s
+          expect: |
+            main
+            extend awkward path
+        - name: The file history records both stages of the note
+          run: git -C /home/learner/lab/exam-paths/repo log -2 --format=%s -- 'a $HOME file.txt'
+          expect: |
+            extend awkward path
+            record awkward path
+        - name: The first snapshot contains the opening line
+          run: git -C /home/learner/lab/exam-paths/repo show HEAD~1:'a $HOME file.txt'
+          expect: first line
+        - name: The latest snapshot contains both lines
+          run: git -C /home/learner/lab/exam-paths/repo show HEAD:'a $HOME file.txt'
+          expect: |
+            first line
+            second line
+        - name: Both commits use Ada Lovelace as author
+          run: git -C /home/learner/lab/exam-paths/repo log -2 --format=%an
+          expect: |
+            Ada Lovelace
+            Ada Lovelace
+        - name: Both commits use the requested email
+          run: git -C /home/learner/lab/exam-paths/repo log -2 --format=%ae
+          expect: |
+            ada@yard.example
+            ada@yard.example
+        - name: The finished repository has no pending changes
+          run: git -C /home/learner/lab/exam-paths/repo status --short; git -C /home/learner/lab/exam-paths/repo log -1 --format=%s
+          expect: extend awkward path
+      solution: |
+        cd ~/lab/exam-paths/repo
+        printf 'first line\n' > 'a $HOME file.txt'
+        git add -- 'a $HOME file.txt'
+        git commit -m 'record awkward path'
+        printf 'second line\n' >> 'a $HOME file.txt'
+        git add -- 'a $HOME file.txt'
+        git commit -m 'extend awkward path'
+
+    - id: p-format-gate
+      title: Repository format gate
+      goal: |
+        In `/home/learner/lab/exam-format`, keep two independent repositories called `plain` and `extended`. Set both local identities to `Ada Lovelace <ada@yard.example>`. Each repository must contain `core.txt` with exactly `alpha`, `beta`, and `gamma` on separate lines, committed as `fixture import` on branch `main`.
+
+        The `extended` repository must use reftable reference storage, with `core.repositoryFormatVersion=1`. Leave both repositories clean. The project now has two supported repository layouts to compare before choosing a library, and Git can inspect either one.
+      hints:
+        - "Use `git init -b main` to create each repository with the requested first branch."
+        - "Use `git init --ref-format=reftable` for the alternate reference layout."
+        - "Compare `git repo info --all` and `git rev-parse HEAD` across the repositories."
+      folder: /home/learner/lab/exam-format
+      setup: |
+        [ -d /home/learner/lab/exam-format ] || {
+          mkdir -p /home/learner/lab/exam-format/plain /home/learner/lab/exam-format/extended
+        }
+      checks:
+        - name: The plain repository contains the fixed source lines
+          run: git -C /home/learner/lab/exam-format/plain show HEAD:core.txt
+          expect: |
+            alpha
+            beta
+            gamma
+        - name: The extended repository contains the same fixed source lines
+          run: git -C /home/learner/lab/exam-format/extended show HEAD:core.txt
+          expect: |
+            alpha
+            beta
+            gamma
+        - name: The plain repository starts on main and has its fixture commit
+          run: git -C /home/learner/lab/exam-format/plain branch --show-current; git -C /home/learner/lab/exam-format/plain log -1 --format=%s
+          expect: |
+            main
+            fixture import
+        - name: The extended repository starts on main and has its fixture commit
+          run: git -C /home/learner/lab/exam-format/extended branch --show-current; git -C /home/learner/lab/exam-format/extended log -1 --format=%s
+          expect: |
+            main
+            fixture import
+        - name: The plain repository records the requested identity
+          run: git -C /home/learner/lab/exam-format/plain log -1 --format=%an%x20%ae
+          expect: Ada Lovelace ada@yard.example
+        - name: The extended repository uses reftable storage
+          run: git -C /home/learner/lab/exam-format/extended repo info --all | grep '^references.format='
+          expect: references.format=reftable
+        - name: The extended repository declares format version one
+          run: git -C /home/learner/lab/exam-format/extended config get --local core.repositoryFormatVersion
+          expect: '1'
+        - name: Both repositories finish clean after their fixture commits
+          run: git -C /home/learner/lab/exam-format/plain status --short; git -C /home/learner/lab/exam-format/plain log -1 --format=%an%x20%ae; git -C /home/learner/lab/exam-format/extended status --short; git -C /home/learner/lab/exam-format/extended log -1 --format=%an%x20%ae
+          expect: |
+            Ada Lovelace ada@yard.example
+            Ada Lovelace ada@yard.example
+      solution: |
+        cd ~/lab/exam-format
+        git init -q -b main plain
+        git -C /home/learner/lab/exam-format/plain config set --local user.name 'Ada Lovelace'
+        git -C /home/learner/lab/exam-format/plain config set --local user.email ada@yard.example
+        printf 'alpha\nbeta\ngamma\n' > /home/learner/lab/exam-format/plain/core.txt
+        git -C /home/learner/lab/exam-format/plain add core.txt
+        git -C /home/learner/lab/exam-format/plain commit -m 'fixture import'
+        git init -q -b main --ref-format=reftable extended
+        git -C /home/learner/lab/exam-format/extended config set --local user.name 'Ada Lovelace'
+        git -C /home/learner/lab/exam-format/extended config set --local user.email ada@yard.example
+        printf 'alpha\nbeta\ngamma\n' > /home/learner/lab/exam-format/extended/core.txt
+        git -C /home/learner/lab/exam-format/extended add core.txt
+        git -C /home/learner/lab/exam-format/extended commit -m 'fixture import'
+
+
+    - id: p-inspection-contract
+      title: Inspection contract
+      goal: |
+        In `/home/learner/lab/exam-contract`, create a repository on `main` with local identity `Ada Lovelace <ada@yard.example>`. Commit `docs/readme.md` with the exact contents `Repository notes` followed by a newline, using the message `add repository notes`. Also commit `core.txt` containing `alpha` followed by a newline, using the message `add core file`.
+
+        Leave the repository clean. Its two commits must be in the stated order, so `HEAD^{commit}` resolves to the second commit and `HEAD:docs/readme.md` resolves to the README blob. These are the known inputs an inspection endpoint can validate with typed revisions and repository-relative paths.
+      hints:
+        - "Use `git rev-parse --verify --quiet --end-of-options` to validate a typed revision."
+        - "Use `git cat-file -e` to check the path expression `HEAD:docs/readme.md`."
+        - "`git log -2 --format=%s` shows the two exact subjects."
+      folder: /home/learner/lab/exam-contract
+      setup: |
+        [ -d /home/learner/lab/exam-contract ] || {
+          mkdir -p /home/learner/lab/exam-contract
+          cd /home/learner/lab/exam-contract
+          git init -q -b main
+          git config set --local user.name 'Ada Lovelace'
+          git config set --local user.email ada@yard.example
+        }
+      checks:
+        - name: The inspection repository uses main and has its second commit
+          run: git -C /home/learner/lab/exam-contract branch --show-current; git -C /home/learner/lab/exam-contract log -1 --format=%s
+          expect: |
+            main
+            add core file
+        - name: The README path resolves in the latest commit
+          run: git -C /home/learner/lab/exam-contract cat-file -e HEAD:docs/readme.md; git -C /home/learner/lab/exam-contract cat-file -t HEAD:docs/readme.md
+          expect: blob
+        - name: The README has the required committed contents
+          run: git -C /home/learner/lab/exam-contract show HEAD:docs/readme.md
+          expect: Repository notes
+        - name: The core path resolves to a blob
+          run: git -C /home/learner/lab/exam-contract cat-file -t HEAD:core.txt
+          expect: blob
+        - name: The endpoint revision is typed as a commit
+          run: git -C /home/learner/lab/exam-contract rev-parse --verify --quiet --end-of-options 'HEAD^{commit}' >/dev/null && git -C /home/learner/lab/exam-contract cat-file -t HEAD
+          expect: commit
+        - name: Both commits have the required subjects in order
+          run: git -C /home/learner/lab/exam-contract log -2 --format=%s
+          expect: |
+            add core file
+            add repository notes
+        - name: The commits use the requested identity
+          run: git -C /home/learner/lab/exam-contract log -2 --format=%an%x20%ae
+          expect: |
+            Ada Lovelace ada@yard.example
+            Ada Lovelace ada@yard.example
+        - name: The inspection repository finishes clean
+          run: git -C /home/learner/lab/exam-contract status --short; git -C /home/learner/lab/exam-contract log -1 --format=%s
+          expect: add core file
+      solution: |
+        cd ~/lab/exam-contract
+        mkdir -p docs
+        printf 'Repository notes\n' > docs/readme.md
+        git add docs/readme.md
+        git commit -m 'add repository notes'
+        printf 'alpha\n' > core.txt
+        git add core.txt
+        git commit -m 'add core file'
