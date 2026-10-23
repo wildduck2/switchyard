@@ -448,16 +448,17 @@ title: Redact a trace before sharing it
 goal: |
   `~/lab/protocols-and-negotiation/safe` holds the same lab with the adapter on port 8185.
 
-  Run `git ls-remote origin` three times with curl tracing on: once adding an `Authorization` header, once adding `X-Lab-Token: labtoken`, and once with the bodies dropped. Then show what the trace gives away. Write four files in the lab directory:
+  Run `git ls-remote origin` four times with curl tracing on: once adding an `Authorization` header, once adding `X-Lab-Token: labtoken`, once with the bodies dropped, and once with them kept. Then show what the trace gives away. Write four files in the lab directory:
 
   - `auth.txt`: the `Authorization` line from the first trace, from `Authorization` to the end;
   - `custom.txt`: the `X-Lab-Token` line from the second, from `X-Lab-Token` to the end;
   - `filtered.txt`: that same line with its value replaced by `<redacted>`;
-  - `nodata.txt`: how many lines the trace has when the bodies are dropped.
+  - `nodata.txt`: two lines — how many body lines the trace has when the bodies are dropped, and the word `kept` if a trace taken without `GIT_TRACE_CURL_NO_DATA` has any.
 hints:
   - 'Use `Basic labpass` as the `Authorization` value — a stand-in, never a real one — and compare what the two traces print.'
   - '`grep -o "Authorization.*"` keeps the header and its value and drops the timestamp.'
   - 'A filter is one substitution: `sed -E "s/(X-Lab-Token:) .*/\1 <redacted>/"`.'
+  - 'A body line is one that says `Send data` or `Recv data`; `grep -E -o "(Send|Recv) data" FILE | wc -l` counts them without failing when there are none.'
 checks:
   - name: Git redacts what it knows
     run: "cd /home/learner/lab/protocols-and-negotiation/safe && cat auth.txt"
@@ -470,7 +471,9 @@ checks:
     expect: "X-Lab-Token: <redacted>"
   - name: Headers only, no bodies
     run: "cd /home/learner/lab/protocols-and-negotiation/safe && cat nodata.txt"
-    expect: "57"
+    expect: |
+      0
+      kept
 setup: |
   TRACE_DIR=/home/learner/lab/protocols-and-negotiation/safe
   TRACE_PORT=8185
@@ -483,7 +486,9 @@ solution: |
   grep -o "X-Lab-Token.*" token-trace.txt | head -1 > custom.txt
   sed -E "s/(X-Lab-Token:) .*/\1 <redacted>/" custom.txt > filtered.txt
   GIT_TRACE_CURL=1 GIT_TRACE_CURL_NO_DATA=1 git -C work ls-remote origin > /dev/null 2> nodata-trace.txt
-  grep -c "" nodata-trace.txt > nodata.txt
+  GIT_TRACE_CURL=1 git -C work ls-remote origin > /dev/null 2> withdata-trace.txt
+  grep -E -o "(Send|Recv) data" nodata-trace.txt | wc -l > nodata.txt
+  grep -E -q "(Send|Recv) data" withdata-trace.txt && printf 'kept\n' >> nodata.txt
   cat auth.txt custom.txt filtered.txt nodata.txt
 ```
 

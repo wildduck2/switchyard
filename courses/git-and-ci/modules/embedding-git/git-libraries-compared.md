@@ -430,6 +430,8 @@ A hundred questions, each asked by its own `git cat-file -e` process. A hundred 
 
 Then the measurement that does not depend on a clock at all. `tools/counting/git` is a four-line shim that appends a line to a file and then executes the real Git, and putting its directory first on `PATH` turns "how long did it take" into "how many processes were there". The loop makes four. The batch makes one, and answers all four questions in it — a commit, a tree, a blob and the commit again, each with its type and size.
 
+Note the shape of those two commands: emptying the counter, the measured calls and the count are one command line each. A prompt that shows the branch and whether the tree is dirty runs Git to find out, and the shim is first on `PATH` for it too, so a prompt drawn between the emptying and the count puts its own calls in the measurement.
+
 That is the finding to keep. The expensive thing about asking Git a question from a program is almost never Git's work; it is the process. A batch command and a library both fix the same problem, and only one of them signs the compatibility contract.
 
 ## What the manual says
@@ -672,6 +674,7 @@ hints:
   - 'Empty the counter file before each measurement, or the second count includes the first.'
   - 'Braces and carets are special to an interactive shell, so quote `HEAD^{tree}` wherever you write it.'
   - 'The type is the second field of each batch line, and `sort -u` collapses the repeats.'
+  - 'Keep each measurement in one command line, the way the lesson does: a prompt drawn in between runs Git of its own and the shim counts it.'
 checks:
   - name: One process per question
     run: "cd /home/learner/lab/embedding-git/processes && cat loop.txt"
@@ -695,16 +698,13 @@ solution: |
   L=/home/learner/lab/embedding-git/processes
   GIT_CALL_COUNTER=$L/calls.txt
   export GIT_CALL_COUNTER
+  KEEP=$PATH
   PATH=$L/tools/counting:$PATH
   cd $L/plain
-  : > $GIT_CALL_COUNTER
-  for r in HEAD 'HEAD^{tree}' HEAD:core.txt HEAD 'HEAD^{tree}' HEAD:core.txt; do
-      git cat-file -e "$r"
-  done
-  wc -l < $GIT_CALL_COUNTER > $L/loop.txt
-  : > $GIT_CALL_COUNTER
-  printf 'HEAD\nHEAD^{tree}\nHEAD:core.txt\nHEAD\nHEAD^{tree}\nHEAD:core.txt\n' | git cat-file --batch-check > $L/out.txt
-  wc -l < $GIT_CALL_COUNTER > $L/batch.txt
+  : > $GIT_CALL_COUNTER; for r in HEAD 'HEAD^{tree}' HEAD:core.txt HEAD 'HEAD^{tree}' HEAD:core.txt; do git cat-file -e "$r"; done; wc -l < $GIT_CALL_COUNTER > $L/loop.txt
+  : > $GIT_CALL_COUNTER; printf 'HEAD\nHEAD^{tree}\nHEAD:core.txt\nHEAD\nHEAD^{tree}\nHEAD:core.txt\n' | git cat-file --batch-check > $L/out.txt; wc -l < $GIT_CALL_COUNTER > $L/batch.txt
+  PATH=$KEEP
+  unset GIT_CALL_COUNTER
   wc -l < $L/out.txt > $L/lines.txt
   cut -d' ' -f2 $L/out.txt | sort -u > $L/types.txt
 ```
