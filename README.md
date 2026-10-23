@@ -1,6 +1,6 @@
 # Switchyard
 
-Learn infrastructure by running it. Switchyard is a study platform with short lessons, a real terminal wired to a sandbox on your own machine, and exams that grade what you actually did. The first course is **Docker**, built on the official Docker documentation.
+Learn infrastructure by running it. Switchyard is a study platform with short lessons, a real terminal wired to a sandbox on your own machine, and exams that grade what you actually did. Three courses are written, each on the project's own documentation: **Docker**, **Rust** and **Git**. Kubernetes, Linux and a Rust follow-up are outlines.
 
 ## Run it
 
