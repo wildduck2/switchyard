@@ -6,6 +6,7 @@
   "editor.fontFamily": "Menlo, Monaco, Consolas, 'Droid Sans Mono', 'JetBrains Mono', 'Courier New', monospace",
   "editor.fontLigatures": true,
   "editor.fontSize": 16,
+  "editor.fontWeight": "bold",
   "files.autoSave": "onFocusChange",
   "terminal.integrated.defaultProfile.linux": "zsh",
   "terminal.integrated.profiles.linux": { "zsh": { "path": "/usr/bin/zsh", "args": ["-l"] } },
@@ -15,5 +16,8 @@
   "extensions.autoUpdate": false,
   "extensions.autoCheckUpdates": false,
   "chat.disableAIFeatures": true,
-  "redhat.telemetry.enabled": false
+  "redhat.telemetry.enabled": false,
+  "typescript.tsserver.maxTsServerMemory": 1024,
+  "typescript.disableAutomaticTypeAcquisition": true,
+  "files.watcherExclude": { "**/node_modules/**": true, "**/.git/objects/**": true }
 }

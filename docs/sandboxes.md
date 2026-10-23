@@ -33,8 +33,8 @@ It needs Docker running and Bun 1.3 or newer. On start it removes nodes, caches,
 | `--app-url <url>` | the `--origin`, if exactly one is given, else `http://localhost:5173` | the app address used in the pairing link |
 | `--memory <MiB>` | the profile's | memory per node |
 | `--cpus <n>` | the profile's | CPUs per node |
-| `--ports <list>` | the profile's | node 1 ports published on `127.0.0.1`, for example `8080-8089,9090` |
-| `--idle <minutes>` | `60` | remove the sandbox after this long with no app connected; `0` means never |
+| `--ports <list>` | the profile's | node 1 ports published on the address the runner listens on, for example `8080-8089,9090` |
+| `--idle <minutes>` | `0` | remove the sandbox after this long with no app connected; `0`, the default, means never |
 | `--new-token` | | forget the saved pairing code and make a new one |
 | `-v`, `--version` | | print the version and exit |
 
@@ -78,10 +78,11 @@ user: learner                    # optional: the account the learner works as; d
 workdir: /home/learner/lab       # the learner's folder, made when a node is ready; default the user's home, or /root
 resources: { memory: 2048, cpus: 2 }   # per node; defaults 2048 MiB and 2 CPUs
 nodes: { default: 1, max: 3 }    # 1 to 9; defaults 1 and 1
-ports: [8080-8089, 9090]         # node 1 ports published on the learner's 127.0.0.1
+ports: [3000, 5173, 8080-8089, 9090]   # node 1 ports published on the address the runner listens on
 volumes: [/var/lib/docker]       # folders each node keeps on a volume of its own
 mirror: true                     # run a Docker Hub cache beside the nodes; default false
 editor: { port: 8090 }           # VS Code in node 1, behind a gate on this port
+preview: { port: 3000 }          # optional: the one of `ports` a web project serves on
 ready:
   run: sandbox-ready && . /etc/os-release && echo "Ubuntu $VERSION_ID"   # a node is ready when this exits 0
   timeout: 90                    # seconds; default 60, at most 600
@@ -232,7 +233,8 @@ A staged profile's stages run as an add-on's install does: `$SANDBOX_CACHE` is t
 
 Each node is a container named `switchyard-<profile>-<n>` with the hostname `node<n>`, on a bridge network `switchyard-<profile>` where the others reach it by that name. So `curl node1:8080` and `docker swarm join … node1:2377` work between nodes.
 
-- Only node 1 publishes ports, and only on `127.0.0.1`: the profile's `ports`, and the editor's. A port in `ports` that is already in use on the machine is skipped with a log line; the editor's moves to a free one.
+- Only node 1 publishes ports: the profile's `ports`, on the address the runner listens on, and the editor's, which stays on `127.0.0.1` because the runner reaches it there for a browser on any machine. So with `--host 0.0.0.0` a `ports` entry is reachable from another machine, and on the default `127.0.0.1` it is not. A port in `ports` that is already in use on the machine is skipped with a log line; the editor's moves to a free one.
+- **The preview.** A profile may name one of its `ports` as `preview`, the port a web project in node 1 serves its pages on (`3000` in the `linux` profile, where `Bun.serve` listens by default; not Vite's `5173`, which the app's own dev server holds on the machine the runner runs on). The app then offers that address as a link, in the dock's header and on the Sandbox page, and the lesson is one click from the page being built. The link opens a tab rather than a frame: what listens in the sandbox serves plain http, which a page served over https may open in a tab but never frame, and a dev server's own asset paths and hot-reload socket would not survive a path prefix anyway. The port has to be in `ports` or nothing would reach it, and the app offers the link only once that port was actually published.
 - With the `docker-tools` add-on the nodes reach each other over ssh as the learner: `ssh node2 docker info`, `docker -H ssh://node2 ps` or a `docker context`. That is how a single task's `setup`, running on one node, can build a whole swarm (see `courses/docker/modules/swarm-fundamentals/shared/cluster.sh`). In scripts, use `ssh -n` in loops, or ssh reads the rest of the loop's input. In the terminal, `ssh node2 <command>` does that by itself: a login shell defines `ssh` to add `-n` when it is given a command, so lines pasted after it, or typed by a solution or a Run button, still run on this node.
 - Every node gets the same memory and CPU limits, a PID limit of 4096 and an init process.
 - Adding nodes to a running sandbox keeps the ones already there. A lesson that needs more nodes offers to add them.
@@ -382,7 +384,7 @@ The phase is `building` while the start pulls or builds, and `starting` while it
 - VS Code is published on the learner's `127.0.0.1` only, and its gate answers only under the token's path. The token reaches only a paired page, in the sandbox state. It is never on `/health`, in the environment or in a log (see [The editor](#the-editor)).
 - With `docker-tools`, the ssh keys between nodes are made when the add-on is first installed and kept in its cache, so each machine gets its own and none is in the repo. Only the learner may log in, by key alone, and the private key never leaves the sandbox.
 - Every node is **privileged**, which a Docker Engine inside a container needs. A privileged container can reach the host kernel, so treat the sandbox as an isolated workspace, not a security boundary against hostile code.
-- With no app connected for `--idle` minutes (default 60), the runner removes the sandbox.
+- With no app connected for `--idle` minutes, the runner removes the sandbox. It defaults to `0`, so a sandbox outlives the browser tab and is removed only by Ctrl-C or a reset; a sandbox's disk does not survive that removal.
 
 Chrome asks once before a public site may talk to `127.0.0.1`. Safari blocks `ws://` from `https://` pages, so Safari users should run the app locally.
 

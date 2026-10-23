@@ -141,7 +141,7 @@ user: learner
 workdir: /home/learner/lab
 resources: { memory: 2048, cpus: 2 }
 nodes: { default: 1, max: 3 }
-ports: [8080-8089, 9090]
+ports: [3000, 4173, 5173, 8080-8089, 9090]
 # overlayfs cannot stack on the node's own overlay root: Docker's data, and a rootless daemon's in
 # ~/.local/share/docker
 volumes: [/var/lib/docker, /home/learner/.local/share]

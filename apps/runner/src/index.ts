@@ -54,7 +54,7 @@ Options:
   --cpus <n>          CPUs per sandbox node (default: the profile's)
   --ports <list>      node 1 ports published on the --host address, e.g. 8080-8089,9090
                       (default: the profile's)
-  --idle <minutes>    remove the sandbox after this long with no app connected (default 60, 0 = never)
+  --idle <minutes>    remove the sandbox after this long with no app connected (default 0 = never)
   --new-token         forget the saved pairing code and make a new one
   -v, --version       print the version and exit
   -h, --help          show this help
@@ -109,7 +109,7 @@ async function main() {
           memory: { type: "string" },
           cpus: { type: "string" },
           ports: { type: "string" },
-          idle: { type: "string", default: "60" },
+          idle: { type: "string", default: "0" },
           "new-token": { type: "boolean", default: false },
           version: { type: "boolean", short: "v", default: false },
           help: { type: "boolean", short: "h", default: false },
