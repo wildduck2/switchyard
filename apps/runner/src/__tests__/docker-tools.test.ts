@@ -133,7 +133,7 @@ it("runs each executable in start.d once as a node starts, its output in the sta
 }, 20_000)
 
 it("starts the services again after the reset's sweep has ended them, before VS Code", () => {
-  const d = scratch("run", "var/log", "usr/local/lib/sandbox/start.d")
+  const d = scratch("run", "var/log", "proc", "usr/local/lib/sandbox/start.d")
   try {
     // each step the reset takes, in the order it takes them; none touches this machine
     for (const [name, body] of [
@@ -141,13 +141,18 @@ it("starts the services again after the reset's sweep has ended them, before VS 
       ["ps", "ps"],
       ["find", "find"],
       ["install", "install"],
-      ["umount", "umount"],
+      ["umount", "umount $2"],
     ])
       stub(d, name, `echo "${body}" >>"${d}/steps"`)
+    // the mounts the script reads are this file, not the machine's: what a lesson mounted in the
+    // folders the sweep empties goes, deepest first, and the machine's own mounts stay. Against
+    // /proc/mounts the step depended on the machine -- a tmpfs on /tmp, which a Linux image may
+    // well have and a Mac has not, is a mount under /tmp like a lesson's
+    fs.writeFileSync(`${d}/proc/mounts`, "/dev/vda1 / ext4 rw 0 0\noverlay /home/learner/lab/box overlay rw 0 0\ntmpfs /tmp/scratch tmpfs rw 0 0\n")
     fs.writeFileSync(`${d}/usr/local/lib/sandbox/start.d/service`, `#!/bin/sh\necho service >>"${d}/steps"\n`, { mode: 0o755 })
-    const script = moved(base("usr/local/bin/sandbox-reset"), d, [...START, "/run/sandbox-dockerd.pid"])
+    const script = moved(base("usr/local/bin/sandbox-reset"), d, [...START, "/run/sandbox-dockerd.pid", "/proc/mounts"])
     Bun.spawnSync(["/bin/sh", script], { env: { PATH: `${d}/bin:/usr/bin:/bin` }, stdout: "ignore", stderr: "ignore" })
-    expect(read(`${d}/steps`)).toBe("editor stop\nps\nfind\ninstall\nservice\neditor start\n")
+    expect(read(`${d}/steps`)).toBe("editor stop\nps\numount /tmp/scratch\numount /home/learner/lab/box\nfind\ninstall\nservice\neditor start\n")
   } finally {
     fs.rmSync(d, { recursive: true, force: true })
   }
