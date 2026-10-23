@@ -3,10 +3,32 @@ import { describe, expect, it } from "bun:test"
 import { DEFAULT_RUNNER_URL } from "@switchyard/kit/protocol"
 
 import { memoryStore } from "@/lib/__tests__/memory-store"
-import { createEditorStore, editorUrl } from "../editor"
+import { createEditorStore, editorTarget, editorUrl } from "../editor"
 
 const E = { port: 8090, token: "t0K3n_-".repeat(5).slice(0, 32) }
 const LAN = "http://192.168.1.28:4839"
+
+describe("editorTarget", () => {
+  it("opens a path with an extension as a file, on top of whatever folder the editor has", () => {
+    expect(editorTarget("/home/learner/lab/interview/08-typeahead/app.tsx")).toEqual({
+      file: "/home/learner/lab/interview/08-typeahead/app.tsx",
+    })
+  })
+
+  it("opens a path with no extension as a folder", () => {
+    expect(editorTarget("/home/learner/lab/interview")).toEqual({ folder: "/home/learner/lab/interview" })
+  })
+
+  it("opens a path ending in a slash as a folder, whatever its name looks like", () => {
+    // a folder may well have a dot in its name, so the slash is how a link says which it meant
+    expect(editorTarget("/home/learner/lab/my.app/")).toEqual({ folder: "/home/learner/lab/my.app" })
+    expect(editorTarget("/home/learner/lab/interview///")).toEqual({ folder: "/home/learner/lab/interview" })
+  })
+
+  it("keeps a dotfile a file", () => {
+    expect(editorTarget("/home/learner/lab/.bashrc")).toEqual({ file: "/home/learner/lab/.bashrc" })
+  })
+})
 
 describe("editorUrl", () => {
   it("is on the runner, the token first in the path, then the folder and VS Code's skipped welcome in the query", () => {
@@ -29,6 +51,43 @@ describe("editorUrl", () => {
 
   it("is a new address when a recreate gives the editor a new token", () => {
     expect(editorUrl(LAN, { ...E, token: "a".repeat(32) }, "/root/lab")).not.toBe(editorUrl(LAN, E, "/root/lab"))
+  })
+
+  it("opens a file on top of the folder, as a URI whose authority is the editor's own", () => {
+    const u = new URL(editorUrl(LAN, E, "/home/learner/lab/app", "/home/learner/lab/app/src/main.tsx"))
+    expect(u.searchParams.get("folder")).toBe("/home/learner/lab/app")
+    expect(JSON.parse(u.searchParams.get("payload") ?? "")).toEqual([
+      ["skipWelcome", "true"],
+      ["openFile", "vscode-remote://192.168.1.28:4839/home/learner/lab/app/src/main.tsx"],
+    ])
+  })
+
+  it("opens a file given no folder, for a link that names only the file", () => {
+    const u = new URL(editorUrl(LAN, E, undefined, "/home/learner/lab/app/src/main.tsx"))
+    expect(u.searchParams.has("folder")).toBe(false)
+    expect(JSON.parse(u.searchParams.get("payload") ?? "")).toContainEqual(["openFile", "vscode-remote://192.168.1.28:4839/home/learner/lab/app/src/main.tsx"])
+  })
+
+  it("asks for no file when given none, so VS Code opens the tabs it had", () => {
+    expect(JSON.parse(new URL(editorUrl(LAN, E, "/root/lab")).searchParams.get("payload") ?? "")).toEqual([["skipWelcome", "true"]])
+  })
+})
+
+describe("the editor store, on files", () => {
+  it("moves to a file, and keeps the one it has when given none", () => {
+    const s = createEditorStore(memoryStore())
+    s.show("/root/lab", "/root/lab/a.ts")
+    expect(s.get().file).toBe("/root/lab/a.ts")
+    s.show()
+    expect(s.get().file).toBe("/root/lab/a.ts")
+    s.show(undefined, "/root/lab/b.ts")
+    expect(s.get().file).toBe("/root/lab/b.ts")
+  })
+
+  it("keeps the file a reload opens on", () => {
+    const kept = memoryStore()
+    createEditorStore(kept).show("/root/lab", "/root/lab/a.ts")
+    expect(createEditorStore(kept).get().file).toBe("/root/lab/a.ts")
   })
 })
 
