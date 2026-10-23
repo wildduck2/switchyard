@@ -1,0 +1,553 @@
+id: packs-and-performance-exam
+title: "[[packs-and-performance]] exam: Packfiles and history acceleration"
+intro: |
+  The practical part asks you to build and index a standalone pack, add and verify a split commit-graph with path filters, and index several packs with a multi-pack bitmap.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-delta-size-columns
+    question: "A `git verify-pack -v` line reads `blob 7 18 2284 1 <base>`. What does the `7` tell you?"
+    options:
+      - text: "The size of the delta instructions; use `git cat-file -s` for the object's full size"
+        correct: true
+      - "The uncompressed size of the blob, with 18 bytes of pack overhead"
+      - "The offset of the blob from the start of the pack"
+      - "The number of objects in the delta chain"
+    explain: "For a delta entry the line gives the delta data size, compressed size and pack offset, followed by its base. The object's full size is not there; `git cat-file -s` reports it."
+
+  - id: e-newest-full
+    question: "A file has many successive versions in one pack. Which version is most likely stored in full?"
+    options:
+      - text: "The newest version, with older versions stored as deltas against it"
+        correct: true
+      - "The oldest version, because every later version must refer to its parent"
+      - "The version with the shortest path name"
+      - "The version whose commit is first in the pack index"
+    explain: "Git tends to use newer objects as bases, making current content a direct inflate and historical versions delta chains."
+
+  - id: e-offset-delta-flag
+    question: "What does `git pack-objects --stdout --delta-base-offset` change about a delta?"
+    options:
+      - text: "It records the base as a backward distance in the same pack rather than as its twenty-byte object name"
+        correct: true
+      - "It stores the object's full content at an offset in the index"
+      - "It permits a delta base from another pack"
+      - "It disables delta compression and writes full objects"
+    explain: "An OFS_DELTA names its base by distance, typically using two bytes; this only works when the base is in the same pack."
+
+  - id: e-verify-pack-delta-reuse
+    question: "After `git repack -adq --window=0`, existing deltas remain. Why?"
+    options:
+      - text: "Git reuses existing deltas unless `-f` disables delta reuse"
+        correct: true
+      - "`--window=0` means an unlimited delta search window"
+      - "`-d` preserves every existing delta by definition"
+      - "Git skips repacking whenever a repository already has a pack"
+    explain: "The window only affects objects Git must newly deltify. `-f` passes `--no-reuse-delta` and makes Git reconsider existing representations."
+
+  - id: e-loose-delta-base
+    question: "Why does `%(deltabase)` for a loose object consist of forty zeroes?"
+    options:
+      - text: "A loose object is a complete compressed object in its own file and has no field for a delta base"
+        correct: true
+      - "Loose objects are always smaller than the delta threshold"
+      - "Git records loose-object bases only after `git gc`"
+      - "The base is held in the pack index shared by loose objects"
+    explain: "Delta representation belongs to pack entries, which can record a base. A loose object's file contains its complete type, length and content."
+
+  - id: e-cat-file-disk-size
+    kind: command
+    question: "Run `git cat-file` in batch-check mode for object names supplied on standard input."
+    accept:
+      - git cat-file --batch-check
+    pattern: '^git cat-file --batch-check$'
+    explain: "Batch-check reads object names from standard input and prints their type and sizes; format fields can ask for disk size as well."
+
+  - id: e-pack-objects-input
+    question: "You pipe `git rev-list --objects --all` into `git pack-objects`. What supplies the list of objects to pack?"
+    options:
+      - text: "Standard input; `pack-objects` packs the names it receives and does not walk history itself"
+        correct: true
+      - "The current branch, which `pack-objects` traverses automatically"
+      - "The `.idx` file beside the output prefix"
+      - "The path hints after each name, which identify the objects"
+    explain: "The producer chooses what is included. A path after a name is only an advisory hint to group related objects for delta search."
+
+  - id: e-rev-list-range
+    question: "Which object list describes the difference between `HEAD` and `HEAD~5`?"
+    options:
+      - text: "`git rev-list --objects HEAD ^HEAD~5`"
+        correct: true
+      - "`git rev-list --objects HEAD~5`"
+      - "`git rev-list --objects --all`"
+      - "`git rev-list --objects HEAD HEAD~5`"
+    explain: "The exclusion caret removes everything reachable from `HEAD~5`, leaving the objects reachable from `HEAD` beyond that point."
+
+  - id: e-index-pack-purpose
+    question: "You have an ordinary `all.pack` outside a repository and run `git index-pack all.pack`. What is created?"
+    options:
+      - text: "An index beside the pack, with the extension changed to `.idx`"
+        correct: true
+      - "A ref in the current repository pointing to the pack's newest commit"
+      - "A new pack with the same objects and a `.keep` marker"
+      - "An index under `.git/objects/info`"
+    explain: "Indexing a standalone pack is a pure operation on that file and writes the index beside it. Inside a repository, `--stdin` installs a pack into its object store."
+
+  - id: e-pack-first-offset
+    question: "Why does sorting `git show-index` numerically by its first column show the first packed object at offset `12`?"
+    options:
+      - text: "The pack header is twelve bytes: four each for `PACK`, the version and the object count"
+        correct: true
+      - "The index reserves twelve bytes for its fanout table"
+      - "The first object always has a twelve-byte name"
+      - "The pack stores a twelve-byte checksum before its objects"
+    explain: "The header's three four-byte fields occupy the first twelve bytes, so the first object starts immediately after them."
+
+  - id: e-imported-pack-no-ref
+    question: "`git index-pack --stdin < all.pack` succeeds in an empty repository, but `git log` says the current branch has no commits. Why?"
+    options:
+      - text: "The objects are installed, but no ref points into them yet"
+        correct: true
+      - "`--stdin` verifies the pack but does not install it"
+      - "The pack contains blobs only until `git checkout` runs"
+      - "The branch must be renamed to the pack hash"
+    explain: "Objects without a ref are present but do not form reachable branch history. Pointing a ref at a commit makes the history addressable."
+
+  - id: e-cmd-pack-stdin
+    kind: command
+    question: "Install `all.pack` from standard input into the current repository, building its index."
+    accept:
+      - git index-pack --stdin < all.pack
+    pattern: '^git index-pack --stdin < all\.pack$'
+    explain: "With `--stdin` inside a repository, Git installs the pack under the standard object-store name."
+
+  - id: e-unpack-objects
+    question: "What does `git unpack-objects < all.pack` leave in an initially empty object store?"
+    options:
+      - text: "Loose object files, with no pack files added"
+        correct: true
+      - "One pack and one index, with all objects loose as well"
+      - "Only the commits, because trees and blobs stay in the pack"
+      - "A ref to the newest commit and no object files"
+    explain: "Unpacking expands each object to the usual fan-out directory and loose file form. It does not install the pack."
+
+  - id: e-prune-packed-preview
+    question: "A repository has 39 loose objects and 39 packed objects, and `git prune-packed -n` prints 39 `rm -f ./objects/...` lines. What happens to the repository?"
+    options:
+      - text: "Nothing is removed; `-n` previews the loose duplicates that could be deleted"
+        correct: true
+      - "All 39 loose objects are removed immediately"
+      - "All 39 packed copies are removed and the loose copies remain"
+      - "The pack is rewritten with the 39 loose objects"
+    explain: "Without `-n`, prune-packed removes a loose object only when the same object is in a pack. The preview prints the shell removals without running them."
+
+  - id: e-prune-packed-unique
+    question: "A newly written loose blob is in no pack. What does `git prune-packed` do to it?"
+    options:
+      - text: "Leaves it in place, because it is the only copy"
+        correct: true
+      - "Deletes it because no ref reaches it"
+      - "Moves it into the newest pack"
+      - "Adds it to the multi-pack index"
+    explain: "Prune-packed removes only redundant loose copies. Whether an object is unreachable is a different question handled by other maintenance."
+
+  - id: e-loose-size-field
+    question: "`git count-objects -v` reports `size: 156` and `size-pack: 5` for the same 39 objects. Why are the loose objects larger on disk?"
+    options:
+      - text: "Each loose object occupies a filesystem block and is compressed alone; the pack shares storage and uses deltas"
+        correct: true
+      - "Loose objects are uncompressed, while packs use compression"
+      - "The `size` field counts each object twice because it is also packed"
+      - "The pack index holds the content, so `size-pack` excludes most data"
+    explain: "Loose objects are compressed too, but each file costs a filesystem block and has no delta compression."
+
+  - id: e-prune-packable-field
+    question: "What does `prune-packable: 39` mean in `git count-objects -v`?"
+    options:
+      - text: "There are 39 loose objects that also exist in a pack and can be removed as duplicates"
+        correct: true
+      - "There are 39 unreachable objects old enough for `git prune`"
+      - "The packs contain 39 objects no ref can reach"
+      - "There are 39 packed objects that are missing their loose copies"
+    explain: "The field counts the overlap between loose objects and packs. It is precisely the population removed by `git prune-packed`."
+
+  - id: e-cmd-prune-packed-dry
+    kind: command
+    question: "Preview which loose duplicates `git prune-packed` would remove."
+    accept:
+      - git prune-packed -n
+    pattern: '^git prune-packed -n$'
+    explain: "The `-n` form prints one `rm -f` line per redundant loose object and removes nothing."
+
+  - id: e-repack-lower-a
+    question: "In a packed repository with unreachable objects, what does `git repack -ad` do to those objects?"
+    options:
+      - text: "Leaves them out of the new pack, then deletes the old pack that held them"
+        correct: true
+      - "Writes them loose while packing reachable objects"
+      - "Moves them to a cruft pack with timestamps"
+      - "Keeps the old pack because `-d` never deletes unreachable data"
+    explain: "Lowercase `-a` packs objects reachable from refs. With `-d`, the old pack is removed, so unreachable objects in it are lost."
+
+  - id: e-repack-capital-a
+    question: "How does `git repack -Ad` differ from `git repack -ad` for unreachable objects?"
+    options:
+      - text: "Capital `-A` writes unreachable objects out as loose objects rather than dropping them"
+        correct: true
+      - "Capital `-A` packs unreachable objects into the new pack"
+      - "Capital `-A` is a dry run"
+      - "Capital `-A` includes objects reachable only from reflogs"
+    explain: "`-A` preserves unreachable objects loose. Their modification times are reset to the time they are written."
+
+  - id: e-loose-object-age
+    question: "Why can `git repack -Ad` restart the waiting period before `git prune` removes unreachable objects?"
+    options:
+      - text: "Each loose object is freshly written, and `git prune` judges age by modification time"
+        correct: true
+      - "The object IDs are changed, so Git treats them as new commits"
+      - "`git prune` waits for a new pack index to be written"
+      - "Loose objects are invisible to `git prune` until two weeks after a fetch"
+    explain: "Writing unreachable objects loose updates their mtimes. Since prune uses that age, repeatedly unpacking them restarts the two-week clock."
+
+  - id: e-cruft-mtimes
+    question: "Two packs sit in `.git/objects/pack`. Which file identifies one as a cruft pack?"
+    options:
+      - text: "A same-basename `.mtimes` file with one timestamp per object"
+        correct: true
+      - "A `.keep` file marking it for deletion"
+      - "A `.cruft` marker beside the index"
+      - "The absence of a `.rev` reverse index"
+    explain: "Cruft packs store the unreachable objects compactly and keep their ages in the `.mtimes` sidecar."
+
+  - id: e-pack-bitmap-purpose
+    question: "What work does a pack `.bitmap` make faster?"
+    options:
+      - text: "Finding the set of objects reachable from a commit for operations such as clone or fetch"
+        correct: true
+      - "Reading one object's content by its name"
+      - "Resolving each delta by storing its base object"
+      - "Replacing the pack `.idx` for random object lookup"
+    explain: "A bitmap accelerates reachability enumeration. It does not replace the index used to find an object by name."
+
+  - id: e-cmd-cruft-repack
+    kind: command
+    question: "Pack reachable and unreachable objects while retaining unreachable objects in a cruft pack and deleting redundant packs."
+    accept:
+      - git repack --cruft -d
+    pattern: '^git repack --cruft -d$'
+    explain: "`--cruft` retains unreachable objects together with their timestamps; `-d` removes the packs made redundant."
+
+  - id: e-commit-graph-cache
+    question: "What data does a commit-graph cache for each commit?"
+    options:
+      - text: "Its name, root tree, parents, date and generation number"
+        correct: true
+      - "Its full file contents and every diff from its parent"
+      - "Only the branch name and commit message"
+      - "A list of blobs sorted by their disk size"
+    explain: "The graph stores commit metadata used to answer ancestry questions without repeatedly reading and parsing commit objects."
+
+  - id: e-commit-graph-cache-validity
+    question: "`git rev-list --count HEAD` and `git -c core.commitGraph=false rev-list --count HEAD` both print 47. What does this demonstrate?"
+    options:
+      - text: "The graph changes traversal cost, not the answer"
+        correct: true
+      - "The graph is ignored even when the configuration is enabled"
+      - "The graph contains only the first 47 commits"
+      - "The command counts graph files rather than commits"
+    explain: "Disabling the cache leaves the same answer, which is the key correctness check for derived acceleration data."
+
+  - id: e-bloom-maybe
+    question: "A changed-path Bloom filter returns `maybe` for a path. What does Git do?"
+    options:
+      - text: "Checks the trees, because `maybe` can be a false positive"
+        correct: true
+      - "Skips the commit; `maybe` means the path definitely did not change"
+      - "Treats the result as proof the path changed and reports it"
+      - "Rebuilds the commit-graph before continuing"
+    explain: "Only `definitely_not` safely skips a tree comparison. A `maybe` result must be checked and can turn out to be a false positive."
+
+  - id: e-commit-graph-split-chain
+    question: "What does `git commit-graph write --reachable --changed-paths --split` create?"
+    options:
+      - text: "A layered graph chain under `objects/info/commit-graphs`, with a `commit-graph-chain` file"
+        correct: true
+      - "A single graph rewritten in place at every commit"
+      - "A bitmap beside each pack index"
+      - "A new branch containing commits missing from the graph"
+    explain: "Split mode writes graph layers and a chain file, allowing a new layer rather than rewriting the whole graph."
+
+  - id: e-commit-graph-verify
+    question: "`git commit-graph verify` prints nothing and exits with status zero. What does that mean?"
+    options:
+      - text: "The graph passed verification; silence is the successful output"
+        correct: true
+      - "No graph file was found, so verification was skipped successfully"
+      - "The graph was repaired but not checked"
+      - "The graph contains no commits"
+    explain: "The lesson shows successful verification as silence and status zero. A damaged graph is repaired by rewriting it from the objects."
+
+  - id: e-cmd-commit-graph
+    kind: command
+    question: "Write a reachable split commit-graph with changed-path Bloom filters."
+    accept:
+      - git commit-graph write --reachable --changed-paths --split
+    pattern: '^git commit-graph write --reachable --changed-paths --split$'
+    explain: "`--changed-paths` adds Bloom filters and `--split` writes the graph as a chain of layers."
+
+  - id: e-midx-indexes
+    question: "What does a multi-pack index record for an object?"
+    options:
+      - text: "Which pack contains it and its offset in that pack"
+        correct: true
+      - "A second copy of the object so individual pack indexes can be deleted"
+      - "Whether its pack is old enough to expire"
+      - "The commit that first introduced it and the path it had"
+    explain: "The MIDX is one table over the packs, while each pack and its own index remain in place."
+
+  - id: e-midx-location
+    question: "Where does `git multi-pack-index write` put `multi-pack-index`?"
+    options:
+      - text: "In `.git/objects/pack`, beside the packs it describes"
+        correct: true
+      - "In `.git/objects/info`, beside the commit-graph"
+      - "In the working tree root"
+      - "Inside the newest `.pack` file"
+    explain: "The MIDX lives with the pack files; the commit-graph is the derived file under `objects/info`."
+
+  - id: e-midx-bitmap-position
+    question: "Why can a bitmap be written over a multi-pack index?"
+    options:
+      - text: "The MIDX gives objects one ordering that spans every pack, so bitmap positions are global"
+        correct: true
+      - "The MIDX copies every object into one pack first"
+      - "A MIDX bitmap stores names instead of positions"
+      - "It covers commits only, which always live in the newest pack"
+    explain: "A single-pack bitmap uses positions in one pack. The multi-pack ordering provides a shared position space without consolidating everything first."
+
+  - id: e-midx-repack-duplicate
+    question: "After `git multi-pack-index repack --batch-size=0`, the pack count rises from three to four and the object count stays 91. Why?"
+    options:
+      - text: "The new pack duplicates the objects while the old packs remain available to processes that may still be reading them"
+        correct: true
+      - "The repack has split each original pack into two"
+      - "The object count is 91 because only commits are counted"
+      - "The MIDX has copied objects from the working tree into a pack"
+    explain: "Repack writes a replacement pack and updates the MIDX, but keeps old packs until a later expire pass can safely remove them."
+
+  - id: e-midx-expire
+    question: "What does `git multi-pack-index expire` remove after a MIDX repack?"
+    options:
+      - text: "Packs the MIDX no longer refers to, then rewrites the index without them"
+        correct: true
+      - "Every pack except the oldest one"
+      - "Unreachable objects older than the prune expiry window"
+      - "The MIDX and its bitmap, leaving all packs unchanged"
+    explain: "The repack and expire steps are separate so old packs are not removed while another Git process may still use its loaded index."
+
+  - id: e-midx-bitmap-rewrite
+    question: "A MIDX is rewritten by repack and expire, and its `.bitmap` disappears. Why must the bitmap be written again?"
+    options:
+      - text: "The bitmap belongs to one specific MIDX version, so rewriting the index makes the old bitmap stale"
+        correct: true
+      - "Expire always deletes bitmaps to save space"
+      - "Bitmaps are kept only while at least two packs exist"
+      - "The new pack has absorbed the bitmap into its `.rev` file"
+    explain: "The bitmap filename is tied to the MIDX hash. Rewriting the MIDX replaces the bitmap associated with its old identity."
+
+  - id: e-chunk-manual-pages
+    question: "`git help -g | grep format` prints nothing. How are the file-format pages found locally?"
+    options:
+      - text: "They are section 5 manual pages; `man -k gitformat` lists them and `git help format-<name>` opens one"
+        correct: true
+      - "They appear under external commands in `git help -a`"
+      - "They are generated into `.git/info` when a repository is initialised"
+      - "They are available only from the Git website"
+    explain: "These are installed file-format manuals, not concept guides, so they do not appear in the guide list."
+
+  - id: e-chunk-table-rows
+    question: "A chunk-based file has four chunks. How many rows are in its table of contents?"
+    options:
+      - text: "Five rows: one per chunk plus a final row with a zero chunk ID"
+        correct: true
+      - "Four rows; each row also stores its own length"
+      - "Eight rows, because offsets use two rows each"
+      - "Five rows, with the final row giving the checksum only"
+    explain: "The table has `(C+1)` rows of twelve bytes. The last zero-ID entry supplies the end offset used to compute the final chunk length."
+
+  - id: e-chunk-last-length
+    question: "A chunk table has six chunk rows. How is the sixth chunk's length found?"
+    options:
+      - text: "Subtract its offset from the offset in the seventh, zero-ID row"
+        correct: true
+      - "Read a length field stored beside its offset"
+      - "Subtract its offset from the total file size"
+      - "Read until the bytes stop matching the chunk signature"
+    explain: "The final row marks the data end, so the last chunk is computed the same way as earlier chunks: next offset minus current offset."
+
+  - id: e-midx-oidl-count
+    question: "In a SHA-1 repository, an MIDX `OIDL` chunk is 1380 bytes. How many object names does it hold?"
+    options:
+      - text: "Sixty-nine, because each object name occupies twenty bytes"
+        correct: true
+      - "1380, because each name takes one byte"
+      - "Sixty-nine packs, one entry per pack"
+      - "The object count cannot be inferred from this chunk"
+    explain: "OIDL contains one object name per object. At twenty bytes per SHA-1 name, 1380 bytes accounts for 69 names."
+
+  - id: e-derived-graph-repair
+    question: "`git commit-graph verify` fails while `git fsck --connectivity-only` passes. What repair follows from these results?"
+    options:
+      - text: "Delete and rewrite the commit-graph, since it is derived from the object database"
+        correct: true
+      - "Restore the whole repository because connectivity passed only by chance"
+      - "Run `git fsck --strict`, which rebuilds the graph"
+      - "Edit the corrupt chunk's offset in place"
+    explain: "The objects can be sound while a derived graph is corrupt. Recreating the graph from the objects repairs the cache without replacing history."
+
+  - id: e-cmd-verify-midx
+    kind: command
+    question: "Verify the repository's multi-pack index."
+    accept:
+      - git multi-pack-index verify
+    pattern: '^git multi-pack-index verify$'
+    explain: "The verifier checks the MIDX against the packs it describes and is silent when it succeeds."
+
+practical:
+  tasks:
+    - id: p-build-a-standalone-pack
+      title: A standalone indexed pack
+      goal: |
+        Work in `/home/learner/lab/exam-pack-standalone`, which contains the `book` repository built from the module fixture. Create `all.pack` containing the objects reachable from every ref in `book`, using offset deltas, then build `all.idx` beside it with `git index-pack`.
+
+        The finished index must verify with `git verify-pack -s` and report `non delta: 29 objects` and `chain length = 1: 10 objects`. `git show-index` must list 39 entries, and `yard` must still have 13 commits.
+      hints:
+        - "Use `git rev-list --objects --all` as the input to `git pack-objects --stdout`."
+        - "The `--delta-base-offset` flag selects offsets for bases in the same pack."
+        - "`git index-pack` writes an index beside a standalone pack."
+      folder: /home/learner/lab/exam-pack-standalone
+      setup: |
+        [ -d /home/learner/lab/exam-pack-standalone ] || {
+          mkdir -p /home/learner/lab/exam-pack-standalone
+          cd /home/learner/lab/exam-pack-standalone
+          PACK_DIR=/home/learner/lab/exam-pack-standalone/fixture
+          @include shared/pack-start.sh
+        }
+      checks:
+        - name: The standalone pack and its source history are present
+          run: "test -f /home/learner/lab/exam-pack-standalone/all.pack && test -f /home/learner/lab/exam-pack-standalone/all.idx && printf 'pack and index present\\n' && git -C /home/learner/lab/exam-pack-standalone/fixture/book rev-list --count HEAD"
+          expect: |
+            pack and index present
+            13
+        - name: The indexed pack verifies as 29 full objects and 10 deltas
+          run: "git -C /home/learner/lab/exam-pack-standalone verify-pack -s /home/learner/lab/exam-pack-standalone/all.idx"
+          expect: |
+            non delta: 29 objects
+            chain length = 1: 10 objects
+        - name: The index lists every object
+          run: "git -C /home/learner/lab/exam-pack-standalone show-index < /home/learner/lab/exam-pack-standalone/all.idx | wc -l"
+          expect: "39"
+        - name: The first object starts after the twelve-byte header
+          run: "test -s /home/learner/lab/exam-pack-standalone/all.idx && git -C /home/learner/lab/exam-pack-standalone show-index < /home/learner/lab/exam-pack-standalone/all.idx | sort -n | head -1 | cut -d' ' -f1"
+          expect: "12"
+        - name: The pack header retains the Git pack format
+          run: "od -An -tc -N4 /home/learner/lab/exam-pack-standalone/all.pack | tr -d ' \\n'"
+          expect: "PACK"
+        - name: The pack and index both contain data
+          run: "test -s /home/learner/lab/exam-pack-standalone/all.pack && test -s /home/learner/lab/exam-pack-standalone/all.idx && printf 'non-empty pack and index\\n'"
+          expect: "non-empty pack and index"
+      solution: |
+        cd ~/lab/exam-pack-standalone
+        git -C /home/learner/lab/exam-pack-standalone/fixture/book rev-list --objects --all | git -C /home/learner/lab/exam-pack-standalone/fixture/book pack-objects --stdout --delta-base-offset > /home/learner/lab/exam-pack-standalone/all.pack
+        git index-pack /home/learner/lab/exam-pack-standalone/all.pack
+
+    - id: p-write-a-split-graph
+      title: A split graph with path filters
+      goal: |
+        Work in `/home/learner/lab/exam-graph-split`, which contains the `yard` history from the commit-graph fixture. Write a reachable split commit-graph with changed-path Bloom filters, then verify it with `git commit-graph verify --shallow`.
+
+        Leave a `commit-graph-chain` file under `.git/objects/info/commit-graphs`. The repository must still report 47 commits for `HEAD` with the graph enabled and with `core.commitGraph=false`, and 14 commits for the history of `notes/book.md`.
+      hints:
+        - "`git commit-graph write` accepts both `--changed-paths` and `--split`."
+        - "The chain lives below `.git/objects/info/commit-graphs`."
+        - "Turn the cache off for one count with `git -c core.commitGraph=false`."
+      folder: /home/learner/lab/exam-graph-split
+      setup: |
+        [ -d /home/learner/lab/exam-graph-split ] || {
+          mkdir -p /home/learner/lab/exam-graph-split
+          cd /home/learner/lab/exam-graph-split
+          GRAPH_DIR=/home/learner/lab/exam-graph-split/fixture
+          @include shared/graph-start.sh
+        }
+      checks:
+        - name: The split graph chain is present
+          run: "test -s /home/learner/lab/exam-graph-split/fixture/yard/.git/objects/info/commit-graphs/commit-graph-chain && printf 'chain present\\n'"
+          expect: "chain present"
+        - name: The graph verifies at the shallow boundary
+          run: "test -s /home/learner/lab/exam-graph-split/fixture/yard/.git/objects/info/commit-graphs/commit-graph-chain && git -C /home/learner/lab/exam-graph-split/fixture/yard commit-graph verify --shallow && printf 'verified\\n'"
+          expect: "verified"
+        - name: The graph-backed history has 47 commits
+          run: "test -s /home/learner/lab/exam-graph-split/fixture/yard/.git/objects/info/commit-graphs/commit-graph-chain && git -C /home/learner/lab/exam-graph-split/fixture/yard rev-list --count HEAD"
+          expect: "47"
+        - name: Disabling the graph preserves the same history count
+          run: "test -s /home/learner/lab/exam-graph-split/fixture/yard/.git/objects/info/commit-graphs/commit-graph-chain && git -C /home/learner/lab/exam-graph-split/fixture/yard -c core.commitGraph=false rev-list --count HEAD"
+          expect: "47"
+        - name: Path history still returns fourteen commits
+          run: "test -s /home/learner/lab/exam-graph-split/fixture/yard/.git/objects/info/commit-graphs/commit-graph-chain && git -C /home/learner/lab/exam-graph-split/fixture/yard log --oneline -- notes/book.md | wc -l"
+          expect: "14"
+        - name: The split chain preserves the merged oven tip
+          run: "test -s /home/learner/lab/exam-graph-split/fixture/yard/.git/objects/info/commit-graphs/commit-graph-chain && printf 'chain present\\n' && git -C /home/learner/lab/exam-graph-split/fixture/yard log -1 --format=%s"
+          expect: |
+            chain present
+            yard: bring in the oven notes
+      solution: |
+        cd ~/lab/exam-graph-split
+        git -C /home/learner/lab/exam-graph-split/fixture/yard commit-graph write --reachable --changed-paths --split
+        git -C /home/learner/lab/exam-graph-split/fixture/yard commit-graph verify --shallow
+
+    - id: p-index-packs-with-bitmap
+      title: A verified multi-pack bitmap
+      goal: |
+        Work in `/home/learner/lab/exam-midx-bitmap`, which contains the three-pack `yard` repository from the module fixture. Write a multi-pack index with a bitmap and verify the index.
+
+        The repository must retain 30 commits, 91 objects and its three original packs. Leave exactly one `multi-pack-index-*.bitmap` file in `.git/objects/pack`, and `git rev-list --test-bitmap HEAD` must report `Located via MIDX` and `OK!`.
+      hints:
+        - "Use `git multi-pack-index write --bitmap` to create both derived files."
+        - "The bitmap is named after the MIDX version and sits beside the packs."
+        - "`git rev-list --test-bitmap HEAD` reports which index supplied the bitmap."
+      folder: /home/learner/lab/exam-midx-bitmap
+      setup: |
+        [ -d /home/learner/lab/exam-midx-bitmap ] || {
+          mkdir -p /home/learner/lab/exam-midx-bitmap
+          cd /home/learner/lab/exam-midx-bitmap
+          MIDX_DIR=/home/learner/lab/exam-midx-bitmap/fixture
+          @include shared/midx-start.sh
+        }
+      checks:
+        - name: The multi-pack index verifies
+          run: "test -f /home/learner/lab/exam-midx-bitmap/fixture/yard/.git/objects/pack/multi-pack-index && git -C /home/learner/lab/exam-midx-bitmap/fixture/yard multi-pack-index verify && printf 'verified\\n'"
+          expect: "verified"
+        - name: The MIDX bitmap is present
+          run: "set -- /home/learner/lab/exam-midx-bitmap/fixture/yard/.git/objects/pack/multi-pack-index-*.bitmap; test -f \"$1\" && test ! -e \"$2\" && printf 'one bitmap present\\n'"
+          expect: "one bitmap present"
+        - name: The bitmap is found through the MIDX
+          run: "git -C /home/learner/lab/exam-midx-bitmap/fixture/yard rev-list --test-bitmap HEAD 2>&1 | grep -E 'Located via MIDX|^OK' | sed 's/Located via MIDX .*/Located via MIDX/'"
+          expect: |
+            Located via MIDX
+            OK!
+        - name: The branch still has 30 commits
+          run: "test -f /home/learner/lab/exam-midx-bitmap/fixture/yard/.git/objects/pack/multi-pack-index && git -C /home/learner/lab/exam-midx-bitmap/fixture/yard rev-list --count HEAD"
+          expect: "30"
+        - name: All 91 objects remain addressable
+          run: "test -f /home/learner/lab/exam-midx-bitmap/fixture/yard/.git/objects/pack/multi-pack-index && git -C /home/learner/lab/exam-midx-bitmap/fixture/yard cat-file --batch-all-objects --batch-check | wc -l"
+          expect: "91"
+        - name: The original packs remain while the MIDX is active
+          run: "test -f /home/learner/lab/exam-midx-bitmap/fixture/yard/.git/objects/pack/multi-pack-index && git -C /home/learner/lab/exam-midx-bitmap/fixture/yard count-objects -v | grep '^packs:'"
+          expect: "packs: 3"
+      solution: |
+        cd ~/lab/exam-midx-bitmap
+        git -C /home/learner/lab/exam-midx-bitmap/fixture/yard multi-pack-index write --bitmap
+        git -C /home/learner/lab/exam-midx-bitmap/fixture/yard multi-pack-index verify
+        git -C /home/learner/lab/exam-midx-bitmap/fixture/yard rev-list --test-bitmap HEAD
