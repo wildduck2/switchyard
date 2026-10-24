@@ -8,13 +8,17 @@ level: Beginner to advanced
 # the topics the catalog card shows under the course's name
 tags: ["Queries", "Indexes", "Transactions"]
 description: >-
-  Relational databases, from your first SELECT to a schema that survives migrations under load. It
-  is built on the PostgreSQL manual, with SQLite for the lessons that need no server and MySQL
-  wherever the two engines answer the same question differently. You learn the language, then the
-  engine under it: how a row is stored, why a query is slow, what a transaction really promises.
-  Every lesson explains one idea, shows it with the database's real output, then checks that you can
-  do it yourself. Each module ends with an exam, a timed theory part and a practical part graded in
-  the sandbox.
+  Relational databases, from your first SELECT to the page layout under a row. It follows the
+  PostgreSQL manual end to end, every part of it: the language and its type system, data definition,
+  transactions and concurrency, indexes and the planner, installing and configuring a server,
+  authentication, backup, replication and logical decoding, the server programming interfaces, the
+  client protocol, the supplied modules, the internals, and the appendixes the rest of the manual
+  points at. SQLite carries the lessons that need no server, and MySQL appears wherever the engines
+  answer the same question differently. You learn the language, then the engine under it: how a row
+  is stored, why a query is slow, what a transaction really promises, and what the planner did with
+  your SQL. Every lesson explains one idea, shows it with the database's real output, then checks
+  that you can do it yourself. Each module ends with an exam, a timed theory part and a practical
+  part graded in the sandbox.
 # Postgres, SQLite and the MySQL client are all the language modules need; the pipeline module adds
 # [docker, docker-tools] itself, so nobody pays for an engine and act to learn to write a query
 sandbox: { profile: linux, addons: [sql], nodes: 1 }
@@ -71,6 +75,32 @@ modules:
       - id: when-not-to-use-sql
         title: "When not to use SQL"
         objective: "Name the workloads a relational database serves badly, and what a key-value store, a log or a search engine does instead."
+  - id: sql-syntax
+    part: "The language"
+    title: "SQL syntax"
+    outcome: "Read any statement the way the parser does: its tokens, its expressions, and the order its clauses are evaluated in."
+    lessons:
+      - id: lexical-structure
+        title: "Lexical structure"
+        objective: "Split a statement into keywords, identifiers, constants and operators, and say where whitespace and comments may go."
+      - id: string-and-numeric-constants
+        title: "Constants"
+        objective: "Write string, bit string, numeric and typed constants, including dollar quoting, and say when `standard_conforming_strings` matters."
+      - id: value-expressions
+        title: "Value expressions"
+        objective: "Build a value expression from columns, operators, function calls, casts and parentheses, and find one in an error message."
+      - id: function-call-syntax
+        title: "Calling a function"
+        objective: "Call a function positionally, by argument name, and with a mix of both, and read the signature an error reports."
+      - id: row-and-array-constructors
+        title: "Row and array constructors"
+        objective: "Construct rows and arrays inline with `ROW` and `ARRAY`, compare whole rows, and unpack one into columns."
+      - id: the-order-of-evaluation
+        title: "The order of evaluation"
+        objective: "Say which clause of a `SELECT` is evaluated when, and why a column alias cannot be used in `WHERE`."
+      - id: comments-and-formatting
+        title: "Comments and formatting"
+        objective: "Comment SQL two ways, and lay out a long statement so a reviewer can read it."
   - id: querying-rows
     part: "The language"
     title: "Querying rows"
@@ -161,6 +191,96 @@ modules:
       - id: arrays-and-ranges
         title: "Arrays and ranges"
         objective: "Query array and range columns with `ANY`, `@>` and `&&`, and say when a child table is the better answer."
+  - id: more-data-types
+    part: "The language"
+    title: "The rest of the types"
+    outcome: "Use the types the first pass skipped: network addresses, bit strings, geometry, composites, XML, money, identifiers and large objects."
+    lessons:
+      - id: network-address-types
+        title: "Network addresses"
+        objective: "Store addresses and subnets in `inet`, `cidr` and `macaddr`, and test containment with the network operators."
+      - id: bit-strings
+        title: "Bit strings"
+        objective: "Store fixed and varying bit strings, and use the bitwise operators on them."
+      - id: geometric-types
+        title: "Geometric types"
+        objective: "Store points, boxes, paths and circles, measure distance with the geometric operators, and say where PostGIS begins."
+      - id: composite-types
+        title: "Composite types"
+        objective: "Declare a composite type, store it in a column, and read its fields with the dot and parenthesis notation."
+      - id: xml-and-its-functions
+        title: "XML"
+        objective: "Store XML in the `xml` type, validate it on the way in, and query it with `xpath` and `xmltable`."
+      - id: money-and-why-numeric-wins
+        title: "Money, and why numeric wins"
+        objective: "Say what the `money` type does with locale and rounding, and store an amount in `numeric` instead."
+      - id: object-identifier-types
+        title: "Object identifier types"
+        objective: "Read `oid`, `regclass`, `regtype` and their relatives, and cast a catalog number into a name."
+      - id: pseudo-types
+        title: "Pseudo-types"
+        objective: "Name the pseudo-types a function signature may use, from `anyelement` to `record`, and the types full text search adds."
+      - id: large-objects
+        title: "Large objects"
+        objective: "Store a value larger than a row with the large object interface, read it back with `lo_export`, and compare it with `bytea`."
+  - id: type-conversion
+    part: "The language"
+    title: "Type conversion"
+    outcome: "Predict which operator, function and type an expression resolves to, and fix a resolution that picks the wrong one."
+    lessons:
+      - id: implicit-and-explicit-casts
+        title: "Implicit and explicit casts"
+        objective: "Cast three ways, and say which casts the system applies on its own."
+      - id: operator-resolution
+        title: "Operator resolution"
+        objective: "Walk the rules that choose an operator for a pair of input types, and read the hint that says none was found."
+      - id: function-resolution
+        title: "Function resolution"
+        objective: "Walk the rules that choose among overloaded functions, and settle an ambiguous call with a cast."
+      - id: value-storage-and-unions
+        title: "Storage, unions and CASE"
+        objective: "Say what happens to a value on the way into a column, and which type a `UNION` or a `CASE` settles on."
+      - id: creating-a-cast
+        title: "Creating a cast"
+        objective: "Add a cast between two types with `CREATE CAST`, and judge whether it should ever be implicit."
+  - id: functions-and-operators
+    part: "The language"
+    title: "Functions and operators"
+    outcome: "Find and use the right built-in function for a job, from string handling to system information, instead of writing one."
+    lessons:
+      - id: the-function-reference
+        title: "Finding a function"
+        objective: 'Navigate the manual chapter of functions, and list what a schema has with the psql `\df` command.'
+      - id: string-functions
+        title: "String functions"
+        objective: "Trim, pad, split, replace and join text, and say which functions are standard and which are Postgres extensions."
+      - id: formatting-with-to-char
+        title: "Formatting with to_char"
+        objective: "Format numbers, dates and intervals with `to_char`, and parse them back with `to_date` and `to_timestamp`."
+      - id: date-and-time-functions
+        title: "Date and time functions"
+        objective: "Truncate, extract, generate and offset timestamps, and say what `now` and `clock_timestamp` each promise."
+      - id: math-and-random
+        title: "Math and random"
+        objective: "Round, truncate and scale numbers predictably, and seed `random` for a repeatable sample."
+      - id: conditional-and-comparison-functions
+        title: "Conditional and comparison functions"
+        objective: "Use `greatest`, `least`, `num_nulls` and the predicates `BETWEEN`, `IS DISTINCT FROM` and `IS NULL`."
+      - id: array-and-range-functions
+        title: "Array and range functions"
+        objective: "Build, slice, search and unnest arrays, and test ranges for overlap, containment and adjacency."
+      - id: set-returning-functions
+        title: "Set-returning functions"
+        objective: "Generate rows with `generate_series`, `unnest` and `generate_subscripts`, and say where such a call may appear."
+      - id: subquery-and-row-comparisons
+        title: "Subquery and row comparisons"
+        objective: "Compare a row or an array against a subquery with `EXISTS`, `IN`, `ANY` and `ALL`, and say what each gives for an empty set."
+      - id: sequence-and-system-information-functions
+        title: "System information functions"
+        objective: "Read a sequence with `nextval` and `currval`, and ask the server about itself with `current_setting`, `pg_typeof` and the pg_get family."
+      - id: system-administration-functions
+        title: "System administration functions"
+        objective: "Call the functions that reload the configuration, rotate a log file, cancel a backend and report object sizes."
   - id: joins
     part: "The language"
     title: "Joins"
@@ -422,6 +542,35 @@ modules:
       - id: views-as-an-interface
         title: "Views as an interface"
         objective: "Use a view to keep a stable shape over a changing schema, and name the limits of that promise."
+  - id: databases-and-tablespaces
+    part: "Schemas and data"
+    title: "Databases, schemas and tablespaces"
+    outcome: "Lay out a cluster deliberately: its databases, their schemas, and where on disk the files land."
+    lessons:
+      - id: creating-a-database
+        title: "Creating a database"
+        objective: "Create and drop a database, set its owner, encoding and locale, and say what its template contributes."
+      - id: template-databases
+        title: "Template databases"
+        objective: "Install an extension into `template1`, and say when `template0` is the right parent instead."
+      - id: the-search-path
+        title: "The search path"
+        objective: "Set `search_path` for a session, a role and a database, and predict which schema an unqualified name resolves to."
+      - id: schemas-in-practice
+        title: "Schemas in practice"
+        objective: "Create and drop schemas, move an object between them, and judge a schema per tenant against a schema per release."
+      - id: tablespaces
+        title: "Tablespaces"
+        objective: "Create a tablespace in another directory, put a table and an index in it, and say what it costs in backup and replication."
+      - id: system-columns
+        title: "System columns"
+        objective: "Read `ctid`, `xmin`, `xmax` and `tableoid`, and use them to see which physical row and which partition a row came from."
+      - id: table-inheritance
+        title: "Table inheritance"
+        objective: "Inherit one table from another, query with and without `ONLY`, and say why partitioning replaced it."
+      - id: database-and-role-settings
+        title: "Settings on a database or a role"
+        objective: "Attach a parameter to a database or a role with `ALTER DATABASE SET`, and read what a new session ends up with."
   - id: loading-and-unloading-data
     part: "Schemas and data"
     title: "Loading and unloading data"
@@ -471,6 +620,32 @@ modules:
       - id: denormalizing-on-purpose
         title: "Denormalizing on purpose"
         objective: "Add a derived column or a summary table for a query that needs it, and keep it correct with a constraint or a trigger."
+  - id: localization
+    part: "Schemas and data"
+    title: "Encodings, locales and collations"
+    outcome: "Choose a database's encoding, locale and collation on purpose, and fix the sorting and comparison bugs they cause."
+    lessons:
+      - id: character-encodings
+        title: "Character encodings"
+        objective: "Say what encoding the server and the client each use, convert between them, and read the error a bad byte produces."
+      - id: locales-and-lc-settings
+        title: "Locales"
+        objective: "Set the LC category settings for a cluster and a database, and say which of them can still change after initdb."
+      - id: collations
+        title: "Collations"
+        objective: "Apply a collation to a column and to a single comparison, and sort the same data two ways."
+      - id: icu-collations
+        title: "ICU collations"
+        objective: "Define an ICU collation with its own rules for case, accents and numbers, and compare it with the libc one."
+      - id: nondeterministic-collations
+        title: "Case and accent insensitivity"
+        objective: "Make a case- and accent-insensitive column, and say what it costs in indexes and in pattern matching."
+      - id: a-collation-change-breaks-an-index
+        title: "When a collation change breaks an index"
+        objective: "Explain why a libc upgrade can invalidate a text index, detect it with amcheck, and recover with a reindex."
+      - id: messages-in-another-language
+        title: "Messages in another language"
+        objective: "Switch the server messages with `lc_messages`, and say why application code must never match on their text."
   - id: transactions
     part: "Transactions"
     title: "Transactions"
@@ -738,6 +913,29 @@ modules:
       - id: rewriting-a-table-online
         title: "Rewriting a table online"
         objective: "Reclaim bloat without a long exclusive lock, using a copy, triggers and a swap, and say when `VACUUM FULL` is fine."
+  - id: parallel-query-and-jit
+    part: "Performance"
+    title: "Parallel query and JIT"
+    outcome: "Read a parallel plan, control how many workers a query gets, and decide whether JIT compilation helps this workload."
+    lessons:
+      - id: how-a-parallel-plan-works
+        title: "How a parallel plan works"
+        objective: "Read `Gather`, `Gather Merge` and the partial nodes, and say which part of the plan each worker runs."
+      - id: what-can-go-parallel
+        title: "What can go parallel"
+        objective: "List the scans, joins and aggregates with parallel forms, and the things that disable parallelism outright."
+      - id: the-worker-settings
+        title: "The worker settings"
+        objective: "Tune `max_parallel_workers`, `max_parallel_workers_per_gather` and a table's own `parallel_workers`, and watch the plan change."
+      - id: the-cost-of-a-worker
+        title: "The cost of a worker"
+        objective: "Measure a parallel query against the same query serially, and say when startup and transfer eat the gain."
+      - id: jit-compilation
+        title: "JIT compilation"
+        objective: "Say which expressions JIT compiles, read the JIT lines in `EXPLAIN ANALYZE`, and find the thresholds that trigger it."
+      - id: turning-jit-off
+        title: "Turning JIT off"
+        objective: "Measure a short query with and without JIT, and set the parameters for a transactional database."
   - id: monitoring
     part: "Performance"
     title: "Monitoring"
@@ -764,6 +962,35 @@ modules:
       - id: a-health-check
         title: "A health check"
         objective: "Write one query that reports the things worth paging about, and explain each threshold you chose."
+  - id: installing-and-starting
+    part: "Operating Postgres"
+    title: "Installing and starting Postgres"
+    outcome: "Install a server, create a cluster by hand, and start and stop it with and without the distribution's wrappers."
+    lessons:
+      - id: installing-from-packages
+        title: "Installing from packages"
+        objective: "Install Postgres from the distribution and from the project's own repository, and say which files each puts where."
+      - id: building-from-source
+        title: "Building from source"
+        objective: "Configure, build and install Postgres into a private prefix, and say what each configure flag buys."
+      - id: initdb
+        title: "initdb"
+        objective: "Create a cluster with `initdb`, choosing its encoding, locale, checksums and superuser name."
+      - id: starting-and-stopping
+        title: "Starting and stopping"
+        objective: "Start, stop, reload and query a server with `pg_ctl`, and say what the smart, fast and immediate shutdown modes do."
+      - id: the-distribution-wrappers
+        title: "The distribution wrappers"
+        objective: "Drive a packaged cluster with `pg_ctlcluster` and the service manager, and find the files the package layout moved."
+      - id: several-clusters-on-one-host
+        title: "Several clusters on one host"
+        objective: "Run two clusters side by side on different ports and data directories, and connect to each deliberately."
+      - id: sockets-and-addresses
+        title: "Sockets and addresses"
+        objective: "Choose which addresses and Unix sockets the server listens on, and connect over each of them."
+      - id: kernel-resources
+        title: "Kernel resources"
+        objective: "Read the shared memory, semaphore and file descriptor limits a server needs, and say what huge pages and overcommit change."
   - id: the-server
     part: "Operating Postgres"
     title: "The server"
@@ -793,6 +1020,70 @@ modules:
       - id: upgrades
         title: "Upgrades"
         objective: "Plan a major upgrade with `pg_upgrade` or logical replication, and say what each path costs in downtime."
+  - id: configuration
+    part: "Operating Postgres"
+    title: "Server configuration"
+    outcome: "Find, set and verify any of the server's several hundred parameters, and know which of them need a restart."
+    lessons:
+      - id: how-a-parameter-is-set
+        title: "The five places a parameter is set"
+        objective: "Set a parameter in the file, with `ALTER SYSTEM`, per database, per role and per session, and say which one wins."
+      - id: reading-the-current-value
+        title: "Reading the current value"
+        objective: "Query `pg_settings` and `pg_file_settings`, and use `SHOW` and `current_setting` to see a value and where it came from."
+      - id: file-locations-and-includes
+        title: "File locations and includes"
+        objective: "Point the server at configuration files elsewhere, and split one file into includes."
+      - id: connection-and-memory-settings
+        title: "Connection and memory settings"
+        objective: "Set `max_connections`, `work_mem`, `maintenance_work_mem` and the settings around them, and compute what a load can use."
+      - id: wal-and-checkpoint-settings
+        title: "WAL and checkpoint settings"
+        objective: "Set the WAL size, checkpoint timing and background writer parameters, and read the checkpoint lines they log."
+      - id: planner-settings
+        title: "Planner settings"
+        objective: "Set the planner cost constants and the enable switches, and say which belong in production and which only in a session."
+      - id: logging-settings
+        title: "Logging settings"
+        objective: "Choose what the server logs, where it writes it, and how each line is prefixed."
+      - id: statistics-and-autovacuum-settings
+        title: "Statistics and autovacuum settings"
+        objective: "Tune the cumulative statistics and autovacuum parameters, for the cluster and for one table."
+      - id: client-defaults
+        title: "Client defaults"
+        objective: "Set the session defaults a connection inherits, from `search_path` and `TimeZone` to `statement_timeout`."
+      - id: developer-and-preset-options
+        title: "Preset and developer options"
+        objective: "Read the preset options the build fixed, and say what the developer options exist for."
+  - id: client-authentication
+    part: "Operating Postgres"
+    title: "Client authentication"
+    outcome: "Write a host-based authentication file that lets the right clients in, and diagnose every way it can say no."
+    lessons:
+      - id: the-pg-hba-file
+        title: "The pg_hba file"
+        objective: "Read and write pg_hba records field by field, and say how the first matching line decides."
+      - id: password-methods
+        title: "Password methods"
+        objective: "Set up `scram-sha-256`, store a password with it, and say why `md5` and `trust` are no longer acceptable."
+      - id: peer-ident-and-cert
+        title: "Peer, ident and certificate"
+        objective: "Authenticate a local client by its operating system user, and a remote one by its certificate."
+      - id: user-name-maps
+        title: "User name maps"
+        objective: "Map an external user name onto a database role with pg_ident, including a regular expression map."
+      - id: external-directories
+        title: "LDAP, GSSAPI and RADIUS"
+        objective: "Say what each external method needs from the server and the client, and when a directory is the right answer."
+      - id: tls-for-connections
+        title: "TLS for connections"
+        objective: "Turn on TLS, require it for a host record, and verify the server certificate from the client."
+      - id: oauth-and-token-validators
+        title: "OAuth and token validators"
+        objective: "Describe the OAuth flow the server supports, and the validator module a cluster must load to use it."
+      - id: when-authentication-fails
+        title: "When authentication fails"
+        objective: "Read the server log and the client error for each failure mode, and find the line that matched."
   - id: durability-and-recovery
     part: "Operating Postgres"
     title: "Durability and recovery"
@@ -865,6 +1156,32 @@ modules:
       - id: filtering-a-subscription
         title: "Filtering a subscription"
         objective: "Replicate a subset with row filters and column lists, and name the conflicts that then become possible."
+  - id: logical-decoding
+    part: "Operating Postgres"
+    title: "Logical decoding and change streams"
+    outcome: "Read a stream of row changes out of the WAL, and build a feed another system can consume safely."
+    lessons:
+      - id: what-logical-decoding-is
+        title: "What logical decoding is"
+        objective: "Say how a logical slot turns WAL records into row changes, and what a slot holds back for as long as it exists."
+      - id: a-slot-from-sql
+        title: "A slot from SQL"
+        objective: "Create a logical slot, make changes, and read them back with `pg_logical_slot_get_changes` and test_decoding."
+      - id: pg-recvlogical
+        title: "pg_recvlogical"
+        objective: "Stream changes to a file with `pg_recvlogical`, and restart the stream from a saved position."
+      - id: output-plugins
+        title: "Output plugins"
+        objective: "Compare test_decoding, pgoutput and a JSON plugin, and say what an output plugin is responsible for."
+      - id: streaming-and-two-phase
+        title: "Streaming and two-phase decoding"
+        objective: "Receive a large transaction as it happens and a prepared one at prepare time, and say what each costs."
+      - id: replication-progress-and-origins
+        title: "Progress and origins"
+        objective: "Track how far a consumer has applied with replication origins, and make a feed restartable without duplicates."
+      - id: a-slot-that-filled-the-disk
+        title: "A slot that filled the disk"
+        objective: "Diagnose WAL growth from an abandoned slot, read `pg_replication_slots`, and bound or drop it."
   - id: roles-and-security
     part: "Operating Postgres"
     title: "Roles and security"
@@ -897,6 +1214,73 @@ modules:
       - id: auditing-access
         title: "Auditing access"
         objective: "Record who read and changed what, with logging and a trigger, and say what each approach misses."
+  - id: psql-in-depth
+    part: "Operating Postgres"
+    title: "psql in depth"
+    outcome: "Drive psql as a tool rather than a prompt: its meta-commands, variables, scripts and output formats."
+    lessons:
+      - id: the-meta-commands
+        title: "The meta-commands"
+        objective: 'Inspect a database with the backslash commands, and find any of them from `\?`.'
+      - id: describing-objects
+        title: "Describing objects"
+        objective: 'Describe tables, indexes, functions and roles with `\d` and its relatives, and read the plus and system variants.'
+      - id: psql-variables
+        title: "psql variables"
+        objective: 'Set and interpolate psql variables, and pass one in from the command line.'
+      - id: scripting-with-psql
+        title: "Scripting with psql"
+        objective: "Run a file, stop on the first error with `ON_ERROR_STOP`, and send the output somewhere else."
+      - id: generating-sql-with-gexec
+        title: "Generating SQL"
+        objective: 'Write a query that writes SQL, and run its result with `\gexec`.'
+      - id: copy-from-the-client
+        title: "Copying from the client"
+        objective: 'Load and save data with `\copy`, and say how it differs from a server side `COPY`.'
+      - id: output-formats
+        title: "Output formats"
+        objective: "Switch psql between aligned, expanded, CSV and HTML output, and time or paginate what it prints."
+      - id: watch-and-editing
+        title: "Watching and editing"
+        objective: 'Repeat a query with `\watch`, edit the last one in an editor, and recall it from the history.'
+      - id: the-psqlrc-file
+        title: "The psqlrc file"
+        objective: "Set the prompt, the timing and the null display in a startup file, and say what a shared one must not do."
+  - id: the-command-line-programs
+    part: "Operating Postgres"
+    title: "The command line programs"
+    outcome: "Use the client and server programs the distribution ships, instead of writing SQL or shell for what they already do."
+    lessons:
+      - id: createdb-and-friends
+        title: "createdb and friends"
+        objective: "Create and drop databases and roles from the shell with `createdb`, `dropdb`, `createuser` and `dropuser`."
+      - id: pg-isready-and-health-checks
+        title: "pg_isready"
+        objective: "Test whether a server accepts connections with `pg_isready`, and use its exit status in a script."
+      - id: vacuumdb-reindexdb-and-clusterdb
+        title: "vacuumdb, reindexdb and clusterdb"
+        objective: "Run maintenance across a whole database in parallel with `vacuumdb`, `reindexdb` and `clusterdb`."
+      - id: pgbench
+        title: "pgbench"
+        objective: "Initialize and run the standard pgbench load, read its report, and write a custom script for your own queries."
+      - id: pg-amcheck-and-pg-checksums
+        title: "pg_amcheck and pg_checksums"
+        objective: "Verify index and heap structure with `pg_amcheck`, and enable or verify data checksums with `pg_checksums`."
+      - id: pg-waldump-and-pg-controldata
+        title: "pg_waldump and pg_controldata"
+        objective: "Read the control file and decode WAL records, and say what each tells you after a crash."
+      - id: pg-receivewal-and-pg-verifybackup
+        title: "pg_receivewal and pg_verifybackup"
+        objective: "Stream WAL to an archive with `pg_receivewal`, and verify a base backup against its manifest."
+      - id: incremental-backups
+        title: "Incremental backups"
+        objective: "Take an incremental base backup, rebuild a full one with `pg_combinebackup`, and read `pg_walsummary`."
+      - id: pg-rewind-and-pg-createsubscriber
+        title: "pg_rewind and pg_createsubscriber"
+        objective: "Resynchronize a diverged server with `pg_rewind`, and turn a physical standby into a logical subscriber."
+      - id: the-postgres-executable
+        title: "The postgres executable"
+        objective: "Run the server in the foreground with its own options, and use single user mode to repair a cluster."
   - id: functions-and-procedures
     part: "Inside the database"
     title: "Functions and procedures"
@@ -946,6 +1330,52 @@ modules:
       - id: when-not-to-use-a-trigger
         title: "When not to use a trigger"
         objective: "List the costs triggers add to writes, migrations and debugging, and name the alternatives for each case."
+  - id: event-triggers-and-rules
+    part: "Inside the database"
+    title: "Event triggers and rules"
+    outcome: "React to schema changes with event triggers, and read the rule system that views are built on."
+    lessons:
+      - id: event-trigger-basics
+        title: "Event trigger basics"
+        objective: "Create an event trigger on `ddl_command_end`, and log every schema change a session makes."
+      - id: the-event-trigger-functions
+        title: "What changed"
+        objective: "Read the change with `pg_event_trigger_ddl_commands` and the dropped object functions."
+      - id: a-ddl-guard
+        title: "A DDL guard"
+        objective: "Block a dangerous command with an event trigger, and say what event triggers cannot catch."
+      - id: the-rule-system
+        title: "The rule system"
+        objective: "Explain how a view is rewritten into its query, and read the rule the catalog stores for one."
+      - id: do-instead-rules
+        title: "DO INSTEAD rules"
+        objective: "Make a view writable with a rule, and compare the result with an `INSTEAD OF` trigger."
+      - id: rules-versus-triggers
+        title: "Rules against triggers"
+        objective: "Say which problems a rule solves that a trigger cannot, and why the manual steers you to triggers."
+  - id: other-procedural-languages
+    part: "Inside the database"
+    title: "The other procedural languages"
+    outcome: "Write a function in a language other than SQL or PL/pgSQL, and judge what installing one costs."
+    lessons:
+      - id: trusted-and-untrusted-languages
+        title: "Trusted and untrusted languages"
+        objective: "Say what makes a procedural language trusted, and who may create a function in an untrusted one."
+      - id: plpython
+        title: "PL/Python"
+        objective: "Install the Python language, write a function that returns a set, and pass values in and out of it."
+      - id: plperl-and-pltcl
+        title: "PL/Perl and PL/Tcl"
+        objective: "Write the same function in PL/Perl and PL/Tcl, and read what each language does with a null."
+      - id: calling-out-of-the-database
+        title: "Calling out of the database"
+        objective: "Say why a function that makes a network call is a trap, and what to do instead."
+      - id: a-c-function
+        title: "A C function"
+        objective: "Build a C function against the server headers, declare it with `CREATE FUNCTION`, and say what a crash in it costs."
+      - id: choosing-a-language
+        title: "Choosing a language"
+        objective: "Pick between SQL, PL/pgSQL, an untrusted language and application code for a given job."
   - id: json-and-documents
     part: "Inside the database"
     title: "JSON and documents"
@@ -1015,6 +1445,266 @@ modules:
       - id: trusting-an-extension
         title: "Trusting an extension"
         objective: "Judge an extension by its code, its maintenance and what it needs at install time, before you depend on it."
+  - id: the-supplied-modules
+    part: "Inside the database"
+    title: "The supplied modules"
+    outcome: "Know what the server already ships before reaching for a third party extension, and use the inspection modules on real questions."
+    lessons:
+      - id: what-contrib-is
+        title: "What contrib is"
+        objective: "List the modules the distribution ships, install one, and say why they are not enabled by default."
+      - id: the-inspection-modules
+        title: "Looking inside"
+        objective: "Read a page with pageinspect, the buffer cache with pg_buffercache, and a table's tuples with pgstattuple."
+      - id: amcheck-and-pg-visibility
+        title: "amcheck and pg_visibility"
+        objective: "Verify a B-tree and a heap with amcheck, and check visibility map agreement with pg_visibility."
+      - id: the-diagnostic-modules
+        title: "The diagnostic modules"
+        objective: "Capture plans with auto_explain, statement statistics with pg_stat_statements, and WAL activity with pg_walinspect."
+      - id: the-data-type-modules
+        title: "The data type modules"
+        objective: "Model a hierarchy with ltree, a vector with cube or seg, and an identifier with isn or the UUID generator."
+      - id: the-text-modules
+        title: "The text modules"
+        objective: "Match fuzzily with pg_trgm and fuzzystrmatch, and fold accents with unaccent."
+      - id: the-connection-modules
+        title: "The connection modules"
+        objective: "Query another database with dblink, and a file on the server with file_fdw."
+      - id: the-index-and-sampling-modules
+        title: "Index and sampling modules"
+        objective: "Index with bloom, btree_gin and btree_gist, and sample rows with the system sampling methods."
+      - id: the-extra-programs
+        title: "The extra programs"
+        objective: "Measure storage and timing with `pg_test_fsync` and `pg_test_timing`, clean an archive with `pg_archivecleanup`, and map files with `oid2name`."
+  - id: extending-sql
+    part: "Inside the database"
+    title: "Extending SQL"
+    outcome: "Add your own types, operators, aggregates and casts, and package them as an extension someone else can install."
+    lessons:
+      - id: how-the-system-is-extensible
+        title: "How the system is extensible"
+        objective: "Say which parts of the server are driven by catalog tables, and why a type you define is a first class one."
+      - id: a-user-defined-type
+        title: "A type of your own"
+        objective: "Define a composite and an enum type, then a base type with its input and output functions."
+      - id: a-user-defined-operator
+        title: "An operator of your own"
+        objective: "Define an operator over your type, give it a commutator and a negator, and say what the planner does with them."
+      - id: a-user-defined-aggregate
+        title: "An aggregate of your own"
+        objective: "Write an aggregate from a state transition and a final function, and add a combine function so it can go parallel."
+      - id: operator-classes-and-families
+        title: "Operator classes and families"
+        objective: "Say what an operator class tells an index access method, and add one so your type can be indexed."
+      - id: packaging-an-extension
+        title: "Packaging an extension"
+        objective: "Write the control file, the SQL script and the makefile an extension needs, and install it."
+      - id: extension-upgrades-and-dependencies
+        title: "Upgrades and dependencies"
+        objective: "Ship a version upgrade script, depend on another extension, and say what a relocatable extension means."
+  - id: server-programming-in-c
+    part: "Inside the database"
+    title: "Programming the server"
+    outcome: "Say what a server side module can hook into, and what each of those interfaces is responsible for."
+    lessons:
+      - id: shared-libraries-and-hooks
+        title: "Shared libraries and hooks"
+        objective: "Load a module with `shared_preload_libraries`, and name the hooks a module can install."
+      - id: spi
+        title: "SPI"
+        objective: "Run SQL from C with the server programming interface, and say what SPI does about transactions and memory."
+      - id: memory-contexts-and-errors
+        title: "Memory contexts and errors"
+        objective: "Allocate in the right memory context, and raise and catch an error the way the server does."
+      - id: background-workers
+        title: "Background workers"
+        objective: "Register a background worker, connect it to a database, and say how it is started and stopped."
+      - id: archive-modules
+        title: "Archive modules"
+        objective: "Implement archiving as a module instead of a shell command, and say what its callbacks must guarantee."
+      - id: custom-settings-and-validators
+        title: "Settings and validators"
+        objective: "Define a module's own settings, and describe what an OAuth validator module must implement."
+      - id: the-cost-of-server-code
+        title: "The cost of server code"
+        objective: "Say what a bug in a loaded module can do to a cluster, and what to test before one ships."
+  - id: the-catalogs
+    part: "Postgres internals"
+    title: "The system catalogs"
+    outcome: "Answer questions about a database by querying the catalog, and read the schema the server keeps about itself."
+    lessons:
+      - id: pg-class-and-pg-attribute
+        title: "pg_class and pg_attribute"
+        objective: "Find a table, its columns and their types by joining `pg_class`, `pg_attribute` and `pg_type`."
+      - id: the-dependency-catalogs
+        title: "The dependency catalogs"
+        objective: "Read `pg_depend` and `pg_shdepend`, and say what a drop with `CASCADE` would take with it."
+      - id: the-catalog-helper-functions
+        title: "Turning catalog rows back into SQL"
+        objective: "Recover definitions with `pg_get_viewdef`, `pg_get_indexdef` and the rest of the pg_get family."
+      - id: the-statistics-views
+        title: "The statistics views"
+        objective: "Read the cumulative statistics views, and say when each counter is reset."
+      - id: the-progress-views
+        title: "The progress views"
+        objective: "Watch a vacuum, an index build, a base backup and a copy run through the progress reporting views."
+      - id: the-information-schema
+        title: "The information schema"
+        objective: "Query the standard information schema, and say what it hides that the Postgres catalogs show."
+      - id: catalog-declarations
+        title: "How a catalog is declared"
+        objective: "Read a catalog declaration in the source tree, and say why changing one needs a new major version."
+  - id: physical-storage
+    part: "Postgres internals"
+    title: "Physical storage"
+    outcome: "Find a table's bytes on disk, and read a page, a tuple header and a TOAST entry."
+    lessons:
+      - id: the-data-directory-layout
+        title: "The data directory layout"
+        objective: "Map a database and a table to files under the data directory, and say what each top level directory holds."
+      - id: the-page-layout
+        title: "The page layout"
+        objective: "Read a page header, its line pointers and its tuples with pageinspect."
+      - id: the-tuple-header
+        title: "The tuple header"
+        objective: "Read a tuple header field by field, and say what `xmin`, `xmax`, the info mask and the null bitmap mean."
+      - id: toast
+        title: "TOAST"
+        objective: "Say when a value is compressed and moved out of line, read its TOAST table, and set a column's storage strategy."
+      - id: the-free-space-and-visibility-maps
+        title: "The free space and visibility maps"
+        objective: "Read both maps for a table, and say which plans and which vacuums depend on them."
+      - id: wal-segments-and-lsns
+        title: "WAL segments, LSNs and timelines"
+        objective: "Read the control file, and say how segment names, LSNs and timeline numbers relate to each other."
+      - id: limits-and-row-overhead
+        title: "Limits and row overhead"
+        objective: "State the hard limits on a table, a row, a column and an identifier, and measure what a row costs beyond its data."
+  - id: transaction-internals
+    part: "Postgres internals"
+    title: "Transaction internals"
+    outcome: "Explain what the server does with a transaction id, a snapshot and a commit record, from BEGIN to visibility."
+    lessons:
+      - id: transaction-ids-and-the-commit-log
+        title: "Transaction ids and the commit log"
+        objective: "Follow a transaction id into the commit log, and say what a commit record makes durable."
+      - id: snapshots-inside
+        title: "Snapshots"
+        objective: "Read a snapshot with `pg_current_snapshot`, and say which transaction ids it treats as still running."
+      - id: subtransactions
+        title: "Subtransactions"
+        objective: "Say what a savepoint costs in transaction ids and cache memory, and where subtransaction overflow shows up."
+      - id: multixacts
+        title: "Multixacts"
+        objective: "Explain what a multixact is, which locks create one, and how it is frozen."
+      - id: wraparound-in-detail
+        title: "Wraparound in detail"
+        objective: "Compute how close a cluster is to wraparound from the catalog, and say what the server does at each stage."
+      - id: the-lock-manager
+        title: "The lock manager"
+        objective: "Read `pg_locks` row by row, and say how fast path locking and the shared lock table interact."
+      - id: two-phase-commit-internals
+        title: "Two-phase commit from the inside"
+        objective: "Follow a prepared transaction through the files it leaves on disk, and say what an abandoned one holds."
+  - id: the-planner-inside
+    part: "Postgres internals"
+    title: "Inside the planner"
+    outcome: "Follow a query from parse tree to plan tree, and say which decision each stage makes."
+    lessons:
+      - id: the-stages-of-a-query
+        title: "The stages of a query"
+        objective: "Name the parse, rewrite, plan and execute stages, and say what each one receives and produces."
+      - id: how-statistics-are-used
+        title: "How statistics are used"
+        objective: "Compute a selectivity estimate by hand from `pg_stats`, and compare it with what `EXPLAIN` reports."
+      - id: join-order-search
+        title: "Join order search"
+        objective: "Say how the planner searches join orders, where the collapse limits cut it off, and what the genetic optimizer does instead."
+      - id: paths-costs-and-plans
+        title: "Paths, costs and plans"
+        objective: "Explain how candidate paths are costed and why the cheapest wins, including startup cost against total cost."
+      - id: the-executor
+        title: "The executor"
+        objective: "Read a plan tree as a pipeline of nodes that pull rows, and say which nodes materialize and which stream."
+      - id: custom-scans-and-hooks
+        title: "Custom scans and planner hooks"
+        objective: "Name what a custom scan provider and a planner hook can replace, and when an extension should."
+  - id: access-method-interfaces
+    part: "Postgres internals"
+    title: "Access methods"
+    outcome: "Say what a table and an index access method must implement, and read the built-in ones as worked examples."
+    lessons:
+      - id: the-table-access-method-interface
+        title: "The table access method interface"
+        objective: "Name what a table access method is responsible for, and say what a non heap one would change."
+      - id: the-index-access-method-interface
+        title: "The index access method interface"
+        objective: "Walk the functions an index access method implements, from build through scan to vacuum."
+      - id: the-built-in-index-methods
+        title: "The built-in index methods"
+        objective: "Compare the internal structure of B-tree, hash, GiST, SP-GiST, GIN and BRIN as the manual describes them."
+      - id: table-sampling-methods
+        title: "Table sampling methods"
+        objective: "Sample with `TABLESAMPLE` and the built-in methods, and say what a sampling method must provide."
+      - id: foreign-data-wrappers-inside
+        title: "Foreign data wrappers from the inside"
+        objective: "Walk the wrapper callbacks for a scan, a pushed down join and a write, and read what postgres_fdw does with them."
+      - id: generic-wal-for-extensions
+        title: "Generic WAL"
+        objective: "Say how an extension writes WAL without a record type of its own, and why it must write any at all."
+  - id: the-wire-protocol
+    part: "Postgres internals"
+    title: "The wire protocol and the client libraries"
+    outcome: "Read what a driver sends and receives, and explain the protocol every connection speaks."
+    lessons:
+      - id: the-message-flow
+        title: "The message flow"
+        objective: "Follow startup, authentication, query and termination as messages, and name the ones a simple query produces."
+      - id: the-extended-query-protocol
+        title: "The extended query protocol"
+        objective: "Say what Parse, Bind, Describe, Execute and Sync each do, and how a prepared statement maps onto them."
+      - id: the-copy-and-replication-protocols
+        title: "Copy and replication"
+        objective: "Describe the copy subprotocol, and the physical and logical replication streams built on top of it."
+      - id: libpq
+        title: "libpq"
+        objective: "Connect, run a parameterized query and read the result with libpq, and say what every other driver is doing."
+      - id: asynchronous-and-pipelined-queries
+        title: "Asynchronous and pipelined queries"
+        objective: "Send queries without waiting with the asynchronous and pipeline interfaces, and say what that saves."
+      - id: notices-notifications-and-cancellation
+        title: "Notices, notifications and cancellation"
+        objective: "Receive a notice, a `LISTEN` notification and a cancel request, and say which connection each travels on."
+      - id: embedded-sql-and-other-drivers
+        title: "Embedded SQL and the other drivers"
+        objective: "Say what embedded SQL in C looks like, and where the drivers for other languages come from."
+  - id: building-and-contributing
+    part: "Postgres internals"
+    title: "Building and contributing"
+    outcome: "Build Postgres from its repository, run its test suites, and read the project's own process."
+    lessons:
+      - id: the-source-tree
+        title: "The source tree"
+        objective: "Clone the repository, and name what lives under the source, contrib and documentation directories."
+      - id: building-for-development
+        title: "Building for development"
+        objective: "Build with assertions and debug symbols, install into a private prefix, and run that server."
+      - id: the-regression-tests
+        title: "The regression tests"
+        objective: "Run the regression suite, read a failure diff, and say what a variant expected file is for."
+      - id: the-tap-tests
+        title: "The TAP tests"
+        objective: "Run the TAP suites, and say what they cover that the SQL tests cannot."
+      - id: the-documentation
+        title: "The documentation"
+        objective: "Build the manual from the source tree, and say how a change to it is proposed."
+      - id: reading-the-release-notes
+        title: "Reading the release notes"
+        objective: "Read a release note entry, and decide whether a minor release matters for your cluster."
+      - id: how-the-project-works
+        title: "How the project works"
+        objective: "Describe the commitfest and review process, and what a first patch is expected to include."
   - id: from-application-code
     part: "SQL at work"
     title: "From application code"
@@ -1092,6 +1782,32 @@ modules:
       - id: performance-regressions
         title: "Performance regressions"
         objective: "Catch a plan that got worse by asserting on `EXPLAIN` output in a test, and say what makes that test flaky."
+  - id: the-standard-and-the-versions
+    part: "SQL at work"
+    title: "The standard, the versions and the limits"
+    outcome: "Say what is standard SQL and what is Postgres, and plan around versions, limits and old code."
+    lessons:
+      - id: what-sql-conformance-means
+        title: "What conformance means"
+        objective: "Read the conformance appendix, and name features Postgres implements, omits and extends."
+      - id: the-key-words
+        title: "The key words"
+        objective: "Say which words are reserved in Postgres and in the standard, and quote an identifier that collides with one."
+      - id: the-error-codes
+        title: "The error codes"
+        objective: "Look up an SQLSTATE in the error code appendix, and group the classes an application must handle."
+      - id: the-documented-limits
+        title: "The documented limits"
+        objective: "State the limits on databases, tables, columns, identifiers and field sizes, and what to do when one is near."
+      - id: obsolete-and-renamed-features
+        title: "Obsolete and renamed features"
+        objective: "Recognize what old code is doing with `serial`, `WITH OIDS`, `money` and the parameters that were renamed."
+      - id: version-policy-and-upgrades
+        title: "Versions and upgrades"
+        objective: "Say what a major and a minor release change, how long one is supported, and what an upgrade needs from you."
+      - id: reading-the-manual-for-an-answer
+        title: "Reading the manual for an answer"
+        objective: "Use the glossary, the acronym list and the command reference to answer a question you have not met before."
   - id: other-engines
     part: "SQL at work"
     title: "Other engines"
