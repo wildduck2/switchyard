@@ -6,7 +6,7 @@ description: >-
   them from the Python already in the node, and pgbouncer for the pooling lesson. The server
   programming modules add the PL/Python, PL/Perl and PL/Tcl languages, the server headers, and the
   toolchain a C function, an extension or a build of the server itself needs. Both servers start
-  with the machine and are put back to a fresh state between lessons. About 1.3 GB on disk.
+  with the machine and are put back to a fresh state between lessons. About 1.5 GB on disk.
 files: files/
 install: |
   # sqlite3 is the command-line shell; the library is already here, under Python. postgresql is
@@ -20,10 +20,13 @@ install: |
   # the procedural languages the server programming modules write functions in, each its own
   # package, and what the C ones need: postgresql-server-dev-18 carries pg_config, the server
   # headers and the extension makefiles, and bison, flex and the three library headers after them
-  # are what the server's own configure asks for when a lesson builds Postgres from source
+  # are what the server's own configure asks for when a lesson builds Postgres from source.
+  # gcc, make and libc6-dev rather than build-essential, which in 26.04 depends on
+  # coreutils-from-uutils: installing it would take the GNU coreutils the base image put in their
+  # place back out again, and every lesson in every course would print the other ls and du
   echo "Installing the procedural languages and the build toolchain"
   packages install postgresql-plpython3-18 postgresql-plperl-18 postgresql-pltcl-18 \
-    postgresql-server-dev-18 build-essential bison flex libreadline-dev zlib1g-dev libicu-dev pkgconf
+    postgresql-server-dev-18 gcc make libc6-dev bison flex libreadline-dev zlib1g-dev libicu-dev pkgconf
   # Debian's install made the cluster and MySQL's initialized its data directory, and neither
   # started, because /usr/sbin/policy-rc.d in this image refuses every service start. The cluster
   # has to run for a moment to get a role the learner can connect as: psql with no arguments
@@ -55,7 +58,7 @@ remove: |
   rmdir /usr/local/lib/sandbox/start.d 2>/dev/null || true
   packages remove postgresql mysql-server mysql-client sqlite3 python3-psycopg python3-pymysql pgbouncer
   packages remove postgresql-plpython3-18 postgresql-plperl-18 postgresql-pltcl-18 \
-    postgresql-server-dev-18 build-essential bison flex libreadline-dev zlib1g-dev libicu-dev pkgconf
+    postgresql-server-dev-18 gcc make libc6-dev bison flex libreadline-dev zlib1g-dev libicu-dev pkgconf
   # purging the packages leaves the data directories, the configuration and the users' own files:
   # none of it means anything once the servers are gone, and leaving it would make the next
   # install of this add-on start from someone else's databases
