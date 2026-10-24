@@ -1280,7 +1280,7 @@ modules:
         objective: "Resynchronize a diverged server with `pg_rewind`, and turn a physical standby into a logical subscriber."
       - id: the-postgres-executable
         title: "The postgres executable"
-        objective: "Run the server in the foreground with its own options, and use single user mode to repair a cluster."
+        objective: "Run the server in the foreground with its own options, use single user mode to repair a cluster, and say what `pg_resetwal` costs."
   - id: functions-and-procedures
     part: "Inside the database"
     title: "Functions and procedures"
@@ -1526,6 +1526,9 @@ modules:
       - id: custom-settings-and-validators
         title: "Settings and validators"
         objective: "Define a module's own settings, and describe what an OAuth validator module must implement."
+      - id: a-language-handler
+        title: "A language handler"
+        objective: "Say what a procedural language handler does with a function's body and arguments, and how a language is registered."
       - id: the-cost-of-server-code
         title: "The cost of server code"
         objective: "Say what a bug in a loaded module can do to a cluster, and what to test before one ships."
