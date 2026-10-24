@@ -1,0 +1,16 @@
+#!/bin/sh
+# PostgreSQL and MySQL, started with the machine, the way the base image starts dockerd: a lesson
+# about queries should find a server running, and the lessons that are about starting one stop it
+# themselves first. Started without systemd, which this machine does not run: pg_ctlcluster is
+# Debian's own wrapper around pg_ctl, and mysqld is started by hand as the user its install made.
+set -u
+# already running is exit 2 here, not a failure: a reset runs this again on a machine where the
+# sweep left the servers up
+pg_ctlcluster 18 main start 2>&1 || true
+# mysqld wants this directory for its socket and pid file, and tmpfiles.d would have made it on a
+# machine with systemd
+install -d -o mysql -g mysql -m 755 /run/mysqld
+# only when its install initialized the data directory, and only when it is not already up
+if [ -d /var/lib/mysql/mysql ] && ! pgrep -x mysqld >/dev/null 2>&1; then
+  runuser -u mysql -- /usr/sbin/mysqld --daemonize --pid-file=/run/mysqld/mysqld.pid 2>&1 || true
+fi

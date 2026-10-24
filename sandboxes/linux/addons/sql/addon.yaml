@@ -1,0 +1,84 @@
+name: sql
+title: SQL databases
+description: >-
+  What the SQL course runs on: PostgreSQL 18, which the course is built on, MySQL 8.4 and SQLite
+  for the lessons that compare the three, psycopg and PyMySQL so the application lessons can drive
+  them from the Python already in the node, and pgbouncer for the pooling lesson. Both servers
+  start with the machine and are put back to a fresh state between lessons. About 700 MB on disk.
+files: files/
+install: |
+  # sqlite3 is the command-line shell; the library is already here, under Python. postgresql is
+  # Ubuntu's metapackage for the current major, 18, and since 26.04 the contrib modules the course
+  # uses -- pg_stat_statements, pg_trgm, hstore, pgcrypto, file_fdw, pgstattuple, auto_explain,
+  # postgres_fdw -- and pgbench ship inside the server package, so there is no contrib to name.
+  # python3-psycopg is psycopg 3, the driver the application modules use, and python3-pymysql is
+  # the one they use against MySQL; both are pure enough to install without a C toolchain
+  echo "Installing PostgreSQL, MySQL, SQLite and the drivers"
+  packages install postgresql mysql-server mysql-client sqlite3 python3-psycopg python3-pymysql pgbouncer
+  # Debian's install made the cluster and MySQL's initialized its data directory, and neither
+  # started, because /usr/sbin/policy-rc.d in this image refuses every service start. The cluster
+  # has to run for a moment to get a role the learner can connect as: psql with no arguments
+  # connects as the operating system user to a database of the same name, and that is what every
+  # lesson after the first one assumes. The first module still teaches peer authentication, the
+  # postgres superuser and creating a role, by looking at the ones that are already here
+  echo "Creating the learner role and database"
+  pg_ctlcluster 18 main start
+  runuser -u postgres -- psql -q -c "CREATE ROLE learner LOGIN SUPERUSER" -c "CREATE DATABASE learner OWNER learner"
+  pg_ctlcluster 18 main stop
+  # the fresh state, kept for the reset between lessons: the cluster's data and its configuration,
+  # which the lessons edit, and MySQL's data and configuration beside them. Copied while both
+  # servers are stopped, so the copy is consistent and starts without recovery
+  echo "Keeping a copy of both servers as they are now, for the reset between lessons"
+  p=/usr/local/share/sandbox/sql
+  mkdir -p "$p"
+  cp -a /var/lib/postgresql/18/main "$p/pg-data"
+  cp -a /etc/postgresql/18/main "$p/pg-etc"
+  cp -a /var/lib/mysql "$p/mysql-data"
+  cp -a /etc/mysql "$p/mysql-etc"
+  # both servers in this node now; every node starts them itself from here on, including one
+  # started from a snapshot taken before the add-on was installed
+  /usr/local/lib/sandbox/start.d/sql
+remove: |
+  # the servers first, while their packages are still here to stop them with. The runner has
+  # deleted the add-on's files by now, so the start script is already gone
+  pg_ctlcluster 18 main stop --force 2>/dev/null || true
+  pkill -x mysqld || true
+  rmdir /usr/local/lib/sandbox/start.d 2>/dev/null || true
+  packages remove postgresql mysql-server mysql-client sqlite3 python3-psycopg python3-pymysql pgbouncer
+  # purging the packages leaves the data directories, the configuration and the users' own files:
+  # none of it means anything once the servers are gone, and leaving it would make the next
+  # install of this add-on start from someone else's databases
+  rm -rf /var/lib/postgresql /etc/postgresql /var/lib/mysql /etc/mysql /var/log/postgresql /var/log/mysql \
+    /run/mysqld /usr/local/share/sandbox/sql /etc/pgbouncer
+  rm -rf /home/learner/.psqlrc /home/learner/.psql_history /home/learner/.pgpass /home/learner/.my.cnf \
+    /home/learner/.mysql_history /home/learner/.sqliterc /home/learner/.sqlite_history
+ready: { run: "runuser -u learner -- psql -tAc 'select version()'", timeout: 120 }
+reset: |
+  # A lesson's databases, roles, extensions and settings live outside ~/lab, so the base's reset
+  # does not reach them and the next lesson would open on the one before it. Both servers go back
+  # to the copy the install kept, which is a cluster with the learner role and nothing else in it.
+  # They are stopped here, not started again: the base's reset runs after this one and starts
+  # everything in start.d, so they come back up there
+  pg_ctlcluster 18 main stop --force 2>/dev/null || true
+  pkill -x mysqld 2>/dev/null || true
+  # mysqld is given a moment to close its files before they are replaced under it
+  i=0
+  while pgrep -x mysqld >/dev/null 2>&1 && [ $i -lt 100 ]; do i=$((i + 1)); sleep 0.1; done
+  p=/usr/local/share/sandbox/sql
+  if [ -d "$p/pg-data" ]; then
+    rm -rf /var/lib/postgresql/18/main /etc/postgresql/18/main
+    cp -a "$p/pg-data" /var/lib/postgresql/18/main
+    cp -a "$p/pg-etc" /etc/postgresql/18/main
+  fi
+  if [ -d "$p/mysql-data" ]; then
+    rm -rf /var/lib/mysql /etc/mysql
+    cp -a "$p/mysql-data" /var/lib/mysql
+    cp -a "$p/mysql-etc" /etc/mysql
+  fi
+  # the clients' own history and configuration, which a lesson leaves in the learner's home: the
+  # next lesson's first psql should know nothing about the last one's
+  rm -rf /home/learner/.psqlrc /home/learner/.psql_history /home/learner/.pgpass /home/learner/.my.cnf \
+    /home/learner/.mysql_history /home/learner/.sqliterc /home/learner/.sqlite_history
+  # a lesson that pointed pgbouncer at its own database leaves its configuration behind too
+  rm -rf /etc/pgbouncer /var/log/pgbouncer /run/pgbouncer
+memory: 2560

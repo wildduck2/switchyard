@@ -1,0 +1,1117 @@
+id: sql
+title: SQL
+icon: postgresql
+status: draft
+order: 4
+tagline: Queries, schemas and the database under them.
+level: Beginner to advanced
+# the topics the catalog card shows under the course's name
+tags: ["Queries", "Indexes", "Transactions"]
+description: >-
+  Relational databases, from your first SELECT to a schema that survives migrations under load. It
+  is built on the PostgreSQL manual, with SQLite for the lessons that need no server and MySQL
+  wherever the two engines answer the same question differently. You learn the language, then the
+  engine under it: how a row is stored, why a query is slow, what a transaction really promises.
+  Every lesson explains one idea, shows it with the database's real output, then checks that you can
+  do it yourself. Each module ends with an exam, a timed theory part and a practical part graded in
+  the sandbox.
+# Postgres, SQLite and the MySQL client are all the language modules need; the pipeline module adds
+# [docker, docker-tools] itself, so nobody pays for an engine and act to learn to write a query
+sandbox: { profile: linux, addons: [sql], nodes: 1 }
+resources:
+  - title: "PostgreSQL documentation"
+    url: https://www.postgresql.org/docs/current/
+    kind: docs
+    note: "The manual this course is built on: the SQL language, the server, and every function."
+  - title: "PostgreSQL tutorial"
+    url: https://www.postgresql.org/docs/current/tutorial.html
+    kind: guide
+    note: "The manual's own introduction, for a second telling of the first few modules."
+  - title: "SQLite documentation"
+    url: https://sqlite.org/docs.html
+    kind: docs
+    note: "The engine the first module uses, and the one whose typing rules differ most."
+  - title: "MySQL reference manual"
+    url: https://dev.mysql.com/doc/refman/8.4/en/
+    kind: reference
+    note: "Read when a lesson shows how MySQL answers the same question differently."
+  - title: "SQL-92 standard"
+    url: https://www.contrib.andrew.cmu.edu/~shadow/sql/sql1992.txt
+    kind: spec
+    note: "What the engines agree on, and the wording their documentation argues with."
+  - title: "Use the Index, Luke"
+    url: https://use-the-index-luke.com/
+    kind: book
+    note: "Markus Winand's free book on indexes and query performance, engine by engine."
+
+modules:
+  - id: getting-started
+    part: "The language"
+    title: "Getting started"
+    outcome: "Explain what a relational database is, and create, fill and query a first table in both SQLite and PostgreSQL."
+    lessons:
+      - id: what-a-relational-database-is
+        title: "What a relational database is"
+        objective: "Describe tables, rows, columns and keys, and say what a database engine gives you that a file of records does not."
+      - id: sqlite-in-one-file
+        title: "SQLite in one file"
+        objective: "Use `sqlite3` to create a database file, run `CREATE TABLE` and `INSERT`, and inspect it with `.tables` and `.schema`."
+      - id: postgres-and-psql
+        title: "Postgres and psql"
+        objective: "Start the PostgreSQL server, connect with `psql`, and read `\\conninfo`, `\\l` and `\\dt` to see where you are."
+      - id: your-first-queries
+        title: "Your first queries"
+        objective: "Use `SELECT`, `WHERE` and `ORDER BY` against a table you filled yourself, and read the row count psql reports."
+      - id: client-or-server
+        title: "Client or server"
+        objective: "Contrast an embedded engine with a server one by the same query on both, and say which belongs in which job."
+      - id: reading-the-manual
+        title: "Reading the manual"
+        objective: "Use `\\h`, `\\?` and the PostgreSQL manual's synopsis notation to answer a question about a statement you have not met."
+      - id: when-not-to-use-sql
+        title: "When not to use SQL"
+        objective: "Name the workloads a relational database serves badly, and what a key-value store, a log or a search engine does instead."
+  - id: querying-rows
+    part: "The language"
+    title: "Querying rows"
+    outcome: "Write single-table queries that select, filter, order and limit rows, and predict what NULL does to each."
+    lessons:
+      - id: select-and-projection
+        title: "SELECT and projection"
+        objective: "Choose columns, compute expressions and name results with `AS`, and explain why `SELECT *` is a liability in stored queries."
+      - id: where-and-the-operators
+        title: "WHERE and the operators"
+        objective: "Filter rows with comparison, `BETWEEN`, `IN` and boolean operators, and read the row counts to confirm each predicate."
+      - id: null-and-three-valued-logic
+        title: "NULL and three-valued logic"
+        objective: "Predict the result of `=`, `IN`, `NOT IN` and `AND` against NULL, and use `IS NULL` and `IS DISTINCT FROM` instead."
+      - id: order-by
+        title: "ORDER BY"
+        objective: "Sort by columns, expressions and positions, and control ties, direction and where NULLs land with `NULLS FIRST`."
+      - id: limit-and-offset
+        title: "LIMIT and OFFSET"
+        objective: "Take a page of rows with `LIMIT` and `OFFSET`, and show why an unordered `LIMIT` returns different rows each run."
+      - id: distinct
+        title: "DISTINCT"
+        objective: "Remove duplicates with `DISTINCT` and `DISTINCT ON`, and say what each does to ordering and to the planner's work."
+      - id: identifiers-and-quoting
+        title: "Identifiers and quoting"
+        objective: "Explain how Postgres folds unquoted names to lower case, and when a double-quoted identifier is worth the trouble it causes."
+      - id: reading-an-error
+        title: "Reading an error"
+        objective: "Map a Postgres error to its cause from the SQLSTATE, the message, the detail and the position marker in your own statement."
+  - id: filtering-in-depth
+    part: "The language"
+    title: "Filtering in depth"
+    outcome: "Match text, branch inside a query and convert between types without surprising the planner."
+    lessons:
+      - id: pattern-matching
+        title: "Pattern matching"
+        objective: "Match text with `LIKE`, `ILIKE` and `SIMILAR TO`, escape the wildcards, and say which patterns an index can still serve."
+      - id: regular-expressions
+        title: "Regular expressions"
+        objective: "Use `~`, `regexp_match` and `regexp_replace` to test and extract text, and read the POSIX classes Postgres accepts."
+      - id: case-and-conditionals
+        title: "CASE and conditionals"
+        objective: "Branch inside a query with `CASE`, and use it to pivot rows into columns and to order by a computed rank."
+      - id: coalesce-and-nullif
+        title: "COALESCE and NULLIF"
+        objective: "Replace and create NULLs with `COALESCE`, `NULLIF` and `GREATEST`, and explain which of them short-circuit."
+      - id: casts-and-conversions
+        title: "Casts and conversions"
+        objective: "Convert values with `CAST` and `::`, and show how an implicit cast on a column stops an index being used."
+      - id: operator-precedence
+        title: "Operator precedence"
+        objective: "Predict how Postgres groups `AND`, `OR`, `NOT` and the comparison operators, and parenthesize a predicate that reads wrongly."
+      - id: collations-and-case
+        title: "Collations and case"
+        objective: "Compare and sort text under different collations, and use `citext` or a lower-case index for case-insensitive matching."
+  - id: data-types
+    part: "The language"
+    title: "Data types"
+    outcome: "Choose the type each column should have, and know what each one costs in storage, precision and comparison."
+    lessons:
+      - id: integers-and-identity
+        title: "Integers and identity"
+        objective: "Choose between `smallint`, `integer` and `bigint`, and generate keys with `GENERATED AS IDENTITY` rather than `serial`."
+      - id: numeric-and-floating-point
+        title: "Numeric and floating point"
+        objective: "Show where `real` and `double precision` lose money and `numeric` does not, and read the rounding each one performs."
+      - id: text-varchar-and-char
+        title: "Text, varchar and char"
+        objective: "Measure the difference between `text`, `varchar(n)` and `char(n)` in storage, padding and the errors a length brings."
+      - id: booleans
+        title: "Booleans"
+        objective: "Store three-state truth in a `boolean` column, and compare it with the integer and enum columns other engines use."
+      - id: dates-and-times
+        title: "Dates and times"
+        objective: "Store and compare `date`, `time` and `timestamp` values, and format them with `to_char` and the `DateStyle` setting."
+      - id: time-zones
+        title: "Time zones"
+        objective: "Explain what `timestamptz` stores, and show how `AT TIME ZONE` and the session's `TimeZone` change what you read back."
+      - id: intervals-and-arithmetic
+        title: "Intervals and arithmetic"
+        objective: "Add and subtract `interval` values, and show where month arithmetic and daylight saving make the result surprising."
+      - id: uuid-bytea-and-binary
+        title: "UUID, bytea and binary"
+        objective: "Store identifiers and bytes with `uuid` and `bytea`, and compare them with the text encodings people reach for instead."
+      - id: enums-and-domains
+        title: "Enums and domains"
+        objective: "Constrain a column with an enum type and with a `DOMAIN`, and describe what changing each one later costs."
+      - id: arrays-and-ranges
+        title: "Arrays and ranges"
+        objective: "Query array and range columns with `ANY`, `@>` and `&&`, and say when a child table is the better answer."
+  - id: joins
+    part: "The language"
+    title: "Joins"
+    outcome: "Combine tables with every join type, and predict the rows each one produces, including the ones it duplicates or drops."
+    lessons:
+      - id: inner-joins
+        title: "Inner joins"
+        objective: "Join two tables on a key, and explain the result as the filtered product of their rows."
+      - id: outer-joins
+        title: "Outer joins"
+        objective: "Keep unmatched rows with `LEFT`, `RIGHT` and `FULL JOIN`, and read the NULLs the unmatched side leaves behind."
+      - id: cross-joins-and-products
+        title: "Cross joins and products"
+        objective: "Produce a deliberate product with `CROSS JOIN`, and recognize an accidental one from the row count it returns."
+      - id: using-natural-and-on
+        title: "USING, NATURAL and ON"
+        objective: "Write the same join three ways, and show why `NATURAL JOIN` breaks when someone adds a column."
+      - id: self-joins
+        title: "Self joins"
+        objective: "Join a table to itself with aliases to walk a hierarchy and to compare a row with its neighbours."
+      - id: semi-and-anti-joins
+        title: "Semi and anti joins"
+        objective: "Test for existence with `EXISTS` and `NOT EXISTS`, and explain why they beat `IN` and `NOT IN` against nullable columns."
+      - id: lateral-joins
+        title: "Lateral joins"
+        objective: "Use `LATERAL` and `CROSS JOIN LATERAL` to run a subquery per row, such as the three newest children of each parent."
+      - id: fan-out-and-duplicates
+        title: "Fan-out and duplicates"
+        objective: "Diagnose a sum that doubled after a join, and fix it by aggregating before joining instead of after."
+  - id: grouping-and-aggregates
+    part: "The language"
+    title: "Grouping and aggregates"
+    outcome: "Summarize rows into groups, and count and total them without the errors NULLs and joins introduce."
+    lessons:
+      - id: group-by
+        title: "GROUP BY"
+        objective: "Group rows by one and several columns, and explain why every selected column must be grouped or aggregated."
+      - id: the-aggregate-functions
+        title: "The aggregate functions"
+        objective: "Use `count`, `sum`, `avg`, `min`, `max` and the statistical aggregates, and read what each returns for an empty group."
+      - id: counting-correctly
+        title: "Counting correctly"
+        objective: "Distinguish `count(*)`, `count(column)` and `count(DISTINCT column)` on data with NULLs and duplicates."
+      - id: having
+        title: "HAVING"
+        objective: "Filter groups with `HAVING`, and show which predicates belong in `WHERE` instead and why it matters."
+      - id: filter-and-conditional-aggregates
+        title: "FILTER and conditional aggregates"
+        objective: "Aggregate subsets in one pass with `FILTER (WHERE ...)`, and compare it with the `CASE` trick it replaces."
+      - id: string-and-array-aggregates
+        title: "String and array aggregates"
+        objective: "Collect a group into one value with `string_agg`, `array_agg` and `jsonb_agg`, and order the elements inside the aggregate."
+      - id: grouping-sets-rollup-and-cube
+        title: "GROUPING SETS, ROLLUP and CUBE"
+        objective: "Produce subtotals in one query with `ROLLUP` and `CUBE`, and tell the total rows apart with `GROUPING`."
+  - id: subqueries-ctes-and-sets
+    part: "The language"
+    title: "Subqueries, CTEs and set operations"
+    outcome: "Compose queries out of other queries, walk recursive data, and combine result sets."
+    lessons:
+      - id: scalar-and-row-subqueries
+        title: "Scalar and row subqueries"
+        objective: "Use a subquery as a value, a row and a table, and read the error a scalar subquery gives when it returns two rows."
+      - id: in-any-and-all
+        title: "IN, ANY and ALL"
+        objective: "Compare a value against a set with `IN`, `= ANY` and `> ALL`, and show what an empty set and a NULL do to each."
+      - id: correlated-subqueries
+        title: "Correlated subqueries"
+        objective: "Write a subquery that refers to the outer row, and measure what it costs against the join that replaces it."
+      - id: common-table-expressions
+        title: "Common table expressions"
+        objective: "Name query steps with `WITH`, and explain why a CTE is clearer than nesting and no slower in current Postgres."
+      - id: materialized-and-not-materialized
+        title: "MATERIALIZED and NOT MATERIALIZED"
+        objective: "Control whether a CTE is a fence with `MATERIALIZED`, and show the plan change each choice makes."
+      - id: recursive-ctes
+        title: "Recursive CTEs"
+        objective: "Walk a tree and a graph with `WITH RECURSIVE`, stop a cycle, and report the depth of each row."
+      - id: data-modifying-ctes
+        title: "Data-modifying CTEs"
+        objective: "Move rows between tables in one statement with `WITH ... AS (DELETE ... RETURNING)`, and say what snapshot each part sees."
+      - id: union-and-union-all
+        title: "UNION and UNION ALL"
+        objective: "Stack result sets with `UNION` and `UNION ALL`, and measure what the duplicate removal costs."
+      - id: intersect-and-except
+        title: "INTERSECT and EXCEPT"
+        objective: "Compare two result sets with `INTERSECT` and `EXCEPT`, and use them to diff two tables row by row."
+      - id: values-and-ordering-sets
+        title: "VALUES lists and ordering sets"
+        objective: "Build a table out of a `VALUES` list, join it, and order a set operation's result correctly."
+  - id: window-functions
+    part: "The language"
+    title: "Window functions"
+    outcome: "Compute per-row results over a group of neighbouring rows, with the frame you intended."
+    lessons:
+      - id: the-over-clause
+        title: "The OVER clause"
+        objective: "Add an aggregate over all rows with `OVER ()`, and explain how a window differs from a `GROUP BY`."
+      - id: partition-and-order
+        title: "PARTITION BY and ORDER BY"
+        objective: "Restart a window per group and order inside it, and read how the order changes a running aggregate."
+      - id: frames
+        title: "Frames"
+        objective: "Set the frame with `ROWS`, `RANGE` and `GROUPS`, and show why the default frame surprises people who order by a tied column."
+      - id: ranking-functions
+        title: "Ranking functions"
+        objective: "Number rows with `row_number`, `rank`, `dense_rank` and `ntile`, and pick the right one for ties."
+      - id: lag-and-lead
+        title: "lag and lead"
+        objective: "Compare a row with its neighbours using `lag` and `lead`, with a default for the ends of the partition."
+      - id: running-totals-and-averages
+        title: "Running totals and moving averages"
+        objective: "Compute a running total and a moving average over a window frame, and check them against a hand calculation."
+      - id: first-last-and-nth
+        title: "first_value, last_value and nth_value"
+        objective: "Take a value from elsewhere in the partition, and fix the classic `last_value` mistake the default frame causes."
+      - id: top-n-per-group
+        title: "Top N per group"
+        objective: "Take the newest three rows per group with a window function, and compare the plan with the `LATERAL` version."
+      - id: named-windows
+        title: "Named windows"
+        objective: "Share one window definition between several functions with `WINDOW`, and read the single sort in the plan."
+  - id: creating-tables
+    part: "Schemas and data"
+    title: "Creating tables"
+    outcome: "Create, alter and drop the objects a schema is made of, and read their definitions back from the catalog."
+    lessons:
+      - id: create-table
+        title: "CREATE TABLE"
+        objective: "Create a table with typed columns, read it back with `\\d`, and explain what the engine wrote on disk to make it."
+      - id: defaults-and-identity
+        title: "Defaults and identity"
+        objective: "Give columns `DEFAULT` values and an identity sequence, and show when a default is evaluated and when it is not."
+      - id: sequences
+        title: "Sequences"
+        objective: "Use `nextval`, `currval` and `setval` on a sequence, and explain why sequences leave gaps and are not transactional."
+      - id: generated-columns
+        title: "Generated columns"
+        objective: "Store a computed column with `GENERATED ALWAYS AS ... STORED`, and say what you cannot put in the expression."
+      - id: create-table-as
+        title: "CREATE TABLE AS"
+        objective: "Build a table from a query with `CREATE TABLE AS` and `SELECT INTO`, and list what the copy does not inherit."
+      - id: temporary-and-unlogged
+        title: "Temporary and unlogged tables"
+        objective: "Create `TEMPORARY` and `UNLOGGED` tables, and measure the durability and speed each one trades away."
+      - id: comments-and-the-catalog
+        title: "Comments and the catalog"
+        objective: "Document objects with `COMMENT ON`, and read a schema out of `information_schema` and `pg_catalog` yourself."
+      - id: dropping-and-renaming
+        title: "Dropping and renaming"
+        objective: "Drop and rename objects, and predict what `CASCADE` takes with it before you run it."
+  - id: constraints
+    part: "Schemas and data"
+    title: "Constraints"
+    outcome: "Make the database refuse data the application should never store, and read the errors it raises when it does."
+    lessons:
+      - id: not-null
+        title: "NOT NULL"
+        objective: "Add and remove `NOT NULL`, and read the error and the SQLSTATE a violating insert produces."
+      - id: check-constraints
+        title: "CHECK constraints"
+        objective: "Constrain values and combinations with `CHECK`, and show how a NULL passes a check that looks like it should fail."
+      - id: unique-constraints
+        title: "Unique constraints"
+        objective: "Enforce uniqueness, and use `NULLS NOT DISTINCT` to decide whether two NULLs collide."
+      - id: primary-keys
+        title: "Primary keys"
+        objective: "Choose a primary key, and explain what Postgres creates underneath it and why the choice is hard to change."
+      - id: foreign-keys
+        title: "Foreign keys"
+        objective: "Reference another table, read the error a dangling reference gives, and see which index the check needs."
+      - id: referential-actions
+        title: "Referential actions"
+        objective: "Compare `CASCADE`, `SET NULL`, `SET DEFAULT` and `RESTRICT` on delete and update by provoking each one."
+      - id: deferrable-constraints
+        title: "Deferrable constraints"
+        objective: "Defer a constraint to commit time with `DEFERRABLE INITIALLY DEFERRED`, and use it to swap two unique values."
+      - id: exclusion-constraints
+        title: "Exclusion constraints"
+        objective: "Forbid overlapping ranges with `EXCLUDE USING gist`, and compare it with the check a trigger would need."
+      - id: validating-existing-data
+        title: "Validating existing data"
+        objective: "Add a constraint to a full table with `NOT VALID` and then `VALIDATE CONSTRAINT`, and name the locks each step takes."
+  - id: writing-data
+    part: "Schemas and data"
+    title: "Writing data"
+    outcome: "Insert, update, delete and merge rows, and get back what the statement actually changed."
+    lessons:
+      - id: insert
+        title: "INSERT"
+        objective: "Insert single and multiple rows, insert from a query, and read the count the engine reports."
+      - id: returning
+        title: "RETURNING"
+        objective: "Take generated keys and changed values back from `INSERT`, `UPDATE` and `DELETE` with `RETURNING`."
+      - id: update
+        title: "UPDATE"
+        objective: "Update rows with expressions over their old values, and show what a missing `WHERE` costs."
+      - id: update-from-and-delete-using
+        title: "UPDATE FROM and DELETE USING"
+        objective: "Join another table into an update or delete, and explain the row it picks when the join matches twice."
+      - id: upsert
+        title: "Upsert with ON CONFLICT"
+        objective: "Insert or update with `ON CONFLICT DO UPDATE`, read `EXCLUDED`, and target a partial unique index."
+      - id: merge
+        title: "MERGE"
+        objective: "Apply a set of changes with `MERGE`, and compare its semantics and its errors with the upsert above."
+      - id: truncate-vs-delete
+        title: "TRUNCATE versus DELETE"
+        objective: "Measure `TRUNCATE` against `DELETE` on a large table, and list what each does to space, triggers and sequences."
+      - id: batching-and-chunking
+        title: "Batching and chunking"
+        objective: "Delete or update millions of rows in bounded batches, and explain why one huge statement is worse for everyone."
+  - id: changing-a-live-schema
+    part: "Schemas and data"
+    title: "Changing a live schema"
+    outcome: "Change a schema that other sessions are using, without holding a lock that stops the application."
+    lessons:
+      - id: alter-table-basics
+        title: "ALTER TABLE basics"
+        objective: "Add, drop and rename columns, and read what the table's physical layout does in each case."
+      - id: changing-a-column-type
+        title: "Changing a column type"
+        objective: "Change a type with `USING`, and tell the rewrites apart from the ones Postgres does without touching the rows."
+      - id: adding-not-null-safely
+        title: "Adding NOT NULL safely"
+        objective: "Add a `NOT NULL` column to a big table without a rewrite, using a default, a check and a backfill in steps."
+      - id: the-locks-a-change-takes
+        title: "The locks a change takes"
+        objective: "Read the lock each `ALTER TABLE` form takes from `pg_locks`, and show one blocking a plain `SELECT`."
+      - id: lock-timeouts-for-migrations
+        title: "Lock timeouts for migrations"
+        objective: "Protect a schema change with `lock_timeout` and a retry, so a long reader delays it instead of queueing everyone behind it."
+      - id: renaming-in-steps
+        title: "Renaming in steps"
+        objective: "Rename a column that running code still reads, through a view or a second column and two deploys."
+      - id: dependencies-and-cascade
+        title: "Dependencies and CASCADE"
+        objective: "Find what depends on a column with the catalog, and change it without the surprises `CASCADE` hides."
+  - id: views
+    part: "Schemas and data"
+    title: "Views"
+    outcome: "Give queries a name, and decide when the result should be stored instead of recomputed."
+    lessons:
+      - id: creating-views
+        title: "Creating views"
+        objective: "Create and replace a view, and explain what `CREATE OR REPLACE VIEW` refuses to change."
+      - id: updatable-views
+        title: "Updatable views"
+        objective: "Write through a simple view, and find out from the catalog which views Postgres can update automatically."
+      - id: with-check-option
+        title: "WITH CHECK OPTION"
+        objective: "Stop a write through a view from leaving the view's own filter, and compare it with a check constraint."
+      - id: materialized-views
+        title: "Materialized views"
+        objective: "Store a query's result with `CREATE MATERIALIZED VIEW`, and measure the read it saves against the staleness it adds."
+      - id: refreshing-concurrently
+        title: "Refreshing concurrently"
+        objective: "Refresh a materialized view with `CONCURRENTLY`, and explain the unique index it requires and the cost it pays."
+      - id: views-as-an-interface
+        title: "Views as an interface"
+        objective: "Use a view to keep a stable shape over a changing schema, and name the limits of that promise."
+  - id: loading-and-unloading-data
+    part: "Schemas and data"
+    title: "Loading and unloading data"
+    outcome: "Move data between files and tables quickly, and generate the data a test needs."
+    lessons:
+      - id: copy-from-and-to
+        title: "COPY FROM and COPY TO"
+        objective: "Load and unload a table with server-side `COPY`, and read the error a bad line gives, with its line number."
+      - id: client-copy
+        title: "Client-side copy"
+        objective: "Use psql's `\\copy` to move a file the server cannot see, and say which permissions each form needs."
+      - id: csv-quirks
+        title: "CSV quirks"
+        objective: "Handle quotes, embedded newlines, NULL markers and headers in `COPY ... WITH (FORMAT csv)`."
+      - id: generating-test-data
+        title: "Generating test data"
+        objective: "Build a million rows with `generate_series`, `random` and `setseed`, and make the result reproducible."
+      - id: reading-files-as-tables
+        title: "Reading files as tables"
+        objective: "Query a CSV file in place with `file_fdw`, and say when that is better than loading it."
+      - id: bulk-loading-fast
+        title: "Bulk loading fast"
+        objective: "Measure a load with and without indexes, triggers and WAL logging, and order the steps the fast way."
+  - id: modelling
+    part: "Schemas and data"
+    title: "Modelling"
+    outcome: "Turn a description of a domain into tables and keys that queries can answer cheaply."
+    lessons:
+      - id: normal-forms
+        title: "Normal forms"
+        objective: "Take a table to third normal form by finding its functional dependencies, and say what each step bought."
+      - id: natural-and-surrogate-keys
+        title: "Natural and surrogate keys"
+        objective: "Choose between a natural key and a generated one, and list what each costs in joins, storage and change."
+      - id: one-to-many
+        title: "One-to-many"
+        objective: "Model a parent and its children, and decide where the foreign key and the required-ness belong."
+      - id: many-to-many
+        title: "Many-to-many"
+        objective: "Model a join table with its own key and constraints, and query it in both directions."
+      - id: optional-and-polymorphic-links
+        title: "Optional and polymorphic links"
+        objective: "Model a row that may point at one of several tables, and compare the nullable-columns and the shared-key answers."
+      - id: history-and-soft-deletes
+        title: "History and soft deletes"
+        objective: "Keep a row's past with a history table or a valid-range column, and show what soft deletes do to every later query."
+      - id: denormalizing-on-purpose
+        title: "Denormalizing on purpose"
+        objective: "Add a derived column or a summary table for a query that needs it, and keep it correct with a constraint or a trigger."
+  - id: transactions
+    part: "Transactions"
+    title: "Transactions"
+    outcome: "Group statements so that they all happen or none does, and recover a session that has gone wrong."
+    lessons:
+      - id: begin-commit-rollback
+        title: "BEGIN, COMMIT and ROLLBACK"
+        objective: "Group writes into a transaction, roll one back, and prove from another session what was visible when."
+      - id: autocommit
+        title: "Autocommit"
+        objective: "Explain what runs in a transaction when you never write `BEGIN`, in psql and from a driver."
+      - id: the-aborted-state
+        title: "The aborted state"
+        objective: "Recognize the state after an error inside a transaction, and get out of it with `ROLLBACK` or a savepoint."
+      - id: savepoints
+        title: "Savepoints"
+        objective: "Undo part of a transaction with `SAVEPOINT` and `ROLLBACK TO`, and say what each one costs."
+      - id: ddl-in-a-transaction
+        title: "DDL in a transaction"
+        objective: "Roll back a schema change in Postgres, and show that MySQL commits it whatever you do next."
+      - id: timeouts-and-idle-transactions
+        title: "Timeouts and idle transactions"
+        objective: "Bound a transaction with `statement_timeout` and `idle_in_transaction_session_timeout`, and explain the damage an idle one does."
+      - id: two-phase-commit
+        title: "Two-phase commit"
+        objective: "Prepare and commit a transaction with `PREPARE TRANSACTION`, and say why an orphaned prepared transaction is dangerous."
+  - id: isolation-levels
+    part: "Transactions"
+    title: "Isolation levels"
+    outcome: "Say exactly what each isolation level promises, and write code that survives the failures the strict ones raise."
+    lessons:
+      - id: read-committed
+        title: "Read committed"
+        objective: "Demonstrate what a statement sees under the default level, including a row that changed between two statements."
+      - id: repeatable-read
+        title: "Repeatable read"
+        objective: "Hold one snapshot for a whole transaction, and provoke the error a conflicting write produces."
+      - id: serializable
+        title: "Serializable"
+        objective: "Run two transactions that pass under repeatable read and fail under `SERIALIZABLE`, and read the conflict message."
+      - id: lost-updates
+        title: "Lost updates"
+        objective: "Lose an update with a read-modify-write, then prevent it three ways and compare them."
+      - id: write-skew
+        title: "Write skew"
+        objective: "Break an invariant that no single row violates, and show which isolation level stops it."
+      - id: retrying-serialization-failures
+        title: "Retrying serialization failures"
+        objective: "Write a retry loop around `40001`, with a bound and a backoff, and prove it is safe to retry."
+      - id: choosing-a-level
+        title: "Choosing a level"
+        objective: "Choose an isolation level per transaction from what it promises and what it costs, and set it in code."
+  - id: mvcc-and-vacuum
+    part: "Transactions"
+    title: "MVCC and vacuum"
+    outcome: "Explain how Postgres keeps several versions of a row, and keep the dead ones from eating the table."
+    lessons:
+      - id: row-versions
+        title: "Row versions"
+        objective: "Read `xmin`, `xmax` and `ctid` to watch an update write a new row version and leave the old one."
+      - id: snapshots-and-visibility
+        title: "Snapshots and visibility"
+        objective: "Explain which versions a snapshot can see, using two sessions and `txid_current`."
+      - id: dead-rows-and-bloat
+        title: "Dead rows and bloat"
+        objective: "Measure the space dead rows take with `pgstattuple` and the statistics views, and say what makes it grow."
+      - id: vacuum-and-analyze
+        title: "VACUUM and ANALYZE"
+        objective: "Reclaim space with `VACUUM` and refresh statistics with `ANALYZE`, and show what `VACUUM FULL` does differently."
+      - id: autovacuum
+        title: "Autovacuum"
+        objective: "Read when autovacuum will run from its thresholds, and tune one table that it reaches too late."
+      - id: freezing-and-wraparound
+        title: "Freezing and wraparound"
+        objective: "Explain transaction id freezing and the wraparound warnings, and find a table that is holding the horizon back."
+      - id: what-holds-the-horizon
+        title: "What holds the horizon"
+        objective: "Find the long transaction, replication slot or prepared transaction that stops vacuum reclaiming anything."
+  - id: locking
+    part: "Transactions"
+    title: "Locking"
+    outcome: "Take exactly the lock a job needs, and diagnose the session that is blocking everyone else."
+    lessons:
+      - id: row-locks
+        title: "Row locks"
+        objective: "Lock rows with `FOR UPDATE` and `FOR SHARE`, and watch a second session wait on `pg_locks`."
+      - id: skip-locked-and-nowait
+        title: "SKIP LOCKED and NOWAIT"
+        objective: "Take only free rows with `SKIP LOCKED`, and fail fast with `NOWAIT`, reading each one's behaviour under contention."
+      - id: table-locks
+        title: "Table locks"
+        objective: "Take table locks with `LOCK TABLE`, and read the conflict matrix to predict which statements block each other."
+      - id: deadlocks
+        title: "Deadlocks"
+        objective: "Provoke a deadlock, read the report in the log, and remove it by ordering the writes."
+      - id: advisory-locks
+        title: "Advisory locks"
+        objective: "Serialize application work with session and transaction advisory locks, and avoid leaking a session-level one."
+      - id: finding-the-blocker
+        title: "Finding the blocker"
+        objective: "Follow a blocked query to the session holding the lock with `pg_blocking_pids`, and decide what to do about it."
+      - id: a-job-queue
+        title: "A job queue"
+        objective: "Build a queue table that many workers drain with `FOR UPDATE SKIP LOCKED`, without taking a job twice."
+      - id: counters-and-contention
+        title: "Counters and contention"
+        objective: "Measure a hot counter row under concurrent updates, and spread it or move it to keep throughput."
+      - id: listen-and-notify
+        title: "LISTEN and NOTIFY"
+        objective: "Wake a worker with `NOTIFY` instead of polling, and name what the notification does not guarantee."
+  - id: indexes
+    part: "Performance"
+    title: "Indexes"
+    outcome: "Create the index a query needs, and explain from the plan why the engine used it or ignored it."
+    lessons:
+      - id: what-an-index-is
+        title: "What an index is"
+        objective: "Describe a B-tree over a column, and measure the same query with and without one on a million rows."
+      - id: b-tree-indexes
+        title: "B-tree indexes"
+        objective: "Create a B-tree index, read its size and depth, and list the operators it can serve."
+      - id: multicolumn-indexes
+        title: "Multicolumn indexes"
+        objective: "Order the columns of a composite index for a given set of queries, and show which prefixes it serves."
+      - id: order-and-nulls-in-indexes
+        title: "Order and NULLs in indexes"
+        objective: "Match an index's `DESC` and `NULLS LAST` to an `ORDER BY`, and prove the sort disappeared from the plan."
+      - id: partial-indexes
+        title: "Partial indexes"
+        objective: "Index a subset of rows with a `WHERE` clause, and state the predicate a query needs for the index to apply."
+      - id: expression-indexes
+        title: "Expression indexes"
+        objective: "Index an expression such as `lower(email)`, and write the query that can use it."
+      - id: covering-and-index-only-scans
+        title: "Covering indexes and index-only scans"
+        objective: "Add `INCLUDE` columns to get an index-only scan, and read the heap fetches that remain in the plan."
+      - id: unique-and-constraint-indexes
+        title: "Unique indexes and constraints"
+        objective: "Explain how a unique index backs a constraint, and build one concurrently before attaching it."
+      - id: when-an-index-is-ignored
+        title: "When an index is ignored"
+        objective: "Name the reasons the planner skips an index, and reproduce three of them on purpose."
+      - id: building-indexes-without-downtime
+        title: "Building indexes without downtime"
+        objective: "Build and drop indexes with `CONCURRENTLY`, and recover from the invalid index a failed build leaves."
+  - id: the-other-index-types
+    part: "Performance"
+    title: "The other index types"
+    outcome: "Choose between the index types Postgres offers from what the query asks of the data."
+    lessons:
+      - id: hash-indexes
+        title: "Hash indexes"
+        objective: "Build a hash index, compare it with a B-tree for equality, and say what it cannot do."
+      - id: gin-indexes
+        title: "GIN indexes"
+        objective: "Index arrays and `jsonb` with GIN, and read the containment queries it serves."
+      - id: gist-indexes
+        title: "GiST indexes"
+        objective: "Index ranges and geometry with GiST, and use it for an exclusion constraint and a nearest-neighbour search."
+      - id: brin-indexes
+        title: "BRIN indexes"
+        objective: "Index a huge, naturally ordered table with BRIN, and compare its size and selectivity with a B-tree."
+      - id: trigram-indexes
+        title: "Trigram indexes"
+        objective: "Make `LIKE '%term%'` fast with `pg_trgm`, and measure the similarity search it also enables."
+      - id: choosing-an-index-type
+        title: "Choosing an index type"
+        objective: "Pick an index type for five different queries, and justify each from the plan and the size."
+  - id: explain-and-the-planner
+    part: "Performance"
+    title: "EXPLAIN and the planner"
+    outcome: "Read a plan node by node, and say why the planner chose it and whether its estimates were right."
+    lessons:
+      - id: reading-explain
+        title: "Reading EXPLAIN"
+        objective: "Read a plan tree, its costs and its row estimates, and say which node runs first."
+      - id: explain-analyze
+        title: "EXPLAIN ANALYZE"
+        objective: "Run a plan with `ANALYZE`, and distinguish actual time, loops and rows from the estimates beside them."
+      - id: buffers-and-io
+        title: "BUFFERS and I/O"
+        objective: "Read shared hits, reads and dirtied buffers from `EXPLAIN (ANALYZE, BUFFERS)`, and tell a cached run from a cold one."
+      - id: the-scan-nodes
+        title: "The scan nodes"
+        objective: "Tell sequential, index, index-only and bitmap heap scans apart, and say what makes each one the cheapest."
+      - id: the-join-nodes
+        title: "The join nodes"
+        objective: "Tell nested loop, hash and merge joins apart, and force each one to see what it costs here."
+      - id: sorts-aggregates-and-hashes
+        title: "Sorts, aggregates and hashes"
+        objective: "Read sort memory, disk spills and the choice between hash and group aggregate in a plan."
+      - id: how-rows-are-estimated
+        title: "How rows are estimated"
+        objective: "Find a bad estimate, and trace it to the statistics in `pg_stats` that produced it."
+      - id: analyze-and-statistics-targets
+        title: "ANALYZE and statistics targets"
+        objective: "Raise a column's statistics target and re-analyze, and measure what the estimate and the plan did."
+      - id: extended-statistics
+        title: "Extended statistics"
+        objective: "Fix an estimate on correlated columns with `CREATE STATISTICS`, and show the dependency it captured."
+      - id: cost-constants
+        title: "Cost constants"
+        objective: "Explain `random_page_cost` and the other cost settings, and change one to flip a plan."
+      - id: planner-switches
+        title: "Planner switches"
+        objective: "Use the `enable_*` settings as a diagnostic, and say why they belong in a session and not in a config file."
+      - id: generic-and-custom-plans
+        title: "Generic and custom plans"
+        objective: "Watch a prepared statement switch to a generic plan after five runs, and control it with `plan_cache_mode`."
+      - id: auto-explain
+        title: "auto_explain"
+        objective: "Log the plans of slow statements with `auto_explain`, and read one out of the log."
+  - id: query-tuning
+    part: "Performance"
+    title: "Query tuning"
+    outcome: "Make a slow query fast by rewriting it, indexing it or changing what it asks for."
+    lessons:
+      - id: sargable-predicates
+        title: "Sargable predicates"
+        objective: "Rewrite predicates that hide a column inside a function or a cast, and prove the index is used afterwards."
+      - id: rewriting-subqueries
+        title: "Rewriting subqueries"
+        objective: "Turn a correlated subquery into a join or a window function, and compare the plans."
+      - id: pagination-done-right
+        title: "Pagination done right"
+        objective: "Replace `OFFSET` paging with keyset paging, and measure both at page one and page ten thousand."
+      - id: the-n-plus-one-problem
+        title: "The N+1 problem"
+        objective: "Spot N+1 queries in a log, and collapse them into one join or one `ANY` query."
+      - id: aggregating-cheaply
+        title: "Aggregating cheaply"
+        objective: "Speed up a count or a total with a partial index, a materialized view or an incremental summary table."
+      - id: prepared-statements
+        title: "Prepared statements"
+        objective: "Prepare and execute a statement, and measure what the saved parse and plan are worth."
+      - id: avoiding-round-trips
+        title: "Avoiding round trips"
+        objective: "Batch writes with multi-row inserts and `unnest`, and measure the latency each round trip costs."
+      - id: a-tuning-session
+        title: "A tuning session"
+        objective: "Take one slow report from `pg_stat_statements` to a plan, a fix and a measurement, in that order."
+  - id: large-tables
+    part: "Performance"
+    title: "Large tables"
+    outcome: "Keep a table usable as it grows, by partitioning it, parallelizing it or rewriting it online."
+    lessons:
+      - id: range-partitioning
+        title: "Range partitioning"
+        objective: "Partition a table by date range, insert across partitions, and read the routing in the plan."
+      - id: list-and-hash-partitioning
+        title: "List and hash partitioning"
+        objective: "Partition by list and by hash, and say which queries each one helps."
+      - id: partition-pruning
+        title: "Partition pruning"
+        objective: "Prove pruning happened at plan time and at run time, and write the predicate that prevents it."
+      - id: attaching-and-detaching
+        title: "Attaching and detaching partitions"
+        objective: "Attach and detach partitions with the least locking, and archive an old one without downtime."
+      - id: indexes-and-constraints-on-partitions
+        title: "Indexes and constraints on partitions"
+        objective: "Create indexes and keys on a partitioned table, and name what Postgres still cannot enforce across partitions."
+      - id: parallel-query
+        title: "Parallel query"
+        objective: "Read the gather nodes in a parallel plan, and change the settings that decide the worker count."
+      - id: rewriting-a-table-online
+        title: "Rewriting a table online"
+        objective: "Reclaim bloat without a long exclusive lock, using a copy, triggers and a swap, and say when `VACUUM FULL` is fine."
+  - id: monitoring
+    part: "Performance"
+    title: "Monitoring"
+    outcome: "See what a running database is doing, and answer whether it is healthy with numbers."
+    lessons:
+      - id: pg-stat-statements
+        title: "pg_stat_statements"
+        objective: "Install the extension and rank statements by total time, calls and mean, and reset the counters."
+      - id: pg-stat-activity
+        title: "pg_stat_activity"
+        objective: "Read the running sessions, their wait events and their states, and find the one that matters."
+      - id: slow-query-logging
+        title: "Slow query logging"
+        objective: "Turn on `log_min_duration_statement` and read what a slow statement writes, parameters included."
+      - id: table-and-index-usage
+        title: "Table and index usage"
+        objective: "Find unused indexes and sequential scans on big tables from `pg_stat_user_tables` and `pg_stat_user_indexes`."
+      - id: cache-and-io-statistics
+        title: "Cache and I/O statistics"
+        objective: "Compute the cache hit ratio and read the I/O statistics views, and say what each number does not tell you."
+      - id: connections-and-pooling
+        title: "Connections and pooling"
+        objective: "Measure what an idle connection costs, hit `max_connections`, and explain what a pooler changes."
+      - id: a-health-check
+        title: "A health check"
+        objective: "Write one query that reports the things worth paging about, and explain each threshold you chose."
+  - id: the-server
+    part: "Operating Postgres"
+    title: "The server"
+    outcome: "Start, configure and inspect a PostgreSQL server, and know which changes need a restart."
+    lessons:
+      - id: the-data-directory
+        title: "The data directory"
+        objective: "Walk a real data directory and name what each subdirectory holds, from `base` to `pg_wal`."
+      - id: configuration-files
+        title: "Configuration files"
+        objective: "Change settings in `postgresql.conf`, `postgresql.auto.conf` and per-role, and read who wins with `pg_settings`."
+      - id: reload-or-restart
+        title: "Reload or restart"
+        objective: "Tell the settings that take a reload from the ones that take a restart, and apply one of each."
+      - id: memory-settings
+        title: "Memory settings"
+        objective: "Explain `shared_buffers`, `work_mem` and `maintenance_work_mem`, and show a query spilling to disk before and after."
+      - id: checkpoints-and-the-writer
+        title: "Checkpoints and the writer"
+        objective: "Read checkpoint activity from the statistics, and explain the trade-off the interval and target settings make."
+      - id: logging-settings
+        title: "Logging settings"
+        objective: "Configure what the server logs and in what format, and parse the result with `csvlog`."
+      - id: postgres-in-docker
+        title: "Postgres in a container"
+        objective: "Run the official image with a volume, an init script and a tuned config, and explain what the entrypoint does."
+      - id: upgrades
+        title: "Upgrades"
+        objective: "Plan a major upgrade with `pg_upgrade` or logical replication, and say what each path costs in downtime."
+  - id: durability-and-recovery
+    part: "Operating Postgres"
+    title: "Durability and recovery"
+    outcome: "Explain what a committed transaction survives, and recover a database to a point in time."
+    lessons:
+      - id: the-write-ahead-log
+        title: "The write-ahead log"
+        objective: "Watch WAL grow as you write, and explain why the log is written before the table."
+      - id: synchronous-commit
+        title: "synchronous_commit"
+        objective: "Measure commit latency at each `synchronous_commit` setting, and state exactly what each one risks."
+      - id: crash-recovery
+        title: "Crash recovery"
+        objective: "Kill the server mid-write, start it again, and read the recovery it performed in the log."
+      - id: archiving-wal
+        title: "Archiving WAL"
+        objective: "Turn on archiving, verify the segments arrive, and explain what a failing archive command does to the server."
+      - id: point-in-time-recovery
+        title: "Point-in-time recovery"
+        objective: "Restore a base backup and replay WAL to a chosen moment, and prove the state you landed on."
+      - id: checksums-and-corruption
+        title: "Checksums and corruption"
+        objective: "Enable data checksums, detect a damaged page, and say what the recovery options are and what they cost."
+  - id: backup-and-restore
+    part: "Operating Postgres"
+    title: "Backup and restore"
+    outcome: "Take a backup that restores, and prove it by restoring it."
+    lessons:
+      - id: pg-dump-formats
+        title: "pg_dump formats"
+        objective: "Dump a database in plain, custom and directory format, and compare size, parallelism and what each allows on restore."
+      - id: selective-restores
+        title: "Selective restores"
+        objective: "Restore one table or one schema from a custom dump with `pg_restore -l` and a list file."
+      - id: globals-and-pg-dumpall
+        title: "Globals and pg_dumpall"
+        objective: "Back up roles, tablespaces and database-level settings, and show what `pg_dump` alone leaves behind."
+      - id: pg-basebackup
+        title: "pg_basebackup"
+        objective: "Take a physical backup of a running server, and explain how it differs from a dump in what it can restore."
+      - id: verifying-a-backup
+        title: "Verifying a backup"
+        objective: "Restore into a scratch database, run checks against it, and record the result as the proof the backup works."
+      - id: a-backup-policy
+        title: "A backup policy"
+        objective: "Choose a schedule and a retention from a recovery target you state first, and name what it does not cover."
+  - id: replication
+    part: "Operating Postgres"
+    title: "Replication"
+    outcome: "Stream a database to a second server, read from it, and promote it when the first one is gone."
+    lessons:
+      - id: streaming-replication
+        title: "Streaming replication"
+        objective: "Build a standby from a base backup, start it streaming, and watch a write arrive on it."
+      - id: hot-standby-and-lag
+        title: "Hot standby and lag"
+        objective: "Query a standby, measure replication lag, and read the conflicts a long read there can cause."
+      - id: replication-slots
+        title: "Replication slots"
+        objective: "Create a slot, show that it keeps WAL for an absent standby, and explain the disk risk that brings."
+      - id: synchronous-standbys
+        title: "Synchronous standbys"
+        objective: "Make a standby synchronous, measure the commit cost, and say what happens when it disappears."
+      - id: failover-and-promotion
+        title: "Failover and promotion"
+        objective: "Promote a standby, point a client at it, and list what the old primary must never do afterwards."
+      - id: logical-replication
+        title: "Logical replication"
+        objective: "Publish a table and subscribe to it, and explain what logical replication can do that streaming cannot."
+      - id: filtering-a-subscription
+        title: "Filtering a subscription"
+        objective: "Replicate a subset with row filters and column lists, and name the conflicts that then become possible."
+  - id: roles-and-security
+    part: "Operating Postgres"
+    title: "Roles and security"
+    outcome: "Give an application exactly the access it needs, and prove the access it does not have."
+    lessons:
+      - id: roles-and-login
+        title: "Roles and login"
+        objective: "Create roles with and without login, grant membership, and read the attributes from `pg_roles`."
+      - id: grant-and-revoke
+        title: "GRANT and REVOKE"
+        objective: "Grant table, column and schema privileges, and read the access control list `\\dp` prints."
+      - id: ownership-and-default-privileges
+        title: "Ownership and default privileges"
+        objective: "Explain what an owner may always do, and set `ALTER DEFAULT PRIVILEGES` so new tables are not a surprise."
+      - id: schemas-as-boundaries
+        title: "Schemas as boundaries"
+        objective: "Separate tenants or components with schemas and `search_path`, and say what that does and does not isolate."
+      - id: row-level-security
+        title: "Row-level security"
+        objective: "Enable RLS with policies for select and write, and prove a role cannot see another tenant's rows."
+      - id: connections-and-pg-hba
+        title: "Connections and pg_hba.conf"
+        objective: "Read and change `pg_hba.conf`, and test each authentication method you allow from a client."
+      - id: passwords-and-tls
+        title: "Passwords and TLS"
+        objective: "Set `scram-sha-256` passwords and require TLS, and verify the cipher a connection actually used."
+      - id: an-application-role
+        title: "An application role"
+        objective: "Build the role an application should connect as, with no ownership and no more privileges than its queries need."
+      - id: auditing-access
+        title: "Auditing access"
+        objective: "Record who read and changed what, with logging and a trigger, and say what each approach misses."
+  - id: functions-and-procedures
+    part: "Inside the database"
+    title: "Functions and procedures"
+    outcome: "Write code that runs in the database, and know what the engine assumes about it."
+    lessons:
+      - id: sql-functions
+        title: "SQL functions"
+        objective: "Write a function in plain SQL, call it in a query, and show the planner inlining it."
+      - id: plpgsql-basics
+        title: "PL/pgSQL basics"
+        objective: "Write a PL/pgSQL function with variables, `IF` and exceptions, and read the error context on a failure."
+      - id: loops-and-cursors
+        title: "Loops and cursors"
+        objective: "Iterate over a result with a `FOR` loop and a cursor, and say why a set-based statement is usually better."
+      - id: returning-sets
+        title: "Returning sets"
+        objective: "Return a table from a function with `RETURNS TABLE` and `RETURN QUERY`, and join it like a table."
+      - id: volatility-and-parallel-safety
+        title: "Volatility and parallel safety"
+        objective: "Mark functions `IMMUTABLE`, `STABLE` or `VOLATILE`, and show how a wrong mark breaks an index or a plan."
+      - id: procedures-and-transaction-control
+        title: "Procedures and transaction control"
+        objective: "Write a procedure that commits between batches, and explain what a function cannot do."
+      - id: security-definer-and-search-path
+        title: "SECURITY DEFINER and search_path"
+        objective: "Write a `SECURITY DEFINER` function safely, and explain why it must set its own `search_path`."
+  - id: triggers
+    part: "Inside the database"
+    title: "Triggers"
+    outcome: "Run code on a write, and decide honestly whether the write should have run it."
+    lessons:
+      - id: row-triggers
+        title: "Row triggers"
+        objective: "Write `BEFORE` and `AFTER` row triggers, change `NEW`, and show the order they fire in."
+      - id: statement-triggers
+        title: "Statement triggers"
+        objective: "Use a statement-level trigger with transition tables to see every row one statement changed."
+      - id: instead-of-triggers
+        title: "INSTEAD OF triggers"
+        objective: "Make a complex view writable with `INSTEAD OF` triggers, and test each write path."
+      - id: an-audit-table
+        title: "An audit table"
+        objective: "Record every change to a table with one generic trigger function, including who made it and when."
+      - id: constraint-triggers
+        title: "Constraint triggers"
+        objective: "Enforce a cross-row rule at commit time with a deferred constraint trigger, and provoke its error."
+      - id: when-not-to-use-a-trigger
+        title: "When not to use a trigger"
+        objective: "List the costs triggers add to writes, migrations and debugging, and name the alternatives for each case."
+  - id: json-and-documents
+    part: "Inside the database"
+    title: "JSON and documents"
+    outcome: "Store and query documents in Postgres, and decide which parts of them belong in columns."
+    lessons:
+      - id: json-vs-jsonb
+        title: "json versus jsonb"
+        objective: "Compare the two types on storage, key order, duplicates and the operators each supports."
+      - id: building-json
+        title: "Building JSON"
+        objective: "Build documents from rows with `jsonb_build_object`, `to_jsonb` and `jsonb_agg`."
+      - id: querying-json
+        title: "Querying JSON"
+        objective: "Read values with `->`, `->>` and `#>`, and test containment with `@>` and `?`."
+      - id: jsonpath
+        title: "jsonpath"
+        objective: "Query documents with `@?`, `jsonb_path_query` and filters, and compare it with the operator style."
+      - id: turning-json-into-rows
+        title: "Turning JSON into rows"
+        objective: "Expand documents with `jsonb_each`, `jsonb_array_elements` and `jsonb_to_recordset`, and join the result."
+      - id: indexing-jsonb
+        title: "Indexing jsonb"
+        objective: "Index documents with GIN, `jsonb_path_ops` and an expression index, and prove which queries each serves."
+      - id: when-to-normalize
+        title: "When to normalize"
+        objective: "Decide which document fields to promote to columns, from the queries and the constraints you need."
+  - id: text-search
+    part: "Inside the database"
+    title: "Text search"
+    outcome: "Search text properly inside the database, and know when you have outgrown it."
+    lessons:
+      - id: tsvector-and-tsquery
+        title: "tsvector and tsquery"
+        objective: "Convert text and a query with `to_tsvector` and `to_tsquery`, and read the lexemes and positions."
+      - id: configurations-and-dictionaries
+        title: "Configurations and dictionaries"
+        objective: "Change stemming and stop words with a text search configuration, and show the difference in the lexemes."
+      - id: ranking-results
+        title: "Ranking results"
+        objective: "Order matches with `ts_rank` and weights, and explain what the score does and does not mean."
+      - id: indexing-full-text
+        title: "Indexing full text"
+        objective: "Index a generated `tsvector` column with GIN, and measure the search before and after."
+      - id: similarity-and-typos
+        title: "Similarity and typos"
+        objective: "Match misspellings with `pg_trgm` similarity and `unaccent`, and set a threshold you can defend."
+      - id: outgrowing-the-database
+        title: "Outgrowing the database"
+        objective: "Name the features a dedicated search engine adds, and the cost of running one beside the database."
+  - id: extensions
+    part: "Inside the database"
+    title: "Extensions"
+    outcome: "Add the extensions a schema needs, and judge what installing one costs."
+    lessons:
+      - id: create-extension
+        title: "CREATE EXTENSION"
+        objective: "Install, version and drop an extension, and read what it added from the catalog."
+      - id: pgcrypto-and-uuids
+        title: "pgcrypto and UUIDs"
+        objective: "Generate identifiers and digests with `gen_random_uuid` and `pgcrypto`, and say what belongs in the application instead."
+      - id: hstore-and-citext
+        title: "hstore and citext"
+        objective: "Use `hstore` for key-value columns and `citext` for case-insensitive text, and compare each with the alternatives."
+      - id: postgres-fdw
+        title: "postgres_fdw"
+        objective: "Query another database as a foreign table, and read what is pushed down and what is not."
+      - id: trusting-an-extension
+        title: "Trusting an extension"
+        objective: "Judge an extension by its code, its maintenance and what it needs at install time, before you depend on it."
+  - id: from-application-code
+    part: "SQL at work"
+    title: "From application code"
+    outcome: "Talk to a database from a program without the mistakes that cost data or uptime."
+    lessons:
+      - id: connection-strings
+        title: "Connection strings"
+        objective: "Build a connection string and read every part of it, including the options that matter in production."
+      - id: pooling
+        title: "Pooling"
+        objective: "Size a connection pool from the work it does, and show what a pool that is too large does to the server."
+      - id: parameter-binding
+        title: "Parameter binding"
+        objective: "Send parameters separately from the statement, and read the two protocol paths a driver can take."
+      - id: sql-injection
+        title: "SQL injection"
+        objective: "Break a query that builds SQL by concatenation, then fix it with binding and show the attack failing."
+      - id: timeouts-and-cancellation
+        title: "Timeouts and cancellation"
+        objective: "Cancel a query from the client and bound it on the server, and explain which one the database obeys."
+      - id: transactions-in-code
+        title: "Transactions in code"
+        objective: "Hold a transaction across application calls safely, and name the patterns that leak one."
+      - id: error-codes-and-retries
+        title: "Error codes and retries"
+        objective: "Branch on SQLSTATE classes, and retry only the errors that are safe to retry."
+  - id: migrations
+    part: "SQL at work"
+    title: "Migrations"
+    outcome: "Change a schema that is in use, in steps that can each be deployed and reversed."
+    lessons:
+      - id: a-migration-file
+        title: "A migration file"
+        objective: "Write a numbered migration with its own transaction, and record it in a migrations table."
+      - id: forward-only-migrations
+        title: "Forward-only migrations"
+        objective: "Argue for and against down migrations, and write the forward fix for a change you cannot undo."
+      - id: safe-and-unsafe-changes
+        title: "Safe and unsafe changes"
+        objective: "Classify the common schema changes by the lock they take, and name the safe form of each unsafe one."
+      - id: expand-and-contract
+        title: "Expand and contract"
+        objective: "Deploy a breaking change in three releases, with the code and the schema compatible at every step."
+      - id: backfills
+        title: "Backfills"
+        objective: "Backfill a column in batches with progress and a resume point, without blocking writes."
+      - id: migrations-in-a-pipeline
+        title: "Migrations in a pipeline"
+        objective: "Run migrations from CI against a disposable database, and fail the build on a change that would lock the table."
+      - id: when-a-migration-fails
+        title: "When a migration fails"
+        objective: "Recover a half-applied migration, and explain what made it half-applied in the first place."
+  - id: testing-and-ci
+    part: "SQL at work"
+    title: "Testing and CI"
+    # act and the engine for the pipeline lessons; the rest of the course needs neither
+    sandbox: { profile: linux, addons: [sql, docker, docker-tools], nodes: 1 }
+    outcome: "Test the queries and the schema, and run the database part of a pipeline on every change."
+    lessons:
+      - id: a-test-database
+        title: "A test database"
+        objective: "Create and drop a test database per run from a template, and measure what the template saves."
+      - id: fixtures-and-factories
+        title: "Fixtures and factories"
+        objective: "Load the rows a test needs, and keep the fixtures honest when the schema changes."
+      - id: transactional-tests
+        title: "Transactional tests"
+        objective: "Wrap each test in a transaction it rolls back, and name the cases that technique cannot test."
+      - id: testing-queries-and-constraints
+        title: "Testing queries and constraints"
+        objective: "Assert on a query's rows and on the error a constraint raises, as two different kinds of test."
+      - id: postgres-in-a-pipeline
+        title: "Postgres in a pipeline"
+        objective: "Run a workflow that starts Postgres in a container, migrates it and runs the tests against it."
+      - id: performance-regressions
+        title: "Performance regressions"
+        objective: "Catch a plan that got worse by asserting on `EXPLAIN` output in a test, and say what makes that test flaky."
+  - id: other-engines
+    part: "SQL at work"
+    title: "Other engines"
+    outcome: "Carry what you know to SQLite and MySQL, and recognize what does not carry."
+    lessons:
+      - id: sqlite-typing-and-storage
+        title: "SQLite typing and storage"
+        objective: "Demonstrate dynamic typing and type affinity in SQLite, and use `STRICT` tables to get the rules you expected."
+      - id: sqlite-in-production
+        title: "SQLite in production"
+        objective: "Configure WAL mode, busy timeouts and synchronous settings, and state the concurrency SQLite really offers."
+      - id: mysql-and-innodb
+        title: "MySQL and InnoDB"
+        objective: "Create the same schema in MySQL, and read what InnoDB does differently with the primary key and the row layout."
+      - id: isolation-and-locking-differences
+        title: "Isolation and locking differences"
+        objective: "Compare the default isolation levels and the gap locks, and show one anomaly each engine allows and the other does not."
+      - id: writing-portable-sql
+        title: "Writing portable SQL"
+        objective: "Write upserts, returning clauses, limits and booleans across the three engines, and list what cannot be shared."
+      - id: porting-a-schema
+        title: "Porting a schema"
+        objective: "Move a schema and its data between two of the engines, and report everything the port changed or lost."
