@@ -6,7 +6,8 @@ description: >-
   them from the Python already in the node, and pgbouncer for the pooling lesson. The server
   programming modules add the PL/Python, PL/Perl and PL/Tcl languages, the server headers, and the
   toolchain a C function, an extension or a build of the server itself needs. Both servers start
-  with the machine and are put back to a fresh state between lessons. About 1.5 GB on disk.
+  with the machine and are put back to a fresh state between lessons, and the learner has an
+  account and a database of their own name in each. About 1.5 GB on disk.
 files: files/
 install: |
   # sqlite3 is the command-line shell; the library is already here, under Python. postgresql is
@@ -27,6 +28,19 @@ install: |
   echo "Installing the procedural languages and the build toolchain"
   packages install postgresql-plpython3-18 postgresql-plperl-18 postgresql-pltcl-18 \
     postgresql-server-dev-18 gcc make libc6-dev bison flex libreadline-dev zlib1g-dev libicu-dev pkg-config
+  # Debian wraps only the client programs into /usr/bin, through pg_wrapper: psql, pg_dump,
+  # pg_basebackup, pg_recvlogical, vacuumlo and the cluster tools. The server side stays in
+  # /usr/lib/postgresql/18/bin and is on nobody's PATH, so pg_controldata, pg_waldump,
+  # pg_checksums, pg_amcheck, pg_rewind, pg_combinebackup, pg_createsubscriber, pg_resetwal,
+  # pg_test_fsync, oid2name, initdb, pg_ctl and postgres itself cannot be typed by name. The
+  # course teaches that layout where it belongs, in the lesson on the distribution's wrappers, and
+  # then uses the programs in a dozen lessons, in terminals and in checks alike: each one with no
+  # wrapper of its own gets a link in /usr/local/bin, which is on every PATH in this machine
+  echo "Linking the server programs Debian leaves out of PATH"
+  for b in /usr/lib/postgresql/18/bin/*; do
+    n=${b##*/}
+    command -v "$n" >/dev/null 2>&1 || ln -sf "$b" "/usr/local/bin/$n"
+  done
   # Debian's install made the cluster and MySQL's initialized its data directory, and neither
   # started, because /usr/sbin/policy-rc.d in this image refuses every service start. The cluster
   # has to run for a moment to get a role the learner can connect as: psql with no arguments
@@ -37,6 +51,22 @@ install: |
   pg_ctlcluster 18 main start
   runuser -u postgres -- psql -q -c "CREATE ROLE learner LOGIN SUPERUSER" -c "CREATE DATABASE learner OWNER learner"
   pg_ctlcluster 18 main stop
+  # MySQL's install made its data directory and the two accounts Debian needs, root and
+  # debian-sys-maint, both authenticating over the Unix socket, and nothing for the learner: mysql
+  # with no arguments answers Access denied until this runs. The learner's account has the same
+  # shape as root's, socket authentication with no password to carry anywhere, and a database of
+  # their own name beside it, so that mysql learner opens the way psql does
+  echo "Creating the learner's MySQL account"
+  install -d -o mysql -g mysql -m 755 /run/mysqld
+  runuser -u mysql -- /usr/sbin/mysqld --daemonize --pid-file=/run/mysqld/mysqld.pid
+  i=0
+  while ! mysqladmin ping >/dev/null 2>&1 && [ $i -lt 120 ]; do i=$((i + 1)); sleep 0.5; done
+  mysqladmin ping >/dev/null 2>&1 || { echo "MySQL did not start, so the learner has no account in it" >&2; exit 1; }
+  mysql -e "CREATE USER 'learner'@'localhost' IDENTIFIED WITH auth_socket; GRANT ALL PRIVILEGES ON *.* TO 'learner'@'localhost' WITH GRANT OPTION; CREATE DATABASE learner"
+  # stopped again, and waited for, so the copy below is of a server that shut down cleanly
+  mysqladmin shutdown
+  i=0
+  while pgrep -x mysqld >/dev/null 2>&1 && [ $i -lt 120 ]; do i=$((i + 1)); sleep 0.5; done
   # the fresh state, kept for the reset between lessons: the cluster's data and its configuration,
   # which the lessons edit, and MySQL's data and configuration beside them. Copied while both
   # servers are stopped, so the copy is consistent and starts without recovery
@@ -66,6 +96,8 @@ remove: |
     /run/mysqld /usr/local/share/sandbox/sql /etc/pgbouncer
   rm -rf /home/learner/.psqlrc /home/learner/.psql_history /home/learner/.pgpass /home/learner/.my.cnf \
     /home/learner/.mysql_history /home/learner/.sqliterc /home/learner/.sqlite_history
+  # and the links into the version's bin directory, which the purge left dangling
+  find /usr/local/bin -maxdepth 1 -type l -lname '/usr/lib/postgresql/*' -delete 2>/dev/null || true
 ready: { run: "runuser -u learner -- psql -tAc 'select version()'", timeout: 120 }
 reset: |
   # A lesson's databases, roles, extensions and settings live outside ~/lab, so the base's reset
