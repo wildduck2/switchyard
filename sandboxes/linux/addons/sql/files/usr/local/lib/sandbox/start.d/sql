@@ -6,6 +6,9 @@
 set -u
 # already running is exit 2 here, not a failure: a reset runs this again on a machine where the
 # sweep left the servers up
+# the Debian cluster, on the port and the socket every lesson in the course assumes, 5432. The
+# Rust add-on runs a cluster of its own there, so with both add-ons on one machine whichever
+# starts second says the address is in use: they are not meant to be on together
 pg_ctlcluster 18 main start 2>&1 || true
 # mysqld wants this directory for its socket and pid file, and tmpfiles.d would have made it on a
 # machine with systemd

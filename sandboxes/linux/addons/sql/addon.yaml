@@ -26,7 +26,7 @@ install: |
   # place back out again, and every lesson in every course would print the other ls and du
   echo "Installing the procedural languages and the build toolchain"
   packages install postgresql-plpython3-18 postgresql-plperl-18 postgresql-pltcl-18 \
-    postgresql-server-dev-18 gcc make libc6-dev bison flex libreadline-dev zlib1g-dev libicu-dev pkgconf
+    postgresql-server-dev-18 gcc make libc6-dev bison flex libreadline-dev zlib1g-dev libicu-dev pkg-config
   # Debian's install made the cluster and MySQL's initialized its data directory, and neither
   # started, because /usr/sbin/policy-rc.d in this image refuses every service start. The cluster
   # has to run for a moment to get a role the learner can connect as: psql with no arguments
@@ -58,7 +58,7 @@ remove: |
   rmdir /usr/local/lib/sandbox/start.d 2>/dev/null || true
   packages remove postgresql mysql-server mysql-client sqlite3 python3-psycopg python3-pymysql pgbouncer
   packages remove postgresql-plpython3-18 postgresql-plperl-18 postgresql-pltcl-18 \
-    postgresql-server-dev-18 gcc make libc6-dev bison flex libreadline-dev zlib1g-dev libicu-dev pkgconf
+    postgresql-server-dev-18 gcc make libc6-dev bison flex libreadline-dev zlib1g-dev libicu-dev pkg-config
   # purging the packages leaves the data directories, the configuration and the users' own files:
   # none of it means anything once the servers are gone, and leaving it would make the next
   # install of this add-on start from someone else's databases
