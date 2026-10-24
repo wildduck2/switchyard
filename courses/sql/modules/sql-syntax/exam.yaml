@@ -1,0 +1,582 @@
+id: sql-syntax-exam
+title: "[[sql-syntax]] exam: reading a statement the way the parser does"
+intro: |
+  Forty questions on the tokens, constants, expressions, calls, rows, clause order and comments this module covered, fifteen drawn per attempt. The practical part asks you to quote only what needs quoting and describe what you build, to write constants and guarded expressions, to create a function with defaults and call it three ways, and to answer four questions whose clauses have to be in the right place.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-quoted-reserved-word
+    question: A table needs a column called `select`. What makes the declaration legal?
+    options:
+      - text: Double quotes around the name, which make it an identifier rather than a keyword
+        correct: true
+      - Single quotes around the name, as for any string
+      - A backslash before the word
+      - Nothing, since a reserved word can never be a column name
+    explain: Double quotes turn any text into an identifier, reserved words included. Single quotes would make it a string constant, which is not a name, and the parser would still be looking for a column.
+  - id: e-case-folding
+    question: A table was created as `CREATE TABLE t_lex (...)`. Why does selecting from `"T_LEX"` fail?
+    options:
+      - text: An unquoted name is folded to lower case, so the stored name is `t_lex`, while a quoted name is taken exactly as written
+        correct: true
+      - Quoted names are case insensitive and unquoted ones are not
+      - The table was created in a different schema
+      - Double quotes are not allowed in a FROM clause
+    explain: Folding happens to unquoted names only. Quoting is how you ask for the name exactly as typed, which is why a quoted upper-case name misses a table created without quotes.
+  - id: e-long-identifier
+    question: You create a table whose name is 72 characters long. What does PostgreSQL do?
+    options:
+      - text: Truncates the name to 63 bytes, with a notice saying so, and creates the table under the shorter name
+        correct: true
+      - Refuses the statement with an error about the length
+      - Creates the table under the full name
+      - Creates the table and hashes the name
+    explain: The limit is 63 bytes, and exceeding it is a notice rather than an error. Every later statement has to use the truncated name, which is why the notice is worth reading.
+  - id: e-nested-block-comment
+    question: What happens to `/* outer /* inner */ still a comment */` in PostgreSQL?
+    options:
+      - text: The whole thing is one comment, because block comments nest
+        correct: true
+      - The comment ends at the first closing marker, leaving stray tokens
+      - It is a syntax error, since comments may not nest
+      - It is a comment in a file but not when sent by a driver
+    explain: Nesting is a PostgreSQL extension to the standard and the reason a block of SQL that already holds a comment can be commented out as a whole.
+  - id: e-caret-meaning
+    question: An error message has a LINE with a caret under one token. What does the caret mark?
+    options:
+      - text: Where the parser or the name resolution gave up, which is at or just after the real mistake
+        correct: true
+      - The first character of the statement
+      - The column the statement would have written to
+      - A character the client could not send
+    explain: Reading the caret as "the parser got this far" is the useful habit. A missing comma earlier shows up as a caret on the token that followed it.
+  - id: e-doubled-quote
+    question: How is a single quote written inside a string constant?
+    options:
+      - text: Doubled, as two single quotes in a row
+        correct: true
+      - Escaped with a backslash, in every configuration
+      - Escaped with a second string constant
+      - It cannot appear in a string constant
+    explain: Doubling is the standard spelling and always works. A backslash escape depends on `standard_conforming_strings` and on the `E` prefix, which is why doubling is what to reach for.
+  - id: e-dollar-quoting
+    question: What problem does dollar quoting solve?
+    options:
+      - text: A body full of quotes and backslashes can be written with no escaping at all, since the delimiter is a tag you choose
+        correct: true
+      - It makes a string constant evaluate its contents
+      - It is the only way to write a multi-line string
+      - It marks a string as a function parameter
+    explain: A tagged delimiter such as `$body$` cannot collide with the text inside it, which is why function bodies are written that way.
+  - id: e-adjacent-literals
+    question: "Two string constants separated only by a newline, as in `'one'` then `'two'` on the next line, are read as what?"
+    options:
+      - text: One constant, `onetwo`, because adjacent literals separated by whitespace including a newline are concatenated
+        correct: true
+      - Two separate values, which is a syntax error in a select list
+      - "`one` only, with the second constant ignored"
+      - An error about a missing comma
+    explain: The rule requires a newline; on one line it is a syntax error. It is also the usual explanation for a list that is one item short after a comma went missing.
+  - id: e-numeric-against-float
+    question: "`SELECT 0.1 + 0.2 = 0.3` is true, and the same expression with every value cast to `float8` is false. Why?"
+    options:
+      - text: An unsuffixed decimal literal is `numeric`, which is exact; `float8` is binary floating point, where those three values are approximations
+        correct: true
+      - The cast rounds the values to one decimal place
+      - "`numeric` compares with a tolerance"
+      - The float version adds in a different order
+    explain: Exactness is the whole difference. Money and anything compared for equality belongs in `numeric`; `float8` is for measurements and speed.
+  - id: e-e-string
+    question: "With `standard_conforming_strings` on, what is the length of `'\\n'` and of `E'\\n'`?"
+    options:
+      - text: Two and one, since only the E-prefixed form reads the backslash as an escape
+        correct: true
+      - One and one, since a backslash is always an escape
+      - Two and two, since neither form interprets backslashes
+      - One and two, the other way around
+    explain: The default has been standard-conforming since 9.1, so a backslash in a plain string is a backslash. The `E` prefix is how you ask for the old interpretation deliberately.
+  - id: e-bit-string-hex
+    question: How many bits does the constant `X'1FF'` produce?
+    options:
+      - text: Twelve, because each hexadecimal digit is four bits
+        correct: true
+      - Nine, the number of bits the value needs
+      - Eight, rounded to a byte
+      - Three, one per digit
+    explain: A hex bit-string constant is four bits per digit, padding included, which is why its length is a multiple of four and not the magnitude of the number.
+  - id: e-precedence-parentheses
+    question: "`2 ^ 3 ^ 2` is 64 in PostgreSQL rather than 512, and `-2 ^ 2` is 4 rather than -4. What is the lesson to take from it?"
+    options:
+      - text: Exponentiation is left associative here and unary minus binds first, and an expression mixing operator kinds should carry parentheses
+        correct: true
+      - Exponentiation is broken and should be replaced by the power function
+      - The values are wrong and a cast fixes them
+      - Precedence is the same in every engine, so this is a bug
+    explain: Neither result is a bug and neither is worth memorising. Parentheses make the intent independent of the table of precedence.
+  - id: e-comparison-chain
+    question: "PostgreSQL refuses `SELECT 1 < 2 < 3` while SQLite and MySQL both answer 1. What is happening in the two that answer?"
+    options:
+      - text: They evaluate it left to right, so `1 < 2` becomes a true value which is then compared with 3
+        correct: true
+      - They implement mathematical chained comparison
+      - They treat the second comparison as an AND of the two
+      - They return the first comparison and ignore the rest
+    explain: The result is an accident of type conversion rather than a feature. The portable spelling is `1 < 2 AND 2 < 3`.
+  - id: e-is-distinct-from
+    question: Which comparison of two values that may be null never returns null itself?
+    options:
+      - text: "`IS DISTINCT FROM`, which treats two nulls as equal and a null against a value as distinct"
+        correct: true
+      - "`=`, as long as one side is known"
+      - "`<>`, which is the negation of equality"
+      - "`BETWEEN`, which has its own null rule"
+    explain: Any expression built on `=` inherits the unknown. `IS DISTINCT FROM` and its negation are the null-safe pair, and `WHERE` built on them behaves the way a program expects.
+  - id: e-case-guarantee
+    question: Why is a guard against division by zero written with CASE rather than as a condition in WHERE?
+    options:
+      - text: CASE guarantees that only the chosen branch is evaluated, while nothing promises the select list is evaluated after the filter
+        correct: true
+      - WHERE cannot hold a division
+      - CASE is faster
+      - A division by zero in WHERE is silently ignored
+    explain: The planner may fold a constant expression before reading any row and may evaluate expressions for rows the filter would remove. CASE is the only ordering the language promises.
+  - id: e-scalar-subquery-rows
+    question: A scalar subquery used where one value is expected returns two rows. What happens?
+    options:
+      - text: The statement fails at run time, with SQLSTATE 21000
+        correct: true
+      - The first row is used
+      - The rows are concatenated into one value
+      - The subquery is rewritten as a join
+    explain: The error arrives when the second row does, which means a query can work for months and then fail when the data changes. `LIMIT 1` with an explicit order, or an aggregate, makes the intent certain.
+  - id: e-mysql-double-pipe
+    question: What does `||` mean in MySQL with its default settings?
+    options:
+      - text: Logical OR, not string concatenation
+        correct: true
+      - String concatenation, as elsewhere
+      - Bitwise OR
+      - Nothing; it is a syntax error
+    explain: MySQL spells concatenation `concat(...)` unless `PIPES_AS_CONCAT` is set. A ported query using `||` on strings will silently return a boolean there.
+  - id: e-named-after-positional
+    question: "Why is `label(30.5, upper_case => true, 'eur')` refused?"
+    options:
+      - text: A positional argument may not follow a named one
+        correct: true
+      - Only one named argument is allowed per call
+      - The third argument has no default
+      - Named arguments are allowed only in procedures
+    explain: Positional arguments first, named ones after. The mixed form exists to skip a default in the middle, which is why the order is fixed.
+  - id: e-round-overloads
+    question: "`round(4.5)` is 5 and `round(4.5::float8)` is 4. What accounts for it?"
+    options:
+      - text: They are two different functions chosen by the argument type, and the two round halves by different rules
+        correct: true
+      - The cast loses precision, so the value is no longer exactly 4.5
+      - The float version always rounds down
+      - One of the two results is a bug
+    explain: The numeric function rounds half away from zero; the double precision one rounds half to even. A cast you wrote without thinking can change which function runs.
+  - id: e-variadic-array
+    question: How do you pass an existing array as the whole variadic argument list of a function such as `concat`?
+    options:
+      - text: With the VARIADIC keyword in front of the array in the call
+        correct: true
+      - By unnesting the array into rows first
+      - By subscripting the array into separate arguments
+      - It cannot be done; variadic arguments must be written out
+    explain: Without VARIADIC the array is one argument of array type, and for `concat` the result is the array's own text. With it, each element becomes an argument.
+  - id: e-count-forms
+    question: Over a table of three rows where one row's `n` is null, what do `count(*)`, `count(n)` and `count('x')` return?
+    options:
+      - text: Three, two and three, because the star and a constant count rows while a column counts its non-null values
+        correct: true
+      - Three, three and three
+      - Three, two and two
+      - An error for the constant form
+    explain: Only an argument that can be null makes a count smaller. `count(1)` and `count('x')` are the same as `count(*)` and buy nothing.
+  - id: e-mysql-space-before-paren
+    question: What does a space between a built-in function's name and its opening parenthesis do in MySQL by default?
+    options:
+      - text: The name stops being read as the built-in function, so the call fails with a complaint that no such function exists in the database
+        correct: true
+      - Nothing, exactly as in PostgreSQL
+      - It turns the call into a column reference
+      - It is accepted but logged as a warning
+    explain: The error names the schema and the function and points at the manual's section on function name parsing. The behaviour is the IGNORE_SPACE mode, off by default, and PostgreSQL treats the space as whitespace, so a reformatted query can fail on arrival.
+  - id: e-array-out-of-range
+    question: A `text[]` column holds two elements for a row. What does a subscript of 3 return for that row?
+    options:
+      - text: Null, with no error
+        correct: true
+      - An error about the subscript being out of range
+      - An empty string
+      - The last element
+    explain: Arrays are subscripted from one and an out-of-range subscript is null. An off-by-one therefore produces a quiet null rather than a failure.
+  - id: e-empty-against-null-array
+    question: One row's array column is `'{}'` and another's is null. What does `cardinality` return for each?
+    options:
+      - text: Zero for the empty array and null for the null one
+        correct: true
+      - Zero for both
+      - Null for both
+      - Zero for the empty one and an error for the null one
+    explain: An empty array is a value with no elements; a null array is no array at all. The difference shows up in every filter, because a containment test on the null row is null rather than false.
+  - id: e-row-equality-null
+    question: "`ROW(1, NULL) = ROW(1, NULL)` returns what?"
+    options:
+      - text: Null, because the comparison of the null fields is unknown and that is enough to make the whole row comparison unknown
+        correct: true
+      - True, since the rows are identical
+      - False, since nulls are never equal
+      - An error about comparing nulls
+    explain: A `WHERE` built on that comparison returns no rows. `IS DISTINCT FROM` is the form that answers false here.
+  - id: e-row-is-null
+    question: When is `IS NULL` true for a row value?
+    options:
+      - text: Only when every field of the row is null
+        correct: true
+      - When any field is null
+      - When the row itself was not found
+      - Never, since a row is always a value
+    explain: "`ROW(1, NULL) IS NULL` is false and `ROW(NULL, NULL) IS NULL` is true. A row with one null in it is not a null row."
+  - id: e-ragged-array
+    question: Why is `ARRAY[[1, 2], [3]]` refused?
+    options:
+      - text: A multidimensional array is one rectangular value, so every inner array must have the same length
+        correct: true
+      - Arrays may have only one dimension
+      - The elements are of different types
+      - Nested constructors need an explicit cast
+    explain: There is no array of arrays, only an array with a shape. Rows of different lengths belong in a table.
+  - id: e-row-pair-comparison
+    question: What is the clearest way to filter on two columns matching two values at once?
+    options:
+      - text: Compare a parenthesised pair of columns with a parenthesised pair of values, which is a row comparison
+        correct: true
+      - Concatenate both columns and compare the string
+      - Use a scalar subquery per column
+      - Two conditions joined by OR
+    explain: The row form is also how a composite key reads naturally, and it extends to `IN` with a list of row constructors.
+  - id: e-alias-in-where
+    question: Why is a column alias from the select list refused in WHERE but accepted in ORDER BY?
+    options:
+      - text: WHERE is evaluated before the select list and ORDER BY after it, so the name exists in one and not the other
+        correct: true
+      - WHERE accepts only columns, never expressions
+      - An alias is only a display label and neither clause really uses it
+      - It depends on the engine, and PostgreSQL allows both
+    explain: The evaluation order explains all four cases. GROUP BY and ORDER BY accept an output name; WHERE and HAVING do not.
+  - id: e-alias-in-having
+    question: Which clauses may name an output column by its alias?
+    options:
+      - text: GROUP BY and ORDER BY, and no others
+        correct: true
+      - HAVING and ORDER BY
+      - WHERE, GROUP BY and ORDER BY
+      - Any clause, since the alias is parsed first
+    explain: HAVING is the one people reach for, and it is refused. Repeat the aggregate there, or filter outside a subquery.
+  - id: e-where-against-having
+    question: A city has three rides of 8, 22 and 55 minutes. `WHERE minutes > 10` gives it a count of 2; `HAVING sum(minutes) > 50` gives it a count of 3. Why?
+    options:
+      - text: WHERE removes rows before the grouping, so one ride is never counted, while HAVING removes whole groups after every ride has been counted
+        correct: true
+      - HAVING counts each row twice
+      - The sum in HAVING changes what count returns
+      - WHERE is applied twice, before and after the grouping
+    explain: The two clauses answer different questions. Pick by the question rather than by which one the engine accepts.
+  - id: e-window-in-where
+    question: Where must a condition on the value of a window function go?
+    options:
+      - text: In a query around the one that computes it, such as a subquery in FROM or a WITH clause
+        correct: true
+      - In HAVING, which runs after the window functions
+      - In the window's own OVER clause
+      - In WHERE, as long as the window also appears in the select list
+    explain: Window functions are evaluated after HAVING, so both of the clauses that run before them refuse one. The outer query starts the whole order again and can see the inner query's output columns.
+  - id: e-distinct-order-by
+    question: Why is `SELECT DISTINCT city FROM rides ORDER BY minutes` refused?
+    options:
+      - text: DISTINCT collapses the output rows before the sort, so a column that is not in the output no longer has one value per row to sort by
+        correct: true
+      - ORDER BY may only name columns in the select list, with or without DISTINCT
+      - "`minutes` is not indexed"
+      - DISTINCT and ORDER BY may not appear in the same statement
+    explain: Without DISTINCT, sorting by a column that is not selected is fine, because every input column is still available.
+  - id: e-limit-tie
+    question: A query sorts by a column with ties and takes the first two rows. What is guaranteed?
+    options:
+      - text: Only that both rows have the smallest value of that column; which of the tied rows come back is undefined
+        correct: true
+      - That the rows come back in insertion order within the tie
+      - That the rows come back in primary key order within the tie
+      - That the same two rows come back on every run, since the data has not changed
+    explain: A new plan, a new index or more rows can change which tied rows are chosen. Add a unique column to the sort, especially when paging with OFFSET.
+  - id: e-line-comment-semicolon
+    question: The last line of a statement is commented out with a leading double dash, and the statement stops running entirely. What happened?
+    options:
+      - text: The semicolon that ended the statement was on that line and was commented out with it
+        correct: true
+      - A comment may not be the last line of a file
+      - psql refuses a statement containing a comment
+      - The dashes were read as a subtraction
+    explain: A line comment runs to the end of the line, terminator included. A block comment, which ends where you say it does, is safer for commenting out part of a statement.
+  - id: e-mysql-dash-space
+    question: Which engine refuses `SELECT 1 --no space here`?
+    options:
+      - text: MySQL, which requires whitespace after the two dashes
+        correct: true
+      - PostgreSQL, which requires whitespace after the two dashes
+      - SQLite, which has no line comments
+      - None of them; all three accept it
+    explain: PostgreSQL and SQLite read the dashes as a comment whatever follows. Writing the space costs nothing and the comment is then portable.
+  - id: e-comment-reaches-server
+    question: What is true of a comment written in front of a statement an application sends?
+    options:
+      - text: It is sent with the statement and kept with the query text, so it can be read back from `pg_stat_activity` and appears in the log
+        correct: true
+      - The client strips it before sending
+      - It is stored with the table, as `COMMENT ON` would store it
+      - It prevents the statement from using a cached plan
+    explain: That is the mechanism behind query tagging, which lets a slow statement in the log be traced back to the job that sent it.
+  - id: e-comment-on-null
+    question: How is a stored description removed from a column?
+    options:
+      - text: By commenting on it again with the description set to null, which deletes the catalog row
+        correct: true
+      - With an UNCOMMENT statement
+      - By setting it to an empty string
+      - By recreating the column
+    explain: There is no UNCOMMENT. Setting the description to null is both the spelling and, in the catalog, a delete.
+  - id: e-viewdef-canonical
+    question: You create a view from a carefully laid out statement with a comment in it, then ask for the view's definition. What comes back?
+    options:
+      - text: The server's own layout, without the comment, and with implicit casts written out
+        correct: true
+      - Exactly the text you typed
+      - An error, since a view definition may not contain comments
+      - Your layout with the comment moved to the end
+    explain: A view stores a parse tree and the text is regenerated from it. The place for the reasoning is the migration file, and the place for a one-line description is `COMMENT ON VIEW`.
+  - id: e-mysql-executable-comment
+    question: What is a MySQL executable comment, written as a block comment whose marker is followed by an exclamation mark?
+    options:
+      - text: Text that every other parser treats as a comment and MySQL executes, optionally only from a given version onward
+        correct: true
+      - A comment that MySQL logs rather than ignores
+      - A comment that documents a stored routine
+      - A comment that must be the first line of a dump
+    explain: It is how a `mysqldump` file carries MySQL-only clauses past other parsers. Reading such a file into PostgreSQL silently drops whatever those blocks said.
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab` and puts the server back to a cluster holding only your own role and database. Each task prepares what it needs and is graded by reading the database and the files you leave behind.
+  tasks:
+    - id: p-quote-only-what-needs-it
+      title: Quote only what needs quoting, and say what the table is for
+      goal: |
+        Work in `/home/learner/lab/exam-syntax/quoting`.
+
+        Create a table called `t_exam` with three columns in this order. First `select`, an integer primary key. Then `Order`, text that cannot be null, with its capital O. Then `value`, numeric. Two of those names need quoting and one does not.
+
+        Insert `(1, 'first', 10.5)` and `(2, 'second', 20.25)`, and attach the description `Three columns, two of which need quoting.` to the table.
+
+        Then write four files, as bare lines with no headers and no row count:
+
+        - `cols.txt`: the three column names as the catalog holds them, one per line, in their declared order.
+        - `total.txt`: the sum of `value` over the rows whose `select` is greater than 1.
+        - `missing.txt`: the first line of the error from selecting from the quoted upper-case name `"T_EXAM"`.
+        - `note.txt`: the table's description, read back out of the catalog.
+      folder: /home/learner/lab/exam-syntax/quoting
+      setup: |
+        mkdir -p /home/learner/lab/exam-syntax/quoting
+        rm -f /home/learner/lab/exam-syntax/quoting/*.txt
+        psql -q -c "DROP TABLE IF EXISTS t_exam"
+      hints:
+        - 'An unquoted name is folded to lower case, so the capital in the second column survives only if the name is quoted everywhere it appears.'
+        - 'pg_attribute holds one row per column, with attnum for the order; obj_description reads a table description.'
+        - 'psql writes an error to its standard error stream, so redirecting one into a file takes 2>&1 and a head.'
+      checks:
+        - name: The three columns exist, in order, with the names as declared
+          run: psql -tAc "SELECT attname, format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 't_exam'::regclass AND attnum > 0 ORDER BY attnum"
+          expect: |
+            select|integer
+            Order|text
+            value|numeric
+        - name: The key and the not-null are both declared
+          run: psql -tAc "SELECT count(*) FROM pg_index WHERE indrelid = 't_exam'::regclass AND indisprimary" && psql -tAc "SELECT count(*) FROM pg_attribute WHERE attrelid = 't_exam'::regclass AND attname = 'Order' AND attnotnull"
+          expect: |
+            1
+            1
+        - name: The column names in the file are the ones in the catalog
+          run: cd /home/learner/lab/exam-syntax/quoting && test -s cols.txt && test "$(cat cols.txt)" = "$(psql -tAc "SELECT attname FROM pg_attribute WHERE attrelid = 't_exam'::regclass AND attnum > 0 ORDER BY attnum")" && cat cols.txt
+          expect: |
+            select
+            Order
+            value
+        - name: The total is the one the table holds
+          run: cd /home/learner/lab/exam-syntax/quoting && test -s total.txt && test "$(cat total.txt)" = "$(psql -tAc 'SELECT sum(value) FROM t_exam WHERE "select" > 1')" && cat total.txt
+          expect: "20.25"
+        - name: The quoted upper-case name was refused
+          run: cd /home/learner/lab/exam-syntax/quoting && test -s missing.txt && cat missing.txt
+          expect: 'ERROR:  relation "T_EXAM" does not exist'
+        - name: The description is stored and was read back
+          run: cd /home/learner/lab/exam-syntax/quoting && test -s note.txt && test "$(cat note.txt)" = "$(psql -tAc "SELECT obj_description('t_exam'::regclass)")" && cat note.txt
+          expect: "Three columns, two of which need quoting."
+      solution: |
+        cd ~/lab/exam-syntax/quoting
+        psql -c 'CREATE TABLE t_exam ("select" int PRIMARY KEY, "Order" text NOT NULL, value numeric)'
+        psql -c "INSERT INTO t_exam VALUES (1, 'first', 10.5), (2, 'second', 20.25)"
+        psql -c "COMMENT ON TABLE t_exam IS 'Three columns, two of which need quoting.'"
+        psql -tAc "SELECT attname FROM pg_attribute WHERE attrelid = 't_exam'::regclass AND attnum > 0 ORDER BY attnum" > cols.txt
+        psql -tAc 'SELECT sum(value) FROM t_exam WHERE "select" > 1' > total.txt
+        psql -c 'SELECT count(*) FROM "T_EXAM"' 2>&1 | head -1 > missing.txt
+        psql -tAc "SELECT obj_description('t_exam'::regclass)" > note.txt
+        cat cols.txt total.txt missing.txt note.txt
+    - id: p-constants-and-guards
+      title: A body that needs no escaping, and a division that needs a guard
+      goal: |
+        Work in `/home/learner/lab/exam-syntax/constants`.
+
+        The setup creates an empty table `notes (id int PRIMARY KEY, body text NOT NULL)`.
+
+        Insert the row with id 1 whose body is exactly these four words and punctuation, written without a single backslash escape or doubled quote in your statement, using the quoting form designed for it.
+
+        The body is `it's a \n and a 'quote'`.
+
+        Then write four files, as bare lines with no headers:
+
+        - `len.txt`: the length of the stored body, read from the table.
+        - `exact.txt`: two values separated by a pipe, namely whether `0.1 + 0.2 = 0.3` as written, and whether it still holds with every one of the three values cast to `float8`.
+        - `three.txt`: the first line of the error from the chained comparison `1 < 2 < 3`.
+        - `guard.txt`: for the three values 4, 0 and null in that order, each value and 100 divided by it, as `n|rate`, one line each, with the division guarded so that the statement succeeds and the impossible rows come back empty.
+      folder: /home/learner/lab/exam-syntax/constants
+      setup: |
+        mkdir -p /home/learner/lab/exam-syntax/constants
+        rm -f /home/learner/lab/exam-syntax/constants/*.txt
+        psql -q -c "DROP TABLE IF EXISTS notes" -c "CREATE TABLE notes (id int PRIMARY KEY, body text NOT NULL)"
+      hints:
+        - 'Dollar quoting takes a tag of your choosing, and nothing inside it is special. In the shell, a dollar sign needs protecting from zsh.'
+        - 'A list of values with no table behind it is a VALUES list given a name and a column name in FROM.'
+        - 'CASE is the only construct whose evaluation order the language promises.'
+      checks:
+        - name: The body is stored exactly, with the backslash and both kinds of quote
+          run: psql -tAc "SELECT body FROM notes WHERE id = 1"
+          expect: "it's a \\n and a 'quote'"
+        - name: The length in the file is the length of the stored body
+          run: cd /home/learner/lab/exam-syntax/constants && test -s len.txt && test "$(cat len.txt)" = "$(psql -tAc 'SELECT length(body) FROM notes WHERE id = 1')" && cat len.txt
+          expect: "23"
+        - name: The exact and the inexact answer differ
+          run: cd /home/learner/lab/exam-syntax/constants && test -s exact.txt && test "$(cat exact.txt)" = "$(psql -tAc 'SELECT 0.1 + 0.2 = 0.3, 0.1::float8 + 0.2::float8 = 0.3::float8')" && cat exact.txt
+          expect: "t|f"
+        - name: The chain was refused
+          run: cd /home/learner/lab/exam-syntax/constants && test -s three.txt && cat three.txt
+          expect: 'ERROR:  syntax error at or near "<"'
+        - name: The guarded division answers for all three values
+          run: cd /home/learner/lab/exam-syntax/constants && test -s guard.txt && test "$(cat guard.txt)" = "$(psql -tAc 'SELECT n, CASE WHEN n IS NULL OR n = 0 THEN NULL ELSE 100 / n END FROM (VALUES (4), (0), (NULL::int)) AS t(n)')" && cat guard.txt
+          expect: |
+            4|25
+            0|
+            |
+      solution: |
+        cd ~/lab/exam-syntax/constants
+        psql -c "INSERT INTO notes VALUES (1, \$body\$it's a \n and a 'quote'\$body\$)"
+        psql -tAc 'SELECT length(body) FROM notes WHERE id = 1' > len.txt
+        psql -tAc 'SELECT 0.1 + 0.2 = 0.3, 0.1::float8 + 0.2::float8 = 0.3::float8' > exact.txt
+        psql -c 'SELECT 1 < 2 < 3' 2>&1 | head -1 > three.txt
+        psql -tAc 'SELECT n, CASE WHEN n IS NULL OR n = 0 THEN NULL ELSE 100 / n END FROM (VALUES (4), (0), (NULL::int)) AS t(n)' > guard.txt
+        cat len.txt exact.txt three.txt guard.txt
+    - id: p-a-function-called-three-ways
+      title: One function, three calls
+      goal: |
+        Work in `/home/learner/lab/exam-syntax/calls`.
+
+        Create a SQL function called `label` that takes `amount numeric`, then `currency text` defaulting to `mad`, then `upper_case boolean` defaulting to false, and returns text. It returns the amount and the currency joined with nothing between them, in upper case when the third argument is true and as they are otherwise.
+
+        Then write three files, as bare lines with no headers:
+
+        - `calls.txt`: three lines, each the result of one call of your function with an amount of 30.5. First every argument given positionally, with the currency `mad` and false. Then a call using named arguments only, with the currency `eur` and the default of the third argument left alone. Then a call giving the amount positionally and the third argument by name as true, leaving the currency to its default.
+        - `sig.txt`: the function's identity arguments, as `pg_get_function_identity_arguments` reports them.
+        - `refused.txt`: the first line of the error from a call that puts a positional argument after a named one.
+      folder: /home/learner/lab/exam-syntax/calls
+      setup: |
+        mkdir -p /home/learner/lab/exam-syntax/calls
+        rm -f /home/learner/lab/exam-syntax/calls/*.txt
+        psql -q -c "DROP FUNCTION IF EXISTS label(numeric, text, boolean)"
+      hints:
+        - 'A dollar-quoted body needs its dollar signs protected from zsh, and a SQL function body may refer to the parameters by name.'
+        - 'A named argument is written with the parameter name, then an equals sign and a greater-than sign, then the value.'
+        - 'The identity arguments are the ones that identify the function for ALTER and DROP, so the defaults are not part of them.'
+      checks:
+        - name: The function exists with three arguments and two defaults
+          run: psql -tAc "SELECT pronargs, pronargdefaults, prorettype::regtype FROM pg_proc WHERE proname = 'label'"
+          expect: "3|2|text"
+        - name: The three calls answer as the defaults and the names say
+          run: cd /home/learner/lab/exam-syntax/calls && test -s calls.txt && test "$(cat calls.txt)" = "$(psql -tAc "SELECT label(30.5, 'mad', false) UNION ALL SELECT label(amount => 30.5, currency => 'eur') UNION ALL SELECT label(30.5, upper_case => true)")" && cat calls.txt
+          expect: |
+            30.5mad
+            30.5eur
+            30.5MAD
+        - name: The identity arguments are the three parameters without their defaults
+          run: cd /home/learner/lab/exam-syntax/calls && test -s sig.txt && test "$(cat sig.txt)" = "$(psql -tAc "SELECT pg_get_function_identity_arguments(oid) FROM pg_proc WHERE proname = 'label'")" && cat sig.txt
+          expect: "amount numeric, currency text, upper_case boolean"
+        - name: A positional argument after a named one was refused
+          run: cd /home/learner/lab/exam-syntax/calls && test -s refused.txt && cat refused.txt
+          expect: 'ERROR:  positional argument cannot follow named argument'
+      solution: |
+        cd ~/lab/exam-syntax/calls
+        psql -c "CREATE FUNCTION label(amount numeric, currency text DEFAULT 'mad', upper_case boolean DEFAULT false) RETURNS text AS \$body\$ SELECT CASE WHEN upper_case THEN upper(amount::text || currency) ELSE amount::text || currency END \$body\$ LANGUAGE sql"
+        psql -tAc "SELECT label(30.5, 'mad', false) UNION ALL SELECT label(amount => 30.5, currency => 'eur') UNION ALL SELECT label(30.5, upper_case => true)" > calls.txt
+        psql -tAc "SELECT pg_get_function_identity_arguments(oid) FROM pg_proc WHERE proname = 'label'" > sig.txt
+        psql -c "SELECT label(30.5, upper_case => true, 'eur')" 2>&1 | head -1 > refused.txt
+        cat calls.txt sig.txt refused.txt
+    - id: p-four-questions-in-order
+      title: Four questions, each clause in its place
+      goal: |
+        Work in `/home/learner/lab/exam-syntax/order`.
+
+        The setup creates a table `rides (id, city, minutes, fare, tags)` holding six rides, one of them with a null array of tags and one with an empty one.
+
+        Write four files, as bare lines with no headers:
+
+        - `cities.txt`: for each city with more than one ride of over ten minutes, the city, the number of those rides and their total fare, as `city|n|total`, in city order.
+        - `top.txt`: the two highest fares, as `city|fare`, highest first, found by ranking the rides in one query and keeping the first two in another.
+        - `bus.txt`: the ids of the rides whose tags contain `bus`, one per line, in id order.
+        - `labels.txt`: every city gathered into one array in id order, printed as the array literal.
+      folder: /home/learner/lab/exam-syntax/order
+      setup: |
+        mkdir -p /home/learner/lab/exam-syntax/order
+        rm -f /home/learner/lab/exam-syntax/order/*.txt
+        psql -q -c "DROP TABLE IF EXISTS rides CASCADE" \
+          -c "CREATE TABLE rides (id int PRIMARY KEY, city text NOT NULL, minutes int, fare numeric(6,2), tags text[])" \
+          -c "INSERT INTO rides VALUES (1,'Rabat',12,30.50,'{bus}'),(2,'Rabat',40,95.00,'{bus,tram}'),(3,'Fes',8,18.25,'{}'),(4,'Fes',55,120.00,NULL),(5,'Fes',22,52.75,'{tram}'),(6,'Tanger',31,70.00,'{bus,ferry}')"
+      hints:
+        - 'One of the four filters belongs in WHERE and one in HAVING, and the pair is the whole point of the first file.'
+        - 'A window function cannot be filtered in the clause that holds it. Give it a query of its own.'
+        - 'Containment is an operator whose right-hand side is an array, and the row whose tags are null answers neither true nor false.'
+      checks:
+        - name: The cities are the ones with more than one long ride
+          run: cd /home/learner/lab/exam-syntax/order && test -s cities.txt && test "$(cat cities.txt)" = "$(psql -tAc 'SELECT city, count(*), sum(fare) FROM rides WHERE minutes > 10 GROUP BY city HAVING count(*) > 1 ORDER BY city')" && cat cities.txt
+          expect: |
+            Fes|2|172.75
+            Rabat|2|125.50
+        - name: The two highest fares came back in order
+          run: cd /home/learner/lab/exam-syntax/order && test -s top.txt && test "$(cat top.txt)" = "$(psql -tAc 'WITH r AS (SELECT city, fare, rank() OVER (ORDER BY fare DESC) AS p FROM rides) SELECT city, fare FROM r WHERE p <= 2 ORDER BY fare DESC')" && cat top.txt
+          expect: |
+            Fes|120.00
+            Rabat|95.00
+        - name: Only the rides that really carry the tag are listed
+          run: cd /home/learner/lab/exam-syntax/order && test -s bus.txt && test "$(cat bus.txt)" = "$(psql -tAc "SELECT id FROM rides WHERE tags @> ARRAY['bus'] ORDER BY id")" && cat bus.txt
+          expect: |
+            1
+            2
+            6
+        - name: The cities are one array in id order
+          run: cd /home/learner/lab/exam-syntax/order && test -s labels.txt && test "$(cat labels.txt)" = "$(psql -tAc 'SELECT array_agg(city ORDER BY id) FROM rides')" && cat labels.txt
+          expect: "{Rabat,Rabat,Fes,Fes,Fes,Tanger}"
+      solution: |
+        cd ~/lab/exam-syntax/order
+        psql -tAc 'SELECT city, count(*), sum(fare) FROM rides WHERE minutes > 10 GROUP BY city HAVING count(*) > 1 ORDER BY city' > cities.txt
+        psql -tAc 'WITH r AS (SELECT city, fare, rank() OVER (ORDER BY fare DESC) AS p FROM rides) SELECT city, fare FROM r WHERE p <= 2 ORDER BY fare DESC' > top.txt
+        psql -tAc "SELECT id FROM rides WHERE tags @> ARRAY['bus'] ORDER BY id" > bus.txt
+        psql -tAc 'SELECT array_agg(city ORDER BY id) FROM rides' > labels.txt
+        cat cities.txt top.txt bus.txt labels.txt
