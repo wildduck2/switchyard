@@ -352,6 +352,8 @@ goal: |
   Write `books.sql` containing one `CREATE TABLE books` statement and one `INSERT`. The table is `STRICT`, with `id` as an integer primary key, `title` and `author` as text that cannot be null, and `year` as an integer that cannot be null. The insert adds three books: *Dune* by Herbert in 1965, *Solaris* by Lem in 1961, and *Kindred* by Butler in 1979, with ids 1, 2 and 3.
 
   Then create `library.db` by running that file, without opening an interactive session.
+setup: |
+  mkdir -p /home/learner/lab/getting-started/sqlite-in-one-file
 hints:
   - 'A heredoc or two `printf` commands both write the file; `cat books.sql` to check it before running it.'
   - '`sqlite3 library.db ".read books.sql"` runs the file. So does a redirection with `<`.'
@@ -395,6 +397,8 @@ goal: |
   Using `library.db` from the first task, find the dot command that writes a database out as the SQL statements needed to rebuild it, and use it to produce `library-dump.sql` in the same directory.
 
   Then prove the dump works: build `copy.db` from it, and leave both files in place. Do not write the statements by hand.
+setup: |
+  mkdir -p /home/learner/lab/getting-started/sqlite-in-one-file
 hints:
   - '`sqlite3 library.db ".help"` lists all 63 commands with one line each; the word you are looking for is in the first fourteen.'
   - '`.help dump` prints just that entry, including whether it takes arguments.'
@@ -425,6 +429,8 @@ goal: |
   Still in `~/lab/getting-started/sqlite-in-one-file`, write the three books from `library.db` to `books.csv` as comma-separated values with a header row, ordered by year, oldest first, with the columns `title`, `author` and `year` in that order.
 
   Use the shell's own formatting rather than building the lines yourself.
+setup: |
+  mkdir -p /home/learner/lab/getting-started/sqlite-in-one-file
 hints:
   - '`.mode csv` and `.headers on` are the two settings; `-csv` and `-header` are their command-line forms.'
   - '`.once FILE` sends the next result to a file, and `.output FILE` sends everything after it.'

@@ -277,6 +277,8 @@ goal: |
   Using the table from the first task, try to insert three rows that each break one rule, and keep what the engine says.
 
   Write the three error messages, in this order, to `refusals.txt` in the same directory: a row repeating an existing `id`, a row whose `minutes` is the text `'eleven'`, and a row whose `city` is `NULL`. One line per attempt, exactly as `sqlite3` printed it, and the table must still hold its five rows afterwards.
+setup: |
+  mkdir -p /home/learner/lab/getting-started/what-a-relational-database-is
 hints:
   - 'An error goes to the standard error stream; `2>>` appends that stream to a file, and `>>` appends the standard output.'
   - 'Each attempt is a separate `sqlite3` command, so each message lands on its own line.'
@@ -288,9 +290,9 @@ checks:
   - name: The second line is the type refusal and the third is the not-null refusal
     run: cd /home/learner/lab/getting-started/what-a-relational-database-is && sed -n 2p refusals.txt | grep -q "INTEGER column visits.minutes" && sed -n 3p refusals.txt | grep -q "NOT NULL constraint failed. visits.city" && echo both
     expect: both
-  - name: Nothing was stored by the attempts
-    run: cd /home/learner/lab/getting-started/what-a-relational-database-is && sqlite3 visits.db "SELECT count(*) FROM visits"
-    expect: "5"
+  - name: The attempts stored nothing, and the ids they offered are not there
+    run: cd /home/learner/lab/getting-started/what-a-relational-database-is && test -s refusals.txt && sqlite3 visits.db "SELECT count(*) || ' ' || (SELECT count(*) FROM visits WHERE id IN (6, 7)) FROM visits"
+    expect: 5 0
 solution: |
   cd ~/lab/getting-started/what-a-relational-database-is
   sqlite3 visits.db "INSERT INTO visits VALUES (3, 'Cairo', '2026-03-02', 14)" 2> refusals.txt
