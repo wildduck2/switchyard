@@ -1,0 +1,763 @@
+id: grouping-and-aggregates-exam
+title: "[[grouping-and-aggregates]] exam: many rows in, one row out"
+intro: |
+  Fifty-six questions on the clause that collapses rows into groups and the rule it imposes on the select list, the aggregate functions and what each one returns over nothing, the three spellings of count and the data that makes them disagree, the filter that runs after the groups exist rather than before, the FILTER clause that aggregates four subsets in one pass and the CASE it replaces, the aggregates that keep the rows inside the value they return, and the grouping sets that produce the detail rows, the subtotals and the grand total from a single scan, fifteen drawn per attempt. The practical part asks you to group and count data that contains nulls, duplicates and one empty string, to total and average a column five ways and find the average that divides by the wrong number, to collect groups into strings, arrays and documents in an order you choose, and to build a report with subtotals and then prove which of two identical lines is the subtotal.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-select-list-rule
+    question: In a query with GROUP BY, what may appear in the select list?
+    options:
+      - text: Expressions over the grouped columns, aggregates, and anything the grouped columns functionally determine
+        correct: true
+      - Any column of any table in the FROM clause
+      - Only the grouped columns themselves, with no expressions around them
+      - Only aggregates, since the grouped columns are already implied
+    explain: A group holds several rows, so a bare column that was not grouped has several values and the server has no way to choose one. The functional-dependency exception is the one that lets you group by a primary key and still select the rest of that row.
+  - id: e-group-by-pk
+    question: Why does grouping by a table's primary key let you select its other columns without aggregating them?
+    options:
+      - text: The key determines the rest of the row, so each group can only hold one value of each other column
+        correct: true
+      - Because a primary key is indexed, and the index supplies the values
+      - Because PostgreSQL silently adds the other columns to the GROUP BY
+      - It does not; those columns still have to be aggregated
+    explain: This is the functional-dependency rule from the standard. It applies to a primary key of a table in the query, not to any column that happens to be unique in the current data.
+  - id: e-group-by-name-resolution
+    question: A query writes SELECT lower(city) AS city FROM place GROUP BY city. What does the GROUP BY group by?
+    options:
+      - text: The table's own city column, because a name is resolved against the input before the output alias
+        correct: true
+      - The output alias, so the grouping is by the lowercased value
+      - Neither, since the name is ambiguous and the query is rejected
+      - Both, producing one group per combination
+    explain: GROUP BY resolves an unqualified name against the input columns first and only falls back to an output alias when no input column matches. Here one does, so the rows group by the raw value and the lowercasing happens afterwards.
+  - id: e-group-by-ordinal
+    question: What does GROUP BY 2 mean?
+    options:
+      - text: Group by the second expression in the select list
+        correct: true
+      - Group by the constant 2, producing one group
+      - Group into two buckets
+      - Nothing; an integer is not allowed there
+    explain: An integer in GROUP BY and ORDER BY is an ordinal referring to an output column. It is convenient for a long expression and fragile when the select list changes.
+  - id: e-group-by-nulls
+    question: How does GROUP BY treat rows whose grouping column is null?
+    options:
+      - text: They all land in one group together, even though null is not equal to null
+        correct: true
+      - Each null row forms its own group, since null is never equal to null
+      - They are dropped, as they are by WHERE
+      - The query fails unless the column is declared NOT NULL
+    explain: Grouping uses the not-distinct-from comparison rather than equality, so every null in the column is grouped together. It is the one place where nulls are treated as equal to each other.
+  - id: e-group-by-order
+    question: Where does GROUP BY sit in the order the clauses are evaluated?
+    options:
+      - text: After FROM and WHERE, and before HAVING and the select list
+        correct: true
+      - Before WHERE, so WHERE can see the aggregates
+      - After the select list, so it can use output aliases
+      - After ORDER BY, which is why the groups come out sorted
+    explain: FROM, then WHERE, then GROUP BY, then the aggregates, then HAVING, then the select list, then ORDER BY. The whole behaviour of these clauses follows from that order.
+  - id: e-group-by-two-columns
+    question: What does GROUP BY region, channel produce?
+    options:
+      - text: One row per combination of the two values that actually occurs in the data
+        correct: true
+      - One row per region, with the channels listed inside it
+      - One row per region plus one row per channel
+      - One row per region and channel, including combinations with no rows
+    explain: Grouping never invents a combination. A pair that no row carries simply does not appear, which is why a report that needs the empty cells has to generate the grid some other way.
+  - id: e-group-by-vs-distinct
+    question: When is SELECT DISTINCT a FROM t equivalent to SELECT a FROM t GROUP BY a?
+    options:
+      - text: Whenever no aggregate is involved; both return the distinct values of a
+        correct: true
+      - Never, because DISTINCT also removes nulls
+      - Only when a is declared unique
+      - Only when the table has an index on a
+    explain: Both collapse duplicate values of a into one row each, nulls included. GROUP BY is the one that can then be extended with aggregates, which is why it is the form to reach for when more is coming.
+  - id: e-count-star-empty
+    question: Over a group that contains no rows at all, what does count return and what does sum return?
+    options:
+      - text: count returns 0 and sum returns null
+        correct: true
+      - Both return 0
+      - Both return null
+      - count returns null and sum returns 0
+    explain: count is the only aggregate with an identity value to report. Every other one has nothing to report and says so with null, which is why a total over a filtered-away set needs coalesce before arithmetic.
+  - id: e-avg-divides-by
+    question: avg over a column with ten rows, three of them null, divides the total by what?
+    options:
+      - text: Seven, the number of non-null values
+        correct: true
+      - Ten, the number of rows
+      - Seven, unless the column is declared NOT NULL
+      - Ten, with the nulls counted as zero
+    explain: Every aggregate but count star ignores nulls, so the average is over the values that exist. A null is not a zero, and turning it into one changes the answer.
+  - id: e-sum-int-type
+    question: What type does sum of an integer column return?
+    options:
+      - text: bigint, so that a long sum of int values cannot overflow
+        correct: true
+      - integer, the same type as the column
+      - numeric, to keep arbitrary precision
+      - double precision, for speed
+    explain: The aggregate widens the accumulator. sum of bigint widens again to numeric, and avg of any integer type returns numeric, which is why an average of whole numbers prints with decimals.
+  - id: e-minmax-nulls
+    question: What do min and max do with nulls in the column?
+    options:
+      - text: Ignore them, returning null only when every value in the group is null
+        correct: true
+      - Return null if any value in the group is null
+      - Treat null as smaller than every value, so min returns null
+      - Treat null as larger than every value, so max returns null
+    explain: They follow the same rule as every other aggregate except count star. The result is null only when there was nothing to compare, and ORDER BY null placement is a separate question entirely.
+  - id: e-stddev-one-row
+    question: A group holds exactly one row. What do stddev_samp and stddev_pop return for it?
+    options:
+      - text: stddev_samp returns null and stddev_pop returns 0
+        correct: true
+      - Both return 0
+      - Both return null
+      - stddev_samp returns 0 and stddev_pop returns null
+    explain: The sample form divides by the count minus one, which is zero for a single row, so it reports null rather than dividing. The population form divides by the count and a single value has no spread, so it is exactly zero.
+  - id: e-aggregate-after-where
+    question: A query is SELECT avg(x) FROM t WHERE x > 100 and no row matches. What comes back?
+    options:
+      - text: One row containing null, because an ungrouped aggregate query always returns exactly one row
+        correct: true
+      - Zero rows, since the WHERE removed them all
+      - One row containing 0
+      - An error about aggregating an empty set
+    explain: Ungrouped aggregation produces one row whatever the input. Adding a GROUP BY changes that, since a group has to have at least one row to exist.
+  - id: e-aggregates-cannot-nest
+    question: Why is sum of avg of a column rejected?
+    options:
+      - text: An aggregate cannot take another aggregate as its argument at the same query level
+        correct: true
+      - Because avg returns numeric and sum takes only integers
+      - Because the inner one would need its own GROUP BY
+      - It is not rejected; it sums the per-group averages
+    explain: Nesting needs two levels, so the inner aggregation goes in a subquery or a CTE and the outer one runs over its result. The error message names the restriction directly.
+  - id: e-aggregate-distinct
+    question: What does sum of DISTINCT x compute?
+    options:
+      - text: The total of the distinct non-null values of x, each counted once however often it occurs
+        correct: true
+      - The total of x over distinct rows, which is the same as sum of x
+      - The number of distinct values of x
+      - An error, since DISTINCT belongs only in count
+    explain: DISTINCT inside an aggregate deduplicates the input values before the aggregation. It is most often seen in count, but it is available to the others and means the same thing in each.
+  - id: e-count-three-forms
+    question: A column has ten rows, two of them null, and four of the remaining eight share one value. What do count star, count of the column and count of DISTINCT the column return?
+    options:
+      - text: Ten, eight and five
+        correct: true
+      - Ten, ten and five
+      - Eight, eight and five
+      - Ten, eight and eight
+    explain: count star counts rows, count of a column counts its non-null values, and count of DISTINCT counts the distinct non-null values. The eight non-null values here are four of one value plus four others, so five distinct ones.
+  - id: e-count-empty-string
+    question: A text column holds one row whose value is the empty string and one row that is null. What does count of that column return?
+    options:
+      - text: 1, because the empty string is a value and only the null is skipped
+        correct: true
+      - 0, since neither is a real value
+      - 2, since count of a column counts rows
+      - 1, but only if the column is declared NOT NULL
+    explain: An empty string is a string. This is the difference that hides behind an aligned psql table, where a null and an empty string both print as nothing, and nullif of the column and the empty string is the usual way to fold them together.
+  - id: e-count-row-constructor
+    question: What does count of the row constructor made from two columns count?
+    options:
+      - text: Every row, including one where both columns are null, because the constructed row value is not itself null
+        correct: true
+      - Only rows where both columns are non-null
+      - Only rows where at least one column is non-null
+      - Nothing; a row constructor is not a valid argument to count
+    explain: The constructed value exists even when every field in it is null, so count sees a value and counts it. A test of the same construct with IS NULL answers true, which is the contradiction worth remembering.
+  - id: e-count-star-no-column
+    question: Why can count star be answered without reading any column values?
+    options:
+      - text: It counts rows, so the executor only has to count the rows it is handed
+        correct: true
+      - Because it reads the first column, which is always cheap
+      - Because the row count is stored in the table header
+      - Because it reads the primary key index rather than the table
+    explain: The star is not a wildcard here. count star takes no argument at all, which is exactly why it cannot be affected by nulls in any column.
+  - id: e-count-distinct-cost
+    question: Why is count of DISTINCT a column usually more expensive than a plain count of it?
+    options:
+      - text: Deduplicating needs the values sorted or hashed, which is work and memory a plain count never does
+        correct: true
+      - Because it has to read the table twice
+      - Because it cannot use an index, while a plain count can
+      - Because it is computed on the client rather than the server
+    explain: A plain count is a running counter. A distinct count has to remember what it has already seen, and on a large group that spills the same way any other sort or hash does.
+  - id: e-count-filter-equivalent
+    question: Which of these counts the done rows in a group without a second pass over the table?
+    options:
+      - text: count star with a FILTER clause testing the status
+        correct: true
+      - A second query over the same table, unioned with the first
+      - count of the status column, which counts only the done rows
+      - count of DISTINCT status, which counts each status once
+    explain: FILTER restricts the rows that reach one aggregate while the rest of the select list sees the whole group. The older spelling is a count of a CASE, which does the same thing for count.
+  - id: e-count-nullif
+    question: What is the usual way to count a text column while treating the empty string as missing?
+    options:
+      - text: count of nullif of the column and the empty string
+        correct: true
+      - count of the column, which skips empty strings already
+      - count star minus count of DISTINCT the column
+      - count of coalesce of the column and the empty string
+    explain: nullif returns null when its two arguments are equal, which turns the empty strings into nulls that count then skips. coalesce does the opposite and would make the problem worse.
+  - id: e-count-of-left-join
+    question: After a left join, which count tells you how many left rows found no match?
+    options:
+      - text: count star minus count of a non-null column from the right table
+        correct: true
+      - count star minus count of DISTINCT the join key
+      - count of the right table's primary key, which counts the unmatched rows
+      - count star, since unmatched rows are not returned
+    explain: The padded rows have nulls in every right-side column, so a count of one of those columns counts exactly the matched rows. Subtracting from count star leaves the ones that matched nothing.
+  - id: e-having-what-it-filters
+    question: What does HAVING filter?
+    options:
+      - text: Groups, after the aggregates for each group have been computed
+        correct: true
+      - Rows, after WHERE has run
+      - Rows, before they are assigned to groups
+      - The output columns, after the select list is evaluated
+    explain: That is the definition, and everything else follows from it. An aggregate is available in HAVING because the groups already exist, and a bare ungrouped column is not, because the group holds several values of it.
+  - id: e-having-no-alias
+    question: A query writes SELECT region, count(*) AS n FROM sale GROUP BY region HAVING n > 1 and fails. Why?
+    options:
+      - text: HAVING is evaluated before the select list, so the output alias does not exist yet
+        correct: true
+      - Because count star cannot be compared with a number
+      - Because the alias collides with a column of the table
+      - Because HAVING may only contain conditions on grouped columns
+    explain: Repeat the aggregate in HAVING instead. GROUP BY can see an output alias and HAVING cannot, which is the small inconsistency that catches people.
+  - id: e-having-without-group-by
+    question: What does HAVING do in a query with aggregates and no GROUP BY?
+    options:
+      - text: It tests the single implicit group, returning either that one row or no rows at all
+        correct: true
+      - It is rejected, since there are no groups to filter
+      - It behaves exactly like WHERE
+      - It filters the rows before they are aggregated
+    explain: An ungrouped aggregate query has one group, and HAVING either keeps it or removes it. That is the one case where such a query can return zero rows.
+  - id: e-having-vs-where-plan
+    question: For a plain GROUP BY, what happens to a non-aggregate predicate written in HAVING rather than WHERE?
+    options:
+      - text: The planner moves it down to the scan, so the plan and the answer match the WHERE version
+        correct: true
+      - It is evaluated once per group, which is always slower
+      - It produces a different answer, because the groups are built first
+      - It is rejected, since HAVING may only contain aggregates
+    explain: The optimisation is real and the two plans are identical, so the argument for WHERE is clarity and portability rather than speed. The case where the two genuinely differ is grouping sets, where the predicate cannot be moved.
+  - id: e-having-rollup-difference
+    question: With GROUP BY ROLLUP, why can the same predicate give different answers in WHERE and in HAVING?
+    options:
+      - text: WHERE removes rows before the subtotals are computed, so the subtotals change; HAVING removes finished rows instead
+        correct: true
+      - Because HAVING runs before the rollup expands the grouping sets
+      - Because a rollup forbids predicates in WHERE
+      - It cannot; the planner moves the predicate either way
+    explain: The subtotal is computed from whatever rows survived WHERE. Filtering afterwards leaves the subtotals describing the whole data while dropping some of the lines, which is a different report and sometimes the one you want.
+  - id: e-having-aggregate-not-in-select
+    question: May HAVING test an aggregate that does not appear in the select list?
+    options:
+      - text: Yes; the aggregate is computed for the test whether or not it is printed
+        correct: true
+      - No; every aggregate in HAVING must also be selected
+      - Only if the aggregate is count star
+      - Only if the query also has an ORDER BY on it
+    explain: HAVING is evaluated over the group, not over the output row. Filtering groups by a measure you do not want to show is one of the ordinary uses of the clause.
+  - id: e-having-count-zero
+    question: Why can no GROUP BY query ever return a group with count star equal to zero?
+    options:
+      - text: A group exists only because at least one row fell into it
+        correct: true
+      - Because count star returns null rather than zero for an empty group
+      - Because HAVING removes such groups automatically
+      - It can, when the grouping column is declared NOT NULL
+    explain: Groups are built from rows, so the empty group is not a thing the clause can produce. An empty count can only come from an ungrouped query or from a filtered aggregate inside a group that does have rows.
+  - id: e-having-order-of-clauses
+    question: In what order do WHERE, GROUP BY, HAVING and ORDER BY run?
+    options:
+      - text: WHERE, then GROUP BY, then HAVING, then ORDER BY
+        correct: true
+      - GROUP BY, then WHERE, then HAVING, then ORDER BY
+      - WHERE, then HAVING, then GROUP BY, then ORDER BY
+      - HAVING, then WHERE, then GROUP BY, then ORDER BY
+    explain: Row filter, grouping, group filter, sort. Every question about what each clause can see is answered by reading that list.
+  - id: e-filter-syntax
+    question: How is a FILTER clause written?
+    options:
+      - text: Directly after the aggregate call, as FILTER followed by a parenthesised WHERE condition
+        correct: true
+      - Inside the aggregate's parentheses, after the argument
+      - As a separate clause after GROUP BY
+      - As an argument to the aggregate, before the column
+    explain: The WHERE inside the parentheses is required and is not optional sugar. The clause binds to one aggregate, so two aggregates in the same select list can filter differently.
+  - id: e-filter-vs-case-count
+    question: For a count, what is the difference between FILTER and a CASE inside the aggregate?
+    options:
+      - text: None in the result; the CASE returns null for non-matching rows and count skips nulls
+        correct: true
+      - FILTER counts nulls while CASE does not
+      - CASE is evaluated per group and FILTER per row
+      - FILTER cannot be used with count star
+    explain: They agree for count and for sum without an ELSE. The forms part company for avg, and for the distinction between an empty filtered set and a set of substituted zeroes.
+  - id: e-filter-avg-else-zero
+    question: Why is avg of a CASE with ELSE 0 wrong when you wanted the average of the matching rows?
+    options:
+      - text: The ELSE turns every non-matching row into a zero that is then included in the average
+        correct: true
+      - Because avg refuses a CASE expression as its argument
+      - Because the zeros are counted but not totalled
+      - It is not wrong; the zeros cancel out
+    explain: Dropping the ELSE leaves null for the non-matching rows and avg skips them, which gives the intended answer. With FILTER the question does not arise, because the rows never reach the aggregate.
+  - id: e-filter-empty-set
+    question: A filtered sum matches no row in the group. What does it return, and what does the CASE form with ELSE 0 return?
+    options:
+      - text: The filtered sum returns null and the CASE form returns 0
+        correct: true
+      - Both return 0
+      - Both return null
+      - The filtered sum returns 0 and the CASE form returns null
+    explain: An aggregate over nothing is null, while the CASE form aggregated a group full of substituted zeroes. Which one you want is a real decision, and coalesce turns the first into the second when you want a zero.
+  - id: e-filter-pivot
+    question: What makes FILTER the natural way to write a pivot?
+    options:
+      - text: Several differently filtered aggregates sit in one select list and are computed in one pass over the group
+        correct: true
+      - It can create one output column per distinct value automatically
+      - It reorders the rows into columns inside the executor
+      - It allows a GROUP BY inside the aggregate
+    explain: Each cell of the pivot is its own filtered aggregate, so a row of the report is one group and the columns are the filters. Nothing else in the query changes.
+  - id: e-filter-with-aggregate
+    question: What happens when a FILTER condition contains an aggregate?
+    options:
+      - text: It is rejected, because the filter decides which rows reach the aggregate and cannot depend on its result
+        correct: true
+      - It is allowed and evaluated after the group is built
+      - It is silently ignored
+      - It turns the query into a HAVING
+    explain: The ordering is the reason. A condition that needs the aggregate's value belongs in HAVING, which runs after the aggregates exist.
+  - id: e-filter-with-count-star
+    question: What does count star with FILTER count?
+    options:
+      - text: The rows of the group that satisfy the filter condition
+        correct: true
+      - Every row of the group, since count star ignores its argument
+      - The distinct values that satisfy the condition
+      - Nothing; count star cannot be filtered
+    explain: FILTER removes rows from that one aggregate's input before it counts them. It is the clearest way to count a subset of a group without a second query.
+  - id: e-filter-and-group
+    question: Does a FILTER clause remove rows from the group itself?
+    options:
+      - text: No; it restricts one aggregate's input, and the other aggregates and the group still see every row
+        correct: true
+      - Yes; it behaves exactly like a WHERE clause
+      - Yes, but only for the aggregates that appear after it
+      - No, but it does remove the group when nothing matches
+    explain: That is the whole point of it. A group whose filtered aggregate matched nothing still produces its row, with null or zero in that one column.
+  - id: e-string-agg-order
+    question: In string_agg of a column, a separator and an ORDER BY inside the parentheses, what does that ORDER BY control?
+    options:
+      - text: The order of the elements inside each group's string, independently of the query's own ORDER BY
+        correct: true
+      - The order of the result rows, making the query's ORDER BY redundant
+      - Both the elements and the rows
+      - Nothing, because ORDER BY is not allowed inside an aggregate
+    explain: The two clauses do different jobs and a report usually wants both. Without the inner one the element order comes from the plan and can change between runs.
+  - id: e-string-agg-nulls
+    question: A group has seven rows and one of them is null in the aggregated column. How many elements do string_agg and array_agg produce?
+    options:
+      - text: Six and seven, because string_agg skips the null and array_agg keeps the slot
+        correct: true
+      - Seven and seven, with the null rendered as an empty element in both
+      - Six and six, since every aggregate ignores nulls
+      - Seven and six, since an array cannot hold a null
+    explain: string_agg leaves no gap and no extra separator. The array keeps the position, which is why its cardinality can exceed the count of the column.
+  - id: e-agg-distinct-order-rule
+    question: Why does string_agg with DISTINCT and an ORDER BY on a different column fail?
+    options:
+      - text: After deduplication there is no single value of that other column left to sort each surviving element by
+        correct: true
+      - Because DISTINCT and ORDER BY may never appear in the same aggregate
+      - Because the sort column is not in the GROUP BY
+      - Because DISTINCT must be the last thing in the parentheses
+    explain: The error says the ORDER BY expressions must appear in the argument list. Several rows collapse into one element and they do not share one sort key.
+  - id: e-string-agg-separator-in-value
+    question: Two values, one of which contains the separator, go into string_agg. What is the problem with the result?
+    options:
+      - text: The result cannot be parsed back, because nothing marks which separator was in the data
+        correct: true
+      - The aggregate raises an error on the value containing the separator
+      - The value containing the separator is skipped
+      - There is no problem; string_agg escapes the separator
+    explain: array_agg of the same values quotes the element that contains the separator, so the array still says two. That recoverability is the reason to prefer the array when the values are not under your control.
+  - id: e-array-agg-cardinality
+    question: What does cardinality of an aggregated array count?
+    options:
+      - text: Slots, including the ones holding a null, so it can exceed the count of the column
+        correct: true
+      - Non-null values, exactly like count of the column
+      - Distinct values, exactly like count of DISTINCT
+      - Rows in the table, exactly like count star
+    explain: array_agg keeps nulls, so slots and values are different numbers whenever the column is nullable. They agree for a NOT NULL column, which is how the difference stays hidden.
+  - id: e-jsonb-object-agg-duplicates
+    question: jsonb_object_agg runs over rows where one key value appears twice. What is in the result?
+    options:
+      - text: One entry for that key, holding the value from the later row, with no warning
+        correct: true
+      - Two entries with the same key, since JSON permits duplicates
+      - An error about a duplicate key
+      - One entry holding an array of both values
+    explain: jsonb normalises an object to a unique sorted set of keys. Aggregating built objects into a jsonb_agg array instead keeps every row, because array elements have no keys to collide.
+  - id: e-jsonb-key-order
+    question: Why do the keys of a jsonb object come back in an order you did not write?
+    options:
+      - text: jsonb stores an object with its keys sorted by length and then by bytes, discarding the written order
+        correct: true
+      - Because the aggregate sorted them alphabetically
+      - Because the ORDER BY inside the aggregate applies to the keys
+      - Because psql sorts the keys when printing
+    explain: The json type stores the text as written, spacing and duplicate keys included, and jsonb stores a parsed and normalised structure. The trade is a slower parse for a faster lookup.
+  - id: e-agg-empty-container
+    question: What does array_agg return for a group whose input is empty?
+    options:
+      - text: null, not an empty array
+        correct: true
+      - An empty array, written as a pair of braces
+      - Zero rows
+      - An error about aggregating nothing
+    explain: string_agg, array_agg and jsonb_agg all return null over no rows, and an ungrouped query still returns one row of them. coalesce with an empty literal of the right type is the fix.
+  - id: e-grouping-sets-empty-set
+    question: In GROUP BY GROUPING SETS with an empty set among the lists, what does the empty set contribute?
+    options:
+      - text: One row for the whole input, the grand total, grouped by nothing
+        correct: true
+      - No rows, since it names no columns
+      - One row per group of the preceding set
+      - An error, since a grouping set must name a column
+    explain: Grouping by nothing is what an aggregate query with no GROUP BY does. Written as one set among several it adds that single row to the same result.
+  - id: e-rollup-cube-counts
+    question: How many grouping sets do ROLLUP and CUBE produce over three columns?
+    options:
+      - text: Four and eight
+        correct: true
+      - Three and six
+      - Eight and eight
+      - Four and four
+    explain: Rollup over n columns gives n plus one sets by dropping one column from the right at a time. Cube gives two to the power of n, every subset, which is worth counting before running it on a wide table.
+  - id: e-grouping-ambiguity
+    question: Why can a subtotal row be indistinguishable from a detail row in the output of a rollup?
+    options:
+      - text: A column the grouping set omits comes back null, which looks exactly like a null that was in the data
+        correct: true
+      - Because the subtotal rows are printed in a random order
+      - Because the two rows always carry the same total
+      - Because psql cannot print the two kinds of row differently
+    explain: Null is the placeholder the standard chose for an omitted column, and it collides with a genuine null. The two rows can even carry the same total, which removes the last clue.
+  - id: e-grouping-function
+    question: What does GROUPING of a column return for a row from a grouping set that omits that column?
+    options:
+      - text: 1, because the flag reports the grouping set rather than the data
+        correct: true
+      - 0, since the column's value is null in that row
+      - null, matching the column
+      - The number of distinct values collapsed into the row
+    explain: One means the row is a subtotal with respect to that column. Zero means the row really is grouped by it, so a null you see there is a value from the data.
+  - id: e-grouping-bitmask
+    question: In a cube over two columns, GROUPING of both of them returns 2 for a row. What is that row?
+    options:
+      - text: A total over the second column alone, since the leftmost argument holds the high bit and that bit is set
+        correct: true
+      - A total over the first column alone
+      - The grand total, where both columns are omitted
+      - A detail row, since two columns are being grouped
+    explain: Two is binary one zero, so the first argument is omitted and the second is present. A rollup of those two columns never produces that set, and a cube does.
+  - id: e-grouping-ordering
+    question: Why does a rollup report usually sort by the grouping flag of a column before sorting by the column?
+    options:
+      - text: Otherwise the subtotals sort among the data's own nulls and the levels interleave
+        correct: true
+      - Because ORDER BY cannot name a column that is in a grouping set
+      - Because sorting on an integer is faster than sorting on text
+      - Because the subtotals are produced last and have to be moved
+    explain: The flag separates the levels and the column orders within a level. It is also the only way to guarantee that a group's detail rows precede its subtotal when the data contains nulls.
+  - id: e-grouping-one-scan
+    question: What is the operational argument for GROUPING SETS over a UNION ALL of one query per level?
+    options:
+      - text: The table is scanned once and every set is maintained in a single aggregate node
+        correct: true
+      - The rows come back in a guaranteed order, which UNION ALL does not give
+      - It avoids the null padding the UNION ALL form needs
+      - It is the only one of the two that can produce a grand total
+    explain: The plan shows it. The UNION ALL form has one scan per branch, and the grouping sets form has one scan feeding a mixed aggregate that keeps every set at once.
+  - id: e-grouping-sets-duplicates
+    question: What happens when the same grouping set is listed twice?
+    options:
+      - text: Its rows appear twice; nothing deduplicates the sets
+        correct: true
+      - The duplicate is ignored
+      - The query is rejected as ambiguous
+      - The totals in that set are doubled into one row
+    explain: The clause is a list of groupings to perform, not a set of them. Overlapping shorthands have the same effect, which is a reason to write the sets out when a rollup and a cube would collide.
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the server back to a cluster holding only your own role and database. Each task prepares the tables it needs and is graded by reading the files you leave behind.
+
+    Write every file as bare lines with no headers and no row count, with a pipe between the fields. Where rounding is asked for, use round with the number of places given.
+  tasks:
+    - id: p-group-and-count
+      title: Group rows that contain nulls, duplicates and one empty string
+      goal: |
+        Work in `/home/learner/lab/exam-grouping/count`.
+
+        The setup creates `call (id, agent, kind, secs)` with eight rows. One call has no kind, one has no duration, one agent name is the empty string, and one agent made the same kind of call twice.
+
+        Write four files:
+
+        - `per.txt`: `agent|calls|kinds|distinct_kinds` per agent, in agent order, where the three numbers are the rows in the group, the non-null kinds in it and the distinct non-null kinds in it. The agent whose name is empty gets a line like any other.
+        - `totals.txt`: one line, `rows|kinds|distinct_kinds|secs`, over the whole table.
+        - `busy.txt`: `agent|calls|secs` for the agents with at least two calls, in agent order.
+        - `blank.txt`: one line, `a|b|c|d`, over the whole table - the row count, the count of the agent column, the count of that column with the empty string treated as missing, and the count of its distinct values.
+      folder: /home/learner/lab/exam-grouping/count
+      setup: |
+        mkdir -p /home/learner/lab/exam-grouping/count
+        rm -f /home/learner/lab/exam-grouping/count/*.txt
+        psql -q -c "DROP TABLE IF EXISTS call CASCADE" \
+          -c "CREATE TABLE call (id int PRIMARY KEY, agent text, kind text, secs int)" \
+          -c "INSERT INTO call VALUES (1,'ana','sale',30),(2,'ana','sale',45),(3,'bo','help',NULL),(4,'bo',NULL,20),(5,'cy','sale',60),(6,'cy','help',15),(7,'cy','help',15),(8,'','sale',10)"
+        psql -q -c "ANALYZE call"
+      hints:
+        - 'count star counts rows, count of a column counts its non-null values, and count of DISTINCT counts the distinct ones.'
+        - 'An empty string sorts before every non-empty name, and it is a value that count of the column counts.'
+        - 'nullif returns null when its two arguments are equal.'
+      solution: |
+        cd ~/lab/exam-grouping/count
+        psql -tA -F '|' -c "select agent, count(*), count(kind), count(distinct kind) from call group by agent order by agent" > per.txt
+        psql -tA -F '|' -c "select count(*), count(kind), count(distinct kind), count(secs) from call" > totals.txt
+        psql -tA -F '|' -c "select agent, count(*), sum(secs) from call group by agent having count(*) >= 2 order by agent" > busy.txt
+        psql -tA -F '|' -c "select count(*), count(agent), count(nullif(agent,'')), count(distinct agent) from call" > blank.txt
+        cat per.txt totals.txt busy.txt blank.txt
+      checks:
+        - name: Three counts per agent
+          run: cd /home/learner/lab/exam-grouping/count && test -s per.txt && cat per.txt
+          expect: |
+            |1|1|1
+            ana|2|2|1
+            bo|2|1|1
+            cy|3|3|2
+        - name: The same three over everything
+          run: cd /home/learner/lab/exam-grouping/count && test -s totals.txt && cat totals.txt
+          expect: "8|7|2|7"
+        - name: Only the agents with more than one call
+          run: cd /home/learner/lab/exam-grouping/count && test -s busy.txt && cat busy.txt
+          expect: |
+            ana|2|75
+            bo|2|20
+            cy|3|90
+        - name: The empty string is a value
+          run: cd /home/learner/lab/exam-grouping/count && test -s blank.txt && cat blank.txt
+          expect: "8|8|7|4"
+    - id: p-total-and-average
+      title: Total a column five ways, and find the average that divides by the wrong number
+      goal: |
+        Work in `/home/learner/lab/exam-grouping/totals`.
+
+        The setup creates `job (id, team, status, mins)` with eight rows across three teams. One job has no duration recorded.
+
+        Write four files:
+
+        - `totals.txt`: one line, `rows|values|sum|avg|min|max`, over the whole table, with the average rounded to four decimal places.
+        - `pivot.txt`: one line per team, `team|total|done|open|failed`, in team order. A team with none of a status shows a zero.
+        - `none.txt`: one line, `a|b|c|d`, over a team that does not exist - the row count, whether the total is null, that same total with zero substituted, and whether the average is null.
+        - `avg.txt`: one line, `a|b|c`, the average duration of an open job written three ways, each rounded to four decimal places - with FILTER, with a CASE that has no ELSE, and with a CASE that has ELSE 0. The third disagrees.
+      folder: /home/learner/lab/exam-grouping/totals
+      setup: |
+        mkdir -p /home/learner/lab/exam-grouping/totals
+        rm -f /home/learner/lab/exam-grouping/totals/*.txt
+        psql -q -c "DROP TABLE IF EXISTS job CASCADE" \
+          -c "CREATE TABLE job (id int PRIMARY KEY, team text, status text, mins numeric(6,2))" \
+          -c "INSERT INTO job VALUES (1,'red','done',12.50),(2,'red','open',7.25),(3,'red','done',NULL),(4,'blue','failed',30.00),(5,'blue','done',5.75),(6,'green','open',18.00),(7,'green','open',2.50),(8,'green','done',9.00)"
+        psql -q -c "ANALYZE job"
+      hints:
+        - 'Every aggregate but count star ignores nulls, so the average divides by the count of values rather than the count of rows.'
+        - 'A count of an empty set is zero, which is what makes the pivot cells read correctly.'
+        - 'The ELSE 0 feeds a zero into the average for every row that did not match.'
+      solution: |
+        cd ~/lab/exam-grouping/totals
+        psql -tA -F '|' -c "select count(*), count(mins), sum(mins), round(avg(mins),4), min(mins), max(mins) from job" > totals.txt
+        psql -tA -F '|' -c "select team, count(*), count(*) filter (where status = 'done'), count(*) filter (where status = 'open'), count(*) filter (where status = 'failed') from job group by team order by team" > pivot.txt
+        psql -tA -F '|' -c "select count(*), sum(mins) is null, coalesce(sum(mins), 0), avg(mins) is null from job where team = 'none'" > none.txt
+        psql -tA -F '|' -c "select round(avg(mins) filter (where status = 'open'),4), round(avg(case when status = 'open' then mins end),4), round(avg(case when status = 'open' then mins else 0 end),4) from job" > avg.txt
+        cat totals.txt pivot.txt none.txt avg.txt
+      checks:
+        - name: Six numbers about one column
+          run: cd /home/learner/lab/exam-grouping/totals && test -s totals.txt && cat totals.txt
+          expect: "8|7|85.00|12.1429|2.50|30.00"
+        - name: Statuses turned into columns
+          run: cd /home/learner/lab/exam-grouping/totals && test -s pivot.txt && cat pivot.txt
+          expect: |
+            blue|2|1|0|1
+            green|3|1|2|0
+            red|3|2|1|0
+        - name: Nothing matched, and one row came back anyway
+          run: cd /home/learner/lab/exam-grouping/totals && test -s none.txt && cat none.txt
+          expect: "0|t|0|t"
+        - name: Two agree and one divides by the wrong number
+          run: cd /home/learner/lab/exam-grouping/totals && test -s avg.txt && cat avg.txt
+          expect: "9.2500|9.2500|3.4688"
+    - id: p-collect-the-group
+      title: Collect each group into a string, an array and a document
+      goal: |
+        Work in `/home/learner/lab/exam-grouping/collect`.
+
+        The setup creates `crew (id, ship, hand, rank, days)` with six rows across three ships. One crew member has no rank.
+
+        Write four files:
+
+        - `names.txt`: one line per ship, `ship|hands`, where the second field is every hand on that ship joined by a comma and a space, in hand order. Ships in ship order.
+        - `bydays.txt`: the same three lines with the hands listed from the most days to the fewest.
+        - `arr.txt`: one line per ship, `ship|ranks|values|slots`, where the second field is the aggregated array of ranks in hand order, and the last two are the count of non-null ranks and the number of slots in that array. One ship disagrees with itself.
+        - `json.txt`: one line per ship, `ship|hands`, where the second field is a jsonb array of the hands in hand order.
+      folder: /home/learner/lab/exam-grouping/collect
+      setup: |
+        mkdir -p /home/learner/lab/exam-grouping/collect
+        rm -f /home/learner/lab/exam-grouping/collect/*.txt
+        psql -q -c "DROP TABLE IF EXISTS crew CASCADE" \
+          -c "CREATE TABLE crew (id int PRIMARY KEY, ship text, hand text, rank text, days int)" \
+          -c "INSERT INTO crew VALUES (1,'orca','ida','mate',10),(2,'orca','jon',NULL,25),(3,'orca','kit','deck',40),(4,'wren','lee','mate',5),(5,'wren','max','deck',55),(6,'tern','noa','deck',30)"
+        psql -q -c "ANALYZE crew"
+      hints:
+        - 'The ORDER BY that sorts the elements goes inside the aggregate parentheses, with no comma before it.'
+        - 'array_agg keeps a null as an element while string_agg skips it entirely.'
+        - 'cardinality counts the slots of an array, which is not the same question as count of the column.'
+      solution: |
+        cd ~/lab/exam-grouping/collect
+        psql -tA -F '|' -c "select ship, string_agg(hand, ', ' order by hand) from crew group by ship order by ship" > names.txt
+        psql -tA -F '|' -c "select ship, string_agg(hand, ', ' order by days desc) from crew group by ship order by ship" > bydays.txt
+        psql -tA -F '|' -c "select ship, array_agg(rank order by hand), count(rank), cardinality(array_agg(rank)) from crew group by ship order by ship" > arr.txt
+        psql -tA -F '|' -c "select ship, jsonb_agg(hand order by hand) from crew group by ship order by ship" > json.txt
+        cat names.txt bydays.txt arr.txt json.txt
+      checks:
+        - name: Each ship as one list
+          run: cd /home/learner/lab/exam-grouping/collect && test -s names.txt && cat names.txt
+          expect: |
+            orca|ida, jon, kit
+            tern|noa
+            wren|lee, max
+        - name: The same lists, longest serving first
+          run: cd /home/learner/lab/exam-grouping/collect && test -s bydays.txt && cat bydays.txt
+          expect: |
+            orca|kit, jon, ida
+            tern|noa
+            wren|max, lee
+        - name: The array keeps the missing rank
+          run: cd /home/learner/lab/exam-grouping/collect && test -s arr.txt && cat arr.txt
+          expect: |
+            orca|{mate,NULL,deck}|2|3
+            tern|{deck}|1|1
+            wren|{mate,deck}|2|2
+        - name: Each ship as a document
+          run: cd /home/learner/lab/exam-grouping/collect && test -s json.txt && cat json.txt
+          expect: |
+            orca|["ida", "jon", "kit"]
+            tern|["noa"]
+            wren|["lee", "max"]
+    - id: p-subtotals-and-flags
+      title: Build a report with subtotals, then prove which line is one
+      goal: |
+        Work in `/home/learner/lab/exam-grouping/report`.
+
+        The setup creates `load (id, port, cargo, tons)` with six rows across three ports. One load has no cargo recorded, which makes two lines of the report print identically.
+
+        Order every file by `grouping(port)`, then `port`, then `grouping(cargo)`, then `cargo`.
+
+        Write four files:
+
+        - `roll.txt`: `port|cargo|tons` with the detail rows, the per-port subtotals and the grand total, from one query.
+        - `cube.txt`: the same three columns with every combination of the two grouped columns.
+        - `flags.txt`: `port|cargo|a|b|c|tons` from the rollup, where the three middle columns are the grouping flag of the port, the grouping flag of the cargo, and the flag of both together as one integer.
+        - `label.txt`: the rollup again with no bare nulls - a column the grouping set left out reads `ALL`, and a cargo that is genuinely missing reads `unknown`. Three columns only.
+      folder: /home/learner/lab/exam-grouping/report
+      setup: |
+        mkdir -p /home/learner/lab/exam-grouping/report
+        rm -f /home/learner/lab/exam-grouping/report/*.txt
+        psql -q -c "DROP TABLE IF EXISTS load CASCADE" \
+          -c "CREATE TABLE load (id int PRIMARY KEY, port text, cargo text, tons int)" \
+          -c "INSERT INTO load VALUES (1,'dock','ore',14),(2,'dock','ore',6),(3,'dock','coal',9),(4,'quay','coal',11),(5,'quay','ore',4),(6,'pier',NULL,7)"
+        psql -q -c "ANALYZE load"
+      hints:
+        - 'ROLLUP of two columns is three grouping sets and CUBE of two columns is four.'
+        - 'GROUPING returns 1 when the grouping set leaves the column out, and with several arguments it returns one integer whose bits are those flags.'
+        - 'Test the grouping flag before falling back to coalesce, or a subtotal will be labelled as a missing value.'
+      solution: |
+        cd ~/lab/exam-grouping/report
+        psql -tA -F '|' -c "select port, cargo, sum(tons) from load group by rollup (port, cargo) order by grouping(port), port, grouping(cargo), cargo" > roll.txt
+        psql -tA -F '|' -c "select port, cargo, sum(tons) from load group by cube (port, cargo) order by grouping(port), port, grouping(cargo), cargo" > cube.txt
+        psql -tA -F '|' -c "select port, cargo, grouping(port), grouping(cargo), grouping(port, cargo), sum(tons) from load group by rollup (port, cargo) order by grouping(port), port, grouping(cargo), cargo" > flags.txt
+        psql -tA -F '|' -c "select case when grouping(port) = 1 then 'ALL' else port end, case when grouping(cargo) = 1 then 'ALL' else coalesce(cargo,'unknown') end, sum(tons) from load group by rollup (port, cargo) order by grouping(port), port, grouping(cargo), cargo" > label.txt
+        cat roll.txt cube.txt flags.txt label.txt
+      checks:
+        - name: Detail, subtotals and the total
+          run: cd /home/learner/lab/exam-grouping/report && test -s roll.txt && cat roll.txt
+          expect: |
+            dock|coal|9
+            dock|ore|20
+            dock||29
+            pier||7
+            pier||7
+            quay|coal|11
+            quay|ore|4
+            quay||15
+            ||51
+        - name: Every combination
+          run: cd /home/learner/lab/exam-grouping/report && test -s cube.txt && cat cube.txt
+          expect: |
+            dock|coal|9
+            dock|ore|20
+            dock||29
+            pier||7
+            pier||7
+            quay|coal|11
+            quay|ore|4
+            quay||15
+            |coal|20
+            |ore|24
+            ||7
+            ||51
+        - name: The flags that tell the two pier lines apart
+          run: cd /home/learner/lab/exam-grouping/report && test -s flags.txt && cat flags.txt
+          expect: |
+            dock|coal|0|0|0|9
+            dock|ore|0|0|0|20
+            dock||0|1|1|29
+            pier||0|0|0|7
+            pier||0|1|1|7
+            quay|coal|0|0|0|11
+            quay|ore|0|0|0|4
+            quay||0|1|1|15
+            ||1|1|3|51
+        - name: Nothing left ambiguous
+          run: cd /home/learner/lab/exam-grouping/report && test -s label.txt && cat label.txt
+          expect: |
+            dock|coal|9
+            dock|ore|20
+            dock|ALL|29
+            pier|unknown|7
+            pier|ALL|7
+            quay|coal|11
+            quay|ore|4
+            quay|ALL|15
+            ALL|ALL|51
