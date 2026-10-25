@@ -176,6 +176,8 @@ The shapes have to match:
 ```console
 $ psql -c "select row(1,2,3) > row(1,2)"
 ERROR:  unequal number of entries in row expressions
+LINE 1: select row(1,2,3) > row(1,2)
+                          ^
 ```
 
 Nulls follow the field-by-field rule too, which produces one genuinely surprising result:

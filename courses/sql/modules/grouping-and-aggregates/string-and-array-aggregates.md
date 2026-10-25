@@ -195,6 +195,8 @@ mention expressions that appear in the argument list:
 ```console
 $ psql -c "select string_agg(distinct role, ',' order by score) from member"
 ERROR:  in an aggregate with DISTINCT, ORDER BY expressions must appear in argument list
+LINE 1: select string_agg(distinct role, ',' order by score) from me...
+                                                      ^
 ```
 
 The reason is not arbitrary. `DISTINCT` collapses the six role values down to two, and at that point
@@ -402,12 +404,13 @@ instead, and code that concatenates the string gets a null that poisons the whol
 
 ```console
 $ psql -tA -F '|' -c "select coalesce(string_agg(name,','), ''), coalesce(array_agg(name), '{}'), coalesce(jsonb_agg(name), '[]'::jsonb) from member where team = 'none'"
-||[]
+|{}|[]
 ```
 
-Empty string, empty array and empty JSON array. The first two columns print as nothing between the
-pipes — an empty string and an empty array both render as zero characters with `-tA`, which is one
-more reason to prefer `is null` over eyeballing output when you are checking for this.
+Empty string, empty array and empty JSON array. Only the first of the three is invisible, printing
+as nothing at all between the start of the line and the first pipe, while the two containers print
+their literal forms. That invisible first column is one more reason to prefer `is null` over
+eyeballing output when you are checking for this case.
 
 ## With FILTER
 
@@ -415,7 +418,7 @@ These are ordinary aggregates, so the `FILTER` clause from the previous lesson a
 same way:
 
 ```console
-$ psql -tA -F '|' -c "select team, string_agg(name, ',' order by role) filter (where role = 'dev') from member group by team order by team"
+$ psql -tA -F '|' -c "select team, string_agg(name, ',' order by name) filter (where role = 'dev') from member group by team order by team"
 api|ana
 ops|
 web|bo,cy

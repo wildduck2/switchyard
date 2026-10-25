@@ -284,13 +284,13 @@ Isolate the one region to see the collision and its resolution side by side:
 ```console
 $ psql -tA -F '|' -c "select region, channel, grouping(channel), sum(amount) from sale where region = 'east' group by rollup (region, channel) order by grouping(region), grouping(channel)"
 east||0|40
-||1|40
 east||1|40
+||1|40
 ```
 
 Three rows, all summing to 40, all with a null channel, and only the flag column says what each one
-is. The middle row is the grand total with region null as well, and the two outer ones are the east
-detail row and the east subtotal.
+is. The first is the east detail row, the second is the east subtotal, and the third is the grand
+total, which has a null region as well.
 
 `GROUPING` insists on being given something the query actually groups by. Hand it a measure and it
 refuses:
@@ -298,6 +298,8 @@ refuses:
 ```console
 $ psql -c "select region, grouping(amount), sum(amount) from sale group by rollup (region)"
 ERROR:  arguments to GROUPING must be grouping expressions of the associated query level
+LINE 1: select region, grouping(amount), sum(amount) from sale group...
+                                ^
 ```
 
 In a query with a plain `GROUP BY` and no grouping sets it is legal but pointless, because every
