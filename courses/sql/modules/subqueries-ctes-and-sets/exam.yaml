@@ -1,0 +1,777 @@
+id: subqueries-ctes-and-sets-exam
+title: "[[subqueries-ctes-and-sets]] exam: queries made out of other queries"
+intro: |
+  Sixty-one questions on the subquery used as a value, a row and a table, the two errors it raises and the null it returns over nothing, the set comparisons and the one null that empties a NOT IN, the subquery that reads the outer row and what its loops cost, the named steps of a WITH clause and the fence that MATERIALIZED puts around one, the recursive walk and the four ways to stop a cycle, the write hidden in a CTE and the single snapshot every part of that statement sees, the stacking of two result sets and the price of removing their duplicates, the two operators that compare result sets and the diff you build from them, and the table written inside the query, fifteen drawn per attempt. The practical part asks you to answer four questions about one small table with subqueries and set comparisons, to count each customer's orders by correlation and again by a CTE, to walk a tree and stop a cycle before proving what a fence does to a plan, and to stack, diff and order two lists of cities.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-sq-two-rules
+    question: What are the two restrictions on a subquery written where a single value is expected?
+    options:
+      - text: It must have exactly one column and return at most one row
+        correct: true
+      - It must have exactly one column and at least one row
+      - It must return exactly one row, with any number of columns
+      - It must contain an aggregate, which guarantees one row
+    explain: The column count is checked when the statement is parsed, so it fails every time. The row count is only known when the query runs, which is why too many rows is the dangerous half of the rule.
+  - id: e-sq-two-rows
+    question: A scalar subquery in a select list returns two rows for one outer row. What happens?
+    options:
+      - text: The statement fails at run time with an error saying more than one row was returned by a subquery used as an expression
+        correct: true
+      - The first row is used and the rest are ignored
+      - The column becomes null for that outer row
+      - The planner rejects the query before it runs
+    explain: A query that works on todays data can fail tomorrow when a second matching row appears. Aggregating the subquery, or limiting it to one row on purpose, is what makes it safe.
+  - id: e-sq-no-rows
+    question: A scalar subquery in a select list matches no rows. What does that column contain?
+    options:
+      - text: Null, for that outer row
+        correct: true
+      - An empty string
+      - Zero
+      - Nothing, and the outer row is dropped
+    explain: No rows is not an error, it is a null, which is why a missing match is so easy to miss. Wrapping the subquery in coalesce is the usual answer.
+  - id: e-sq-row-compare
+    question: What does the comparison of the row value 1 and null with the row value 2 and 2 evaluate to?
+    options:
+      - text: False, because the first fields already differ and the comparison stops there
+        correct: true
+      - Null, because one of the fields is null
+      - True, because nulls are ignored in a row comparison
+      - An error, because a null may not appear in a row constructor
+    explain: A row comparison runs field by field and stops at the first pair that decides it, so the null is never reached. Had the first fields matched, the answer would have been unknown.
+  - id: e-sq-row-is-null
+    question: When is IS NULL true for a row value?
+    options:
+      - text: Only when every field of the row is null
+        correct: true
+      - When any field of the row is null
+      - Never, since a constructed row always exists
+      - When the row has no fields
+    explain: This is the rule behind counting a row constructor over a row whose every column is null. The constructed value exists, so count sees something, while IS NULL on it answers true.
+  - id: e-sq-initplan
+    question: In a plan, what distinguishes an InitPlan from a SubPlan?
+    options:
+      - text: An InitPlan does not depend on the outer row, so it runs once; a SubPlan does, so it may run per row
+        correct: true
+      - An InitPlan runs before planning and a SubPlan runs after it
+      - An InitPlan is a subquery in FROM and a SubPlan is one in WHERE
+      - An InitPlan is always faster, whatever the query
+    explain: Seeing SubPlan with a high loops count is the signal that a correlated subquery is being evaluated again and again. An uncorrelated subquery becomes an InitPlan and is computed once for the whole statement.
+  - id: e-ia-in-definition
+    question: What is a value IN a list of three values defined as?
+    options:
+      - text: The OR of the three equality tests, which is also what equals ANY of an array means
+        correct: true
+      - A set membership test that has no equivalent in operators
+      - A faster form of three separate queries
+      - An index lookup, which is why IN requires an index
+    explain: IN is syntax for a chain of equality tests, so it inherits everything equality does with nulls. The array form with equals ANY is the same thing written as one operator.
+  - id: e-ia-not-in-null
+    question: A subquery returns the values bb, dd and one null. What does the NOT IN of that subquery return for a row whose value is aa?
+    options:
+      - text: Unknown, so the row does not pass the filter
+        correct: true
+      - True, because aa is in neither bb nor dd
+      - False, because the null matches everything
+      - An error, because NOT IN may not see a null
+    explain: NOT IN expands to a chain of not-equal tests joined by AND, and aa not equal to null is unknown, which drags the whole AND down to unknown. The row is not returned even though it is clearly not in the list.
+  - id: e-ia-not-in-empty-result
+    question: That same NOT IN query over a five-row table returns how many rows?
+    options:
+      - text: None, because every row runs into the same unknown
+        correct: true
+      - Three, the rows whose value is neither bb nor dd
+      - Five, since the null is ignored
+      - Two, the rows that are in the list
+    explain: One null in the subquery empties the result for every row at once, which is why the bug is usually reported as the query returning nothing. Filtering the null out in the subquery, or using NOT EXISTS, fixes it.
+  - id: e-ia-not-exists-null
+    question: Why is NOT EXISTS unaffected by a null in the other tables column?
+    options:
+      - text: It asks whether a matching row exists, and a comparison that is unknown simply fails to match
+        correct: true
+      - It treats null as equal to null
+      - It adds an implicit IS NOT NULL to the join condition
+      - It is affected, but PostgreSQL hides the difference
+    explain: EXISTS reduces its subquery to true or false, never unknown, so there is no null to propagate. That is the reason NOT EXISTS is the recommended spelling of the question.
+  - id: e-ia-all-empty
+    question: What does a greater-than ALL comparison against an empty set return?
+    options:
+      - text: True, because no member exists to violate the condition
+        correct: true
+      - False, because nothing was greater
+      - Null, because the set had nothing to compare
+      - An error, because ALL requires at least one row
+    explain: This is vacuous truth, and it means a restrictive-looking ALL filter lets everything through when its subquery happens to match nothing. The same comparison with ANY over an empty set is false, which is the opposite trap.
+  - id: e-ia-semi-join
+    question: What is a semi join, and why does IN against a subquery not multiply rows?
+    options:
+      - text: A join that stops at the first match and returns each left row at most once
+        correct: true
+      - A join that returns half the rows of an inner join
+      - A join that keeps the unmatched left rows, like a left join
+      - A join that is only available with the IN syntax
+    explain: The planner turns IN against a subquery into a semi join, which is why a left row with three matches still comes back once. Writing the same thing as an ordinary join would return it three times.
+  - id: e-co-what-makes
+    question: What makes a subquery correlated?
+    options:
+      - text: It references a column from a table of the outer query
+        correct: true
+      - It is written in the WHERE clause rather than the select list
+      - It returns more than one row
+      - It appears inside an EXISTS
+    explain: The reference is what ties the subquery to the outer row, so it has to be evaluated for each one. A subquery with no such reference is computed once and reused.
+  - id: e-co-scope-outwards
+    question: Can the outer query reference a table that only appears inside the subquery?
+    options:
+      - text: No, and the error says there is a missing FROM-clause entry for that table
+        correct: true
+      - Yes, as long as the subquery is in the FROM clause
+      - Yes, if the subquery is given an alias
+      - Yes, but only in the ORDER BY
+    explain: The scope rule works inwards only. An inner query sees the outer tables, and the outer query sees nothing of the inner ones.
+  - id: e-co-unqualified
+    question: A table named ord has columns id and cust_id. Inside a count over ord whose WHERE says id equals c.id, what does the unqualified id refer to?
+    options:
+      - text: The ord column, because a name is resolved against the innermost query that has it
+        correct: true
+      - The outer c.id, since the subquery is correlated
+      - Neither, since the reference is ambiguous and the query is rejected
+      - Both, which is why the count comes out doubled
+    explain: The query is legal and silently wrong, counting the rows of ord whose id equals the customer id. Qualifying every column in a correlated subquery is the habit that prevents it.
+  - id: e-co-exists-select-list
+    question: What does the select list of an EXISTS subquery affect?
+    options:
+      - text: Nothing, because only the existence of a row is used
+        correct: true
+      - The columns the outer query can read from it
+      - Whether the subquery can be correlated
+      - How many rows the outer query returns per match
+    explain: Writing select 1 is the convention because the values are discarded. Select star costs nothing extra either, but it reads as though the columns mattered.
+  - id: e-co-loops
+    question: A plan shows an Aggregate with actual rows of 1.00 and loops of 2000 under SubPlan 1, and a Rows Removed by Filter figure of 19990 below it. How many rows did that filter discard altogether?
+    options:
+      - text: About forty million, because the figure is an average per loop
+        correct: true
+      - 19990, because the figure is a total
+      - 2000, one per loop
+      - It cannot be worked out from the plan
+    explain: Row counts and Rows Removed by Filter under a node with loops are per-loop averages, so they are multiplied by the loop count to get the total work. Heap Blocks and Index Searches, by contrast, are totals.
+  - id: e-co-max-ties
+    question: A query keeps the rows whose amount equals a correlated maximum for their customer. That customers two largest orders are both 22.25. How many of their rows come back?
+    options:
+      - text: Both of them, because the comparison is an equality and two rows satisfy it
+        correct: true
+      - One, chosen arbitrarily
+      - None, because the maximum is ambiguous
+      - Both, but with a warning about the tie
+    explain: The per-group maximum pattern keeps ties, which is sometimes what you want and sometimes a surprise. Taking exactly one row per group is a job for DISTINCT ON or a window function.
+  - id: e-co-left-join-count
+    question: A correlated count is rewritten as a left join with a count over all rows, and a customer with no orders comes back as 1 instead of 0. Why?
+    options:
+      - text: The left join produced one row for that customer with null order columns, and counting rows counts it
+        correct: true
+      - The count of an empty group is one by definition
+      - The left join silently became an inner join
+      - The customer has an order that the join condition missed
+    explain: Count of a column ignores nulls, so counting the right-hand key gives the zero the correlated subquery gave. Counting rows after an outer join is the classic off-by-one.
+  - id: e-cte-what
+    question: What does a WITH clause give you that a subquery in FROM does not?
+    options:
+      - text: A name for the step, usable more than once in the same statement
+        correct: true
+      - A guaranteed performance improvement
+      - A result that survives into the next statement
+      - A temporary table that other sessions can read
+    explain: The value is in the naming and the reuse, not in the speed. Since PostgreSQL 12 a CTE referenced once is folded into the surrounding query, so the plan is usually the same as the subquery version.
+  - id: e-cte-forward
+    question: A WITH clause defines a before b, and a references b. What happens?
+    options:
+      - text: The statement fails, because a CTE can only reference the ones defined before it
+        correct: true
+      - It works, since all the CTEs of one statement are visible to each other
+      - It works only if WITH RECURSIVE is written
+      - It works, but b is computed twice
+    explain: Without RECURSIVE the names come into scope in order. The error even hints at the RECURSIVE keyword, which is what allows a CTE to reference itself rather than a later sibling.
+  - id: e-cte-next-statement
+    question: How long does a CTE name exist?
+    options:
+      - text: For the one statement it is attached to
+        correct: true
+      - Until the end of the transaction
+      - Until the session ends
+      - Until a statement drops it
+    explain: The next statement knows nothing about it, which is the difference between a CTE and a temporary table or a view.
+  - id: e-cte-folding
+    question: A CTE is referenced once, contains no volatile function and is not recursive. What does the planner do with it by default?
+    options:
+      - text: Folds it into the surrounding query, so the plan is the same as writing the subquery inline
+        correct: true
+      - Materializes it into a tuplestore first
+      - Evaluates it once per row of the outer query
+      - Rejects it unless MATERIALIZED or NOT MATERIALIZED is written
+    explain: Folding is what lets a filter from outside the CTE be pushed into it. Before PostgreSQL 12 every CTE was a fence, which is where the folklore about CTEs being slow comes from.
+  - id: e-cte-unreferenced
+    question: A statement defines a CTE whose body divides one by zero, and nothing references it. What happens?
+    options:
+      - text: Nothing, because an unreferenced SELECT CTE is never executed
+        correct: true
+      - The statement fails with a division-by-zero error
+      - The statement warns and continues
+      - The CTE runs and its result is discarded
+    explain: A data-modifying CTE is the exception, and it runs whether anything references it or not. For a SELECT CTE the planner simply has no reason to evaluate it.
+  - id: e-cte-column-names
+    question: How do you give a CTE its own column names?
+    options:
+      - text: Write them in brackets after the CTE name, as in WITH s (a, b) AS
+        correct: true
+      - Alias every column inside the CTE body, which is the only way
+      - Write them after the AS keyword
+      - A CTE always keeps the body column names and cannot rename them
+    explain: The name list is handy for a VALUES body, which otherwise produces column1 and column2. A CTE may also shadow a real table name for the length of the statement.
+  - id: e-mat-default
+    question: What does MATERIALIZED do to a CTE that was being folded?
+    options:
+      - text: Forces it to be computed once into a tuplestore, which the rest of the statement then reads
+        correct: true
+      - Makes it faster by caching it between statements
+      - Stores it on disk so it can be queried later
+      - Nothing, since folding is always better
+    explain: The tuplestore is a fence, so no condition from outside can be pushed inside. The plan shows it as a CTE node feeding a CTE Scan.
+  - id: e-mat-twice
+    question: A CTE is referenced twice and the keyword is left off. What does the planner do?
+    options:
+      - text: Materializes it, so it is computed once and read twice
+        correct: true
+      - Folds it into both places, computing it twice
+      - Rejects the statement as ambiguous
+      - Folds it into the first reference and materializes the second
+    explain: Folding a multiply-referenced CTE would mean evaluating its body once per reference, so the default is to materialize. NOT MATERIALIZED is how you ask for the folding anyway.
+  - id: e-mat-fence-cost
+    question: A CTE selects a whole table and the outer query filters on an indexed column. What does adding MATERIALIZED change?
+    options:
+      - text: The filter can no longer be pushed into the CTE, so the table is read in full and the rows are discarded afterwards
+        correct: true
+      - Nothing, because the filter is applied first either way
+      - The index is used twice instead of once
+      - The CTE is computed once per row of the outer query
+    explain: Without the fence the plan is an index scan for the few matching rows; with it the plan is a sequential scan whose Rows Removed by Filter figure accounts for the rest. The fence is a tool, not an improvement.
+  - id: e-mat-storage
+    question: What does a Storage line reading Memory with a Maximum Storage figure in an analysed plan tell you?
+    options:
+      - text: How much the materialized result occupied, and whether it fitted in work_mem or spilled to disk
+        correct: true
+      - How much of the table is cached in shared buffers
+      - The size of the index the scan used
+      - The amount of disk the table occupies
+    explain: The same line reads Disk when work_mem was too small, which is the measurable cost of a fence over a large CTE.
+  - id: e-mat-ignored
+    question: For which CTEs is NOT MATERIALIZED ignored?
+    options:
+      - text: Recursive ones, data-modifying ones, and ones whose body contains a volatile function
+        correct: true
+      - Ones referenced more than once
+      - Ones that contain an aggregate
+      - Ones defined after another CTE
+    explain: In each case folding would change the meaning of the statement rather than only its plan, so the keyword is accepted and has no effect.
+  - id: e-mat-when
+    question: When is a MATERIALIZED fence worth writing?
+    options:
+      - text: When the CTE is expensive and read several times, or when folding produces a worse plan that you have measured
+        correct: true
+      - Always, because computing something once is always cheaper
+      - Never, because the planner knows best
+      - Only on tables with no indexes
+    explain: The honest answer comes from running both. The lesson measured a case where the folded plan won at five outer rows and both plans lost at twenty thousand, which is the signal to change the shape of the query rather than the keyword.
+  - id: e-rec-two-terms
+    question: What are the parts of a recursive CTE?
+    options:
+      - text: A non-recursive term, UNION or UNION ALL, and a term that references the CTE itself
+        correct: true
+      - Two non-recursive terms joined by UNION ALL
+      - A single query with a LOOP keyword
+      - A non-recursive term and a stop condition written after the CTE
+    explain: The first term seeds the working table and the second is applied to whatever the previous round produced, until a round produces nothing.
+  - id: e-rec-keyword
+    question: A CTE references itself but RECURSIVE was not written. What happens?
+    options:
+      - text: The statement fails, because the name is not yet in scope inside its own body
+        correct: true
+      - It works, since self-reference is detected automatically
+      - It runs once and stops
+      - It loops until the statement is cancelled
+    explain: RECURSIVE is what puts the name in scope inside its own definition. It is written once after WITH, even when several CTEs follow.
+  - id: e-rec-union-dedup
+    question: How does UNION rather than UNION ALL stop a walk over a graph with a cycle?
+    options:
+      - text: Each round discards rows that have already been produced, so a cycle eventually produces nothing new
+        correct: true
+      - It detects the cycle and raises an error
+      - It limits the walk to one hundred rounds
+      - It sorts the rows, which breaks the loop
+    explain: The duplicate removal is the stop condition, and it only works when the rows repeat exactly. A walk that carries a growing path or a depth never repeats a row, so it needs a guard of its own.
+  - id: e-rec-path-guard
+    question: What does carrying an array of visited keys and testing that the next key is not any of them achieve?
+    options:
+      - text: It stops the walk at a node already on the current path, which ends a cycle while still allowing two different paths to the same node
+        correct: true
+      - It makes the walk faster by avoiding the array comparison
+      - It is the only way to compute a depth
+      - It removes duplicate rows from the result
+    explain: The path guard is the most flexible of the four stops because the path is also the answer in most graph questions. The CYCLE clause does the same thing with less typing.
+  - id: e-rec-cycle-clause
+    question: What does a CYCLE clause with a column, a flag name and a path name do?
+    options:
+      - text: It tracks the path for you, marks the row that closes a loop with the flag and stops the walk there
+        correct: true
+      - It rejects the statement if a cycle exists
+      - It removes the cyclic rows from the result
+      - It limits the recursion depth to the number of rows in the table
+    explain: The row that closes the loop is still returned, with the flag set to true, which makes it easy to show where the cycle was. The path column it maintains is the same array a hand-written guard would carry.
+  - id: e-rec-plan
+    question: What does the plan of a recursive CTE look like?
+    options:
+      - text: A Recursive Union whose second child scans a WorkTable, with the loop count showing the number of rounds
+        correct: true
+      - A Nested Loop over the table once per level
+      - An Append of as many branches as there are levels
+      - A CTE Scan with a loops figure of one
+    explain: The WorkTable Scan is the previous rounds output being read by the recursive term. The per-round row counts in the analysed plan are averages over those rounds.
+  - id: e-dmc-returning
+    question: Selecting from a CTE that deletes rows but has no RETURNING clause fails. Why?
+    options:
+      - text: Such a CTE has no output columns, and the error names the missing RETURNING clause
+        correct: true
+      - A DELETE may not appear in a WITH clause at all
+      - The CTE has to be referenced before it is defined
+      - DELETE returns a count, which cannot be selected from
+    explain: The CTE without RETURNING is still legal and still deletes. It simply cannot be read, which is why RETURNING is the whole interface of a data-modifying CTE.
+  - id: e-dmc-always-runs
+    question: What happens to a data-modifying CTE that nothing in the statement references?
+    options:
+      - text: It runs anyway, unlike a SELECT CTE, which is skipped when unreferenced
+        correct: true
+      - It is skipped, like any unreferenced CTE
+      - The statement fails with a warning about an unused CTE
+      - It runs only if it has a RETURNING clause
+    explain: This is the one place where an unreferenced CTE has an effect. A statement that deletes rows and returns an unrelated constant deletes the rows.
+  - id: e-dmc-snapshot
+    question: A statement deletes one row of a four-row table in a CTE and, beside it, counts the rows of that table. What does the count say?
+    options:
+      - text: Four, because every part of one statement sees the snapshot taken before it ran
+        correct: true
+      - Three, because the delete happens first
+      - Four or three, depending on the plan
+      - It fails, because the table is read and written at once
+    explain: The deletion is real and the next statement sees three rows. Inside the statement only the writes own RETURNING output reflects what it did.
+  - id: e-dmc-same-row
+    question: Two UPDATE CTEs in one statement target the same row. What happens?
+    options:
+      - text: Only one of the updates takes effect, and which one is not predictable
+        correct: true
+      - Both apply, in the order written
+      - The statement fails with a serialization error
+      - The second waits for the first and then applies
+    explain: The sub-statements run against one snapshot and cannot see each others effects, so the second finds a row it is not allowed to update again and reports no rows. A statement whose parts fight over a row is one to rewrite.
+  - id: e-dmc-dup-key
+    question: A statement deletes the row with key 1 in a CTE and inserts a new row with key 1. What happens?
+    options:
+      - text: It fails with a duplicate key violation, because the insert checks the index against the snapshot where the old row still exists
+        correct: true
+      - It succeeds, since the delete is performed first
+      - It succeeds and leaves two rows with key 1
+      - It deletes the row and silently skips the insert
+    explain: Replacing a row in one statement is a job for INSERT with ON CONFLICT DO UPDATE, which works perfectly well inside a CTE. The failed statement changes nothing at all.
+  - id: e-dmc-top-level
+    question: Where may a data-modifying CTE appear?
+    options:
+      - text: Only at the top level of a statement, never inside a subquery
+        correct: true
+      - Anywhere a SELECT CTE may appear
+      - Only in front of another data-modifying statement
+      - Only inside an explicit transaction block
+    explain: Hidden in a subquery it raises an error saying that the WITH clause containing a data-modifying statement must be at the top level. A WITH in front of an INSERT query is a different and legal arrangement.
+  - id: e-un-counts
+    question: Two three-row tables share one identical row, and one of them holds a duplicate of its own. How many rows does UNION ALL return, and how many does UNION return?
+    options:
+      - text: Six and four
+        correct: true
+      - Six and five
+      - Six and six
+      - Five and four
+    explain: UNION ALL concatenates, so three and three make six. UNION removes duplicate rows wherever they are, so both the shared row and the tables own duplicate collapse.
+  - id: e-un-names
+    question: A UNION ALL aliases a column in its first branch and the ORDER BY uses the second branch spelling. What happens?
+    options:
+      - text: It fails, because the output names come from the first branch
+        correct: true
+      - It works, since both spellings name the same column
+      - It works, but sorts by the first branch only
+      - It fails, because ORDER BY on a set operation must use an ordinal
+    explain: The error even says there is a column of that name in a relation it calls SELECT 2 which cannot be referenced from there. Order by the first branch name or by the ordinal.
+  - id: e-un-json
+    question: Why does a UNION of two identical json values fail while the UNION ALL of them works?
+    options:
+      - text: UNION has to compare rows to remove duplicates, and the json type has no equality operator
+        correct: true
+      - json may not appear in a set operation at all
+      - The two documents are spelled identically, which UNION rejects as ambiguous
+      - json needs an explicit cast in every branch
+    explain: Use jsonb, which does have equality, or UNION ALL when there is nothing to remove. Any type without an equality operator behaves the same way.
+  - id: e-un-limit
+    question: Where does the LIMIT in a two-branch UNION ALL followed by LIMIT 2 apply?
+    options:
+      - text: To the whole statement, giving two rows out of the combined result
+        correct: true
+      - To the second branch only
+      - To each branch, giving up to four rows
+      - Nowhere, since it is a syntax error without parentheses
+    explain: A trailing ORDER BY or LIMIT belongs to the statement. To limit one branch, parenthesise it, which is also the only way to give a branch its own ORDER BY.
+  - id: e-un-dedup-cost
+    question: In the plan of a UNION over two twenty-thousand-row tables, what reports the cost of removing the duplicates?
+    options:
+      - text: The HashAggregate above the Append, with its batch count and memory usage, or a Sort and a Unique when the hash would not fit
+        correct: true
+      - The Append node, which counts the rows it discarded
+      - A Rows Removed by Filter figure on each sequential scan
+      - Nothing in the plan shows it, only timing does
+    explain: The measured run reported a memory usage of 1817kB in one batch. With work_mem set to 64kB the planner switched to two external merge sorts under a Merge Append with a Unique on top.
+  - id: e-un-chain
+    question: How is a chain of three branches written as UNION ALL then UNION grouped?
+    options:
+      - text: Left to right, so the final UNION deduplicates all three branches
+        correct: true
+      - The UNION ALL wins and no duplicates are removed
+      - Right to left, so only the last two are deduplicated
+      - It is ambiguous and PostgreSQL rejects it
+    explain: UNION and UNION ALL share a precedence and associate left, and the plan is a single HashAggregate over an Append of the three branches. Parentheses are how you ask for the other grouping.
+  - id: e-ie-whole-row
+    question: Two tables both hold a row with the same id and name, but different quantities. Does INTERSECT of the whole rows return it?
+    options:
+      - text: No, because INTERSECT compares every column of the output row
+        correct: true
+      - Yes, because the id and the name match
+      - Yes, and it returns the first branch version
+      - No, because INTERSECT compares only the first column
+    explain: To compare on a subset of the columns, select only those columns in both branches. Then the row matches and drops out of an EXCEPT as well.
+  - id: e-ie-direction
+    question: What is the difference between the two directions of an EXCEPT between two snapshots of one table?
+    options:
+      - text: One lists what the newer snapshot has and the older lacks, the other the reverse, and a changed row appears in both
+        correct: true
+      - Nothing, because EXCEPT is symmetric
+      - The second direction is an error
+      - The first removes duplicates and the second does not
+    explain: A row whose key exists on both sides with different values appears once in each direction, with its own version of the data. That is how a modification is told from an insertion.
+  - id: e-ie-all-arithmetic
+    question: The left side holds three copies of a row and the right side holds one. How many copies come out of EXCEPT ALL and out of INTERSECT ALL?
+    options:
+      - text: Two and one
+        correct: true
+      - Three and one
+      - One and one
+      - None and three
+    explain: EXCEPT ALL returns the left count minus the right count, never below zero, and INTERSECT ALL returns the smaller of the two. Without ALL each side is reduced to its distinct rows first, so both would return one.
+  - id: e-ie-nulls
+    question: How many rows does an EXCEPT between two single-null result sets return?
+    options:
+      - text: None, because duplicate removal treats two nulls as the same row
+        correct: true
+      - One, since null equals null is unknown and nothing was removed
+      - One, containing null
+      - It fails, because null has no type to compare
+    explain: Set operations use the not-distinct comparison, like GROUP BY and DISTINCT. This is exactly where EXCEPT and NOT EXISTS part company.
+  - id: e-ie-vs-not-exists
+    question: A left table holds two copies of 1, a 2 and a null; the right holds a 3 and a null. EXCEPT returns two rows and the NOT EXISTS version returns four. Why?
+    options:
+      - text: EXCEPT removes duplicates and cancels the null against the right-hand null, while NOT EXISTS keeps both copies and keeps the null, since an equality against null never matches
+        correct: true
+      - The NOT EXISTS version is wrong and should be avoided
+      - EXCEPT ignores nulls entirely
+      - The counts differ only because of the duplicate 1
+    explain: Both answers are correct for the question each one asks. EXCEPT compares whole distinct rows; NOT EXISTS filters the left side with the operator you wrote.
+  - id: e-ie-nodes
+    question: What node does a plan show for an EXCEPT ALL?
+    options:
+      - text: A HashSetOp Except All with the two branches as its children, or a SetOp Except All over sorted inputs when the hash would not fit
+        correct: true
+      - An Append, like UNION ALL
+      - A Hash Anti Join
+      - A Nested Loop Anti Join
+    explain: The node name spells out the operator and the ALL, which is the quickest way to confirm what a long statement really did. The sorted variant stops reading the right-hand input once the left is exhausted.
+  - id: e-vo-column-names
+    question: What are the columns of a VALUES list called when nothing names them?
+    options:
+      - text: column1, column2 and so on
+        correct: true
+      - col1, col2 and so on
+      - They have no names and cannot be referenced
+      - v1, v2 and so on
+    explain: Name them with an alias that lists them, as in parentheses VALUES then AS part with id and name. In a WITH clause the names go after the CTE name instead.
+  - id: e-vo-types
+    question: Why does a VALUES list of the number 1 and the quoted letter x fail?
+    options:
+      - text: The column resolved to integer from the other row, and x cannot be coerced to an integer
+        correct: true
+      - A VALUES list may hold only one type per statement
+      - The rows have different lengths
+      - Quoted literals are not allowed in a VALUES list
+    explain: Each column gets one type resolved over all the rows, exactly as a UNION column does, and a quoted literal has no type of its own until it is coerced. A column of nothing but quoted literals comes out as text.
+  - id: e-vo-decode-join
+    question: A table is joined to a VALUES list of codes to get labels, and one row has a code the list does not contain. What happens?
+    options:
+      - text: An inner join drops the row and a left join keeps it with a null label
+        correct: true
+      - The join raises an error naming the missing code
+      - The row comes back with an empty string label
+      - The row is kept, since a VALUES list never filters
+    explain: Quiet row loss is the usual bug in the decode pattern. The left join is what makes the gap visible.
+  - id: e-vo-values-scan
+    question: How does a VALUES list appear in a plan?
+    options:
+      - text: As a Values Scan over a relation PostgreSQL calls VALUES, usually on the build side of a Hash Join
+        correct: true
+      - As a Function Scan
+      - As a Result node with no children
+      - It does not appear, because it is folded into the other side as a filter
+    explain: An array in a filter shows up instead as an equals ANY condition on a scan node. Seeing the Values Scan is how you confirm the list was treated as a relation.
+  - id: e-vo-bulk-update
+    question: Which shape updates several rows to several different values in one statement?
+    options:
+      - text: An UPDATE whose FROM clause is a VALUES list aliased with a key column and a value column, matched to the table in the WHERE clause
+        correct: true
+      - An UPDATE whose SET clause is a VALUES list
+      - An UPDATE with a row constructor on both sides of the SET
+      - It cannot be done, so one UPDATE per value is required
+    explain: The list supplies both the key to match and the value to write, and rows whose key is absent from the list are untouched. It replaces the CASE pyramid people write instead.
+  - id: e-vo-order-expression
+    question: Ordering a UNION by the length of a column is refused. What are the two documented ways round it?
+    options:
+      - text: Select the expression in every branch and order by its output name, or move the set operation into a FROM clause and order outside it
+        correct: true
+      - Order by the ordinal instead, or add an index on the expression
+      - Use UNION ALL, which allows expressions in its ORDER BY
+      - Wrap the expression in a CASE
+    explain: The hint in the error message names both. UNION ALL is refused for the same reason, since the restriction belongs to the set operation and not to the duplicate removal.
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the server back to a cluster holding only your own role and database. Each task prepares the tables it needs and is graded by reading the files you leave behind.
+
+    Write every file as bare lines with no headers and no row count, with a pipe between the fields. A null prints as nothing, which is what some of the lines below expect.
+  tasks:
+    - id: p-ask-with-a-subquery
+      title: Four questions about one small table
+      goal: |
+        Work in `/home/learner/lab/exam-subqueries/ask`.
+
+        The setup creates `part (sku, qty)` with five rows, one of which has no quantity, and `pick (sku)` with three rows, one of which is null.
+
+        Write four files:
+
+        - `scalar.txt`: one line, `max_qty|at_max`, from a single statement over `part` - the largest quantity, and the number of parts holding exactly that quantity, the second computed with a scalar subquery rather than a window function.
+        - `inany.txt`: `sku` for the parts whose sku appears in `pick`, one per line in sku order.
+        - `notin.txt`: one line, `a|b` - the number of rows a NOT IN against `pick` returns, and the number a NOT EXISTS against the same table returns.
+        - `vacuous.txt`: one line, `a|b` - the number of rows of `part` that satisfy a greater-than ALL comparison against the quantities of a sku that does not exist, and the number that satisfy the same comparison written with ANY.
+      folder: /home/learner/lab/exam-subqueries/ask
+      setup: |
+        mkdir -p /home/learner/lab/exam-subqueries/ask
+        rm -f /home/learner/lab/exam-subqueries/ask/*.txt
+        psql -q -c "DROP TABLE IF EXISTS part CASCADE" -c "DROP TABLE IF EXISTS pick CASCADE" \
+          -c "CREATE TABLE part (sku text, qty int)" -c "CREATE TABLE pick (sku text)" \
+          -c "INSERT INTO part VALUES ('aa',10),('bb',4),('cc',7),('dd',4),('ee',NULL)" \
+          -c "INSERT INTO pick VALUES ('bb'),('dd'),(NULL)"
+        psql -q -c "ANALYZE part" -c "ANALYZE pick"
+      hints:
+        - 'A scalar subquery may be written inside another subquery, and max over an empty set is null.'
+        - 'One null in the subquery of a NOT IN makes every row unknown, while NOT EXISTS is unaffected by it.'
+        - 'An ALL comparison against an empty set is true for every row, and the ANY version is false for every row.'
+      solution: |
+        cd ~/lab/exam-subqueries/ask
+        psql -tA -F '|' -c "select max(qty), (select count(*) from part where qty = (select max(qty) from part)) from part" > scalar.txt
+        psql -tAc "select sku from part where sku in (select sku from pick) order by sku" > inany.txt
+        psql -tA -F '|' -c "select (select count(*) from part where sku not in (select sku from pick)), (select count(*) from part p where not exists (select 1 from pick k where k.sku = p.sku))" > notin.txt
+        psql -tA -F '|' -c "select (select count(*) from part where qty > all (select qty from part where sku = 'zz')), (select count(*) from part where qty > any (select qty from part where sku = 'zz'))" > vacuous.txt
+        cat scalar.txt inany.txt notin.txt vacuous.txt
+      checks:
+        - name: The largest quantity, and how many parts hold it
+          run: cd /home/learner/lab/exam-subqueries/ask && test -s scalar.txt && cat scalar.txt
+          expect: "10|1"
+        - name: The parts that were picked
+          run: cd /home/learner/lab/exam-subqueries/ask && test -s inany.txt && cat inany.txt
+          expect: |
+            bb
+            dd
+        - name: One null empties the NOT IN and leaves NOT EXISTS alone
+          run: cd /home/learner/lab/exam-subqueries/ask && test -s notin.txt && cat notin.txt
+          expect: "0|3"
+        - name: An empty set makes ALL true and ANY false
+          run: cd /home/learner/lab/exam-subqueries/ask && test -s vacuous.txt && cat vacuous.txt
+          expect: "5|0"
+    - id: p-correlate-then-name
+      title: Count each customers orders twice, by correlation and by a named step
+      goal: |
+        Work in `/home/learner/lab/exam-subqueries/correlate`.
+
+        The setup creates `cust (id, name)` with three customers and `ord (id, cust_id, amount)` with three orders. One customer has two orders, one has one, and one has none.
+
+        Write four files:
+
+        - `per.txt`: `name|orders|total` for every customer in name order, both numbers computed by correlated subqueries over `ord`. The customer with no orders shows a zero and an empty total.
+        - `exists.txt`: `name` for the customers who have at least one order, in name order, decided with EXISTS.
+        - `none.txt`: `name` for the customers who have none, decided with NOT EXISTS.
+        - `cte.txt`: `name|orders` for every customer in name order, computed by naming the per-customer counts in a WITH clause and joining them back, with a zero rather than an empty field for the customer who has none.
+      folder: /home/learner/lab/exam-subqueries/correlate
+      setup: |
+        mkdir -p /home/learner/lab/exam-subqueries/correlate
+        rm -f /home/learner/lab/exam-subqueries/correlate/*.txt
+        psql -q -c "DROP TABLE IF EXISTS ord CASCADE" -c "DROP TABLE IF EXISTS cust CASCADE" \
+          -c "CREATE TABLE cust (id int PRIMARY KEY, name text)" \
+          -c "CREATE TABLE ord (id int PRIMARY KEY, cust_id int, amount numeric(6,2))" \
+          -c "INSERT INTO cust VALUES (1,'ana'),(2,'bo'),(3,'cy')" \
+          -c "INSERT INTO ord VALUES (1,1,10.00),(2,1,25.00),(3,2,7.50)"
+        psql -q -c "ANALYZE cust" -c "ANALYZE ord"
+      hints:
+        - 'A correlated subquery references the outer row, so it has to be qualified to avoid binding inwards.'
+        - 'Sum over an empty set is null, while count over one is zero.'
+        - 'After a left join to a grouped CTE, count of the right-hand column gives the zero that counting rows would not.'
+      solution: |
+        cd ~/lab/exam-subqueries/correlate
+        psql -tA -F '|' -c "select c.name, (select count(*) from ord o where o.cust_id = c.id), (select sum(o.amount) from ord o where o.cust_id = c.id) from cust c order by c.name" > per.txt
+        psql -tAc "select c.name from cust c where exists (select 1 from ord o where o.cust_id = c.id) order by c.name" > exists.txt
+        psql -tAc "select c.name from cust c where not exists (select 1 from ord o where o.cust_id = c.id) order by c.name" > none.txt
+        psql -tA -F '|' -c "with per as (select cust_id, count(*) as n from ord group by cust_id) select c.name, coalesce(p.n, 0) from cust c left join per p on p.cust_id = c.id order by c.name" > cte.txt
+        cat per.txt exists.txt none.txt cte.txt
+      checks:
+        - name: Counts and totals per customer, with the empty total showing
+          run: cd /home/learner/lab/exam-subqueries/correlate && test -s per.txt && cat per.txt
+          expect: |
+            ana|2|35.00
+            bo|1|7.50
+            cy|0|
+        - name: The customers who ordered something
+          run: cd /home/learner/lab/exam-subqueries/correlate && test -s exists.txt && cat exists.txt
+          expect: |
+            ana
+            bo
+        - name: The customer who ordered nothing
+          run: cd /home/learner/lab/exam-subqueries/correlate && test -s none.txt && cat none.txt
+          expect: "cy"
+        - name: The same counts from a named step, zero included
+          run: cd /home/learner/lab/exam-subqueries/correlate && test -s cte.txt && cat cte.txt
+          expect: |
+            ana|2
+            bo|1
+            cy|0
+    - id: p-walk-and-fence
+      title: A tree, a cycle and a fence
+      goal: |
+        Work in `/home/learner/lab/exam-subqueries/walk`.
+
+        The setup creates `place (id, parent_id, label)` holding a four-node tree whose root is `root`, and `road (src, dst)` holding three edges that form a loop.
+
+        Write four files:
+
+        - `depth.txt`: `label|depth` for every node of the tree, the root at depth 1, ordered by depth then label.
+        - `path.txt`: one line, `label|path`, for the single deepest node - its label and the array of ids from the root to it, printed as PostgreSQL prints an array.
+        - `cycle.txt`: one line, the number of rows a walk of `road` starting at `a` returns when it carries the visited nodes and refuses to step onto one it has already visited.
+        - `fence.txt`: one line, `a|b` - the number of CTE Scan nodes in the plan of a statement that references one MATERIALIZED CTE twice, and the number in the plan of the same statement with NOT MATERIALIZED. Use explain with costs off.
+      folder: /home/learner/lab/exam-subqueries/walk
+      setup: |
+        mkdir -p /home/learner/lab/exam-subqueries/walk
+        rm -f /home/learner/lab/exam-subqueries/walk/*.txt
+        psql -q -c "DROP TABLE IF EXISTS place CASCADE" -c "DROP TABLE IF EXISTS road CASCADE" \
+          -c "CREATE TABLE place (id int PRIMARY KEY, parent_id int, label text)" \
+          -c "CREATE TABLE road (src text, dst text)" \
+          -c "INSERT INTO place VALUES (1,NULL,'root'),(2,1,'a'),(3,1,'b'),(4,2,'c')" \
+          -c "INSERT INTO road VALUES ('a','b'),('b','c'),('c','a')"
+        psql -q -c "ANALYZE place" -c "ANALYZE road"
+      hints:
+        - 'The non-recursive term selects the row whose parent is null and names its depth 1; the recursive term joins the table to the CTE and adds one.'
+        - 'Carry the path as an array and append the child id to it in the recursive term.'
+        - 'A twice-referenced CTE is materialized by default, so the keyword that changes the plan is the other one.'
+      solution: |
+        cd ~/lab/exam-subqueries/walk
+        psql -tA -F '|' -c "with recursive t as (select id, label, 1 as depth from place where parent_id is null union all select c.id, c.label, t.depth + 1 from place c join t on c.parent_id = t.id) select label, depth from t order by depth, label" > depth.txt
+        psql -tA -F '|' -c "with recursive t as (select id, label, array[id] as path from place where parent_id is null union all select c.id, c.label, t.path || c.id from place c join t on c.parent_id = t.id) select label, path from t order by array_length(path, 1) desc limit 1" > path.txt
+        psql -tAc "select count(*) from (with recursive w as (select src, dst, array[src, dst] as path from road where src = 'a' union all select e.src, e.dst, w.path || e.dst from road e join w on e.src = w.dst where not (e.dst = any (w.path))) select * from w) s" > cycle.txt
+        A=$(psql -tAq -c "explain (costs off) with k as materialized (select id from place) select (select count(*) from k), (select max(id) from k)" | grep -c 'CTE Scan')
+        B=$(psql -tAq -c "explain (costs off) with k as not materialized (select id from place) select (select count(*) from k), (select max(id) from k)" | grep -c 'CTE Scan')
+        printf '%s|%s\n' "$A" "$B" > fence.txt
+        cat depth.txt path.txt cycle.txt fence.txt
+      checks:
+        - name: Every node with its distance from the root
+          run: cd /home/learner/lab/exam-subqueries/walk && test -s depth.txt && cat depth.txt
+          expect: |
+            root|1
+            a|2
+            b|2
+            c|3
+        - name: The deepest node and the ids leading to it
+          run: cd /home/learner/lab/exam-subqueries/walk && test -s path.txt && cat path.txt
+          expect: "c|{1,2,4}"
+        - name: The walk stopped where the loop closed
+          run: cd /home/learner/lab/exam-subqueries/walk && test -s cycle.txt && cat cycle.txt
+          expect: "2"
+        - name: The fence shows in the plan and folding removes it
+          run: cd /home/learner/lab/exam-subqueries/walk && test -s fence.txt && cat fence.txt
+          expect: "2|0"
+    - id: p-stack-and-diff
+      title: Stack two lists, diff them and order the result
+      goal: |
+        Work in `/home/learner/lab/exam-subqueries/stack`.
+
+        The setup creates `east (city, pop)` with three rows, one of them a duplicate of another, and `west (city, pop)` with three rows, one of which also appears in `east`.
+
+        Write four files:
+
+        - `counts.txt`: one line, `all|dedup|both|only_east` - the number of rows the two tables produce stacked without removing anything, the number with duplicates removed, the number the two tables have in common, and the number `east` has that `west` does not.
+        - `diff.txt`: `side|city` for the symmetric difference of the two city lists, labelled `only east` and `only west`, ordered by side then city.
+        - `order.txt`: `city` for the distinct cities of both tables, in the order `quito`, `oslo`, `riga`, `lima`, taken from a VALUES list of positions rather than written by hand.
+        - `nodes.txt`: two lines, the top plan node of the stacked query that keeps duplicates and then of the one that removes them, from explain with costs off.
+      folder: /home/learner/lab/exam-subqueries/stack
+      setup: |
+        mkdir -p /home/learner/lab/exam-subqueries/stack
+        rm -f /home/learner/lab/exam-subqueries/stack/*.txt
+        psql -q -c "DROP TABLE IF EXISTS east CASCADE" -c "DROP TABLE IF EXISTS west CASCADE" \
+          -c "CREATE TABLE east (city text, pop int)" -c "CREATE TABLE west (city text, pop int)" \
+          -c "INSERT INTO east VALUES ('oslo',7),('riga',6),('oslo',7)" \
+          -c "INSERT INTO west VALUES ('lima',11),('oslo',7),('quito',3)"
+        psql -q -c "ANALYZE east" -c "ANALYZE west"
+      hints:
+        - 'Four scalar subqueries over four set operations fit in one select list.'
+        - 'A constant column selected in every branch survives the stacking and can be ordered by.'
+        - 'Join the deduplicated cities to a VALUES list of city and position, and order by the position.'
+      solution: |
+        cd ~/lab/exam-subqueries/stack
+        psql -tA -F '|' -c "select (select count(*) from (select * from east union all select * from west) a), (select count(*) from (select * from east union select * from west) b), (select count(*) from (select * from east intersect select * from west) c), (select count(*) from (select * from east except select * from west) d)" > counts.txt
+        psql -tA -F '|' -c "select 'only east' as side, city from (select city from east except select city from west) a union all select 'only west', city from (select city from west except select city from east) b order by side, city" > diff.txt
+        psql -tAc "select u.city from (select city from east union select city from west) u join (values ('quito',1),('oslo',2),('riga',3),('lima',4)) as ord (city, pos) on ord.city = u.city order by ord.pos" > order.txt
+        psql -tAq -c "explain (costs off) select * from east union all select * from west" | head -1 > nodes.txt
+        psql -tAq -c "explain (costs off) select * from east union select * from west" | head -1 >> nodes.txt
+        cat counts.txt diff.txt order.txt nodes.txt
+      checks:
+        - name: Four counts over the same two tables
+          run: cd /home/learner/lab/exam-subqueries/stack && test -s counts.txt && cat counts.txt
+          expect: "6|4|1|1"
+        - name: What each list has that the other does not
+          run: cd /home/learner/lab/exam-subqueries/stack && test -s diff.txt && cat diff.txt
+          expect: |
+            only east|riga
+            only west|lima
+            only west|quito
+        - name: The cities in the order that was asked for
+          run: cd /home/learner/lab/exam-subqueries/stack && test -s order.txt && cat order.txt
+          expect: |
+            quito
+            oslo
+            riga
+            lima
+        - name: The two plans differ by one node
+          run: cd /home/learner/lab/exam-subqueries/stack && test -s nodes.txt && cat nodes.txt
+          expect: |
+            Append
+            HashAggregate
