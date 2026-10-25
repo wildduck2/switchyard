@@ -38,6 +38,7 @@ CREATE TABLE
 CREATE TABLE
 INSERT 0 3
 INSERT 0 4
+$ psql -q -c "ANALYZE authors" -c "ANALYZE books"
 ```
 
 Three authors, four books. Ana wrote two, Bo wrote one, Cy wrote none, and one book has no author at all.
@@ -48,9 +49,9 @@ Three authors, four books. Ana wrote two, Bo wrote one, Cy wrote none, and one b
 $ psql -c "select a.name, b.title, b.year from authors a join books b on b.author_id = a.id order by a.name, b.title"
  name | title | year
 ------+-------+------
- ana  | Reefs |  2021
- ana  | Tides |  2019
- bo   | Dunes |  2020
+ ana  | Reefs | 2021
+ ana  | Tides | 2019
+ bo   | Dunes | 2020
 (3 rows)
 ```
 

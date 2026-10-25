@@ -201,6 +201,7 @@ Three rows, highest id 4. That is the gap from the previous section, arriving in
 An identity column — the standard-SQL spelling, and the one [[creating-tables]] recommends — uses the same machinery with a stricter door:
 
 ```console
+$ psql -q -c "CREATE TABLE badges (id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY, who text)"
 $ psql -c "insert into badges (id, who) values (7, 'x')"
 ERROR:  cannot insert a non-DEFAULT value into column "id"
 DETAIL:  Column "id" is an identity column defined as GENERATED ALWAYS.
@@ -211,7 +212,7 @@ HINT:  Use OVERRIDING SYSTEM VALUE to override.
 $ psql -c "insert into badges (id, who) overriding system value values (7, 'bo') returning id"
  id
 ----
-   7
+  7
 (1 row)
 
 INSERT 0 1
@@ -393,6 +394,11 @@ The second argument is the packed type modifier the catalog stores, and the thir
 These reconstruct SQL text from the catalog. They are how `psql` builds its output, and they are available to you for the same purpose:
 
 ```console
+$ psql -q -c "CREATE TABLE t1 (id serial PRIMARY KEY, v text)" \
+  -c "CREATE VIEW v1 AS SELECT id, v FROM t1 WHERE id > 1" \
+  -c "CREATE FUNCTION add2(a int, b int) RETURNS int LANGUAGE sql IMMUTABLE AS \$\$select a + b\$\$" \
+  -c "COMMENT ON TABLE t1 IS 'a demo table'" \
+  -c "COMMENT ON COLUMN t1.v IS 'the value'"
 $ psql -c "select pg_get_viewdef('v1'::regclass, true)"
  pg_get_viewdef
 -----------------

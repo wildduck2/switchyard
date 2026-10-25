@@ -36,6 +36,7 @@ CREATE TABLE
 CREATE TABLE
 INSERT 0 3
 INSERT 0 4
+$ psql -q -c "ANALYZE customers" -c "ANALYZE orders"
 ```
 
 Ana has two orders, Bo has one, Cy has none, and one order has no customer at all.
@@ -267,6 +268,8 @@ The deleted row is the one with the null `customer_id` — `not exists` found no
 
 ```console
 $ psql -tAc "alter table customers add column n int; update customers c set n = (select count(*) from orders o where o.customer_id = c.id); select string_agg(name || '=' || n, ',' order by name) from customers"
+ALTER TABLE
+UPDATE 3
 ana=2,bo=1,cy=0
 ```
 

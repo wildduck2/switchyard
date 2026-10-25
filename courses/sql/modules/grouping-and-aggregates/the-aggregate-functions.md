@@ -31,6 +31,10 @@ The last lesson was about what a group is. This one is about what you can ask of
 Six readings from three sites, with one missing temperature and one missing flag:
 
 ```console
+$ psql -q -c "DROP TABLE IF EXISTS reading CASCADE" \
+  -c "CREATE TABLE reading (id int PRIMARY KEY, site text, taken date, temp numeric(5,2), ok boolean, flags int)" \
+  -c "INSERT INTO reading VALUES (1,'alpha','2026-03-01',12.50,true,1),(2,'alpha','2026-03-02',14.00,true,3),(3,'alpha','2026-03-03',NULL,false,2),(4,'beta','2026-03-01',8.25,true,5),(5,'beta','2026-03-02',9.75,NULL,4),(6,'gamma','2026-03-01',20.00,false,4)"
+$ psql -q -c "ANALYZE reading"
 $ psql -c "select * from reading order by id"
  id | site  |   taken    | temp  | ok | flags
 ----+-------+------------+-------+----+-------
@@ -78,6 +82,7 @@ $ psql -c "select max(temp, flags) from reading"
 ERROR:  function max(numeric, integer) does not exist
 LINE 1: select max(temp, flags) from reading
                ^
+HINT:  No function matches the given name and argument types. You might need to add explicit type casts.
 ```
 
 ## What they return for nothing
@@ -228,6 +233,8 @@ There is no `median` function in PostgreSQL. `percentile_cont(0.5) WITHIN GROUP 
 An aggregate normally reads everything in the group. `min` and `max` over a single indexed column are the exception, because the answer is at one end of the index. The table here has six rows, so the planner correctly ignores the index; turning the alternative off shows the shape it would use:
 
 ```console
+$ psql -c "CREATE INDEX reading_temp_idx ON reading (temp)"
+CREATE INDEX
 $ psql -tAq -c "set enable_seqscan = off" -c "explain select max(temp) from reading"
 Result  (cost=2.55..2.56 rows=1 width=32)
   InitPlan 1
@@ -247,6 +254,7 @@ $ psql -c "select avg(taken) from reading"
 ERROR:  function avg(date) does not exist
 LINE 1: select avg(taken) from reading
                ^
+HINT:  No function matches the given name and argument types. You might need to add explicit type casts.
 ```
 
 There is no average of dates, though there is an average of the intervals between them once you subtract. `sum(text)` fails the same way. Read it as "no such function for that type" rather than "that aggregate is broken", and the fix is usually a cast or a different aggregate — [[functions-and-operators]] covers the resolution rules behind the message.

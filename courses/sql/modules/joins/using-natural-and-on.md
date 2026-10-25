@@ -31,6 +31,12 @@ Three ways to write the same join. They produce the same rows here, different co
 Two small tables, where only the key is shared:
 
 ```console
+$ psql -q -c "DROP TABLE IF EXISTS emp CASCADE" -c "DROP TABLE IF EXISTS dept CASCADE" \
+  -c "CREATE TABLE emp (emp_id int primary key, name text, dept_id int)" \
+  -c "CREATE TABLE dept (dept_id int primary key, label text)" \
+  -c "INSERT INTO emp VALUES (1,'ana',10),(2,'bo',20),(3,'cy',10)" \
+  -c "INSERT INTO dept VALUES (10,'ops'),(20,'labs')"
+$ psql -q -c "ANALYZE emp" -c "ANALYZE dept"
 $ psql -c "select * from emp order by emp_id" -c "select * from dept order by dept_id"
  emp_id | name | dept_id
 --------+------+---------

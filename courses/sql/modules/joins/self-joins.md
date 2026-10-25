@@ -28,19 +28,16 @@ resources:
 
 A self join is a join whose two sides are the same table. There is no special syntax: you write the table twice, give each occurrence a different alias, and from then on they behave like two unrelated tables that happen to hold identical rows.
 
-The aliases are not optional:
-
-```console
-$ psql -c "select name from staff join staff on true limit 1"
-ERROR:  table name "staff" specified more than once
-```
-
 Two tables for the lesson. A staff list with a parent link:
 
 ```console
+$ psql -q -c "DROP TABLE IF EXISTS staff CASCADE" \
+  -c "CREATE TABLE staff (id int primary key, name text, manager_id int references staff(id), team text)" \
+  -c "INSERT INTO staff VALUES (1,'ana',NULL,'ops'),(2,'bo',1,'ops'),(3,'cy',1,'labs'),(4,'dee',2,'ops'),(5,'eli',2,'labs'),(6,'fay',3,'labs')"
+$ psql -q -c "ANALYZE staff"
 $ psql -c "select * from staff order by id"
  id | name | manager_id | team
-----+------+------------+-------
+----+------+------------+------
   1 | ana  |            | ops
   2 | bo   |          1 | ops
   3 | cy   |          1 | labs
@@ -53,6 +50,10 @@ $ psql -c "select * from staff order by id"
 And a series of daily readings with a missing day in it:
 
 ```console
+$ psql -q -c "DROP TABLE IF EXISTS readings CASCADE" \
+  -c "CREATE TABLE readings (day date, value int)" \
+  -c "INSERT INTO readings VALUES ('2024-03-01',10),('2024-03-02',14),('2024-03-03',9),('2024-03-04',9),('2024-03-06',20)"
+$ psql -q -c "ANALYZE readings"
 $ psql -c "select * from readings order by day"
     day     | value
 ------------+-------
@@ -62,6 +63,13 @@ $ psql -c "select * from readings order by day"
  2024-03-04 |     9
  2024-03-06 |    20
 (5 rows)
+```
+
+The aliases are not optional:
+
+```console
+$ psql -c "select name from staff join staff on true limit 1"
+ERROR:  table name "staff" specified more than once
 ```
 
 ## Walking a parent link

@@ -561,7 +561,7 @@ $ psql -c "create table late2 (due date check (due > current_date)); insert into
 CREATE TABLE
 INSERT 0 1
 ERROR:  new row for relation "late2" violates check constraint "late2_due_check"
-DETAIL:  Failing row contains (2026-10-24)
+DETAIL:  Failing row contains (2026-10-24).
 ```
 
 ## Sleeping
@@ -736,7 +736,7 @@ setup: |
 hints:
   - "`date_bin(interval '15 minutes', at, timestamptz '2026-03-07 00:00:00+00')` gives the bucket; `to_char(…, 'HH24:MI')` prints it."
   - "`date_trunc('week', at)::date` is the Monday the ISO week starts on."
-  - "`psql -tA -F '|' -c \"…\" > file` writes the unaligned, pipe-separated form straight into a file."
+  - "`psql -tA -F '|'` with the query and a redirect writes the unaligned, pipe-separated form straight into a file."
 checks:
   - name: "Five quarter-hour buckets"
     run: cat /home/learner/lab/functions-and-operators/grid/quarters.txt

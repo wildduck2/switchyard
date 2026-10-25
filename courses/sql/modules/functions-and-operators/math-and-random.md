@@ -405,7 +405,7 @@ $ psql -c "select setseed(0.5); select string_agg(g::text, ',' order by g) from 
 (1 row)
 
  string_agg
--------------
+------------
  3,4,7,8,16
 (1 row)
 ```

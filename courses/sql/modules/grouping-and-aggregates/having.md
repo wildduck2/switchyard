@@ -31,6 +31,10 @@ resources:
 Eight sales across four regions:
 
 ```console
+$ psql -q -c "DROP TABLE IF EXISTS sale CASCADE" \
+  -c "CREATE TABLE sale (id int PRIMARY KEY, region text, rep text, amount numeric(8,2), qty int)" \
+  -c "INSERT INTO sale VALUES (1,'north','ana',100.00,2),(2,'north','bo',250.00,5),(3,'south','cy',80.00,1),(4,'south','ana',400.00,8),(5,'north','ana',120.00,3),(6,'west','di',60.00,1),(7,'south',NULL,90.00,2),(8,'east','ed',500.00,10)"
+$ psql -q -c "ANALYZE sale"
 $ psql -c "select * from sale order by id"
  id | region | rep | amount | qty
 ----+--------+-----+--------+-----

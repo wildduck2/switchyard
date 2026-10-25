@@ -31,6 +31,10 @@ resources:
 Eight tickets across three teams, with one missing hour count and one missing urgency:
 
 ```console
+$ psql -q -c "DROP TABLE IF EXISTS ticket CASCADE" \
+  -c "CREATE TABLE ticket (id int PRIMARY KEY, team text, status text, hours numeric(6,2), urgent boolean)" \
+  -c "INSERT INTO ticket VALUES (1,'web','open',3.00,true),(2,'web','done',5.50,false),(3,'web','done',2.00,true),(4,'api','open',8.00,false),(5,'api','open',NULL,true),(6,'api','done',1.25,false),(7,'ops','done',4.00,NULL),(8,'web','blocked',6.00,false)"
+$ psql -q -c "ANALYZE ticket"
 $ psql -c "select * from ticket order by id"
  id | team | status  | hours | urgent
 ----+------+---------+-------+--------

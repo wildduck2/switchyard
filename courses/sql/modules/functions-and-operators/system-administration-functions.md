@@ -59,11 +59,15 @@ t
 
 ## How big is it
 
-Four functions, and the differences between them are the whole lesson:
+Four functions, and the differences between them are the whole lesson. Seventeen thousand rows with a primary key on them, vacuumed so that the maps exist:
 
 ```console
+$ psql -q -c "DROP TABLE IF EXISTS big CASCADE" \
+  -c "CREATE TABLE big (id int PRIMARY KEY, v text)" \
+  -c "INSERT INTO big SELECT g, repeat('x', 40) FROM generate_series(1, 17000) g"
+$ psql -q -c "VACUUM ANALYZE big"
 $ psql -tA -F '|' -c "select pg_relation_size('big'), pg_table_size('big'), pg_indexes_size('big'), pg_total_relation_size('big')"
-1212416|1245184|131072|1376256
+1302528|1343488|401408|1744896
 ```
 
 - `pg_relation_size` is one fork of one relation — by default the main data fork, the rows themselves.
@@ -82,14 +86,14 @@ t
 
 ```console
 $ psql -tA -F '|' -c "select pg_relation_size('big','main'), pg_relation_size('big','fsm'), pg_relation_size('big','vm')"
-1212416|24576|8192
+1302528|24576|8192
 ```
 
-The free space map and the visibility map are small, fixed overheads per table; [[physical-storage]] is where the forks are laid out properly. A database total is one call:
+The free space map and the visibility map are small, fixed overheads per table; [[physical-storage]] is where the forks are laid out properly. A database total is one call, and the figure it returns counts everything else in the database too, so yours will differ:
 
 ```console
 $ psql -tA -F '|' -c "select pg_size_pretty(pg_total_relation_size('big')), pg_size_pretty(pg_database_size(current_database()))"
-1344 kB|9806 kB
+1704 kB|10 MB
 ```
 
 ## Pretty and back again
@@ -106,6 +110,7 @@ These sizes are bytes on disk, which is not the same as the sum of your values. 
 An empty table is honestly empty:
 
 ```console
+$ psql -q -c "CREATE TABLE blank (id int)"
 $ psql -tAc "select pg_size_pretty(pg_total_relation_size('blank'))"
 0 bytes
 ```
@@ -121,7 +126,7 @@ $ psql -tA -F '|' -c "select pg_column_size(1::int), pg_column_size(1::bigint), 
 
 ## Cancelling and terminating
 
-Two functions, and the difference matters to whoever is on the other end. Both take a backend's process id, which comes from `pg_stat_activity`:
+Two functions, and the difference matters to whoever is on the other end. Both take a backend's process id, which comes from `pg_stat_activity`. The session below is a second terminal that ran `select pg_sleep(60)` and is still inside it; the pid is that session's, and yours will be a different number:
 
 ```console
 $ psql -x -c "select pid, state, wait_event_type, left(query, 30) as query from pg_stat_activity where pid = 37712"
@@ -200,7 +205,7 @@ WARNING:  you don't own a lock of type ExclusiveLock
 f
 ```
 
-Between sessions it does what a mutex should. While one session holds 77:
+Between sessions it does what a mutex should. While a second terminal holds 77 — it ran `select pg_try_advisory_lock(77), pg_sleep(60)` and is still sleeping — a try in this one is refused:
 
 ```console
 $ psql -tAc "select pg_try_advisory_lock(77)"
@@ -230,7 +235,10 @@ There is a second flavour that releases even sooner:
 
 ```console
 $ psql -tAc "begin; select pg_advisory_xact_lock(9); select count(*) from pg_locks where locktype = 'advisory'; commit;"
+BEGIN
+
 1
+COMMIT
 ```
 
 ```console

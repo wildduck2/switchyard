@@ -183,8 +183,8 @@ t
 
 ```console
 $ psql -c "explain (costs off) select * from authors a cross join books b"
-             QUERY PLAN
-------------------------------------
+            QUERY PLAN
+-----------------------------------
  Nested Loop
    ->  Seq Scan on books b
    ->  Materialize

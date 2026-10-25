@@ -103,7 +103,7 @@ t|t|t|f
 
 ```console
 $ psql -c "select amname, opcname from pg_opclass o join pg_am a on a.oid = o.opcmethod where opcname in ('array_ops','range_ops') order by amname, opcname"
- amname | opcname
+ amname |  opcname
 --------+-----------
  btree  | array_ops
  btree  | range_ops

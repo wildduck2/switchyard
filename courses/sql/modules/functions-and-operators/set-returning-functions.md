@@ -298,6 +298,7 @@ $ psql -c "select pairs(2)"
 That is another reason to keep these calls in the `FROM` clause. A function declared `RETURNS SETOF record` has no column names or types to offer, so the caller has to supply them:
 
 ```console
+$ psql -q -c "create function anon() returns setof record language sql as \$\$ select 1, 'a'::text \$\$"
 $ psql -c "select * from anon()"
 ERROR:  a column definition list is required for functions returning "record"
 LINE 1: select * from anon()

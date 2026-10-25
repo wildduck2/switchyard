@@ -31,6 +31,12 @@ Three spellings of "how many", which answer three different questions. Getting t
 Seven visits to three pages, with a missing visitor, two missing agents and one empty-string agent:
 
 ```console
+$ psql -q -c "DROP TABLE IF EXISTS visit CASCADE" -c "DROP TABLE IF EXISTS page CASCADE" \
+  -c "CREATE TABLE page (id int PRIMARY KEY, path text)" \
+  -c "CREATE TABLE visit (id int PRIMARY KEY, page_id int references page(id), visitor text, agent text)" \
+  -c "INSERT INTO page VALUES (1,'/'),(2,'/docs'),(3,'/pricing')" \
+  -c "INSERT INTO visit VALUES (1,1,'ana','cli'),(2,1,'bo',NULL),(3,2,'ana','cli'),(4,2,NULL,'web'),(5,1,'ana',''),(6,2,'bo','web'),(7,NULL,'cy','web')"
+$ psql -q -c "ANALYZE page" -c "ANALYZE visit"
 $ psql -c "select * from visit order by id"
  id | page_id | visitor | agent
 ----+---------+---------+-------
@@ -182,7 +188,7 @@ PostgreSQL does not keep a row count anywhere, so `count(*)` reads something:
 ```console
 $ psql -tAq -c "set enable_seqscan = off" -c "explain select count(*) from visit"
 Aggregate  (cost=12.26..12.27 rows=1 width=8)
-  ->  Index Only Scan using visit_page_idx on visit  (cost=0.13..12.24 rows=7 width=0)
+  ->  Index Only Scan using visit_pkey on visit  (cost=0.13..12.24 rows=7 width=0)
 ```
 
 Even with an index to scan, it reads every entry. This is a consequence of MVCC: different transactions see different numbers of rows, so a single stored counter could not be right for all of them. On a table with a hundred million rows, `SELECT count(*)` is a job, not a question.

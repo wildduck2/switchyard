@@ -310,7 +310,7 @@ t||
 
 ```console
 $ psql -tAc "select 2 = any (array[1, null]) as any_, 2 <> all (array[1, null]) as all_"
-||
+|
 ```
 
 `NOT EXISTS` has no such problem, because it asks about rows rather than about values, and that is the reason to prefer it — [[subqueries-ctes-and-sets]] goes into the rewrite.

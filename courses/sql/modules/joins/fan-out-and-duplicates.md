@@ -31,6 +31,14 @@ This is the last join lesson because it is the one that produces wrong numbers r
 Three orders, three items, three payments:
 
 ```console
+$ psql -q -c "DROP TABLE IF EXISTS items CASCADE" -c "DROP TABLE IF EXISTS payments CASCADE" -c "DROP TABLE IF EXISTS orders CASCADE" \
+  -c "CREATE TABLE orders (id int primary key, customer text)" \
+  -c "CREATE TABLE items (order_id int references orders(id), sku text, qty int, price numeric(6,2))" \
+  -c "CREATE TABLE payments (order_id int references orders(id), amount numeric(6,2))" \
+  -c "INSERT INTO orders VALUES (1,'ana'),(2,'bo'),(3,'cy')" \
+  -c "INSERT INTO items VALUES (1,'aa',2,10.00),(1,'bb',3,5.00),(2,'aa',1,7.00)" \
+  -c "INSERT INTO payments VALUES (1,20.00),(1,15.00),(2,7.00)"
+$ psql -q -c "ANALYZE orders" -c "ANALYZE items" -c "ANALYZE payments"
 $ psql -c "select * from orders order by id" -c "select * from items order by order_id, sku" -c "select * from payments order by order_id, amount"
  id | customer
 ----+----------

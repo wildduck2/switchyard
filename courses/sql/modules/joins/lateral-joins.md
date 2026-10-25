@@ -33,13 +33,19 @@ $ psql -c "select a.name, t.title from authors a, (select title from books where
 ERROR:  invalid reference to FROM-clause entry for table "a"
 LINE 1: ...ors a, (select title from books where author_id = a.id order...
                                                              ^
+DETAIL:  There is an entry for table "a", but it cannot be referenced from this part of the query.
+HINT:  To reference that table, you must mark this subquery with LATERAL.
 ```
 
 `LATERAL` lifts that restriction for one item: a subquery marked lateral may refer to anything listed before it, and is evaluated once per row of what came before. It turns the `FROM` clause into something closer to a loop.
 
-Three authors, five books, one of them with no author:
+The module's two tables again, with a page count on the books and one more of them:
 
 ```console
+$ psql -q -c "DROP TABLE IF EXISTS books CASCADE" \
+  -c "CREATE TABLE books (id int primary key, author_id int references authors(id), title text, year int, pages int)" \
+  -c "INSERT INTO books VALUES (10,1,'Tides',2019,210),(11,1,'Reefs',2021,180),(12,1,'Kelp',2023,300),(13,2,'Dunes',2020,150),(14,NULL,'Anon',2018,90)"
+$ psql -q -c "ANALYZE books"
 $ psql -c "select * from books order by id"
  id | author_id | title | year | pages
 ----+-----------+-------+------+-------
@@ -202,6 +208,7 @@ SQLite does not:
 $ sqlite3 ":memory:" "create table a (id int); insert into a values (1); select * from a cross join lateral (select 1);"
 Error: in prepare, near "select": syntax error
   select * from a cross join lateral (select 1);
+                        error here ---^
 ```
 
 In SQLite the equivalent is a correlated scalar subquery per column in the select list, or a window function, and neither does the "stop after N" trick. [[other-engines]] keeps the list.

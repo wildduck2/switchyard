@@ -237,10 +237,11 @@ $ psql -tA -F '|' -c "select count(*) filter (where n.note is null), count(*) fi
 
 "Books with no note text" is 3 and "books with no note row" is 2, and a report that asked one question and computed the other is wrong by one row. This is the same three-valued logic as [[filtering-in-depth]], met from a new direction: the join does not mark its nulls.
 
-`USING` behaves as you would expect, merging the key into a single column that is never null on either side:
+`USING` needs the column to have the same name on both sides, which `books.id` and `notes.book_id` do not. With a copy of the books keyed `book_id`, it behaves as you would expect, merging the key into a single column that is never null on either side:
 
 ```console
-$ psql -c "select * from books b left join notes n using (book_id) order by b.book_id"
+$ psql -q -c "CREATE TABLE book_key AS SELECT id AS book_id, author_id, title, year FROM books"
+$ psql -c "select * from book_key b left join notes n using (book_id) order by b.book_id"
  book_id | author_id | title | year | note
 ---------+-----------+-------+------+------
       10 |         1 | Tides | 2019 | kept

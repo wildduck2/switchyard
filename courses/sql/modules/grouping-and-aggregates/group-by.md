@@ -28,9 +28,13 @@ resources:
 
 Everything up to here returned one row per row. An aggregate returns one row per *group*, and `GROUP BY` is how you say what a group is.
 
-Eight sales, three regions, four reps, and two columns with a hole in them:
+Seven sales, three regions, four reps, and two columns with a hole in them:
 
 ```console
+$ psql -q -c "DROP TABLE IF EXISTS sale CASCADE" \
+  -c "CREATE TABLE sale (id int PRIMARY KEY, region text, rep text, amount numeric(8,2), qty int)" \
+  -c "INSERT INTO sale VALUES (1,'north','ana',100.00,2),(2,'north','bo',250.00,5),(3,'south','cy',80.00,1),(4,'south','ana',400.00,8),(5,'north','ana',120.00,3),(6,NULL,'di',60.00,1),(7,'south',NULL,90.00,2)"
+$ psql -q -c "ANALYZE sale"
 $ psql -c "select * from sale order by id"
  id | region | rep | amount | qty
 ----+--------+-----+--------+-----
@@ -263,6 +267,8 @@ Which is why an aggregate in `WHERE` is rejected outright:
 ```console
 $ psql -c "select region, count(*) from sale where count(*) > 1 group by region"
 ERROR:  aggregate functions are not allowed in WHERE
+LINE 1: select region, count(*) from sale where count(*) > 1 group b...
+                                                ^
 ```
 
 And why an aggregate inside another aggregate is too — there is only one level of grouping per query, and summing the counts of groups means grouping twice, which takes a subquery:
@@ -304,7 +310,7 @@ Without `GROUP BY` the node is a plain `Aggregate`, since there is nothing to ke
 
 ```console
 $ psql -tA -c "explain select count(*) from sale"
-Aggregate  (cost=1.09..1.10 rows=8 width=8)
+Aggregate  (cost=1.09..1.10 rows=1 width=8)
   ->  Seq Scan on sale  (cost=0.00..1.07 rows=7 width=0)
 ```
 
