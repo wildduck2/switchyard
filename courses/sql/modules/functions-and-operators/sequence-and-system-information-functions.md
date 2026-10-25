@@ -32,12 +32,12 @@ Two families that have nothing to do with each other except that both ask the se
 
 ## A sequence is a counter
 
-```console
+```console runnable
 $ psql -c "create sequence s"
 CREATE SEQUENCE
 ```
 
-```console
+```console runnable
 $ psql -c "select nextval('s'), nextval('s'), currval('s'), lastval()"
  nextval | nextval | currval | lastval
 ---------+---------+---------+---------
@@ -49,7 +49,7 @@ $ psql -c "select nextval('s'), nextval('s'), currval('s'), lastval()"
 
 That "in this session" is the whole design. Ask a fresh session:
 
-```console
+```console runnable
 $ psql -c "select currval('s')"
 ERROR:  currval of sequence "s" is not yet defined in this session
 ```
@@ -58,7 +58,7 @@ The error is not a bug to work around. `currval` is defined to return your own l
 
 ## setval, in two forms
 
-```console
+```console runnable
 $ psql -c "select setval('s', 100)"
  setval
 --------
@@ -66,7 +66,7 @@ $ psql -c "select setval('s', 100)"
 (1 row)
 ```
 
-```console
+```console runnable
 $ psql -c "select nextval('s')"
  nextval
 ---------
@@ -76,7 +76,7 @@ $ psql -c "select nextval('s')"
 
 The two-argument form sets the counter to 100 and marks it as already used, so the next value is 101. The three-argument form takes a flag saying whether the value counts as used:
 
-```console
+```console runnable
 $ psql -c "select setval('s', 200, false)"
  setval
 --------
@@ -84,7 +84,7 @@ $ psql -c "select setval('s', 200, false)"
 (1 row)
 ```
 
-```console
+```console runnable
 $ psql -c "select nextval('s')"
  nextval
 ---------
@@ -96,7 +96,7 @@ With `false`, 200 has not been handed out yet, so `nextval` returns 200 itself. 
 
 ## A rollback does not give the value back
 
-```console
+```console runnable
 $ psql -c "begin; select nextval('s'); rollback;"
 BEGIN
  nextval
@@ -107,7 +107,7 @@ BEGIN
 ROLLBACK
 ```
 
-```console
+```console runnable
 $ psql -c "select nextval('s')"
  nextval
 ---------
@@ -119,7 +119,7 @@ $ psql -c "select nextval('s')"
 
 So an id column is an identifier, not a count and not a position. A query that assumes `max(id)` equals the number of rows, or that ids are contiguous, is wrong the first time a transaction rolls back.
 
-```console
+```console runnable
 $ psql -x -c "select * from pg_sequences where sequencename = 's'"
 -[ RECORD 1 ]-+--------------------
 schemaname    | public
@@ -139,14 +139,14 @@ last_value    | 202
 
 ## The sequence behind a serial column
 
-```console
+```console runnable
 $ psql -c "create table tickets (id serial primary key, item text)"
 CREATE TABLE
 ```
 
 `serial` is not a type. It is shorthand that creates an `integer` column, creates a sequence, sets the column's default to `nextval` of that sequence, and makes the sequence owned by the column so that dropping the table drops it too. Finding its name is a function rather than a guess:
 
-```console
+```console runnable
 $ psql -c "select pg_get_serial_sequence('tickets', 'id')"
  pg_get_serial_sequence
 ------------------------
@@ -156,7 +156,7 @@ $ psql -c "select pg_get_serial_sequence('tickets', 'id')"
 
 The naming convention is `<table>_<column>_seq`, but a renamed table keeps the old sequence name, so hard-coding it is how a maintenance script breaks a year later. Ask the function.
 
-```console
+```console runnable
 $ psql -c "insert into tickets (item) values ('pen'), ('ink') returning id, item"
  id | item
 ----+------
@@ -169,14 +169,14 @@ INSERT 0 2
 
 `RETURNING` is the right way to learn the ids you just inserted: it gives you all of them, for a multi-row insert, without a second query and without `currval`. Now roll one back:
 
-```console
+```console runnable
 $ psql -c "begin; insert into tickets (item) values ('lost'); rollback;"
 BEGIN
 INSERT 0 1
 ROLLBACK
 ```
 
-```console
+```console runnable
 $ psql -c "insert into tickets (item) values ('nib') returning id"
  id
 ----
@@ -186,7 +186,7 @@ $ psql -c "insert into tickets (item) values ('nib') returning id"
 INSERT 0 1
 ```
 
-```console
+```console runnable
 $ psql -c "select id, item from tickets order by id"
  id | item
 ----+------
@@ -200,7 +200,7 @@ Three rows, highest id 4. That is the gap from the previous section, arriving in
 
 An identity column — the standard-SQL spelling, and the one [[creating-tables]] recommends — uses the same machinery with a stricter door:
 
-```console
+```console runnable
 $ psql -q -c "CREATE TABLE badges (id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY, who text)"
 $ psql -c "insert into badges (id, who) values (7, 'x')"
 ERROR:  cannot insert a non-DEFAULT value into column "id"
@@ -208,7 +208,7 @@ DETAIL:  Column "id" is an identity column defined as GENERATED ALWAYS.
 HINT:  Use OVERRIDING SYSTEM VALUE to override.
 ```
 
-```console
+```console runnable
 $ psql -c "insert into badges (id, who) overriding system value values (7, 'bo') returning id"
  id
 ----
@@ -224,12 +224,12 @@ INSERT 0 1
 
 A sequence with a cache hands each session a block of values at once, so most `nextval` calls need no lock at all:
 
-```console
+```console runnable
 $ psql -c "create sequence cs cache 10"
 CREATE SEQUENCE
 ```
 
-```console
+```console runnable
 $ psql -c "select nextval('cs'), nextval('cs')"
  nextval | nextval
 ---------+---------
@@ -239,7 +239,7 @@ $ psql -c "select nextval('cs'), nextval('cs')"
 
 That session took the block 1 to 10 and used two of them. It then exited, and the other eight are gone. A second session:
 
-```console
+```console runnable
 $ psql -c "select nextval('cs')"
  nextval
 ---------
@@ -247,7 +247,7 @@ $ psql -c "select nextval('cs')"
 (1 row)
 ```
 
-```console
+```console runnable
 $ psql -c "select last_value from pg_sequences where sequencename = 'cs'"
  last_value
 ------------
@@ -263,12 +263,12 @@ The default cache is 1, which is why `pg_sequences` showed `cache_size | 1` for 
 
 A bulk load that carries its own ids leaves the sequence behind, and the next ordinary insert collides:
 
-```console
+```console runnable
 $ psql -c "insert into tickets (id, item) values (100, 'imported')"
 INSERT 0 1
 ```
 
-```console
+```console runnable
 $ psql -c "select nextval(pg_get_serial_sequence('tickets','id'))"
  nextval
 ---------
@@ -278,7 +278,7 @@ $ psql -c "select nextval(pg_get_serial_sequence('tickets','id'))"
 
 The sequence is still at 5 while the table holds 100. The one-line fix pushes it past the largest id in the table:
 
-```console
+```console runnable
 $ psql -c "select setval(pg_get_serial_sequence('tickets','id'), (select max(id) from tickets))"
  setval
 --------
@@ -286,7 +286,7 @@ $ psql -c "select setval(pg_get_serial_sequence('tickets','id'), (select max(id)
 (1 row)
 ```
 
-```console
+```console runnable
 $ psql -c "insert into tickets (item) values ('after') returning id"
  id
 -----
@@ -300,7 +300,7 @@ Two-argument `setval`, because 100 *has* been used. On an empty table `max(id)` 
 
 That silence is worth knowing in general: `pg_get_serial_sequence` returns null for a column with no sequence, and the sequence functions accept null and return null rather than complaining.
 
-```console
+```console runnable
 $ psql -c "select pg_get_serial_sequence('tickets','item') is null, nextval(null::regclass) is null"
  ?column? | ?column?
 ----------+----------
@@ -310,7 +310,7 @@ $ psql -c "select pg_get_serial_sequence('tickets','item') is null, nextval(null
 
 ## Who am I, where am I
 
-```console
+```console runnable
 $ psql -x -c "select current_catalog, current_database(), current_schema(), current_schemas(true), current_user, session_user, current_role, user"
 -[ RECORD 1 ]----+--------------------
 current_catalog  | learner
@@ -327,12 +327,12 @@ Several of those are the same thing under different spellings, and the duplicati
 
 `current_user` and `session_user` differ only after a `SET ROLE` or inside a `SECURITY DEFINER` function: `session_user` is who logged in, `current_user` is who the server is checking privileges against right now. [[roles-and-security]] is where that distinction earns its keep.
 
-```console
+```console runnable
 $ psql -tAc "select version()"
 PostgreSQL 18.6 (Ubuntu 18.6-0ubuntu0.26.04.1) on aarch64-unknown-linux-gnu, compiled by gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, 64-bit
 ```
 
-```console
+```console runnable
 $ psql -tAc "select pg_backend_pid() > 0, inet_server_addr() is null, current_setting('server_version')"
 t|t|18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)
 ```
@@ -341,28 +341,28 @@ t|t|18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)
 
 ## current_setting and set_config
 
-```console
+```console runnable
 $ psql -tAc "select current_setting('search_path'), current_setting('TimeZone')"
 "$user", public|Etc/UTC
 ```
 
 Every setting in [[configuration]] is readable this way, and the name is case-insensitive. An unknown name is an error:
 
-```console
+```console runnable
 $ psql -tAc "select current_setting('nosuch.setting')"
 ERROR:  unrecognized configuration parameter "nosuch.setting"
 ```
 
 unless you pass the second argument, which turns a missing setting into null:
 
-```console
+```console runnable
 $ psql -tAc "select current_setting('nosuch.setting', true) is null"
 t
 ```
 
 `set_config` is the function spelling of `SET`, and it returns the value it set:
 
-```console
+```console runnable
 $ psql -tAc "select set_config('statement_timeout', '5s', false), current_setting('statement_timeout')"
 5s|5s
 ```
@@ -373,7 +373,7 @@ The third argument is `is_local`: `true` makes the change last until the end of 
 
 `pg_typeof` answers what a value's type actually is, which is how you settle an argument about integer division or an unexpected cast:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select pg_typeof(1), pg_typeof(1.0), pg_typeof('a'), pg_typeof('a'::text), pg_typeof(now()), pg_typeof(array[1,2]), pg_typeof(null)"
 integer|numeric|unknown|text|timestamp with time zone|integer[]|unknown
 ```
@@ -382,7 +382,7 @@ Two of those read `unknown`, and that is the real lesson: a bare quoted literal 
 
 `format_type` goes the other way, turning a type's internal identifier and modifier back into the name you would write:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select format_type('numeric'::regtype, 655366), format_type('varchar'::regtype, 24), format_type('int4'::regtype, null)"
 numeric(10,2)|character varying(20)|integer
 ```
@@ -393,7 +393,7 @@ The second argument is the packed type modifier the catalog stores, and the thir
 
 These reconstruct SQL text from the catalog. They are how `psql` builds its output, and they are available to you for the same purpose:
 
-```console
+```console runnable
 $ psql -q -c "CREATE TABLE t1 (id serial PRIMARY KEY, v text)" \
   -c "CREATE VIEW v1 AS SELECT id, v FROM t1 WHERE id > 1" \
   -c "CREATE FUNCTION add2(a int, b int) RETURNS int LANGUAGE sql IMMUTABLE AS \$\$select a + b\$\$" \
@@ -411,7 +411,7 @@ $ psql -c "select pg_get_viewdef('v1'::regclass, true)"
 
 The `true` asks for the pretty-printed form, and the trailing `+` marks a line continuation inside one value, not part of the text. Note that the definition has been re-rendered from the parse tree rather than stored verbatim: your original formatting and any comments are gone, which is why a view definition belongs in version control rather than only in the database.
 
-```console
+```console runnable
 $ psql -c "select pg_get_indexdef('t1_pkey'::regclass)"
                       pg_get_indexdef
 -----------------------------------------------------------
@@ -419,13 +419,13 @@ $ psql -c "select pg_get_indexdef('t1_pkey'::regclass)"
 (1 row)
 ```
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select conname, pg_get_constraintdef(oid) from pg_constraint where conrelid = 't1'::regclass"
 t1_id_not_null|NOT NULL id
 t1_pkey|PRIMARY KEY (id)
 ```
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select a.attname, pg_get_expr(d.adbin, d.adrelid) from pg_attrdef d join pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum where d.adrelid = 't1'::regclass"
 id|nextval('t1_id_seq'::regclass)
 ```
@@ -434,12 +434,12 @@ id|nextval('t1_id_seq'::regclass)
 
 For functions there are four:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select pg_get_function_arguments('add2'::regproc), pg_get_function_result('add2'::regproc), pg_get_function_identity_arguments('add2'::regproc)"
 a integer, b integer|integer|a integer, b integer
 ```
 
-```console
+```console runnable
 $ psql -c "select pg_get_functiondef('add2'::regproc)"
                       pg_get_functiondef
 --------------------------------------------------------------
@@ -458,28 +458,28 @@ $ psql -c "select pg_get_functiondef('add2'::regproc)"
 
 A `regclass` cast turns a name into an object and raises if it does not exist. `to_regclass` is the same lookup that returns null instead:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select to_regclass('t1'), to_regclass('nosuch') is null, 't1'::regclass::oid > 0"
 t1|t|t
 ```
 
 That makes `to_regclass('x') is not null` the clean way to ask whether a table exists, with no catalog query and no exception handling.
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select has_table_privilege('t1','select'), has_table_privilege('t1','truncate'), has_schema_privilege('public','create'), pg_has_role(current_user,'member')"
 t|t|t|t
 ```
 
 These answer the question an application actually has — "may I do this?" — including privileges inherited through roles, which reading `pg_class.relacl` by hand would miss.
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select obj_description('t1'::regclass, 'pg_class'), col_description('t1'::regclass, 2)"
 a demo table|the value
 ```
 
 `obj_description` and `col_description` read back what `COMMENT ON` stored, which is where a data dictionary generator gets its text.
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select catcode, catdesc from pg_get_keywords() where word = 'select'"
 R|reserved
 ```
@@ -490,13 +490,13 @@ R|reserved
 
 SQLite's counter is the rowid, and `AUTOINCREMENT` adds a stricter version that never reuses a value, recorded in a table you can read:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "create table t (id integer primary key autoincrement, v text); insert into t (v) values ('a'),('b'); select last_insert_rowid(); select name, seq from sqlite_sequence;"
 2
 t|2
 ```
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "select typeof(1), typeof(1.0), typeof('a'), typeof(null), typeof(x'00');"
 integer|real|text|null|blob
 ```
@@ -505,7 +505,7 @@ SQLite's `typeof` reports the *value's* storage class rather than the column's d
 
 MySQL uses `AUTO_INCREMENT` and `LAST_INSERT_ID()`, and the difference from the other two is worth memorising:
 
-```console
+```console runnable
 $ mysql learner -N -B -e "drop table if exists t; create table t (id int auto_increment primary key, v text); insert into t (v) values ('a'),('b'); select last_insert_id()"
 1
 ```
@@ -514,7 +514,7 @@ Two rows inserted, and `LAST_INSERT_ID()` returns **1** — the *first* id the s
 
 The gap after a rollback is universal:
 
-```console
+```console runnable
 $ mysql learner -N -B -e "insert into t (v) values ('c'); start transaction; insert into t (v) values ('x'); rollback; insert into t (v) values ('d'); select id, v from t order by id"
 1	a
 2	b
@@ -522,7 +522,7 @@ $ mysql learner -N -B -e "insert into t (v) values ('c'); start transaction; ins
 5	d
 ```
 
-```console
+```console runnable
 $ mysql learner -N -B -e "select version(), database(), user(), current_user()"
 8.4.11-0ubuntu0.26.04.1	learner	learner@localhost	learner@localhost
 ```

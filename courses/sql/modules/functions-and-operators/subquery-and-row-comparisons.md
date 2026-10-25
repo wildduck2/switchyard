@@ -30,7 +30,7 @@ resources:
 
 Four ways to ask a question of another query, and they differ in two places that matter: what they answer for an empty set, and what the planner can do with them. A fifth, the scalar subquery, is not a comparison at all but belongs here because it sits in the same place and fails differently. The fixture for this lesson is two small tables, one of which has a null in its foreign key:
 
-```console
+```console runnable
 $ psql -c "create table customers (id int primary key, name text); create table orders (id int, customer_id int, total numeric); insert into customers values (1,'ana'),(2,'bo'),(3,'cy'); insert into orders values (10,1,25),(11,1,40),(12,2,15),(13,null,5)"
 CREATE TABLE
 CREATE TABLE
@@ -45,21 +45,21 @@ Ana has two orders, Bo has one, Cy has none, and one order has no customer at al
 
 `EXISTS` asks one question: did the subquery produce at least one row? Nothing about the row is used, which is why the convention is `select 1` and why anything at all would do:
 
-```console
+```console runnable
 $ psql -tAc "select exists (select 1/0 where false) as safe, exists (select null) as selects_null"
 f|t
 ```
 
 The first column would raise if the division were evaluated, and it is not, because no row is produced. The second selects a null and is still true — `EXISTS` counts rows, not values. That makes it the one comparison here that cannot be confused by a null.
 
-```console
+```console runnable
 $ psql -tAc "select exists (select 1 where false) as e, not exists (select 1 where false) as ne, exists (select 1) as e2"
 f|t|t
 ```
 
 Correlated, it is the standard "has any" query:
 
-```console
+```console runnable
 $ psql -c "select c.name from customers c where exists (select 1 from orders o where o.customer_id = c.id) order by c.name"
  name
 ------
@@ -70,7 +70,7 @@ $ psql -c "select c.name from customers c where exists (select 1 from orders o w
 
 and negated, the standard "has none":
 
-```console
+```console runnable
 $ psql -c "select c.name from customers c where not exists (select 1 from orders o where o.customer_id = c.id) order by c.name"
  name
 ------
@@ -82,19 +82,19 @@ $ psql -c "select c.name from customers c where not exists (select 1 from orders
 
 `x IN (subquery)` is exactly `x = ANY (subquery)`. `ANY` takes any comparison operator, and `SOME` is a synonym for it:
 
-```console
+```console runnable
 $ psql -tAc "select 3 > any (values (1),(5)) as gt_any, 3 > all (values (1),(5)) as gt_all, 3 >= all (values (1),(3)) as ge_all"
 t|f|t
 ```
 
-```console
+```console runnable
 $ psql -tAc "select 3 > some (values (1),(5))"
 t
 ```
 
 The empty set is where they part company, and the answers are not arbitrary — they follow from `ANY` being an OR over the rows and `ALL` being an AND:
 
-```console
+```console runnable
 $ psql -tAc "select 1 in (select 1 where false) as in_, 1 = any (select 1 where false) as any_, 1 <> all (select 1 where false) as all_, 1 > all (select 1 where false) as gt_all"
 f|f|t|t
 ```
@@ -105,19 +105,19 @@ An OR of nothing is false; an AND of nothing is true. So a filter written as `<>
 
 With a null among the values, `IN` and `ALL` go to unknown rather than to false, and `WHERE` keeps only what is true:
 
-```console
+```console runnable
 $ psql -tAc "select (1 in (select unnest(array[2, null]))) is null as in_null, (1 <> all (select unnest(array[2, null]))) is null as all_null, not exists (select 1 from unnest(array[2, null]) u where u = 1) as ne"
 t|t|t
 ```
 
 On the real tables, with one order whose `customer_id` is null:
 
-```console
+```console runnable
 $ psql -tAc "select count(*) from customers c where c.id not in (select o.customer_id from orders o)"
 0
 ```
 
-```console
+```console runnable
 $ psql -tAc "select count(*) from customers c where not exists (select 1 from orders o where o.customer_id = c.id)"
 1
 ```
@@ -130,7 +130,7 @@ If you must keep `NOT IN`, the honest spelling adds the condition you are relyin
 
 The difference is not only about nulls. Ask for the plan of all four:
 
-```console
+```console runnable
 $ psql -c "explain (costs off) select c.name from customers c where exists (select 1 from orders o where o.customer_id = c.id)"
              QUERY PLAN
 -------------------------------------
@@ -142,7 +142,7 @@ $ psql -c "explain (costs off) select c.name from customers c where exists (sele
 (5 rows)
 ```
 
-```console
+```console runnable
 $ psql -c "explain (costs off) select c.name from customers c where c.id in (select o.customer_id from orders o)"
              QUERY PLAN
 -------------------------------------
@@ -156,7 +156,7 @@ $ psql -c "explain (costs off) select c.name from customers c where c.id in (sel
 
 Identical. `EXISTS` and `IN` are both turned into a **semi join**: a join that stops at the first match on the right and emits each left row at most once. There is no performance argument between them in PostgreSQL; write whichever reads better, which is `EXISTS` when the subquery is correlated and `IN` when it is a plain list of values.
 
-```console
+```console runnable
 $ psql -c "explain (costs off) select c.name from customers c where not exists (select 1 from orders o where o.customer_id = c.id)"
              QUERY PLAN
 -------------------------------------
@@ -170,7 +170,7 @@ $ psql -c "explain (costs off) select c.name from customers c where not exists (
 
 An **anti join** — the mirror image, emitting left rows with no match. And then:
 
-```console
+```console runnable
 $ psql -c "explain (costs off) select c.name from customers c where c.id not in (select o.customer_id from orders o)"
                       QUERY PLAN
 ------------------------------------------------------
@@ -187,19 +187,19 @@ No join at all. `NOT IN` is stuck as a filter with a sub-plan, because the three
 
 `IN` takes a row on the left, which is the clean way to compare a pair:
 
-```console
+```console runnable
 $ psql -tAc "select (1, 'a') in (select 1, 'a') as pair, (1, 'a') in (select 2, 'a') as other"
 t|f
 ```
 
 A row constructor can be compared against a subquery with the ordering operators too, and the comparison is lexicographic — first field, then second only if the first ties:
 
-```console
+```console runnable
 $ psql -tAc "select row(1, 2) = (select 1, 2) as eq, row(1, 2) < (select 1, 3) as lt"
 t|t
 ```
 
-```console
+```console runnable
 $ psql -tAc "select (1, 'a') = any (values (1,'a'), (2,'b')) as present"
 t
 ```
@@ -210,14 +210,14 @@ That lexicographic row comparison is what keyset pagination is built on: `where 
 
 A subquery in a value position must produce one row and one column. No rows is not an error — it is null:
 
-```console
+```console runnable
 $ psql -tAc "select (select 1 where false) is null"
 t
 ```
 
 Two rows is:
 
-```console
+```console runnable
 $ psql -tAc "select (select g from generate_series(1,2) g)"
 ERROR:  more than one row returned by a subquery used as an expression
 ```
@@ -226,7 +226,7 @@ That error arrives at runtime, on the day the data first has two matching rows, 
 
 The common use is a per-row aggregate:
 
-```console
+```console runnable
 $ psql -tAc "select c.name, (select count(*) from orders o where o.customer_id = c.id) as n from customers c order by c.name"
 ana|2
 bo|1
@@ -235,7 +235,7 @@ cy|0
 
 Note that Cy gets 0, not null: `count` over no rows is 0, and the subquery did return a row. A subquery selecting a value rather than an aggregate gives null instead:
 
-```console
+```console runnable
 $ psql -tAc "select c.name, (select o.total from orders o where o.customer_id = c.id order by o.total desc limit 1) as biggest from customers c order by c.name"
 ana|40
 bo|15
@@ -244,7 +244,7 @@ cy|
 
 A `LATERAL` join does the same job and scales better when you want several values from the same subquery, because it is computed once rather than once per output column:
 
-```console
+```console runnable
 $ psql -tAc "select c.name, o.n from customers c left join lateral (select count(*) as n from orders o where o.customer_id = c.id) o on true order by c.name"
 ana|2
 bo|1
@@ -255,7 +255,7 @@ cy|0
 
 The same expressions work wherever a condition does, and `EXISTS` is how a delete finds orphans:
 
-```console
+```console runnable
 $ psql -c "delete from orders o where not exists (select 1 from customers c where c.id = o.customer_id); select count(*) from orders"
 DELETE 1
  count
@@ -266,7 +266,7 @@ DELETE 1
 
 The deleted row is the one with the null `customer_id` — `not exists` found no matching customer for it, as it would for any value with no match. And a correlated subquery fills a column:
 
-```console
+```console runnable
 $ psql -tAc "alter table customers add column n int; update customers c set n = (select count(*) from orders o where o.customer_id = c.id); select string_agg(name || '=' || n, ',' order by name) from customers"
 ALTER TABLE
 UPDATE 3
@@ -279,27 +279,27 @@ Writing that as `UPDATE … FROM` with a join instead would leave Cy's `n` as nu
 
 All three agree on the empty set and on the null:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "select exists (select 1 where 0), 1 in (select 1 where 0), 1 not in (select 1 where 0);"
 0|0|1
 ```
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "with t(v) as (values (2),(null)) select 1 not in (select v from t) is null, not exists (select 1 from t where v = 1);"
 1|1
 ```
 
-```console
+```console runnable
 $ mysql learner -N -B -e "select exists (select 1 from dual where 0) as a, 1 in (select 1 from dual where 0) as b, 1 not in (select 1 from dual where 0) as c"
 0	0	1
 ```
 
-```console
+```console runnable
 $ mysql learner -N -B -e "select (1 not in (select v from (select 2 as v union all select null) t)) is null as a"
 1
 ```
 
-```console
+```console runnable
 $ mysql learner -N -B -e "select 3 > any (select v from (select 1 as v union all select 5) t) as a, 3 > all (select v from (select 1 as v union all select 5) t) as b"
 1	0
 ```

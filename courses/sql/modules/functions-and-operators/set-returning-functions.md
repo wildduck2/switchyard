@@ -33,7 +33,7 @@ Most functions take values and return one value. A set-returning function takes 
 
 ## generate_series
 
-```console
+```console runnable
 $ psql -c "select * from generate_series(1,5) as g"
  g
 ---
@@ -47,7 +47,7 @@ $ psql -c "select * from generate_series(1,5) as g"
 
 Both ends are included. A third argument is the step, and a negative one counts down:
 
-```console
+```console runnable
 $ psql -tAc "select (select string_agg(g::text,',') from generate_series(1,10,3) g), (select string_agg(g::text,',') from generate_series(5,1,-2) g), (select count(*) from generate_series(5,1) g)"
 1,4,7,10|5,3,1|0
 ```
@@ -56,14 +56,14 @@ The third column is the trap: `generate_series(5,1)` with the default step of 1 
 
 There is a `numeric` form, and the step's scale carries into the output:
 
-```console
+```console runnable
 $ psql -tAc "select string_agg(g::text,',') from generate_series(0::numeric, 1::numeric, 0.25) g"
 0,0.25,0.50,0.75,1.00
 ```
 
 The timestamp forms were the subject of the date and time lesson; the whole family, with the two array functions, is:
 
-```console
+```console runnable
 $ psql -tAc "select distinct proname from pg_proc where proretset and proname in ('string_to_table','regexp_split_to_table','regexp_matches','json_array_elements','jsonb_each','unnest','generate_series','generate_subscripts') order by proname"
 generate_series
 generate_subscripts
@@ -79,14 +79,14 @@ unnest
 
 Two text ones are worth knowing here because they save a round trip through an array:
 
-```console
+```console runnable
 $ psql -tAc "select (select string_agg(x,'-') from string_to_table('a,b,c', ',') as x), (select string_agg(x,'-') from regexp_split_to_table('a1b22c', '[0-9]+') as x)"
 a-b-c|a-b-c
 ```
 
 And `regexp_matches` returns a set only with the `g` flag, which catches people out — without it the call returns at most one row:
 
-```console
+```console runnable
 $ psql -tAc "select (select count(*) from regexp_matches('a1b22c', '[0-9]+', 'g')), (select count(*) from regexp_matches('a1b22c', '[0-9]+'))"
 2|1
 ```
@@ -95,7 +95,7 @@ $ psql -tAc "select (select count(*) from regexp_matches('a1b22c', '[0-9]+', 'g'
 
 The `FROM` clause is the natural place. A set-returning function there is a table, and gets an alias like one. It may also appear in the select list, which is a PostgreSQL extension and the source of most of the surprises below. It may **not** appear in `WHERE`:
 
-```console
+```console runnable
 $ psql -tAc "select count(*) from generate_series(1,3) g where generate_series(1,2) = 1"
 ERROR:  set-returning functions are not allowed in WHERE
 LINE 1: select count(*) from generate_series(1,3) g where generate_s...
@@ -104,7 +104,7 @@ LINE 1: select count(*) from generate_series(1,3) g where generate_s...
 
 nor as the argument of an aggregate:
 
-```console
+```console runnable
 $ psql -tAc "select sum(generate_series(1,3))"
 ERROR:  aggregate function calls cannot contain set-returning function calls
 LINE 1: select sum(generate_series(1,3))
@@ -118,7 +118,7 @@ The hint is the right advice for both: put the call in the `FROM` clause, give i
 
 This is the behaviour that changed in PostgreSQL 10, and it is worth seeing the two side by side. In the select list, several set-returning functions run in **lock step** — row 1 of each together, row 2 of each together — and the shorter ones are padded with nulls:
 
-```console
+```console runnable
 $ psql -c "select unnest(array[1,2,3]) as a, unnest(array['x','y']) as b"
  a | b
 ---+---
@@ -130,7 +130,7 @@ $ psql -c "select unnest(array[1,2,3]) as a, unnest(array['x','y']) as b"
 
 Three rows, not six. Put the same two in the `FROM` clause and you get what a `FROM` clause always gives — a cross product:
 
-```console
+```console runnable
 $ psql -c "select a, b from unnest(array[1,2,3]) as a, unnest(array['x','y']) as b order by a, b"
  a | b
 ---+---
@@ -143,7 +143,7 @@ $ psql -c "select a, b from unnest(array[1,2,3]) as a, unnest(array['x','y']) as
 (6 rows)
 ```
 
-```console
+```console runnable
 $ psql -tAc "select (select count(*) from (select unnest(array[1,2,3]) as a, unnest(array['x','y']) as b) s) as select_list, (select count(*) from unnest(array[1,2,3]) as a, unnest(array['x','y']) as b) as from_clause"
 3|6
 ```
@@ -152,7 +152,7 @@ Before PostgreSQL 10 the select-list form produced rows up to the least common m
 
 When a set-returning function sits beside ordinary columns in the select list, the ordinary columns are repeated for each row it produces:
 
-```console
+```console runnable
 $ psql -c "select n, unnest(array['a','b']) as letter from generate_series(1,2) n"
  n | letter
 ---+--------
@@ -167,7 +167,7 @@ $ psql -c "select n, unnest(array['a','b']) as letter from generate_series(1,2) 
 
 If you want the lock-step pairing in the `FROM` clause — where it can have an alias and be joined to — `ROWS FROM` is the spelling:
 
-```console
+```console runnable
 $ psql -c "select * from rows from (generate_series(1,3), unnest(array['x','y'])) as t(a, b)"
  a | b
 ---+---
@@ -179,7 +179,7 @@ $ psql -c "select * from rows from (generate_series(1,3), unnest(array['x','y'])
 
 And `WITH ORDINALITY` numbers the rows, which is how you keep an order that the function produced but SQL does not otherwise promise to preserve:
 
-```console
+```console runnable
 $ psql -c "select * from rows from (unnest(array['a','b']), generate_series(10,11)) with ordinality as t(letter, n, ord)"
  letter | n  | ord
 --------+----+-----
@@ -194,7 +194,7 @@ The ordinality column comes last and is named in the alias after the function's 
 
 A function in the `FROM` clause cannot normally see the other tables there — a `FROM` list is evaluated as a product, with no left-to-right dependency. `LATERAL` lifts that, and for a plain function call it is implicit, so both of these work and mean the same thing:
 
-```console
+```console runnable
 $ psql -c "create table baskets (id int, items text[]); insert into baskets values (1, array['apple','pear']), (2, array['fig']); select b.id, i.item from baskets b, lateral unnest(b.items) as i(item) order by b.id, i.item"
 CREATE TABLE
 INSERT 0 2
@@ -206,7 +206,7 @@ INSERT 0 2
 (3 rows)
 ```
 
-```console
+```console runnable
 $ psql -c "select b.id, i.item from baskets b, unnest(b.items) as i(item) order by b.id, i.item"
  id | item
 ----+-------
@@ -220,14 +220,14 @@ Writing `LATERAL` anyway is good manners: it tells the reader that the right-han
 
 The important part is what happens to a row whose array is empty. A comma join drops it, because the function produced no rows to pair it with:
 
-```console
+```console runnable
 $ psql -tAc "select count(*) from baskets b, unnest(b.items) as i(item)"
 3
 ```
 
 Three rows, with a third basket in the table. `LEFT JOIN LATERAL … ON TRUE` keeps it, with nulls for the function's columns, which is almost always what a report wants:
 
-```console
+```console runnable
 $ psql -c "insert into baskets values (3, '{}'); select b.id, i.item from baskets b left join lateral unnest(b.items) as i(item) on true order by b.id, i.item"
 INSERT 0 1
  id | item
@@ -245,7 +245,7 @@ The `ON TRUE` is not decoration: a `LEFT JOIN` needs a condition, and the correl
 
 The reason `generate_series` is in every reporting query is that a table only has rows for the days something happened, and a report needs a row for every day:
 
-```console
+```console runnable
 $ psql -c "create table hits (day date, n int); insert into hits values ('2026-03-01', 4), ('2026-03-03', 9); select d::date as day, coalesce(h.n, 0) as n from generate_series(date '2026-03-01', date '2026-03-04', interval '1 day') d left join hits h on h.day = d::date order by 1"
 CREATE TABLE
 INSERT 0 2
@@ -264,7 +264,7 @@ Note the `d::date` on both sides. `generate_series` over dates returns `timestam
 
 A function declared `RETURNS TABLE` is a set-returning function with named columns, and reads in the `FROM` clause exactly like one of the built-ins:
 
-```console
+```console runnable
 $ psql -c "create function pairs(n int) returns table (i int, sq int) language sql as \$\$ select g, g*g from generate_series(1, n) g \$\$; select * from pairs(3)"
 CREATE FUNCTION
  i | sq
@@ -275,7 +275,7 @@ CREATE FUNCTION
 (3 rows)
 ```
 
-```console
+```console runnable
 $ psql -c "select i, sq from pairs(3) where sq > 1"
  i | sq
 ---+----
@@ -286,7 +286,7 @@ $ psql -c "select i, sq from pairs(3) where sq > 1"
 
 In the select list the same function gives one column of composite type rather than two columns:
 
-```console
+```console runnable
 $ psql -c "select pairs(2)"
  pairs
 -------
@@ -297,7 +297,7 @@ $ psql -c "select pairs(2)"
 
 That is another reason to keep these calls in the `FROM` clause. A function declared `RETURNS SETOF record` has no column names or types to offer, so the caller has to supply them:
 
-```console
+```console runnable
 $ psql -q -c "create function anon() returns setof record language sql as \$\$ select 1, 'a'::text \$\$"
 $ psql -c "select * from anon()"
 ERROR:  a column definition list is required for functions returning "record"
@@ -305,7 +305,7 @@ LINE 1: select * from anon()
                       ^
 ```
 
-```console
+```console runnable
 $ psql -c "select * from anon() as t(a int, b text)"
  a | b
 ---+---
@@ -319,19 +319,19 @@ $ psql -c "select * from anon() as t(a int, b text)"
 
 Neither has `generate_series`. Both have recursive common table expressions, which is how a series of integers is produced there:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "with recursive s(n) as (select 1 union all select n+1 from s where n < 5) select group_concat(n, ',') from s;"
 1,2,3,4,5
 ```
 
-```console
+```console runnable
 $ mysql learner -N -B -e "with recursive s(n) as (select 1 union all select n+1 from s where n < 5) select group_concat(n order by n) from s"
 1,2,3,4,5
 ```
 
 That works in PostgreSQL too — [[subqueries-ctes-and-sets]] has the recursive form — and is the portable spelling when a query has to run on all three. For turning a collection into rows, SQLite has `json_each`, whose `key` is the zero-based index:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "select key, value from json_each('[10,20]');"
 0|10
 1|20
@@ -339,7 +339,7 @@ $ sqlite3 ":memory:" "select key, value from json_each('[10,20]');"
 
 and MySQL has `JSON_TABLE`, which is the SQL standard's spelling and the most verbose of the three:
 
-```console
+```console runnable
 $ mysql learner -N -B -e "select v from json_table('[10,20]', '\$[*]' columns (v int path '\$')) as t"
 10
 20

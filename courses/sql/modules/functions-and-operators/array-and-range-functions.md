@@ -35,7 +35,7 @@ Two of PostgreSQL's types hold more than one value in a column: an array, which 
 
 Two spellings, the constructor and the literal:
 
-```console
+```console runnable
 $ psql -tAc "select array[1,2,3]::text, '{1,2,3}'::int[]::text, array[[1,2],[3,4]]::text"
 {1,2,3}|{1,2,3}|{{1,2},{3,4}}
 ```
@@ -44,14 +44,14 @@ The constructor takes expressions; the literal is a string and needs a type to c
 
 Subscripts start at 1, which is unusual in a world of zero-based languages, and the functions that report the bounds take the dimension as an argument:
 
-```console
+```console runnable
 $ psql -tAc "select array_lower(array[1,2,3],1), array_upper(array[1,2,3],1), array_length(array[1,2,3],1), array_ndims(array[[1,2],[3,4]]), cardinality(array[[1,2],[3,4]])"
 1|3|3|2|4
 ```
 
 `array_length` is per dimension; `cardinality` is the total number of elements across all of them, which is 4 for a two-by-two. The one-based start is a convention and not a rule — an array can be built with any lower bound, and then your loops are wrong:
 
-```console
+```console runnable
 $ psql -tAc "select array_dims(array[1,2,3]), array_dims('[5:7]={1,2,3}'::int[]), array_lower('[5:7]={1,2,3}'::int[],1)"
 [1:3]|[5:7]|5
 ```
@@ -60,7 +60,7 @@ That is why code that walks an array should use `generate_subscripts` or `array_
 
 ## Reaching in
 
-```console
+```console runnable
 $ psql -tAc "select (array[10,20,30])[2], (array[10,20,30])[2:3]::text, (array[10,20,30])[5] is null, (array[10,20,30])[2:9]::text"
 20|{20,30}|t|{20,30}
 ```
@@ -69,14 +69,14 @@ Four behaviours worth keeping. A subscript gives the element. A slice gives an a
 
 ## Changing one
 
-```console
+```console runnable
 $ psql -tAc "select array_append(array[1,2],3)::text, array_prepend(0,array[1,2])::text, array_cat(array[1,2],array[3])::text, (array[1,2] || 3)::text, (0 || array[1,2])::text, (array[1] || array[2])::text"
 {1,2,3}|{0,1,2}|{1,2,3}|{1,2,3}|{0,1,2}|{1,2}
 ```
 
 The `||` operator does all three jobs — element on the right, element on the left, or two arrays — and works out which from the types. Nothing is modified in place; each call returns a new array, which matters when the array is a column and you are writing an `UPDATE`.
 
-```console
+```console runnable
 $ psql -tAc "select array_remove(array[1,2,2,3],2)::text, array_replace(array[1,2,2,3],2,9)::text, array_remove(array[1,null,3],null)::text"
 {1,3}|{1,9,9,3}|{1,3}
 ```
@@ -85,7 +85,7 @@ $ psql -tAc "select array_remove(array[1,2,2,3],2)::text, array_replace(array[1,
 
 ## Searching one
 
-```console
+```console runnable
 $ psql -tAc "select array_position(array['a','b','c','b'],'b'), array_position(array['a','b','c','b'],'b',3), array_positions(array['a','b','c','b'],'b')::text, array_position(array['a'],'z') is null"
 2|4|{2,4}|t
 ```
@@ -94,14 +94,14 @@ $ psql -tAc "select array_position(array['a','b','c','b'],'b'), array_position(a
 
 For "is it in there at all", the operators are better, because an index can answer them:
 
-```console
+```console runnable
 $ psql -tAc "select array[1,2] <@ array[1,2,3] as contained, array[1,2,3] @> array[2] as contains, array[1,2] && array[2,5] as overlap, array[1,2] && array[5] as no_overlap"
 t|t|t|f
 ```
 
 `@>` contains, `<@` is contained by, `&&` overlaps. A GIN index on an array column indexes the elements and answers all three:
 
-```console
+```console runnable
 $ psql -c "select amname, opcname from pg_opclass o join pg_am a on a.oid = o.opcmethod where opcname in ('array_ops','range_ops') order by amname, opcname"
  amname |  opcname
 --------+-----------
@@ -117,7 +117,7 @@ $ psql -c "select amname, opcname from pg_opclass o join pg_am a on a.oid = o.op
 
 The B-tree entry is for ordering whole arrays, which is element-by-element and lexicographic:
 
-```console
+```console runnable
 $ psql -tAc "select array[1,2] = array[1,2] as eq, array[1,2] < array[1,3] as lt, array[1,2] < array[1,2,0] as prefix"
 t|t|t
 ```
@@ -128,7 +128,7 @@ A shorter array sorts before a longer one that starts with it, exactly as text d
 
 `unnest` turns an array into rows, and is a set-returning function, so its natural home is the `FROM` clause:
 
-```console
+```console runnable
 $ psql -c "select * from unnest(array['a','b','c']) as t(letter)"
  letter
 --------
@@ -140,7 +140,7 @@ $ psql -c "select * from unnest(array['a','b','c']) as t(letter)"
 
 `WITH ORDINALITY` adds the position, which is how you keep an array's order after turning it into rows:
 
-```console
+```console runnable
 $ psql -c "select * from unnest(array['a','b','c']) with ordinality as t(letter, n)"
  letter | n
 --------+---
@@ -152,7 +152,7 @@ $ psql -c "select * from unnest(array['a','b','c']) with ordinality as t(letter,
 
 That is not the same as the subscript when the array has a non-standard lower bound — ordinality always counts from 1. For the real subscripts, `generate_subscripts`:
 
-```console
+```console runnable
 $ psql -tAc "select generate_subscripts(array['a','b','c'], 1) as i"
 1
 2
@@ -161,7 +161,7 @@ $ psql -tAc "select generate_subscripts(array['a','b','c'], 1) as i"
 
 `unnest` is also the one function that takes several arrays and lines them up column-wise, padding the short ones with nulls:
 
-```console
+```console runnable
 $ psql -c "select * from unnest(array['a','b','c'], array[1,2]) as t(letter, n)"
  letter | n
 --------+---
@@ -173,28 +173,28 @@ $ psql -c "select * from unnest(array['a','b','c'], array[1,2]) as t(letter, n)"
 
 It flattens every dimension rather than giving you rows of sub-arrays:
 
-```console
+```console runnable
 $ psql -tAc "select count(*) from unnest(array[[1,2],[3,4]])"
 4
 ```
 
 And `array_agg` is the way back, with an `ORDER BY` inside the call when the order matters:
 
-```console
+```console runnable
 $ psql -tAc "select array_agg(x order by x)::text from unnest(array[3,1,2]) as x"
 {1,2,3}
 ```
 
 It keeps nulls, where `string_agg` drops them, which is the difference that decides between the two:
 
-```console
+```console runnable
 $ psql -tAc "select array_agg(v)::text, string_agg(v, ',') from unnest(array['a',null,'c']) as v"
 {a,NULL,c}|a,c
 ```
 
 Text and arrays convert both ways, and the null handling is an argument rather than a rule:
 
-```console
+```console runnable
 $ psql -tAc "select string_to_array('a,b,,c', ',')::text, string_to_array('a,b,,c', ',', '')::text, array_to_string(array['a',null,'c'], '-'), array_to_string(array['a',null,'c'], '-', 'X')"
 {a,b,"",c}|{a,b,NULL,c}|a-c|a-X-c
 ```
@@ -205,12 +205,12 @@ The third argument is the string that means null: give `string_to_array` an empt
 
 `IN` over a list is shorthand for `= ANY` over an array, and the array form is the one to use when the values come from a parameter, because a driver can bind one array where it cannot bind a list:
 
-```console
+```console runnable
 $ psql -tAc "select 3 in (1,2,3), 3 = any (array[1,2,3])"
 t|t
 ```
 
-```console
+```console runnable
 $ psql -tAc "select 3 = any (array[1,2,3]) as present, 3 > all (array[1,2]) as bigger, 3 = any ('{}'::int[]) as empty_any, 3 <> all ('{}'::int[]) as empty_all"
 t|t|f|t
 ```
@@ -221,7 +221,7 @@ The last two are the vacuous cases and they are worth remembering: over an empty
 
 A range is a pair of bounds plus two bits saying whether each end is included. PostgreSQL ships six, and a matching multirange for each:
 
-```console
+```console runnable
 $ psql -c "select typname from pg_type where typtype = 'r' order by typname"
   typname
 -----------
@@ -236,28 +236,28 @@ $ psql -c "select typname from pg_type where typtype = 'r' order by typname"
 
 The literal is the mathematical notation, square for inclusive and round for exclusive:
 
-```console
+```console runnable
 $ psql -tAc "select '[1,5)'::int4range::text, '[1,5]'::int4range::text, '(1,5)'::int4range::text, int4range(1,5)::text, int4range(1,5,'[]')::text"
 [1,5)|[1,6)|[2,5)|[1,5)|[1,6)
 ```
 
 Look at what happened to the second and third. `int4range` is a **discrete** range: its element type has a well-defined next value, so PostgreSQL normalises every literal into the same half-open form, `[lower, upper)`. `[1,5]` became `[1,6)` and `(1,5)` became `[2,5)`. Two ranges written differently that mean the same set are therefore equal, and stored identically. A continuous range has no next value, so nothing is normalised and the brackets you wrote are the brackets you keep:
 
-```console
+```console runnable
 $ psql -tAc "select '[1.0,5.0]'::numrange::text, numrange(1,5,'()')::text"
 [1.0,5.0]|(1,5)
 ```
 
 The accessors read the parts back:
 
-```console
+```console runnable
 $ psql -tAc "select lower('[1,5)'::int4range), upper('[1,5)'::int4range), lower_inc('[1,5)'::int4range), upper_inc('[1,5)'::int4range), isempty('[1,1)'::int4range), isempty('[1,2)'::int4range)"
 1|5|t|f|t|f
 ```
 
 `[1,1)` is empty — no integer is at least 1 and below 1 — and an empty range is a value in its own right, contained in everything and overlapping nothing. An end can be left out entirely, meaning unbounded:
 
-```console
+```console runnable
 $ psql -tAc "select lower('(,5)'::int4range) is null, upper_inf('[1,)'::int4range), lower_inf('(,5)'::int4range)"
 t|t|t
 ```
@@ -266,35 +266,35 @@ Note that `lower()` of an unbounded range is null, which is also what `lower()` 
 
 ## What ranges are for
 
-```console
+```console runnable
 $ psql -tAc "select '[1,5)'::int4range @> 3 as contains_element, '[1,5)'::int4range @> '[2,3)'::int4range as contains_range, '[1,5)'::int4range && '[4,9)'::int4range as overlap, '[1,5)'::int4range -|- '[5,9)'::int4range as adjacent, '[1,5)'::int4range -|- '[6,9)'::int4range as not_adjacent"
 t|t|t|t|f
 ```
 
 `@>` does double duty — an element on the right or another range. `&&` overlaps. `-|-` is adjacency, and it is exactly true when the two ranges touch without overlapping, which is the test you would otherwise write as four comparisons and get wrong. The ordering operators compare position rather than value:
 
-```console
+```console runnable
 $ psql -tAc "select '[1,5)'::int4range << '[6,9)'::int4range as left_, '[6,9)'::int4range >> '[1,5)'::int4range as right_, '[1,5)'::int4range &< '[4,9)'::int4range as no_right"
 t|t|t
 ```
 
 Set arithmetic works where the answer is still one range:
 
-```console
+```console runnable
 $ psql -tAc "select ('[1,5)'::int4range + '[4,9)'::int4range)::text, ('[1,5)'::int4range * '[4,9)'::int4range)::text, ('[1,9)'::int4range - '[4,9)'::int4range)::text"
 [1,9)|[4,5)|[1,4)
 ```
 
 And refuses where it is not:
 
-```console
+```console runnable
 $ psql -tAc "select ('[1,5)'::int4range + '[7,9)'::int4range)::text"
 ERROR:  result of range union would not be contiguous
 ```
 
 That error is the reason multiranges exist. A multirange is an ordered set of non-overlapping ranges, and its union keeps the gap:
 
-```console
+```console runnable
 $ psql -c "select typname from pg_type where typtype = 'm' order by typname"
     typname
 ----------------
@@ -307,26 +307,26 @@ $ psql -c "select typname from pg_type where typtype = 'm' order by typname"
 (6 rows)
 ```
 
-```console
+```console runnable
 $ psql -tAc "select ('{[1,5)}'::int4multirange + '{[7,9)}'::int4multirange)::text, range_merge('{[1,5),[7,9)}'::int4multirange)::text"
 {[1,5),[7,9)}|[1,9)
 ```
 
 `range_merge` goes the other way, giving the smallest single range that covers the lot. A multirange unnests into its ranges:
 
-```console
+```console runnable
 $ psql -tAc "select int4multirange(int4range(1,5), int4range(7,9))::text, (select count(*) from unnest('{[1,5),[7,9)}'::int4multirange))"
 {[1,5),[7,9)}|2
 ```
 
 A `daterange` is the one most people meet first, and the half-open normalisation is what makes it behave:
 
-```console
+```console runnable
 $ psql -tAc "select daterange('2026-03-01','2026-03-08')::text, daterange('2026-03-01','2026-03-08') @> date '2026-03-07' as inside, daterange('2026-03-01','2026-03-08') @> date '2026-03-08' as upper_excluded"
 [2026-03-01,2026-03-08)|t|f
 ```
 
-```console
+```console runnable
 $ psql -tAc "select upper(daterange('2026-03-01','2026-03-08')) - lower(daterange('2026-03-01','2026-03-08')) as nights"
 7
 ```
@@ -337,12 +337,12 @@ Seven nights, checking out on the 8th, and the next booking can start on the 8th
 
 Neither SQLite nor MySQL has an array type or a range type. Where PostgreSQL would use an array, both reach for JSON:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "select json_array(1,2,3), json_array_length('[1,2,3]'), json_extract('[10,20,30]','\$[1]');"
 [1,2,3]|3|20
 ```
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "select value from json_each('[10,20,30]');"
 10
 20
@@ -351,14 +351,14 @@ $ sqlite3 ":memory:" "select value from json_each('[10,20,30]');"
 
 `json_each` is SQLite's `unnest`, and note the subscript: `$[1]` gave 20, because JSON paths are zero-based where PostgreSQL arrays are one-based. MySQL is the same shape:
 
-```console
+```console runnable
 $ mysql learner -N -B -e "select json_array(1,2,3) as a, json_length('[1,2,3]') as b, json_extract('[10,20,30]','\$[1]') as c"
 [1, 2, 3]	3	20
 ```
 
 MySQL also has the `SET` type and the string functions that go with it, which is how a small fixed list of flags is stored there:
 
-```console
+```console runnable
 $ mysql learner -N -B -e "select find_in_set('b','a,b,c') as a, substring_index('a,b,c',',',2) as b"
 2	a,b
 ```

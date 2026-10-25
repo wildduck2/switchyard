@@ -37,28 +37,28 @@ Everything here is measured in a session whose `TimeZone` is `Etc/UTC` and whose
 
 Five values read the current date and time, and they are spelled the way the SQL standard spells them — no parentheses, because they are not function calls in the grammar:
 
-```console
+```console runnable
 $ psql -tAc "select current_date::text, current_time::text, current_timestamp::text, localtime::text, localtimestamp::text"
 2026-10-25|09:56:59.707202+00|2026-10-25 09:56:59.707202+00|09:56:59.707202|2026-10-25 09:56:59.707202
 ```
 
 The pair with `local` in the name gives up the zone, and the pair without it keeps it:
 
-```console
+```console runnable
 $ psql -tAc "select pg_typeof(now())::text, pg_typeof(current_date)::text, pg_typeof(current_time)::text, pg_typeof(localtimestamp)::text, pg_typeof(timeofday())::text"
 timestamp with time zone|date|time with time zone|timestamp without time zone|text
 ```
 
 `timeofday()` is the odd one: it returns text, in a format of its own, and exists for compatibility rather than for use.
 
-```console
+```console runnable
 $ psql -tAc "select timeofday()"
 Sun Oct 25 09:57:01.505322 2026 UTC
 ```
 
 Each of the four with a time in it takes an optional precision, and rounds rather than truncates — note the seconds in the first column, which came from a clock reading of `09:57:01.594`:
 
-```console
+```console runnable
 $ psql -tAc "select current_time(0)::text, current_timestamp(3)::text, localtimestamp(0)::text"
 09:57:02+00|2026-10-25 09:57:01.594+00|2026-10-25 09:57:02
 ```
@@ -67,14 +67,14 @@ $ psql -tAc "select current_time(0)::text, current_timestamp(3)::text, localtime
 
 PostgreSQL has four function spellings of "now", and the difference between them is *when* the clock is read, not how it is formatted:
 
-```console
+```console runnable
 $ psql -tAc "select now() = transaction_timestamp() as same, now() = statement_timestamp() as stmt, now() = clock_timestamp() as clk"
 t|t|f
 ```
 
 `now()` and `transaction_timestamp()` are the same function under two names: the time the transaction started. `statement_timestamp()` is the time the current statement arrived. `clock_timestamp()` reads the clock each time it is called. In a single-statement transaction the first three are all equal, which is why the difference is invisible until a transaction holds several statements:
 
-```console
+```console runnable
 $ psql -c "begin; select now() as a, clock_timestamp() as b; select pg_sleep(1); select now() as a, clock_timestamp() as b; commit"
 BEGIN
                a               |               b
@@ -99,7 +99,7 @@ COMMIT
 
 The catalogue says the same thing in one letter. `provolatile` is `s` for stable — the same answer for the whole statement — and `v` for volatile:
 
-```console
+```console runnable
 $ psql -tAc "select proname, provolatile from pg_proc where proname in ('now','statement_timestamp','clock_timestamp','transaction_timestamp') order by proname"
 clock_timestamp|v
 now|s
@@ -111,7 +111,7 @@ Choose by what you want to measure. A created-at column wants `now()`, so that a
 
 The difference shows up in a default too. Three rows inserted by one statement:
 
-```console
+```console runnable
 $ psql -c "create table arrivals (id int, seen timestamptz default now(), noted timestamptz default clock_timestamp()); insert into arrivals (id) select g from generate_series(1,3) g; select id, seen = (select min(seen) from arrivals) as seen_same, noted = (select min(noted) from arrivals) as noted_same from arrivals order by id"
 CREATE TABLE
 INSERT 0 3
@@ -129,7 +129,7 @@ Every `seen` is the same value; every `noted` is different.
 
 `date_trunc` throws away everything smaller than the field you name. The field is a string, so it can come from a column or a parameter:
 
-```console
+```console runnable
 $ psql -c "select f, date_trunc(f, timestamp '2026-03-07 14:05:09.123456') from unnest(array['microseconds','milliseconds','second','minute','hour','day','week','month','quarter','year','decade','century','millennium']) as f"
       f       |         date_trunc
 --------------+----------------------------
@@ -151,7 +151,7 @@ $ psql -c "select f, date_trunc(f, timestamp '2026-03-07 14:05:09.123456') from 
 
 Two of those rows are worth staring at. `week` lands on a Monday, because PostgreSQL's weeks are ISO weeks and an ISO week starts on Monday — there is no option to change it:
 
-```console
+```console runnable
 $ psql -tAc "select date_trunc('week', timestamp '2026-03-07 14:05:09')::text, to_char(date_trunc('week', timestamp '2026-03-07'), 'Day')"
 2026-03-02 00:00:00|Monday
 ```
@@ -160,7 +160,7 @@ And `century` gives 2001, not 2000: the twenty-first century began in 2001. `dec
 
 On a `timestamptz`, "the start of the day" is a question about a zone, and `date_trunc` takes a third argument for it. Without one it uses the session's zone:
 
-```console
+```console runnable
 $ psql -tAc "select date_trunc('day', timestamptz '2026-03-07 14:05:09+00', 'Europe/Athens')::text, date_trunc('day', timestamptz '2026-03-07 14:05:09+00')::text"
 2026-03-06 22:00:00+00|2026-03-07 00:00:00+00
 ```
@@ -171,7 +171,7 @@ Midnight in Athens on the 7th of March is 22:00 UTC on the 6th, and that is the 
 
 `date_trunc` can only cut at a field boundary. `date_bin` cuts at a multiple of any interval you give it, counting from an origin you give it:
 
-```console
+```console runnable
 $ psql -c "select date_bin(interval '15 minutes', timestamp '2026-03-07 14:22:09', timestamp '2026-03-07 14:00') as bin, date_bin(interval '2 hours', timestamp '2026-03-07 14:22:09', timestamp '2026-03-07 00:00') as two_hour"
          bin         |      two_hour
 ---------------------+---------------------
@@ -181,7 +181,7 @@ $ psql -c "select date_bin(interval '15 minutes', timestamp '2026-03-07 14:22:09
 
 The stride has to be a fixed length, so months and years are refused — a month is not a number of seconds, and the function has no way to count in multiples of something that changes length:
 
-```console
+```console runnable
 $ psql -tAc "select date_bin(interval '1 month', timestamp '2026-03-07', timestamp '2026-01-01')"
 ERROR:  timestamps cannot be binned into intervals containing months or years
 ```
@@ -192,7 +192,7 @@ For months, use `date_trunc('month', …)`.
 
 `extract` is the standard spelling, and its field is part of the grammar — a keyword, not a value:
 
-```console
+```console runnable
 $ psql -tAc "select extract(isoyear from date '2027-01-01'), extract(year from date '2027-01-01'), extract(week from date '2027-01-01')"
 2026|2027|53
 ```
@@ -201,19 +201,19 @@ That is the same January overlap the last lesson met in a template: the 1st of J
 
 Because the field is a keyword, `extract` cannot take it from a column. `date_part` is the older PostgreSQL spelling of the same thing with the field as an ordinary string argument, and that is the one to reach for when the field is data:
 
-```console
+```console runnable
 $ psql -tAc "select date_part('doy', date '2026-03-07'), extract(doy from date '2026-03-07')"
 66|66
 ```
 
-```console
+```console runnable
 $ psql -tAc "select extract(f from timestamptz '2026-03-07 14:05:09+00') from unnest(array['hour','minute']) as f"
 ERROR:  unit "f" not recognized for type timestamp with time zone
 ```
 
 The error is the giveaway: `extract` took the name `f` literally as a field name. The two functions also differ in return type, which matters when you are counting money or comparing for equality:
 
-```console
+```console runnable
 $ psql -tAc "select pg_typeof(extract(hour from now()))::text, pg_typeof(date_part('hour', now()))::text"
 numeric|double precision
 ```
@@ -222,7 +222,7 @@ numeric|double precision
 
 Here is every field a `timestamptz` has, read with `date_part` so the list can be a loop:
 
-```console
+```console runnable
 $ psql -c "select f, date_part(f, timestamptz '2026-03-07 14:05:09.123456+00') from unnest(array['century','day','decade','dow','doy','epoch','hour','isodow','isoyear','julian','microseconds','millennium','milliseconds','minute','month','quarter','second','timezone','timezone_hour','timezone_minute','week','year']) as f"
         f        |     date_part
 -----------------+-------------------
@@ -253,7 +253,7 @@ $ psql -c "select f, date_part(f, timestamptz '2026-03-07 14:05:09.123456+00') f
 
 Three of those need a note. `microseconds` and `milliseconds` include the seconds — 9123456 microseconds is nine and a bit seconds, not the fractional part alone. `second` likewise carries the fraction. And `dow` and `isodow` disagree about Sunday, the one difference that causes real bugs:
 
-```console
+```console runnable
 $ psql -tAc "select extract(dow from date '2026-03-08'), extract(isodow from date '2026-03-08')"
 0|7
 ```
@@ -262,7 +262,7 @@ $ psql -tAc "select extract(dow from date '2026-03-08'), extract(isodow from dat
 
 An interval has fields too, but not the same ones — it has no day of the week, because it is a length rather than a point:
 
-```console
+```console runnable
 $ psql -c "select f, date_part(f, interval '2 years 3 mons 4 days 5 hours 6 mins 7.5 secs') from unnest(array['year','month','day','hour','minute','second','epoch','decade','quarter','millennium']) as f"
      f      | date_part
 ------------+------------
@@ -279,21 +279,21 @@ $ psql -c "select f, date_part(f, interval '2 years 3 mons 4 days 5 hours 6 mins
 (10 rows)
 ```
 
-```console
+```console runnable
 $ psql -tAc "select extract(dow from interval '3 days')"
 ERROR:  unit "dow" not supported for type interval
 ```
 
 The `epoch` field is the one that turns an interval into a number of seconds, and it is the standard way to get a duration you can average or compare:
 
-```console
+```console runnable
 $ psql -tAc "select extract(epoch from timestamptz '2026-03-07 14:05:09+00'), extract(epoch from interval '1 day 2 hours')"
 1772892309.000000|93600.000000
 ```
 
 A `timestamptz` gives seconds since 1970-01-01 UTC. A plain `timestamp` gives the nominal count — it is treated as if it were UTC, whatever the session's zone, which is worth knowing before you use it to compare against a `timestamptz`:
 
-```console
+```console runnable
 $ psql -c "set time zone 'Europe/Athens'; select extract(epoch from timestamp '2026-03-07 14:05:09') as plain, extract(epoch from timestamptz '2026-03-07 14:05:09+00') as absolute"
 SET
        plain       |     absolute
@@ -306,7 +306,7 @@ Both columns are the same number, in a session two hours ahead of UTC. The plain
 
 Going the other way, `to_timestamp` with a number reads an epoch back:
 
-```console
+```console runnable
 $ psql -tAc "select to_timestamp(1772892309)::text"
 2026-03-07 14:05:09+00
 ```
@@ -315,14 +315,14 @@ $ psql -tAc "select to_timestamp(1772892309)::text"
 
 Subtracting two dates gives an integer number of days. Subtracting two timestamps gives an interval counted in days and time. `age` gives an interval counted in years, months and days:
 
-```console
+```console runnable
 $ psql -tAc "select (date '2026-03-07' - date '2024-12-31') as days, (timestamp '2026-03-07' - timestamp '2024-12-31')::text as subtract, age(timestamp '2026-03-07', timestamp '2024-12-31')::text as age"
 431|431 days|1 year 2 mons 7 days
 ```
 
 Three answers to one question, and all three are right. 431 days is a count you can do arithmetic on. "1 year 2 mons 7 days" is what a person would say, and it is what `age` is for — it walks the calendar, so the months it reports are real months of different lengths:
 
-```console
+```console runnable
 $ psql -tAc "select age(date '2026-03-01', date '2026-01-31')::text, age(date '2026-03-31', date '2026-02-28')::text"
 1 mon 1 day|1 mon 3 days
 ```
@@ -331,14 +331,14 @@ The first pair is 29 days apart and the second is 31, and `age` calls both of th
 
 `age` with one argument subtracts from the start of today:
 
-```console
+```console runnable
 $ psql -tAc "select pg_typeof(age(timestamp '2026-03-07'))::text"
 interval
 ```
 
 The `justify` family tidies an interval up, carrying days into months and hours into days by the same 30-day and 24-hour conventions:
 
-```console
+```console runnable
 $ psql -tAc "select justify_days(interval '35 days')::text, justify_hours(interval '27 hours')::text, justify_interval(interval '1 mon 33 days 27 hours')::text"
 1 mon 5 days|1 day 03:00:00|2 mons 4 days 03:00:00
 ```
@@ -347,14 +347,14 @@ $ psql -tAc "select justify_days(interval '35 days')::text, justify_hours(interv
 
 `OVERLAPS` is an operator for the common question, and it takes either two endpoints or a start and a length:
 
-```console
+```console runnable
 $ psql -tAc "select (date '2026-03-01', date '2026-03-10') overlaps (date '2026-03-09', date '2026-03-20') as a, (date '2026-03-01', date '2026-03-10') overlaps (date '2026-03-10', date '2026-03-20') as b"
 t|f
 ```
 
 The second is false: the periods are treated as half open, so a period ending on the 10th and one starting on the 10th do not overlap. That is almost always what you want for bookings, and it is the same convention the range types use.
 
-```console
+```console runnable
 $ psql -tAc "select (date '2026-03-01', interval '10 days') overlaps (date '2026-03-09', interval '3 days')"
 t
 ```
@@ -363,7 +363,7 @@ t
 
 `generate_series` takes timestamps and a step, and is how you get a row per day, per hour or per quarter hour without a calendar table:
 
-```console
+```console runnable
 $ psql -c "select g::text from generate_series(timestamp '2026-03-07 00:00', timestamp '2026-03-09 00:00', interval '12 hours') as g"
           g
 ---------------------
@@ -377,14 +377,14 @@ $ psql -c "select g::text from generate_series(timestamp '2026-03-07 00:00', tim
 
 Both ends are included when the step lands on them. A month of days is 31 rows, not 30:
 
-```console
+```console runnable
 $ psql -tAc "select count(*) from generate_series(date '2026-03-01', date '2026-03-31', interval '1 day')"
 31
 ```
 
 Watch the type. Given dates, the series comes back as `timestamptz`, because a `date` promotes to `timestamptz` before an `interval` is added to it:
 
-```console
+```console runnable
 $ psql -tAc "select pg_typeof(g)::text from generate_series(date '2026-03-01', date '2026-03-02', interval '1 day') as g limit 1"
 timestamp with time zone
 ```
@@ -393,12 +393,12 @@ Join that against a `date` column and you get a cast on every row, so cast the s
 
 A step that goes the wrong way gives no rows rather than an error, which is how an empty report happens quietly. A step of zero is an error, because it would never finish:
 
-```console
+```console runnable
 $ psql -tAc "select count(*) from generate_series(timestamp '2026-03-09', timestamp '2026-03-07', interval '1 day')"
 0
 ```
 
-```console
+```console runnable
 $ psql -tAc "select count(*) from generate_series(timestamp '2026-03-07', timestamp '2026-03-09', interval '0')"
 ERROR:  step size cannot equal zero
 ```
@@ -407,7 +407,7 @@ ERROR:  step size cannot equal zero
 
 Adding a month to the end of a month does not land on the 31st of the next one, because there is no 31st of February. PostgreSQL clamps:
 
-```console
+```console runnable
 $ psql -tAc "select (date '2026-01-31' + interval '1 month')::text, (date '2026-03-31' - interval '1 month')::text"
 2026-02-28 00:00:00|2026-02-28 00:00:00
 ```
@@ -416,21 +416,21 @@ Both directions arrive at the 28th of February, which means the operation does n
 
 A bare integer added to a `date` means days, and nothing else:
 
-```console
+```console runnable
 $ psql -tAc "select (date '2026-03-07' + 7)::text, (date '2026-03-07' - 7)::text"
 2026-03-14|2026-02-28
 ```
 
 A `time` wraps around rather than carrying into a day, because it has no day to carry into:
 
-```console
+```console runnable
 $ psql -tAc "select (time '23:30' + interval '1 hour')::text"
 00:30:00
 ```
 
 An interval can be scaled:
 
-```console
+```console runnable
 $ psql -tAc "select (interval '1 hour' * 2.5)::text, (interval '1 day' / 3)::text"
 02:30:00|08:00:00
 ```
@@ -439,14 +439,14 @@ Note what the second one did: a third of a day became eight hours, not "0.333 da
 
 The sharpest case is a day that is not twenty-four hours. On the 29th of March 2026, Athens moves its clocks forward an hour. In a UTC session there is nothing to see, because UTC has no such day:
 
-```console
+```console runnable
 $ psql -tAc "select (timestamptz '2026-03-29 00:00+02' + interval '1 day')::text as plus_day, (timestamptz '2026-03-29 00:00+02' + interval '24 hours')::text as plus_hours"
 2026-03-29 22:00:00+00|2026-03-29 22:00:00+00
 ```
 
 Read in Athens, where the change happens, the two answers differ by an hour:
 
-```console
+```console runnable
 $ psql -c "set time zone 'Europe/Athens'; select (timestamptz '2026-03-29 00:00' + interval '1 day') as plus_day, (timestamptz '2026-03-29 00:00' + interval '24 hours') as plus_hours"
 SET
         plus_day        |       plus_hours
@@ -461,28 +461,28 @@ SET
 
 `AT TIME ZONE` converts in both directions, and which direction depends on the type it is given:
 
-```console
+```console runnable
 $ psql -tAc "select (timestamptz '2026-03-07 14:05:09+00' at time zone 'Europe/Athens')::text as to_local, (timestamp '2026-03-07 14:05:09' at time zone 'Europe/Athens')::text as to_absolute"
 2026-03-07 16:05:09|2026-03-07 12:05:09+00
 ```
 
 Given an instant, it answers "what did the clock say there" and hands back a plain timestamp. Given a wall-clock reading, it answers "which instant was that there" and hands back an absolute one. The type flips every time:
 
-```console
+```console runnable
 $ psql -tAc "select pg_typeof(timestamptz '2026-03-07 14:05+00' at time zone 'UTC')::text, pg_typeof(timestamp '2026-03-07 14:05' at time zone 'UTC')::text"
 timestamp without time zone|timestamp with time zone
 ```
 
 Two `AT TIME ZONE` in a row therefore get you from one wall clock to another. Zones, and what the server keeps about them, are [[localization]]'s subject; this lesson needs only the conversion. The operator has a function spelling, which is the one to use when the zone is in a column:
 
-```console
+```console runnable
 $ psql -tAc "select timezone('Europe/Athens', timestamptz '2026-03-07 14:05:09+00')::text"
 2026-03-07 16:05:09
 ```
 
 The zone can be a name from the tzdata database, which knows about daylight saving, or a fixed offset, which does not. The server lists what it knows:
 
-```console
+```console runnable
 $ psql -c "select name, abbrev, utc_offset, is_dst from pg_timezone_names where name = 'Europe/Athens'"
      name      | abbrev | utc_offset | is_dst
 ---------------+--------+------------+--------
@@ -490,7 +490,7 @@ $ psql -c "select name, abbrev, utc_offset, is_dst from pg_timezone_names where 
 (1 row)
 ```
 
-```console
+```console runnable
 $ psql -c "select * from pg_timezone_abbrevs where abbrev in ('EET','EEST','UTC') order by abbrev"
  abbrev | utc_offset | is_dst
 --------+------------+--------
@@ -506,7 +506,7 @@ Prefer the name. `EET` is a fixed two hours and will be wrong for half the year;
 
 The volatility letters from earlier are not trivia: they decide where a function is allowed to appear. An index entry has to stay correct for as long as the row is there — [[indexes]] has the rest of the story — so an index expression must be immutable — the same input must always give the same output:
 
-```console
+```console runnable
 $ psql -c "create table seen9 (t timestamptz); create index on seen9 ((t - now()))"
 CREATE TABLE
 ERROR:  functions in index expression must be marked IMMUTABLE
@@ -514,7 +514,7 @@ ERROR:  functions in index expression must be marked IMMUTABLE
 
 The surprise is that this is not only about `now()`. Casting a `timestamptz` to a `date` depends on the session's zone, which makes it stable rather than immutable, and that is enough to be refused:
 
-```console
+```console runnable
 $ psql -c "create table seen8 (t timestamptz); create index on seen8 ((t::date))"
 CREATE TABLE
 ERROR:  functions in index expression must be marked IMMUTABLE
@@ -522,7 +522,7 @@ ERROR:  functions in index expression must be marked IMMUTABLE
 
 Name the zone and the same conversion becomes immutable, because nothing about the session can change the answer:
 
-```console
+```console runnable
 $ psql -c "select oid::regprocedure::text as function, provolatile from pg_proc where proname in ('date','timezone') and pg_get_function_arguments(oid) in ('timestamp with time zone', 'text, timestamp with time zone') order by 1"
                 function                 | provolatile
 -----------------------------------------+-------------
@@ -534,17 +534,17 @@ $ psql -c "select oid::regprocedure::text as function, provolatile from pg_proc 
 
 So an index for a daily report on a `timestamptz` column is indexed on `(t at time zone 'Europe/Athens')`, with the zone written out, and the query has to say the same thing for the index to be used. A generated column has the same rule:
 
-```console
+```console runnable
 $ psql -tAc "create table seen3 (t timestamptz, day date generated always as (date_trunc('day', now())) stored)"
 ERROR:  generation expression is not immutable
 ```
 
-```console
+```console runnable
 $ psql -tAc "create table seen4 (t timestamptz, day date generated always as (t::date) stored)"
 ERROR:  generation expression is not immutable
 ```
 
-```console
+```console runnable
 $ psql -c "create table seen5 (t timestamp, day date generated always as (date_trunc('day', t)::date) stored); insert into seen5 values ('2026-03-07 14:05'); select day::text from seen5"
 CREATE TABLE
 INSERT 0 1
@@ -556,7 +556,7 @@ INSERT 0 1
 
 A check constraint, oddly, is allowed to use `current_date`, and the manual notes that it is a bad idea rather than refusing it. The constraint is checked when the row is written and not again, so it means "was not in the past *when inserted*":
 
-```console
+```console runnable
 $ psql -c "create table late2 (due date check (due > current_date)); insert into late2 values (current_date + 1); insert into late2 values (current_date - 1)"
 CREATE TABLE
 INSERT 0 1
@@ -568,14 +568,14 @@ DETAIL:  Failing row contains (2026-10-24).
 
 Four functions wait, and they exist for testing and for demonstrations like the one at the top of this lesson:
 
-```console
+```console runnable
 $ psql -tAc "select proname, pg_get_function_arguments(oid) from pg_proc where proname like 'pg_sleep%' order by proname"
 pg_sleep|double precision
 pg_sleep_for|interval
 pg_sleep_until|timestamp with time zone
 ```
 
-```console
+```console runnable
 $ psql -tAc "select clock_timestamp() - s as elapsed from (select clock_timestamp() as s) t, pg_sleep_for('250 milliseconds')"
 00:00:00.251151
 ```
@@ -586,28 +586,28 @@ $ psql -tAc "select clock_timestamp() - s as elapsed from (select clock_timestam
 
 SQLite has no date or time types and no interval type. It has five functions over text and numbers, and a list of modifier strings that do the work an interval would:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "select datetime('2026-03-07 14:05:09','start of day'), datetime('2026-03-07 14:05:09','start of year'), date('2026-03-07','weekday 1');"
 2026-03-07 00:00:00|2026-01-01 00:00:00|2026-03-09
 ```
 
 `start of day` is `date_trunc`, and `weekday 1` moves forward to the next Monday — something PostgreSQL needs arithmetic for. The modifiers also normalise rather than clamp, which is the opposite of what PostgreSQL does to a month end:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "select date('2026-01-31','+1 month'), julianday('2026-03-07 14:05:09'), unixepoch('2026-03-07 14:05:09');"
 2026-03-03|2461107.08690972|1772892309
 ```
 
 The 31st of January plus a month is the 3rd of March: SQLite made the 31st of February and then rolled it over. MySQL clamps the way PostgreSQL does, and spells its arithmetic with unit keywords rather than interval literals:
 
-```console
+```console runnable
 $ mysql learner -N -B -e "select date_add('2026-01-31', interval 1 month) as a, date_sub('2026-03-31', interval 1 month) as b, timestampdiff(day,'2024-12-31','2026-03-07') as c, last_day('2026-02-07') as d"
 2026-02-28	2026-02-28	431	2026-02-28
 ```
 
 `last_day` has no PostgreSQL equivalent — there you write `date_trunc('month', d) + interval '1 month' - interval '1 day'`. MySQL also has the four-clocks distinction, under two names rather than four:
 
-```console
+```console runnable
 $ mysql learner -N -B -e "select now(6) = (select now(6) from (select sleep(0.5)) z) as now_same, sysdate(6) = (select sysdate(6) from (select sleep(0.5)) z) as sysdate_same"
 1	0
 ```

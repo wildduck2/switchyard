@@ -103,7 +103,7 @@ psql (PostgreSQL) 18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)
 
 The version has two parts: upstream's **18.6**, and Ubuntu's package version in parentheses, which tells you this is the distribution's build. Now connect. This is an interactive session, so read along rather than pasting:
 
-```console
+```console runnable
 $ psql
 psql (18.6 (Ubuntu 18.6-0ubuntu0.26.04.1))
 Type "help" for help.
@@ -214,7 +214,7 @@ learner=# \q
 
 The prompt changes shape to tell you what psql is waiting for. All four appear in this session:
 
-```console
+```console runnable
 $ psql
 psql (18.6 (Ubuntu 18.6-0ubuntu0.26.04.1))
 Type "help" for help.

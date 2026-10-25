@@ -33,7 +33,7 @@ Arithmetic is the part of SQL that looks least likely to surprise anyone, which 
 
 ## Four ways to lose a fraction
 
-```console
+```console runnable
 $ psql -c "select v, round(v), trunc(v), ceil(v), floor(v) from unnest(array[2.5, 3.5, -2.5, 0.5, 1.4999, -0.5]::numeric[]) as v"
    v    | round | trunc | ceil | floor
 --------+-------+-------+------+-------
@@ -48,7 +48,7 @@ $ psql -c "select v, round(v), trunc(v), ceil(v), floor(v) from unnest(array[2.5
 
 Four different jobs. `round` goes to the nearest, breaking a tie away from zero. `trunc` goes towards zero, which is why it turns both −2.5 and −0.5 into something nearer zero than `floor` does. `ceil` goes up and `floor` goes down, and on a negative number "up" means towards zero. `ceiling` is a second spelling of `ceil`, present because the standard uses it:
 
-```console
+```console runnable
 $ psql -tAc "select ceiling(2.1::numeric), ceil(2.1::numeric)"
 3|3
 ```
@@ -57,14 +57,14 @@ $ psql -tAc "select ceiling(2.1::numeric), ceil(2.1::numeric)"
 
 Everything above was `numeric`. Hand the same values to `round` as `double precision` and the ties go the other way:
 
-```console
+```console runnable
 $ psql -tAc "select round(2.5::double precision), round(3.5::double precision), round(0.5::double precision), round(-2.5::double precision)"
 2|4|0|-2
 ```
 
 2.5 became 2 and 3.5 became 4. That is round-half-to-even, the rule IEEE 754 specifies and the rule the C library implements, and PostgreSQL's float functions hand the work to the C library. `numeric` is PostgreSQL's own code and rounds half away from zero, which is the rule people expect and the rule most financial conventions use. So:
 
-```console
+```console runnable
 $ psql -tAc "select pg_typeof(round(2.5::numeric))::text, pg_typeof(round(2.5::double precision))::text, pg_typeof(ceil(2.5::numeric))::text, pg_typeof(ceil(2.5::double precision))::text, pg_typeof(trunc(2.5::numeric))::text"
 numeric|double precision|numeric|double precision|numeric
 ```
@@ -75,19 +75,19 @@ Each of these functions has a `numeric` version and a `double precision` version
 
 `round` and `trunc` take a second argument, the number of decimal places to keep. Only the `numeric` versions have it:
 
-```console
+```console runnable
 $ psql -tAc "select round(1234.5678::numeric, 2), round(1234.5678::numeric, -2)"
 1234.57|1200
 ```
 
-```console
+```console runnable
 $ psql -tAc "select trunc(1234.5678::numeric, 2), trunc(-1234.5678::numeric, 2), trunc(1234.5678::numeric, -2)"
 1234.56|-1234.56|1200
 ```
 
 A negative scale rounds to the left of the point — to hundreds, here. And there is no two-argument form for floats at all:
 
-```console
+```console runnable
 $ psql -tAc "select round(1234.5678::double precision, 2)"
 ERROR:  function round(double precision, integer) does not exist
 LINE 1: select round(1234.5678::double precision, 2)
@@ -99,7 +99,7 @@ The usual response to that error is a cast to `numeric`, which is the right answ
 
 Three small functions report and adjust the scale a `numeric` is carrying, which is a property of the value and not only of its display:
 
-```console
+```console runnable
 $ psql -tAc "select scale(1.2300::numeric), min_scale(1.2300::numeric), trim_scale(1.2300::numeric)::text"
 4|2|1.23
 ```
@@ -110,7 +110,7 @@ $ psql -tAc "select scale(1.2300::numeric), min_scale(1.2300::numeric), trim_sca
 
 Division between two integers is integer division, and it truncates — the fraction is gone before you see it:
 
-```console
+```console runnable
 $ psql -tAc "select 7 / 2 as int_div, 7 % 2 as modulo, 7.0 / 2 as numeric_div, div(7::numeric, 2::numeric) as div_fn, mod(-7, 2) as neg_mod, mod(7, -2) as neg_divisor"
 3|1|3.5000000000000000|3|-1|1
 ```
@@ -119,33 +119,33 @@ Four things in that row. `7 / 2` is 3: this is the most common arithmetic bug in
 
 `div` and `mod` keep the scale they were given:
 
-```console
+```console runnable
 $ psql -tAc "select div(10.5::numeric, 3::numeric), mod(10.5::numeric, 3::numeric)"
 3|1.5
 ```
 
 ## Powers, roots and logarithms
 
-```console
+```console runnable
 $ psql -tAc "select 2 ^ 10, 2 ^ 0.5, pg_typeof(2 ^ 10)::text"
 1024|1.4142135623730950|double precision
 ```
 
 Both operands are integers and the answer is a `double precision`. The `^` operator has only a float form, so every exponentiation goes through floating point unless you call `power` with `numeric` arguments. For a value you are going to compare, store or sum, that matters:
 
-```console
+```console runnable
 $ psql -tAc "select pg_typeof(power(2,10))::text, pg_typeof(power(2::numeric,10))::text, pg_typeof(2^10)::text, pg_typeof(sqrt(2))::text, pg_typeof(sqrt(2::numeric))::text"
 double precision|numeric|double precision|double precision|numeric
 ```
 
-```console
+```console runnable
 $ psql -tAc "select power(2, 10), sqrt(2), cbrt(27), exp(1), ln(exp(1)), log(100), log(2, 1024)"
 1024|1.4142135623730951|3.0000000000000004|2.718281828459045|1|2|10.0000000000000000
 ```
 
 `cbrt(27)` is 3.0000000000000004, which is what floating point does to a cube root; `cbrt` has no `numeric` version. `log` with one argument is base ten, not base *e* — `ln` is the natural one, and getting these two the wrong way round is a quiet mistake because both return plausible numbers:
 
-```console
+```console runnable
 $ psql -tAc "select log(1000::numeric), log10(1000::numeric)"
 3.0000000000000000|3.0000000000000000
 ```
@@ -154,40 +154,40 @@ $ psql -tAc "select log(1000::numeric), log10(1000::numeric)"
 
 ## The rest of the chapter
 
-```console
+```console runnable
 $ psql -tAc "select abs(-7), sign(-7.5::numeric), gcd(42, 56), lcm(4, 6), factorial(10)"
 7|-1|14|12|3628800
 ```
 
 `abs` also has an operator spelling, `@`, which you will meet in old code:
 
-```console
+```console runnable
 $ psql -tAc "select @ -7, @ -7.5::numeric"
 7|7.5
 ```
 
 `factorial` returns `numeric`, so it does not overflow where an integer would:
 
-```console
+```console runnable
 $ psql -tAc "select factorial(30)"
 265252859812191058636308480000000
 ```
 
 The trigonometric functions come in two sets, one taking radians and one — with a `d` on the end — taking degrees, which saves a conversion and a rounding error:
 
-```console
+```console runnable
 $ psql -tAc "select round(sin(pi()/2)::numeric, 6), round(cos(0)::numeric, 6), sind(90), cosd(0), degrees(pi()), round(radians(180)::numeric, 6)"
 1.000000|1.000000|1|1|180|3.141593
 ```
 
-```console
+```console runnable
 $ psql -tAc "select round(sinh(1)::numeric,6), round(asinh(1)::numeric,6), round(atan2(1,1)::numeric,6), round(atan2d(1,1)::numeric,6)"
 1.175201|0.881374|0.785398|45.000000
 ```
 
 The bit operators are in the same chapter, and work on the integer types:
 
-```console
+```console runnable
 $ psql -tAc "select 5 & 3, 5 | 3, 5 # 3, ~5, 1 << 4, 256 >> 4"
 1|7|6|-6|16|16
 ```
@@ -198,7 +198,7 @@ $ psql -tAc "select 5 & 3, 5 | 3, 5 # 3, ~5, 1 << 4, 256 >> 4"
 
 `width_bucket` puts a value into one of *n* equal buckets between two bounds, and it is the function behind every histogram you will write:
 
-```console
+```console runnable
 $ psql -tAc "select width_bucket(3.14::numeric, 0, 10, 5), width_bucket(-1::numeric, 0, 10, 5), width_bucket(11::numeric, 0, 10, 5)"
 2|0|6
 ```
@@ -209,7 +209,7 @@ Five buckets, each two wide. 3.14 is in the second. The two numbers either side 
 
 Add a tenth a thousand times, as a float and as a `numeric`:
 
-```console
+```console runnable
 $ psql -c "select (select sum(0.1::double precision) from generate_series(1,1000)) as float, (select sum(0.1::numeric) from generate_series(1,1000)) as exact"
       float       | exact
 ------------------+-------
@@ -219,19 +219,19 @@ $ psql -c "select (select sum(0.1::double precision) from generate_series(1,1000
 
 A tenth is not representable in binary, so each addition is a little wrong and the errors accumulate. A thousand rows lost 1.4 × 10⁻¹² of a unit; a million rows lose more, and the amount depends on the order the rows were added, which means two runs of the same query over the same data can disagree if the plan changes. The comparison that follows from that is the one everyone has seen:
 
-```console
+```console runnable
 $ psql -tAc "select (0.1::double precision + 0.2) = 0.3 as float_eq, (0.1::numeric + 0.2) = 0.3 as numeric_eq"
 f|t
 ```
 
-```console
+```console runnable
 $ psql -tAc "select 0.1::double precision + 0.2"
 0.30000000000000004
 ```
 
 That last output is PostgreSQL printing the shortest decimal that reads back as the same float, which is the behaviour of `extra_float_digits` at its default:
 
-```console
+```console runnable
 $ psql -tAc "select current_setting('extra_float_digits'), 1::double precision / 3"
 1|0.3333333333333333
 ```
@@ -240,12 +240,12 @@ None of this is a reason to avoid `double precision`. It is fast, it is fixed wi
 
 A `numeric` with a declared precision and scale rounds on the way in, by the away-from-zero rule, and refuses a value whose integer part does not fit:
 
-```console
+```console runnable
 $ psql -tAc "select 1.5::numeric(2,0), 2.5::numeric(2,0), (-2.5)::numeric(2,0)"
 2|3|-3
 ```
 
-```console
+```console runnable
 $ psql -tAc "select 123.4::numeric(3,1)"
 ERROR:  numeric field overflow
 DETAIL:  A field with precision 3, scale 1 must round to an absolute value less than 10^2.
@@ -253,14 +253,14 @@ DETAIL:  A field with precision 3, scale 1 must round to an absolute value less 
 
 Two more types to watch. `real` is the four-byte float, and mixing it with an integer promotes the whole expression to the eight-byte one:
 
-```console
+```console runnable
 $ psql -tAc "select pg_typeof(1::real / 3)::text, (1::real / 3)::text, pg_typeof(1::real / 3::real)::text, (1::real / 3::real)::text"
 double precision|0.3333333333333333|real|0.33333334
 ```
 
 And `avg` over integers gives `numeric`, not a float, so an average is exact even when the inputs were counted:
 
-```console
+```console runnable
 $ psql -tAc "select pg_typeof(avg(g))::text, avg(g) from generate_series(1,10) g"
 numeric|5.5000000000000000
 ```
@@ -269,36 +269,36 @@ numeric|5.5000000000000000
 
 PostgreSQL raises an error, for every numeric type:
 
-```console
+```console runnable
 $ psql -tAc "select 1/0"
 ERROR:  division by zero
 ```
 
-```console
+```console runnable
 $ psql -tAc "select 1.0::double precision / 0"
 ERROR:  division by zero
 ```
 
 The IEEE special values exist as values, and can be written as strings, but no arithmetic produces them — an overflow is an error too:
 
-```console
+```console runnable
 $ psql -tAc "select 'NaN'::double precision, 'Infinity'::double precision, '-Infinity'::double precision, 'NaN'::numeric"
 NaN|Infinity|-Infinity|NaN
 ```
 
-```console
+```console runnable
 $ psql -tAc "select '1e308'::double precision * 10"
 ERROR:  value out of range: overflow
 ```
 
 Where PostgreSQL does differ from IEEE is in comparison. IEEE says NaN is equal to nothing, including itself; SQL needs a total order so that indexes and `GROUP BY` work, so PostgreSQL makes NaN equal to NaN and larger than everything else:
 
-```console
+```console runnable
 $ psql -tAc "select 'NaN'::numeric = 'NaN'::numeric as eq, 'NaN'::double precision = 'NaN'::double precision as feq"
 t|t
 ```
 
-```console
+```console runnable
 $ psql -tAc "select string_agg(v::text, ',' order by v) from unnest(array['NaN', '1', '-1', '0']::numeric[]) as v"
 -1,0,1,NaN
 ```
@@ -307,19 +307,19 @@ $ psql -tAc "select string_agg(v::text, ',' order by v) from unnest(array['NaN',
 
 `random()` returns a `double precision` in the range 0 up to but not including 1:
 
-```console
+```console runnable
 $ psql -tAc "select pg_typeof(random())::text, random() between 0 and 1"
 double precision|t
 ```
 
 It is volatile, which is the catalogue's way of saying it is evaluated once per call and not folded into a constant. That is why it gives a different value per row:
 
-```console
+```console runnable
 $ psql -tAc "select provolatile from pg_proc where proname = 'random' and pg_get_function_arguments(oid) = ''"
 v
 ```
 
-```console
+```console runnable
 $ psql -c "select setseed(0.42); select count(distinct r) from (select random() as r from generate_series(1,5)) s"
  setseed
 ---------
@@ -334,7 +334,7 @@ $ psql -c "select setseed(0.42); select count(distinct r) from (select random() 
 
 `setseed` makes the sequence that follows repeatable within the session. It takes a number from −1 to 1:
 
-```console
+```console runnable
 $ psql -c "select setseed(0.42); select round(random()::numeric, 6) as a, round(random()::numeric, 6) as b, round(random()::numeric, 6) as c"
  setseed
 ---------
@@ -347,7 +347,7 @@ $ psql -c "select setseed(0.42); select round(random()::numeric, 6) as a, round(
 (1 row)
 ```
 
-```console
+```console runnable
 $ psql -c "select setseed(0.42); select round(random()::numeric, 6) as a, round(random()::numeric, 6) as b, round(random()::numeric, 6) as c"
  setseed
 ---------
@@ -362,14 +362,14 @@ $ psql -c "select setseed(0.42); select round(random()::numeric, 6) as a, round(
 
 The same three numbers, which is the point: a seeded run is reproducible, so a test that samples rows can be debugged.
 
-```console
+```console runnable
 $ psql -tAc "select setseed(1.5)"
 ERROR:  setseed parameter 1.5 is out of allowed range [-1,1]
 ```
 
 Since PostgreSQL 17 `random` also takes bounds, which saves the usual `floor(random() * n) + 1` and its off-by-one:
 
-```console
+```console runnable
 $ psql -tAc "select proname, pg_get_function_arguments(oid) from pg_proc where proname like 'random%' order by proname, 2"
 random|
 random|min bigint, max bigint
@@ -380,7 +380,7 @@ random_normal|mean double precision DEFAULT 0, stddev double precision DEFAULT 1
 
 Both bounds are inclusive, and the `numeric` form takes its scale from the bounds you give it — so `random(0, 1)` on `numeric` arguments of scale zero returns 0 or 1 and nothing between:
 
-```console
+```console runnable
 $ psql -c "select setseed(0.42); select random(0::numeric, 1::numeric) as zero_scale, random(0.00::numeric, 1.00::numeric) as two_places, random(1, 6) as die"
  setseed
 ---------
@@ -397,7 +397,7 @@ $ psql -c "select setseed(0.42); select random(0::numeric, 1::numeric) as zero_s
 
 The pattern for a repeatable sample is `setseed` and then `ORDER BY random() LIMIT n`:
 
-```console
+```console runnable
 $ psql -c "select setseed(0.5); select string_agg(g::text, ',' order by g) from (select g from generate_series(1,20) g order by random() limit 5) s"
  setseed
 ---------
@@ -416,38 +416,38 @@ That sorts every row to take five, so on a large table it is a way to read the w
 
 SQLite's math functions are a compile-time option, present in the build here. `round` returns a float and breaks ties away from zero, and integer division truncates the same way PostgreSQL's does:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "select round(2.5), round(3.5), round(-2.5), round(1234.5678,2), 7/2, 7%2, 7.0/2, abs(-7);"
 3.0|4.0|-3.0|1234.57|3|1|3.5|7
 ```
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "select sqrt(2), pow(2,10), ln(exp(1)), log10(1000), pi(), abs(random()) % 6;"
 1.4142135623731|1024.0|1.0|3.0|3.14159265358979|2
 ```
 
 SQLite's `random()` is a signed 64-bit integer rather than a fraction, and there is no seed for it — a repeatable sample has to be built another way:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "select typeof(random()), random() between -9223372036854775808 and 9223372036854775807;"
 integer|1
 ```
 
 MySQL rounds away from zero like PostgreSQL's `numeric`, spells integer division `DIV` and truncation `TRUNCATE`, and seeds its random by passing the seed to the function itself:
 
-```console
+```console runnable
 $ mysql learner -N -B -e "select round(2.5) as a, round(3.5) as b, round(-2.5) as c, round(1234.5678,2) as d, 7 div 2 as e, 7 % 2 as f, 7/2 as g, truncate(1234.5678,2) as h"
 3	4	-3	1234.57	3	1	3.5000	1234.56
 ```
 
-```console
+```console runnable
 $ mysql learner -N -B -e "select rand(42) as a, rand(42) as b, floor(1 + rand(42)*6) as die"
 0.6629110161800972	0.6629110161800972	4
 ```
 
 And the one difference that will bite you when porting: a division by zero is not an error there, it is a null.
 
-```console
+```console runnable
 $ mysql learner -N -B -e "select 1/0 as a, 1 div 0 as b"
 NULL	NULL
 ```

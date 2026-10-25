@@ -33,7 +33,7 @@ Most of them are restricted. A plain user calling `pg_terminate_backend` on some
 
 ## Reloading the configuration
 
-```console
+```console runnable
 $ psql -c "select pg_reload_conf()"
  pg_reload_conf
 ----------------
@@ -43,14 +43,14 @@ $ psql -c "select pg_reload_conf()"
 
 That sends the postmaster a SIGHUP, which makes it and every backend re-read `postgresql.conf` and `pg_hba.conf`. It is the function behind `pg_ctl reload`, and it returns true when the signal was sent — not when the new settings took effect, and not that they were valid. Check the result in the catalog rather than trusting the `t`:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select name, setting, pending_restart from pg_settings where name = 'log_min_duration_statement'"
 log_min_duration_statement|-1|f
 ```
 
 `pending_restart` is the column that matters: `t` there means the file has a new value that a reload cannot apply and only a restart will. [[configuration]] has the table of which settings are which; the short version is that anything sizing shared memory needs the restart.
 
-```console
+```console runnable
 $ psql -tAc "select pg_conf_load_time() <= now()"
 t
 ```
@@ -61,7 +61,7 @@ t
 
 Four functions, and the differences between them are the whole lesson. Seventeen thousand rows with a primary key on them, vacuumed so that the maps exist:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS big CASCADE" \
   -c "CREATE TABLE big (id int PRIMARY KEY, v text)" \
   -c "INSERT INTO big SELECT g, repeat('x', 40) FROM generate_series(1, 17000) g"
@@ -77,28 +77,28 @@ $ psql -tA -F '|' -c "select pg_relation_size('big'), pg_table_size('big'), pg_i
 
 The arithmetic holds exactly:
 
-```console
+```console runnable
 $ psql -tAc "select pg_total_relation_size('big') = pg_table_size('big') + pg_indexes_size('big')"
 t
 ```
 
 `pg_relation_size` takes a second argument naming the fork, which is how you see where the extra went:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select pg_relation_size('big','main'), pg_relation_size('big','fsm'), pg_relation_size('big','vm')"
 1302528|24576|8192
 ```
 
 The free space map and the visibility map are small, fixed overheads per table; [[physical-storage]] is where the forks are laid out properly. A database total is one call, and the figure it returns counts everything else in the database too, so yours will differ:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select pg_size_pretty(pg_total_relation_size('big')), pg_size_pretty(pg_database_size(current_database()))"
 1704 kB|10 MB
 ```
 
 ## Pretty and back again
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select pg_size_bytes('1 MB'), pg_size_bytes('1.5 GB'), pg_size_pretty(1024::bigint), pg_size_pretty(pg_size_bytes('2 GB'))"
 1048576|1610612736|1024 bytes|2048 MB
 ```
@@ -109,7 +109,7 @@ These sizes are bytes on disk, which is not the same as the sum of your values. 
 
 An empty table is honestly empty:
 
-```console
+```console runnable
 $ psql -q -c "CREATE TABLE blank (id int)"
 $ psql -tAc "select pg_size_pretty(pg_total_relation_size('blank'))"
 0 bytes
@@ -117,7 +117,7 @@ $ psql -tAc "select pg_size_pretty(pg_total_relation_size('blank'))"
 
 ## One value at a time
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select pg_column_size(1::int), pg_column_size(1::bigint), pg_column_size('abc'::text), pg_column_size(true)"
 4|8|7|1
 ```
@@ -128,7 +128,7 @@ $ psql -tA -F '|' -c "select pg_column_size(1::int), pg_column_size(1::bigint), 
 
 Two functions, and the difference matters to whoever is on the other end. Both take a backend's process id, which comes from `pg_stat_activity`. The session below is a second terminal that ran `select pg_sleep(60)` and is still inside it; the pid is that session's, and yours will be a different number:
 
-```console
+```console runnable
 $ psql -x -c "select pid, state, wait_event_type, left(query, 30) as query from pg_stat_activity where pid = 37712"
 -[ RECORD 1 ]---+--------------------
 pid             | 37712
@@ -137,7 +137,7 @@ wait_event_type | Timeout
 query           | select pg_sleep(60)
 ```
 
-```console
+```console runnable
 $ psql -tAc "select pg_cancel_backend(37712)"
 t
 ```
@@ -152,7 +152,7 @@ ERROR:  canceling statement due to user request
 
 Terminating is the other kind:
 
-```console
+```console runnable
 $ psql -tAc "select pg_terminate_backend(37712)"
 t
 ```
@@ -169,7 +169,7 @@ connection to server was lost
 
 Both return a boolean, and both warn rather than raise when there is nothing there:
 
-```console
+```console runnable
 $ psql -tAc "select pg_cancel_backend(999999)"
 WARNING:  PID 999999 is not a PostgreSQL backend process
 f
@@ -179,7 +179,7 @@ That `f` is easy to miss in a script. Check the return value; a loop that cancel
 
 You can also do it to yourself, which is the cheapest way to see what the error looks like:
 
-```console
+```console runnable
 $ psql -c "select pg_cancel_backend(pg_backend_pid())"
 ERROR:  canceling statement due to user request
 ```
@@ -190,7 +190,7 @@ ERROR:  canceling statement due to user request
 
 An advisory lock is a lock on a number instead of on a row. The server tracks it and enforces it between sessions, but attaches no meaning to it: the meaning is whatever your application agrees it is. It is the right tool for "only one worker may run this import at a time" — a mutex with no table to create and no row to clean up afterwards.
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select pg_try_advisory_lock(42), pg_try_advisory_lock(42), pg_advisory_unlock(42), pg_advisory_unlock(42)"
 t|t|t|t
 ```
@@ -199,7 +199,7 @@ Four trues, and they teach the model. `pg_try_advisory_lock` takes the lock if i
 
 One unlock too many warns:
 
-```console
+```console runnable
 $ psql -tAc "select pg_advisory_unlock(42)"
 WARNING:  you don't own a lock of type ExclusiveLock
 f
@@ -207,24 +207,24 @@ f
 
 Between sessions it does what a mutex should. While a second terminal holds 77 — it ran `select pg_try_advisory_lock(77), pg_sleep(60)` and is still sleeping — a try in this one is refused:
 
-```console
+```console runnable
 $ psql -tAc "select pg_try_advisory_lock(77)"
 f
 ```
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select locktype, objid, mode, granted from pg_locks where locktype = 'advisory' and objid = 77"
 advisory|77|ExclusiveLock|t
 ```
 
-```console
+```console runnable
 $ psql -tAc "select pg_try_advisory_lock_shared(77)"
 f
 ```
 
 A shared request is refused too, because the held lock is exclusive. And the moment the holder's session ends, the lock is gone:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select (select count(*) from pg_locks where locktype = 'advisory' and objid = 77), pg_try_advisory_lock(77)"
 0|t
 ```
@@ -233,7 +233,7 @@ That automatic release on disconnect is the feature. A worker that crashes mid-i
 
 There is a second flavour that releases even sooner:
 
-```console
+```console runnable
 $ psql -tAc "begin; select pg_advisory_xact_lock(9); select count(*) from pg_locks where locktype = 'advisory'; commit;"
 BEGIN
 
@@ -241,7 +241,7 @@ BEGIN
 COMMIT
 ```
 
-```console
+```console runnable
 $ psql -tAc "select count(*) from pg_locks where locktype = 'advisory'"
 0
 ```
@@ -252,7 +252,7 @@ The key space is global to the database cluster and shared by everyone, so pick 
 
 ## Rotating a log file
 
-```console
+```console runnable
 $ psql -c "select pg_rotate_logfile()"
 WARNING:  rotation not possible because log collection not active
  pg_rotate_logfile
@@ -271,7 +271,7 @@ They are worth knowing about mainly so you never grant them casually. A role tha
 
 ## pg_sleep, and a thing about void
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select pg_typeof(pg_sleep(0)), pg_sleep(0) is null"
 void|f
 ```
@@ -284,7 +284,7 @@ Sleeping inside a transaction holds every lock that transaction has taken for th
 
 MySQL has the same advisory locks with a string key instead of integers:
 
-```console
+```console runnable
 $ mysql learner -N -B -e "select get_lock('job', 0), get_lock('job', 0), release_lock('job'), release_lock('job'), release_lock('job')"
 1	1	1	1	NULL
 ```
@@ -293,7 +293,7 @@ The second argument to `GET_LOCK` is a timeout in seconds, and `0` makes it the 
 
 Sizes come from the catalog rather than from a function:
 
-```console
+```console runnable
 $ mysql learner -N -B -e "select table_name, data_length, index_length, data_length + index_length as total from information_schema.tables where table_schema = 'learner' and table_name = 'big'"
 big	16384	0	16384
 ```
@@ -302,7 +302,7 @@ Those numbers are estimates for InnoDB, refreshed by `ANALYZE TABLE`, where Post
 
 SQLite has no server, so none of this exists in the same form. There is no other backend to cancel, no configuration to reload, and the size is the file:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "create table t (v text); insert into t values ('a'); pragma page_count; pragma page_size;"
 2
 4096

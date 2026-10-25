@@ -31,12 +31,12 @@ resources:
 
 Almost everything in this lesson exists because of nulls. `CASE` is the general tool for choosing a value, and the rest — `COALESCE`, `NULLIF`, `GREATEST`, `IS DISTINCT FROM` — are short ways of writing the handful of choices people make over and over, nearly all of them about a value that might be missing. These are expressions in the grammar rather than functions in the catalogue, which is why `\df coalesce` finds nothing:
 
-```console
+```console runnable
 $ psql -tAc "select 'greatest is syntax, not a function' where not exists (select 1 from pg_proc where proname in ('greatest','least','coalesce','nullif'))"
 greatest is syntax, not a function
 ```
 
-```console
+```console runnable
 $ psql -tAc "select proname from pg_proc where proname in ('num_nulls','num_nonnulls') order by proname"
 num_nonnulls
 num_nulls
@@ -48,7 +48,7 @@ Only those two are real functions. Three-valued logic itself is [[filtering-in-d
 
 The searched form tests a condition per branch:
 
-```console
+```console runnable
 $ psql -c "select v, case when v < 0 then 'negative' when v = 0 then 'zero' else 'positive' end as label from unnest(array[-1, 0, 1]) as v"
  v  |  label
 ----+----------
@@ -60,7 +60,7 @@ $ psql -c "select v, case when v < 0 then 'negative' when v = 0 then 'zero' else
 
 The simple form compares one expression against each branch's value, which is shorter when every test is an equality against the same thing:
 
-```console
+```console runnable
 $ psql -c "select v, case v when 1 then 'one' when 2 then 'two' else 'many' end as label from unnest(array[1, 2, 3]) as v"
  v | label
 ---+-------
@@ -74,14 +74,14 @@ The simple form compares with `=`, which means it cannot match a null — `case 
 
 With no `ELSE`, a `CASE` that matches nothing gives null rather than failing:
 
-```console
+```console runnable
 $ psql -tAc "select case when false then 'yes' end is null"
 t
 ```
 
 Every branch has to produce the same type, and the error you get when they do not is about the conversion rather than about the `CASE`:
 
-```console
+```console runnable
 $ psql -tAc "select case when true then 1 else 'a' end"
 ERROR:  invalid input syntax for type integer: "a"
 LINE 1: select case when true then 1 else 'a' end
@@ -92,7 +92,7 @@ The unadorned `'a'` was taken as an integer literal because the first branch set
 
 `CASE` evaluates only the branch it takes, so this is safe:
 
-```console
+```console runnable
 $ psql -tAc "select case when v > 0 then 1/v else 0 end from (values (0),(1)) as t(v)"
 0
 1
@@ -100,14 +100,14 @@ $ psql -tAc "select case when v > 0 then 1/v else 0 end from (values (0),(1)) as
 
 The row with zero in it took the `ELSE` branch and the division never happened. But the manual warns about one exception, and it is worth knowing because it looks like a contradiction when you hit it. An aggregate is computed before the `CASE` runs, because aggregation is a separate step of the query:
 
-```console
+```console runnable
 $ psql -tAc "select case when min(v) > 0 then min(1/v) else 0 end from (values (0),(1)) as t(v)"
 ERROR:  division by zero
 ```
 
 `min(1/v)` had to be computed over every row to have a value for the `CASE` to choose, and `1/0` is in there. Guard inside the aggregate — `min(1/nullif(v, 0))` — not outside it. The same applies to a window function. A sub-select in a branch, on the other hand, is not evaluated unless the branch is taken:
 
-```console
+```console runnable
 $ psql -tAc "select case when false then (select 1/0) else 2 end"
 2
 ```
@@ -116,14 +116,14 @@ $ psql -tAc "select case when false then (select 1/0) else 2 end"
 
 `COALESCE` returns its first argument that is not null, and it does promise to stop there:
 
-```console
+```console runnable
 $ psql -tAc "select coalesce(null, null, 3, 1/0)"
 3
 ```
 
 That query would raise if the fourth argument were evaluated, and it does not. `NULLIF` is the inverse: it returns null when its two arguments are equal, and the first argument otherwise:
 
-```console
+```console runnable
 $ psql -tAc "select nullif(5, 5), nullif(5, 4), nullif('', 'x'), nullif('a', 'A')"
 |5||a
 ```
@@ -132,7 +132,7 @@ The first and third columns are null — the third because `nullif('', 'x')` com
 
 The use for `NULLIF` that comes up constantly is making a division safe:
 
-```console
+```console runnable
 $ psql -tAc "select 10 / nullif(0, 0), coalesce(10 / nullif(0, 0), -1)"
 |-1
 ```
@@ -141,12 +141,12 @@ Anything divided by null is null, so the division no longer raises, and a `COALE
 
 `COALESCE` resolves one common type across its arguments, the same way a `UNION` does:
 
-```console
+```console runnable
 $ psql -tAc "select pg_typeof(coalesce(1, 2.5))::text, pg_typeof(coalesce(null, 'a'))::text, pg_typeof(coalesce(null::int, null::bigint))::text"
 numeric|text|bigint
 ```
 
-```console
+```console runnable
 $ psql -tAc "select coalesce(1, date '2026-03-07')"
 ERROR:  COALESCE types integer and date cannot be matched
 LINE 1: select coalesce(1, date '2026-03-07')
@@ -157,7 +157,7 @@ LINE 1: select coalesce(1, date '2026-03-07')
 
 These pick the largest and smallest of their arguments — across a row, not down a column:
 
-```console
+```console runnable
 $ psql -c "create table readings (station text, am int, pm int); insert into readings values ('north', 12, 19), ('south', 22, 17); select station, greatest(am, pm) as warmest_hour, (select max(am) from readings) as warmest_morning from readings order by station"
 CREATE TABLE
 INSERT 0 2
@@ -172,14 +172,14 @@ INSERT 0 2
 
 They resolve a common type over their arguments, and work on anything with an ordering:
 
-```console
+```console runnable
 $ psql -tAc "select pg_typeof(greatest(1, 2.5))::text, greatest('a', 'b'), greatest(date '2026-03-07', date '2026-01-01')::text"
 numeric|b|2026-03-07
 ```
 
 And now the part that is not portable. In PostgreSQL a null argument is **ignored**:
 
-```console
+```console runnable
 $ psql -tAc "select greatest(3, 7, null, 5), least(3, 7, null, 5), greatest(null::int, null), least(null::int, null)"
 7|3||
 ```
@@ -188,14 +188,14 @@ Three and seven and five, with a null among them, give seven. Only when every ar
 
 ## Counting the nulls in a row
 
-```console
+```console runnable
 $ psql -tAc "select num_nulls(1, null, 3, null), num_nonnulls(1, null, 3, null), num_nulls(null::int)"
 2|2|1
 ```
 
 Both are variadic and take mixed types, which makes them the quick way to ask "how complete is this row":
 
-```console
+```console runnable
 $ psql -tAc "select num_nulls(VARIADIC array[1, null, 3]::int[])"
 1
 ```
@@ -206,14 +206,14 @@ That is a completeness check in one expression — `num_nonnulls(name, email, ph
 
 `BETWEEN` includes both ends, and gets the bounds in the order you wrote them:
 
-```console
+```console runnable
 $ psql -tAc "select 5 between 1 and 5, 5 between 5 and 5, 5 between 5 and 1, 5 not between 1 and 4"
 t|t|f|t
 ```
 
 `5 between 5 and 1` is false: the expansion is `5 >= 5 and 5 <= 1`, and the second half fails. `SYMMETRIC` sorts the bounds first:
 
-```console
+```console runnable
 $ psql -tAc "select 5 between symmetric 10 and 1"
 t
 ```
@@ -222,7 +222,7 @@ The inclusive upper end is the thing to watch with timestamps. `at between '2026
 
 A null bound makes the whole thing unknown, as the expansion implies:
 
-```console
+```console runnable
 $ psql -tAc "select 5 between 1 and null, 5 between null and 10, 5 not between 1 and null"
 ||
 ```
@@ -233,14 +233,14 @@ All three are null, including the `NOT` one — negating unknown gives unknown.
 
 `=` has no answer for a null, which is correct and almost never what a query wants:
 
-```console
+```console runnable
 $ psql -tAc "select null = null as eq, null is distinct from null as distinct_, 1 is distinct from null as one, 1 is not distinct from 1 as same"
 |f|t|t
 ```
 
 `IS DISTINCT FROM` is equality that treats a null as a value: two nulls are not distinct, a null and anything else are. Side by side:
 
-```console
+```console runnable
 $ psql -c "select a::text, b::text, (a = b)::text as eq, (a is distinct from b)::text as distinct_ from (values (1,1),(1,2),(1,null),(null,null)) as t(a,b)"
  a | b |  eq   | distinct_
 ---+---+-------+-----------
@@ -253,12 +253,12 @@ $ psql -c "select a::text, b::text, (a = b)::text as eq, (a is distinct from b):
 
 The `eq` column is blank — unknown — on both rows that have a null. The `distinct_` column has an answer for every row, which is what makes it usable in a `WHERE` clause. The difference shows up as missing rows:
 
-```console
+```console runnable
 $ psql -tAc "select count(*) from (values (1),(null),(3)) as t(v) where v <> 1"
 1
 ```
 
-```console
+```console runnable
 $ psql -tAc "select count(*) from (values (1),(null),(3)) as t(v) where v is distinct from 1"
 2
 ```
@@ -267,7 +267,7 @@ Three rows, one of them equal to 1. "Not 1" ought to be two rows, and `<>` gives
 
 The companions test a boolean directly, which matters because a boolean can be unknown:
 
-```console
+```console runnable
 $ psql -tAc "select null::boolean is true, null::boolean is false, null::boolean is unknown, false is not true"
 f|f|t|t
 ```
@@ -278,7 +278,7 @@ f|f|t|t
 
 A row value is null only when every field is null, and that makes `IS NULL` and `IS NOT NULL` something other than opposites:
 
-```console
+```console runnable
 $ psql -tAc "select row(1, null) is null as row_is_null, row(null, null) is null as all_null, row(1, null) is not null as row_not_null"
 f|t|f
 ```
@@ -287,12 +287,12 @@ f|t|f
 
 Comparing rows compares them field by field, and a null in a field makes the comparison unknown just as it would alone:
 
-```console
+```console runnable
 $ psql -tAc "select row(1, 2) = row(1, 2) as eq, row(1, null) = row(1, null) as with_null, row(1, null) is distinct from row(1, null) as distinct_"
 t||f
 ```
 
-```console
+```console runnable
 $ psql -tAc "select row(1, 2) < row(1, 3) as a, row(2, 0) < row(1, 9) as b"
 t|f
 ```
@@ -301,14 +301,14 @@ The ordering is lexicographic: compare the first field, and only move to the sec
 
 ## The null in a NOT IN list
 
-```console
+```console runnable
 $ psql -tAc "select 1 in (1, null) as present, 2 in (1, null) as absent, 2 not in (1, null) as not_in"
 t||
 ```
 
 `2 in (1, null)` is unknown rather than false: 2 is not 1, and whether 2 is the null is unanswerable, so the `OR` of false and unknown is unknown. `NOT IN` inherits it, and this is the bug that eats whole result sets — `where id not in (select parent_id from t)` returns *no rows* the moment one `parent_id` is null, because every row's test is unknown. The same holds for the operator forms:
 
-```console
+```console runnable
 $ psql -tAc "select 2 = any (array[1, null]) as any_, 2 <> all (array[1, null]) as all_"
 |
 ```
@@ -319,7 +319,7 @@ $ psql -tAc "select 2 = any (array[1, null]) as any_, 2 <> all (array[1, null]) 
 
 Three spellings of "how many rows match", all giving the same answer, because a `CASE` with no `ELSE` gives null and `count` of an expression skips nulls:
 
-```console
+```console runnable
 $ psql -tAc "select count(*) filter (where v > 1) as filtered, sum(case when v > 1 then 1 else 0 end) as cased, count(case when v > 1 then 1 end) as counted from (values (1),(2),(3)) as t(v)"
 2|2|2
 ```
@@ -328,14 +328,14 @@ $ psql -tAc "select count(*) filter (where v > 1) as filtered, sum(case when v >
 
 A boolean also casts to an integer, which is occasionally the shortest thing to write:
 
-```console
+```console runnable
 $ psql -tAc "select true::int, false::int, (true::int + true::int) as counted"
 1|0|2
 ```
 
 And text casts to boolean generously:
 
-```console
+```console runnable
 $ psql -tAc "select 'yes'::boolean, 'off'::boolean, '1'::boolean, 't'::boolean"
 t|f|t|t
 ```
@@ -344,40 +344,40 @@ t|f|t|t
 
 SQLite has `ifnull` for the two-argument `coalesce`, `iif` for a three-argument `CASE`, and scalar `max` and `min` which are the `GREATEST` and `LEAST` of this lesson under confusing names — the same words are also its aggregates, told apart by the number of arguments:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "select coalesce(null, 3), ifnull(null, 3), nullif(5,5) is null, iif(1 < 2, 'yes', 'no'), max(3, 7, 5), min(3, 7, 5);"
 3|3|1|yes|7|3
 ```
 
 And here is the portability line. A null argument makes the answer null:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "select max(3, null, 5) is null, min(3, null, 5) is null;"
 1|1
 ```
 
 SQLite spells `IS DISTINCT FROM` as `IS NOT`, and lets `IS` compare any two values null-safely:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "select null is null, null is not null, 1 is 1, 1 is not null;"
 1|0|1|1
 ```
 
 MySQL has the standard names and the standard null behaviour for them:
 
-```console
+```console runnable
 $ mysql learner -N -B -e "select coalesce(null, 3) as a, ifnull(null, 3) as b, nullif(5,5) is null as c, if(1 < 2, 'yes', 'no') as d, greatest(3, 7, 5) as e, least(3, 7, 5) as f"
 3	3	1	yes	7	3
 ```
 
-```console
+```console runnable
 $ mysql learner -N -B -e "select greatest(3, null, 5) is null as a, least(3, null, 5) is null as b"
 1	1
 ```
 
 Its spelling of `IS NOT DISTINCT FROM` is the operator `<=>`:
 
-```console
+```console runnable
 $ mysql learner -N -B -e "select null <=> null as a, 1 <=> null as b, 1 <=> 1 as c"
 1	0	1
 ```
