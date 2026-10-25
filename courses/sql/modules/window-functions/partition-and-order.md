@@ -35,7 +35,7 @@ people reach for window functions to do.
 
 The fixture is the same six sales, two per region, one with no amount.
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS sale CASCADE" \
     -c "CREATE TABLE sale (id int primary key, region text, rep text, amount numeric(8,2))" \
     -c "INSERT INTO sale VALUES (1,'north','ana',120.00),(2,'north','bo',80.00),(3,'south','cy',200.00),(4,'south','ana',50.00),(5,'east','bo',150.00),(6,'east','cy',null)" \
@@ -54,7 +54,7 @@ $ psql -c "select * from sale order by id"
 
 ## One total per group, on every row
 
-```console
+```console runnable
 $ psql -c "select id, region, amount, sum(amount) over (partition by region) as region_total from sale order by id"
  id | region | amount | region_total 
 ----+--------+--------+--------------
@@ -82,7 +82,7 @@ show `150.00`, because the null adds nothing.
 
 Windows with different definitions can sit side by side in one select list:
 
-```console
+```console runnable
 $ psql -c "select id, region, amount, sum(amount) over () as all_rows, sum(amount) over (partition by region) as per_region, count(*) over (partition by region) as rows_in_region from sale order by id"
  id | region | amount | all_rows | per_region | rows_in_region 
 ----+--------+--------+----------+------------+----------------
@@ -104,7 +104,7 @@ region is now `amount / per_region`, which no single `GROUP BY` can give you alo
 A partition is a set of rows that agree on the `PARTITION BY` expressions, compared the way
 `GROUP BY` compares them. Several expressions narrow it:
 
-```console
+```console runnable
 $ psql -c "select id, region, rep, sum(amount) over (partition by region, rep) as pair_total from sale order by id"
  id | region | rep | pair_total 
 ----+--------+-----+------------
@@ -123,7 +123,7 @@ an error; it is the normal case when you partition finely.
 
 The expressions do not have to be columns:
 
-```console
+```console runnable
 $ psql -c "select id, amount, sum(amount) over (partition by amount > 100) as bucket_total from sale order by id"
  id | amount | bucket_total 
 ----+--------+--------------
@@ -143,7 +143,7 @@ row 6 is the only row in that partition. Its total is the sum of one null, which
 Nulls are not skipped and they do not join the others. They form a partition of their own, exactly
 as they do in `GROUP BY`:
 
-```console
+```console runnable
 $ psql -c "select id, amount, count(*) over (partition by amount is null) as peers from sale order by id"
  id | amount | peers 
 ----+--------+-------
@@ -161,7 +161,7 @@ explicit: `5` and `1`.
 
 A constant makes one partition of everything, which is the long way to write `OVER ()`:
 
-```console
+```console runnable
 $ psql -c "select id, sum(amount) over (partition by 1) as total from sale order by id limit 2"
  id | total  
 ----+--------
@@ -172,7 +172,7 @@ $ psql -c "select id, sum(amount) over (partition by 1) as total from sale order
 
 And the clause needs at least one expression:
 
-```console
+```console runnable
 $ psql -c "select id, sum(amount) over (partition by) from sale"
 ERROR:  syntax error at or near ")"
 LINE 1: select id, sum(amount) over (partition by) from sale
@@ -183,7 +183,7 @@ LINE 1: select id, sum(amount) over (partition by) from sale
 
 Put an order in the parentheses and the same `sum` stops being a total:
 
-```console
+```console runnable
 $ psql -c "select id, amount, sum(amount) over (order by id) as running from sale order by id"
  id | amount | running 
 ----+--------+---------
@@ -209,7 +209,7 @@ else; here it is enough to know that an order in the parentheses means *so far*.
 
 Reverse the order and *so far* runs the other way:
 
-```console
+```console runnable
 $ psql -c "select id, amount, sum(amount) over (order by id desc) as running from sale order by id"
  id | amount | running 
 ----+--------+---------
@@ -233,7 +233,7 @@ The frame does not end at the current *row* by default — it ends at the end of
 *peers*, the rows that compare equal under the window's `ORDER BY`. With a unique key like `id`
 that is invisible. Order by something with duplicates and it is the whole story:
 
-```console
+```console runnable
 $ psql -c "select id, region, amount, sum(amount) over (order by region) as running from sale order by region, id"
  id | region | amount | running 
 ----+--------+--------+---------
@@ -253,7 +253,7 @@ each of them sees the whole region, and the running total only moves when the re
 That is correct behaviour and it is almost never what someone writing their first running total
 expects. Add a tie-breaker and each row gets its own value:
 
-```console
+```console runnable
 $ psql -c "select id, region, amount, sum(amount) over (order by region, id) as running from sale order by region, id"
  id | region | amount | running 
 ----+--------+--------+---------
@@ -274,7 +274,7 @@ which the next lesson shows.
 One trap in the same area: inside a window definition, `ORDER BY 1` is not the first output column.
 The ordinal shorthand belongs to the statement's own `ORDER BY`, and in here `1` is the constant:
 
-```console
+```console runnable
 $ psql -c "select id, sum(amount) over (order by 1) from sale order by id limit 2"
  id |  sum   
 ----+--------
@@ -289,7 +289,7 @@ warns you. Name the column.
 
 An output alias is not available in there either:
 
-```console
+```console runnable
 $ psql -c "select id, amount as a, sum(amount) over (order by a) from sale order by id limit 2"
 ERROR:  column "a" does not exist
 LINE 1: ...elect id, amount as a, sum(amount) over (order by a) from sa...
@@ -301,7 +301,7 @@ Repeat the expression, or define the window over the real column.
 
 ## Both clauses together
 
-```console
+```console runnable
 $ psql -c "select id, region, amount, sum(amount) over (partition by region order by id) as running_in_region from sale order by region, id"
  id | region | amount | running_in_region 
 ----+--------+--------+-------------------
@@ -320,7 +320,7 @@ the total kept climbing to `600.00` — the partition is what resets it.
 
 Every aggregate behaves the same way inside a partitioned, ordered window:
 
-```console
+```console runnable
 $ psql -c "select id, region, count(*) over (partition by region order by id) as nth, round(avg(amount) over (partition by region order by id), 2) as mean_so_far from sale order by region, id"
  id | region | nth | mean_so_far 
 ----+--------+-----+-------------
@@ -343,7 +343,7 @@ stays at `150.00`.
 
 This is the mistake that survives longest, because the output usually looks sorted:
 
-```console
+```console runnable
 $ psql -c "select id, region, sum(amount) over (partition by region order by id) as running from sale"
  id | region | running 
 ----+--------+---------
@@ -367,7 +367,7 @@ in any order at all. The window's `ORDER BY` decides what the window *computes*;
 A window's `ORDER BY` takes the same modifiers as any other: `ASC`, `DESC`, `NULLS FIRST`,
 `NULLS LAST`, and a collation. Where the null sits changes the running value it contributes to:
 
-```console
+```console runnable
 $ psql -c "select id, amount, sum(amount) over (order by amount nulls first) as running from sale order by amount nulls first"
  id | amount | running 
 ----+--------+---------
@@ -399,7 +399,7 @@ the only difference is where the unknown amount was placed in the order.
 
 A window with a partition or an order needs its input in that order, so the plan grows a `Sort`:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select id, sum(amount) over (partition by region order by id) from sale"
 WindowAgg
   Window: w1 AS (PARTITION BY region ORDER BY id)
@@ -414,7 +414,7 @@ knows where each partition starts and ends.
 
 With `analyze` the sort reports its method:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select id, sum(amount) over (partition by region order by id) from sale"
 WindowAgg (actual rows=6.00 loops=1)
   Window: w1 AS (PARTITION BY region ORDER BY id)
@@ -427,7 +427,7 @@ WindowAgg (actual rows=6.00 loops=1)
 
 Two window functions over the same window still share one node:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select id, sum(amount) over (partition by region), count(*) over (partition by region) from sale"
 WindowAgg
   Window: w1 AS (PARTITION BY region)
@@ -438,7 +438,7 @@ WindowAgg
 
 Two windows that differ in anything at all cannot, and each gets its own node and its own sort:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select id, sum(amount) over (partition by region), sum(amount) over (partition by rep) from sale"
 WindowAgg
   Window: w2 AS (PARTITION BY region)
@@ -460,7 +460,7 @@ several functions can share one definition.
 
 Twenty thousand rows and fifty groups make the sort visible:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS big CASCADE" \
     -c "CREATE TABLE big (id int primary key, grp int, n int)" \
     -c "INSERT INTO big SELECT g, g % 50, g FROM generate_series(1,20000) g" \
@@ -479,7 +479,7 @@ Aggregate (actual rows=1.00 loops=1)
 A quicksort of all twenty thousand rows, `1394kB` of memory, before the window sees anything. An
 index whose columns are the partition key followed by the order key can supply that order directly:
 
-```console
+```console runnable
 $ psql -q -c "CREATE INDEX big_grp_id ON big (grp, id)" -c "ANALYZE big"
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select max(r) from (select sum(n) over (partition by grp order by id) as r from big) s"
 Aggregate (actual rows=1.00 loops=1)
@@ -493,7 +493,7 @@ Aggregate (actual rows=1.00 loops=1)
 The `Sort` is gone. One index search walks the whole index in `(grp, id)` order, which is exactly
 the order the window wanted. The same thing happens for an order that matches the primary key:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select max(r) from (select sum(n) over (order by id) as r from big) s"
 Aggregate (actual rows=1.00 loops=1)
   ->  WindowAgg (actual rows=20000.00 loops=1)
@@ -514,7 +514,7 @@ Look at the `Storage` line in the three plans above: `17kB` every time, for twen
 With an `ORDER BY` in the window the default frame ends at the current row, so `WindowAgg` can emit
 each row as it goes and only holds a little. Drop the order and it cannot:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select max(r) from (select sum(n) over () as r from big) s"
 Aggregate (actual rows=1.00 loops=1)
   ->  WindowAgg (actual rows=20000.00 loops=1)
@@ -527,7 +527,7 @@ Aggregate (actual rows=1.00 loops=1)
 put the total on the first one. A partition without an order is the same shape, one partition at a
 time:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select max(r) from (select sum(n) over (partition by grp) as r from big) s"
 Aggregate (actual rows=1.00 loops=1)
   ->  WindowAgg (actual rows=20000.00 loops=1)
@@ -545,7 +545,7 @@ spilling to disk with a `Storage: Disk` line once it outgrows `work_mem`.
 One last thing the plan will tell you, if you let it. A window function whose column nobody reads is
 removed outright:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select count(*) from (select id, sum(n) over (partition by grp order by id) from big) s"
 Aggregate
   ->  Seq Scan on big
@@ -556,7 +556,7 @@ dropped the whole computation. It is worth knowing when you are benchmarking: wr
 something that actually consumes it, such as `max()` of the window column, or you will be timing a
 sequential scan.
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS big CASCADE"
 ```
 
@@ -564,7 +564,7 @@ $ psql -q -c "DROP TABLE IF EXISTS big CASCADE"
 
 Both of the other engines here take the same two clauses with the same meaning:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "create table s (id int, g text, n int); insert into s values (1,'a',10),(2,'a',20),(3,'b',30); select id, g, sum(n) over (partition by g order by id) from s order by id;"
 1|a|10
 2|a|30

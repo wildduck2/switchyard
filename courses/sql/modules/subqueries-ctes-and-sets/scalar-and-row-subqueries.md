@@ -41,7 +41,7 @@ that shows up in plans rather than in results.
 
 Five books by three authors, in the home directory.
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS book CASCADE" \
   -c "CREATE TABLE book (id int PRIMARY KEY, title text, author text, year int, pages int)" \
   -c "INSERT INTO book VALUES (1,'quiet dawn','ida',1998,210),(2,'long road','ida',2004,340),(3,'blue hour','jon',2011,150),(4,'north wind','kit',1998,420),(5,'small fires','jon',2020,280)"
@@ -63,7 +63,7 @@ A subquery in parentheses, returning one row and one column, is a **scalar subqu
 exactly like a constant of that type, and it can go anywhere a constant can — including the select
 list, where it is evaluated once and repeated on every output row:
 
-```console
+```console runnable
 $ psql -c "select title, pages, (select max(pages) from book) as top from book order by id"
     title    | pages | top 
 -------------+-------+-----
@@ -77,7 +77,7 @@ $ psql -c "select title, pages, (select max(pages) from book) as top from book o
 
 In a predicate, which is the most common place for one:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select title, pages from book where pages = (select max(pages) from book)"
 north wind|420
 ```
@@ -89,7 +89,7 @@ before this one can filter with it.
 
 And in ordinary arithmetic, since a scalar subquery is just a value:
 
-```console
+```console runnable
 $ psql -tA -c "select (select min(pages) from book) + (select max(pages) from book)"
 570
 ```
@@ -97,7 +97,7 @@ $ psql -tA -c "select (select min(pages) from book) + (select max(pages) from bo
 Its type is the type of its one output column, which you can confirm the same way you would for any
 expression:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select pg_typeof((select max(pages) from book)), pg_typeof((select b from book b where b.id = 1))"
 integer|book
 ```
@@ -109,7 +109,7 @@ The second one is a whole-row reference, which is covered further down.
 A scalar subquery must return **one column**. Asking for two is caught when the statement is
 parsed, before anything runs:
 
-```console
+```console runnable
 $ psql -c "select (select title, pages from book where id = 1)"
 ERROR:  subquery must return only one column
 LINE 1: select (select title, pages from book where id = 1)
@@ -119,7 +119,7 @@ LINE 1: select (select title, pages from book where id = 1)
 It must also return **at most one row**, and that one cannot be checked in advance. The query is
 planned, it starts running, and it fails the moment a second row arrives:
 
-```console
+```console runnable
 $ psql -c "select title from book where pages > (select pages from book where year = 1998)"
 ERROR:  more than one row returned by a subquery used as an expression
 ```
@@ -131,7 +131,7 @@ second matching row is inserted.
 
 The fixes are to make the subquery return one row on purpose, usually with an aggregate:
 
-```console
+```console runnable
 $ psql -tA -c "select (select title from book order by pages desc limit 1)"
 north wind
 ```
@@ -143,7 +143,7 @@ or to stop treating the result as a scalar at all and compare against the set in
 
 A scalar subquery that matches nothing is not an error. It evaluates to null:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select (select pages from book where year = 1900) is null, coalesce((select pages from book where year = 1900), -1)"
 t|-1
 ```
@@ -161,7 +161,7 @@ there are at least two fields, so `(a, b)` and `row(a, b)` are the same thing.
 Two row values of the same shape compare field by field, left to right, stopping at the first pair
 that differs — the same rule a dictionary uses for words:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select row(1,2) < row(2,1), row('ida',2004) < row('jon',1998), row(1,2) = row(1,2)"
 t|t|t
 ```
@@ -173,7 +173,7 @@ separate comparisons joined with `AND`.
 
 The shapes have to match:
 
-```console
+```console runnable
 $ psql -c "select row(1,2,3) > row(1,2)"
 ERROR:  unequal number of entries in row expressions
 LINE 1: select row(1,2,3) > row(1,2)
@@ -182,7 +182,7 @@ LINE 1: select row(1,2,3) > row(1,2)
 
 Nulls follow the field-by-field rule too, which produces one genuinely surprising result:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select (row(1,null) = row(1,2)) is null, row(1,null) = row(2,2), row(1,null) is null, row(null,null) is null"
 t|f|f|t
 ```
@@ -198,7 +198,7 @@ row value is true only when *every* field is null, which is why `(1, null)` is n
 Put a row constructor on the left and a subquery returning the same number of columns on the right,
 and you can match a combination in one predicate:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select title, author, year from book where (author, year) = (select author, year from book where id = 1)"
 quiet dawn|ida|1998
 ```
@@ -208,7 +208,7 @@ one, and the same error waits if it returns two.
 
 Against a *set* of rows, use `IN`, which has no such restriction:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select id, title from book where (author, year) in (select author, min(year) from book group by author) order by id"
 1|quiet dawn
 3|blue hour
@@ -225,7 +225,7 @@ greatest-per-group questions.
 In the `FROM` list a subquery is a **derived table**, and nothing restricts its shape. Give it a
 name and its columns are available like any other table's:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select a.author, a.n from (select author, count(*) as n from book group by author) a where a.n > 1 order by a.author"
 ida|2
 jon|2
@@ -234,7 +234,7 @@ jon|2
 The alias used to be mandatory. Since PostgreSQL 16 it is optional, and a derived table without one
 simply has no name to qualify its columns with:
 
-```console
+```console runnable
 $ psql -c "select * from (select author, count(*) from book group by author) order by author"
  author | count 
 --------+-------
@@ -248,7 +248,7 @@ Older servers, and other engines, raise an error about a subquery in `FROM` need
 writing one is still the portable habit. A `VALUES` list behaves the same way, and names its columns
 for you when you do not:
 
-```console
+```console runnable
 $ psql -c "select * from (values (1,'a'),(2,'b'))"
  column1 | column2 
 ---------+---------
@@ -262,7 +262,7 @@ $ psql -c "select * from (values (1,'a'),(2,'b'))"
 A table's name used as an expression means the entire row, as a single composite value. Select one
 of those through a subquery and it prints as a parenthesised list:
 
-```console
+```console runnable
 $ psql -tA -c "select (select b from book b where b.id = 1)"
 (1,"quiet dawn",ida,1998,210)
 ```
@@ -271,7 +271,7 @@ It is one value of the composite type `book`, quoted where a field needs it, and
 pulled back out with a dot — the extra parentheses are required so that the dot applies to the
 composite rather than to a table name:
 
-```console
+```console runnable
 $ psql -tA -c "select ((select b from book b where b.id = 1)).title"
 quiet dawn
 ```
@@ -286,7 +286,7 @@ Two subqueries that look alike can cost very different amounts, and the plan say
 A subquery that does not mention the outer query is **uncorrelated**. It has the same answer for
 every row, so the planner lifts it out and evaluates it once, as an `InitPlan`:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select title from book where pages > (select avg(pages) from book)"
 Seq Scan on book
   Filter: ((pages)::numeric > (InitPlan 1).col1)
@@ -298,7 +298,7 @@ Seq Scan on book
 A subquery that refers to a column of the outer query is **correlated**. Its answer depends on the
 row, so it becomes a `SubPlan` attached to the node that feeds it:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select title, (select count(*) from book c where c.author = b.author) from book b"
 Seq Scan on book b
   SubPlan 1
@@ -310,7 +310,7 @@ Seq Scan on book b
 `EXPLAIN ANALYZE` counts the executions. Turn the timings and buffer lines off and the only numbers
 left are rows and loops:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select title from book where pages > (select avg(pages) from book)"
 Seq Scan on book (actual rows=2.00 loops=1)
   Filter: ((pages)::numeric > (InitPlan 1).col1)
@@ -320,7 +320,7 @@ Seq Scan on book (actual rows=2.00 loops=1)
           ->  Seq Scan on book book_1 (actual rows=5.00 loops=1)
 ```
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select title, (select count(*) from book c where c.author = b.author) from book b"
 Seq Scan on book b (actual rows=5.00 loops=1)
   SubPlan 1
@@ -335,7 +335,7 @@ table, and `actual rows=1.80` is the average rows per loop rather than a total. 
 free; on five million it is the difference between a query that returns and one that does not, and
 the usual rewrite is a join to a grouped derived table, which computes every author's count once:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select b.title, g.n from book b join (select author, count(*) as n from book group by author) g on g.author = b.author"
 Hash Join
   Hash Cond: (b.author = g.author)
@@ -355,7 +355,7 @@ lessons from here, and reading these plan nodes is the subject of
 
 `UPDATE` accepts the same row syntax, assigning several columns from one subquery:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS shelf CASCADE" -c "CREATE TABLE shelf (id int PRIMARY KEY, label text, top int)" -c "INSERT INTO shelf VALUES (1,'a',NULL),(2,'b',NULL)"
 $ psql -tAq -F '|' -c "update shelf set (label, top) = (select author, pages from book where id = 3) where id = 2 returning id, label, top"
 2|jon|150

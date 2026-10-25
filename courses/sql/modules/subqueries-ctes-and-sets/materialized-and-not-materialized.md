@@ -33,7 +33,7 @@ quietly ignored, and ends with the question to ask before reaching for either.
 
 ## Twenty thousand events
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS event CASCADE" \
   -c "CREATE TABLE event (id int PRIMARY KEY, kind text, payload text)" \
   -c "INSERT INTO event SELECT g, 'k' || (g % 200), repeat('x', 20) FROM generate_series(1, 20000) g" \
@@ -51,7 +51,7 @@ can actually be index-only.
 The query below names the whole table as a step and then filters it. Left alone, the single
 reference is folded and the filter lands on the index:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) with all_events as (select * from event) select count(*) from all_events where kind = 'k7'"
 Aggregate
   ->  Index Only Scan using event_kind_idx on event
@@ -60,7 +60,7 @@ Aggregate
 
 One keyword, and the same statement reads the whole table:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) with all_events as materialized (select * from event) select count(*) from all_events where kind = 'k7'"
 Aggregate
   CTE all_events
@@ -74,7 +74,7 @@ Aggregate
 rows are in a tuplestore rather than in a table. With `ANALYZE` the difference is in rows rather
 than in node names:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) with all_events as (select * from event) select count(*) from all_events where kind = 'k7'"
 Aggregate (actual rows=1.00 loops=1)
   ->  Index Only Scan using event_kind_idx on event (actual rows=100.00 loops=1)
@@ -83,7 +83,7 @@ Aggregate (actual rows=1.00 loops=1)
         Index Searches: 1
 ```
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) with all_events as materialized (select * from event) select count(*) from all_events where kind = 'k7'"
 Aggregate (actual rows=1.00 loops=1)
   CTE all_events
@@ -97,7 +97,7 @@ Aggregate (actual rows=1.00 loops=1)
 A hundred rows read against twenty thousand, and 1350 kilobytes of memory spent storing rows that
 are then thrown away. The two statements return the same number:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "with all_events as (select * from event) select count(*) from all_events where kind = 'k7'"
 100
 $ psql -tA -F '|' -c "with all_events as materialized (select * from event) select count(*) from all_events where kind = 'k7'"
@@ -113,7 +113,7 @@ CTE did, and the fix was to move the condition inside by hand.
 `Storage: Memory` means the tuplestore fitted in `work_mem`. Lower `work_mem` and the same CTE
 spills:
 
-```console
+```console runnable
 $ psql -tAq -c "set work_mem = '64kB'; explain (analyze, timing off, summary off, costs off, buffers off) with all_events as materialized (select * from event) select count(*) from all_events where kind = 'k7'"
 Aggregate (actual rows=1.00 loops=1)
   CTE all_events
@@ -134,7 +134,7 @@ rows than it needs to, or `work_mem` is too small for the query.
 The other direction. A CTE referenced twice is stored by default, computed once with one plan that
 has to serve both readers:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) with k as (select * from event where kind = 'k7') select (select count(*) from k) as n, (select max(id) from k) as top"
 Result
   CTE k
@@ -153,7 +153,7 @@ Result
 `NOT MATERIALIZED` computes it twice instead, and each copy is planned for what that reader
 actually needs:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) with k as not materialized (select * from event where kind = 'k7') select (select count(*) from k) as n, (select max(id) from k) as top"
 Result
   InitPlan 1
@@ -182,14 +182,14 @@ shared result was never what either reader wanted.
 `NOT MATERIALIZED` is a request, and folding has to be safe before it can be granted. On a plain
 CTE the request is honoured — the whole thing collapses to a single `Result` node:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) with r as not materialized (select 1 as x) select x = x as same from r"
 Result
 ```
 
 Add a volatile function and the same request is silently dropped:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) with r as not materialized (select random() as x) select x = x as same from r"
 CTE Scan on r
   CTE r
@@ -202,7 +202,7 @@ volatile function, a `WITH RECURSIVE` query, and a data-modifying CTE. All three
 without complaint — including on a recursive query, where both keywords parse and neither changes
 the result:
 
-```console
+```console runnable
 $ psql -c "with recursive t as not materialized (select 1 as n union all select n + 1 from t where n < 3) select * from t"
  n 
 ---
@@ -221,7 +221,7 @@ Pushing a condition down is the obvious loss. It is not the only one. Postgres 1
 that it can prove adds nothing — here, a join from the CTE back to the same table on its primary
 key:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) with a as (select id, kind from event where kind in ('k1','k2')) select count(*) from a join event e on e.id = a.id"
 Aggregate
   ->  Bitmap Heap Scan on event
@@ -233,7 +233,7 @@ Aggregate
 The join is gone entirely: every `a.id` is an `event.id` by construction, so joining back can
 neither add nor remove a row. Put a fence in front of it and the join comes back:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) with a as materialized (select id, kind from event where kind in ('k1','k2')) select count(*) from a join event e on e.id = a.id"
 Aggregate
   CTE a
@@ -256,7 +256,7 @@ So when is `MATERIALIZED` the right answer? When the single reference is in a po
 evaluated repeatedly. A CTE referenced once inside a correlated subquery is folded, and folding puts
 the whole step inside the loop:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) with s as (select kind, count(*) as n from event group by kind) select e.id, (select n from s where s.kind = e.kind) from event e where e.id <= 5"
 Index Scan using event_pkey on event e (actual rows=5.00 loops=1)
   Index Cond: (id <= 5)
@@ -273,7 +273,7 @@ Index Scan using event_pkey on event e (actual rows=5.00 loops=1)
 `loops=5` on the `GroupAggregate`: the grouped query ran once per outer row. With the fence it runs
 once, and the five readers scan the stored two hundred rows instead:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) with s as materialized (select kind, count(*) as n from event group by kind) select e.id, (select n from s where s.kind = e.kind) from event e where e.id <= 5"
 Index Scan using event_pkey on event e (actual rows=5.00 loops=1)
   Index Cond: (id <= 5)
@@ -295,7 +295,7 @@ of a hundred rows each, five hundred rows in total. Fenced: one sequential scan 
 plus five scans of two hundred stored rows. The fence is twenty times more work at this size. Drop
 the `WHERE` so that every row drives a loop, and the same two plans say the opposite:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) with s as (select kind, count(*) as n from event group by kind) select e.id, (select n from s where s.kind = e.kind) from event e"
 Seq Scan on event e (actual rows=20000.00 loops=1)
   SubPlan 1
@@ -324,7 +324,7 @@ serving two readers who each want something different out of it. [[explain-and-t
 
 SQLite has both keywords, and has had them since 3.35:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "with t as not materialized (select 1 as n) select n from t;"
 1
 $ sqlite3 ":memory:" "select sqlite_version();"
@@ -333,12 +333,12 @@ $ sqlite3 ":memory:" "select sqlite_version();"
 
 MySQL has neither, and says so:
 
-```console
+```console runnable
 $ mysql learner -N -B -e "with t as materialized (select 1 as n) select n from t;"
 ERROR 1064 (42000) at line 1: You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'materialized (select 1 as n) select n from t' at line 1
 ```
 
-```console
+```console runnable
 $ mysql learner -N -B -e "with t as (select 1 as n) select n from t;"
 1
 ```

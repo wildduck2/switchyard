@@ -30,7 +30,7 @@ Three ways to write the same join. They produce the same rows here, different co
 
 Two small tables, where only the key is shared:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS emp CASCADE" -c "DROP TABLE IF EXISTS dept CASCADE" \
   -c "CREATE TABLE emp (emp_id int primary key, name text, dept_id int)" \
   -c "CREATE TABLE dept (dept_id int primary key, label text)" \
@@ -54,7 +54,7 @@ $ psql -c "select * from emp order by emp_id" -c "select * from dept order by de
 
 ## The same rows, three column lists
 
-```console
+```console runnable
 $ psql -c "select * from emp e join dept d on e.dept_id = d.dept_id order by e.emp_id"
  emp_id | name | dept_id | dept_id | label
 --------+------+---------+---------+-------
@@ -64,7 +64,7 @@ $ psql -c "select * from emp e join dept d on e.dept_id = d.dept_id order by e.e
 (3 rows)
 ```
 
-```console
+```console runnable
 $ psql -c "select * from emp e join dept d using (dept_id) order by e.emp_id"
  dept_id | emp_id | name | label
 ---------+--------+------+-------
@@ -74,7 +74,7 @@ $ psql -c "select * from emp e join dept d using (dept_id) order by e.emp_id"
 (3 rows)
 ```
 
-```console
+```console runnable
 $ psql -c "select * from emp e natural join dept d order by e.emp_id"
  dept_id | emp_id | name | label
 ---------+--------+------+-------
@@ -92,12 +92,12 @@ Same three rows every time. The column lists differ:
 
 A quick way to see a result's shape without reading any rows is to ask for none of them in CSV, which still prints the header:
 
-```console
+```console runnable
 $ psql --csv -c "select * from emp e join dept d on e.dept_id = d.dept_id limit 0"
 emp_id,name,dept_id,dept_id,label
 ```
 
-```console
+```console runnable
 $ psql --csv -c "select * from emp e join dept d using (dept_id) limit 0"
 dept_id,emp_id,name,label
 ```
@@ -108,12 +108,12 @@ Counting those fields gives five, four and four.
 
 A duplicate column name is tolerated in a query result. It is not tolerated in anything that has to name its columns:
 
-```console
+```console runnable
 $ psql -c "create view v_on as select * from emp e join dept d on e.dept_id = d.dept_id"
 ERROR:  column "dept_id" specified more than once
 ```
 
-```console
+```console runnable
 $ psql -c "create view v_using as select * from emp e join dept d using (dept_id)"
 CREATE VIEW
 ```
@@ -124,7 +124,7 @@ This is the practical argument for `USING` over `ON` when the key names match: i
 
 Qualified names still work after `USING` — the merge adds a column, it does not take the originals away:
 
-```console
+```console runnable
 $ psql -c "select e.dept_id, d.dept_id from emp e join dept d using (dept_id) order by e.emp_id limit 2"
  dept_id | dept_id
 ---------+---------
@@ -135,7 +135,7 @@ $ psql -c "select e.dept_id, d.dept_id from emp e join dept d using (dept_id) or
 
 And `USING` only works when the names agree. When they do not, it says so rather than guessing:
 
-```console
+```console runnable
 $ psql -c "select * from emp e join dept d using (emp_id)"
 ERROR:  column "emp_id" specified in USING clause does not exist in right table
 ```
@@ -146,13 +146,13 @@ That is the case for `ON`: keys with different names, keys compared with somethi
 
 `USING` does more than hide a column. In an outer join the merged key is defined as the first non-null of the two, so it has a value wherever either side does:
 
-```console
+```console runnable
 $ psql -c "insert into dept values (30,'void')" -c "insert into emp values (4,'dee',40)"
 INSERT 0 1
 INSERT 0 1
 ```
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select dept_id, coalesce(e.emp_id::text,'-'), coalesce(d.label,'-') from emp e full join dept d using (dept_id) order by dept_id"
 10|1|ops
 10|3|ops
@@ -163,7 +163,7 @@ $ psql -tA -F '|' -c "select dept_id, coalesce(e.emp_id::text,'-'), coalesce(d.l
 
 Five rows: three matches, a department nobody is in, and an employee in a department that does not exist. Every one of them has a `dept_id`. Compare the two original columns, which are null exactly where their side did not match:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select dept_id, coalesce(e.dept_id::text,'-'), coalesce(d.dept_id::text,'-') from emp e full join dept d using (dept_id) order by dept_id"
 10|10|10
 10|10|10
@@ -174,7 +174,7 @@ $ psql -tA -F '|' -c "select dept_id, coalesce(e.dept_id::text,'-'), coalesce(d.
 
 The merged `dept_id` is never null here while `e.dept_id` and `d.dept_id` each are, once:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select (select count(*) from (select dept_id from emp e full join dept d using (dept_id)) x where x.dept_id is null), (select count(*) from emp e full join dept d on e.dept_id = d.dept_id where e.dept_id is null or d.dept_id is null)"
 0|2
 ```
@@ -187,14 +187,14 @@ Everything above is detail. This is the reason `NATURAL JOIN` is rare in code th
 
 `NATURAL` does not name the columns it joins on. It joins on whatever names the two tables share **at the moment the query runs**. Suppose a migration renames `dept.label` to `dept.name`, which is a reasonable tidy-up:
 
-```console
+```console runnable
 $ psql -c "alter table dept rename column label to name"
 ALTER TABLE
 ```
 
 `emp` already has a column called `name`. Now the natural join matches on `dept_id` **and** `name`, and no employee is called `ops`:
 
-```console
+```console runnable
 $ psql -c "select * from emp e natural join dept d order by e.emp_id"
  name | dept_id | emp_id
 ------+---------+--------
@@ -203,14 +203,14 @@ $ psql -c "select * from emp e natural join dept d order by e.emp_id"
 
 Zero rows, no error, and the output has three columns instead of four because two keys were merged:
 
-```console
+```console runnable
 $ psql --csv -c "select * from emp e natural join dept d limit 0"
 name,dept_id,emp_id
 ```
 
 The other two forms are untouched:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select (select count(*) from emp e natural join dept d), (select count(*) from emp e join dept d using (dept_id)), (select count(*) from emp e join dept d on e.dept_id = d.dept_id)"
 0|3|3
 ```
@@ -219,7 +219,7 @@ Nothing about the migration mentioned a join. Nothing in the query mentioned `na
 
 The degenerate case is worse in the other direction. Two tables that share no column name at all:
 
-```console
+```console runnable
 $ psql -tA -c "select count(*) from emp natural join (values (1),(2)) as t(zzz)"
 8
 ```
@@ -232,13 +232,13 @@ Write `USING` when the names match and `ON` when they do not. `NATURAL` is worth
 
 Both have all three forms, and both agree on the rows:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "create table e (eid int, name text, did int); create table d (did int, label text); insert into e values (1,'ana',10),(2,'bo',20),(3,'cy',10); insert into d values (10,'ops'),(20,'labs'); select count(*) from e natural join d; select count(*) from e join d using (did);"
 3
 3
 ```
 
-```console
+```console runnable
 $ mysql learner -N -B -e "create table e2 (eid int, name varchar(9), did int); create table d2 (did int, label varchar(9)); insert into e2 values (1,'ana',10),(2,'bo',20),(3,'cy',10); insert into d2 values (10,'ops'),(20,'labs'); select count(*) from e2 natural join d2; select count(*) from e2 join d2 using (did); drop table e2; drop table d2;"
 3
 3
@@ -246,12 +246,12 @@ $ mysql learner -N -B -e "create table e2 (eid int, name varchar(9), did int); c
 
 They agree on the degenerate case too — a natural join of two tables with nothing in common returns the product in all three engines, with no warning anywhere:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "create table p (a int); create table q (b int); insert into p values (1),(2),(3); insert into q values (1),(2); select count(*) from p natural join q;"
 6
 ```
 
-```console
+```console runnable
 $ mysql learner -N -B -e "create table p1 (a int); create table q1 (b int); insert into p1 values (1),(2),(3); insert into q1 values (1),(2); select count(*) from p1 natural join q1; drop table p1; drop table q1;"
 6
 ```

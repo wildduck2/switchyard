@@ -34,7 +34,7 @@ the plan node is called something else.
 
 ## Two snapshots of one table
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS live CASCADE" -c "DROP TABLE IF EXISTS backup CASCADE" \
   -c "CREATE TABLE live (id int, name text, qty int)" \
   -c "CREATE TABLE backup (id int, name text, qty int)" \
@@ -65,7 +65,7 @@ quantity. `washer` is unchanged but recorded twice in `live`. `pin` is new. `cli
 
 ## INTERSECT: the rows both sides have
 
-```console
+```console runnable
 $ psql -c "select * from live intersect select * from backup order by id"
  id |  name  | qty 
 ----+--------+-----
@@ -80,7 +80,7 @@ collapsed into one row on the way through.
 
 ## EXCEPT: the rows only the first side has
 
-```console
+```console runnable
 $ psql -c "select * from live except select * from backup order by id"
  id | name | qty 
 ----+------+-----
@@ -105,7 +105,7 @@ that is the signature of a modification rather than an insertion.
 Without `ALL`, both operators work on sets: each side is reduced to its distinct rows first. With
 `ALL` they work on multisets and do arithmetic on the number of copies.
 
-```console
+```console runnable
 $ psql -c "select * from live except all select * from backup order by id"
  id |  name  | qty 
 ----+--------+-----
@@ -120,7 +120,7 @@ one copy that has no partner. The rule for each distinct row is `max(0, left - r
 and for `INTERSECT ALL` it is `min(left, right)`. A pair of tiny tables makes the arithmetic
 visible:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS m1 CASCADE" -c "DROP TABLE IF EXISTS m2 CASCADE" \
   -c "CREATE TABLE m1 (x int)" -c "CREATE TABLE m2 (x int)" \
   -c "INSERT INTO m1 VALUES (1),(1),(1),(2)" -c "INSERT INTO m2 VALUES (1),(2),(2)"
@@ -139,7 +139,7 @@ Note what that means for the plain forms on this fixture — `INTERSECT` and `IN
 same two rows for `live` and `backup`, because no row had copies on *both* sides. The `ALL` only
 shows itself when both branches hold duplicates of the same row.
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select (select count(*) from (select * from live intersect select * from backup) a), (select count(*) from (select * from live intersect all select * from backup) b), (select count(*) from (select * from live except select * from backup) c), (select count(*) from (select * from live except all select * from backup) d)"
 2|2|2|3
 ```
@@ -149,7 +149,7 @@ $ psql -tA -F '|' -c "select (select count(*) from (select * from live intersect
 As with `UNION`, duplicate removal treats nulls as not distinct, so a null in one branch cancels a
 null in the other:
 
-```console
+```console runnable
 $ psql -tAc "select count(*) from (select null::int intersect select null::int) s"
 1
 $ psql -tAc "select count(*) from (select null::int except select null::int) s"
@@ -164,7 +164,7 @@ the two reasons `EXCEPT` and `NOT EXISTS` are not interchangeable.
 The symmetric difference — everything the two sides disagree about, labelled with which side it came
 from — is two `EXCEPT`s stacked with `UNION ALL`:
 
-```console
+```console runnable
 $ psql -c "select 'only in live' as side, id, name, qty from (select * from live except select * from backup) a union all select 'only in backup', id, name, qty from (select * from backup except select * from live) b order by side, id"
       side      | id | name | qty 
 ----------------+----+------+-----
@@ -178,7 +178,7 @@ $ psql -c "select 'only in live' as side, id, name, qty from (select * from live
 Four rows for three facts, because the changed row is listed on both sides. To separate a change
 from an insertion, ask whether the key still exists on the other side:
 
-```console
+```console runnable
 $ psql -c "select l.* from (select * from live except select * from backup) l join backup b on b.id = l.id order by l.id"
  id | name | qty 
 ----+------+-----
@@ -193,7 +193,7 @@ One changed, one added, one removed — the three numbers a diff is made of, fro
 Comparing a subset of the columns answers a different question, and it is worth being deliberate
 about which one you asked. On ids and names alone, `nut` matches and drops out:
 
-```console
+```console runnable
 $ psql -c "select id, name from live except select id, name from backup order by id"
  id | name 
 ----+------
@@ -204,7 +204,7 @@ $ psql -c "select id, name from live except select id, name from backup order by
 `EXCEPT` with no rows in it is also the cheapest way to assert that one result set is contained in
 another:
 
-```console
+```console runnable
 $ psql -tAc "select not exists (select * from backup except select * from live) as backup_is_subset"
 f
 $ psql -tAc "select not exists (select id, name from backup except select id, name from live) as keys_are_subset"
@@ -221,7 +221,7 @@ diff surprises you.
 The join-based alternative is worth knowing because it answers the key question directly instead of
 the row question, and it can show both sides of a change on one line:
 
-```console
+```console runnable
 $ psql -c "select coalesce(l.id, b.id) as id, l.qty as live_qty, b.qty as backup_qty from (select distinct * from live) l full join backup b on l.id = b.id and l.name = b.name where l.id is null or b.id is null order by id"
  id | live_qty | backup_qty 
 ----+----------+------------
@@ -239,7 +239,7 @@ compares keys. [[joins]] has the join side of this in detail.
 `EXCEPT` and an anti-join with `NOT EXISTS` are often described as two spellings of one thing. They
 are not, and the differences are easy to measure. Start with duplicates:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS d1 CASCADE" -c "DROP TABLE IF EXISTS d2 CASCADE" \
   -c "CREATE TABLE d1 (x int)" -c "CREATE TABLE d2 (x int)" \
   -c "INSERT INTO d1 VALUES (1),(1),(2)" -c "INSERT INTO d2 VALUES (3)"
@@ -250,7 +250,7 @@ $ psql -tA -F '|' -c "select (select count(*) from (select x from d1 except sele
 `EXCEPT` returned the two distinct values; `NOT EXISTS` returned three rows, because it filters the
 left table and keeps every copy. Now add a null to each side:
 
-```console
+```console runnable
 $ psql -q -c "INSERT INTO d2 VALUES (null)" -c "INSERT INTO d1 VALUES (null)"
 $ psql -tA -F '|' -c "select (select count(*) from (select x from d1 except select x from d2) a), (select count(*) from d1 where not exists (select 1 from d2 where d2.x = d1.x))"
 2|4
@@ -270,7 +270,7 @@ the one whose answer you want, not the one whose plan you remember.
 The plans are different too, and on sets with no duplicates and no nulls, where the two agree, the
 anti-join is the leaner shape:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS ca CASCADE" -c "DROP TABLE IF EXISTS cb CASCADE" \
   -c "CREATE TABLE ca (n int, tag text)" -c "CREATE TABLE cb (n int, tag text)" \
   -c "INSERT INTO ca SELECT g, 'x' FROM generate_series(1, 20000) g" \
@@ -293,7 +293,7 @@ One hash table of 999kB over the right-hand table, and the left side streamed pa
 
 Each operator is one node, with the two branches as its children:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select * from live intersect select * from backup"
 HashSetOp Intersect
   ->  Seq Scan on live
@@ -315,7 +315,7 @@ HashSetOp Intersect All
 The node names the operator, including the `ALL`, which makes a plan the quickest place to check
 which one a long query actually used. At scale the shape does not change:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select * from ca except select * from cb"
 HashSetOp Except (actual rows=10000.00 loops=1)
   ->  Seq Scan on ca (actual rows=20000.00 loops=1)
@@ -329,7 +329,7 @@ HashSetOp Intersect (actual rows=10000.00 loops=1)
 Both branches are read in full: 40000 rows in, 10000 out. When the hash will not fit in `work_mem`,
 the planner falls back to the sorted algorithm, which is called `SetOp` without the `Hash`:
 
-```console
+```console runnable
 $ psql -tAq -c "set work_mem = '64kB'; explain (analyze, timing off, summary off, costs off, buffers off) select * from ca except select * from cb"
 SetOp Except (actual rows=10000.00 loops=1)
   ->  Sort (actual rows=20000.00 loops=1)
@@ -349,7 +349,7 @@ stops being read — `cb` sorted all 20000 rows but only the first 10001 were ev
 One thing neither operator does is use an index to avoid the work. And one thing they should not be
 used for is combining conditions on a single table:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select n from ca where n < 100 intersect select n from ca where n > 50"
 HashSetOp Intersect
   ->  Seq Scan on ca
@@ -369,7 +369,7 @@ sets, and `AND` is for comparing columns of a row.
 `INTERSECT` binds tighter than `UNION` and `EXCEPT`, which are equal to each other and group to the
 left. So this chain intersects the last two branches and unions the result with the first:
 
-```console
+```console runnable
 $ psql -tAq -c "select 1 union select 2 intersect select 2"
 1
 2
@@ -386,7 +386,7 @@ would have to explain.
 The branch rules are identical, errors included — the operator's name is simply substituted into the
 message:
 
-```console
+```console runnable
 $ psql -c "select id from live intersect select id, name from backup"
 ERROR:  each INTERSECT query must have the same number of columns
 LINE 1: select id from live intersect select id, name from backup
@@ -404,7 +404,7 @@ LINE 1: select '{"a":1}'::json intersect select '{"a":1}'::json
 `ORDER BY` still attaches to the whole statement and still accepts only output column names, which
 come from the first branch:
 
-```console
+```console runnable
 $ psql -c "select id, name from live except select id, name from backup order by name"
  id | name 
 ----+------
@@ -419,7 +419,7 @@ DETAIL:  There is a column named "id" in table "*SELECT* 2", but it cannot be re
 
 And a branch gets its own `ORDER BY` or `LIMIT` only inside parentheses:
 
-```console
+```console runnable
 $ psql -c "(select id, name from live order by id limit 3) intersect (select id, name from backup order by id limit 3) order by id"
  id |  name  
 ----+--------
@@ -436,7 +436,7 @@ Three rows: each branch's first three by id are `bolt`, `nut` and `washer`, and 
 
 SQLite has `INTERSECT` and `EXCEPT` with the same meanings, but not the `ALL` forms:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "create table s1 (x int); create table s2 (x int); insert into s1 values (1),(1),(2); insert into s2 values (1),(3); select group_concat(x) from (select x from s1 intersect select x from s2); select group_concat(x) from (select x from s1 except select x from s2);"
 1
 2
@@ -448,7 +448,7 @@ Error: in prepare, near "all": syntax error
 
 MySQL added both operators in 8.0.31 and does have the `ALL` forms:
 
-```console
+```console runnable
 $ mysql learner -N -B -e "drop table if exists y1; drop table if exists y2; create table y1 (x int); create table y2 (x int); insert into y1 values (1),(1),(2); insert into y2 values (1),(3); select group_concat(x) from (select x from y1 intersect select x from y2) a; select group_concat(x) from (select x from y1 except select x from y2) b; select group_concat(x) from (select x from y1 intersect all select x from y2) c; drop table y1; drop table y2;"
 1
 2

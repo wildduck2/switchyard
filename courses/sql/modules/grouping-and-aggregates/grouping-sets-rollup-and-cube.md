@@ -38,7 +38,7 @@ resolve, and which is most of this lesson.
 
 Seven sales across three regions and two channels, and one row whose channel was never recorded.
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS sale CASCADE" \
   -c "CREATE TABLE sale (id int PRIMARY KEY, region text, channel text, amount int)" \
   -c "INSERT INTO sale VALUES (1,'north','web',100),(2,'north','web',50),(3,'north','shop',30),(4,'south','web',70),(5,'south','shop',20),(6,'south','shop',10),(7,'east',NULL,40)"
@@ -62,7 +62,7 @@ rescue.
 
 The ordinary grouping, for reference:
 
-```console
+```console runnable
 $ psql -c "select region, channel, sum(amount) from sale group by region, channel order by region, channel"
  region | channel | sum 
 --------+---------+-----
@@ -81,7 +81,7 @@ Five rows, one per pair that exists. No regional subtotals and no grand total.
 Three queries at three levels of detail, stapled together with `UNION ALL`, with nulls padding the
 columns each level does not group by:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select region, channel, sum(amount) from sale group by region, channel union all select region, null, sum(amount) from sale group by region union all select null, null, sum(amount) from sale order by 1, 2"
 east||40
 east||40
@@ -96,7 +96,7 @@ south||100
 
 That is the report. It is also three separate aggregations over the same table:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select region, channel, sum(amount) from sale group by region, channel union all select region, null, sum(amount) from sale group by region union all select null, null, sum(amount) from sale"
 Append
   ->  HashAggregate
@@ -118,7 +118,7 @@ point of the clause below is that it collapses to one.
 `GROUP BY GROUPING SETS (...)` takes a list of groupings, each one written as a parenthesised list
 of columns, and produces the union of grouping by each of them in turn:
 
-```console
+```console runnable
 $ psql -c "select region, channel, sum(amount) from sale group by grouping sets ((region, channel), (region), ()) order by region, channel"
  region | channel | sum 
 --------+---------+-----
@@ -148,7 +148,7 @@ A hierarchy of subtotals is the common case, so it has a shorthand. `ROLLUP (a, 
 grouping sets `(a, b, c)`, `(a, b)`, `(a)` and `()` — drop one column from the right each time,
 down to the empty set. With two columns it is exactly the three sets written out above:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select region, channel, sum(amount) from sale group by rollup (region, channel) order by region, channel"
 east||40
 east||40
@@ -170,7 +170,7 @@ then region would give per-channel ones instead.
 `CUBE (a, b)` gives *every* combination of the columns, present or absent — the sets `(a, b)`,
 `(a)`, `(b)` and `()`. Over *n* columns that is 2 to the power of *n* sets:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select region, channel, sum(amount) from sale group by cube (region, channel) order by region, channel"
 east||40
 east||40
@@ -192,7 +192,7 @@ also across all regions. The one row in that set is row 7, so the total is its o
 
 The row counts line up with the arithmetic:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select (select count(*) from (select region, channel from sale group by region, channel) a), (select count(*) from (select region, channel from sale group by rollup (region, channel)) b), (select count(*) from (select region, channel from sale group by cube (region, channel)) c)"
 5|9|12
 ```
@@ -204,7 +204,7 @@ sixty-four — `CUBE` grows fast enough that it is worth counting before you run
 
 Here is the payoff, in the plan:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select region, channel, sum(amount) from sale group by rollup (region, channel)"
 MixedAggregate
   Hash Key: region, channel
@@ -222,7 +222,7 @@ change is the scan count, and that is the number that matters. More on reading t
 
 The cube reads the same way, with one more hashed set:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select region, channel, sum(amount) from sale group by cube (region, channel)"
 MixedAggregate
   Hash Key: region, channel
@@ -256,7 +256,7 @@ with a null that was in the data all along.
 `GROUPING(column)` returns 1 when the current grouping set does **not** include that column, and 0
 when it does. It is the only thing that resolves the collision:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select region, channel, grouping(region), grouping(channel), grouping(region, channel), sum(amount) from sale group by rollup (region, channel) order by region, channel"
 east||0|1|1|40
 east||0|0|0|40
@@ -281,7 +281,7 @@ mean channel but not region, which a rollup never produces but a cube does.
 
 Isolate the one region to see the collision and its resolution side by side:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select region, channel, grouping(channel), sum(amount) from sale where region = 'east' group by rollup (region, channel) order by grouping(region), grouping(channel)"
 east||0|40
 east||1|40
@@ -295,7 +295,7 @@ total, which has a null region as well.
 `GROUPING` insists on being given something the query actually groups by. Hand it a measure and it
 refuses:
 
-```console
+```console runnable
 $ psql -c "select region, grouping(amount), sum(amount) from sale group by rollup (region)"
 ERROR:  arguments to GROUPING must be grouping expressions of the associated query level
 LINE 1: select region, grouping(amount), sum(amount) from sale group...
@@ -305,7 +305,7 @@ LINE 1: select region, grouping(amount), sum(amount) from sale group...
 In a query with a plain `GROUP BY` and no grouping sets it is legal but pointless, because every
 column named is always grouped:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select region, grouping(region), sum(amount) from sale group by region order by region"
 east|0|40
 north|0|180
@@ -318,7 +318,7 @@ Sorting by the grouped columns puts the subtotals in arbitrary places, because t
 with whatever other nulls are there. Sort by the grouping flags first and the structure comes out
 right:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select region, channel, sum(amount) from sale group by rollup (region, channel) order by grouping(region), region, grouping(channel), channel"
 east||40
 east||40
@@ -338,7 +338,7 @@ lines print identically.
 
 The same ordering over the cube gives a report with the per-channel block in the middle:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select region, channel, sum(amount) from sale group by cube (region, channel) order by grouping(region), region, grouping(channel), channel"
 east||40
 east||40
@@ -359,7 +359,7 @@ south||100
 A report that a person reads should not print a bare null for either meaning. `CASE` over the
 grouping flag handles the subtotals, and `coalesce` handles the genuine nulls:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select case when grouping(region) = 1 then 'ALL' else region end, case when grouping(channel) = 1 then 'ALL' else coalesce(channel, 'unknown') end, sum(amount) from sale group by rollup (region, channel) order by grouping(region), region, grouping(channel), channel"
 east|unknown|40
 east|ALL|40
@@ -379,7 +379,7 @@ checked first, because a subtotal row's null is not a missing value and must not
 There is a second approach, which is to remove the null from the data before it is grouped by
 putting the `coalesce` in the `GROUP BY` itself:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select region, coalesce(channel,'unknown'), sum(amount) from sale group by rollup (region, coalesce(channel,'unknown')) order by grouping(region), region, grouping(coalesce(channel,'unknown')), 2"
 east|unknown|40
 east||40
@@ -400,7 +400,7 @@ the cost of doing it this way, and the subtotals are still bare nulls unless you
 
 `HAVING` sees the grouping flags, so a query can keep only the rows from certain sets:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select region, channel, sum(amount) from sale group by cube (region, channel) having grouping(region) = 1 order by grouping(channel), channel"
 |shop|60
 |web|220
@@ -418,7 +418,7 @@ rest.
 A grouping set element can itself be a parenthesised group, which makes `ROLLUP` treat several
 columns as one atom that drops out together:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select region, channel, sum(amount) from sale group by rollup ((region, channel)) order by grouping(region), region, grouping(channel), channel"
 east||40
 north|shop|30
@@ -433,7 +433,7 @@ parentheses made `(region, channel)` a single element of the rollup.
 
 Repeating a set repeats its rows. Nothing deduplicates:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select region, sum(amount) from sale group by grouping sets ((region), (region)) order by region"
 east|40
 east|40
@@ -447,7 +447,7 @@ And ordinary grouping columns can sit beside a grouping set, which multiplies ou
 rollup of channel performed separately within each region, with no grand total, because `region` is
 grouped by unconditionally:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select region, channel, sum(amount) from sale group by region, rollup (channel) order by region, grouping(channel), channel"
 east||40
 east||40

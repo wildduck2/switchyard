@@ -32,7 +32,7 @@ It is the only join that can be written by accident, and the only one that can t
 
 The same tables as the rest of the module:
 
-```console
+```console runnable
 $ psql -c "select a.name, b.title from authors a cross join books b order by a.name, b.title limit 5"
  name | title
 ------+-------
@@ -48,7 +48,7 @@ Ana is paired with every book, including the ones she did not write, because not
 
 ## The arithmetic
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select (select count(*) from authors), (select count(*) from books), (select count(*) from authors cross join books), (select count(*) from authors cross join books cross join sales)"
 3|4|12|48
 ```
@@ -57,12 +57,12 @@ Three times four is twelve, and twelve times four is forty-eight. A product's ro
 
 One case breaks the pattern in a useful way:
 
-```console
+```console runnable
 $ psql -c "create table empty_t (x int)"
 CREATE TABLE
 ```
 
-```console
+```console runnable
 $ psql -tA -c "select count(*) from authors cross join empty_t"
 0
 ```
@@ -71,7 +71,7 @@ Anything times zero is zero. A report that suddenly returns nothing is sometimes
 
 ## Three ways to write it, and one to avoid
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select (select count(*) from authors, books) = (select count(*) from authors cross join books), (select count(*) from authors a cross join books b where b.author_id = a.id) = (select count(*) from authors a join books b on b.author_id = a.id)"
 t|t
 ```
@@ -84,7 +84,7 @@ So `CROSS JOIN` adds nothing a comma could not do. What it adds is intent: a rea
 
 Here is the job cross joins are actually for. A sales report by author and region:
 
-```console
+```console runnable
 $ psql -c "select a.name, s.region, sum(s.qty) as qty from authors a join books b on b.author_id = a.id join sales s on s.book_id = b.id group by a.name, s.region order by a.name, s.region"
  name | region | qty
 ------+--------+-----
@@ -98,7 +98,7 @@ Three lines, and the reader cannot tell whether Bo sold nothing in the EU or whe
 
 The fix is to build every combination first, then attach the facts:
 
-```console
+```console runnable
 $ psql -c "select a.name, r.region, coalesce(sum(s.qty),0) as qty from authors a cross join (values ('eu'),('us')) as r(region) left join books b on b.author_id = a.id left join sales s on s.book_id = b.id and s.region = r.region group by a.name, r.region order by a.name, r.region"
  name | region | qty
 ------+--------+-----
@@ -121,7 +121,7 @@ Six lines for three authors and two regions, every one of them present whether o
 
 The grid does not have to come from a table. A set-returning function makes one out of nothing:
 
-```console
+```console runnable
 $ psql -c "select d.day::date, r.region from generate_series(date '2024-01-01', date '2024-01-03', interval '1 day') as d(day) cross join (values ('eu'),('us')) as r(region) order by d.day, r.region"
     day     | region
 ------------+--------
@@ -138,7 +138,7 @@ Every day in a range against every region, ready for a left join to whatever hap
 
 A product with a single-row side is a cheap way to attach a constant to every row:
 
-```console
+```console runnable
 $ psql -c "select a.name, p.pi from authors a cross join (select 3.14 as pi) p order by a.name"
  name |  pi
 ------+------
@@ -154,7 +154,7 @@ Three rows in, three rows out: multiplying by one changes nothing, which is why 
 
 Now the other kind. A three-table query with one condition missing:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select (select count(*) from authors a, books b, sales s where b.author_id = a.id), (select count(*) from authors a join books b on b.author_id = a.id join sales s on s.book_id = b.id)"
 12|4
 ```
@@ -163,7 +163,7 @@ Twelve rows where four were meant. The `WHERE` joined `authors` to `books` and s
 
 What it does to a total:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select (select sum(s.qty) from authors a, books b, sales s where b.author_id = a.id), (select sum(s.qty) from authors a join books b on b.author_id = a.id join sales s on s.book_id = b.id)"
 33|11
 ```
@@ -174,14 +174,14 @@ Three ways to catch it:
 
 **The row count is a product.** If the result has exactly as many rows as the product of two of the inputs, something was never joined:
 
-```console
+```console runnable
 $ psql -tA -c "select (select count(*) from authors a, books b, sales s where b.author_id = a.id) = (select count(*) from authors a join books b on b.author_id = a.id) * (select count(*) from sales)"
 t
 ```
 
 **The plan has a join node with no condition under it.**
 
-```console
+```console runnable
 $ psql -c "explain (costs off) select * from authors a cross join books b"
             QUERY PLAN
 -----------------------------------
@@ -194,7 +194,7 @@ $ psql -c "explain (costs off) select * from authors a cross join books b"
 
 No `Hash Cond`, no `Join Filter` — a bare `Nested Loop` over two scans is what a product looks like. An inner join has a condition line:
 
-```console
+```console runnable
 $ psql -c "explain (costs off) select * from authors a join books b on b.author_id = a.id"
             QUERY PLAN
 -----------------------------------
@@ -210,7 +210,7 @@ Counting the `Cond` lines in the two plans gives 0 and 1, which is the check thi
 
 **The estimate is enormous.** With costs shown, the planner tells you what it expects before it runs:
 
-```console
+```console runnable
 $ psql -c "explain select * from authors a cross join books b"
                               QUERY PLAN
 ----------------------------------------------------------------------
@@ -223,13 +223,13 @@ $ psql -c "explain select * from authors a cross join books b"
 
 Twelve, because these tables have been analyzed and the planner knows their sizes. A table that has never been analyzed gets a default guess of about 2550 rows, whatever is in it:
 
-```console
+```console runnable
 $ psql -c "create table fresh_t (x int)" -c "insert into fresh_t select generate_series(1,5)"
 CREATE TABLE
 INSERT 0 5
 ```
 
-```console
+```console runnable
 $ psql -c "explain select * from fresh_t a cross join fresh_t b"
                                QUERY PLAN
 -------------------------------------------------------------------------
@@ -242,7 +242,7 @@ $ psql -c "explain select * from fresh_t a cross join fresh_t b"
 
 Six and a half million rows estimated from a five-row table. Running `ANALYZE` brings it back to the truth:
 
-```console
+```console runnable
 $ psql -c "analyze fresh_t" -c "explain select * from fresh_t a cross join fresh_t b"
 ANALYZE
                              QUERY PLAN
@@ -260,7 +260,7 @@ The habit worth forming is to read the top line's `rows=` before running anythin
 
 A product of two thousand-row sources is a million rows, and the server will happily build it:
 
-```console
+```console runnable
 $ psql -tA -c "select count(*) from generate_series(1,1000) a cross join generate_series(1,1000) b"
 1000000
 ```
@@ -273,13 +273,13 @@ This is why a missing join condition is treated as an emergency rather than a bu
 
 Both treat a comma as a cross join, and MySQL treats `JOIN` with no `ON` as one too:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "create table a (id int); create table b (id int); insert into a values (1),(2),(3); insert into b values (1),(2),(3),(4); select count(*) from a cross join b; select count(*) from a, b;"
 12
 12
 ```
 
-```console
+```console runnable
 $ mysql learner -N -B -e "select count(*) from au cross join bk; select count(*) from au, bk; select count(*) from au join bk"
 12
 12

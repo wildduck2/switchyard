@@ -32,7 +32,7 @@ difference between the first three is what they do when two rows tie.
 The fixture is a small score table with two ties in it: `eve` and `fay` both on 40, `bo` and `cy`
 both on 20.
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS sc CASCADE" \
     -c "CREATE TABLE sc (id int primary key, team text, player text, pts int)" \
     -c "INSERT INTO sc VALUES (1,'red','ana',30),(2,'red','bo',20),(3,'red','cy',20),(4,'red','di',10),(5,'blue','eve',40),(6,'blue','fay',40),(7,'blue','gus',25)" \
@@ -54,7 +54,7 @@ $ psql -c "select * from sc order by id"
 
 One statement, one window, three functions:
 
-```console
+```console runnable
 $ psql -c "select player, pts, row_number() over w as rn, rank() over w as rnk, dense_rank() over w as dns from sc window w as (order by pts desc) order by pts desc, player"
  player | pts | rn | rnk | dns 
 --------+-----+----+-----+-----
@@ -81,7 +81,7 @@ Read the three columns down the page:
 The gap is the whole story. `rank` has to add the size of the peer group to the next number; the
 previous lesson's peer count is exactly what it adds:
 
-```console
+```console runnable
 $ psql -c "select player, pts, rank() over w as rnk, count(*) over w as through_peers, count(*) over (partition by pts) as peers from sc window w as (order by pts desc) order by pts desc, player"
  player | pts | rnk | through_peers | peers 
 --------+-----+-----+---------------+-------
@@ -110,7 +110,7 @@ the next `rnk` after a group of two is two more than the one before it.
 
 Add the tie-breaker to the window's order and the three columns converge:
 
-```console
+```console runnable
 $ psql -c "select player, pts, row_number() over w as rn, rank() over w as rnk, dense_rank() over w as dns from sc window w as (order by pts desc, player) order by pts desc, player"
  player | pts | rn | rnk | dns 
 --------+-----+----+-----+-----
@@ -132,7 +132,7 @@ And when it does leave them indistinguishable, which of them gets the lower `row
 something your SQL asked for. It is whatever order the rows arrived in, and that is the planner's
 business, not yours. Say which you want and you get it:
 
-```console
+```console runnable
 $ psql -c "select player, pts, row_number() over (order by pts desc, id) as by_id, row_number() over (order by pts desc, id desc) as by_id_desc from sc order by pts desc, id"
  player | pts | by_id | by_id_desc 
 --------+-----+-------+------------
@@ -156,7 +156,7 @@ come back with a row missing and another one twice.
 
 A ranking function with no `ORDER BY` in the window is legal, and it answers the only thing it can:
 
-```console
+```console runnable
 $ psql -c "select player, pts, row_number() over () as rn, rank() over () as rnk, dense_rank() over () as dns from sc order by id"
  player | pts | rn | rnk | dns 
 --------+-----+----+-----+-----
@@ -179,7 +179,7 @@ is sometimes used to label rows of a result for display, and that is the one hon
 
 `PARTITION BY` restarts the numbering, exactly as it restarts an aggregate:
 
-```console
+```console runnable
 $ psql -c "select team, player, pts, rank() over (partition by team order by pts desc) as rnk, dense_rank() over (partition by team order by pts desc) as dns, row_number() over (partition by team order by pts desc, player) as rn from sc order by team, pts desc, player"
  team | player | pts | rnk | dns | rn 
 ------+--------+-----+-----+-----+----
@@ -201,7 +201,7 @@ in the middle pushes `di` to 4 while his `dns` is 3.
 Two functions turn a position into a fraction, which is what you want when the partition's size is
 not fixed:
 
-```console
+```console runnable
 $ psql -c "select player, pts, rank() over w as rnk, round((percent_rank() over w)::numeric, 3) as pct, round((cume_dist() over w)::numeric, 3) as cume from sc window w as (order by pts desc) order by pts desc, player"
  player | pts | rnk |  pct  | cume  
 --------+-----+-----+-------+-------
@@ -224,7 +224,7 @@ of seven, `0.286`; through `ana` it is three of seven, `0.429`; through `cy` it 
 
 Both return `double precision`, unlike the three integer counters:
 
-```console
+```console runnable
 $ psql -c "select pg_typeof(percent_rank() over (order by pts)) as pct, pg_typeof(cume_dist() over (order by pts)) as cume, pg_typeof(rank() over (order by pts)) as rnk, pg_typeof(ntile(2) over (order by pts)) as nt from sc limit 1"
        pct        |       cume       |  rnk   |   nt    
 ------------------+------------------+--------+---------
@@ -234,7 +234,7 @@ $ psql -c "select pg_typeof(percent_rank() over (order by pts)) as pct, pg_typeo
 
 Which is why rounding one needs a cast — there is no two-argument `round` for a float:
 
-```console
+```console runnable
 $ psql -c "select player, round(percent_rank() over (order by pts desc), 3) from sc"
 ERROR:  function round(double precision, integer) does not exist
 LINE 1: select player, round(percent_rank() over (order by pts desc)...
@@ -244,7 +244,7 @@ HINT:  No function matches the given name and argument types. You might need to 
 
 On a partition of one row, `percent_rank` would divide by zero and does not:
 
-```console
+```console runnable
 $ psql -c "select player, percent_rank() over (order by pts) as pct, cume_dist() over (order by pts) as cume from sc where id = 1"
  player | pct | cume 
 --------+-----+------
@@ -257,7 +257,7 @@ $ psql -c "select player, percent_rank() over (order by pts) as pct, cume_dist()
 `ntile(n)` splits the partition into `n` buckets as evenly as it can and tells each row which bucket
 it is in. Seven rows into three:
 
-```console
+```console runnable
 $ psql -c "select player, pts, ntile(3) over (order by pts desc, player) as bucket from sc order by pts desc, player"
  player | pts | bucket 
 --------+-----+--------
@@ -274,7 +274,7 @@ $ psql -c "select player, pts, ntile(3) over (order by pts desc, player) as buck
 Three, two, two. Seven does not divide by three, so the remainder goes to the buckets at the front —
 the first `rows % n` buckets get one row more than the rest. Into four it is two, two, two, one:
 
-```console
+```console runnable
 $ psql -c "select player, pts, ntile(4) over (order by pts desc, player) as bucket from sc order by pts desc, player"
  player | pts | bucket 
 --------+-----+--------
@@ -291,7 +291,7 @@ $ psql -c "select player, pts, ntile(4) over (order by pts desc, player) as buck
 Ask for more buckets than there are rows and the extra buckets are simply not used — every row gets
 its own, and bucket numbers stop at the row count:
 
-```console
+```console runnable
 $ psql -c "select player, ntile(10) over (order by pts desc, player) as bucket from sc order by pts desc, player"
  player | bucket 
 --------+--------
@@ -308,7 +308,7 @@ $ psql -c "select player, ntile(10) over (order by pts desc, player) as bucket f
 `ntile` splits by position, not by value, so a tie means nothing to it. Into two buckets, the two
 rows on 20 land on either side of the line:
 
-```console
+```console runnable
 $ psql -c "select player, pts, ntile(2) over (order by pts desc, player) as bucket from sc order by pts desc, player"
  player | pts | bucket 
 --------+-----+--------
@@ -328,14 +328,14 @@ the boundary matters, rank first and cut on the value.
 
 The argument must be positive:
 
-```console
+```console runnable
 $ psql -c "select player, ntile(0) over (order by pts desc) from sc"
 ERROR:  argument of ntile must be greater than zero
 ```
 
 A null argument is not an error — it produces null buckets:
 
-```console
+```console runnable
 $ psql -c "select player, ntile(null) over (order by pts desc, player) as bucket from sc order by pts desc, player limit 3"
  player | bucket 
 --------+--------
@@ -348,7 +348,7 @@ $ psql -c "select player, ntile(null) over (order by pts desc, player) as bucket
 And it is read once per partition, from the first row, not re-read per row. Passing a column proves
 it — `eve` sorts first and her `id` is 5, so the whole partition is cut into five:
 
-```console
+```console runnable
 $ psql -c "select player, pts, ntile(id) over (order by pts desc, player) as b from sc order by pts desc, player"
  player | pts | b 
 --------+-----+---
@@ -366,7 +366,7 @@ Seven rows into five buckets is two, two, one, one, one. Write a constant.
 
 Per partition, `ntile` restarts like everything else:
 
-```console
+```console runnable
 $ psql -c "select team, player, pts, ntile(2) over (partition by team order by pts desc, player) as bucket from sc order by team, pts desc, player"
  team | player | pts | bucket 
 ------+--------+-----+--------
@@ -386,7 +386,7 @@ Blue's three rows split two and one; red's four split two and two.
 
 A frame clause is accepted on a ranking function and has no effect whatsoever:
 
-```console
+```console runnable
 $ psql -c "select player, pts, row_number() over (order by pts desc, player rows between 1 preceding and 1 following) as rn, rank() over (order by pts desc rows between 1 preceding and 1 following) as rnk from sc order by pts desc, player"
  player | pts | rn | rnk 
 --------+-----+----+-----
@@ -404,7 +404,7 @@ Identical to the frameless version. These functions are defined in terms of the 
 order, not in terms of a frame, so there is nothing for a frame to change — and the planner knows
 it. Watch what it writes in the plan:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select player, row_number() over w, rank() over w, dense_rank() over w from sc window w as (order by pts desc)"
 WindowAgg
   Window: w AS (ORDER BY pts ROWS UNBOUNDED PRECEDING)
@@ -418,7 +418,7 @@ the plan says `ROWS UNBOUNDED PRECEDING` instead. Since none of the three functi
 the planner substitutes the cheapest one — a frame that never needs the next row — and the window
 node buffers nothing. A window aggregate in the same position keeps its real frame:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select player, sum(pts) over (order by pts desc) from sc"
 WindowAgg
   Window: w1 AS (ORDER BY pts)
@@ -433,7 +433,7 @@ window's own parentheses, so the direction of a window's order is read from the 
 
 Three more things these functions do not take. No arguments, except `ntile`:
 
-```console
+```console runnable
 $ psql -c "select player, rank(pts) over (order by pts desc) from sc"
 ERROR:  WITHIN GROUP is required for ordered-set aggregate rank
 LINE 1: select player, rank(pts) over (order by pts desc) from sc
@@ -452,7 +452,7 @@ you meant that one.
 
 `ntile` is the only one that requires its argument:
 
-```console
+```console runnable
 $ psql -c "select player, ntile() over (order by pts desc) from sc"
 ERROR:  function ntile() does not exist
 LINE 1: select player, ntile() over (order by pts desc) from sc
@@ -462,7 +462,7 @@ HINT:  No function matches the given name and argument types. You might need to 
 
 No `OVER`, no function:
 
-```console
+```console runnable
 $ psql -c "select player, rank() from sc"
 ERROR:  window function rank requires an OVER clause
 LINE 1: select player, rank() from sc
@@ -471,7 +471,7 @@ LINE 1: select player, rank() from sc
 
 And no `FILTER`, which the aggregates in a window do accept:
 
-```console
+```console runnable
 $ psql -c "select player, rank() filter (where pts > 20) over (order by pts desc) from sc"
 ERROR:  FILTER is not implemented for non-aggregate window functions
 LINE 1: select player, rank() filter (where pts > 20) over (order by...
@@ -485,7 +485,7 @@ function, and `FILTER`, `DISTINCT` and the frame are all aggregate business.
 
 The most common thing anyone wants from a rank is the top few, and the obvious way does not work:
 
-```console
+```console runnable
 $ psql -c "select player, pts from sc where rank() over (order by pts desc) <= 3"
 ERROR:  window functions are not allowed in WHERE
 LINE 1: select player, pts from sc where rank() over (order by pts d...
@@ -495,7 +495,7 @@ LINE 1: select player, pts from sc where rank() over (order by pts d...
 `WHERE` runs before the window, as the first lesson of this module showed, so the rank does not
 exist yet. Compute it in a subquery and filter outside:
 
-```console
+```console runnable
 $ psql -c "select player, pts, rnk from (select player, pts, rank() over (order by pts desc, player) as rnk from sc) s where rnk <= 3 order by rnk"
  player | pts | rnk 
 --------+-----+-----
@@ -508,7 +508,7 @@ $ psql -c "select player, pts, rnk from (select player, pts, rank() over (order 
 This reads like it must compute every rank and throw most away, and for a long time it did.
 PostgreSQL now recognises the shape and pushes the condition *into* the window node:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select * from (select player, pts, row_number() over (order by pts desc) as rn from sc) s where rn < 4"
 WindowAgg
   Window: w1 AS (ORDER BY sc.pts ROWS UNBOUNDED PRECEDING)
@@ -522,7 +522,7 @@ WindowAgg
 once the condition is false it stays false, and the node can stop pulling rows. Twenty thousand rows
 with a primary key, first with no filter:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS big CASCADE" \
     -c "CREATE TABLE big (id int primary key, grp int, n int)" \
     -c "INSERT INTO big SELECT g, g % 50, g FROM generate_series(1,20000) g" \
@@ -539,7 +539,7 @@ Aggregate (actual rows=1.00 loops=1)
 
 Then the same window with the filter:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select * from (select id, row_number() over (order by id) as rn from big) s where rn < 4"
 WindowAgg (actual rows=3.00 loops=1)
   Window: w1 AS (ORDER BY big.id ROWS UNBOUNDED PRECEDING)
@@ -555,7 +555,7 @@ turned false. The index supplied the order, so there was no sort to pay for eith
 
 All six of these functions get a run condition:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select * from (select player, pts, rank() over (order by pts desc) as rnk from sc) s where rnk <= 3"
 WindowAgg
   Window: w1 AS (ORDER BY sc.pts ROWS UNBOUNDED PRECEDING)
@@ -584,7 +584,7 @@ Subquery Scan on s
 A window *aggregate* gets none, because a running sum can go down again and a later row might pass
 after an earlier one failed. The condition stays outside, as a plain `Filter`:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select * from (select player, sum(pts) over (order by pts desc) as t from sc) s where t < 100"
 Subquery Scan on s
   Filter: (s.t < 100)
@@ -598,7 +598,7 @@ Subquery Scan on s
 Nor does a condition that only rules out the *start* of the partition — there is nothing to stop
 early for:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select * from (select player, row_number() over (order by pts desc) as rn from sc) s where rn > 4"
 Subquery Scan on s
   Filter: (s.rn > 4)
@@ -611,7 +611,7 @@ Subquery Scan on s
 
 An equality gets both treatments, a run condition for the upper half and a filter for the lower:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select * from (select player, row_number() over (order by pts desc) as rn from sc) s where rn = 1"
 Subquery Scan on s
   Filter: (s.rn = 1)
@@ -626,7 +626,7 @@ Subquery Scan on s
 Two limits are worth being honest about. A run condition stops the *window*, not the sort beneath
 it — a partitioned ranking still has to sort every row before the first bucket can be emitted:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select count(*) from (select id, row_number() over (partition by grp order by id) as rn from big) s where rn <= 3"
 Aggregate (actual rows=1.00 loops=1)
   ->  WindowAgg (actual rows=150.00 loops=1)
@@ -645,7 +645,7 @@ per group instead.
 
 And with no partition at all, `LIMIT` says the same thing more cheaply, with no window node to run:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select id from big order by id limit 3"
 Limit (actual rows=3.00 loops=1)
   ->  Index Only Scan using big_pkey on big (actual rows=3.00 loops=1)
@@ -662,7 +662,7 @@ covers reading these plans in full.
 The most useful thing `row_number` does is reduce a group to one row — the newest order per
 customer, the latest reading per sensor, one survivor per duplicate key:
 
-```console
+```console runnable
 $ psql -c "select team, player, pts from (select team, player, pts, row_number() over (partition by team order by pts desc, player) as rn from sc) s where rn = 1 order by team"
  team | player | pts 
 ------+--------+-----
@@ -679,7 +679,7 @@ quietly returns different rows on different days.
 `DISTINCT ON` does the same job in fewer words and [[grouping-and-aggregates]] has it; the window
 version is the one that generalises to the top three, and to keeping the number.
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS big CASCADE"
 ```
 
@@ -689,7 +689,7 @@ The rules are the ones from the first lesson of this module, and they bite here 
 a rank is so often something you want to filter or sort by. Sorting by one is fine — the window runs
 before `ORDER BY`:
 
-```console
+```console runnable
 $ psql -c "select player, pts from sc order by rank() over (order by pts desc), player"
  player | pts 
 --------+-----
@@ -705,7 +705,7 @@ $ psql -c "select player, pts from sc order by rank() over (order by pts desc), 
 
 `GROUP BY` is not, and the error says why rather than naming the window at all:
 
-```console
+```console runnable
 $ psql -c "select rank() over (order by pts desc) from sc group by player"
 ERROR:  column "sc.pts" must appear in the GROUP BY clause or be used in an aggregate function
 LINE 1: select rank() over (order by pts desc) from sc group by play...
@@ -718,7 +718,7 @@ version that works, and ranking grouped rows that way is the common case.
 
 Over no rows at all, a ranking function produces no rows — there is nothing to number:
 
-```console
+```console runnable
 $ psql -c "select player, rank() over (order by pts desc) from sc where pts > 100"
  player | rank 
 --------+------
@@ -731,7 +731,7 @@ Unlike a bare aggregate, which would have answered one row.
 
 SQLite and MySQL 8 both implement all six, with the same tie behaviour:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "create table s (p text, v int); insert into s values ('a',40),('b',40),('c',30),('d',20),('e',20),('f',10); select p, v, row_number() over w, rank() over w, dense_rank() over w, ntile(3) over w from s window w as (order by v desc, p);"
 a|40|1|1|1|1
 b|40|2|2|2|1
@@ -750,7 +750,7 @@ f	10	6	6	6	3
 
 Both also have the two fractions, printed with their own idea of how many digits a float needs:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "create table s (p text, v int); insert into s values ('a',40),('b',40),('c',30),('d',20); select p, round(percent_rank() over w, 3), round(cume_dist() over w, 3) from s window w as (order by v desc);"
 a|0.0|0.5
 b|0.0|0.5

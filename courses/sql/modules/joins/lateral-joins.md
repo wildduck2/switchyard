@@ -28,7 +28,7 @@ resources:
 
 Every table in a `FROM` clause is evaluated independently. A subquery written there is a closed box: it does not know which row of its neighbour is being considered, because in the model there is no such row yet — the join happens afterwards.
 
-```console
+```console runnable
 $ psql -c "select a.name, t.title from authors a, (select title from books where author_id = a.id order by year desc limit 1) t"
 ERROR:  invalid reference to FROM-clause entry for table "a"
 LINE 1: ...ors a, (select title from books where author_id = a.id order...
@@ -41,7 +41,7 @@ HINT:  To reference that table, you must mark this subquery with LATERAL.
 
 The module's two tables again, with a page count on the books and one more of them:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS books CASCADE" \
   -c "CREATE TABLE books (id int primary key, author_id int references authors(id), title text, year int, pages int)" \
   -c "INSERT INTO books VALUES (10,1,'Tides',2019,210),(11,1,'Reefs',2021,180),(12,1,'Kelp',2023,300),(13,2,'Dunes',2020,150),(14,NULL,'Anon',2018,90)"
@@ -59,7 +59,7 @@ $ psql -c "select * from books order by id"
 
 ## The newest row per group
 
-```console
+```console runnable
 $ psql -c "select a.name, t.title, t.year from authors a cross join lateral (select title, year from books b where b.author_id = a.id order by b.year desc limit 1) t order by a.name"
  name | title | year
 ------+-------+------
@@ -72,7 +72,7 @@ The subquery runs once for each author, with `a.id` bound to that author, and re
 
 Cy is missing, because the subquery returned no rows for Cy and a cross join of one row with none is none. The fix is the one from the outer-joins lesson, with the condition written as a constant because the correlation is already inside:
 
-```console
+```console runnable
 $ psql -c "select a.name, coalesce(t.title,'(none)') as title from authors a left join lateral (select title from books b where b.author_id = a.id order by b.year desc limit 1) t on true order by a.name"
  name | title
 ------+--------
@@ -84,7 +84,7 @@ $ psql -c "select a.name, coalesce(t.title,'(none)') as title from authors a lef
 
 `ON TRUE` looks strange the first time. It is there because the grammar requires a condition on a `LEFT JOIN`, and the lateral subquery has already done the matching inside itself. Read `LEFT JOIN LATERAL … ON TRUE` as a single idiom meaning "run this per row, and keep the row even if it produced nothing".
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select (select count(*) from authors a cross join lateral (select title from books b where b.author_id = a.id order by b.year desc limit 1) t), (select count(*) from authors a left join lateral (select title from books b where b.author_id = a.id order by b.year desc limit 1) t on true), (select count(*) from authors a cross join lateral (select title from books b where b.author_id = a.id order by b.year desc limit 2) t)"
 2|3|3
 ```
@@ -93,7 +93,7 @@ $ psql -tA -F '|' -c "select (select count(*) from authors a cross join lateral 
 
 Change the `LIMIT` and nothing else:
 
-```console
+```console runnable
 $ psql -c "select a.name, t.title, t.year from authors a cross join lateral (select title, year from books b where b.author_id = a.id order by b.year desc limit 2) t order by a.name, t.year desc"
  name | title | year
 ------+-------+------
@@ -105,7 +105,7 @@ $ psql -c "select a.name, t.title, t.year from authors a cross join lateral (sel
 
 Three rows: Ana's two newest, and Bo's only one. The other way to write this is a window function:
 
-```console
+```console runnable
 $ psql -c "select name, title, year from (select a.name, b.title, b.year, row_number() over (partition by a.id order by b.year desc) as rn from authors a join books b on b.author_id = a.id) x where rn <= 2 order by name, year desc"
  name | title | year
 ------+-------+------
@@ -126,7 +126,7 @@ So the lateral wins when there are few groups and many rows per group, and the w
 
 A lateral subquery does not have to be a `LIMIT`. An aggregate works too, and it has a property worth noticing:
 
-```console
+```console runnable
 $ psql -c "select a.name, s.cnt, s.pages from authors a cross join lateral (select count(*) as cnt, coalesce(sum(b.pages),0) as pages from books b where b.author_id = a.id) s order by a.name"
  name | cnt | pages
 ------+-----+-------
@@ -142,7 +142,7 @@ Cy is present with a `CROSS JOIN`, not a `LEFT JOIN`. An aggregate with no `GROU
 
 The third use has nothing to do with groups. SQL has no way to name an expression in the select list and reuse it in the same select list; a lateral gives you one:
 
-```console
+```console runnable
 $ psql -c "select b.title, c.cost, c.cost * 2 as double from books b cross join lateral (select b.pages * 0.1 as cost) c order by b.title"
  title | cost | double
 -------+------+--------
@@ -158,7 +158,7 @@ A lateral with no `FROM` clause of its own, producing one row, whose only job is
 
 Set-returning functions in `FROM` are laterals already, whether or not the word appears:
 
-```console
+```console runnable
 $ psql -c "select a.name, g.n from authors a cross join lateral generate_series(1, 2) as g(n) order by a.name, g.n"
  name | n
 ------+---
@@ -175,7 +175,7 @@ A function call in `FROM` may reference earlier items without the keyword, which
 
 ## The plan
 
-```console
+```console runnable
 $ psql -c "explain (costs off) select a.name, t.title from authors a cross join lateral (select title from books b where b.author_id = a.id order by b.year desc limit 1) t"
                    QUERY PLAN
 ------------------------------------------------
@@ -197,14 +197,14 @@ That is the cost model in one picture. With an index on `(author_id, year desc)`
 
 MySQL 8 has `LATERAL`:
 
-```console
+```console runnable
 $ mysql learner -N -B -e "select 1 from (select 1) x cross join lateral (select 1) y"
 1
 ```
 
 SQLite does not:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "create table a (id int); insert into a values (1); select * from a cross join lateral (select 1);"
 Error: in prepare, near "select": syntax error
   select * from a cross join lateral (select 1);

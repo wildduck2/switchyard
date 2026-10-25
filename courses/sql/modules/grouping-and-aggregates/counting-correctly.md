@@ -30,7 +30,7 @@ Three spellings of "how many", which answer three different questions. Getting t
 
 Seven visits to three pages, with a missing visitor, two missing agents and one empty-string agent:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS visit CASCADE" -c "DROP TABLE IF EXISTS page CASCADE" \
   -c "CREATE TABLE page (id int PRIMARY KEY, path text)" \
   -c "CREATE TABLE visit (id int PRIMARY KEY, page_id int references page(id), visitor text, agent text)" \
@@ -54,7 +54,7 @@ Row 2's agent is null. Row 5's agent is the empty string, which prints identical
 
 ## The three counts
 
-```console
+```console runnable
 $ psql -c "select count(*) as rows, count(visitor) as with_name, count(distinct visitor) as names, count(agent) as with_agent, count(distinct agent) as agents from visit"
  rows | with_name | names | with_agent | agents
 ------+-----------+-------+------------+--------
@@ -70,7 +70,7 @@ Put in words, the three questions are: how many visits, how many visits we know 
 
 `count(1)` and `count('x')` are `count(*)` with extra steps — a literal is never null, so every row is counted:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select count(*), count(1), count('x'), count(id) from visit"
 7|7|7|7
 ```
@@ -79,7 +79,7 @@ They plan identically, so the folklore that one is faster than another is just f
 
 ## The empty string is not nothing
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select count(*), count(agent), count(nullif(agent,'')), count(distinct agent), count(distinct nullif(agent,'')) from visit"
 7|6|5|3|2
 ```
@@ -90,7 +90,7 @@ This is worth a habit: in a column imported from a form, a CSV or a web request,
 
 ## SELECT DISTINCT counts one more
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select (select count(*) from visit), (select count(distinct visitor) from visit), (select count(*) from (select distinct visitor from visit) x), (select count(*) from (select distinct page_id, visitor from visit) y)"
 7|3|4|6
 ```
@@ -103,7 +103,7 @@ The fourth column is `SELECT DISTINCT` over a pair, which gives six distinct com
 
 The aggregate version needs the pair wrapped in parentheses, because otherwise it reads as two arguments:
 
-```console
+```console runnable
 $ psql -c "select count(distinct page_id, visitor) from visit"
 ERROR:  function count(integer, text) does not exist
 LINE 1: select count(distinct page_id, visitor) from visit
@@ -111,7 +111,7 @@ LINE 1: select count(distinct page_id, visitor) from visit
 HINT:  No function matches the given name and argument types. You might need to add explicit type casts.
 ```
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select count(*), count((page_id, visitor)), count(distinct (page_id, visitor)) from visit"
 7|7|6
 ```
@@ -120,26 +120,26 @@ $ psql -tA -F '|' -c "select count(*), count((page_id, visitor)), count(distinct
 
 So what happens when a row does have both fields missing? Add one:
 
-```console
+```console runnable
 $ psql -c "insert into visit values (8,NULL,NULL,'web')"
 INSERT 0 1
 ```
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select count(*), count((page_id, visitor)), count(distinct (page_id, visitor)) from visit"
 8|8|7
 ```
 
 Eight rows, and `count((page_id, visitor))` is still eight. Yet SQL will tell you that row's pair is null:
 
-```console
+```console runnable
 $ psql -tA -c "select (page_id, visitor) is null from visit where id = 8"
 t
 ```
 
 `IS NULL` on a row constructor is defined as "every field is null", which is true here. But the row value itself is not a SQL null, so `count` counts it. The two statements are consistent and the combination is genuinely confusing — it is the one place in SQL where `IS NULL` being true does not mean an aggregate will skip the value. `count(distinct …)` went from six to seven because the all-null pair is a new distinct value.
 
-```console
+```console runnable
 $ psql -c "delete from visit where id = 8"
 DELETE 1
 ```
@@ -148,7 +148,7 @@ If this matters to your query, count the fields you mean rather than the row: `c
 
 ## Counting across a left join
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select p.path, count(*), count(v.id), count(v.visitor), count(distinct v.visitor) from page p left join visit v on v.page_id = p.id group by p.path order by p.path"
 /|3|3|3|2
 /docs|3|3|2|2
@@ -170,7 +170,7 @@ Compare `/docs`: three rows, three visits, but only two of those visits recorded
 
 `count` skips nulls, which means an expression that is null where the condition fails counts exactly the rows where it holds:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select p.path, count(case when v.agent = 'web' then 1 end), sum(case when v.agent = 'web' then 1 else 0 end) from page p left join visit v on v.page_id = p.id group by p.path order by p.path"
 /|0|0
 /docs|2|2
@@ -185,7 +185,7 @@ Both of these are the old way of writing it. The next lesson of this module repl
 
 PostgreSQL does not keep a row count anywhere, so `count(*)` reads something:
 
-```console
+```console runnable
 $ psql -tAq -c "set enable_seqscan = off" -c "explain select count(*) from visit"
 Aggregate  (cost=12.26..12.27 rows=1 width=8)
   ->  Index Only Scan using visit_pkey on visit  (cost=0.13..12.24 rows=7 width=0)
@@ -195,7 +195,7 @@ Even with an index to scan, it reads every entry. This is a consequence of MVCC:
 
 When an approximation will do, the planner's own estimate is free:
 
-```console
+```console runnable
 $ psql -tA -c "select reltuples::bigint = (select count(*) from visit) from pg_class where relname = 'visit'"
 t
 ```
@@ -204,7 +204,7 @@ Right after `ANALYZE` the estimate is exact. It drifts as rows are inserted and 
 
 `count(DISTINCT …)` has its own cost, visible in the plan:
 
-```console
+```console runnable
 $ psql -tA -c "explain select count(distinct visitor) from visit"
 Aggregate  (cost=1.20..1.21 rows=1 width=8)
   ->  Sort  (cost=1.17..1.19 rows=7 width=3)
@@ -212,7 +212,7 @@ Aggregate  (cost=1.20..1.21 rows=1 width=8)
         ->  Seq Scan on visit  (cost=0.00..1.07 rows=7 width=3)
 ```
 
-```console
+```console runnable
 $ psql -tA -c "explain select count(visitor) from visit"
 Aggregate  (cost=1.09..1.10 rows=1 width=8)
   ->  Seq Scan on visit  (cost=0.00..1.07 rows=7 width=3)
@@ -224,7 +224,7 @@ The plain count streams; the distinct one sorts first, because deduplicating nee
 
 The lesson [[joins]] ended on is the same lesson in count form:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select count(*), count(distinct v.id), count(distinct v.visitor) from visit v join page p on p.id = v.page_id join visit w on w.page_id = p.id"
 18|6|2
 ```

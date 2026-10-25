@@ -31,7 +31,7 @@ show — exactly the same work for the server.
 
 Six days of sales in two regions:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS sl CASCADE" \
     -c "CREATE TABLE sl (id int primary key, region text, day date, amt int)" \
     -c "INSERT INTO sl VALUES (1,'north','2026-05-01',100),(2,'north','2026-05-02',200),(3,'north','2026-05-03',50),(4,'south','2026-05-01',10),(5,'south','2026-05-02',30),(6,'south','2026-05-03',60)" \
@@ -52,7 +52,7 @@ $ psql -c "select * from sl order by id"
 
 Here is the query everybody writes first — four functions, four copies of the same window:
 
-```console
+```console runnable
 $ psql -c "select region, day, amt, sum(amt) over (partition by region order by day) as run, count(*) over (partition by region order by day) as n, round(avg(amt) over (partition by region order by day), 2) as mean, row_number() over (partition by region order by day) as rn from sl order by region, day"
  region |    day     | amt | run | n |  mean  | rn 
 --------+------------+-----+-----+---+--------+----
@@ -67,7 +67,7 @@ $ psql -c "select region, day, amt, sum(amt) over (partition by region order by 
 
 And the same thing with the window defined once:
 
-```console
+```console runnable
 $ psql -c "select region, day, amt, sum(amt) over w as run, count(*) over w as n, round(avg(amt) over w, 2) as mean, row_number() over w as rn from sl window w as (partition by region order by day) order by region, day"
  region |    day     | amt | run | n |  mean  | rn 
 --------+------------+-----+-----+---+--------+----
@@ -89,7 +89,7 @@ definition in parentheses and the name used bare after `OVER`.
 It is tempting to think the named version is faster. It is not — the planner had already noticed
 that the four inline windows were the same window:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select sum(amt) over (partition by region order by day), count(*) over (partition by region order by day), row_number() over (partition by region order by day) from sl"
 WindowAgg
   Window: w1 AS (PARTITION BY region ORDER BY day)
@@ -114,7 +114,7 @@ in it — name them and the plan tells you which is which.
 What does cost something is a *different* window. Twenty thousand rows, three functions, one
 definition:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS slb CASCADE" \
     -c "CREATE TABLE slb (id int primary key, grp int, n int)" \
     -c "INSERT INTO slb SELECT g, g % 20, g FROM generate_series(1,20000) g" \
@@ -132,7 +132,7 @@ Aggregate (actual rows=1.00 loops=1)
 
 Now two definitions that disagree about the partition key:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select max(a), max(b) from (select sum(n) over w1 as a, sum(n) over w2 as b from slb window w1 as (partition by grp order by id), w2 as (partition by n order by id)) s"
 Aggregate (actual rows=1.00 loops=1)
   ->  WindowAgg (actual rows=20000.00 loops=1)
@@ -164,7 +164,7 @@ twenty thousand rows for nothing, and the WINDOW clause makes that kind of accid
 Not every extra definition costs a sort. Two windows over the same partition and order, differing
 only in the frame:
 
-```console
+```console runnable
 $ psql -c "select region, day, amt, sum(amt) over w as run, sum(amt) over (w rows between unbounded preceding and unbounded following) as total from sl window w as (partition by region order by day) order by region, day"
  region |    day     | amt | run | total 
 --------+------------+-----+-----+-------
@@ -180,7 +180,7 @@ $ psql -c "select region, day, amt, sum(amt) over w as run, sum(amt) over (w row
 The running total and the partition total side by side, which is the pattern the first lesson of this
 module needed two queries for. In the plan:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select sum(amt) over w, sum(amt) over (w rows between unbounded preceding and unbounded following) from sl window w as (partition by region order by day)"
 WindowAgg
   Window: w1 AS (PARTITION BY region ORDER BY day ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)
@@ -195,7 +195,7 @@ Two window nodes, **one sort**. The second window wants the rows in the order th
 left them in, so the planner stacks the nodes and sorts once. The same is true when one window is
 the other with its ORDER BY removed:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select sum(amt) over w1, sum(amt) over w2 from sl window w1 as (partition by region), w2 as (partition by region order by day)"
 WindowAgg
   Window: w1 AS (PARTITION BY region)
@@ -210,7 +210,7 @@ One sort again, and note the order the planner chose: the more specific window r
 to the sort. On the twenty thousand rows the two nodes report different storage, which is worth
 seeing:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select max(a), max(b) from (select sum(n) over w1 as a, sum(n) over w2 as b from slb window w1 as (partition by grp), w2 as (partition by grp order by id)) s"
 Aggregate (actual rows=1.00 loops=1)
   ->  WindowAgg (actual rows=20000.00 loops=1)
@@ -230,7 +230,7 @@ the whole partition as its frame, so it has to hold a thousand rows at a time; t
 frame ends at the current row and holds almost nothing. The frames lesson measured that difference
 in detail — here it is as two lines of one plan.
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS slb CASCADE"
 ```
 
@@ -240,7 +240,7 @@ $ psql -q -c "DROP TABLE IF EXISTS slb CASCADE"
 window to inherit, and what follows is added to it. It is how you get several frames over one
 partition and order without writing them out again:
 
-```console
+```console runnable
 $ psql -c "select region, day, amt, sum(amt) over w as run, sum(amt) over (w range between unbounded preceding and current row) as same from sl window w as (partition by region order by day) order by region, day"
  region |    day     | amt | run | same 
 --------+------------+-----+-----+------
@@ -257,7 +257,7 @@ Spelling out the default frame changes nothing, as it should.
 
 A copy can add a frame. It cannot change the partition:
 
-```console
+```console runnable
 $ psql -c "select sum(amt) over (w partition by day) from sl window w as (partition by region order by day)"
 ERROR:  cannot override PARTITION BY clause of window "w"
 LINE 1: select sum(amt) over (w partition by day) from sl window w a...
@@ -266,7 +266,7 @@ LINE 1: select sum(amt) over (w partition by day) from sl window w a...
 
 It cannot change the order:
 
-```console
+```console runnable
 $ psql -c "select sum(amt) over (w order by amt) from sl window w as (partition by region order by day)"
 ERROR:  cannot override ORDER BY clause of window "w"
 LINE 1: select sum(amt) over (w order by amt) from sl window w as (p...
@@ -275,7 +275,7 @@ LINE 1: select sum(amt) over (w order by amt) from sl window w as (p...
 
 And it cannot even add a frame to a window that already has one:
 
-```console
+```console runnable
 $ psql -c "select sum(amt) over (w rows between 1 preceding and current row) from sl window w as (partition by region order by day rows between unbounded preceding and current row)"
 ERROR:  cannot copy window "w" because it has a frame clause
 LINE 1: select sum(amt) over (w rows between 1 preceding and current...
@@ -286,7 +286,7 @@ So a named window meant to be copied should carry the partition and the order an
 out. One more restriction, which the frames lesson met from the other side: `EXCLUDE` is part of a
 frame clause, so it cannot be added on its own either:
 
-```console
+```console runnable
 $ psql -c "select region, day, amt, sum(amt) over w as run, sum(amt) over (w exclude current row) as others from sl window w as (partition by region order by day rows between unbounded preceding and unbounded following) order by region, day"
 ERROR:  syntax error at or near "exclude"
 LINE 1: ...ay, amt, sum(amt) over w as run, sum(amt) over (w exclude cu...
@@ -297,7 +297,7 @@ LINE 1: ...ay, amt, sum(amt) over w as run, sum(amt) over (w exclude cu...
 
 The WINDOW clause can do the same inheriting, so the frames get names too:
 
-```console
+```console runnable
 $ psql -c "select region, day, amt, sum(amt) over w as run, sum(amt) over v as around from sl window w as (partition by region order by day), v as (w rows between 1 preceding and 1 following) order by region, day"
  region |    day     | amt | run | around 
 --------+------------+-----+-----+--------
@@ -313,7 +313,7 @@ $ psql -c "select region, day, amt, sum(amt) over w as run, sum(amt) over v as a
 `v` is `w` plus a three-row frame, and both names are usable. The plan prints `v` with the whole
 inherited definition spelled out:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select sum(amt) over w, sum(amt) over v from sl window w as (partition by region order by day), v as (w rows between 1 preceding and 1 following)"
 WindowAgg
   Window: v AS (PARTITION BY region ORDER BY day ROWS BETWEEN '1'::bigint PRECEDING AND '1'::bigint FOLLOWING)
@@ -331,7 +331,7 @@ before.
 
 Both spellings work, and mean the same thing:
 
-```console
+```console runnable
 $ psql -c "select region, day, sum(amt) over (w) as a, sum(amt) over w as b from sl window w as (partition by region order by day) order by region, day"
  region |    day     |  a  |  b  
 --------+------------+-----+-----
@@ -351,7 +351,7 @@ parentheses for when you are adding a frame — then the parentheses mean someth
 
 `WINDOW` comes after `HAVING` and before `ORDER BY`. Put it anywhere else and the parser says so:
 
-```console
+```console runnable
 $ psql -c "select sum(amt) over w from sl window w as (partition by region) where amt > 10"
 ERROR:  syntax error at or near "where"
 LINE 1: ... over w from sl window w as (partition by region) where amt ...
@@ -361,7 +361,7 @@ LINE 1: ... over w from sl window w as (partition by region) where amt ...
 In its proper place it can window over the output of a GROUP BY, which is the one position that
 surprises people:
 
-```console
+```console runnable
 $ psql -c "select region, sum(amt) as total, rank() over w as r from sl group by region having sum(amt) > 50 window w as (order by sum(amt) desc) order by r"
  region | total | r 
 --------+-------+---
@@ -376,7 +376,7 @@ for exactly the same reason.
 
 A definition that nothing refers to is not an error:
 
-```console
+```console runnable
 $ psql -c "select region, sum(amt) over w as run from sl window w as (partition by region order by day), unused as (order by amt) order by region, day"
  region | run 
 --------+-----
@@ -391,7 +391,7 @@ $ psql -c "select region, sum(amt) over w as run from sl window w as (partition 
 
 An empty definition is legal too, and means one partition of everything:
 
-```console
+```console runnable
 $ psql -c "select region, amt, sum(amt) over w as all_total from sl window w as () order by region, amt"
  region | amt | all_total 
 --------+-----+-----------
@@ -406,7 +406,7 @@ $ psql -c "select region, amt, sum(amt) over w as all_total from sl window w as 
 
 `window w as ()` is the named form of `over ()`. The two name mistakes are both caught:
 
-```console
+```console runnable
 $ psql -c "select sum(amt) over nosuch from sl"
 ERROR:  window "nosuch" does not exist
 LINE 1: select sum(amt) over nosuch from sl
@@ -419,7 +419,7 @@ LINE 1: ...w from sl window w as (partition by region), w as (order by ...
 
 And a trailing comma, which is easy to leave behind when deleting the last window of a list:
 
-```console
+```console runnable
 $ psql -c "select sum(amt) over w from sl window w as (partition by region),"
 ERROR:  syntax error at end of input
 LINE 1: ...t sum(amt) over w from sl window w as (partition by region),
@@ -430,7 +430,7 @@ LINE 1: ...t sum(amt) over w from sl window w as (partition by region),
 
 Aggregates, ranking functions, value functions and `lag` all take the same named window:
 
-```console
+```console runnable
 $ psql -c "select region, day, amt, lag(amt) over w as prev, sum(amt) over w as run, first_value(amt) over w as first from sl window w as (partition by region order by day) order by region, day"
  region |    day     | amt | prev | run | first 
 --------+------------+-----+------+-----+-------
@@ -446,7 +446,7 @@ $ psql -c "select region, day, amt, lag(amt) over w as prev, sum(amt) over w as 
 One definition, four behaviours: `lag` ignores the frame, `sum` runs to the current row,
 `first_value` reads the frame's first row. And `FILTER` works on the aggregates among them:
 
-```console
+```console runnable
 $ psql -c "select region, day, amt, count(*) filter (where amt >= 60) over w as big_so_far, count(*) over w as n from sl window w as (partition by region order by day) order by region, day"
  region |    day     | amt | big_so_far | n 
 --------+------------+-----+------------+---
@@ -466,7 +466,7 @@ non-aggregate window function is still rejected, as the previous lesson measured
 
 SQLite has the WINDOW clause:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "create table s (r text, d int, v int); insert into s values ('n',1,100),('n',2,200),('s',1,10),('s',2,30); select r, d, sum(v) over w, count(*) over w from s window w as (partition by r order by d) order by r, d;"
 n|1|100|1
 n|2|300|2
@@ -476,7 +476,7 @@ s|2|40|2
 
 And window copying:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "create table s (r text, d int, v int); insert into s values ('n',1,100),('n',2,200); select r, sum(v) over w, sum(v) over (w rows between unbounded preceding and unbounded following) from s window w as (partition by r order by d) order by r, d;"
 n|100|300
 n|300|300
@@ -484,7 +484,7 @@ n|300|300
 
 MySQL has both as well:
 
-```console
+```console runnable
 $ mysql learner -N -B -e "drop table if exists s; create table s (r varchar(2), d int, v int); insert into s values ('n',1,100),('n',2,200),('s',1,10),('s',2,30); select r, d, sum(v) over w, count(*) over w from s window w as (partition by r order by d) order by r, d; drop table s;"
 n	1	100	1
 n	2	300	2

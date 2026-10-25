@@ -32,7 +32,7 @@ the choice between them is a question about indexes, not about taste.
 
 Ten movements across three accounts, with two on the same day in account `a`:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS mv CASCADE" \
     -c "CREATE TABLE mv (id int primary key, acct text, at date, amt int)" \
     -c "INSERT INTO mv VALUES (1,'a','2026-04-05',50),(2,'a','2026-04-04',40),(3,'a','2026-04-03',30),(4,'a','2026-04-03',31),(5,'a','2026-04-01',10),(6,'b','2026-04-03',25),(7,'b','2026-04-02',15),(8,'b','2026-04-01',5),(9,'c','2026-04-02',8),(10,'c','2026-04-01',7)" \
@@ -58,7 +58,7 @@ eight rows, not nine.
 
 ## Number, then filter
 
-```console
+```console runnable
 $ psql -c "select acct, at, amt, row_number() over (partition by acct order by at desc, id desc) as rn from mv order by acct, rn"
  acct |     at     | amt | rn 
 ------+------------+-----+----
@@ -78,7 +78,7 @@ $ psql -c "select acct, at, amt, row_number() over (partition by acct order by a
 Every row now carries its position within its account, newest first. The three newest are the rows
 whose position is 1, 2 or 3 — and that filter has to happen one level up:
 
-```console
+```console runnable
 $ psql -c "select acct, at, amt, rn from (select acct, at, amt, row_number() over (partition by acct order by at desc, id desc) as rn from mv) s where rn <= 3 order by acct, rn"
  acct |     at     | amt | rn 
 ------+------------+-----+----
@@ -99,7 +99,7 @@ no third movement to show.
 The subquery is not decoration. WHERE runs before the window functions do, so the numbering does not
 exist yet when the filter is evaluated:
 
-```console
+```console runnable
 $ psql -c "select acct, at, row_number() over (partition by acct order by at desc) as rn from mv where row_number() over (partition by acct order by at desc) <= 3"
 ERROR:  window functions are not allowed in WHERE
 LINE 1: ...ion by acct order by at desc) as rn from mv where row_number...
@@ -115,7 +115,7 @@ Account `a` has two movements on April 3rd. Which of them is the third newest? T
 functions disagree, exactly as the ranking lesson measured — here it decides how many rows come
 back:
 
-```console
+```console runnable
 $ psql -c "select at, amt, row_number() over (partition by acct order by at desc, id desc) as rn, rank() over (partition by acct order by at desc) as rnk, dense_rank() over (partition by acct order by at desc) as dns from mv where acct = 'a' order by at desc, id desc"
      at     | amt | rn | rnk | dns 
 ------------+-----+----+-----+-----
@@ -130,7 +130,7 @@ $ psql -c "select at, amt, row_number() over (partition by acct order by at desc
 `row_number` hands out 3 and 4, so one of the two April 3rd rows is in the answer and the other is
 not. `rank` gives both of them 3, so both are in. Count the rows each filter returns:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select 'row_number', count(*) from (select row_number() over (partition by acct order by at desc, id desc) as n from mv) s where n <= 3"
 row_number|8
 $ psql -tA -F '|' -c "select 'rank', count(*) from (select rank() over (partition by acct order by at desc) as n from mv) s where n <= 3"
@@ -151,7 +151,7 @@ The other way to read the question is "for each account, run a query that return
 rows". That is literally what `LATERAL` does — a subquery that may refer to the row of the table
 beside it:
 
-```console
+```console runnable
 $ psql -c "select g.acct, x.at, x.amt from (select distinct acct from mv) g cross join lateral (select at, amt from mv where mv.acct = g.acct order by at desc, id desc limit 3) x order by g.acct, x.at desc"
  acct |     at     | amt 
 ------+------------+-----
@@ -173,7 +173,7 @@ full.
 
 Nothing stops you proving the two forms equal rather than believing it:
 
-```console
+```console runnable
 $ psql -tA -c "select count(*) from (select acct, at, amt from (select acct, at, amt, row_number() over (partition by acct order by at desc, id desc) as rn from mv) s where rn <= 3) w full join (select g.acct, x.at, x.amt from (select distinct acct from mv) g cross join lateral (select at, amt from mv where mv.acct = g.acct order by at desc, id desc limit 3) x) l on l.acct = w.acct and l.at = w.at and l.amt = w.amt where w.acct is null or l.acct is null"
 0
 ```
@@ -187,7 +187,7 @@ result sets are the same set of rows. It is the cheapest regression test there i
 table of accounts, use it — and then the two forms stop agreeing, in a way that is usually a
 feature:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS ac CASCADE" \
     -c "CREATE TABLE ac (acct text primary key, name text)" \
     -c "INSERT INTO ac VALUES ('a','alpha'),('b','bravo'),('c','charlie'),('d','delta')" \
@@ -207,7 +207,7 @@ $ psql -c "select a.acct, x.at, x.amt from ac a cross join lateral (select at, a
 Account `d` has no movements, and `CROSS JOIN` drops it: a lateral subquery that returns no rows
 removes its outer row, just as an inner join would. Swap in a LEFT JOIN and it survives:
 
-```console
+```console runnable
 $ psql -c "select a.acct, x.at, x.amt from ac a left join lateral (select at, amt from mv where mv.acct = a.acct order by at desc, id desc limit 2) x on true order by a.acct, x.at desc"
  acct |     at     | amt 
 ------+------------+-----
@@ -227,7 +227,7 @@ subquery says". Delta comes back with nulls.
 
 The window version cannot do this at all:
 
-```console
+```console runnable
 $ psql -c "select acct, at, amt from (select acct, at, amt, row_number() over (partition by acct order by at desc, id desc) as rn from mv) s where rn <= 2 order by acct, at desc"
  acct |     at     | amt 
 ------+------------+-----
@@ -250,7 +250,7 @@ join, which means LATERAL is already most of the way there.
 Inside the lateral subquery, `LIMIT 3` is doing the job `row_number() <= 3` did, and it cuts a tie
 the same arbitrary way:
 
-```console
+```console runnable
 $ psql -c "select at, amt from mv where acct = 'a' order by at desc, id desc limit 3"
      at     | amt 
 ------------+-----
@@ -263,7 +263,7 @@ $ psql -c "select at, amt from mv where acct = 'a' order by at desc, id desc lim
 With the `id desc` tiebreaker that is pinned down. Drop the tiebreaker and you can have the other
 behaviour on purpose:
 
-```console
+```console runnable
 $ psql -c "select at, amt from mv where acct = 'a' order by at desc fetch first 3 rows with ties"
      at     | amt 
 ------------+-----
@@ -278,7 +278,7 @@ $ psql -c "select at, amt from mv where acct = 'a' order by at desc fetch first 
 of the LIMIT family, and four rows come back. Across all four accounts the two forms differ by
 exactly the tie:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select 'limit 3', count(*) from (select a.acct from ac a cross join lateral (select at from mv where mv.acct = a.acct order by at desc, id desc limit 3) x) s"
 limit 3|8
 $ psql -tA -F '|' -c "select 'with ties 3', count(*) from (select a.acct from ac a cross join lateral (select at from mv where mv.acct = a.acct order by at desc fetch first 3 rows with ties) x) s"
@@ -288,7 +288,7 @@ with ties 3|9
 Eight and nine again, the same two numbers the numbering functions gave. In the plan it is still the
 same `Limit` node:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select at, amt from mv where acct = 'a' order by at desc fetch first 3 rows with ties"
 Limit
   ->  Sort
@@ -297,7 +297,7 @@ Limit
               Filter: (acct = 'a'::text)
 ```
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS ac CASCADE"
 ```
 
@@ -305,7 +305,7 @@ $ psql -q -c "DROP TABLE IF EXISTS ac CASCADE"
 
 Ten rows cannot tell you which form is faster. Twenty thousand movements across fifty accounts can:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS mvb CASCADE" \
     -c "CREATE TABLE mvb (id int primary key, acct int, at date, amt int)" \
     -c "INSERT INTO mvb SELECT g, g % 50, date '2026-01-01' + (g % 400), g FROM generate_series(1,20000) g" \
@@ -316,7 +316,7 @@ $ psql -tA -F '|' -c "select count(*), count(distinct acct) from mvb"
 
 The window form, with no index to help it:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select acct, at, amt from (select acct, at, amt, row_number() over (partition by acct order by at desc, id desc) as rn from mvb) s where rn <= 3"
 Subquery Scan on s (actual rows=150.00 loops=1)
   ->  WindowAgg (actual rows=150.00 loops=1)
@@ -336,7 +336,7 @@ PostgreSQL always prints it.
 
 The LATERAL form, with no index either:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select g.acct, x.at, x.amt from (select distinct acct from mvb) g cross join lateral (select at, amt from mvb where mvb.acct = g.acct order by at desc, id desc limit 3) x"
 Nested Loop (actual rows=150.00 loops=1)
   ->  HashAggregate (actual rows=50.00 loops=1)
@@ -359,7 +359,7 @@ beats scanning everything per group — which is the opposite of what people exp
 
 Now add the index the lateral form has been asking for:
 
-```console
+```console runnable
 $ psql -q -c "CREATE INDEX mvb_acct_at ON mvb (acct, at desc, id desc)" -c "ANALYZE mvb"
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select g.acct, x.at, x.amt from (select distinct acct from mvb) g cross join lateral (select at, amt from mvb where mvb.acct = g.acct order by at desc, id desc limit 3) x"
 Nested Loop (actual rows=150.00 loops=1)
@@ -377,7 +377,7 @@ Nested Loop (actual rows=150.00 loops=1)
 The inner side of the loop now does the least work any plan could do for this question. The window
 form with the same index available:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select acct, at, amt from (select acct, at, amt, row_number() over (partition by acct order by at desc, id desc) as rn from mvb) s where rn <= 3"
 Subquery Scan on s (actual rows=150.00 loops=1)
   ->  WindowAgg (actual rows=150.00 loops=1)
@@ -408,7 +408,7 @@ So the rule, and it is not about elegance:
 One more small win for the group list. When the groups come from their own table, the whole
 `HashAggregate` over the big table disappears:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS accts CASCADE" \
     -c "CREATE TABLE accts (acct int primary key)" \
     -c "INSERT INTO accts SELECT DISTINCT acct FROM mvb" \
@@ -427,12 +427,12 @@ to answer a question about 20000, and it is the one to aim for.
 
 And the two forms still agree on the big table:
 
-```console
+```console runnable
 $ psql -tA -c "select count(*) from (select acct, at, amt from (select acct, at, amt, row_number() over (partition by acct order by at desc, id desc) as rn from mvb) s where rn <= 3) w full join (select a.acct, x.at, x.amt from accts a cross join lateral (select at, amt from mvb where mvb.acct = a.acct order by at desc, id desc limit 3) x) l on l.acct = w.acct and l.at = w.at and l.amt = w.amt where w.acct is null or l.acct is null"
 0
 ```
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS mvb CASCADE" -c "DROP TABLE IF EXISTS accts CASCADE"
 ```
 
@@ -440,7 +440,7 @@ $ psql -q -c "DROP TABLE IF EXISTS mvb CASCADE" -c "DROP TABLE IF EXISTS accts C
 
 For N = 1 there is a third form, and it is the shortest:
 
-```console
+```console runnable
 $ psql -c "select distinct on (acct) acct, at, amt from mv order by acct, at desc, id desc"
  acct |     at     | amt 
 ------+------------+-----
@@ -470,7 +470,7 @@ N = 1 it is the clearest of the three.
 
 Sometimes you do not want rows at all, and then the answer is not top-N but an aggregate:
 
-```console
+```console runnable
 $ psql -c "select acct, (array_agg(amt order by at desc, id desc))[1:3] as newest3 from mv group by acct order by acct"
  acct |  newest3   
 ------+------------
@@ -488,7 +488,7 @@ usually wants, and it is a plain GROUP BY — no window, no lateral, one pass.
 
 SQLite does the window form exactly as PostgreSQL does:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "create table m (acct text, at text, amt int); insert into m values ('a','2026-04-05',50),('a','2026-04-04',40),('a','2026-04-03',30),('b','2026-04-03',25),('b','2026-04-02',15); select acct, at, amt from (select acct, at, amt, row_number() over (partition by acct order by at desc) as rn from m) where rn <= 2 order by acct, at desc;"
 a|2026-04-05|50
 a|2026-04-04|40
@@ -498,7 +498,7 @@ b|2026-04-02|15
 
 It has no `LATERAL` at all:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "create table m (acct text, at text, amt int); insert into m values ('a','2026-04-05',50); select g.acct, x.at from (select distinct acct from m) g cross join lateral (select at from m where m.acct = g.acct limit 1) x;"
 Error: in prepare, near "select": syntax error
   elect distinct acct from m) g cross join lateral (select at from m where m.acc
@@ -507,7 +507,7 @@ Error: in prepare, near "select": syntax error
 
 MySQL has both:
 
-```console
+```console runnable
 $ mysql learner -N -B -e "drop table if exists m; create table m (acct varchar(4), at date, amt int); insert into m values ('a','2026-04-05',50),('a','2026-04-04',40),('a','2026-04-03',30),('b','2026-04-03',25),('b','2026-04-02',15); select acct, at, amt from (select acct, at, amt, row_number() over (partition by acct order by at desc) as rn from m) s where rn <= 2 order by acct, at desc; drop table m;"
 a	2026-04-05	50
 a	2026-04-04	40
@@ -522,7 +522,7 @@ b	2026-04-03	25
 Note MySQL's subquery in the FROM clause needs the alias `s` that PostgreSQL also requires, and that
 its lateral join is spelled the same way. Neither engine has `WITH TIES`:
 
-```console
+```console runnable
 $ mysql learner -N -B -e "drop table if exists m; create table m (acct varchar(4), at date, amt int); insert into m values ('a','2026-04-05',50),('a','2026-04-04',40); select at from m order by at desc fetch first 1 rows with ties; drop table m;"
 ERROR 1064 (42000) at line 1: You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'fetch first 1 rows with ties' at line 1
 $ sqlite3 ":memory:" "create table m (at text); insert into m values ('2026-04-05'); select at from m order by at desc fetch first 1 rows with ties;"

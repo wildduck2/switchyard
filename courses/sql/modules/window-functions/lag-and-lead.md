@@ -32,7 +32,7 @@ hand back one of its values — the row before, or the row after, in the window'
 The fixture is a small series of daily readings with three features that matter: two equal values in
 a row, a missing day, and one row whose reading is null.
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS rd CASCADE" \
     -c "CREATE TABLE rd (id int primary key, city text, day int, t int)" \
     -c "INSERT INTO rd VALUES (1,'oslo',1,10),(2,'oslo',2,14),(3,'oslo',3,14),(4,'oslo',5,9),(5,'oslo',6,NULL),(6,'oslo',7,12),(7,'riga',1,20),(8,'riga',2,18)" \
@@ -53,7 +53,7 @@ $ psql -c "select * from rd order by id"
 
 ## The row before and the row after
 
-```console
+```console runnable
 $ psql -c "select day, t, lag(t) over w as prev, lead(t) over w as next from rd where city = 'oslo' window w as (order by day) order by day"
  day | t  | prev | next 
 -----+----+------+------
@@ -80,7 +80,7 @@ Keeping those two cases apart is most of what there is to know about `lag`.
 
 Subtracting the neighbour is the point of the exercise:
 
-```console
+```console runnable
 $ psql -c "select day, t, t - lag(t) over w as change from rd where city = 'oslo' window w as (order by day) order by day"
  day | t  | change 
 -----+----+--------
@@ -101,7 +101,7 @@ known, which is the honest answer, and [[filtering-in-depth]] is why.
 The same shape as a percentage needs the numerator to be numeric so the division is not integer
 division:
 
-```console
+```console runnable
 $ psql -c "select day, t, round(100.0 * (t - lag(t) over w) / lag(t) over w, 1) as pct from rd where city = 'oslo' window w as (order by day) order by day"
  day | t  |  pct  
 -----+----+-------
@@ -122,7 +122,7 @@ written twice and the window is named once — two identical windows are one win
 
 The third argument of `lag` is what to return when the row it wants does not exist:
 
-```console
+```console runnable
 $ psql -c "select day, t, lag(t, 1, 0) over w as prev, lead(t, 1, 0) over w as next from rd where city = 'oslo' window w as (order by day) order by day"
  day | t  | prev | next 
 -----+----+------+------
@@ -141,7 +141,7 @@ value.** Day 6 exists; its reading is null; `lag` found the row and returned wha
 
 Side by side, that is the difference between the third argument and `coalesce`:
 
-```console
+```console runnable
 $ psql -c "select day, t, lag(t, 1, 0) over w as prev, coalesce(lag(t) over w, 0) as coalesced from rd where city = 'oslo' window w as (order by day) order by day"
  day | t  | prev | coalesced 
 -----+----+------+-----------
@@ -163,7 +163,7 @@ makes the first day look like a jump of ten degrees.
 
 The second argument is how many rows to step:
 
-```console
+```console runnable
 $ psql -c "select day, t, lag(t, 2) over w as back2, lead(t, 2) over w as fwd2 from rd where city = 'oslo' window w as (order by day) order by day"
  day | t  | back2 | fwd2 
 -----+----+-------+------
@@ -183,7 +183,7 @@ generated series of days.
 
 Now both of the first two rows have no `back2`, and a default fills both:
 
-```console
+```console runnable
 $ psql -c "select day, t, lag(t, 2, 0) over w as back2, lead(t, 2, 0) over w as fwd2 from rd where city = 'oslo' window w as (order by day) order by day"
  day | t  | back2 | fwd2 
 -----+----+-------+------
@@ -201,7 +201,7 @@ day 6 has no reading.
 
 An offset of zero is the current row, which is a long way to write `t`:
 
-```console
+```console runnable
 $ psql -c "select day, t, lag(t, 0) over w as same from rd where city = 'oslo' window w as (order by day) order by day limit 3"
  day | t  | same 
 -----+----+------
@@ -213,7 +213,7 @@ $ psql -c "select day, t, lag(t, 0) over w as same from rd where city = 'oslo' w
 
 A negative offset turns each function into the other:
 
-```console
+```console runnable
 $ psql -c "select day, t, lag(t, -1) over w as back_minus_one, lead(t) over w as next from rd where city = 'oslo' window w as (order by day) order by day"
  day | t  | back_minus_one | next 
 -----+----+----------------+------
@@ -231,7 +231,7 @@ next row, so write `lead`.
 
 A null offset gives null, with no error:
 
-```console
+```console runnable
 $ psql -c "select day, t, lag(t, null) over w as prev from rd where city = 'oslo' window w as (order by day) order by day limit 3"
  day | t  | prev 
 -----+----+------
@@ -243,7 +243,7 @@ $ psql -c "select day, t, lag(t, null) over w as prev from rd where city = 'oslo
 
 The offset is an integer, and a fractional one is not quietly rounded:
 
-```console
+```console runnable
 $ psql -c "select day, lag(t, 1.5) over (order by day) from rd where city = 'oslo'"
 ERROR:  function lag(integer, numeric) does not exist
 LINE 1: select day, lag(t, 1.5) over (order by day) from rd where ci...
@@ -254,7 +254,7 @@ HINT:  No function matches the given name and argument types. You might need to 
 The default has to fit the column's type, and a literal that cannot be converted fails at the
 conversion:
 
-```console
+```console runnable
 $ psql -c "select day, lag(t, 1, 'none') over (order by day) from rd where city = 'oslo'"
 ERROR:  invalid input syntax for type integer: "none"
 LINE 1: select day, lag(t, 1, 'none') over (order by day) from rd wh...
@@ -263,7 +263,7 @@ LINE 1: select day, lag(t, 1, 'none') over (order by day) from rd wh...
 
 While one that converts the *other* way widens the whole column:
 
-```console
+```console runnable
 $ psql -c "select day, t, lag(t, 1, 0.5) over w as prev, pg_typeof(lag(t, 1, 0.5) over w) as typ from rd where city = 'oslo' window w as (order by day) order by day limit 3"
  day | t  | prev |   typ   
 -----+----+------+---------
@@ -281,7 +281,7 @@ index was expecting an integer.
 
 Neither function sees past the edge of its own partition:
 
-```console
+```console runnable
 $ psql -c "select city, day, t, lag(t) over w as prev, lead(t) over w as next from rd window w as (partition by city order by day) order by city, day"
  city | day | t  | prev | next 
 ------+-----+----+------+------
@@ -308,7 +308,7 @@ Without a partition, the series run into each other. That is the bug you get fro
 `lag` means *the row before this one in the window's order*. When the order does not distinguish two
 rows, which of them is before the other is not something the query asked:
 
-```console
+```console runnable
 $ psql -c "select id, day, t, lag(t) over (order by t) as prev_by_t, lag(t) over (order by t, id) as prev_by_t_id from rd where city = 'oslo' order by t, id"
  id | day | t  | prev_by_t | prev_by_t_id 
 ----+-----+----+-----------+--------------
@@ -331,7 +331,7 @@ non-null — `lag` has no opinion about nulls in the ordering column either way.
 
 With no `ORDER BY` in the window, *the row before* means the row that happened to arrive before:
 
-```console
+```console runnable
 $ psql -c "select id, city, lag(city) over () as prev_city from rd order by id"
  id | city | prev_city 
 ----+------+-----------
@@ -354,7 +354,7 @@ a missing `ORDER BY` rather than a deliberate one.
 Like the ranking functions, `lag` and `lead` are defined by the order and the offset. A frame clause
 is accepted and ignored:
 
-```console
+```console runnable
 $ psql -c "select day, t, lag(t) over (order by day rows between 1 preceding and 1 following) as prev, lead(t) over (order by day rows between current row and current row) as next from rd where city = 'oslo' order by day"
  day | t  | prev | next 
 -----+----+------+------
@@ -373,7 +373,7 @@ frame, and the mistake the default frame causes there.
 
 `FILTER` belongs to aggregates, and these are not aggregates:
 
-```console
+```console runnable
 $ psql -c "select day, lag(t) filter (where t > 10) over (order by day) from rd where city = 'oslo'"
 ERROR:  FILTER is not implemented for non-aggregate window functions
 LINE 1: select day, lag(t) filter (where t > 10) over (order by day)...
@@ -382,7 +382,7 @@ LINE 1: select day, lag(t) filter (where t > 10) over (order by day)...
 
 The standard's way to skip nulls when looking back, `IGNORE NULLS`, is not implemented either:
 
-```console
+```console runnable
 $ psql -c "select day, lag(t) ignore nulls over (order by day) from rd where city = 'oslo'"
 ERROR:  syntax error at or near "nulls"
 LINE 1: select day, lag(t) ignore nulls over (order by day) from rd ...
@@ -396,7 +396,7 @@ There is no single function for it.
 
 And the column argument is required:
 
-```console
+```console runnable
 $ psql -c "select day, lag() over (order by day) from rd"
 ERROR:  function lag() does not exist
 LINE 1: select day, lag() over (order by day) from rd
@@ -408,7 +408,7 @@ HINT:  No function matches the given name and argument types. You might need to 
 
 A window function cannot be an argument to another window function:
 
-```console
+```console runnable
 $ psql -c "select day, sum(lag(t) over (order by day)) over (order by day) from rd where city = 'oslo'"
 ERROR:  window function calls cannot be nested
 LINE 1: select day, sum(lag(t) over (order by day)) over (order by d...
@@ -417,7 +417,7 @@ LINE 1: select day, sum(lag(t) over (order by day)) over (order by d...
 
 Nor to a plain aggregate:
 
-```console
+```console runnable
 $ psql -c "select city, sum(lag(t) over (order by day)) from rd group by city"
 ERROR:  aggregate function calls cannot contain window function calls
 LINE 1: select city, sum(lag(t) over (order by day)) from rd group b...
@@ -433,7 +433,7 @@ next section is that fix in use.
 
 The first thing the pair is good for is finding where a series skips:
 
-```console
+```console runnable
 $ psql -c "select day, lead(day) over w as next_day, lead(day) over w - day as step from rd where city = 'oslo' window w as (order by day) order by day"
  day | next_day | step 
 -----+----------+------
@@ -451,7 +451,7 @@ A `step` of more than 1 is a hole in the series — one row, day 3, says day 4 i
 
 The second is finding where a value changes:
 
-```console
+```console runnable
 $ psql -c "select day, t, lag(t) over w as prev, (t is distinct from lag(t) over w) as changed from rd where city = 'oslo' window w as (order by day) order by day"
  day | t  | prev | changed 
 -----+----+------+---------
@@ -473,7 +473,7 @@ A running sum over that flag numbers the runs, and this is where the nesting rul
 goes one level down, the `sum` over the flag one level up, the `min` and `count` per run one level
 above that.
 
-```console
+```console runnable
 $ psql -c "select day, t, grp, min(day) over (partition by grp) as run_start, count(*) over (partition by grp) as run_len from (select day, t, sum(case when changed then 1 else 0 end) over (order by day) as grp from (select day, t, (t is distinct from lag(t) over (order by day)) as changed from rd where city = 'oslo') a) s order by day"
  day | t  | grp | run_start | run_len 
 -----+----+-----+-----------+---------
@@ -495,7 +495,7 @@ service stayed up, weeks a figure held, rows that belong to one session.
 
 A window with `lag` keeps its real frame in the plan, unlike the ranking functions:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select day, lag(t) over (order by day) from rd"
 WindowAgg
   Window: w1 AS (ORDER BY day)
@@ -506,7 +506,7 @@ WindowAgg
 
 What it costs is the reach. Twenty thousand rows, stepping one row back:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS big CASCADE" \
     -c "CREATE TABLE big (id int primary key, grp int, n int)" \
     -c "INSERT INTO big SELECT g, g % 50, g FROM generate_series(1,20000) g" \
@@ -522,7 +522,7 @@ Aggregate (actual rows=1.00 loops=1)
 
 And stepping a thousand rows back:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select max(d) from (select n - lag(n, 1000) over (order by id) as d from big) s"
 Aggregate (actual rows=1.00 loops=1)
   ->  WindowAgg (actual rows=20000.00 loops=1)
@@ -537,7 +537,7 @@ and a wider reach holds more. `lead` is the same story — it reads ahead by the
 it has read — and neither is anywhere near the `882kB` an `OVER ()` needed, because neither has to
 hold the whole partition.
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS big CASCADE"
 ```
 
@@ -545,7 +545,7 @@ $ psql -q -c "DROP TABLE IF EXISTS big CASCADE"
 
 Both have the pair, with the offset and the default:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "create table r (d int, v int); insert into r values (1,10),(2,14),(3,14),(5,9),(7,12); select d, v, lag(v) over w, lead(v) over w, lag(v,2,0) over w from r window w as (order by d);"
 1|10||14|0
 2|14|10|14|0
@@ -563,7 +563,7 @@ $ mysql learner -N -B -e "drop table if exists r; create table r (d int, v int);
 Same answers; the only difference is how each prints a null — SQLite as nothing at all, MySQL as the
 word. Neither has `IGNORE NULLS` either:
 
-```console
+```console runnable
 $ mysql learner -N -B -e "drop table if exists r; create table r (d int, v int); insert into r values (1,10),(2,null),(3,14); select d, lag(v) ignore nulls over (order by d) from r; drop table r;"
 ERROR 1235 (42000) at line 1: This version of MySQL doesn't yet support 'IGNORE NULLS'
 $ sqlite3 ":memory:" "create table r (d int, v int); insert into r values (1,10),(2,null),(3,14); select d, lag(v) ignore nulls over (order by d) from r;"

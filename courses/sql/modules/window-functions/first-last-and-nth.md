@@ -32,7 +32,7 @@ clause is where everyone gets caught, and it is most of this lesson.
 
 The fixture is a short price list in two categories, with a tie in one of them.
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS pr CASCADE" \
     -c "CREATE TABLE pr (id int primary key, cat text, item text, price int)" \
     -c "INSERT INTO pr VALUES (1,'tools','hammer',10),(2,'tools','saw',30),(3,'tools','drill',30),(4,'tools','vise',70),(5,'seeds','basil',5),(6,'seeds','mint',15),(7,'seeds','sage',40)" \
@@ -54,7 +54,7 @@ $ psql -c "select * from pr order by id"
 
 Ask for the cheapest and the dearest price in the tools category, the obvious way:
 
-```console
+```console runnable
 $ psql -c "select item, price, first_value(price) over w as first, last_value(price) over w as last from pr where cat = 'tools' window w as (order by price) order by price"
   item  | price | first | last 
 --------+-------+-------+------
@@ -76,7 +76,7 @@ frame *is* the current row. `last_value` answered the question it was asked.
 
 Say where the frame ends:
 
-```console
+```console runnable
 $ psql -c "select item, price, first_value(price) over w as first, last_value(price) over w as last from pr where cat = 'tools' window w as (order by price rows between unbounded preceding and unbounded following) order by price"
   item  | price | first | last 
 --------+-------+-------+------
@@ -94,7 +94,7 @@ was wanted.
 
 Two other routes reach the same number:
 
-```console
+```console runnable
 $ psql -c "select item, price, last_value(price) over (order by price rows between unbounded preceding and unbounded following) as by_frame, first_value(price) over (order by price desc) as by_desc, max(price) over () as by_max from pr where cat = 'tools' order by price"
   item  | price | by_frame | by_desc | by_max 
 --------+-------+----------+---------+--------
@@ -116,7 +116,7 @@ next section.
 `max(price)` gives the dearest price. It cannot give the dearest *item*, and that is what these
 functions are for:
 
-```console
+```console runnable
 $ psql -c "select item, price, last_value(item) over (order by price, item) as default_frame, last_value(item) over (order by price, item rows between unbounded preceding and current row) as by_rows, last_value(item) over (order by price, item rows between unbounded preceding and unbounded following) as full_frame from pr where cat = 'tools' order by price, item"
   item  | price | default_frame | by_rows | full_frame 
 --------+-------+---------------+---------+------------
@@ -133,7 +133,7 @@ current row, so `last_value(item)` hands back the row's own name. The third colu
 The window above has `item` in its ORDER BY as a tiebreaker. Take it out and the tie starts to
 show through the default frame:
 
-```console
+```console runnable
 $ psql -c "select item, price, last_value(item) over (order by price) as default_frame, last_value(item) over (order by price rows between unbounded preceding and current row) as by_rows from pr where cat = 'tools' order by price, item"
   item  | price | default_frame | by_rows 
 --------+-------+---------------+---------
@@ -156,7 +156,7 @@ you wrote — add the tiebreaker.
 The rule behind all of it: `first_value` reads the first row of the frame, `last_value` the last,
 `nth_value` counts from the first. Move the frame and all three answers move with it.
 
-```console
+```console runnable
 $ psql -c "select item, price, first_value(price) over w as fv, last_value(price) over w as lv from pr where cat = 'tools' window w as (order by price rows between current row and unbounded following) order by price"
   item  | price | fv | lv 
 --------+-------+----+----
@@ -176,7 +176,7 @@ frame.
 
 The third function takes a position:
 
-```console
+```console runnable
 $ psql -c "select item, price, nth_value(price, 2) over (order by price) as nth_default, nth_value(price, 2) over (order by price rows between unbounded preceding and unbounded following) as nth_full from pr where cat = 'tools' order by price"
   item  | price | nth_default | nth_full 
 --------+-------+-------------+----------
@@ -194,7 +194,7 @@ error. From the second row on the frame is long enough and the answer appears.
 That running form is useful in its own right. With a tiebreaker and a descending order it is "the
 second dearest item seen so far":
 
-```console
+```console runnable
 $ psql -c "select cat, item, price, nth_value(item, 2) over (partition by cat order by price desc, item) as second_so_far from pr order by cat, price desc, item"
   cat  |  item  | price | second_so_far 
 -------+--------+-------+---------------
@@ -211,7 +211,7 @@ $ psql -c "select cat, item, price, nth_value(item, 2) over (partition by cat or
 Null on the dearest row of each category, because at that point only one row has been seen. And
 with the frame opened up, it is the plain "second dearest" for the whole category:
 
-```console
+```console runnable
 $ psql -c "select cat, item, price, nth_value(item, 2) over w as second_dearest from pr window w as (partition by cat order by price desc, item rows between unbounded preceding and unbounded following) order by cat, price desc, item"
   cat  |  item  | price | second_dearest 
 -------+--------+-------+----------------
@@ -227,7 +227,7 @@ $ psql -c "select cat, item, price, nth_value(item, 2) over w as second_dearest 
 
 Three ways to get nothing back. A position past the end of the frame is null, not an error:
 
-```console
+```console runnable
 $ psql -c "select item, nth_value(price, 9) over (order by price rows between unbounded preceding and unbounded following) as n from pr where cat = 'tools' order by price"
   item  | n 
 --------+---
@@ -240,7 +240,7 @@ $ psql -c "select item, nth_value(price, 9) over (order by price rows between un
 
 A null position is null too, on every row:
 
-```console
+```console runnable
 $ psql -c "select item, nth_value(price, null) over (order by price rows between unbounded preceding and unbounded following) as n from pr where cat = 'tools' order by price"
   item  | n 
 --------+---
@@ -253,7 +253,7 @@ $ psql -c "select item, nth_value(price, null) over (order by price rows between
 
 And a zero is the one that is an error, because there is no zeroth row:
 
-```console
+```console runnable
 $ psql -c "select nth_value(price, 0) over (order by price) from pr"
 ERROR:  argument of nth_value must be greater than zero
 ```
@@ -265,7 +265,7 @@ Counting starts at one. `nth_value(x, 1)` is `first_value(x)` written longhand.
 The SQL standard defines `nth_value(x, n) FROM LAST`, to count from the end of the frame instead of
 the start. PostgreSQL does not implement it, and the error it gives is confusing until you see why:
 
-```console
+```console runnable
 $ psql -c "select nth_value(price, 2) from last over (order by price) from pr"
 ERROR:  syntax error at or near "order"
 LINE 1: select nth_value(price, 2) from last over (order by price) f...
@@ -279,7 +279,7 @@ count from the start.
 The standard also defines `IGNORE NULLS`, to make these functions skip over null values. That is
 not implemented either:
 
-```console
+```console runnable
 $ psql -c "select first_value(price) ignore nulls over (order by price) from pr"
 ERROR:  syntax error at or near "nulls"
 LINE 1: select first_value(price) ignore nulls over (order by price)...
@@ -293,7 +293,7 @@ Which matters, because of what comes next.
 `max` and `last_value` answer different questions, and it is easy to use one while meaning the
 other. Three daily readings make it plain:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS rr CASCADE" \
     -c "CREATE TABLE rr (day date primary key, t int)" \
     -c "INSERT INTO rr VALUES ('2026-03-01',10),('2026-03-02',25),('2026-03-03',18)"
@@ -311,7 +311,7 @@ $ psql -c "select day, t, last_value(t) over w as newest, max(t) over w as bigge
 
 The same split shows up with nulls, and here it is a trap:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS q CASCADE" \
     -c "CREATE TABLE q (id int primary key, v int)" \
     -c "INSERT INTO q VALUES (1,NULL),(2,20),(3,NULL),(4,40)"
@@ -330,7 +330,7 @@ $ psql -c "select id, v, first_value(v) over w as fv, last_value(v) over w as lv
 them, as every aggregate does. With `IGNORE NULLS` unavailable, the usual workaround is to put the
 nulls at the end of the window's own order:
 
-```console
+```console runnable
 $ psql -c "select id, v, first_value(v) over (order by v nulls last rows between unbounded preceding and unbounded following) as first_non_null from q order by id"
  id | v  | first_non_null 
 ----+----+----------------
@@ -350,7 +350,7 @@ order has to carry both keys, or the whole thing is easier as a subquery with `W
 Per-partition, the three functions put a group-level fact on each of its rows without a join or a
 second pass:
 
-```console
+```console runnable
 $ psql -c "select cat, item, price, first_value(item) over w as cheapest, last_value(item) over w as dearest, last_value(price) over w - first_value(price) over w as spread from pr window w as (partition by cat order by price rows between unbounded preceding and unbounded following) order by cat, price"
   cat  |  item  | price | cheapest | dearest | spread 
 -------+--------+-------+----------+---------+--------
@@ -369,7 +369,7 @@ spread: seeds run 5 to 40, so 35; tools run 10 to 70, so 60.
 
 With the ends in hand, every row can say where it sits between them:
 
-```console
+```console runnable
 $ psql -c "select cat, item, price, price - first_value(price) over w as over_cheapest, price - last_value(price) over w as under_dearest from pr window w as (partition by cat order by price rows between unbounded preceding and unbounded following) order by cat, price"
   cat  |  item  | price | over_cheapest | under_dearest 
 -------+--------+-------+---------------+---------------
@@ -387,7 +387,7 @@ Zero on the cheapest row of each group in the first column, zero on the dearest 
 every row's two figures differing by that group's spread. As a ratio it needs the numeric literal,
 for the reason the running-totals lesson measured:
 
-```console
+```console runnable
 $ psql -c "select cat, item, price, round(100.0 * price / first_value(price) over w, 1) as pct_of_cheapest from pr window w as (partition by cat order by price rows between unbounded preceding and unbounded following) order by cat, price"
   cat  |  item  | price | pct_of_cheapest 
 -------+--------+-------+-----------------
@@ -406,7 +406,7 @@ $ psql -c "select cat, item, price, round(100.0 * price / first_value(price) ove
 If all you want is one row per group, the window version needs a `DISTINCT` to collapse the
 duplicates it necessarily produces:
 
-```console
+```console runnable
 $ psql -c "select distinct cat, first_value(item) over w as by_window from pr window w as (partition by cat order by price desc, item rows between unbounded preceding and unbounded following) order by cat"
   cat  | by_window 
 -------+-----------
@@ -437,7 +437,7 @@ than the top one the choice starts to matter.
 Give `first_value` a frame that starts a fixed number of rows back and it becomes a near-twin of
 `lag`:
 
-```console
+```console runnable
 $ psql -c "select id, item, price, first_value(price) over w as fv2, lag(price, 2) over (order by id) as lag2 from pr window w as (order by id rows between 2 preceding and current row) order by id"
  id |  item  | price | fv2 | lag2 
 ----+--------+-------+-----+------
@@ -459,7 +459,7 @@ can survive, and remember that `lag` has no frame at all, so a frame clause on a
 
 An exclusion can reach past the current row in the other direction:
 
-```console
+```console runnable
 $ psql -c "select item, price, first_value(price) over w as first, first_value(price) over (order by price rows between unbounded preceding and unbounded following exclude current row) as first_other from pr where cat = 'tools' window w as (order by price rows between unbounded preceding and unbounded following) order by price"
   item  | price | first | first_other 
 --------+-------+-------+-------------
@@ -478,7 +478,7 @@ forms measured.
 
 The plan prints the frame, and these functions are the reason to read it:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select item, last_value(price) over (order by price rows between unbounded preceding and unbounded following) from pr"
 WindowAgg
   Window: w1 AS (ORDER BY price ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)
@@ -490,7 +490,7 @@ WindowAgg
 A default frame is not printed at all, and a descending order shows up on the `Sort Key` rather than
 in the `Window:` line, exactly as the ranking lesson found:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS tie CASCADE" \
     -c "CREATE TABLE tie (id int primary key, item text, price int)" \
     -c "INSERT INTO tie VALUES (1,'alpha',70),(2,'omega',70),(3,'mid',30)"
@@ -505,7 +505,7 @@ WindowAgg
 Now the memory. Twenty thousand rows, the same frame, the same table, one aggregate and one value
 function:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS big CASCADE" \
     -c "CREATE TABLE big (id int primary key, n int)" \
     -c "INSERT INTO big SELECT g, g FROM generate_series(1,20000) g" \
@@ -531,7 +531,7 @@ and `882kB` for `first_value`. A sum can forget each row as it adds it; a value 
 asked for any row of its frame, so the rows have to stay. With the frame opened to the whole
 partition it is `882kB` either way:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select max(r) from (select last_value(n) over (order by id rows between unbounded preceding and unbounded following) as r from big) s"
 Aggregate (actual rows=1.00 loops=1)
   ->  WindowAgg (actual rows=20000.00 loops=1)
@@ -545,7 +545,7 @@ That is 44 bytes a row for a two-column table, which is fine at twenty thousand 
 first thing to think about at twenty million. `PARTITION BY` is what keeps it small, because the
 tuplestore only ever holds one partition at a time.
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS big CASCADE" -c "DROP TABLE IF EXISTS tie CASCADE"
 ```
 
@@ -553,7 +553,7 @@ $ psql -q -c "DROP TABLE IF EXISTS big CASCADE" -c "DROP TABLE IF EXISTS tie CAS
 
 No arguments at all, and the hint is the generic one for an unmatched function:
 
-```console
+```console runnable
 $ psql -c "select first_value() over (order by price) from pr"
 ERROR:  function first_value() does not exist
 LINE 1: select first_value() over (order by price) from pr
@@ -563,7 +563,7 @@ HINT:  No function matches the given name and argument types. You might need to 
 
 No `OVER`, and the message is specific — these three cannot be called as plain functions:
 
-```console
+```console runnable
 $ psql -c "select first_value(price) from pr"
 ERROR:  window function first_value requires an OVER clause
 LINE 1: select first_value(price) from pr
@@ -572,7 +572,7 @@ LINE 1: select first_value(price) from pr
 
 And `FILTER`, which works on `sum` over a window, is rejected here:
 
-```console
+```console runnable
 $ psql -c "select first_value(price) filter (where price > 10) over (order by price) from pr"
 ERROR:  FILTER is not implemented for non-aggregate window functions
 LINE 1: select first_value(price) filter (where price > 10) over (or...
@@ -586,7 +586,7 @@ them in the query or move the window into a subquery that has already dropped th
 
 SQLite has all three, with the same default frame and therefore the same trap:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "create table p (item text, price int); insert into p values ('hammer',10),('saw',30),('drill',30),('vise',70); select item, price, first_value(price) over w, last_value(price) over w, nth_value(price,2) over w from p window w as (order by price);"
 hammer|10|10|10|
 saw|30|10|30|30
@@ -601,7 +601,7 @@ vise|70
 
 MySQL too, printing its nulls as the word:
 
-```console
+```console runnable
 $ mysql learner -N -B -e "drop table if exists p; create table p (item varchar(20), price int); insert into p values ('hammer',10),('saw',30),('drill',30),('vise',70); select item, price, first_value(price) over w, last_value(price) over w, nth_value(price,2) over w from p window w as (order by price); drop table p;"
 hammer	10	10	10	NULL
 saw	30	10	30	30
@@ -612,7 +612,7 @@ vise	70	10	70	30
 MySQL parses the two standard clauses PostgreSQL rejects outright, and then refuses them with a
 clearer message:
 
-```console
+```console runnable
 $ mysql learner -N -B -e "drop table if exists p; create table p (item varchar(20), price int); insert into p values ('hammer',10),('saw',30); select nth_value(price,1) from last over (order by price) from p; drop table p;"
 ERROR 1235 (42000) at line 1: This version of MySQL doesn't yet support 'FROM LAST'
 $ mysql learner -N -B -e "drop table if exists p; create table p (item varchar(20), price int); insert into p values ('hammer',10),('saw',30); select first_value(price) ignore nulls over (order by price) from p; drop table p;"

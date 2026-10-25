@@ -32,7 +32,7 @@ lesson is mostly about the second half of the job: proving the number is the num
 The fixture is two regions of daily takings over two months, with a gap in the dates and amounts
 chosen so the arithmetic can be done in your head.
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS tx CASCADE" \
     -c "CREATE TABLE tx (id int primary key, d date, region text, amt int)" \
     -c "INSERT INTO tx VALUES (1,'2026-01-01','a',100),(2,'2026-01-02','a',200),(3,'2026-01-03','a',50),(4,'2026-01-05','a',150),(5,'2026-01-31','a',500),(6,'2026-02-01','a',300),(7,'2026-02-02','a',100),(8,'2026-01-01','b',10),(9,'2026-01-02','b',20),(10,'2026-02-01','b',30)" \
@@ -55,7 +55,7 @@ $ psql -c "select * from tx order by id"
 
 ## The running total
 
-```console
+```console runnable
 $ psql -c "select d, amt, sum(amt) over w as running from tx where region = 'a' window w as (order by d rows between unbounded preceding and current row) order by d"
      d      | amt | running 
 ------------+-----+---------
@@ -72,7 +72,7 @@ $ psql -c "select d, amt, sum(amt) over w as running from tx where region = 'a' 
 Hand-check it down the column: 100, then 100 + 200 = 300, then +50 = 350, +150 = 500, +500 = 1000,
 +300 = 1300, +100 = 1400. Seven additions, and the last one is the first thing to compare against:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select region, sum(amt) from tx group by region order by region"
 a|1400
 b|60
@@ -90,7 +90,7 @@ check to write first.
 The other check is to compute the same column a completely different way and compare. The obvious
 other way is a correlated subquery — for each row, sum every row up to this date:
 
-```console
+```console runnable
 $ psql -c "select t.d, t.amt, (select sum(t2.amt) from tx t2 where t2.region = t.region and t2.d <= t.d) as by_subquery, sum(t.amt) over (order by t.d rows between unbounded preceding and current row) as by_window from tx t where t.region = 'a' order by t.d"
      d      | amt | by_subquery | by_window 
 ------------+-----+-------------+-----------
@@ -107,7 +107,7 @@ $ psql -c "select t.d, t.amt, (select sum(t2.amt) from tx t2 where t2.region = t
 Two columns, same seven numbers. Better than reading them side by side is counting the rows where
 they differ, which should be zero and is:
 
-```console
+```console runnable
 $ psql -tA -c "select count(*) from (select t.d, (select sum(t2.amt) from tx t2 where t2.region = t.region and t2.d <= t.d) as a, sum(t.amt) over (order by t.d rows between unbounded preceding and current row) as b from tx t where t.region = 'a') s where a is distinct from b"
 0
 ```
@@ -118,7 +118,7 @@ number counts as a difference. A check written with `<>` quietly passes when bot
 That is a cross-check, not a replacement. Here is why the window version exists, on two thousand
 rows:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS med CASCADE" \
     -c "CREATE TABLE med (id int primary key, n int)" \
     -c "INSERT INTO med SELECT g, g FROM generate_series(1,2000) g" \
@@ -137,7 +137,7 @@ Aggregate (actual rows=1.00 loops=1)
 reads and two thousand index searches to produce two thousand answers. The window does it in one
 pass:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select max(r) from (select sum(n) over (order by id rows between unbounded preceding and current row) as r from med) s"
 Aggregate (actual rows=1.00 loops=1)
   ->  WindowAgg (actual rows=2000.00 loops=1)
@@ -150,7 +150,7 @@ Aggregate (actual rows=1.00 loops=1)
 One scan, one search, 17kB held. And the two agree on the answer, which for the sum of 1 to 2000 is
 a number you can check with the schoolbook formula:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select (select max(r) from (select (select sum(m2.n) from med m2 where m2.id <= m.id) as r from med m) a), (select max(r) from (select sum(n) over (order by id rows between unbounded preceding and current row) as r from med) b)"
 2001000|2001000
 ```
@@ -159,7 +159,7 @@ $ psql -tA -F '|' -c "select (select max(r) from (select (select sum(m2.n) from 
 window's with the row count, so the subquery is a fine check at two thousand rows and not an option
 at two million.
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS med CASCADE"
 ```
 
@@ -167,7 +167,7 @@ $ psql -q -c "DROP TABLE IF EXISTS med CASCADE"
 
 On this data the default frame gives the same answer:
 
-```console
+```console runnable
 $ psql -c "select d, amt, sum(amt) over (order by d) as running from tx where region = 'a' order by d"
      d      | amt | running 
 ------------+-----+---------
@@ -191,7 +191,7 @@ query keeps working when the data grows a duplicate.
 
 Any aggregate works over the same frame, and two of them are worth knowing by sight:
 
-```console
+```console runnable
 $ psql -c "select d, amt, count(*) over w as n, max(amt) over w as peak from tx where region = 'a' window w as (order by d rows between unbounded preceding and current row) order by d"
      d      | amt | n | peak 
 ------------+-----+---+------
@@ -213,7 +213,7 @@ far below the running peak this row sits.
 
 Two windows in one statement turn the running total into a percentage of the whole:
 
-```console
+```console runnable
 $ psql -c "select d, amt, sum(amt) over w as running, round(100.0 * sum(amt) over w / sum(amt) over (), 2) as pct from tx where region = 'a' window w as (order by d rows between unbounded preceding and current row) order by d"
      d      | amt | running |  pct   
 ------------+-----+---------+--------
@@ -241,7 +241,7 @@ save it. The next section shows what that looks like when it bites.
 A running total that restarts each month is a `PARTITION BY` on the month, and it sits happily
 beside the one that does not restart:
 
-```console
+```console runnable
 $ psql -c "select d, amt, sum(amt) over (partition by date_trunc('month', d) order by d rows between unbounded preceding and current row) as month_to_date, sum(amt) over (order by d rows between unbounded preceding and current row) as all_time from tx where region = 'a' order by d"
      d      | amt | month_to_date | all_time 
 ------------+-----+---------------+----------
@@ -261,7 +261,7 @@ statement.
 
 Per region instead of per month is the same shape:
 
-```console
+```console runnable
 $ psql -c "select region, d, amt, sum(amt) over (partition by region order by d rows between unbounded preceding and current row) as running from tx order by region, d"
  region |     d      | amt | running 
 --------+------------+-----+---------
@@ -286,7 +286,7 @@ partition over one query per region.
 
 A moving average is `avg` over a frame that does not start at the beginning. Three rows, trailing:
 
-```console
+```console runnable
 $ psql -c "select d, amt, avg(amt) over (order by d rows between 2 preceding and current row) as trailing3 from tx where region = 'a' order by d"
      d      | amt |      trailing3       
 ------------+-----+----------------------
@@ -304,7 +304,7 @@ $ psql -c "select d, amt, avg(amt) over (order by d rows between 2 preceding and
 by default, so the raw column is unreadable. Round it, and print the frame's own row count beside
 it:
 
-```console
+```console runnable
 $ psql -c "select d, amt, round(avg(amt) over w, 2) as trailing3, count(*) over w as n from tx where region = 'a' window w as (order by d rows between 2 preceding and current row) order by d"
      d      | amt | trailing3 | n 
 ------------+-----+-----------+---
@@ -331,7 +331,7 @@ dividing a sum yourself, and the next section is the proof.
 
 First, dividing the running sum by the running count, with integers:
 
-```console
+```console runnable
 $ psql -c "select d, amt, sum(amt) over w / count(*) over w as by_hand, round(avg(amt) over w, 2) as by_avg from tx where region = 'a' window w as (order by d rows between 2 preceding and current row) order by d"
      d      | amt | by_hand | by_avg 
 ------------+-----+---------+--------
@@ -351,7 +351,7 @@ count(*) over w` — or just use `avg`.
 
 Second, and worse, dividing by the window's *width* instead of the frame's row count:
 
-```console
+```console runnable
 $ psql -c "select d, amt, round(sum(amt) over w / 3.0, 2) as over3, round(avg(amt) over w, 2) as proper from tx where region = 'a' window w as (order by d rows between 1 preceding and 1 following) order by d"
      d      | amt | over3  | proper 
 ------------+-----+--------+--------
@@ -375,7 +375,7 @@ rows a chart draws at its edges.
 The frame above was `1 PRECEDING AND 1 FOLLOWING`, which is a *centred* average — it uses the
 future. Side by side with its row count:
 
-```console
+```console runnable
 $ psql -c "select d, amt, round(avg(amt) over w, 2) as centred3, count(*) over w as n from tx where region = 'a' window w as (order by d rows between 1 preceding and 1 following) order by d"
      d      | amt | centred3 | n 
 ------------+-----+----------+---
@@ -400,7 +400,7 @@ next one arrives.
 A *last seven days* total is not a seven-row frame unless every day has exactly one row. This data
 has a gap and a jump, and the two readings part company:
 
-```console
+```console runnable
 $ psql -c "select d, amt, sum(amt) over (order by d rows between 6 preceding and current row) as last7rows, sum(amt) over (order by d range between interval '6 days' preceding and current row) as last7days from tx where region = 'a' order by d"
      d      | amt | last7rows | last7days 
 ------------+-----+-----------+-----------
@@ -428,7 +428,7 @@ whenever a period might be missing, which on real data is most of the time.
 
 The totals do not have to be of raw rows. Group first, then run the window over the groups:
 
-```console
+```console runnable
 $ psql -c "select date_trunc('month', d)::date as month, sum(amt) as month_total, sum(sum(amt)) over (order by date_trunc('month', d) rows between unbounded preceding and current row) as running from tx group by date_trunc('month', d) order by month"
    month    | month_total | running 
 ------------+-------------+---------
@@ -447,7 +447,7 @@ grouped rows, so inside a window every column must already be grouped or aggrega
 
 One last confusion worth seeing side by side:
 
-```console
+```console runnable
 $ psql -c "select d, amt, round(avg(amt) over w, 2) as running_avg, sum(amt) over w as running_sum from tx where region = 'a' window w as (order by d rows between unbounded preceding and current row) order by d"
      d      | amt | running_avg | running_sum 
 ------------+-----+-------------+-------------
@@ -470,7 +470,7 @@ Both are useful; calling one by the other's name is how a smoothing bug survives
 
 A running total is the cheapest shape of window there is, because the frame ends at the current row:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select d, sum(amt) over (order by d rows between unbounded preceding and current row) from tx"
 WindowAgg
   Window: w1 AS (ORDER BY d ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)
@@ -482,7 +482,7 @@ WindowAgg
 The partitioned version has to sort by the partition key first, and that sort is the real cost at
 scale:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS big CASCADE" \
     -c "CREATE TABLE big (id int primary key, grp int, n int)" \
     -c "INSERT INTO big SELECT g, g % 50, g FROM generate_series(1,20000) g" \
@@ -501,7 +501,7 @@ Aggregate (actual rows=1.00 loops=1)
 `17kB` in the window node and `1394kB` in the sort below it. An index on `(grp, id)` removes the
 sort entirely, as the partition lesson measured, and [[indexes]] is where that choice belongs.
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS big CASCADE"
 ```
 
@@ -510,7 +510,7 @@ $ psql -q -c "DROP TABLE IF EXISTS big CASCADE"
 One detail that matters precisely because running totals accumulate. The same six values of `0.1`,
 added as `double precision` and as `numeric`:
 
-```console
+```console runnable
 $ psql -c "select i, sum(v) over (order by i rows between unbounded preceding and current row) as float_total, sum(w) over (order by i rows between unbounded preceding and current row) as numeric_total from (select i, 0.1::float8 as v, 0.1::numeric as w from generate_series(1,6) i) s order by i"
  i |     float_total     | numeric_total 
 ---+---------------------+---------------
@@ -527,7 +527,7 @@ The third row of the float column is not `0.3`. Binary floating point has no exa
 of them do not add to three tenths, and a running total puts every intermediate value on the page
 where a single total would have hidden it:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select sum(0.1::float8), sum(0.1::numeric) from generate_series(1,6)"
 0.6|0.6
 ```
@@ -540,7 +540,7 @@ kind of wrong. Store money as `numeric`, and [[data-types]] has the rest of that
 
 Both have the same two queries, with the same frames:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "create table t (d text, v int); insert into t values ('2026-01-01',100),('2026-01-02',200),('2026-01-03',50),('2026-01-05',150); select d, v, sum(v) over w, round(avg(v) over (order by d rows between 2 preceding and current row), 2) from t window w as (order by d rows between unbounded preceding and current row);"
 2026-01-01|100|100|100.0
 2026-01-02|200|300|150.0
@@ -557,7 +557,7 @@ The only differences are cosmetic — SQLite prints `100.0` where MySQL prints `
 SQLite's `round` returns a float and prints it as short as it can. MySQL also takes an interval in a
 `RANGE` frame, with its own spelling of the literal:
 
-```console
+```console runnable
 $ mysql learner -N -B -e "drop table if exists t; create table t (d date, v int); insert into t values ('2026-01-01',100),('2026-01-02',200),('2026-01-03',50),('2026-01-05',150); select d, v, sum(v) over (order by d range between interval 6 day preceding and current row) from t; drop table t;"
 2026-01-01	100	100
 2026-01-02	200	300

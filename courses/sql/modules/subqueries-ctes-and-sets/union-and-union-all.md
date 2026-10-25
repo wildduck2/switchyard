@@ -33,7 +33,7 @@ produced. That cost is the whole reason to know which one you typed.
 
 ## Two lists
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS east CASCADE" -c "DROP TABLE IF EXISTS west CASCADE" \
   -c "CREATE TABLE east (city text, pop int)" \
   -c "CREATE TABLE west (city text, pop int)" \
@@ -61,7 +61,7 @@ That is deliberate: duplicates inside one branch matter as much as duplicates ac
 
 ## UNION ALL stacks, UNION deduplicates
 
-```console
+```console runnable
 $ psql -c "select city, pop from east union all select city, pop from west"
  city  | pop 
 -------+-----
@@ -92,7 +92,7 @@ promises you a set of rows and nothing about their sequence — if you want an o
 
 The duplicate removal is not limited to pairs of branches. One branch against itself still collapses:
 
-```console
+```console runnable
 $ psql -c "select city from east union select city from east"
  city  
 -------
@@ -103,7 +103,7 @@ $ psql -c "select city from east union select city from east"
 
 And the counts in one statement, which is the clearest way to see what the keyword bought:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select (select count(*) from (select city, pop from east union all select city, pop from west) s), (select count(*) from (select city, pop from east union select city, pop from west) t)"
 6|4
 ```
@@ -113,7 +113,7 @@ $ psql -tA -F '|' -c "select (select count(*) from (select city, pop from east u
 Two rules, and both produce an error rather than a surprise. The branches need the same number of
 columns:
 
-```console
+```console runnable
 $ psql -c "select city from east union all select city, pop from west"
 ERROR:  each UNION query must have the same number of columns
 LINE 1: select city from east union all select city, pop from west
@@ -122,7 +122,7 @@ LINE 1: select city from east union all select city, pop from west
 
 And matching columns need a common type:
 
-```console
+```console runnable
 $ psql -c "select city from east union all select pop from west"
 ERROR:  UNION types text and integer cannot be matched
 LINE 1: select city from east union all select pop from west
@@ -132,7 +132,7 @@ LINE 1: select city from east union all select pop from west
 Where a common type exists, Postgres resolves to it the same way `CASE` does — the wider of the two
 wins — and the result has that type throughout:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select 1 union select 1.5"
 1
 1.5
@@ -150,7 +150,7 @@ $ psql -c "select pg_typeof(x) from (select 1::bigint as x union all select 2::i
 
 A `NULL` with no type of its own takes the type of the branch that has one:
 
-```console
+```console runnable
 $ psql -c "select pg_typeof(x) from (select null as x union select 1) s where x is not null"
  pg_typeof 
 -----------
@@ -161,7 +161,7 @@ $ psql -c "select pg_typeof(x) from (select null as x union select 1) s where x 
 Column *names*, on the other hand, are not negotiated: the first branch supplies them and the
 others are ignored.
 
-```console
+```console runnable
 $ psql -c "select city as town, pop from east union all select city, pop from west limit 2"
  town  | pop 
 -------+-----
@@ -176,7 +176,7 @@ Removing duplicates means comparing rows, so `UNION` needs an equality operator 
 the list. Some types do not have one — `json` is the one you will meet, since two differently
 spelled documents can mean the same thing and Postgres declines to guess:
 
-```console
+```console runnable
 $ psql -c "select '{\"a\":1}'::json union select '{\"a\":1}'::json"
 ERROR:  could not identify an equality operator for type json
 LINE 1: select '{"a":1}'::json union select '{"a":1}'::json
@@ -185,7 +185,7 @@ LINE 1: select '{"a":1}'::json union select '{"a":1}'::json
 
 `UNION ALL` compares nothing, so it has no such requirement:
 
-```console
+```console runnable
 $ psql -c "select '{\"a\":1}'::json union all select '{\"a\":1}'::json"
   json   
 ---------
@@ -200,7 +200,7 @@ are no duplicates to remove.
 Equality here is the type's own, not a character-by-character comparison, which decides cases like
 this one:
 
-```console
+```console runnable
 $ psql -c "select 1.0 union select 1"
  ?column? 
 ----------
@@ -217,7 +217,7 @@ $ psql -c "select 1.0 union all select 1"
 And `NULL`s are treated as not distinct from each other for this purpose, unlike almost everywhere
 else in SQL:
 
-```console
+```console runnable
 $ psql -c "select x from (select null::int as x union select null::int) s"
  x 
 ---
@@ -234,7 +234,7 @@ same row, which is the same rule GROUP BY and DISTINCT use.
 
 A trailing `ORDER BY` belongs to the whole statement, not to the last branch:
 
-```console
+```console runnable
 $ psql -c "select city, pop from east union all select city, pop from west order by pop desc, city"
  city  | pop 
 -------+-----
@@ -258,7 +258,7 @@ An ordinal works, as does the name of an output column — but *only* an output 
 output names came from the first branch. Order by the second branch's spelling and the message is
 unusually specific about why:
 
-```console
+```console runnable
 $ psql -c "select city as town, pop from east union all select city, pop from west order by city"
 ERROR:  column "city" does not exist
 LINE 1: ...from east union all select city, pop from west order by city
@@ -268,7 +268,7 @@ DETAIL:  There is a column named "city" in table "*SELECT* 2", but it cannot be 
 
 Expressions are refused too, in either spelling, and the hint tells you both ways out:
 
-```console
+```console runnable
 $ psql -c "select city from east union select city from west order by lower(city)"
 ERROR:  invalid UNION/INTERSECT/EXCEPT ORDER BY clause
 LINE 1: ...ty from east union select city from west order by lower(city...
@@ -279,7 +279,7 @@ HINT:  Add the expression/function to every SELECT, or move the UNION into a FRO
 
 `LIMIT` attaches the same way — to the statement:
 
-```console
+```console runnable
 $ psql -c "select city from east union all select city from west limit 2"
  city  
 -------
@@ -291,7 +291,7 @@ $ psql -c "select city from east union all select city from west limit 2"
 To order or limit *one* branch, parenthesise it. Without the parentheses it is a syntax error,
 because the parser has no way to tell where the branch ended:
 
-```console
+```console runnable
 $ psql -c "select city from east order by city union all select city from west"
 ERROR:  syntax error at or near "union"
 LINE 1: select city from east order by city union all select city fr...
@@ -311,7 +311,7 @@ can produce.
 
 Two 20000-row tables that overlap in 10000 rows make the cost visible:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS aa CASCADE" -c "DROP TABLE IF EXISTS bb CASCADE" \
   -c "CREATE TABLE aa (n int, tag text)" \
   -c "CREATE TABLE bb (n int, tag text)" \
@@ -324,7 +324,7 @@ $ psql -tA -F '|' -c "select (select count(*) from (select n from aa union all s
 
 `UNION ALL` is an `Append` and nothing else — it reads both inputs and passes the rows through:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select n from aa union all select n from bb"
 Append (actual rows=40000.00 loops=1)
   ->  Seq Scan on aa (actual rows=20000.00 loops=1)
@@ -334,7 +334,7 @@ Append (actual rows=40000.00 loops=1)
 `UNION` puts a `HashAggregate` on top of that same `Append`, and the plan reports what the hash
 table cost:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select n from aa union select n from bb"
 HashAggregate (actual rows=30000.00 loops=1)
   Group Key: aa.n
@@ -348,7 +348,7 @@ HashAggregate (actual rows=30000.00 loops=1)
 room. Take the room away and the planner picks a different strategy altogether rather than spilling
 the hash:
 
-```console
+```console runnable
 $ psql -tAq -c "set work_mem = '64kB'; explain (analyze, timing off, summary off, costs off, buffers off) select n from aa union select n from bb"
 Unique (actual rows=30000.00 loops=1)
   ->  Merge Append (actual rows=40000.00 loops=1)
@@ -367,7 +367,7 @@ Two sorts, each spilling 280kB to disk, merged into one stream, with `Unique` dr
 equal rows. That is the other way to remove duplicates, and the planner will choose it whenever the
 hash looks too big — forcing it by hand shows the same shape with room to sort in memory:
 
-```console
+```console runnable
 $ psql -tAq -c "set enable_hashagg = off; explain (analyze, timing off, summary off, costs off, buffers off) select n from aa union select n from bb"
 Unique (actual rows=30000.00 loops=1)
   ->  Merge Append (actual rows=40000.00 loops=1)
@@ -386,7 +386,7 @@ Either way, `UNION` pays for every row both branches produce. The price does not
 being any duplicates to find — here the two branches cannot overlap at all, and the sort happens
 anyway:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select n from aa where n < 100 union select n from bb where n > 29900"
 Unique (actual rows=199.00 loops=1)
   ->  Sort (actual rows=199.00 loops=1)
@@ -412,7 +412,7 @@ Append (actual rows=199.00 loops=1)
 199 rows out either way; one plan sorted them for nothing. Multiply that by a column list wide
 enough to be unique on its own and the waste is the whole of it:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select n, tag from aa union select n, tag from bb"
 HashAggregate (actual rows=40000.00 loops=1)
   Group Key: aa.n, aa.tag
@@ -429,7 +429,7 @@ to look.
 For the avoidance of doubt about what `UNION` is: it is `UNION ALL` with a `DISTINCT` on top, and
 the planner produces exactly the same node for both spellings.
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select distinct n from (select n from aa union all select n from bb) s"
 HashAggregate
   Group Key: aa.n
@@ -444,7 +444,7 @@ An `Append` has to read all of both inputs, but a `Merge Append` can read them l
 stopping when the consumer stops. With an index on each branch's sort key, `ORDER BY` over a
 `UNION ALL` becomes a streaming merge rather than a sort:
 
-```console
+```console runnable
 $ psql -c "CREATE INDEX aa_n_idx ON aa (n)" -c "CREATE INDEX bb_n_idx ON bb (n)"
 CREATE INDEX
 CREATE INDEX
@@ -464,7 +464,7 @@ Limit (actual rows=5.00 loops=1)
 Five rows read from `aa`, one from `bb`, and the other 39994 never touched. The `UNION` version of
 the same query keeps that shape and adds `Unique` on top, so it streams too:
 
-```console
+```console runnable
 $ psql -tAq -c "set enable_hashagg = off; explain (analyze, timing off, summary off, costs off, buffers off) select n from aa union select n from bb order by n limit 5"
 Limit (actual rows=5.00 loops=1)
   ->  Unique (actual rows=5.00 loops=1)
@@ -481,7 +481,7 @@ Limit (actual rows=5.00 loops=1)
 A `WHERE` clause applied outside the union is pushed into each branch, so stacking two tables does
 not cost you their indexes:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select count(*) from (select n, tag from aa union all select n, tag from bb) s where n = 12345"
 Aggregate
   ->  Append
@@ -498,7 +498,7 @@ One last thing worth seeing: `UNION ALL` of two conditions on the *same* table i
 an index. Postgres already handles alternatives in one scan, and the union version reads the index
 twice:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select n from aa where n = 5 union all select n from aa where n = 7"
 Append
   ->  Index Only Scan using aa_n_idx on aa
@@ -514,7 +514,7 @@ Index Only Scan using aa_n_idx on aa
 
 More than two branches are allowed, and the planner flattens the chain into one `Append`:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select city from east union all select city from west union all select city from east"
 Append
   ->  Seq Scan on east
@@ -526,7 +526,7 @@ Mixing the two keywords is where people get caught. `UNION` and `UNION ALL` have
 precedence and group to the left, so a single `UNION` anywhere in the chain deduplicates everything
 to its left as well:
 
-```console
+```console runnable
 $ psql -tAq -c "select 1 union all select 1 union select 1"
 1
 $ psql -tAq -c "explain (costs off) select 1 union all select 1 union select 1"
@@ -540,7 +540,7 @@ HashAggregate
 
 Three branches, one row out, one hash over all of them. Parentheses are how you say what you meant:
 
-```console
+```console runnable
 $ psql -tAq -c "select 1 union all (select 1 union select 1)"
 1
 1
@@ -551,7 +551,7 @@ $ psql -tAq -c "select 1 union all (select 1 union select 1)"
 A branch is any query, which includes a `VALUES` list — the usual way to append a row that is not
 in any table — and a set-returning function:
 
-```console
+```console runnable
 $ psql -c "select city from east union all values ('oslo'),('rabat')"
  city  
 -------
@@ -575,7 +575,7 @@ $ psql -c "select city from east union all select 'row ' || g from generate_seri
 The last lesson of this module goes into what else a `VALUES` list can be used for. A branch that
 returns nothing contributes nothing and is not an error:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select count(*) from (select city from east where false union all select city from west) s"
 3
 ```
@@ -584,7 +584,7 @@ $ psql -tA -F '|' -c "select count(*) from (select city from east where false un
 
 Both of the other engines on this machine have `UNION` and `UNION ALL` with the same meanings:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "create table e (c text); insert into e values ('a'),('a'),('b'); select group_concat(c) from (select c from e union all select c from e); select group_concat(c) from (select c from e union select c from e);"
 a,a,b,a,a,b
 a,b

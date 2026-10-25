@@ -30,7 +30,7 @@ A self join is a join whose two sides are the same table. There is no special sy
 
 Two tables for the lesson. A staff list with a parent link:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS staff CASCADE" \
   -c "CREATE TABLE staff (id int primary key, name text, manager_id int references staff(id), team text)" \
   -c "INSERT INTO staff VALUES (1,'ana',NULL,'ops'),(2,'bo',1,'ops'),(3,'cy',1,'labs'),(4,'dee',2,'ops'),(5,'eli',2,'labs'),(6,'fay',3,'labs')"
@@ -49,7 +49,7 @@ $ psql -c "select * from staff order by id"
 
 And a series of daily readings with a missing day in it:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS readings CASCADE" \
   -c "CREATE TABLE readings (day date, value int)" \
   -c "INSERT INTO readings VALUES ('2024-03-01',10),('2024-03-02',14),('2024-03-03',9),('2024-03-04',9),('2024-03-06',20)"
@@ -67,14 +67,14 @@ $ psql -c "select * from readings order by day"
 
 The aliases are not optional:
 
-```console
+```console runnable
 $ psql -c "select name from staff join staff on true limit 1"
 ERROR:  table name "staff" specified more than once
 ```
 
 ## Walking a parent link
 
-```console
+```console runnable
 $ psql -c "select e.name, m.name as manager from staff e join staff m on e.manager_id = m.id order by e.name"
  name | manager
 ------+---------
@@ -88,7 +88,7 @@ $ psql -c "select e.name, m.name as manager from staff e join staff m on e.manag
 
 Five rows for six people: Ana has no manager, so her `manager_id` is null, and an inner join drops her. That is the outer-join lesson's rule arriving in a table joined to itself — and the fix is the same:
 
-```console
+```console runnable
 $ psql -c "select e.name, coalesce(m.name,'(none)') as manager from staff e left join staff m on e.manager_id = m.id order by e.name"
  name | manager
 ------+---------
@@ -105,7 +105,7 @@ Reading the aliases as roles rather than as table names is what makes these quer
 
 A second copy reaches a second level:
 
-```console
+```console runnable
 $ psql -c "select e.name, m.name as manager, g.name as grand from staff e join staff m on e.manager_id = m.id join staff g on m.manager_id = g.id order by e.name"
  name | manager | grand
 ------+---------+-------
@@ -117,7 +117,7 @@ $ psql -c "select e.name, m.name as manager, g.name as grand from staff e join s
 
 Three rows, because only three people have a manager who has a manager. Each extra level is another join and another way to lose rows, which is the honest limit of this technique: **a self join walks a fixed number of levels, decided when you write the query.** For an unknown depth you need a recursive query:
 
-```console
+```console runnable
 $ psql -c "with recursive chain as (select id, name, manager_id, 1 as depth from staff where manager_id is null union all select s.id, s.name, s.manager_id, c.depth + 1 from staff s join chain c on s.manager_id = c.id) select name, depth from chain order by depth, name"
  name | depth
 ------+-------
@@ -136,7 +136,7 @@ Six rows and the depth of each, from a query that does not know how deep the tre
 
 The root of the tree is a null link, and the leaves are an anti-join — the pattern from the outer-joins lesson, with both sides being the same table:
 
-```console
+```console runnable
 $ psql -c "select s.name from staff s left join staff c on c.manager_id = s.id where c.id is null order by s.name"
  name
 ------
@@ -148,7 +148,7 @@ $ psql -c "select s.name from staff s left join staff c on c.manager_id = s.id w
 
 Three people manage nobody. The condition reads "join each person to anyone who reports to them, then keep the ones where nobody did".
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select (select count(*) from staff where manager_id is null), (select count(*) from staff s left join staff c on c.manager_id = s.id where c.id is null)"
 1|3
 ```
@@ -159,7 +159,7 @@ One root, three leaves, and two people in between.
 
 The other main use of a self join is comparing a row with the one before or after it. Join the readings to themselves, offset by a day:
 
-```console
+```console runnable
 $ psql -c "select a.day, a.value, b.value as next, b.value - a.value as delta from readings a join readings b on b.day = a.day + 1 order by a.day"
     day     | value | next | delta
 ------------+-------+------+-------
@@ -173,7 +173,7 @@ Three rows from five readings, and the missing two are the point. The reading fo
 
 A window function asks the other question:
 
-```console
+```console runnable
 $ psql -c "select day, value, value - lag(value) over (order by day) as delta from readings order by day"
     day     | value | delta
 ------------+-------+-------
@@ -189,7 +189,7 @@ Five rows, one per reading, with a null delta for the first and a delta of 11 ac
 
 Neither is more correct; they answer different questions, and the bug is picking one while meaning the other. If you need "the previous reading" from a self join, say so:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select a.day, a.value - b.value from readings a join readings b on b.day = (select max(r.day) from readings r where r.day < a.day) order by a.day"
 2024-03-02|4
 2024-03-03|-5
@@ -203,7 +203,7 @@ Four rows and the same deltas as `lag`, at the cost of a correlated subquery per
 
 The third use is finding pairs: two people on the same team, two bookings that overlap, two rows with the same value that should have been unique.
 
-```console
+```console runnable
 $ psql -c "select a.name, b.name from staff a join staff b on a.team = b.team and a.id < b.id order by a.name, b.name"
  name | name
 ------+------
@@ -218,7 +218,7 @@ $ psql -c "select a.name, b.name from staff a join staff b on a.team = b.team an
 
 Six pairs: three in ops and three in labs. The `a.id < b.id` is the whole trick, and the alternatives are both wrong:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select (select count(*) from staff a join staff b on a.team = b.team and a.id < b.id), (select count(*) from staff a join staff b on a.team = b.team and a.id <> b.id), (select count(*) from staff a join staff b on a.team = b.team)"
 6|12|18
 ```
@@ -231,7 +231,7 @@ So the rule is to use `<`, not `<>`, whenever the two rows play the same role, a
 
 The same shape finds people who share a manager:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select a.name, b.name from staff a join staff b on a.manager_id = b.manager_id and a.id < b.id order by a.name, b.name"
 bo|cy
 dee|eli
@@ -241,7 +241,7 @@ And the same shape finds duplicates in a column that was supposed to be unique: 
 
 ## The plan
 
-```console
+```console runnable
 $ psql -c "explain (costs off) select e.name, m.name from staff e join staff m on e.manager_id = m.id"
              QUERY PLAN
 ------------------------------------

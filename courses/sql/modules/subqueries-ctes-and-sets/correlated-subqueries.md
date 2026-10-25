@@ -37,7 +37,7 @@ worth on a table big enough to notice.
 Five customers, seven orders. Customer `di` has none, and two of `cy`'s three orders are for the
 same amount, which matters later.
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS ord CASCADE" -c "DROP TABLE IF EXISTS cust CASCADE" \
   -c "CREATE TABLE cust (id int PRIMARY KEY, name text, city text)" \
   -c "INSERT INTO cust VALUES (1,'ana','rome'),(2,'bo','oslo'),(3,'cy','rome'),(4,'di','lima'),(5,'ed','oslo')" \
@@ -75,7 +75,7 @@ the plans printed here.
 The select list can hold a subquery, and that subquery can mention `c`, the alias of the query it
 sits in:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select c.name, (select count(*) from ord o where o.cust_id = c.id) from cust c order by c.id"
 ana|2
 bo|1
@@ -95,7 +95,7 @@ row per customer, which is the reason this shape is reached for so often. No gro
 
 `sum` is not as forgiving. Over no rows it is null, so the zero has to be supplied:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select c.name, coalesce((select sum(o.amount) from ord o where o.cust_id = c.id), 0) from cust c order by c.id"
 ana|55.50
 bo|80.00
@@ -112,7 +112,7 @@ decimal places. If you want them to match, write `0.00`, or cast.
 
 When the question is only whether a matching row exists, `EXISTS` says it directly:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select c.id, c.name from cust c where exists (select 1 from ord o where o.cust_id = c.id) order by c.id"
 1|ana
 2|bo
@@ -120,7 +120,7 @@ $ psql -tA -F '|' -c "select c.id, c.name from cust c where exists (select 1 fro
 5|ed
 ```
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select c.id, c.name from cust c where not exists (select 1 from ord o where o.cust_id = c.id) order by c.id"
 4|di
 ```
@@ -134,7 +134,7 @@ dropping: the engine already stops at the first row.
 Correlation is what makes `EXISTS` a per-row question. Drop it and the subquery becomes a constant
 for the whole statement:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select count(*) from cust c where exists (select 1 from ord)"
 5
 ```
@@ -148,7 +148,7 @@ the database, asked once; it either keeps everything or discards everything.
 A subquery can see the aliases of the queries containing it. The containing query cannot see the
 aliases inside it:
 
-```console
+```console runnable
 $ psql -c "select c.name, o.amount from cust c where exists (select 1 from ord o where o.cust_id = c.id)"
 ERROR:  missing FROM-clause entry for table "o"
 LINE 1: select c.name, o.amount from cust c where exists (select 1 f...
@@ -169,7 +169,7 @@ level has. The caret under `o.amount` is the useful part of the message.
 This is the mistake that costs the most, because nothing goes wrong. The intent is a per-customer
 count; the column in the condition is written without a table name:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select c.name, (select count(*) from ord where id = c.id) from cust c order by c.id"
 ana|1
 bo|1
@@ -183,7 +183,7 @@ Every customer has exactly one order. That is not what the data says. The subque
 primary key — and the condition compares order ids against customer ids. Orders 1 to 5 exist, so
 each customer matches one. Written as intended it is a different query and a different answer:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select c.name, (select count(*) from ord where cust_id = c.id) from cust c order by c.id"
 ana|2
 bo|1
@@ -204,7 +204,7 @@ sides of every condition, and the problem cannot arise.
 Correlation does not relax the rule that a subquery used as a value must produce a single row.
 `ana` has two orders:
 
-```console
+```console runnable
 $ psql -c "select c.name, (select o.amount from ord o where o.cust_id = c.id) from cust c order by c.id"
 ERROR:  more than one row returned by a subquery used as an expression
 ```
@@ -220,7 +220,7 @@ or an `ORDER BY ... LIMIT 1`.
 The subquery may read the table the outer query is reading. The classic use is a per-group maximum
 without a `GROUP BY` — every order whose amount is the largest for its own customer:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select o.id, o.cust_id, o.amount from ord o where o.amount = (select max(x.amount) from ord x where x.cust_id = o.cust_id) order by o.id"
 1|1|40.00
 3|2|80.00
@@ -238,7 +238,7 @@ from [[window-functions]] is, because they can break the tie deterministically.
 Correlation nests. Here the inner subquery is correlated to the middle one, and the middle one to
 the outer — the count of each customer's orders that are above that same customer's average:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select c.name, (select count(*) from ord o where o.cust_id = c.id and o.amount > (select avg(x.amount) from ord x where x.cust_id = c.id)) from cust c order by c.id"
 ana|1
 bo|0
@@ -256,7 +256,7 @@ is zero.
 
 A correlated subquery is an expression, so it can sort as well as select or filter:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select c.name from cust c order by (select coalesce(sum(o.amount),0) from ord o where o.cust_id = c.id) desc, c.name"
 bo
 ed
@@ -274,7 +274,7 @@ either run.
 
 A correlated count in the select list is a left join and a group by, written differently:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select c.name, count(o.id) from cust c left join ord o on o.cust_id = c.id group by c.id, c.name order by c.id"
 ana|2
 bo|1
@@ -286,7 +286,7 @@ ed|1
 Identical numbers. `LATERAL` is a third spelling of the same thing, and the one that looks most
 like the correlated form — see [[joins]] for what the keyword does:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select c.name, t.n from cust c cross join lateral (select count(*) as n from ord o where o.cust_id = c.id) t order by c.id"
 ana|2
 bo|1
@@ -298,7 +298,7 @@ ed|1
 The join version has a trap of its own, and it is the reason to write `count(o.id)` above rather
 than the `count(*)` that comes more naturally:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select c.name, count(*) from cust c left join ord o on o.cust_id = c.id group by c.id, c.name order by c.id"
 ana|2
 bo|1
@@ -319,7 +319,7 @@ rewriting one form as the other.
 `EXPLAIN (ANALYZE)` prints a loop count on every node, and that is where a correlated subquery
 shows itself. Five customers:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select c.name, (select count(*) from ord o where o.cust_id = c.id) from cust c"
 Seq Scan on cust c (actual rows=5.00 loops=1)
   SubPlan 1
@@ -337,7 +337,7 @@ whole `ord` table was scanned five times.
 
 The join does it in one pass each:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select c.name, count(o.id) from cust c left join ord o on o.cust_id = c.id group by c.id, c.name"
 HashAggregate (actual rows=5.00 loops=1)
   Group Key: c.id
@@ -354,7 +354,7 @@ Every `loops=1`. The five customers go into a hash table, the seven orders strea
 the aggregate groups the result. On twelve rows the difference is nothing. Scale the tables and it
 stops being nothing — two thousand customers and twenty thousand orders:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS bord CASCADE" -c "DROP TABLE IF EXISTS bcust CASCADE" \
   -c "CREATE TABLE bcust (id int PRIMARY KEY, name text)" \
   -c "INSERT INTO bcust SELECT g, 'c' || g FROM generate_series(1, 2000) g" \
@@ -373,7 +373,7 @@ Seq Scan on bcust c (actual rows=2000.00 loops=1)
 Two thousand loops, and each one reads all twenty thousand orders to keep ten. Forty million row
 examinations for a two-thousand-row answer. The join, on the same data:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select c.name, count(o.id) from bcust c left join bord o on o.cust_id = c.id group by c.id, c.name"
 HashAggregate (actual rows=2000.00 loops=1)
   Group Key: c.id
@@ -391,7 +391,7 @@ by the number of outer rows, the join does not.
 
 An index on the correlated column does not remove the loops, but it makes each one cheap:
 
-```console
+```console runnable
 $ psql -q -c "CREATE INDEX bord_cust_idx ON bord (cust_id)"
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select c.name, (select count(*) from bord o where o.cust_id = c.id) from bcust c"
 Seq Scan on bcust c (actual rows=2000.00 loops=1)
@@ -415,7 +415,7 @@ and an index on the column it correlates on is what makes it affordable. [[index
 
 One more plan, for contrast. An uncorrelated subquery can be executed once and its result kept:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select c.id from cust c where c.id not in (select cust_id from ord)"
 Seq Scan on cust c
   Filter: (NOT (ANY (id = (hashed SubPlan 1).col1)))
@@ -428,7 +428,7 @@ goes into a hash table, and each customer is a lookup. Correlation is precisely 
 and `EXISTS` with a correlation gets something better instead — a semi join, which the planner can
 reorder and index like any other join:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select c.id from cust c where exists (select 1 from ord o where o.cust_id = c.id)"
 Hash Right Semi Join
   Hash Cond: (o.cust_id = c.id)
@@ -445,7 +445,7 @@ What it is pulled up into is the planner's own choice, and it is not always a no
 semi in its name. The same `EXISTS` over the twenty-thousand-row table de-duplicates the inner side
 and then joins it normally:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select c.id from bcust c where exists (select 1 from bord o where o.cust_id = c.id)"
 Hash Join
   Hash Cond: (c.id = o.cust_id)
@@ -461,7 +461,7 @@ an ordinary join cannot multiply the left side. A semi join and a de-duplicate-t
 implementations of one meaning, and the planner chooses between them on cost. `NOT EXISTS` has a
 node of its own, and keeps it here:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select c.id from bcust c where not exists (select 1 from bord o where o.cust_id = c.id)"
 Hash Anti Join
   Hash Cond: (c.id = o.cust_id)
@@ -480,7 +480,7 @@ index, and this node can.
 Both statements take a `WHERE`, so both can correlate — including against the table being changed.
 Deduplicating a table by keeping the lowest id per label is the standard example:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS dup CASCADE" -c "CREATE TABLE dup (id int PRIMARY KEY, label text)" \
   -c "INSERT INTO dup VALUES (1,'a'),(2,'a'),(3,'b'),(4,'b'),(5,'b'),(6,'c')"
 $ psql -tAq -F '|' -c "delete from dup d where exists (select 1 from dup k where k.label = d.label and k.id < d.id) returning id, label"
@@ -501,7 +501,7 @@ what `RETURNING` gives back and when.
 
 An `UPDATE` correlates the same way, filling a column from a per-row count:
 
-```console
+```console runnable
 $ psql -q -c "ALTER TABLE cust ADD COLUMN orders int"
 $ psql -tAq -F '|' -c "update cust c set orders = (select count(*) from ord o where o.cust_id = c.id) returning id, name, orders"
 1|ana|2
@@ -519,7 +519,7 @@ it only when you also have something — a trigger, a scheduled recount — that
 Correlated subqueries are in the SQL standard and both other engines on this machine support them.
 SQLite:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "create table c (id int, name text); create table o (id int, cid int); insert into c values (1,'ana'),(2,'bo'); insert into o values (1,1),(2,1); select name, (select count(*) from o where o.cid = c.id) from c order by id;"
 ana|2
 bo|0
@@ -527,7 +527,7 @@ bo|0
 
 MySQL, where `-N` drops the header and `-B` makes the separator a tab:
 
-```console
+```console runnable
 $ mysql learner -N -B -e "drop table if exists mo; drop table if exists mc; create table mc (id int, name varchar(9)); create table mo (id int, cid int); insert into mc values (1,'ana'),(2,'bo'); insert into mo values (1,1),(2,1); select name, (select count(*) from mo where mo.cid = mc.id) from mc order by id; drop table mo; drop table mc;"
 ana	2
 bo	0

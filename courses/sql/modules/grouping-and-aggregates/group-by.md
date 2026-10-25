@@ -30,7 +30,7 @@ Everything up to here returned one row per row. An aggregate returns one row per
 
 Seven sales, three regions, four reps, and two columns with a hole in them:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS sale CASCADE" \
   -c "CREATE TABLE sale (id int PRIMARY KEY, region text, rep text, amount numeric(8,2), qty int)" \
   -c "INSERT INTO sale VALUES (1,'north','ana',100.00,2),(2,'north','bo',250.00,5),(3,'south','cy',80.00,1),(4,'south','ana',400.00,8),(5,'north','ana',120.00,3),(6,NULL,'di',60.00,1),(7,'south',NULL,90.00,2)"
@@ -54,7 +54,7 @@ Row 6 has no region and row 7 has no rep. Both matter later.
 
 An aggregate on its own treats the whole result as a single group:
 
-```console
+```console runnable
 $ psql -c "select count(*), sum(amount), round(avg(amount),2) from sale"
  count |   sum   | round
 -------+---------+--------
@@ -66,7 +66,7 @@ One row out of seven, and it would still be one row out of seven million. This i
 
 PostgreSQL will let you say so explicitly, which is occasionally useful when a query is being generated:
 
-```console
+```console runnable
 $ psql -c "select count(*), sum(amount) from sale group by ()"
  count |   sum
 -------+---------
@@ -78,7 +78,7 @@ $ psql -c "select count(*), sum(amount) from sale group by ()"
 
 ## One group per value
 
-```console
+```console runnable
 $ psql -c "select region, count(*), sum(amount) from sale group by region order by region"
  region | count |  sum
 --------+-------+--------
@@ -92,7 +92,7 @@ Three groups, because the column holds three distinct values: `north`, `south` a
 
 It prints as a blank, which in a report is a problem of its own. Fill it in:
 
-```console
+```console runnable
 $ psql -c "select coalesce(region,'(none)') as region, count(*) from sale group by region order by region nulls last"
  region | count
 --------+-------
@@ -106,7 +106,7 @@ Two things happened there worth noticing. `GROUP BY region` still groups by the 
 
 ## Every selected column must be grouped or aggregated
 
-```console
+```console runnable
 $ psql -c "select region, rep, count(*) from sale group by region"
 ERROR:  column "sale.rep" must appear in the GROUP BY clause or be used in an aggregate function
 LINE 1: select region, rep, count(*) from sale group by region
@@ -119,7 +119,7 @@ MySQL, with its default settings since 8.0, raises the same kind of error. Older
 
 ## Finer groups
 
-```console
+```console runnable
 $ psql -c "select region, rep, count(*), sum(amount) from sale group by region, rep order by region, rep"
  region | rep | count |  sum
 --------+-----+-------+--------
@@ -138,7 +138,7 @@ Six groups now, one per distinct pair. `ana` appears twice because she sold in t
 
 Anything you can compute, you can group by:
 
-```console
+```console runnable
 $ psql -c "select qty > 2 as big, count(*), sum(amount) from sale group by qty > 2 order by 1"
  big | count |  sum
 -----+-------+--------
@@ -151,7 +151,7 @@ Two groups, because the expression has two values here. Had any row's `qty` been
 
 Repeating the expression in two places is tedious, and here — unlike in `WHERE` — the output name works:
 
-```console
+```console runnable
 $ psql -c "select qty > 2 as big, count(*) from sale group by big order by 1"
  big | count
 -----+-------
@@ -162,7 +162,7 @@ $ psql -c "select qty > 2 as big, count(*) from sale group by big order by 1"
 
 So does the ordinal:
 
-```console
+```console runnable
 $ psql -c "select region, count(*) from sale group by 1 order by 1"
  region | count
 --------+-------
@@ -178,7 +178,7 @@ This is a PostgreSQL extension and not standard SQL, and the resolution order ha
 
 The rule about grouping or aggregating every column has one principled hole:
 
-```console
+```console runnable
 $ psql -c "select id, region, rep, count(*) from sale group by id order by id"
  id | region | rep | count
 ----+--------+-----+-------
@@ -196,7 +196,7 @@ $ psql -c "select id, region, rep, count(*) from sale group by id order by id"
 
 Remove the key from the grouping and the exception goes with it:
 
-```console
+```console runnable
 $ psql -c "select id, count(*) from sale group by region"
 ERROR:  column "sale.id" must appear in the GROUP BY clause or be used in an aggregate function
 LINE 1: select id, count(*) from sale group by region
@@ -209,7 +209,7 @@ In practice this exception is what makes `select p.*, count(c.id) from parent p 
 
 Nothing requires the grouping column to appear in the output:
 
-```console
+```console runnable
 $ psql -c "select count(*), sum(amount) from sale group by region order by 2"
  count |  sum
 -------+--------
@@ -225,7 +225,7 @@ Three rows of numbers with nothing to say which region each belongs to. The quer
 
 A `GROUP BY` with no aggregate is a duplicate remover:
 
-```console
+```console runnable
 $ psql -tA -c "select region from sale group by region order by region nulls last"
 north
 south
@@ -240,7 +240,7 @@ The blank third line in each is the null group, and the two outputs are identica
 
 Four ways of counting the same column, which are four different questions:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select (select count(*) from (select region from sale group by region) a), (select count(distinct region) from sale), (select count(region) from sale), (select count(*) from sale)"
 3|2|6|7
 ```
@@ -251,7 +251,7 @@ Three groups, two distinct non-null values, six rows with a region, seven rows. 
 
 `WHERE` runs first, on rows, before any group exists:
 
-```console
+```console runnable
 $ psql -c "select coalesce(region,'(none)'), count(*), sum(amount) from sale where amount > 90 group by region order by 1"
  coalesce | count |  sum
 ----------+-------+--------
@@ -264,7 +264,7 @@ Four rows survived the `WHERE`, and the null-region row was one of the casualtie
 
 Which is why an aggregate in `WHERE` is rejected outright:
 
-```console
+```console runnable
 $ psql -c "select region, count(*) from sale where count(*) > 1 group by region"
 ERROR:  aggregate functions are not allowed in WHERE
 LINE 1: select region, count(*) from sale where count(*) > 1 group b...
@@ -273,7 +273,7 @@ LINE 1: select region, count(*) from sale where count(*) > 1 group b...
 
 And why an aggregate inside another aggregate is too — there is only one level of grouping per query, and summing the counts of groups means grouping twice, which takes a subquery:
 
-```console
+```console runnable
 $ psql -c "select sum(count(*)) from sale group by region"
 ERROR:  aggregate function calls cannot be nested
 LINE 1: select sum(count(*)) from sale group by region
@@ -286,7 +286,7 @@ The useful order to remember, which is also roughly the order the server evaluat
 
 The two emptiness cases are easy to confuse:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select (select count(*) from (select count(*), sum(amount) from sale where region = 'west') a), (select count(*) from (select region, count(*) from sale where region = 'west' group by region) b)"
 1|0
 ```
@@ -297,7 +297,7 @@ This is behind a whole class of reports that come back empty when they should sh
 
 ## What it looks like in a plan
 
-```console
+```console runnable
 $ psql -tA -c "explain select region, count(*) from sale group by region"
 HashAggregate  (cost=1.11..1.13 rows=2 width=14)
   Group Key: region
@@ -308,7 +308,7 @@ HashAggregate  (cost=1.11..1.13 rows=2 width=14)
 
 Without `GROUP BY` the node is a plain `Aggregate`, since there is nothing to key on:
 
-```console
+```console runnable
 $ psql -tA -c "explain select count(*) from sale"
 Aggregate  (cost=1.09..1.10 rows=1 width=8)
   ->  Seq Scan on sale  (cost=0.00..1.07 rows=7 width=0)

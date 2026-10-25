@@ -34,7 +34,7 @@ the second half of this lesson measures exactly what happens instead.
 
 ## A table of salaries
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS emp CASCADE" \
   -c "CREATE TABLE emp (id int PRIMARY KEY, name text, dept text, salary numeric(8,2))" \
   -c "INSERT INTO emp VALUES (1,'ana','ops',52000.00),(2,'bo','ops',41000.00),(3,'cy','labs',77000.00),(4,'di','labs',63000.00),(5,'ed','labs',58000.00),(6,'fay','sales',39000.00),(7,'gus','sales',45000.00),(8,'hal','ops',60000.00)"
@@ -57,7 +57,7 @@ Three departments, eight people.
 
 ## One named step
 
-```console
+```console runnable
 $ psql -c "with high as (select name, salary from emp where salary > 50000) select * from high order by salary desc"
  name |  salary  
 ------+----------
@@ -76,7 +76,7 @@ nothing else.
 
 Anything that can read a table can read a CTE:
 
-```console
+```console runnable
 $ psql -tAc "with high as (select * from emp where salary > 50000) select count(*) from high"
 5
 ```
@@ -87,7 +87,7 @@ A CTE inherits the column names of its query, and can override them with a list 
 This is how a `VALUES` list becomes a usable table, since `VALUES` on its own produces `column1`,
 `column2` and so on:
 
-```console
+```console runnable
 $ psql -c "with t(a, b) as (values (1, 'x'), (2, 'y')) select * from t"
  a | b 
 ---+---
@@ -98,7 +98,7 @@ $ psql -c "with t(a, b) as (values (1, 'x'), (2, 'y')) select * from t"
 
 A small lookup table written inline, joined like any other:
 
-```console
+```console runnable
 $ psql -c "with bonus(dept, pct) as (values ('ops', 5), ('labs', 10)) select e.name, e.dept, b.pct from emp e join bonus b on b.dept = e.dept order by e.id"
  name | dept | pct 
 ------+------+-----
@@ -118,7 +118,7 @@ list has no row for sales. That is the join doing its job, not the CTE.
 
 Several CTEs are separated by commas, and each one may read any CTE defined before it:
 
-```console
+```console runnable
 $ psql -c "with per_dept as (select dept, avg(salary) as avg_salary from emp group by dept), rich as (select dept from per_dept where avg_salary > 50000) select * from rich order by dept"
  dept 
 ------
@@ -130,7 +130,7 @@ $ psql -c "with per_dept as (select dept, avg(salary) as avg_salary from emp gro
 The shape worth learning is the aggregate that is computed once and then joined back to the rows it
 came from — everyone paid more than their own department's average:
 
-```console
+```console runnable
 $ psql -c "with per_dept as (select dept, avg(salary) as avg_salary from emp group by dept) select e.name, e.dept, e.salary, round(d.avg_salary, 2) as dept_avg from emp e join per_dept d on d.dept = e.dept where e.salary > d.avg_salary order by e.id"
  name | dept  |  salary  | dept_avg 
 ------+-------+----------+----------
@@ -147,7 +147,7 @@ without computing it twice.
 
 Three steps are no harder than two:
 
-```console
+```console runnable
 $ psql -c "with a as (select dept, count(*) as n from emp group by dept), b as (select dept, n from a where n > 1), c as (select sum(n) as total from b) select * from c"
  total 
 -------
@@ -164,7 +164,7 @@ consequences, each with its own error or its own surprise.
 
 A forward reference fails, and the message says exactly why:
 
-```console
+```console runnable
 $ psql -c "with a as (select * from b), b as (select 1 as n) select * from a"
 ERROR:  relation "b" does not exist
 LINE 1: with a as (select * from b), b as (select 1 as n) select * f...
@@ -179,7 +179,7 @@ not actually recursive.
 
 Two CTEs cannot share a name:
 
-```console
+```console runnable
 $ psql -c "with t as (select 1), t as (select 2) select * from t"
 ERROR:  WITH query name "t" specified more than once
 LINE 1: with t as (select 1), t as (select 2) select * from t
@@ -189,7 +189,7 @@ LINE 1: with t as (select 1), t as (select 2) select * from t
 The name is gone by the next statement. Both of these run in one `psql` invocation, and the second
 one fails:
 
-```console
+```console runnable
 $ psql -c "with x as (select 1 as n) select * from x" -c "select * from x"
  n 
 ---
@@ -203,7 +203,7 @@ LINE 1: select * from x
 
 And a CTE may take the name of a real table, in which case it hides it for that statement:
 
-```console
+```console runnable
 $ psql -c "with emp as (select 'nobody'::text as name) select * from emp"
   name  
 --------
@@ -217,14 +217,14 @@ means to read is a bug waiting in the margin.
 
 Nesting works in both directions. A CTE may contain its own `WITH`:
 
-```console
+```console runnable
 $ psql -tAc "with outer_cte as (with inner_cte as (select 3 as n) select n * 2 as n from inner_cte) select n from outer_cte"
 6
 ```
 
 And a subquery may contain one:
 
-```console
+```console runnable
 $ psql -tAc "select n from (with inner_cte as (select 7 as n) select n from inner_cte) s"
 7
 ```
@@ -239,7 +239,7 @@ over it constantly.
 Since 12, a CTE that is referenced exactly once, is not recursive, and contains no volatile
 functions or data modification is folded into the query that uses it. Which means this:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) with high as (select * from emp where salary > 50000) select count(*) from high"
 Aggregate
   ->  Seq Scan on emp
@@ -248,7 +248,7 @@ Aggregate
 
 and this:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select count(*) from (select * from emp where salary > 50000) high"
 Aggregate
   ->  Seq Scan on emp
@@ -259,7 +259,7 @@ are the same plan, node for node. No `CTE` node appears, because there is no CTE
 the plan is built. Folding also lets conditions move across the boundary — here the outer `WHERE`
 ends up inside the one scan, ANDed to the CTE's own filter:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) with high as (select * from emp where salary > 50000) select name from high where dept = 'labs'"
 Seq Scan on emp
   Filter: ((salary > '50000'::numeric) AND (dept = 'labs'::text))
@@ -268,7 +268,7 @@ Seq Scan on emp
 Two references is a different matter. The CTE is then computed once and stored, because computing
 it twice could be worse and, for anything non-trivial, would be:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) with high as (select * from emp where salary > 50000) select (select count(*) from high) as n, (select max(salary) from high) as top"
 Result
   CTE high
@@ -285,7 +285,7 @@ Result
 `CTE high` is where it is computed, and the two `CTE Scan` nodes are where the stored rows are read
 back. With `ANALYZE` the storage shows up as well:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) with high as (select * from emp where salary > 50000) select (select count(*) from high) as n, (select max(salary) from high) as top"
 Result (actual rows=1.00 loops=1)
   CTE high
@@ -308,7 +308,7 @@ is the number to watch on a CTE holding millions of rows.
 
 The answer itself, for completeness:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "with high as (select * from emp where salary > 50000) select (select count(*) from high) as n, (select max(salary) from high) as top"
 5|77000.00
 ```
@@ -316,7 +316,7 @@ $ psql -tA -F '|' -c "with high as (select * from emp where salary > 50000) sele
 One reference is not quite enough on its own. A volatile function in the CTE blocks the folding,
 because evaluating it a different number of times could change the answer:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) with r as (select id, random() as x from emp) select count(*) from r"
 Aggregate
   CTE r
@@ -324,7 +324,7 @@ Aggregate
   ->  CTE Scan on r
 ```
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) with r as (select id, salary from emp) select count(*) from r"
 Aggregate
   ->  Seq Scan on emp
@@ -338,7 +338,7 @@ can be overridden by hand with `MATERIALIZED` and `NOT MATERIALIZED`, which is t
 A CTE that nothing references is not executed at all. The proof is to put something in it that
 would certainly fail:
 
-```console
+```console runnable
 $ psql -tAc "with t as (select 1/0 as boom) select 'fine' as answer"
 fine
 ```
@@ -353,7 +353,7 @@ That lesson comes later in this module.
 A plain `WITH` can precede an `UPDATE`, a `DELETE` or an `INSERT`, naming the rows the statement
 should act on:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS scratch CASCADE" -c "CREATE TABLE scratch (id int, flag bool)" \
   -c "INSERT INTO scratch VALUES (1,false),(2,false),(3,false)"
 $ psql -tAq -F '|' -c "with pick as (select id from scratch where id > 1) update scratch set flag = true where id in (select id from pick) returning id, flag"
@@ -369,13 +369,13 @@ powerful construct, with rules of its own about what each part sees.
 `WITH` is standard, and both other engines on this machine have it — SQLite since 3.8.3 and MySQL
 since 8.0:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "create table e (name text, dept text, salary int); insert into e values ('ana','ops',52000),('bo','ops',41000),('cy','labs',77000); with high as (select name, salary from e where salary > 50000) select name, salary from high order by salary desc;"
 cy|77000
 ana|52000
 ```
 
-```console
+```console runnable
 $ mysql learner -N -B -e "drop table if exists me; create table me (name varchar(9), dept varchar(9), salary int); insert into me values ('ana','ops',52000),('bo','ops',41000),('cy','labs',77000); with high as (select name, salary from me where salary > 50000) select name, salary from high order by salary desc; drop table me;"
 cy	77000
 ana	52000

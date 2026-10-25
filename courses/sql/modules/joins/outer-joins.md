@@ -31,7 +31,7 @@ An inner join keeps the pairs that matched. An outer join keeps those too, and a
 
 The same tables as the last lesson, with Cy who wrote nothing and Anon who was written by nobody:
 
-```console
+```console runnable
 $ psql -c "select * from authors order by id" -c "select * from books order by id"
  id | name | country
 ----+------+---------
@@ -51,7 +51,7 @@ $ psql -c "select * from authors order by id" -c "select * from books order by i
 
 ## The three of them
 
-```console
+```console runnable
 $ psql -c "select a.name, b.title from authors a left join books b on b.author_id = a.id order by a.name, b.title"
  name | title
 ------+-------
@@ -66,7 +66,7 @@ Cy is back, with a blank where the title would be. The blank is a null: there is
 
 `RIGHT JOIN` makes the same promise about the right table:
 
-```console
+```console runnable
 $ psql -c "select a.name, b.title from authors a right join books b on b.author_id = a.id order by b.title"
  name | title
 ------+-------
@@ -79,7 +79,7 @@ $ psql -c "select a.name, b.title from authors a right join books b on b.author_
 
 `FULL JOIN` makes it about both:
 
-```console
+```console runnable
 $ psql -c "select a.name, b.title from authors a full join books b on b.author_id = a.id order by a.name nulls last, b.title"
  name | title
 ------+-------
@@ -93,7 +93,7 @@ $ psql -c "select a.name, b.title from authors a full join books b on b.author_i
 
 Four counts, side by side:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select (select count(*) from authors a join books b on b.author_id = a.id), (select count(*) from authors a left join books b on b.author_id = a.id), (select count(*) from authors a right join books b on b.author_id = a.id), (select count(*) from authors a full join books b on b.author_id = a.id)"
 3|4|4|5
 ```
@@ -104,7 +104,7 @@ Three matched pairs, plus one unmatched author on the left, plus one unmatched b
 
 `RIGHT JOIN` is `LEFT JOIN` with the tables written in the other order, and nothing else:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select (select count(*) from (select a.name, b.title from authors a right join books b on b.author_id = a.id) x) = (select count(*) from (select a.name, b.title from books b left join authors a on b.author_id = a.id) y)"
 t
 ```
@@ -115,14 +115,14 @@ Because of that, a lot of teams write only `LEFT JOIN` and order the tables to s
 
 For an inner join, moving a condition between `ON` and `WHERE` changed nothing. Here it changes everything:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select (select count(*) from authors a left join books b on b.author_id = a.id and b.year > 2019), (select count(*) from authors a left join books b on b.author_id = a.id where b.year > 2019)"
 3|2
 ```
 
 With the condition in `ON`:
 
-```console
+```console runnable
 $ psql -c "select a.name, coalesce(b.title,'(none)') as title from authors a left join books b on b.author_id = a.id and b.year > 2019 order by a.name, title"
  name | title
 ------+--------
@@ -134,7 +134,7 @@ $ psql -c "select a.name, coalesce(b.title,'(none)') as title from authors a lef
 
 With it in `WHERE`:
 
-```console
+```console runnable
 $ psql -c "select a.name, b.title from authors a left join books b on b.author_id = a.id where b.year > 2019 order by a.name, b.title"
  name | title
 ------+-------
@@ -152,7 +152,7 @@ Two rules keep you out of it:
 - Conditions that decide what counts as a match go in `ON`.
 - Conditions that filter the result go in `WHERE` — and if one mentions the outer side, write `or b.id is null` on purpose, or accept that you meant an inner join.
 
-```console
+```console runnable
 $ psql -c "select a.name, b.title from authors a left join books b on b.author_id = a.id where b.year > 2019 or b.id is null order by a.name"
  name | title
 ------+-------
@@ -166,7 +166,7 @@ $ psql -c "select a.name, b.title from authors a left join books b on b.author_i
 
 If a `WHERE … IS NULL` on the outer side destroys the join, the same expression used on purpose is how you ask for exactly the unmatched rows:
 
-```console
+```console runnable
 $ psql -c "select a.name from authors a left join books b on b.author_id = a.id where b.id is null"
  name
 ------
@@ -178,7 +178,7 @@ This is the **anti-join**, and it is the standard way to ask "which rows on this
 
 A `FULL JOIN` asks it of both sides at once:
 
-```console
+```console runnable
 $ psql -c "select coalesce(a.name,'(no author)') as who, coalesce(b.title,'(no book)') as what from authors a full join books b on b.author_id = a.id where a.id is null or b.id is null order by who, what"
      who     |   what
 -------------+-----------
@@ -191,7 +191,7 @@ That query is a reconciliation report in one statement: everything on either sid
 
 ## The count that lies
 
-```console
+```console runnable
 $ psql -c "select a.name, count(*) as star, count(b.id) as books from authors a left join books b on b.author_id = a.id group by a.name order by a.name"
  name | star | books
 ------+------+-------
@@ -209,13 +209,13 @@ Cy wrote no books and `count(*)` says 1, because the outer join gave Cy one row 
 
 A null in the output of an outer join may be one the join invented, or one that was in the table all along. Nothing in the value distinguishes them:
 
-```console
+```console runnable
 $ psql -c "create table notes (book_id int, note text)" -c "insert into notes values (10,'kept'),(12,null)"
 CREATE TABLE
 INSERT 0 2
 ```
 
-```console
+```console runnable
 $ psql -c "select b.title, n.note, (n.book_id is null) as no_row from books b left join notes n on n.book_id = b.id order by b.title"
  title | note | no_row
 -------+------+--------
@@ -230,7 +230,7 @@ Dunes has a note row whose text is null. Reefs and Anon have no note row at all.
 
 The difference is not academic:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select count(*) filter (where n.note is null), count(*) filter (where n.book_id is null) from books b left join notes n on n.book_id = b.id"
 3|2
 ```
@@ -239,7 +239,7 @@ $ psql -tA -F '|' -c "select count(*) filter (where n.note is null), count(*) fi
 
 `USING` needs the column to have the same name on both sides, which `books.id` and `notes.book_id` do not. With a copy of the books keyed `book_id`, it behaves as you would expect, merging the key into a single column that is never null on either side:
 
-```console
+```console runnable
 $ psql -q -c "CREATE TABLE book_key AS SELECT id AS book_id, author_id, title, year FROM books"
 $ psql -c "select * from book_key b left join notes n using (book_id) order by b.book_id"
  book_id | author_id | title | year | note
@@ -257,14 +257,14 @@ $ psql -c "select * from book_key b left join notes n using (book_id) order by b
 
 Join types in a chain are applied left to right, and an inner join further down undoes an outer join above it:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select (select count(*) from authors a left join books b on b.author_id = a.id join sales s on s.book_id = b.id), (select count(*) from authors a left join books b on b.author_id = a.id left join sales s on s.book_id = b.id)"
 4|5
 ```
 
 Four rows against five. Cy survived the `LEFT JOIN` with a null `b.id`, then the inner join to `sales` asked for `s.book_id = b.id` with `b.id` null, which is not true, so Cy was dropped. The second query keeps Cy:
 
-```console
+```console runnable
 $ psql -c "select a.name, b.title, s.region from authors a left join books b on b.author_id = a.id left join sales s on s.book_id = b.id order by a.name, b.title, s.region"
  name | title | region
 ------+-------+--------
@@ -280,7 +280,7 @@ $ psql -c "select a.name, b.title, s.region from authors a left join books b on 
 
 ## What the plan calls it
 
-```console
+```console runnable
 $ psql -c "explain (costs off) select a.name, b.title from authors a left join books b on b.author_id = a.id"
             QUERY PLAN
 -----------------------------------
@@ -294,7 +294,7 @@ $ psql -c "explain (costs off) select a.name, b.title from authors a left join b
 
 The query says `LEFT JOIN` and the plan says `Hash Right Join`. Nothing is wrong: the planner put `books` on the outside and `authors` in the hash table, which swaps which side is which, so the preserved side is now on the right. The result is identical. A full join has no such freedom, because both sides are preserved:
 
-```console
+```console runnable
 $ psql -c "explain (costs off) select a.name, b.title from authors a full join books b on b.author_id = a.id"
             QUERY PLAN
 -----------------------------------
@@ -312,7 +312,7 @@ Full joins are also the most restricted: PostgreSQL can only do them by hash or 
 
 SQLite 3.46 has all three:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "create table a (id int, name text); create table b (id int, a_id int, title text); insert into a values (1,'ana'),(2,'bo'),(3,'cy'); insert into b values (10,1,'Tides'),(11,1,'Reefs'),(12,2,'Dunes'),(13,null,'Anon'); select count(*) from a left join b on b.a_id = a.id; select count(*) from a right join b on b.a_id = a.id; select count(*) from a full join b on b.a_id = a.id;"
 4
 4
@@ -323,13 +323,13 @@ It did not always: `LEFT JOIN` has been there since the beginning, and `RIGHT` a
 
 MySQL 8.4 has two of the three:
 
-```console
+```console runnable
 $ mysql learner -N -B -e "select count(*) from au a left join bk b on b.author_id = a.id; select count(*) from au a right join bk b on b.author_id = a.id"
 4
 4
 ```
 
-```console
+```console runnable
 $ mysql learner -N -B -e "select count(*) from au a full join bk b on b.author_id = a.id"
 ERROR 1064 (42000) at line 1: You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'full join bk b on b.author_id = a.id' at line 1
 ```

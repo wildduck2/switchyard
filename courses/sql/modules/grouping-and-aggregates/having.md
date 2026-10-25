@@ -30,7 +30,7 @@ resources:
 
 Eight sales across four regions:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS sale CASCADE" \
   -c "CREATE TABLE sale (id int PRIMARY KEY, region text, rep text, amount numeric(8,2), qty int)" \
   -c "INSERT INTO sale VALUES (1,'north','ana',100.00,2),(2,'north','bo',250.00,5),(3,'south','cy',80.00,1),(4,'south','ana',400.00,8),(5,'north','ana',120.00,3),(6,'west','di',60.00,1),(7,'south',NULL,90.00,2),(8,'east','ed',500.00,10)"
@@ -51,7 +51,7 @@ $ psql -c "select * from sale order by id"
 
 Four groups:
 
-```console
+```console runnable
 $ psql -c "select region, count(*), sum(amount) from sale group by region order by region"
  region | count |  sum
 --------+-------+--------
@@ -64,7 +64,7 @@ $ psql -c "select region, count(*), sum(amount) from sale group by region order 
 
 ## Filtering on an aggregate
 
-```console
+```console runnable
 $ psql -c "select region, count(*), sum(amount) from sale group by region having count(*) > 1 order by region"
  region | count |  sum
 --------+-------+--------
@@ -81,7 +81,7 @@ ERROR:  aggregate functions are not allowed in WHERE
 
 Any aggregate works, and it need not be one you selected:
 
-```console
+```console runnable
 $ psql -c "select region, count(*), sum(amount) from sale group by region having sum(amount) > 300 order by region"
  region | count |  sum
 --------+-------+--------
@@ -91,7 +91,7 @@ $ psql -c "select region, count(*), sum(amount) from sale group by region having
 (3 rows)
 ```
 
-```console
+```console runnable
 $ psql -c "select region from sale group by region having sum(amount) > 400 order by region"
  region
 --------
@@ -105,7 +105,7 @@ That second query filters on a total it never shows, which is perfectly legal an
 
 Conditions combine with `AND` and `OR` like any other predicate:
 
-```console
+```console runnable
 $ psql -c "select region, count(*), sum(amount) from sale group by region having count(*) > 1 and sum(amount) > 500 order by region"
  region | count |  sum
 --------+-------+--------
@@ -117,7 +117,7 @@ $ psql -c "select region, count(*), sum(amount) from sale group by region having
 
 `GROUP BY` accepts an output name as a PostgreSQL extension. `HAVING` does not:
 
-```console
+```console runnable
 $ psql -c "select region, count(*) as n from sale group by region having n > 1"
 ERROR:  column "n" does not exist
 LINE 1: ...region, count(*) as n from sale group by region having n > 1
@@ -130,7 +130,7 @@ Repeat the aggregate. It is evaluated once either way — the planner does not c
 
 `HAVING` is subject to the same rule as the select list:
 
-```console
+```console runnable
 $ psql -c "select region, count(*) from sale group by region having amount > 100"
 ERROR:  column "sale.amount" must appear in the GROUP BY clause or be used in an aggregate function
 LINE 1: ...region, count(*) from sale group by region having amount > 1...
@@ -139,7 +139,7 @@ LINE 1: ...region, count(*) from sale group by region having amount > 1...
 
 The group holds several amounts, so `amount > 100` has no single answer for it. Aggregate it and the question becomes askable:
 
-```console
+```console runnable
 $ psql -c "select region, count(*) from sale group by region having max(amount) > 300 order by region"
  region | count
 --------+-------
@@ -154,7 +154,7 @@ $ psql -c "select region, count(*) from sale group by region having max(amount) 
 
 A predicate on the *grouping column* is legal in `HAVING`, because the column has one value per group:
 
-```console
+```console runnable
 $ psql -c "select region, count(*) from sale group by region having region <> 'west' order by region"
  region | count
 --------+-------
@@ -164,7 +164,7 @@ $ psql -c "select region, count(*) from sale group by region having region <> 'w
 (3 rows)
 ```
 
-```console
+```console runnable
 $ psql -c "select region, count(*) from sale where region <> 'west' group by region order by region"
  region | count
 --------+-------
@@ -176,7 +176,7 @@ $ psql -c "select region, count(*) from sale where region <> 'west' group by reg
 
 Same answer. And in PostgreSQL, the same plan too:
 
-```console
+```console runnable
 $ psql -tA -c "explain select region, count(*) from sale group by region having region <> 'west'"
 HashAggregate  (cost=1.14..1.18 rows=4 width=13)
   Group Key: region
@@ -192,7 +192,7 @@ The `Filter` is on the **scan**, not on the aggregate — the planner recognised
 
 Compare where the filter lands when the predicate really is about a group:
 
-```console
+```console runnable
 $ psql -tA -c "explain select region, count(*) from sale group by region having count(*) > 1"
 HashAggregate  (cost=1.12..1.17 rows=1 width=13)
   Group Key: region
@@ -206,7 +206,7 @@ Now the `Filter` line sits under `HashAggregate`, at the same indentation as `Gr
 
 The rewrite holds because the grouping column has one value per group. Subtotals break that assumption. `ROLLUP` adds a grand-total row in which the grouping column is null:
 
-```console
+```console runnable
 $ psql -c "select coalesce(region,'(total)'), count(*), sum(amount) from sale group by rollup (region) order by 1"
  coalesce | count |   sum
 ----------+-------+---------
@@ -220,7 +220,7 @@ $ psql -c "select coalesce(region,'(total)'), count(*), sum(amount) from sale gr
 
 Now put `region <> 'west'` in each clause:
 
-```console
+```console runnable
 $ psql -c "select coalesce(region,'(total)'), count(*) from sale group by rollup (region) having region <> 'west' order by 1"
  coalesce | count
 ----------+-------
@@ -230,7 +230,7 @@ $ psql -c "select coalesce(region,'(total)'), count(*) from sale group by rollup
 (3 rows)
 ```
 
-```console
+```console runnable
 $ psql -c "select coalesce(region,'(total)'), count(*) from sale where region <> 'west' group by rollup (region) order by 1"
  coalesce | count
 ----------+-------
@@ -245,7 +245,7 @@ The `HAVING` version lost the total row, because its region is null and `null <>
 
 The plans show the difference directly:
 
-```console
+```console runnable
 $ psql -tA -c "explain select region, count(*) from sale group by rollup (region) having region <> 'west'"
 MixedAggregate  (cost=0.00..1.20 rows=5 width=13)
   Hash Key: region
@@ -254,7 +254,7 @@ MixedAggregate  (cost=0.00..1.20 rows=5 width=13)
   ->  Seq Scan on sale  (cost=0.00..1.08 rows=8 width=5)
 ```
 
-```console
+```console runnable
 $ psql -tA -c "explain select region, count(*) from sale where region <> 'west' group by rollup (region)"
 MixedAggregate  (cost=0.00..1.20 rows=5 width=13)
   Hash Key: region
@@ -269,7 +269,7 @@ The filter stayed on the aggregate in the first, because moving it would have ch
 
 There is still a group — the single implicit one — so the clause is legal and acts as a gate on the whole result:
 
-```console
+```console runnable
 $ psql -c "select count(*), sum(amount) from sale having count(*) > 5"
  count |   sum
 -------+---------
@@ -277,7 +277,7 @@ $ psql -c "select count(*), sum(amount) from sale having count(*) > 5"
 (1 row)
 ```
 
-```console
+```console runnable
 $ psql -c "select count(*), sum(amount) from sale having count(*) > 500"
  count | sum
 -------+-----
@@ -290,7 +290,7 @@ $ psql -c "select count(*), sum(amount) from sale having count(*) > 500"
 
 A tempting use is finding the groups with nothing in them:
 
-```console
+```console runnable
 $ psql -c "select p.path, count(v.id) from page p left join visit v on v.page_id = p.id group by p.path having count(v.id) = 0 order by p.path"
    path   | count
 ----------+-------
@@ -298,7 +298,7 @@ $ psql -c "select p.path, count(v.id) from page p left join visit v on v.page_id
 (1 row)
 ```
 
-```console
+```console runnable
 $ psql -c "select p.path from page p left join visit v on v.page_id = p.id where v.id is null order by p.path"
    path
 ----------
@@ -312,7 +312,7 @@ Both work. The `HAVING` form groups the whole join and then throws away all but 
 
 Hunting duplicates. This is the query most people meet `HAVING` through:
 
-```console
+```console runnable
 $ psql -c "select rep, count(*) from sale group by rep having count(*) > 1 order by rep"
  rep | count
 -----+-------
@@ -320,7 +320,7 @@ $ psql -c "select rep, count(*) from sale group by rep having count(*) > 1 order
 (1 row)
 ```
 
-```console
+```console runnable
 $ psql -c "select region, rep, count(*) from sale group by region, rep having count(*) > 1 order by region, rep"
  region | rep | count
 --------+-----+-------
@@ -332,7 +332,7 @@ One rep appears three times overall, and exactly one region-and-rep pair appears
 
 And groups with more than one of something:
 
-```console
+```console runnable
 $ psql -c "select region, count(distinct rep) from sale group by region having count(distinct rep) > 1 order by region"
  region | count
 --------+-------

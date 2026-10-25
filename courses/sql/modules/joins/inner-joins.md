@@ -32,7 +32,7 @@ A join is one idea with a lot of syntax around it: take every pair of rows from 
 
 Two tables for the whole module, with one deliberate flaw in the data:
 
-```console
+```console runnable
 $ psql -c "create table authors (id int primary key, name text, country text); create table books (id int primary key, author_id int references authors(id), title text, year int); insert into authors values (1,'ana','pt'),(2,'bo','br'),(3,'cy','pt'); insert into books values (10,1,'Tides',2019),(11,1,'Reefs',2021),(12,2,'Dunes',2020),(13,null,'Anon',2018)"
 CREATE TABLE
 CREATE TABLE
@@ -45,7 +45,7 @@ Three authors, four books. Ana wrote two, Bo wrote one, Cy wrote none, and one b
 
 ## The filtered product
 
-```console
+```console runnable
 $ psql -c "select a.name, b.title, b.year from authors a join books b on b.author_id = a.id order by a.name, b.title"
  name | title | year
 ------+-------+------
@@ -57,7 +57,7 @@ $ psql -c "select a.name, b.title, b.year from authors a join books b on b.autho
 
 Three rows out of three authors and four books. The arithmetic that explains it is worth doing once by hand:
 
-```console
+```console runnable
 $ psql -c "select count(*) as authors, (select count(*) from books) as books, (select count(*) from authors a cross join books b) as product, (select count(*) from authors a join books b on b.author_id = a.id) as joined from authors"
  authors | books | product | joined
 ---------+-------+---------+--------
@@ -71,7 +71,7 @@ The server does not actually build the twelve pairs and throw nine away — it p
 
 ## ON, and the older comma form
 
-```console
+```console runnable
 $ psql -c "select a.name, b.title from authors a, books b where b.author_id = a.id order by a.name, b.title"
  name | title
 ------+-------
@@ -85,7 +85,7 @@ Identical. The comma in a `FROM` clause is a cross join, and the `WHERE` filters
 
 For an inner join the condition can go in either clause and the answer is the same:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select (select count(*) from authors a join books b on b.author_id = a.id and b.year > 2019), (select count(*) from authors a join books b on b.author_id = a.id where b.year > 2019)"
 2|2
 ```
@@ -96,7 +96,7 @@ This equivalence is specific to inner joins. Moving a condition from `ON` to `WH
 
 Anon has no author, and it is simply absent:
 
-```console
+```console runnable
 $ psql -c "select b.title, a.name from books b join authors a on a.id = b.author_id where b.title = 'Anon'"
  title | name
 -------+------
@@ -109,7 +109,7 @@ $ psql -c "select b.title, a.name from books b join authors a on a.id = b.author
 
 Both tables have a column called `id`, so an unqualified reference has to be refused:
 
-```console
+```console runnable
 $ psql -c "select id from authors a join books b on b.author_id = a.id"
 ERROR:  column reference "id" is ambiguous
 LINE 1: select id from authors a join books b on b.author_id = a.id
@@ -120,7 +120,7 @@ The fix is a qualified name — `a.id` or `b.id`. The single-letter aliases abov
 
 `select *` works but is rarely what you want, because it returns both tables whole, including the key twice:
 
-```console
+```console runnable
 $ psql -c "select * from authors a join books b on b.author_id = a.id order by b.id limit 1"
  id | name | country | id | author_id | title | year
 ----+------+---------+----+-----------+-------+------
@@ -134,7 +134,7 @@ Seven columns, two of them called `id`. A client library reading that result by 
 
 A third table, of sales per book and region:
 
-```console
+```console runnable
 $ psql -c "create table sales (book_id int, qty int, region text); insert into sales values (10,3,'eu'),(10,2,'us'),(11,5,'eu'),(12,1,'us')"
 CREATE TABLE
 INSERT 0 4
@@ -142,7 +142,7 @@ INSERT 0 4
 
 Joins chain left to right, each `ON` referring to anything already joined:
 
-```console
+```console runnable
 $ psql -c "select a.name, b.title, s.region, s.qty from authors a join books b on b.author_id = a.id join sales s on s.book_id = b.id order by a.name, b.title, s.region"
  name | title | region | qty
 ------+-------+--------+-----
@@ -155,7 +155,7 @@ $ psql -c "select a.name, b.title, s.region, s.qty from authors a join books b o
 
 Ana now appears three times rather than two, because Tides sold in two regions. That is not a defect — each row is a real author-book-sale triple — but it is the thing that breaks aggregates:
 
-```console
+```console runnable
 $ psql -c "select a.name, count(*) as rows, sum(s.qty) as qty from authors a join books b on b.author_id = a.id join sales s on s.book_id = b.id group by a.name order by a.name"
  name | rows | qty
 ------+------+-----
@@ -166,7 +166,7 @@ $ psql -c "select a.name, count(*) as rows, sum(s.qty) as qty from authors a joi
 
 `sum(s.qty)` is right: ten units really were sold. But `count(*)` is 3, and anybody reading it as "Ana's books" is wrong — she has two. The fix in this case is to count the thing you mean:
 
-```console
+```console runnable
 $ psql -c "select a.name, count(distinct b.id) as books from authors a join books b on b.author_id = a.id join sales s on s.book_id = b.id group by a.name order by a.name"
  name | books
 ------+-------
@@ -181,7 +181,7 @@ $ psql -c "select a.name, count(distinct b.id) as books from authors a join book
 
 Nothing requires `=`. A join to a list of bands:
 
-```console
+```console runnable
 $ psql -c "select b.title, b.year, d.label from books b join (values (2018,'older'),(2019,'older'),(2020,'recent'),(2021,'recent')) as d(y, label) on d.y = b.year order by b.title"
  title | year | label
 -------+------+--------
@@ -196,7 +196,7 @@ Note that Anon appears here: this join is to the `VALUES` list, not to `authors`
 
 A table joined to itself with an inequality finds pairs within one table:
 
-```console
+```console runnable
 $ psql -c "select b1.title, b2.title from books b1 join books b2 on b1.author_id = b2.author_id and b1.year < b2.year order by b1.title"
  title | title
 -------+-------
@@ -210,7 +210,7 @@ Inequality joins are also how you join to a range table — a price list valid b
 
 ## The plan
 
-```console
+```console runnable
 $ psql -c "explain (costs off) select a.name, b.title from authors a join books b on b.author_id = a.id"
             QUERY PLAN
 -----------------------------------
@@ -230,14 +230,14 @@ The important point for now is that the join you write does not name an algorith
 
 Inner joins are the most portable thing in SQL:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "create table a (id int, name text); create table b (id int, a_id int, title text); insert into a values (1,'ana'),(2,'bo'),(3,'cy'); insert into b values (10,1,'Tides'),(11,1,'Reefs'),(12,2,'Dunes'),(13,null,'Anon'); select a.name, b.title from a join b on b.a_id = a.id order by a.name, b.title;"
 ana|Reefs
 ana|Tides
 bo|Dunes
 ```
 
-```console
+```console runnable
 $ mysql learner -N -B -e "select a.name, b.title from au a join bk b on b.author_id = a.id order by a.name, b.title"
 ana	Reefs
 ana	Tides
@@ -246,7 +246,7 @@ bo	Dunes
 
 Same rows, same nulls dropped. One grammar difference is worth knowing, because it turns a typo into a product rather than an error. PostgreSQL requires a condition:
 
-```console
+```console runnable
 $ psql -c "select count(*) from authors join books"
 ERROR:  syntax error at end of input
 LINE 1: select count(*) from authors join books
@@ -255,7 +255,7 @@ LINE 1: select count(*) from authors join books
 
 MySQL does not:
 
-```console
+```console runnable
 $ mysql learner -N -B -e "select count(*) from au a join bk b"
 12
 ```

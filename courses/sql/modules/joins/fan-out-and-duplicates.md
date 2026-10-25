@@ -30,7 +30,7 @@ This is the last join lesson because it is the one that produces wrong numbers r
 
 Three orders, three items, three payments:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS items CASCADE" -c "DROP TABLE IF EXISTS payments CASCADE" -c "DROP TABLE IF EXISTS orders CASCADE" \
   -c "CREATE TABLE orders (id int primary key, customer text)" \
   -c "CREATE TABLE items (order_id int references orders(id), sku text, qty int, price numeric(6,2))" \
@@ -66,7 +66,7 @@ Order 1 has two items worth 35 in total, and two payments adding to 35. Order 2 
 
 ## The report that doubled
 
-```console
+```console runnable
 $ psql -c "select o.id, o.customer, sum(i.qty * i.price) as goods, sum(p.amount) as paid, count(*) as rows from orders o join items i on i.order_id = o.id join payments p on p.order_id = o.id group by o.id, o.customer order by o.id"
  id | customer | goods | paid  | rows
 ----+----------+-------+-------+------
@@ -78,7 +78,7 @@ $ psql -c "select o.id, o.customer, sum(i.qty * i.price) as goods, sum(p.amount)
 
 Seventy against thirty-five. The query is a normal-looking three-table join with a normal-looking group-by, and both totals are exactly twice what they should be. Looking at the rows explains it immediately:
 
-```console
+```console runnable
 $ psql -c "select o.id, i.sku, i.qty * i.price as line, p.amount from orders o join items i on i.order_id = o.id join payments p on p.order_id = o.id order by o.id, i.sku, p.amount"
  id | sku | line  | amount
 ----+-----+-------+--------
@@ -96,7 +96,7 @@ The general statement: **joining a row to two one-to-many tables multiplies the 
 
 The true answer:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select o.id, coalesce((select sum(qty*price) from items where order_id = o.id)::text,'-'), coalesce((select sum(amount) from payments where order_id = o.id)::text,'-') from orders o order by o.id"
 1|35.00|35.00
 2|7.00|7.00
@@ -107,7 +107,7 @@ Three orders, two with totals, and order 3 with nothing — which the broken rep
 
 ## Spotting it in one line
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select count(*), count(distinct o.id), count(*) = count(distinct o.id) from orders o join items i on i.order_id = o.id join payments p on p.order_id = o.id"
 5|2|f
 ```
@@ -123,7 +123,7 @@ Two more symptoms, from earlier lessons:
 
 The problem is that the join happened first. Summing each side on its own, then joining the two summaries, removes the multiplication entirely:
 
-```console
+```console runnable
 $ psql -c "select o.id, o.customer, coalesce(ig.goods,0) as goods, coalesce(pg.paid,0) as paid from orders o left join (select order_id, sum(qty*price) as goods from items group by order_id) ig on ig.order_id = o.id left join (select order_id, sum(amount) as paid from payments group by order_id) pg on pg.order_id = o.id order by o.id"
  id | customer | goods | paid
 ----+----------+-------+-------
@@ -139,7 +139,7 @@ That "at most one row per key" is the property to check. A join to something uni
 
 The lateral form says the same thing closer to the row:
 
-```console
+```console runnable
 $ psql -c "select o.id, o.customer, ig.goods, pg.paid from orders o cross join lateral (select coalesce(sum(qty*price),0) as goods from items where order_id = o.id) ig cross join lateral (select coalesce(sum(amount),0) as paid from payments where order_id = o.id) pg order by o.id"
  id | customer | goods | paid
 ----+----------+-------+-------
@@ -157,7 +157,7 @@ A third form, correlated subqueries in the select list, is what the "true answer
 
 It looks like one:
 
-```console
+```console runnable
 $ psql -c "select o.id, sum(distinct i.qty * i.price) as goods, sum(distinct p.amount) as paid from orders o join items i on i.order_id = o.id join payments p on p.order_id = o.id group by o.id order by o.id"
  id | goods | paid
 ----+-------+-------
@@ -168,12 +168,12 @@ $ psql -c "select o.id, sum(distinct i.qty * i.price) as goods, sum(distinct p.a
 
 Correct — here. Add a third item that happens to cost the same as the first:
 
-```console
+```console runnable
 $ psql -c "insert into items values (1,'cc',2,10.00)"
 INSERT 0 1
 ```
 
-```console
+```console runnable
 $ psql -c "select o.id, sum(distinct i.qty * i.price) as wrong, (select sum(qty*price) from items where order_id = o.id) as right from orders o join items i on i.order_id = o.id group by o.id order by o.id"
  id | wrong | right
 ----+-------+-------
@@ -186,7 +186,7 @@ Thirty-five against fifty-five. `DISTINCT` removes duplicate **values**, and the
 
 The same argument applies to `SELECT DISTINCT` wrapped around a fanned-out join: it works until two real rows are identical, and then it quietly drops one. Both are patches on the symptom. `count(distinct key)` is the exception that is genuinely safe, because a key is unique by definition — which is why the outer-joins lesson could recommend it.
 
-```console
+```console runnable
 $ psql -c "delete from items where sku = 'cc'"
 DELETE 1
 ```
@@ -195,7 +195,7 @@ DELETE 1
 
 The multiplication does not need two child tables. One join to something that was supposed to be unique is enough:
 
-```console
+```console runnable
 $ psql -c "create table skus (sku text, label text)" -c "insert into skus values ('aa','alpha'),('bb','beta'),('aa','alpha again')"
 CREATE TABLE
 INSERT 0 3
@@ -203,7 +203,7 @@ INSERT 0 3
 
 A lookup table of product labels, with `aa` in it twice — a bad import, a soft delete nobody filtered, a second row added for a translation. Joining to it looks harmless:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select (select count(*) from items), (select count(*) from items i join skus s on s.sku = i.sku), (select sum(qty*price) from items), (select sum(i.qty*i.price) from items i join skus s on s.sku = i.sku)"
 3|5|42.00|69.00
 ```
@@ -214,7 +214,7 @@ This is the strongest argument for declaring a unique constraint on every column
 
 Revisiting the count from the outer-joins lesson, with the three totals that disagree:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select (select count(*) from orders o left join items i on i.order_id = o.id), (select count(i.order_id) from orders o left join items i on i.order_id = o.id), (select count(distinct o.id) from orders o left join items i on i.order_id = o.id)"
 4|3|3
 ```

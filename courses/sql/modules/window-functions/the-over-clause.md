@@ -44,7 +44,7 @@ rest of the module fills the parentheses in.
 The fixture is six sales across three regions. One of them has no amount recorded, which matters
 later.
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS sale CASCADE" \
     -c "CREATE TABLE sale (id int primary key, region text, rep text, amount numeric(8,2))" \
     -c "INSERT INTO sale VALUES (1,'north','ana',120.00),(2,'north','bo',80.00),(3,'south','cy',200.00),(4,'south','ana',50.00),(5,'east','bo',150.00),(6,'east','cy',null)" \
@@ -65,7 +65,7 @@ Six rows. The `amount` of row 6 is empty, which is how `psql` prints a null.
 
 Now the aggregate on its own:
 
-```console
+```console runnable
 $ psql -c "select sum(amount) from sale"
   sum   
 --------
@@ -78,7 +78,7 @@ The six rows are not in the result at all.
 
 Add `OVER ()` to exactly the same aggregate:
 
-```console
+```console runnable
 $ psql -c "select id, rep, amount, sum(amount) over () as total from sale order by id"
  id | rep | amount | total  
 ----+-----+--------+--------
@@ -103,7 +103,7 @@ puts no restriction at all on the other columns in the select list.
 
 `GROUP BY region` answers a different question, and the shape of the answer is different:
 
-```console
+```console runnable
 $ psql -c "select region, sum(amount) from sale group by region order by region"
  region |  sum   
 --------+--------
@@ -119,7 +119,7 @@ rows for summaries.
 
 The window version trades nothing. Here it is with the row count beside the total:
 
-```console
+```console runnable
 $ psql -c "select id, region, amount, sum(amount) over () as total, count(*) over () as rows from sale order by id"
  id | region | amount | total  | rows 
 ----+--------+--------+--------+------
@@ -143,7 +143,7 @@ section further down shows them working together in one statement.
 
 Once the total sits in the same row as the amount, arithmetic between them is ordinary arithmetic:
 
-```console
+```console runnable
 $ psql -c "select id, amount, round(100 * amount / sum(amount) over (), 1) as pct from sale order by id"
  id | amount | pct  
 ----+--------+------
@@ -169,7 +169,7 @@ the total twice: once in a subquery for the division and once more if you also w
 A window aggregate treats nulls exactly as the plain aggregate does, because it *is* the plain
 aggregate with a different scope:
 
-```console
+```console runnable
 $ psql -c "select count(*) over () as rows, count(amount) over () as with_amount, avg(amount) over () as mean from sale limit 1"
  rows | with_amount |         mean         
 ------+-------------+----------------------
@@ -182,7 +182,7 @@ says `5`. `avg(amount) over ()` divides the `600.00` by those five rows, not by 
 `120.0000000000000000` — the long tail of zeros is `numeric` division, not a window artefact.
 `round(avg(amount) over (), 2)` gives the `120.00` you probably want:
 
-```console
+```console runnable
 $ psql -c "select id, amount, round(avg(amount) over (), 2) as mean from sale order by id"
  id | amount |  mean  
 ----+--------+--------
@@ -209,7 +209,7 @@ Everything surprising about `OVER ()` follows from that one sentence.
 
 `WHERE` runs first, so the window only ever sees the rows that survived it:
 
-```console
+```console runnable
 $ psql -c "select id, amount, sum(amount) over () as total from sale where region = 'north' order by id"
  id | amount | total  
 ----+--------+--------
@@ -226,7 +226,7 @@ it.
 Because `WHERE` runs first, it cannot see the window result, and saying so is an error rather than
 a silent zero:
 
-```console
+```console runnable
 $ psql -c "select id, amount from sale where sum(amount) over () > 100"
 ERROR:  window functions are not allowed in WHERE
 LINE 1: select id, amount from sale where sum(amount) over () > 100
@@ -235,7 +235,7 @@ LINE 1: select id, amount from sale where sum(amount) over () > 100
 
 `HAVING` runs before the window too, and refuses in the same words:
 
-```console
+```console runnable
 $ psql -c "select region from sale group by region having sum(amount) over () > 1"
 ERROR:  window functions are not allowed in HAVING
 LINE 1: select region from sale group by region having sum(amount) o...
@@ -245,7 +245,7 @@ LINE 1: select region from sale group by region having sum(amount) o...
 The fix for both is to compute the window in an inner query and filter the outer one. A subquery in
 `FROM` does it:
 
-```console
+```console runnable
 $ psql -c "select id, amount from (select id, amount, sum(amount) over () as total from sale) s where total > 100 order by id limit 3"
  id | amount 
 ----+--------
@@ -261,7 +261,7 @@ when it is referenced once.
 
 `ORDER BY` runs after the window, so a window result is a perfectly good sort key:
 
-```console
+```console runnable
 $ psql -c "select id, amount, amount - avg(amount) over () as diff from sale order by diff nulls last"
  id | amount |         diff         
 ----+--------+----------------------
@@ -280,7 +280,7 @@ puts it at the bottom.
 
 `DISTINCT` also runs after the window, which is occasionally useful and occasionally a trap:
 
-```console
+```console runnable
 $ psql -c "select distinct region, sum(amount) over () as total from sale order by region"
  region | total  
 --------+--------
@@ -296,7 +296,7 @@ window had already seen.
 
 `LIMIT` is last of all, so it cannot change a window result either:
 
-```console
+```console runnable
 $ psql -c "select id, sum(amount) over () as total from sale order by id limit 2"
  id | total  
 ----+--------
@@ -314,7 +314,7 @@ make the `OVER ()` total a total of ten rows.
 `GROUP BY` and a window are not exclusive. The window runs *after* the grouping, so its input is
 the grouped rows, and it can aggregate the aggregates:
 
-```console
+```console runnable
 $ psql -c "select region, sum(amount) as region_total, sum(sum(amount)) over () as all_regions from sale group by region order by region"
  region | region_total | all_regions 
 --------+--------------+-------------
@@ -334,7 +334,7 @@ function whose *argument* happens to be an aggregate.
 Because the window runs after the grouping, its argument obeys the grouping rules like any other
 expression at that level. A bare column does not:
 
-```console
+```console runnable
 $ psql -c "select region, sum(amount) over () from sale group by region"
 ERROR:  column "sale.amount" must appear in the GROUP BY clause or be used in an aggregate function
 LINE 1: select region, sum(amount) over () from sale group by region
@@ -349,7 +349,7 @@ say about a bare `amount` in the select list. Wrapping it in an aggregate, as ab
 
 A plain aggregate over zero rows still returns one row:
 
-```console
+```console runnable
 $ psql -c "select sum(amount), count(*) from sale where region = 'west'"
  sum | count 
 -----+-------
@@ -362,7 +362,7 @@ aggregate with no `GROUP BY` always produces exactly one.
 
 The window version produces nothing at all:
 
-```console
+```console runnable
 $ psql -c "select id, sum(amount) over () as total from sale where region = 'west'"
  id | total 
 ----+-------
@@ -375,7 +375,7 @@ nothing: the aggregate version shows a null, the window version shows an empty t
 
 The other end of the scale is a one-row window:
 
-```console
+```console runnable
 $ psql -c "select sum(amount) over () from sale where id = 3"
   sum   
 --------
@@ -391,7 +391,7 @@ so that the `(0 rows)` above does not look like an off-by-one.
 The `FILTER` clause from [[grouping-and-aggregates]] works on a window aggregate too, and it goes
 before `OVER`:
 
-```console
+```console runnable
 $ psql -c "select id, amount, count(*) filter (where amount > 100) over () as big from sale order by id"
  id | amount | big 
 ----+--------+-----
@@ -412,7 +412,7 @@ query would still see all six. That is the difference between `FILTER` and `WHER
 
 `DISTINCT` inside a window aggregate, on the other hand, is not implemented:
 
-```console
+```console runnable
 $ psql -c "select id, rep, count(distinct rep) over () as reps from sale"
 ERROR:  DISTINCT is not implemented for window functions
 LINE 1: select id, rep, count(distinct rep) over () as reps from sal...
@@ -427,7 +427,7 @@ aggregate in a `WITH` clause and join the single number back.
 `WHERE` and `HAVING` refuse because they run first. Two more clauses refuse for the same reason — a
 row is being written, not read:
 
-```console
+```console runnable
 $ psql -c "update sale set amount = amount where id = 1 returning id, sum(amount) over ()"
 ERROR:  window functions are not allowed in RETURNING
 LINE 1: ...le set amount = amount where id = 1 returning id, sum(amount...
@@ -445,7 +445,7 @@ result into a table, compute it in a subquery or a CTE and update from that.
 Two more refusals come from the shape of the call rather than its position. A window function may
 not be nested inside another:
 
-```console
+```console runnable
 $ psql -c "select sum(sum(amount) over ()) over () from sale"
 ERROR:  window function calls cannot be nested
 LINE 1: select sum(sum(amount) over ()) over () from sale
@@ -455,7 +455,7 @@ LINE 1: select sum(sum(amount) over ()) over () from sale
 And it may not appear inside an aggregate's argument, which is the mirror image of the legal
 `sum(sum(amount)) over ()` from earlier:
 
-```console
+```console runnable
 $ psql -c "select sum(sum(amount) over ()) from sale"
 ERROR:  aggregate function calls cannot contain window function calls
 LINE 1: select sum(sum(amount) over ()) from sale
@@ -468,7 +468,7 @@ finished, and asking for the opposite is asking the server to run the two stages
 
 Finally, the alias you give a window function is not available to the rest of the same select list:
 
-```console
+```console runnable
 $ psql -c "select sum(amount) over () as total, total / 2 from sale limit 1"
 ERROR:  column "total" does not exist
 LINE 1: select sum(amount) over () as total, total / 2 from sale lim...
@@ -483,7 +483,7 @@ once. The fix is the same subquery or CTE as before.
 
 `OVER` needs either parentheses or the name of a window. Nothing else parses:
 
-```console
+```console runnable
 $ psql -c "select id, sum(amount) over from sale"
 ERROR:  syntax error at or near "from"
 LINE 1: select id, sum(amount) over from sale
@@ -496,7 +496,7 @@ LINE 1: select id, sum(amount) over all from sale
 
 The named form puts the definition in a `WINDOW` clause after `HAVING` and refers to it by name:
 
-```console
+```console runnable
 $ psql -c "select id, sum(amount) over w as total from sale window w as () order by id limit 2"
  id | total  
 ----+--------
@@ -513,7 +513,7 @@ statement you can read and one you cannot, and the last lesson of this module is
 
 `explain` shows a window as its own node:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select id, sum(amount) over () from sale"
 WindowAgg
   Window: w1 AS ()
@@ -526,7 +526,7 @@ below it produces the rows; `WindowAgg` passes each one through, adding the colu
 
 With `analyze` it reports what it had to keep:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select id, sum(amount) over () from sale"
 WindowAgg (actual rows=6.00 loops=1)
   Window: w1 AS ()
@@ -542,7 +542,7 @@ which is worth remembering before putting `OVER ()` on a query that returns a mi
 
 Two window functions over the *same* window share the node:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select id, sum(amount) over (), avg(amount) over () from sale"
 WindowAgg
   Window: w1 AS ()
@@ -552,7 +552,7 @@ WindowAgg
 One `WindowAgg`, one pass, both columns. Two *different* windows cannot share, and the plan stacks
 them:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select id, sum(amount) over (), sum(amount) over (order by id) from sale"
 WindowAgg
   Window: w2 AS ()
@@ -571,7 +571,7 @@ those parentheses, and [[explain-and-the-planner]] about reading the rest of the
 Sorting by a window result adds a sort *above* the window, since the values do not exist until it
 has run:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select id, sum(amount) over () as total from sale order by total, id"
 Sort
   Sort Key: (sum(amount) OVER w1), id
@@ -588,7 +588,7 @@ window. That is the evaluation order of the statement, drawn as a tree: scan, wi
 Window functions are in the SQL standard and all three engines here have them. SQLite grew them in
 3.25, MySQL in 8.0, and the simplest form is spelled the same everywhere:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "create table s (id int, amount int); insert into s values (1,10),(2,20),(3,30); select id, amount, sum(amount) over () from s;"
 1|10|60
 2|20|60

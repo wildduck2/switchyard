@@ -36,7 +36,7 @@ everything in this lesson follows from it, including why a graph with a cycle ru
 
 The smallest possible example uses no tables at all:
 
-```console
+```console runnable
 $ psql -c "with recursive n(i) as (select 1 union all select i + 1 from n where i < 5) select * from n"
  i 
 ---
@@ -60,7 +60,7 @@ duplicates, which matters later.
 
 ## A tree
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS node CASCADE" \
   -c "CREATE TABLE node (id int PRIMARY KEY, parent_id int REFERENCES node(id), label text)" \
   -c "INSERT INTO node VALUES (1,NULL,'ana'),(2,1,'bo'),(3,1,'cy'),(4,2,'di'),(5,2,'ed'),(6,4,'fay'),(7,3,'gus')"
@@ -86,7 +86,7 @@ rather than a list.
 The anchor selects the root; the recursive term joins the table to the rows found so far, matching
 each child to its parent. A counter carried through the join gives every row its depth:
 
-```console
+```console runnable
 $ psql -c "with recursive tree as (select id, parent_id, label, 1 as depth from node where parent_id is null union all select c.id, c.parent_id, c.label, t.depth + 1 from node c join tree t on c.parent_id = t.id) select * from tree order by depth, id"
  id | parent_id | label | depth 
 ----+-----------+-------+-------
@@ -107,7 +107,7 @@ other way.
 The depth is just an expression, so it can be used for anything an expression can. Indenting by it
 gives the listing people actually want to look at:
 
-```console
+```console runnable
 $ psql -tA -c "with recursive tree as (select id, label, 1 as depth from node where parent_id is null union all select c.id, c.label, t.depth + 1 from node c join tree t on c.parent_id = t.id) select repeat('  ', depth - 1) || label from tree order by depth, id"
 ana
   bo
@@ -121,7 +121,7 @@ ana
 Ordering by depth gives a level-by-level listing, which is not the same as the order you would draw
 the tree in. For that, carry the path:
 
-```console
+```console runnable
 $ psql -c "with recursive tree as (select id, label, array[id] as path from node where parent_id is null union all select c.id, c.label, t.path || c.id from node c join tree t on c.parent_id = t.id) select id, label, path from tree order by path"
  id | label |   path    
 ----+-------+-----------
@@ -144,7 +144,7 @@ might contain a cycle, which the second half of this lesson does.
 Nothing says the anchor has to be the root. Start at a leaf and join the other way to collect
 ancestors:
 
-```console
+```console runnable
 $ psql -c "with recursive up as (select id, parent_id, label from node where id = 6 union all select p.id, p.parent_id, p.label from node p join up u on p.id = u.parent_id) select * from up"
  id | parent_id | label 
 ----+-----------+-------
@@ -160,7 +160,7 @@ The loop ends at the root, because `ana` has a null parent and nothing joins to 
 
 A subtree is the downward walk with a different anchor:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "with recursive sub as (select id, label from node where id = 2 union all select c.id, c.label from node c join sub s on c.parent_id = s.id) select count(*), string_agg(label, ',' order by id) from sub"
 4|bo,di,ed,fay
 ```
@@ -170,7 +170,7 @@ which is worth saying out loud — once the recursion is done, a recursive CTE i
 
 ## What the plan says
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) with recursive tree as (select id, parent_id, label, 1 as depth from node where parent_id is null union all select c.id, c.parent_id, c.label, t.depth + 1 from node c join tree t on c.parent_id = t.id) select * from tree"
 CTE Scan on tree
   CTE tree
@@ -191,7 +191,7 @@ table. A recursive CTE is always materialized, so `CTE Scan` sits on top and no 
 
 `ANALYZE` puts numbers on the rounds:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) with recursive tree as (select id, parent_id, label, 1 as depth from node where parent_id is null union all select c.id, c.parent_id, c.label, t.depth + 1 from node c join tree t on c.parent_id = t.id) select * from tree"
 CTE Scan on tree (actual rows=7.00 loops=1)
   Storage: Memory  Maximum Storage: 17kB
@@ -220,7 +220,7 @@ wants an index on the parent column, or those rounds get expensive.
 
 A tree cannot loop. A graph can:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS edge CASCADE" \
   -c "CREATE TABLE edge (src text, dst text)" \
   -c "INSERT INTO edge VALUES ('a','b'),('b','c'),('c','a'),('b','d')"
@@ -241,7 +241,7 @@ your patience fills up. Four ways to stop it, in increasing order of precision.
 
 A depth guard, which is blunt but always available:
 
-```console
+```console runnable
 $ psql -c "with recursive walk as (select src, dst, 1 as depth from edge where src = 'a' union all select e.src, e.dst, w.depth + 1 from edge e join walk w on e.src = w.dst where w.depth < 4) select * from walk order by depth, src, dst"
  src | dst | depth 
 -----+-----+-------
@@ -259,7 +259,7 @@ is the cycle, caught mid-lap.
 `UNION` instead of `UNION ALL`, which discards rows it has already produced. If what you want is
 the set of reachable nodes rather than the paths to them, this is the whole answer:
 
-```console
+```console runnable
 $ psql -c "with recursive reach(n) as (select 'a'::text union select e.dst from edge e join reach r on e.src = r.n) select * from reach order by n"
  n 
 ---
@@ -276,7 +276,7 @@ a path in the same CTE and every row is distinct again, and the loop is back to 
 
 A path array, which stops the walk from revisiting a node and keeps the paths:
 
-```console
+```console runnable
 $ psql -c "with recursive walk as (select src, dst, array[src, dst] as path from edge where src = 'a' union all select e.src, e.dst, w.path || e.dst from edge e join walk w on e.src = w.dst where not (e.dst = any(w.path))) select src, dst, path from walk order by path"
  src | dst |  path   
 -----+-----+---------
@@ -292,7 +292,7 @@ already visited, and it is the general solution — any graph, any shape.
 And the `CYCLE` clause, which is the same idea written by the engine. It takes the column to watch,
 a flag column to set, and a column to keep the path in:
 
-```console
+```console runnable
 $ psql -c "with recursive walk as (select src, dst from edge where src = 'a' union all select e.src, e.dst from edge e join walk w on e.src = w.dst) cycle dst set is_cycle using cpath select src, dst, is_cycle from walk order by src, dst"
  src | dst | is_cycle 
 -----+-----+----------
@@ -313,7 +313,7 @@ not optional, and that column is in the CTE's output whether or not you select i
 
 Two clauses give the result a column to order by. Depth first:
 
-```console
+```console runnable
 $ psql -c "with recursive tree as (select id, label from node where parent_id is null union all select c.id, c.label from node c join tree t on c.parent_id = t.id) search depth first by id set ord select id, label from tree order by ord"
  id | label 
 ----+-------
@@ -329,7 +329,7 @@ $ psql -c "with recursive tree as (select id, label from node where parent_id is
 
 Breadth first:
 
-```console
+```console runnable
 $ psql -c "with recursive tree as (select id, label from node where parent_id is null union all select c.id, c.label from node c join tree t on c.parent_id = t.id) search breadth first by id set ord select id, label from tree order by ord"
  id | label 
 ----+-------
@@ -346,7 +346,7 @@ $ psql -c "with recursive tree as (select id, label from node where parent_id is
 The column they set is not an integer, and looking at it explains why each one sorts the way it
 does. Breadth first sets a row of two values, the depth and the key:
 
-```console
+```console runnable
 $ psql -c "with recursive tree as (select id, label from node where parent_id is null union all select c.id, c.label from node c join tree t on c.parent_id = t.id) search breadth first by id set ord select id, label, ord from tree order by ord"
  id | label |  ord  
 ----+-------+-------
@@ -362,7 +362,7 @@ $ psql -c "with recursive tree as (select id, label from node where parent_id is
 
 Depth first sets an array of rows — the keys of every ancestor, then its own:
 
-```console
+```console runnable
 $ psql -c "with recursive tree as (select id, label from node where parent_id is null union all select c.id, c.label from node c join tree t on c.parent_id = t.id) search depth first by id set ord select id, label, ord from tree order by ord"
  id | label |        ord        
 ----+-------+-------------------
@@ -385,7 +385,7 @@ hand-written version is where the off-by-one lives. Both are Postgres 14 and lat
 Forget `RECURSIVE` and the CTE is an ordinary one that mentions a name it cannot see — the same
 error a forward reference gives, with a hint that names the fix:
 
-```console
+```console runnable
 $ psql -c "with n(i) as (select 1 union all select i + 1 from n where i < 3) select * from n"
 ERROR:  relation "n" does not exist
 LINE 1: ...ith n(i) as (select 1 union all select i + 1 from n where i ...
@@ -396,7 +396,7 @@ HINT:  Use WITH RECURSIVE, or re-order the WITH items to remove forward referenc
 
 The recursive term may mention the CTE once, and only once:
 
-```console
+```console runnable
 $ psql -c "with recursive n(i) as (select 1 union all select a.i + 1 from n a, n b where a.i < 3) select * from n"
 ERROR:  recursive reference to query "n" must not appear more than once
 LINE 1: ...) as (select 1 union all select a.i + 1 from n a, n b where ...
@@ -406,7 +406,7 @@ LINE 1: ...) as (select 1 union all select a.i + 1 from n a, n b where ...
 It may not aggregate over it, because an aggregate would need the whole result and only the last
 round is available:
 
-```console
+```console runnable
 $ psql -c "with recursive n(i) as (select 1 union all select max(i) + 1 from n where i < 3) select * from n"
 ERROR:  aggregate functions are not allowed in a recursive query's recursive term
 LINE 1: with recursive n(i) as (select 1 union all select max(i) + 1...
@@ -416,7 +416,7 @@ LINE 1: with recursive n(i) as (select 1 union all select max(i) + 1...
 And it may not reach the CTE through an outer join, which could invent rows the loop would then
 follow:
 
-```console
+```console runnable
 $ psql -c "with recursive n(i) as (select 1 union all select i + 1 from node left join n on true where i < 3) select * from n"
 ERROR:  recursive reference to query "n" must not appear within an outer join
 LINE 1: ...lect 1 union all select i + 1 from node left join n on true ...
@@ -431,12 +431,12 @@ not the whole result. Aggregate and sort outside the CTE, where the rows are all
 
 Both have `WITH RECURSIVE`, with the same anchor-and-term shape:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "with recursive n(i) as (select 1 union all select i + 1 from n where i < 5) select group_concat(i) from n;"
 1,2,3,4,5
 ```
 
-```console
+```console runnable
 $ mysql learner -N -B -e "with recursive n(i) as (select 1 union all select i + 1 from n where i < 5) select group_concat(i) from n;"
 1,2,3,4,5
 ```
@@ -444,7 +444,7 @@ $ mysql learner -N -B -e "with recursive n(i) as (select 1 union all select i + 
 MySQL also has something Postgres does not — a limit on the number of rounds, which turns a missing
 guard into an error rather than a runaway:
 
-```console
+```console runnable
 $ mysql learner -N -B -e "with recursive n(i) as (select 1 union all select i + 1 from n) select max(i) from n;"
 ERROR 3636 (HY000) at line 1: Recursive query aborted after 1001 iterations. Try increasing @@cte_max_recursion_depth to a larger value.
 ```

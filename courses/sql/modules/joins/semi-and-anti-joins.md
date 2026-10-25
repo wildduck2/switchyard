@@ -33,7 +33,7 @@ The joins so far produce pairs. These two produce rows from one side only, decid
 
 The same tables as the rest of the module, including one book whose `author_id` is null — which is the whole story of the second half of this lesson:
 
-```console
+```console runnable
 $ psql -c "select * from books order by id"
  id | author_id | title | year
 ----+-----------+-------+------
@@ -48,14 +48,14 @@ $ psql -c "select * from books order by id"
 
 "Which authors have written at least one book?"
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select (select count(*) from authors a where a.id in (select author_id from books)), (select count(*) from authors a where exists (select 1 from books b where b.author_id = a.id)), (select count(*) from authors a join books b on b.author_id = a.id), (select count(*) from (select distinct a.id from authors a join books b on b.author_id = a.id) x)"
 2|2|3|2
 ```
 
 Three of the four agree. The odd one out is the plain join, which returns 3 because Ana wrote two books and appears twice — it answers "which author-book pairs exist", a different question that happens to look the same when you only select the author's name. `SELECT DISTINCT` patches it back to 2, at the price of sorting or hashing the result to find the duplicates it should not have made.
 
-```console
+```console runnable
 $ psql -tA -c "select name from authors a where exists (select 1 from books b where b.author_id = a.id) order by name"
 ana
 bo
@@ -69,7 +69,7 @@ The `select 1` inside `EXISTS` is a convention, not a requirement. `EXISTS` asks
 
 And you cannot use the inner table's columns outside the subquery, because it is not in the `FROM` clause:
 
-```console
+```console runnable
 $ psql -c "select a.name, b.title from authors a where exists (select 1 from books b where b.author_id = a.id)"
 ERROR:  missing FROM-clause entry for table "b"
 LINE 1: select a.name, b.title from authors a where exists (select 1...
@@ -82,7 +82,7 @@ If you need a column from the other table, you need a real join — and then you
 
 "Which authors have written nothing?"
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select (select count(*) from authors a where a.id not in (select author_id from books)), (select count(*) from authors a where not exists (select 1 from books b where b.author_id = a.id)), (select count(*) from authors a left join books b on b.author_id = a.id where b.id is null), (select count(*) from (select id from authors except select author_id from books) x)"
 0|1|1|1
 ```
@@ -93,7 +93,7 @@ Three say one — Cy — and `NOT IN` says none at all.
 
 `NOT IN` is not broken. It is doing exactly what three-valued logic requires, and the result is still a bug in almost every query that contains it.
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select coalesce((3 not in (1,2,null))::text,'null'), coalesce((3 in (1,2,null))::text,'null'), coalesce((3 not in (1,2))::text,'null')"
 null|null|true
 ```
@@ -104,14 +104,14 @@ The consequence is severe and silent: **if the subquery of a `NOT IN` yields eve
 
 Removing the nulls restores it:
 
-```console
+```console runnable
 $ psql -tA -c "select count(*) from authors a where a.id not in (select author_id from books where author_id is not null)"
 1
 ```
 
 That works, and it is still the wrong habit, because it only works as long as nobody forgets the filter. `NOT EXISTS` has no such failure mode:
 
-```console
+```console runnable
 $ psql -tA -c "select name from authors a where not exists (select 1 from books b where b.author_id = a.id) order by name"
 cy
 ```
@@ -126,7 +126,7 @@ The `LEFT JOIN … WHERE b.id IS NULL` form from the outer-joins lesson is equal
 
 PostgreSQL has real join nodes for both shapes:
 
-```console
+```console runnable
 $ psql -c "explain (costs off) select * from authors a where exists (select 1 from books b where b.author_id = a.id)"
             QUERY PLAN
 -----------------------------------
@@ -138,7 +138,7 @@ $ psql -c "explain (costs off) select * from authors a where exists (select 1 fr
 (5 rows)
 ```
 
-```console
+```console runnable
 $ psql -c "explain (costs off) select * from authors a where not exists (select 1 from books b where b.author_id = a.id)"
             QUERY PLAN
 -----------------------------------
@@ -154,7 +154,7 @@ A semi join stops scanning a left row's matches as soon as it finds one, and an 
 
 `IN` gets the same treatment — the planner recognises the shape, not the keyword:
 
-```console
+```console runnable
 $ psql -c "explain (costs off) select * from authors a where a.id in (select author_id from books)"
               QUERY PLAN
 ---------------------------------------
@@ -168,7 +168,7 @@ $ psql -c "explain (costs off) select * from authors a where a.id in (select aut
 
 `NOT IN` does not:
 
-```console
+```console runnable
 $ psql -c "explain (costs off) select * from authors a where a.id not in (select author_id from books)"
                       QUERY PLAN
 ------------------------------------------------------
@@ -183,7 +183,7 @@ No anti join node. Because of the null rule, the planner cannot treat `NOT IN` a
 
 The `LEFT JOIN … IS NULL` form is correct but also misses the node:
 
-```console
+```console runnable
 $ psql -c "explain (costs off) select a.* from authors a left join books b on b.author_id = a.id where b.id is null"
             QUERY PLAN
 -----------------------------------
@@ -202,14 +202,14 @@ A full outer-style join, every pair built, then a filter that throws most of the
 
 Both agree about the semi join, the anti join, and the null:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "create table a (id int); create table b (aid int); insert into a values (1),(2),(3); insert into b values (1),(1),(2),(null); select count(*) from a where id in (select aid from b); select count(*) from a where id not in (select aid from b); select count(*) from a where not exists (select 1 from b where b.aid = a.id);"
 2
 0
 1
 ```
 
-```console
+```console runnable
 $ mysql learner -N -B -e "create table a3 (id int); create table b3 (aid int); insert into a3 values (1),(2),(3); insert into b3 values (1),(1),(2),(null); select count(*) from a3 where id in (select aid from b3); select count(*) from a3 where id not in (select aid from b3); select count(*) from a3 where not exists (select 1 from b3 where b3.aid = a3.id); drop table a3; drop table b3;"
 2
 0

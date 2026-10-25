@@ -30,7 +30,7 @@ The last lesson was about what a group is. This one is about what you can ask of
 
 Six readings from three sites, with one missing temperature and one missing flag:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS reading CASCADE" \
   -c "CREATE TABLE reading (id int PRIMARY KEY, site text, taken date, temp numeric(5,2), ok boolean, flags int)" \
   -c "INSERT INTO reading VALUES (1,'alpha','2026-03-01',12.50,true,1),(2,'alpha','2026-03-02',14.00,true,3),(3,'alpha','2026-03-03',NULL,false,2),(4,'beta','2026-03-01',8.25,true,5),(5,'beta','2026-03-02',9.75,NULL,4),(6,'gamma','2026-03-01',20.00,false,4)"
@@ -49,7 +49,7 @@ $ psql -c "select * from reading order by id"
 
 ## The five
 
-```console
+```console runnable
 $ psql -c "select count(*) as n, count(temp) as temps, sum(temp), avg(temp), min(temp), max(temp) from reading"
  n | temps |  sum  |         avg         | min  |  max
 ---+-------+-------+---------------------+------+-------
@@ -63,21 +63,21 @@ Six rows, five temperatures, and every one of the four value aggregates computed
 
 `min` and `max` work on anything with an ordering, not only numbers:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select min(site), max(site), min(taken), max(taken) from reading"
 alpha|gamma|2026-03-01|2026-03-03
 ```
 
 Text by collation, dates by date. They are not `greatest` and `least`, which compare several values *within one row* and are a different kind of function entirely:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select greatest(1,5,3), least(1,5,3)"
 5|1
 ```
 
 Passing two columns to `max` says so plainly:
 
-```console
+```console runnable
 $ psql -c "select max(temp, flags) from reading"
 ERROR:  function max(numeric, integer) does not exist
 LINE 1: select max(temp, flags) from reading
@@ -87,7 +87,7 @@ HINT:  No function matches the given name and argument types. You might need to 
 
 ## What they return for nothing
 
-```console
+```console runnable
 $ psql -c "select count(*), count(temp), sum(temp), avg(temp), min(temp), max(temp) from reading where site = 'delta'"
  count | count | sum | avg | min | max
 -------+-------+-----+-----+-----+-----
@@ -97,14 +97,14 @@ $ psql -c "select count(*), count(temp), sum(temp), avg(temp), min(temp), max(te
 
 No site is called `delta`, so the group is empty, and that single row is the implicit group from the last lesson. **The two counts are zero; everything else is null.**
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select count(*) is null, sum(temp) is null, avg(temp) is null, min(temp) is null, max(temp) is null from reading where site = 'delta'"
 f|t|t|t|t
 ```
 
 A sum of no numbers being null rather than zero surprises people every time. The argument for it is that a sum of nothing is not a known quantity of nothing, and SQL declines to invent one. The argument against is every financial report ever written, which is why `coalesce` is standard equipment around a sum:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select coalesce(sum(temp),0), count(*) from reading where site = 'delta'"
 0|0
 ```
@@ -113,7 +113,7 @@ Note that this only rescues an *empty* group. A group that does not exist at all
 
 ## Types, and the division that goes wrong
 
-```console
+```console runnable
 $ psql -c "select pg_typeof(count(*)) as c, pg_typeof(sum(flags)) as sum_int, pg_typeof(avg(flags)) as avg_int, pg_typeof(sum(temp)) as sum_num, pg_typeof(min(site)) as min_text, pg_typeof(max(taken)) as max_date from reading"
    c    | sum_int | avg_int | sum_num | min_text | max_date
 --------+---------+---------+---------+----------+----------
@@ -125,7 +125,7 @@ Three rules worth memorising. `count` always returns `bigint`, whatever it count
 
 The `bigint` from `count` is what breaks an average written by hand:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select sum(flags), count(*), sum(flags)/count(*), round(sum(flags)::numeric/count(*),4) from reading"
 19|6|3|3.1667
 ```
@@ -136,7 +136,7 @@ Nineteen over six is three, because both operands are `bigint` and integer divis
 
 Site `alpha` has three rows and two temperatures:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select sum(temp), count(temp), count(*), round(avg(temp),4), round(sum(temp)/count(*),4) from reading where site = 'alpha'"
 26.50|2|3|13.2500|8.8333
 ```
@@ -145,7 +145,7 @@ $ psql -tA -F '|' -c "select sum(temp), count(temp), count(*), round(avg(temp),4
 
 ## DISTINCT inside an aggregate
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select sum(flags), sum(distinct flags), count(flags), count(distinct flags) from reading"
 19|15|6|5
 ```
@@ -154,7 +154,7 @@ The flags are 1, 3, 2, 5, 4, 4. Summing them gives 19; summing the five distinct
 
 ## Booleans and bits
 
-```console
+```console runnable
 $ psql -c "select site, bool_and(ok), bool_or(ok), count(ok) from reading group by site order by site"
  site  | bool_and | bool_or | count
 -------+----------+---------+-------
@@ -168,14 +168,14 @@ $ psql -c "select site, bool_and(ok), bool_or(ok), count(ok) from reading group 
 
 Look at `beta`: `bool_and` says true, and the count says it saw one value. The other `beta` row has no `ok` at all, and was skipped like any null. **A `bool_and` of true does not mean every row passed; it means every row that had an answer passed.** Compare the two counts when that distinction matters:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select bool_and(ok), bool_or(ok), every(ok), count(ok), count(*) from reading"
 f|t|f|5|6
 ```
 
 The bit aggregates fold the group with the bitwise operators:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select bit_and(flags), bit_or(flags), bit_xor(flags) from reading"
 0|7|5
 ```
@@ -184,7 +184,7 @@ $ psql -tA -F '|' -c "select bit_and(flags), bit_or(flags), bit_xor(flags) from 
 
 ## Spread
 
-```console
+```console runnable
 $ psql -c "select round(stddev_samp(temp),4) as s_samp, round(stddev_pop(temp),4) as s_pop, round(var_samp(temp),4) as v_samp, round(var_pop(temp),4) as v_pop from reading"
  s_samp | s_pop  | v_samp  |  v_pop
 --------+--------+---------+---------
@@ -196,7 +196,7 @@ The `_samp` forms divide by n minus one and treat the rows as a sample of someth
 
 The difference bites hardest at one row:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select stddev_samp(temp) is null, stddev_pop(temp), var_samp(temp) is null from reading where site = 'gamma'"
 t|0|t
 ```
@@ -207,7 +207,7 @@ A sample standard deviation of one observation is null, because dividing by n mi
 
 These take their ordering outside the parentheses, in a `WITHIN GROUP` clause, which is what makes them *ordered-set* aggregates:
 
-```console
+```console runnable
 $ psql -c "select percentile_cont(0.5) within group (order by temp) as med_cont, percentile_disc(0.5) within group (order by temp) as med_disc, mode() within group (order by site) as commonest from reading"
  med_cont | med_disc | commonest
 ----------+----------+-----------
@@ -221,7 +221,7 @@ $ psql -c "select percentile_cont(0.5) within group (order by temp) as med_cont,
 
 Asking for several percentiles at once takes an array and returns one:
 
-```console
+```console runnable
 $ psql -tA -c "select percentile_cont(array[0.25,0.5,0.75]) within group (order by temp) from reading"
 {9.75,12.5,14}
 ```
@@ -232,7 +232,7 @@ There is no `median` function in PostgreSQL. `percentile_cont(0.5) WITHIN GROUP 
 
 An aggregate normally reads everything in the group. `min` and `max` over a single indexed column are the exception, because the answer is at one end of the index. The table here has six rows, so the planner correctly ignores the index; turning the alternative off shows the shape it would use:
 
-```console
+```console runnable
 $ psql -c "CREATE INDEX reading_temp_idx ON reading (temp)"
 CREATE INDEX
 $ psql -tAq -c "set enable_seqscan = off" -c "explain select max(temp) from reading"
@@ -249,7 +249,7 @@ The `Limit` over a backward index scan is the whole computation: read the last e
 
 The error is the ordinary function-resolution one:
 
-```console
+```console runnable
 $ psql -c "select avg(taken) from reading"
 ERROR:  function avg(date) does not exist
 LINE 1: select avg(taken) from reading

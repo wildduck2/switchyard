@@ -52,7 +52,7 @@ $ sqlite3 --version
 
 Open a database that does not exist yet, then leave it again:
 
-```console
+```console runnable
 $ sqlite3 notes.db
 SQLite version 3.46.1 2024-08-13 09:16:08
 Enter ".help" for usage hints.
@@ -67,7 +67,7 @@ The shell greeted you, took one command and left, and `ls` still prints nothing.
 
 Open it again and do some work. This is the shell being interactive, so the fence below is a transcript to read rather than a block to run — the next section shows the forms you can paste:
 
-```console
+```console runnable
 $ sqlite3 notes.db
 SQLite version 3.46.1 2024-08-13 09:16:08
 Enter ".help" for usage hints.

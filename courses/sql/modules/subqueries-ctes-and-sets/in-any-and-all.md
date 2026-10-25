@@ -34,7 +34,7 @@ subquery unless you are certain the column cannot be null, and reach for `NOT EX
 
 Five parts and a list of recalled codes, one of which was never filled in.
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS item CASCADE" -c "DROP TABLE IF EXISTS flagged CASCADE" \
   -c "CREATE TABLE item (id int PRIMARY KEY, sku text, qty int)" \
   -c "INSERT INTO item VALUES (1,'aa',5),(2,'bb',12),(3,'cc',7),(4,'dd',3),(5,'ee',20)" \
@@ -65,7 +65,7 @@ That blank third row is the null. Remember it.
 
 With a parenthesised list:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select id, sku from item where sku in ('bb','dd') order by id"
 2|bb
 4|dd
@@ -74,7 +74,7 @@ $ psql -tA -F '|' -c "select id, sku from item where sku in ('bb','dd') order by
 `IN` is defined as `= ANY`. The two are the same operation, and `ANY` additionally accepts an array
 where `IN` takes a comma-separated list:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select id, sku from item where sku = any (array['bb','dd']) order by id"
 2|bb
 4|dd
@@ -83,7 +83,7 @@ $ psql -tA -F '|' -c "select id, sku from item where sku = any (array['bb','dd']
 That distinction is worth knowing because the two syntaxes are not interchangeable. Handing `IN` an
 array compares a text against a text array and there is no such operator:
 
-```console
+```console runnable
 $ psql -c "select 1 from item where sku in (array['bb'])"
 ERROR:  operator does not exist: text = text[]
 LINE 1: select 1 from item where sku in (array['bb'])
@@ -97,7 +97,7 @@ length changes with the input.
 
 Against a subquery, `IN` reads the same way:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select id, sku from item where sku in (select sku from flagged) order by id"
 2|bb
 4|dd
@@ -108,20 +108,20 @@ negate it.
 
 ## NOT IN, and the row that disappears
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select id, sku from item where sku not in (select sku from flagged) order by id"
 ```
 
 Nothing. Not an error, not a warning, just an empty result where `aa`, `cc` and `ee` should be:
 
-```console
+```console runnable
 $ psql -tA -c "select count(*) from item where sku not in (select sku from flagged)"
 0
 ```
 
 The same happens with a literal list:
 
-```console
+```console runnable
 $ psql -tA -c "select count(*) from item where sku not in ('bb', null)"
 0
 ```
@@ -145,7 +145,7 @@ member, and that one is discarded because the condition is false.
 The positive form survives because `OR` behaves differently. `x IN (a, b, c)` is
 `x = a OR x = b OR x = c`, and true OR unknown is true — a real match wins over an unknown:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select 'aa' in ('bb', null), ('aa' in ('bb', null)) is null, 'bb' in ('bb', null), 'aa' not in ('bb', null) is null"
 |t|t|t
 ```
@@ -159,7 +159,7 @@ answer true once a null is in the set.
 
 Exclude the nulls from the subquery, if that is what you mean:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select id, sku from item where sku not in (select sku from flagged where sku is not null) order by id"
 1|aa
 3|cc
@@ -168,7 +168,7 @@ $ psql -tA -F '|' -c "select id, sku from item where sku not in (select sku from
 
 Or use `NOT EXISTS`, which asks a different question and is not affected:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select id, sku from item i where not exists (select 1 from flagged f where f.sku = i.sku) order by id"
 1|aa
 3|cc
@@ -187,7 +187,7 @@ two.
 
 `<> ALL` is the same thing as `NOT IN`, written out, with the same problem:
 
-```console
+```console runnable
 $ psql -tA -c "select count(*) from item where sku <> all (select sku from flagged)"
 0
 ```
@@ -197,7 +197,7 @@ $ psql -tA -c "select count(*) from item where sku <> all (select sku from flagg
 Both keywords attach to any comparison operator, not just equality. `> ANY` is true when the value
 beats at least one member of the set; `> ALL` is true when it beats every one.
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select id, sku, qty from item where qty > any (select qty from item where qty < 10) order by id"
 1|aa|5
 2|bb|12
@@ -208,7 +208,7 @@ $ psql -tA -F '|' -c "select id, sku, qty from item where qty > any (select qty 
 The set here is the quantities below ten, which are 5, 7 and 3. Everything above 3 qualifies, so
 only `dd` with 3 is left out.
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select id, sku, qty from item where qty > all (select qty from item where qty < 10) order by id"
 2|bb|12
 5|ee|20
@@ -221,7 +221,7 @@ recognising because the aggregate form is often clearer and usually plans better
 `SOME` is an exact synonym for `ANY`. It exists because the standard thought `ANY` read ambiguously
 in English:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select 5 = some (array[1,5,9]), 5 = any (array[1,5,9]), 5 <> all (array[1,2,3])"
 t|t|t
 ```
@@ -234,7 +234,7 @@ back unknown when nothing else decided it.
 
 All four forms have a defined answer when the set has no members, and two of them surprise people:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select 1 in (select 1 where false), 1 not in (select 1 where false), 1 > all (select 1 where false), 1 > any (select 1 where false)"
 f|t|t|f
 ```
@@ -245,7 +245,7 @@ Reading across: `IN` an empty set is false, `NOT IN` an empty set is true, `> AL
 The `ALL` result is vacuous truth — every member of an empty set satisfies any condition you like,
 because there is no member to violate it. The same holds for the other operators:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select 1 = all (select 2 where false), 1 <> all (select 2 where false), 1 < all (select 2 where false)"
 t|t|t
 ```
@@ -261,7 +261,7 @@ that difference is the main reason to reach for it when you only want a membersh
 
 Add a second `bb` to the flagged list:
 
-```console
+```console runnable
 $ psql -q -c "INSERT INTO flagged VALUES ('bb')"
 $ psql -tA -F '|' -c "select i.id, i.sku from item i join flagged f on f.sku = i.sku order by i.id"
 2|bb
@@ -282,7 +282,7 @@ The names in the plan say which question is being answered. `IN` against a subqu
 **semi join**, which is a join that stops looking after the first match and emits each left row at
 most once:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select i.id from item i where i.sku in (select sku from flagged)"
 Hash Semi Join
   Hash Cond: (i.sku = flagged.sku)
@@ -294,7 +294,7 @@ Hash Semi Join
 `EXISTS` with the same correlated condition produces exactly the same node, which is the clearest
 possible evidence that the two are the same question written twice:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select i.id from item i where exists (select 1 from flagged f where f.sku = i.sku)"
 Hash Semi Join
   Hash Cond: (i.sku = f.sku)
@@ -306,7 +306,7 @@ Hash Semi Join
 `NOT EXISTS` becomes an **anti join**, the mirror image, emitting a left row exactly when the right
 side had no match:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select i.id from item i where not exists (select 1 from flagged f where f.sku = i.sku)"
 Hash Anti Join
   Hash Cond: (i.sku = f.sku)
@@ -317,7 +317,7 @@ Hash Anti Join
 
 And `NOT IN` gets neither:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select i.id from item i where i.sku not in (select sku from flagged)"
 Seq Scan on item i
   Filter: (NOT (ANY (sku = (hashed SubPlan 1).col1)))

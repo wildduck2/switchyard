@@ -45,7 +45,7 @@ of the order column, or peer groups.
 The fixture has eight rows, with a tie at day 2 and another at day 9, and gaps between days 2 and 5
 and between days 6 and 9. Every one of those features is there to make a frame visible.
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS ev CASCADE" \
     -c "CREATE TABLE ev (id int primary key, day int, at date, v int)" \
     -c "INSERT INTO ev VALUES (1,1,'2026-01-01',10),(2,2,'2026-01-02',20),(3,2,'2026-01-02',30),(4,5,'2026-01-05',40),(5,6,'2026-01-06',50),(6,9,'2026-01-09',60),(7,9,'2026-01-09',70),(8,10,'2026-01-10',80)" \
@@ -71,7 +71,7 @@ The eight values add up to `360`.
 With no `ORDER BY` in the window, the default frame is
 `RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING` — the whole partition:
 
-```console
+```console runnable
 $ psql -c "select id, day, v, sum(v) over () as s from ev order by id"
  id | day | v  |  s  
 ----+-----+----+-----
@@ -91,7 +91,7 @@ Add an `ORDER BY` and the default becomes
 — except that `CURRENT ROW` in `RANGE` mode does not mean this row. It means *the last row that
 compares equal to this one*:
 
-```console
+```console runnable
 $ psql -c "select id, day, v, sum(v) over (order by day) as s from ev order by day, id"
  id | day | v  |  s  
 ----+-----+----+-----
@@ -110,7 +110,7 @@ Rows 2 and 3 both show `60`, which is `10 + 20 + 30`: each of them sees the othe
 peers on day 2. Rows 6 and 7 both show `280`. Writing that frame out by hand gives the identical
 result, which is the point:
 
-```console
+```console runnable
 $ psql -c "select id, day, v, sum(v) over (order by day range between unbounded preceding and current row) as s from ev order by day, id"
  id | day | v  |  s  
 ----+-----+----+-----
@@ -129,7 +129,7 @@ $ psql -c "select id, day, v, sum(v) over (order by day range between unbounded 
 
 Change one word and the frame counts rows instead of comparing values:
 
-```console
+```console runnable
 $ psql -c "select id, day, v, sum(v) over (order by day rows between unbounded preceding and current row) as s from ev order by day, id"
  id | day | v  |  s  
 ----+-----+----+-----
@@ -154,7 +154,7 @@ that keeps working when the duplicates are genuine.
 
 The same distinction turns up wherever an aggregate is read as *so far*:
 
-```console
+```console runnable
 $ psql -c "select id, day, v, max(v) over (order by day rows between unbounded preceding and current row) as running_max, max(v) over () as overall from ev order by day, id"
  id | day | v  | running_max | overall 
 ----+-----+----+-------------+---------
@@ -177,7 +177,7 @@ function, same column, two frames.
 `1 PRECEDING AND CURRENT ROW` means three different things in the three modes. One statement shows
 all of them:
 
-```console
+```console runnable
 $ psql -c "select id, day, v, sum(v) over (order by day rows between 1 preceding and current row) as by_rows, sum(v) over (order by day range between 1 preceding and current row) as by_range, sum(v) over (order by day groups between 1 preceding and current row) as by_groups from ev order by day, id"
  id | day | v  | by_rows | by_range | by_groups 
 ----+-----+----+---------+----------+-----------
@@ -213,7 +213,7 @@ The rule to carry away:
 
 A frame with offsets on both sides follows the current row along:
 
-```console
+```console runnable
 $ psql -c "select id, day, v, sum(v) over (order by day rows between 1 preceding and 1 following) as s from ev order by day, id"
  id | day | v  |  s  
 ----+-----+----+-----
@@ -234,7 +234,7 @@ it is clipped at the ends of the partition.
 
 The same frame under `avg` is a moving average:
 
-```console
+```console runnable
 $ psql -c "select id, v, round(avg(v) over (order by day rows between 1 preceding and 1 following), 2) as m from ev order by day, id"
  id | v  |   m   
 ----+----+-------
@@ -255,7 +255,7 @@ constant three is what makes the ends come out right, and `avg` does that for yo
 
 A frame can also start at the current row and run to the end, which gives the total still to come:
 
-```console
+```console runnable
 $ psql -c "select id, day, v, sum(v) over (order by day rows between current row and unbounded following) as s from ev order by day, id"
  id | day | v  |  s  
 ----+-----+----+-----
@@ -272,7 +272,7 @@ $ psql -c "select id, day, v, sum(v) over (order by day rows between current row
 
 And both ends can sit on the same side, which picks out one row rather than a range:
 
-```console
+```console runnable
 $ psql -c "select id, v, sum(v) over (order by day rows between 2 preceding and 2 preceding) as s from ev order by day, id"
  id | v  | s  
 ----+----+----
@@ -294,7 +294,7 @@ ends.)
 
 Two shorthands save typing. A frame clause with a start and no `BETWEEN` ends at the current row:
 
-```console
+```console runnable
 $ psql -c "select id, v, sum(v) over (order by day rows 1 preceding) as a, sum(v) over (order by day rows unbounded preceding) as b from ev order by day, id limit 4"
  id | v  | a  |  b  
 ----+----+----+-----
@@ -313,7 +313,7 @@ the running total. The long form is worth writing anyway in anything someone els
 In `RANGE` mode an offset is added to and subtracted from the order column's value, so the frame is
 a window in the data rather than in the row sequence:
 
-```console
+```console runnable
 $ psql -c "select id, day, v, sum(v) over (order by day range between 1 preceding and 1 following) as s from ev order by day, id"
  id | day | v  |  s  
 ----+-----+----+-----
@@ -335,7 +335,7 @@ to 11 contain the same three rows. The gaps did the work — no row is in anothe
 
 Widen it and watch the frames merge:
 
-```console
+```console runnable
 $ psql -c "select id, day, v, sum(v) over (order by day range between 3 preceding and current row) as s from ev order by day, id"
  id | day | v  |  s  
 ----+-----+----+-----
@@ -352,7 +352,7 @@ $ psql -c "select id, day, v, sum(v) over (order by day range between 3 precedin
 
 The real use of a value range is time. On a `date` column the offset is an `interval`:
 
-```console
+```console runnable
 $ psql -c "select id, at, v, sum(v) over (order by at range between interval '1 day' preceding and current row) as s from ev order by at, id"
  id |     at     | v  |  s  
 ----+------------+----+-----
@@ -371,7 +371,7 @@ That is a two-day trailing total, and it is correct across the gaps: the 5th see
 because the 4th has no rows, while the 10th sees both of the 9th's rows and its own. A wider span
 is the same statement with a bigger interval:
 
-```console
+```console runnable
 $ psql -c "select id, at, v, sum(v) over (order by at range between interval '4 days' preceding and current row) as s from ev order by at, id"
  id |     at     | v  |  s  
 ----+------------+----+-----
@@ -392,7 +392,7 @@ the days that are missing from the data, which is exactly what a trailing total 
 An offset `RANGE` frame has two requirements. There must be exactly one `ORDER BY` column, because
 the offset has to be added to something unambiguous:
 
-```console
+```console runnable
 $ psql -c "select id, sum(v) over (range between 1 preceding and 1 following) from ev"
 ERROR:  RANGE with offset PRECEDING/FOLLOWING requires exactly one ORDER BY column
 LINE 1: select id, sum(v) over (range between 1 preceding and 1 foll...
@@ -405,7 +405,7 @@ LINE 1: select id, sum(v) over (order by day, id range between 1 pre...
 
 And that column's type must support the arithmetic:
 
-```console
+```console runnable
 $ psql -c "select id, sum(v) over (order by at::text range between 1 preceding and current row) from ev"
 ERROR:  RANGE with offset PRECEDING/FOLLOWING is not supported for column type text
 LINE 1: ... id, sum(v) over (order by at::text range between 1 precedin...
@@ -420,7 +420,7 @@ default — it compares rather than adds, so any orderable type and any number o
 `GROUPS` counts distinct values of the order column, which is useful when the data has ties you want
 to treat as single steps:
 
-```console
+```console runnable
 $ psql -c "select id, day, v, sum(v) over (order by day groups between 1 preceding and current row) as s from ev order by day, id"
  id | day | v  |  s  
 ----+-----+----+-----
@@ -442,7 +442,7 @@ what you mean, `GROUPS` is the mode that says it.
 
 Peers also explain a pair of counts worth keeping in mind:
 
-```console
+```console runnable
 $ psql -c "select id, day, count(*) over (order by day rows between unbounded preceding and current row) as nth, count(*) over (order by day) as through_peers from ev order by day, id"
  id | day | nth | through_peers 
 ----+-----+-----+---------------
@@ -461,7 +461,7 @@ $ psql -c "select id, day, count(*) over (order by day rows between unbounded pr
 rows through the end of the peer group — which is exactly what `rank` does, as the next lesson
 shows. And the size of a peer group itself is a partition, not a frame:
 
-```console
+```console runnable
 $ psql -c "select id, day, count(*) over (partition by day) as peers from ev order by day, id"
  id | day | peers 
 ----+-----+-------
@@ -482,7 +482,7 @@ An exclusion removes rows from the frame after the start and end have been worke
 four forms, and they are easiest to read over the whole partition, where the unexcluded answer is
 always `360`:
 
-```console
+```console runnable
 $ psql -c "select id, day, v, sum(v) over (order by day rows between unbounded preceding and unbounded following exclude current row) as s from ev order by day, id"
  id | day | v  |  s  
 ----+-----+----+-----
@@ -501,7 +501,7 @@ $ psql -c "select id, day, v, sum(v) over (order by day rows between unbounded p
 *everybody else* aggregate, and it is the shortest way to write "how does this row compare with the
 rest":
 
-```console
+```console runnable
 $ psql -c "select id, v, round(avg(v) over (order by day rows between unbounded preceding and unbounded following exclude current row), 2) as others from ev order by day, id"
  id | v  | others 
 ----+----+--------
@@ -521,7 +521,7 @@ Each `others` is the average of the other seven rows — `350/7` is `50.00` for 
 
 `EXCLUDE GROUP` drops the current row and all its peers:
 
-```console
+```console runnable
 $ psql -c "select id, day, v, sum(v) over (order by day rows between unbounded preceding and unbounded following exclude group) as s from ev order by day, id"
  id | day | v  |  s  
 ----+-----+----+-----
@@ -542,7 +542,7 @@ agree — row 1 shows `350` in both.
 
 `EXCLUDE TIES` is the opposite half: it drops the peers but keeps the current row:
 
-```console
+```console runnable
 $ psql -c "select id, day, v, sum(v) over (order by day rows between unbounded preceding and unbounded following exclude ties) as s from ev order by day, id"
  id | day | v  |  s  
 ----+-----+----+-----
@@ -562,7 +562,7 @@ is unaffected and shows the full `360`.
 
 `EXCLUDE NO OTHERS` is the default, spelled out:
 
-```console
+```console runnable
 $ psql -c "select id, day, v, sum(v) over (order by day rows between unbounded preceding and unbounded following exclude no others) as s from ev order by day, id"
  id | day | v  |  s  
 ----+-----+----+-----
@@ -579,7 +579,7 @@ $ psql -c "select id, day, v, sum(v) over (order by day rows between unbounded p
 
 An exclusion works on any frame, not only the unbounded one:
 
-```console
+```console runnable
 $ psql -c "select id, day, v, sum(v) over (order by day range between unbounded preceding and current row exclude current row) as s from ev order by day, id"
  id | day | v  |  s  
 ----+-----+----+-----
@@ -599,7 +599,7 @@ rows 1 to 3 minus itself: `10 + 30 = 40`.
 
 The exclusion is part of the frame clause, so there has to be a frame clause for it to be part of:
 
-```console
+```console runnable
 $ psql -c "select id, sum(v) over (order by day exclude current row) from ev"
 ERROR:  syntax error at or near "exclude"
 LINE 1: select id, sum(v) over (order by day exclude current row) fr...
@@ -613,7 +613,7 @@ Write the default frame out —
 
 A frame is always measured inside the current partition and never reaches past its edges:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS p2 CASCADE" \
     -c "CREATE TABLE p2 (g text, id int, v int)" \
     -c "INSERT INTO p2 VALUES ('a',1,10),('a',2,20),('b',3,30),('b',4,40)"
@@ -630,7 +630,7 @@ $ psql -c "select g, id, v, sum(v) over (partition by g order by id rows between
 Row 2 of group `a` has a following row in the table — row 3 — but not in its partition, so its frame
 stops at `30`. Asking for a frame larger than the partition is not an error; it is clipped:
 
-```console
+```console runnable
 $ psql -c "select g, id, v, sum(v) over (partition by g order by id rows between 5 preceding and 5 following) as s from p2 order by g, id"
  g | id | v  | s  
 ---+----+----+----
@@ -647,7 +647,7 @@ The frame decides how many rows the window node has to keep in its tuplestore, a
 reports it. Twenty thousand rows, ordered by the primary key so there is no sort to confuse the
 picture:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS big CASCADE" \
     -c "CREATE TABLE big (id int primary key, grp int, n int)" \
     -c "INSERT INTO big SELECT g, g % 50, g FROM generate_series(1,20000) g" \
@@ -665,7 +665,7 @@ Aggregate (actual rows=1.00 loops=1)
 Move the end of the frame to the end of the partition and nothing can be released until everything
 has been read:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select max(r) from (select sum(n) over (order by id rows between unbounded preceding and unbounded following) as r from big) s"
 Aggregate (actual rows=1.00 loops=1)
   ->  WindowAgg (actual rows=20000.00 loops=1)
@@ -678,7 +678,7 @@ Aggregate (actual rows=1.00 loops=1)
 `882kB` — the whole result, the same figure `OVER ()` produced in the last lesson, and for the same
 reason. A *moving* frame is cheap again, however wide, because only its own width has to be held:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select max(r) from (select sum(n) over (order by id rows between 10 preceding and 10 following) as r from big) s"
 Aggregate (actual rows=1.00 loops=1)
   ->  WindowAgg (actual rows=20000.00 loops=1)
@@ -691,7 +691,7 @@ Aggregate (actual rows=1.00 loops=1)
 `17kB` for a twenty-one row frame. The same holds for the `RANGE` version, which has to compare
 values rather than count but still only buffers what the frame covers:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) select max(r) from (select sum(n) over (order by id range between 10 preceding and 10 following) as r from big) s"
 Aggregate (actual rows=1.00 loops=1)
   ->  WindowAgg (actual rows=20000.00 loops=1)
@@ -706,7 +706,7 @@ So the expensive frames are the ones that have to see the future: anything endin
 the `Storage` line reads `Disk` instead of `Memory` and the figure is what was written out —
 the same `work_mem` story as a sort, and [[query-tuning]] has the levers.
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS big CASCADE" -c "DROP TABLE IF EXISTS p2 CASCADE"
 ```
 
@@ -714,7 +714,7 @@ $ psql -q -c "DROP TABLE IF EXISTS big CASCADE" -c "DROP TABLE IF EXISTS p2 CASC
 
 The `Window:` line prints the frame whenever it is not the default:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select id, sum(v) over (order by day rows between 1 preceding and 1 following) from ev"
 WindowAgg
   Window: w1 AS (ORDER BY day ROWS BETWEEN '1'::bigint PRECEDING AND '1'::bigint FOLLOWING)
@@ -726,7 +726,7 @@ WindowAgg
 The offsets appear as typed constants — `'1'::bigint` for `ROWS`, since a row offset is a count —
 and an exclusion is printed too:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select id, sum(v) over (order by day rows between unbounded preceding and unbounded following exclude ties) from ev"
 WindowAgg
   Window: w1 AS (ORDER BY day ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING EXCLUDE TIES)
@@ -737,7 +737,7 @@ WindowAgg
 
 The default frame is not printed at all:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select id, sum(v) over (order by day) from ev"
 WindowAgg
   Window: w1 AS (ORDER BY day)
@@ -754,7 +754,7 @@ repeats itself*.
 
 A frame start cannot come after its end, and the message names the clash:
 
-```console
+```console runnable
 $ psql -c "select id, sum(v) over (order by day rows between 1 following and current row) from ev"
 ERROR:  frame starting from following row cannot have preceding rows
 LINE 1: ...) over (order by day rows between 1 following and current ro...
@@ -764,14 +764,14 @@ LINE 1: ...) over (order by day rows between 1 following and current ro...
 An offset is a distance, so it may not be negative — write `FOLLOWING` instead of a negative
 `PRECEDING`:
 
-```console
+```console runnable
 $ psql -c "select id, sum(v) over (order by day rows between -1 preceding and current row) from ev"
 ERROR:  frame starting offset must not be negative
 ```
 
 And the start may not be `UNBOUNDED FOLLOWING`, which would be the end of the partition:
 
-```console
+```console runnable
 $ psql -c "select id, sum(v) over (order by day rows between unbounded following and unbounded following) from ev"
 ERROR:  frame start cannot be UNBOUNDED FOLLOWING
 LINE 1: select id, sum(v) over (order by day rows between unbounded ...
@@ -782,7 +782,7 @@ LINE 1: select id, sum(v) over (order by day rows between unbounded ...
 
 SQLite implements the whole frame clause, including `GROUPS` and `EXCLUDE`:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "create table e (d int, v int); insert into e values (1,10),(2,20),(2,30),(5,40); select d, v, sum(v) over (order by d rows between unbounded preceding and current row), sum(v) over (order by d) from e order by d;"
 1|10|10|10
 2|20|30|60
@@ -799,7 +799,7 @@ The same `ROWS` against default-`RANGE` difference, the same `GROUPS` arithmetic
 *everybody else* sum. MySQL 8.4 has `ROWS` and `RANGE` with the same defaults, but neither of the
 two newer forms:
 
-```console
+```console runnable
 $ mysql learner -N -B -e "drop table if exists e; create table e (d int, v int); insert into e values (1,10),(2,20),(2,30),(5,40); select d, v, sum(v) over (order by d rows between unbounded preceding and current row), sum(v) over (order by d) from e order by d; drop table e;"
 1	10	10	10
 2	20	30	60

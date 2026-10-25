@@ -35,7 +35,7 @@ way to impose an order that is not alphabetical or numeric.
 
 On its own, `VALUES` is already a complete query:
 
-```console
+```console runnable
 $ psql -c "values (1,'bolt'),(2,'nut'),(3,'washer')"
  column1 | column2 
 ---------+---------
@@ -49,7 +49,7 @@ No `SELECT` needed, and the columns are called `column1`, `column2` and so on, b
 the statement gave them names. In a `FROM` clause you can, with an alias that names the table and
 its columns at once:
 
-```console
+```console runnable
 $ psql -c "select * from (values (1,'bolt'),(2,'nut')) as part (id, name)"
  id | name 
 ----+------
@@ -63,14 +63,14 @@ with two columns, and the rest of the query cannot tell the difference.
 
 A single row with a single column is legal and occasionally useful as a one-value query:
 
-```console
+```console runnable
 $ psql -tAc "values (42)"
 42
 ```
 
 The entries are expressions, not just literals, so a list can compute:
 
-```console
+```console runnable
 $ psql -c "values (1, upper('bolt'), 2 * 3), (2, upper('nut'), 4 + 1)"
  column1 | column2 | column3 
 ---------+---------+---------
@@ -83,7 +83,7 @@ $ psql -c "values (1, upper('bolt'), 2 * 3), (2, upper('nut'), 4 + 1)"
 
 Every row must be the same length:
 
-```console
+```console runnable
 $ psql -c "values (1,'a'),(2)"
 ERROR:  VALUES lists must all be the same length
 LINE 1: values (1,'a'),(2)
@@ -93,7 +93,7 @@ LINE 1: values (1,'a'),(2)
 Each column gets one type, resolved across all the rows the same way a `UNION`'s columns are — the
 wider type wins, not the first one:
 
-```console
+```console runnable
 $ psql -c "select pg_typeof(column1) from (values (1),(2.5)) v limit 1"
  pg_typeof 
 -----------
@@ -109,7 +109,7 @@ $ psql -c "select pg_typeof(column1) from (values (1),(2)) v limit 1"
 A quoted literal has no type of its own, so it is coerced to whatever the other rows settled on —
 and that is where a mixed column fails:
 
-```console
+```console runnable
 $ psql -c "values (1),('x')"
 ERROR:  invalid input syntax for type integer: "x"
 LINE 1: values (1),('x')
@@ -120,7 +120,7 @@ The error is a coercion failure, not a type mismatch: `1` made the column an int
 one. When every entry in a column is a quoted literal, nothing fixes the type and the column comes
 out as `text`:
 
-```console
+```console runnable
 $ psql -c "select pg_typeof(column1) from (values ('a'),('b')) v limit 1"
  pg_typeof 
 -----------
@@ -131,7 +131,7 @@ $ psql -c "select pg_typeof(column1) from (values ('a'),('b')) v limit 1"
 So put a cast on the first row when you need something else — one cast is enough, and the rest of
 the column follows it:
 
-```console
+```console runnable
 $ psql -c "select pg_typeof(column1) from (values ('2026-01-01'::date),('2026-02-01')) v limit 1"
  pg_typeof 
 -----------
@@ -142,7 +142,7 @@ $ psql -c "select pg_typeof(column1) from (values ('2026-01-01'::date),('2026-02
 The list is not a set: duplicates stay, and the rows come back in the order you wrote them, which is
 true in practice and promised nowhere.
 
-```console
+```console runnable
 $ psql -tAq -c "values (2),(1),(2)"
 2
 1
@@ -154,7 +154,7 @@ $ psql -tAq -c "select distinct column1 from (values (2),(1),(2)) v order by 1"
 
 An empty list is not a thing:
 
-```console
+```console runnable
 $ psql -c "values ()"
 ERROR:  syntax error at or near ")"
 LINE 1: values ()
@@ -164,7 +164,7 @@ LINE 1: values ()
 `ORDER BY`, `LIMIT` and `OFFSET` all work on a bare `VALUES` query, with the invented column names
 as the sort keys or an ordinal:
 
-```console
+```console runnable
 $ psql -c "values (3,'c'),(1,'a'),(2,'b') order by 1 limit 2 offset 1"
  column1 | column2 
 ---------+---------
@@ -178,7 +178,7 @@ $ psql -c "values (3,'c'),(1,'a'),(2,'b') order by 1 limit 2 offset 1"
 The common use is decoding: a table stores a short code and the labels live in the query rather
 than in a lookup table.
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS ticket CASCADE" \
   -c "CREATE TABLE ticket (id int, status char(1))" \
   -c "INSERT INTO ticket VALUES (1,'o'),(2,'c'),(3,'o'),(4,'p')"
@@ -195,7 +195,7 @@ $ psql -c "select t.id, s.label from ticket t join (values ('o','open'),('c','cl
 An inner join quietly drops a row whose code is not in the list, which is the trap. A left join
 reports it instead:
 
-```console
+```console runnable
 $ psql -q -c "INSERT INTO ticket VALUES (5,'x')"
 $ psql -c "select t.id, s.label from ticket t left join (values ('o','open'),('c','closed'),('p','pending')) as s (code, label) on s.code = t.status order by t.id"
  id |  label  
@@ -210,7 +210,7 @@ $ psql -c "select t.id, s.label from ticket t left join (values ('o','open'),('c
 
 In the plan the list appears as a `Values Scan` over a relation Postgres calls `*VALUES*`:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (costs off) select * from (values (1,'bolt'),(2,'nut')) as part (id, name)"
 Values Scan on "*VALUES*"
 $ psql -tAq -c "explain (costs off) select t.id, s.label from ticket t join (values ('o','open'),('c','closed'),('p','pending')) as s (code, label) on s.code = t.status"
@@ -223,7 +223,7 @@ Hash Join
 
 As a filter, a list and an array answer the same question with different plans:
 
-```console
+```console runnable
 $ psql -tAq -c "select id from ticket where status in (select code from (values ('o'),('p')) v (code)) order by id"
 1
 3
@@ -251,7 +251,7 @@ value to write.
 A list can also stand on the right of a row-valued `IN`, which compares two columns at once — the
 list's rows are the pairs you will accept:
 
-```console
+```console runnable
 $ psql -tAq -c "select id from ticket where (id, status) in (values (2,'c'),(3,'x')) order by id"
 2
 $ psql -tAq -c "explain (costs off) select id from ticket where (id, status) in (values (2,'c'),(3,'x'))"
@@ -270,7 +270,7 @@ compared as one condition.
 `UPDATE ... FROM` turns a list into a bulk update: one statement, one row per change, no `CASE`
 pyramid.
 
-```console
+```console runnable
 $ psql -c "update ticket t set status = v.new_status from (values (1,'c'),(3,'p')) as v (id, new_status) where v.id = t.id"
 UPDATE 2
 $ psql -tA -F '|' -c "select id, status from ticket order by id"
@@ -284,7 +284,7 @@ $ psql -tA -F '|' -c "select id, status from ticket order by id"
 `INSERT` can read one too, through a `SELECT`, which is how you insert computed rows or rows whose
 columns you want to name:
 
-```console
+```console runnable
 $ psql -c "insert into ticket (id, status) select * from (values (6,'o'),(7,'c')) as v (id, status)"
 INSERT 0 2
 $ psql -tAc "select count(*) from ticket"
@@ -294,7 +294,7 @@ $ psql -tAc "select count(*) from ticket"
 And a `WITH` clause takes the same list with its column names in front, which reads better when the
 list is used twice:
 
-```console
+```console runnable
 $ psql -c "with s (code, label) as (values ('o','open'),('c','closed')) select t.id, s.label from ticket t join s on s.code = t.status order by t.id limit 3"
  id | label  
 ----+--------
@@ -308,7 +308,7 @@ $ psql -c "with s (code, label) as (values ('o','open'),('c','closed')) select t
 
 Two tables to combine, with a null in one of them:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS site CASCADE" -c "DROP TABLE IF EXISTS depot CASCADE" \
   -c "CREATE TABLE site (name text, kind text)" -c "CREATE TABLE depot (name text, kind text)" \
   -c "INSERT INTO site VALUES ('oslo','shop'),('riga','shop'),('lima',null)" \
@@ -334,7 +334,7 @@ statement and may name only output columns or their ordinals. The useful consequ
 column you add to every branch becomes a sort key — so a tag saying which branch a row came from
 gives you a grouped listing:
 
-```console
+```console runnable
 $ psql -c "select 'site' as src, name from site union all select 'depot', name from depot order by src, name"
   src  | name  
 -------+-------
@@ -360,7 +360,7 @@ their names, which is usually what you wanted.
 
 `NULLS FIRST` and `NULLS LAST` work here as anywhere else:
 
-```console
+```console runnable
 $ psql -c "select name, kind from site union all select name, kind from depot order by kind nulls first"
  name  | kind  
 -------+-------
@@ -383,7 +383,7 @@ $ psql -c "select name, kind from site union all select name, kind from depot or
 
 So do `OFFSET` and the spelled-out `FETCH FIRST`, both attached to the statement:
 
-```console
+```console runnable
 $ psql -c "select name from site union all select name from depot order by name offset 1 fetch first 2 rows only"
  name 
 ------
@@ -395,7 +395,7 @@ $ psql -c "select name from site union all select name from depot order by name 
 Sorting by an expression is the one thing the clause refuses, and the hint names both ways around
 it:
 
-```console
+```console runnable
 $ psql -c "select name from site union select name from depot order by length(name)"
 ERROR:  invalid UNION/INTERSECT/EXCEPT ORDER BY clause
 LINE 1: ...e from site union select name from depot order by length(nam...
@@ -406,7 +406,7 @@ HINT:  Add the expression/function to every SELECT, or move the UNION into a FRO
 
 Move it into a `FROM` clause:
 
-```console
+```console runnable
 $ psql -c "select name from (select name from site union select name from depot) s order by length(name), name"
  name  
 -------
@@ -419,7 +419,7 @@ $ psql -c "select name from (select name from site union select name from depot)
 
 Or add the expression to every branch and sort by its name, which also lets you show it:
 
-```console
+```console runnable
 $ psql -c "select name, length(name) as n from site union select name, length(name) from depot order by n, name"
  name  | n 
 -------+---
@@ -435,7 +435,7 @@ $ psql -c "select name, length(name) as n from site union select name, length(na
 `shop` before `store` is alphabetical by luck. When the order you want is a list someone handed you,
 join against that list and sort by its position column:
 
-```console
+```console runnable
 $ psql -c "select s.name, s.kind from site s left join (values ('shop',1),('store',2)) as ord (kind, pos) on ord.kind = s.kind order by ord.pos nulls last, s.name"
  name | kind 
 ------+------
@@ -449,7 +449,7 @@ A left join keeps the rows whose value is not in the list, and `nulls last` puts
 instead of letting them disappear. The same idea in one expression, with no join, is
 `array_position`:
 
-```console
+```console runnable
 $ psql -c "select name, kind from site order by array_position(array['store','shop'], kind) nulls first, name"
  name | kind 
 ------+------
@@ -462,7 +462,7 @@ $ psql -c "select name, kind from site order by array_position(array['store','sh
 Both work on a set operation too, once the union is inside a `FROM` clause — which is the shape to
 reach for when the required order is a list of keys:
 
-```console
+```console runnable
 $ psql -c "select u.name from (select name from site union select name from depot) u join (values ('quito',1),('oslo',2),('riga',3),('lima',4)) as ord (name, pos) on ord.name = u.name order by ord.pos"
  name  
 -------
@@ -494,7 +494,7 @@ to order.
 A list joined to a large table is hashed once and probed per row, which is as cheap as the array
 form up to the point where the list is long enough to matter:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS big CASCADE" -c "CREATE TABLE big (n int, tag text)" \
   -c "INSERT INTO big SELECT g, 't' || (g % 7) FROM generate_series(1,20000) g"
 $ psql -q -c "VACUUM ANALYZE big"
@@ -523,7 +523,7 @@ from the list, not its cost at this size.
 
 While you are writing set operations, this abbreviation saves a `select *`:
 
-```console
+```console runnable
 $ psql -c "table site"
  name | kind 
 ------+------
@@ -548,7 +548,7 @@ be a branch of a set operation.
 
 SQLite has `VALUES` as a query and in a `FROM` clause, spelled the same way:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "select * from (values (1,'a'),(2,'b'));"
 1|a
 2|b
@@ -559,7 +559,7 @@ $ sqlite3 ":memory:" "values (1,'a'),(2,'b');"
 
 MySQL spells each row with the word `ROW`, and rejects the parenthesised form:
 
-```console
+```console runnable
 $ mysql learner -N -B -e "values row(1,'a'), row(2,'b');"
 1	a
 2	b
@@ -572,7 +572,7 @@ ERROR 1064 (42000) at line 1: You have an error in your SQL syntax; check the ma
 
 Both of them, like Postgres, accept `TABLE` as the shorthand for a whole table:
 
-```console
+```console runnable
 $ mysql learner -N -B -e "drop table if exists tt; create table tt (x int); insert into tt values (1),(2); table tt; drop table tt;"
 1
 2

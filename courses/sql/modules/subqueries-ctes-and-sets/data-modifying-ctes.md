@@ -33,7 +33,7 @@ in one statement, against one snapshot, in an order you do not control.
 
 ## Two tables
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS archive CASCADE" -c "DROP TABLE IF EXISTS inbox CASCADE" \
   -c "CREATE TABLE inbox (id int PRIMARY KEY, body text, done bool DEFAULT false)" \
   -c "CREATE TABLE archive (id int PRIMARY KEY, body text)" \
@@ -52,7 +52,7 @@ Two of the four are done. The job is to move those two into `archive` and leave 
 
 ## Moving rows in one statement
 
-```console
+```console runnable
 $ psql -c "with moved as (delete from inbox where done returning id, body) insert into archive (id, body) select id, body from moved"
 INSERT 0 2
 $ psql -c "select * from inbox order by id"
@@ -79,7 +79,7 @@ The command tag reads `INSERT 0 2`, because the outermost statement is the `INSE
 inside the CTE reports nothing; it is not the statement, it is a part of one. If you want to see
 what moved, start from the same four rows again and put `RETURNING` on the outer statement too:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS archive CASCADE" -c "DROP TABLE IF EXISTS inbox CASCADE" \
   -c "CREATE TABLE inbox (id int PRIMARY KEY, body text, done bool DEFAULT false)" \
   -c "CREATE TABLE archive (id int PRIMARY KEY, body text)" \
@@ -99,7 +99,7 @@ The rows come first and the tag after, which is how `psql` prints any `RETURNING
 An `INSERT` reads the same way, and its `RETURNING` is the only way to learn the ids a sequence
 generated:
 
-```console
+```console runnable
 $ psql -c "with new_rows as (insert into inbox (id, body) values (9,'nine'),(10,'ten') returning id, body) select * from new_rows order by id"
  id | body 
 ----+------
@@ -113,7 +113,7 @@ $ psql -c "with new_rows as (insert into inbox (id, body) values (9,'nine'),(10,
 A data-modifying CTE without `RETURNING` has no columns, and asking for them is an error rather
 than an empty result:
 
-```console
+```console runnable
 $ psql -c "with d as (delete from inbox where id = 1) select * from d"
 ERROR:  WITH query "d" does not have a RETURNING clause
 LINE 1: with d as (delete from inbox where id = 1) select * from d
@@ -124,7 +124,7 @@ Which raises the question of what such a CTE is for, and the answer is the rule 
 writes from reads. A `SELECT` CTE that nothing references is never executed. A data-modifying CTE is
 always executed:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS archive CASCADE" -c "DROP TABLE IF EXISTS inbox CASCADE" \
   -c "CREATE TABLE inbox (id int PRIMARY KEY, body text, done bool DEFAULT false)" \
   -c "CREATE TABLE archive (id int PRIMARY KEY, body text)" \
@@ -141,7 +141,7 @@ $ psql -tAc "select count(*) from inbox"
 Three rows left. Nothing referenced `d`, the answer came from nowhere near it, and the row is gone
 anyway. The same is true with a `RETURNING` clause that nobody reads:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS archive CASCADE" -c "DROP TABLE IF EXISTS inbox CASCADE" \
   -c "CREATE TABLE inbox (id int PRIMARY KEY, body text, done bool DEFAULT false)" \
   -c "CREATE TABLE archive (id int PRIMARY KEY, body text)" \
@@ -164,7 +164,7 @@ This is the rule that surprises people, and it follows from how Postgres isolate
 part of one statement sees the database as it was when the statement began. A `SELECT` beside a
 `DELETE` therefore does not see the deletion:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS inbox CASCADE" \
   -c "CREATE TABLE inbox (id int PRIMARY KEY, body text, done bool DEFAULT false)" \
   -c "INSERT INTO inbox VALUES (1,'ping',true),(2,'pong',false),(3,'echo',true),(4,'tick',false)"
@@ -189,7 +189,7 @@ tries to count what is left, in one go, is not reading the count you meant.
 
 A statement may hold more than one data-modifying CTE, and any of them may read an earlier one:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS archive CASCADE" -c "DROP TABLE IF EXISTS inbox CASCADE" \
   -c "CREATE TABLE inbox (id int PRIMARY KEY, body text, done bool DEFAULT false)" \
   -c "CREATE TABLE archive (id int PRIMARY KEY, body text)" \
@@ -209,7 +209,7 @@ than a second query.
 
 An `UPDATE` works the same way, which is the shape to use for a write plus an audit row:
 
-```console
+```console runnable
 $ psql -c "with flipped as (update inbox set done = true where id = 2 returning id, body) insert into archive (id, body) select id, body from flipped returning *"
  id | body 
 ----+------
@@ -227,7 +227,7 @@ database is not predictable. Two consequences you can trip over.
 
 Two writes to the same row: only one of them happens.
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS inbox CASCADE" \
   -c "CREATE TABLE inbox (id int PRIMARY KEY, body text, done bool DEFAULT false)" \
   -c "INSERT INTO inbox VALUES (1,'ping',true),(2,'pong',false),(3,'echo',true),(4,'tick',false)"
@@ -247,7 +247,7 @@ parts write the same row is a statement to rewrite.
 
 And a `DELETE` plus an `INSERT` of the same key, which looks like the obvious way to replace a row:
 
-```console
+```console runnable
 $ psql -c "with d as (delete from inbox where id = 1 returning id) insert into inbox (id, body) values (1, 'reborn')"
 ERROR:  duplicate key value violates unique constraint "inbox_pkey"
 DETAIL:  Key (id)=(1) already exists.
@@ -263,7 +263,7 @@ middle of removing. The statement failed as a whole, so nothing changed at all �
 `first`, from the previous example. Replacing a row is `INSERT ... ON CONFLICT DO UPDATE`, which
 works perfectly well inside a CTE:
 
-```console
+```console runnable
 $ psql -c "with up as (insert into inbox (id, body) values (1,'again') on conflict (id) do update set body = 'merged' returning id, body) select * from up"
  id |  body  
 ----+--------
@@ -276,7 +276,7 @@ $ psql -c "with up as (insert into inbox (id, body) values (1,'again') on confli
 A data-modifying CTE is allowed only at the top level of a statement. Hide one inside a subquery
 and Postgres refuses outright:
 
-```console
+```console runnable
 $ psql -c "select * from (with d as (delete from inbox where id = 1 returning id) select id from d) s"
 ERROR:  WITH clause containing a data-modifying statement must be at the top level
 LINE 1: select * from (with d as (delete from inbox where id = 1 ret...
@@ -286,7 +286,7 @@ LINE 1: select * from (with d as (delete from inbox where id = 1 ret...
 The reverse arrangement is fine and often tidier — a `WITH` in front of the `SELECT` that feeds an
 `INSERT`:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS archive CASCADE" -c "DROP TABLE IF EXISTS inbox CASCADE" \
   -c "CREATE TABLE inbox (id int PRIMARY KEY, body text, done bool DEFAULT false)" \
   -c "CREATE TABLE archive (id int PRIMARY KEY, body text)" \
@@ -307,7 +307,7 @@ it.
 
 ## The plan
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS archive CASCADE" -c "DROP TABLE IF EXISTS inbox CASCADE" \
   -c "CREATE TABLE inbox (id int PRIMARY KEY, body text, done bool DEFAULT false)" \
   -c "CREATE TABLE archive (id int PRIMARY KEY, body text)" \
@@ -327,7 +327,7 @@ materialized — there is no folding to argue about, and no keyword to apply.
 
 With `ANALYZE` the statement actually runs, so read it on a table you are willing to change:
 
-```console
+```console runnable
 $ psql -tAq -c "explain (analyze, timing off, summary off, costs off, buffers off) with moved as (delete from inbox where done returning id, body) insert into archive (id, body) select id, body from moved"
 Insert on archive (actual rows=0.00 loops=1)
   CTE moved
@@ -348,7 +348,7 @@ statement is not a dry run. Wrap it in a transaction you roll back if that matte
 Neither of the other engines on this machine accepts a write inside a CTE. SQLite has `RETURNING`
 and has `WITH`, but not the combination:
 
-```console
+```console runnable
 $ sqlite3 ":memory:" "create table a (id int, body text); create table b (id int, body text); insert into a values (1,'x'),(2,'y'); with moved as (delete from a where id = 1 returning id, body) insert into b select id, body from moved; select * from b;"
 Error: in prepare, near "delete": syntax error
   with moved as (delete from a where id = 1 returning id, body) insert into b se
@@ -357,7 +357,7 @@ Error: in prepare, near "delete": syntax error
 
 MySQL has neither `RETURNING` nor data-modifying CTEs:
 
-```console
+```console runnable
 $ mysql learner -N -B -e "drop table if exists ma; create table ma (id int, body varchar(9)); insert into ma values (1,'x'); with d as (delete from ma where id = 1 returning id) select * from d; drop table ma;"
 ERROR 1064 (42000) at line 1: You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'delete from ma where id = 1 returning id) select * from d' at line 1
 ```

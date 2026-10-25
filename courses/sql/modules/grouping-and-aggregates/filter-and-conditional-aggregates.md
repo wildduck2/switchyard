@@ -30,7 +30,7 @@ resources:
 
 Eight tickets across three teams, with one missing hour count and one missing urgency:
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS ticket CASCADE" \
   -c "CREATE TABLE ticket (id int PRIMARY KEY, team text, status text, hours numeric(6,2), urgent boolean)" \
   -c "INSERT INTO ticket VALUES (1,'web','open',3.00,true),(2,'web','done',5.50,false),(3,'web','done',2.00,true),(4,'api','open',8.00,false),(5,'api','open',NULL,true),(6,'api','done',1.25,false),(7,'ops','done',4.00,NULL),(8,'web','blocked',6.00,false)"
@@ -51,7 +51,7 @@ $ psql -c "select * from ticket order by id"
 
 ## One aggregate, one condition
 
-```console
+```console runnable
 $ psql -c "select count(*) as all_rows, count(*) filter (where status = 'done') as done, count(*) filter (where status = 'open') as open, sum(hours) as total, sum(hours) filter (where status = 'done') as done_hours from ticket"
  all_rows | done | open | total | done_hours
 ----------+------+------+-------+------------
@@ -67,7 +67,7 @@ The syntax is `aggregate(args) FILTER (WHERE predicate)`, and the `WHERE` keywor
 
 This is where it earns its keep:
 
-```console
+```console runnable
 $ psql -c "select team, count(*) as total, count(*) filter (where status = 'open') as open, count(*) filter (where status = 'done') as done, count(*) filter (where status = 'blocked') as blocked from ticket group by team order by team"
  team | total | open | done | blocked
 ------+-------+------+------+---------
@@ -83,7 +83,7 @@ Note the zeros. `ops` has no open tickets and the cell says `0`, not blank — b
 
 A percentage comes out of the same pass:
 
-```console
+```console runnable
 $ psql -c "select team, count(*) as n, count(*) filter (where status = 'done') as done, round(100.0 * count(*) filter (where status = 'done') / count(*), 1) as pct from ticket group by team order by team"
  team | n | done |  pct
 ------+---+------+-------
@@ -97,7 +97,7 @@ The `100.0` is doing real work: it is `numeric`, so the division is numeric divi
 
 And the plan is a single pass:
 
-```console
+```console runnable
 $ psql -tA -c "explain select team, count(*) filter (where status = 'open'), count(*) filter (where status = 'done') from ticket group by team"
 HashAggregate  (cost=1.18..1.21 rows=3 width=20)
   Group Key: team
@@ -110,7 +110,7 @@ One scan, one aggregate node, however many filtered aggregates you write. Compar
 
 Before `FILTER`, which SQL gained in the 2003 standard and PostgreSQL in 9.4, you wrote a `CASE` inside the aggregate:
 
-```console
+```console runnable
 $ psql -c "select count(case when status = 'done' then 1 end) as c_case, count(*) filter (where status = 'done') as c_filter, sum(case when status = 'done' then hours else 0 end) as s_case, sum(hours) filter (where status = 'done') as s_filter from ticket"
  c_case | c_filter | s_case | s_filter
 --------+----------+--------+----------
@@ -126,7 +126,7 @@ Identical. The `CASE` versions work by exploiting the fact that aggregates skip 
 
 **The empty subset.** A `FILTER` that matches nothing gives whatever the aggregate gives for an empty group; a `CASE` with `ELSE 0` gives zero:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select count(*) filter (where status = 'gone'), count(case when status = 'gone' then 1 end), coalesce((sum(hours) filter (where status = 'gone'))::text,'(null)'), sum(case when status = 'gone' then hours else 0 end) from ticket"
 0|0|(null)|0
 ```
@@ -135,7 +135,7 @@ Both counts are zero. The filtered sum is **null** and the `CASE` sum is **zero*
 
 **The average.** Here the `CASE` form has a trap with no counterpart in `FILTER`:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select round(avg(hours) filter (where status = 'open'),4), round(avg(case when status = 'open' then hours end),4), round(avg(case when status = 'open' then hours else 0 end),4) from ticket"
 5.5000|5.5000|1.5714
 ```
@@ -150,7 +150,7 @@ Incidentally, 1.5714 rather than 1.375 because the open ticket with no hours pro
 
 Any aggregate, including a `DISTINCT` one:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select count(distinct team), count(distinct team) filter (where status = 'done'), count(distinct status) filter (where urgent) from ticket"
 3|3|2
 ```
@@ -159,7 +159,7 @@ Three teams in all, three with at least one done ticket, and two distinct status
 
 The boolean aggregates too, which makes "is every X in this group a Y" expressible:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select count(*) filter (where urgent), count(*) filter (where urgent is not true), count(urgent), bool_or(urgent) filter (where status = 'done') from ticket"
 3|5|7|t
 ```
@@ -168,7 +168,7 @@ Three urgent, five not-definitely-urgent — note `IS NOT TRUE` rather than `= f
 
 An ordered-set aggregate takes it after the `WITHIN GROUP` clause:
 
-```console
+```console runnable
 $ psql -c "select percentile_cont(0.5) within group (order by hours) filter (where status = 'done') as med_done from ticket"
  med_done
 ----------
@@ -180,7 +180,7 @@ The done tickets took 1.25, 2.00, 4.00 and 5.50 hours, and the interpolated midp
 
 And a window function, where it goes before `OVER`:
 
-```console
+```console runnable
 $ psql -c "select id, team, count(*) filter (where status = 'done') over (partition by team) as done_in_team from ticket order by id"
  id | team | done_in_team
 ----+------+--------------
@@ -201,7 +201,7 @@ Every row keeps its identity and gains a count of its team's done tickets. That 
 
 The predicate is evaluated per row, so it cannot mention an aggregate:
 
-```console
+```console runnable
 $ psql -c "select count(*) filter (where count(*) > 1) from ticket"
 ERROR:  aggregate functions are not allowed in FILTER
 LINE 1: select count(*) filter (where count(*) > 1) from ticket

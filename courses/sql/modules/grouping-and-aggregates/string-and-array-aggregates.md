@@ -44,7 +44,7 @@ written *inside* the function call, because the order of the elements is part of
 Work in the home directory for the examples. The table is seven people across three teams, with one
 missing role, and one name that appears in two different teams.
 
-```console
+```console runnable
 $ psql -q -c "DROP TABLE IF EXISTS member CASCADE" \
   -c "CREATE TABLE member (id int PRIMARY KEY, team text, name text, role text, score int)" \
   -c "INSERT INTO member VALUES (1,'web','ana','lead',7),(2,'web','bo','dev',5),(3,'web','cy','dev',9),(4,'api','di',NULL,4),(5,'api','ed','lead',6),(6,'api','ana','dev',8),(7,'ops','fi','lead',3)"
@@ -71,7 +71,7 @@ row in mind — half this lesson turns on it.
 `string_agg(expression, separator)` concatenates the values of every row in the group, putting the
 separator between them.
 
-```console
+```console runnable
 $ psql -c "select team, string_agg(name, ', ' order by name) as names from member group by team order by team"
  team |    names    
 ------+-------------
@@ -88,7 +88,7 @@ concatenating in a loop.
 
 The same thing with the bare-row flags, which is how the rest of this lesson prints:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select team, string_agg(name, ', ' order by name) from member group by team order by team"
 api|ana, di, ed
 ops|fi
@@ -110,7 +110,7 @@ different clause with a different meaning, and the query has both:
 Drop the inner one and the elements come out in whatever order the executor happened to feed them
 to the aggregate:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select team, string_agg(name, ', ') from member group by team order by team"
 api|di, ed, ana
 ops|fi
@@ -125,7 +125,7 @@ aggregate.** There is no other way to control it.
 
 Any expression can drive it, including one you are not printing:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select team, string_agg(name, ', ' order by score desc) from member group by team order by team"
 api|ana, ed, di
 ops|fi
@@ -140,7 +140,7 @@ Names listed by descending score, with the scores nowhere in the output. `web` c
 `string_agg` skips nulls. It does not render them, and it does not leave a stray separator where one
 would have been:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select count(*), count(role), string_agg(role, ',' order by role) from member"
 7|6|dev,dev,dev,lead,lead,lead
 ```
@@ -151,7 +151,7 @@ from a human-readable list.
 
 `array_agg` does the opposite. It keeps the null, as a null element:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select team, array_agg(role order by name) from member group by team order by team"
 api|{dev,NULL,lead}
 ops|{lead}
@@ -165,7 +165,7 @@ of the group; the string preserves only the values that exist.
 The consequence is that the two functions disagree about how big a group is, and each of them is
 right about a different question:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select team, count(role), cardinality(array_agg(role)), count(*) from member group by team order by team"
 api|2|3|3
 ops|1|1|1
@@ -181,7 +181,7 @@ three numbers are always identical, which is how this difference stays hidden un
 
 A `DISTINCT` can go inside the parentheses too, in front of the first argument:
 
-```console
+```console runnable
 $ psql -tA -c "select string_agg(distinct role, ',' order by role) from member"
 dev,lead
 ```
@@ -192,7 +192,7 @@ that actually exist.
 There is a rule attached, and it is easy to trip over. With `DISTINCT`, the `ORDER BY` can only
 mention expressions that appear in the argument list:
 
-```console
+```console runnable
 $ psql -c "select string_agg(distinct role, ',' order by score) from member"
 ERROR:  in an aggregate with DISTINCT, ORDER BY expressions must appear in argument list
 LINE 1: select string_agg(distinct role, ',' order by score) from me...
@@ -209,7 +209,7 @@ value itself.
 
 Both arguments are text. Hand it a number and the function lookup fails before anything runs:
 
-```console
+```console runnable
 $ psql -c "select string_agg(score, ',') from member"
 ERROR:  function string_agg(integer, unknown) does not exist
 LINE 1: select string_agg(score, ',') from member
@@ -222,7 +222,7 @@ server reports what it was given, not what it guessed. There is a `string_agg(by
 well, and neither of the two forms matches `(integer, unknown)`, so it stops. Cast the column and
 it works:
 
-```console
+```console runnable
 $ psql -tA -c "select string_agg(score::text, ',' order by score) from member where team = 'api'"
 4,6,8
 ```
@@ -235,7 +235,7 @@ except that you have to do it before the value reaches the function.
 The point of `array_agg` over `string_agg` is that the result is still structured. Everything in
 [[more-data-types]] that works on an array works on this one.
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select team, array_agg(name order by name) from member group by team order by team"
 api|{ana,di,ed}
 ops|{fi}
@@ -244,7 +244,7 @@ web|{ana,bo,cy}
 
 Length, two ways, which agree whenever the array is one-dimensional and not empty:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select team, cardinality(array_agg(name)), array_length(array_agg(name),1) from member group by team order by team"
 api|3|3
 ops|1|1
@@ -253,7 +253,7 @@ web|3|3
 
 Subscript for one element, or a slice for a range. Postgres arrays start at 1, not 0:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select (array_agg(name order by name))[1], (array_agg(name order by name))[2:3] from member where team = 'api'"
 ana|{di,ed}
 ```
@@ -263,7 +263,7 @@ because the subscript has to apply to the whole call.
 
 Flatten to text when you are done, with the function `string_agg` would have given you directly:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select array_to_string(array_agg(role order by name), ','), array_to_string(array_agg(role order by name), ',', '-') from member where team = 'api'"
 dev,lead|dev,-,lead
 ```
@@ -274,7 +274,7 @@ a readable list that still shows the gaps.
 
 Unpack the array back into rows with `unnest`, which turns one array value into one row per element:
 
-```console
+```console runnable
 $ psql -tA -c "select unnest(array_agg(name order by name)) from member where team = 'api'"
 ana
 di
@@ -283,7 +283,7 @@ ed
 
 And with `WITH ORDINALITY` to get the position alongside each element:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select * from unnest((select array_agg(name order by name) from member where team = 'api')) with ordinality as u(name, pos)"
 ana|1
 di|2
@@ -299,7 +299,7 @@ own column and the counter it adds.
 Strings are lossy. If a value contains the separator, the result is ambiguous and nothing tells you
 so:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select string_agg(x, ','), array_agg(x) from (values ('a,b'),('c')) t(x)"
 a,b,c|{"a,b",c}
 ```
@@ -311,7 +311,7 @@ gives the original pair back.
 Arrays quote defensively in general, which is also how they keep a null distinct from the text
 `NULL`:
 
-```console
+```console runnable
 $ psql -tA -c "select array_agg(x) from (values ('NULL'),(null::text)) t(x)"
 {"NULL",NULL}
 ```
@@ -326,7 +326,7 @@ So: `string_agg` when a person is going to read it, `array_agg` when a program i
 
 The third option is a document. `jsonb_agg` builds an array, with the same inner `ORDER BY`:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select team, jsonb_agg(name order by name) from member group by team order by team"
 api|["ana", "di", "ed"]
 ops|["fi"]
@@ -336,7 +336,7 @@ web|["ana", "bo", "cy"]
 `jsonb_object_agg` takes two arguments and builds an object out of them, one key and one value per
 row:
 
-```console
+```console runnable
 $ psql -tA -c "select jsonb_object_agg(name, score) from member where team = 'web'"
 {"bo": 5, "cy": 9, "ana": 7}
 ```
@@ -347,7 +347,7 @@ precede `ana`. An inner `ORDER BY` would not change it, because the ordering is 
 rather than at build time. If you need the author's key order preserved, use `json` rather than
 `jsonb`, which stores the text as written:
 
-```console
+```console runnable
 $ psql -tA -c "select json_object_agg(name, score) from member where team = 'web'"
 { "ana" : 7, "bo" : 5, "cy" : 9 }
 ```
@@ -358,7 +358,7 @@ Insertion order, and the original spacing around the colons. The two types are c
 Normalising also means duplicate keys collapse. Aggregate the whole table, where `ana` appears
 twice, and only one of her survives:
 
-```console
+```console runnable
 $ psql -tA -c "select jsonb_object_agg(name, score) from member"
 {"bo": 5, "cy": 9, "di": 4, "ed": 6, "fi": 3, "ana": 8}
 ```
@@ -368,7 +368,7 @@ earlier one is gone, silently. `jsonb_object_agg` over a column that is not uniq
 is a data-loss bug waiting to be found, and the way to avoid it is to group by something that makes
 the key unique, or to aggregate objects into an array instead:
 
-```console
+```console runnable
 $ psql -tA -c "select jsonb_agg(jsonb_build_object('name', name, 'score', score) order by name) from member where team = 'ops'"
 [{"name": "fi", "score": 3}]
 ```
@@ -380,7 +380,7 @@ collide.
 The four functions return four different types, which matters the moment you want to index the
 result or pass it on:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select pg_typeof(string_agg(name,',')), pg_typeof(array_agg(name)), pg_typeof(jsonb_agg(name)), pg_typeof(json_agg(name)) from member"
 text|text[]|jsonb|json
 ```
@@ -390,7 +390,7 @@ text|text[]|jsonb|json
 Every aggregate in this lesson returns null for an empty input — not an empty string, not an empty
 array, not an empty JSON array:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select string_agg(name,',') is null, array_agg(name) is null, count(*) from member where team = 'none'"
 t|t|0
 ```
@@ -402,7 +402,7 @@ instead, and code that concatenates the string gets a null that poisons the whol
 
 `coalesce` is the fix, with a literal of the right type:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select coalesce(string_agg(name,','), ''), coalesce(array_agg(name), '{}'), coalesce(jsonb_agg(name), '[]'::jsonb) from member where team = 'none'"
 |{}|[]
 ```
@@ -417,7 +417,7 @@ eyeballing output when you are checking for this case.
 These are ordinary aggregates, so the `FILTER` clause from the previous lesson attaches to them the
 same way:
 
-```console
+```console runnable
 $ psql -tA -F '|' -c "select team, string_agg(name, ',' order by name) filter (where role = 'dev') from member group by team order by team"
 api|ana
 ops|
