@@ -91,9 +91,11 @@ the protection is not special-cased for the two of them, it is the flag the prev
 ordinary database by hand.
 
 The two differ in exactly one column, `datallowconn`, and in one measurement: the sizes are not
-equal. `template0` is `7678 kB` and `template1` is already bigger, because `initdb` builds
-`template1` first, uses it to build `template0` and `postgres`, and a few catalog rows have been
-touched since. The gap will grow a lot in a moment.
+equal. `template0` is a little over seven and a half megabytes - the exact figure drifts by a page or
+two as autovacuum works through its catalogs, which it does even though nothing may connect - and
+`template1` is already bigger, because `initdb` builds `template1` first, uses it to build
+`template0` and `postgres`, and a few catalog rows have been touched since. The comparison is the
+part to rely on; the gap will grow a lot in a moment.
 
 Now put something in `template1`. An extension is the most common thing people want everywhere.
 
