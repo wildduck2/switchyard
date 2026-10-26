@@ -1,0 +1,876 @@
+id: writing-data-exam
+title: "[[writing-data]] exam: the five statements that change a table"
+intro: |
+  Seventy-two questions on the statements that write, from the fossil in the middle of an insert tag to the loop that empties a large table without stopping the rest of the server - the count each statement reports and what it really counts, the clause that turns a write into a query and the two versions of a row it can read, the join hiding inside a FROM clause and the silent choice a repeated source row makes, the arbiter an upsert needs and the branch list a merge works through, the lock a truncate takes and the pages a delete leaves behind, and the batch bounded by a key rather than by an offset. Fifteen drawn per attempt.
+
+  The practical part asks you to load a table and report what the server filled in, to apply a price feed twice and account for both sides of the join, to empty two tables two ways and read the difference on disk, and to take a hundred thousand rows out in bounded batches and leave proof of every one.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-in-tag-zero
+    question: "An insert of three rows answers with INSERT 0 3. What is the zero?"
+    options:
+      - text: A fossil, the oid the row would have had when tables carried oids by default
+        correct: true
+      - The number of rows the statement rejected
+      - A status code, where zero means the statement succeeded
+      - The number of rows the statement had to wait for
+    explain: "The tag is the word, an oid and a count. Tables have not been created with oids for many versions, so the field is always zero and the count is the only number in it worth reading."
+  - id: e-in-omitted-column
+    question: "A table has four columns and the insert names three of them. What is in the fourth column of the new row?"
+    options:
+      - text: Whatever the table says its default is, which may be null, a literal, a sequence value or a computed expression
+        correct: true
+      - Null, always, because no value was supplied for it
+      - An empty string for text columns and zero for numeric ones
+      - Nothing until an update sets it, so that column is absent from the row
+    explain: "A column you do not name is not empty, it is whatever the table says it should be. That includes a sequence, which moves whether or not the row survives, and a generated column, which is computed from the other columns of the row."
+  - id: e-in-default-keyword
+    question: "Four of five values in a VALUES list are literals and the third should be whatever the table decides. What goes in the third position?"
+    options:
+      - text: The word DEFAULT
+        correct: true
+      - NULL, which the server replaces with the column default
+      - An empty pair of single quotes
+      - Nothing at all, so two commas stand together
+    explain: "DEFAULT in a VALUES list asks for that one column default and leaves the rest of the row alone. NULL is a value, so it stores a null and the default is never consulted."
+  - id: e-in-too-many
+    question: "INSERT INTO t (a, b) VALUES (1, 2, 3) is refused. What does the server say?"
+    options:
+      - text: INSERT has more expressions than target columns, with a caret under the extra value
+        correct: true
+      - INSERT has more target columns than expressions
+      - column 3 of relation t does not exist
+      - invalid input syntax for type integer
+    explain: "The two halves of the mismatch have their own messages, and the caret points at the first value with no column to go in. The mirror image, three columns and two values, is the more target columns message."
+  - id: e-in-all-or-nothing
+    question: "One row in a thousand holds the word x in an integer column. What is in the table after that single insert?"
+    options:
+      - text: None of the thousand rows, because a statement is all or nothing
+        correct: true
+      - The nine hundred and ninety-nine good rows, with the bad one skipped
+      - The rows up to the bad one, since the statement stopped there
+      - All thousand rows, with a warning for the bad one
+    explain: "The invalid input syntax error aborts the whole statement, so a load either lands whole or not at all. A partial load needs the rows split across statements, or a copy that is told what to do with a bad line."
+  - id: e-in-sequence-used
+    question: "A row drawn from a sequence is refused by a constraint. What happened to the sequence value the attempt used?"
+    options:
+      - text: It is gone, because a sequence does not roll back with the transaction
+        correct: true
+      - It goes back, since the transaction that drew it failed
+      - It is handed to the next insert, which is why identity columns have no gaps
+      - It was never drawn, because the constraint is checked first
+    explain: "Sequences are deliberately outside the transaction, so that two sessions never wait for each other to get a number. The price is gaps, and a gap in an identity column is not evidence that a row was deleted."
+  - id: e-in-identity-always
+    question: "An insert supplies a value for a column declared GENERATED ALWAYS AS IDENTITY. What comes back?"
+    options:
+      - text: cannot insert a non-DEFAULT value into column id, with a hint naming OVERRIDING SYSTEM VALUE
+        correct: true
+      - The row, with the value you supplied stored in it
+      - The row, with the next sequence value stored instead
+      - null value in column id violates not-null constraint
+    explain: "ALWAYS means the server owns the column, and the hint names the one clause that overrides it. BY DEFAULT is the other spelling, and it takes a supplied value without complaint, which is how a collision two inserts later happens."
+  - id: e-in-select-empty
+    question: "INSERT INTO dst SELECT ... runs and the select matches no rows. What happens?"
+    options:
+      - text: INSERT 0 0 and no error at all
+        correct: true
+      - An error, because an insert must insert at least one row
+      - A warning that the statement inserted nothing
+      - INSERT 0 1, with a row of nulls
+    explain: "A successful nothing looks exactly like a successful load from the outside, which is why the count is the only report you get and a loading script that does not read it cannot tell them apart."
+  - id: e-in-engines-word
+    question: "The word x is inserted into an integer column on PostgreSQL, SQLite and MySQL. What happens?"
+    options:
+      - text: PostgreSQL refuses it, SQLite stores it as text, and MySQL stores a zero and mentions it once
+        correct: true
+      - All three refuse it, in three different words
+      - PostgreSQL and MySQL refuse it, and SQLite stores a zero
+      - PostgreSQL refuses it and the other two store a null
+    explain: "Three answers to one bad value. SQLite types the value rather than the column, so the string is stored as a string; MySQL coerces and warns, and the warning is easy to lose; only a refusal is impossible to miss."
+  - id: e-rt-why
+    question: "Why ask an insert for the row with RETURNING rather than selecting it afterwards?"
+    options:
+      - text: Afterwards is a different moment, and only the statement knows which rows it wrote
+        correct: true
+      - Because a select after an insert cannot see the new row until a commit
+      - Because the clause is faster, the index being still in cache
+      - Because RETURNING locks the row so nothing else can change it
+    explain: "Between the write and the select, other sessions have committed and triggers have run. The clause reports the rows the statement itself wrote, which no later query can reconstruct."
+  - id: e-rt-generated
+    question: "What does RETURNING * give back for a row in a table with a default, an identity column and a stored generated column?"
+    options:
+      - text: The stored row, with the sequence value drawn and the generated column already computed
+        correct: true
+      - The row as it was written, with nulls where the server filled values in
+      - Only the columns the insert named
+      - The row, with generated columns computed on the next read
+    explain: "The clause reports the row as the table now holds it, after defaults, identity and generated columns. That is what makes it the right way to learn the key the server invented."
+  - id: e-rt-no-rows
+    question: "An update with a RETURNING clause matched no rows. What does the client get?"
+    options:
+      - text: An empty result set, which is not an error
+        correct: true
+      - One row with null in every column
+      - No result at all, so most drivers raise
+      - An error saying the statement returned nothing
+    explain: "One returned row per row written means zero rows when nothing was written. The shape is a result set either way, so the client code reads a count of rows rather than catching an exception."
+  - id: e-rt-old-new
+    question: "What did PostgreSQL 18 add to this clause?"
+    options:
+      - text: The old and new versions of the row by name, so one list can read both
+        correct: true
+      - An ORDER BY of its own
+      - The right to use the clause on a plain select
+      - The right to name a column of a second table
+    explain: "Before 18 a RETURNING list on an update reported the new values only, and the old ones had to be captured by hand. The old and new row names make the before and after readable in one statement."
+  - id: e-rt-insert-old
+    question: "What is in the old row of a RETURNING list on an INSERT?"
+    options:
+      - text: Null in every column, because there was no row before this one
+        correct: true
+      - The row as the defaults alone would have made it
+      - An error, since old has no meaning on an insert
+      - The same values as the new row
+    explain: "The asymmetry is the point, and it runs the other way on a delete, where the new row is null. One list can therefore report any write, and a null side tells you which kind of write it was."
+  - id: e-rt-order
+    question: "Why does a write so often sit inside a CTE with the ordering in the outer query?"
+    options:
+      - text: RETURNING has no ORDER BY of its own and the parser refuses one
+        correct: true
+      - A CTE is the only place a write may return rows at all
+      - The order of returned rows is undefined only for updates
+      - ORDER BY inside the clause works but cannot use an index
+    explain: "The clause reports rows in whatever order the statement wrote them, and asking for an order inside it is a syntax error at or near ORDER. Wrapping the write in a CTE gives the outer select somewhere to put the order by."
+  - id: e-rt-move
+    question: "Which shape moves rows from a live table to an archive without the rows passing through the client?"
+    options:
+      - text: A CTE that deletes and returns the rows, with an outer insert that selects from it
+        correct: true
+      - An insert from a select, then a delete, inside one transaction
+      - A delete with a RETURNING clause the client reads and replays as an insert
+      - A single MOVE statement naming both tables
+    explain: "One statement, one transaction, one snapshot, and no round trip for the rows themselves. The two statement version is correct but reads the rows twice and needs the transaction to be right."
+  - id: e-rt-snapshot
+    question: "A statement deletes rows in a CTE and counts the same table in the outer query. What is the count?"
+    options:
+      - text: The table as it was before the statement, because both halves read one snapshot
+        correct: true
+      - The table after the delete, since the CTE is evaluated first
+      - An error about reading a table the same statement writes
+      - Whichever the planner reached first, so it varies
+    explain: "Every part of one statement sees the same snapshot, so a query beside a write reads the past without saying so. It is a safe way to pick rows and a confusing way to count them."
+  - id: e-rt-engines
+    question: "SQLite and MySQL beside this clause?"
+    options:
+      - text: SQLite has RETURNING without the old and new rows, and MySQL has no RETURNING and offers the first id of a batch instead
+        correct: true
+      - Both have it, under different keywords
+      - SQLite has no RETURNING and MySQL does
+      - Both have it and neither has the old and new rows
+    explain: "MySQL answers the same question with the id of the first row of the batch, which the client has to add to in order to learn the rest, and which says nothing about defaults or triggers."
+  - id: e-up-count
+    question: "UPDATE t SET n = n answers UPDATE 5 on a table of five rows. What does the five count?"
+    options:
+      - text: The rows the WHERE clause matched, every one of which was written
+        correct: true
+      - The rows whose value is now different from before
+      - The rows the statement locked
+      - The pages the statement touched
+    explain: "PostgreSQL writes a new version of every matched row whether the value changed or not, and counts them. MySQL reports only the rows it really changed, so a check that compares the count against an expected number does not port."
+  - id: e-up-swap
+    question: "SET a = b, b = a on one row. What does it do?"
+    options:
+      - text: Swaps the two columns, because every expression on the right reads the row as it was
+        correct: true
+      - Leaves both columns holding the old value of b
+      - Is refused as an ambiguous assignment
+      - Depends on the order the columns were declared in
+    explain: "Assignments are not applied one after another; they are all computed against the old row and applied together. MySQL assigns left to right, so the same statement there leaves both columns equal."
+  - id: e-up-increment
+    question: "Why is UPDATE t SET n = n + 1 WHERE id = 1 better than reading n and writing n + 1 from the application?"
+    options:
+      - text: The read and the write are one statement, so no other session can slip between them
+        correct: true
+      - It saves a round trip, and nothing else
+      - The application cannot read an uncommitted value
+      - The statement takes a weaker lock than a select followed by an update
+    explain: "Two sessions doing read then write both read the same number and both write the same number, and one increment is lost. The expression form makes the row the only place the value lives."
+  - id: e-up-no-where
+    question: "An update with no WHERE clause has already run in your session. What saves the table?"
+    options:
+      - text: A transaction that is still open, which a rollback then undoes
+        correct: true
+      - A vacuum, which puts the old row versions back
+      - Nothing, because each statement commits on its own
+      - The statement is refused unless a WHERE clause is present
+    explain: "Nothing in the statement protects you, and the old versions are only reachable until they are vacuumed away, which is not a recovery plan. Opening a transaction, reading the count and committing then is the habit worth having."
+  - id: e-up-null
+    question: "WHERE col = null matched nothing on a table full of nulls. Why?"
+    options:
+      - text: A comparison with null is null, which is not true, so no row qualifies
+        correct: true
+      - The index on the column does not hold nulls
+      - Null equals null is true only inside a transaction
+      - The parser rewrote it to IS NULL and found none
+    explain: "Three-valued logic again: only a condition that is true selects a row. IS NULL is the test that works, and the update that quietly reported zero rows is the usual way of learning it."
+  - id: e-up-identity
+    question: "UPDATE t SET id = 5 where id is GENERATED ALWAYS AS IDENTITY. What comes back?"
+    options:
+      - text: column id can only be updated to DEFAULT
+        correct: true
+      - cannot insert a non-DEFAULT value into column id
+      - permission denied for column id
+      - The row, renumbered
+    explain: "The insert and the update refuse the same column in different words, which is worth recognising in a log. SET id = DEFAULT is accepted and draws the next sequence value."
+  - id: e-up-bad-row
+    question: "Seven rows match the WHERE clause and two of the new values break a check constraint. What does the statement do?"
+    options:
+      - text: Nothing, and it reports the check violation for the first bad row it reached
+        correct: true
+      - Updates the five good rows and reports the two failures
+      - Updates the five good rows and raises a warning
+      - Updates rows until it reaches the first bad one
+    explain: "All or nothing applies to updates exactly as it does to inserts. Bounding the statement in the WHERE clause, so that the rows that would break the rule are not matched, is how the five get written."
+  - id: e-up-limit
+    question: "UPDATE t SET n = 0 LIMIT 10 in PostgreSQL?"
+    options:
+      - text: A syntax error, and the bound belongs in the WHERE clause or in a CTE
+        correct: true
+      - Updates ten rows, chosen by the plan
+      - Updates ten rows in primary key order
+      - Is accepted and the clause is ignored
+    explain: "Neither ORDER BY nor LIMIT exists on an update in PostgreSQL. A CTE that selects the ids with its own order and limit, and an update that joins to it, is the statement people mean."
+  - id: e-up-mysql
+    question: "The swap and the count on MySQL?"
+    options:
+      - text: It assigns left to right, so the swap leaves both columns equal, and it counts only the rows it really changed
+        correct: true
+      - It refuses the swap as ambiguous and counts matched rows
+      - It behaves exactly as PostgreSQL does in both
+      - It assigns all at once and counts matched rows
+    explain: "Two differences in one statement, and both are quiet. The swap gives a wrong answer with no error, and the count makes a correct statement look as though it did less than it did."
+  - id: e-uf-shape
+    question: "Where does the target table appear in an UPDATE with a FROM clause?"
+    options:
+      - text: Once, after UPDATE, with the FROM clause naming only the other tables
+        correct: true
+      - In both places, after UPDATE and again in the FROM clause
+      - Only in the FROM clause, with its alias written after UPDATE
+      - After UPDATE, with the join written in an ON clause
+    explain: "It is the opposite of the select you would write over the same join, and naming the target twice makes it two tables, which is the specified more than once error."
+  - id: e-uf-join-cond
+    question: "Where does the join condition of an UPDATE with a FROM clause go?"
+    options:
+      - text: In the ordinary WHERE clause, beside any other restriction and joined to it by AND
+        correct: true
+      - In an ON clause after the FROM clause
+      - In a USING clause, which is why DELETE has one
+      - In the SET clause, as part of the assignment
+    explain: "There is no syntax of its own to protect it, which is the whole danger of the statement: leave the condition out and every target row matches every source row and is written from one of them."
+  - id: e-uf-unmatched
+    question: "An update from a three row feed reports UPDATE 2. What does the statement tell you about the third feed row?"
+    options:
+      - text: Nothing, so a count of the feed rows that match no target row is the only thing that will ever report it
+        correct: true
+      - That it was inserted, since a feed row with no match becomes a row
+      - That it raised a warning the client did not print
+      - That it was a duplicate of one of the other two
+    explain: "An update changes rows; it does not insert them and it does not delete them. The two anti-join counts after a feed load are cheap and they are the only report that the feed and the table disagree about what exists."
+  - id: e-uf-subquery-null
+    question: "The portable form puts a scalar subquery in the SET clause. How does it differ from the FROM form?"
+    options:
+      - text: With no WHERE clause it writes a null into every row the source does not mention
+        correct: true
+      - It is the same statement with different syntax
+      - It refuses to run when the subquery finds no row
+      - It updates only the rows the subquery matched
+    explain: "A subquery that returns no rows is null, and null is what gets stored, so the statement destroys a value and reports success. The EXISTS clause the FROM form gave you for free has to be written out by hand."
+  - id: e-uf-source-dup
+    question: "A feed row arrived twice, so the join matches one target row twice. What happens?"
+    options:
+      - text: The row is written once from one of the two, and which one is not defined
+        correct: true
+      - An error, because a row cannot be updated twice in one statement
+      - Both are applied, in the order the plan reached them
+      - The row is written twice and the count says two
+    explain: "A row can only be updated once per statement, so one match wins silently and the stored value depends on the plan. Making the source unique before the join, with DISTINCT ON and an order that says which row wins, is the fix; MERGE raises an error instead."
+  - id: e-uf-target-fan
+    question: "One source row matches ten target rows. What happens?"
+    options:
+      - text: All ten are written, and the count is ten
+        correct: true
+      - One is written and the other nine are skipped
+      - The statement is refused for an ambiguous match
+      - All ten are written and the count is one
+    explain: "A repeat on the target side is a fan out and is usually what was wanted. The question to ask of any such update is which side can repeat, because the two answers are a silent choice and a fan out."
+  - id: e-uf-self
+    question: "UPDATE uf_seq SET n = 0 FROM uf_seq WHERE true?"
+    options:
+      - text: table name uf_seq specified more than once, because without aliases no column can be resolved
+        correct: true
+      - A cross join of the table with itself, which writes every row
+      - A syntax error at or near FROM
+      - It runs and sets every n to zero
+    explain: "The error is about ambiguity, not about self joins. With an alias on each side the statement is accepted, and that is how a row reads its neighbour."
+  - id: e-uf-delete-using
+    question: "DELETE FROM a USING b WHERE b.k = a.k. Which table loses rows?"
+    options:
+      - text: Only a, the table named after DELETE FROM
+        correct: true
+      - Both, which is what the USING keyword means
+      - Only b, since a is the source side of the join
+      - Both, unless ONLY is written in front of a
+    explain: "The USING table is read, never written, which is the one real difference from the MySQL spelling where the tables to delete from are listed between DELETE and FROM and both can lose rows."
+  - id: e-uf-engines
+    question: "These two clauses on SQLite and MySQL?"
+    options:
+      - text: SQLite has UPDATE with a FROM clause and no USING on DELETE, and MySQL has neither name and puts the join before the SET clause
+        correct: true
+      - Both engines have both clauses
+      - SQLite has neither and MySQL has both
+      - MySQL has the FROM clause on UPDATE but no USING on DELETE
+    explain: "Three spellings for one idea. For deletes the subquery form is the only portable one, and MySQL can write to several tables in one statement, which PostgreSQL cannot do at all."
+  - id: e-uo-tag
+    question: "An upsert of one row that conflicted and was updated. What is the command tag?"
+    options:
+      - text: INSERT 0 1, because the statement is an insert whatever it ended up doing
+        correct: true
+      - UPDATE 1
+      - INSERT 0 0
+      - MERGE 1
+    explain: "The tag cannot tell you what happened, which is why the system column that says whether a row was inserted, or a RETURNING list, is how an upsert reports itself."
+  - id: e-uo-donothing-count
+    question: "ON CONFLICT DO NOTHING on a row that conflicts. What comes back?"
+    options:
+      - text: A count of zero rows, and no error
+        correct: true
+      - An error the clause then swallowed
+      - A count of one, since the row was processed
+      - The row, inserted with its defaults
+    explain: "The clause turns the duplicate key error into a row that was not written, and the count is the only sign. A statement that inserts a hundred rows and reports fifty conflicted on fifty of them."
+  - id: e-uo-excluded
+    question: "What is EXCLUDED in the DO UPDATE clause?"
+    options:
+      - text: The row the statement proposed, which the index excluded
+        correct: true
+      - The row already in the table
+      - The row that had to be deleted to make room
+      - The rows a WHERE clause removed from the statement
+    explain: "Two rows are in play: the stored row under its own name and the proposed row under EXCLUDED. That is what lets one clause raise a stored counter while taking a price from the proposed row."
+  - id: e-uo-arbiter-required
+    question: "ON CONFLICT DO UPDATE written with no conflict target. What comes back?"
+    options:
+      - text: ON CONFLICT DO UPDATE requires inference specification or constraint name
+        correct: true
+      - It works, using the primary key
+      - It works, using every unique index on the table
+      - there is no unique or exclusion constraint matching the ON CONFLICT specification
+    explain: "An update has to know which row it is updating, so the arbiter is compulsory for DO UPDATE and optional for DO NOTHING. Naming one on DO NOTHING too is what keeps a conflict you did not plan for from being swallowed."
+  - id: e-uo-no-index
+    question: "ON CONFLICT (col) where col has no unique index. What comes back?"
+    options:
+      - text: there is no unique or exclusion constraint matching the ON CONFLICT specification
+        correct: true
+      - The statement works and compares the column row by row
+      - column col is not unique
+      - The clause is ignored and the plain insert is attempted
+    explain: "Inference looks for an index that could have raised the conflict, and a column with no unique index can raise none. The clause is arbitrated by an index, not by a column."
+  - id: e-uo-unmentioned
+    question: "A DO UPDATE sets one of four columns. What happens to the other three on the stored row?"
+    options:
+      - text: They keep the values they had, because the stored row is updated and not replaced
+        correct: true
+      - They take the values of the proposed row
+      - They go back to their column defaults
+      - They become null
+    explain: "This is the main difference from a replace, which deletes the old row and inserts the new one, losing every column the new row did not carry. An upsert is an update, so unmentioned columns survive."
+  - id: e-uo-twice
+    question: "One statement proposes two rows with the same key, with DO UPDATE. What happens?"
+    options:
+      - text: ON CONFLICT DO UPDATE command cannot affect row a second time, with a hint about deduplicating the input
+        correct: true
+      - The second row wins, as in an update with a repeating source
+      - Both are applied, one after the other
+      - The second row is skipped with a notice
+    explain: "The refusal is deliberate, because applying two proposed rows to one stored row would mean picking one silently. The fix is to deduplicate the input, with DISTINCT ON or an aggregate, before the statement."
+  - id: e-uo-cost
+    question: "A row that ends as an update still did what?"
+    options:
+      - text: Drew its sequence value, evaluated the defaults and fired the BEFORE INSERT triggers
+        correct: true
+      - Nothing of the kind, because the index refused it first
+      - Fired the BEFORE UPDATE triggers only
+      - Took an AccessExclusiveLock on the table
+    explain: "The attempt is a real insert until the index says otherwise, so an upsert loop burns sequence values and a BEFORE INSERT trigger has to be written knowing it may run for a row that is about to become an update."
+  - id: e-uo-engines
+    question: "The MySQL spelling, ON DUPLICATE KEY UPDATE?"
+    options:
+      - text: It infers the target from whichever unique key conflicted and reports two affected rows for one updated row
+        correct: true
+      - It needs the key named, exactly as PostgreSQL does
+      - It reports one affected row, exactly as PostgreSQL does
+      - It replaces the whole row, losing unmentioned columns
+    explain: "Not naming the arbiter is convenient until a table grows a second unique key, and the count of two is a documented quirk that breaks any code that reads the affected row count to decide what happened."
+  - id: e-mg-count
+    question: "A MERGE with three branches answers MERGE 5. What does the five count?"
+    options:
+      - text: Every row the statement acted on, inserted updated and deleted together
+        correct: true
+      - The rows it inserted
+      - The source rows it read
+      - The branches it evaluated
+    explain: "One number for several kinds of work, which is why merge_action in a RETURNING list exists. The plan node reports the tallies separately, and so does a CTE over the returned rows."
+  - id: e-mg-order
+    question: "Two WHEN MATCHED branches could both apply to one row. Which one runs?"
+    options:
+      - text: The first branch in the list whose condition is true, and only that one
+        correct: true
+      - Both, in the order they are written
+      - The most specific one
+      - Neither, because the statement is refused as ambiguous
+    explain: "The clause list is read in order and the first match wins, so the branches go from the most specific to the most general and a bare WHEN MATCHED at the end is the catch-all."
+  - id: e-mg-nomatch-source
+    question: "What does WHEN NOT MATCHED BY SOURCE reach?"
+    options:
+      - text: A target row the source never mentioned
+        correct: true
+      - A source row with no target row
+      - A row whose ON condition could not be evaluated
+      - A row an earlier branch has already acted on
+    explain: "It is the branch that makes a merge a full synchronisation: rows the feed no longer carries can be marked or deleted in the same statement that applies the ones it does."
+  - id: e-mg-action
+    question: "How does one MERGE report what it did to each row?"
+    options:
+      - text: merge_action in a RETURNING list, read through a CTE when an order is wanted
+        correct: true
+      - The command tag, which names the action it took
+      - A separate RETURNING clause on each branch
+      - It cannot, which is the main argument against the statement
+    explain: "The function returns INSERT, UPDATE or DELETE per returned row, so one query can show which rows took which branch. RETURNING has no order of its own here either, hence the CTE."
+  - id: e-mg-twice
+    question: "The source names one target row twice. What does MERGE do?"
+    options:
+      - text: It refuses the statement and says no more than one source row may match any one target row
+        correct: true
+      - The last source row wins
+      - The first source row wins and the rest are skipped
+      - The row is acted on twice and the count says two
+    explain: "This is the one place MERGE is stricter than an update with a FROM clause, which makes the same choice silently. A duplicated feed row is therefore an error you can see rather than a price that is right most of the time."
+  - id: e-mg-noclause
+    question: "A target row matches the ON condition but no WHEN clause covers it. What happens to it?"
+    options:
+      - text: It is left alone, with no error
+        correct: true
+      - The statement fails because no branch applied
+      - It is deleted, which is the default action
+      - The statement stops at that row and commits what it has
+    explain: "A merge does only what its branches say. Nothing is a legitimate outcome, and a DO NOTHING branch is how you say it on purpose rather than by omission."
+  - id: e-mg-weak-join
+    question: "The ON condition is weakened so that nothing matches, and the clause list has an insert branch. What happens for a key that is already in the target?"
+    options:
+      - text: A duplicate key error, because the insert branch is a real insert
+        correct: true
+      - The update branch runs instead
+      - The row is skipped
+      - The statement behaves as though ON CONFLICT DO NOTHING were present
+    explain: "The ON condition is the only thing that decides matched from not matched, so a join that is wrong turns updates into inserts and the unique index is what notices. It is the usual way a merge against the wrong key is discovered."
+  - id: e-mg-nest
+    question: "WHEN NOT MATCHED THEN INSERT ... ON CONFLICT DO NOTHING?"
+    options:
+      - text: A syntax error at or near ON, because the two clauses do not nest
+        correct: true
+      - It works, and is the usual way to make a merge idempotent
+      - It works, and the ON CONFLICT clause is ignored
+      - It is accepted only inside an explicit transaction
+    explain: "The insert inside a merge is not a full INSERT statement and takes no conflict clause. Getting the right rows into the right branches, with a correct ON condition, is the merge answer to the same problem."
+  - id: e-mg-engines
+    question: "MERGE on SQLite and MySQL?"
+    options:
+      - text: Neither has it, and each offers its own upsert in its place
+        correct: true
+      - Both have it, with the standard syntax
+      - SQLite has it and MySQL does not
+      - MySQL has it, spelled REPLACE INTO
+    explain: "The standard statement is the portable one on paper and the least portable in practice. Code that has to run on all three keeps the branch logic in the application, or writes one statement per engine."
+  - id: e-tv-tag
+    question: "TRUNCATE answers with TRUNCATE TABLE. What is missing from the tag?"
+    options:
+      - text: The row count, because the statement never looked at the rows
+        correct: true
+      - The table name, which every other tag carries
+      - The oid field, which the other tags still have
+      - Nothing, the count is the second word of the tag
+    explain: "A truncate replaces the file rather than visiting rows, so there is no number to report. A script that needs to know how many rows went has to count them first."
+  - id: e-tv-size
+    question: "DELETE FROM t removed every row of a large table. What does the table size say?"
+    options:
+      - text: The same as before, until a vacuum releases the pages that are now empty
+        correct: true
+      - Zero, since there are no rows left
+      - Zero, once the transaction commits
+      - About half, because the row headers stay behind
+    explain: "The rows are dead, not gone, and the file is as long as it ever was. A vacuum can release the trailing pages of a table whose every page is empty, which after a delete of everything means all of them."
+  - id: e-tv-vacuum-full
+    question: "Half the rows are deleted and a plain VACUUM runs. What is given back to the file system?"
+    options:
+      - text: Nothing, because the free space is spread through the file and only a full vacuum rewrites it
+        correct: true
+      - Half the file, which the vacuum truncates
+      - All of it, since the pages now have room
+      - Nothing, and a full vacuum would not help either
+    explain: "A plain vacuum marks space reusable inside the file, which is what the table wants for its next inserts. VACUUM FULL writes a new file at the size the live rows need, under a lock that excludes everything."
+  - id: e-tv-lock
+    question: "Which lock does TRUNCATE take, and who waits for it?"
+    options:
+      - text: AccessExclusiveLock, so every other session waits, readers included
+        correct: true
+      - RowExclusiveLock, the same as a delete
+      - ShareLock, so readers continue and writers wait
+      - A lock on each row, which is why it is fast
+    explain: "A delete takes RowExclusiveLock and lets readers and other writers continue. A truncate replaces the file, so nobody may be reading the old one; a transaction holds several locks on one table and the strongest is what others run into."
+  - id: e-tv-txn
+    question: "TRUNCATE inside a transaction that is then rolled back. What is in the table?"
+    options:
+      - text: Every row, because the statement is transactional in PostgreSQL
+        correct: true
+      - Nothing, because a truncate is DDL and commits itself
+      - Every row, but only after a vacuum
+      - The rollback is refused once a truncate has run
+    explain: "A new empty file is created and the old one is kept until the commit, so the table reads as empty inside the transaction and comes back whole on a rollback. MySQL cannot do this, and its truncate ends the transaction."
+  - id: e-tv-triggers
+    question: "A table has an AFTER DELETE FOR EACH ROW trigger and three rows. What fires on a TRUNCATE?"
+    options:
+      - text: Nothing of the row trigger, and a statement level truncate trigger if one has been declared
+        correct: true
+      - The row trigger, once per row
+      - The row trigger, once for the statement
+      - An error, because the table has triggers
+    explain: "There are no rows to hand a row trigger, and asking for a FOR EACH ROW truncate trigger is refused outright. An audit trail built on row triggers is therefore blind to the statement that empties the table."
+  - id: e-tv-identity
+    question: "Which clause makes TRUNCATE reset the sequence behind an identity column?"
+    options:
+      - text: RESTART IDENTITY, because CONTINUE IDENTITY is what happens by default
+        correct: true
+      - RESET IDENTITY
+      - RESTART SEQUENCE
+      - None, because a truncate always resets it
+    explain: "A plain truncate leaves the counter where it was, so the next row carries on from the old numbering, exactly as it would after a delete. The clause is how you ask for the table to look new."
+  - id: e-tv-fk
+    question: "TRUNCATE on a table that another table references?"
+    options:
+      - text: It is refused, with a detail naming the child and a hint to truncate both or to use CASCADE
+        correct: true
+      - It works, and the child rows are left pointing at nothing
+      - It works if no child row actually references a row of it
+      - It cascades to the child by default
+    explain: "The refusal is about the constraint existing, not about any row breaking it, which is why an empty child table does not help. Naming both tables in one statement is the version that says what it is doing."
+  - id: e-tv-engines
+    question: "Emptying a table on SQLite and MySQL?"
+    options:
+      - text: SQLite has no such keyword and MySQL has DDL that resets the auto_increment counter and cannot be rolled back
+        correct: true
+      - Both have it and both are transactional
+      - SQLite has it and MySQL does not
+      - Both have it and neither touches a counter
+    explain: "SQLite answers a plain delete of every row with its own fast path and leaves the file as long as it was until a vacuum. MySQL recreates the table, which is why the rollback does not bring the rows back."
+  - id: e-bc-limit
+    question: "DELETE FROM t WHERE junk LIMIT 5000 in PostgreSQL?"
+    options:
+      - text: A syntax error, and the bounded form picks the rows in a subquery or by a range of the key
+        correct: true
+      - Deletes five thousand rows, chosen by the plan
+      - Deletes five thousand rows in primary key order
+      - Is accepted and the clause is ignored
+    explain: "There is no LIMIT on DELETE or UPDATE here and the standard defines none. A subquery with its own LIMIT makes the choice explicit, and a condition over a range of the key needs no subquery at all."
+  - id: e-bc-wal
+    question: "A hundred thousand rows deleted in four batches rather than one statement. What happens to the write-ahead log?"
+    options:
+      - text: Slightly more of it, because each batch pays for its own commit
+        correct: true
+      - About a quarter of it, one batch being a quarter of the rows
+      - None of it until the last batch commits
+      - Exactly the same amount
+    explain: "Every deleted row is logged either way, so the volume is nearly identical and the batched run adds the commits and the repeated subquery. Batching is not an optimisation of the total work."
+  - id: e-bc-why
+    question: "If batching is slightly slower and writes slightly more, what does it buy?"
+    options:
+      - text: Short locks, a snapshot horizon that keeps moving, and a job that can be stopped
+        correct: true
+      - A better plan for each smaller statement
+      - Freedom from deadlocks
+      - Rows that are reclaimable as the loop goes rather than at the end
+    explain: "A transaction that runs for an hour holds its locks and the oldest snapshot in the system for an hour, and nothing dead anywhere in the database can be vacuumed while it does. The cost of the one big statement is paid by everyone else."
+  - id: e-bc-locks
+    question: "A delete of sixty-six thousand rows shows five entries in pg_locks. Why not sixty-six thousand?"
+    options:
+      - text: Row locks are written into the rows themselves, so only the relation, its indexes and the transaction id are in the table
+        correct: true
+      - The lock table shows one summary row once a threshold is passed
+      - The locks escalated to a single table lock
+      - pg_locks shows only the locks another session is waiting for
+    explain: "The locking transaction id lives in the tuple header, so the number of locked rows costs nothing in shared memory and there is no lock escalation to tune. The cost of a long statement is how long those few locks last."
+  - id: e-bc-offset
+    question: "A loop pages through a table with OFFSET and a growing offset. What is wrong with it?"
+    options:
+      - text: OFFSET counts rather than seeks, so each batch walks everything the earlier batches handled
+        correct: true
+      - OFFSET may not appear in a subquery that feeds a delete
+      - OFFSET without ORDER BY is undefined, and that is the whole problem
+      - Nothing, as long as the offset moves by the batch size
+    explain: "The plan for an offset of a hundred and fifty thousand reads a hundred and fifty thousand and ten rows and throws all but ten away, so the last batch is the slowest and the job is quadratic. A condition on the key is a seek."
+  - id: e-bc-procedure
+    question: "Why is the server side batch loop a procedure rather than a function?"
+    options:
+      - text: Only a procedure may COMMIT, and without the commit the loop is one long transaction again
+        correct: true
+      - A function may not contain a loop
+      - A function may not run a delete
+      - A procedure is given a larger work_mem
+    explain: "A function runs inside the transaction of the statement that called it. A procedure called with CALL owns its transaction and may commit it, which is the line that makes each batch its own transaction."
+  - id: e-bc-txn
+    question: "BEGIN, then CALL on a procedure that commits each batch. What happens?"
+    options:
+      - text: The first COMMIT is refused as an invalid transaction termination, and the rollback undoes the batch already deleted
+        correct: true
+      - The commits are folded into the outer transaction
+      - The commits end the outer transaction early
+      - The call is refused before the procedure starts
+    explain: "Inside an explicit transaction block the transaction belongs to the caller, so the procedure may not end it. The contract is the other way round: a procedure that commits is called with nothing open, and nothing can be made atomic with it."
+  - id: e-bc-vacuum
+    question: "A DO block whose body is a VACUUM of the table?"
+    options:
+      - text: VACUUM cannot be executed from a function, so a vacuum between batches belongs in the loop outside the server
+        correct: true
+      - It runs and vacuums the table
+      - It runs but cannot release any pages
+      - It is refused only when a transaction is already open
+    explain: "A DO block is a procedure body, and vacuum may not run inside one at all. That is one reason the shell loop survives as the usual shape even once the batching itself has moved into a procedure."
+  - id: e-bc-skip
+    question: "Two copies of a batch loop run at once. What does FOR UPDATE SKIP LOCKED in the subquery do?"
+    options:
+      - text: Each worker takes rows the other has not locked, so neither waits and neither repeats the other's batch
+        correct: true
+      - It makes the two statements serialise, so one waits for the other
+      - It skips rows any transaction has touched, readers included
+      - It means something only under REPEATABLE READ
+    explain: "FOR UPDATE locks the rows the subquery chose and SKIP LOCKED passes over the ones another transaction holds rather than waiting. The same two clauses are how a queue table hands a job to exactly one consumer."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the server back to a cluster holding only your own role and database. Each task prepares what it needs and is graded by reading the files you leave behind.
+
+    Write every file as bare lines with no header and no row count, with a pipe between the fields, so `-tA` and `-F '|'` belong on most of these commands. A command tag is written on standard output and an error message on standard error, so a refusal has to be redirected before it can be filtered or written to a file.
+  tasks:
+    - id: p-load-and-report
+      title: One load, and what the server filled in
+      goal: |
+        Work in `/home/learner/lab/exam-writing/load`. The setup has removed any table called `xq_book`.
+
+        Create `xq_book` with `id int` as an identity column that a supplied value may override and as the primary key, `title text NOT NULL`, `copies int` defaulting to `1`, and `slug text` generated always as the lower case of the title and stored.
+
+        Insert `Dune`, `Emma` and `Ivanhoe` in one statement, naming only the title. Then insert `Kim` with two copies in a statement that asks for the stored row back. Then attempt two inserts that the table will refuse, keeping the first line of each message - one that supplies a slug of its own, and one that offers `Lear` and a row with no title at all.
+
+        Write four files:
+
+        - `tag.txt`: the command tag of the three row insert.
+        - `ret.txt`: one line, `id|title|copies|slug`, as the fourth insert reported it.
+        - `refused.txt`: two lines, the first line of each refusal, in the order they happened.
+        - `count.txt`: one line, `rows|ones` - the number of rows in the table, and the number of them whose copies is one.
+      folder: /home/learner/lab/exam-writing/load
+      setup: |
+        mkdir -p /home/learner/lab/exam-writing/load
+        rm -f /home/learner/lab/exam-writing/load/*.txt
+        psql -q -c "DROP TABLE IF EXISTS xq_book CASCADE" 2>/dev/null
+      hints:
+        - 'The identity column that takes a supplied value is the one declared BY DEFAULT rather than ALWAYS.'
+        - 'RETURNING reports the row as the table now holds it, so the generated column is already computed in it.'
+        - 'Appending to a file with two angle brackets keeps the two messages in order.'
+      checks:
+        - name: Three rows, and a tag with a fossil in the middle
+          run: cd /home/learner/lab/exam-writing/load && test -s tag.txt && cat tag.txt
+          expect: "INSERT 0 3"
+        - name: The statement reported the key and the generated column
+          run: cd /home/learner/lab/exam-writing/load && test -s ret.txt && cat ret.txt
+          expect: "4|Kim|2|kim"
+        - name: The two columns the table owns refuse in their own words
+          run: cd /home/learner/lab/exam-writing/load && test -s refused.txt && cat refused.txt
+          expect: |
+            ERROR:  cannot insert a non-DEFAULT value into column "slug"
+            ERROR:  null value in column "title" of relation "xq_book" violates not-null constraint
+        - name: The refused statements left nothing behind
+          run: cd /home/learner/lab/exam-writing/load && test -s count.txt && cat count.txt
+          expect: "4|3"
+      solution: |
+        cd /home/learner/lab/exam-writing/load
+        psql -q -c "CREATE TABLE xq_book (id int GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, title text NOT NULL, copies int DEFAULT 1, slug text GENERATED ALWAYS AS (lower(title)) STORED)"
+        psql -c "INSERT INTO xq_book (title) VALUES ('Dune'), ('Emma'), ('Ivanhoe')" > tag.txt
+        psql -q -tA -F '|' -c "INSERT INTO xq_book (title, copies) VALUES ('Kim', 2) RETURNING id, title, copies, slug" > ret.txt
+        psql -c "INSERT INTO xq_book (title, slug) VALUES ('Lear', 'lear')" 2>&1 | head -1 > refused.txt
+        psql -c "INSERT INTO xq_book (title) VALUES ('Lear'), (null)" 2>&1 | head -1 >> refused.txt
+        psql -q -tA -F '|' -c "select count(*), count(*) filter (where copies = 1) from xq_book" > count.txt
+        cat tag.txt ret.txt refused.txt count.txt
+    - id: p-apply-feed
+      title: A feed applied twice
+      goal: |
+        Work in `/home/learner/lab/exam-writing/feed`. The setup has built `xq_price (sku, price, hits)` holding `a` at `10.00`, `b` at `20.00` and `c` at `30.00`, each with no hits, and `xq_feed (sku, price)` holding `a` at `11.00`, `b` at `22.00` and `d` at `44.00`.
+
+        Apply the feed to the price list twice. First with one update that reaches the second table, which changes the prices of the products the feed and the list agree on and nothing else. Then with one upsert over the whole feed, which stores the feed price for a product that is already there and raises its hits by one, and inserts the product that is not.
+
+        Write four files:
+
+        - `upd.txt`: the command tag of the update.
+        - `anti.txt`: one line, `feed|list` - the number of feed rows the price list does not have, and the number of price rows the feed does not mention, as they were after the update.
+        - `ups.txt`: the command tag of the upsert.
+        - `final.txt`: one line per product, `sku|price|hits`, ordered by sku.
+      folder: /home/learner/lab/exam-writing/feed
+      setup: |
+        mkdir -p /home/learner/lab/exam-writing/feed
+        rm -f /home/learner/lab/exam-writing/feed/*.txt
+        psql -q -c "DROP TABLE IF EXISTS xq_price, xq_feed CASCADE" 2>/dev/null
+        psql -q -c "CREATE TABLE xq_price (sku text PRIMARY KEY, price numeric(8,2), hits int DEFAULT 0)" 2>/dev/null
+        psql -q -c "INSERT INTO xq_price VALUES ('a', 10.00, 0), ('b', 20.00, 0), ('c', 30.00, 0)" 2>/dev/null
+        psql -q -c "CREATE TABLE xq_feed (sku text, price numeric(8,2))" 2>/dev/null
+        psql -q -c "INSERT INTO xq_feed VALUES ('a', 11.00), ('b', 22.00), ('d', 44.00)" 2>/dev/null
+      hints:
+        - 'The target table is written once, after UPDATE, and the join condition is an ordinary condition in the WHERE clause.'
+        - 'NOT EXISTS counts the rows of one table that the other does not have, and the two counts are different questions.'
+        - 'EXCLUDED is the row the upsert proposed, and the stored row can be read under its own table name in the same clause.'
+      checks:
+        - name: The update reached only the products both sides know
+          run: cd /home/learner/lab/exam-writing/feed && test -s upd.txt && cat upd.txt
+          expect: "UPDATE 2"
+        - name: Both sides of the join are accounted for
+          run: cd /home/learner/lab/exam-writing/feed && test -s anti.txt && cat anti.txt
+          expect: "1|1"
+        - name: The upsert is an insert whatever it did
+          run: cd /home/learner/lab/exam-writing/feed && test -s ups.txt && cat ups.txt
+          expect: "INSERT 0 3"
+        - name: Two prices applied, one row created, one row untouched
+          run: cd /home/learner/lab/exam-writing/feed && test -s final.txt && cat final.txt
+          expect: |
+            a|11.00|1
+            b|22.00|1
+            c|30.00|0
+            d|44.00|0
+      solution: |
+        cd /home/learner/lab/exam-writing/feed
+        psql -c "UPDATE xq_price p SET price = f.price FROM xq_feed f WHERE f.sku = p.sku" > upd.txt
+        psql -q -tA -F '|' -c "select (select count(*) from xq_feed f where not exists (select 1 from xq_price p where p.sku = f.sku)), (select count(*) from xq_price p where not exists (select 1 from xq_feed f where f.sku = p.sku))" > anti.txt
+        psql -c "INSERT INTO xq_price (sku, price) SELECT sku, price FROM xq_feed ON CONFLICT (sku) DO UPDATE SET price = EXCLUDED.price, hits = xq_price.hits + 1" > ups.txt
+        psql -q -tA -F '|' -c "select sku, price, hits from xq_price order by sku" > final.txt
+        cat upd.txt anti.txt ups.txt final.txt
+    - id: p-empty-two-ways
+      title: Two ways to empty a table
+      goal: |
+        Work in `/home/learner/lab/exam-writing/empty`. The setup has built `xq_del` and `xq_tr`, each holding fifty thousand rows, and a pair `xq_parent` and `xq_child` where the child references the parent and both hold two rows.
+
+        Empty `xq_del` with the statement that visits rows and `xq_tr` with the statement that replaces the file, keeping both tags. Then read what each one left on disk. Then try to empty the parent on its own, keeping the first three lines of the refusal, and finally empty the parent and the child in one statement that names them both.
+
+        Write four files:
+
+        - `tags.txt`: two lines, the tag of the delete and then the tag of the truncate.
+        - `size.txt`: one line, `del|tr` - for each table, whether it still occupies any bytes on disk, read after both statements and before any vacuum.
+        - `fk.txt`: three lines, the first three lines of the refusal from emptying the parent on its own.
+        - `both.txt`: one line, `parent|child` - the number of rows in each after the statement that named both.
+      folder: /home/learner/lab/exam-writing/empty
+      setup: |
+        mkdir -p /home/learner/lab/exam-writing/empty
+        rm -f /home/learner/lab/exam-writing/empty/*.txt
+        psql -q -c "DROP TABLE IF EXISTS xq_del, xq_tr, xq_child, xq_parent CASCADE" 2>/dev/null
+        psql -q -c "CREATE TABLE xq_del (id int PRIMARY KEY, pad text) WITH (autovacuum_enabled = false)" 2>/dev/null
+        psql -q -c "CREATE TABLE xq_tr (id int PRIMARY KEY, pad text)" 2>/dev/null
+        psql -q -c "INSERT INTO xq_del SELECT g, repeat('x', 40) FROM generate_series(1,50000) g" 2>/dev/null
+        psql -q -c "INSERT INTO xq_tr SELECT g, repeat('x', 40) FROM generate_series(1,50000) g" 2>/dev/null
+        psql -q -c "CREATE TABLE xq_parent (id int PRIMARY KEY)" 2>/dev/null
+        psql -q -c "CREATE TABLE xq_child (id int PRIMARY KEY, pid int REFERENCES xq_parent (id))" 2>/dev/null
+        psql -q -c "INSERT INTO xq_parent VALUES (1), (2)" 2>/dev/null
+        psql -q -c "INSERT INTO xq_child VALUES (10, 1), (11, 2)" 2>/dev/null
+      hints:
+        - 'One of the two tags carries a count and the other cannot.'
+        - 'pg_relation_size takes the table name as a string and answers in bytes.'
+        - 'The refusal names the child in a detail line and offers two ways out in a hint line.'
+      checks:
+        - name: One statement counts its rows and the other has nothing to count
+          run: cd /home/learner/lab/exam-writing/empty && test -s tags.txt && cat tags.txt
+          expect: |
+            DELETE 50000
+            TRUNCATE TABLE
+        - name: The delete left the file behind and the truncate did not
+          run: cd /home/learner/lab/exam-writing/empty && test -s size.txt && cat size.txt
+          expect: "t|f"
+        - name: A referenced table is refused, with a way out
+          run: cd /home/learner/lab/exam-writing/empty && test -s fk.txt && cat fk.txt
+          expect: |
+            ERROR:  cannot truncate a table referenced in a foreign key constraint
+            DETAIL:  Table "xq_child" references "xq_parent".
+            HINT:  Truncate table "xq_child" at the same time, or use TRUNCATE ... CASCADE.
+        - name: Naming both tables empties both
+          run: cd /home/learner/lab/exam-writing/empty && test -s both.txt && cat both.txt
+          expect: "0|0"
+      solution: |
+        cd /home/learner/lab/exam-writing/empty
+        psql -c "DELETE FROM xq_del" > tags.txt
+        psql -c "TRUNCATE xq_tr" >> tags.txt
+        psql -q -tA -F '|' -c "select pg_relation_size('xq_del') > 0, pg_relation_size('xq_tr') > 0" > size.txt
+        psql -c "TRUNCATE xq_parent" 2>&1 | head -3 > fk.txt
+        psql -q -c "TRUNCATE xq_parent, xq_child"
+        psql -q -tA -F '|' -c "select (select count(*) from xq_parent), (select count(*) from xq_child)" > both.txt
+        cat tags.txt size.txt fk.txt both.txt
+    - id: p-in-batches
+      title: Twenty thousand rows, four thousand at a time
+      goal: |
+        Work in `/home/learner/lab/exam-writing/batches`. The setup has built `xq_big (id int PRIMARY KEY, pad text, junk boolean)` with autovacuum turned off on it, holding sixty thousand rows of which every third one is junk.
+
+        Delete the junk rows four thousand at a time in a loop that stops when a batch comes back empty, then set the pad of every remaining row to `y` in key ranges of fifteen thousand, starting from a watermark of zero and stopping when a range comes back empty. Then read the plan of a delete whose subquery takes four thousand junk rows with FOR UPDATE SKIP LOCKED, as two workers at once would write it.
+
+        Write four files:
+
+        - `loop.txt`: one line per iteration of the delete loop, reading `batch <count>`.
+        - `left.txt`: one line, `rows|junk` - the number of rows in the table and the number of them still junk.
+        - `wm.txt`: one line per iteration of the update loop, reading `rows <count> from <watermark>`.
+        - `lock.txt`: the one word naming the plan node that takes the row locks.
+      folder: /home/learner/lab/exam-writing/batches
+      setup: |
+        mkdir -p /home/learner/lab/exam-writing/batches
+        rm -f /home/learner/lab/exam-writing/batches/*.txt
+        psql -q -c "DROP TABLE IF EXISTS xq_big CASCADE" 2>/dev/null
+        psql -q -c "CREATE TABLE xq_big (id int PRIMARY KEY, pad text, junk boolean) WITH (autovacuum_enabled = false)" 2>/dev/null
+        psql -q -c "INSERT INTO xq_big SELECT g, repeat('x', 40), g % 3 = 0 FROM generate_series(1,60000) g" 2>/dev/null
+      hints:
+        - 'There is no LIMIT on DELETE here, so the rows for one batch are chosen by a subquery that has one.'
+        - 'A CTE around the statement turns the number of rows it wrote into a value the shell can read.'
+        - 'The watermark goes up by the range size whatever the batch returned, and the loop ends on a count of zero.'
+      checks:
+        - name: Five batches and a zero
+          run: cd /home/learner/lab/exam-writing/batches && test -s loop.txt && cat loop.txt
+          expect: |
+            batch 4000
+            batch 4000
+            batch 4000
+            batch 4000
+            batch 4000
+            batch 0
+        - name: Two thirds of the table left and none of it junk
+          run: cd /home/learner/lab/exam-writing/batches && test -s left.txt && cat left.txt
+          expect: "40000|0"
+        - name: Four ranges and a zero
+          run: cd /home/learner/lab/exam-writing/batches && test -s wm.txt && cat wm.txt
+          expect: |
+            rows 10000 from 0
+            rows 10000 from 15000
+            rows 10000 from 30000
+            rows 10000 from 45000
+            rows 0 from 60000
+        - name: The plan names the node that locks the rows
+          run: cd /home/learner/lab/exam-writing/batches && test -s lock.txt && cat lock.txt
+          expect: "LockRows"
+      solution: |
+        cd /home/learner/lab/exam-writing/batches
+        while true; do N=$(psql -tAc "WITH d AS (DELETE FROM xq_big WHERE id IN (SELECT id FROM xq_big WHERE junk LIMIT 4000) RETURNING 1) SELECT count(*) FROM d"); echo "batch $N"; test "$N" -gt 0 || break; done > loop.txt
+        psql -q -tA -F '|' -c "select count(*), count(*) filter (where junk) from xq_big" > left.txt
+        L=0; while true; do N=$(psql -tAc "WITH u AS (UPDATE xq_big SET pad = 'y' WHERE id > $L AND id <= $L + 15000 RETURNING 1) SELECT count(*) FROM u"); echo "rows $N from $L"; L=$(( L + 15000 )); test "$N" -gt 0 || break; done > wm.txt
+        psql -c "explain (costs off) DELETE FROM xq_big WHERE id IN (SELECT id FROM xq_big WHERE junk LIMIT 4000 FOR UPDATE SKIP LOCKED)" | grep -m1 -o LockRows > lock.txt
+        cat loop.txt left.txt wm.txt lock.txt
