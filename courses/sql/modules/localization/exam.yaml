@@ -1,0 +1,1158 @@
+id: localization-exam
+title: "[[localization]] exam: encodings, locales and collations"
+intro: |
+  Questions on the encoding a database stores and the one a client sends and the conversion between them, the six locale categories of which only four are settings and the locale that has to exist before the server will take its name, the collation on a column and on a single comparison and the index that is built in one order and useless in another, the ICU provider that needs nothing installed and the keywords that fold case and accents and sort numbers as numbers, the one flag that lets two different byte strings be called equal and the unique constraint that is the reason to want it, the version recorded against a collation and the warning that fires when the library underneath it moves, and the message locale that is the only one of the four a user cannot set, fifteen drawn per attempt.
+
+  The practical part asks you to load a file whose bytes are not the ones the database expects and build a database in another encoding, to generate a locale and move a setting through all four of its levels, to sort the same rows two ways and pay for the second index, and to make a folding key and then break a text index on purpose and prove the break with amcheck.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-ce-two-contexts
+    question: "In `pg_settings`, `client_encoding` has context `user` and `server_encoding` has context `internal`. What follows from that pair?"
+    options:
+      - text: Any session can change the client encoding at any time, while the server encoding was settled when the database was created and no statement can move it
+        correct: true
+      - Both can be changed, but the server one needs a superuser
+      - The server encoding can be changed with ALTER DATABASE, which is what internal means
+      - internal means the value is taken from the server environment at connection time
+    explain: "internal is the context for values decided when the software or the database was built. The only way to change a database's encoding is to create another database and move the data into it."
+  - id: e-ce-set-server-encoding
+    question: 'What does `set server_encoding to ''LATIN1''` answer?'
+    options:
+      - text: One ERROR line saying the parameter cannot be changed, with no detail and no hint
+        correct: true
+      - An ERROR line and a hint naming ALTER DATABASE
+      - A warning, after which the setting stays as it was
+      - SET, because the value only applies to that session
+    explain: 'The whole message is `parameter "server_encoding" cannot be changed`. There is no hint because there is nothing to suggest.'
+  - id: e-ce-nonsense-name
+    question: 'What does `pg_char_to_encoding(''nonsense'')` return, and why does it matter?'
+    options:
+      - text: Minus one, so code validating a supplied encoding name has to test the value rather than catch an error
+        correct: true
+      - Null, which then propagates through the rest of the expression
+      - Zero, which is SQL_ASCII and therefore accepts anything
+      - It raises an error naming the unknown encoding
+    explain: 'It returns -1, and zero is a real encoding, so treating a zero as the failure case would reject SQL_ASCII. The same function answers 6 for both `UTF8` and `UTF-8`, so the hyphenated spelling is an accepted alias.'
+  - id: e-ce-lengths
+    question: "In a UTF8 database, what do `length`, `octet_length`, `bit_length` and `ascii` return for the single character U+00E9?"
+    options:
+      - text: 1, 2, 16 and 233 - one character in two bytes, and ascii gives the code point rather than a byte
+        correct: true
+      - 1, 1, 8 and 233
+      - 2, 2, 16 and 195
+      - 1, 2, 16 and 195
+    explain: "length counts characters, octet_length counts bytes, bit_length is eight times the bytes, and ascii returns the code point, which is 233 for that character whatever encoding holds it."
+  - id: e-ce-substring
+    question: "What is the difference between taking the first character of a text value and taking the first byte of the same value after `convert_to(..., 'UTF8')`?"
+    options:
+      - text: The text version returns the whole two byte character, as `c3a9`, while the bytea version returns `c3`, which is half a character and not valid on its own
+        correct: true
+      - Both return `c3a9`, because substring is encoding aware in either case
+      - Both return `c3`, because substring always works on bytes
+      - The bytea version raises an error about an incomplete character
+    explain: "text positions are character positions and bytea positions are byte positions. Slicing bytes is where a mojibake bug starts, because the halves are each invalid."
+  - id: e-ce-latin1-client
+    question: 'A session sets `client_encoding` to LATIN1 and selects a string holding U+0141. What happens?'
+    options:
+      - text: The statement fails with `character with byte sequence 0xc5 0x81 in encoding "UTF8" has no equivalent in encoding "LATIN1"`
+        correct: true
+      - The character comes back as a question mark and the row is returned
+      - The row is returned with its UTF8 bytes, since client_encoding only affects input
+      - The statement succeeds and the character is dropped from the result
+    explain: "The conversion runs on the way out, and LATIN1 has no code point for that letter. The server refuses rather than losing the character, which is the behaviour you want and the error you have to be ready for."
+  - id: e-ce-pgclientencoding
+    question: "You run one psql with `PGCLIENTENCODING=LATIN1` in front of it, and then another with nothing in front of it. What does the second one report?"
+    options:
+      - text: UTF8, because the variable applied to that one process and nothing was written anywhere
+        correct: true
+      - LATIN1, because the setting was stored against the role
+      - LATIN1, because the server remembers the last client encoding used
+      - An error, because the two sessions disagree
+    explain: "The environment variable is read by libpq when that process connects. It is per process, exactly like the backslash command inside psql, and neither leaves anything behind."
+  - id: e-ce-copy-fails
+    question: "A CSV file holds one accented word in LATIN1 bytes. What does a plain `\\copy` into a UTF8 database do?"
+    options:
+      - text: It fails with `invalid byte sequence for encoding "UTF8"` and a CONTEXT line naming the table and the line, and the table is left with no rows at all
+        correct: true
+      - It keeps the good first line and skips only the bad one
+      - It reports COPY 1 and warns about the bad byte
+      - It stores the bytes as they are, because COPY does no conversion
+    explain: "COPY is one statement, so a failure part way through takes the rows already read with it. Adding `encoding 'LATIN1'` to the WITH list loads the file, after which the accented word is four characters in five bytes."
+  - id: e-ce-create-latin1
+    question: 'What answers `CREATE DATABASE x ENCODING ''LATIN1''` on a cluster whose locale is `C.UTF-8`?'
+    options:
+      - text: 'A refusal that the encoding does not match the locale, with a detail saying the chosen LC_CTYPE requires UTF8 - the fix is to create it from template0 with a locale that suits'
+        correct: true
+      - It succeeds, because the encoding and the locale are independent of each other
+      - It succeeds, but the database is unusable until it is reindexed
+      - A permission error, because changing the encoding needs a superuser
+    explain: "The server checks the pair, because a locale's case and sorting rules are defined over the bytes of a particular encoding. `TEMPLATE template0 LOCALE 'C'` is what lets the pair agree."
+  - id: e-ce-sql-ascii
+    question: "In a SQL_ASCII database you insert the single byte `0xe9` and the two bytes `0xc3 0xa9`. What do you get?"
+    options:
+      - text: Two rows that are distinct values, because SQL_ASCII does no validation and no conversion - and `convert_from` on the single byte later fails
+        correct: true
+      - The single byte is rejected, exactly as it would be in a UTF8 database
+      - Both are stored and compare equal, because SQL_ASCII folds byte sequences
+      - Both are stored and length counts characters correctly, because the server decodes on the way out
+    explain: "SQL_ASCII means the bytes above 127 are opaque, so length counts bytes and two spellings of one character are two values. Nothing is wrong until somebody tries to read the column as text, which is usually years later."
+  - id: e-ce-mysql-octets
+    question: "In MySQL a table has one varchar(10) column in latin1, one in utf8mb3 and one in utf8mb4. What does `character_octet_length` say for the three?"
+    options:
+      - text: 10, 30 and 40, because the declared length is in characters and the octet length is that times the most bytes a character of the set can take
+        correct: true
+      - 10, 10 and 10, because the declaration is in bytes
+      - 10, 20 and 40, because utf8mb3 characters are two bytes
+      - It is null for all three, because only the character length is recorded
+    explain: "MySQL puts the character set on the column rather than on the database only, and reserves room for the widest character. That is also why a four byte emoji is refused by a utf8mb3 column with error 1366 and accepted by a utf8mb4 one."
+  - id: e-ce-sqlite-encoding
+    question: "What happens when you set `pragma encoding = 'UTF-16'` on a SQLite database that already holds a table?"
+    options:
+      - text: Nothing - the pragma is silently ignored and the file stays UTF-8, because the encoding is fixed the moment the first table is created
+        correct: true
+      - The file is rewritten in UTF-16 and existing text is converted
+      - The database raises an error saying the encoding cannot be changed
+      - Only new tables are stored in UTF-16
+    explain: "Reading the pragma back still says UTF-8. The same statement on an empty database does work, which is why the only place to choose is before the first write."
+  - id: e-lo-four-settings
+    question: "Why does `set lc_collate to 'C'` answer `unrecognized configuration parameter`, when `lc_time` is a setting you can change?"
+    options:
+      - text: There are six locale categories but only four of them are settings - collate and ctype are properties of the database, recorded in pg_database and fixed at creation
+        correct: true
+      - Because lc_collate is spelled lc_collation in PostgreSQL 18
+      - Because only a superuser may change lc_collate, and the error is a permission message in disguise
+      - Because lc_collate can only be set in the configuration file, never in a session
+    explain: "Sorting decides what is in an index, so it cannot be a per session knob. The two that are not settings are read from `datcollate` and `datctype`, and the four that are appear in pg_settings."
+  - id: e-lo-locale-must-exist
+    question: "You ask for `set lc_time to 'de_DE.utf8'` on a machine that has only C, C.utf8 and POSIX. What comes back?"
+    options:
+      - text: '`invalid value for parameter "lc_time"` quoting the name you asked for, because the C library has no data for it'
+        correct: true
+      - SET, and the formatting silently falls back to English
+      - A warning naming the locale, and the setting takes effect anyway
+      - '`unrecognized configuration parameter`, because unknown locales are not settings'
+    explain: "The server asks the C library to load the locale and reports the refusal as an invalid value. The message is bare: no detail, no hint, nothing naming locale-gen."
+  - id: e-lo-generate-then-restart
+    question: "`sudo locale-gen de_DE.UTF-8` has finished and `locale -a` lists `de_DE.utf8`, but the server still refuses to set `lc_time` to it. Why?"
+    options:
+      - text: The running postmaster is holding the locale archive it opened at startup, so the cluster has to be restarted before it can see a locale generated after it started
+        correct: true
+      - The name has to be written as `de_DE.UTF-8`, with the codeset spelled the way locale-gen was called
+      - A reload is enough, and the restart is only needed for a new encoding
+      - The locale also has to be added to the configuration file before any session may name it
+    explain: "locale-gen rewrites `/usr/lib/locale/locale-archive`, and the postmaster mapped the old one. A restart is the whole fix, and a reload is not enough."
+  - id: e-lo-tm-prefix
+    question: "Under `lc_time = 'de_DE.utf8'`, what is the difference between the `Month` pattern and the `TMMonth` pattern in to_char?"
+    options:
+      - text: TM means translated mode and is the only one that reads lc_time, so it gives Januar while the plain pattern gives the English name padded to nine characters
+        correct: true
+      - Both give Januar, and TM only controls the padding
+      - TM gives the month number rather than its name
+      - The plain pattern reads lc_time and TM forces English, which is the portable choice
+    explain: "The plain patterns are fixed English by design, so a report format does not change when a session changes its locale. TM is the opt in, and it works for parsing too."
+  - id: e-lo-umlaut-bytes
+    question: "In a German session, the month name for March comes back as four characters in five bytes. What is the lesson for a schema?"
+    options:
+      - text: A localized name can be longer in bytes than in characters, so any length limit or buffer sized from the English spelling is a bug waiting for a locale change
+        correct: true
+      - The name is corrupt, because a month name cannot contain a multibyte character
+      - length is wrong and octet_length is right, so code should always use octet_length
+      - The session encoding must be LATIN1 for German month names to fit
+    explain: "The umlaut is one character in two bytes. `varchar(4)` holds the name because the limit is in characters, while a fixed five byte field or a C buffer sized at four would not."
+  - id: e-lo-numeric-separators
+    question: "Which setting changes what the `G` and `D` placeholders produce in to_char, and what do they become in a German locale?"
+    options:
+      - text: lc_numeric, and the group separator becomes a full stop while the decimal separator becomes a comma
+        correct: true
+      - lc_time, because number formats are part of the date machinery
+      - lc_monetary, which covers every numeric format
+      - DateStyle, which governs both dates and numbers
+    explain: "`9G999G999D99` reads lc_numeric, so the same format string gives 1,234,567.89 in one session and 1.234.567,89 in another. lc_monetary is the one that supplies the currency symbol for `L`."
+  - id: e-lo-parsing-too
+    question: "Does the locale affect reading dates as well as writing them?"
+    options:
+      - text: Yes - `to_timestamp('15 Januar 2026', 'DD TMMonth YYYY')` parses under a German lc_time and fails under a default one
+        correct: true
+      - No, parsing is always English and only output is localized
+      - No, parsing reads DateStyle rather than lc_time
+      - Only for weekday names, since month names are numeric when parsed
+    explain: "TM is a two way switch. That makes a parser that worked in one environment fail in another, which is the usual way a locale bug reaches production."
+  - id: e-lo-messages-context
+    question: "Among the four lc_ settings, which one has a different context from the others, and what is the reason?"
+    options:
+      - text: lc_messages is superuser while the other three are user, because the message locale also decides the language of the shared server log
+        correct: true
+      - lc_time is superuser, because the log timestamps are written with it
+      - lc_numeric is superuser, because it changes what a dump contains
+      - All four are user settings, and only the collate ones are restricted
+    explain: "The other three change how one session formats values it is handing back. The message locale changes what goes into a file everybody shares, so an ordinary role cannot move it."
+  - id: e-lo-code-unmoved
+    question: "With `\\set VERBOSITY sqlstate`, what does a missing column error print in a German session and in a default one?"
+    options:
+      - text: '`ERROR:  42703` in both, because the SQLSTATE is a five character identifier from the standard and no locale touches it'
+        correct: true
+      - '`ERROR:  42703` in English and a translated code in German'
+      - The code only in the default session; the German one prints the message text
+      - Nothing, because sqlstate verbosity suppresses errors
+    explain: "That is the whole argument for branching on the code. The sentence after it is prose that a setting may change; the code in front of it is an identifier that no setting can."
+  - id: e-lo-db-role-setting
+    question: "After `ALTER DATABASE learner SET lc_time TO 'de_DE.utf8'`, where does the value live and what does pg_settings say about it?"
+    options:
+      - text: In pg_db_role_setting, as a setconfig array against the database oid with setrole zero for all roles, and pg_settings reports the source as database
+        correct: true
+      - In the configuration file, which the server rewrites
+      - In pg_database, as a new column beside datcollate
+      - Only in the current session, which is why a new session does not see it
+    explain: "setrole zero means the entry applies to every role in that database. A session that sets the parameter itself still wins, because a session setting is the innermost level."
+  - id: e-lo-lc-all-ignored
+    question: "You run `LC_ALL=de_DE.utf8 psql` and ask for `show lc_time`. What comes back?"
+    options:
+      - text: The server's own value, because lc_time is a server side setting and the client environment has nothing to do with it
+        correct: true
+      - de_DE.utf8, because libpq forwards the environment at connection time
+      - An error, because the client and the server locales disagree
+      - An empty string, because LC_ALL overrides every category
+    explain: "Formatting happens in the backend. The client environment changes how psql itself behaves locally, and that is all."
+  - id: e-lo-mysql-time-names
+    question: "What is the MySQL counterpart of lc_time, and how does it behave differently?"
+    options:
+      - text: lc_time_names, a session setting that refuses an unknown locale outright with error 1649, and format() can take a locale as a third argument instead
+        correct: true
+      - lc_time, which has to be set in my.cnf and needs a restart
+      - There is none - MySQL date names are always English
+      - collation_server, which covers names and sorting together
+    explain: "Where PostgreSQL asks the operating system and reports an invalid value, MySQL ships its locale data and knows the whole list, so the refusal names the locale instead. SQLite has no equivalent setting at all."
+  - id: e-co-four-providers
+    question: "`pg_collation` groups into four providers on a stock cluster. What are they and which one holds almost everything?"
+    options:
+      - text: 'i for ICU, c for the C library, b for the built-in provider and d for the single default row - and ICU holds over nine hundred of them'
+        correct: true
+      - 'c for ICU, i for the built in one, and two rows for the database defaults'
+      - 'Only two, libc and ICU, split about evenly'
+      - 'Three, with the C library holding the largest share because every system locale is imported at initdb'
+    explain: "The three libc rows are C, POSIX and C.utf8; the built in ones are pg_c_utf8, ucs_basic and pg_unicode_fast; the single d row is the database default. Everything else came from ICU, which ships its own data."
+  - id: e-co-locale-is-not-a-row
+    question: "`create table t (a text collate \"de_DE.utf8\")` is refused on a machine where `locale -a` lists de_DE.utf8. Why?"
+    options:
+      - text: A collation is a catalog row, and the operating system having the locale does not put a row in pg_collation
+        correct: true
+      - The name has to be written without the codeset part
+      - Collations can only be named in CREATE DATABASE, not on a column
+      - The locale has to be set as lc_collate first
+    explain: "The error says the collation for that encoding does not exist. Either create one with CREATE COLLATION or run pg_import_system_collations, which is the function initdb itself calls."
+  - id: e-co-import-count
+    question: "`pg_import_system_collations('pg_catalog')` returns 4 on a machine that has just had two locales generated. Why four rows for two locales?"
+    options:
+      - text: Each locale gets both its full name and a stripped alias without the codeset, so two locales make four rows
+        correct: true
+      - Each locale gets one row for collation and one for ctype
+      - Two of the four are ICU rows for the same languages
+      - It counts rows added plus rows updated
+    explain: "de_DE.utf8 and de_DE are the same locale under two catalog names. The ICU rows for those languages were already there, because ICU needs nothing generated."
+  - id: e-co-versions-differ
+    question: "An imported libc collation records a collversion like 2.43 while an ICU one records 153.136. What is the relationship between the two numbers?"
+    options:
+      - text: None - one is the C library's version and the other is ICU's, and the server only ever compares a recorded string with what the same provider reports now
+        correct: true
+      - The ICU number is the libc number multiplied by the Unicode release
+      - The libc number is the older format and is upgraded to the ICU one on import
+      - Both are Unicode release numbers in different notations
+    explain: "The server stores whatever the provider said and compares it later. A third component on an ICU version, as in 153.136.48, means that locale has tailoring data of its own."
+  - id: e-co-two-explicit
+    question: "Two columns of one table are declared with different collations, and a query compares them with `<`. What happens?"
+    options:
+      - text: '`could not determine which collation to use for string comparison`, with a hint to use a COLLATE clause - a column counts as an explicit collation, and two that disagree are refused'
+        correct: true
+      - The left hand side wins, because collation resolution is left to right
+      - The database default is used, since neither column is authoritative
+      - It works, because a comparison only needs the two values to be of the same type
+    explain: "The server refuses rather than guessing, because the answer would differ between the two. Naming one with COLLATE settles it, and concatenating the same two columns raises nothing at all because nothing is compared."
+  - id: e-co-concat-is-fine
+    question: "Why does concatenating two differently collated columns succeed where comparing them fails?"
+    options:
+      - text: Concatenation does not compare anything, so no collation has to be chosen for the operation
+        correct: true
+      - Concatenation always uses the database default
+      - It fails too, with the same error
+      - Concatenation strips collations from its result
+    explain: "The result does carry a collation for later use, but producing it needs no order. Only operations that order or compare have to resolve one."
+  - id: e-co-override-on-the-expression
+    question: "A column is declared German, and one query wants byte order. What is the smallest change?"
+    options:
+      - text: A COLLATE clause on the expression in that query, which overrides the column's own collation for that comparison only
+        correct: true
+      - ALTER TABLE to change the column's collation, then change it back
+      - Set lc_collate for the session before the query
+      - Create a second column with the other collation and keep both in step
+    explain: "`order by w collate \"C\"` is per expression. The column keeps its declaration and so does every index on it."
+  - id: e-co-index-wrong-order
+    question: "A text index exists in the German collation, and a query asks for the same rows in byte order. What does the plan look like?"
+    options:
+      - text: A full Sort over a sequential scan, because an index in another collation cannot supply this order at all
+        correct: true
+      - An Index Only Scan, since the index holds all the values
+      - An Index Scan with a Filter, reading the index and discarding rows
+      - A Merge Append over the index, resorting each page
+    explain: "An index in the wrong collation is not a partly useful index. Serving both orders means a second index, and the two cost the same disk each."
+  - id: e-co-prefix-not-a-range
+    question: "Why does `where w like 'ab%'` get a sequential scan past an index on exactly that column, when the column is collated German?"
+    options:
+      - text: A prefix is only a range when the order keeps prefixes contiguous, which byte order guarantees and a language collation does not, so the planner cannot turn the pattern into bounds
+        correct: true
+      - Because LIKE never uses an index
+      - Because the index is not marked as unique
+      - Because the pattern needs a trigram index rather than a btree
+    explain: "Forcing the index gives an Index Only Scan with a Filter and no Index Cond, which is every entry read and tested. The fix is a second index with `collate \"C\" text_pattern_ops`, which produces an Index Cond with the tilde operators."
+  - id: e-co-pattern-ops-cond
+    question: "What tells you at a glance that a pattern index is doing its job?"
+    options:
+      - text: 'An Index Cond holding the tilde operators and a lower and upper bound, as in w tilde-greater-equal ab and w tilde-less ac, rather than only a Filter'
+        correct: true
+      - The word Bitmap in front of the scan node
+      - A Filter line naming the LIKE operator
+      - The absence of a Rows Removed line
+    explain: "A condition is a bound the index positions itself with; a filter is a test applied to every row the scan returns. The plan prints both, and which one holds your predicate is the whole question."
+  - id: e-co-equality-and-unique
+    question: "A column is collated German and holds the two spellings of one name differing only in case. What does a unique constraint do?"
+    options:
+      - text: Nothing - it accepts both, because the German collation is deterministic and the two byte strings are not equal
+        correct: true
+      - It refuses the second, because a language collation folds case
+      - It refuses the second only if the column is also indexed with text_pattern_ops
+      - It accepts both but reports a warning
+    explain: "A language collation changes the order, not what equality means. A unique index on `lower(n)` would refuse the pair, with a detail naming the duplicated key as the folded value."
+  - id: e-co-mysql-default-folds
+    question: "What is the migration hazard in MySQL's default collation for utf8mb4?"
+    options:
+      - text: It is accent and case insensitive, so a unique key on a column nobody collated has been refusing spellings that differ only in case since the day it was created
+        correct: true
+      - It is byte order, so sorting differs from every language
+      - It has no version, so indexes silently rot
+      - It cannot be used on an indexed column
+    explain: "utf8mb4_0900_ai_ci folds by default, which is the opposite of PostgreSQL's default. Code written against one side produces duplicates or refusals the day it moves to the other."
+  - id: e-ic-provider-flag
+    question: "Which single fact tells you a server has ICU collations available at all?"
+    options:
+      - text: '`--with-icu` in the CONFIGURE row of pg_config, which is how the binary was built'
+        correct: true
+      - A row in pg_collation whose provider is i
+      - The icu_validation_level setting being present
+      - The presence of a libicu package on the machine
+    explain: "A build without it has no ICU rows and no ICU provider. On a build with it, the collations are there whether or not any locale was ever generated, because ICU carries its own data."
+  - id: e-ic-encoding-minus-one
+    question: "Why is `collencoding` minus one for every ICU collation and 6 for an imported UTF8 libc one?"
+    options:
+      - text: Minus one means valid in any encoding, because ICU's rules are defined over code points rather than over the bytes of one particular encoding
+        correct: true
+      - Minus one means the encoding is unknown and has to be supplied at use time
+      - Minus one is a placeholder for collations that cannot be used on a column
+      - It is the difference between a deterministic and a nondeterministic collation
+    explain: "A libc collation is tied to the encoding its locale was generated for. An ICU one is not, so one row serves every database in the cluster."
+  - id: e-ic-suffix-and-tailoring
+    question: "The shipped ICU rows are named with an `-x-icu` suffix, and some of their versions have a third component. What does the third component mean?"
+    options:
+      - text: The locale has tailoring data of its own - rules that differ from the root order - and a locale with none sorts exactly as the root does
+        correct: true
+      - The locale is deprecated and kept only for compatibility
+      - The collation is nondeterministic
+      - The third number is the encoding the collation was built for
+    explain: "That is why German dictionary order is the default Unicode order: German needs no tailoring for it. The suffix exists so that an ICU name and an imported libc name for the same language cannot collide."
+  - id: e-ic-no-locale-gen
+    question: "What does creating an ICU collation for a language the machine has never generated a locale for require?"
+    options:
+      - text: Nothing beyond the CREATE COLLATION statement - no locale-gen, no restart and no import
+        correct: true
+      - locale-gen for the matching system locale first
+      - A cluster restart, as the libc provider needs
+      - A superuser, because it writes to the catalog
+    explain: "This is the practical reason to prefer the ICU provider. The libc provider needs the operating system to have the locale, and needs the postmaster restarted after it is generated."
+  - id: e-ic-long-boolean-form
+    question: 'What happens when you write a keyword in its long form, as in `locale = ''en-US-u-kn-true''`?'
+    options:
+      - text: A notice saying the standard form is being used, and the short form is what gets stored in the catalog
+        correct: true
+      - A refusal, because true is not a valid keyword value
+      - It is stored exactly as written, since the locale string is opaque
+      - A warning, and the keyword is dropped from the stored tag
+    explain: "The canonical form drops the redundant true, and with several keywords it also reorders them alphabetically. A migration that writes the long form and then greps the catalog for it finds nothing."
+  - id: e-ic-numeric-ordering
+    question: "Which keyword makes item1, item2, item10 sort in that order, and what does it cost?"
+    options:
+      - text: 'kn, numeric ordering, and it costs a slower comparison and an index that only serves that one order'
+        correct: true
+      - 'ks-level1, since digits have no case'
+      - 'ka-shifted, which demotes punctuation and digits together'
+      - 'co-phonebk, which sorts numerals as numbers'
+    explain: "Byte order puts item10 before item2, because the character 1 sorts before 2. This is the most reported sorting bug there is, and the fix is one keyword."
+  - id: e-ic-phonebook
+    question: "What is the difference between the German dictionary order and the German phone book order for a word starting with an umlaut?"
+    options:
+      - text: 'Dictionary order treats the umlaut as the plain letter, so it sorts after a word starting with af; the phone book order treats it as the letter plus e, which puts it first'
+        correct: true
+      - Phone book order sorts umlauts last, after z
+      - Dictionary order ignores accents entirely while phone book order is byte order
+      - There is no difference in PostgreSQL, only in the libc locale
+    explain: "The phone book collation is selected with the co keyword. The libc German locale has the dictionary order and no way at all to reach the other one, because there is no system locale to generate for it."
+  - id: e-ic-strength-with-deterministic
+    question: "An ICU collation asks for strength level one but leaves the deterministic flag alone. Is the case pair equal?"
+    options:
+      - text: No - the collation reports a tie and the server then breaks it on the bytes, so equality is false and the lowercase spelling comes out greater
+        correct: true
+      - Yes, because level one ignores case
+      - No, and the comparison raises an error about an ambiguous order
+      - Yes for ordering but no for equality, which is why the plan changes
+    explain: "A deterministic collation may never call two different byte strings equal, so it uses the collation and then the bytes. The case order can come out the opposite way round from the full strength rule, which surprises people."
+  - id: e-ic-rules-in-the-catalog
+    question: "Where does a collation's own tailoring rule, written with the `rules` option, live and what happens when the database is dumped?"
+    options:
+      - text: 'In the collicurules column of pg_collation, and the dump carries the rule text so the restore parses it again with whatever ICU the target has'
+        correct: true
+      - In the locale data on disk, which the dump cannot carry
+      - It is compiled into the collation and cannot be read back
+      - In pg_db_role_setting, beside the other per database settings
+    explain: "The rule is text the server hands to ICU. A restore onto a different ICU version re-parses it, which is a different risk from the one a recorded version catches."
+  - id: e-ic-turkish-upper
+    question: "What does `upper` do to the letter i under a Turkish ICU collation, and why does it matter?"
+    options:
+      - text: It gives the dotted capital, which is two bytes rather than the one byte of the ASCII capital - so a login normalized with upper breaks on exactly that character
+        correct: true
+      - Nothing - upper is not affected by a collation
+      - It gives the dotless capital, which sorts before every other letter
+      - It raises an error, because the mapping is ambiguous
+    explain: "In PostgreSQL the case mapping follows the collation. In MySQL it follows the character set instead, so a Turkish collation there sorts in Turkish and folds case like everything else - a port in either direction writes wrong data rather than raising."
+  - id: e-ic-unknown-locale
+    question: "What does PostgreSQL do when an ICU locale name is a typo, and how do you make it refuse?"
+    options:
+      - text: 'A warning and a hint, and the collation is created anyway sorting as the root - setting icu_validation_level to error turns the warning into a refusal'
+        correct: true
+      - A refusal, exactly as the libc provider gives
+      - Nothing at all, and the collation is created silently
+      - A refusal, unless icu_validation_level is set to warning
+    explain: "A typo becomes working rules that are wrong, announced by a line that scrolls past in a deploy log. The setting is user settable, so a migration can turn it up for its own session. The libc provider refuses the same mistake unconditionally, with a detail naming what it looked for."
+  - id: e-ic-sqlite-icu
+    question: "What does SQLite offer for ICU collations in a standard build?"
+    options:
+      - text: Nothing - ICU is an optional compile time extension that standard builds leave out, so the load function does not exist at all and the five built in collations are the whole of it
+        correct: true
+      - The same icu_load_collation function, which needs a locale installed
+      - A pragma that selects a locale per database
+      - ICU collations for every locale, compiled into the library
+    explain: "`pragma collation_list` prints decimal, uint, RTRIM, NOCASE and BINARY. MySQL takes the other extreme and names its tailorings into the collation itself, as in utf8mb4_de_pb_0900_ai_ci, with no numeric ordering at all."
+  - id: e-nd-the-flag
+    question: "What exactly does `deterministic = false` permit that the default forbids?"
+    options:
+      - text: Calling two different byte strings equal - the default requires that equal values be byte identical, and the flag is what lifts that requirement
+        correct: true
+      - Returning a different order for the same pair on different runs
+      - Using the collation on an unindexed column only
+      - Letting the collation be changed after rows exist
+    explain: "The same locale tag with the flag at its default folds nothing. ICU answered identically both times; what moved is whether the server will accept a tie as equality."
+  - id: e-nd-the-grid
+    question: "Which pair of settings gives a collation that folds case but keeps accents - the one an application holding people's names usually wants?"
+    options:
+      - text: 'Strength level two with the deterministic flag off'
+        correct: true
+      - 'Strength level one with the deterministic flag off'
+      - 'Strength level one with the case level keyword set'
+      - 'Strength level two with the flag left at its default'
+    explain: "Level one folds both case and accents. The case level keyword with level one does the opposite pair, folding accents and keeping case. Leaving the flag at its default folds neither, whatever the strength says."
+  - id: e-nd-keyword-notice
+    question: "You ask for `locale = 'und-u-ks-level1-kc-true'`. What is stored?"
+    options:
+      - text: '`und-u-kc-ks-level1` - the notice drops the redundant true and also reorders the keywords alphabetically'
+        correct: true
+      - The tag exactly as written, since it is already canonical
+      - '`und-u-ks-level1`, with the unrecognized keyword dropped'
+      - Nothing - the statement is refused for mixing strength and case level
+    explain: "Two normalizations happen at once. Greping the catalog for the string you typed is therefore a bad test that a migration applied."
+  - id: e-nd-a-real-tie
+    question: "Under a folding nondeterministic collation, what do `'ana' < 'Ana'` and `'ana' > 'Ana'` return?"
+    options:
+      - text: Both false, because the tie is a real tie and nothing breaks it
+        correct: true
+      - The first true and the second false, because the lowercase spelling sorts first
+      - Both true, which is how a nondeterministic order is reported
+      - An error about an ambiguous comparison
+    explain: "The deterministic twin answers false and true, with the order coming from the bytes rather than from the locale. That difference is the whole flag."
+  - id: e-nd-group-representative
+    question: "Five rows holding four spellings of one name and one other name are grouped by that column. What comes back?"
+    options:
+      - text: 'Two groups, and the larger one reports whichever of the tied spellings was inserted first - so a label shown to a user is an arbitrary one of them'
+        correct: true
+      - Five groups, because grouping compares bytes rather than collation keys
+      - Two groups, and the representative is the lexicographically smallest spelling
+      - An error, because a group key has to be unique in its bytes
+    explain: "`count(distinct n)` is 2 out of five different byte strings. If the displayed spelling matters, select it explicitly rather than letting the group pick."
+  - id: e-nd-hash-aggregate
+    question: "The plan for that grouping is a HashAggregate rather than a Sort. How can hashing work when equal values have different bytes?"
+    options:
+      - text: The server hashes the collation key rather than the bytes, so values the collation calls equal hash alike
+        correct: true
+      - It cannot, and the plan is actually always a Sort
+      - The server hashes the first byte only, and compares the rest
+      - Hashing is disabled for nondeterministic collations, and the node name is misleading
+    explain: "That is the mechanism that lets equality be implemented at all. It is also why anything that reads the bytes directly, such as md5, sees them unchanged."
+  - id: e-nd-regex-refused
+    question: "Why does a regular expression over a nondeterministic collation earn an outright refusal while LIKE works?"
+    options:
+      - text: 'A character class over a collation where several characters may be one letter has no defined meaning, while LIKE only ever needs single character equality and the wildcards'
+        correct: true
+      - Regular expressions are implemented in C and cannot see a collation
+      - LIKE is refused too, and only equality is allowed
+      - Regular expressions need text_pattern_ops, which is also refused
+    explain: "`nondeterministic collations are not supported for regular expressions` is the message. MySQL does not refuse: its regexp folds case but not accents, so the operator silently disagrees with equality on the same column."
+  - id: e-nd-pattern-ops-refused
+    question: "Why is `text_pattern_ops` refused on a nondeterministic column, and what does that cost?"
+    options:
+      - text: The operator class compares the bytes the collation stopped comparing, so it cannot be built - and every pattern query on that column reads the whole table
+        correct: true
+      - It is allowed, but only on a unique index
+      - It is refused because the column must be indexed with a hash index instead
+      - It is refused only when the collation also folds accents
+    explain: "Equality is still indexable, so an equality lookup gets an index scan. Prefix matching has no index to use at all."
+  - id: e-nd-bytes-still-bytes
+    question: "On a folding column, how do md5, upper and length behave for two spellings the collation calls equal?"
+    options:
+      - text: 'md5 differs, upper agrees, and length is unmoved - a collation governs comparison and ordering, while anything reading bytes sees the bytes that are there'
+        correct: true
+      - All three agree, because the collation normalizes the value on the way in
+      - All three differ, because the collation only affects ORDER BY
+      - md5 agrees and upper differs, which is why upper is unsafe
+    explain: "Nothing is rewritten on storage. The stored spelling is exactly what was inserted, which is why the row that got there first decides what the table holds."
+  - id: e-nd-unique-and-first-writer
+    question: "A folding unique column already holds the accented spelling. What happens to an insert of the unaccented one, and what does the table end up holding?"
+    options:
+      - text: 'It is refused as a duplicate key, and the table keeps the spelling that got there first - so with a signup table the name belongs to whoever registered first'
+        correct: true
+      - It is accepted, because the bytes differ
+      - It replaces the existing row, since the newer spelling wins
+      - It is refused, and the existing row is rewritten in the new spelling
+    explain: "The collation decides which spellings collide and the insertion order decides which one survives. Building the unique index over data that is already wrong fails with a detail naming the duplicate."
+  - id: e-nd-foreign-key
+    question: "Why is a foreign key refused when the child column is collated differently from the parent?"
+    options:
+      - text: If either collation is nondeterministic both have to be the same, because a cascading update would otherwise have no single right answer
+        correct: true
+      - Foreign keys always require identical collations, nondeterministic or not
+      - The child column has to be the one with the nondeterministic collation
+      - It is refused only when the parent column is also unique
+    explain: "The detail says so in as many words. Giving the child the same collation satisfies the constraint, and then the parent and the child can print different strings for one key - a reporting hazard worth knowing about."
+  - id: e-nd-sqlite-two-patterns
+    question: "In SQLite, how do LIKE and GLOB treat a column declared `collate nocase`?"
+    options:
+      - text: 'LIKE folds ASCII case whatever the column says and GLOB never folds - two pattern operators on one value with opposite behaviour, neither consulting the column'
+        correct: true
+      - Both follow the column's collation
+      - LIKE follows the column and GLOB folds ASCII case
+      - Neither folds, because nocase only affects equality
+    explain: "nocase itself reaches exactly as far as the twenty six ASCII letters and does not touch accents at all. That is the whole of case insensitivity in SQLite."
+  - id: e-cv-what-moved
+    question: "A correct query over uncorrupted data returns the wrong answer and nothing raises. What part of a text index came from outside the server?"
+    options:
+      - text: The comparison function, which is the C library's or ICU's - the index pages are in whatever order that library gave at build time
+        correct: true
+      - The page layout, which the operating system decides
+      - The visibility map, which vacuum rebuilds
+      - The row identifiers, which are allocated by the storage manager
+    explain: "Replace the library and the order it defines can change, while the pages stay as they were. The recorded version is the tripwire for exactly that."
+  - id: e-cv-amcheck-functions
+    question: "What is the difference between the amcheck calls with and without the heapallindexed flag?"
+    options:
+      - text: Without it the index is checked against itself; with it the server also passes over the table to confirm every heap row is present in the index
+        correct: true
+      - Without it only the root page is read
+      - With it the index is rebuilt as a side effect
+      - With it the check runs without taking any lock
+    explain: "The three btree functions do progressively more work, and the parent check adds the downlink invariants. Before running them on a real server, know the locks they take, the whole index cost, and the roles they need."
+  - id: e-cv-void-return
+    question: "`select bt_index_check('t_idx') is null` returns false. What has that proved?"
+    options:
+      - text: 'Nothing - the function returns void, so the test is meaningless; success is reported by raising nothing at all, so the thing to test is the exit status'
+        correct: true
+      - That the index passed the check
+      - That the index failed the check
+      - That the index does not exist
+    explain: "A passing check prints one row with one empty column. `psql -q -o /dev/null -c ... && echo` is the honest form, because psql exits 1 on a SQL error."
+  - id: e-cv-two-versions
+    question: "Which two values does the version warning compare?"
+    options:
+      - text: 'The collversion recorded in pg_collation when the collation was created, against what pg_collation_actual_version reports from the provider now'
+        correct: true
+      - The server version against the ICU version
+      - The index build timestamp against the collation creation timestamp
+      - The database collation version against the cluster one
+    explain: "Both are strings the provider supplied at different moments, and all the server does is compare them. A mismatch means it cannot promise the order is still the one the index was built in."
+  - id: e-cv-warning-then-answer
+    question: "A query against a collation with a mismatched version prints a warning, a detail and a hint. What else does it print?"
+    options:
+      - text: 'The right answer - the warning does not mean the query was wrong, only that the server cannot promise it was right'
+        correct: true
+      - Nothing, because the statement is aborted
+      - A row count of zero, because the index is treated as invalid
+      - The answer, but with every text value in byte order
+    explain: "That last part is the most important line of the lesson. The mismatch is a statement about what can be guaranteed, and the usual outcome is that everything was fine."
+  - id: e-cv-order-of-repair
+    question: "The hint names two commands. In what order must they happen, and what goes wrong if they are swapped?"
+    options:
+      - text: 'Rebuild the affected objects first, then refresh the version - refreshing first converts a database that complains into one that is quietly wrong'
+        correct: true
+      - Refresh first, then rebuild, because the rebuild reads the new version
+      - Either order, as long as both are done in the same transaction
+      - Refresh only, because a reindex is implied
+    explain: "The refresh is the acknowledgement that the objects are now in the new order. Doing it before the rebuild just switches the warning off."
+  - id: e-cv-dependents
+    question: "The dependency catalog names two objects depending on a collation: the index and the table. Which needs rebuilding, and why?"
+    options:
+      - text: 'Only the index - a column declaration is a label and a heap is in no order at all, so the table has nothing to rebuild'
+        correct: true
+      - Both, because the table holds the sorted values
+      - Only the table, because the index is rebuilt automatically
+      - Neither, because a reindex of the database covers them
+    explain: "The relkind letter in the dependency row tells you which is which: i for the index and r for the table. The work list query therefore filters on relkind."
+  - id: e-cv-per-database
+    question: "Why must the work list query be run in every database of the cluster?"
+    options:
+      - text: The dependency catalog is per database while the library is per machine, so a collation whose version moved affects every database separately
+        correct: true
+      - Because pg_collation is a shared catalog and the query would otherwise double count
+      - Because the version is recorded per database rather than per collation
+      - It need not be - one run in any database covers the cluster
+    explain: "The comparison inside it has to be `is distinct from` rather than an inequality, or the rows worth seeing - the ones where a version is null - are the ones that get dropped."
+  - id: e-cv-reindex-warns
+    question: "You run a plain REINDEX on the affected index while the version is still mismatched. What happens?"
+    options:
+      - text: The warning fires again during the reindex, because a reindex compares the two version strings like anything else, and the index is rebuilt correctly all the same
+        correct: true
+      - The reindex is refused until the version is refreshed
+      - The reindex runs silently, because it does not consult the collation
+      - The reindex refreshes the version as a side effect
+    explain: "Refreshing afterwards prints a notice naming both versions, and then the work list comes back empty."
+  - id: e-cv-cond-versus-filter
+    question: "A mis-sorted index produces an Index Cond for a range predicate, and the same predicate under a sequential scan produces a Filter. Which numbers come back?"
+    options:
+      - text: 'The Index Cond returns far too few rows, because everything that sorts outside the bound in the real page order is never visited, while the Filter tests every row and is right'
+        correct: true
+      - Both return the same rows, because the predicate is the same
+      - The Index Cond raises an error when it meets an out of order entry
+      - The Filter returns too few, because it reads the index first
+    explain: "A condition is a bound the index positions itself with; a filter is a test applied to every row the scan returns. The damage looks like a report that undercounts, a uniqueness check that misses a duplicate, and a NOT EXISTS that finds nothing."
+  - id: e-cv-two-invariants
+    question: "What do the leaf check and the parent check say about an index whose pages are not in the order its collation declares?"
+    options:
+      - text: 'They name two different violated invariants - an item order violation within a page and a downlink lower bound violation between levels - which is why the extension can work with no reference copy'
+        correct: true
+      - Both report a checksum failure
+      - The leaf check passes and only the parent check fails
+      - Both report that the collation version is stale, which is the same message as the warning
+    explain: "A sorted structure that is not sorted is detectable on its own terms. Repairing it means a reindex, because the table is the only place the true values are, and the concurrent variant is two builds against a window that blocks writes."
+  - id: e-cv-database-version
+    question: "How does a mismatched version on a database's own default collation announce itself, and which database is immune?"
+    options:
+      - text: 'With a warning at connection time, before any statement runs - and a database whose collation is byte order records no version at all, because it depends on nothing a library provides'
+        correct: true
+      - With the same per statement warning, and no database is immune
+      - With a refusal to connect until the version is refreshed
+      - Only in the server log, never to the client
+    explain: "A collation warning fires on use; a database default is checked once per session. Finding what to rebuild is harder there, because a column that named no collation has no dependency row, so the blunt answer is to reindex the database."
+  - id: e-cv-mysql-no-version
+    question: "Why does MySQL's collation catalog have no version column at all?"
+    options:
+      - text: It compiles its collation data into the server, so upgrading the C library changes nothing - the versioning lives in the collation names instead
+        correct: true
+      - It records the version in the index rather than the catalog
+      - It refuses to start if the library version changed
+      - It rebuilds every text index on upgrade
+    explain: "The four digits in a name like utf8mb4_0900_ai_ci are the Unicode release. The price is a migration that rewrites tables and a long list of collations carried to keep the old ones working, and an integrity statement that finds nothing about collations because there is no drift to find."
+  - id: e-mg-superuser-only
+    question: "Of the four lc_ settings, lc_messages is the one an ordinary role cannot change. What is the reason, stated precisely?"
+    options:
+      - text: The other three change how one session formats values it hands back, while the message locale decides what goes into a log that everybody shares
+        correct: true
+      - Because messages are cached per cluster and changing them invalidates the cache
+      - Because the message catalogs are read at startup and cannot be reloaded
+      - Because the setting changes the SQLSTATE codes as well as the text
+    explain: "The same reasoning makes log_min_messages a superuser setting while client_min_messages is a user one. The log is shared; the client stream is not."
+  - id: e-mg-invalid-value
+    question: "What does the server say when asked for a message locale the machine has not generated?"
+    options:
+      - text: A bare invalid value refusal naming the parameter and the value, with no detail and no hint, because the library simply declined
+        correct: true
+      - A warning, after which messages stay English
+      - A refusal with a hint naming locale-gen
+      - Nothing - unknown locales are accepted and ignored
+    explain: "A machine without the locale needs one command and a restart, because the postmaster is holding the locale archive it opened at startup."
+  - id: e-mg-setting-is-not-a-catalog
+    question: "The locale is set successfully and the next error is still in English. What is wrong?"
+    options:
+      - text: 'Nothing - the setting selected a language, and it did not supply one; without a message catalog for that language there is nothing to look up'
+        correct: true
+      - The session has to be reconnected for the setting to apply
+      - The setting needs to be written to the configuration file to take effect
+      - The language name has to be given without the codeset part
+    explain: "The lookup has two halves: the directory the server was built to search, and the text domain, which is a literal string inside the binary carrying the major version so that two releases can sit side by side."
+  - id: e-mg-text-domain
+    question: "Why does the text domain the server looks up carry its major version, as in postgres-18?"
+    options:
+      - text: So that two releases installed at once each find their own catalogs rather than sharing one file
+        correct: true
+      - Because the catalog format changed in that release
+      - Because the domain name is derived from the locale directory
+      - So that a catalog can be used by any later release
+    explain: "The directory comes from `pg_config --localedir` and the domain is a string compiled into the binary. Finding either one wrong is the usual reason a translation never appears."
+  - id: e-mg-no-restart-needed
+    question: "A message catalog is installed into the locale directory while the server is running. What does it take for the next error to come back translated?"
+    options:
+      - text: Nothing - a new backend looks the file up the first time it needs it, so no restart and no reload are involved
+        correct: true
+      - A cluster restart, because catalogs are mapped at startup
+      - A reload, which rereads the locale directory
+      - A new connection and a cache flush with discard all
+    explain: "Message lookup is a per backend read of a file on disk. That is why installing a catalog is a packaging job rather than an operational one."
+  - id: e-mg-placeholder-survives
+    question: "A translated message holds a placeholder for a table name. Why does substitution still work when the word order of the translation differs?"
+    options:
+      - text: The server looks the message up first and fills the placeholder in afterwards, so the translation only has to carry the placeholder somewhere in its own text
+        correct: true
+      - The placeholder is substituted before the lookup, which is why the translation has to match the English word order
+      - Substitution is done by the client library
+      - Placeholders are not translated and the message is assembled from fragments
+    explain: "The lookup is on the format string. Anything already substituted would never match a catalog entry."
+  - id: e-mg-partial-catalog
+    question: "A German session gets a translated division by zero and an English duplicate key error from the same catalog. What does that tell you?"
+    options:
+      - text: 'The catalog is incomplete, and a lookup that finds nothing returns what it was given - which is also what every real translation looks like, because a message added upstream has none until somebody writes one'
+        correct: true
+      - The duplicate key error is raised by the index rather than the server, so it is never translated
+      - The catalog is corrupt and should be reinstalled
+      - Constraint violations are deliberately left untranslated
+    explain: "Notices go through the same lookup as errors, and so do details and hints. Nothing about an error makes it special."
+  - id: e-mg-verbose-fields
+    question: "With verbose verbosity, an error prints five characters in front of the text and a LOCATION line after it. What should code read, and what should it never read?"
+    options:
+      - text: 'The five characters are the SQLSTATE, an identifier from the standard and safe to branch on; the location is a function and a source file that move between releases and that nothing should ever read'
+        correct: true
+      - Both are stable identifiers and either may be matched on
+      - The location is the stable one, because file names outlive message text
+      - Neither is stable, so only the message text can be matched
+    explain: "`\\errverbose` reprints the last error in that form on demand. The code is identical in both languages, which is the point."
+  - id: e-mg-diagnostics-translated
+    question: "Inside a PL/pgSQL handler, is `message_text` from GET STACKED DIAGNOSTICS translated?"
+    options:
+      - text: 'Yes - translation happens before the message becomes a value, so a trigger logging that text into an audit table writes one language per session into one column'
+        correct: true
+      - No, because diagnostics are read from the catalog rather than the message stream
+      - No, because translation is a presentation step done by the client
+      - Only if the handler sets lc_messages itself
+    explain: "That is why translation is not a presentation step. The language is decided before any code sees the string."
+  - id: e-mg-fields-that-are-identifiers
+    question: "Which diagnostics fields are safe to branch on, and why?"
+    options:
+      - text: 'returned_sqlstate, constraint_name and table_name - none of them is translated, because they are identifiers copied out of the catalogs rather than prose'
+        correct: true
+      - message_text and detail_text, because they are the most specific
+      - Only returned_sqlstate, since object names are localized too
+      - None - a handler should always re-raise rather than branch
+    explain: "A code says a uniqueness rule broke and the name says which one. That pair is what a handler should look at."
+  - id: e-mg-text-match-fails-silently
+    question: "A handler tests `message_text like 'division%'` and the session is German. What happens?"
+    options:
+      - text: 'Nothing raises - the error is caught and the code simply takes the wrong path, in something that was tested and worked until somebody changed a setting or shipped a different base image'
+        correct: true
+      - The handler re-raises the original error
+      - The LIKE test raises, because the text is not in the expected encoding
+      - The test still matches, because LIKE is locale aware
+    explain: "That is the whole warning of the lesson. Catching by condition name or by the SQLSTATE written out are the same test spelled two ways, and neither touches the text."
+  - id: e-mg-other-engines
+    question: "How do MySQL and SQLite compare on message language?"
+    options:
+      - text: 'MySQL ships compiled catalogs per language and prints the same error number and SQLSTATE in front of either text, while SQLite has no setting at all because its messages are English literals in the library - and still reports a result code and the constraint by column'
+        correct: true
+      - Both take a locale setting, and both translate every message
+      - Neither can change the language, and neither reports a code
+      - MySQL translates the codes too, which is why they must not be matched on
+    explain: "Either engine supports reading a code from the API rather than parsing a sentence. MySQL also answers a division by zero with a null and a warning the client only sees if it asks, where PostgreSQL raises and refuses to run the statement - a difference in behaviour that a migration finds the hard way, in a column full of nulls that should never have had any."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the server back to a cluster holding only your own role and database. Each task prepares what it needs and is graded by reading the files you leave behind.
+
+    Write every file as bare lines with no header and no row count, with a pipe between the fields, so `-tA` and `-F '|'` belong on most of these commands. A refusal and a notice are both written to standard error, so either one has to be redirected before it can be filtered or written to a file.
+  tasks:
+    - id: p-bytes-that-are-not-what-the-database-expects
+      title: A file in one encoding and a database in another
+      goal: |
+        Work in `/home/learner/lab/exam-localization/enc`. The setup has written `words.csv`, two lines of CSV whose second field is a number and whose second line holds one accented word in LATIN1 bytes, has created an empty table `xe_words (word text, n int)`, and has removed any database called `xe_l1`.
+
+        First ask the server for the numbers of four encoding names - `UTF8`, `LATIN1`, `SQL_ASCII` and the string `nonsense` - and then try to set `server_encoding` to LATIN1 and keep the one line that comes back.
+
+        Load `words.csv` into `xe_words` with no encoding option at all, keep the first two lines of the refusal, and record how many rows the table holds afterwards. Then load it again, telling COPY the file is LATIN1, and keep the tag the load printed followed by the character length, the byte length and the UTF8 hex of the accented word.
+
+        Then build a LATIN1 database. Ask for it plainly first, with no template and no locale, and keep the first two lines of the refusal. Then create `xe_l1` properly, from `template0` with the locale `C`, and record its name, its encoding as a name rather than a number, and its collate setting. In that database create a table `xe_t (c text)`, try to insert the single character U+0141 and keep the first line of the refusal, then insert U+00E9 and record its character length, its byte length and its UTF8 hex.
+
+        Write eight files:
+
+        - `nums.txt`: one line, the four encoding numbers in the order asked for.
+        - `fixed.txt`: one line, what the server said about `server_encoding`.
+        - `bad.txt`: three lines, the first two lines of the refusal and then the number of rows in `xe_words`.
+        - `loaded.txt`: two lines, the tag of the successful load and then `length|octet_length|hex` for the row whose `n` is 2.
+        - `nomatch.txt`: two lines, the refusal the plain CREATE DATABASE earned.
+        - `made.txt`: one line, `datname|encoding|datcollate` for the new database.
+        - `noequiv.txt`: one line, the refusal the character with no LATIN1 equivalent earned.
+        - `bytes.txt`: one line, `length|octet_length|hex` for the stored character.
+      folder: /home/learner/lab/exam-localization/enc
+      setup: |
+        mkdir -p /home/learner/lab/exam-localization/enc
+        rm -f /home/learner/lab/exam-localization/enc/*.txt
+        cd /home/learner/lab/exam-localization/enc
+        printf 'ok,1\n\351lan,2\n' > words.csv
+        psql -q -c "DROP DATABASE IF EXISTS xe_l1" >/dev/null 2>&1
+        psql -q -c "DROP TABLE IF EXISTS xe_words" >/dev/null 2>&1
+        psql -q -c "CREATE TABLE xe_words (word text, n int)"
+      hints:
+        - 'pg_char_to_encoding takes a name and answers a number, and it has one answer reserved for a name that is not an encoding at all.'
+        - 'The encoding option of COPY goes in the WITH list beside the format, and the backslash form of the command is the one that reads a file on this machine.'
+        - 'A database whose encoding does not suit the cluster locale has to be created from template0, which makes no assumptions, with a locale of its own.'
+      checks:
+        - name: The four encoding numbers, including the one for a name that is not an encoding
+          run: cd /home/learner/lab/exam-localization/enc && test -s nums.txt && cat nums.txt
+          expect: |
+            6|8|0|-1
+        - name: The server encoding cannot be changed
+          run: cd /home/learner/lab/exam-localization/enc && test -s fixed.txt && cat fixed.txt
+          expect: |
+            ERROR:  parameter "server_encoding" cannot be changed
+        - name: The bad byte stops the load and leaves nothing behind
+          run: cd /home/learner/lab/exam-localization/enc && test -s bad.txt && cat bad.txt
+          expect: |
+            ERROR:  invalid byte sequence for encoding "UTF8": 0xe9 0x6c 0x61
+            CONTEXT:  COPY xe_words, line 2
+            0
+        - name: Told the encoding, the same file loads
+          run: cd /home/learner/lab/exam-localization/enc && test -s loaded.txt && cat loaded.txt
+          expect: |
+            COPY 2
+            4|5|c3a96c616e
+        - name: The encoding has to suit the locale
+          run: cd /home/learner/lab/exam-localization/enc && test -s nomatch.txt && cat nomatch.txt
+          expect: |
+            ERROR:  encoding "LATIN1" does not match locale "C.UTF-8"
+            DETAIL:  The chosen LC_CTYPE setting requires encoding "UTF8".
+        - name: A second database in another encoding
+          run: cd /home/learner/lab/exam-localization/enc && test -s made.txt && cat made.txt
+          expect: |
+            xe_l1|LATIN1|C
+        - name: A character LATIN1 has no room for is refused
+          run: cd /home/learner/lab/exam-localization/enc && test -s noequiv.txt && cat noequiv.txt
+          expect: |
+            ERROR:  character with byte sequence 0xc5 0x81 in encoding "UTF8" has no equivalent in encoding "LATIN1"
+        - name: One character in one byte, and two when converted
+          run: cd /home/learner/lab/exam-localization/enc && test -s bytes.txt && cat bytes.txt
+          expect: |
+            1|1|c3a9
+      solution: |
+        cd /home/learner/lab/exam-localization/enc
+        psql -tA -F '|' -c "select pg_char_to_encoding('UTF8'), pg_char_to_encoding('LATIN1'), pg_char_to_encoding('SQL_ASCII'), pg_char_to_encoding('nonsense')" > nums.txt
+        psql -c "set server_encoding to 'LATIN1'" 2>&1 | head -1 > fixed.txt
+        psql -c "\copy xe_words from words.csv with (format csv)" 2>&1 | head -2 > bad.txt
+        psql -tA -c "select count(*) from xe_words" >> bad.txt
+        psql -c "\copy xe_words from words.csv with (format csv, encoding 'LATIN1')" > loaded.txt
+        psql -tA -F '|' -c "select length(word), octet_length(word), encode(convert_to(word, 'UTF8'), 'hex') from xe_words where n = 2" >> loaded.txt
+        psql -c "CREATE DATABASE xe_l1 ENCODING 'LATIN1'" 2>&1 | head -2 > nomatch.txt
+        psql -q -c "CREATE DATABASE xe_l1 ENCODING 'LATIN1' TEMPLATE template0 LOCALE 'C'"
+        psql -tA -F '|' -c "select datname, pg_encoding_to_char(encoding), datcollate from pg_database where datname = 'xe_l1'" > made.txt
+        psql -d xe_l1 -q -c "CREATE TABLE xe_t (c text)"
+        psql -d xe_l1 -c "insert into xe_t values (U&'\0141')" 2>&1 | head -1 > noequiv.txt
+        psql -d xe_l1 -q -c "insert into xe_t values (U&'\00E9')"
+        psql -d xe_l1 -tA -F '|' -c "select length(c), octet_length(c), encode(convert_to(c, 'UTF8'), 'hex') from xe_t" > bytes.txt
+        cat nums.txt fixed.txt bad.txt loaded.txt nomatch.txt made.txt noequiv.txt bytes.txt
+    - id: p-a-locale-through-all-four-levels
+      title: One locale, four levels and a code that did not move
+      goal: |
+        Work in `/home/learner/lab/exam-localization/loc`. The setup has generated `de_DE.UTF-8`, restarted the cluster so the server can see it, taken away any database default for `lc_time`, and created `xe_u (id int primary key)` holding the single row 1.
+
+        First ask the server to set `lc_collate` to `C` and keep the one line that comes back, then read the name and the context of every setting whose name begins with `lc_`.
+
+        Then use the locale. Put 1234567.89 through the format `9G999G999D99` twice, once with the German numeric locale and once without, trimming the surrounding spaces off both. Spell 15 January 2026 as a month name twice in one German session, once with the translated pattern and once with the plain one, with the trailing spaces taken off each. Then take the German month name for 15 March 2026 and record its character length, its byte length and its UTF8 hex.
+
+        Then show that the code in front of a message does not move. With `VERBOSITY` set to `sqlstate`, select a column that does not exist twice, once in a German session and once in a default one, keeping the first line each time. Then, in a German session, insert the row 1 into `xe_u` again inside a block that catches the error and raises a notice holding the SQLSTATE, the constraint name and the table name separated by pipes.
+
+        Finally move `lc_time` through two of its levels: give the `learner` database a default of `de_DE.utf8` and read the setting, its source and its reset value from a new session; then take the default away again and read the setting and its source.
+
+        Write eight files:
+
+        - `notaguc.txt`: one line, what the server said about `lc_collate`.
+        - `contexts.txt`: four lines, `name|context`, sorted by name.
+        - `fmt.txt`: two lines, the German number and then the default one.
+        - `months.txt`: one line, `translated|plain` for January.
+        - `umlaut.txt`: one line, `length|octet_length|hex` for the German March.
+        - `code.txt`: two lines, the German answer and then the default one.
+        - `diag.txt`: one line, the notice the handler raised.
+        - `dbdefault.txt`: two lines, `setting|source|reset_val` with the database default in place and then `setting|source` once it is gone.
+      folder: /home/learner/lab/exam-localization/loc
+      setup: |
+        mkdir -p /home/learner/lab/exam-localization/loc
+        rm -f /home/learner/lab/exam-localization/loc/*.txt
+        sudo locale-gen de_DE.UTF-8 >/dev/null 2>&1
+        sudo pg_ctlcluster 18 main restart >/dev/null 2>&1
+        for i in 1 2 3 4 5; do psql -tA -c "select 1" >/dev/null 2>&1 && break; sleep 1; done
+        psql -q -c "ALTER DATABASE learner RESET lc_time" >/dev/null 2>&1
+        psql -q -c "DROP TABLE IF EXISTS xe_u" >/dev/null 2>&1
+        psql -q -c "CREATE TABLE xe_u (id int primary key)"
+        psql -q -c "INSERT INTO xe_u VALUES (1)"
+      hints:
+        - 'Two of the six locale categories are properties of the database rather than settings, and asking for one of them by name is how you find out which.'
+        - 'The TM prefix on a to_char pattern is what reads lc_time, and rtrim takes the padding off the plain patterns.'
+        - 'A database default only reaches sessions that start after it is set, so run the ALTER and the read as separate psql calls.'
+      checks:
+        - name: Two of the six categories are not settings at all
+          run: cd /home/learner/lab/exam-localization/loc && test -s notaguc.txt && cat notaguc.txt
+          expect: |
+            ERROR:  unrecognized configuration parameter "lc_collate"
+        - name: One of the four has a context of its own
+          run: cd /home/learner/lab/exam-localization/loc && test -s contexts.txt && cat contexts.txt
+          expect: |
+            lc_messages|superuser
+            lc_monetary|user
+            lc_numeric|user
+            lc_time|user
+        - name: The same format string, two sets of separators
+          run: cd /home/learner/lab/exam-localization/loc && test -s fmt.txt && cat fmt.txt
+          expect: |
+            1.234.567,89
+            1,234,567.89
+        - name: Only the translated pattern reads the locale
+          run: cd /home/learner/lab/exam-localization/loc && test -s months.txt && cat months.txt
+          expect: |
+            Januar|January
+        - name: A localized name is longer in bytes than in characters
+          run: cd /home/learner/lab/exam-localization/loc && test -s umlaut.txt && cat umlaut.txt
+          expect: |
+            4|5|4dc3a4727a
+        - name: The code in front of the message is the same in both languages
+          run: cd /home/learner/lab/exam-localization/loc && test -s code.txt && cat code.txt
+          expect: |
+            ERROR:  42703
+            ERROR:  42703
+        - name: The diagnostics fields that are identifiers
+          run: cd /home/learner/lab/exam-localization/loc && test -s diag.txt && cat diag.txt
+          expect: |
+            NOTICE:  23505|xe_u_pkey|xe_u
+        - name: A database default, and the file it falls back to
+          run: cd /home/learner/lab/exam-localization/loc && test -s dbdefault.txt && cat dbdefault.txt
+          expect: |
+            de_DE.utf8|database|de_DE.utf8
+            C.UTF-8|configuration file
+      solution: |
+        cd /home/learner/lab/exam-localization/loc
+        psql -c "set lc_collate to 'C'" 2>&1 | head -1 > notaguc.txt
+        psql -tA -F '|' -c "select name, context from pg_settings where name like 'lc_%' order by name" > contexts.txt
+        psql -q -tA -c "set lc_numeric to 'de_DE.utf8'" -c "select trim(to_char(1234567.89, '9G999G999D99'))" > fmt.txt
+        psql -q -tA -c "select trim(to_char(1234567.89, '9G999G999D99'))" >> fmt.txt
+        psql -q -tA -F '|' -c "set lc_time to 'de_DE.utf8'" -c "select rtrim(to_char(date '2026-01-15', 'TMMonth')), rtrim(to_char(date '2026-01-15', 'Month'))" > months.txt
+        psql -q -tA -F '|' -c "set lc_time to 'de_DE.utf8'" -c "select length(rtrim(to_char(date '2026-03-15', 'TMMonth'))), octet_length(rtrim(to_char(date '2026-03-15', 'TMMonth'))), encode(convert_to(rtrim(to_char(date '2026-03-15', 'TMMonth')), 'UTF8'), 'hex')" > umlaut.txt
+        psql -q -c "\set VERBOSITY sqlstate" -c "set lc_messages to 'de_DE.utf8'" -c "select nosuchcolumn" 2>&1 | head -1 > code.txt
+        psql -q -c "\set VERBOSITY sqlstate" -c "select nosuchcolumn" 2>&1 | head -1 >> code.txt
+        psql -q -tA -c "set lc_messages to 'de_DE.utf8'" -c "do \$\$ declare s text; c text; t text; begin insert into xe_u values (1); exception when others then get stacked diagnostics s = returned_sqlstate, c = constraint_name, t = table_name; raise notice '%|%|%', s, c, t; end \$\$" 2>&1 | head -1 > diag.txt
+        psql -q -c "ALTER DATABASE learner SET lc_time TO 'de_DE.utf8'"
+        psql -tA -F '|' -c "select setting, source, reset_val from pg_settings where name = 'lc_time'" > dbdefault.txt
+        psql -q -c "ALTER DATABASE learner RESET lc_time"
+        psql -tA -F '|' -c "select setting, source from pg_settings where name = 'lc_time'" >> dbdefault.txt
+        cat notaguc.txt contexts.txt fmt.txt months.txt umlaut.txt code.txt diag.txt dbdefault.txt
+    - id: p-two-orders-and-the-second-index
+      title: Two sort orders, and what the second one costs
+      goal: |
+        Work in `/home/learner/lab/exam-localization/coll`. The setup has removed any table called `xe_big` or `xe_two` and any collation called `xe_de`, `xe_num` or `xe_pb`.
+
+        Create three ICU collations. `xe_num` is American English with numeric ordering, asked for in the long boolean form so that the server has something to say about it - keep the first line of the answer, and then read back the locale tag the catalog actually stored. `xe_de` is plain `de-DE`. `xe_pb` is `de-DE` with the phone book collation type.
+
+        Sort the three strings `item2`, `item10` and `item1` into one comma separated value twice, once under `xe_num` and once under `C`. Then sort three words - an umlaut word, `af` and `bz` - twice, once under `xe_de` and once under `xe_pb`, as their UTF8 hex rather than as text so the answer is readable in a file. The umlaut word is the single character U+00E4 followed by the letter z.
+
+        Then build the table. `xe_big` has one column `w text` collated `xe_de`, fifty thousand md5 digests in it, an index on the column, and a vacuum analyze afterwards. With parallelism off, record which scan node the plan uses for the five smallest values in the index's own order, and which it uses for the same thing in the phone book order.
+
+        Then look at prefix matching. With sequential scans turned off, count how many lines of the plan for `w like 'ab%'` hold an index condition. Add a second index on the same column, collated `C` with the pattern operator class, vacuum analyze again, and count the index condition lines in the plan for the same query with nothing turned off.
+
+        Finally create `xe_two (a text collate xe_de, b text collate "C")` holding one row, ask for `a < b` and keep the first two lines, then read each column's collation and each index's collation out of the catalogs.
+
+        Write eight files:
+
+        - `notice.txt`: two lines, what the server said about the long form and then the stored tag.
+        - `nums.txt`: two lines, the numeric order and then the byte order.
+        - `orders.txt`: two lines, the dictionary order and then the phone book order, as hex.
+        - `plans.txt`: two lines, the scan node for the index order and then for the phone book order.
+        - `prefix.txt`: two lines, the index condition count before the second index and then after it.
+        - `refused.txt`: two lines, the refusal the comparison earned.
+        - `cols.txt`: two lines, `attname|collname` for the two columns, in column order.
+        - `idx.txt`: two lines, `relname|collname` for the two indexes, sorted by name.
+      folder: /home/learner/lab/exam-localization/coll
+      setup: |
+        mkdir -p /home/learner/lab/exam-localization/coll
+        rm -f /home/learner/lab/exam-localization/coll/*.txt
+        psql -q -c "DROP TABLE IF EXISTS xe_big" -c "DROP TABLE IF EXISTS xe_two" >/dev/null 2>&1
+        psql -q -c "DROP COLLATION IF EXISTS xe_de" -c "DROP COLLATION IF EXISTS xe_num" -c "DROP COLLATION IF EXISTS xe_pb" >/dev/null 2>&1
+      hints:
+        - 'The numeric ordering keyword is kn and the collation type keyword is co, and both go in the locale tag after the -u- separator.'
+        - 'grep -c counts matching lines and writes a zero when there are none, which is exactly what the two line count file wants.'
+        - 'An index that is to serve prefix matching needs both a collation whose order keeps prefixes contiguous and the pattern operator class, in that one index.'
+      checks:
+        - name: The long keyword form is normalized on the way in
+          run: cd /home/learner/lab/exam-localization/coll && test -s notice.txt && cat notice.txt
+          expect: |
+            NOTICE:  using standard form "en-US-u-kn" for ICU locale "en-US-u-kn-true"
+            en-US-u-kn
+        - name: Numbers sorted as numbers, and as characters
+          run: cd /home/learner/lab/exam-localization/coll && test -s nums.txt && cat nums.txt
+          expect: |
+            item1,item2,item10
+            item1,item10,item2
+        - name: Two German orders for the same three words
+          run: cd /home/learner/lab/exam-localization/coll && test -s orders.txt && cat orders.txt
+          expect: |
+            6166,c3a47a,627a
+            c3a47a,6166,627a
+        - name: The index serves its own order and nothing else
+          run: cd /home/learner/lab/exam-localization/coll && test -s plans.txt && cat plans.txt
+          expect: |
+            Index Only Scan
+            Seq Scan
+        - name: A prefix becomes a range only once the second index exists
+          run: cd /home/learner/lab/exam-localization/coll && test -s prefix.txt && cat prefix.txt
+          expect: |
+            0
+            1
+        - name: Two explicit collations that disagree are refused
+          run: cd /home/learner/lab/exam-localization/coll && test -s refused.txt && cat refused.txt
+          expect: |
+            ERROR:  could not determine which collation to use for string comparison
+            HINT:  Use the COLLATE clause to set the collation explicitly.
+        - name: Each column records its own collation
+          run: cd /home/learner/lab/exam-localization/coll && test -s cols.txt && cat cols.txt
+          expect: |
+            a|xe_de
+            b|C
+        - name: Two indexes on one column, in two orders
+          run: cd /home/learner/lab/exam-localization/coll && test -s idx.txt && cat idx.txt
+          expect: |
+            xe_big_w|xe_de
+            xe_big_wp|C
+      solution: |
+        cd /home/learner/lab/exam-localization/coll
+        psql -c "CREATE COLLATION xe_num (provider = icu, locale = 'en-US-u-kn-true')" 2>&1 | head -1 > notice.txt
+        psql -q -tA -c "select colllocale from pg_collation where collname = 'xe_num'" >> notice.txt
+        psql -q -c "CREATE COLLATION xe_de (provider = icu, locale = 'de-DE')" -c "CREATE COLLATION xe_pb (provider = icu, locale = 'de-DE-u-co-phonebk')"
+        psql -q -tA -c "select string_agg(w, ',' order by w collate xe_num) from (values ('item2'), ('item10'), ('item1')) v(w)" > nums.txt
+        psql -q -tA -c "select string_agg(w, ',' order by w collate \"C\") from (values ('item2'), ('item10'), ('item1')) v(w)" >> nums.txt
+        psql -q -tA -c "select string_agg(encode(convert_to(w,'UTF8'),'hex'), ',' order by w collate xe_de) from (values (U&'\00E4' || 'z'), ('af'), ('bz')) v(w)" > orders.txt
+        psql -q -tA -c "select string_agg(encode(convert_to(w,'UTF8'),'hex'), ',' order by w collate xe_pb) from (values (U&'\00E4' || 'z'), ('af'), ('bz')) v(w)" >> orders.txt
+        psql -q -c "create table xe_big (w text collate xe_de)" -c "insert into xe_big select md5(g::text) from generate_series(1, 50000) g" -c "create index xe_big_w on xe_big (w)" -c "vacuum analyze xe_big"
+        psql -q -tA -c "set max_parallel_workers_per_gather = 0" -c "explain (costs off) select w from xe_big order by w limit 5" | grep -o -E "Index Only Scan|Seq Scan" | head -1 > plans.txt
+        psql -q -tA -c "set max_parallel_workers_per_gather = 0" -c "explain (costs off) select w from xe_big order by w collate xe_pb limit 5" | grep -o -E "Index Only Scan|Seq Scan" | head -1 >> plans.txt
+        psql -q -tA -c "set enable_seqscan = off" -c "explain (costs off) select w from xe_big where w like 'ab%'" | grep -c "Index Cond" > prefix.txt
+        psql -q -c "create index xe_big_wp on xe_big (w collate \"C\" text_pattern_ops)" -c "vacuum analyze xe_big"
+        psql -q -tA -c "explain (costs off) select w from xe_big where w like 'ab%'" | grep -c "Index Cond" >> prefix.txt
+        psql -q -c "create table xe_two (a text collate xe_de, b text collate \"C\")" -c "insert into xe_two values ('x','x')"
+        psql -tA -c "select a < b from xe_two" 2>&1 | head -2 > refused.txt
+        psql -tA -F '|' -c "select attname, collname from pg_attribute a join pg_collation c on c.oid = a.attcollation where attrelid = 'xe_two'::regclass and attnum > 0 order by attnum" > cols.txt
+        psql -tA -F '|' -c "select i.relname, c.collname from pg_index x join pg_class i on i.oid = x.indexrelid join pg_collation c on c.oid = x.indcollation[0] where x.indrelid = 'xe_big'::regclass order by i.relname" > idx.txt
+        cat notice.txt nums.txt orders.txt plans.txt prefix.txt refused.txt cols.txt idx.txt
+    - id: p-a-folding-key-and-a-broken-index
+      title: A key that folds, and an index that is no longer in order
+      goal: |
+        Work in `/home/learner/lab/exam-localization/fold`. The setup has removed any table called `xe_name`, `xe_child` or `xe_idx`, any collation called `xe_ci`, `xe_det` or `xe_v`, and the amcheck extension.
+
+        First make two collations from the same locale tag, the root locale at strength level one. `xe_ci` has the deterministic flag turned off and `xe_det` leaves it alone. Record the stored locale tag, the deterministic flag and the encoding of `xe_ci`. Then compare three pairs on one line - the two spellings of `ana` differing in case under `xe_ci`, the word `cafe` against the same word with U+00E9 as its last character under `xe_ci`, and the case pair again under `xe_det`.
+
+        Create `xe_name (n text collate xe_ci unique)` and store the spelling whose first character is U+00C1 followed by `na`. Try to insert the lowercase unaccented spelling and keep the first two lines of the refusal. Then collect two more refusals, one line each - what a regular expression anchored at the start of that column earns, and what a pattern operator class index on it earns. Then try to create `xe_child (n text collate "C" references xe_name(n))` and keep the first two lines.
+
+        Then the index half. Install amcheck, create a deterministic ICU collation `xe_v` for `de-DE`, and build `xe_idx (w text collate xe_v)` with twenty thousand md5 digests, an index on the column and a vacuum analyze. Record whether the recorded collation version still matches what the provider reports, and then run the leaf check with the heap flag and, if it raised nothing, write the words `the index is in order` on the next line.
+
+        Now set the recorded version of `xe_v` to `0.1` in the catalog, and ask for a range of that column, keeping only the first line of what comes back. Build the work list - every index in this database whose collation has a recorded version that differs from what the provider reports now - as `relname|collname`. Then repair it in the order the hint gives, rebuilding the index before refreshing the version, and record whether the two versions agree afterwards and how many objects are left on the work list.
+
+        Write nine files:
+
+        - `flags.txt`: one line, `colllocale|collisdeterministic|collencoding` for `xe_ci`.
+        - `eq.txt`: one line, the three comparisons in the order asked for.
+        - `dup.txt`: two lines, the refusal the second spelling earned.
+        - `refusals.txt`: two lines, the regular expression refusal and then the operator class one.
+        - `fk.txt`: two lines, the refusal the foreign key earned.
+        - `version.txt`: two lines, whether the versions match and then the words the passing check earned.
+        - `warn.txt`: one line, the first line of the answer to the range query.
+        - `list.txt`: one line, the work list.
+        - `fixed.txt`: two lines, whether the versions match now and then the size of the work list.
+      folder: /home/learner/lab/exam-localization/fold
+      setup: |
+        mkdir -p /home/learner/lab/exam-localization/fold
+        rm -f /home/learner/lab/exam-localization/fold/*.txt
+        psql -q -c "DROP TABLE IF EXISTS xe_child" -c "DROP TABLE IF EXISTS xe_name" -c "DROP TABLE IF EXISTS xe_idx" >/dev/null 2>&1
+        psql -q -c "DROP COLLATION IF EXISTS xe_ci" -c "DROP COLLATION IF EXISTS xe_det" -c "DROP COLLATION IF EXISTS xe_v" >/dev/null 2>&1
+        psql -q -c "DROP EXTENSION IF EXISTS amcheck" >/dev/null 2>&1
+      hints:
+        - 'A collation that is allowed to call two different byte strings equal says so in one option of CREATE COLLATION, and the catalog records it as a single letter column.'
+        - 'The amcheck functions return void, so success prints an empty column and the only honest test is the exit status of psql.'
+        - 'The work list compares a recorded version with pg_collation_actual_version, and the comparison has to be is distinct from or the rows worth seeing are the ones that get dropped.'
+      checks:
+        - name: The collation is allowed to accept a tie
+          run: cd /home/learner/lab/exam-localization/fold && test -s flags.txt && cat flags.txt
+          expect: |
+            und-u-ks-level1|f|-1
+        - name: Level one folds both case and accents, and only with the flag off
+          run: cd /home/learner/lab/exam-localization/fold && test -s eq.txt && cat eq.txt
+          expect: |
+            t|t|f
+        - name: The unique constraint refuses a spelling it calls the same
+          run: cd /home/learner/lab/exam-localization/fold && test -s dup.txt && cat dup.txt
+          expect: |
+            ERROR:  duplicate key value violates unique constraint "xe_name_n_key"
+            DETAIL:  Key (n)=(ana) already exists.
+        - name: Two things a folding collation will not do
+          run: cd /home/learner/lab/exam-localization/fold && test -s refusals.txt && cat refusals.txt
+          expect: |
+            ERROR:  nondeterministic collations are not supported for regular expressions
+            ERROR:  nondeterministic collations are not supported for operator class "text_pattern_ops"
+        - name: A foreign key has to agree exactly
+          run: cd /home/learner/lab/exam-localization/fold && test -s fk.txt && cat fk.txt
+          expect: |
+            ERROR:  foreign key constraint "xe_child_n_fkey" cannot be implemented
+            DETAIL:  Key columns "n" of the referencing table and "n" of the referenced table have incompatible collations: "C" and "xe_ci".  If either collation is nondeterministic, then both collations have to be the same.
+        - name: A healthy index passes the leaf check
+          run: cd /home/learner/lab/exam-localization/fold && test -s version.txt && cat version.txt
+          expect: |
+            t
+            the index is in order
+        - name: A recorded version that no longer matches warns on use
+          run: cd /home/learner/lab/exam-localization/fold && test -s warn.txt && cat warn.txt
+          expect: |
+            WARNING:  collation "xe_v" has version mismatch
+        - name: The work list names the index and its collation
+          run: cd /home/learner/lab/exam-localization/fold && test -s list.txt && cat list.txt
+          expect: |
+            xe_idx_w|xe_v
+        - name: Rebuilt and then refreshed, the work list is empty
+          run: cd /home/learner/lab/exam-localization/fold && test -s fixed.txt && cat fixed.txt
+          expect: |
+            t
+            0
+      solution: |
+        cd /home/learner/lab/exam-localization/fold
+        psql -q -c "CREATE COLLATION xe_ci (provider = icu, locale = 'und-u-ks-level1', deterministic = false)" -c "CREATE COLLATION xe_det (provider = icu, locale = 'und-u-ks-level1')"
+        psql -tA -F '|' -c "select colllocale, collisdeterministic, collencoding from pg_collation where collname = 'xe_ci'" > flags.txt
+        psql -q -tA -F '|' -c "select 'ana' = 'Ana' collate xe_ci, 'cafe' = ('caf' || U&'\00E9') collate xe_ci, 'ana' = 'Ana' collate xe_det" > eq.txt
+        psql -q -c "create table xe_name (n text collate xe_ci unique)" -c "insert into xe_name values (U&'\00C1' || 'na')"
+        psql -c "insert into xe_name values ('ana')" 2>&1 | head -2 > dup.txt
+        psql -tA -c "select count(*) from xe_name where n ~ '^an'" 2>&1 | head -1 > refusals.txt
+        psql -c "create index xe_name_p on xe_name (n text_pattern_ops)" 2>&1 | head -1 >> refusals.txt
+        psql -c "create table xe_child (n text collate \"C\" references xe_name(n))" 2>&1 | head -2 > fk.txt
+        psql -q -c "CREATE EXTENSION IF NOT EXISTS amcheck"
+        psql -q -c "CREATE COLLATION xe_v (provider = icu, locale = 'de-DE')" -c "create table xe_idx (w text collate xe_v)" -c "insert into xe_idx select md5(g::text) from generate_series(1, 20000) g" -c "create index xe_idx_w on xe_idx (w)" -c "vacuum analyze xe_idx"
+        psql -q -tA -c "select collversion = pg_collation_actual_version(oid) from pg_collation where collname = 'xe_v'" > version.txt
+        psql -q -o /dev/null -c "select bt_index_check('xe_idx_w', true)" && echo "the index is in order" >> version.txt
+        psql -q -c "update pg_collation set collversion = '0.1' where collname = 'xe_v'"
+        psql -tA -c "select count(*) from xe_idx where w between 'a' and 'b'" 2>&1 | head -1 > warn.txt
+        psql -q -tA -F '|' -c "select c.relname, co.collname from pg_depend d join pg_class c on c.oid = d.objid join pg_collation co on co.oid = d.refobjid where d.refclassid = 'pg_collation'::regclass and co.collversion is distinct from pg_collation_actual_version(co.oid) and c.relkind = 'i'" > list.txt
+        psql -q -c "reindex index xe_idx_w" 2>/dev/null
+        psql -q -c "ALTER COLLATION xe_v REFRESH VERSION" 2>/dev/null
+        psql -q -tA -c "select collversion = pg_collation_actual_version(oid) from pg_collation where collname = 'xe_v'" > fixed.txt
+        psql -q -tA -c "select count(*) from pg_depend d join pg_collation co on co.oid = d.refobjid where d.refclassid = 'pg_collation'::regclass and co.collversion is distinct from pg_collation_actual_version(co.oid)" >> fixed.txt
+        cat flags.txt eq.txt dup.txt refusals.txt fk.txt version.txt warn.txt list.txt fixed.txt
