@@ -261,6 +261,16 @@ question (Postfix, slapd, tshark's capture group) are preseeded. Services do not
 the base's `policy-rc.d` forbids it in the node, and the lab machine boots with them disabled, so a
 lesson starts what it teaches.
 
+An add-on's remove leaves the node as it found it, which the clean test (add-ons spec §3) proves.
+A purge misses what an install changes outside its package's files, so `linux-lab`'s install first
+copies what systemd's and rsyslog's change (`/etc/default/locale`, `/etc/mtab`, `/etc/machine-id`,
+the folders `systemd-tmpfiles` makes, `/var/log`'s group) and lists the accounts they make, and its
+remove puts the copy back and deletes each account no file on the node still belongs to.
+`systemd-sysv` is protected, so the remove purges it by name, and only when that takes nothing but
+the add-on's own packages. The `packages` helper's autoremove ignores Recommends, as its install
+does (the base's Git recommends the OpenSSH client the server pulls in), and it purges the
+`adduser` that apt's `base-passwd | adduser` dependency would otherwise keep.
+
 **Reset.** A reset puts back only what this course's lessons change, and each of the course's
 add-ons resets what its own lessons touch. It never touches the node's `/etc`, its accounts, its
 firewall or another add-on's state. One rule for lessons makes that enough: whatever a lesson does

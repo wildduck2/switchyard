@@ -261,7 +261,7 @@ it("gives the linux base the Docker add-on: the pinned engine and extension, hel
 
 it("writes every add-on's scripts as plain sh and its settings as JSON, and the clean test skips the folders that change on their own", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
-  expect(l.addons.map((a) => a.addon.name)).toEqual(["docker", "docker-tools", "git", "linux-shell", "rust", "sql"])
+  expect(l.addons.map((a) => a.addon.name)).toEqual(["docker", "docker-tools", "git", "linux-lab", "linux-shell", "rust", "sql"])
   for (const la of l.addons) {
     const a = la.addon
     const scripts = { install: a.install, remove: a.remove, reset: a.reset ?? "", ready: a.ready.run }
@@ -438,7 +438,9 @@ it("keeps an add-on's package lists in its cache with its packages, and takes of
       `${apt} update -q`,
       "apt-mark unhold docker-ce",
       `${apt} purge -y -q --allow-change-held-packages docker-ce`,
-      `${apt} autoremove -y -q --purge`,
+      `${apt} -o APT::AutoRemove::RecommendsImportant=false autoremove -y -q --purge`,
+      // adduser was not pulled in, so it stays (packages-overlap.test.ts has the purge)
+      "apt-mark showauto adduser",
     ])
     for (const d of ["apt/partial", "lists/partial"]) expect(fs.existsSync(path.join(cache, d))).toBe(true)
   } finally {

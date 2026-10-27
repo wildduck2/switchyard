@@ -58,7 +58,23 @@ case "${1:-}" in
     apt_get update -q || echo "Could not update the package lists: the remove goes by the ones the install fetched" >&2
     apt-mark unhold "$@" >/dev/null
     apt_get purge -y -q --allow-change-held-packages "$@"
-    apt_get autoremove -y -q --purge
+    # Recommends left out, as the install left them out: apt otherwise keeps a package the purge
+    # freed while anything on the node recommends it, as the base's git does openssh-client, which
+    # the OpenSSH server pulls in. Every package an add-on brings is held by a Depends, and none in
+    # the base by a Recommends alone, so this takes nothing an add-on still on or the base needs
+    apt_get -o APT::AutoRemove::RecommendsImportant=false autoremove -y -q --purge
+    # apt depends on base-passwd | adduser, and autoremove keeps every installed member of an or,
+    # so the adduser that plocate, cron or the OpenSSH server pulled in would outlive them. It goes
+    # when apt brought it, no add-on still on asked for it, and purging it takes nothing else
+    case " $others " in
+      *" adduser "*) ;;
+      *)
+        if [ "$(apt-mark showauto adduser)" = adduser ] \
+          && [ "$(apt_get -s purge adduser | grep -c -E '^(Purg|Remv) ')" = 1 ]; then
+          apt_get purge -y -q adduser
+        fi
+        ;;
+    esac
     ;;
   *)
     echo "usage: packages install|remove PACKAGE..." >&2

@@ -1,0 +1,103 @@
+name: linux-lab
+title: Lab machine
+description: >-
+  A stock Ubuntu with systemd as PID 1, booted inside the node from the node's own files, for the
+  Linux course's lessons that need an init system or change the system: accounts and sudo, units,
+  the journal, timers, cron and at, logging, and the services a lesson starts. `lab` opens a shell
+  in it as the learner and `lab run` runs a command in it as root. Installs systemd,
+  systemd-nspawn, D-Bus, cron, anacron, at, rsyslog, logrotate, chrony and the OpenSSH server in the
+  node, where none of them runs. About 43 MB on disk.
+install: |
+  echo "Installing systemd, D-Bus and the services the lab machine runs"
+  # systemd, nspawn and D-Bus boot the machine, and libpam-systemd gives the shell lab opens in it
+  # a logind session. The rest are the services the lessons start there. None of them runs in the
+  # node: its PID 1 is not systemd, and the base's policy-rc.d keeps the installs from starting
+  # them. systemd-resolved is left out: the machine needs no resolver of its own, and its install
+  # would take over the node's /etc/resolv.conf, which Docker mounts
+  #
+  # What the installs change outside their own files, as it is before them, for the remove to put
+  # back: systemd's moves /etc/default/locale to /etc/locale.conf and links it back, links /etc/mtab
+  # and /etc/vconsole.conf, fills /etc/machine-id and makes folders like /root/.ssh; rsyslog's gives
+  # /var/log to its group; and they make accounts. An install run again keeps the first copy
+  s=/var/lib/sandbox/linux-lab
+  if [ ! -d $s ]; then
+    mkdir -p $s
+    cp -p /etc/passwd /etc/group $s/
+    printf '%s\n' etc/default/locale etc/locale.conf etc/vconsole.conf etc/mtab etc/machine-id \
+      root/.ssh var/lib/machines var/lib/portables var/lib/private >$s/changed
+    for p in $(cat $s/changed); do
+      if [ -e "/$p" ] || [ -L "/$p" ]; then echo "$p"; fi
+    done | tar -C / -cpf $s/changed.tar -T -
+    stat -c '%u:%g %a' /var/log >$s/var-log
+  fi
+  packages install systemd systemd-container dbus libpam-systemd cron anacron at rsyslog logrotate \
+    chrony openssh-server
+  # the accounts they made
+  awk -F: 'NR == FNR { old[$1]; next } !($1 in old) { print $1 }' $s/passwd /etc/passwd >$s/users
+  awk -F: 'NR == FNR { old[$1]; next } !($1 in old) { print $1 }' $s/group /etc/group >$s/groups
+remove: |
+  # lab went with the add-on's files, before this: a machine still up is stopped the way lab stop
+  # does when SIGTERM is not enough, by killing its cgroup, and its mounts and routes go
+  if [ -f /sys/fs/cgroup/lab/cgroup.kill ]; then
+    echo 1 >/sys/fs/cgroup/lab/cgroup.kill
+    i=0
+    while grep -q '^populated 1' /sys/fs/cgroup/lab/cgroup.events && [ $i -lt 50 ]; do
+      i=$((i + 1))
+      sleep 0.1
+    done
+    find /sys/fs/cgroup/lab -depth -type d -exec rmdir {} + 2>/dev/null || true
+  fi
+  for m in /run/lab/root /run/lab /run/systemd/nspawn; do
+    if mountpoint -q $m; then umount -R $m 2>/dev/null || umount -Rl $m; fi
+  done
+  rm -rf /run/lab /run/lab.boot /run/lab.lock
+  ip route show | awk '$1 ~ /^10[.]200[.][0-9]+[.]0[/]24$/ { print $1 }' | xargs -r -n1 ip route del
+  mine="systemd systemd-container dbus libpam-systemd cron anacron at rsyslog logrotate chrony openssh-server"
+  # systemd-sysv, which libpam-systemd pulls in, is protected: apt takes it only by name and when
+  # allowed to remove such a package, which the packages helper never allows. It goes first, on its
+  # own, when its purge takes nothing but this add-on's packages, as an add-on still on that needs
+  # systemd would show
+  if [ "$(dpkg-query -W -f='${db:Status-Status}' systemd-sysv 2>/dev/null)" = installed ]; then
+    other=$(apt-get -s purge systemd-sysv 2>/dev/null | awk -v mine=" $mine systemd-sysv " \
+      '/^(Purg|Remv) / && index(mine, " " $2 " ") == 0 { print $2 }')
+    if [ -z "$other" ]; then
+      apt-get purge -y -q --allow-remove-essential systemd-sysv
+    else
+      echo "Leaving systemd-sysv: purging it would take" $other >&2
+    fi
+  fi
+  packages remove $mine
+  # what the installs changed outside their own files goes back to the copy taken before them, as
+  # long as systemd is gone: its files and links, and the folders it made while still empty
+  s=/var/lib/sandbox/linux-lab
+  if [ -d $s ]; then
+    if [ "$(dpkg-query -W -f='${db:Status-Status}' systemd 2>/dev/null)" != installed ]; then
+      for p in $(cat $s/changed); do
+        if [ -d "/$p" ] && [ ! -L "/$p" ]; then rmdir "/$p" 2>/dev/null || :; else rm -f "/$p"; fi
+      done
+      tar -C / -xpf $s/changed.tar
+    fi
+    read -r owner mode <$s/var-log
+    chown "$owner" /var/log
+    chmod "$mode" /var/log
+    # the accounts the installs made, each once no file on the node is its any more: a package an
+    # add-on still on keeps, like the OpenSSH client the Git add-on asks for, keeps its group
+    used=$(find / -xdev \( -path /proc -o -path /sys -o -path /dev -o -path /run -o -path /tmp \) \
+      -prune -o -printf 'u %u\ng %g\n' 2>/dev/null | sort -u)
+    for u in $(cat $s/users 2>/dev/null); do
+      if getent passwd "$u" >/dev/null && ! echo "$used" | grep -qxF "u $u"; then userdel "$u"; fi
+    done
+    for g in $(cat $s/groups 2>/dev/null); do
+      if getent group "$g" >/dev/null && ! echo "$used" | grep -qxF "g $g"; then groupdel "$g"; fi
+    done
+    rm -rf $s
+    rmdir /var/lib/sandbox 2>/dev/null || :
+  fi
+  # dpkg's file of permission overrides, which the installs made, stays behind empty
+  if [ ! -s /var/lib/dpkg/statoverride ]; then rm -f /var/lib/dpkg/statoverride; fi
+ready: { run: 'command -v systemd-nspawn', timeout: 60 }
+reset: |
+  # every lesson boots a machine with none of the last lesson's changes: lab stop ends a boot still
+  # going, shuts the machine down, and unmounts the upper layer that held what changed in it
+  lab stop
+files: files/

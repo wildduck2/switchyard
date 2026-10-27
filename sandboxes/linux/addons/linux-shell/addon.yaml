@@ -31,13 +31,6 @@ remove: |
   # permission overrides its install started, empty
   if getent group plocate >/dev/null; then groupdel plocate; fi
   if [ ! -s /var/lib/dpkg/statoverride ]; then rm -f /var/lib/dpkg/statoverride; fi
-  # apt depends on base-passwd or adduser, and its autoremove keeps every installed member of such
-  # a pair, so the adduser plocate pulled in outlives it. It goes when apt brought it for another
-  # package and purging it would take nothing else with it
-  if [ "$(apt-mark showauto adduser)" = adduser ] \
-    && [ "$(apt-get -s purge adduser | grep -c -E '^(Purg|Remv) ')" = 1 ]; then
-    apt-get purge -y -q adduser
-  fi
 ready: { run: 'test "$(readlink -f /etc/alternatives/vim)" = /usr/bin/vim.basic && tmux -V', timeout: 60 }
 reset: |
   # The shell lessons edit the learner's startup files and leave history, an editor's state and a

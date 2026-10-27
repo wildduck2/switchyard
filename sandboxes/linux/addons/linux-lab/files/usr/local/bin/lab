@@ -1,0 +1,238 @@
+#!/bin/sh
+# The Linux course's lab machine: a stock Ubuntu with systemd as PID 1, booted by systemd-nspawn
+# inside the node from the node's own files. On node N it is labN, on 10.200.N.0/24 with the node
+# at .1 and the machine at .2.
+#   lab              boots it if it is not running, and opens a login shell in it as learner
+#   lab boot         boots it if it is not running, and waits until systemd has started it
+#   lab run COMMAND  boots it if need be and runs COMMAND with sh -c as root in it, printing what
+#                    the command prints and exiting with its status
+#   lab stop         shuts it down, and with it goes everything that changed in it
+set -u
+# the learner's terminal runs it as learner, a lesson's setup and checks as root
+[ "$(id -u)" = 0 ] || exec sudo -n -- "$0" "$@"
+
+n=$(cat /proc/sys/kernel/hostname)
+n=${n#node}
+case $n in
+  '' | *[!0-9]*)
+    echo "lab: runs in a sandbox node, node1 to node3, and this is $(cat /proc/sys/kernel/hostname)" >&2
+    exit 2
+    ;;
+esac
+M=lab$n
+R=/run/lab
+CG=/sys/fs/cgroup/lab
+VE=ve-$M
+NS=/run/systemd/nspawn
+# the machine boots with the units of these packages enabled, as a stock Ubuntu does, and no others
+KEEP="systemd systemd-sysv systemd-resolved systemd-timesyncd dbus dbus-daemon dbus-user-session udev"
+
+# nspawn's PID, and only while it is the nspawn this script started
+nspawn_pid() {
+  p=$(cat $R/nspawn.pid 2>/dev/null) || return 1
+  [ "$(cat /proc/"$p"/comm 2>/dev/null)" = systemd-nspawn ] || return 1
+  echo "$p"
+}
+
+# the machine's PID 1: nspawn's child, in a PID namespace of its own
+leader() {
+  p=$(nspawn_pid) || return 1
+  for c in $(pgrep -P "$p"); do
+    if [ "$(readlink /proc/"$c"/ns/pid)" != "$(readlink /proc/self/ns/pid)" ]; then
+      echo "$c"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# the lab process booting the machine, while it still is one: a node's /run outlives a restart
+booting() {
+  b=$(cat /run/lab.boot 2>/dev/null) || return 1
+  tr '\0' ' ' </proc/"$b"/cmdline 2>/dev/null | grep -qF 'bin/lab ' || return 1
+  echo "$b"
+}
+
+# The upper layer, before the machine first boots: what makes the node a sandbox comes out of it
+prepare() {
+  r=$R/root
+  # the image's policy-rc.d forbids services to start, which is the node's rule, not the machine's
+  rm -f $r/usr/sbin/policy-rc.d
+  # the node gives the learner and root zsh; in the machine every account logs in to Bash
+  sed -i -E 's#:(/usr)?/bin/zsh$#:/usr/bin/bash#' $r/etc/passwd
+  # every unit an add-on enabled in the node, its timers and services, stays off until a lesson
+  # starts it: only systemd's own and D-Bus's are wanted at boot. Its aliases go too, rsyslog's
+  # syslog.service and the like, since systemctl is-enabled calls a unit with one enabled. A link
+  # to /dev/null is a mask, and stays
+  for l in "$r"/etc/systemd/system/*.wants/* "$r"/etc/systemd/system/*.requires/* "$r"/etc/systemd/system/*; do
+    [ -L "$l" ] || continue
+    t=$(readlink "$l")
+    case $t in
+      /usr/lib/systemd/system/*) ;;
+      /lib/systemd/system/*) t=/usr$t ;;
+      *) continue ;;
+    esac
+    pkg=$(dpkg -S "$t" 2>/dev/null | head -1 | cut -d: -f1)
+    case " $KEEP " in
+      *" $pkg "*) ;;
+      *) rm -f "$l" ;;
+    esac
+  done
+  echo "$M" >$r/etc/hostname
+  # empty, so systemd makes a fresh one each boot
+  : >$r/etc/machine-id
+  # every node's machine, until the DNS module puts a server in their place
+  {
+    printf '127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n'
+    for m in 1 2 3; do printf '10.200.%s.2 lab%s\n' "$m" "$m"; done
+  } >$r/etc/hosts
+  mkdir -p $r/etc/systemd/network $r/etc/systemd/system/multi-user.target.wants
+  printf '[Match]\nName=host0\n\n[Network]\nAddress=10.200.%s.2/24\nGateway=10.200.%s.1\n' "$n" "$n" \
+    >$r/etc/systemd/network/10-lab.network
+  ln -sf /usr/lib/systemd/system/systemd-networkd.service \
+    $r/etc/systemd/system/multi-user.target.wants/systemd-networkd.service
+}
+
+# Each other node's machine network through that node, and forwarding on in this node's own network
+# namespace. Run on every call, so a node that started after this one is reached too
+routes() {
+  [ "$(cat /proc/sys/net/ipv4/ip_forward)" = 1 ] || echo 1 >/proc/sys/net/ipv4/ip_forward
+  for m in 1 2 3; do
+    [ "$m" = "$n" ] && continue
+    a=$(getent ahostsv4 "node$m" | awk 'NR == 1 { print $1 }')
+    if [ -n "$a" ]; then
+      ip route replace "10.200.$m.0/24" via "$a"
+    else
+      ip route del "10.200.$m.0/24" 2>/dev/null
+    fi
+  done
+  return 0
+}
+
+state() { timeout 30 nsenter --all --target "$1" systemctl is-system-running --wait 2>/dev/null; }
+
+# one boot at a time: a check's lab run and the learner's lab may start together. The lock's file
+# is closed again before anything that outlives the boot, nspawn and the shell, could keep it
+boot() {
+  exec 9>/run/lab.lock
+  flock 9
+  start
+  r=$?
+  exec 9>&-
+  return $r
+}
+
+start() {
+  if L=$(leader); then
+    routes
+    return 0
+  fi
+  echo $$ >/run/lab.boot
+  # nspawn keeps its state in /run/systemd/nspawn, and refuses to remove it from a disk after it is
+  # killed: a node's /run is the container's overlay, so it gets a tmpfs, which a stop unmounts
+  mkdir -p $NS
+  mountpoint -q $NS || mount -t tmpfs -o mode=755 nspawn $NS
+  mkdir -p $R
+  mountpoint -q $R || mount -t tmpfs -o mode=755 lab $R
+  mkdir -p $R/upper $R/work $R/root
+  mountpoint -q $R/root || mount -t overlay lab -o lowerdir=/,upperdir=$R/upper,workdir=$R/work $R/root || {
+    echo "lab: could not mount $M's root" >&2
+    return 1
+  }
+  prepare
+  # a cgroup of its own beside the node's init group, every controller delegated, so the machine's
+  # services get MemoryMax= and the rest
+  mkdir -p $CG
+  [ -d /home/learner/lab ] || install -d -o learner -g learner /home/learner/lab
+  setsid sh -c "echo \$\$ >$CG/cgroup.procs; echo \$\$ >$R/nspawn.pid; exec systemd-nspawn --quiet \
+    --boot --machine=$M --directory=$R/root --network-veth --bind=/home/learner/lab --register=no \
+    --keep-unit --console=read-only --link-journal=no" </dev/null >$R/console.log 2>&1 9>&- &
+  i=0
+  until L=$(leader) && ip link show "$VE" >/dev/null 2>&1; do
+    i=$((i + 1))
+    if [ $i -gt 100 ]; then
+      echo "lab: $M did not start in 10 s:" >&2
+      tail -20 $R/console.log >&2
+      return 1
+    fi
+    sleep 0.1
+  done
+  ip addr add "10.200.$n.1/24" dev "$VE" 2>/dev/null
+  ip link set "$VE" up
+  routes
+  # its bus comes up a moment after PID 1 does, and until then systemctl cannot ask
+  deadline=$(($(date +%s) + 60))
+  until s=$(state "$L"); [ "$s" = running ] || [ "$s" = degraded ]; do
+    if [ "$(date +%s)" -ge $deadline ]; then
+      echo "lab: $M is ${s:-not answering} after 60 s:" >&2
+      tail -20 $R/console.log >&2
+      return 1
+    fi
+    sleep 0.1
+  done
+  rm -f /run/lab.boot
+}
+
+stop() {
+  # a boot still going goes first, so it starts nothing after the stop
+  if b=$(booting); then
+    pkill -TERM -P "$b"
+    kill -TERM "$b"
+  fi
+  rm -f /run/lab.boot
+  # SIGTERM is nspawn's shutdown: the machine's systemd stops its units, which takes a fraction of
+  # a second. A stuck one gets ten
+  if p=$(nspawn_pid); then
+    kill -TERM "$p"
+    i=0
+    while kill -0 "$p" 2>/dev/null && [ $i -lt 100 ]; do
+      i=$((i + 1))
+      sleep 0.1
+    done
+  fi
+  if [ -d $CG ]; then
+    # whatever is left in the machine's cgroup, nspawn too if SIGTERM did not end it
+    if grep -q '^populated 1' $CG/cgroup.events; then
+      echo 1 >$CG/cgroup.kill
+      i=0
+      while grep -q '^populated 1' $CG/cgroup.events && [ $i -lt 50 ]; do
+        i=$((i + 1))
+        sleep 0.1
+      done
+    fi
+    find $CG -depth -type d -exec rmdir {} + 2>/dev/null
+  fi
+  for m in $R/root $R $NS; do
+    if mountpoint -q "$m"; then umount -R "$m" 2>/dev/null || umount -Rl "$m"; fi
+  done
+  rmdir $R 2>/dev/null
+  ip link del "$VE" 2>/dev/null
+  return 0
+}
+
+case "${1:-}" in
+  '')
+    boot || exit 1
+    exec nsenter --all --target "$L" systemd-run --quiet --pty --wait --collect --uid=learner \
+      -p PAMName=login -p WorkingDirectory=~ -E TERM="${TERM:-xterm-256color}" /usr/bin/bash -l
+    ;;
+  boot)
+    boot || exit 1
+    echo "$M is $(state "$L")"
+    ;;
+  run)
+    shift
+    [ "$#" -gt 0 ] || { echo "usage: lab run COMMAND" >&2; exit 2; }
+    boot || exit 1
+    # root's login environment, not the caller's, and root's home to start in
+    # shellcheck disable=SC2016 # the machine's sh expands $1, the command
+    exec nsenter --all --target "$L" env -i HOME=/root USER=root LOGNAME=root TERM="${TERM:-dumb}" \
+      PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+      /bin/sh -c 'cd && exec /bin/sh -c "$1"' sh "$*"
+    ;;
+  stop) stop ;;
+  *)
+    echo "usage: lab [boot | run COMMAND | stop]" >&2
+    exit 2
+    ;;
+esac

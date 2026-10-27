@@ -88,6 +88,72 @@ it("takes its state folder, and the one it made it in, with the last add-on's cl
   }
 })
 
+it("autoremoves what only a Recommends still holds, since the install never followed one", () => {
+  const bin = stubs({ "dpkg-query": INSTALLED })
+  const state = tmp("state")
+  const lab = tmp("lab")
+  const { run, calls } = helper(bin, state)
+  try {
+    run(lab, "install", "openssh-server")
+    run(lab, "remove", "openssh-server")
+    // openssh-server pulls in openssh-client, which the base's git recommends: apt's default keeps it
+    expect(calls(" autoremove ")).toEqual([expect.stringContaining("-o APT::AutoRemove::RecommendsImportant=false")])
+  } finally {
+    for (const d of [bin, state, lab]) fs.rmSync(d, { recursive: true, force: true })
+  }
+})
+
+// apt marked adduser as pulled in, and a simulated purge of it takes what `others` adds
+const ADDUSER = (others = "") => ({
+  "dpkg-query": INSTALLED,
+  "apt-mark": 'if [ "$1" = showauto ]; then echo adduser; fi',
+  "apt-get": `case "$*" in *"-s purge adduser"*) echo "Purg adduser [3.153ubuntu1]"; ${others} ;; esac`,
+})
+
+it("purges the adduser a purged package pulled in, which apt's autoremove keeps", () => {
+  const bin = stubs(ADDUSER())
+  const state = tmp("state")
+  const shell = tmp("shell")
+  const { run, calls } = helper(bin, state)
+  try {
+    run(shell, "install", "plocate")
+    run(shell, "remove", "plocate")
+    // apt depends on base-passwd | adduser, and autoremove keeps every installed member of an or
+    expect(calls(" purge -y -q adduser")).toHaveLength(1)
+  } finally {
+    for (const d of [bin, state, shell]) fs.rmSync(d, { recursive: true, force: true })
+  }
+})
+
+it("leaves adduser when its purge would take another package, or an add-on still on asked for it", () => {
+  const bin = stubs(ADDUSER('echo "Purg openssh-server [1:10.2p1-2ubuntu3.7]"'))
+  const state = tmp("state")
+  const shell = tmp("shell")
+  const lab = tmp("lab")
+  const { run, calls } = helper(bin, state)
+  try {
+    run(lab, "install", "openssh-server")
+    run(shell, "install", "plocate")
+    run(shell, "remove", "plocate")
+    expect(calls(" purge -y -q adduser")).toEqual([])
+  } finally {
+    for (const d of [bin, state, shell, lab]) fs.rmSync(d, { recursive: true, force: true })
+  }
+  const bin2 = stubs(ADDUSER())
+  const state2 = tmp("state")
+  const users = tmp("users")
+  const shell2 = tmp("shell")
+  const h = helper(bin2, state2)
+  try {
+    h.run(users, "install", "adduser")
+    h.run(shell2, "install", "plocate")
+    h.run(shell2, "remove", "plocate")
+    expect(h.calls(" purge -y -q adduser")).toEqual([])
+  } finally {
+    for (const d of [bin2, state2, users, shell2]) fs.rmSync(d, { recursive: true, force: true })
+  }
+})
+
 it("takes the state folder when the last add-on's packages are gone already", () => {
   const bin = stubs({ "dpkg-query": 'for a in "$@"; do case $a in -*) ;; *) echo "$a not-installed" ;; esac; done' })
   const root = tmp("root")
