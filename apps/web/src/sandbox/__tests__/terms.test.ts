@@ -39,6 +39,16 @@ describe("Terms", () => {
     expect(sent).toEqual([{ t: "term.start", term: "node1", node: 1, cols: 90, rows: 20 }])
   })
 
+  it("starts a shell's terminal with that shell, beside the node's own", () => {
+    const { terms, sent } = setup()
+    terms.start("node1-bash", 80, 24)
+    terms.start("node1", 80, 24)
+    expect(sent).toEqual([
+      { t: "term.start", term: "node1-bash", node: 1, cols: 80, rows: 24, shell: "bash" },
+      { t: "term.start", term: "node1", node: 1, cols: 80, rows: 24 },
+    ])
+  })
+
   it("starts no terminal for root: a node has one, its user's, with root sudo away in it", () => {
     const { terms, sent } = setup()
     terms.attach("node1-root", 90, 20)

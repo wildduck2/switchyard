@@ -136,6 +136,9 @@ export function AppShell({ route, query }: { route: Route; query: URLSearchParam
   const docked = showDock && desktop
   const layout = useDefaultLayout({ id: "switchyard.dock", panelIds: docked ? DOCKED : UNDOCKED, storage: DOCK_LAYOUT, onlySaveAfterUserInteractions: true })
   useShortcuts({ search: () => setSearching(true), help: () => setHelping(true), terminal: terminal ? () => setOpen(!open) : undefined })
+  // "Run" types into the shell the page's lesson names, with the dock open or not
+  const shell = req?.shell
+  useEffect(() => runner.setShell(shell), [shell])
 
   // #/sandbox?pair=TOKEN&runner=URL pairs this browser with the runner, once the learner says yes
   // to one on another machine
