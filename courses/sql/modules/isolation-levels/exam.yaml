@@ -1,0 +1,941 @@
+id: isolation-levels-exam
+title: "[[isolation-levels]] exam: what each level promises and what it costs"
+intro: |
+  Questions on the level every connection starts at and the snapshot it takes per statement, the one that takes a snapshot at the first query rather than at BEGIN and the vacuum horizon it holds over every table in the database, the level that records what a transaction read as well as what it wrote and the notes it keeps while it watches, the failure with no error message and the four ways to stop it, the failure with no row to fight over and the five answers of increasing strength, the three codes worth retrying and the two that mean stop, and the decision at the end - a level per transaction, set on the transaction or through the driver, with the one combination that voids the guarantee silently. Fifteen drawn per attempt.
+
+  The practical part asks you to produce the anomaly table for yourself at three levels, to price the two strict levels in the resources they hold and show the mixed-level hole, to write a retry loop that keys on the code and honours a bound and to prove what a rollback cannot undo, and to set the level the four ways an application sets it, including on the two other engines.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-rc-when-the-snapshot-is-taken
+    question: "At read committed, when is the snapshot taken?"
+    options:
+      - text: At the start of each statement, so two statements in one transaction can see two different states
+        correct: true
+      - At BEGIN, so the whole transaction sees one state
+      - At the first query, and kept until COMMIT
+      - At COMMIT, which is when the server decides what was visible
+    explain: "This is the level's defining property and the reason a report made of several queries should not run at it. A single statement is always internally consistent; two statements in one transaction need not agree."
+  - id: e-rc-read-uncommitted
+    question: "A transaction is opened with BEGIN ISOLATION LEVEL READ UNCOMMITTED. What happens?"
+    options:
+      - text: It is accepted, show transaction_isolation reports read uncommitted, and the behaviour is read committed
+        correct: true
+      - It is refused, because PostgreSQL does not implement that level
+      - It is accepted and dirty reads become possible for that transaction
+      - It is accepted and silently reported as read committed
+    explain: "The name is accepted for compatibility and mapped to read committed. There are three levels to choose between, not four, and the reported name is not evidence of the behaviour."
+  - id: e-rc-set-after-a-query
+    question: "A transaction runs one SELECT and then issues SET TRANSACTION ISOLATION LEVEL REPEATABLE READ. What does the server do?"
+    options:
+      - text: Raises an error saying the statement must be called before any query, and the transaction is aborted
+        correct: true
+      - Applies the new level from the next statement onward
+      - Applies it and silently re-takes the snapshot
+      - Accepts it with a warning and ignores it
+    explain: "The first query is what takes the snapshot, so the level has to be settled before it. A code path that sets the level a little too late does not run at the wrong level - it fails."
+  - id: e-rc-predicate-re-applied
+    question: "Another session holds an uncommitted update setting v to 1. This session runs update t set v = 2 where id = 1 and v = 0. What happens?"
+    options:
+      - text: It waits for the lock, re-reads the row at v = 1, finds the predicate no longer matches and reports UPDATE 0
+        correct: true
+      - It reports UPDATE 1, because the predicate was true when the statement was planned
+      - It fails with a serialization error
+      - It skips the locked row and reports UPDATE 0 without waiting
+    explain: "A statement that reaches a locked row waits, then fetches the new version, re-applies the WHERE clause to it and evaluates the SET expressions against it. This is the mechanism behind two of the four fixes for a lost update."
+  - id: e-rc-expression-re-evaluated
+    question: "The row starts at 0, another session commits v = 1, and this statement is update t set v = v + 10 where id = 1. What is the row afterwards?"
+    options:
+      - text: 11, because the row was re-read at the new version and the arithmetic used that
+        correct: true
+      - 10, because the statement was planned against the row holding 0
+      - 10 or 11 depending on timing
+      - An error, because the row changed under the statement
+    explain: "The read happens after the wait, not before it, which is why an increment expressed over the column is safe at the default level with no transaction block and no retry."
+  - id: e-rc-plain-and-locking-read
+    question: "A row has a committed value of 0 and another session is holding an uncommitted 7. What do select v and select v for update return?"
+    options:
+      - text: The plain select returns 0 at once, and the FOR UPDATE select blocks and then returns 7
+        correct: true
+      - Both return 0, since the 7 is uncommitted
+      - Both block until the other session commits
+      - The plain select returns 0 and the locking read fails
+    explain: "The difference between the two reads is not what they may see but whether they are prepared to wait for it. A locking read has to establish the row's current version, so it waits and then reads what is now there."
+  - id: e-rc-volatile-and-stable
+    question: "Two PL/pgSQL functions differ only in being VOLATILE and STABLE. Each counts a table, sleeps, and counts again, with a row committed during the sleep. What do they return?"
+    options:
+      - text: The volatile one returns two different counts and the stable one returns two equal counts
+        correct: true
+      - Both return two different counts, since the level is read committed
+      - Both return two equal counts, since a function call is one statement
+      - The stable one raises an error for reading changed data
+    explain: "A stable function sees the snapshot of the calling statement for its whole execution, which is how a multi-query unit of work gets one view of the data without changing the transaction's level."
+  - id: e-rc-cursor-snapshot
+    question: "A cursor is declared inside a read committed transaction, one row is fetched, another session commits a new row, and then the rest are fetched. What comes back?"
+    options:
+      - text: Only the rows in the snapshot taken when the cursor was declared, so the new row never appears
+        correct: true
+      - Every row including the new one, because each fetch is its own statement
+      - The new row appears only if it sorts after the current position
+      - An error, because the result set changed
+    explain: "The cursor's query is the statement, and its snapshot is taken when the cursor is declared. Fetches are not new statements for this purpose."
+  - id: e-rc-from-mysql
+    question: "An application moves from MySQL with InnoDB to PostgreSQL and never mentions isolation anywhere. What changes?"
+    options:
+      - text: The default level drops from repeatable read to read committed, so queries in one transaction can now disagree
+        correct: true
+      - Nothing, since both default to read committed
+      - The default rises to serializable, so transactions start failing
+      - Nothing, because the standard fixes the default
+    explain: "The two engines ship different defaults. Code that relied on one snapshot per transaction without saying so gets one snapshot per statement after the port, and nothing reports it."
+  - id: e-rr-snapshot-at-first-query
+    question: "A transaction issues BEGIN ISOLATION LEVEL REPEATABLE READ, waits six seconds while another session inserts and commits a row, and then runs its first query. What does it see?"
+    options:
+      - text: The new row is included, because the snapshot is taken by the first query and not by BEGIN
+        correct: true
+      - The new row is excluded, because the transaction began before the insert
+      - An error, because the data changed before the first query
+      - The new row is included only if it was committed before BEGIN
+    explain: "BEGIN marks where the transaction starts and the first query marks where its view of the world starts. This is invisible most of the time and decisive when a pool issues the BEGIN on checkout."
+  - id: e-rr-concurrent-update
+    question: "A repeatable read transaction reads a row, another session updates that row and commits, and then the first transaction updates it. What happens?"
+    options:
+      - text: The update fails with could not serialize access due to concurrent update, SQLSTATE 40001
+        correct: true
+      - The update succeeds against the version in the snapshot
+      - The update waits and then applies to the new version
+      - The update succeeds and the COMMIT fails instead
+    explain: "Re-reading would mean showing the transaction a version its snapshot says does not exist, and writing over it would mean discarding a change it cannot see. So the server refuses, and the lost update becomes an error instead of silence."
+  - id: e-rr-aborted-state
+    question: "After a serialization failure, what can the transaction still do?"
+    options:
+      - text: Nothing but end - every further statement is refused for the aborted state, so the retry has to start from BEGIN
+        correct: true
+      - Retry the failed statement, which is why the error is a statement-level error
+      - Roll back to a savepoint taken before the read and continue
+      - Continue with other tables, which were not involved
+    explain: "Rewinding to a savepoint does not help either, because the snapshot belongs to the transaction. The unit of retry is the whole transaction, from the BEGIN, including the reads."
+  - id: e-rr-locking-read-is-a-write
+    question: "A repeatable read transaction reads a row, and after a concurrent commit it issues select ... for update on that row. What happens?"
+    options:
+      - text: The same serialization failure, because a locking read has to establish the row's current version
+        correct: true
+      - It succeeds, since a read cannot conflict
+      - It blocks until the other transaction ends and then succeeds
+      - It succeeds but the later update fails
+    explain: "A locking read is a write as far as this rule is concerned, so the read committed habit of locking before modifying only moves the error to the SELECT."
+  - id: e-rr-what-does-not-conflict
+    question: "Which of these does NOT raise a serialization failure at repeatable read?"
+    options:
+      - text: Reading row one, watching another session change row one, and then updating row two
+        correct: true
+      - Reading a row, watching it change, and then updating it
+      - Reading a row, watching it change, and then locking it for update
+      - Reading a row, watching it be deleted, and then updating it
+    explain: "Writing a row the transaction never read commits happily, and will break any invariant spanning the two rows with nothing in the log to say so. That gap is exactly what the next level exists for."
+  - id: e-rr-vacuum-horizon
+    question: "A repeatable read transaction takes its snapshot and then sits idle for an hour, having only read one small table. What does that cost?"
+    options:
+      - text: Vacuum cannot remove rows that were visible to that snapshot anywhere in the database, so unrelated tables bloat
+        correct: true
+      - Nothing, since it only read one small table
+      - Only that table cannot be vacuumed
+      - It holds a share lock on every table it read
+    explain: "The snapshot might still need to see any row, so nothing deleted after it started can be removed. The phrase to recognise in verbose vacuum output is dead but not yet removable."
+  - id: e-rr-exported-snapshot
+    question: "What is true of a snapshot exported with pg_export_snapshot?"
+    options:
+      - text: It can only be imported by a repeatable read or serializable transaction, and only while the exporting transaction is still open
+        correct: true
+      - Any transaction can import it, at any level
+      - It survives the exporting transaction, since it is written to a file
+      - It can be imported once and then expires
+    explain: "A read committed transaction has nowhere to keep a snapshot between statements, so the import is refused at that level - and the level is checked before the id, so the message is the same after the exporter has gone. This is how a parallel dump reads one instant of the database across many tables."
+  - id: e-rr-mysql-means-something-else
+    question: "The same scenario in MySQL with InnoDB at its default level - read 0, another session commits 1, then update t set v = v + 10. What is the row afterwards?"
+    options:
+      - text: 11, with no error, and a later read in the same transaction reports 11 while other rows still show the snapshot
+        correct: true
+      - 10, because the snapshot said 0
+      - An error with the same SQLSTATE, since the level name is the same
+      - 11, and every later read in the transaction leaves the snapshot behind
+    explain: "Plain reads get one snapshot per transaction and writes get the latest committed version, so one transaction holds two ideas of what the data is. Code relying on the error to catch a lost update is correct on one engine and silently broken on the other."
+  - id: e-rr-the-loop
+    question: "A retry loop around 40001 is written in application code. What must it do?"
+    options:
+      - text: Roll back, then re-run the whole transaction including its reads, with a bound on the number of attempts
+        correct: true
+      - Re-send the failed statement on the same connection
+      - Roll back to a savepoint taken before the read and re-run from there
+      - Re-run the write with the value it read on the first attempt
+    explain: "Re-sending only the write re-sends a decision made from data that has since changed, which is a lost update wearing a retry loop as a disguise. The most common way a loop fails in practice is running on a connection nobody rolled back."
+  - id: e-ss-why-rr-misses-it
+    question: "Two transactions at repeatable read each read the same two rows, each update a different one of those rows, and both commit. Why does neither fail?"
+    options:
+      - text: Neither transaction wrote a row that had changed since its snapshot was taken, which is the only thing repeatable read checks
+        correct: true
+      - Because the rows were on different pages
+      - Because both transactions were at the same level
+      - Because the updates were applied in a safe order
+    explain: "The rule in one sentence is that the level protects a row you read from being written by someone else and then by you, and says nothing about a row you read and did not write."
+  - id: e-ss-error-lands-on-the-write
+    question: "In the serializable run, the losing transaction's output shows BEGIN, the count, and then the error with no UPDATE line. What does that tell you?"
+    options:
+      - text: The update statement itself failed - the server did not wait until COMMIT to detect the conflict
+        correct: true
+      - The COMMIT failed and psql reported it against the last statement
+      - The count was the statement that failed
+      - The error arrived asynchronously and the order means nothing
+    explain: "The detection happens at the moment of the write, which is why a loop can learn the outcome without reaching the COMMIT."
+  - id: e-ss-same-code
+    question: "A retry loop was written for repeatable read and keys on SQLSTATE 40001. What happens when the same code runs at serializable?"
+    options:
+      - text: It works unchanged, because the serialization failure at serializable carries the same 40001 code
+        correct: true
+      - It stops retrying, because the pivot error has a code of its own
+      - It retries forever, because the error is not reported to the client
+      - It works only if the loop also catches the deadlock code
+    explain: "The code says only that the transaction failed for a concurrency reason. Two completely different mechanisms report it deliberately, because a loop should not have to know which happened."
+  - id: e-ss-siread-blocks-nothing
+    question: "A serializable transaction holds a row in pg_locks with mode SIReadLock and granted true. What can block on it?"
+    options:
+      - text: Nothing - it is a record of what the transaction read, not a lock anything waits for
+        correct: true
+      - Any writer touching the same relation
+      - Any other serializable transaction reading the same rows
+      - Writers only, and only at serializable
+    explain: "The lock vocabulary is a convenient place to keep the notes. The granted column is the useful one, and the note is gone the moment the transaction ends."
+  - id: e-ss-granularity-follows-the-plan
+    question: "The same query reads eleven rows, once through an index scan and once through a sequential scan after the index is dropped. How do the predicate locks differ?"
+    options:
+      - text: The index scan takes page-level locks on the pages it touched; the sequential scan takes one relation-level lock covering every write to the table
+        correct: true
+      - Both take one relation-level lock, since the query is the same
+      - The index scan takes eleven tuple-level locks and the sequential scan takes none
+      - The sequential scan takes page-level locks and the index scan takes a relation-level one
+    explain: "This is the practical content of the advice about serializable and indexes. The same query without a usable index makes every concurrent write to the table a potential dependency."
+  - id: e-ss-escalation-is-silent
+    question: "A serializable transaction accumulates more tuple-level predicate locks on one page than max_pred_locks_per_page allows. What happens?"
+    options:
+      - text: The tuple-level locks are replaced by one page-level lock, silently, which widens what the transaction counts as having read
+        correct: true
+      - The transaction fails with a serialization error
+      - The transaction is downgraded to repeatable read
+      - The setting is raised automatically for that transaction
+    explain: "The symptom is failures between transactions that look unrelated, in a workload whose reads got bigger. The per-transaction budget is sized when the server starts, which is why raising that one needs a restart."
+  - id: e-ss-deferrable
+    question: "What does a SERIALIZABLE READ ONLY DEFERRABLE transaction wait for before its first query returns?"
+    options:
+      - text: Until its snapshot is certain to be safe, which means no concurrent read-write serializable transaction could make it inconsistent
+        correct: true
+      - Until every other transaction has committed
+      - Until the next checkpoint
+      - It does not wait - the third word only prevents it from writing
+    explain: "In exchange it is never cancelled and never causes anyone else to be. Read only alone starts immediately and is still cancellable in principle, so both words are needed."
+  - id: e-ss-mixed-levels
+    question: "One transaction runs at serializable and the other at read committed, and between them they break an invariant. Which one is cancelled?"
+    options:
+      - text: Neither - the guarantee needs both sides to be tracking, so both commit and the invariant breaks
+        correct: true
+      - The read committed one, as the side without the guarantee
+      - The serializable one, as the side being checked
+      - Both, since the server cannot tell which is at fault
+    explain: "The serializable side kept its notes faithfully and the transaction it needed to be checked against kept none. A single background job at the default level is a hole in the guarantee that nothing reports."
+  - id: e-ss-mysql-mechanism
+    question: "The same two transactions at SERIALIZABLE in MySQL end with error 1213, a deadlock. What does that say about the mechanism?"
+    options:
+      - text: InnoDB turns plain reads into locking reads at that level, so the pair ends in a lock cycle rather than a dependency analysis
+        correct: true
+      - That MySQL cannot detect write skew and reports the nearest error it has
+      - That the two transactions wrote the same row after all
+      - That InnoDB runs serializable transactions one at a time
+    explain: "The mechanism is pessimistic where PostgreSQL is optimistic, which changes the performance shape and makes a lock wait timeout at least as likely a failure as a deadlock. The SQLSTATE in the parentheses is the same 40001, so a loop keyed on the state rather than the error number ports."
+  - id: e-ss-read-only-pivot
+    question: "Can a transaction that only reads be cancelled at serializable?"
+    options:
+      - text: Yes, unless it is declared read only - a reading transaction can still be the pivot of a dependency chain
+        correct: true
+      - No, reads never conflict
+      - No, because reads take no predicate locks
+      - Only if it reads a row another transaction wrote
+    explain: "The pivot is a transaction in the middle of a chain with one it read behind it and one that read it ahead. Declaring the transaction read only takes it out of that role, which is why a report at this level costs nothing."
+  - id: e-lu-what-was-lost
+    question: "Two sessions read a counter holding zero, both write one, and both commit successfully. What was lost?"
+    options:
+      - text: One of the two increments, with no error anywhere and both sessions told their update succeeded
+        correct: true
+      - Nothing - the counter holds the correct value
+      - One of the two transactions, which was rolled back silently
+      - The row version the first session wrote, which the second overwrote and the server logged
+    explain: "Both sessions told the truth, since one row really was updated twice. It is the only concurrency failure with no error message and nothing left to find afterwards."
+  - id: e-lu-expression-is-safe
+    question: "Why is an update written as set v = v + 1 safe against this at the default isolation level?"
+    options:
+      - text: When it waits for another transaction's lock, it re-fetches the new version of the row and evaluates the expression against that
+        correct: true
+      - Because arithmetic in the server is atomic in a way arithmetic in the client is not
+      - Because the statement takes a table-level lock
+      - Because the default level prevents lost updates
+    explain: "The read happens after the wait and not before it. The returning clause is the other half of the fix, since an application that needs the value it just wrote gets it in the same round trip with no separate read to go stale."
+  - id: e-lu-transaction-does-not-help
+    question: "A read-modify-write is wrapped in BEGIN and COMMIT at read committed, and the update still loses. Why does the transaction not help?"
+    options:
+      - text: The problem is not atomicity - each transaction is atomic and the losing ones are atomically wrong
+        correct: true
+      - Because the BEGIN was issued too late
+      - Because the transaction did not take a lock on the row it read
+      - Because psql opened an implicit transaction around each statement anyway
+    explain: "Wrapping the read and the write in a transaction changes nothing. Ten such transactions can each be atomic and nine of them atomically wrong."
+  - id: e-lu-row-lock-not-in-the-view
+    question: "A session runs SELECT ... FOR UPDATE on one row and stays in its transaction. What does pg_locks show for that table?"
+    options:
+      - text: One relation-level RowShareLock - the row lock itself lives in the row header and is not in the view
+        correct: true
+      - One row-level lock per locked row
+      - An exclusive lock on the table
+      - Nothing, since a read takes no locks
+    explain: "The table-level entry exists to conflict with what DDL takes. Keeping the row lock in the row header is why a million locked rows cost the lock manager nothing."
+  - id: e-lu-lock-released-at-commit
+    question: "A worker runs BEGIN, then SELECT ... FOR UPDATE, then COMMIT, and then sends the UPDATE computed from what it read. Is it protected?"
+    options:
+      - text: No - the commit released the lock, so the row can change before the update arrives
+        correct: true
+      - Yes, because the lock was taken before the read
+      - Yes, as long as the update carries the value it read in its WHERE clause
+      - Only at repeatable read or above
+    explain: "The lock lives until the transaction ends. A locking read followed by a commit and a separate update protects nothing."
+  - id: e-lu-conditional-write
+    question: "Five workers read zero and then run update t set v = 1 where id = 1 and v = 0. What do they report?"
+    options:
+      - text: One reports UPDATE 1 and four report UPDATE 0, having waited for the winner and then re-applied the condition
+        correct: true
+      - All five report UPDATE 1, which is the lost update again
+      - One reports UPDATE 1 and four fail with a serialization error
+      - All five report UPDATE 0 except the first
+    explain: "This is the same loss with the crucial difference that the four were told. A command tag nobody checks is not a fix, so the condition has to be paired with a bounded loop - which is the pattern behind every version column in every mapper."
+  - id: e-lu-at-repeatable-read
+    question: "The losing read-modify-write is run at repeatable read instead of read committed. What changes?"
+    options:
+      - text: The loss becomes an error - the losing transactions are refused with SQLSTATE 40001 instead of overwriting
+        correct: true
+      - The loss stops happening and the counter ends up correct
+      - Nothing, because each transaction was already atomic
+      - The writes queue and are applied one after another
+    explain: "This fix does not stop the loss, it makes it be reported. The choice between a conditional write and a higher level is not about correctness, since both end in a loop, but about where the check lives."
+  - id: e-lu-advisory-lock
+    question: "The new value depends on an aggregate over many rows, so there is no single row to lock and no column to compare. What is left?"
+    options:
+      - text: An advisory lock on a number the application chooses, taken by every transaction that runs that logic
+        correct: true
+      - A table-level exclusive lock for the duration of the calculation
+      - Serializable, which is the only remaining option
+      - Nothing - the case cannot be made safe
+    explain: "The transaction-scoped form is released by the commit with no way to leak it, and reads as an ordinary exclusive row in the locks view. The cost is that it serialises everything that agrees to take it, so the number should be derived from the account rather than from the table."
+  - id: e-lu-sqlite-begin
+    question: "A SQLite transaction in WAL mode begins with BEGIN, reads a row, and tries to update it after another connection has committed to that table. What happens?"
+    options:
+      - text: The write is refused with a database is locked error, and no busy timeout helps
+        correct: true
+      - It waits for the busy timeout and then succeeds
+      - It succeeds, since SQLite has one writer at a time
+      - It succeeds and silently overwrites the other connection's change
+    explain: "The deferred form begins as a reader and is refused when it tries to become a writer, because letting it write would mean overwriting a change it cannot see. Waiting cannot make a snapshot current, so the fix is to begin immediate."
+  - id: e-lu-one-writer-is-not-enough
+    question: "SQLite allows one writer at a time. Why does that not prevent a lost update?"
+    options:
+      - text: One writer at a time is not one read-modify-write at a time - both reads happen on their own connections and the writes queue politely and write the same value
+        correct: true
+      - It does prevent it, as long as WAL mode is on
+      - It prevents it only for tables with a primary key
+      - It prevents it, but only when a busy timeout is set
+    explain: "Two increments can have one effect in a database with a single writer. The expression fix works there too, and the structural answer is the choice of how the transaction begins."
+  - id: e-ws-not-a-lost-update
+    question: "Two transactions each read a two-row invariant and each write a different one of the rows, and the invariant ends up broken. Why is this not a lost update?"
+    options:
+      - text: Nothing was overwritten - both writes survive and each row holds exactly what its writer intended
+        correct: true
+      - It is a lost update, under a different name
+      - Because no transaction was cancelled
+      - Because the two rows were in different tables
+    explain: "The damage is in the relationship between two rows, which is a thing no single row can be wrong about. The two failures are confused constantly, and the difference decides which fixes can possibly work."
+  - id: e-ws-repeatable-read-does-nothing
+    question: "The same pair is run at repeatable read instead of read committed. What changes?"
+    options:
+      - text: Nothing - neither write lands on a row the other transaction changed, so there is nothing for the level to refuse
+        correct: true
+      - The losing transaction is cancelled with 40001
+      - The writes queue and the second one sees the first
+      - The pair deadlocks
+    explain: "The output is identical down to the command tags. This is the part worth testing rather than reasoning about, because the intuition is wrong."
+  - id: e-ws-check-constraint
+    question: "Why can a CHECK constraint not enforce a rule about the sum of a column across rows?"
+    options:
+      - text: A check is evaluated against one row, and a constraint able to read other rows would have to be re-checked whenever any of them changed
+        correct: true
+      - Because aggregates are not allowed in any constraint
+      - Because the sum would have to be stored somewhere
+      - It can, as long as the table is small
+    explain: "The server refuses a subquery in a check constraint. That refusal is what pushes the rule out into the application as a query followed by a decision, which is exactly the shape that produces this failure."
+  - id: e-ws-aggregate-for-update
+    question: "What happens when you write SELECT sum(balance) FROM t FOR UPDATE?"
+    options:
+      - text: An error - a locking read has to mark particular rows and an aggregate returns a summary rather than rows
+        correct: true
+      - It locks every row the aggregate read
+      - It locks the table instead
+      - It works, and the lock is held until COMMIT
+    explain: "The lock has to be taken by a query that returns the ids, with the aggregate computed afterwards from the locked rows, in an order so that two transactions cannot lock the same rows in opposite orders and deadlock."
+  - id: e-ws-empty-range
+    question: "Two sessions run SELECT ... FOR UPDATE for a booking that does not exist, then both insert it. What did the locking read protect?"
+    options:
+      - text: Nothing - it returned no rows, and a locking read on zero rows takes zero row locks
+        correct: true
+      - The range the predicate covered, so the second insert waited
+      - The table, which was locked for writing
+      - The index pages the query touched
+    explain: "This is the single most common misconception about locking reads in PostgreSQL. One session holding a locking read over an empty range does not delay another session inserting straight into it by a moment."
+  - id: e-ws-materialised-conflict
+    question: "A booking service at read committed locks the room's row in a rooms table before counting and inserting bookings. What is the weakness?"
+    options:
+      - text: It only works if every code path that writes a booking takes the same lock
+        correct: true
+      - It does not work at all, since the lock is on a different table
+      - It serialises the whole table rather than the room
+      - It works only at repeatable read or above
+    explain: "An importer, an admin tool or a new endpoint is invisible to the sessions that do take it. This is the mixed-level hole of the serializable lesson in a different costume."
+  - id: e-ws-unique-constraint
+    question: "A unique constraint on the pair of columns is added, and the application still counts before inserting with no lock and no level. What does the loser get?"
+    options:
+      - text: SQLSTATE 23505, a duplicate key error naming the clashing key, at any isolation level
+        correct: true
+      - SQLSTATE 40001, which a retry loop should retry
+      - A wait, and then success once the other transaction commits
+      - Nothing - the second insert is silently discarded
+    explain: "It is the only fix that enforces the invariant without the application cooperating at all. The code matters because a duplicate key means somebody else already did this and your request is finished, so a retry loop must stop rather than retry."
+  - id: e-ws-exclusion-constraint
+    question: "The rule becomes that no two bookings for a room may overlap in time. Why can a unique constraint not express it?"
+    options:
+      - text: There is no value to compare for equality - two different ranges can still clash, which needs an overlap operator
+        correct: true
+      - Because ranges cannot be indexed
+      - Because a unique constraint cannot span two columns
+      - It can, if the range is stored as two columns
+    explain: "An exclusion constraint takes an operator per column - equality on the room and overlap on the range - exactly as the rule is stated. The loser's detail line names both ranges and the existing row it conflicts with, which is more than any application check would have said."
+  - id: e-ws-mysql-gap-lock
+    question: "The same locking read over an empty range, in InnoDB at its default level, with another session inserting into that range. What happens and why?"
+    options:
+      - text: The insert waits, because InnoDB locks the gap in the index where such a row would go
+        correct: true
+      - The insert proceeds, exactly as in PostgreSQL
+      - The insert fails with a duplicate key error
+      - The insert waits only at serializable
+    explain: "This is why MySQL applications solve this shape with two extra words at the default level and rarely reach for serializable, and why the same code ported to PostgreSQL silently loses its protection. The protection comes from the locking read and not from the level."
+  - id: e-ws-serializable-needs-no-sql-change
+    question: "Of the five answers to this failure, which one needs no change to the application's SQL at all?"
+    options:
+      - text: Running both transactions at serializable, which catches it on the strength of its predicate locks
+        correct: true
+      - The locking read, which is only two extra words
+      - The unique constraint, which lives entirely in the schema
+      - The exclusion constraint, for the same reason
+    explain: "The constraints need no application cooperation but do change what the application must handle, since the loser now gets an error. Serializable needs no change to the SQL and a retry loop around it."
+  - id: e-rt-same-code-two-mechanisms
+    question: "A repeatable read transaction writing a changed row and a serializable transaction identified as a pivot report the same SQLSTATE. Why?"
+    options:
+      - text: Because the response to both is the same - roll back and run the whole transaction again - so a loop should not need to tell them apart
+        correct: true
+      - Because they are the same mechanism under two names
+      - Because the code is assigned per level rather than per mechanism
+      - Because the second one is reported as the first for compatibility
+    explain: "One is a write to a row whose version moved and the other a dependency cycle worked out from what was read. The messages differ, are translated and change between versions - the code does not, which is why a loop keys on the code."
+  - id: e-rt-deadlock-is-different
+    question: "What distinguishes a deadlock from the other two retryable failures?"
+    options:
+      - text: It has its own code, one of the two transactions always gets through, and the server counts it in pg_stat_database
+        correct: true
+      - It is not retryable, since it means the application took locks in the wrong order
+      - It carries the same code and is counted the same way
+      - Both transactions are always rolled back
+    explain: "One of the two always getting through is the important property, since a deadlock is the server breaking a tie rather than a failure of both parties. The counter covers only this one failure, so an application wanting to know how often it retries has to count that itself."
+  - id: e-rt-deadlock-timeout
+    question: "Why does a deadlock cost the victim at least a second before it is told?"
+    options:
+      - text: The server does not look for a cycle on every wait - it waits deadlock_timeout first, then builds the graph
+        correct: true
+      - Because the graph takes that long to build
+      - Because the victim is given a chance to finish
+      - Because the lock is retried internally before the error
+    explain: "Checking is expensive and almost every wait is innocent, so the victim pays that second before being told. The companion setting logs any wait of the same length, which is how the nearly deadlocking pairs are found."
+  - id: e-rt-duplicate-key
+    question: "A retry loop is handed a duplicate key violation. What should it do?"
+    options:
+      - text: Stop and report - the transaction did not lose a race, it was wrong, and every attempt gets the same answer
+        correct: true
+      - Retry it, since a concurrent insert may have caused it
+      - Retry it once, then report
+      - Retry it with a longer wait between attempts
+    explain: "Retrying gets the same answer for as many attempts as the bound allows and then reports a failure that was knowable on the first one. The rule is a short allow list of codes to retry rather than a long deny list."
+  - id: e-rt-sqlstate-variable
+    question: "A psql script reads the SQLSTATE variable two statements after the one that failed. What does it get?"
+    options:
+      - text: Zeros, because the variable is set after every statement and a successful one resets it
+        correct: true
+      - The failed statement's code, which persists until the transaction ends
+      - An empty string, since the variable is unset on success
+      - The code of the most recent statement that returned rows
+    explain: "The two variables prefixed with LAST_ERROR keep the failure for the life of the session, which is the pair to read when the failing statement is not the last one."
+  - id: e-rt-cannot-resend
+    question: "Why can a loop not simply re-send the statement that failed?"
+    options:
+      - text: Every statement after the failure is refused until the transaction block ends, and a savepoint does not help because the snapshot belongs to the transaction
+        correct: true
+      - Because the connection is closed by the error
+      - Because the statement's parameters are no longer available
+      - It can, as long as the loop re-reads the row first
+    explain: "The commit reports a rollback, so there is no point at which the retry could run. The unit of retry is the transaction from the BEGIN, including the reads."
+  - id: e-rt-side-effect
+    question: "A retried transaction sends a confirmation email from inside the attempt. The first attempt is cancelled and the second commits. What happened?"
+    options:
+      - text: Two emails and one order - the rollback undid the database work and had no power over the email
+        correct: true
+      - One email and one order, since the rollback undid the send
+      - Two emails and two orders
+      - One email, because the second attempt skipped the send
+    explain: "The loop worked exactly as designed and the application is wrong. The same work expressed as a row inside the transaction needs no care at all, because the rollback takes it along."
+  - id: e-rt-psycopg-class
+    question: "In psycopg, what does a loop that catches TransactionRollback retry?"
+    options:
+      - text: Nothing - it is not a parent of SerializationFailure or DeadlockDetected, which hang directly off the same general class
+        correct: true
+      - Both of them, which is what the name suggests
+      - Only the serialization failure
+      - Only the deadlock
+    explain: "The class is named after the SQLSTATE class the two codes belong to, not their parent. The loop compiles, runs and retries nothing, which is why the shape that branches on the code is the one that ports."
+  - id: e-rt-mysql-gap
+    question: "A loop keyed only on SQLSTATE runs against MySQL. Which retryable failure does it miss?"
+    options:
+      - text: The lock wait timeout, which reports the general SQLSTATE rather than 40001
+        correct: true
+      - The deadlock, which has a different SQLSTATE there
+      - The duplicate key, which is retryable on that engine
+      - None - the SQLSTATE values are identical
+    explain: "The message says to restart the transaction in so many words while the parentheses hold the general state, so the portable loop silently fails to retry the most common retryable failure on that engine. Its fifty second default is long enough that whatever is upstream usually gives up first."
+  - id: e-rt-sqlite-two-numbers
+    question: "SQLite reports two different extended codes under one message about the database being locked. What is the difference?"
+    options:
+      - text: One means the connection's snapshot is behind the database, so no amount of waiting helps and the only answer is to start over; the other is a lock somebody will let go of, so waiting is right
+        correct: true
+      - One is a read conflict and the other a write conflict, and both need a longer timeout
+      - One is for WAL mode and the other for journal mode
+      - They are the same condition reported by two different versions
+    explain: "The command line collapses both to the low byte under the message every busy error uses, which is why an application that treats every locked message as a reason to raise its timeout goes on failing at exactly the same rate."
+  - id: e-rt-backoff
+    question: "Why does the wait between attempts have to grow and have a random component?"
+    options:
+      - text: Two transactions retrying in lockstep are back in the same position at the same moment
+        correct: true
+      - To give the server time to run vacuum between attempts
+      - Because the server refuses attempts that arrive too quickly
+      - To keep the retry count below the deadlock timeout
+    explain: "The wait is bounded by the attempt count rather than by a wall clock deadline, which would leave the last attempt no time to do anything."
+  - id: e-cl-three-not-four
+    question: "How many isolation levels are there to choose between in PostgreSQL?"
+    options:
+      - text: Three, because the fourth name is accepted for compatibility and behaves as read committed
+        correct: true
+      - Four, one of which is rarely useful
+      - Two, since repeatable read and serializable differ only in cost
+      - Four, but only three can be set per transaction
+    explain: "A monitoring query that groups by the setting can show a read uncommitted bucket on a server that has never performed a dirty read, because the name reported back is the one that was asked for."
+  - id: e-cl-the-gap-in-the-table
+    question: "What is the practical gap between repeatable read and serializable in the anomaly table?"
+    options:
+      - text: The failures repeatable read catches are about one transaction's view of a row or a query; the one it misses is a rule spanning rows, which needs the server to track what was read
+        correct: true
+      - Serializable also prevents dirty reads, which repeatable read does not
+      - Serializable prevents nothing that repeatable read does not, but reports it differently
+      - Serializable takes locks and repeatable read does not
+    explain: "Each level down the list prevents everything the one above it does and one thing more. Only the last one records reads as well as writes, which is what it takes to catch a failure where neither write landed on a changed row."
+  - id: e-cl-prevented-means-refused
+    question: "In an anomaly table, a lost update is listed as prevented at repeatable read. What does prevented mean there?"
+    options:
+      - text: The server reported an error rather than that the right answer came out, so it is only a fix if somebody retries
+        correct: true
+      - The right value was written without any application involvement
+      - The two transactions were queued and both writes landed
+      - The second transaction was rolled back and retried automatically
+    explain: "A level that catches a lost update catches it by refusing the transaction. The three properties that make the retry safe are re-running the reads, a bound, and a connection that has been rolled back."
+  - id: e-cl-bad-test
+    question: "A concurrency test launches two transactions at the same instant and reports that serializable allowed a write skew. What is the most likely explanation?"
+    options:
+      - text: The test did not force the interleaving, so one transaction took its snapshot after the other had committed - a serial order, not a conflict
+        correct: true
+      - Serializable does permit write skew when the two transactions write different rows
+      - The two transactions ran on the same connection
+      - Predicate locks were escalated, so the conflict was missed
+    explain: "A test that does not force the interleaving is testing the scheduler. Wait for an observable state - the reading transaction idle inside its transaction, or an equal pause in both copies - before letting either one write."
+  - id: e-cl-who-pays-for-the-snapshot
+    question: "A repeatable read transaction runs one query selecting a constant and then sits idle. What does it cost?"
+    options:
+      - text: Vacuum cannot remove any row deleted after its snapshot, anywhere in the database, however unrelated
+        correct: true
+      - Nothing, since it touched no tables
+      - Only the tables it read cannot be vacuumed
+      - It holds row locks on everything it read
+    explain: "The cost is the write traffic of the whole database multiplied by how long the transaction stays open, which is why you do not open one at the start of a request and commit at the end."
+  - id: e-cl-find-the-holder
+    question: "Which column finds the transaction that is keeping dead rows alive?"
+    options:
+      - text: backend_xmin in pg_stat_activity - the oldest non-null value is the holder
+        correct: true
+      - The longest value in the duration column of the activity view
+      - Any granted lock on the bloated table in pg_locks
+      - pg_stat_database, which reports the oldest snapshot per database
+    explain: "The holder may never have touched the bloated table, so a lock query will not find it. The space comes back the moment that transaction ends."
+  - id: e-cl-read-only-is-free
+    question: "Five transactions declared SERIALIZABLE READ ONLY read the same rows twice each while three concurrent writers change them. How many are cancelled?"
+    options:
+      - text: None - a read-only transaction cannot cause a conflict and is not cancelled
+        correct: true
+      - One, whichever one is the pivot
+      - All five, since the rows changed under them
+      - It depends on whether DEFERRABLE was also specified
+    explain: "This is the general rule from the reader's side - readers get the guarantee free and writers buy it with a retry loop. DEFERRABLE adds the guarantee of never being a victim at the price of waiting to start."
+  - id: e-cl-session-characteristics
+    question: "A request handler runs SET SESSION CHARACTERISTICS to get repeatable read and returns the pooled connection without resetting it. What is the symptom?"
+    options:
+      - text: A serialization error in later code that never mentions isolation, under load and not in testing
+        correct: true
+      - Nothing, since the setting is reset when the transaction commits
+      - The connection is closed by the server on release
+      - An error on the next BEGIN saying the level is already set
+    explain: "The next borrower inherits a level it never asked for. The connection option cannot leak, because it is settled when the connection opens, and from a driver, setting the level property back to nothing on release does the same job."
+  - id: e-cl-driver-default
+    question: "A psycopg connection is opened and its isolation_level is read before anything else. What is it?"
+    options:
+      - text: Nothing, meaning the library has not overridden the server's choice
+        correct: true
+      - Read committed, which the library hardcodes
+      - Whatever the server's default is, resolved at connect time
+      - Serializable, which the library defaults to for safety
+    explain: "Setting it back to nothing hands the connection back to the server's setting, which is what a pool should do on release. The property is settable between transactions, which is what makes a level per request practical."
+  - id: e-cl-per-request
+    question: "What is the deliverable of thinking about isolation levels, in terms of application code?"
+    options:
+      - text: A short table saying which kind of request runs at which level, applied per transaction
+        correct: true
+      - A server-wide default chosen once
+      - A single level for the whole application, chosen as the strictest anything needs
+      - A retry loop around every transaction
+    explain: "Three questions fill it in - does the transaction add up more than one query, does it read and decide and write back, does it check a rule spanning rows. Anything matching none of the three runs at the default and needs no thought."
+  - id: e-cl-mysql-decision
+    question: "Why does the same decision procedure come out differently on MySQL?"
+    options:
+      - text: Its repeatable read does not catch a read-modify-write, which pushes the answer towards a locking read - and a locking read there also locks the gaps
+        correct: true
+      - Because its default is read committed, so more transactions need raising
+      - Because it has no serializable level
+      - Because its serializable level is optimistic rather than pessimistic
+    explain: "The level is spelled the same as PostgreSQL's and the reads behave the same, but the write PostgreSQL refuses is accepted against the latest committed version. The practical shape is the default level plus deliberate locking reads, with serializable rarely needed."
+  - id: e-cl-sqlite-one-word
+    question: "SQLite has no isolation levels. What decides the same question there?"
+    options:
+      - text: Which word the transaction begins with - the deferred form becomes a writer later and can be refused, the immediate form takes the write lock first and waits
+        correct: true
+      - The journal mode, since WAL gives snapshot isolation and the rollback journal does not
+      - The busy timeout, which decides how long a transaction waits for its snapshot to catch up
+      - Nothing - with one writer at a time the question does not arise
+    explain: "A transaction that will write begins immediate and has a busy timeout set, and one that only reads does not. That is the whole of isolation there, and it is the same decision the levels make with two options instead of three."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the server back to a cluster holding only your own role and database. Each task prepares what it needs and is graded by reading the files you leave behind.
+
+    Write every file as bare lines with no header and no row count, so `-tA` belongs on most of these commands, with `-F '|'` where two fields are wanted on one line. A concurrent session has to be waited for rather than slept after, and an interleaving has to be forced rather than hoped for - either by polling for an observable state or by giving the two sides pauses you chose.
+  tasks:
+    - id: p-the-table-for-yourself
+      title: Produce the table rather than quoting it
+      goal: |
+        Work in `/home/learner/lab/exam-isolation/one`. The table `xi_a (id int primary key, v int)` holds two rows, both at a hundred.
+
+        First show the difference the level makes to reading. At read committed, open a transaction that reads row 1, waits while another session sets that row to a different value and commits, and then reads it again, recording both values. Do the same at repeatable read.
+
+        Then show the difference it makes to writing. At repeatable read, have a transaction read row 1, wait while another session changes that row and commits, and then write it - and record the five character code of the failure rather than its message.
+
+        Then show the failure that level does not catch. Two transactions each read the total of both rows and each take a hundred and fifty from a different row if the total allows it. Run that pair at repeatable read and record the resulting total, then reset the rows and run it at serializable and record the total again.
+
+        Write four files:
+
+        - `nr-rc.txt`: two lines, the two values the read committed transaction saw.
+        - `nr-rr.txt`: two lines, the two values the repeatable read transaction saw.
+        - `code.txt`: one line, the code of the write that was refused.
+        - `skew.txt`: two lines, the total after the pair at repeatable read and after the pair at serializable.
+      folder: /home/learner/lab/exam-isolation/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-isolation/one
+        rm -f /home/learner/lab/exam-isolation/one/*.txt /home/learner/lab/exam-isolation/one/*.log /home/learner/lab/exam-isolation/one/*.sql
+        psql -q -c "drop table if exists xi_a" -c "create table xi_a (id int primary key, v int)" -c "insert into xi_a values (1, 100), (2, 100)"
+      hints:
+        - 'Poll pg_stat_activity for a session idle inside a transaction rather than sleeping, so the concurrent write lands between the two reads.'
+        - 'Turning verbosity to verbose puts the five characters in front of the message, and a short grep gets them out of the log.'
+        - 'For the pair, give both copies the same pause so neither can write until both have read, and put the rule in the WHERE clause so an attempt that should not write does not.'
+      checks:
+        - name: Read committed disagrees with itself
+          run: cd /home/learner/lab/exam-isolation/one && test -s nr-rc.txt && cat nr-rc.txt
+          expect: |
+            100
+            7
+        - name: Repeatable read does not
+          run: cd /home/learner/lab/exam-isolation/one && test -s nr-rr.txt && cat nr-rr.txt
+          expect: |
+            100
+            100
+        - name: The write is refused with a serialization failure
+          run: cd /home/learner/lab/exam-isolation/one && test -s code.txt && cat code.txt
+          expect: |
+            40001
+        - name: The rule breaks at one level and holds at the other
+          run: cd /home/learner/lab/exam-isolation/one && test -s skew.txt && cat skew.txt
+          expect: |
+            -100
+            50
+      solution: |
+        cd /home/learner/lab/exam-isolation/one
+        rd() {
+          psql -q -c "update xi_a set v = 100" > /dev/null
+          ((printf "BEGIN ISOLATION LEVEL $1;\nselect v from xi_a where id = 1;\n"; sleep 3; printf "select v from xi_a where id = 1;\nCOMMIT;\n") | psql -q -tA > $2 2>&1) &
+          until psql -tAc "select count(*) from pg_stat_activity where state = 'idle in transaction'" | grep -qx 1; do sleep 0.1; done
+          psql -q -c "update xi_a set v = 7 where id = 1" > /dev/null
+          wait
+        }
+        rd "READ COMMITTED" nr-rc.txt
+        rd "REPEATABLE READ" nr-rr.txt
+        psql -q -c "update xi_a set v = 100" > /dev/null
+        ((printf "BEGIN ISOLATION LEVEL REPEATABLE READ;\nselect v from xi_a where id = 1;\n"; sleep 3; printf "update xi_a set v = 1 where id = 1;\nCOMMIT;\n") | psql -q -tA -v VERBOSITY=verbose > w.log 2>&1) &
+        until psql -tAc "select count(*) from pg_stat_activity where state = 'idle in transaction'" | grep -qx 1; do sleep 0.1; done
+        psql -q -c "update xi_a set v = 7 where id = 1" > /dev/null
+        wait
+        grep -oE "ERROR:  [0-9A-Z]{5}" w.log | head -1 | cut -c 9- > code.txt
+        printf '%s\n' 'select sum(v) as tot from xi_a \gset' 'select pg_sleep(3);' 'update xi_a set v = v - 150 where id = :w and (:tot - 150) >= 0;' 'COMMIT;' > body.sql
+        pair() {
+          psql -q -c "update xi_a set v = 100" > /dev/null
+          (( printf "BEGIN ISOLATION LEVEL $1;\n"; cat body.sql ) | psql -q -tA -v w=1 > p1.log 2>&1) &
+          (( printf "BEGIN ISOLATION LEVEL $1;\n"; cat body.sql ) | psql -q -tA -v w=2 > p2.log 2>&1) &
+          wait
+          psql -tAc "select sum(v) from xi_a"
+        }
+        pair "REPEATABLE READ" > skew.txt
+        pair "SERIALIZABLE" >> skew.txt
+        cat nr-rc.txt nr-rr.txt code.txt skew.txt
+    - id: p-what-the-strict-levels-hold
+      title: What the two strict levels hold, and the hole in one of them
+      goal: |
+        Work in `/home/learner/lab/exam-isolation/two`. The table `xi_b` holds five hundred rows, `xi_c` holds two, and `xi_d (id int primary key, v int)` holds two rows at a hundred each.
+
+        First price the snapshot. Open a repeatable read transaction in the background that runs one query selecting a constant and then stays open. While it is open, delete every row of `xi_b` and vacuum it with verbose output, keeping the line about rows that are dead but not yet removable. After the transaction ends, vacuum again and keep the same line.
+
+        Then price the bookkeeping. Open a serializable transaction in the background that counts the rows of `xi_c` and stays open, and record how many predicate locks exist while it is open and how many once it has ended.
+
+        Then show the hole. Run the pair from the first task against `xi_d` with one side at serializable and the other at read committed, and record how many of the two reported an error and what the total ended up as.
+
+        Write four files:
+
+        - `held.txt`: the verbose vacuum line from while the snapshot was held.
+        - `freed.txt`: the same line from after the transaction ended.
+        - `pred.txt`: two lines, the predicate lock count while open and after.
+        - `mixed.txt`: two lines, the number of errors reported and the total afterwards.
+      folder: /home/learner/lab/exam-isolation/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-isolation/two
+        rm -f /home/learner/lab/exam-isolation/two/*.txt /home/learner/lab/exam-isolation/two/*.log /home/learner/lab/exam-isolation/two/*.sql
+        psql -q -c "drop table if exists xi_b" -c "drop table if exists xi_c" -c "drop table if exists xi_d"
+        psql -q -c "create table xi_b as select g as id from generate_series(1, 500) g"
+        psql -q -c "create table xi_c as select g as id from generate_series(1, 2) g"
+        psql -q -c "create table xi_d (id int primary key, v int)" -c "insert into xi_d values (1, 100), (2, 100)"
+      hints:
+        - 'Grep the vacuum output for the phrase about rows that cannot be removed yet, which appears in both runs with different numbers.'
+        - 'The mode that only exists at the strictest level is the one to count in the locks view, and a sequential scan records one note at relation level.'
+        - 'For the mixed pair, the two transaction bodies are identical and only the two begin lines differ.'
+      checks:
+        - name: Nothing could be reclaimed while the snapshot was held
+          run: cd /home/learner/lab/exam-isolation/two && test -s held.txt && cat held.txt
+          expect: |
+            tuples: 0 removed, 500 remain, 500 are dead but not yet removable
+        - name: Everything was reclaimed once it ended
+          run: cd /home/learner/lab/exam-isolation/two && test -s freed.txt && cat freed.txt
+          expect: |
+            tuples: 500 removed, 0 remain, 0 are dead but not yet removable
+        - name: The predicate lock exists only while the transaction does
+          run: cd /home/learner/lab/exam-isolation/two && test -s pred.txt && cat pred.txt
+          expect: |
+            1
+            0
+        - name: One side at the default level voids the guarantee silently
+          run: cd /home/learner/lab/exam-isolation/two && test -s mixed.txt && cat mixed.txt
+          expect: |
+            0
+            -100
+      solution: |
+        cd /home/learner/lab/exam-isolation/two
+        ((printf "BEGIN ISOLATION LEVEL REPEATABLE READ;\nselect 1;\n"; sleep 10; printf "COMMIT;\n") | psql -q -tA > hold.log 2>&1) &
+        until psql -tAc "select count(*) from pg_stat_activity where state = 'idle in transaction'" | grep -qx 1; do sleep 0.1; done
+        psql -q -c "delete from xi_b"
+        psql -c "vacuum (verbose) xi_b" 2>&1 | grep "dead but not yet removable" > held.txt
+        wait
+        psql -c "vacuum (verbose) xi_b" 2>&1 | grep "dead but not yet removable" > freed.txt
+        ((printf "BEGIN ISOLATION LEVEL SERIALIZABLE;\nselect count(*) from xi_c;\n"; sleep 5; printf "COMMIT;\n") | psql -q -tA > sip.log 2>&1) &
+        until psql -tAc "select count(*) from pg_stat_activity where state = 'idle in transaction'" | grep -qx 1; do sleep 0.1; done
+        psql -tAc "select count(*) from pg_locks where mode = 'SIReadLock'" > pred.txt
+        wait
+        psql -tAc "select count(*) from pg_locks where mode = 'SIReadLock'" >> pred.txt
+        printf '%s\n' 'select sum(v) as tot from xi_d \gset' 'select pg_sleep(3);' 'update xi_d set v = v - 150 where id = :w and (:tot - 150) >= 0;' 'COMMIT;' > body.sql
+        (( printf "BEGIN ISOLATION LEVEL SERIALIZABLE;\n"; cat body.sql ) | psql -q -tA -v w=1 > m1.log 2>&1) &
+        (( printf "BEGIN ISOLATION LEVEL READ COMMITTED;\n"; cat body.sql ) | psql -q -tA -v w=2 > m2.log 2>&1) &
+        wait
+        cat m1.log m2.log | grep -c ERROR > mixed.txt
+        psql -tAc "select sum(v) from xi_d" >> mixed.txt
+        cat held.txt freed.txt pred.txt mixed.txt
+    - id: p-the-loop-and-its-limits
+      title: A loop that keys on the code, and the part it cannot undo
+      goal: |
+        Work in `/home/learner/lab/exam-isolation/three`. The table `xi_e (id int primary key, v int)` holds one row at zero, and `xi_f (k text primary key)` holds one row with the key `taken`.
+
+        Write a transaction script that reads row 1 of `xi_e`, pauses four seconds, and writes the value it read plus one, at repeatable read. Write a retry loop that runs a script file by name with a bound on the attempts, stops the moment a statement fails, recognises the failure by its five character code, retries the two codes worth retrying and stops on anything else, and prints one line per attempt.
+
+        Run the loop with a bound of five against a competitor that sets the row to a hundred two seconds in, and keep the loop's output and the value the row ends up holding. Run the same thing again with a bound of one and keep the last line of the output together with the loop's exit status. Then run the loop against a script whose write is an insert of a key that already exists, and keep its one line of output.
+
+        Finally show what a rollback has no power over. Have the retried script append a line to a file in the shell on each attempt, and also insert a row for the same work inside the transaction, then run the loop against the competitor again and record how many lines the file holds and how many rows the table holds.
+
+        Write four files:
+
+        - `loop.txt`: the loop's output, two lines, and then the row's final value on a third.
+        - `bound.txt`: two lines, the loop's last line of output and its exit status.
+        - `stop.txt`: one line, what the loop printed for the duplicate key.
+        - `effect.txt`: one line, the shell file's line count and the table's row count separated by a pipe.
+      folder: /home/learner/lab/exam-isolation/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-isolation/three
+        rm -f /home/learner/lab/exam-isolation/three/*.txt /home/learner/lab/exam-isolation/three/*.log /home/learner/lab/exam-isolation/three/*.sql /home/learner/lab/exam-isolation/three/*.sh
+        psql -q -c "drop table if exists xi_e" -c "drop table if exists xi_f" -c "drop table if exists xi_g"
+        psql -q -c "create table xi_e (id int primary key, v int)" -c "insert into xi_e values (1, 0)"
+        psql -q -c "create table xi_f (k text primary key)" -c "insert into xi_f values ('taken')"
+        psql -q -c "create table xi_g (k text primary key)"
+      hints:
+        - 'Two psql variables do the two jobs - one makes a failed statement stop the script with a non-zero status, and the other puts the code in front of the message.'
+        - 'The competitor can be a backgrounded subshell that sleeps before it writes, which makes the first attempt fail and the second succeed every run.'
+        - 'The shell escape meta-command runs a command outside the database, so a line appended that way survives a rollback.'
+      checks:
+        - name: One retry and a value that proves the re-read
+          run: cd /home/learner/lab/exam-isolation/three && test -s loop.txt && cat loop.txt
+          expect: |
+            attempt 1: 40001, retrying
+            attempt 2: committed
+            101
+        - name: A bound that is reached reports a failure
+          run: cd /home/learner/lab/exam-isolation/three && test -s bound.txt && cat bound.txt
+          expect: |
+            gave up after 1 attempts
+            1
+        - name: A duplicate key stops the loop on the first attempt
+          run: cd /home/learner/lab/exam-isolation/three && test -s stop.txt && cat stop.txt
+          expect: |
+            attempt 1: 23505, not retryable
+        - name: The rollback took the row and not the line
+          run: cd /home/learner/lab/exam-isolation/three && test -s effect.txt && cat effect.txt
+          expect: |
+            2|1
+      solution: |
+        cd /home/learner/lab/exam-isolation/three
+        printf '%s\n' 'BEGIN ISOLATION LEVEL REPEATABLE READ;' 'select v as cur from xi_e where id = 1 \gset' 'select pg_sleep(4);' 'update xi_e set v = :cur + 1 where id = 1;' 'COMMIT;' > txn.sql
+        printf '%s\n' 'f=${1:-txn.sql}' 'n=${2:-5}' 'i=0' 'while [ $i -lt $n ]; do' '  i=$((i + 1))' '  out=$(psql -tA -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -f $f 2>&1)' '  if [ $? -eq 0 ]; then echo "attempt $i: committed"; exit 0; fi' '  code=$(echo "$out" | grep -oE "ERROR:  [0-9A-Z]{5}" | head -1 | cut -c 9-)' '  case $code in' '    40001|40P01) echo "attempt $i: $code, retrying" ;;' '    *) echo "attempt $i: $code, not retryable"; exit 1 ;;' '  esac' 'done' 'echo "gave up after $i attempts"; exit 1' > retry.sh
+        psql -q -c "update xi_e set v = 0 where id = 1" > /dev/null
+        (sleep 2; psql -q -c "update xi_e set v = 100 where id = 1" > /dev/null 2>&1) &
+        sh retry.sh txn.sql 5 > loop.txt
+        wait
+        psql -tAc "select v from xi_e where id = 1" >> loop.txt
+        psql -q -c "update xi_e set v = 0 where id = 1" > /dev/null
+        (sleep 2; psql -q -c "update xi_e set v = 100 where id = 1" > /dev/null 2>&1) &
+        sh retry.sh txn.sql 1 > b.log; echo $? > st.txt
+        wait
+        tail -1 b.log > bound.txt
+        cat st.txt >> bound.txt
+        printf '%s\n' 'BEGIN;' "insert into xi_f values ('taken');" 'COMMIT;' > dup.sql
+        sh retry.sh dup.sql 5 > stop.txt
+        printf '%s\n' 'BEGIN ISOLATION LEVEL REPEATABLE READ;' 'select v as cur from xi_e where id = 1 \gset' '\! echo sent >> mail.log' "insert into xi_g values ('order-1') on conflict (k) do nothing;" 'select pg_sleep(4);' 'update xi_e set v = :cur + 1 where id = 1;' 'COMMIT;' > eff.sql
+        psql -q -c "update xi_e set v = 0 where id = 1" -c "truncate xi_g" > /dev/null
+        rm -f mail.log
+        (sleep 2; psql -q -c "update xi_e set v = 100 where id = 1" > /dev/null 2>&1) &
+        sh retry.sh eff.sql 5 > /dev/null
+        wait
+        printf '%s|%s\n' "$(grep -c '' mail.log)" "$(psql -tAc 'select count(*) from xi_g')" > effect.txt
+        cat loop.txt bound.txt stop.txt effect.txt
+    - id: p-four-ways-to-set-it
+      title: The four places the level is set, and the other two engines
+      goal: |
+        Work in `/home/learner/lab/exam-isolation/four`. There is a MySQL table `xi_m (id int primary key, v int)` holding one row at zero, and no SQLite database yet.
+
+        First show the deadline. Open a transaction, run a query, then try to set its isolation level, and keep the line of the refusal that begins with the word ERROR.
+
+        Then show the two ways that differ under a pool. Open a connection whose options ask the server for serializable as the default level and record what it reports that default to be, then record the same thing from an ordinary connection to show that nothing changed for anyone else.
+
+        Then show what the driver starts with. In Python with psycopg, print the connection's isolation level before anything has touched it, then set it to serializable and print what the server reports, then set the property back to nothing and print what the server reports again.
+
+        Finally show the other two engines. In MySQL, run two concurrent read-modify-writes at its repeatable read, each reading into a user variable, and record the value the row ends up with. In SQLite, with a database in write-ahead logging mode holding one row, have a transaction that begins deferred read the row and then try to write it after another connection has committed, and record the message it is refused with.
+
+        Write four files:
+
+        - `late.txt`: the ERROR line from setting the level too late.
+        - `opt.txt`: two lines, the default level the connection that asked for it reports and the one an ordinary connection reports.
+        - `driver.txt`: three lines, the property before anything is set, the level the server reports once it is set, and the level the server reports after the property is set back to nothing.
+        - `engines.txt`: two lines, the MySQL row's value and the SQLite refusal.
+      folder: /home/learner/lab/exam-isolation/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-isolation/four
+        rm -f /home/learner/lab/exam-isolation/four/*.txt /home/learner/lab/exam-isolation/four/*.log /home/learner/lab/exam-isolation/four/*.py /home/learner/lab/exam-isolation/four/four.db*
+        mysql learner -N -B -e "drop table if exists xi_m; create table xi_m (id int primary key, v int) engine=innodb; insert into xi_m values (1, 0)"
+      hints:
+        - 'The environment variable that carries server options to a new connection takes the same syntax as the server command line.'
+        - 'The driver reports the level as an enumeration member, so the name attribute is what prints as a word, and nothing means the server choice has not been overridden.'
+        - 'A SQLite error message carries its code in parentheses, and the sentinel a script touches from inside itself is how the other connection knows when to commit.'
+      checks:
+        - name: The level cannot be set after the first query
+          run: cd /home/learner/lab/exam-isolation/four && test -s late.txt && cat late.txt
+          expect: |
+            ERROR:  SET TRANSACTION ISOLATION LEVEL must be called before any query
+        - name: The connection option took effect and leaked nowhere
+          run: cd /home/learner/lab/exam-isolation/four && test -s opt.txt && cat opt.txt
+          expect: |
+            serializable
+            read committed
+        - name: The driver starts with nothing and hands it back
+          run: cd /home/learner/lab/exam-isolation/four && test -s driver.txt && cat driver.txt
+          expect: |
+            None
+            serializable
+            read committed
+        - name: The other two engines answer the same question differently
+          run: cd /home/learner/lab/exam-isolation/four && test -s engines.txt && cat engines.txt
+          expect: |
+            1
+            database is locked (5)
+      solution: |
+        cd /home/learner/lab/exam-isolation/four
+        psql -tA -c "BEGIN" -c "select 1" -c "SET TRANSACTION ISOLATION LEVEL SERIALIZABLE" -c "ROLLBACK" 2>&1 | grep "^ERROR" > late.txt
+        PGOPTIONS="-c default_transaction_isolation=serializable" psql -tAc "show default_transaction_isolation" > opt.txt
+        psql -tAc "show default_transaction_isolation" >> opt.txt
+        printf '%s\n' 'import psycopg' 'conn = psycopg.connect("")' 'print(conn.isolation_level)' 'conn.rollback()' 'conn.isolation_level = psycopg.IsolationLevel.SERIALIZABLE' 'print(conn.execute("show transaction_isolation").fetchone()[0])' 'conn.rollback()' 'conn.isolation_level = None' 'print(conn.execute("show transaction_isolation").fetchone()[0])' > iso.py
+        python3 iso.py > driver.txt
+        ((printf "set session transaction isolation level repeatable read;\nbegin;\nselect v into @c from xi_m where id = 1;\ndo sleep(3);\nupdate xi_m set v = @c + 1 where id = 1;\ncommit;\n") | mysql learner -N -B > y1.log 2>&1) &
+        ((printf "set session transaction isolation level repeatable read;\nbegin;\nselect v into @c from xi_m where id = 1;\ndo sleep(3);\nupdate xi_m set v = @c + 1 where id = 1;\ncommit;\n") | mysql learner -N -B > y2.log 2>&1) &
+        wait
+        mysql learner -N -B -e "select v from xi_m where id = 1" > engines.txt
+        sqlite3 four.db "pragma journal_mode=wal; create table t (id integer primary key, v int); insert into t values (1, 0);" > /dev/null
+        rm -f k
+        ((printf "begin;\nselect v from t where id = 1;\n.system touch k\n.system sleep 3\nupdate t set v = v + 1 where id = 1;\ncommit;\n") | sqlite3 -cmd ".timeout 9000" four.db > a.log 2>&1) &
+        until [ -f k ]; do sleep 0.1; done
+        sqlite3 -cmd ".timeout 9000" four.db "update t set v = v + 1 where id = 1"
+        wait
+        grep -o "database is locked ([0-9]*)" a.log | head -1 >> engines.txt
+        cat late.txt opt.txt driver.txt engines.txt
