@@ -14,12 +14,12 @@ two lists, and what is left out, is `docs/superpowers/specs/2026-10-27-linux-cou
 2. **Every command in a node**: the programs in `/usr/bin` and `/usr/sbin` of the `linux`
    profile's base image, with no add-on on it (its tag moves with every change to the profile),
    and of every course add-on built so far, read package by package, and the 105 `gnu*` names
-   `gnu-coreutils` adds for the same programs. On 2026-10-28, with `linux-shell`, that is 619 programs: 527 that
-   a module teaches and 92 left out, each with its reason. `bun tools/coverage.ts commands`
-   regenerates the table from a node's inventory and refuses a program with no row, so each
-   add-on's programs are mapped when it is built. The 69 programs the course needs that no node
-   has yet, systemd's, OpenSSH's and GnuPG's among them, keep their rows in a table of their own
-   until the add-on that installs them is built.
+   `gnu-coreutils` adds for the same programs. On 2026-10-28, with `linux-shell` and `linux-lab`,
+   that is 703 programs: 598 that a module teaches and 105 left out, each with its reason.
+   `bun tools/coverage.ts commands` regenerates the table from a node's inventory and refuses a
+   program with no row, so each add-on's programs are mapped when it is built. The 16 programs no
+   node has yet, GnuPG's and `patch` among them, keep their rows in a table of their own until the
+   add-on that installs them is built.
 
 An item taught from prepared evidence rather than live, because the tool is no longer packaged
 for Ubuntu 26.04 or needs hardware no node or VM has, says so in its lesson; the design lists them.
@@ -732,7 +732,9 @@ One row per package and destination, for the base image and the course's add-ons
 | `?` | `pebble` | `tls-and-certificates` |
 | `acl` | `chacl` `getfacl` `setfacl` | `users-and-permissions` |
 | `adduser` | `addgroup` `adduser` `delgroup` `deluser` | `users-and-permissions` |
+| `anacron` | `anacron` | `automation` |
 | `apt` | `apt` `apt-cache` `apt-cdrom` `apt-config` `apt-get` `apt-mark` | `software-and-packages` |
+| `at` | `at` `atd` `atq` `atrm` `batch` | `automation` |
 | `attr` | `attr` `getfattr` `setfattr` | `users-and-permissions` |
 | `base-files` | `locale-check` | `time-locales-and-desktops` |
 | `base-passwd` | `update-passwd` | `users-and-permissions` |
@@ -748,6 +750,7 @@ One row per package and destination, for the base image and the course's add-ons
 | `bsdutils` | `wall` | `boot-and-recovery` |
 | `bzip2` | `bunzip2` `bzcat` `bzcmp` `bzdiff` `bzegrep` `bzexe` `bzfgrep` `bzgrep` `bzip2` `bzip2recover` `bzless` `bzmore` | `files-and-directories` |
 | `ca-certificates` | `update-ca-certificates` | `tls-and-certificates` |
+| `chrony` | `chronyc` `chronyd` | `time-locales-and-desktops` |
 | `coreutils-from-gnu` | `[` `env` `expr` `factor` `false` `printenv` `printf` `seq` `sleep` `test` `true` `yes` | `scripting-basics` |
 | `coreutils-from-gnu` | `arch` `hostid` `mknod` | `kernel-and-hardware` |
 | `coreutils-from-gnu` | `b2sum` `cksum` `sha1sum` `sha224sum` `sha384sum` `shred` `sum` | `cryptography` |
@@ -769,8 +772,12 @@ One row per package and destination, for the base image and the course's add-ons
 | `coreutils-from-gnu` | `stty` `tty` | `editors-and-terminals` |
 | `cpio` | `cpio` | `files-and-directories` |
 | `cpio` | `mt` `mt-gnu` | `backup-and-recovery` |
+| `cron` | `cron` `crontab` | `automation` |
 | `curl` | `curl` `wcurl` | `network-troubleshooting` |
 | `dash` | `dash` `sh` | `scripting-in-depth` |
+| `dbus-bin` | `dbus-cleanup-sockets` `dbus-update-activation-environment` | out of scope: plumbing a desktop session's start-up runs, not a tool |
+| `dbus-bin` | `dbus-monitor` `dbus-send` `dbus-uuidgen` | `kernel-and-hardware` |
+| `dbus-daemon` | `dbus-daemon` `dbus-run-session` | `kernel-and-hardware` |
 | `debconf` | `debconf` `debconf-apt-progress` `debconf-communicate` `debconf-copydb` `debconf-escape` `debconf-set-selections` `debconf-show` `dpkg-preconfigure` `dpkg-reconfigure` | `software-and-packages` |
 | `debianutils` | `add-shell` `remove-shell` `update-shells` | `users-and-permissions` |
 | `debianutils` | `installkernel` | `kernel-and-hardware` |
@@ -822,6 +829,7 @@ One row per package and destination, for the base image and the course's add-ons
 | `libpam-runtime` | `pam-auth-update` `pam_getenv` | `system-security` |
 | `libperl5.40` | `cpan5.40-aarch64-linux-gnu` `perl5.40-aarch64-linux-gnu` | out of scope: a language runtime or its tooling; the course scripts in Bash, awk and sed |
 | `login` | `login` `nologin` | `system-security` |
+| `logrotate` | `logrotate` | `logs` |
 | `logsave` | `logsave` | `logs` |
 | `man-db` | `accessdb` `apropos` `catman` `lexgrog` `man` `man-recode` `mandb` `manpath` `whatis` | `getting-started` |
 | `mawk` | `mawk` | `patterns-and-structured-text` |
@@ -830,6 +838,8 @@ One row per package and destination, for the base image and the course's add-ons
 | `ncurses-bin` | `captoinfo` `clear` `infocmp` `infotocap` `reset` `tabs` `tic` `toe` `tput` `tset` | `editors-and-terminals` |
 | `neovim` | `nvim` | `editors-and-terminals` |
 | `netcat-openbsd` | `nc` `nc.openbsd` `netcat` | `how-networks-work` |
+| `openssh-client` | `scp` `sftp` `ssh` `ssh-add` `ssh-agent` `ssh-argv0` `ssh-copy-id` `ssh-keygen` `ssh-keyscan` | `ssh` |
+| `openssh-server` | `sshd` | `ssh` |
 | `openssl` | `c_rehash` `openssl` | `tls-and-certificates` |
 | `passwd` | `chage` `expiry` | `system-security` |
 | `passwd` | `chfn` `chgpasswd` `chpasswd` `chsh` `gpasswd` `groupadd` `groupdel` `groupmod` `grpck` `grpconv` `grpunconv` `newusers` `passwd` `pwck` `pwconv` `pwunconv` `shadowconfig` `useradd` `userdel` `usermod` `vigr` `vipw` | `users-and-permissions` |
@@ -848,12 +858,30 @@ One row per package and destination, for the base image and the course's add-ons
 | `python3.14` | `pdb3.14` `pydoc3.14` `pygettext3.14` | out of scope: a language runtime or its tooling; the course scripts in Bash, awk and sed |
 | `python3.14-minimal` | `python3.14` | out of scope: a language runtime or its tooling; the course scripts in Bash, awk and sed |
 | `rsync` | `rrsync` `rsync` `rsync-ssl` | `backup-and-recovery` |
+| `rsyslog` | `rsyslogd` | `logs` |
 | `screen` | `screen` | `editors-and-terminals` |
 | `sed` | `sed` | `patterns-and-structured-text` |
 | `sensible-utils` | `select-editor` `sensible-browser` `sensible-editor` `sensible-pager` `sensible-terminal` | `editors-and-terminals` |
 | `shellcheck` | `shellcheck` | `scripting-in-depth` |
 | `sudo` | `cvtsudoers.ws` `sudo` `sudo.ws` `sudoedit` `sudoreplay.ws` `visudo` `visudo.ws` | `users-and-permissions` |
 | `sudo` | `sudo_logsrvd` `sudo_sendlog.ws` | out of scope: no task a working administrator does needs it |
+| `systemd` | `busctl` `kernel-install` `systemd-detect-virt` `systemd-firstboot` `systemd-id128` `systemd-machine-id-setup` | `kernel-and-hardware` |
+| `systemd` | `hostnamectl` `networkctl` | `interfaces-and-configuration` |
+| `systemd` | `journalctl` `loginctl` | `logs` |
+| `systemd` | `localectl` `timedatectl` | `time-locales-and-desktops` |
+| `systemd` | `run0` `systemd-pty-forward` | `users-and-permissions` |
+| `systemd` | `systemctl` `systemd-analyze` `systemd-cgls` `systemd-cgtop` `systemd-delta` `systemd-escape` `systemd-notify` `systemd-run` `systemd-socket-activate` `systemd-sysusers` `systemd-tmpfiles` `varlinkctl` | `systemd` |
+| `systemd` | `systemd-ac-power` | out of scope: drives hardware no node or VM has |
+| `systemd` | `systemd-ask-password` `systemd-tty-ask-password-agent` | `advanced-storage` |
+| `systemd` | `systemd-cat` | `automation` |
+| `systemd` | `systemd-confext` `systemd-mute-console` `systemd-stdio-bridge` `systemd-sysext` `systemd-vpick` | out of scope: serves image-based systems; a follow-up course |
+| `systemd` | `systemd-creds` | `cryptography` |
+| `systemd` | `systemd-inhibit` | `boot-and-recovery` |
+| `systemd` | `systemd-mount` `systemd-umount` | `disks-and-filesystems` |
+| `systemd` | `systemd-path` | `files-and-directories` |
+| `systemd-container` | `importctl` `mount.ddi` `portablectl` `systemd-dissect` `systemd-vmspawn` | out of scope: serves image-based systems; a follow-up course |
+| `systemd-container` | `machinectl` `systemd-nspawn` | `isolation-from-scratch` |
+| `systemd-sysv` | `halt` `init` `poweroff` `reboot` `shutdown` | `boot-and-recovery` |
 | `sysvinit-utils` | `fstab-decode` | `disks-and-filesystems` |
 | `sysvinit-utils` | `killall5` | `boot-and-recovery` |
 | `sysvinit-utils` | `pidof` | `processes` |
@@ -861,6 +889,7 @@ One row per package and destination, for the base image and the course's add-ons
 | `tar` | `tar` | `files-and-directories` |
 | `tmux` | `tmux` | `editors-and-terminals` |
 | `tree` | `tree` | `getting-started` |
+| `ucf` | `ucf` `ucfq` `ucfr` | `software-and-packages` |
 | `unzip` | `funzip` `unzip` `unzipsfx` `zipgrep` `zipinfo` | `files-and-directories` |
 | `util-linux` | `agetty` `getty` `setterm` | `editors-and-terminals` |
 | `util-linux` | `blkdiscard` `blockdev` `fstrim` | `advanced-storage` |
@@ -905,24 +934,7 @@ them, and the add-on that does is not built yet. Each row moves to the table abo
 | `gpg-agent` | `gpg-agent` | `cryptography` |
 | `gpgconf` | `gpg-connect-agent` `gpgconf` | `cryptography` |
 | `gpgsm` | `gpgsm` | `cryptography` |
-| `openssh-client` | `scp` `sftp` `ssh` `ssh-add` `ssh-agent` `ssh-argv0` `ssh-copy-id` `ssh-keygen` `ssh-keyscan` | `ssh` |
-| `openssh-server` | `sshd` | `ssh` |
 | `patch` | `patch` | `files-and-directories` |
 | `perl-openssl-defaults` | `dh_perl_openssl` | out of scope: a packaging helper for package maintainers' scripts; building packages is a follow-up |
 | `pinentry-curses` | `pinentry` `pinentry-curses` | `cryptography` |
 | `python3-dulwich` | `dul-receive-pack` `dul-upload-pack` `dulwich` | out of scope: taught by the Git course |
-| `systemd` | `busctl` `kernel-install` `systemd-detect-virt` `systemd-firstboot` `systemd-id128` `systemd-machine-id-setup` | `kernel-and-hardware` |
-| `systemd` | `hostnamectl` `networkctl` | `interfaces-and-configuration` |
-| `systemd` | `journalctl` `loginctl` | `logs` |
-| `systemd` | `localectl` `timedatectl` | `time-locales-and-desktops` |
-| `systemd` | `run0` `systemd-pty-forward` | `users-and-permissions` |
-| `systemd` | `systemctl` `systemd-analyze` `systemd-cgls` `systemd-cgtop` `systemd-delta` `systemd-escape` `systemd-notify` `systemd-run` `systemd-socket-activate` `systemd-sysusers` `systemd-tmpfiles` `varlinkctl` | `systemd` |
-| `systemd` | `systemd-ac-power` | out of scope: drives hardware no node or VM has |
-| `systemd` | `systemd-ask-password` `systemd-tty-ask-password-agent` | `advanced-storage` |
-| `systemd` | `systemd-cat` | `automation` |
-| `systemd` | `systemd-confext` `systemd-mute-console` `systemd-stdio-bridge` `systemd-sysext` `systemd-vpick` | out of scope: serves image-based systems; a follow-up course |
-| `systemd` | `systemd-creds` | `cryptography` |
-| `systemd` | `systemd-inhibit` | `boot-and-recovery` |
-| `systemd` | `systemd-mount` `systemd-umount` | `disks-and-filesystems` |
-| `systemd` | `systemd-path` | `files-and-directories` |
-| `ucf` | `ucf` `ucfq` `ucfr` | `software-and-packages` |

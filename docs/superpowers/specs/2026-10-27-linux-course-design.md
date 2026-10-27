@@ -36,8 +36,8 @@ Three claims. The first two can be checked against tables.
    in a throwaway container with no network, not in the SQL session's node. That image is the base
    with the Git add-on on it, so the Git add-on's programs are in the count and excluded as the Git
    course's (§4). Read again on 2026-10-28 from the bare base (§10), the base has 583 of them, and
-   with `linux-shell` a node has 619. The 69 the course needs and no node has yet (systemd's,
-   OpenSSH's, GnuPG's, `ucf` and the like) keep their rows in `coverage.md` until the add-on that
+   with `linux-shell` a node has 619, and with `linux-lab` too 703. The 16 no node has yet
+   (GnuPG's, `patch` and the like) keep their rows in `coverage.md` until the add-on that
    installs them is built. Each add-on this course builds adds its programs to the table when it
    is built.
 3. **What a working engineer uses that LPI has not caught up with.** These are part of the course,
@@ -483,8 +483,8 @@ every live exam's weights sum to 60.
 ## 9. Command coverage
 
 `coverage.md` lists every package of a node with its commands and the module each goes to, or the
-reason it is left out: with the bare base and `linux-shell`, 619 commands, 527 mapped and 92
-excluded, plus the 105 `gnu*` names that are the same programs as coreutils. The table is
+reason it is left out: with the bare base, `linux-shell` and `linux-lab`, 703 commands, 598 mapped
+and 105 excluded, plus the 105 `gnu*` names that are the same programs as coreutils. The table is
 generated from a node's package list by `courses/linux-and-networking/tools/coverage.ts`, which
 refuses any command it has no row for, so each add-on's programs are mapped and checked the same
 way when it is built. A row whose program no node has yet waits in a table of its own. The
