@@ -170,9 +170,13 @@ changes them where it needs to, never in the profile:
   runner's ready, reset and stop hooks and the other courses rely on. What needs systemd runs in
   the lab machine.
 
-**The lab machine.** The `linux-lab` add-on installs systemd, `systemd-container` and D-Bus in the
-node, where they never run, and a `lab` command. `lab` boots the machine if it is not running and
-opens a login shell in it as `learner`, so the prompt reads `learner@lab1:~$`. A lesson's setup
+**The lab machine.** The `linux-lab` add-on installs systemd, `systemd-container`, D-Bus and
+`libpam-systemd` in the node, where they never run, and a `lab` command. `lab` boots the machine if
+it is not running and opens a login shell in it as `learner`, so the prompt reads
+`learner@lab1:~$`. The shell is started by the machine's own systemd (`systemd-run --pty` with
+`PAMName=login`), so it is a logind session that `loginctl` lists, in the machine's cgroups. A shell
+entered from the node with `nsenter` and `runuser` would run in the node's cgroup, outside the
+machine's, and logind cannot give it a session; `login -f` that way hangs (§10). A lesson's setup
 boots it the same way, and checks use `lab run <command>`, which runs a command in it as root and
 prints the output, so `expect` reads it as it reads anything else.
 
@@ -181,21 +185,34 @@ prints the output, so `expect` reads it as it reads anything else.
   node is in the machine too, with no second image to build or keep in step. Before it boots,
   `lab` takes out of the upper layer what makes the node a sandbox rather than a stock Ubuntu:
   the image's `policy-rc.d` goes, every account's login shell becomes Bash, and the machine
-  boots with the units a stock Ubuntu enables and no others. Services that add-ons installed in
-  the node (this course's, Docker's, PostgreSQL's) are disabled in it, and a lesson's setup or the
-  learner starts the ones the lesson teaches.
+  boots with systemd's and D-Bus's own units and no others. Every other `*.wants` link goes:
+  apt's, `man-db`'s and `e2scrub`'s timers, and the services add-ons installed in the node (this
+  course's, Docker's, OpenSSH's, PostgreSQL's), so a lesson's setup or the learner starts the
+  ones the lesson teaches. The upper layer also gets the machine's name in `/etc/hostname`, an
+  empty `/etc/machine-id` (a fresh one each boot), its `/etc/hosts`, and a `systemd-networkd`
+  file for its end of the veth pair.
 - **Its own network.** The machine has its own network namespace, joined to the node by a veth
   pair. `systemd-networkd`, NetworkManager and a lesson's firewall configure the machine and never
   the node's `eth0`. On node N the pair is `10.200.N.0/24`, with the node at `.1` and the machine,
   `labN`, at `.2`. In a module with more than one node, each node routes the other machines'
-  networks through their nodes, and every machine's `/etc/hosts` names them all until the DNS
-  module replaces it with a server.
+  networks through their nodes, with `net.ipv4.ip_forward` on in the node's own network
+  namespace, and every machine's `/etc/hosts` names them all until the DNS module replaces it with
+  a server. The Docker add-on's dockerd leaves `FORWARD` accepting, so the routes work beside it.
+- **Its own cgroup.** `lab` starts `systemd-nspawn` in a cgroup of its own, `/sys/fs/cgroup/lab`,
+  beside the node's `init` group that the entrypoint makes, with every controller delegated. The
+  machine's services get `MemoryMax=` and the rest, and Docker's containers keep working beside it.
+  A node's `/run` is the container's overlay, not a tmpfs, so `lab` mounts one at
+  `/run/systemd/nspawn` for nspawn's state, which nspawn otherwise leaves behind and refuses to
+  remove after it is killed.
 - **Shared files.** The node's `~/lab` is bind-mounted into the machine, so a lesson's files are
   the same on both sides. The local apt repository is in the node's files and so in the machine's.
 - **Fresh for every lesson.** The reset stops the machine and empties its upper layer (below), so
   each lesson boots one with none of the last lesson's changes. Booting is part of a lesson's
-  setup, and it must take ten seconds or less (§10). A module whose machine runs heavy services
-  raises its node's memory with `sandbox: { memory: N }`, as the VM modules do.
+  setup: it takes about 1.5 seconds against a bar of ten (§10), and the idle machine uses about
+  21 MiB. A module whose machine runs heavy services raises its node's memory with
+  `sandbox: { memory: N }`, as the VM modules do. An add-on that installs while the machine runs
+  changes the lower layer under it: the running machine does not see the new files, and the next
+  boot has them.
 
 **The VM.** It is an add-on, `linux-vm`. It provides `qemu-system-x86_64` with SeaBIOS and OVMF,
 and Ubuntu 26.04 cloud images pinned by SHA-256, seeded by cloud-init with the learner's key. There
@@ -223,7 +240,7 @@ installs into the node, and the lab machine finds it there.
 | Add-on | Named by | Installs |
 | --- | --- | --- |
 | `linux-shell` | the course's own `sandbox:` line, so every module | `vi` and `vim` pointed at Vim, which the base installs beside Neovim but resolves to Neovim (Neovim stays as `nvim`); `tmux`, `screen`, ShellCheck, `bc`, `gawk`, `bzip2`, `cpio`, `acl`, `attr`, `plocate`; and the course's reset for the node |
-| `linux-lab` | every module with a lesson in the lab machine | systemd, `systemd-container`, D-Bus, `cron`, `anacron`, `at`, `rsyslog`, `logrotate`, chrony, the OpenSSH server, and `lab` |
+| `linux-lab` | every module with a lesson in the lab machine | systemd, `systemd-container`, D-Bus, `libpam-systemd`, `cron`, `anacron`, `at`, `rsyslog`, `logrotate`, chrony, the OpenSSH server, and `lab` |
 | `linux-system` | modules of The system, Storage and Security that use them | sysstat, fio, gdb, strace, the build tools (`gcc`, `make`, `libc6-dev` and the rest, without `build-essential`, which pulls in `coreutils-from-uutils` in place of the base's GNU coreutils), `rpm`, Xvfb with `xauth` and `x11-apps`, `xorriso`, `restic`, CUPS, AIDE, Suricata |
 | `linux-net` | the Networking modules and the ones after them | `tcpdump`, `tshark`, `ethtool`, `traceroute`, `mtr`, `nmap` and the other capture and test tools, nftables, iptables, `conntrack`, `ipvsadm`, `wireguard-tools`, `ipcalc`, `telnet`, FRR, NetworkManager, netplan, `net-tools`, `ifupdown` |
 | `linux-services` | Network services, Securing networks, the capstone | BIND, Unbound, Kea, dnsmasq, radvd, Apache, nginx, HAProxy, Squid, Samba, the NFS server and autofs, vsftpd, Pure-FTPd, Postfix, Dovecot with Pigeonhole, OpenLDAP and SSSD, OpenVPN with easy-rsa, strongSwan, certbot with a local ACME server, fail2ban, ufw, firewalld |
@@ -253,8 +270,9 @@ firewall rules) it does in the lab machine or the VM, never in the node.
   every network namespace `ip netns` lists: the image has none, Docker keeps its own under
   `/run/docker/netns`, and only lessons add them. Topologies in the node are built wholly inside
   namespaces, their bridges too, so deleting the namespaces removes every link a lesson made.
-- `linux-lab` shuts the lab machine down, kills what is left in its cgroup, and empties its upper
-  layer.
+- `linux-lab` stops a boot still in progress, shuts the lab machine down (SIGTERM to nspawn, about
+  0.2 seconds), writes `cgroup.kill` if nspawn is still there after ten seconds, unmounts the
+  overlay, its tmpfs and nspawn's, and deletes the veth link.
 - `linux-vm` stops QEMU and discards the guest's overlay.
 - The base's own reset then ends every process a lesson started and empties `~/lab` and `/tmp`, as
   it does for every course.
@@ -460,17 +478,46 @@ exclusion groups are in §4.
 
 ## 10. Open items
 
-- **The lab machine: the first spike.** Run it in a throwaway privileged container made from the
-  base image, never in the SQL session's node, and with no runner restart. Install systemd,
-  `systemd-container` and D-Bus; boot the overlay of the container's own root with a tmpfs upper
-  layer under `systemd-nspawn --boot`, with `sandbox-dockerd supervise` still PID 1. Confirm that it
-  reaches `multi-user.target` in ten seconds or less; that the journal, `systemd-networkd`, logind
-  and a timer work; that cgroups work for its services with the Docker add-on's dockerd running
-  beside it; that the veth pair routes between two such containers on one Docker network; that a
-  disabled service starts with `systemctl`; that `lab` opens a login shell; and that shutting it
-  down, killing its cgroup and emptying the upper layer leaves nothing behind. An add-on installed
-  while a machine runs changes its lower layer under it, so the spike also confirms that the next
-  boot is clean.
+- **The lab machine: the first spike, done on 2026-10-27.** Two throwaway privileged containers
+  from the bare base image (`switchyard-sandbox-linux:ea7938806a2b`, Ubuntu 26.04.1, kernel
+  6.12.76-linuxkit on aarch64), on a network of their own, with `sandbox-dockerd supervise` as PID 1
+  and a prototype `lab` script. Measured:
+  - **Packages.** `systemd systemd-container dbus` simulate as 11 packages, 27.1 MB, no `Remv`
+    line, and install in 12 seconds (systemd 259.5). `libpam-systemd`, Ubuntu's `docker.io` and
+    `openssh-server` add 23 more, again with no `Remv`.
+  - **Boot.** `running` with no failed unit in 1.37 to 1.53 seconds in every boot measured,
+    against a bar of ten. Idle, the machine is 9 processes and 21 MiB (24 MiB at peak), and its
+    upper layer 320 KB.
+  - **systemd.** The journal, `networkctl` (the machine's `host0` routable, configured from the
+    upper layer's file), `loginctl`, a transient timer from `systemd-run --on-active=1`, and
+    `systemd-run -p MemoryMax=64M` all work. A timer fires up to a minute late unless it sets
+    `AccuracySec`, which the systemd lessons' checks must allow for.
+  - **Shell.** The prompt is `learner@lab1:~$` and both accounts log in to `/usr/bin/bash`.
+    `nsenter` into the machine and `runuser -l learner` gives a shell but no logind session even
+    with `libpam-systemd`, since the process stays in the node's cgroup; `login -f` that way hangs.
+    `systemd-run --pty --uid=learner -p PAMName=login` from inside the machine gives session `c3`
+    in `session-c3.scope`, with its user manager. bash in the machine prints systemd 259's OSC 3008
+    context sequences around each prompt (`/etc/profile.d/80-systemd-osc-context.sh`); the node's
+    bash does not, since systemd is not its PID 1. verify's prompt detection must pass them.
+  - **Services.** `ssh.service`, `ssh.socket`, Docker's and containerd's units are disabled in the
+    machine; `systemctl start ssh` brings sshd up on port 22.
+  - **Beside dockerd.** With dockerd 29.1.3 (cgroupfs driver, cgroup v2) running in the node, a
+    container with `--memory 32m` runs and the machine stays `running`. dockerd leaves `FORWARD`
+    accepting.
+  - **Two nodes.** With `net.ipv4.ip_forward=1` in each node and a route to the other machine's
+    network through the other node, `lab1` and `lab2` ping each other both ways (ttl 62).
+  - **Stop.** SIGTERM to nspawn shuts the machine down in 0.1 to 0.2 seconds. A stopped nspawn
+    (`kill -STOP`) ignores it; `cgroup.kill` after ten seconds clears it (10.4 seconds in all).
+    Afterwards there is no nspawn process, no mount under `/run/lab` or `/run/systemd/nspawn`, no
+    `ve-lab*` link, no cgroup and one network namespace, the node's. The first stuck run left
+    nspawn's state in `/run/systemd/nspawn`, which then refused the next boot: hence the tmpfs
+    there.
+  - **Reset during boot.** A stop 0.05, 0.3 and 0.8 seconds into a boot ends the boot script
+    first, then the machine, in 12 to 222 ms, and leaves the same nothing; the next boot is
+    `running` in 1.5 seconds.
+  - **Install while running.** 23 packages installed in the node in 38 seconds while the machine
+    ran. It stayed `running` without seeing them; after a stop and a boot it had them, and the boot
+    was clean.
 - **Bash in the terminal.** The compiler key, the `term.start` field, the runner's `/etc/shells`
   check and the dock's terminal per shell. It needs no spike, and it comes before the first lesson.
 - **The VM: the second spike.** The bar is a boot to a login prompt in 90 seconds or less under TCG
