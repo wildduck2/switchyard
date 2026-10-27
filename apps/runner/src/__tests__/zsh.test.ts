@@ -135,7 +135,7 @@ it("keeps the bash prompt and history out of zsh, which draws its own and keeps 
     expect(`${name} ${r.stdout}${r.stderr}`).toBe(`${name} none\n`)
   }
   // and bash, as before, shows the user and host
-  const r = Bun.spawnSync(["/bin/sh", "-c", '. "$1"; printf %s "$PS1"', "sh", fileAt("linux", "etc/profile.d/switchyard.sh")], {
+  const r = Bun.spawnSync(["bash", "-c", '. "$1"; printf %s "$PS1"', "bash", fileAt("linux", "etc/profile.d/switchyard.sh")], {
     env: { PATH: "/usr/bin:/bin", SWITCHYARD_MOTD: "1" },
   })
   expect(r.stdout.toString()).toContain("@\\h")

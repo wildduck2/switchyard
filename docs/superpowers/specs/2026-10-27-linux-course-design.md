@@ -36,7 +36,7 @@ Three claims. The first two can be checked against tables.
    in a throwaway container with no network, not in the SQL session's node. That image is the base
    with the Git add-on on it, so the Git add-on's programs are in the count and excluded as the Git
    course's (§4). Read again on 2026-10-28 from the bare base (§10), the base has 583 of them, and
-   with `linux-shell` a node has 619, and with `linux-lab` too 703. The 16 no node has yet
+   with `linux-shell` a node has 624, and with `linux-lab` too 708. The 16 no node has yet
    (GnuPG's, `patch` and the like) keep their rows in `coverage.md` until the add-on that
    installs them is built. Each add-on this course builds adds its programs to the table when it
    is built.
@@ -242,7 +242,7 @@ installs into the node, and the lab machine finds it there.
 
 | Add-on | Named by | Installs |
 | --- | --- | --- |
-| `linux-shell` | the course's own `sandbox:` line, so every module | `vi` and `vim` pointed at Vim, which the base installs beside Neovim but resolves to Neovim (Neovim stays as `nvim`); `tmux`, `screen`, ShellCheck, `bc`, `gawk`, `bzip2`, `cpio`, `acl`, `attr`, `plocate`; and the course's reset for the node |
+| `linux-shell` | the course's own `sandbox:` line, so every module | `vi` and `vim` pointed at Vim, which the base installs beside Neovim but resolves to Neovim (Neovim stays as `nvim`); `tmux`, `screen`, ShellCheck, `bc`, `gawk`, `bzip2`, `cpio`, `acl`, `attr`, `plocate`, the `info` reader; and the course's reset for the node |
 | `linux-lab` | every module with a lesson in the lab machine | systemd, `systemd-container`, D-Bus, `libpam-systemd`, `cron`, `anacron`, `at`, `rsyslog`, `logrotate`, chrony, the OpenSSH server, and `lab` |
 | `linux-system` | modules of The system, Storage and Security that use them | sysstat, fio, gdb, strace, the build tools (`gcc`, `make`, `libc6-dev` and the rest, without `build-essential`, which pulls in `coreutils-from-uutils` in place of the base's GNU coreutils), `rpm`, Xvfb with `xauth` and `x11-apps`, `xorriso`, `restic`, CUPS, AIDE, Suricata |
 | `linux-net` | the Networking modules and the ones after them | `tcpdump`, `tshark`, `ethtool`, `traceroute`, `mtr`, `nmap` and the other capture and test tools, nftables, iptables, `conntrack`, `ipvsadm`, `wireguard-tools`, `ipcalc`, `telnet`, FRR, NetworkManager, netplan, `net-tools`, `ifupdown` |
@@ -322,8 +322,9 @@ and the VM is x86_64 everywhere.
 - **Real output only.** Every `console runnable` block holds output captured in the node or the VM
   by a capture script run there. `…` trims output as the other courses do, and never hides the line
   the lesson is about. Lessons explain every command, field and line of output they show.
-- **Diagrams are `diagram` blocks**, components in `diagrams/registry.tsx` with their names in
-  `diagrams/names.json`, which the course already has. Packet paths, the boot sequence, the
+- **Diagrams are `figure` blocks**: Excalidraw scenes in the course's `figures/`, each with the
+  light and dark SVGs `bun run figures:generate` exports, as the Docker and Rust courses have
+  them (the `diagram` components are the platform's legacy). Packet paths, the boot sequence, the
   storage stack and every lab topology get one.
 - **An exam per module**, drafted and verified by the exam pipeline the other courses use: a timed
   theory part, and a practical part graded in the sandbox.
@@ -483,8 +484,8 @@ every live exam's weights sum to 60.
 ## 9. Command coverage
 
 `coverage.md` lists every package of a node with its commands and the module each goes to, or the
-reason it is left out: with the bare base, `linux-shell` and `linux-lab`, 703 commands, 598 mapped
-and 105 excluded, plus the 105 `gnu*` names that are the same programs as coreutils. The table is
+reason it is left out: with the bare base, `linux-shell` and `linux-lab`, 708 commands, 600 mapped
+and 108 excluded, plus the 105 `gnu*` names that are the same programs as coreutils. The table is
 generated from a node's package list by `courses/linux-and-networking/tools/coverage.ts`, which
 refuses any command it has no row for, so each add-on's programs are mapped and checked the same
 way when it is built. A row whose program no node has yet waits in a table of its own. The

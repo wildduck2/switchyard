@@ -1,7 +1,7 @@
 id: linux-and-networking
 title: Linux
 icon: linux
-# a map: no lesson is written yet, so it stays a draft, shown in `bun run dev` only. The design it
+# a draft while its modules are written, shown in `bun run dev` only. The design it
 # answers to is docs/superpowers/specs/2026-10-27-linux-course-design.md
 status: draft
 order: 6

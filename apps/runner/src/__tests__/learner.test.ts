@@ -40,10 +40,18 @@ it("leaves no trace of root's lab in the base", () => {
 })
 
 it("prompts as Ubuntu does, with whoever is at it", () => {
-  const r = Bun.spawnSync(["/bin/sh", "-c", '. "$1"; printf %s "$PS1"', "sh", fileAt("etc/profile.d/switchyard.sh")], {
+  const r = Bun.spawnSync(["bash", "-c", '. "$1"; printf %s "$PS1"', "bash", fileAt("etc/profile.d/switchyard.sh")], {
     env: { PATH: "/usr/bin:/bin", SWITCHYARD_MOTD: "1" },
   })
   expect(r.stdout.toString()).toBe("\\[\\e[01;32m\\]\\u@\\h\\[\\e[00m\\]:\\[\\e[01;34m\\]\\w\\[\\e[00m\\]\\$ ")
+})
+
+it("keeps bash's prompt in bash, so a shell started from it draws its own", () => {
+  // sh reads PS1 from the environment too, and would print bash's \u@\h escapes as they are
+  const r = Bun.spawnSync(["bash", "-c", '. "$1"; /usr/bin/env | /usr/bin/grep "^PS1=" || echo none', "bash", fileAt("etc/profile.d/switchyard.sh")], {
+    env: { PATH: "/usr/bin:/bin", SWITCHYARD_MOTD: "1" },
+  })
+  expect(r.stdout.toString()).toBe("none\n")
 })
 
 /** zsh, the Mac's, with the file sourced the way a login sources it, then `cmd` */

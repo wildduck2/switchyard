@@ -15,7 +15,7 @@ two lists, and what is left out, is `docs/superpowers/specs/2026-10-27-linux-cou
    profile's base image, with no add-on on it (its tag moves with every change to the profile),
    and of every course add-on built so far, read package by package, and the 105 `gnu*` names
    `gnu-coreutils` adds for the same programs. On 2026-10-28, with `linux-shell` and `linux-lab`,
-   that is 703 programs: 598 that a module teaches and 105 left out, each with its reason.
+   that is 708 programs: 600 that a module teaches and 108 left out, each with its reason.
    `bun tools/coverage.ts commands` regenerates the table from a node's inventory and refuses a
    program with no row, so each add-on's programs are mapped when it is built. The 16 programs no
    node has yet, GnuPG's and `patch` among them, keep their rows in a table of their own until the
@@ -806,8 +806,10 @@ One row per package and destination, for the base image and the course's add-ons
 | `gzip` | `gunzip` `gzexe` `gzip` `uncompress` `zcat` `zcmp` `zdiff` `zegrep` `zfgrep` `zforce` `zgrep` `zless` `zmore` `znew` | `files-and-directories` |
 | `hostname` | `dnsdomainname` `domainname` `hostname` `nisdomainname` `ypdomainname` | `interfaces-and-configuration` |
 | `htop` | `htop` | `processes` |
+| `info` | `info` `infobrowser` | `getting-started` |
 | `init-system-helpers` | `deb-systemd-helper` `deb-systemd-invoke` | out of scope: a packaging helper for package maintainers' scripts; building packages is a follow-up |
 | `init-system-helpers` | `invoke-rc.d` `service` `update-rc.d` | `boot-and-recovery` |
+| `install-info` | `ginstall-info` `install-info` `update-info-dir` | out of scope: keeps the Info directory up to date for packages' install scripts, not a tool a user runs |
 | `iproute2` | `arpd` `dcb` `devlink` `dpll` `genl` `netshaper` `rdma` `tipc` `vdpa` | out of scope: drives hardware no node or VM has |
 | `iproute2` | `bridge` | `virtual-networks` |
 | `iproute2` | `ctstat` | `nat-and-routers` |
