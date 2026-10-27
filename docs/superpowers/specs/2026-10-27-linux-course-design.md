@@ -1,0 +1,523 @@
+# Linux: complete coverage of the system and the network
+
+## 1. The course
+
+`courses/linux-and-networking` teaches Linux from a learner's first command to a network they
+designed, built, secured and repaired themselves. It has 44 modules and 321 lessons in nine parts:
+The shell, Shell scripting, The system, Storage, Security, Networking, Network services, Securing
+networks, and a capstone last. Modules have four to eight lessons, and each ends with an exam. The
+course is the Linux one the roadmap names next after Docker, Rust, Git and SQL, and it replaces the
+14-module, 61-lesson draft of commit 1a5d24a, which covered the shell, processes, systemd, disks
+and basic networking and stopped there.
+
+The module and lesson list in `courses/linux-and-networking/course.yaml` is the single source of
+truth. `courses/linux-and-networking/coverage.md` maps the course's two sources onto it item by
+item, and this document says what the list is answerable to and what it runs on. The map compiles
+(`bun run --cwd courses/linux-and-networking check`: 44 modules, 0 lessons, OK), and the course
+stays `status: draft` until its lessons are written.
+
+## 2. What "complete" means
+
+Three claims. The first two can be checked against tables.
+
+1. **Every LPIC objective.** All 83 objectives of LPIC-1 5.0 (exams 101-500 and 102-500) and LPIC-2
+   4.5 (exams 201-450 and 202-450) are taught. Their key knowledge areas are taught by the lessons
+   in §8, and each of the 671 files, terms and utilities LPI lists under them is owned by one
+   lesson in `coverage.md`. The objectives were fetched from lpi.org and wiki.lpi.org on
+   2026-10-27. Those are the current versions:
+   LPIC-1 5.0 has been live since 2018-10-29 and LPIC-2 4.5 since 2017-02-13. LPIC-2 5.0 exists only
+   as a wiki draft, last edited 2024-05-09, with no release date (§10). 104.4 is published as
+   "Removed" (it was quotas, which the course still teaches), so exam 101 has 24 headings and 23
+   objectives.
+2. **Every command in the base image.** The `linux` profile's image has 656 programs in `/usr/bin`
+   and `/usr/sbin`, plus 105 `gnu*` names for the same coreutils. 554 of them have a module that
+   teaches them and 102 are excluded, each with its reason (§9, and row by row in `coverage.md`).
+   The list was read package by package from `switchyard-sandbox-linux:d8dfeaf8dc1e` on 2026-10-27
+   in a throwaway container with no network, not in the SQL session's node. That image is the base
+   with the Git add-on on it, so the Git add-on's programs are in the count and excluded as the Git
+   course's (§4). The plan reads the list again from the bare base (§10). Each add-on this course
+   builds gets the same table for its own packages when it is built.
+3. **What a working engineer uses that LPI has not caught up with.** These are part of the course,
+   not extras: nftables before iptables, WireGuard and IPsec beside OpenVPN, OSPF and BGP with FRR,
+   policy routing and multipath, VXLAN and Geneve, congestion control with BBR, PSI pressure,
+   `perf` and `bpftrace`, netplan, systemd-networkd and systemd-resolved, systemd timers, sockets,
+   drop-ins and sandboxing, `systemd-creds`, cloud-init, restic, ACME, mutual TLS, SSH
+   certificates, intrusion detection with AIDE and Suricata, `jq`, `tmux`, ShellCheck, portable
+   `sh`, and a container built by hand from namespaces, cgroups and capabilities. LPI's own
+   "future change considerations" point the same way: AIDE, ufw and firewalld, more of
+   NetworkManager, and dropping net-tools and TCP wrappers.
+
+Completeness is a claim about sources, not about options. Every objective, item and command has a
+disposition, and no lesson is a tour of one command's flags. LPI's objectives are old, and they
+name tools Ubuntu 26.04 no longer ships, such as `pam_cracklib`, `xfs_check`, `udevmonitor`,
+`ntpdate`, djbdns and possibly ISC `dhcpd`, `xinetd` and TCP wrappers (§10 settles which). The
+lesson that owns such an item teaches its successor live, and teaches the named tool from its
+configuration and from output captured where it still runs, saying which it is doing. Each lesson
+cites in its `sources` the pages it was built on, as the other courses' lessons do.
+
+## 3. Sources
+
+| Source | Use |
+| --- | --- |
+| LPIC-1 5.0 and LPIC-2 4.5 objectives (lpi.org, wiki.lpi.org) | The spine: every objective and every listed item, mapped in §8 and `coverage.md`. |
+| The Linux man-pages project and each package's own manuals | The exact behaviour, options and files a lesson shows. |
+| GNU Bash manual, POSIX Shell Command Language | The shell and scripting parts. |
+| The Linux Command Line (William Shotts) | The beginner parts' order and level. |
+| Linux kernel documentation (docs.kernel.org) | sysctl, cgroups, namespaces, networking, filesystems, the device model, admin-guide. |
+| systemd manual pages | Units, the journal, networkd, resolved, timesyncd, `systemd-analyze security`. |
+| Filesystem Hierarchy Standard 3.0, `hier(7)`, `file-hierarchy(7)` | Where files live. |
+| iproute2 and nftables documentation, the nftables wiki | Interfaces, routing, traffic control, filtering. |
+| The RFCs behind each protocol lesson | IPv4 and ICMP (791, 792), IPv6 and ND (8200, 4861, 4862), TCP (9293), UDP (768), DNS (1034, 1035, 2136, 4033), DHCP (2131, 8415), HTTP (9110 to 9114), TLS 1.3 (8446), ACME (8555), SMTP (5321), OSPF (2328), BGP (4271). |
+| Project documentation for each service | BIND 9 ARM, Kea, dnsmasq, Apache 2.4, nginx, HAProxy, Squid, Postfix, Dovecot, Pigeonhole Sieve, OpenLDAP admin guide, SSSD, Samba, NFS (nfs-utils), vsftpd, Pure-FTPd, OpenSSH, FRR, WireGuard, OpenVPN, strongSwan, CUPS, chrony, restic, AIDE, Suricata. |
+
+The versions taught are the ones Ubuntu's snapshot of 2026-10-12 installs, the same snapshot the
+profile pins. Every lesson's output is captured from that, and the first authoring session for
+each add-on records the versions it installed.
+
+## 4. Out of scope, and why
+
+The 102 excluded commands are listed in `coverage.md`. They fall into eight groups:
+
+- **Hardware no node or VM has.** `arpd`, `dcb`, `devlink`, `dpll`, `genl`, `netshaper`, `rdma`,
+  `tipc` and `vdpa` drive NICs, clocks and fabrics with features no emulated device offers.
+  `systemd-ac-power`, `rtcwake` and `readprofile` need a battery, a suspend or a boot-time profiler.
+- **Image-based systems.** `systemd-sysext`, `systemd-confext`, `systemd-vpick`,
+  `systemd-mute-console` and `systemd-stdio-bridge` serve immutable, image-based distributions, a
+  subject for a follow-up course.
+- **Packaging helpers.** `dpkg-maintscript-helper`, `dpkg-trigger`, `dpkg-realpath`,
+  `deb-systemd-helper`, `deb-systemd-invoke`, `dh_bash-completion` and `dh_perl_openssl` exist for
+  package maintainers. Building `.deb` and `.rpm` packages is a follow-up.
+- **Language runtimes.** Perl and Python and their 46 tools are excluded. The course scripts in
+  Bash, awk and sed.
+- **Git.** `git`, `scalar`, `git-lfs`, `git-filter-repo` and Dulwich are the Git course's.
+- **The typesetter.** groff's 15 programs render manual pages. The course reads manuals; it does
+  not write them.
+- **Stubs.** `initctl` is the Ubuntu image's diverted stub and `policy-rc.d` is the profile's own.
+  Both are explained where packages and services are, but they are not tools.
+- **Nothing an administrator does needs them.** `ptx`, `linux32`, `linux64`, `setarch`,
+  `sudo_logsrvd` and `sudo_sendlog`. `sudoreplay` is taught; a central sudo log server is not.
+
+Beyond commands:
+
+- **Real hardware.** Radios are `mac80211_hwsim` radios in the VM. Tape drives, `/dev/st*` and
+  `mt` are taught from a prepared session, because no node or VM has a tape. SMART data, NVMe and
+  SATA are QEMU's emulated devices, which report SMART data of their own.
+- **Desktops.** No desktop environment is installed. X11 runs as Xvfb, and the GNOME, KDE, Xfce and
+  accessibility items (LPIC 106.2 and 106.3, which LPI asks only awareness of) are taught from
+  their settings and prepared screenshots.
+- **The senior and adjacent subjects.** This course finishes at its level, and these go to
+  follow-up courses: high availability and clustering (keepalived, Pacemaker, DRBD),
+  configuration management (Ansible), monitoring stacks, ZFS, writing SELinux policy, kernel
+  development, building packages, anti-spam stacks, an Active Directory domain in depth, IPv6
+  transition (NAT64, DNS64), 802.1X, and Kubernetes. Docker has its own course: this course
+  teaches namespaces, cgroups, bridges, veth, VXLAN and netfilter at the kernel's interface and
+  points to the Docker course's lessons for what the engine builds on them, never re-teaching it.
+- **Anything on the internet.** Certificates come from a local ACME server, DNS delegation runs
+  from a local root, BGP peers are other routers in the lab, and mail goes between the lab's own
+  machines.
+
+## 5. The sandbox
+
+A lesson runs in one of five places, and §7 says which for each module.
+
+1. **The node.** The default for whatever needs no init system and changes nothing outside the
+   learner's own files: the shell, scripting, text, processes, building software, cryptography,
+   isolation, and every tool a lesson runs by hand.
+2. **The lab machine.** A stock Ubuntu with systemd as PID 1, booted by `systemd-nspawn` inside the
+   node from the node's own files (below). Whatever needs systemd or changes the system runs here:
+   accounts and `sudo`, packages, units, the journal, timers and cron, locales, `systemd-networkd`
+   and NetworkManager, firewall services, and every service a lesson starts.
+3. **Network namespaces.** Every topology in the networking parts is built from `ip netns`, veth
+   pairs and bridges, in the node or in the lab machine: two hosts and a router, VLANs, bonds, OSPF
+   areas, a NATed LAN. Network configuration belongs to its namespace, so none of it reaches
+   Docker Desktop's kernel or another node.
+4. **More nodes.** The course runs one node. Six modules run two, and the capstone runs three, the
+   profile's maximum, because there a separate machine is the point: DNS secondaries, NFS and
+   Samba shares, mail between two servers, LDAP logins, SSH between hosts, WireGuard between
+   sites, and the capstone. Each node boots its own lab machine, and the lab machines reach one
+   another.
+5. **A virtual machine.** QEMU runs inside the node for everything that changes the kernel as a
+   whole: booting, GRUB and the initramfs, kernel modules and building a kernel, udev, partitions,
+   loop devices, LVM, RAID, LUKS, swap, quotas, iSCSI, setting the clock, `core_pattern`, auditd,
+   AppArmor, SELinux, kdump and SysRq, `perf` and `bpftrace`, and wireless.
+
+**The shared-kernel rule.** Every node runs on Docker Desktop's VM kernel (6.12.76-linuxkit on the
+author's machine), shared with every other node and with the user's other containers. Anything
+kernel-global in a node can crash Docker Desktop or reach outside the lesson. That covers loading
+modules, swap, global sysctls, `core_pattern`, audit rules, the clock, loop, device-mapper and md
+devices, block-device mounts, and kernel-wide tracing, and all of it goes in the VM. A lesson in
+the node may use only what is per-namespace or per-cgroup. The linuxkit kernel has no
+`/lib/modules` and no `modprobe`, no AppArmor or SELinux, no md RAID, no device-mapper snapshots or
+thin pools, no VRF, team or fq_codel, and no ZRAM. That is checked from its config, and it is a
+second reason those lessons are in the VM. The lab machine shares that kernel too: it gives a
+lesson its own init system and network, not its own kernel.
+
+**No profile of its own.** The course runs on the `linux` profile, as every course does, with its
+tools as add-ons. Profiles cannot extend one another, and the platform keeps one machine with
+add-ons on it. The profile makes two choices a Linux course cannot teach on, and the course
+changes them where it needs to, never in the profile:
+
+- **Bash in the terminal.** The profile gives the learner zsh with Oh My Zsh. The course sets
+  `sandbox: { shell: bash }`, a new course-level key. The compiler accepts it; the web app sends
+  it when it opens a terminal (`term.start` gains a `shell` field); the runner starts that shell
+  as a login shell and refuses one that is not in the node's `/etc/shells`; and the dock keeps a
+  terminal per node and shell, so a learner who moves between this course and the Docker course
+  finds each course's own. The node's login shells stay zsh, the learner's and root's, because
+  the other courses rely on them. A lesson that opens a login shell (`sudo -i`, `su -`, `ssh`)
+  does it in the lab machine, where every account logs in to Bash. zsh is taught as another
+  shell.
+- **systemd in the lab machine.** The node's PID 1 stays `sandbox-dockerd supervise`, which the
+  runner's ready, reset and stop hooks and the other courses rely on. What needs systemd runs in
+  the lab machine.
+
+**The lab machine.** The `linux-lab` add-on installs systemd, `systemd-container` and D-Bus in the
+node, where they never run, and a `lab` command. `lab` boots the machine if it is not running and
+opens a login shell in it as `learner`, so the prompt reads `learner@lab1:~$`. A lesson's setup
+boots it the same way, and checks use `lab run <command>`, which runs a command in it as root and
+prints the output, so `expect` reads it as it reads anything else.
+
+- **Built from the node's own files.** The machine's root is an overlay: its lower layer is the
+  node's root filesystem and its upper layer a tmpfs. Every package an add-on installed in the
+  node is in the machine too, with no second image to build or keep in step. Before it boots,
+  `lab` takes out of the upper layer what makes the node a sandbox rather than a stock Ubuntu:
+  the image's `policy-rc.d` goes, every account's login shell becomes Bash, and the machine
+  boots with the units a stock Ubuntu enables and no others. Services that add-ons installed in
+  the node (this course's, Docker's, PostgreSQL's) are disabled in it, and a lesson's setup or the
+  learner starts the ones the lesson teaches.
+- **Its own network.** The machine has its own network namespace, joined to the node by a veth
+  pair. `systemd-networkd`, NetworkManager and a lesson's firewall configure the machine and never
+  the node's `eth0`. On node N the pair is `10.200.N.0/24`, with the node at `.1` and the machine,
+  `labN`, at `.2`. In a module with more than one node, each node routes the other machines'
+  networks through their nodes, and every machine's `/etc/hosts` names them all until the DNS
+  module replaces it with a server.
+- **Shared files.** The node's `~/lab` is bind-mounted into the machine, so a lesson's files are
+  the same on both sides. The local apt repository is in the node's files and so in the machine's.
+- **Fresh for every lesson.** The reset stops the machine and empties its upper layer (below), so
+  each lesson boots one with none of the last lesson's changes. Booting is part of a lesson's
+  setup, and it must take ten seconds or less (§10). A module whose machine runs heavy services
+  raises its node's memory with `sandbox: { memory: N }`, as the VM modules do.
+
+**The VM.** It is an add-on, `linux-vm`. It provides `qemu-system-x86_64` with SeaBIOS and OVMF,
+and Ubuntu 26.04 cloud images pinned by SHA-256, seeded by cloud-init with the learner's key. There
+is also one RH-family image (Rocky or Fedora) for SELinux. The guest is x86_64 on every host,
+emulated with TCG because Docker Desktop offers no `/dev/kvm`. That is a deliberate trade of speed
+for identical output: BIOS and UEFI boots, GRUB's two flavours and the kernel's file names then
+look the same on an Apple Silicon Mac as on a PC, and a lesson's captured output is true for every
+learner. Kernels are cross-built in the node and booted in the VM, because compiling under TCG is
+too slow. The guest's disk is a qcow2 overlay on the pinned image, discarded on reset. A module
+that uses the VM raises its node's memory to 4096 MiB with the module-level
+`sandbox: { memory: N }` the compiler already accepts. The bar is a boot to a login prompt in 90
+seconds or less under TCG at that size. If the cloud image misses it, the boot and kernel lessons
+use a kernel-and-busybox image instead, and the second spike (§10) measures which.
+
+**Add-ons, installed when the learner reaches them.** Beyond the shell's own commands the base has
+none of the course's tools: `nft`, `iptables`, `tcpdump`, `ethtool`, `traceroute`, `mtr`, `wg`,
+`strace`, `lsof`, `perf`, `lvm`, `parted`, `cryptsetup`, `mdadm`, `dnsmasq`, `nginx`, `chronyd`,
+`setfacl`, `tmux`, `crontab`, `logrotate`, `auditctl`, `shellcheck`, `bpftool`, `vtysh`, `qemu`,
+`bzip2`, `gawk`, `tracepath` and `modprobe` are all absent from the image. The course adds them as
+six add-ons. Each module names the ones it uses on its `sandbox:` line, so a learner's sandbox
+installs an add-on when they open the first lesson that needs it, and keeps it after. Someone in
+the shell part downloads only what the shell part uses. No add-on depends on another: each
+installs into the node, and the lab machine finds it there.
+
+| Add-on | Named by | Installs |
+| --- | --- | --- |
+| `linux-shell` | the course's own `sandbox:` line, so every module | `vi` and `vim` pointed at Vim, which the base installs beside Neovim but resolves to Neovim (Neovim stays as `nvim`); `tmux`, `screen`, ShellCheck, `bc`, `gawk`, `bzip2`, `cpio`, `acl`, `attr`, `plocate`; and the course's reset for the node |
+| `linux-lab` | every module with a lesson in the lab machine | systemd, `systemd-container`, D-Bus, `cron`, `anacron`, `at`, `rsyslog`, `logrotate`, chrony, the OpenSSH server, and `lab` |
+| `linux-system` | modules of The system, Storage and Security that use them | sysstat, fio, gdb, strace, the build tools (`gcc`, `make`, `libc6-dev` and the rest, without `build-essential`, which pulls in `coreutils-from-uutils` in place of the base's GNU coreutils), `rpm`, Xvfb with `xauth` and `x11-apps`, `xorriso`, `restic`, CUPS, AIDE, Suricata |
+| `linux-net` | the Networking modules and the ones after them | `tcpdump`, `tshark`, `ethtool`, `traceroute`, `mtr`, `nmap` and the other capture and test tools, nftables, iptables, `conntrack`, `ipvsadm`, `wireguard-tools`, `ipcalc`, `telnet`, FRR, NetworkManager, netplan, `net-tools`, `ifupdown` |
+| `linux-services` | Network services, Securing networks, the capstone | BIND, Unbound, Kea, dnsmasq, radvd, Apache, nginx, HAProxy, Squid, Samba, the NFS server and autofs, vsftpd, Pure-FTPd, Postfix, Dovecot with Pigeonhole, OpenLDAP and SSSD, OpenVPN with easy-rsa, strongSwan, certbot with a local ACME server, fail2ban, ufw, firewalld |
+| `linux-vm` | every module with a lesson in the VM | QEMU and the guest images, above |
+
+`linux-services` is the largest. If it is slow to install on first use, it is split by module
+(§10). The add-ons do not exist yet, and the compiler rejects an add-on name the repository does not
+have, so the outline names none: each module's `sandbox:` line gains its add-ons as they are built.
+
+Each package is proved first with `apt -s` in a node. A `Remv` line means the install would swap
+something in the base, such as coreutils, and that package does not go in. A package whose install
+would rewrite the node's `/etc/resolv.conf` or `/etc/hosts`, which Docker mounts (systemd-resolved,
+NetworkManager), is installed first in a throwaway node. Packages whose install asks a debconf
+question (Postfix, slapd, tshark's capture group) are preseeded. Services do not start on install:
+the base's `policy-rc.d` forbids it in the node, and the lab machine boots with them disabled, so a
+lesson starts what it teaches.
+
+**Reset.** A reset puts back only what this course's lessons change, and each of the course's
+add-ons resets what its own lessons touch. It never touches the node's `/etc`, its accounts, its
+firewall or another add-on's state. One rule for lessons makes that enough: whatever a lesson does
+to the system (accounts, files under `/etc`, packages, units, services, scheduled jobs, locales,
+firewall rules) it does in the lab machine or the VM, never in the node.
+
+- `linux-shell`, which every module has, puts back the dotfiles the shell lessons edit
+  (`~/.bashrc`, `~/.profile`, `~/.inputrc`, `~/.vimrc`, `~/.tmux.conf` and the like) from the
+  image's copies, and removes `~/.ssh` and `~/.gnupg` as the Git add-on's reset does. It deletes
+  every network namespace `ip netns` lists: the image has none, Docker keeps its own under
+  `/run/docker/netns`, and only lessons add them. Topologies in the node are built wholly inside
+  namespaces, their bridges too, so deleting the namespaces removes every link a lesson made.
+- `linux-lab` shuts the lab machine down, kills what is left in its cgroup, and empties its upper
+  layer.
+- `linux-vm` stops QEMU and discards the guest's overlay.
+- The base's own reset then ends every process a lesson started and empties `~/lab` and `/tmp`, as
+  it does for every course.
+
+The reset is tested like a lesson. A node that has run every lesson and been reset must pass the
+checks a fresh one passes.
+
+**No internet in any check.** Packages a lesson installs come from a local apt repository the add-on
+built from the pinned snapshot. RPM-family containers (Rocky, openSUSE, Fedora) come through the
+profile's registry mirror and are pulled when the add-on is built, never in a check (Docker Hub
+allows 100 anonymous pulls an hour). VM images are in the build cache. A lesson that shows a real
+internet service (a public resolver, a real ACME directory, a public NTP pool) marks that block as
+optional and needs no account, the same rule the Git course follows.
+
+**The kernel varies.** A learner's Docker Desktop has its own linuxkit kernel, newer or older than
+the one the outputs were captured on. No check asserts a kernel version or configuration. A lesson
+that needs a kernel feature in the node (WireGuard, nftables, netem, IPVS, Geneve) says so in its
+opening, and its setup reports clearly when the feature is missing. The VM's kernel is pinned and
+does not vary. Outputs are captured on aarch64. A lesson where x86_64 differs in the node says so,
+and the VM is x86_64 everywhere.
+
+## 6. How lessons are written here
+
+- **Fixtures live under `/home/learner/lab/<module>/<lesson>`**, built by `setup` from a script in
+  the course's `shared/`, so a lesson never depends on the one before it. A lesson that needs
+  system state (a user, a unit, a mount) creates it in its setup in the lab machine or the VM,
+  where the reset discards it, and a namespace in the node is one the reset deletes.
+- **The learner works as `learner` and uses `sudo`** for what needs root, written out in every
+  command. A root shell is opened only where the lesson is about root's shell, and its prompt
+  shows `#`. In the lab machine, on another node or in the VM, the prompt names the machine.
+- **Checks assert invariants**, not counts, sizes, addresses or times that drift with sandbox
+  state. They wait for readiness (a port answering, a unit active, a lease granted) instead of
+  sleeping, and they print the state they found when they give up.
+- **Real output only.** Every `console runnable` block holds output captured in the node or the VM
+  by a capture script run there. `…` trims output as the other courses do, and never hides the line
+  the lesson is about. Lessons explain every command, field and line of output they show.
+- **Diagrams are `diagram` blocks**, components in `diagrams/registry.tsx` with their names in
+  `diagrams/names.json`, which the course already has. Packet paths, the boot sequence, the
+  storage stack and every lab topology get one.
+- **An exam per module**, drafted and verified by the exam pipeline the other courses use: a timed
+  theory part, and a practical part graded in the sandbox.
+- **Each LPIC item** is taught by the lesson `coverage.md` gives it, and that lesson's `sources`
+  cite LPI's objective page beside the manual pages.
+
+## 7. Modules
+
+`courses/linux-and-networking/course.yaml`. The order runs from a first command, through the shell
+and scripting, to the running system and its storage and security, then networking from the frame
+up, the services a network runs, how to secure it, and a capstone that builds one. Two deliberate
+repetitions: SSH appears early as a tool (`copying-files`, `jump-hosts-and-multiplexing`) and gets
+its own module later, and `isolation-from-scratch` repeats namespaces and cgroups that
+`systemd`'s resource control first used.
+
+| Part | Module | Lessons | Runs in |
+| --- | --- | --- | --- |
+| The shell | `getting-started` | 8 | node |
+| The shell | `the-command-line` | 8 | node |
+| The shell | `files-and-directories` | 8 | node |
+| The shell | `users-and-permissions` | 8 | node; accounts and `sudo` in the lab machine |
+| The shell | `text-processing` | 8 | node |
+| The shell | `patterns-and-structured-text` | 7 | node |
+| The shell | `editors-and-terminals` | 7 | node |
+| Shell scripting | `scripting-basics` | 8 | node |
+| Shell scripting | `scripting-in-depth` | 8 | node |
+| Shell scripting | `automation` | 7 | node; cron, `at` and logging in the lab machine |
+| The system | `processes` | 8 | node; limits in the lab machine |
+| The system | `inside-a-process` | 7 | node; core dumps in the VM |
+| The system | `software-and-packages` | 8 | lab machine; RPM distributions as Docker containers in the node, with the Docker add-on |
+| The system | `systemd` | 8 | lab machine |
+| The system | `logs` | 7 | lab machine |
+| The system | `boot-and-recovery` | 8 | VM |
+| The system | `kernel-and-hardware` | 8 | VM; kernels build in the node |
+| The system | `performance-and-capacity` | 8 | node; `sar` history in the lab machine; swap, perf and BPF in the VM |
+| The system | `time-locales-and-desktops` | 7 | lab machine; the clock in the VM |
+| Storage | `disks-and-filesystems` | 8 | VM |
+| Storage | `advanced-storage` | 8 | VM |
+| Storage | `backup-and-recovery` | 7 | node; images, dumps and snapshots in the VM |
+| Security | `system-security` | 8 | lab machine; auditd, AppArmor and SELinux in the VM |
+| Security | `cryptography` | 6 | node |
+| Security | `isolation-from-scratch` | 8 | node |
+| Networking | `how-networks-work` | 7 | namespaces in the node |
+| Networking | `addressing` | 6 | namespaces in the node |
+| Networking | `interfaces-and-configuration` | 8 | namespaces in the node; networkd, NetworkManager, netplan and ifupdown in the lab machine |
+| Networking | `routing` | 8 | namespaces in the node |
+| Networking | `virtual-networks` | 7 | namespaces in the node; wireless in the VM |
+| Networking | `tcp-and-traffic` | 7 | namespaces in the node |
+| Networking | `network-troubleshooting` | 8 | namespaces in the node |
+| Network services | `dns` | 8 | lab machines on two nodes |
+| Network services | `dhcp-and-autoconfiguration` | 7 | lab machine, with clients in namespaces |
+| Network services | `web-servers-and-proxies` | 8 | lab machine |
+| Network services | `tls-and-certificates` | 8 | lab machine |
+| Network services | `file-sharing` | 6 | lab machines on two nodes |
+| Network services | `email` | 5 | lab machines on two nodes |
+| Network services | `directory-services` | 4 | lab machines on two nodes |
+| Securing networks | `ssh` | 8 | lab machines on two nodes |
+| Securing networks | `firewalls` | 8 | lab machine, with namespaces |
+| Securing networks | `nat-and-routers` | 5 | namespaces in the node |
+| Securing networks | `tunnels-and-vpns` | 6 | lab machines on two nodes |
+| Capstone | `capstone` | 6 | lab machines on three nodes |
+
+## 8. LPIC coverage
+
+Every objective of LPIC-1 5.0 and LPIC-2 4.5, against the lessons that teach its key knowledge
+areas. The 671 listed items are mapped one by one in `coverage.md`, where an item already taught
+earlier in the course (such as `gzip` under 206.1) names that earlier lesson. Weights are LPI's;
+every live exam's weights sum to 60.
+
+| Objective | Weight | Module: lessons |
+| --- | --- | --- |
+| 101.1 Determine and configure hardware settings | 2 | `kernel-and-hardware`: `hardware-discovery`, `devices-and-udev`, `kernel-modules` |
+| 101.2 Boot the system | 3 | `boot-and-recovery`: `from-power-on-to-login`, `grub`, `sysv-init`; `logs`: `the-kernel-log` |
+| 101.3 Change runlevels / boot targets and shutdown or reboot system | 3 | `boot-and-recovery`: `targets-runlevels-and-shutdown`, `sysv-init` |
+| 102.1 Design hard disk layout | 2 | `disks-and-filesystems`: `planning-a-disk-layout`; `advanced-storage`: `lvm` |
+| 102.2 Install a boot manager | 2 | `boot-and-recovery`: `grub`, `firmware-and-the-esp` |
+| 102.3 Manage shared libraries | 1 | `inside-a-process`: `shared-libraries` |
+| 102.4 Use Debian package management | 3 | `software-and-packages`: `packages-and-repositories`, `apt`, `querying-packages`, `dpkg` |
+| 102.5 Use RPM and YUM package management | 3 | `software-and-packages`: `rpm-dnf-and-zypper` |
+| 102.6 Linux as a virtualization guest | 1 | `kernel-and-hardware`: `virtual-machines-and-cloud-guests` |
+| 103.1 Work on the command line | 4 | `getting-started`: `the-shell-you-are-in`, `running-commands`, `getting-help`; `the-command-line`: `history`, `quoting`, `command-lookup`; `scripting-basics`: `variables-and-the-environment` |
+| 103.2 Process text streams using filters | 2 | `text-processing`: `viewing-and-paging`, `cutting-and-joining`, `translating-and-formatting`, `sorting-and-counting`; `files-and-directories`: `archives-and-compression` |
+| 103.3 Perform basic file management | 4 | `getting-started`: `working-with-files`; `the-command-line`: `globbing`; `files-and-directories`: `copying-in-depth`, `finding-files`, `archives-and-compression`; `backup-and-recovery`: `disk-images-and-dumps` |
+| 103.4 Use streams, pipes and redirects | 4 | `text-processing`: `streams-and-redirection`, `pipes-and-here-documents`, `xargs` |
+| 103.5 Create, monitor and kill processes | 4 | `processes`: `listing-processes`, `signals`, `jobs-and-sessions`; `editors-and-terminals`: `tmux-and-screen`; `performance-and-capacity`: `load-and-pressure`, `memory-and-swap` |
+| 103.6 Modify process execution priorities | 2 | `processes`: `priorities` |
+| 103.7 Search text files using regular expressions | 3 | `patterns-and-structured-text`: `regular-expressions`, `grep`, `sed` |
+| 103.8 Basic file editing | 3 | `editors-and-terminals`: `nano`, `vim-modes`, `vim-editing`, `vim-search-and-replace`, `configuring-vim` |
+| 104.1 Create partitions and filesystems | 2 | `disks-and-filesystems`: `block-devices-and-partitions`, `creating-filesystems`, `swap`; `advanced-storage`: `btrfs` |
+| 104.2 Maintain the integrity of filesystems | 2 | `disks-and-filesystems`: `checking-and-repairing`, `disk-usage` |
+| 104.3 Control mounting and unmounting of filesystems | 3 | `disks-and-filesystems`: `block-devices-and-partitions`, `mounting` |
+| 104.4 Removed | — | (LPI removed it; it was quotas, still taught in disks-and-filesystems: quotas) |
+| 104.5 Manage file permissions and ownership | 3 | `users-and-permissions`: `permissions-and-ownership`, `umask-and-defaults`, `special-bits` |
+| 104.6 Create and change hard and symbolic links | 2 | `files-and-directories`: `links-and-inodes` |
+| 104.7 Find system files and place files in the correct location | 2 | `files-and-directories`: `the-filesystem-hierarchy`, `finding-files`, `locating-files` |
+| 105.1 Customize and use the shell environment | 4 | `the-command-line`: `startup-files`; `scripting-basics`: `variables-and-the-environment`; `scripting-in-depth`: `functions`; `users-and-permissions`: `managing-accounts` |
+| 105.2 Customize or write simple scripts | 4 | `scripting-basics`: `a-first-script`, `arithmetic`, `tests-and-conditions`, `if-and-case`, `loops`; `scripting-in-depth`: `reading-input`; `automation`: `a-real-script`; `users-and-permissions`: `special-bits` |
+| 106.1 Install and configure X11 | 2 | `time-locales-and-desktops`: `the-x-window-system` |
+| 106.2 Graphical Desktops | 1 | `time-locales-and-desktops`: `desktops-and-remote-sessions` |
+| 106.3 Accessibility | 1 | `time-locales-and-desktops`: `desktops-and-remote-sessions` |
+| 107.1 Manage user and group accounts and related system files | 5 | `users-and-permissions`: `users-and-groups`, `managing-accounts`; `system-security`: `passwords-and-logins` |
+| 107.2 Automate system administration tasks by scheduling jobs | 4 | `automation`: `cron`, `the-cron-environment`, `anacron-and-at`; `systemd`: `timers`, `transient-units-and-resources` |
+| 107.3 Localisation and internationalisation | 3 | `time-locales-and-desktops`: `time-and-time-zones`, `locales`; `text-processing`: `encodings-and-line-endings` |
+| 108.1 Maintain system time | 3 | `time-locales-and-desktops`: `time-and-time-zones`, `time-synchronisation` |
+| 108.2 System logging | 4 | `logs`: `the-journal`, `journal-storage`, `syslog-and-rsyslog`, `log-rotation`; `automation`: `logging-from-scripts` |
+| 108.3 Mail Transfer Agent (MTA) basics | 3 | `email`: `how-email-moves`, `postfix` |
+| 108.4 Manage printers and printing | 2 | `time-locales-and-desktops`: `printing` |
+| 109.1 Fundamentals of internet protocols | 4 | `how-networks-work`: all seven; `addressing`: `ipv4-addresses`, `subnetting`, `special-addresses`, `ipv6-addresses` |
+| 109.2 Persistent network configuration | 4 | `interfaces-and-configuration`: `systemd-networkd`, `networkmanager`, `ifupdown-and-net-tools`, `hostnames-and-local-names`; `virtual-networks`: `wireless` |
+| 109.3 Basic network troubleshooting | 4 | `interfaces-and-configuration`: `interfaces-with-ip`, `ifupdown-and-net-tools`; `routing`: `the-routing-table`, `gateways-and-default-routes`; `network-troubleshooting`: `reachability`, `testing-services-by-hand` |
+| 109.4 Configure client side DNS | 2 | `dns`: `records`, `the-client-side`; `interfaces-and-configuration`: `hostnames-and-local-names`; `network-troubleshooting`: `name-resolution-failures` |
+| 110.1 Perform security administration tasks | 3 | `system-security`: `finding-risk`, `passwords-and-logins`; `users-and-permissions`: `sudo-and-su`; `processes`: `resource-limits`; `inside-a-process`: `open-files`; `logs`: `login-records` |
+| 110.2 Setup host security | 3 | `system-security`: `passwords-and-logins`, `unused-network-services`; `users-and-permissions`: `users-and-groups` |
+| 110.3 Securing data with encryption | 4 | `ssh`: `logging-in-with-keys`, `agents-and-client-config`, `host-keys`, `port-forwarding`; `cryptography`: `gpg-keys`, `signing-and-encrypting-with-gpg` |
+| 200.1 Measure and Troubleshoot Resource Usage | 6 | `performance-and-capacity`: `load-and-pressure`, `cpu`, `memory-and-swap`, `disk-io`, `history-with-sar`; `network-troubleshooting`: `finding-what-is-slow` |
+| 200.2 Predict Future Resource Needs | 2 | `performance-and-capacity`: `history-with-sar`, `capacity-planning` |
+| 201.1 Kernel components | 2 | `kernel-and-hardware`: `the-kernel` |
+| 201.2 Compiling a Linux kernel | 3 | `kernel-and-hardware`: `building-a-kernel`; `boot-and-recovery`: `the-initramfs` |
+| 201.3 Kernel runtime management and troubleshooting | 4 | `kernel-and-hardware`: `kernel-modules`, `kernel-parameters`, `hardware-discovery`, `devices-and-udev`, `kernel-troubleshooting` |
+| 202.1 Customizing system startup | 3 | `systemd`: `unit-files`, `dependencies-and-targets`, `overrides-and-drop-ins`; `boot-and-recovery`: `sysv-init` |
+| 202.2 System recovery | 4 | `boot-and-recovery`: `from-power-on-to-login`, `firmware-and-the-esp`, `grub`, `recovering-a-system` |
+| 202.3 Alternate Bootloaders | 2 | `boot-and-recovery`: `other-bootloaders` |
+| 203.1 Operating the Linux filesystem | 4 | `disks-and-filesystems`: `mounting`, `swap` |
+| 203.2 Maintaining a Linux filesystem | 3 | `disks-and-filesystems`: `creating-filesystems`, `checking-and-repairing`; `advanced-storage`: `btrfs`; `backup-and-recovery`: `disk-images-and-dumps` |
+| 203.3 Creating and configuring filesystem options | 2 | `disks-and-filesystems`: `mounting`; `file-sharing`: `nfs-clients`; `advanced-storage`: `encrypted-disks`; `backup-and-recovery`: `disk-images-and-dumps` |
+| 204.1 Configuring RAID | 3 | `advanced-storage`: `software-raid` |
+| 204.2 Adjusting Storage Device Access | 2 | `advanced-storage`: `iscsi`, `tuning-storage-devices` |
+| 204.3 Logical Volume Manager | 3 | `advanced-storage`: `lvm`, `growing-and-moving`, `snapshots-and-thin-pools` |
+| 205.1 Basic networking configuration | 3 | `interfaces-and-configuration`: `interfaces-with-ip`, `ifupdown-and-net-tools`; `addressing`: `arp-and-neighbor-discovery`; `virtual-networks`: `wireless` |
+| 205.2 Advanced Network Configuration | 4 | `routing`: `the-routing-table`, `policy-routing`; `interfaces-and-configuration`: `link-statistics`; `network-troubleshooting`: `packet-capture`, `testing-services-by-hand`, `scanning-with-nmap` |
+| 205.3 Troubleshooting network issues | 4 | `network-troubleshooting`: `a-troubleshooting-method`, `reachability`, `name-resolution-failures`; `interfaces-and-configuration`: `networkmanager`, `ifupdown-and-net-tools`, `hostnames-and-local-names`; `system-security`: `unused-network-services` |
+| 206.1 Make and install programs from source | 2 | `software-and-packages`: `building-from-source` |
+| 206.2 Backup operations | 3 | `backup-and-recovery`: `backup-strategies`, `backups-with-tar`, `backups-with-rsync`, `disk-images-and-dumps`, `restore-drills` |
+| 206.3 Notify users on system-related issues | 1 | `time-locales-and-desktops`: `notifying-users` |
+| 207.1 Basic DNS server configuration | 3 | `dns`: `a-caching-resolver` |
+| 207.2 Create and maintain DNS zones | 3 | `dns`: `records`, `authoritative-zones` |
+| 207.3 Securing a DNS server | 2 | `dns`: `secondaries-and-zone-transfers`, `dynamic-updates-and-views`, `dnssec-and-hardening` |
+| 208.1 Basic Apache configuration | 4 | `web-servers-and-proxies`: `apache`, `apache-access-and-modules` |
+| 208.2 Apache configuration for HTTPS | 3 | `tls-and-certificates`: `certificates`, `a-certificate-authority`, `tls-on-web-servers` |
+| 208.3 Implementing Squid as a caching proxy | 2 | `web-servers-and-proxies`: `caching-proxies-with-squid` |
+| 208.4 Implementing Nginx as a web server and a reverse proxy | 2 | `web-servers-and-proxies`: `nginx`, `nginx-sites-and-locations`, `reverse-proxies-and-load-balancing` |
+| 209.1 Samba Server Configuration | 5 | `file-sharing`: `samba`, `samba-in-depth` |
+| 209.2 NFS Server Configuration | 3 | `file-sharing`: `an-nfs-server`, `nfs-clients` |
+| 210.1 DHCP configuration | 2 | `dhcp-and-autoconfiguration`: `how-dhcp-works`, `a-dhcp-server`, `slaac-and-router-advertisements`, `dhcpv6` |
+| 210.2 PAM authentication | 3 | `system-security`: `pam`; `directory-services`: `logging-in-with-ldap` |
+| 210.3 LDAP client usage | 2 | `directory-services`: `ldap-clients` |
+| 210.4 Configuring an OpenLDAP server | 4 | `directory-services`: `ldap-concepts`, `an-ldap-server` |
+| 211.1 Using e-mail servers | 4 | `email`: `how-email-moves`, `postfix`, `relaying-and-security` |
+| 211.2 Managing E-Mail Delivery | 2 | `email`: `delivery-and-filtering` |
+| 211.3 Managing Mailbox Access | 2 | `email`: `imap-and-pop3` |
+| 212.1 Configuring a router | 3 | `nat-and-routers`: `port-forwarding-with-dnat`, `a-linux-router`; `firewalls`: `iptables`; `addressing`: `special-addresses` |
+| 212.2 Managing FTP servers | 2 | `file-sharing`: `ftp-and-sftp` |
+| 212.3 Secure shell (SSH) | 4 | `ssh`: `logging-in-with-keys`, `host-keys`, `the-ssh-server` |
+| 212.4 Security tasks | 3 | `system-security`: `finding-risk`, `intrusion-detection`; `network-troubleshooting`: `testing-services-by-hand`, `scanning-with-nmap`; `firewalls`: `blocking-attacks` |
+| 212.5 OpenVPN | 2 | `tunnels-and-vpns`: `openvpn` |
+
+## 9. Command coverage
+
+`coverage.md` lists every package of the base image with its commands and the module each goes to,
+or the reason it is left out: 656 commands, 554 mapped and 102 excluded, plus the 105 `gnu*` names
+that are the same programs as coreutils. The table was generated from the image's package list by a
+script that refuses any command it has no row for. The plan commits that script with the first
+add-on, `linux-shell`, so each add-on's table is generated and checked the same way. The
+exclusion groups are in §4.
+
+## 10. Open items
+
+- **The lab machine: the first spike.** Run it in a throwaway privileged container made from the
+  base image, never in the SQL session's node, and with no runner restart. Install systemd,
+  `systemd-container` and D-Bus; boot the overlay of the container's own root with a tmpfs upper
+  layer under `systemd-nspawn --boot`, with `sandbox-dockerd supervise` still PID 1. Confirm that it
+  reaches `multi-user.target` in ten seconds or less; that the journal, `systemd-networkd`, logind
+  and a timer work; that cgroups work for its services with the Docker add-on's dockerd running
+  beside it; that the veth pair routes between two such containers on one Docker network; that a
+  disabled service starts with `systemctl`; that `lab` opens a login shell; and that shutting it
+  down, killing its cgroup and emptying the upper layer leaves nothing behind. An add-on installed
+  while a machine runs changes its lower layer under it, so the spike also confirms that the next
+  boot is clean.
+- **Bash in the terminal.** The compiler key, the `term.start` field, the runner's `/etc/shells`
+  check and the dock's terminal per shell. It needs no spike, and it comes before the first lesson.
+- **The VM: the second spike.** The bar is a boot to a login prompt in 90 seconds or less under TCG
+  with the node at 4096 MiB, measured on an aarch64 Mac and on an x86_64 host. If the cloud image
+  misses it, the boot and kernel lessons use a kernel-and-busybox image. Confirm SeaBIOS and OVMF
+  both boot it, that a cross-built kernel boots with `-kernel`, and that `mac80211_hwsim` loads.
+  Choose the RH-family image for SELinux.
+- **The command inventory, again.** Read §2's list from the bare base, not from an image with an
+  add-on on it, and regenerate `coverage.md`'s table with the script §9 describes.
+- **Which packages Ubuntu 26.04 still has**, proved with `apt -s` against the pinned snapshot:
+  ISC `dhcpd` beside Kea, `xinetd`, TCP wrappers (`tcpd`, libwrap), Pure-FTPd, `ntpdate` (or
+  ntpsec's), `lsdev` (procinfo), `iotop-c`, `iptraf-ng`, `syslinux`, `isolinux` and `pxelinux`,
+  `grub-pc`, `dracut`, `kdump-tools`, `targetcli-fb` or `tgt`, `bpftrace`, `linux-tools` for the
+  VM's kernel, `tshark`, Suricata, AIDE and pebble. Anything missing is taught from configuration
+  and from output captured where it still runs, as §2 says.
+- **What the node's kernel has**, read from its config: `TCP_CONG_BBR`, `NET_SCH_FQ`,
+  `NET_SCH_TBF`, `NET_SCH_HTB`, `NET_CLS_U32`, `IFB`, the `NFT_*` and `NETFILTER_XT_*` modules the
+  firewall lessons use, conntrack helpers, and `NFSD` for the NFS server in the lab machine.
+  Anything absent moves its lesson to the VM.
+- **What overlayfs allows.** The node's root is overlayfs, which may refuse `chattr` flags, ACLs or
+  quotas that ext4 allows. The file-attributes and ACL lessons use a directory on one of the
+  node's ext4 volumes if it does.
+- **Add-on sizes.** Each is measured when it is built, and none may be larger than the SQL add-on,
+  about 1.5 GB on disk. One that is gets split by module, `linux-services` first.
+- **`pebble` is already in the image** at `/usr/bin/pebble`, owned by no package. Find which build
+  step put it there before the TLS module relies on it.
+- **Build order.** The shell and scripting parts (10 modules, 77 lessons) need `linux-shell` and
+  Bash in the terminal; their accounts, cron and logging lessons also need the lab machine, so the
+  first spike comes before them. The VM modules wait for the second spike. The plan sets the rest.
+- **LPIC-2 5.0.** If the draft goes live it adds Ansible, ZFS, WireGuard, systemd security and PKI,
+  and drops Capacity Planning, Squid and FTP. WireGuard, systemd security and PKI are already here.
+  Ansible and ZFS would go to the follow-up courses in §4, and this document would be updated.
+
+## 11. Calls made in this revision
+
+The owner chose: no profile of the course's own, systemd in an nspawn machine, a course setting
+for Bash, and add-ons installed when a lesson is reached, not ahead of it. These were settled
+without them, and each can change before the plan:
+
+- The lab machine is booted from the node's own files, not from an image of its own, so add-ons
+  stay independent and the machine needs no second build.
+- Six add-ons, split by part. `linux-shell` is on the course's line, so the first lesson installs
+  it; it is small, and it carries the course's reset for the node.
+- Vim takes `vi` and `vim` from Neovim through `linux-shell`, which outlives the course as every
+  add-on does. The Git course's lessons type the same keys in either editor.
+- Machines are named `lab1` to `lab3` after their nodes, on `10.200.N.0/24`.
+- Services are disabled in the lab machine until a lesson starts them.
+- Lessons that add accounts or edit `/etc` run in the lab machine, even in the early parts.
+- A lab machine boot must take ten seconds or less, and an add-on may be no larger than the SQL
+  add-on.

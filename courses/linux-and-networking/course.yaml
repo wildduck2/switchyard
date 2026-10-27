@@ -1,20 +1,27 @@
 id: linux-and-networking
 title: Linux
 icon: linux
-# an outline: no lesson is written yet, so it stays a draft, shown in `bun run dev` only
+# a map: no lesson is written yet, so it stays a draft, shown in `bun run dev` only. The design it
+# answers to is docs/superpowers/specs/2026-10-27-linux-course-design.md
 status: draft
 order: 6
 tagline: The shell, the system and the network.
 level: Beginner to advanced
 # the topics the catalog card shows under the course's name
-tags: ["Shell", "Processes", "Networking"]
+tags: ["Shell", "Systems", "Networking"]
 description: >-
-  The ground under containers and clusters. It is built on the man pages and the kernel's own
-  documentation, and takes you from your first shell commands to scripting, running services,
-  managing storage, and building and debugging networks between machines. Every lesson explains one
-  idea, shows it on a real machine, then checks that you can do it yourself. Each module ends with
-  an exam: a timed theory part and a practical part graded in the sandbox.
-sandbox: { profile: linux, nodes: 2 }
+  The ground under containers and clusters, from your first command to a network you built, secured
+  and repaired yourself. It is built on the man pages, the kernel's own documentation and every
+  objective of the LPIC-1 and LPIC-2 certifications, and goes further where a working engineer
+  needs to: the shell and Bash scripting, processes, packages, systemd, logs, booting and the
+  kernel, disks, LVM, RAID and backups, users, PAM and mandatory access control, then networking
+  from the frame up, with addressing, routing, TCP, virtual networks, DNS, DHCP, web servers, TLS,
+  file sharing, mail, LDAP, SSH, firewalls and VPNs. Every lesson explains one idea, shows it on a
+  real machine, then checks that you can do it yourself. Each module ends with an exam: a timed
+  theory part and a practical part graded in the sandbox.
+# one node, and two for the modules whose services talk across machines. The course's add-ons
+# (§5 of the design) do not exist yet: each module names its own as they are built
+sandbox: { profile: linux, nodes: 1 }
 resources:
   - title: "The Linux man-pages project"
     url: https://man7.org/linux/man-pages/
@@ -24,266 +31,1236 @@ resources:
     url: https://linuxcommand.org/tlcl.php
     kind: book
     note: "William Shotts' free book: the shell, files, text, scripting and the everyday tools."
-  - title: "The Linux kernel documentation"
-    url: https://docs.kernel.org/
-    kind: docs
-    note: "The kernel's own docs: filesystems, cgroups, networking and the sysctl settings."
   - title: "GNU Bash manual"
     url: https://www.gnu.org/software/bash/manual/
     kind: reference
     note: "Every part of Bash: expansions, quoting, redirections, builtins and shell options."
+  - title: "The Linux kernel documentation"
+    url: https://docs.kernel.org/
+    kind: docs
+    note: "The kernel's own docs: filesystems, cgroups, networking and the sysctl settings."
+  - title: "systemd manual pages"
+    url: https://www.freedesktop.org/software/systemd/man/latest/
+    kind: reference
+    note: "Units, systemctl, the journal, networkd, resolved and every directive a unit file takes."
+  - title: "LPIC-1 objectives (version 5.0)"
+    url: https://www.lpi.org/our-certifications/exam-101-102-objectives/
+    kind: spec
+    note: "The Linux Professional Institute's first-level objectives, every one of which this course teaches."
+  - title: "LPIC-2 objectives (version 4.5)"
+    url: https://www.lpi.org/our-certifications/exam-201-202-objectives/
+    kind: spec
+    note: "The second-level objectives: the kernel, storage, network services and security."
+  - title: "nftables wiki"
+    url: https://wiki.nftables.org/
+    kind: docs
+    note: "The packet filter's own documentation: tables, chains, sets, maps and the packet path."
 
 modules:
+  # ---------------------------------------------------------------- The shell
   - id: getting-started
-    title: "Getting started"
     part: "The shell"
-    outcome: "Find your way around a Linux machine from the shell, and find help for any command."
+    title: "Getting started"
+    outcome: "Find your way around a Linux machine from the shell, tell its parts apart, and find help for any command."
     lessons:
       - id: what-linux-is
         title: "What Linux is"
-        objective: "Tell the kernel from the distribution, the shell from the terminal, and see which of them each command talks to."
-      - id: the-shell
-        title: "The shell"
-        objective: "Run commands with options and arguments, use history and completion, and read the prompt."
-      - id: files-and-directories
-        title: "Files and directories"
-        objective: "Move around the file tree, and create, copy, move and delete files and directories, knowing where each standard directory is for."
+        objective: "Tell the kernel from the distribution and the shell from the terminal, read `uname -a` and `/etc/os-release`, and say which part each piece of a command line talks to."
+      - id: the-shell-you-are-in
+        title: "The shell you are in"
+        objective: "Tell bash from zsh and sh with `echo $0`, `$SHELL` and `ps -p $$`, start one shell inside another, and read the parts of the prompt."
+      - id: running-commands
+        title: "Running commands"
+        objective: "Run commands with options and arguments, tell short options from long ones and both from `--`, and read a command's exit status with `echo $?`."
+      - id: the-file-tree
+        title: "The file tree"
+        objective: "Move around with `cd`, `pwd` and `ls`, tell absolute paths from relative ones, and use `~`, `.`, `..` and `cd -`."
+      - id: working-with-files
+        title: "Working with files"
+        objective: "Create, copy, move, rename and delete files and directories with `touch`, `mkdir -p`, `cp -r`, `mv`, `rm -r` and `rmdir`, and preview what a wildcard matches before deleting with it."
+      - id: looking-at-files
+        title: "Looking at files"
+        objective: "Read files with `cat`, `less`, `head` and `tail`, find out what a file is with `file`, and stop a command that will not end."
       - id: getting-help
         title: "Getting help"
-        objective: "Find answers with `man`, `--help`, `apropos` and `type`, and read a man page's synopsis."
-  - id: files-and-permissions
-    title: "Files and permissions"
+        objective: "Find answers with `man`, `--help`, `help`, `info`, `apropos`, `whatis` and `type`, and say which kind of command each one documents."
+      - id: reading-a-man-page
+        title: "Reading a man page"
+        objective: "Read a synopsis's brackets, ellipses and alternatives, pick a section with `man 5 passwd`, and search inside one page and across all of them with `man -k`."
+  - id: the-command-line
     part: "The shell"
-    outcome: "Control who can read, write and run each file, and find any file on the system."
+    title: "The command line in depth"
+    outcome: "Use Bash's history, line editing, completion and expansions to type less and get exactly the words you mean."
+    lessons:
+      - id: history
+        title: "History"
+        objective: "Recall and rerun commands with `history`, `!n`, `!!`, `!$`, `^old^new` and Ctrl-R, and control what is kept in `.bash_history` with `HISTSIZE`, `HISTCONTROL` and `HISTIGNORE`."
+      - id: editing-the-line
+        title: "Editing the line"
+        objective: "Move and edit with Readline's keys, switch to vi mode with `set -o vi`, edit a long command in `$EDITOR` with `fc`, and bind a key in `~/.inputrc`."
+      - id: completion
+        title: "Completion"
+        objective: "Use Tab completion, see how `complete` and `compgen` decide what is offered, and write a completion for a command of your own."
+      - id: expansions
+        title: "The order of expansions"
+        objective: "Predict a command line after brace, tilde, parameter, arithmetic and command substitution, word splitting and pathname expansion, in the order Bash applies them."
+      - id: globbing
+        title: "Globbing"
+        objective: "Match files with `*`, `?`, `[...]` and character classes, and change what a pattern matches with the `nullglob`, `dotglob`, `extglob` and `globstar` options."
+      - id: quoting
+        title: "Quoting"
+        objective: "Tell single quotes, double quotes, `$'...'` and backslashes apart by what each stops the shell from expanding, and quote a file name with spaces, quotes and a newline in it."
+      - id: command-lookup
+        title: "How a command is found"
+        objective: "Tell aliases, functions, builtins and programs apart with `type -a`, follow the `PATH` search and the `hash` table, and force one kind with `command` and `builtin`."
+      - id: startup-files
+        title: "Startup files"
+        objective: "Tell login shells from interactive ones, follow which of `/etc/profile`, `/etc/bash.bashrc`, `~/.bash_profile`, `~/.bash_login`, `~/.profile`, `~/.bashrc` and `~/.bash_logout` each reads, and put an alias, a function and a `PATH` change where they belong."
+  - id: files-and-directories
+    part: "The shell"
+    title: "Files and directories"
+    outcome: "Know where everything lives on a Linux system, and copy, compare, archive and find files with confidence."
+    lessons:
+      - id: the-filesystem-hierarchy
+        title: "The filesystem hierarchy"
+        objective: "Say what `/etc`, `/var`, `/usr`, `/opt`, `/srv`, `/run`, `/tmp`, `/home`, `/media`, `/proc`, `/sys` and `/dev` are for, using `hier(7)` and the FHS, and decide where a file of your own belongs."
+      - id: listing-in-depth
+        title: "Listing in depth"
+        objective: "Read every column of `ls -l`, sort and filter listings, and read the times, size, blocks and inode that `stat` reports."
+      - id: copying-in-depth
+        title: "Copying in depth"
+        objective: "Copy with `cp -a`, `-u`, `-n` and `--reflink`, place files with a mode and owner using `install`, and explain why `mv` within one filesystem is instant and across two is a copy."
+      - id: links-and-inodes
+        title: "Links and inodes"
+        objective: "Tell a hard link from a symbolic one by their inodes and link counts, make both with `ln`, and predict what each does when its target moves or is deleted."
+      - id: finding-files
+        title: "Finding files"
+        objective: "Search by name, type, size, time, owner and permissions with `find`, combine tests with `-a`, `-o` and `!`, and act on matches with `-exec` and `-delete`."
+      - id: locating-files
+        title: "Locating files"
+        objective: "Find programs with `which`, `whereis` and `type`, find any file at once with `locate` and its database, rebuild it with `updatedb`, and set what it skips in `/etc/updatedb.conf`."
+      - id: archives-and-compression
+        title: "Archives and compression"
+        objective: "Create, list and extract archives with `tar` and `cpio`, compress with `gzip`, `bzip2`, `xz` and `zstd` and read them back with `zcat`, `bzcat` and `xzcat`, and compare the four for speed and size."
+      - id: comparing-and-patching
+        title: "Comparing and patching"
+        objective: "Compare files with `diff`, `cmp`, `comm` and `sdiff`, write a unified diff, and apply and reverse it with `patch`."
+  - id: users-and-permissions
+    part: "The shell"
+    title: "Users and permissions"
+    outcome: "Manage accounts and groups, and control who can read, write and run every file."
     lessons:
       - id: users-and-groups
         title: "Users and groups"
-        objective: "Read `/etc/passwd` and `/etc/group`, create users and groups, and work as another user with `sudo`."
-      - id: permissions
+        objective: "Read `/etc/passwd`, `/etc/group` and `/etc/shadow` field by field, look accounts up with `getent`, and read your own identity with `id`, `groups`, `who` and `w`."
+      - id: managing-accounts
+        title: "Managing accounts"
+        objective: "Create, change, lock and remove users and groups with `useradd`, `usermod`, `userdel`, `groupadd`, `groupmod`, `groupdel`, `gpasswd` and `passwd`, seed new homes from `/etc/skel`, make system and login-less accounts, and check the files with `pwck` and `grpck`."
+      - id: permissions-and-ownership
         title: "Permissions and ownership"
-        objective: "Read and set permissions in symbolic and octal form, change owners, and explain the umask."
-      - id: special-bits-and-acls
-        title: "Special bits and ACLs"
-        objective: "Use the sticky bit and setgid directories, and grant access to one more user with an ACL."
-      - id: links-and-inodes
-        title: "Links and inodes"
-        objective: "Tell a hard link from a symbolic one by their inodes, and predict what each does when the target moves."
-      - id: finding-files
-        title: "Finding files"
-        objective: "Search by name, size, time and owner with `find`, and act on what it finds."
+        objective: "Read and set permissions in symbolic and octal form with `chmod`, change owners with `chown` and `chgrp`, and say what read, write and execute mean on a directory."
+      - id: umask-and-defaults
+        title: "umask and defaults"
+        objective: "Predict a new file's mode from the `umask`, and set the default per shell, per user and in `/etc/login.defs`."
+      - id: special-bits
+        title: "Special bits"
+        objective: "Use the setuid, setgid and sticky bits, see why a setuid script does nothing, and build a shared directory where new files take the directory's group."
+      - id: access-control-lists
+        title: "Access control lists"
+        objective: "Grant and remove access for one more user with `setfacl`, read the entries and the mask with `getfacl`, and set default ACLs on a directory."
+      - id: file-attributes
+        title: "File attributes"
+        objective: "Make a file immutable or append-only with `chattr`, read the flags with `lsattr`, and say which filesystems keep them."
+      - id: sudo-and-su
+        title: "sudo and su"
+        objective: "Switch users with `su` and `runuser`, write rules in `/etc/sudoers.d` with `visudo`, and list with `sudo -l` and read in the journal what a user may run and did."
   - id: text-processing
-    title: "Text processing"
     part: "The shell"
-    outcome: "Combine small tools into pipelines that search, filter and reshape text."
+    title: "Text processing"
+    outcome: "Combine small tools into pipelines that view, cut, reshape, sort and count text."
     lessons:
-      - id: pipes-and-redirection
-        title: "Pipes and redirection"
-        objective: "Redirect stdin, stdout and stderr, build pipelines, and use `tee` and here-documents."
-      - id: grep-and-regex
-        title: "grep and regular expressions"
-        objective: "Search with basic and extended regular expressions, and know which characters each kind treats as special."
-      - id: sed-and-awk
-        title: "sed and awk"
-        objective: "Edit streams with `sed` and pull out and sum fields with `awk`."
+      - id: streams-and-redirection
+        title: "Streams and redirection"
+        objective: "Redirect stdin, stdout and stderr by file descriptor, append, merge and discard them, and open and close descriptors of your own with `exec`."
+      - id: pipes-and-here-documents
+        title: "Pipes and here-documents"
+        objective: "Build pipelines, read each stage's status from `PIPESTATUS`, split output with `tee`, and feed text in with here-documents, here-strings and process substitution."
+      - id: xargs
+        title: "xargs"
+        objective: "Turn input into arguments with `xargs`, handle file names with spaces using `-0`, batch and parallelise with `-n` and `-P`, and say when `find -exec` is the better tool."
+      - id: viewing-and-paging
+        title: "Viewing and paging"
+        objective: "Page, follow and search output with `less` and `tail -f`, number lines with `nl`, repeat a command with `watch`, and show raw bytes with `od` and `hexdump`."
+      - id: cutting-and-joining
+        title: "Cutting and joining"
+        objective: "Pull out fields with `cut`, put files side by side with `paste`, merge two files on a key with `join`, align columns with `column`, and split a file into pieces with `split` and `csplit`."
+      - id: translating-and-formatting
+        title: "Translating and formatting"
+        objective: "Change and delete characters with `tr`, wrap and reflow with `fold` and `fmt`, convert tabs with `expand` and `unexpand`, and paginate with `pr`."
       - id: sorting-and-counting
         title: "Sorting and counting"
-        objective: "Answer questions about a log with `sort`, `uniq`, `cut`, `wc` and `join`."
-      - id: editors
-        title: "Editing files"
-        objective: "Edit a file in the terminal with `nano` and with `vim`'s modes and basic commands."
-  - id: shell-scripting
-    title: "Shell scripting"
+        objective: "Sort by keys, numbers, versions and sizes with `sort`, count and collapse duplicates with `uniq`, count lines, words and bytes with `wc`, and fingerprint files with `md5sum` and `sha256sum`."
+      - id: encodings-and-line-endings
+        title: "Encodings and line endings"
+        objective: "Tell ASCII, ISO-8859 and UTF-8 apart, find a file's encoding with `file`, convert it with `iconv`, fix Windows line endings, and show a byte-order mark and invisible characters with `cat -A`."
+  - id: patterns-and-structured-text
     part: "The shell"
-    outcome: "Write shell scripts that are correct, fail safely, and run on a schedule."
+    title: "Patterns and structured text"
+    outcome: "Search and edit text by pattern with grep, sed and awk, and query JSON."
     lessons:
-      - id: variables-and-quoting
-        title: "Variables and quoting"
-        objective: "Use variables, the environment, and command substitution, and quote so that spaces and globs can't break a script."
-      - id: conditions-and-loops
-        title: "Conditions and loops"
-        objective: "Branch on tests and exit statuses, and loop over files, lines and ranges."
-      - id: functions-and-arguments
-        title: "Functions and arguments"
-        objective: "Write functions, read a script's arguments and options, and return statuses."
+      - id: regular-expressions
+        title: "Regular expressions"
+        objective: "Write basic and extended regular expressions with anchors, classes, repetition, groups and back-references, and say which characters each flavour in `regex(7)` treats as special."
+      - id: grep
+        title: "grep"
+        objective: "Search files and trees with `grep -r`, invert, count, list and show context, and choose between `-E`, `-F` and `-P` and the old `egrep` and `fgrep`."
+      - id: sed
+        title: "sed"
+        objective: "Substitute, delete, insert and print with `sed`, address lines by number, pattern and range, and edit files in place safely."
+      - id: sed-in-depth
+        title: "sed in depth"
+        objective: "Use the hold space, several commands, labels and branches to do what one substitution cannot."
+      - id: awk
+        title: "awk"
+        objective: "Split records into fields, filter them with patterns, and print, sum and count by field with `awk`."
+      - id: awk-programs
+        title: "awk programs"
+        objective: "Write `awk` programs with variables, arrays, `BEGIN` and `END` blocks, `printf` and functions, and say where `mawk` and `gawk` differ."
+      - id: json-with-jq
+        title: "JSON with jq"
+        objective: "Select, filter, reshape and build JSON with `jq`, and turn it into lines another tool can read."
+  - id: editors-and-terminals
+    part: "The shell"
+    title: "Editors and terminals"
+    outcome: "Edit any file in the terminal, keep long sessions running in a multiplexer, and know what the terminal under a program is."
+    lessons:
+      - id: nano
+        title: "nano"
+        objective: "Open, edit, search and save files with `nano`, and make it or another program your editor with `EDITOR`, `VISUAL` and `select-editor`."
+      - id: vim-modes
+        title: "vim's modes"
+        objective: "Move between normal, insert, visual and command-line modes, save and quit every way from `ZZ` to `:q!`, and recover from a swap file."
+      - id: vim-editing
+        title: "Editing in vim"
+        objective: "Move with `h`, `j`, `k`, `l` and word and line motions, combine operators such as `d`, `y` and `c` with counts and motions, use text objects, and repeat with `.` and macros."
+      - id: vim-search-and-replace
+        title: "Search and replace in vim"
+        objective: "Search with `/`, `?` and `*`, substitute across ranges with `:s`, and work with registers, buffers and windows."
+      - id: configuring-vim
+        title: "Configuring vim"
+        objective: "Set options and mappings in `~/.vimrc`, and turn on syntax highlighting, indentation and file-type plugins."
+      - id: terminals-and-ttys
+        title: "Terminals and TTYs"
+        objective: "Tell a terminal, a TTY and a pseudo-terminal apart with `tty`, change line settings with `stty`, read `TERM` and terminfo with `tput` and `infocmp`, rescue a garbled terminal with `reset`, and record a session with `script`."
+      - id: tmux-and-screen
+        title: "tmux and screen"
+        objective: "Start, detach and reattach sessions, split windows into panes, and keep a job running after you disconnect, with `tmux` and with `screen`."
+
+  # ---------------------------------------------------------------- Shell scripting
+  - id: scripting-basics
+    part: "Shell scripting"
+    title: "Scripting basics"
+    outcome: "Write Bash scripts that take input, make decisions and loop."
+    lessons:
+      - id: a-first-script
+        title: "A first script"
+        objective: "Write a script with a shebang, make it executable, run it by path and by name, and tell `bash script`, `./script`, `source script` and `exec` apart."
+      - id: variables-and-the-environment
+        title: "Variables and the environment"
+        objective: "Set, read, export and unset variables, tell shell variables from environment ones with `set`, `env` and `declare -p`, and pass a variable to one command only."
+      - id: special-parameters
+        title: "Special parameters"
+        objective: "Use `$0`, the positional parameters, `$#`, `$@`, `$*`, `$?`, `$$` and `$!`, and see why `\"$@\"` is almost always the one you want."
+      - id: parameter-expansion
+        title: "Parameter expansion"
+        objective: "Give defaults with `${x:-y}` and `${x:?msg}`, trim with `#`, `%`, `##` and `%%`, replace with `/`, take substrings and lengths, and change case."
+      - id: arithmetic
+        title: "Arithmetic"
+        objective: "Calculate with `$(( ))`, `(( ))` and `let`, count with `seq`, use `bc` for decimals, and avoid the octal trap of leading zeros."
+      - id: tests-and-conditions
+        title: "Tests and conditions"
+        objective: "Test strings, numbers and files with `test`, `[` and `[[`, combine tests, and match patterns and regular expressions with `[[ ... =~ ... ]]`."
+      - id: if-and-case
+        title: "if and case"
+        objective: "Branch on exit statuses with `if`, `&&` and `||`, and on patterns with `case`."
+      - id: loops
+        title: "Loops"
+        objective: "Loop over words, files, lines and ranges with `for`, `while` and `until`, read files safely with `while read -r`, and leave or skip with `break` and `continue`."
+  - id: scripting-in-depth
+    part: "Shell scripting"
+    title: "Scripting in depth"
+    outcome: "Write scripts that are structured, take options, fail safely and pass ShellCheck."
+    lessons:
+      - id: functions
+        title: "Functions"
+        objective: "Write functions with local variables and return statuses, return data on stdout, and keep a library of them to `source`."
+      - id: arrays
+        title: "Arrays"
+        objective: "Use indexed and associative arrays, loop over their keys and values, and fill an array from a command with `mapfile`."
+      - id: reading-input
+        title: "Reading input"
+        objective: "Read lines, fields and secrets with `read` and its `-r`, `-a`, `-p`, `-s` and `-t` options, and set `IFS` for one read."
+      - id: options-and-arguments
+        title: "Options and arguments"
+        objective: "Parse short options with `getopts` and long ones with `getopt`, `shift` through arguments, and print a usage message."
       - id: failing-safely
-        title: "Scripts that fail safely"
-        objective: "Stop on errors with `set -euo pipefail`, clean up with `trap`, and check a script with ShellCheck."
-      - id: scheduling
-        title: "Scheduling"
-        objective: "Run a script on a schedule with cron and with a systemd timer, and find its output afterwards."
-  - id: processes
-    title: "Processes"
-    part: "The system"
-    outcome: "See, control and limit what's running on a machine."
+        title: "Failing safely"
+        objective: "Use `set -euo pipefail` and know the cases where `-e` does not stop a script, report errors on stderr, and choose exit statuses."
+      - id: traps-and-cleanup
+        title: "Traps and cleanup"
+        objective: "Remove temporary files made with `mktemp` from a `trap ... EXIT`, handle `INT` and `TERM`, and report the line that failed from an `ERR` trap."
+      - id: debugging-and-shellcheck
+        title: "Debugging and ShellCheck"
+        objective: "Trace a script with `bash -x` and a better `PS4`, and find and fix bugs with `shellcheck`."
+      - id: portable-scripts
+        title: "Portable scripts"
+        objective: "Write a script for POSIX `sh`, run it under `dash`, and replace the Bash features `sh` does not have."
+  - id: automation
+    part: "Shell scripting"
+    title: "Automation"
+    outcome: "Run scripts unattended, on a schedule, one at a time, with their output kept."
     lessons:
-      - id: processes-and-signals
-        title: "Processes and signals"
-        objective: "List processes with `ps` and `top`, follow the process tree, and stop processes with the right signal."
+      - id: cron
+        title: "cron"
+        objective: "Write crontab entries with `crontab -e`, read the five time fields, and use `/etc/crontab`, `/etc/cron.d` and the `cron.daily`, `cron.hourly`, `cron.weekly` and `cron.monthly` folders."
+      - id: the-cron-environment
+        title: "The cron environment"
+        objective: "Fix a script that works in a terminal and fails from cron by setting `PATH`, `SHELL` and `MAILTO`, and capture its output where you will find it."
+      - id: anacron-and-at
+        title: "anacron, at and batch"
+        objective: "Run daily jobs on a machine that is not always on with `anacron`, run one-off jobs with `at`, `atq`, `atrm` and `batch`, and control who may use them with `cron.allow`, `cron.deny`, `at.allow` and `at.deny`."
+      - id: locking-and-idempotence
+        title: "Locking and idempotence"
+        objective: "Keep two copies of a job from overlapping with `flock`, and write a script that is safe to run twice."
+      - id: logging-from-scripts
+        title: "Logging from scripts"
+        objective: "Send a script's messages to the system log with `logger` and `systemd-cat`, with a tag and a priority, and find them afterwards."
+      - id: parallel-work
+        title: "Parallel work"
+        objective: "Run jobs in the background and `wait` for them, limit parallelism with `xargs -P`, and collect every job's exit status."
+      - id: a-real-script
+        title: "A real script"
+        objective: "Write a scheduled backup script that rotates its copies, takes options, locks, logs, cleans up, fails safely and mails root when it does."
+
+  # ---------------------------------------------------------------- The system
+  - id: processes
+    part: "The system"
+    title: "Processes"
+    outcome: "See, control, prioritise and limit what is running on a machine."
+    lessons:
+      - id: what-a-process-is
+        title: "What a process is"
+        objective: "Follow `fork` and `exec` from the shell to a command, read PIDs, parent PIDs and the tree with `pstree`, and find what PID 1 is."
+      - id: listing-processes
+        title: "Listing processes"
+        objective: "List processes with `ps` in its BSD and UNIX styles, choose columns with `-o`, find them with `pgrep`, and watch them with `top` and `htop`."
+      - id: signals
+        title: "Signals"
+        objective: "Send signals with `kill`, `pkill` and `killall`, tell `TERM`, `KILL`, `HUP`, `INT`, `STOP` and `CONT` apart, and see which a process can catch."
       - id: jobs-and-sessions
         title: "Jobs and sessions"
-        objective: "Run commands in the background, bring them back, and keep them running after logout."
+        objective: "Start jobs with `&` and move them with `jobs`, `fg` and `bg`, keep them alive after logout with `nohup`, `disown` and `setsid`, and read sessions and process groups."
+      - id: priorities
+        title: "Priorities"
+        objective: "Lower and raise CPU priority with `nice` and `renice`, set I/O priority with `ionice` and real-time scheduling with `chrt`, and pin a process to CPUs with `taskset`."
       - id: the-proc-filesystem
         title: "The /proc filesystem"
-        objective: "Read a process's command line, environment, open files and limits from `/proc`."
-      - id: system-load
-        title: "System load"
-        objective: "Read load average, CPU, memory and I/O pressure with `uptime`, `free`, `vmstat` and `iostat`."
-  - id: services-and-boot
-    title: "Services, packages and boot"
+        objective: "Read a process's command line, environment, working directory, open files, status and limits from `/proc/<pid>`."
+      - id: resource-limits
+        title: "Resource limits"
+        objective: "Read and set limits with `ulimit` and `prlimit`, and make them permanent with `pam_limits` and `/etc/security/limits.conf`."
+      - id: zombies-and-orphans
+        title: "Zombies and orphans"
+        objective: "Make a zombie and an orphan, see who reaps each, and explain why a container needs an init."
+  - id: inside-a-process
     part: "The system"
-    outcome: "Install software, run it as a service, and follow a machine from power-on to login."
+    title: "Inside a process"
+    outcome: "Look inside a running program: its system calls, files, memory, libraries and threads."
     lessons:
-      - id: packages
-        title: "Package managers"
-        objective: "Install, update, query and remove packages with apt, and know what the repository index is."
-      - id: systemd-units
-        title: "systemd units"
-        objective: "Start, stop, enable and inspect services, and write a unit file of your own."
-      - id: logs-and-journald
-        title: "Logs and journald"
-        objective: "Read and filter the journal by unit, time and priority, and know where other logs are kept."
-      - id: the-boot-process
-        title: "The boot process"
-        objective: "Follow firmware, bootloader, kernel, initramfs and systemd targets, and find what slowed a boot."
-  - id: storage
-    title: "Storage and filesystems"
+      - id: system-calls-with-strace
+        title: "System calls with strace"
+        objective: "Trace a command's system calls with `strace`, filter and count them, attach to a running process, and find why a program cannot open a file."
+      - id: open-files
+        title: "Open files"
+        objective: "List a process's open files and sockets with `lsof` and `/proc/<pid>/fd`, and find who holds a file, a mount or a port with `fuser`."
+      - id: memory-of-a-process
+        title: "The memory of a process"
+        objective: "Read a process's memory map with `pmap` and `/proc/<pid>/smaps`, and tell virtual, resident and shared memory apart."
+      - id: shared-libraries
+        title: "Shared libraries"
+        objective: "List a program's libraries with `ldd`, see how the dynamic linker finds them through `/etc/ld.so.conf` and `ldconfig`, and override them with `LD_LIBRARY_PATH`."
+      - id: interprocess-communication
+        title: "Interprocess communication"
+        objective: "Pass data through pipes, named pipes made with `mkfifo`, Unix sockets and shared memory, and list System V objects with `ipcs`."
+      - id: threads
+        title: "Threads"
+        objective: "See a process's threads with `ps -L`, `top -H` and `/proc/<pid>/task`, and tell a thread from a process."
+      - id: core-dumps-and-crashes
+        title: "Core dumps and crashes"
+        objective: "Allow a core dump with `ulimit -c`, find where the kernel and `systemd-coredump` put it, and open it with `gdb` to see where a program died."
+  - id: software-and-packages
     part: "The system"
-    outcome: "Partition disks, create and mount filesystems, and keep track of space."
+    title: "Software and packages"
+    outcome: "Install, update, query and remove software from packages and from source, on Debian and Red Hat systems."
     lessons:
-      - id: disks-and-partitions
-        title: "Disks and partitions"
-        objective: "List block devices, and partition a disk with GPT."
-      - id: filesystems-and-mounts
-        title: "Filesystems and mounts"
-        objective: "Create filesystems, mount them by hand and from `/etc/fstab`, and read mount options."
-      - id: lvm
-        title: "LVM"
-        objective: "Build volume groups and logical volumes, and grow a filesystem without unmounting it."
+      - id: packages-and-repositories
+        title: "Packages and repositories"
+        objective: "Say what a `.deb` contains, read the sources in `/etc/apt/sources.list.d` in both formats, and see how signing keys protect a repository."
+      - id: apt
+        title: "apt"
+        objective: "Install, upgrade, remove and purge packages with `apt` and `apt-get`, clean up with `autoremove`, and read what apt is about to do before it does it."
+      - id: querying-packages
+        title: "Querying packages"
+        objective: "Find which package owns a file with `dpkg -S`, list a package's files with `dpkg -L`, and show versions, origins and dependencies with `apt policy`, `apt show` and `apt-cache`."
+      - id: dpkg
+        title: "dpkg"
+        objective: "Install a `.deb` by hand with `dpkg -i`, read its control data with `dpkg-deb`, reconfigure it with `dpkg-reconfigure`, and repair a broken install."
+      - id: holds-pins-and-alternatives
+        title: "Holds, pins and alternatives"
+        objective: "Hold a package with `apt-mark`, prefer a repository with pinning, and switch between programs with `update-alternatives`."
+      - id: updates-and-security-patches
+        title: "Updates and security patches"
+        objective: "Apply security updates, configure `unattended-upgrades`, verify installed files with `dpkg --verify`, and find services that still run the old code."
+      - id: rpm-dnf-and-zypper
+        title: "rpm, dnf and zypper"
+        objective: "Install, query, verify and remove packages with `rpm`, `dnf` (and its older name `yum`) and `zypper`, read `/etc/yum.repos.d`, unpack a package with `rpm2cpio`, and map each command to its apt equivalent."
+      - id: building-from-source
+        title: "Building from source"
+        objective: "Unpack a source release, build it with `./configure`, `make` and `make install` under `/usr/local`, apply a patch first, and remove it again."
+  - id: systemd
+    part: "The system"
+    title: "systemd and services"
+    outcome: "Run, change and write services, timers and sockets, and control the resources they use."
+    lessons:
+      - id: what-systemd-is
+        title: "What systemd is"
+        objective: "Say what PID 1 does, list units and their types with `systemctl list-units` and `list-unit-files`, and read a unit's load, active and sub states."
+      - id: managing-services
+        title: "Managing services"
+        objective: "Start, stop, restart, reload, enable, disable and mask services, and read `systemctl status` line by line."
+      - id: unit-files
+        title: "Unit files"
+        objective: "Read a unit with `systemctl cat`, find which of `/usr/lib/systemd`, `/etc/systemd` and `/run/systemd` wins, and write a service with `Type=`, `ExecStart=`, `Restart=` and `User=`."
+      - id: dependencies-and-targets
+        title: "Dependencies and targets"
+        objective: "Order and require units with `After=`, `Wants=` and `Requires=`, read the graph with `systemctl list-dependencies`, and see what a target groups."
+      - id: overrides-and-drop-ins
+        title: "Overrides and drop-ins"
+        objective: "Change a packaged unit with `systemctl edit`, find every local change with `systemd-delta`, and put the package's version back with `systemctl revert`."
+      - id: timers
+        title: "Timers"
+        objective: "Replace a cron job with a timer, write `OnCalendar=` expressions and test them with `systemd-analyze calendar`, and catch up missed runs with `Persistent=`."
+      - id: socket-and-path-activation
+        title: "Socket and path activation"
+        objective: "Start a service on the first connection to its socket, and on a change to a file with a path unit."
+      - id: transient-units-and-resources
+        title: "Transient units and resource control"
+        objective: "Run a command as a unit with `systemd-run`, limit it with `MemoryMax=` and `CPUQuota=`, and read the tree with `systemd-cgls` and `systemd-cgtop`."
+  - id: logs
+    part: "The system"
+    title: "Logs"
+    outcome: "Find, filter, keep, rotate and collect the logs every part of the system writes."
+    lessons:
+      - id: the-journal
+        title: "The journal"
+        objective: "Read the journal with `journalctl`, filter it by unit, priority, time, boot and field, and follow it live."
+      - id: journal-storage
+        title: "Journal storage"
+        objective: "Make the journal persistent in `/var/log/journal`, limit and vacuum it from `journald.conf`, read every field with `-o verbose` and `-o json`, and read a copied journal from a rescue system with `journalctl -D`."
+      - id: syslog-and-rsyslog
+        title: "syslog and rsyslog"
+        objective: "Read syslog's facilities and priorities, see how rsyslog gets messages from the journal, write rules in `/etc/rsyslog.conf` and `/etc/rsyslog.d` that send messages to files, find the usual files in `/var/log`, and say where syslog-ng fits."
+      - id: remote-logging
+        title: "Remote logging"
+        objective: "Send one machine's logs to another over TCP with rsyslog, and check that they arrive."
+      - id: log-rotation
+        title: "Log rotation"
+        objective: "Rotate, compress and expire logs with `logrotate`, write a rule in `/etc/logrotate.d` for your own service, and test it with `--debug`."
+      - id: the-kernel-log
+        title: "The kernel log"
+        objective: "Read the kernel's messages with `dmesg` and `journalctl -k`, with their levels and readable times."
+      - id: login-records
+        title: "Login records"
+        objective: "Read who logged in, when and from where with `last`, `lastb`, `lastlog` and `who`, and find failed logins in the journal."
+  - id: boot-and-recovery
+    part: "The system"
+    title: "Boot and recovery"
+    outcome: "Follow a machine from power-on to login, change how it boots, and bring back one that does not."
+    lessons:
+      - id: from-power-on-to-login
+        title: "From power-on to login"
+        objective: "Follow firmware, bootloader, kernel, initramfs and init on a real boot log, say what each hands to the next, and find what slowed the boot with `systemd-analyze`."
+      - id: firmware-and-the-esp
+        title: "Firmware and the ESP"
+        objective: "Tell BIOS from UEFI booting, read the EFI system partition and boot entries with `efibootmgr`, and say what `shim.efi` and the UEFI shell are for."
+      - id: grub
+        title: "GRUB"
+        objective: "Change GRUB's settings in `/etc/default/grub` and regenerate `grub.cfg` with `grub-mkconfig`, install it with `grub-install`, edit the kernel command line at the menu, boot by hand from the GRUB shell, and read GRUB Legacy's `menu.lst`."
+      - id: other-bootloaders
+        title: "Other bootloaders"
+        objective: "Boot from an ISO with ISOLINUX, from a disk with EXTLINUX and over the network with PXELINUX for BIOS and UEFI clients, and say where `systemd-boot` and U-Boot fit."
+      - id: the-initramfs
+        title: "The initramfs"
+        objective: "List an initramfs's contents with `lsinitramfs`, rebuild it with `update-initramfs` and `mkinitramfs`, say why the root filesystem needs it, and say what `dracut` and `mkinitrd` do on other distributions."
+      - id: targets-runlevels-and-shutdown
+        title: "Targets, runlevels and shutdown"
+        objective: "Switch between rescue, multi-user and graphical targets, set the default, map them to runlevels, shut down, halt and reboot with `systemctl` and `shutdown`, warning users with `wall`, and say what `acpid` did with the power button."
+      - id: sysv-init
+        title: "SysV init"
+        objective: "Read `/etc/inittab` and an `/etc/init.d` script, change runlevels with `init` and `telinit`, enable a script with `update-rc.d` and `chkconfig`, read its LSB header, see how systemd runs it through a generator, and say what Upstart was."
+      - id: recovering-a-system
+        title: "Recovering a system"
+        objective: "Boot into rescue and emergency mode and with `init=/bin/bash`, reset a lost root password, repair a broken `fstab` and reinstall GRUB from a chroot."
+  - id: kernel-and-hardware
+    part: "The system"
+    title: "The kernel and hardware"
+    outcome: "Find out what hardware a machine has, and inspect, configure, extend and build its kernel."
+    lessons:
+      - id: the-kernel
+        title: "The kernel"
+        objective: "Read the kernel's version, command line and build options with `uname`, `/proc/cmdline` and its config, tell `vmlinuz`, `zImage`, `bzImage`, their compression and the files in `/boot` apart, and find the kernel's own documentation."
+      - id: kernel-modules
+        title: "Kernel modules"
+        objective: "List, load, unload and blacklist modules with `lsmod`, `modprobe`, `insmod`, `rmmod`, `modinfo` and `/etc/modprobe.d`, see when one cannot be unloaded, pass them parameters, load one by an alias, and rebuild `modules.dep` with `depmod`."
+      - id: kernel-parameters
+        title: "Kernel parameters"
+        objective: "Read and set parameters with `sysctl` and `/proc/sys`, make them permanent in `/etc/sysctl.d`, and say which belong to a network namespace."
+      - id: hardware-discovery
+        title: "Hardware discovery"
+        objective: "Find CPUs, memory, buses, interrupts and devices with `lscpu`, `lsmem`, `lspci`, `lsusb`, `lsblk`, `lsdev`, `/proc/interrupts` and `/sys`, unbind and authorise a USB device through sysfs, and say what D-Bus connects with `busctl`."
+      - id: devices-and-udev
+        title: "Devices and udev"
+        objective: "Read device nodes and their major and minor numbers, watch events with `udevadm monitor`, query a device with `udevadm info`, and write a rule that names it."
+      - id: building-a-kernel
+        title: "Building a kernel"
+        objective: "Configure a kernel with `make menuconfig`, `oldconfig` and `olddefconfig`, build it and its modules, install them, package them with `make deb-pkg`, make an initramfs, boot the result, and keep an out-of-tree module across upgrades with `dkms`."
+      - id: kernel-troubleshooting
+        title: "Kernel troubleshooting"
+        objective: "Read an oops and a panic, use the magic SysRq keys, and capture a crashed kernel's memory with kdump."
+      - id: virtual-machines-and-cloud-guests
+        title: "Virtual machines and cloud guests"
+        objective: "Tell a virtual machine from a container with `systemd-detect-virt`, set up a guest with cloud-init, and give a cloned image a new machine ID and new SSH host keys."
+  - id: performance-and-capacity
+    part: "The system"
+    title: "Performance and capacity"
+    outcome: "Find which resource a machine is short of, which process is using it, and when it will run out."
+    lessons:
+      - id: load-and-pressure
+        title: "Load and pressure"
+        objective: "Read the load average with `uptime` and `w`, and CPU, memory and I/O pressure from `/proc/pressure`."
+      - id: cpu
+        title: "CPU"
+        objective: "Find where CPU time goes with `top`, `vmstat`, `mpstat` and `pidstat`, and tell user, system, iowait and steal time apart."
+      - id: memory-and-swap
+        title: "Memory and swap"
+        objective: "Read `free` and `/proc/meminfo`, tell cache from used memory, watch the OOM killer choose a victim, and add swap and tune `swappiness`."
+      - id: disk-io
+        title: "Disk I/O"
+        objective: "Measure throughput, latency and queue depth with `iostat`, find the process doing the I/O with `pidstat -d` and `iotop`, spot processes blocked on I/O, and generate a load with `fio`."
+      - id: history-with-sar
+        title: "History with sar"
+        objective: "Collect statistics with `sysstat` and read past CPU, memory, disk and network use with `sar`."
+      - id: profiling-with-perf
+        title: "Profiling with perf"
+        objective: "Sample where a program spends its CPU with `perf record` and `perf report`, and draw it as a flame graph."
+      - id: tracing-with-bpf
+        title: "Tracing with BPF"
+        objective: "Trace system calls, file opens and latencies across the whole system with `bpftrace` one-liners."
+      - id: capacity-planning
+        title: "Capacity planning"
+        objective: "Turn measurements into a trend, predict when a resource runs out, decide what to add before it does, and say what Nagios, Icinga, collectd, MRTG, Cacti and Prometheus do."
+  - id: time-locales-and-desktops
+    part: "The system"
+    title: "Time, locales, printing and desktops"
+    outcome: "Keep the clock right, speak the user's language, print, run graphical programs and remote desktops, and tell users what is happening to their machine."
+    lessons:
+      - id: time-and-time-zones
+        title: "Time and time zones"
+        objective: "Read and set the time zone with `timedatectl`, `tzselect`, `TZ`, `/etc/localtime` and `/etc/timezone`, format times with `date`, and tell the system clock from the hardware clock with `hwclock`."
+      - id: time-synchronisation
+        title: "Time synchronisation"
+        objective: "Synchronise the clock with chrony and `systemd-timesyncd`, read `chronyc tracking` and `sources`, serve time to another machine, use the `pool.ntp.org` servers, and read the older `ntpd`, `ntpdate` and `ntpq`."
+      - id: locales
+        title: "Locales"
+        objective: "Read and generate locales with `locale` and `locale-gen`, set `LANG`, `LC_ALL` and the `LC_*` variables, and see what they change in `sort`, `date` and `ls`."
+      - id: printing
+        title: "Printing"
+        objective: "Add a printer to CUPS from `/etc/cups` and `lpadmin`, print and manage jobs with `lp`, `lpstat` and `cancel`, and use the older `lpr`, `lpq` and `lprm`."
+      - id: notifying-users
+        title: "Notifying users"
+        objective: "Tell logged-in users about maintenance with `wall` and `shutdown`, and set the messages in `/etc/motd`, `/etc/issue` and `/etc/issue.net`."
+      - id: the-x-window-system
+        title: "The X Window System"
+        objective: "Explain X11's clients, server, display manager and window manager, set a keyboard layout in `/etc/X11/xorg.conf.d`, run a program against a virtual display with `DISPLAY`, `xauth` and `xhost`, read `~/.xsession-errors`, and say what Wayland changes."
+      - id: desktops-and-remote-sessions
+        title: "Desktops and remote sessions"
+        objective: "Tell GNOME, KDE and Xfce apart, reach a desktop over VNC, RDP, Spice and XDMCP, and find a desktop's accessibility settings: themes, screen reader, magnifier, on-screen keyboard and sticky, slow and bounce keys."
+
+  # ---------------------------------------------------------------- Storage
+  - id: disks-and-filesystems
+    part: "Storage"
+    title: "Disks and filesystems"
+    outcome: "Lay out disks, create, mount, check and repair filesystems, and keep track of the space on them."
+    lessons:
+      - id: planning-a-disk-layout
+        title: "Planning a disk layout"
+        objective: "Decide which of `/`, `/boot`, the EFI system partition, `/var`, `/home` and swap get their own partitions, and why."
+      - id: block-devices-and-partitions
+        title: "Block devices and partitions"
+        objective: "List disks with `lsblk` and `blkid`, read their sectors and IDs under `/sys/block` and `/dev/disk`, and partition one with GPT and MBR using `fdisk`, `gdisk`, `sfdisk` and `parted`."
+      - id: creating-filesystems
+        title: "Creating filesystems"
+        objective: "Make ext2, ext4, XFS, Btrfs, VFAT and exFAT filesystems with `mkfs` and `mke2fs`, set labels and UUIDs, compare what each one offers, and say what ZFS offers instead."
+      - id: mounting
+        title: "Mounting"
+        objective: "Mount and unmount by hand, read options with `findmnt`, `/proc/mounts` and `/etc/mtab`, flush with `sync`, mount at boot from `/etc/fstab` and from systemd mount and automount units, and let users mount removable media with the `user` option."
+      - id: checking-and-repairing
+        title: "Checking and repairing"
+        objective: "Check and repair filesystems with `fsck`, `e2fsck`, `xfs_repair` and `xfs_db`, tune and inspect ext4 with `tune2fs`, `dumpe2fs` and `debugfs`, inspect and defragment XFS with `xfs_info` and `xfs_fsr`, and watch a disk's health with `smartctl` and `smartd`."
+      - id: swap
+        title: "Swap"
+        objective: "Create swap partitions and files with `mkswap`, turn them on and off with `swapon` and `swapoff` and in `fstab`, and set their priorities."
       - id: disk-usage
         title: "Disk usage"
-        objective: "Find what fills a disk with `df` and `du`, including deleted files still held open."
-  - id: kernel-features
-    title: "Kernel features behind containers"
-    part: "The system"
-    outcome: "Explain and use the kernel features that containers are built from."
+        objective: "Find what fills a disk with `df` and `du`, including deleted files still held open and a filesystem out of inodes."
+      - id: quotas
+        title: "Quotas"
+        objective: "Turn on user and group quotas, set limits with `setquota` and `edquota`, and report them with `repquota`."
+  - id: advanced-storage
+    part: "Storage"
+    title: "Advanced storage"
+    outcome: "Pool, grow, mirror, encrypt and share block storage with LVM, RAID, LUKS, Btrfs and iSCSI."
+    lessons:
+      - id: lvm
+        title: "LVM"
+        objective: "Build, rename and remove physical volumes, volume groups and logical volumes, activate a group with `vgchange`, find them under `/dev/mapper`, and read them with `pvs`, `vgs`, `lvs` and `lvm.conf`."
+      - id: growing-and-moving
+        title: "Growing and moving"
+        objective: "Grow a logical volume and its filesystem while mounted, add a disk to a group, and move data off one with `pvmove`."
+      - id: snapshots-and-thin-pools
+        title: "Snapshots and thin pools"
+        objective: "Take an LVM snapshot to back up from, roll back to one, and over-provision with a thin pool."
+      - id: software-raid
+        title: "Software RAID"
+        objective: "Build RAID 1 and RAID 5 arrays with `mdadm`, read `/proc/mdstat` and `mdadm.conf`, fail a disk, and rebuild the array."
+      - id: encrypted-disks
+        title: "Encrypted disks"
+        objective: "Encrypt a volume with LUKS using `cryptsetup`, open it at boot from `/etc/crypttab`, and add and remove keys."
+      - id: btrfs
+        title: "Btrfs"
+        objective: "Use subvolumes, snapshots, compression and several devices in one Btrfs filesystem, convert ext4 with `btrfs-convert`, and read its space with `btrfs filesystem usage`."
+      - id: iscsi
+        title: "iSCSI"
+        objective: "Export a block device as an iSCSI target, log in to it with `iscsiadm` and `iscsid.conf`, read its WWN and LUNs with `scsi_id` and `lsblk`, and say what a SAN, AoE and FCoE are."
+      - id: tuning-storage-devices
+        title: "Tuning storage devices"
+        objective: "Read and tune devices with `hdparm`, `sdparm`, `nvme` and the queue settings in `/sys/block`, see DMA and AHCI from the device's side, and discard unused blocks with `fstrim`."
+  - id: backup-and-recovery
+    part: "Storage"
+    title: "Backup and recovery"
+    outcome: "Back up files, filesystems and whole disks, and prove you can restore them."
+    lessons:
+      - id: backup-strategies
+        title: "Backup strategies"
+        objective: "Decide which directories a backup must include, choose between full, incremental and differential backups and between disk, tape and optical media, plan copies, retention and restores with the 3-2-1 rule, and say what `mt`, Amanda, Bacula, Bareos and BackupPC do."
+      - id: backups-with-tar
+        title: "Backups with tar"
+        objective: "Take full and incremental backups with `tar --listed-incremental`, and restore one file and a whole tree from them."
+      - id: backups-with-rsync
+        title: "Backups with rsync"
+        objective: "Mirror a tree with `rsync -a --delete`, and keep dated snapshots with `--link-dest` that share their unchanged files."
+      - id: deduplicating-backups
+        title: "Deduplicating backups"
+        objective: "Back up to an encrypted repository with `restic`, prune old snapshots, and restore one."
+      - id: disk-images-and-dumps
+        title: "Disk images and dumps"
+        objective: "Copy disks and partitions with `dd`, mount an image's partitions with `losetup -P`, dump and restore XFS with `xfsdump` and `xfsrestore`, build a bootable ISO with `mkisofs` and its Joliet, Rock Ridge and El Torito extensions, and say what UDF and HFS are."
+      - id: consistent-snapshots
+        title: "Consistent snapshots"
+        objective: "Freeze a filesystem with `fsfreeze`, or snapshot it with LVM or Btrfs, and back up from the snapshot."
+      - id: restore-drills
+        title: "Restore drills"
+        objective: "Prove a backup by restoring it somewhere else and comparing it with `diff -r` and checksums."
+
+  # ---------------------------------------------------------------- Security
+  - id: system-security
+    part: "Security"
+    title: "System security"
+    outcome: "Find a machine's weak points and close them with PAM, password policy, auditing, intrusion detection and mandatory access control."
+    lessons:
+      - id: finding-risk
+        title: "Finding risk"
+        objective: "Find setuid files, world-writable files, unowned files, logged-in users and listening ports with `find`, `who`, `ss`, `lsof` and `nmap`, decide what to do about each, and follow the advisories from CVE, Ubuntu's USNs and CERT that tell you what to patch."
+      - id: pam
+        title: "PAM"
+        objective: "Read a PAM stack in `/etc/pam.d`, tell `required`, `requisite`, `sufficient` and `optional` apart, and add `pam_listfile` and `pam_limits` to a service."
+      - id: passwords-and-logins
+        title: "Passwords and logins"
+        objective: "Enforce password quality with `pam_pwquality` (once `pam_cracklib`), lock accounts after failures with `faillock`, age passwords with `chage`, and stop logins with `nologin` and `/etc/nologin`."
+      - id: unused-network-services
+        title: "Unused network services"
+        objective: "Find and turn off network services nobody uses, start one on demand from a systemd socket or `xinetd`, and filter it with TCP wrappers' `hosts.allow` and `hosts.deny`."
+      - id: auditing-with-auditd
+        title: "Auditing with auditd"
+        objective: "Watch files and system calls with `auditctl` rules, and search and summarise the log with `ausearch` and `aureport`."
+      - id: intrusion-detection
+        title: "Intrusion detection"
+        objective: "Detect changed system files with AIDE, watch traffic for known attacks with Suricata, and say what Snort and OpenVAS add."
+      - id: apparmor
+        title: "AppArmor"
+        objective: "Read AppArmor's state with `aa-status`, confine a program with a profile, and move it between complain and enforce modes."
+      - id: selinux
+        title: "SELinux"
+        objective: "Read contexts with `ls -Z` and `ps -Z`, switch modes with `setenforce`, and fix a denial with `restorecon`, a boolean and the audit log."
+  - id: cryptography
+    part: "Security"
+    title: "Cryptography and keys"
+    outcome: "Hash, encrypt and sign files, and manage the keys that do it."
+    lessons:
+      - id: hashes-and-checksums
+        title: "Hashes and checksums"
+        objective: "Compute and verify checksums with `sha256sum`, `sha512sum` and `b2sum`, and check a download against a signed checksum file."
+      - id: symmetric-encryption
+        title: "Symmetric encryption"
+        objective: "Encrypt and decrypt files with a passphrase using `gpg -c` and `openssl enc`, and say why the key derivation matters."
+      - id: public-key-cryptography
+        title: "Public-key cryptography"
+        objective: "Explain key pairs, signatures and key exchange, and make RSA, ECDSA and Ed25519 keys with `openssl` and `ssh-keygen`."
+      - id: gpg-keys
+        title: "GPG keys"
+        objective: "Create, list, export, import and revoke GPG keys, and set how far you trust each one."
+      - id: signing-and-encrypting-with-gpg
+        title: "Signing and encrypting with GPG"
+        objective: "Sign, verify, encrypt and decrypt files with `gpg`, and read a detached signature."
+      - id: randomness-and-secrets
+        title: "Randomness and secrets"
+        objective: "Make passwords and keys from `/dev/urandom` and `openssl rand`, keep secrets out of shell history and process lists, and give a service a secret with `systemd-creds`."
+  - id: isolation-from-scratch
+    part: "Security"
+    title: "Isolation from scratch"
+    outcome: "Isolate a process with the kernel's own features, build a container out of them with no runtime, and confine a service with them."
     lessons:
       - id: namespaces
         title: "Namespaces"
-        objective: "List a process's namespaces, and see what each kind isolates."
+        objective: "List a process's namespaces with `lsns` and `/proc/<pid>/ns`, enter them with `nsenter`, and make new ones with `unshare`."
+      - id: user-namespaces
+        title: "User namespaces"
+        objective: "Map users with `unshare --map-root-user`, `/etc/subuid` and `newuidmap`, and see what root inside a user namespace can and cannot do."
       - id: cgroups
         title: "cgroups"
-        objective: "Read the cgroup v2 tree, and limit a process's CPU and memory through it."
+        objective: "Read the cgroup v2 tree, make a group, move a process into it, and limit its CPU, memory and number of processes."
       - id: capabilities
         title: "Capabilities"
-        objective: "Read a process's capability sets, and run a program with only the capability it needs."
-      - id: kernel-parameters
-        title: "Kernel parameters"
-        objective: "Read and set parameters with `sysctl`, and know which are per namespace."
-  - id: network-basics
-    title: "Network basics"
+        objective: "Read a process's capability sets with `getpcaps` and `/proc/<pid>/status`, give a program one capability with `setcap`, and drop the rest with `capsh` and `setpriv`."
+      - id: seccomp-and-no-new-privileges
+        title: "seccomp and no_new_privs"
+        objective: "Block system calls with a seccomp filter, and see what `no_new_privs` does to a setuid program."
+      - id: chroot-and-pivot-root
+        title: "chroot and pivot_root"
+        objective: "Build a root filesystem, enter it with `chroot`, and see why a container runtime uses `pivot_root` instead."
+      - id: a-container-by-hand
+        title: "A container by hand"
+        objective: "Combine namespaces, a cgroup, a root filesystem and a veth pair into a working container, with no runtime."
+      - id: sandboxing-services
+        title: "Sandboxing services"
+        objective: "Score a service with `systemd-analyze security`, and confine it with the same kernel features through `ProtectSystem=`, `PrivateTmp=`, `NoNewPrivileges=`, `SystemCallFilter=` and `DynamicUser=`."
+
+  # ---------------------------------------------------------------- Networking
+  - id: how-networks-work
     part: "Networking"
-    outcome: "Explain how data moves between machines, and configure addresses and routes."
+    title: "How networks work"
+    outcome: "Explain how data crosses a network, layer by layer, and see every layer on the wire."
     lessons:
-      - id: layers-and-protocols
-        title: "Layers and protocols"
-        objective: "Place Ethernet, IP, TCP, UDP and HTTP in the layers they belong to, and see each one's header in a capture."
-      - id: addresses-and-subnets
-        title: "Addresses and subnets"
-        objective: "Work out networks, broadcast addresses and host ranges from CIDR prefixes, for IPv4 and IPv6."
-      - id: interfaces
-        title: "Interfaces"
-        objective: "Configure interfaces and addresses with `ip`, and make the change last across reboots."
-      - id: routing
-        title: "Routing"
-        objective: "Read and change the routing table, and route between two networks through a machine."
-      - id: arp-and-neighbors
-        title: "ARP and neighbors"
-        objective: "See how an IP address is resolved to a MAC address, and read the neighbor table."
-  - id: network-services
-    title: "Network services"
+      - id: layers-and-encapsulation
+        title: "Layers and encapsulation"
+        objective: "Place Ethernet, IP, ICMP, TCP, UDP and HTTP in their layers, and see each header wrapped around the next in a capture."
+      - id: ethernet-and-switching
+        title: "Ethernet and switching"
+        objective: "Read a frame's MAC addresses, type and size, and see how a switch learns where each address lives."
+      - id: ip-and-icmp
+        title: "IP and ICMP"
+        objective: "Read an IPv4 and an IPv6 header's fields, follow TTL and fragmentation, and read ICMP's echo, unreachable and time-exceeded messages."
+      - id: tcp
+        title: "TCP"
+        objective: "Read the three-way handshake, sequence and acknowledgement numbers, flags and the teardown in a capture."
+      - id: udp
+        title: "UDP"
+        objective: "Send and receive datagrams with `nc -u` and `socat`, and see what UDP does not do for you."
+      - id: ports-and-sockets
+        title: "Ports and sockets"
+        objective: "Tell a socket from a port, read `/etc/services`, listen on a port, and see who owns it with `ss -tulpn`."
+      - id: a-packet-end-to-end
+        title: "A packet end to end"
+        objective: "Follow one HTTP request through DNS, ARP, routing, TCP and HTTP in a single capture."
+  - id: addressing
     part: "Networking"
-    outcome: "Explain and debug the services every network relies on: DNS, DHCP, TCP connections, HTTP and TLS."
+    title: "Addresses and subnets"
+    outcome: "Read, plan and resolve IPv4 and IPv6 addresses."
     lessons:
-      - id: dns
-        title: "DNS"
-        objective: "Follow a lookup from resolver to authoritative server with `dig`, and read the records that come back."
-      - id: dhcp
-        title: "DHCP"
-        objective: "Watch a client get its address, and run a small DHCP server."
-      - id: sockets-and-ports
-        title: "Sockets and ports"
-        objective: "List listening and connected sockets with `ss`, and follow a TCP connection's states."
-      - id: http-on-the-wire
-        title: "HTTP on the wire"
-        objective: "Send HTTP requests by hand, and read the headers, status codes and redirects that come back."
-      - id: tls
-        title: "TLS"
-        objective: "Inspect certificates and handshakes with `openssl`, and fix common certificate errors."
+      - id: ipv4-addresses
+        title: "IPv4 addresses"
+        objective: "Read an IPv4 address and prefix in binary, and find the network, broadcast address and host range with `ipcalc`."
+      - id: subnetting
+        title: "Subnetting"
+        objective: "Split a network into subnets of the sizes you need, and summarise routes to them."
+      - id: special-addresses
+        title: "Special addresses"
+        objective: "Recognise private, loopback, link-local, shared, multicast and documentation ranges, and say where each may appear."
+      - id: ipv6-addresses
+        title: "IPv6 addresses"
+        objective: "Read, shorten and expand IPv6 addresses, and tell global, unique-local, link-local and multicast scopes apart."
+      - id: arp-and-neighbor-discovery
+        title: "ARP and neighbor discovery"
+        objective: "Watch ARP and NDP resolve addresses, read and flush the neighbor table with `ip neigh` and the old `arp`, and see a duplicate address detected."
+      - id: dual-stack
+        title: "Dual stack"
+        objective: "Run IPv4 and IPv6 side by side, see which one a client prefers and why, and change it in `/etc/gai.conf`."
+  - id: interfaces-and-configuration
+    part: "Networking"
+    title: "Interfaces and configuration"
+    outcome: "Configure interfaces, addresses and names by hand and with every tool a distribution uses to make them last."
+    lessons:
+      - id: interfaces-with-ip
+        title: "Interfaces with ip"
+        objective: "List, add, remove and bring up interfaces and addresses with `ip link` and `ip addr`, and set the MTU."
+      - id: network-namespaces
+        title: "Network namespaces"
+        objective: "Build separate network stacks with `ip netns`, connect them, and use them as the machines of a lab."
+      - id: netplan
+        title: "netplan"
+        objective: "Describe interfaces, addresses, routes and DNS in netplan YAML, try it with `netplan try`, and apply it."
+      - id: systemd-networkd
+        title: "systemd-networkd"
+        objective: "Configure interfaces with `.network` and `.netdev` files, and read their state with `networkctl`."
+      - id: networkmanager
+        title: "NetworkManager"
+        objective: "Add, change and activate connections with `nmcli`, and find where NetworkManager keeps them."
+      - id: ifupdown-and-net-tools
+        title: "ifupdown and net-tools"
+        objective: "Read `/etc/network/interfaces` and Red Hat's `network-scripts`, bring interfaces up with `ifup` and `ifdown`, and translate `ifconfig`, `route`, `arp` and `netstat` into `ip` and `ss`."
+      - id: hostnames-and-local-names
+        title: "Hostnames and local names"
+        objective: "Set the hostname with `hostnamectl` and `/etc/hostname`, map names in `/etc/hosts`, and choose the lookup order in `/etc/nsswitch.conf`."
+      - id: link-statistics
+        title: "Link statistics"
+        objective: "Read link speed, duplex, offloads and error counters with `ethtool`, `ip -s link` and `nstat`."
+  - id: routing
+    part: "Networking"
+    title: "Routing"
+    outcome: "Route between networks by hand, by policy and with routing protocols."
+    lessons:
+      - id: the-routing-table
+        title: "The routing table"
+        objective: "Read `ip route`, find the route a packet takes with `ip route get`, and explain longest-prefix match and metrics."
+      - id: routing-between-networks
+        title: "Routing between networks"
+        objective: "Turn a machine into a router with `/proc/sys/net/ipv4/ip_forward`, and route between two networks through it."
+      - id: gateways-and-default-routes
+        title: "Gateways and default routes"
+        objective: "Add default routes, prefer one uplink to another with metrics, and see what happens when a gateway disappears."
+      - id: policy-routing
+        title: "Policy routing"
+        objective: "Route by source address and by mark with `ip rule` and extra routing tables."
+      - id: multipath-routes
+        title: "Multipath routes"
+        objective: "Spread traffic over two paths with ECMP routes and nexthop objects."
+      - id: ipv6-routing
+        title: "IPv6 routing"
+        objective: "Route IPv6 between networks, and see router advertisements install routes."
+      - id: ospf
+        title: "OSPF"
+        objective: "Run OSPF between three routers with FRR, read the neighbours and routes it learns with `vtysh`, and watch it route around a failure."
+      - id: bgp
+        title: "BGP"
+        objective: "Peer two autonomous systems with FRR's BGP, announce prefixes, and filter what each side accepts."
+  - id: virtual-networks
+    part: "Networking"
+    title: "Virtual networks"
+    outcome: "Build the bridges, links, devices and radios that machines, virtual machines and containers are connected with."
+    lessons:
+      - id: bridges
+        title: "Bridges"
+        objective: "Build a bridge with `ip link`, attach ports to it, and read its forwarding table with `bridge fdb`."
+      - id: veth-pairs
+        title: "veth pairs"
+        objective: "Connect network namespaces to each other and to a bridge with veth pairs, the way a container runtime does."
+      - id: vlans
+        title: "VLANs"
+        objective: "Split a link into 802.1Q VLANs, and make a bridge VLAN-aware."
+      - id: bonding
+        title: "Bonding"
+        objective: "Combine links into a bond for failover and load balancing, and watch it fail over."
+      - id: macvlan-and-ipvlan
+        title: "macvlan and ipvlan"
+        objective: "Give namespaces their own addresses on the parent's network with macvlan and ipvlan, and say when to use each."
+      - id: tun-and-tap
+        title: "TUN and TAP"
+        objective: "Make TUN and TAP devices with `ip tuntap`, and see which layer each one carries."
+      - id: wireless
+        title: "Wireless"
+        objective: "Make virtual radios with `mac80211_hwsim`, run an access point with `hostapd`, join it with `wpa_supplicant`, `iw` and `nmcli`, and read the older `iwconfig` and `iwlist`."
+  - id: tcp-and-traffic
+    part: "Networking"
+    title: "TCP in depth and traffic control"
+    outcome: "Explain how TCP behaves on a real link, tune it, and shape the traffic on an interface."
+    lessons:
+      - id: connection-states
+        title: "Connection states"
+        objective: "Follow every TCP state with `ss -tan`, explain `TIME_WAIT` and `CLOSE_WAIT`, and find a leaking server from them."
+      - id: windows-and-flow-control
+        title: "Windows and flow control"
+        objective: "Watch the receive window and window scaling in a capture, and see a slow reader stall a fast writer."
+      - id: loss-and-retransmission
+        title: "Loss and retransmission"
+        objective: "Add loss and delay with `tc netem`, and read retransmissions and round-trip estimates with `ss -ti`."
+      - id: congestion-control
+        title: "Congestion control"
+        objective: "Compare CUBIC and BBR on a lossy link, and choose the algorithm for a namespace and for one socket."
+      - id: mtu-and-path-mtu
+        title: "MTU and path MTU"
+        objective: "Find a path's MTU with `tracepath` and `ping -M do`, see a PMTU black hole, and fix it with MSS clamping."
+      - id: socket-tuning
+        title: "Socket tuning"
+        objective: "Tune backlogs, buffers and keepalives with `sysctl` and socket options, and measure the effect with `iperf3`."
+      - id: traffic-shaping
+        title: "Traffic shaping"
+        objective: "Limit and share bandwidth with `tc` qdiscs and classes, `tbf` and `htb`, and classify traffic with filters."
   - id: network-troubleshooting
-    title: "Network troubleshooting"
     part: "Networking"
-    outcome: "Find why two machines can't talk, one layer at a time."
+    title: "Network troubleshooting"
+    outcome: "Find why two machines cannot talk, or talk slowly, one layer at a time."
     lessons:
-      - id: reachability
-        title: "Reachability"
-        objective: "Test connectivity and paths with `ping`, `traceroute` and `mtr`, and read what each failure means."
-      - id: packet-capture
-        title: "Packet capture"
-        objective: "Capture traffic with `tcpdump` and filters, and read a TCP handshake and a DNS query in it."
-      - id: curl-and-netcat
-        title: "curl and netcat"
-        objective: "Test services by hand: open connections, send raw requests, and time each step."
       - id: a-troubleshooting-method
         title: "A troubleshooting method"
-        objective: "Work through a broken connection from link to application, checking one layer at a time."
-  - id: firewalls-and-virtual-networks
-    title: "Firewalls and virtual networks"
-    part: "Networking"
-    outcome: "Filter and translate traffic, and build the virtual networks that containers use."
+        objective: "Work through a broken connection from link to application, one layer at a time, and write down what each check proved."
+      - id: reachability
+        title: "Reachability"
+        objective: "Test reachability and paths with `ping`, `ping6`, `traceroute`, `tracepath` and `mtr`, and read what each failure looks like."
+      - id: packet-capture
+        title: "Packet capture"
+        objective: "Capture with `tcpdump` and capture filters, write and read capture files, and find a handshake and a DNS query in them."
+      - id: reading-captures
+        title: "Reading captures"
+        objective: "Filter, follow and summarise streams in a capture with `tshark` and its display filters."
+      - id: testing-services-by-hand
+        title: "Testing services by hand"
+        objective: "Open connections and send raw requests with `nc`, `socat`, `telnet` and `curl`, and time each step with `curl -w`."
+      - id: scanning-with-nmap
+        title: "Scanning with nmap"
+        objective: "Find hosts and open ports with `nmap`, tell open, closed and filtered apart, and identify the services behind them."
+      - id: name-resolution-failures
+        title: "Name resolution failures"
+        objective: "Tell a resolver failure from a missing record, a wrong `/etc/hosts` entry and a broken `nsswitch.conf` with `getent`, `dig` and `resolvectl`."
+      - id: finding-what-is-slow
+        title: "Finding what is slow"
+        objective: "Measure latency, throughput and loss with `ping`, `iperf3`, `ss` and `iptraf-ng`, and find which hop or host is slow."
+
+  # ---------------------------------------------------------------- Network services
+  - id: dns
+    part: "Network services"
+    title: "DNS"
+    outcome: "Resolve, serve, delegate and secure names with BIND and the resolvers in front of it."
+    sandbox: { nodes: 2 }
     lessons:
-      - id: nftables
-        title: "nftables"
-        objective: "Write tables, chains and rules that filter traffic, and read the iptables rules other tools add."
-      - id: nat
-        title: "NAT and port forwarding"
-        objective: "Masquerade a private network, forward a port to an inner machine, and follow it in conntrack."
-      - id: bridges-and-veth
-        title: "Bridges and veth pairs"
-        objective: "Connect network namespaces with veth pairs and a bridge, the way a container runtime does."
-      - id: vlans-and-tunnels
-        title: "VLANs and tunnels"
-        objective: "Split a link with VLANs, and join two machines' networks with a VXLAN tunnel."
-  - id: remote-access
-    title: "Remote access"
-    part: "Networking"
+      - id: how-dns-works
+        title: "How DNS works"
+        objective: "Follow a lookup from the stub resolver to a recursive resolver to the authoritative servers, and see where answers are cached."
+      - id: records
+        title: "Records"
+        objective: "Read A, AAAA, CNAME, MX, NS, SOA, TXT, SRV and PTR records with `dig`, `host` and `nslookup`, with their TTLs and flags."
+      - id: the-client-side
+        title: "The client side"
+        objective: "Read `/etc/resolv.conf`, `/etc/nsswitch.conf` and `systemd-resolved`'s state with `resolvectl`, and see which resolver answered a lookup."
+      - id: a-caching-resolver
+        title: "A caching resolver"
+        objective: "Run a caching, recursive resolver with BIND, check its configuration with `named-checkconf`, control it with `rndc`, and say where Unbound, dnsmasq, PowerDNS and djbdns fit."
+      - id: authoritative-zones
+        title: "Authoritative zones"
+        objective: "Write a forward and a reverse zone for BIND, check them with `named-checkzone`, convert them with `named-compilezone`, and add a host to both."
+      - id: secondaries-and-zone-transfers
+        title: "Secondaries and zone transfers"
+        objective: "Run a secondary server, transfer zones with serials and NOTIFY, and protect transfers with TSIG keys."
+      - id: dynamic-updates-and-views
+        title: "Dynamic updates and views"
+        objective: "Change a zone with `nsupdate`, give inside and outside clients different answers with views, and send some names to another server with `forwarders`."
+      - id: dnssec-and-hardening
+        title: "DNSSEC and hardening"
+        objective: "Sign a zone with `dnssec-keygen` and `dnssec-signzone`, validate answers with `delv`, publish a certificate's hash in a DANE TLSA record, and run BIND as an unprivileged user in a chroot."
+  - id: dhcp-and-autoconfiguration
+    part: "Network services"
+    title: "DHCP and address autoconfiguration"
+    outcome: "Hand out addresses and settings to a network's machines, for IPv4 and IPv6."
+    lessons:
+      - id: how-dhcp-works
+        title: "How DHCP works"
+        objective: "Watch discover, offer, request and acknowledge in a capture, and read the options a lease carries."
+      - id: a-dhcp-server
+        title: "A DHCP server"
+        objective: "Run Kea's DHCPv4 server with a subnet, a pool, reservations and options, read its leases and log, and translate the same setup into ISC `dhcpd.conf`."
+      - id: dnsmasq
+        title: "dnsmasq"
+        objective: "Serve DHCP and DNS for a small network from one `dnsmasq`, with static leases and local names."
+      - id: dhcp-clients
+        title: "DHCP clients"
+        objective: "Get, renew and release leases with `networkd`, `dhclient` and `dhcpcd`, and find their lease files."
+      - id: dhcp-relays
+        title: "DHCP relays"
+        objective: "Serve a second subnet from one server through a relay."
+      - id: slaac-and-router-advertisements
+        title: "SLAAC and router advertisements"
+        objective: "Announce an IPv6 prefix with `radvd` and `radvd.conf`, and see clients build their own addresses from it."
+      - id: dhcpv6
+        title: "DHCPv6"
+        objective: "Hand out IPv6 addresses and options with DHCPv6, stateful and stateless."
+  - id: web-servers-and-proxies
+    part: "Network services"
+    title: "Web servers and proxies"
+    outcome: "Serve, proxy, balance and cache HTTP with Apache, nginx, HAProxy and Squid."
+    lessons:
+      - id: http-on-the-wire
+        title: "HTTP on the wire"
+        objective: "Send requests by hand with `nc` and `curl -v`, and read methods, status codes, headers and redirects."
+      - id: http-versions
+        title: "HTTP/1.1, HTTP/2 and HTTP/3"
+        objective: "See what keep-alive, multiplexing and QUIC change, with `curl --http1.1`, `--http2` and `--http3`."
+      - id: apache
+        title: "Apache"
+        objective: "Serve sites from Apache's virtual hosts, by name and by address, enable modules and sites, redirect, and read its access and error logs."
+      - id: apache-access-and-modules
+        title: "Apache access and modules"
+        objective: "Restrict access by address with `mod_authz_host` and by password with `mod_auth_basic` and `htpasswd`, allow overrides in `.htaccess`, run PHP and say what `mod_perl` did, and size the server's request and worker limits."
+      - id: nginx
+        title: "nginx"
+        objective: "Serve a site with nginx, read the blocks of its configuration in `/etc/nginx`, and test and reload it."
+      - id: nginx-sites-and-locations
+        title: "nginx sites and locations"
+        objective: "Host several sites, match locations, rewrite and redirect, and read the access and error logs."
+      - id: reverse-proxies-and-load-balancing
+        title: "Reverse proxies and load balancing"
+        objective: "Put nginx and HAProxy in front of several back ends, balance and health-check them, and pass on the client's address."
+      - id: caching-proxies-with-squid
+        title: "Caching proxies with Squid"
+        objective: "Run Squid as a caching proxy, restrict it with `acl` and `http_access` rules and user authentication, and point clients at it."
+  - id: tls-and-certificates
+    part: "Network services"
+    title: "TLS and certificates"
+    outcome: "Issue, install, inspect and debug the certificates that secure a network's services."
+    lessons:
+      - id: the-tls-handshake
+        title: "The TLS handshake"
+        objective: "Read a handshake with `openssl s_client` and in a capture, and see the version, cipher suite and certificates exchanged."
+      - id: certificates
+        title: "Certificates"
+        objective: "Read a certificate's subject, issuer, validity, names and extensions with `openssl x509`, and follow its chain to a root."
+      - id: a-certificate-authority
+        title: "A certificate authority"
+        objective: "Run a small CA with `openssl` and `CA.pl`: write a key and a CSR, issue, renew and revoke certificates, sign a self-signed one, and publish a revocation list."
+      - id: trust-stores
+        title: "Trust stores"
+        objective: "Add a CA to the system's trust with `update-ca-certificates`, and see which programs read which store in `/etc/ssl`."
+      - id: tls-on-web-servers
+        title: "TLS on web servers"
+        objective: "Serve HTTPS from Apache and nginx with your own certificates and their intermediates, host several sites on one address with SNI, set the protocols and ciphers, hide the server's version, turn off `TRACE`, redirect HTTP, and add HSTS."
+      - id: certificate-errors
+        title: "Certificate errors"
+        objective: "Diagnose and fix an expired certificate, a wrong name, a missing intermediate and an untrusted issuer."
+      - id: acme
+        title: "ACME"
+        objective: "Get and renew certificates automatically with `certbot` from a local ACME server, the way Let's Encrypt issues them."
+      - id: mutual-tls
+        title: "Mutual TLS"
+        objective: "Require client certificates on a server, and connect with one from `curl`."
+  - id: file-sharing
+    part: "Network services"
+    title: "File sharing"
+    outcome: "Share files between Linux and Windows machines with NFS, Samba, FTP and SFTP."
+    sandbox: { nodes: 2 }
+    lessons:
+      - id: an-nfs-server
+        title: "An NFS server"
+        objective: "Export directories to chosen hosts and subnets with `/etc/exports` and `exportfs`, choose between `root_squash`, `all_squash` and `no_root_squash`, see what `rpcinfo`, the portmapper, `mountd` and `showmount` report, guard them with TCP wrappers, and say what NFSv4 changes."
+      - id: nfs-clients
+        title: "NFS clients"
+        objective: "Mount NFS shares by hand, from `fstab` and on demand with autofs's `auto.master`, and read their statistics with `nfsstat`."
+      - id: samba
+        title: "Samba"
+        objective: "Share a directory with Samba, add users with `smbpasswd`, check the configuration with `testparm`, and see who is connected with `smbstatus`."
+      - id: samba-in-depth
+        title: "Samba in depth"
+        objective: "Use shares with `smbclient` and `mount.cifs`, resolve NetBIOS names with `nmblookup`, map Windows names to Linux users, tell user, share and AD security apart, run `smbcontrol`, `net` and `samba-tool`, and say what `winbindd` adds."
+      - id: ftp-and-sftp
+        title: "FTP and SFTP"
+        objective: "Run vsftpd and Pure-FTPd with chrooted and anonymous users, tell active from passive FTP in a capture, say where ProFTPD fits, and set up an SFTP-only account with OpenSSH."
+      - id: ids-across-machines
+        title: "IDs across machines"
+        objective: "Line up user and group IDs between machines, map them with NFSv4's idmapd and Samba, and see what goes wrong when they differ."
+  - id: email
+    part: "Network services"
+    title: "Email"
+    outcome: "Send, relay, deliver, filter and serve mail with Postfix and Dovecot."
+    sandbox: { nodes: 2 }
+    lessons:
+      - id: how-email-moves
+        title: "How email moves"
+        objective: "Follow a message from mail client to transfer agent to delivery agent, read the MX lookup and the headers it gathers, and speak SMTP by hand."
+      - id: postfix
+        title: "Postfix"
+        objective: "Send and receive mail with Postfix, read `main.cf`, manage the queue with `mailq` and `postqueue`, set aliases with `newaliases` and `~/.forward`, and use the `sendmail` commands every MTA offers."
+      - id: relaying-and-security
+        title: "Relaying and security"
+        objective: "Close an open relay, relay through a smarthost, encrypt SMTP with TLS, and say what SPF, DKIM and DMARC check and how Sendmail and Exim differ."
+      - id: delivery-and-filtering
+        title: "Delivery and filtering"
+        objective: "Deliver to mbox and Maildir, filter mail by sender, recipient, header and size with Sieve's tests and its `keep`, `fileinto`, `redirect`, `reject`, `discard`, `stop` and `vacation`, and say what procmail did."
+      - id: imap-and-pop3
+        title: "IMAP and POP3"
+        objective: "Serve mailboxes with Dovecot over IMAP and POP3 with TLS, check it with `doveconf` and `doveadm`, read mail with a client, and say where Courier fits."
+  - id: directory-services
+    part: "Network services"
+    title: "Directory services"
+    outcome: "Keep users and groups in an LDAP directory and log in with them on every machine."
+    sandbox: { nodes: 2 }
+    lessons:
+      - id: ldap-concepts
+        title: "LDAP concepts"
+        objective: "Read a directory's tree, DNs, object classes and attributes, and write entries in LDIF."
+      - id: an-ldap-server
+        title: "An LDAP server"
+        objective: "Run OpenLDAP's `slapd` with `slapd-config`, add schemas, write access control rules, load and dump it with `slapadd` and `slapcat`, index it with `slapindex`, and set its log level."
+      - id: ldap-clients
+        title: "LDAP clients"
+        objective: "Search, add, change, delete and set passwords on entries with `ldapsearch`, `ldapadd`, `ldapmodify` and its changetypes, `ldapdelete` and `ldappasswd`."
+      - id: logging-in-with-ldap
+        title: "Logging in with LDAP"
+        objective: "Let users from the directory log in through SSSD, NSS and `pam_sss`, check them with `getent`, and encrypt the connection with StartTLS."
+
+  # ---------------------------------------------------------------- Securing networks
+  - id: ssh
+    part: "Securing networks"
+    title: "SSH"
     outcome: "Work on remote machines securely, and move files and traffic between them."
+    sandbox: { nodes: 2 }
     lessons:
-      - id: ssh
-        title: "SSH"
-        objective: "Log in with keys, use an agent, and keep hosts and options in `~/.ssh/config`."
-      - id: tunnels
-        title: "SSH tunnels"
-        objective: "Forward local and remote ports, and reach a machine through a jump host."
+      - id: logging-in-with-keys
+        title: "Logging in with keys"
+        objective: "Make a key pair with `ssh-keygen`, install it with `ssh-copy-id`, log in without a password, and read the key files in `~/.ssh`."
+      - id: agents-and-client-config
+        title: "Agents and client configuration"
+        objective: "Load keys into `ssh-agent` with `ssh-add`, forward the agent carefully, and keep hosts and options in `~/.ssh/config`."
+      - id: host-keys
+        title: "Host keys"
+        objective: "Verify a host key's fingerprint, read `known_hosts`, handle a changed key, and find the server's own keys in `/etc/ssh`."
+      - id: the-ssh-server
+        title: "The SSH server"
+        objective: "Configure `sshd` in `sshd_config` and its drop-ins with `PermitRootLogin`, `PasswordAuthentication`, `PubkeyAuthentication`, `AllowUsers` and `Match`, test it with `sshd -t`, and keep a second session open while you change it."
+      - id: port-forwarding
+        title: "Port forwarding"
+        objective: "Forward local, remote and dynamic ports with `-L`, `-R` and `-D`, and X11 programs with `-X`."
+      - id: jump-hosts-and-multiplexing
+        title: "Jump hosts and multiplexing"
+        objective: "Reach a machine through a bastion with `ProxyJump`, and share one connection between sessions with `ControlMaster`."
       - id: copying-files
         title: "Copying files"
-        objective: "Copy and sync files between machines with `scp` and `rsync`."
-      - id: securing-a-server
-        title: "Securing a server"
-        objective: "Turn off password logins, keep packages updated, open only the ports needed, and check the result."
+        objective: "Copy and sync files between machines with `scp`, `sftp` and `rsync` over SSH."
+      - id: ssh-certificates
+        title: "SSH certificates"
+        objective: "Sign user and host keys with an SSH certificate authority, and trust it on both sides instead of `known_hosts` and `authorized_keys`."
+  - id: firewalls
+    part: "Securing networks"
+    title: "Firewalls"
+    outcome: "Filter traffic with nftables and iptables, and keep a host closed to everything it does not serve."
+    lessons:
+      - id: the-packet-path
+        title: "The packet path"
+        objective: "Follow a packet through netfilter's hooks, and say where filtering, NAT and mangling happen."
+      - id: nftables
+        title: "nftables"
+        objective: "Write tables, chains and rules with `nft`, list and delete them, and load them at boot from `/etc/nftables.conf`."
+      - id: stateful-filtering
+        title: "Stateful filtering"
+        objective: "Allow replies with `ct state`, read connections with `conntrack`, and build a default-drop firewall for a host."
+      - id: sets-and-maps
+        title: "Sets and maps"
+        objective: "Match many addresses and ports with sets, intervals and maps, and change them while the rules run."
+      - id: iptables
+        title: "iptables"
+        objective: "Read and write `iptables` and `ip6tables` rules, see them as nftables with `iptables-nft` and `iptables-translate`, and save and restore them."
+      - id: ufw-and-firewalld
+        title: "ufw and firewalld"
+        objective: "Manage a firewall with `ufw` and with `firewalld`'s zones, and read the rules each one writes."
+      - id: logging-and-tracing-rules
+        title: "Logging and tracing rules"
+        objective: "Log and count matches, and follow one packet through the whole ruleset with `nft monitor trace`."
+      - id: blocking-attacks
+        title: "Blocking attacks"
+        objective: "Rate-limit new connections, and ban addresses that keep failing to log in with `fail2ban`."
+  - id: nat-and-routers
+    part: "Securing networks"
+    title: "NAT and Linux routers"
+    outcome: "Build a Linux router that connects, translates, forwards and balances traffic for a private network."
+    lessons:
+      - id: masquerading
+        title: "Masquerading"
+        objective: "Give a private network outside access through one address with masquerading, and follow the translations in `conntrack`."
+      - id: port-forwarding-with-dnat
+        title: "Port forwarding with DNAT"
+        objective: "Forward a port on the router to a machine inside with DNAT, and make it work from inside the network too."
+      - id: a-linux-router
+        title: "A Linux router"
+        objective: "Build a router with forwarding, NAT, a firewall, DHCP and DNS for a small network, set its `/proc/sys/net` switches for IPv4 and IPv6, and keep it across reboots."
+      - id: connection-tracking
+        title: "Connection tracking"
+        objective: "Read and change the conntrack table, its timeouts and helpers, and see what happens when it fills."
+      - id: load-balancing-with-ipvs
+        title: "Load balancing with IPVS"
+        objective: "Balance a service across several servers inside the kernel with `ipvsadm`."
+  - id: tunnels-and-vpns
+    part: "Securing networks"
+    title: "Tunnels and VPNs"
+    outcome: "Join networks across others with IP tunnels, overlays and encrypted VPNs."
+    sandbox: { nodes: 2 }
+    lessons:
+      - id: ip-tunnels
+        title: "IP tunnels"
+        objective: "Join two networks with IP-in-IP and GRE tunnels, and allow for their overhead in the MTU."
+      - id: vxlan-and-geneve
+        title: "VXLAN and Geneve"
+        objective: "Stretch a layer 2 network across machines with VXLAN and Geneve, and read the encapsulation in a capture."
+      - id: wireguard
+        title: "WireGuard"
+        objective: "Connect two machines with WireGuard, make their keys with `wg genkey`, and read `wg show`."
+      - id: wireguard-networks
+        title: "WireGuard networks"
+        objective: "Build site-to-site and hub-and-spoke WireGuard networks, and route between their sites."
+      - id: openvpn
+        title: "OpenVPN"
+        objective: "Run an OpenVPN server and client from `/etc/openvpn` with certificates, and push routes to the client."
+      - id: ipsec
+        title: "IPsec"
+        objective: "Connect two networks with strongSwan's IPsec, and read the security associations with `ip xfrm`."
+
+  # ---------------------------------------------------------------- Capstone
   - id: capstone
+    part: "Capstone"
     title: "Capstone: a small network"
-    part: "Networking"
-    outcome: "Build and run a small network of machines: a router, DNS, a web service and a firewall, and repair it when it breaks."
+    outcome: "Design, build, run, secure and repair a small network of machines and the services on it."
+    sandbox: { nodes: 3 }
     lessons:
       - id: design-the-network
         title: "Design the network"
-        objective: "Plan subnets, addresses, routes and the services each machine runs."
-      - id: build-it
-        title: "Build it"
-        objective: "Configure interfaces, routing, NAT, DNS and a web service, so that every machine reaches what it should."
+        objective: "Plan subnets, addresses, routes, names and the services each machine runs, and write the plan down."
+      - id: build-the-network
+        title: "Build the network"
+        objective: "Configure interfaces, routing, NAT, DHCP and DNS so that every machine reaches what it should and nothing else."
+      - id: run-the-services
+        title: "Run the services"
+        objective: "Serve a website over HTTPS behind a reverse proxy, with its files on shared storage and its logs on a central server."
       - id: secure-it
         title: "Secure it"
-        objective: "Add a firewall that allows only the planned traffic, and SSH with keys only."
+        objective: "Add firewalls that allow only the planned traffic, SSH with keys only, and a VPN for administration."
+      - id: back-it-up-and-watch-it
+        title: "Back it up and watch it"
+        objective: "Schedule backups, rotate the logs, and add checks that report when a service stops answering."
       - id: fix-it
         title: "Fix it"
         objective: "Find and repair faults put into the network, one at a time, with the troubleshooting method."
