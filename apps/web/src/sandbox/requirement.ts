@@ -32,18 +32,18 @@ export function failureFor(need: Need, error: string | null, message?: string): 
 /** what a lesson's add-ons lack */
 export type AddonNeed =
   | { kind: "ok" }
-  /** the lesson's and not the learner's: the gate asks, or turns them on */
+  /** not in the sandbox's set yet: the gate asks the runner for them with the rest of the lesson's sandbox */
   | { kind: "missing"; names: string[] }
   /** on their way into a running sandbox */
   | { kind: "installing"; names: string[] }
-  /** the last install of one failed, and it is off again */
+  /** the last install of one failed, and it is out of the set again */
   | { kind: "failed"; name: string; error: string }
 
 /**
- * A lesson's add-ons against the learner's set for its profile and the running sandbox. A failed
- * one comes first, so a failure shows instead of turning on again in a loop. Missing ones are
- * asked for before anything else, a start included, so a start builds them into the sandbox's
- * image. The status of an add-on is the sandbox's, whatever profile runs: names are unique.
+ * A lesson's add-ons against the sandbox's set for its profile and the running sandbox. A failed
+ * one comes first, so a failure shows instead of installing again in a loop. Missing ones go with
+ * the lesson's start, so a start builds them into the sandbox's image. The status of an add-on is
+ * the sandbox's, whatever profile runs: names are unique.
  */
 export function addonNeed(req: SandboxReq | null, sb: SandboxInfo, wanted: Record<string, string[]>): AddonNeed {
   const names = req?.addons ?? []
@@ -62,49 +62,27 @@ export function addonNeed(req: SandboxReq | null, sb: SandboxInfo, wanted: Recor
   return coming.length ? { kind: "installing", names: coming } : { kind: "ok" }
 }
 
-/** what a start asks of the runner: never the add-ons, which a start would turn on unasked */
-export function machineReq(req: SandboxReq): SandboxReq {
-  return req.memory === undefined ? { profile: req.profile, nodes: req.nodes } : { profile: req.profile, nodes: req.nodes, memory: req.memory }
-}
-
 /** "Rust", "Docker and Rust", "Docker, Go and Rust" */
 export function listOf(titles: readonly string[]): string {
   return titles.length < 2 ? (titles[0] ?? "") : `${titles.slice(0, -1).join(", ")} and ${titles[titles.length - 1]}`
-}
-
-/** the question before a lesson turns add-ons on, with their descriptions, which say their size */
-export function addonQuestion(addons: readonly { title: string; description: string }[]): { title: string; text: string } {
-  const one = addons.length === 1
-  const stays = one ? "It stays on until you turn it off on the sandbox page." : "They stay on until you turn them off on the sandbox page."
-  return { title: `Turn on ${listOf(addons.map((a) => a.title))}?`, text: [...addons.map((a) => a.description), stays].join(" ") }
 }
 
 /** an error's first line, as a sentence: the runner's add-on errors go on with the install's output */
 export const firstLine = (s: string) => s.split("\n")[0].replace(/:$/, ".")
 
 /**
- * The line over a lesson for its add-ons, and its button: none while they are on, or while the
- * question is open or its answer is on its way.
+ * The line over a lesson for its add-ons, and its button: none while they are in, or while the
+ * gate's request for them is on its way.
  */
-export function addonBanner(
-  need: AddonNeed,
-  o: { declined: boolean; error: string | null },
-  title: (name: string) => string,
-): { text: string; button?: string } | null {
+export function addonBanner(need: AddonNeed, error: string | null, title: (name: string) => string): { text: string; button?: string } | null {
   if (need.kind === "ok") return null
   if (need.kind === "failed")
-    return { text: `${title(need.name)} did not turn on. ${firstLine(need.error)} The sandbox page has the rest of its output.`, button: "Try again" }
+    return { text: `${title(need.name)} did not install. ${firstLine(need.error)} The sandbox page has the rest of its output.`, button: "Try again" }
   const names = listOf(need.names.map(title))
+  if (error) return { text: `${names} did not install. ${error}`, button: "Try again" }
+  if (need.kind === "missing") return null
   const one = need.names.length === 1
-  if (o.error) return { text: `${names} did not turn on. ${o.error}`, button: "Try again" }
-  if (need.kind === "installing")
-    return { text: `Turning on ${names}. Tasks that use ${one ? "it" : "them"} can be checked once ${one ? "it is" : "they are"} on.` }
-  if (o.declined)
-    return {
-      text: `This lesson uses ${names}, which ${one ? "is" : "are"} off. Tasks that use ${one ? "it" : "them"} cannot be checked yet.`,
-      button: `Turn on ${names}`,
-    }
-  return null
+  return { text: `Installing ${names} for this lesson. Tasks that use ${one ? "it" : "them"} can be checked once ${one ? "it is" : "they are"} in.` }
 }
 
 /** a requirement's sandbox as the site names it: "Linux with Rust" */
