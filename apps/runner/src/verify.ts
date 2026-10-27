@@ -151,12 +151,12 @@ async function prep(what: string, script: string, node: number): Promise<string[
   return []
 }
 
-/** open the node's terminal once; later calls reuse it */
-async function terminal(node: number) {
-  const term = termId(node)
+/** open the node's terminal, in the shell the item's sandbox names, once; later calls reuse it */
+async function terminal(node: number, shell?: string) {
+  const term = termId(node, shell)
   if (terms.has(term)) return term
   terms.set(term, "")
-  send({ t: "term.start", term, node, cols: 160, rows: 50 })
+  send({ t: "term.start", term, node, cols: 160, rows: 50, ...(shell ? { shell } : {}) })
   await settle(term, 30_000)
   send({ t: "term.input", term, data: PLAIN_PROMPT })
   await atPrompt(term, 10_000)
@@ -193,8 +193,8 @@ const idlePrompt = (term: string) => atPromptEnd(terms.get(term) ?? "")
  * solution did not finish in time" for no defect of its own, and the failure list stops being a
  * list of independent defects. Interrupt the stuck command; if the shell cannot be brought back,
  * replace it. Costs nothing when the shell is already idle, which is the normal case. */
-async function reclaim(node: number) {
-  const term = await terminal(node)
+async function reclaim(node: number, shell?: string) {
+  const term = await terminal(node, shell)
   if (idlePrompt(term)) return term
   for (let attempt = 0; attempt < 2; attempt++) {
     send({ t: "term.input", term, data: "\u0003" })
@@ -203,7 +203,7 @@ async function reclaim(node: number) {
   }
   send({ t: "term.close", term })
   terms.delete(term)
-  return await terminal(node)
+  return await terminal(node, shell)
 }
 
 /** wait until the shell is back at its prompt and quiet, for as long as the last command takes */
@@ -235,9 +235,9 @@ function typedTail(lines = 12) {
   return shown.slice(-lines)
 }
 
-/** type lines into a node's shell and wait until they have all run */
-async function type(node: number, script: string, timeoutMs = 300_000) {
-  const term = await reclaim(node)
+/** type lines into a node's shell, the one the item's sandbox names, and wait until they have all run */
+async function type(node: number, shell: string | undefined, script: string, timeoutMs = 300_000) {
+  const term = await reclaim(node, shell)
   typed = { term, from: (terms.get(term) ?? "").length }
   // A shell whose working directory was deleted under it - by a later lesson's setup clearing the
   // directory an earlier solution had cd'd into - keeps answering, and the `pwd` BUILTIN still
@@ -357,7 +357,7 @@ for (const { where, req, item, start } of items) {
       await call((id) => ({ t: "write", id, path: item.file, content: solution, mode: exerciseFileMode(item), node }))
       if (item.before) notes.push(...(await prep("before step", item.before, node)))
     } else {
-      await type(node, solution)
+      await type(node, req.shell, solution)
     }
     const failures = await runChecks(item.checks, node)
     if (failures.length) {
