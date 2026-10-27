@@ -18,7 +18,13 @@ export interface SandboxReq {
   memory?: number
   /** the profile's add-ons it needs on, sorted; absent when it needs none */
   addons?: string[]
+  /** the login shell its terminals open in place of the profile's; absent for the profile's own */
+  shell?: string
 }
+
+/** the shells a course may ask its terminals for: names, never paths, and never an account's */
+export const SHELLS: readonly string[] = ["bash", "dash", "fish", "ksh", "mksh", "sh", "tcsh", "zsh"]
+export const isShell = (v: unknown): v is string => typeof v === "string" && SHELLS.includes(v)
 
 export interface ExecResult {
   code: number
@@ -97,7 +103,7 @@ export type ErrorCode = "profile-mismatch" | "needs-recreate" | "unknown-profile
 export type ClientMsg =
   | { t: "hello"; token: string; protocol: number }
   | { t: "sandbox.ensure"; id: number; req: SandboxReq; replace?: boolean }
-  | { t: "term.start"; term: string; node: number; cols: number; rows: number }
+  | { t: "term.start"; term: string; node: number; cols: number; rows: number; shell?: string }
   | { t: "term.input"; term: string; data: string }
   | { t: "term.resize"; term: string; cols: number; rows: number }
   | { t: "term.close"; term: string }
@@ -117,11 +123,17 @@ export type ServerMsg =
   | { t: "result"; id: number; ok: true; data: unknown }
   | { t: "result"; id: number; ok: false; error: string; code?: ErrorCode }
 
-/** a terminal per node, node<n>: the profile's user's shell, with root sudo away in it */
-export const termId = (node: number) => `node${node}`
-export const nodeOfTerm = (term: string): number | null => {
-  const m = /^node([1-9])$/.exec(term)
-  return m ? Number(m[1]) : null
+/**
+ * a terminal per node and shell, all of them the profile's user's, with root sudo away in them:
+ * node<n> opens the profile's shell, node<n>-<shell> the one a course asks for
+ */
+export const termId = (node: number, shell?: string) => (shell ? `node${node}-${shell}` : `node${node}`)
+const termParts = (term: string): { node: number; shell: string | null } | null => {
+  const m = /^node([1-9])(?:-([a-z]+))?$/.exec(term)
+  if (!m || (m[2] !== undefined && !isShell(m[2]))) return null
+  return { node: Number(m[1]), shell: m[2] ?? null }
 }
+export const nodeOfTerm = (term: string): number | null => termParts(term)?.node ?? null
+export const shellOfTerm = (term: string): string | null => termParts(term)?.shell ?? null
 
 export const STOPPED: SandboxInfo = { phase: "stopped", profile: null, nodes: [], ports: [] }

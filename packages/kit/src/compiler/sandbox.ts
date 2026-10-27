@@ -1,6 +1,6 @@
 import { ADDON_NAME } from "../addon"
 import { MAX_NODES } from "../profile"
-import type { SandboxReq } from "../protocol"
+import { isShell, type SandboxReq } from "../protocol"
 import type { Check, SandboxSpec } from "../types"
 import { ContentError } from "./errors"
 import type { Obj } from "./yaml"
@@ -8,7 +8,7 @@ import type { Obj } from "./yaml"
 /** what the compiler needs to know about each profile in sandboxes/ */
 export type ProfileLimits = ReadonlyMap<string, { nodes: { max: number }; addons?: readonly { name: string }[] }>
 
-const KEYS = new Set(["profile", "nodes", "memory", "addons"])
+const KEYS = new Set(["profile", "nodes", "memory", "addons", "shell"])
 const whole = (v: unknown, min: number, max: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= min && v <= max
 
 export function parseSandboxSpec(v: unknown, file: string, line: number | null): SandboxSpec | undefined {
@@ -35,6 +35,10 @@ export function parseSandboxSpec(v: unknown, file: string, line: number | null):
     if (!Array.isArray(o.addons) || !o.addons.every((x) => typeof x === "string" && ADDON_NAME.test(x)))
       throw new ContentError(file, line, `sandbox: "addons" must be a list of add-on names such as [rust]`)
     spec.addons = o.addons as string[]
+  }
+  if (o.shell !== undefined) {
+    if (!isShell(o.shell)) throw new ContentError(file, line, `sandbox: "shell" must be a shell name such as bash`)
+    spec.shell = o.shell
   }
   return spec
 }
@@ -63,7 +67,14 @@ export function mergeSandbox(
     if (!known.includes(a)) throw new ContentError(file, line, `"${profile}" has no add-on "${a}". Known: ${known.join(", ") || "none"}`)
   // add-ons add up down the levels while the profile stays the same
   const addons = [...new Set([...(inherit?.addons ?? []), ...(spec.addons ?? [])])].sort()
-  return { profile, nodes, ...(memory === undefined ? {} : { memory }), ...(addons.length ? { addons } : {}) }
+  const shell = spec.shell ?? inherit?.shell
+  return {
+    profile,
+    nodes,
+    ...(memory === undefined ? {} : { memory }),
+    ...(addons.length ? { addons } : {}),
+    ...(shell === undefined ? {} : { shell }),
+  }
 }
 
 const nodes = (k: number) => `${k} node${k === 1 ? "" : "s"}`
