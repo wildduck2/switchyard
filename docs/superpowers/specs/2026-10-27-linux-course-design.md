@@ -35,8 +35,11 @@ Three claims. The first two can be checked against tables.
    The list was read package by package from `switchyard-sandbox-linux:d8dfeaf8dc1e` on 2026-10-27
    in a throwaway container with no network, not in the SQL session's node. That image is the base
    with the Git add-on on it, so the Git add-on's programs are in the count and excluded as the Git
-   course's (§4). The plan reads the list again from the bare base (§10). Each add-on this course
-   builds gets the same table for its own packages when it is built.
+   course's (§4). Read again on 2026-10-28 from the bare base (§10), the base has 583 of them, and
+   with `linux-shell` a node has 619. The 69 the course needs and no node has yet (systemd's,
+   OpenSSH's, GnuPG's, `ucf` and the like) keep their rows in `coverage.md` until the add-on that
+   installs them is built. Each add-on this course builds adds its programs to the table when it
+   is built.
 3. **What a working engineer uses that LPI has not caught up with.** These are part of the course,
    not extras: nftables before iptables, WireGuard and IPsec beside OpenVPN, OSPF and BGP with FRR,
    policy routing and multipath, VXLAN and Geneve, congestion control with BBR, PSI pressure,
@@ -76,7 +79,7 @@ each add-on records the versions it installed.
 
 ## 4. Out of scope, and why
 
-The 102 excluded commands are listed in `coverage.md`. They fall into eight groups:
+The excluded commands are listed in `coverage.md`. They fall into eight groups:
 
 - **Hardware no node or VM has.** `arpd`, `dcb`, `devlink`, `dpll`, `genl`, `netshaper`, `rdma`,
   `tipc` and `vdpa` drive NICs, clocks and fabrics with features no emulated device offers.
@@ -469,11 +472,12 @@ every live exam's weights sum to 60.
 
 ## 9. Command coverage
 
-`coverage.md` lists every package of the base image with its commands and the module each goes to,
-or the reason it is left out: 656 commands, 554 mapped and 102 excluded, plus the 105 `gnu*` names
-that are the same programs as coreutils. The table was generated from the image's package list by a
-script that refuses any command it has no row for. The plan commits that script with the first
-add-on, `linux-shell`, so each add-on's table is generated and checked the same way. The
+`coverage.md` lists every package of a node with its commands and the module each goes to, or the
+reason it is left out: with the bare base and `linux-shell`, 619 commands, 527 mapped and 92
+excluded, plus the 105 `gnu*` names that are the same programs as coreutils. The table is
+generated from a node's package list by `courses/linux-and-networking/tools/coverage.ts`, which
+refuses any command it has no row for, so each add-on's programs are mapped and checked the same
+way when it is built. A row whose program no node has yet waits in a table of its own. The
 exclusion groups are in §4.
 
 ## 10. Open items
@@ -525,8 +529,12 @@ exclusion groups are in §4.
   misses it, the boot and kernel lessons use a kernel-and-busybox image. Confirm SeaBIOS and OVMF
   both boot it, that a cross-built kernel boots with `-kernel`, and that `mac80211_hwsim` loads.
   Choose the RH-family image for SELinux.
-- **The command inventory, again.** Read §2's list from the bare base, not from an image with an
-  add-on on it, and regenerate `coverage.md`'s table with the script §9 describes.
+- **The command inventory, again, done on 2026-10-28.** Read from the bare base
+  (`ea7938806a2b`) and then with `linux-shell` on it. The bare base has 583 programs: 582 of the
+  655 the first list had (it counted `ip` twice, as 656), and `docker-init`, from Docker's
+  `--init`, which is left out. The other 73 were the Git add-on's and those of systemd, `adduser`,
+  GnuPG, OpenSSH, `patch`, `ucf` and a Perl packaging helper, which the base no longer installs. `linux-shell` adds 36, `adduser` among
+  them, and makes `awk` gawk and `vi` Vim.
 - **Which packages Ubuntu 26.04 still has**, proved with `apt -s` against the pinned snapshot:
   ISC `dhcpd` beside Kea, `xinetd`, TCP wrappers (`tcpd`, libwrap), Pure-FTPd, `ntpdate` (or
   ntpsec's), `lsdev` (procinfo), `iotop-c`, `iptraf-ng`, `syslinux`, `isolinux` and `pxelinux`,

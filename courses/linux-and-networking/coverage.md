@@ -11,11 +11,15 @@ two lists, and what is left out, is `docs/superpowers/specs/2026-10-27-linux-cou
    but taught earlier, `gzip` under 206.1 for instance, names the earlier lesson. The objectives'
    key knowledge areas are taught by the lessons the design's coverage table gives for each
    objective.
-2. **Every command in the base image**: the 656 programs in `/usr/bin` and `/usr/sbin` of the
-   `linux` profile's image (`switchyard-sandbox-linux:d8dfeaf8dc1e`), read package by package on
-   2026-10-27, and the 105 `gnu*` names `gnu-coreutils` adds for the same programs. Each names the
-   module that teaches it or the reason it is left out. The course's own add-ons get the same
-   table when they are built.
+2. **Every command in a node**: the programs in `/usr/bin` and `/usr/sbin` of the `linux`
+   profile's base image, with no add-on on it (its tag moves with every change to the profile),
+   and of every course add-on built so far, read package by package, and the 105 `gnu*` names
+   `gnu-coreutils` adds for the same programs. On 2026-10-28, with `linux-shell`, that is 619 programs: 527 that
+   a module teaches and 92 left out, each with its reason. `bun tools/coverage.ts commands`
+   regenerates the table from a node's inventory and refuses a program with no row, so each
+   add-on's programs are mapped when it is built. The 69 programs the course needs that no node
+   has yet, systemd's, OpenSSH's and GnuPG's among them, keep their rows in a table of their own
+   until the add-on that installs them is built.
 
 An item taught from prepared evidence rather than live, because the tool is no longer packaged
 for Ubuntu 26.04 or needs hardware no node or VM has, says so in its lesson; the design lists them.
@@ -716,28 +720,33 @@ Items are as LPI publishes them, typos included.
 | 212.5 OpenVPN | `/etc/openvpn/` | `tunnels-and-vpns` | `openvpn` |
 | 212.5 OpenVPN | `openvpn` | `tunnels-and-vpns` | `openvpn` |
 
-## Commands in the base image
+## Commands in the nodes
 
-One row per package and destination. "Out of scope" rows give the reason; the design explains each
-group.
+One row per package and destination, for the base image and the course's add-ons together.
+"Out of scope" rows give the reason; the design explains each group.
 
 | Package | Commands | Module or exclusion |
 | --- | --- | --- |
-| `?` | `pebble` | `tls-and-certificates` |
+| `?` | `docker-init` | out of scope: the init Docker mounts into every node; the Docker course teaches it |
 | `?` | `initctl` `policy-rc.d` | out of scope: the sandbox's or the Ubuntu image's own stub, not a tool |
+| `?` | `pebble` | `tls-and-certificates` |
+| `acl` | `chacl` `getfacl` `setfacl` | `users-and-permissions` |
 | `adduser` | `addgroup` `adduser` `delgroup` `deluser` | `users-and-permissions` |
 | `apt` | `apt` `apt-cache` `apt-cdrom` `apt-config` `apt-get` `apt-mark` | `software-and-packages` |
+| `attr` | `attr` `getfattr` `setfattr` | `users-and-permissions` |
 | `base-files` | `locale-check` | `time-locales-and-desktops` |
 | `base-passwd` | `update-passwd` | `users-and-permissions` |
 | `bash` | `bash` `bashbug` `rbash` | `getting-started` |
 | `bash` | `clear_console` | `editors-and-terminals` |
 | `bash-completion` | `dh_bash-completion` | out of scope: a packaging helper for package maintainers' scripts; building packages is a follow-up |
+| `bc` | `bc` | `scripting-basics` |
 | `bind9-dnsutils` | `delv` `dig` `mdig` `nslookup` `nsupdate` | `dns` |
 | `bind9-host` | `host` | `dns` |
 | `bsdextrautils` | `col` `colcrt` `colrm` `column` `hd` `hexdump` `look` `rev` `ul` | `text-processing` |
 | `bsdutils` | `renice` | `processes` |
 | `bsdutils` | `script` `scriptlive` `scriptreplay` | `editors-and-terminals` |
 | `bsdutils` | `wall` | `boot-and-recovery` |
+| `bzip2` | `bunzip2` `bzcat` `bzcmp` `bzdiff` `bzegrep` `bzexe` `bzfgrep` `bzgrep` `bzip2` `bzip2recover` `bzless` `bzmore` | `files-and-directories` |
 | `ca-certificates` | `update-ca-certificates` | `tls-and-certificates` |
 | `coreutils-from-gnu` | `[` `env` `expr` `factor` `false` `printenv` `printf` `seq` `sleep` `test` `true` `yes` | `scripting-basics` |
 | `coreutils-from-gnu` | `arch` `hostid` `mknod` | `kernel-and-hardware` |
@@ -747,6 +756,7 @@ group.
 | `coreutils-from-gnu` | `cat` `cp` `echo` `head` `ls` `mkdir` `mv` `pwd` `rm` `rmdir` `tail` `touch` `uname` | `getting-started` |
 | `coreutils-from-gnu` | `chcon` `runcon` | `system-security` |
 | `coreutils-from-gnu` | `chgrp` `chmod` `chown` `groups` `id` `logname` `pinky` `users` `who` `whoami` | `users-and-permissions` |
+| `coreutils-from-gnu` | `chroot` | `isolation-from-scratch` |
 | `coreutils-from-gnu` | `date` | `time-locales-and-desktops` |
 | `coreutils-from-gnu` | `dd` | `backup-and-recovery` |
 | `coreutils-from-gnu` | `df` `du` `sync` | `disks-and-filesystems` |
@@ -757,36 +767,32 @@ group.
 | `coreutils-from-gnu` | `nproc` | `performance-and-capacity` |
 | `coreutils-from-gnu` | `ptx` | out of scope: no task a working administrator does needs it |
 | `coreutils-from-gnu` | `stty` `tty` | `editors-and-terminals` |
-| `coreutils-from-gnu` | `chroot` | `isolation-from-scratch` |
+| `cpio` | `cpio` | `files-and-directories` |
+| `cpio` | `mt` `mt-gnu` | `backup-and-recovery` |
 | `curl` | `curl` `wcurl` | `network-troubleshooting` |
 | `dash` | `dash` `sh` | `scripting-in-depth` |
 | `debconf` | `debconf` `debconf-apt-progress` `debconf-communicate` `debconf-copydb` `debconf-escape` `debconf-set-selections` `debconf-show` `dpkg-preconfigure` `dpkg-reconfigure` | `software-and-packages` |
+| `debianutils` | `add-shell` `remove-shell` `update-shells` | `users-and-permissions` |
+| `debianutils` | `installkernel` | `kernel-and-hardware` |
 | `debianutils` | `ischroot` | `isolation-from-scratch` |
 | `debianutils` | `run-parts` | `automation` |
 | `debianutils` | `savelog` | `logs` |
 | `debianutils` | `tempfile` | `scripting-in-depth` |
 | `debianutils` | `which` `which.debianutils` | `files-and-directories` |
-| `debianutils` | `add-shell` `remove-shell` `update-shells` | `users-and-permissions` |
-| `debianutils` | `installkernel` | `kernel-and-hardware` |
 | `diffutils` | `cmp` `diff` `diff3` `sdiff` | `files-and-directories` |
-| `dirmngr` | `dirmngr` `dirmngr-client` | `cryptography` |
 | `dpkg` | `dpkg` `dpkg-deb` `dpkg-divert` `dpkg-query` `dpkg-split` `dpkg-statoverride` `update-alternatives` | `software-and-packages` |
 | `dpkg` | `dpkg-maintscript-helper` `dpkg-realpath` `dpkg-trigger` | out of scope: a packaging helper for package maintainers' scripts; building packages is a follow-up |
 | `dpkg` | `start-stop-daemon` | `boot-and-recovery` |
-| `e2fsprogs` | `chattr` `lsattr` | `users-and-permissions` |
 | `e2fsprogs` | `badblocks` `debugfs` `dumpe2fs` `e2freefrag` `e2fsck` `e2label` `e2undo` `e4defrag` `filefrag` `fsck.ext2` `fsck.ext3` `fsck.ext4` `mke2fs` `mkfs.ext2` `mkfs.ext3` `mkfs.ext4` `mklost+found` `tune2fs` | `disks-and-filesystems` |
+| `e2fsprogs` | `chattr` `lsattr` | `users-and-permissions` |
 | `e2fsprogs` | `e2image` | `backup-and-recovery` |
 | `e2fsprogs` | `e2mmpstatus` `e2scrub` `e2scrub_all` `e4crypt` `resize2fs` | `advanced-storage` |
 | `file` | `file` | `getting-started` |
 | `findutils` | `find` | `files-and-directories` |
 | `findutils` | `xargs` | `text-processing` |
+| `gawk` | `awk` `gawk` `nawk` | `patterns-and-structured-text` |
+| `gawk` | `gawkbug` | out of scope: no task a working administrator does needs it |
 | `git` | `git` `git-receive-pack` `git-shell` `git-upload-archive` `git-upload-pack` `scalar` | out of scope: taught by the Git course |
-| `git-filter-repo` | `git-filter-repo` | out of scope: taught by the Git course |
-| `git-lfs` | `git-lfs` | out of scope: taught by the Git course |
-| `gpg` | `gpg` | `cryptography` |
-| `gpg-agent` | `gpg-agent` | `cryptography` |
-| `gpgconf` | `gpg-connect-agent` `gpgconf` | `cryptography` |
-| `gpgsm` | `gpgsm` | `cryptography` |
 | `gpgv` | `gpgv` | `cryptography` |
 | `grep` | `egrep` `fgrep` `grep` `rgrep` | `patterns-and-structured-text` |
 | `groff-base` | `eqn` `geqn` `gpic` `groff` `grog` `grops` `grotty` `gtbl` `neqn` `nroff` `pic` `preconv` `soelim` `tbl` `troff` | out of scope: the typesetter man pages are rendered with; the course reads manuals, it does not write them |
@@ -795,12 +801,12 @@ group.
 | `htop` | `htop` | `processes` |
 | `init-system-helpers` | `deb-systemd-helper` `deb-systemd-invoke` | out of scope: a packaging helper for package maintainers' scripts; building packages is a follow-up |
 | `init-system-helpers` | `invoke-rc.d` `service` `update-rc.d` | `boot-and-recovery` |
+| `iproute2` | `arpd` `dcb` `devlink` `dpll` `genl` `netshaper` `rdma` `tipc` `vdpa` | out of scope: drives hardware no node or VM has |
+| `iproute2` | `bridge` | `virtual-networks` |
 | `iproute2` | `ctstat` | `nat-and-routers` |
-| `iproute2` | `ip` `lnstat` `nstat` `rtstat` `ip` `rtacct` | `interfaces-and-configuration` |
-| `iproute2` | `netshaper` `rdma` `arpd` `dcb` `devlink` `dpll` `genl` `tipc` `vdpa` | out of scope: drives hardware no node or VM has |
+| `iproute2` | `ip` `lnstat` `nstat` `rtacct` `rtstat` | `interfaces-and-configuration` |
 | `iproute2` | `routel` `rtmon` | `routing` |
 | `iproute2` | `ss` | `how-networks-work` |
-| `iproute2` | `bridge` | `virtual-networks` |
 | `iproute2` | `tc` | `tcp-and-traffic` |
 | `iputils-ping` | `ping` `ping4` `ping6` | `network-troubleshooting` |
 | `jq` | `jq` | `patterns-and-structured-text` |
@@ -808,7 +814,7 @@ group.
 | `libc-bin` | `getconf` | `scripting-in-depth` |
 | `libc-bin` | `getent` | `users-and-permissions` |
 | `libc-bin` | `iconv` `iconvconfig` | `text-processing` |
-| `libc-bin` | `ld.so` `ldd` `pldd` `ldconfig` | `inside-a-process` |
+| `libc-bin` | `ld.so` `ldconfig` `ldd` `pldd` | `inside-a-process` |
 | `libc-bin` | `locale` `localedef` `tzselect` `zdump` `zic` | `time-locales-and-desktops` |
 | `libcap2-bin` | `capsh` `getcap` `getpcaps` `setcap` | `isolation-from-scratch` |
 | `libpam-modules-bin` | `faillock` `pam_extrausers_chkpwd` `pam_extrausers_update` `pam_namespace_helper` `pam_timestamp_check` `pwhistory_helper` `unix_chkpwd` `unix_update` | `system-security` |
@@ -817,40 +823,94 @@ group.
 | `libperl5.40` | `cpan5.40-aarch64-linux-gnu` `perl5.40-aarch64-linux-gnu` | out of scope: a language runtime or its tooling; the course scripts in Bash, awk and sed |
 | `login` | `login` `nologin` | `system-security` |
 | `logsave` | `logsave` | `logs` |
-| `man-db` | `apropos` `catman` `lexgrog` `man` `man-recode` `mandb` `manpath` `whatis` `accessdb` | `getting-started` |
-| `mawk` | `awk` `mawk` `nawk` | `patterns-and-structured-text` |
-| `mount` | `mount` `umount` `losetup` `swapoff` `swapon` | `disks-and-filesystems` |
+| `man-db` | `accessdb` `apropos` `catman` `lexgrog` `man` `man-recode` `mandb` `manpath` `whatis` | `getting-started` |
+| `mawk` | `mawk` | `patterns-and-structured-text` |
+| `mount` | `losetup` `mount` `swapoff` `swapon` `umount` | `disks-and-filesystems` |
 | `nano` | `editor` `nano` `pico` `rnano` | `editors-and-terminals` |
 | `ncurses-bin` | `captoinfo` `clear` `infocmp` `infotocap` `reset` `tabs` `tic` `toe` `tput` `tset` | `editors-and-terminals` |
-| `neovim` | `ex` `nvim` `vi` `view` `vim` `vimdiff` | `editors-and-terminals` |
+| `neovim` | `nvim` | `editors-and-terminals` |
 | `netcat-openbsd` | `nc` `nc.openbsd` `netcat` | `how-networks-work` |
-| `openssh-client` | `scp` `sftp` `ssh` `ssh-add` `ssh-agent` `ssh-argv0` `ssh-copy-id` `ssh-keygen` `ssh-keyscan` | `ssh` |
-| `openssh-server` | `sshd` | `ssh` |
 | `openssl` | `c_rehash` `openssl` | `tls-and-certificates` |
 | `passwd` | `chage` `expiry` | `system-security` |
-| `passwd` | `chfn` `chsh` `gpasswd` `passwd` `chgpasswd` `chpasswd` `groupadd` `groupdel` `groupmod` `grpck` `grpconv` `grpunconv` `newusers` `pwck` `pwconv` `pwunconv` `shadowconfig` `useradd` `userdel` `usermod` `vigr` `vipw` | `users-and-permissions` |
-| `patch` | `patch` | `files-and-directories` |
+| `passwd` | `chfn` `chgpasswd` `chpasswd` `chsh` `gpasswd` `groupadd` `groupdel` `groupmod` `grpck` `grpconv` `grpunconv` `newusers` `passwd` `pwck` `pwconv` `pwunconv` `shadowconfig` `useradd` `userdel` `usermod` `vigr` `vipw` | `users-and-permissions` |
 | `perl` | `corelist` `cpan` `enc2xs` `encguess` `h2ph` `h2xs` `instmodsh` `json_pp` `libnetcfg` `perlbug` `perldoc` `perlivp` `perlthanks` `piconv` `pl2pm` `pod2html` `pod2man` `pod2text` `pod2usage` `podchecker` `prove` `ptar` `ptardiff` `ptargrep` `shasum` `splain` `streamzip` `xsubpp` `zipdetails` | out of scope: a language runtime or its tooling; the course scripts in Bash, awk and sed |
 | `perl-base` | `perl` `perl5.40.1` | out of scope: a language runtime or its tooling; the course scripts in Bash, awk and sed |
-| `perl-openssl-defaults` | `dh_perl_openssl` | out of scope: a packaging helper for package maintainers' scripts; building packages is a follow-up |
-| `pinentry-curses` | `pinentry` `pinentry-curses` | `cryptography` |
+| `plocate` | `locate` `plocate` `plocate-build` `updatedb` `updatedb.plocate` | `files-and-directories` |
 | `procps` | `free` `slabtop` `tload` `uptime` `vmstat` `w` | `performance-and-capacity` |
 | `procps` | `kill` `pgrep` `pidwait` `pkill` `ps` `pwdx` `skill` `snice` `top` | `processes` |
 | `procps` | `pmap` | `inside-a-process` |
-| `procps` | `watch` | `text-processing` |
 | `procps` | `sysctl` | `kernel-and-hardware` |
+| `procps` | `watch` | `text-processing` |
 | `psmisc` | `fuser` `peekfd` `prtstat` `pslog` | `inside-a-process` |
 | `psmisc` | `killall` `pstree` `pstree.x11` | `processes` |
 | `python3` | `pdb3` `pydoc3` `pygettext3` | out of scope: a language runtime or its tooling; the course scripts in Bash, awk and sed |
-| `python3-dulwich` | `dul-receive-pack` `dul-upload-pack` `dulwich` | out of scope: taught by the Git course |
 | `python3-minimal` | `py3clean` `py3compile` `py3versions` `python3` | out of scope: a language runtime or its tooling; the course scripts in Bash, awk and sed |
 | `python3.14` | `pdb3.14` `pydoc3.14` `pygettext3.14` | out of scope: a language runtime or its tooling; the course scripts in Bash, awk and sed |
 | `python3.14-minimal` | `python3.14` | out of scope: a language runtime or its tooling; the course scripts in Bash, awk and sed |
 | `rsync` | `rrsync` `rsync` `rsync-ssl` | `backup-and-recovery` |
+| `screen` | `screen` | `editors-and-terminals` |
 | `sed` | `sed` | `patterns-and-structured-text` |
 | `sensible-utils` | `select-editor` `sensible-browser` `sensible-editor` `sensible-pager` `sensible-terminal` | `editors-and-terminals` |
+| `shellcheck` | `shellcheck` | `scripting-in-depth` |
 | `sudo` | `cvtsudoers.ws` `sudo` `sudo.ws` `sudoedit` `sudoreplay.ws` `visudo` `visudo.ws` | `users-and-permissions` |
 | `sudo` | `sudo_logsrvd` `sudo_sendlog.ws` | out of scope: no task a working administrator does needs it |
+| `sysvinit-utils` | `fstab-decode` | `disks-and-filesystems` |
+| `sysvinit-utils` | `killall5` | `boot-and-recovery` |
+| `sysvinit-utils` | `pidof` | `processes` |
+| `tar` | `rmt` `rmt-tar` `tarcat` | `backup-and-recovery` |
+| `tar` | `tar` | `files-and-directories` |
+| `tmux` | `tmux` | `editors-and-terminals` |
+| `tree` | `tree` | `getting-started` |
+| `unzip` | `funzip` `unzip` `unzipsfx` `zipgrep` `zipinfo` | `files-and-directories` |
+| `util-linux` | `agetty` `getty` `setterm` | `editors-and-terminals` |
+| `util-linux` | `blkdiscard` `blockdev` `fstrim` | `advanced-storage` |
+| `util-linux` | `blkid` `fallocate` `findfs` `findmnt` `fsck` `lsblk` `mkfs` `mkswap` `mountpoint` `partx` `swaplabel` `wipefs` | `disks-and-filesystems` |
+| `util-linux` | `choom` `uclampset` `zramctl` | `performance-and-capacity` |
+| `util-linux` | `chrt` `ionice` `prlimit` `setsid` `taskset` | `processes` |
+| `util-linux` | `dmesg` | `logs` |
+| `util-linux` | `flock` `logger` | `automation` |
+| `util-linux` | `fsfreeze` | `backup-and-recovery` |
+| `util-linux` | `getopt` | `scripting-in-depth` |
+| `util-linux` | `hardlink` `whereis` | `files-and-directories` |
+| `util-linux` | `ipcmk` `ipcrm` `ipcs` `lsipc` `lslocks` | `inside-a-process` |
+| `util-linux` | `linux32` `linux64` `setarch` | out of scope: no task a working administrator does needs it |
+| `util-linux` | `lscpu` | `kernel-and-hardware` |
+| `util-linux` | `lsns` `nsenter` `setpriv` `unshare` | `isolation-from-scratch` |
+| `util-linux` | `mcookie` | `time-locales-and-desktops` |
+| `util-linux` | `more` | `getting-started` |
+| `util-linux` | `namei` `runuser` `su` | `users-and-permissions` |
+| `util-linux` | `readprofile` `rtcwake` | out of scope: drives hardware no node or VM has |
+| `util-linux` | `sulogin` | `boot-and-recovery` |
+| `vim` | `ex` `rview` `rvim` `vi` `view` `vim` `vim.basic` `vimdiff` | `editors-and-terminals` |
+| `vim-common` | `helpztags` | `editors-and-terminals` |
+| `vim-runtime` | `vimtutor` | `editors-and-terminals` |
+| `wget` | `wget` | `network-troubleshooting` |
+| `xz-utils` | `lzcat` `lzcmp` `lzdiff` `lzegrep` `lzfgrep` `lzgrep` `lzless` `lzma` `lzmainfo` `lzmore` `unlzma` `unxz` `xz` `xzcat` `xzcmp` `xzdiff` `xzegrep` `xzfgrep` `xzgrep` `xzless` `xzmore` | `files-and-directories` |
+| `zip` | `zip` `zipcloak` `zipnote` `zipsplit` | `files-and-directories` |
+| `zsh` | `rzsh` `zsh` `zsh5` | `getting-started` |
+| `zstd` | `pzstd` `unzstd` `zstd` `zstdcat` `zstdgrep` `zstdless` `zstdmt` | `files-and-directories` |
+
+## Commands no node has yet
+
+Programs the course teaches or leaves out that no node has yet: the base image does not install
+them, and the add-on that does is not built yet. Each row moves to the table above when
+`bun tools/coverage.ts commands` finds its program in a node's inventory.
+
+| Package | Commands | Module or exclusion |
+| --- | --- | --- |
+| `dirmngr` | `dirmngr` `dirmngr-client` | `cryptography` |
+| `git-filter-repo` | `git-filter-repo` | out of scope: taught by the Git course |
+| `git-lfs` | `git-lfs` | out of scope: taught by the Git course |
+| `gpg` | `gpg` | `cryptography` |
+| `gpg-agent` | `gpg-agent` | `cryptography` |
+| `gpgconf` | `gpg-connect-agent` `gpgconf` | `cryptography` |
+| `gpgsm` | `gpgsm` | `cryptography` |
+| `openssh-client` | `scp` `sftp` `ssh` `ssh-add` `ssh-agent` `ssh-argv0` `ssh-copy-id` `ssh-keygen` `ssh-keyscan` | `ssh` |
+| `openssh-server` | `sshd` | `ssh` |
+| `patch` | `patch` | `files-and-directories` |
+| `perl-openssl-defaults` | `dh_perl_openssl` | out of scope: a packaging helper for package maintainers' scripts; building packages is a follow-up |
+| `pinentry-curses` | `pinentry` `pinentry-curses` | `cryptography` |
+| `python3-dulwich` | `dul-receive-pack` `dul-upload-pack` `dulwich` | out of scope: taught by the Git course |
 | `systemd` | `busctl` `kernel-install` `systemd-detect-virt` `systemd-firstboot` `systemd-id128` `systemd-machine-id-setup` | `kernel-and-hardware` |
 | `systemd` | `hostnamectl` `networkctl` | `interfaces-and-configuration` |
 | `systemd` | `journalctl` `loginctl` | `logs` |
@@ -865,38 +925,4 @@ group.
 | `systemd` | `systemd-inhibit` | `boot-and-recovery` |
 | `systemd` | `systemd-mount` `systemd-umount` | `disks-and-filesystems` |
 | `systemd` | `systemd-path` | `files-and-directories` |
-| `sysvinit-utils` | `pidof` | `processes` |
-| `sysvinit-utils` | `fstab-decode` | `disks-and-filesystems` |
-| `sysvinit-utils` | `killall5` | `boot-and-recovery` |
-| `tar` | `tar` | `files-and-directories` |
-| `tar` | `rmt` `rmt-tar` `tarcat` | `backup-and-recovery` |
-| `tree` | `tree` | `getting-started` |
 | `ucf` | `ucf` `ucfq` `ucfr` | `software-and-packages` |
-| `unzip` | `funzip` `unzip` `unzipsfx` `zipgrep` `zipinfo` | `files-and-directories` |
-| `util-linux` | `choom` `uclampset` `zramctl` | `performance-and-capacity` |
-| `util-linux` | `chrt` `ionice` `prlimit` `setsid` `taskset` | `processes` |
-| `util-linux` | `dmesg` | `logs` |
-| `util-linux` | `fallocate` `findmnt` `lsblk` `mountpoint` `partx` `blkid` `findfs` `fsck` `mkfs` `mkswap` `swaplabel` `wipefs` | `disks-and-filesystems` |
-| `util-linux` | `flock` `logger` | `automation` |
-| `util-linux` | `getopt` | `scripting-in-depth` |
-| `util-linux` | `hardlink` `whereis` | `files-and-directories` |
-| `util-linux` | `ipcmk` `ipcrm` `ipcs` `lsipc` `lslocks` | `inside-a-process` |
-| `util-linux` | `linux32` `linux64` `setarch` | out of scope: no task a working administrator does needs it |
-| `util-linux` | `lscpu` | `kernel-and-hardware` |
-| `util-linux` | `lsns` `nsenter` `setpriv` `unshare` | `isolation-from-scratch` |
-| `util-linux` | `mcookie` | `time-locales-and-desktops` |
-| `util-linux` | `more` | `getting-started` |
-| `util-linux` | `namei` `su` `runuser` | `users-and-permissions` |
-| `util-linux` | `setterm` `agetty` `getty` | `editors-and-terminals` |
-| `util-linux` | `blkdiscard` `blockdev` `fstrim` | `advanced-storage` |
-| `util-linux` | `fsfreeze` | `backup-and-recovery` |
-| `util-linux` | `readprofile` `rtcwake` | out of scope: drives hardware no node or VM has |
-| `util-linux` | `sulogin` | `boot-and-recovery` |
-| `vim` | `rview` `rvim` `vim.basic` | `editors-and-terminals` |
-| `vim-common` | `helpztags` | `editors-and-terminals` |
-| `vim-runtime` | `vimtutor` | `editors-and-terminals` |
-| `wget` | `wget` | `network-troubleshooting` |
-| `xz-utils` | `lzcat` `lzcmp` `lzdiff` `lzegrep` `lzfgrep` `lzgrep` `lzless` `lzma` `lzmainfo` `lzmore` `unlzma` `unxz` `xz` `xzcat` `xzcmp` `xzdiff` `xzegrep` `xzfgrep` `xzgrep` `xzless` `xzmore` | `files-and-directories` |
-| `zip` | `zip` `zipcloak` `zipnote` `zipsplit` | `files-and-directories` |
-| `zsh` | `rzsh` `zsh` `zsh5` | `getting-started` |
-| `zstd` | `pzstd` `unzstd` `zstd` `zstdcat` `zstdgrep` `zstdless` `zstdmt` | `files-and-directories` |

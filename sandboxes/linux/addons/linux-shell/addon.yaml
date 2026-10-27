@@ -1,0 +1,55 @@
+name: linux-shell
+title: Shell tools
+description: >-
+  What the Linux course's shell and scripting lessons use beside the base: Vim as `vi` and `vim`
+  in place of Neovim, which stays as `nvim`; tmux and GNU screen; ShellCheck; `bc` and gawk;
+  bzip2 and cpio; the ACL and extended-attribute tools; and plocate. Like every add-on it stays on
+  the node after the course, so `vi` opens Vim in the other courses too. About 35 MB on disk.
+install: |
+  echo "Installing the terminal multiplexers, ShellCheck and the file tools"
+  # Bash, Vim, Neovim, nano, less and the man pages are in the base already. These are what the
+  # shell and scripting parts teach that it does not have: tmux and screen for the terminals
+  # lesson, ShellCheck for the scripting modules, bc for arithmetic past the shell's integers,
+  # gawk for the awk extensions the text lessons show (it answers to awk once installed, as on
+  # most distributions, with mawk still there by name), bzip2 and cpio for the archive lessons,
+  # acl and attr for getfacl, setfacl, getfattr and setfattr, and plocate for locate and updatedb.
+  # plocate's install makes a group of its own, which is why adduser comes in with it
+  packages install tmux screen shellcheck bc gawk bzip2 cpio acl attr plocate
+  # Vim and Neovim give vi, vim, view, ex and vimdiff the same priority, so whichever holds a name
+  # keeps it, and in the base that is Neovim. LPI's objectives and the editor lessons teach Vim, so
+  # the five go to vim.basic by hand: a manual choice no package upgrade turns back. rvim and rview
+  # have no Neovim alternative and are Vim already
+  for n in vi vim view ex vimdiff; do update-alternatives --set "$n" /usr/bin/vim.basic; done
+remove: |
+  packages remove tmux screen shellcheck bc gawk bzip2 cpio acl attr plocate
+  # back to Neovim and to automatic mode, as the base has them: --auto alone keeps vim.basic, since
+  # on a tie apt's alternatives stay with the one chosen
+  for n in vi vim; do update-alternatives --set "$n" /usr/bin/nvim; done
+  for n in view ex vimdiff; do update-alternatives --set "$n" "/usr/libexec/neovim/$n"; done
+  for n in vi vim view ex vimdiff; do update-alternatives --auto "$n"; done
+  # plocate's purge leaves the group its install made, as Debian's packages do, and the file of
+  # permission overrides its install started, empty
+  if getent group plocate >/dev/null; then groupdel plocate; fi
+  if [ ! -s /var/lib/dpkg/statoverride ]; then rm -f /var/lib/dpkg/statoverride; fi
+  # apt depends on base-passwd or adduser, and its autoremove keeps every installed member of such
+  # a pair, so the adduser plocate pulled in outlives it. It goes when apt brought it for another
+  # package and purging it would take nothing else with it
+  if [ "$(apt-mark showauto adduser)" = adduser ] \
+    && [ "$(apt-get -s purge adduser | grep -c -E '^(Purg|Remv) ')" = 1 ]; then
+    apt-get purge -y -q adduser
+  fi
+ready: { run: 'test "$(readlink -f /etc/alternatives/vim)" = /usr/bin/vim.basic && tmux -V', timeout: 60 }
+reset: |
+  # The shell lessons edit the learner's startup files and leave history, an editor's state and a
+  # multiplexer's config outside ~/lab, where the base's reset does not reach. Every lesson starts
+  # from the dotfiles a new account gets, which are what the first module reads
+  install -o learner -g learner -m 644 /etc/skel/.bashrc /etc/skel/.profile /etc/skel/.bash_logout /home/learner/
+  cd /home/learner && rm -rf .bash_history .inputrc .vimrc .vim .viminfo .tmux.conf .screenrc \
+    .nanorc .selected_editor .ssh .gnupg
+  # a permissions lesson may leave a file in the home that root owns, or change the home's mode
+  chown -R learner:learner /home/learner
+  chmod 750 /home/learner
+  # topologies in the node are built wholly inside network namespaces, their bridges and veth
+  # pairs too, so deleting the namespaces takes every link a lesson made. The image has none, and
+  # Docker keeps its own under /run/docker/netns, where `ip netns` does not look
+  ip -all netns delete

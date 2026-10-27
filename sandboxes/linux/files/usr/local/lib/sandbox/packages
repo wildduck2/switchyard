@@ -31,7 +31,6 @@ case "${1:-}" in
     shift
     # only the ones dpkg knows: purging a package that was never installed is an error
     set -- $(dpkg-query -W -f='${Package} ${db:Status-Status}\n' "$@" 2>/dev/null | awk '$2 != "not-installed" {print $1}')
-    if [ "$#" -eq 0 ]; then rm -f "$mine"; exit 0; fi
     # the claims of the add-ons that are still on, this one's being on its way out
     others=''
     for f in "$state"/*; do
@@ -39,6 +38,9 @@ case "${1:-}" in
       others="$others $(tr '\n' ' ' <"$f")"
     done
     rm -f "$mine"
+    # with the last claim the folders the install made go too, so a node no add-on is on has none
+    rmdir "$state" "${state%/*}" 2>/dev/null || :
+    [ "$#" -gt 0 ] || exit 0
     kept=''
     going=''
     for p in "$@"; do

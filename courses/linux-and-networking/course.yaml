@@ -19,9 +19,11 @@ description: >-
   file sharing, mail, LDAP, SSH, firewalls and VPNs. Every lesson explains one idea, shows it on a
   real machine, then checks that you can do it yourself. Each module ends with an exam: a timed
   theory part and a practical part graded in the sandbox.
-# one node, and two for the modules whose services talk across machines. The course's add-ons
-# (§5 of the design) do not exist yet: each module names its own as they are built
-sandbox: { profile: linux, nodes: 1 }
+# one node, and two for the modules whose services talk across machines. Every terminal opens
+# Bash, the shell the course teaches, and linux-shell is on in every module: it holds the shell
+# tools and the course's reset for the node. Each module adds the rest of the design's add-ons
+# (§5) as they are built
+sandbox: { profile: linux, nodes: 1, shell: bash, addons: [linux-shell] }
 resources:
   - title: "The Linux man-pages project"
     url: https://man7.org/linux/man-pages/
