@@ -259,6 +259,15 @@ it("gives the linux base the Docker add-on: the pinned engine and extension, hel
   expect(json("usr/local/share/sandbox/vscode/docker.json")).toEqual({ "docker.lsp.telemetry": "off" })
 })
 
+it("ships every add-on's programs executable", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const programs = l.addons.flatMap((la) =>
+    la.files.filter((f) => f.name.startsWith("usr/local/bin/")).map((f) => `${la.addon.name} ${f.name} ${f.mode.toString(8)}`),
+  )
+  expect(programs).toContain("linux-lab usr/local/bin/lab 755")
+  for (const p of programs) expect(p).toEndWith(" 755")
+})
+
 it("writes every add-on's scripts as plain sh and its settings as JSON, and the clean test skips the folders that change on their own", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
   expect(l.addons.map((a) => a.addon.name)).toEqual(["docker", "docker-tools", "git", "linux-lab", "linux-shell", "rust", "sql"])
