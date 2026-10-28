@@ -753,7 +753,7 @@ Conf postgresql-client-17 (17.11-1.pgdg26.04+2 PostgreSQL for Debian/Ubuntu repo
 Conf postgresql-17 (17.11-1.pgdg26.04+2 PostgreSQL for Debian/Ubuntu repository:resolute-pgdg [arm64])
 ```
 
-The first four lines are `apt` telling you it is pretending, and the rest is what it would do: two packages from the PGDG repository, installed and then configured. Configuring `postgresql-17` would run the same `postinst` as before, which would create a `17/main` cluster, and because 5432 is taken it would pick 5433.
+The first four lines are `apt` telling you it is pretending, and the rest is what it would do: two packages from the PGDG repository, installed and then configured. Configuring `postgresql-17` would run the same `postinst` as before, and that `postinst` would create no cluster at all: `create_main_cluster` returns early if any cluster already exists and again if the version being configured is not the newest major installed, and both of those are true here. Installing an older major beside a working one gives you its programs in `/usr/lib/postgresql/17/bin` and nothing running, which is exactly what you want when the reason for installing it is an upgrade.
 
 Upgrading, on the other hand, would replace what you have.
 
