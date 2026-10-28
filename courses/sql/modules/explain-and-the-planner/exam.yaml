@@ -1,0 +1,922 @@
+id: explain-and-the-planner-exam
+title: "[[explain-and-the-planner]] exam: the plan, the measurement, and the numbers behind both"
+intro: |
+  Questions on reading a plan tree and the two costs on every node, on running the statement and comparing the estimate with the measurement, on the buffer counts that say what the work really was, on the six scan nodes and the four join nodes and what a sort or an aggregate does when it runs out of memory, on where a row estimate comes from and what ANALYZE collected to produce it, on the statistics object you create by hand for columns that go together, on the five settings the whole cost model is made of, on the switches that show you the runner-up plan, on the five custom plans and the one generic plan of a prepared statement, and on the module that logs the plan of a statement that has already run. Fifteen drawn per attempt.
+
+  The practical part asks you to read a plan and then measure it, to find the join plan the planner reached for second, to fix a two column estimate with a statistics object, and to reproduce a cost by hand before flipping a plan with one setting and watching a prepared statement go generic.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-pl-cost-units
+    question: "What is a cost unit in a plan?"
+    options:
+      - text: An arbitrary unit whose size is whatever one sequential page read costs on your machine, so only ratios between costs mean anything
+        correct: true
+      - Milliseconds of expected execution time
+      - Pages the node will read
+      - Rows the node will produce
+    explain: "Halving every cost setting halves every cost in every plan and changes no decision, which is what it means to say the units are arbitrary."
+  - id: e-pl-two-costs
+    question: "A node says cost=0.29..11.29. What are those two numbers?"
+    options:
+      - text: The cost paid before the node can emit its first row, and the cost of running it to completion
+        correct: true
+      - The best case and the worst case
+      - The cost of the node and the cost of the whole plan
+      - The cost at the default settings and the cost at yours
+    explain: "A startup cost that is a large share of the total is why a LIMIT can change which plan wins."
+  - id: e-pl-rows-estimate
+    question: "What does rows= on a node mean in a plan taken without ANALYZE?"
+    options:
+      - text: The number of rows the planner estimates that node will emit
+        correct: true
+      - The number of rows the node read from its input
+      - The number of rows in the table
+      - The number of rows the node emitted when the statement last ran
+    explain: "Every cost above the node is computed from that number, which is why a wrong estimate low in the tree produces a wrong plan shape above it."
+  - id: e-pl-explain-executes
+    question: "What does plain EXPLAIN, with no options, actually do?"
+    options:
+      - text: It plans the statement and prints the plan without executing it
+        correct: true
+      - It executes the statement and discards the rows
+      - It executes the statement inside a transaction it rolls back
+      - It reads the plan out of the plan cache
+    explain: "Nothing is executed, which is also why no measurement appears anywhere in the output."
+  - id: e-pl-reading-order
+    question: "In which order do the nodes of a plan tree do their work?"
+    options:
+      - text: The most deeply indented nodes start first and feed their parents, and a parent cost includes its children
+        correct: true
+      - Top to bottom, as printed
+      - Left to right across each level
+      - In the order the tables appear in the statement
+    explain: "The printed order is the tree, not the schedule. Reading it inside out is the first skill the module teaches."
+  - id: e-pl-width
+    question: "What is width= on a plan node?"
+    options:
+      - text: The estimated average size in bytes of one output row of that node
+        correct: true
+      - The number of columns the node outputs
+      - The page size
+      - The width of the widest column in the table
+    explain: "It is an estimate from the column statistics, and it is what the planner multiplies by the row count to decide whether a sort will fit in memory."
+  - id: e-pl-analyze-runs-it
+    question: "You want the measurements for a DELETE. What do you do?"
+    options:
+      - text: Wrap the EXPLAIN ANALYZE in a transaction and roll it back, because ANALYZE really runs the statement
+        correct: true
+      - Use EXPLAIN ANALYZE, which does not apply changes
+      - Use plain EXPLAIN, which gives measurements for writing statements
+      - Nothing special, because PostgreSQL refuses to measure a writing statement
+    explain: "ANALYZE executes the statement. For anything that writes, the transaction and the rollback are not optional."
+  - id: e-pl-loops
+    question: "A node says actual rows=20.00 loops=5000. How many rows did it produce in total?"
+    options:
+      - text: About one hundred thousand, because the row count is per loop
+        correct: true
+      - Twenty
+      - Five thousand
+      - It cannot be worked out from those two numbers
+    explain: "Everything on a node run more than once is per loop, which is the single most misread number in a measured plan."
+  - id: e-pl-planning-vs-execution
+    question: "A plan reports Planning Time of 48 ms and Execution Time of 2 ms. What does that suggest?"
+    options:
+      - text: The statement is cheap to run and expensive to plan, which is the case a prepared statement is for
+        correct: true
+      - The table needs vacuuming
+      - The estimate is wrong
+      - The server is short of shared buffers
+    explain: "Planning cost is real cost. A query with many joins can take longer to plan than to run, which is what the collapse limits and the plan cache are about."
+  - id: e-pl-timing-off
+    question: "What does the timing option switched off remove from a measured plan, and what does it keep?"
+    options:
+      - text: It removes the per node times and keeps the row counts, the loop counts and the buffer numbers
+        correct: true
+      - It removes everything ANALYZE adds
+      - It removes the buffer numbers and keeps the times
+      - It removes the planning time line only
+    explain: "Reading the clock twice per node is the expensive half of instrumentation, so this is the setting that makes measurement affordable."
+  - id: e-pl-summary-off
+    question: "What does the summary option switched off remove?"
+    options:
+      - text: The planning time and execution time lines at the bottom of the plan
+        correct: true
+      - The buffer numbers
+      - The trigger timings
+      - The whole plan apart from the first node
+    explain: "It is how a measured plan is made reproducible, because those two lines are different on every run."
+  - id: e-pl-estimate-vs-actual
+    question: "A scan estimates 1 row and produces 100,000. Where should you look first?"
+    options:
+      - text: At the statistics behind the estimate, because every plan choice above that node was made from the wrong number
+        correct: true
+      - At the node itself, because it is the slow one
+      - At work_mem, because the node spilled
+      - At the index, because it is missing
+    explain: "A bad plan is nearly always a bad estimate that the planner then reasoned from correctly."
+  - id: e-pl-hit-vs-read
+    question: "In a plan, what is the difference between a shared hit and a shared read?"
+    options:
+      - text: A hit is a page found in shared buffers, and a read is a page the server had to ask the operating system for
+        correct: true
+      - A hit is a page read from disk and a read is a page read from memory
+      - A hit is a row found and a read is a row discarded
+      - A hit is a page read once and a read is a page read twice
+    explain: "A read is not necessarily a disk read, because the operating system cache may well have served it."
+  - id: e-pl-buffer-unit
+    question: "What is a buffer number in a plan counting?"
+    options:
+      - text: Pages, each one the block size of the cluster
+        correct: true
+      - Rows
+      - Bytes
+      - Index entries
+    explain: "Multiplying the count by the block size is how a buffer number becomes an amount of data."
+  - id: e-pl-dirtied
+    question: "What does a dirtied count on a read only query mean?"
+    options:
+      - text: The query set hint bits or froze tuples, which is a write caused by reading
+        correct: true
+      - The query modified rows
+      - The pages were evicted
+      - The planner changed its mind halfway through
+    explain: "The first read of a page after a write often writes to it, which is why the first run of a query can be the expensive one."
+  - id: e-pl-temp-buffers
+    question: "A plan reports temp read and temp written. What happened?"
+    options:
+      - text: A node needed more memory than work_mem allowed and spilled to temporary files
+        correct: true
+      - The query created a temporary table
+      - The server ran out of shared buffers
+      - The statement was logged to a temporary file
+    explain: "Those two counters are the measurement behind a sort or a hash that says Disk rather than Memory."
+  - id: e-pl-buffers-over-timings
+    question: "Why are buffer counts better than node times for comparing two plans?"
+    options:
+      - text: Buffers count the work done, which is the same on a warm cache and a cold one, while times vary with the cache and the load
+        correct: true
+      - Buffers are measured more precisely
+      - Buffers include planning and times do not
+      - Times are only available with the timing option on
+    explain: "A plan cost is a prediction and a time is a measurement of one run, while a buffer count is the work itself."
+  - id: e-pl-rows-removed
+    question: "A Seq Scan reports Rows Removed by Filter of 199,999. What does that tell you?"
+    options:
+      - text: The scan read every row and threw almost all of them away, which is the argument for an index on the filtered column
+        correct: true
+      - The rows were deleted
+      - The rows were not visible to the transaction
+      - The filter was applied by the index
+    explain: "It is the clearest signal in a plan that the condition is selective and the access method is not using it."
+  - id: e-pl-index-only
+    question: "What makes an Index Only Scan different from an Index Scan?"
+    options:
+      - text: It answers from the index alone, which it can do only where the visibility map says the page is all visible
+        correct: true
+      - It uses a different kind of index
+      - It can only serve equality conditions
+      - It never needs the index to be analyzed
+    explain: "The Heap Fetches line is how many rows it had to open the table for anyway, and a non-zero value is usually a vacuum away from zero."
+  - id: e-pl-bitmap-why
+    question: "Why does a bitmap scan exist when there is already an index scan?"
+    options:
+      - text: It collects the page numbers first and then reads those pages in physical order, which is cheaper than jumping around for many rows
+        correct: true
+      - It can serve conditions an index scan cannot
+      - It does not need an index
+      - It avoids reading the table at all
+    explain: "The cost of jumping around is random_page_cost, which is why the choice between the two is so sensitive to that setting."
+  - id: e-pl-recheck
+    question: "What does a Recheck Cond on a Bitmap Heap Scan mean?"
+    options:
+      - text: The bitmap became lossy and holds pages rather than rows, so the condition is tested again on every row of those pages
+        correct: true
+      - The index was corrupt and the condition had to be verified
+      - The condition could not be pushed into the index
+      - The scan ran twice
+    explain: "A bitmap turns lossy when it outgrows work_mem, so the recheck is a memory symptom as much as a plan one."
+  - id: e-pl-heap-fetches
+    question: "An Index Only Scan reports Heap Fetches of 40,000. What is the usual fix?"
+    options:
+      - text: Vacuum the table, so the visibility map marks the pages all visible
+        correct: true
+      - Reindex the table
+      - Raise work_mem
+      - Add the fetched columns to the index
+    explain: "The index was able to answer, but the server could not trust it without checking visibility, which the visibility map is there to avoid."
+  - id: e-pl-cond-vs-filter
+    question: "On an Index Scan, what is the difference between an Index Cond and a Filter?"
+    options:
+      - text: The index condition narrows what the index walk reads, and the filter is applied to rows the walk already produced
+        correct: true
+      - There is no difference, only a naming convention per node type
+      - A filter is evaluated by the index and a condition by the table
+      - A filter means the index is unusable
+    explain: "A condition that lands in the filter rather than the index condition is doing none of the work you built the index for."
+  - id: e-pl-nested-loop
+    question: "What is the cost shape of a nested loop join?"
+    options:
+      - text: The inner side is run once per outer row, so it wins when the outer side is small and the inner lookup is cheap
+        correct: true
+      - Both sides are read once and matched in memory
+      - Both sides must be sorted first
+      - The smaller side is hashed and the larger scanned
+    explain: "It is the only join that can start returning rows immediately, and the only one whose cost grows with the outer row count without limit."
+  - id: e-pl-hash-join
+    question: "Which side of a hash join is the hash table built on?"
+    options:
+      - text: The side the planner thinks is smaller, which is the one printed under the Hash node
+        correct: true
+      - The left side as written in the statement
+      - The side with the index
+      - The side with fewer columns
+    explain: "If the estimate for that side is wrong, the hash table does not fit and the join spills into batches."
+  - id: e-pl-merge-join
+    question: "What does a merge join require of its inputs?"
+    options:
+      - text: Both sorted on the join key, which it gets either from an index or from a sort node underneath
+        correct: true
+      - Both hashed on the join key
+      - One side indexed and the other not
+      - Both sides to fit in work_mem
+    explain: "It is the join that becomes free when the data is already in order, which is why it appears over index scans so often."
+  - id: e-pl-memoize
+    question: "What does a Memoize node above the inner side of a nested loop do?"
+    options:
+      - text: It caches the inner results per key so a repeated outer value does not repeat the lookup
+        correct: true
+      - It sorts the inner side
+      - It builds a hash table for the join
+      - It remembers the plan for the next execution
+    explain: "It makes a nested loop viable where the outer side has many duplicate keys, and its hit and miss counts tell you whether it paid."
+  - id: e-pl-hash-batches
+    question: "A hash join reports Batches of 8. What does that mean?"
+    options:
+      - text: The hash table did not fit in work_mem, so both sides were partitioned and written to temporary files
+        correct: true
+      - Eight workers ran the join
+      - The join ran eight times
+      - Eight rows matched per bucket on average
+    explain: "One batch is the good case. More than one is the measurement that says the build side estimate or work_mem was wrong."
+  - id: e-pl-full-outer
+    question: "Which join methods can serve a FULL OUTER JOIN?"
+    options:
+      - text: Hash and merge, because a nested loop cannot produce the unmatched rows of its inner side
+        correct: true
+      - All three
+      - Nested loop only
+      - Merge only
+    explain: "It is one of the few places where the shape of the statement removes a join method from consideration outright."
+  - id: e-pl-sort-method
+    question: "A Sort node says Sort Method of external merge and Disk. What is the first thing to try?"
+    options:
+      - text: Raise work_mem for that session or that statement
+        correct: true
+      - Add an index on the sort key
+      - Lower random_page_cost
+      - Reindex the table
+    explain: "An index on the sort key is the better long term answer, because then there is no sort node at all, but work_mem is the one that changes the next run."
+  - id: e-pl-hash-vs-group-aggregate
+    question: "When does the planner choose a GroupAggregate over a HashAggregate?"
+    options:
+      - text: When the input is already sorted on the grouping columns, or when the hash table would not fit in memory
+        correct: true
+      - When there are more than a thousand groups
+      - When the aggregate is count rather than sum
+      - When the table has no index
+    explain: "A group aggregate needs its input in order and uses almost no memory, while a hash aggregate needs no order and holds every group."
+  - id: e-pl-incremental-sort
+    question: "What is an Incremental Sort for?"
+    options:
+      - text: Input already sorted on the first columns of the sort key, so only each group has to be sorted on the rest
+        correct: true
+      - Sorting in the background while rows are returned
+      - Sorting a table one page at a time
+      - Sorting only the rows a LIMIT asks for
+    explain: "It is what makes a two column ORDER BY cheap over an index on only the first of them."
+  - id: e-pl-distinct-nodes
+    question: "Which two nodes can implement DISTINCT?"
+    options:
+      - text: A Unique node over sorted input, and a HashAggregate
+        correct: true
+      - A Unique node and a Materialize node
+      - A HashAggregate and a Memoize node
+      - A Sort node alone
+    explain: "It is the same choice as grouping, because distinct is grouping by every output column."
+  - id: e-pl-work-mem-scope
+    question: "A plan has three sort nodes and work_mem is 4MB. How much memory may the statement use for sorting?"
+    options:
+      - text: Up to 4MB per node, so up to 12MB in this plan
+        correct: true
+      - 4MB in total
+      - 4MB per statement per session
+      - 12MB, because the setting is multiplied by the node count by the planner
+    explain: "The limit is per node, which is why a setting that looks modest can be multiplied by a complicated plan and again by every connection."
+  - id: e-pl-mcv-equality
+    question: "Where does the row estimate for an equality on a value that is in the most common values list come from?"
+    options:
+      - text: The frequency stored beside that value, multiplied by the table row count
+        correct: true
+      - The row count divided by the distinct count
+      - The histogram
+      - A fixed default of one in two hundred
+    explain: "That is why an estimate for a common value is exact while the estimate for a rare one is an average."
+  - id: e-pl-leftover
+    question: "How is an equality on a value that is not in the most common values list estimated?"
+    options:
+      - text: The frequency left over after the listed values, divided by the number of distinct values not in the list
+        correct: true
+      - As one row
+      - From the histogram bucket the value falls in
+      - As the row count divided by the distinct count of the whole column
+    explain: "Every unlisted value gets the same answer, which is why one flat estimate for many different values is the signature of a list that is too short."
+  - id: e-pl-independence
+    question: "Two conditions on two columns are combined by the planner how, by default?"
+    options:
+      - text: Their selectivities are multiplied, which assumes the columns are independent
+        correct: true
+      - The smaller selectivity is used
+      - They are added
+      - The planner samples the table to find out
+    explain: "When the columns are correlated that multiplication is wrong by exactly the factor of their dependence, which is what a statistics object fixes."
+  - id: e-pl-histogram
+    question: "Which statistic answers a range condition?"
+    options:
+      - text: The histogram, whose bounds hold equal numbers of rows between them
+        correct: true
+      - The most common values list
+      - The distinct count
+      - The correlation
+    explain: "The most common values are removed before the histogram is built, so the two statistics describe different parts of the column."
+  - id: e-pl-function-selectivity
+    question: "Why is the estimate for a condition such as lower(name) = 'x' usually far out?"
+    options:
+      - text: The statistics describe the column and not the expression, so the planner falls back to a default selectivity
+        correct: true
+      - Functions are always estimated as one row
+      - The planner cannot use an index on an expression
+      - The function is evaluated after the estimate is made
+    explain: "An expression index or a statistics object on the expression both give the expression statistics of its own."
+  - id: e-pl-negative-ndistinct
+    question: "A column statistic reports n_distinct of -0.5. What does the negative sign mean?"
+    options:
+      - text: The distinct count is a fraction of the row count, here half of it, so it keeps up as the table grows
+        correct: true
+      - The statistic is stale
+      - The column is mostly null
+      - The count could not be estimated
+    explain: "It is also the form to use when you set the statistic by hand on a growing table."
+  - id: e-pl-sample-size
+    question: "How many rows does ANALYZE read?"
+    options:
+      - text: Three hundred times the largest statistics target among the columns being analyzed
+        correct: true
+      - Every row of the table
+      - One per cent of the table
+      - Thirty thousand rows, always
+    explain: "One column raised to ten thousand therefore makes ANALYZE read three million rows for every column of the table."
+  - id: e-pl-default-target
+    question: "What does the default statistics target of 100 buy you?"
+    options:
+      - text: A sample of thirty thousand rows and at most a hundred values in the most common values list
+        correct: true
+      - A sample of a hundred rows
+      - A hundred histogram buckets and no most common values list
+      - A hundred per cent of the table
+    explain: "Both numbers matter, because the sample is why statistics on a large table are approximate and the list length is why some columns need a higher target."
+  - id: e-pl-target-ceiling
+    question: "You set a statistics target of 50,000 on a column. What happens?"
+    options:
+      - text: A warning, the value is lowered to the ceiling of ten thousand, and the command succeeds
+        correct: true
+      - An error, and the command fails
+      - The value is accepted as given
+      - The value is accepted and ignored by ANALYZE
+    explain: "Ten thousand is the maximum, so there is no way to keep more than ten thousand values in the list."
+  - id: e-pl-target-takes-effect
+    question: "You raise a column statistics target. When do the estimates change?"
+    options:
+      - text: At the next ANALYZE of that column, because the target is only ever read by ANALYZE
+        correct: true
+      - Immediately
+      - At the next statement that uses the column
+      - At the next server restart
+    explain: "Until then the column keeps whatever statistics it has, collected at whatever target produced them."
+  - id: e-pl-never-analyzed
+    question: "A restored table has never been analyzed. What does the planner do?"
+    options:
+      - text: It takes the row count from the file size and estimates every condition from a built in default selectivity
+        correct: true
+      - It refuses to plan the query
+      - It analyzes the table first
+      - It assumes one row
+    explain: "The recorded row count is minus one, which means not known rather than zero, and the estimate from the file size is usually about right while every condition estimate is not."
+  - id: e-pl-autovacuum-analyze
+    question: "What does autovacuum do about statistics?"
+    options:
+      - text: It runs ANALYZE when a table has changed enough, using the same targets as a manual ANALYZE
+        correct: true
+      - Nothing, because ANALYZE is always manual
+      - It raises the statistics target on busy columns
+      - It analyzes every table on a fixed schedule
+    explain: "What it will not do is react instantly after a bulk load, and it skips tables where autovacuum is switched off."
+  - id: e-pl-create-statistics-empty
+    question: "You create a statistics object and the estimate does not move. Why?"
+    options:
+      - text: CREATE STATISTICS creates an empty object, and the next ANALYZE is what fills it
+        correct: true
+      - The object needs an index to go with it
+      - The object only applies to new rows
+      - The planner caches the old estimate until the session ends
+    explain: "This catches everybody once, and it is the first thing to check when a statistics object appears to have done nothing."
+  - id: e-pl-which-kind
+    question: "Which kind of extended statistic fixes a range condition combined with an equality?"
+    options:
+      - text: The multivariate most common values list, because it holds real combinations with real frequencies
+        correct: true
+      - Functional dependencies
+      - Distinct counts
+      - Any of the three
+    explain: "Functional dependencies correct equality conditions and nothing else, and distinct counts are for grouping."
+  - id: e-pl-ndistinct-kind
+    question: "A GROUP BY over two correlated columns estimates far too many groups. Which kind of extended statistic fixes it?"
+    options:
+      - text: Distinct counts
+        correct: true
+      - Functional dependencies
+      - The most common values list
+      - An expression statistic
+    explain: "The grouping estimate is the product of the per column distinct counts until an object measures the combinations."
+  - id: e-pl-base-frequency
+    question: "In a multivariate most common values list, what is the base frequency beside each frequency?"
+    options:
+      - text: What the planner would have calculated by multiplying the two columns own frequencies, so the ratio of the two is how wrong the old estimate was
+        correct: true
+      - The frequency in the sample rather than the table
+      - The frequency of the least common of the two values
+      - The frequency before the last ANALYZE
+    explain: "It is the most useful number in the view for diagnosing a live system, because it measures the dependence directly."
+  - id: e-pl-dependency-degree
+    question: "A dependency degree of 1 between two columns means what?"
+    options:
+      - text: Knowing the first column is always enough to know the second
+        correct: true
+      - The two columns are identical
+      - The columns are independent
+      - There is one distinct combination
+    explain: "The degree is the fraction of rows where that holds, and the reverse direction is recorded separately or not at all."
+  - id: e-pl-statistics-limits
+    question: "Which of these is true of a statistics object?"
+    options:
+      - text: It covers one table, so it can do nothing for a join condition
+        correct: true
+      - It can span two tables if they are joined by a foreign key
+      - It is created automatically for correlated columns
+      - It can cover any number of columns
+    explain: "Eight columns is the maximum, nothing creates one for you, and a join estimate is not what it is for."
+  - id: e-pl-expression-statistics
+    question: "What is a statistics object on an expression an alternative to?"
+    options:
+      - text: An index on the expression, when all you need is the estimate and not the access path
+        correct: true
+      - A trigger that stores the expression in a column
+      - A view over the expression
+      - A check constraint on the expression
+    explain: "The index also fixes the estimate, but it costs a write on every insert and update, while the statistics object costs only the ANALYZE."
+  - id: e-pl-seq-page-cost
+    question: "Why is seq_page_cost 1 by default?"
+    options:
+      - text: It is the unit every other cost is measured against
+        correct: true
+      - Because a sequential page read takes one millisecond
+      - Because a page is one block
+      - Because the planner requires an integer there
+    explain: "Changing it alone changes the ratio to every other setting, which is the same thing as changing them all in the other direction."
+  - id: e-pl-random-page-cost
+    question: "The default random_page_cost of 4 describes what kind of storage, and what do people usually set it to instead?"
+    options:
+      - text: A spinning disk, and somewhere between 1.1 and 2 on solid state storage
+        correct: true
+      - Solid state storage, and 4 is already right for a spinning disk
+      - Network storage, and 1 for local disks
+      - Memory, and 8 for any disk
+    explain: "A value below 1 says a random page is cheaper than the page sitting next to it, which no storage does."
+  - id: e-pl-halving
+    question: "You halve every cost setting. What changes in the plans?"
+    options:
+      - text: Every cost is half what it was and no plan choice is different
+        correct: true
+      - The planner prefers sequential scans
+      - The planner prefers index scans
+      - Parallel plans become more likely
+    explain: "What a plan is sensitive to is the ratios between the settings, never their absolute size."
+  - id: e-pl-effective-cache-size
+    question: "What does effective_cache_size do?"
+    options:
+      - text: It tells the planner how much of the data it may assume is cached, and allocates nothing
+        correct: true
+      - It sets the size of shared buffers
+      - It limits the memory one query may use
+      - It reserves memory in the operating system cache
+    explain: "Its only effect is to make index scans look cheaper, which is what it should do on a machine where the data really is cached."
+  - id: e-pl-parallel-setup
+    question: "What is parallel_setup_cost?"
+    options:
+      - text: A fixed charge a parallel plan has to beat, which is why parallelism is not used where the saving is small
+        correct: true
+      - The cost of each row shipped from a worker to the leader
+      - The cost of starting the server
+      - The minimum table size for a parallel plan
+    explain: "The per row charge is a separate setting, and it is why aggregates go parallel more readily than queries that return many rows."
+  - id: e-pl-tablespace-costs
+    question: "One set of tables sits on faster storage than the rest. What can you do about the page costs?"
+    options:
+      - text: Set both page costs on that tablespace, which applies to every table in it
+        correct: true
+      - Set them per table with a storage parameter
+      - Set them per index
+      - Nothing, because they are server wide
+    explain: "A session setting has no say over a tablespace value, and resetting the tablespace option removes it again."
+  - id: e-pl-switch-off-meaning
+    question: "A query has no usable index and enable_seqscan is off. What happens?"
+    options:
+      - text: It does a sequential scan, at the usual cost, with a line in the plan saying the node was disabled
+        correct: true
+      - The query fails
+      - The planner builds a temporary index
+      - The cost of the scan is inflated so the plan is obviously wrong
+    explain: "Off is a preference and not a prohibition, and the disabled line is how you tell a plan that avoided a node from one that could not."
+  - id: e-pl-switch-count
+    question: "How many of the planner switches are off by default?"
+    options:
+      - text: Two, both of them partitionwise
+        correct: true
+      - None
+      - Four
+      - All of them
+    explain: "The partitionwise pair cost planning time on a partitioned table and only pay off when there are enough rows per partition."
+  - id: e-pl-runner-up
+    question: "What are the planner switches actually for?"
+    options:
+      - text: Turning off the node that won so you can read the cost of the plan the planner would have chosen instead
+        correct: true
+      - Forcing the plan you want in production
+      - Making a query fail fast when its plan is wrong
+      - Testing whether an index is used
+    explain: "The margin between the winner and the runner-up is the useful number, because it says whether the choice was close."
+  - id: e-pl-old-switch-behaviour
+    question: "You find an old plan with a cost of ten billion in it. What is the likely explanation?"
+    options:
+      - text: A planner switch was off on a server before version 17, which added that cost to the node rather than marking it disabled
+        correct: true
+      - The table statistics were missing
+      - The query was going to run for years
+      - The plan was taken with a broken extension loaded
+    explain: "Since version 17 the cost is left alone and the node carries a disabled line instead."
+  - id: e-pl-switch-scope
+    question: "Why does a planner switch belong in a session rather than a configuration file?"
+    options:
+      - text: Because in a configuration file it removes that plan shape from every query on the server
+        correct: true
+      - Because it is reset at the next commit
+      - Because the server refuses it in a configuration file
+      - Because it only works in a session
+    explain: "Switching off index only scans made one query seventy-five times more expensive in the model, and it would do the same to every covering index on the server."
+  - id: e-pl-hints
+    question: "What does core PostgreSQL offer in place of per-query planner hints?"
+    options:
+      - text: Nothing, so a session setting is sometimes the only lever, and hints come from an extension
+        correct: true
+      - A comment syntax the planner reads
+      - A hint clause on SELECT
+      - The INDEXED BY clause
+    explain: "The extension that adds hints is pg_hint_plan, and the INDEXED BY form is SQLite."
+  - id: e-pl-five-then-six
+    question: "How many times is a prepared statement planned with its parameter values before the server considers a generic plan?"
+    options:
+      - text: Five, and from the sixth planning it compares the generic plan against the average of those five
+        correct: true
+      - Once
+      - Ten
+      - Every time, until you change a setting
+    explain: "This is why a statement that was fast for weeks can go slow after nothing changed except a connection being reused."
+  - id: e-pl-the-allowance
+    question: "The generic plan costs slightly more than the average custom plan and is chosen anyway. Why?"
+    options:
+      - text: The comparison adds an allowance for the planning work the generic plan saves, a thousand times the per operator cost
+        correct: true
+      - The server always prefers the generic plan from the sixth execution
+      - The costs are compared only to one significant figure
+      - The generic plan is chosen at random
+    explain: "At the defaults that allowance is a quarter of a cost unit, and setting the per operator cost to zero takes it away."
+  - id: e-pl-tell-them-apart
+    question: "How do you tell a custom plan from a generic plan by looking at it?"
+    options:
+      - text: A custom plan prints the value in its conditions and a generic plan prints the parameter
+        correct: true
+      - A generic plan has no costs
+      - A custom plan has more nodes
+      - A generic plan says so in a line of its own
+    explain: "The two counters in the prepared statements view are the other way, and they say which kind a live statement is using now."
+  - id: e-pl-generic-estimate
+    question: "Where does the row estimate in a generic plan come from?"
+    options:
+      - text: The column average, the row count divided by the number of distinct values
+        correct: true
+      - The most common values list
+      - The last value the statement was executed with
+      - A default selectivity of one in two hundred
+    explain: "The planner could not look the value up, so it used the average frequency of the column instead."
+  - id: e-pl-generic-plan-option
+    question: "Which is true of the EXPLAIN option that plans a statement as if the parameters were unknown?"
+    options:
+      - text: It cannot be combined with ANALYZE, because a plan with unknown parameters cannot be executed
+        correct: true
+      - It requires the statement to be prepared first
+      - It reports the plan the statement last used
+      - It works only on a statement with no parameters
+    explain: "To measure a generic plan you prepare the statement, get it to choose one, and run EXPLAIN ANALYZE on the EXECUTE."
+  - id: e-pl-no-parameters
+    question: "A prepared statement has no parameters. When does it get a generic plan?"
+    options:
+      - text: On the first execution, because there is no value to specialise for
+        correct: true
+      - On the sixth execution, like any other
+      - Never
+      - Only if the plan cache mode is forced
+    explain: "There is only one plan to make, so the comparison has nothing to compare."
+  - id: e-pl-auto-explain-library
+    question: "How do you turn auto_explain on?"
+    options:
+      - text: Load the library, with LOAD in a session or a preload setting for every session, and then set the threshold
+        correct: true
+      - CREATE EXTENSION auto_explain
+      - Set a single configuration parameter
+      - Grant a role the right to log plans
+    explain: "It is a library rather than an extension, and loading it only makes its settings exist."
+  - id: e-pl-auto-explain-threshold
+    question: "What is the default auto_explain threshold?"
+    options:
+      - text: Minus one, which logs nothing
+        correct: true
+      - Zero, which logs everything
+      - One second
+      - Ten seconds
+    explain: "Loading the module and setting the threshold are two separate steps, and a module that logs nothing is a perfectly normal state."
+  - id: e-pl-auto-explain-level
+    question: "What does setting the auto_explain log level to notice do?"
+    options:
+      - text: Sends the plan to the client session instead of the server log
+        correct: true
+      - Logs only statements that raised a notice
+      - Reduces the detail in the logged plan
+      - Logs the plan twice
+    explain: "It is the setting that makes the module usable while you are learning it, and the setting you leave alone in production."
+  - id: e-pl-auto-explain-cost
+    question: "Which auto_explain setting costs time on statements that are never logged?"
+    options:
+      - text: The analyze setting, because it instruments every statement, and the timing part of that is the expensive half
+        correct: true
+      - The threshold, because every statement is compared against it
+      - The format, because JSON is larger
+      - None of them
+    explain: "Turning the timing setting off keeps rows, loops and buffers and removes most of the cost."
+  - id: e-pl-auto-explain-nested
+    question: "A slow query inside a function does not appear in the log. Why?"
+    options:
+      - text: Nested statements are not logged by default, so only the function call is
+        correct: true
+      - Functions are planned once and never logged
+      - The function was too fast
+      - The verbose setting is off
+    explain: "Turning nested statements on gives the inner query its own entry with its own duration, at the price of more entries per call."
+  - id: e-pl-auto-explain-sample
+    question: "What does the auto_explain sample rate apply to?"
+    options:
+      - text: Sessions, so a chosen session logs everything over the threshold and the rest log nothing
+        correct: true
+      - Statements, one in every N
+      - Rows, when a plan is measured
+      - Log entries, which are written in batches
+    explain: "A rate of one in a hundred on a statement that runs ten thousand times an hour still gives a hundred plans an hour."
+  - id: e-pl-plan-cache-mode
+    question: "A prepared statement in an application has gone generic on a skewed column and you cannot change the application. What is the fix?"
+    options:
+      - text: Force custom plans with a setting on the connection, the role or the database, so the planner behaves as if every execution were the first
+        correct: true
+      - Deallocate the statement from another session
+      - Drop and recreate the index
+      - Raise the statistics target on the column
+    explain: "The statement stays prepared and the parse work is still saved, and only the planning is paid for again."
+  - id: e-pl-plan-invalidation
+    question: "A prepared statement has settled on a generic plan and you then ANALYZE the table. What happens on the next execution?"
+    options:
+      - text: The cached plan is discarded and a new generic plan is built from the new statistics
+        correct: true
+      - It goes back to five custom plans
+      - Nothing, because a cached plan is kept for the life of the session
+      - The statement has to be prepared again by hand
+    explain: "A generic plan does follow the statistics, which is also true when an index is created or dropped or a function the query calls is replaced. What it does not follow is the parameter value."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the server back to a cluster holding only your own role and database. Each task prepares the table it needs and is graded by reading the files you leave behind.
+
+    Write every file as bare lines with no header and no row count, so `-tAq` belongs on most of these commands. Where a task asks for a node name, take the plan with `explain (costs off)` and strip the leading spaces and the arrow so the name stands on its own. Every table these tasks build has parallel workers switched off and has been analyzed at a statistics target of ten thousand, so no estimate in them is sampled.
+  tasks:
+    - id: p-read-it-then-measure-it
+      title: Read a plan, then measure it
+      goal: |
+        Work in `/home/learner/lab/exam-planner/one`. The table `xq_a` holds 200,000 rows with an index `xq_a_cust` on its customer column, four hundred rows per customer, and has been prewarmed.
+
+        Take the plan of a count of the rows where the customer is 7 with costs off, and record in `nodes.txt` the three lines of it with the leading spaces and the arrow stripped.
+
+        Measure the same statement and record in `rows.txt` two lines, the estimated row count of the scan node and then its actual row count, each exactly as the plan prints it.
+
+        Record in `fetches.txt` the value of the heap fetches line of that measured plan, and in `searches.txt` the value of its index searches line.
+      folder: /home/learner/lab/exam-planner/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-planner/one
+        rm -f /home/learner/lab/exam-planner/one/nodes.txt /home/learner/lab/exam-planner/one/rows.txt /home/learner/lab/exam-planner/one/fetches.txt /home/learner/lab/exam-planner/one/searches.txt
+        psql -q -c "set client_min_messages = warning" -c "drop table if exists xq_a" -c "create table xq_a (id bigint generated always as identity primary key, cust int not null, amount int not null, note text not null) with (parallel_workers = 0, autovacuum_enabled = off)" -c "insert into xq_a (cust, amount, note) select ((g * 7919) % 500) + 1, (g % 1000) + 1, 'row ' || g from generate_series(1, 200000) g" -c "create index xq_a_cust on xq_a (cust)" -c "set default_statistics_target = 10000" -c "vacuum (analyze) xq_a" -c "select pg_prewarm('xq_a'), pg_prewarm('xq_a_cust')" > /dev/null
+      hints:
+        - 'The estimated count is the rows= on the scan node and the actual count is the one inside the second pair of brackets, which in this version carries two decimal places.'
+        - 'Take the measured plan with timing off and summary off so nothing in it varies between runs.'
+        - 'A plan line can be reduced to its node name with one sed that strips leading spaces and then the arrow.'
+      checks:
+        - name: Three lines of plan
+          run: cd /home/learner/lab/exam-planner/one && test -s nodes.txt && cat nodes.txt
+          expect: |
+            Aggregate
+            Index Only Scan using xq_a_cust on xq_a
+            Index Cond: (cust = 7)
+        - name: The estimate and the measurement agree
+          run: cd /home/learner/lab/exam-planner/one && test -s rows.txt && cat rows.txt
+          expect: |
+            400
+            400.00
+        - name: Nothing was fetched from the table
+          run: cd /home/learner/lab/exam-planner/one && test -s fetches.txt && cat fetches.txt
+          expect: |
+            0
+        - name: And the index was descended once
+          run: cd /home/learner/lab/exam-planner/one && test -s searches.txt && cat searches.txt
+          expect: |
+            1
+      solution: |
+        cd /home/learner/lab/exam-planner/one
+        psql -tAq -c "explain (costs off) select count(*) from xq_a where cust = 7" | sed 's/^ *//; s/^-> *//' > nodes.txt
+        psql -tAq -c "explain (analyze, buffers, timing off, summary off) select count(*) from xq_a where cust = 7" > measured.txt
+        : > rows.txt
+        grep "Index Only Scan" measured.txt | sed -E 's/.*\(cost=[^)]*rows=([0-9]+) width=[0-9]+\).*/\1/' >> rows.txt
+        grep "Index Only Scan" measured.txt | sed -E 's/.*\(actual rows=([0-9.]+) loops=[0-9]+\).*/\1/' >> rows.txt
+        grep "Heap Fetches" measured.txt | sed 's/.*Heap Fetches: //' > fetches.txt
+        grep "Index Searches" measured.txt | sed 's/.*Index Searches: //' > searches.txt
+    - id: p-the-join-and-the-runner-up
+      title: The join and the runner-up
+      goal: |
+        Work in `/home/learner/lab/exam-planner/two`. The table `xq_b` holds 200,000 rows with an index `xq_b_cust` on its customer column, and `xq_c` holds the 500 customers with the customer number as its primary key.
+
+        Take the plan of a count over the two tables joined on the customer, with costs off, and record the name of the join node in `join.txt`.
+
+        Take the same plan again with hash joins switched off and record the name of the join node the planner reaches for instead in `runnerup.txt`.
+
+        With sequential scans switched off, take the plan of a count of the rows of `xq_b` whose note is the text `row 42`, and record in `disabled.txt` three lines of it with the leading spaces and the arrow stripped, starting at the scan node.
+
+        Record in `agg.txt` the name of the aggregate node in the plan of a count per amount of `xq_b`, grouped by amount.
+      folder: /home/learner/lab/exam-planner/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-planner/two
+        rm -f /home/learner/lab/exam-planner/two/join.txt /home/learner/lab/exam-planner/two/runnerup.txt /home/learner/lab/exam-planner/two/disabled.txt /home/learner/lab/exam-planner/two/agg.txt
+        psql -q -c "set client_min_messages = warning" -c "drop table if exists xq_b" -c "drop table if exists xq_c" -c "create table xq_b (id bigint generated always as identity primary key, cust int not null, amount int not null, note text not null) with (parallel_workers = 0, autovacuum_enabled = off)" -c "insert into xq_b (cust, amount, note) select ((g * 7919) % 500) + 1, (g % 1000) + 1, 'row ' || g from generate_series(1, 200000) g" -c "create index xq_b_cust on xq_b (cust)" -c "create table xq_c (id int primary key, name text not null) with (parallel_workers = 0, autovacuum_enabled = off)" -c "insert into xq_c select g, 'cust ' || g from generate_series(1, 500) g" -c "set default_statistics_target = 10000" -c "vacuum (analyze) xq_b" -c "vacuum (analyze) xq_c" -c "select pg_prewarm('xq_b'), pg_prewarm('xq_b_cust'), pg_prewarm('xq_c')" > /dev/null
+      hints:
+        - 'The join node is the second line of each of the first two plans, and the switches are ordinary session settings.'
+        - 'The disabled plan keeps its disabled line even with costs off, so the three lines you want are the scan, that line, and the filter.'
+        - 'There is no index on the amount column, so the grouping has nothing sorted to work from.'
+      checks:
+        - name: The join the planner chose
+          run: cd /home/learner/lab/exam-planner/two && test -s join.txt && cat join.txt
+          expect: |
+            Hash Join
+        - name: And the one it chose instead
+          run: cd /home/learner/lab/exam-planner/two && test -s runnerup.txt && cat runnerup.txt
+          expect: |
+            Merge Join
+        - name: A node it was told to avoid
+          run: cd /home/learner/lab/exam-planner/two && test -s disabled.txt && cat disabled.txt
+          expect: |
+            Seq Scan on xq_b
+            Disabled: true
+            Filter: (note = 'row 42'::text)
+        - name: And the aggregate above an unsorted input
+          run: cd /home/learner/lab/exam-planner/two && test -s agg.txt && cat agg.txt
+          expect: |
+            HashAggregate
+      solution: |
+        cd /home/learner/lab/exam-planner/two
+        psql -tAq -c "explain (costs off) select count(*) from xq_b b join xq_c c on c.id = b.cust" | sed 's/^ *//; s/^-> *//' | sed -n '2p' > join.txt
+        psql -tAq -c "set enable_hashjoin = off" -c "explain (costs off) select count(*) from xq_b b join xq_c c on c.id = b.cust" | sed 's/^ *//; s/^-> *//' | sed -n '2p' > runnerup.txt
+        psql -tAq -c "set enable_seqscan = off" -c "explain (costs off) select count(*) from xq_b where note = 'row 42'" | sed 's/^ *//; s/^-> *//' | sed -n '2,4p' > disabled.txt
+        psql -tAq -c "explain (costs off) select amount, count(*) from xq_b group by amount" | sed 's/^ *//; s/^-> *//' | sed -n '1p' > agg.txt
+    - id: p-fix-a-two-column-estimate
+      title: Fix a two column estimate
+      goal: |
+        Work in `/home/learner/lab/exam-planner/three`. The table `xq_d` holds 100,000 rows over fifty customers and five regions, and every customer belongs to exactly one region, so the customer determines the region and the planner has no idea.
+
+        Record in `before.txt` two lines, the estimated row count of the scan node for a count of the rows where the customer is 7 and the region is 2, and then the estimated row count of the aggregate node for a grouping by customer and region.
+
+        Create a statistics object `xq_d_cr` over the two columns with all three kinds collected, get it filled, and record the same two numbers in `after.txt`.
+
+        Record in `degree.txt` the functional dependencies of that object as the extended statistics view prints them, and in `ndistinct.txt` its distinct counts the same way.
+      folder: /home/learner/lab/exam-planner/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-planner/three
+        rm -f /home/learner/lab/exam-planner/three/before.txt /home/learner/lab/exam-planner/three/after.txt /home/learner/lab/exam-planner/three/degree.txt /home/learner/lab/exam-planner/three/ndistinct.txt
+        psql -q -c "set client_min_messages = warning" -c "drop table if exists xq_d" -c "create table xq_d (id bigint generated always as identity primary key, cust int not null, region int not null, amount int not null) with (parallel_workers = 0, autovacuum_enabled = off)" -c "insert into xq_d (cust, region, amount) select ((g * 7919) % 50) + 1, (((g * 7919) % 50) % 5) + 1, (g % 1000) + 1 from generate_series(1, 100000) g" -c "set default_statistics_target = 10000" -c "vacuum (analyze) xq_d" > /dev/null
+      hints:
+        - 'A statistics object is created empty, so an ANALYZE has to run before any estimate moves, and it should run at the same target the table was analyzed at.'
+        - 'Take both estimates with plain explain, since costs off removes the row counts you need.'
+        - 'The extended statistics view is pg_stats_ext, and both columns you want come back as values you can cast to text.'
+      checks:
+        - name: Two estimates from independent columns
+          run: cd /home/learner/lab/exam-planner/three && test -s before.txt && cat before.txt
+          expect: |
+            400
+            250
+        - name: And two from measured combinations
+          run: cd /home/learner/lab/exam-planner/three && test -s after.txt && cat after.txt
+          expect: |
+            2000
+            50
+        - name: The customer determines the region
+          run: cd /home/learner/lab/exam-planner/three && test -s degree.txt && cat degree.txt
+          expect: |
+            {"2 => 3": 1.000000}
+        - name: And the pair has fifty combinations
+          run: cd /home/learner/lab/exam-planner/three && test -s ndistinct.txt && cat ndistinct.txt
+          expect: |
+            {"2, 3": 50}
+      solution: |
+        cd /home/learner/lab/exam-planner/three
+        : > before.txt
+        psql -tAq -c "explain select count(*) from xq_d where cust = 7 and region = 2" | sed -n '2p' | sed -E 's/.*rows=([0-9]+) width.*/\1/' >> before.txt
+        psql -tAq -c "explain select cust, region from xq_d group by cust, region" | sed -n '1p' | sed -E 's/.*rows=([0-9]+) width.*/\1/' >> before.txt
+        psql -q -c "create statistics xq_d_cr (dependencies, mcv, ndistinct) on cust, region from xq_d" -c "set default_statistics_target = 10000" -c "analyze xq_d" > /dev/null
+        : > after.txt
+        psql -tAq -c "explain select count(*) from xq_d where cust = 7 and region = 2" | sed -n '2p' | sed -E 's/.*rows=([0-9]+) width.*/\1/' >> after.txt
+        psql -tAq -c "explain select cust, region from xq_d group by cust, region" | sed -n '1p' | sed -E 's/.*rows=([0-9]+) width.*/\1/' >> after.txt
+        psql -tAq -c "select dependencies::text from pg_stats_ext where statistics_name = 'xq_d_cr'" > degree.txt
+        psql -tAq -c "select n_distinct::text from pg_stats_ext where statistics_name = 'xq_d_cr'" > ndistinct.txt
+    - id: p-the-cost-and-the-cached-plan
+      title: The cost and the cached plan
+      goal: |
+        Work in `/home/learner/lab/exam-planner/four`. The table `xq_e` holds 200,000 rows with an index `xq_e_cust` on a scattered customer column and an index `xq_e_tag` on a tag column whose values are wildly uneven, half of them the number 1 and the rest spread over nearly ten thousand values.
+
+        Reproduce the cost of a bare sequential scan of the table by hand, as the page count times the sequential page cost plus the row count times the per row cost, and record in `cost.txt` the word `yes` if your number equals the total cost the planner printed and the word `no` if it does not.
+
+        Record in `flip.txt` two lines, the name of the scan node for a query selecting the identity where the customer is at most 20 at the default random page cost, and then the same node name with that setting at 1.
+
+        Prepare a statement taking one integer that counts the rows of `xq_e` with that tag, execute it five times with the value 7, and record in `counters.txt` one line holding its generic plan count and its custom plan count separated by a space, read from the prepared statements view after you have taken the plan of a sixth execution.
+
+        Record in `cond.txt` the index condition line of that sixth plan, with its leading spaces stripped.
+      folder: /home/learner/lab/exam-planner/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-planner/four
+        rm -f /home/learner/lab/exam-planner/four/cost.txt /home/learner/lab/exam-planner/four/flip.txt /home/learner/lab/exam-planner/four/counters.txt /home/learner/lab/exam-planner/four/cond.txt
+        psql -q -c "set client_min_messages = warning" -c "drop table if exists xq_e" -c "create table xq_e (id bigint generated always as identity primary key, cust int not null, tag int not null, amount int not null) with (parallel_workers = 0, autovacuum_enabled = off)" -c "insert into xq_e (cust, tag, amount) select ((g * 7919) % 500) + 1, case when g % 2 = 1 then 1 else 2 + (g % 9973) end, (g % 1000) + 1 from generate_series(1, 200000) g" -c "create index xq_e_cust on xq_e (cust)" -c "create index xq_e_tag on xq_e (tag)" -c "set default_statistics_target = 10000" -c "vacuum (analyze) xq_e" -c "select pg_prewarm('xq_e'), pg_prewarm('xq_e_cust'), pg_prewarm('xq_e_tag')" > /dev/null
+      hints:
+        - 'The page count is the relation size divided by the block size, the row count is reltuples in the class catalog, and both page and row costs are settings you can read with current_setting.'
+        - 'Letting the server do the comparison in one case expression is easier than comparing two numbers in a shell.'
+        - 'The prepare and the five executions and the sixth plan have to be one psql invocation, because a prepared statement lives in the session.'
+        - 'The counters are generic_plans and custom_plans in pg_prepared_statements.'
+      checks:
+        - name: A cost reproduced by hand
+          run: cd /home/learner/lab/exam-planner/four && test -s cost.txt && cat cost.txt
+          expect: |
+            yes
+        - name: One setting and two plans
+          run: cd /home/learner/lab/exam-planner/four && test -s flip.txt && cat flip.txt
+          expect: |
+            Bitmap Heap Scan on xq_e
+            Index Scan using xq_e_cust on xq_e
+        - name: Five custom plans and one generic
+          run: cd /home/learner/lab/exam-planner/four && test -s counters.txt && cat counters.txt
+          expect: |
+            1 5
+        - name: And the sixth plan has the parameter in it
+          run: cd /home/learner/lab/exam-planner/four && test -s cond.txt && cat cond.txt
+          expect: |
+            Index Cond: (tag = $1)
+      solution: |
+        cd /home/learner/lab/exam-planner/four
+        C=$(psql -tAq -c "explain select * from xq_e" | sed -E 's/.*\.\.([0-9.]+) rows.*/\1/')
+        psql -tAq -c "select case when $C = (pg_relation_size('xq_e') / current_setting('block_size')::int) * current_setting('seq_page_cost')::numeric + (select reltuples from pg_class where oid = 'xq_e'::regclass)::numeric * current_setting('cpu_tuple_cost')::numeric then 'yes' else 'no' end" > cost.txt
+        : > flip.txt
+        psql -tAq -c "explain (costs off) select id from xq_e where cust <= 20" | sed 's/^ *//; s/^-> *//' | sed -n '1p' >> flip.txt
+        psql -tAq -c "set random_page_cost = 1" -c "explain (costs off) select id from xq_e where cust <= 20" | sed 's/^ *//; s/^-> *//' | sed -n '1p' >> flip.txt
+        psql -tAq -c "prepare pq (int) as select count(*) from xq_e where tag = \$1" -c "execute pq(7)" -c "execute pq(7)" -c "execute pq(7)" -c "execute pq(7)" -c "execute pq(7)" -c "explain (costs off) execute pq(7)" -c "select generic_plans || ' ' || custom_plans from pg_prepared_statements where name = 'pq'" > six.txt
+        grep "Index Cond" six.txt | sed 's/^ *//' > cond.txt
+        tail -n 1 six.txt > counters.txt
