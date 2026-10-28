@@ -97,6 +97,9 @@ remove: |
   if [ ! -s /var/lib/dpkg/statoverride ]; then rm -f /var/lib/dpkg/statoverride; fi
 ready: { run: 'command -v systemd-nspawn', timeout: 60 }
 reset: |
+  # a file left with chattr +i or +a cannot be deleted, even by root, so the base's reset could not
+  # empty ~/lab and /tmp; sockets and the like have no flags, so their errors say nothing
+  chattr -R -i -a /home/learner/lab /tmp 2>/dev/null
   # every lesson boots a machine with none of the last lesson's changes: lab stop ends a boot still
   # going, shuts the machine down, and unmounts the upper layer that held what changed in it
   lab stop

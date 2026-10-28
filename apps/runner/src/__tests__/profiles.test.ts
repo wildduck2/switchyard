@@ -278,6 +278,13 @@ it("boots the lab machine under umask 022, whatever umask the learner's shell ha
   expect(umask).toBeLessThan(lines.findIndex((s) => /\bmkdir\b/.test(s)))
 })
 
+it("takes the immutable and append-only flags off ~/lab and /tmp, so the base's reset can empty them", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const reset = l.addons.find((la) => la.addon.name === "linux-lab")?.addon.reset ?? ""
+  // a file left with chattr +i or +a cannot be deleted, even by root, so it outlived every reset
+  expect(reset).toMatch(/^chattr -R -i -a \/home\/learner\/lab \/tmp\b/m)
+})
+
 it("writes every add-on's scripts as plain sh and its settings as JSON, and the clean test skips the folders that change on their own", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
   expect(l.addons.map((a) => a.addon.name)).toEqual(["docker", "docker-tools", "git", "linux-lab", "linux-shell", "rust", "sql"])
