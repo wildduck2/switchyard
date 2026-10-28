@@ -133,6 +133,11 @@ it("takes the startup files a shell lesson adds away on a reset, since bash -l r
   for (const f of [".bash_profile", ".bash_login", ".bash_aliases"]) expect(shell?.reset?.split(/\s+/)).toContain(f)
 })
 
+it("installs patch for the comparing lesson and takes it off again, since the base no longer has it", () => {
+  const shell = linux().addons.find((a) => a.addon.name === "linux-shell")?.addon
+  for (const step of [shell?.install, shell?.remove]) expect(step?.match(/^\s*packages (install|remove) .*$/m)?.[0].split(/\s+/)).toContain("patch")
+})
+
 it("takes a lesson's own completions away on a reset, since they sit on the ~/.local/share volume", () => {
   const shell = linux().addons.find((a) => a.addon.name === "linux-shell")?.addon
   expect(shell?.reset?.split(/\s+/)).toContain(".local/share/bash-completion")

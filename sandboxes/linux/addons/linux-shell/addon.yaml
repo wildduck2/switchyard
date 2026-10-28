@@ -3,34 +3,35 @@ title: Shell tools
 description: >-
   What the Linux course's shell and scripting lessons use beside the base: Vim as `vi` and `vim`
   in place of Neovim, which stays as `nvim`; tmux and GNU screen; ShellCheck; `bc` and gawk;
-  bzip2 and cpio; the ACL and extended-attribute tools; plocate; and the Info reader. Like every
-  add-on it stays on the node after the course, so `vi` opens Vim in the other courses too. About
-  36 MB on disk.
+  bzip2 and cpio; `patch`; the ACL and extended-attribute tools; plocate; and the Info reader.
+  Like every add-on it stays on the node after the course, so `vi` opens Vim in the other courses
+  too. About 36 MB on disk.
 install: |
   echo "Installing the terminal multiplexers, ShellCheck and the file tools"
   # Bash, Vim, Neovim, nano, less and the man pages are in the base already. These are what the
-  # shell and scripting parts teach that it does not have: tmux and screen for the terminals
-  # lesson, ShellCheck for the scripting modules, bc for arithmetic past the shell's integers,
-  # gawk for the awk extensions the text lessons show (it answers to awk once installed, as on
-  # most distributions, with mawk still there by name), bzip2 and cpio for the archive lessons,
-  # acl and attr for getfacl, setfacl, getfattr and setfattr, plocate for locate and updatedb,
-  # and info, the reader for the Info manuals the base keeps in /usr/share/info. plocate's install
-  # makes a group of its own, which is why adduser comes in with it. install-info, which info
-  # pulls in, rewrites the Info directory, /usr/share/info/dir, from every manual there, and its
-  # purge leaves that: the remove puts back the copy taken here. An install run again keeps it
+  # shell and scripting parts teach that it does not have: tmux and screen for the terminals lesson,
+  # ShellCheck for the scripting modules, bc for arithmetic past the shell's integers, gawk for the
+  # awk extensions the text lessons show (it answers to awk once installed, as on most
+  # distributions, with mawk still there by name), bzip2 and cpio for the archive lessons, patch for
+  # applying diffs, which the base no longer installs, acl and attr for getfacl, setfacl, getfattr
+  # and setfattr, plocate for locate and updatedb, and info, the reader for the Info manuals the
+  # base keeps in /usr/share/info. plocate's install makes a group of its own, which is why adduser
+  # comes in with it. install-info, which info pulls in, rewrites the Info directory,
+  # /usr/share/info/dir, from every manual there, and its purge leaves that: the remove puts back
+  # the copy taken here. An install run again keeps it
   s=/var/lib/sandbox/linux-shell
   if [ ! -d $s ]; then
     mkdir -p $s
     cp -p /usr/share/info/dir $s/info-dir
   fi
-  packages install tmux screen shellcheck bc gawk bzip2 cpio acl attr plocate info
+  packages install tmux screen shellcheck bc gawk bzip2 cpio patch acl attr plocate info
   # Vim and Neovim give vi, vim, view, ex and vimdiff the same priority, so whichever holds a name
   # keeps it, and in the base that is Neovim. LPI's objectives and the editor lessons teach Vim, so
   # the five go to vim.basic by hand: a manual choice no package upgrade turns back. rvim and rview
   # have no Neovim alternative and are Vim already
   for n in vi vim view ex vimdiff; do update-alternatives --set "$n" /usr/bin/vim.basic; done
 remove: |
-  packages remove tmux screen shellcheck bc gawk bzip2 cpio acl attr plocate info
+  packages remove tmux screen shellcheck bc gawk bzip2 cpio patch acl attr plocate info
   # back to Neovim and to automatic mode, as the base has them: --auto alone keeps vim.basic, since
   # on a tie apt's alternatives stay with the one chosen
   for n in vi vim; do update-alternatives --set "$n" /usr/bin/nvim; done

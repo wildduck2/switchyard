@@ -15,11 +15,11 @@ two lists, and what is left out, is `docs/superpowers/specs/2026-10-27-linux-cou
    profile's base image, with no add-on on it (its tag moves with every change to the profile),
    and of every course add-on built so far, read package by package, and the 105 `gnu*` names
    `gnu-coreutils` adds for the same programs. On 2026-10-28, with `linux-shell` and `linux-lab`,
-   that is 708 programs: 600 that a module teaches and 108 left out, each with its reason.
+   that is 709 programs: 601 that a module teaches and 108 left out, each with its reason.
    `bun tools/coverage.ts commands` regenerates the table from a node's inventory and refuses a
-   program with no row, so each add-on's programs are mapped when it is built. The 16 programs no
-   node has yet, GnuPG's and `patch` among them, keep their rows in a table of their own until the
-   add-on that installs them is built.
+   program with no row, so each add-on's programs are mapped when it is built. The 15 programs no
+   node has yet, GnuPG's among them, keep their rows in a table of their own until the add-on that
+   installs them is built.
 
 An item taught from prepared evidence rather than live, because the tool is no longer packaged
 for Ubuntu 26.04 or needs hardware no node or VM has, says so in its lesson; the design lists them.
@@ -211,7 +211,7 @@ Items are as LPI publishes them, typos included.
 | 104.7 Find system files and place files in the correct location | `updatedb` | `files-and-directories` | `locating-files` |
 | 104.7 Find system files and place files in the correct location | `whereis` | `files-and-directories` | `locating-files` |
 | 104.7 Find system files and place files in the correct location | `which` | `files-and-directories` | `locating-files` |
-| 104.7 Find system files and place files in the correct location | `type` | `files-and-directories` | `finding-files` |
+| 104.7 Find system files and place files in the correct location | `type` | `files-and-directories` | `locating-files` |
 | 104.7 Find system files and place files in the correct location | `/etc/updatedb.conf` | `files-and-directories` | `locating-files` |
 
 ### LPIC-1 5.0, exam 102
@@ -845,6 +845,7 @@ One row per package and destination, for the base image and the course's add-ons
 | `openssl` | `c_rehash` `openssl` | `tls-and-certificates` |
 | `passwd` | `chage` `expiry` | `system-security` |
 | `passwd` | `chfn` `chgpasswd` `chpasswd` `chsh` `gpasswd` `groupadd` `groupdel` `groupmod` `grpck` `grpconv` `grpunconv` `newusers` `passwd` `pwck` `pwconv` `pwunconv` `shadowconfig` `useradd` `userdel` `usermod` `vigr` `vipw` | `users-and-permissions` |
+| `patch` | `patch` | `files-and-directories` |
 | `perl` | `corelist` `cpan` `enc2xs` `encguess` `h2ph` `h2xs` `instmodsh` `json_pp` `libnetcfg` `perlbug` `perldoc` `perlivp` `perlthanks` `piconv` `pl2pm` `pod2html` `pod2man` `pod2text` `pod2usage` `podchecker` `prove` `ptar` `ptardiff` `ptargrep` `shasum` `splain` `streamzip` `xsubpp` `zipdetails` | out of scope: a language runtime or its tooling; the course scripts in Bash, awk and sed |
 | `perl-base` | `perl` `perl5.40.1` | out of scope: a language runtime or its tooling; the course scripts in Bash, awk and sed |
 | `plocate` | `locate` `plocate` `plocate-build` `updatedb` `updatedb.plocate` | `files-and-directories` |
@@ -872,7 +873,7 @@ One row per package and destination, for the base image and the course's add-ons
 | `systemd` | `journalctl` `loginctl` | `logs` |
 | `systemd` | `localectl` `timedatectl` | `time-locales-and-desktops` |
 | `systemd` | `run0` `systemd-pty-forward` | `users-and-permissions` |
-| `systemd` | `systemctl` `systemd-analyze` `systemd-cgls` `systemd-cgtop` `systemd-delta` `systemd-escape` `systemd-notify` `systemd-run` `systemd-socket-activate` `systemd-sysusers` `systemd-tmpfiles` `varlinkctl` | `systemd` |
+| `systemd` | `systemctl` `systemd-analyze` `systemd-cgls` `systemd-cgtop` `systemd-delta` `systemd-escape` `systemd-notify` `systemd-path` `systemd-run` `systemd-socket-activate` `systemd-sysusers` `systemd-tmpfiles` `varlinkctl` | `systemd` |
 | `systemd` | `systemd-ac-power` | out of scope: drives hardware no node or VM has |
 | `systemd` | `systemd-ask-password` `systemd-tty-ask-password-agent` | `advanced-storage` |
 | `systemd` | `systemd-cat` | `automation` |
@@ -880,7 +881,6 @@ One row per package and destination, for the base image and the course's add-ons
 | `systemd` | `systemd-creds` | `cryptography` |
 | `systemd` | `systemd-inhibit` | `boot-and-recovery` |
 | `systemd` | `systemd-mount` `systemd-umount` | `disks-and-filesystems` |
-| `systemd` | `systemd-path` | `files-and-directories` |
 | `systemd-container` | `importctl` `mount.ddi` `portablectl` `systemd-dissect` `systemd-vmspawn` | out of scope: serves image-based systems; a follow-up course |
 | `systemd-container` | `machinectl` `systemd-nspawn` | `isolation-from-scratch` |
 | `systemd-sysv` | `halt` `init` `poweroff` `reboot` `shutdown` | `boot-and-recovery` |
@@ -936,7 +936,6 @@ them, and the add-on that does is not built yet. Each row moves to the table abo
 | `gpg-agent` | `gpg-agent` | `cryptography` |
 | `gpgconf` | `gpg-connect-agent` `gpgconf` | `cryptography` |
 | `gpgsm` | `gpgsm` | `cryptography` |
-| `patch` | `patch` | `files-and-directories` |
 | `perl-openssl-defaults` | `dh_perl_openssl` | out of scope: a packaging helper for package maintainers' scripts; building packages is a follow-up |
 | `pinentry-curses` | `pinentry` `pinentry-curses` | `cryptography` |
 | `python3-dulwich` | `dul-receive-pack` `dul-upload-pack` `dulwich` | out of scope: taught by the Git course |

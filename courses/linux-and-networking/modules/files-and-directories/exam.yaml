@@ -1,0 +1,534 @@
+id: files-and-directories-exam
+title: "[[files-and-directories]] exam: Files and directories"
+intro: |
+  The practical part asks you to archive the files a project changed this week, move a program's logs to where the FHS puts them and leave a link behind, and apply a compressed upgrade patch over a local change.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-hier-var-tmp
+    question: 'An editor saves a recovery file that must still be there after the machine reboots. Which directory does the FHS give it?'
+    options:
+      - '`/tmp`'
+      - '`/run`'
+      - text: '`/var/tmp`'
+        correct: true
+      - '`/var/cache`'
+    explain: '`/var/tmp` is temporary but kept across a reboot. `/tmp` may be in memory and empty after every boot, and `/run` is emptied at every boot.'
+
+  - id: e-hier-opt
+    question: 'A vendor ships its program, `acme`, as one directory holding everything it needs. Where do the program, its settings and the data it changes go?'
+    options:
+      - text: '`/opt/acme`, `/etc/opt/acme` and `/var/opt/acme`'
+        correct: true
+      - '`/usr/local/acme`, `/etc/acme` and `/var/lib/acme`'
+      - '`/usr/bin`, `/etc` and `/var/log`'
+      - 'All three in `/opt/acme`'
+    explain: '`/opt/<package>` is for add-on software kept in one directory, with its settings in `/etc/opt/<package>` and its variable data in `/var/opt/<package>`. Keeping changing data in `/opt` would break the rule that it is static.'
+
+  - id: e-hier-stat-f
+    question: '`stat -f -c ''%n %T'' /etc /etc/hostname` prints `/etc overlayfs` and `/etc/hostname ext2/ext3`. What does that say?'
+    options:
+      - '`/etc/hostname` is a symbolic link to a file on an `ext2` disk'
+      - text: '`/etc/hostname` is on another filesystem than the rest of `/etc`: Docker keeps it on its own disk for each container'
+        correct: true
+      - '`%T` is the file''s type, and `hostname` is stored in an old format'
+      - 'The node has an `ext2` disk mounted on `/etc`'
+    explain: '`stat -f` reports on the filesystem a file is on, and `%T` is that filesystem''s type, which `stat` names `ext2/ext3` for `ext4` too. Docker writes `/etc/hostname`, `/etc/hosts` and `/etc/resolv.conf` for each container it starts, on its own disk, and puts them over the image''s `/etc`.'
+
+  - id: e-hier-fs-type
+    kind: command
+    question: 'Print the type of the filesystem `/proc` is on, and nothing else, with `stat`.'
+    accept:
+      - stat -f -c %T /proc
+      - stat -f -c '%T' /proc
+    pattern: '^stat ((-f|--file-system) (-c ?|--format=)|-fc ?|(-c ?|--format=)(''%T''|"%T"|%T) (-f|--file-system) )((''%T''|"%T"|%T) )?/proc/?$'
+    explain: '`-f` reports on the filesystem rather than the file, and `-c %T` prints only its type: `proc`, made by the kernel as it is read.'
+
+  - id: e-list-total
+    question: '`ls -ls` prints `0 … 1073741824 … disk.img`, `4 … 10 … list.txt` and `4 … 4096 … photos`. In what unit is the first column?'
+    options:
+      - 'Blocks of 512 bytes, as `stat` counts them'
+      - 'Bytes'
+      - 'Blocks of 4096 bytes'
+      - text: 'KiB, blocks of 1024 bytes'
+        correct: true
+    explain: '`ls -s` counts the space taken in KiB: `list.txt` takes one 4096-byte block, 4 KiB. `stat`''s `%b` counts the same space as 8 blocks of 512 bytes, so always read the unit beside the count.'
+
+  - id: e-list-sort-v
+    question: 'A folder holds `file1`, `file2` and `file10`. Which command lists them in that order?'
+    options:
+      - '`ls`'
+      - text: '`ls -v`'
+        correct: true
+      - '`ls -X`'
+      - '`ls -U`'
+    explain: '`-v` reads the numbers in names as numbers. Plain `ls` sorts character by character, so `file10` comes before `file2`; `-X` sorts by extension and `-U` does not sort.'
+
+  - id: e-list-touch-ctime
+    question: 'You run `touch -d ''2025-12-24 18:00'' list.txt`. Which of the times `stat` prints then shows the moment you ran it?'
+    options:
+      - 'Modify'
+      - 'Access'
+      - 'Birth'
+      - text: 'Change'
+        correct: true
+    explain: '`touch -d` sets the access and modification times to the date given, and that change to the file''s details sets the change time to now. Nothing can set the change time to anything else; the birth time stays when the file was made.'
+
+  - id: e-list-full-time
+    kind: command
+    question: 'List `report.txt` in the long format, with its modification time to the nanosecond.'
+    accept:
+      - ls -l --full-time report.txt
+    pattern: '^ls (-l )?--full-time (-l )?report\.txt$'
+    explain: '`--full-time` prints the whole time, as `stat` does, and implies the long format. Plain `ls -l` prints the time to the minute.'
+
+  - id: e-list-stat-blocks
+    kind: command
+    question: 'With `stat`, print `disk.img`''s size in bytes and the number of 512-byte blocks it takes, in that order, on one line.'
+    accept:
+      - stat -c '%s %b' disk.img
+    pattern: '^stat (-c ?|--format=)(''%s %b''|"%s %b") disk\.img$'
+    explain: '`%s` is the size in bytes and `%b` the blocks taken, of `%B` bytes each, 512. A sparse file shows a large `%s` and a small `%b`.'
+
+  - id: e-copy-p-owner
+    question: 'As `learner`, you run `cp -p /etc/hostname mine.txt`. `/etc/hostname` belongs to `root:root`. What does `stat -c ''%U:%G'' mine.txt` print?'
+    options:
+      - '`root:root`'
+      - text: '`learner:learner`'
+        correct: true
+      - '`root:learner`'
+      - 'Nothing: `cp -p` fails with `Operation not permitted`'
+    explain: 'Only root can give a file to another user, so `cp -p` run by you keeps the mode and times and makes you the owner, with no message and exit status 0. `sudo cp -p` would keep `root:root`.'
+
+  - id: e-copy-text-busy
+    question: '`tools/bin/nap` is running. `cp /usr/bin/sleep tools/bin/nap` fails with `Text file busy`. Which command puts the new program in its place?'
+    options:
+      - '`cp -u /usr/bin/sleep tools/bin/nap`'
+      - '`cp -p /usr/bin/sleep tools/bin/nap`'
+      - '`cp --sparse=always /usr/bin/sleep tools/bin/nap`'
+      - text: '`install /usr/bin/sleep tools/bin/nap`'
+        correct: true
+    explain: '`install` removes the old name and writes a new file, with a new inode, which the running program does not hold. Every form of `cp` here opens the existing file to write into it, which Linux refuses while it runs.'
+
+  - id: e-copy-mv-cross
+    question: '`mv -v big.bin /dev/shm/` prints `copied ''big.bin'' -> ''/dev/shm/big.bin''` and then `removed ''big.bin''`. What does that say?'
+    options:
+      - text: '`/dev/shm` is another filesystem, so `mv` copied the data and then deleted the original'
+        correct: true
+      - '`mv` made a backup copy first, then renamed the file'
+      - '`mv -v` always reports a move as a copy and a removal'
+      - 'The file was too large to rename, so `mv` split it'
+    explain: 'A rename inside one filesystem prints `renamed` and keeps the inode. Across filesystems a name cannot point at the file, so `mv` copies it, which takes time and room, and removes the original only once the copy is complete.'
+
+  - id: e-copy-archive
+    kind: command
+    question: 'Copy the directory `site` to a new directory `site-backup` as the same tree: symbolic links as links, hard links kept, and every mode, owner and time.'
+    accept:
+      - cp -a site site-backup
+    pattern: '^cp (-a|--archive|-dR --preserve=all|-Rd --preserve=all) site/? site-backup/?$'
+    explain: '`-a` is `-dR --preserve=all`. `-r` gives the copies today''s times and copies a file once for each of its names, and `-rp` keeps the times but still not the hard links.'
+
+  - id: e-copy-install-mode
+    kind: command
+    question: 'Put `app.conf` in place as `~/etc/app/app.conf` with mode 640, making the directories on the way, in one command.'
+    accept:
+      - install -D -m 640 app.conf ~/etc/app/app.conf
+    pattern: '^install (-D -m ?0?640|-m ?0?640 -D|-Dm ?0?640|-D --mode=0?640|--mode=0?640 -D) app\.conf (~|/home/learner)/etc/app/app\.conf$'
+    explain: '`-D` makes every directory leading to the file, and `-m 640` sets the mode. Without `-m`, `install` gives every file 755, which suits a program and not a settings file.'
+
+  - id: e-link-sed-split
+    question: '`budget.txt` and `household.txt` were one file, inode 98838, with link count 2. After `sed -i ''s/900/950/'' budget.txt`, `ls -li` shows `98962 … 1 … budget.txt` and `98838 … 1 … household.txt`. What happened?'
+    options:
+      - 'Both names still show the new text, and the counts will catch up'
+      - text: '`sed -i` wrote a new file and renamed it over `budget.txt`, so `household.txt` is the old file, unchanged'
+        correct: true
+      - '`sed -i` copied `household.txt` to `budget.txt` before editing'
+      - '`sed -i` cannot write through a hard link, so it changed nothing'
+    explain: 'A hard link stays in step only while every program writes into the same file. `sed -i`, like many editors, replaces the file, so the two names split; `ln -f budget.txt household.txt` joins them again.'
+
+  - id: e-link-relative
+    question: 'In `/srv/app`, you run `ln -s settings.conf links/conf`. Which path does `links/conf` lead to?'
+    options:
+      - '`/srv/app/settings.conf`'
+      - 'Whichever `settings.conf` is in the directory you are in when you use it'
+      - text: '`/srv/app/links/settings.conf`'
+        correct: true
+      - 'None: `ln -s` checks the target, and refuses'
+    explain: 'A relative link''s name is looked up from the directory the link is in. `ln -s` stores the name as typed and checks nothing; `ln -sr settings.conf links/conf` would store `../settings.conf`.'
+
+  - id: e-link-protected
+    question: '`ln /etc/passwd passwd-link` fails with `Operation not permitted`, and `/proc/sys/fs/protected_hardlinks` holds `1`. Why?'
+    options:
+      - '`/etc` is on another filesystem from your home'
+      - text: 'You may hard-link only a file you own, or one you can read and write'
+        correct: true
+      - 'Hard links to files in `/etc` are never allowed'
+      - '`/etc/passwd` is a symbolic link'
+    explain: '`protected_hardlinks` stops users keeping names of their own for files they cannot change, such as an old program the administrator replaced. Another filesystem would say `Invalid cross-device link` instead.'
+
+  - id: e-link-sfn
+    kind: command
+    question: '`live` is a symbolic link to the directory `releases/v1`. Point it at `releases/v2`, in one command.'
+    accept:
+      - ln -sfn releases/v2 live
+    pattern: '^ln (-sfn|-snf|-fsn|-fns|-nsf|-nfs|-sfT|-sTf|-fsT|-s -f -n|-s -fn|-sf -n|-sn -f|-s -nf|--symbolic --force --no-dereference) releases/v2/? live$'
+    explain: '`-n` treats `live` as a plain name, so `-f` replaces the link itself. Without it, `ln -sf` follows `live` into `releases/v1` and makes a new link `v2` inside it.'
+
+  - id: e-link-realpath-rel
+    kind: command
+    question: 'Print the path of `/var/log/dpkg.log` as seen from `/var`.'
+    accept:
+      - realpath --relative-to=/var /var/log/dpkg.log
+    pattern: '^realpath --relative-to[= ]/var/? /var/log/dpkg\.log$'
+    explain: '`--relative-to` prints the path from the directory given: `log/dpkg.log`. `realpath` alone prints the absolute path, following every link.'
+
+  - id: e-find-mtime-plus
+    question: 'Which `find` test matches the files last modified at least 8 full days ago, and none younger?'
+    options:
+      - '`-mtime +8`'
+      - text: '`-mtime +7`'
+        correct: true
+      - '`-mtime 8`'
+      - '`-mtime -8`'
+    explain: '`find` divides the age by 24 hours and drops the fraction, and `+7` means more than 7 whole days, so 8 or more. `+8` starts at 9 days, and `8` matches the eighth day only.'
+
+  - id: e-find-prune
+    question: 'What does `find proj -name .git -prune -o -type f -print` print?'
+    options:
+      - text: 'Every file under `proj` except those in `.git`'
+        correct: true
+      - 'Only the files in `.git`'
+      - 'Every file, `.git`''s too, since `-prune` only works with `-delete`'
+      - 'Nothing, because `-prune` is always false'
+    explain: 'When the name is `.git`, `-prune` stops `find` going into it and is true, so the `-o` branch is skipped and nothing is printed for it. Every other name goes to the second branch, which prints the files.'
+
+  - id: e-find-delete-first
+    question: 'What does `find tmp -delete -name ''*.log''` delete?'
+    options:
+      - 'Only the files under `tmp` whose names end in `.log`'
+      - 'Nothing: `find` refuses an action before a test'
+      - text: 'Everything under `tmp`, and `tmp` itself'
+        correct: true
+      - 'The `.log` files, and any directories they leave empty'
+    explain: 'The expression is read left to right, and `-delete` acts when it is reached, before the name is tested. Put it last, and run the search with `-print` first.'
+
+  - id: e-find-exec-plus
+    question: '`find proj -name ''*.[ch]'' -exec wc -l {} +` ends with a `total` line, and the same command ending in `{} \;` does not. Why?'
+    options:
+      - '`+` asks `wc` for a total'
+      - text: 'With `+`, `find` runs one `wc` with every path, and `wc` totals when it counts more than one file'
+        correct: true
+      - '`\;` makes `wc` count words instead of lines'
+      - '`+` runs the commands side by side and adds up their output'
+    explain: '`{} \;` runs the command once for each match, so each `wc` sees one file. `{} +` puts as many paths as fit on one command line, which is also much quicker on many files.'
+
+  - id: e-find-size-big
+    kind: command
+    question: 'List the regular files under `/var/log` larger than 10 mebibytes.'
+    accept:
+      - find /var/log -type f -size +10M
+    pattern: '^find /var/log/? (-type f -size \+(10M|10240k)|-size \+(10M|10240k) -type f)$'
+    explain: '`+10M` is more than 10 MiB once each size is rounded up to whole MiB, and `-type f` keeps directories out. With no unit, a size counts 512-byte blocks.'
+
+  - id: e-find-newer
+    kind: command
+    question: 'List the regular files under `proj` modified after the file `stamp` was.'
+    accept:
+      - find proj -type f -newer stamp
+    pattern: '^find proj/? (-type f -newer stamp|-newer stamp -type f)$'
+    explain: '`-newer FILE` compares each modification time with `FILE`''s. Touching a marker before some work, then searching with `-newer`, finds what the work changed.'
+
+  - id: e-loc-basename
+    question: '`locate -c hostname` prints `11`, and `locate -c -b ''\hostname''` prints `9`. Which paths does the second leave out?'
+    options:
+      - 'Paths in directories you may not open'
+      - 'Paths under `/proc` and `/sys`'
+      - 'The two paths added since the last `updatedb`'
+      - text: 'Paths whose last part only contains `hostname`, such as `hostname.1.gz` and `hostname.list`'
+        correct: true
+    explain: '`-b` matches the last part of each path only, and the `\` turns off the implicit wildcards, so the name must be `hostname` exactly. Without it, a pattern with no wildcard matches anywhere in the path.'
+
+  - id: e-loc-whereis-passwd
+    question: '`whereis passwd` lists `/usr/bin/passwd`, `/etc/passwd` and three manual pages. Why `/etc/passwd`?'
+    options:
+      - text: '`whereis` matches files by their names in its list of directories, not by what they are'
+        correct: true
+      - '`/etc/passwd` holds the `passwd` program''s settings, which `whereis` looks for'
+      - '`/etc/passwd` is a link to `/usr/bin/passwd`'
+      - '`whereis` searches every directory in `PATH`, and `/etc` is one'
+    explain: '`whereis` looks in a fixed, built-in list of directories, which `whereis -l` prints, for files with the name. `-b` limits it to programs, and `-m` to manual pages.'
+
+  - id: e-loc-private
+    question: 'A root-only directory, mode 700, holds `payroll.ods`. After `sudo updatedb`, `locate payroll` as `learner` prints nothing, and `sudo locate payroll` finds it. Why?'
+    options:
+      - '`updatedb` leaves out directories only root may open'
+      - text: '`locate` prints a path only if you could open every directory on the way to it'
+        correct: true
+      - 'The database is only readable with `sudo`'
+      - '`locate` needs `-e` to show files you do not own'
+    explain: 'The database lists the file, since `updatedb` runs as root. `locate` runs with the group `plocate` to read the database, and checks each path against what you may open before it prints it.'
+
+  - id: e-loc-own-db
+    kind: command
+    question: 'Search the database file `projects.db`, not the system''s, for paths containing `.js`.'
+    accept:
+      - locate -d projects.db .js
+    pattern: '^p?locate ((-d ?|--database[= ])projects\.db \.js|\.js (-d ?|--database[= ])projects\.db)$'
+    explain: '`-d FILE` searches that database instead of `/var/lib/plocate/plocate.db`. `updatedb -l 0 -U DIR -o FILE` makes one for a tree of your own.'
+
+  - id: e-arc-cfv
+    question: '`tar -cfv x.tar site` fails with `tar: x.tar: Cannot stat: No such file or directory`. What did it do?'
+    options:
+      - 'Nothing: it stopped because `x.tar` did not exist'
+      - text: 'It made an archive named `v`, holding `site`, and failed to add a file named `x.tar`'
+        correct: true
+      - 'It made `x.tar` but could not list it'
+      - 'It refused, because `-v` must come before `-c`'
+    explain: '`-f` takes the next word as the archive''s name, here `v`, so `x.tar` became a name to put in. Put `f` last in a bundle: `tar -cvf x.tar site`.'
+
+  - id: e-arc-wildcards
+    question: 'Which command lists the members of `site.tar` whose names end in `.txt`?'
+    options:
+      - '`tar -tf site.tar ''*.txt''`'
+      - '`tar -tf site.tar *.txt`'
+      - text: '`tar -tf site.tar --wildcards ''*.txt''`'
+        correct: true
+      - '`tar -tf site.tar --exclude=''*.txt''`'
+    explain: 'Without `--wildcards`, `tar` looks for a member named `*.txt`, star and all, and says `Not found in archive`. Unquoted, the shell would first expand `*.txt` against the files in the current directory.'
+
+  - id: e-arc-append-gz
+    question: '`tar -rf site.tar.gz extra.txt` stops with `Cannot update compressed archives`. Why?'
+    options:
+      - text: 'A compressed archive is one compressed stream, and `tar` cannot add to its end'
+        correct: true
+      - '`-r` needs `-z` as well'
+      - '`.gz` files are always read-only'
+      - '`tar` cannot append to any archive'
+    explain: '`-r` writes new members after the last one, which works on a plain `.tar`. To add to a `.tar.gz`, decompress it, append, and compress it again.'
+
+  - id: e-arc-which-tool
+    question: 'Compressing the same 11 MB of manual pages, which tool made the smallest file, and which compressed fastest?'
+    options:
+      - 'bzip2 the smallest, gzip the fastest'
+      - 'zstd the smallest, xz the fastest'
+      - 'gzip at `-9` the smallest, bzip2 the fastest'
+      - text: 'xz the smallest, zstd the fastest'
+        correct: true
+    explain: 'xz made 1780308 bytes and took 2.35 seconds; zstd took 0.03 seconds for 2535886 bytes. bzip2 was slow both ways, compressing and decompressing.'
+
+  - id: e-arc-cpio-list
+    question: 'Which command lists the members of `site.cpio`?'
+    options:
+      - '`cpio -t site.cpio`'
+      - '`cpio -o < site.cpio`'
+      - text: '`cpio -t < site.cpio`'
+        correct: true
+      - '`cpio -p site.cpio`'
+    explain: '`cpio` reads the archive from standard input, and takes words after the options as patterns, so `cpio -t site.cpio` waits for an archive on the keyboard. `-o` writes an archive and `-p` copies files into a directory.'
+
+  - id: e-arc-xz-keep
+    kind: command
+    question: 'Compress `big.log` with xz, keeping `big.log` itself.'
+    accept:
+      - xz -k big.log
+    pattern: '^xz ((-k|--keep) big\.log|big\.log (-k|--keep))$'
+    explain: '`xz`, like `gzip` and `bzip2`, replaces the file with the compressed one unless `-k` keeps it. `zstd` is the one that keeps it without being asked.'
+
+  - id: e-arc-list-tgz
+    kind: command
+    question: 'List the names in `backup.tar.gz`, without extracting anything.'
+    accept:
+      - tar -tf backup.tar.gz
+      - tar -tzf backup.tar.gz
+    pattern: '^tar (-?tz?f ?|-?ztf ?|-tz? -f ?|--list (-z |--gzip )?(--file[= ]|-f ?))backup\.tar\.gz$'
+    explain: '`-t` lists the members. GNU `tar` sees from the first bytes that the archive is gzipped, so `-z` is not needed to read it.'
+
+  - id: e-cmp-normal
+    question: '`diff old.conf new.conf` prints `5,6c5`, then `< log = info`, `< cache = on`, `---` and `> log = debug`. What does it say?'
+    options:
+      - text: 'Lines 5 and 6 of `old.conf` became line 5 of `new.conf`, `log = debug`'
+        correct: true
+      - 'Lines 5 to 6 of `new.conf` changed into line 5 of `old.conf`'
+      - '`old.conf` has 5 changes and `new.conf` 6'
+      - 'Line 5 of `new.conf` was added after line 6 of `old.conf`'
+    explain: 'The first file''s line numbers come before the letter, the second''s after it, and `c` means change. `<` marks the first file''s lines and `>` the second''s.'
+
+  - id: e-cmp-comm-columns
+    question: '`comm list-a.txt list-b.txt` prints `apple` at the left, `coffee` after one tab, and `bread` after two. Which list holds `coffee`?'
+    options:
+      - 'Only `list-a.txt`'
+      - text: 'Only `list-b.txt`'
+        correct: true
+      - 'Both'
+      - 'Neither: it is the second column''s heading'
+    explain: 'The first column is lines only in the first file, the second, after one tab, lines only in the second, and the third, after two, lines in both. `comm -12` prints only the third.'
+
+  - id: e-cmp-patch-orig
+    question: '`patch offset.conf < conf.patch` prints `Hunk #1 succeeded at 3 (offset 2 lines).`, and `offset.conf.orig` is now beside it, though you gave no `-b`. Why?'
+    options:
+      - '`patch` keeps a `.orig` after every change'
+      - 'The hunk failed, and `.orig` holds the lines it could not apply'
+      - text: 'GNU `patch` keeps a backup when a patch does not match the file exactly'
+        correct: true
+      - 'An offset means `patch` wrote the file twice'
+    explain: 'A hunk applied at an offset, or with fuzz, makes GNU `patch` keep the file as it was. A hunk that fails goes into a `.rej` file instead; `--no-backup-if-mismatch` keeps no `.orig`.'
+
+  - id: e-cmp-reverse
+    kind: command
+    question: 'Take back the change that `fix.patch` made to `app.conf`.'
+    accept:
+      - patch -R app.conf < fix.patch
+    pattern: '^patch ((-R|--reverse) app\.conf|app\.conf (-R|--reverse)) (< ?fix\.patch|-i ?fix\.patch|--input=fix\.patch)$|^patch (-R|--reverse) (-i ?fix\.patch|--input=fix\.patch) app\.conf$'
+    explain: '`-R` applies the patch in reverse: its `+` lines are taken out and its `-` lines put back. `--dry-run` first checks that every hunk would apply.'
+
+practical:
+  tasks:
+    - id: p-recent-archive
+      title: Archive this week's changes
+      goal: |
+        `/home/learner/lab/exam-recent/app` is a project. In `/home/learner/lab/exam-recent`, make `recent.tar.gz`: a gzip-compressed tar archive of the regular files under `app` modified in the last 7 days, and nothing else, so no directories, no older files and nothing from `app/.git`. Its members' names start with `app/`. Leave `app` as it is.
+      hints:
+        - '`find` with `-type f` and `-mtime` picks the files. `-mtime -7` is under 7 whole days old.'
+        - 'Leave out `.git` with `-not -path`, or with `-prune`.'
+        - '`$(…)` hands `find`''s list to `tar -czf` as names, and `tar -tzf` shows what went in.'
+      folder: /home/learner/lab/exam-recent
+      setup: |
+        [ -d /home/learner/lab/exam-recent ] || {
+          d=/home/learner/lab/exam-recent/app
+          mkdir -p "$d/src" "$d/docs" "$d/.git/objects"
+          cd "$d" && printf 'print("api")\n' > src/api.py && printf 'print("db")\n' > src/db.py && printf 'print("old")\n' > src/legacy.py && printf '# Shop\n' > docs/README.md && printf '1.1: a faster api\n' > docs/CHANGES.md && printf 'ref: refs/heads/main\n' > .git/HEAD && printf 'x\n' > .git/objects/ab12
+          touch -d '40 days ago' src/legacy.py docs/README.md
+          touch -d '20 days ago' src/db.py
+          touch -d '2 days ago' src/api.py docs/CHANGES.md .git/HEAD .git/objects/ab12
+        }
+      checks:
+        - name: recent.tar.gz is gzip-compressed
+          run: cd /home/learner/lab/exam-recent && test -f recent.tar.gz && file -b recent.tar.gz | cut -d, -f1
+          expect: gzip compressed data
+        - name: it holds the two files changed this week, and nothing else
+          run: cd /home/learner/lab/exam-recent && test -f recent.tar.gz && tar -tzf recent.tar.gz | sed 's|^\./||' | LC_ALL=C sort
+          expect: |
+            app/docs/CHANGES.md
+            app/src/api.py
+        - name: app is as it was
+          run: cd /home/learner/lab/exam-recent && test -f recent.tar.gz && find app -type f | LC_ALL=C sort
+          expect: |
+            app/.git/HEAD
+            app/.git/objects/ab12
+            app/docs/CHANGES.md
+            app/docs/README.md
+            app/src/api.py
+            app/src/db.py
+            app/src/legacy.py
+      solution: |
+        cd ~/lab/exam-recent
+        find app -type f -mtime -7 -not -path '*/.git/*'
+        tar -czf recent.tar.gz $(find app -type f -mtime -7 -not -path '*/.git/*')
+        tar -tzf recent.tar.gz
+
+    - id: p-logs-to-var
+      title: Move the logs where they belong
+      goal: |
+        `/home/learner/lab/exam-logs` stands for a machine's `/`. The shop program in `opt/shop` writes its logs into `opt/shop/logs`, though `/opt` is for files that do not change. Under `/home/learner/lab/exam-logs`:
+
+        - Move the two log files into `var/log/shop`, the directory the FHS gives a program's logs, keeping their modification times.
+        - Make `opt/shop/logs` a symbolic link to `var/log/shop`, so the program still finds its logs there, and make it one that still works when the whole `exam-logs` tree is moved or copied somewhere else.
+      hints:
+        - 'Inside one filesystem `mv` only renames, and the files keep their times. `ls -l --full-time` shows them.'
+        - '`ln -s` puts a link inside an existing directory rather than replacing it. Empty `opt/shop/logs` and remove it first.'
+        - 'A link that survives moving the tree is relative, worked out from the link''s own directory. `ln -sr` works it out for you.'
+      folder: /home/learner/lab/exam-logs
+      setup: |
+        [ -d /home/learner/lab/exam-logs ] || {
+          d=/home/learner/lab/exam-logs
+          mkdir -p "$d/opt/shop/bin" "$d/opt/shop/logs" "$d/var/log"
+          printf '#!/bin/sh\necho shop\n' > "$d/opt/shop/bin/shop"
+          printf '09:00 started\n09:05 order 1\n' > "$d/opt/shop/logs/app.log"
+          printf '09:07 payment timed out\n' > "$d/opt/shop/logs/error.log"
+          touch -d '2026-09-01 09:05' "$d/opt/shop/logs/app.log"
+          touch -d '2026-09-01 09:07' "$d/opt/shop/logs/error.log"
+        }
+      checks:
+        - name: var/log/shop holds the logs, with their times
+          run: cd /home/learner/lab/exam-logs && test ! -L var/log/shop && find var/log/shop -type f -printf '%TY-%Tm-%Td %TH:%TM %p\n' | LC_ALL=C sort
+          expect: |
+            2026-09-01 09:05 var/log/shop/app.log
+            2026-09-01 09:07 var/log/shop/error.log
+        - name: opt/shop/logs is a symbolic link to var/log/shop
+          run: cd /home/learner/lab/exam-logs && test -L opt/shop/logs && realpath opt/shop/logs
+          expect: /home/learner/lab/exam-logs/var/log/shop
+        - name: the link still works in a copy of the tree
+          run: |
+            t=$(mktemp -d)
+            cp -a /home/learner/lab/exam-logs "$t/moved" && realpath "$t/moved/opt/shop/logs" | sed "s|^$t|T|"
+            rm -rf "$t"
+          expect: T/moved/var/log/shop
+      solution: |
+        cd ~/lab/exam-logs
+        mkdir -p var/log/shop
+        mv opt/shop/logs/app.log opt/shop/logs/error.log var/log/shop/
+        rmdir opt/shop/logs
+        ln -sr var/log/shop opt/shop/logs
+        ls -l opt/shop var/log/shop
+
+    - id: p-upgrade-patch
+      title: Upgrade over a local change
+      goal: |
+        `/home/learner/lab/exam-upgrade/app` is version 1.0 of a program as installed on this host, where someone added a comment line at the top of `conf/app.conf`. `/home/learner/lab/exam-upgrade/upgrade.patch.gz` is the upgrade to 1.1: a patch made with `diff -ruN a b`, then compressed with gzip. Apply it to `app`, so that `app` is version 1.1 and keeps the local comment line. When you are done, `app` holds no `.orig` or `.rej` files, and `upgrade.patch.gz` is still there, compressed, for the next host.
+      hints:
+        - '`zcat` decompresses to standard output and leaves the `.gz` file alone, and `patch` reads a patch from its standard input.'
+        - 'The names in the patch start with `a/` and `b/`. From inside `app`, `-p1` strips them; try it with `--dry-run` first.'
+        - 'A hunk applied at an offset makes GNU `patch` keep a `.orig` copy, which `find` can delete.'
+      folder: /home/learner/lab/exam-upgrade
+      setup: |
+        [ -d /home/learner/lab/exam-upgrade ] || {
+          d=/home/learner/lab/exam-upgrade
+          t=$(mktemp -d)
+          mkdir -p "$d" "$t/a/conf" "$t/a/bin"
+          printf 'Shop 1.0\n' > "$t/a/README"
+          printf '[server]\nport = 8080\nworkers = 4\n\n[log]\nlevel = info\n' > "$t/a/conf/app.conf"
+          printf '#!/bin/sh\necho start\n' > "$t/a/bin/start"
+          printf '#!/bin/sh\necho old\n' > "$t/a/bin/legacy"
+          cp -r "$t/a" "$t/b"
+          rm "$t/b/bin/legacy"
+          printf 'Shop 1.1\n' > "$t/b/README"
+          printf '[server]\nport = 8443\nworkers = 4\n\n[log]\nlevel = warn\n' > "$t/b/conf/app.conf"
+          printf 'cert = /etc/ssl/shop.pem\n' > "$t/b/conf/tls.conf"
+          find "$t/a" "$t/b" -exec touch -d '2026-10-01 09:00:00' {} +
+          cp -r "$t/a" "$d/app"
+          printf '# local: this host keeps 4 workers\n' | cat - "$t/a/conf/app.conf" > "$d/app/conf/app.conf"
+          cd "$t" && { diff -ruN a b > "$d/upgrade.patch"; test $? -eq 1; } && gzip -n "$d/upgrade.patch"
+          rm -rf "$t"
+        }
+      checks:
+        - name: app holds version 1.1's files, and no .orig or .rej
+          run: cd /home/learner/lab/exam-upgrade/app && find . -type f | LC_ALL=C sort
+          expect: |
+            ./README
+            ./bin/start
+            ./conf/app.conf
+            ./conf/tls.conf
+        - name: with 1.1's contents, and the local line
+          run: cd /home/learner/lab/exam-upgrade/app && test -f conf/tls.conf && cat README conf/app.conf conf/tls.conf
+          expect: |
+            Shop 1.1
+            # local: this host keeps 4 workers
+            [server]
+            port = 8443
+            workers = 4
+
+            [log]
+            level = warn
+            cert = /etc/ssl/shop.pem
+        - name: upgrade.patch.gz is still there, compressed
+          run: cd /home/learner/lab/exam-upgrade && test -f app/conf/tls.conf && gzip -t upgrade.patch.gz && zcat upgrade.patch.gz | grep -c '^diff -ruN'
+          expect: '4'
+      solution: |
+        cd ~/lab/exam-upgrade/app
+        zcat ../upgrade.patch.gz | head -3
+        zcat ../upgrade.patch.gz | patch -p1 --dry-run
+        zcat ../upgrade.patch.gz | patch -p1
+        find . -name '*.orig' -delete
+        find . -type f
