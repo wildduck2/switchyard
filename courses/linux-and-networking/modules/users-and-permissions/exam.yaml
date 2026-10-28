@@ -1,0 +1,519 @@
+id: users-and-permissions-exam
+title: "[[users-and-permissions]] exam: Users and permissions"
+intro: |
+  The practical part asks you to make two analysts and a folder they share without deleting each other's work, to set up an account a team runs commands as through `sudo`, and to freeze two months of records with flags, a group and an ACL.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-ug-passwd-l
+    question: '`sudo passwd -S amira` prints `amira L 2026-10-18 0 99999 7 -1`. What does the `L` say?'
+    options:
+      - 'The password was last changed on the date that follows'
+      - text: 'The password is locked: no password logs amira in'
+        correct: true
+      - 'amira is a login account, not a system account'
+      - 'The password is long enough for `pam_unix`'
+    explain: '`passwd -S` prints the name, then `L` for locked, `P` for a usable password or `NP` for none, then the day it last changed. A lock puts a `!` before the hash, which `passwd -u` takes away again.'
+
+  - id: e-ug-nologin
+    question: 'Most lines in `/etc/passwd` end in `/usr/sbin/nologin`. What are those accounts for?'
+    options:
+      - 'People whose passwords have expired'
+      - 'People who may only use `sudo`'
+      - text: 'Programs and files that belong to a user that is not a person; `nologin` keeps anyone from logging in as them'
+        correct: true
+      - 'Accounts the lab machine made for itself'
+    explain: 'They are system accounts, such as `daemon` and `bin`, with UIDs below 1000. `nologin` prints *This account is currently not available.* and exits with status 1; a password plays no part.'
+
+  - id: e-ug-who-node
+    question: 'In the lab machine, `who` lists `learner` on `pts/1`. In the node, `who` prints nothing and `logname` says `logname: no login name`. Why?'
+    options:
+      - text: 'The node''s terminal is not a login: the runner starts its shell directly, and nothing records it'
+        correct: true
+      - 'The node hides logins from users outside the group `sudo`'
+      - '`who` needs `sudo` in a container'
+      - '`learner` is locked in the node, so its logins are not counted'
+    explain: 'A login, such as the lab machine''s, is recorded, and `who`, `w`, `users`, `pinky` and `logname` read the record. The node''s shell was never logged in, which is also why the accounts lessons use the lab machine.'
+
+  - id: e-ug-getent-group
+    kind: command
+    question: 'Print the line for the group `docker` from the system''s own account lookup, the one `ls` uses, rather than from the file.'
+    accept:
+      - getent group docker
+    pattern: '^getent group docker$'
+    explain: '`getent` asks the lookup that `/etc/nsswitch.conf` sets up, so it also finds groups from a directory server. `grep docker /etc/group` reads only the file.'
+
+  - id: e-ug-passwd-status
+    kind: command
+    question: 'As `learner`, print the password status of the account `amira`: locked, usable or empty, and when it last changed.'
+    accept:
+      - sudo passwd -S amira
+    pattern: '^sudo passwd (-S|--status) amira$'
+    explain: '`passwd -S` reads `/etc/shadow`, and only root may ask about another account, hence `sudo`. Without a name it reports your own.'
+
+  - id: e-ma-useradd-bare
+    question: 'On Ubuntu, you run `sudo useradd lin` with no options. What does `lin` get?'
+    options:
+      - 'A home filled from `/etc/skel`, and Bash'
+      - 'A home, but no group of its own'
+      - 'Nothing, until a password is set'
+      - text: 'No home directory, and `/bin/sh` as the login shell'
+        correct: true
+    explain: '`useradd -D` shows the defaults: `SHELL=/bin/sh`, and no home unless `-m` asks for one. Give `-m -s /bin/bash`, or use `adduser`, which makes the home and gives Bash by itself.'
+
+  - id: e-ma-rename-group
+    question: 'You renamed `lin` with `sudo usermod -l lwu -d /home/lwu -m lin`. `ls -l /home/lwu` shows `lwu lin` on every file. Why?'
+    options:
+      - '`-m` moved the files but kept their old owner'
+      - text: '`usermod -l` renames the account and not its private group; `groupmod -n lwu lin` renames the group'
+        correct: true
+      - 'The new name takes effect at lwu''s next login'
+      - '`ls` keeps names in a cache until the next boot'
+    explain: 'The files belong to the UID and GID, which did not change. The UID''s name is now `lwu`, and the GID''s name is still `lin` until `groupmod -n` changes it.'
+
+  - id: e-ma-first-login
+    question: 'A new hire must choose their own password at their first login. You have set a temporary one. What do you run next?'
+    options:
+      - '`sudo passwd -d NAME`'
+      - '`sudo usermod -L NAME`'
+      - text: '`sudo passwd -e NAME`'
+        correct: true
+      - '`sudo usermod -e` with today''s date'
+    explain: '`passwd -e` expires the password, so the next login must change it. `passwd -d` removes it and leaves an account that needs none, `usermod -L` locks it, and `usermod -e` ends the whole account on a day.'
+
+  - id: e-ma-chpasswd-file
+    question: 'Why give `chpasswd` its `name:password` lines from a file, and delete the file afterwards, rather than type them at the prompt?'
+    options:
+      - '`chpasswd` cannot read from a terminal'
+      - 'A file is hashed with a stronger method'
+      - 'Lines typed at the prompt reach only the first account'
+      - text: 'Lines typed at the prompt go into the shell''s history, passwords and all'
+        correct: true
+    explain: 'A command line stays in `~/.bash_history`, where it outlives the change. `chpasswd`, `chgpasswd` and `newusers` read standard input, so a file, read once and removed, leaves nothing behind.'
+
+  - id: e-ma-append-group
+    kind: command
+    question: 'With `usermod`, add the account `amira` to the group `devs`, keeping every group she is already in.'
+    accept:
+      - sudo usermod -aG devs amira
+      - sudo usermod -a -G devs amira
+    pattern: '^sudo usermod (-aG ?devs|-a -G ?devs|-G ?devs -a|--append --groups[= ]devs|--groups[= ]devs --append|-a --groups[= ]devs|--append -G ?devs) amira$'
+    explain: '`-G` sets the whole list of supplementary groups, and `-a` makes it append instead. `usermod -G devs amira` alone would take her out of every other group.'
+
+  - id: e-ma-userdel-home
+    kind: command
+    question: 'With `userdel`, remove the account `lin` together with its home directory.'
+    accept:
+      - sudo userdel -r lin
+    pattern: '^sudo userdel (-r|--remove) lin$'
+    explain: '`-r` removes the home and the mail spool too. Without it the home stays, owned by a bare UID that the next account given that number would own.'
+
+  - id: e-po-which-set
+    question: '`report.txt` is `-rw----r--`, owned by `amira` with the group `devs`. `tomas` is in `devs`. Can `tomas` read it?'
+    options:
+      - 'Yes: the others'' set gives read to everyone'
+      - text: 'No: the group''s set applies to him and gives nothing, and the kernel never goes on to the others'' set'
+        correct: true
+      - 'Yes: a member of the group gets the better of the two sets'
+      - 'No: only the owner may read a file in a group'
+    explain: 'The kernel picks one set: the owner''s for the owner, else the group''s for a member, else the others''. tomas is in `devs`, so `---` decides, though `nobody` could read the file.'
+
+  - id: e-po-chgrp-root
+    question: '`learner` owns `notes.txt` and runs `chgrp root notes.txt`, which says *Operation not permitted*. Why?'
+    options:
+      - 'Only root may run `chgrp`'
+      - 'The file must be mode 664 first'
+      - text: 'An owner may give a file only to a group they are in, and learner is not in `root`'
+        correct: true
+      - '`chgrp` needs the group''s number, not its name'
+    explain: 'learner could give it to `docker` or `sudo`, being in both. Changing the owner is another matter: only root may `chown`, or nobody could trust who a file belongs to.'
+
+  - id: e-po-script-126
+    question: '`hello.sh` is `-rw-r--r--`. `./hello.sh` says *Permission denied* with status 126, yet `sh hello.sh` runs it. Why?'
+    options:
+      - text: '`sh hello.sh` runs `sh`, which only reads the script, and `r` allows that; `./hello.sh` needs `x`'
+        correct: true
+      - '`./` looks in another directory'
+      - '`sh` runs scripts as root'
+      - 'Status 126 means the script has a syntax error'
+    explain: '126 is the shell''s *found but cannot run*. The program `sh` has `x`; the script is only its input. `chmod u+x hello.sh` lets `./hello.sh` run it.'
+
+  - id: e-po-root-000
+    question: 'A file is mode `000`. Which is true for root?'
+    options:
+      - 'Root can do nothing with it until `chmod`'
+      - 'Root may read it, and not write it'
+      - 'Root may do everything with it, run it included'
+      - text: 'Root may read and write it, but not run it as a program'
+        correct: true
+    explain: 'The kernel skips the read and write checks for root. Execute is the one it does not skip: root needs at least one `x` in the mode, anyone''s.'
+
+  - id: e-po-chmod-640
+    kind: command
+    question: 'Set `report.txt`''s mode to `rw-r-----` in one command, whatever it was before.'
+    accept:
+      - chmod 640 report.txt
+      - chmod u=rw,g=r,o= report.txt
+    pattern: '^chmod (0?640|u=rw,g=r,o=) report\.txt$'
+    explain: 'The octal form sets every bit: 6 is `rw-`, 4 is `r--`, 0 is `---`. `u+rw,g+r` would add and keep whatever else the file had.'
+
+  - id: e-um-027
+    question: 'Your umask is `027`. What modes do `touch f` and `mkdir d` give?'
+    options:
+      - '`640` and `640`'
+      - text: '`640` and `750`'
+        correct: true
+      - '`751` and `750`'
+      - '`644` and `755`'
+    explain: '`touch` asks for 666 and `mkdir` for 777, and the umask clears the group''s write and every bit of the others''. A file never gets `x` from the umask, since `touch` never asked for it.'
+
+  - id: e-um-subshell
+    question: 'Your umask is `022`. You run `(umask 077; touch a)` and then `touch b`. What are the modes?'
+    options:
+      - text: '`a` is 600, `b` is 644'
+        correct: true
+      - 'Both are 600'
+      - 'Both are 644'
+      - '`a` is 644, `b` is 600'
+    explain: 'The brackets run a subshell, and its `umask 077` dies with it. A script that sets `umask 077` near its top does the same: it changes its own process and what it starts, never the shell that ran it.'
+
+  - id: e-um-lab-0002
+    question: 'In the lab machine, `learner`''s login has the umask `0002`, where the node''s terminal has `0022`. What made it `0002`?'
+    options:
+      - 'A `umask 002` line in `~/.profile`'
+      - '`UMASK 002` in `/etc/login.defs`'
+      - text: '`pam_umask` with `USERGROUPS_ENAB yes`: learner''s primary group has learner''s own name, so the group gets the owner''s bits'
+        correct: true
+      - 'systemd''s `UMask=` for the login service'
+    explain: 'A login runs PAM''s session modules, and `pam_umask` applies the user private group rule. Ubuntu 26.04''s `login.defs` has no `UMASK` line at all, and `~/.profile` sets none.'
+
+  - id: e-um-first-place
+    question: 'Where does `pam_umask` look first for a login''s umask?'
+    options:
+      - '`UMASK` in `/etc/login.defs`'
+      - '`~/.profile`'
+      - '`UMASK=` in `/etc/default/login`'
+      - text: 'A `umask=` entry in the account''s comment field in `/etc/passwd`'
+        correct: true
+    explain: '`chfn -o umask=077 tomas` sets one, and it wins over `login.defs`. Unlike a line in `~/.profile`, which runs later and which tomas may edit, only root can change it.'
+
+  - id: e-um-set
+    kind: command
+    question: 'Set your shell''s umask so that new files come out `rw-r-----` and new directories `rwxr-x---`.'
+    accept:
+      - umask 027
+      - umask u=rwx,g=rx,o=
+    pattern: '^umask (0?027|u=rwx,g=rx,o=)$'
+    explain: '`027` masks the group''s write and all of the others''. The symbolic form names what is allowed instead, and `umask -S` prints it that way.'
+
+  - id: e-sb-chown-setuid
+    question: '`myid` is `-rwsr-xr-x root root`. You run `sudo chown amira myid`. What happens to the setuid bit?'
+    options:
+      - 'It stays, and `myid` now runs as amira'
+      - 'It stays, and `myid` still runs as root'
+      - text: 'It is cleared: `chown` and `chgrp` take setuid off'
+        correct: true
+      - '`chown` refuses while the bit is set'
+    explain: 'Changing the owner of a setuid file clears the bit, so a program never starts running as someone it was not meant to. Set it again with `chmod u+s` if that is what you want.'
+
+  - id: e-sb-capital-s
+    question: 'A file shows `-rwSr--r--`. What does the capital `S` say?'
+    options:
+      - 'The file is a socket'
+      - text: 'setuid is set, but the owner has no execute, so the bit does nothing'
+        correct: true
+      - 'setuid and execute are both set'
+      - 'The file is shared with the group'
+    explain: '`ls` shows `s` where the special bit and `x` are both set, and `S` where only the special bit is. `T` says the same of the sticky bit.'
+
+  - id: e-sb-dir-755
+    question: '`/srv/shared` is `drwxrwsr-x`. You run `sudo chmod 755 /srv/shared`. What does it show?'
+    options:
+      - '`drwxr-xr-x`: three digits set every bit, the special ones too'
+      - text: '`drwxr-sr-x`: three digits keep setgid on a directory'
+        correct: true
+      - '`drwxrwsr-x`: `chmod` cannot change a setgid directory'
+      - '`drwxr-Sr-x`'
+    explain: 'On a directory, `chmod` with three digits keeps setgid; take it off with `g-s` or five digits, `00775`. On a file, `chmod 755` clears it.'
+
+  - id: e-sb-sticky-t
+    question: 'After `chmod o-x /srv/drop`, which was `drwxrwxrwt`, `ls -ld` shows `drwxrwxrwT`. What does that mean?'
+    options:
+      - text: 'The sticky bit is still set, but others have no execute, so they cannot use the directory at all'
+        correct: true
+      - 'The sticky bit has been cleared'
+      - 'Only the owner may delete files in it now'
+      - 'The directory is now append-only'
+    explain: 'A capital `T` is the sticky bit without the others'' `x`. Without `x`, others cannot reach any file in it, so the stickiness no longer matters to them.'
+
+  - id: e-sb-find-setuid
+    kind: command
+    question: 'Find every file under `/usr/bin` that has the setuid bit set.'
+    accept:
+      - find /usr/bin -perm -4000
+      - find /usr/bin -perm -u=s
+    pattern: '^(sudo )?find /usr/bin/? (-type f )?-perm (-4000|-u=s|/4000|/u=s)( -type f)?$'
+    explain: '`-perm -4000` matches files with at least that bit set, whatever their other bits. `-perm 4000` would match only a mode of exactly 4000.'
+
+  - id: e-acl-mask
+    question: '`getfacl` shows `user:www-data:rw-` followed by `#effective:r--`, and `mask::r--`. Can `www-data` write the file?'
+    options:
+      - 'Yes: its own entry says `rw-`'
+      - text: 'No: the mask limits every named entry and the group, and it allows only `r`'
+        correct: true
+      - 'Only if `www-data` is also in the file''s group'
+      - 'Yes, until the next `chmod`'
+    explain: 'What an entry gives is the entry ANDed with the mask, which is what `#effective` prints. `setfacl -m m::rw` would let the `w` through.'
+
+  - id: e-acl-chmod-g
+    question: 'A file with an ACL shows `-rw-rw----+`. You run `chmod g=r`. What changes?'
+    options:
+      - 'Only the owning group''s entry'
+      - 'Nothing: `chmod` does not touch files with an ACL'
+      - 'The whole ACL is removed'
+      - text: 'The mask, so every named user and group entry is limited to `r`'
+        correct: true
+    explain: 'With an ACL, the group bits `ls` shows are the mask. `chmod g=` sets the mask, and `getfacl` then marks every entry it limits with `#effective`.'
+
+  - id: e-acl-default-umask
+    question: 'A directory has a default ACL. Your umask is `077`, and you make a file in it. What decides the file''s permissions?'
+    options:
+      - 'The umask alone: the file is 600'
+      - text: 'The default ACL: the umask is ignored'
+        correct: true
+      - 'The directory''s own access ACL'
+      - 'The umask, then the default ACL on top of it'
+    explain: 'When the directory has a default ACL, the new file takes it as its ACL, limited only by the mode the program asked for, and the umask plays no part.'
+
+  - id: e-acl-give
+    kind: command
+    question: 'Let the user `www-data` read `report.txt` through an ACL entry, and change nothing else.'
+    accept:
+      - setfacl -m u:www-data:r report.txt
+    pattern: '^setfacl (-m ?|--modify[= ])(u|user):www-data:(r|r--) report\.txt$'
+    explain: '`-m` adds or changes one entry and keeps the rest. `-s` would replace the whole ACL, and `chmod o+r` would let every other user read too.'
+
+  - id: e-acl-default-group
+    kind: command
+    question: 'Make every file and directory created in the directory `shared` from now on give the group `devs` `rwx`, by a default ACL.'
+    accept:
+      - setfacl -d -m g:devs:rwx shared
+      - setfacl -m d:g:devs:rwx shared
+    pattern: '^setfacl ((-d|--default) (-m ?|--modify[= ])|-dm ?)(g|group):devs:rwx shared/?$|^setfacl (-m ?|--modify[= ])(d|default):(g|group):devs:rwx shared/?$'
+    explain: '`-d`, or `d:` before the entry, sets the default ACL, which new files and directories inherit. Without it, the entry is only on `shared` itself.'
+
+  - id: e-fa-owner-flag
+    question: 'You own `notes.txt` and do not use `sudo`. Which `chattr` works?'
+    options:
+      - '`chattr +i notes.txt`'
+      - '`chattr +a notes.txt`'
+      - text: '`chattr +A notes.txt`'
+        correct: true
+      - 'None: every flag needs root'
+    explain: '`i` and `a` protect a file even from root, so only root may set or clear them: as the owner you get *Operation not permitted*. `A`, no access-time updates, the owner may set.'
+
+  - id: e-fa-copy-flags
+    question: '`app.conf` is immutable. You copy it with `cp -a`. Is the copy immutable?'
+    options:
+      - 'Yes: `-a` keeps everything'
+      - text: 'No: copies and archives drop the flags'
+        correct: true
+      - 'Only if the copy is on the same filesystem'
+      - '`cp` refuses to read an immutable file'
+    explain: 'The flags belong to the inode, and `cp -a` keeps the mode, owners, times and extended attributes, not the flags. Set them again on the copy with `chattr`.'
+
+  - id: e-fa-xattr-namespace
+    question: '`setfattr -n version -v 2.4.1 release.tar` says *Operation not supported*. Why?'
+    options:
+      - 'The filesystem does not keep extended attributes'
+      - 'Only root may set extended attributes'
+      - 'The value must be quoted'
+      - text: 'The name has no namespace; an ordinary user''s attributes go in `user.`, as `user.version`'
+        correct: true
+    explain: 'Every attribute name starts with its namespace: `user.`, `trusted.`, `security.` or `system.`. The same file takes `user.version` without complaint.'
+
+  - id: e-fa-immutable
+    kind: command
+    question: 'Make `settings.conf` immutable, so that nobody, root included, can change, rename or delete it.'
+    accept:
+      - sudo chattr +i settings.conf
+    pattern: '^sudo chattr \+i settings\.conf$'
+    explain: 'Only root may set `i`. `chattr -i` takes it off again; `+a` would let lines be added, and mode 444 does nothing to root.'
+
+  - id: e-sudo-last-wins
+    question: '`sudo -l` lists `(ALL : ALL) ALL` and then `(ALL : ALL) NOPASSWD: ALL` for learner. Does `sudo` ask learner for a password?'
+    options:
+      - 'Yes: the stricter rule wins'
+      - 'Yes, once every 15 minutes'
+      - text: 'No: when several rules match, the last one wins'
+        correct: true
+      - 'Only for commands outside `secure_path`'
+    explain: '`sudo` uses the last matching rule, not the strictest. `/etc/sudoers.d/learner` is read after the `%sudo` line, so its `NOPASSWD` decides.'
+
+  - id: e-sudo-sudoedit
+    question: 'Why give a user `sudoedit /etc/app.conf` in a rule, rather than `/usr/bin/vim /etc/app.conf`?'
+    options:
+      - '`sudoedit` is faster'
+      - '`vim` cannot open files root owns'
+      - '`sudoedit` makes the file the user''s'
+      - text: '`sudoedit` runs the editor as the user, on a copy, and copies it back as root, so a shell escape gets only the user''s own rights'
+        correct: true
+    explain: 'Vim run as root starts a root shell with `:!bash` and writes any file. With `sudoedit`, only the copying is done as root, and the file stays root''s.'
+
+  - id: e-sudo-list-other
+    kind: command
+    question: 'Print what the user `amira` may run with `sudo`.'
+    accept:
+      - sudo -l -U amira
+    pattern: '^sudo ((-l|--list) (-U ?|--other-user[= ])amira|(-U ?|--other-user[= ])amira (-l|--list)|-lU ?amira)$'
+    explain: '`-l` lists, and `-U` names whose rules to list, which only root and users allowed `ALL` may ask. `-u amira` would run something as amira instead.'
+
+  - id: e-sudo-check-file
+    kind: command
+    question: 'Check the grammar of the rule file `deploy.rule` in the current directory, without installing it.'
+    accept:
+      - sudo visudo -c -f deploy.rule
+    pattern: '^sudo visudo ((-c|--check) (-f ?|--file[= ])?deploy\.rule|(-f ?|--file[= ])?deploy\.rule (-c|--check)|-cf ?deploy\.rule)$'
+    explain: '`-c` checks and changes nothing, and `-f` names the file, which `visudo` also takes without the `-f`. Without `-c`, `visudo -f` would open it in an editor.'
+
+  - id: e-sudo-journal
+    kind: command
+    question: 'Print every message `sudo` wrote to the journal, the messages alone, without dates or host names.'
+    accept:
+      - sudo journalctl -t sudo -o cat
+    pattern: '^sudo journalctl ((-t ?|--identifier[= ])sudo (-o ?|--output[= ])cat|(-o ?|--output[= ])cat (-t ?|--identifier[= ])sudo)( --no-pager)?$'
+    explain: '`-t sudo` picks the messages `sudo` wrote, and `-o cat` prints only the message. `-u sudo` would ask for a unit, and `sudo` is not a service.'
+
+practical:
+  tasks:
+    - id: p-team-folder
+      title: Two analysts and their folder
+      goal: |
+        In the lab machine, make an account for each person in `/home/learner/lab/exam-team/staff.txt`, which gives each one's name and full name, separated by a colon. Each gets a home, Bash, the full name as the comment, and membership of a new group `analysts`, while keeping a private group of their own as the primary group.
+
+        Then make `/srv/reports` their shared folder, owned by root and the group `analysts`: both may make files in it, other users cannot even list it, and what either makes there belongs to `analysts`, so the other can add to it. Neither may delete or rename a file the other made.
+      hints:
+        - '`lab run` runs a command as root in the machine. `useradd` takes `-m`, `-s`, `-c` and `-G`.'
+        - 'One special bit gives new files the directory''s group, and another keeps people from deleting each other''s files.'
+        - 'Four octal digits set the special bits and the permissions together.'
+      folder: /home/learner/lab/exam-team
+      setup: |
+        [ -d /home/learner/lab/exam-team ] || { mkdir -p /home/learner/lab/exam-team && printf 'noor:Noor Haddad\npavel:Pavel Novak\n' > /home/learner/lab/exam-team/staff.txt; }
+      checks:
+        - name: noor and pavel, with their names, homes and Bash, are in analysts
+          run: |
+            lab run 'for u in noor pavel; do getent passwd $u | cut -d: -f1,5,6,7; id -gn $u; id -nG $u | tr " " "\n" | grep -x analysts; done'
+          expect: |
+            noor:Noor Haddad:/home/noor:/bin/bash
+            noor
+            analysts
+            pavel:Pavel Novak:/home/pavel:/bin/bash
+            pavel
+            analysts
+        - name: /srv/reports is root's and analysts', setgid and sticky, and shut to others
+          run: lab run 'stat -c "%A %U %G" /srv/reports; runuser -u nobody -- ls /srv/reports >/dev/null 2>&1 || echo "others shut out"'
+          expect: |
+            drwxrws--T root analysts
+            others shut out
+        - name: a file noor makes is analysts', pavel can add to it, and pavel cannot delete it
+          run: lab run 'runuser -u noor -- sh -c "umask 002; echo a > /srv/reports/t.txt" && runuser -u pavel -- sh -c "echo b >> /srv/reports/t.txt"; runuser -u pavel -- rm -f /srv/reports/t.txt 2>/dev/null; stat -c "%G %s" /srv/reports/t.txt; rm -f /srv/reports/t.txt'
+          expect: analysts 4
+      solution: |
+        cd ~/lab/exam-team
+        cat staff.txt
+        lab run 'groupadd analysts'
+        lab run "useradd -m -s /bin/bash -c 'Noor Haddad' -G analysts noor"
+        lab run "useradd -m -s /bin/bash -c 'Pavel Novak' -G analysts pavel"
+        lab run 'mkdir -p /srv/reports && chgrp analysts /srv/reports && chmod 3770 /srv/reports'
+        lab run 'ls -ld /srv/reports'
+
+    - id: p-run-as-deployer
+      title: An account the team runs as
+      goal: |
+        In the lab machine, the group `devs` deploys a program as its own account. Make a system account `deployer`: a UID below 1000, the home `/srv/deploy`, which it owns, and `/usr/sbin/nologin`, so that nobody logs in as it.
+
+        Then let every member of `devs`, now or later (amira is one, tomas is not), run any command as `deployer` with `sudo`, without a password, and nothing as root or as any other user. Put the rule in a file of its own in `/etc/sudoers.d` that `visudo -c` accepts. The folder `/home/learner/lab/exam-deployer` is yours to write the rule in first; the lab machine sees it at the same path.
+      hints:
+        - '`useradd -r` makes a system account; `-d` and `-m` give it its home.'
+        - 'Between the brackets of a rule goes the user commands may run as. `%devs` is the group.'
+        - 'Check the file with `visudo -c -f`, then `install -m 440` it. `runuser -u amira -- sudo -n -l` shows what amira may run.'
+      folder: /home/learner/lab/exam-deployer
+      setup: |
+        mkdir -p /home/learner/lab/exam-deployer
+        lab run 'getent group devs >/dev/null || { groupadd devs && useradd -m -s /bin/bash -G devs amira && useradd -m -s /bin/bash tomas; }'
+      checks:
+        - name: deployer is a system account with the home /srv/deploy and nologin
+          run: |
+            lab run 'getent passwd deployer | awk -F: "{ print (\$3 < 1000 ? \"system\" : \"uid \" \$3), \$6, \$7 }"; stat -c %U /srv/deploy'
+          expect: |
+            system /srv/deploy /usr/sbin/nologin
+            deployer
+        - name: amira, and lina once she joins devs, run a command as deployer without a password
+          run: lab run 'id lina >/dev/null 2>&1 || useradd -m -s /bin/bash -G devs lina; for u in amira lina; do runuser -u $u -- sudo -n -u deployer id -un; done'
+          expect: |
+            deployer
+            deployer
+        - name: amira may not run anything as root or tomas, and tomas may not run anything as deployer
+          run: lab run 'runuser -u amira -- sudo -n -u deployer true && echo "as deployer"; runuser -u amira -- sudo -n id 2>&1; runuser -u amira -- sudo -n -u tomas id 2>&1; runuser -u tomas -- sudo -n -u deployer id 2>&1'
+          expect: |
+            as deployer
+            sudo: a password is required
+            sudo: a password is required
+            sudo: a password is required
+        - name: visudo -c accepts every file, and the rule is in a file of its own in /etc/sudoers.d
+          run: lab run 'visudo -c -q && echo valid; grep -l -r deployer /etc/sudoers.d | wc -l'
+          expect: |
+            valid
+            1
+      solution: |
+        cd ~/lab/exam-deployer
+        lab run 'useradd -r -m -d /srv/deploy -s /usr/sbin/nologin deployer'
+        echo '%devs ALL=(deployer) NOPASSWD: ALL' > deployer.rule
+        lab run 'visudo -c -f /home/learner/lab/exam-deployer/deployer.rule'
+        lab run 'install -m 440 /home/learner/lab/exam-deployer/deployer.rule /etc/sudoers.d/deployer'
+        lab run 'runuser -u amira -- sudo -n -l'
+
+    - id: p-freeze-records
+      title: Freeze last months' records
+      goal: |
+        `/home/learner/lab/exam-records` holds a service's records: `2026-08.log` and `2026-09.log` for months that are over, and `current.log`, which the service still adds to. Make all three mode `rw-r-----` and give them to the group `adm`, keeping you as their owner. Let the user `www-data` read `current.log` through an ACL entry, and no other file. Then make the two old months immutable, and `current.log` append-only, so that not even root can change what is already there.
+      hints:
+        - 'You are not in `adm`, so giving a file to it takes `sudo`. The mode and the ACL are yours to set, as the owner.'
+        - 'An immutable file refuses `chmod` and `setfacl` too, so set the flags last.'
+        - '`lsattr -l` names the flags a file has.'
+      folder: /home/learner/lab/exam-records
+      setup: |
+        [ -d /home/learner/lab/exam-records ] || { d=/home/learner/lab/exam-records; mkdir -p "$d" && cd "$d" && printf '08-01 opened\n08-31 closed\n' > 2026-08.log && printf '09-01 opened\n09-30 closed\n' > 2026-09.log && printf '10-01 opened\n' > current.log; }
+      checks:
+        - name: the old months are immutable, and current.log append-only
+          run: |
+            cd /home/learner/lab/exam-records && for f in 2026-08.log 2026-09.log current.log; do echo "$f $(lsattr -l $f | grep -o -E 'Immutable|Append_Only' | tr '\n' ' ')"; done
+          expect: |
+            2026-08.log Immutable
+            2026-09.log Immutable
+            current.log Append_Only
+        - name: all three are rw-r----- and learner's, with the group adm
+          run: cd /home/learner/lab/exam-records && stat -c '%A %U %G %n' 2026-08.log 2026-09.log current.log
+          expect: |
+            -rw-r----- learner adm 2026-08.log
+            -rw-r----- learner adm 2026-09.log
+            -rw-r----- learner adm current.log
+        - name: www-data reads current.log, and not 2026-09.log
+          run: cd /home/learner/lab/exam-records && sudo -n -u www-data head -n 1 current.log 2>/dev/null; sudo -n -u www-data head -n 1 2026-09.log 2>/dev/null || echo "www-data may not read 2026-09.log"
+          expect: |
+            10-01 opened
+            www-data may not read 2026-09.log
+        - name: root can change neither old month, nor overwrite current.log
+          run: |
+            cd /home/learner/lab/exam-records && { sudo -n touch -c -r 2026-08.log 2026-08.log 2>/dev/null && echo 'root touched 2026-08.log'; sudo -n touch -c -r 2026-09.log 2026-09.log 2>/dev/null && echo 'root touched 2026-09.log'; sudo -n sh -c 'exec 3<>current.log' 2>/dev/null && echo 'root opened current.log to overwrite'; head -n 1 2026-08.log; }
+          expect: 08-01 opened
+      solution: |
+        cd ~/lab/exam-records
+        sudo chgrp adm 2026-08.log 2026-09.log current.log
+        chmod 640 2026-08.log 2026-09.log current.log
+        setfacl -m u:www-data:r current.log
+        sudo chattr +i 2026-08.log 2026-09.log
+        sudo chattr +a current.log
+        lsattr -l 2026-08.log 2026-09.log current.log

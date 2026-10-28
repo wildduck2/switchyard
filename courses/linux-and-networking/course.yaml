@@ -151,6 +151,7 @@ modules:
     part: "The shell"
     title: "Users and permissions"
     outcome: "Manage accounts and groups, and control who can read, write and run every file."
+    sandbox: { addons: [linux-lab] }
     lessons:
       - id: users-and-groups
         title: "Users and groups"

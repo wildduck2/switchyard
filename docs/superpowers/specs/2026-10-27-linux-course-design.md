@@ -556,9 +556,16 @@ exclusion groups are in §4.
   `NET_SCH_TBF`, `NET_SCH_HTB`, `NET_CLS_U32`, `IFB`, the `NFT_*` and `NETFILTER_XT_*` modules the
   firewall lessons use, conntrack helpers, and `NFSD` for the NFS server in the lab machine.
   Anything absent moves its lesson to the VM.
-- **What overlayfs allows.** The node's root is overlayfs, which may refuse `chattr` flags, ACLs or
-  quotas that ext4 allows. The file-attributes and ACL lessons use a directory on one of the
-  node's ext4 volumes if it does.
+- **What overlayfs allows, done on 2026-10-28.** The node's root is overlayfs over the Docker
+  host's ext4, which might have refused `chattr` flags, ACLs or quotas that ext4 allows. Tried as
+  `learner` in `~/lab` and, to compare, in `~/.local/share`, an ext4 volume: `setfacl -m` and
+  `setfacl -d -m` and `getfacl`, `sudo chattr +i` (a write then fails with `Operation not
+  permitted`) and `+a`, `lsattr`, and `setfattr -n user.…` with `getfattr` behave the same on both.
+  So the ACL, attributes and xattr lessons work in `~/lab`. Quotas are taught in
+  `disks-and-filesystems`, in the VM. The lab machine's own `/`, an overlay, and its `/tmp`, a
+  tmpfs, refuse `setfacl` with `Operation not supported`, though `chattr` works there; `~/lab`,
+  bound in from the node, takes ACLs in the machine too. A lab task that needs an ACL works in
+  `~/lab`.
 - **Add-on sizes.** Each is measured when it is built, and none may be larger than the SQL add-on,
   about 1.5 GB on disk. One that is gets split by module, `linux-services` first.
 - **`pebble` is already in the image** at `/usr/bin/pebble`, owned by no package. Find which build
