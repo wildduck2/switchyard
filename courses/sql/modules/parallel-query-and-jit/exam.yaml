@@ -1,0 +1,1080 @@
+id: parallel-query-and-jit-exam
+title: "[[parallel-query-and-jit]] exam: the boundary, the workers, the cost and the compiler"
+intro: |
+  Questions on where the line across a parallel plan is and what each side of it means, on which nodes have a parallel form and which markings stop a query dead, on the seven settings that decide how many processes a plan asks for and how many it gets, on the two charges that make the planner choose a boundary or refuse one, on what the compiler is handed and what the JIT section of a plan says, and on what compilation costs a statement that cannot repay it. Fifteen drawn per attempt.
+
+  The practical part asks you to read a parallel plan and account for its row counts, to drive the worker count from the settings and the size of a relation, to make the two parallel charges visible in a cost, and to find a statement that is paying the compiler for nothing.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-pq-gather-line
+    question: "What does a Gather node mark in a plan?"
+    options:
+      - text: The line above which one process runs the rest of the plan once and below which every process runs the same nodes over different data
+        correct: true
+      - The point at which the workers are started, which is why it is the slowest node
+      - The node that merges sorted streams from the workers
+      - A node that collects the plan's output for the client
+    explain: "Almost every question about a parallel plan is a question about which side of that line a node is on. Gather Merge is the same line with ordering."
+  - id: e-pq-loops-meaning
+    question: "A node below a Gather reports loops of three. What happened?"
+    options:
+      - text: It was executed once in each of three processes
+        correct: true
+      - It was re-executed three times in the same process
+      - Three rows reached it from the node below
+      - It was retried twice after being interrupted by the leader
+    explain: "Under a boundary node the loop count is the number of processes that ran the node, which with the leader participating is the worker count plus one."
+  - id: e-pq-per-loop
+    question: "A Parallel Seq Scan under a Gather reports three hundred and thirty-three thousand rows with loops of three, over a table of a million rows. Which is wrong?"
+    options:
+      - text: Nothing is wrong, since the row count is a per-loop average and three times it is the table
+        correct: true
+      - The scan missed two thirds of the table
+      - The estimate is stale and the table needs analyzing
+      - The scan was interrupted when the leader stopped scanning
+    explain: "Multiplying the printed rows by the loops is the one arithmetic rule worth saying out loud every time you read a parallel plan."
+  - id: e-pq-aware-oblivious
+    question: "What is the difference between a parallel-aware node and a parallel-oblivious one below a Gather?"
+    options:
+      - text: An aware node divides its input among the processes running it, and an oblivious one repeats its whole work in every process
+        correct: true
+      - An aware node runs in the workers and an oblivious one runs only in the leader
+      - An aware node is one the planner costed and an oblivious one is one it did not
+      - An oblivious node is executed once and its result is shared
+    explain: "Turning the parallel hash off is the clearest demonstration, since one shared hash table becomes a private copy built in each process from its own full scan."
+  - id: e-pq-estimate-divisor
+    question: "A parallel scan of a million row table estimates four hundred and sixteen thousand rows. Where does that number come from?"
+    options:
+      - text: The total divided by two point four, since the leader is charged as four tenths of a process
+        correct: true
+      - The total divided by the three processes that will run it
+      - A sample of the table taken at plan time
+      - The total multiplied by the selectivity of the predicate
+    explain: "A row estimate on a parallel node is an estimate per process, so comparing it against the size of the table without dividing is how people conclude the statistics are wrong when they are fine."
+  - id: e-pq-leader-fraction
+    question: "Why is the leader counted as four tenths of a process in that division?"
+    options:
+      - text: Because it stops scanning whenever it has gathering to do
+        correct: true
+      - Because it runs at a lower priority than the workers
+      - Because it only scans every other page
+      - Because two fifths is the measured share on a four processor machine
+    explain: "The fraction is a planner constant that stands in for a leader that cannot scan and gather at the same time."
+  - id: e-pq-combine-function
+    question: "Why does a median plan serially while a count goes parallel?"
+    options:
+      - text: Because a two-stage aggregate needs a combine function and a median has none
+        correct: true
+      - Because a median needs an index and a count does not
+      - Because the planner cannot estimate the cost of a median
+      - Because a median is a window function and those are always above the boundary
+    explain: "The catalog records the combine function. A count combines with integer addition, and a median is not a function of two medians."
+  - id: e-pq-bitmap-loops
+    question: "A Parallel Bitmap Heap Scan shows loops of three and the Bitmap Index Scan below it shows loops of one. What does that mean?"
+    options:
+      - text: One process built the bitmap and all three then walked the heap pages it named
+        correct: true
+      - The index scan was only needed once because the index fits in memory
+      - The index scan failed in two processes and the leader retried it
+      - The plan is from an older server where bitmap scans were serial
+    explain: "A loop count of one below a Gather is information rather than a glitch, and this is the clearest case of a node that is neither aware nor repeated."
+  - id: e-pq-worker-catalog
+    question: "Which column of the activity view identifies a parallel worker?"
+    options:
+      - text: leader_pid, which is null for an ordinary session and holds the leader's process id for a worker
+        correct: true
+      - backend_start, which is later for a worker than for its leader
+      - query, which is empty in a worker
+      - wait_event_type, which is always IPC in a worker
+    explain: "A worker also reports its leader's query text, so a view that groups by query text counts one query and three processes."
+  - id: e-pq-not-client
+    question: "A parallel query with two workers is running. What has happened to the connection count?"
+    options:
+      - text: Nothing, since a worker is not a client backend and nobody connected for it
+        correct: true
+      - It went up by two, which is why a connection limit has to allow for workers
+      - It went up by three, counting the leader again
+      - It went down by one while the leader waits
+    explain: "The process count rises and the connection count does not, which is why a connection limit and a process limit are different limits."
+  - id: e-pq-leader-off
+    question: "What does parallel_leader_participation set to off change?"
+    options:
+      - text: The loop count at execution, since the leader no longer runs the nodes below the boundary
+        correct: true
+      - The number of workers the plan asks for
+      - Whether the plan has a Gather at all
+      - The division the planner uses for the row estimate
+    explain: "It is also how to read the per-worker lines without the leader's share muddling the averages. On an aggregate, letting the leader scan is free work."
+  - id: e-pq-ceiling-is-cap
+    question: "A per-gather ceiling of four is set and the plan still launches two workers. Why?"
+    options:
+      - text: Because the ceiling is a cap and the number asked for comes from the size of the relation
+        correct: true
+      - Because the pool had only two workers free
+      - Because the ceiling applies per statement and another node took two
+      - Because a ceiling above the processor count is ignored
+    explain: "The formula gives one worker at the floor and one more every time the relation triples, and the ceiling then cuts that number down."
+  - id: e-pq-zero-ceiling
+    question: "What is the quickest way to ask what a query costs without parallelism?"
+    options:
+      - text: Set max_parallel_workers_per_gather to zero for the session
+        correct: true
+      - Set max_worker_processes to zero and reload
+      - Set parallel_setup_cost to zero
+      - Set parallel_leader_participation off
+    explain: "A ceiling of zero leaves no Gather in the plan at all, and the setting is in the user context so any session can do it."
+  - id: e-pq-gather-merge-why
+    question: "Why does Gather Merge exist when Gather already brings rows back?"
+    options:
+      - text: Because sorting a third of the rows in each of three processes and merging three ordered streams is less work than sorting everything once
+        correct: true
+      - Because Gather cannot return more rows than fit in memory
+      - Because an aggregate above a Gather needs its input ordered
+      - Because it is the only boundary node that can start workers
+    explain: "The sorts below it are divided among the processes and the merge above it is ordered, which is also why a top-N query stays parallel."
+  - id: e-pq-no-partial
+    question: "A count with a very selective filter plans as a plain Aggregate directly above a Gather, with no Partial Aggregate below it. Is that wrong?"
+    options:
+      - text: No, the planner costed a two-stage aggregate against letting one matching row travel up, and the second is cheaper
+        correct: true
+      - Yes, an aggregate above a Gather cannot be correct
+      - No, but only because the aggregate has no combine function
+      - Yes, the partial aggregate was lost because the filter is not parallel safe
+    explain: "The scanning is still divided three ways. A partial aggregate is work, and what it saves is the transfer of rows that are not there."
+  - id: e-pq-four-scans
+    question: "Which scans have a parallel form?"
+    options:
+      - text: Sequential, index, index-only and bitmap heap scans
+        correct: true
+      - Sequential scans only
+      - Sequential and index scans only
+      - Every scan type, including function scans and scans of temporary tables
+    explain: "What the four have in common is a way of dividing their input among the processes running them, which for an index scan means taking turns advancing through it."
+  - id: e-pq-temp-table
+    question: "A query that parallelizes over a table plans serially over a temporary copy of the same rows. Why?"
+    options:
+      - text: Because a temporary table lives in the session's own buffers, which a worker cannot read
+        correct: true
+      - Because a temporary table has no statistics
+      - Because temporary tables are too small to reach the floor
+      - Because a temporary table has no primary key
+    explain: "It is the restriction people meet by accident, since nothing in the plan says why the boundary disappeared."
+  - id: e-pq-cte-fence
+    question: "Which keyword on a common table expression decides whether the plan has a boundary at all?"
+    options:
+      - text: MATERIALIZED, since a materialized CTE is computed once into a tuplestore the leader owns
+        correct: true
+      - RECURSIVE, since a recursive CTE cannot be divided
+      - LATERAL, since it correlates the subquery with the outer row
+      - There is no such keyword, since a CTE is always a fence
+    explain: "Written as not materialized the same subquery is inlined into the query and planned with it, which gives the full parallel shape."
+  - id: e-pq-merge-join-inner
+    question: "In a parallel merge join, what happens on the inner side?"
+    options:
+      - text: Every process walks all of it, because a merge join has no way to divide its inner input
+        correct: true
+      - It is divided among the processes like the outer side
+      - It is built once into a shared structure and read by all of them
+      - It is evaluated in the leader and sent down to the workers
+    explain: "The outer side is parallel-aware and the inner side is a plain scan repeated in each process, which is the parallel-oblivious rule on a join."
+  - id: e-pq-distinct-pair
+    question: "A count of distinct values plans serially and a bare DISTINCT plans parallel. Why the difference?"
+    options:
+      - text: Deduplicating inside an aggregate needs every row in one place, while a bare DISTINCT can reduce per process and merge what is left
+        correct: true
+      - A bare DISTINCT is rewritten into a group by, which is always parallel
+      - A distinct aggregate has no combine function and a bare DISTINCT is not an aggregate at all
+      - The planner prefers a hash aggregate for one and a sort for the other
+    explain: "The bare form plans as a Unique over a Gather Merge over a Sort over a HashAggregate, so each process removes its own duplicates and the leader removes what remains."
+  - id: e-pq-window
+    question: "Where does a window function sit in a parallel plan?"
+    options:
+      - text: Above the boundary, with only the sorting below it divided
+        correct: true
+      - Below the boundary, once in each process
+      - Above the boundary, but only if its frame is unbounded
+      - It cannot appear in a parallel plan at all
+    explain: "A window frame needs the rows in order in one place, so dividing the sort is the most that can be done."
+  - id: e-pq-three-markings
+    question: "What are the three parallel safety markings a function can carry?"
+    options:
+      - text: Safe, restricted and unsafe
+        correct: true
+      - Safe, immutable and volatile
+      - Parallel, serial and unknown
+      - Safe and unsafe, with restricted meaning unmarked
+    explain: "Your own functions get restricted unless you say otherwise, and restricted means the function may run in the leader but not in a worker."
+  - id: e-pq-restricted-effect
+    question: "A filter calls a function marked parallel restricted. What does the plan look like?"
+    options:
+      - text: Serial, because the filter cannot be pushed below the Gather
+        correct: true
+      - Parallel, with the filter evaluated above the boundary
+      - Parallel, with the function evaluated once per process in the leader
+      - It fails with an error about parallel safety
+    explain: "Restricted keeps a function out of a worker, and a filter that cannot go below the boundary costs the whole plan its parallelism."
+  - id: e-pq-unsafe-names
+    question: "Which of these built-in functions is parallel unsafe?"
+    options:
+      - text: nextval
+        correct: true
+      - now
+      - random
+      - length
+    explain: "A sequence call or a transaction id in a query is the end of its parallelism. now is safe and random is restricted."
+  - id: e-pq-writing-statements
+    question: "Which of these statements has a parallel plan for its query?"
+    options:
+      - text: CREATE TABLE AS, because the target table is new and nobody can see it yet
+        correct: true
+      - INSERT with a SELECT, because the SELECT is read-only
+      - UPDATE with a subquery, because the subquery is read-only
+      - SELECT with a locking clause, because the locks are taken after the rows come back
+    explain: "The same SELECT parallelizes under one statement and not the other, which is the asymmetry worth remembering."
+  - id: e-pq-locking-clause
+    question: "Why does a locking clause make a plan serial?"
+    options:
+      - text: Because row locks are taken by the process that will hold them
+        correct: true
+      - Because the locks would deadlock between the workers
+      - Because a locking clause implies a write and writes are serial
+      - Because the clause forces an index scan, which cannot be divided
+    explain: "A parallel plan may not write, and a lock is a kind of write that belongs to one process."
+  - id: e-pq-subquery-shape
+    question: "Which subquery leaves the main plan free to go parallel?"
+    options:
+      - text: An uncorrelated one, which appears as an InitPlan computed once before the main plan runs
+        correct: true
+      - A correlated one, because it is evaluated per row and each process has its own rows
+      - Either, since a subquery is always evaluated before the main plan
+      - Neither, since a plan with a subquery has no boundary
+    explain: "A correlated subquery appears as a SubPlan under the filter and has to be re-evaluated per row with a reference to the outer row, which makes the plan serial."
+  - id: e-pq-serializable
+    question: "Does serializable isolation prevent a parallel plan?"
+    options:
+      - text: No, the restriction was lifted and a serializable transaction gets the usual parallel plan
+        correct: true
+      - Yes, because predicate locks cannot be taken in a worker
+      - Yes, but only for plans that write
+      - Only when the transaction is also read-only
+    explain: "The advice that serializable isolation turns parallelism off is still repeated and was true of older versions."
+  - id: e-pq-seven-settings
+    question: "Which of the seven worker settings can only change when the server starts?"
+    options:
+      - text: max_worker_processes
+        correct: true
+      - max_parallel_workers
+      - max_parallel_workers_per_gather
+      - max_parallel_maintenance_workers
+    explain: "Its context is postmaster. The other six are user and can be set by any session, which is what makes most of this measurable."
+  - id: e-pq-pages-unit
+    question: "The default of min_parallel_table_scan_size reads as one thousand and twenty-four. One thousand and twenty-four of what?"
+    options:
+      - text: Eight kilobyte pages, which is eight megabytes
+        correct: true
+      - Rows
+      - Kilobytes
+      - Megabytes
+    explain: "The unit column of the settings view says so, and the two min_parallel settings are the two counted in pages."
+  - id: e-pq-tripling
+    question: "How does the planner work out the number of workers from the size of a relation?"
+    options:
+      - text: One worker when it reaches the floor, and one more every time it triples
+        correct: true
+      - One worker per processor, capped by the ceiling
+      - One worker per gigabyte of the relation
+      - One worker for every eight megabytes above the floor
+    explain: "The steps sit at one thousand and twenty-four, three thousand and seventy-two, nine thousand two hundred and sixteen and twenty-seven thousand six hundred and forty-eight pages."
+  - id: e-pq-cost-gate-first
+    question: "A table is large enough for the formula to give two workers, and the plan has no Gather. What decided that?"
+    options:
+      - text: The cost, since the planner costs the parallel plan against the serial one before the formula matters
+        correct: true
+      - The ceiling, which must have been zero
+      - The pool, which must have been empty
+      - The formula, which is only a maximum
+    explain: "The order to hold on to is that the cost decides whether there is a Gather at all and the formula decides how many workers it asks for."
+  - id: e-pq-index-floor
+    question: "Two plans over one table ask for different numbers of workers. What is the most likely reason?"
+    options:
+      - text: One of them scans an index, which is sized against the index and against min_parallel_index_scan_size
+        correct: true
+      - One of them was planned before the last analyze
+      - The ceiling changed between the two statements
+      - One of them is an aggregate, which always asks for more
+    explain: "A three hundred and thirty-eight page index asked for two workers at the default floor of sixty-four pages and four at a floor of eight, and neither number has anything to do with the size of the table."
+  - id: e-pq-reloption
+    question: "What does setting a table's parallel_workers storage parameter to zero do?"
+    options:
+      - text: Turns parallelism off for that table in every session, without touching any setting
+        correct: true
+      - Lets the planner decide, which is what the default means
+      - Turns the table's parallelism off only for maintenance
+      - Raises an error, since zero is not a valid value
+    explain: "It is the most useful form of all of it, since a table only ever read by queries that return many rows can be marked once and forgotten."
+  - id: e-pq-parameter-order
+    question: "A table carries parallel_workers of five and the per-gather ceiling is two. How many workers does the plan ask for?"
+    options:
+      - text: Two, because the parameter produces a number and the ceiling cuts it down
+        correct: true
+      - Five, because the parameter overrides the ceiling
+      - Seven, because the two numbers are added
+      - None, because the two settings disagree
+    explain: "The order is always that the parameter or the formula produces a number and the ceiling cuts it. The parameter applies to the relation, so an index only scan over it gets the same five."
+  - id: e-pq-launched-planned
+    question: "A plan says Workers Planned two and Workers Launched one. What does that tell you?"
+    options:
+      - text: The number on the plan is a request, and the pool had only one worker to give
+        correct: true
+      - One worker crashed and the leader carried on
+      - The second worker was not needed because the table was small
+      - The plan was replanned at execution time
+    explain: "A launched number habitually below the planned number is a pool too small for the number of parallel queries arriving."
+  - id: e-pq-pool-zero
+    question: "max_parallel_workers is set to zero for a session and a parallel plan runs. What happens?"
+    options:
+      - text: The query runs correctly with one loop, and the leader counts every row itself
+        correct: true
+      - The query fails with an error about workers
+      - The planner replans the query without a Gather
+      - The query hangs until a worker becomes available
+    explain: "The plan still has its boundary and its request. Nothing was launched, so the leader did all of the work below the line."
+  - id: e-pq-per-node
+    question: "A statement with two InitPlans each containing a Gather asks for two workers per Gather, and the pool holds two. What happens?"
+    options:
+      - text: The first Gather to execute launches both, and the second launches none
+        correct: true
+      - Each Gather launches one, because the pool is shared evenly
+      - Both launch two, because the ceiling is per node
+      - The statement fails because the request exceeds the pool
+    explain: "InitPlan nodes are evaluated in order and the first one took the whole pool, which is what a shared pool looks like from inside one statement."
+  - id: e-pq-missing-slot
+    question: "A request for eight workers comes back with seven launched on an idle server whose pool is eight. Where is the eighth?"
+    options:
+      - text: The logical replication launcher is a background worker holding one of the eight slots
+        correct: true
+      - One slot is always reserved for maintenance
+      - The leader occupies one of the slots
+      - The eighth was refused because the table was not large enough
+    explain: "That pool is shared with logical replication, extensions and parallel maintenance, and parallel query gets what is left."
+  - id: e-pq-maintenance-pool
+    question: "What is max_parallel_maintenance_workers an allowance within?"
+    options:
+      - text: The same max_parallel_workers pool that queries draw on
+        correct: true
+      - A second pool reserved for maintenance only
+      - The max_worker_processes pool, bypassing max_parallel_workers
+      - Nothing, since it is a hard count of its own
+    explain: "A server whose queries have eaten the pool builds its next index single threaded, and the workers are the same kind of process as a query's."
+  - id: e-pq-vacuum-parallel
+    question: "What part of a vacuum is divided among workers?"
+    options:
+      - text: Index cleanup, which is why a table needs several indexes before there is anything to divide
+        correct: true
+      - The heap scan, which is the expensive part
+      - The freezing of old rows
+      - The writing of the visibility map
+    explain: "A verbose vacuum of a table with three indexes says it launched two workers for index vacuuming."
+  - id: e-pq-vacuum-option
+    question: "What does leaving the PARALLEL option off a VACUUM mean?"
+    options:
+      - text: The allowance applies, so a plain verbose vacuum still launched two workers
+        correct: true
+      - The vacuum is serial, since the option is what switches the feature on
+      - The vacuum uses as many workers as the table has indexes
+      - The vacuum uses the per-gather ceiling instead
+    explain: "The option is a cap on the allowance rather than the thing that enables it, and PARALLEL 0 is how to ask for a serial one."
+  - id: e-pq-role-setting-timing
+    question: "A session runs ALTER ROLE to set a worker setting and then shows it. Why is the old value still there?"
+    options:
+      - text: A role setting is applied at connection time, so the session that ran the statement keeps what it had
+        correct: true
+      - The statement needs a reload before it takes effect
+      - The setting is in the postmaster context
+      - The catalog row is written asynchronously
+    explain: "Every new session that role opens starts with the new value, and pg_db_role_setting is where the row lives."
+  - id: e-pq-auto-conf
+    question: "Where does ALTER SYSTEM write its value?"
+    options:
+      - text: Into postgresql.auto.conf in the data directory, which the server owns
+        correct: true
+      - Into postgresql.conf, next to the hand-written settings
+      - Into the pg_settings catalog
+      - Into the role's catalog row, for every role
+    explain: "The source column then says configuration file rather than default, and a reload is enough for any setting in the user context."
+  - id: e-pq-pending-restart
+    question: "What does pending_restart being true in the settings view mean?"
+    options:
+      - text: The configuration file and the running server disagree about that setting until a restart
+        correct: true
+      - A restart has been scheduled by the server
+      - The value was written but the file could not be reloaded
+      - The setting is invalid and will be ignored
+    explain: "It is the flag max_worker_processes sets after a reload, and it stays until the server restarts even if the value is reset."
+  - id: e-pq-mysql-two-settings
+    question: "What control does MySQL give over the threads that read a clustered index?"
+    options:
+      - text: A global and session variable for the thread count, with nothing in the plan about it
+        correct: true
+      - A plan hint per statement
+      - A cost setting the optimizer compares against the table size
+      - A per-table storage parameter
+    explain: "There is no Workers Planned, no Workers Launched and no per-process instrumentation, so parallelism there is a property of the operation that you take on trust."
+  - id: e-pq-sqlite-threads
+    question: "What does the SQLite thread pragma affect?"
+    options:
+      - text: The sorter, which is the only part of the library that uses more than one thread
+        correct: true
+      - The number of connections that can read at once
+      - The scan, which is divided between threads
+      - Nothing, since the pragma was removed
+    explain: "One query is one thread, the plan of a query that sorts is the same with the pragma set or unset, and the library clamps a request above its compiled limit rather than refusing it."
+  - id: e-pq-setup-cost
+    question: "What is parallel_setup_cost charged for?"
+    options:
+      - text: Starting the workers and setting up the shared memory they talk through, once per Gather
+        correct: true
+      - Each worker that is launched
+      - Each row that crosses the boundary
+      - Each page the parallel scan reads
+    explain: "Its default is a thousand in the planner's own units, where a sequential page read is one."
+  - id: e-pq-tuple-cost
+    question: "What is parallel_tuple_cost charged for?"
+    options:
+      - text: Each row that crosses the boundary from a worker to the leader
+        correct: true
+      - Each row the parallel scan reads
+      - Each row the aggregate combines
+      - Each row above the Gather
+    explain: "Its default is a tenth, which is why an aggregate sending one partial result per process almost never notices it and a select returning many rows does."
+  - id: e-pq-division-not-thirds
+    question: "A serial scan costs thirteen thousand eight hundred and eighty-six and the parallel form of the same scan costs eleven thousand seven hundred and eighty-six. Why is it not a third of the serial cost?"
+    options:
+      - text: Because the page cost is not divided at all and only the per-row CPU part is
+        correct: true
+      - Because the leader reads more pages than the workers
+      - Because the parallel scan reads the table twice
+      - Because the setup charge is included in the scan
+    explain: "Dividing the work does not make the table smaller, so the ten thousand two hundred and eighty-six pages are the same on both sides and only the row cost moved."
+  - id: e-pq-thousand
+    question: "A Gather starts at thirteen thousand one hundred and sixty-one and the partial aggregate below it starts at twelve thousand one hundred and sixty-one. What is the difference?"
+    options:
+      - text: The setup charge, which sits on the Gather and nowhere else
+        correct: true
+      - The cost of combining the partial results
+      - The per-row charge for the rows that cross the boundary
+      - The cost of the leader's own share of the scan
+    explain: "Setting parallel_setup_cost to zero leaves the plan the same shape with the Gather starting exactly where the partial aggregate starts."
+  - id: e-pq-gather-rows-two
+    question: "Why is the row count on the Gather of a parallel count equal to two?"
+    options:
+      - text: Because an aggregate sends one partial result per process
+        correct: true
+      - Because only two of the three processes produced rows
+      - Because the count is a single row and the estimate is rounded up
+      - Because two is the planned worker count and rows are counted per worker
+    explain: "A count over three hundred and sixty thousand rows therefore pays the per-row charge twice, which is why that setting almost never matters for an aggregate."
+  - id: e-pq-many-rows-serial
+    question: "A select returning three hundred and twenty-four thousand of three hundred and sixty thousand rows plans as a plain sequential scan with nothing turned off. Why?"
+    options:
+      - text: Because the per-row charge on those rows is far more than the division saves
+        correct: true
+      - Because a select without an aggregate cannot be parallelized
+      - Because the table is below the floor
+      - Because the planner refuses a Gather above a filter
+    explain: "Thirty-two thousand four hundred against a saving of two thousand six hundred and twenty-five is not close, and it is why parallel query is for plans that reduce their input."
+  - id: e-pq-limit-parallel
+    question: "A Gather Merge is costed for all three hundred and sixty thousand rows and the Limit above it pays about a third of that. Why?"
+    options:
+      - text: Because the Limit stops pulling once it has the rows it asked for
+        correct: true
+      - Because the Limit is pushed below the boundary
+      - Because the sort below the boundary is cheaper with a limit
+      - Because only a third of the rows cross the boundary in each process
+    explain: "That is why a top-N query stays parallel while a query returning everything does not."
+  - id: e-pq-same-pages
+    question: "The statistics extension reports the same number of pages read for the serial run and the parallel run of one query. What does that prove?"
+    options:
+      - text: That parallelism divides work and never reduces it
+        correct: true
+      - That the second run was served from the cache
+      - That the parallel plan did not actually launch its workers
+      - That the page counter does not count worker reads
+    explain: "The gain can therefore never be better than the number of processes, and is usually worse."
+  - id: e-pq-measured-aggregate
+    question: "On a four processor machine, the parallel aggregate measured against the serial one came out how?"
+    options:
+      - text: Clearly cheaper but nowhere near three times, because starting the workers costs something and the leader has gathering to do
+        correct: true
+      - About three times cheaper, matching the number of processes
+      - About the same, because the pages do not divide evenly
+      - Dearer, because the setup charge outweighed the division
+    explain: "That is about as much as a four processor machine has to give, which is why the per gather default is two rather than the processor count."
+  - id: e-pq-measured-many-rows
+    question: "Forcing the many-row query parallel measured how against the same query run serially?"
+    options:
+      - text: Within a tenth, exactly as the costing predicted
+        correct: true
+      - More than twice as cheap
+      - More than twice as expensive
+      - Cheaper only with one worker instead of three
+    explain: "Every matching row still has to be copied into a shared queue by a worker and read out of it by the leader, and the leader is what everything passes through."
+  - id: e-pq-fifty-lookups
+    question: "Fifty primary key lookups run under debug_parallel_query measured how?"
+    options:
+      - text: More than five times as expensive, because each one pays for a process to be started and a row to be handed back
+        correct: true
+      - About the same, because a lookup is too small to notice
+      - Cheaper, because the lookup is done in a worker
+      - More than a third more expensive
+    explain: "It is the measurement to remember when someone proposes raising the worker settings on a database that mostly does lookups."
+  - id: e-pq-mysql-no-cost
+    question: "How many of MySQL's variables with parallel in the name are about parallel query?"
+    options:
+      - text: One, the InnoDB read thread count, with the other four about applying a replica's relay log
+        correct: true
+      - All five
+      - Two, the read threads and the index build threads
+      - None, since the name is coincidental
+    explain: "The setting for building an index does not have parallel in its name at all, and two of the four replica settings are the old names for the other two."
+  - id: e-pq-jit-settings-count
+    question: "Which of the ten JIT settings cannot be changed without restarting the server?"
+    options:
+      - text: jit_provider
+        correct: true
+      - jit
+      - jit_above_cost
+      - jit_expressions
+    explain: "It is the only one with a postmaster context. Three others are superuser because they write files or attach a debugger."
+  - id: e-pq-provider-package
+    question: "The server has jit on and no plan ever prints a JIT section. What should you check before the settings?"
+    options:
+      - text: Whether the provider library is installed, since it is a package of its own
+        correct: true
+      - Whether the server was compiled with LLVM support
+      - Whether the statistics extension is loaded
+      - Whether the plans were printed with ANALYZE
+    explain: "Without the provider, jit stays on and nothing is compiled and no section appears, which is indistinguishable from a plan with nothing to compile."
+  - id: e-pq-bitcode-file
+    question: "What is the bitcode file beside the provider library for?"
+    options:
+      - text: It holds the server's own definitions, which is what makes inlining possible
+        correct: true
+      - It is a cache of previously compiled queries
+      - It is the debug information for the generated code
+      - It is the provider's configuration
+    explain: "Inlining lets the generated code pull in pieces of PostgreSQL rather than call them, and the bitcode is where those pieces come from."
+  - id: e-pq-costs-off-hides
+    question: "A plan printed with costs off shows no JIT section. What does that prove about compilation?"
+    options:
+      - text: Nothing, because the section is printed with the cost output
+        correct: true
+      - That the plan was below the threshold
+      - That the compiler is turned off
+      - That the plan had no expressions to compile
+    explain: "It is the first of two reasons a missing section is weak evidence, the other being a plan with nothing in it to compile."
+  - id: e-pq-plain-explain-jit
+    question: "Can you find out whether a query will be compiled without running it?"
+    options:
+      - text: Yes, a plain EXPLAIN prints the function count and the flags, because both are decided when the plan is costed
+        correct: true
+      - No, the section only appears with ANALYZE
+      - No, the count depends on how many rows the query returns
+      - Only for serial plans, since a parallel plan decides at execution
+    explain: "ANALYZE adds a timing line and, on a parallel plan, changes the number from a plan-time count to a sum over the processes that ran."
+  - id: e-pq-options-flags
+    question: "What do the four flags in the Options line of a JIT section say?"
+    options:
+      - text: Two of them what the compiler was given, and two what LLVM did with it
+        correct: true
+      - Which four passes ran, in the order they ran
+      - Which four node types were compiled
+      - Whether each of four thresholds was crossed, including the provider
+    explain: "Expressions and Deforming are what was handed over, and Inlining and Optimization are the two passes with their own thresholds."
+  - id: e-pq-expressions-off
+    question: "What does jit_expressions set to off leave in the plan?"
+    options:
+      - text: No JIT section at all, because expressions are the whole of what is handed to the compiler
+        correct: true
+      - A section with deforming still compiled
+      - A section with a function count of zero
+      - The same section, since the setting only affects execution
+    explain: "Deforming is not compiled on its own, which makes the setting a roundabout spelling of jit off."
+  - id: e-pq-deforming-off
+    question: "Turning jit_tuple_deforming off took the function count from eleven to seven. What were the four?"
+    options:
+      - text: Deforming functions, which turn a stored row into the columns the expressions want
+        correct: true
+      - The four expressions in the output list
+      - The four passes LLVM would have run
+      - The functions for the join keys on both sides
+    explain: "On a wide table, deforming is a loop that walks past every earlier column, which is why it is worth compiling at all."
+  - id: e-pq-threshold-once
+    question: "What is jit_above_cost compared against?"
+    options:
+      - text: The total cost of the whole chosen plan, once
+        correct: true
+      - The cost of each node, as the plan is walked
+      - The cost of the most expensive node
+      - The cost of the plan divided by the number of processes
+    explain: "That is why making a query parallel can lower its total below the threshold and turn compilation off, which is two plans for one query with one compiled and one not."
+  - id: e-pq-parallel-sum
+    question: "A parallel plan reports thirty-five functions with ANALYZE and thirteen with a plain EXPLAIN. Why?"
+    options:
+      - text: Because the plain count is a property of the plan and the other is a sum over the processes that ran
+        correct: true
+      - Because the plain EXPLAIN did not include the workers in the plan
+      - Because twenty-two functions failed to compile
+      - Because the plan changed between the two runs
+    explain: "Thirty-five was thirteen in the leader and eleven in each of two workers, so comparing a parallel plan's count with a serial plan's is comparing a sum with a count."
+  - id: e-pq-leader-more
+    question: "Why does the leader compile more functions than a worker in the same parallel plan?"
+    options:
+      - text: Because it runs every node, including the ones above the boundary
+        correct: true
+      - Because it compiles a copy of each worker's functions as well
+      - Because it compiles the plan twice, once for each side of the boundary
+      - Because the workers share one set of compiled functions
+    explain: "Turning leader participation off does not change the leader's own thirteen, since it still runs the finalize aggregate above the Gather."
+  - id: e-pq-minus-one
+    question: "What does jit_above_cost set to minus one mean?"
+    options:
+      - text: Never compile anything
+        correct: true
+      - Always compile, since any cost is above minus one
+      - Use the compiled-in default
+      - Decide per plan from the row estimate
+    explain: "The value is documented as never, and it is the way to exempt a session while leaving the feature on."
+  - id: e-pq-count-expressions
+    question: "The same query shape over forty thousand rows and over three hundred and sixty thousand both compile four functions. Why?"
+    options:
+      - text: Because the count is of expressions in the plan, not of rows the plan reads
+        correct: true
+      - Because both plans were below the threshold and got a minimum of four
+      - Because the larger table was partitioned
+      - Because the compiler caches functions between similar queries
+    explain: "Adding four more aggregates and two more predicates added one function, because what is compiled is one function per expression the executor holds."
+  - id: e-pq-sort-no-section
+    question: "A sort of a whole table costs well over the threshold and prints no JIT section even with the threshold at zero. Why?"
+    options:
+      - text: Because there is no filter, no join key and no aggregate, and comparing two values is the type's own C function
+        correct: true
+      - Because a sort node cannot be compiled
+      - Because the plan was printed without ANALYZE
+      - Because the rows were already in order
+    explain: "The cost that crosses the threshold and the work the compiler can do are two unrelated quantities."
+  - id: e-pq-statements-columns
+    question: "How many columns of the statement view are about compilation?"
+    options:
+      - text: Ten, five counters and five times
+        correct: true
+      - Four, one per Options flag
+      - One, the total compilation time
+      - None, since compilation is only visible in a plan
+    explain: "It is where to look for what compilation is costing a whole server, and the counters are the ones to sort by for how often rather than how long."
+  - id: e-pq-emission-counter
+    question: "One call of a compiled statement recorded an optimization counter of one although its Options line said optimization false. Why?"
+    options:
+      - text: Because the optimizer pass runs over every module at whatever level was chosen, including the cheapest one
+        correct: true
+      - Because the counter counts plans, not passes
+      - Because the Options line is decided at plan time and the counter at execution
+      - Because another session's call was counted in the same row
+    explain: "The module is emitted once per call either way, which is why the emission counter is the call count."
+  - id: e-pq-shipped-measure
+    question: "On a join costing two hundred and eighty-six thousand, the as-shipped configuration measured how against the interpreter?"
+    options:
+      - text: More than a tenth dearer, because the code was compiled and never optimized
+        correct: true
+      - More than a tenth cheaper
+      - Within a tenth either way
+      - More than twice as cheap
+    explain: "Unoptimized machine code can be slower than the interpreter it replaced, and the query pays the compilation on top."
+  - id: e-pq-optimize-measure
+    question: "What turned that loss into a win?"
+    options:
+      - text: Crossing the optimization threshold
+        correct: true
+      - Crossing the inlining threshold
+      - Turning deforming off
+      - Letting the query go parallel
+    explain: "Optimization is what makes compiled code fast. Inlining on top of it was too small to measure reliably on the same machine."
+  - id: e-pq-default-band
+    question: "What shape do the JIT defaults give a server?"
+    options:
+      - text: A band of plans between a hundred thousand and five hundred thousand that are compiled without being optimized
+        correct: true
+      - A single threshold above which everything is compiled and optimized
+      - A band in which compilation is attempted and abandoned if it takes too long
+      - No band, since all three thresholds have the same default
+    explain: "The band is the gap between the first threshold and the other two, and it is where the measurement went backwards."
+  - id: e-pq-transactional-advice
+    question: "What is the advice for a server that mostly runs short statements?"
+    options:
+      - text: Raise the first threshold rather than lower the other two
+        correct: true
+      - Lower all three thresholds so that everything is optimized
+      - Turn jit_expressions off and leave jit on
+      - Leave the defaults, since short statements never cross the threshold
+    explain: "Lowering the other two would widen nothing and raising the first one takes the losing band away, while leaving a raised threshold keeps the feature for the plans that earn it."
+  - id: e-pq-per-execution
+    question: "A prepared statement that compiles eleven functions is executed five times. What does the statement view record?"
+    options:
+      - text: Fifty-five functions and five emissions, because compilation is per execution and is not cached
+        correct: true
+      - Eleven functions and five emissions, because the code is reused
+      - Eleven functions and one emission, because the plan is cached
+      - Fifty-five functions and one emission
+    explain: "Planning is cached and compilation is not, which is why executing a small statement more often makes the waste larger rather than amortizing it."
+  - id: e-pq-lookup-cost
+    question: "Fifty primary key lookups with the first threshold on the floor measured how against the same fifty with the compiler off?"
+    options:
+      - text: More than twice as expensive
+        correct: true
+      - About the same
+      - Slightly cheaper
+      - More than five times as expensive
+    explain: "Both sides include starting psql and connecting, so the difference between them is LLVM and nothing else."
+  - id: e-pq-lookup-functions
+    question: "Those fifty lookups recorded two hundred functions and fifty emissions. What is the number that matters?"
+    options:
+      - text: Four functions per call, since that is what is being paid for nothing fifty times over
+        correct: true
+      - Two hundred, the total the server compiled
+      - Fifty, the number of emissions
+      - Zero, since a lookup is never compiled in practice
+    explain: "A statement with four functions per call and a call count in the thousands will never appear as a slow query, because each call is only a millisecond or two worse than it should be."
+  - id: e-pq-raised-threshold-measure
+    question: "Raising the first threshold above a losing plan measured how against the defaults?"
+    options:
+      - text: More than a tenth cheaper, from one setting
+        correct: true
+      - About the same, since the plan was interpreted either way
+      - More than twice as cheap
+      - Dearer, because the plan lost its compilation
+    explain: "The plan went back to being interpreted, which on that query was cheaper than being compiled and not optimized."
+  - id: e-pq-three-at-a-million
+    question: "All three thresholds are set to a million and a plan costing one million eight hundred thousand is explained. What does its section say?"
+    options:
+      - text: Eleven functions, inlined and optimized
+        correct: true
+      - Eleven functions, with both passes off
+      - No section, since the thresholds are equal
+      - Four functions, since only the aggregate is compiled
+    explain: "Everything still compiled costs more than all three thresholds, so nothing is compiled without also being optimized."
+  - id: e-pq-lower-first-only
+    question: "Someone lowers the first threshold and leaves the other two alone. What have they done?"
+    options:
+      - text: Widened the band of plans that are compiled without being optimized
+        correct: true
+      - Made more plans compile and optimize
+      - Narrowed the band, since more plans now cross all three
+      - Nothing measurable, since the first threshold only gates the others
+    explain: "It is the default shape with a wider mouth, and the band is exactly where compilation measured worse than no compilation at all."
+  - id: e-pq-set-local
+    question: "A transaction runs SET LOCAL jit = off and commits. What is the value afterwards?"
+    options:
+      - text: Whatever it was before the transaction, with nothing to reset
+        correct: true
+      - Off, until the session ends
+      - Off, until another transaction sets it back
+      - Undefined, since the setting is session wide
+    explain: "That is the form to use from pooled application connections, where a plain SET would leak into whatever borrows the connection next."
+  - id: e-pq-function-set
+    question: "Why does a SET clause on a function definition reach the query inside its body?"
+    options:
+      - text: Because a function with its own settings is not inlined, so its body is a separate statement planned under those settings
+        correct: true
+      - Because the clause is applied to the calling statement too
+      - Because the setting is compiled into the function at creation
+      - Because function bodies are always planned separately
+    explain: "The call plans as a bare Result, which is the visible sign that the real work is a separate statement with its own compilation decision."
+  - id: e-pq-nested-tracking
+    question: "Two functions run the same query and the statement view shows one row with two calls and eleven functions. What does that say?"
+    options:
+      - text: Only one of the two compiled the query, which is the other one's setting doing its job
+        correct: true
+      - Both compiled it and the functions were shared
+      - Neither compiled it, and the eleven came from the callers
+      - The view is double counting the nested statement
+    explain: "Seeing nested statements at all needs the tracking set to all, since the default records only the statements an application sent."
+  - id: e-pq-show-float
+    question: "SHOW prints a threshold of one million as 1e+06. What does that mean?"
+    options:
+      - text: Nothing beyond the formatting, since it is a floating point setting printed the way the server stores it
+        correct: true
+      - The value was rounded and the real setting is approximate
+      - The setting was written by ALTER SYSTEM rather than SET
+      - The value overflowed the integer the setting uses
+    explain: "It is worth recognising before you go looking for a bug in your own arithmetic."
+  - id: e-pq-four-no-restart
+    question: "How many of jit, jit_above_cost, jit_inline_above_cost and jit_optimize_above_cost need a restart?"
+    options:
+      - text: None, since all four are in the user context and a reload is enough
+        correct: true
+      - All four, because they are written into the automatic configuration file
+      - One, the switch
+      - Two, the ones that name a compiler pass
+    explain: "After a reload the settings view reported pending_restart as false, and the one setting in this module that does need a restart is the provider."
+  - id: e-pq-five-places
+    question: "Which is the narrowest place a JIT decision can live?"
+    options:
+      - text: One transaction, through SET LOCAL
+        correct: true
+      - One session, through SET
+      - One function, through its SET clause
+      - One role, through ALTER ROLE
+    explain: "From narrowest to widest the five are the transaction, the function, the session, the role or database, and the server, and the decision belongs in the narrowest one that covers the statements you meant."
+  - id: e-pq-mysql-digest
+    question: "How many columns of MySQL's per statement summary table are about a compiler?"
+    options:
+      - text: None of its thirty-nine
+        correct: true
+      - Four, matching the Options flags
+      - Ten, as in PostgreSQL
+      - Two, one count and one time
+    explain: "MySQL interprets every expression in every row of every statement, which means no band where it loses and nothing to turn on when a query would have profited."
+  - id: e-pq-sqlite-compiles
+    question: "In what sense does SQLite compile a query?"
+    options:
+      - text: Into bytecode for its own virtual machine, which it then interprets a row at a time
+        correct: true
+      - Into machine code, through a pragma that has to be enabled
+      - Into a prepared plan that is cached between connections
+      - It does not compile at all, and walks the parse tree
+    explain: "EXPLAIN prints that program, and none of its sixty-six pragmas asks for anything more. PostgreSQL's JIT exists to replace exactly the per-row loop SQLite is built around."
+  - id: e-pq-sqlite-answer
+    question: "What is SQLite's answer to a query that is too slow to interpret?"
+    options:
+      - text: Read fewer rows
+        correct: true
+      - Raise the thread pragma
+      - Rebuild the library with a compiler option
+      - Use a prepared statement, which is compiled once
+    explain: "There is no setting that makes the interpreter faster, which is why the whole weight falls on the index and the predicate."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the server back to a cluster holding only your own role and database. Each task prepares what it needs and is graded by reading the files you leave behind.
+
+    Write every file as bare lines with no header and no row count, so `-tAq` belongs on most of these commands. Where a task asks for a line of a plan, strip the leading spaces and any arrow. Every table these tasks build has been analyzed at a statistics target of ten thousand and prewarmed, so no estimate in them is sampled and no measurement in them is reading a disk. One cost field holds two numbers separated by two dots, so a pattern that treats a dot as part of a number will read a whole range where you wanted the first of the two.
+  tasks:
+    - id: p-read-the-boundary
+      title: Read the boundary
+      goal: |
+        Work in `/home/learner/lab/exam-parallel/one`. A table `xp_a` of three hundred and sixty thousand wide rows is built, analyzed and prewarmed for you.
+
+        Take the plan of a sum over its `amount` column, run with analyze and with the timing, summary and buffers off, and record in `names.txt` the four node names in the order the plan prints them, one per line, with the leading spaces and any arrow removed and nothing after the name.
+
+        Record in `loops.txt` the loop count of the scan at the bottom of that plan.
+
+        Record in `total.txt` the line `the scan saw N rows`, where N is the scan's per-loop row count multiplied by its loops, as a whole number.
+
+        Record in `gather.txt` the line `the gather carried N rows`, where N is the actual row count of the Gather node.
+      folder: /home/learner/lab/exam-parallel/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-parallel/one
+        rm -f /home/learner/lab/exam-parallel/one/names.txt /home/learner/lab/exam-parallel/one/loops.txt /home/learner/lab/exam-parallel/one/total.txt /home/learner/lab/exam-parallel/one/gather.txt
+        psql -q -c "set client_min_messages = warning" -c "drop table if exists xp_a" -c "create table xp_a (id bigint primary key, amount int not null, note text not null) with (autovacuum_enabled = off)" -c "insert into xp_a select g, g % 1000, repeat('x', 180) from generate_series(1, 360000) g" -c "set default_statistics_target = 10000" -c "vacuum (analyze) xp_a" -c "select pg_prewarm('xp_a')" > /dev/null
+      hints:
+        - 'A node name is the text before the cost field, and sed can take the leading spaces and the arrow off the front of a plan line.'
+        - 'Every actual row count on a parallel node is a per-loop average, so the scan line carries both numbers you need for the third file.'
+        - 'The row count on the Gather of an aggregate is one partial result per process, and the leader is one of the processes.'
+      checks:
+        - name: the four nodes in plan order
+          run: cd /home/learner/lab/exam-parallel/one && test -s names.txt && cat names.txt
+          expect: |
+            Finalize Aggregate
+            Gather
+            Partial Aggregate
+            Parallel Seq Scan on xp_a
+        - name: one loop per process
+          run: cd /home/learner/lab/exam-parallel/one && test -s loops.txt && cat loops.txt
+          expect: |
+            3
+        - name: the per-loop rows times the loops is the table
+          run: cd /home/learner/lab/exam-parallel/one && test -s total.txt && cat total.txt
+          expect: |
+            the scan saw 360000 rows
+        - name: and one partial result crossed per process
+          run: cd /home/learner/lab/exam-parallel/one && test -s gather.txt && cat gather.txt
+          expect: |
+            the gather carried 3 rows
+      solution: |
+        cd /home/learner/lab/exam-parallel/one
+        rm -f names.txt loops.txt total.txt gather.txt plan.txt
+        psql -tAq -c "explain (analyze, timing off, summary off, buffers off) select sum(amount) from xp_a" > plan.txt
+        sed -E 's/^ *(-> *)?//' plan.txt | sed -E 's/ +\(cost=.*//' | grep -vE '^(Workers|JIT|Functions|Options)' > names.txt
+        grep -oE "loops=[0-9]+" plan.txt | tail -1 | cut -d= -f2 > loops.txt
+        R=$(grep "Parallel Seq Scan" plan.txt | grep -oE "actual rows=[0-9]+\.[0-9]+" | cut -d= -f2)
+        L=$(grep "Parallel Seq Scan" plan.txt | grep -oE "loops=[0-9]+" | cut -d= -f2)
+        echo "the scan saw $(psql -tAq -c "select round($R * $L)") rows" > total.txt
+        G=$(grep "Gather" plan.txt | grep -oE "actual rows=[0-9]+\.[0-9]+" | cut -d= -f2)
+        echo "the gather carried $(psql -tAq -c "select round($G)") rows" > gather.txt
+        rm -f plan.txt
+    - id: p-drive-the-worker-count
+      title: Drive the worker count
+      goal: |
+        Work in `/home/learner/lab/exam-parallel/two`. A table `xp_b` of three hundred and sixty thousand wide rows is built, analyzed and prewarmed for you.
+
+        Record in `ceiling.txt` three lines, each the number of workers the plan of a count over `xp_b` asks for, with the per-gather ceiling set to one, then to two, then to eight, in that order and nothing else on the line.
+
+        Record in `parameter.txt` the number the same plan asks for with the ceiling at eight after the table itself has been told to ask for five.
+
+        Record in `zero.txt` the line `N gather nodes`, where N is the number of Gather lines in the plan of that count once the table has been told to ask for none.
+
+        Put the table's parameter back, then record in `launched.txt` the line `N planned and M launched`, from running that count with the ceiling at two and the pool holding one worker.
+      folder: /home/learner/lab/exam-parallel/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-parallel/two
+        rm -f /home/learner/lab/exam-parallel/two/ceiling.txt /home/learner/lab/exam-parallel/two/parameter.txt /home/learner/lab/exam-parallel/two/zero.txt /home/learner/lab/exam-parallel/two/launched.txt
+        psql -q -c "set client_min_messages = warning" -c "drop table if exists xp_b" -c "create table xp_b (id bigint primary key, amount int not null, note text not null) with (autovacuum_enabled = off)" -c "insert into xp_b select g, g % 1000, repeat('x', 180) from generate_series(1, 360000) g" -c "set default_statistics_target = 10000" -c "vacuum (analyze) xp_b" -c "select pg_prewarm('xp_b')" > /dev/null
+      hints:
+        - 'The number a plan asks for is on the Workers Planned line, which a plain EXPLAIN prints without running anything.'
+        - 'A relation can carry its own parallel_workers as a storage parameter, and resetting it puts the formula back.'
+        - 'The launched number only exists at execution, so the last file needs analyze, and the pool is max_parallel_workers.'
+      checks:
+        - name: the ceiling decides the request
+          run: cd /home/learner/lab/exam-parallel/two && test -s ceiling.txt && cat ceiling.txt
+          expect: |
+            1
+            2
+            3
+        - name: and the table can decide it instead
+          run: cd /home/learner/lab/exam-parallel/two && test -s parameter.txt && cat parameter.txt
+          expect: |
+            5
+        - name: a parameter of none leaves no boundary
+          run: cd /home/learner/lab/exam-parallel/two && test -s zero.txt && cat zero.txt
+          expect: |
+            0 gather nodes
+        - name: and the pool is what actually arrives
+          run: cd /home/learner/lab/exam-parallel/two && test -s launched.txt && cat launched.txt
+          expect: |
+            2 planned and 1 launched
+      solution: |
+        cd /home/learner/lab/exam-parallel/two
+        rm -f ceiling.txt parameter.txt zero.txt launched.txt plan.txt
+        for C in 1 2 8; do
+          psql -tAq -c "set max_parallel_workers_per_gather = $C" -c "explain select count(*) from xp_b" | grep -oE "Workers Planned: [0-9]+" | grep -oE "[0-9]+" >> ceiling.txt
+        done
+        psql -q -c "alter table xp_b set (parallel_workers = 5)" > /dev/null
+        psql -tAq -c "set max_parallel_workers_per_gather = 8" -c "explain select count(*) from xp_b" | grep -oE "Workers Planned: [0-9]+" | grep -oE "[0-9]+" > parameter.txt
+        psql -q -c "alter table xp_b set (parallel_workers = 0)" > /dev/null
+        echo "$(psql -tAq -c "explain select count(*) from xp_b" | grep -c "Gather") gather nodes" > zero.txt
+        psql -q -c "alter table xp_b reset (parallel_workers)" > /dev/null
+        psql -tAq -c "set max_parallel_workers_per_gather = 2" -c "set max_parallel_workers = 1" -c "explain (analyze, timing off, summary off, buffers off) select count(*) from xp_b" > plan.txt
+        P=$(grep -oE "Workers Planned: [0-9]+" plan.txt | grep -oE "[0-9]+")
+        L=$(grep -oE "Workers Launched: [0-9]+" plan.txt | grep -oE "[0-9]+")
+        echo "$P planned and $L launched" > launched.txt
+        rm -f plan.txt
+    - id: p-make-the-charges-visible
+      title: Make the two charges visible
+      goal: |
+        Work in `/home/learner/lab/exam-parallel/three`. A table `xp_c` of three hundred and sixty thousand wide rows is built, analyzed and prewarmed for you.
+
+        Take the plan of a sum over its `amount` column with the per-gather ceiling at two, and record in `setup.txt` the line `the setup charge is N`, where N is the Gather's startup cost minus the startup cost of the Partial Aggregate below it, printed with two decimal places.
+
+        Record in `rows.txt` the line `the gather expects N rows`, where N is the estimated row count on the Gather of that same plan.
+
+        Set the setup charge to zero and record in `zeroed.txt` the line `the setup charge is N` in the same form, from the same two startup costs.
+
+        Set the setup charge to one billion and record in `refused.txt` the line `N gather nodes`, where N is the number of Gather lines left in the plan.
+      folder: /home/learner/lab/exam-parallel/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-parallel/three
+        rm -f /home/learner/lab/exam-parallel/three/setup.txt /home/learner/lab/exam-parallel/three/rows.txt /home/learner/lab/exam-parallel/three/zeroed.txt /home/learner/lab/exam-parallel/three/refused.txt
+        psql -q -c "set client_min_messages = warning" -c "drop table if exists xp_c" -c "create table xp_c (id bigint primary key, amount int not null, note text not null) with (autovacuum_enabled = off)" -c "insert into xp_c select g, g % 1000, repeat('x', 180) from generate_series(1, 360000) g" -c "set default_statistics_target = 10000" -c "vacuum (analyze) xp_c" -c "select pg_prewarm('xp_c')" > /dev/null
+      hints:
+        - 'A startup cost is the first of the two numbers in the cost field, and the two lines you need are the Gather and the node directly below it.'
+        - 'The arithmetic is easier in SQL than in the shell, since the server will subtract two numeric literals and round them for you.'
+        - 'The estimate on the Gather is one row per worker, since the planner does not count a partial result for the leader.'
+      checks:
+        - name: the setup charge is a thousand
+          run: cd /home/learner/lab/exam-parallel/three && test -s setup.txt && cat setup.txt
+          expect: |
+            the setup charge is 1000.00
+        - name: one estimated row per worker
+          run: cd /home/learner/lab/exam-parallel/three && test -s rows.txt && cat rows.txt
+          expect: |
+            the gather expects 2 rows
+        - name: and nothing at all once it is zeroed
+          run: cd /home/learner/lab/exam-parallel/three && test -s zeroed.txt && cat zeroed.txt
+          expect: |
+            the setup charge is 0.00
+        - name: an absurd charge leaves no boundary
+          run: cd /home/learner/lab/exam-parallel/three && test -s refused.txt && cat refused.txt
+          expect: |
+            0 gather nodes
+      solution: |
+        cd /home/learner/lab/exam-parallel/three
+        rm -f setup.txt rows.txt zeroed.txt refused.txt plan.txt
+        psql -tAq -c "set max_parallel_workers_per_gather = 2" -c "explain select sum(amount) from xp_c" > plan.txt
+        G=$(grep "Gather" plan.txt | grep -oE "cost=[0-9]+\.[0-9]+" | head -1 | cut -d= -f2)
+        P=$(grep "Partial Aggregate" plan.txt | grep -oE "cost=[0-9]+\.[0-9]+" | head -1 | cut -d= -f2)
+        echo "the setup charge is $(psql -tAq -c "select to_char($G - $P, 'FM999999990.00')")" > setup.txt
+        R=$(grep "Gather" plan.txt | grep -oE "rows=[0-9]+" | head -1 | cut -d= -f2)
+        echo "the gather expects $R rows" > rows.txt
+        psql -tAq -c "set max_parallel_workers_per_gather = 2" -c "set parallel_setup_cost = 0" -c "explain select sum(amount) from xp_c" > plan.txt
+        G=$(grep "Gather" plan.txt | grep -oE "cost=[0-9]+\.[0-9]+" | head -1 | cut -d= -f2)
+        P=$(grep "Partial Aggregate" plan.txt | grep -oE "cost=[0-9]+\.[0-9]+" | head -1 | cut -d= -f2)
+        echo "the setup charge is $(psql -tAq -c "select to_char($G - $P, 'FM999999990.00')")" > zeroed.txt
+        echo "$(psql -tAq -c "set max_parallel_workers_per_gather = 2" -c "set parallel_setup_cost = 1000000000" -c "explain select sum(amount) from xp_c" | grep -c "Gather") gather nodes" > refused.txt
+        rm -f plan.txt
+    - id: p-find-what-pays
+      title: Find what is paying the compiler
+      goal: |
+        Work in `/home/learner/lab/exam-parallel/four`. Two tables are built, analyzed and prewarmed, `xp_d` with three hundred and sixty thousand wide rows and `xp_e` with forty thousand, and the join of the two on `amount` is a plan expensive enough to be compiled.
+
+        Record in `serial.txt` the line `the serial plan compiles N functions`, from the plan of a count over that join with no workers allowed.
+
+        Record in `hidden.txt` the line `with costs off the plan shows N jit lines`, from the same plan printed without costs.
+
+        Record in `deform.txt` the line `turning deforming off removes N functions`, where N is the difference between that function count and the one the same plan reports with tuple deforming turned off.
+
+        Then reset the statement view, run one count over the join and fifty lookups of fifty different rows of `xp_d` with the first JIT threshold on the floor, and record in `percall.txt` the line `the statement that paid most compiled N functions per call`, taking the statement with the most generation time.
+      folder: /home/learner/lab/exam-parallel/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-parallel/four
+        rm -f /home/learner/lab/exam-parallel/four/serial.txt /home/learner/lab/exam-parallel/four/hidden.txt /home/learner/lab/exam-parallel/four/deform.txt /home/learner/lab/exam-parallel/four/percall.txt
+        psql -q -c "set client_min_messages = warning" -c "drop table if exists xp_d" -c "drop table if exists xp_e" -c "create table xp_d (id bigint primary key, amount int not null, note text not null) with (autovacuum_enabled = off)" -c "insert into xp_d select g, g % 1000, repeat('x', 180) from generate_series(1, 360000) g" -c "create table xp_e (id bigint primary key, amount int not null, note text not null) with (autovacuum_enabled = off)" -c "insert into xp_e select g, g % 1000, repeat('x', 180) from generate_series(1, 40000) g" -c "set default_statistics_target = 10000" -c "vacuum (analyze) xp_d" -c "vacuum (analyze) xp_e" -c "select pg_prewarm('xp_d'), pg_prewarm('xp_e')" > /dev/null
+      hints:
+        - 'The function count is on the Functions line of the JIT section, which a plain EXPLAIN prints because the count is decided when the plan is costed.'
+        - 'The whole JIT section is printed under the cost output, so one option takes all of it away.'
+        - 'Fifty lookups of different rows arrive in the statement view as one row with fifty calls, and dividing its functions by its calls is the number the question asks for.'
+      checks:
+        - name: a function per expression
+          run: cd /home/learner/lab/exam-parallel/four && test -s serial.txt && cat serial.txt
+          expect: |
+            the serial plan compiles 11 functions
+        - name: the section is printed with the costs
+          run: cd /home/learner/lab/exam-parallel/four && test -s hidden.txt && cat hidden.txt
+          expect: |
+            with costs off the plan shows 0 jit lines
+        - name: four of the eleven were deforming
+          run: cd /home/learner/lab/exam-parallel/four && test -s deform.txt && cat deform.txt
+          expect: |
+            turning deforming off removes 4 functions
+        - name: and the waste is four functions a call
+          run: cd /home/learner/lab/exam-parallel/four && test -s percall.txt && cat percall.txt
+          expect: |
+            the statement that paid most compiled 4 functions per call
+      solution: |
+        cd /home/learner/lab/exam-parallel/four
+        rm -f serial.txt hidden.txt deform.txt percall.txt fifty.sql
+        A=$(psql -tAq -c "set max_parallel_workers_per_gather = 0" -c "explain select count(*) from xp_d a join xp_e b on a.amount = b.amount" | grep -oE "Functions: [0-9]+" | grep -oE "[0-9]+")
+        echo "the serial plan compiles $A functions" > serial.txt
+        H=$(psql -tAq -c "set max_parallel_workers_per_gather = 0" -c "explain (costs off) select count(*) from xp_d a join xp_e b on a.amount = b.amount" | grep -c "JIT")
+        echo "with costs off the plan shows $H jit lines" > hidden.txt
+        B=$(psql -tAq -c "set max_parallel_workers_per_gather = 0" -c "set jit_tuple_deforming = off" -c "explain select count(*) from xp_d a join xp_e b on a.amount = b.amount" | grep -oE "Functions: [0-9]+" | grep -oE "[0-9]+")
+        echo "turning deforming off removes $((A - B)) functions" > deform.txt
+        seq 1 50 | awk '{print "select amount from xp_d where id = " $1 * 7 ";"}' > fifty.sql
+        psql -q -c "select pg_stat_statements_reset()" > /dev/null
+        psql -q -c "set max_parallel_workers_per_gather = 0" -c "select count(*) from xp_d a join xp_e b on a.amount = b.amount" > /dev/null
+        psql -q -c "set jit_above_cost = 0" -f fifty.sql > /dev/null
+        P=$(psql -tAq -c "select jit_functions / calls from pg_stat_statements where jit_functions > 0 order by jit_generation_time desc limit 1")
+        echo "the statement that paid most compiled $P functions per call" > percall.txt
+        rm -f fifty.sql
