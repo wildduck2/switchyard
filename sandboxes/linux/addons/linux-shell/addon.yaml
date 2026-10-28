@@ -55,10 +55,13 @@ ready: { run: 'test "$(readlink -f /etc/alternatives/vim)" = /usr/bin/vim.basic 
 reset: |
   # The shell lessons edit the learner's startup files and leave history, an editor's state and a
   # multiplexer's config outside ~/lab, where the base's reset does not reach. Every lesson starts
-  # from the dotfiles a new account gets, which are what the first module reads
+  # from the dotfiles a new account gets, which are what the first module reads. The terminal runs
+  # bash -l, which reads the first of ~/.bash_profile and ~/.bash_login before ~/.profile, so one
+  # left from a lesson would stop every later terminal reading ~/.profile and ~/.bashrc. Completions
+  # a lesson writes live on the ~/.local/share volume, which outlasts the node
   install -o learner -g learner -m 644 /etc/skel/.bashrc /etc/skel/.profile /etc/skel/.bash_logout /home/learner/
-  cd /home/learner && rm -rf .bash_history .inputrc .vimrc .vim .viminfo .tmux.conf .screenrc \
-    .nanorc .selected_editor .ssh .gnupg
+  cd /home/learner && rm -rf .bash_profile .bash_login .bash_aliases .bash_history .inputrc .vimrc \
+    .vim .viminfo .tmux.conf .screenrc .nanorc .selected_editor .ssh .gnupg .local/share/bash-completion
   # a permissions lesson may leave a file in the home that root owns, or change the home's mode
   chown -R learner:learner /home/learner
   chmod 750 /home/learner

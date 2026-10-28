@@ -128,6 +128,16 @@ it("gives daemon.json back to root on a reset, since a copy moved over it with s
   expect(docker?.reset).toContain("chown root:root /etc/docker/daemon.json")
 })
 
+it("takes the startup files a shell lesson adds away on a reset, since bash -l reads ~/.bash_profile before ~/.profile", () => {
+  const shell = linux().addons.find((a) => a.addon.name === "linux-shell")?.addon
+  for (const f of [".bash_profile", ".bash_login", ".bash_aliases"]) expect(shell?.reset?.split(/\s+/)).toContain(f)
+})
+
+it("takes a lesson's own completions away on a reset, since they sit on the ~/.local/share volume", () => {
+  const shell = linux().addons.find((a) => a.addon.name === "linux-shell")?.addon
+  expect(shell?.reset?.split(/\s+/)).toContain(".local/share/bash-completion")
+})
+
 it("keeps the learner's ~/.local/share on a volume of its own, where a rootless daemon's overlayfs can mount", () => {
   // overlayfs cannot stack on the node's own overlay root; ~/.local/share/docker is a rootless
   // daemon's data root
