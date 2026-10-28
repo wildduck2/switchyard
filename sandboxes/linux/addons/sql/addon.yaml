@@ -22,12 +22,14 @@ install: |
   # package, and what the C ones need: postgresql-server-dev-18 carries pg_config, the server
   # headers and the extension makefiles, and bison, flex and the three library headers after them
   # are what the server's own configure asks for when a lesson builds Postgres from source.
+  # postgresql-18-jit is the LLVM provider that the jit_provider setting already names: without
+  # it jit stays on, compiles nothing, and no plan ever prints a JIT section.
   # gcc, make and libc6-dev rather than build-essential, which in 26.04 depends on
   # coreutils-from-uutils: installing it would take the GNU coreutils the base image put in their
   # place back out again, and every lesson in every course would print the other ls and du
-  echo "Installing the procedural languages and the build toolchain"
+  echo "Installing the procedural languages, the build toolchain and the JIT provider"
   packages install postgresql-plpython3-18 postgresql-plperl-18 postgresql-pltcl-18 \
-    postgresql-server-dev-18 gcc make libc6-dev bison flex libreadline-dev zlib1g-dev libicu-dev pkg-config
+    postgresql-server-dev-18 gcc make libc6-dev bison flex libreadline-dev zlib1g-dev libicu-dev pkg-config postgresql-18-jit
   # Debian wraps only the client programs into /usr/bin, through pg_wrapper: psql, pg_dump,
   # pg_basebackup, pg_recvlogical, vacuumlo and the cluster tools. The server side stays in
   # /usr/lib/postgresql/18/bin and is on nobody's PATH, so pg_controldata, pg_waldump,
@@ -88,7 +90,7 @@ remove: |
   rmdir /usr/local/lib/sandbox/start.d 2>/dev/null || true
   packages remove postgresql mysql-server mysql-client sqlite3 python3-psycopg python3-pymysql pgbouncer
   packages remove postgresql-plpython3-18 postgresql-plperl-18 postgresql-pltcl-18 \
-    postgresql-server-dev-18 gcc make libc6-dev bison flex libreadline-dev zlib1g-dev libicu-dev pkg-config
+    postgresql-server-dev-18 gcc make libc6-dev bison flex libreadline-dev zlib1g-dev libicu-dev pkg-config postgresql-18-jit
   # purging the packages leaves the data directories, the configuration and the users' own files:
   # none of it means anything once the servers are gone, and leaving it would make the next
   # install of this add-on start from someone else's databases
