@@ -893,7 +893,7 @@ One row per package and destination, for the base image and the course's add-ons
 | `tree` | `tree` | `getting-started` |
 | `ucf` | `ucf` `ucfq` `ucfr` | `software-and-packages` |
 | `unzip` | `funzip` `unzip` `unzipsfx` `zipgrep` `zipinfo` | `files-and-directories` |
-| `util-linux` | `agetty` `getty` `setterm` | `editors-and-terminals` |
+| `util-linux` | `agetty` `getty` `sulogin` | `boot-and-recovery` |
 | `util-linux` | `blkdiscard` `blockdev` `fstrim` | `advanced-storage` |
 | `util-linux` | `blkid` `fallocate` `findfs` `findmnt` `fsck` `lsblk` `mkfs` `mkswap` `mountpoint` `partx` `swaplabel` `wipefs` | `disks-and-filesystems` |
 | `util-linux` | `choom` `uclampset` `zramctl` | `performance-and-capacity` |
@@ -911,7 +911,7 @@ One row per package and destination, for the base image and the course's add-ons
 | `util-linux` | `more` | `getting-started` |
 | `util-linux` | `namei` `runuser` `su` | `users-and-permissions` |
 | `util-linux` | `readprofile` `rtcwake` | out of scope: drives hardware no node or VM has |
-| `util-linux` | `sulogin` | `boot-and-recovery` |
+| `util-linux` | `setterm` | `editors-and-terminals` |
 | `vim` | `ex` `rview` `rvim` `vi` `view` `vim` `vim.basic` `vimdiff` | `editors-and-terminals` |
 | `vim-common` | `helpztags` | `editors-and-terminals` |
 | `vim-runtime` | `vimtutor` | `editors-and-terminals` |

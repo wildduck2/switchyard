@@ -59,10 +59,19 @@ reset: |
   # from the dotfiles a new account gets, which are what the first module reads. The terminal runs
   # bash -l, which reads the first of ~/.bash_profile and ~/.bash_login before ~/.profile, so one
   # left from a lesson would stop every later terminal reading ~/.profile and ~/.bashrc. Completions
-  # a lesson writes live on the ~/.local/share volume, which outlasts the node
+  # a lesson writes live on the ~/.local/share volume, which outlasts the node. nano and Neovim also
+  # read a config under ~/.config, and Neovim keeps its state under ~/.local, and tmux reads one
+  # there too. ~/.terminfo holds the terminal entries tic compiles, which every program then reads
+  # before the system's
   install -o learner -g learner -m 644 /etc/skel/.bashrc /etc/skel/.profile /etc/skel/.bash_logout /home/learner/
   cd /home/learner && rm -rf .bash_profile .bash_login .bash_aliases .bash_history .inputrc .vimrc \
-    .vim .viminfo .tmux.conf .screenrc .nanorc .selected_editor .ssh .gnupg .local/share/bash-completion
+    .vim .viminfo .tmux.conf .screenrc .nanorc .selected_editor .ssh .gnupg .local/share/bash-completion \
+    .config/nano .config/nvim .local/share/nvim .local/state/nvim .terminfo .config/tmux
+  # tmux and screen sessions outlive the terminal that started them, which is what the multiplexer
+  # lesson shows, so a reset ends the learner's, by process name, and removes the sockets they leave
+  pkill -u learner -x 'tmux: server' || :
+  pkill -u learner -x screen || :
+  rm -rf "/tmp/tmux-$(id -u learner)" /run/screen/S-learner
   # a permissions lesson may leave a file in the home that root owns, or change the home's mode
   chown -R learner:learner /home/learner
   chmod 750 /home/learner
