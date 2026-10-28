@@ -268,6 +268,16 @@ it("ships every add-on's programs executable", () => {
   for (const p of programs) expect(p).toEndWith(" 755")
 })
 
+it("boots the lab machine under umask 022, whatever umask the learner's shell has", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const lab = l.addons.find((la) => la.addon.name === "linux-lab")?.files.find((f) => f.name === "usr/local/bin/lab")
+  const lines = new TextDecoder().decode(lab?.content).split("\n")
+  // after umask 077 the machine's / would come out 700, and no service but root's could start in it
+  const umask = lines.indexOf("umask 022")
+  expect(umask).toBeGreaterThan(-1)
+  expect(umask).toBeLessThan(lines.findIndex((s) => /\bmkdir\b/.test(s)))
+})
+
 it("writes every add-on's scripts as plain sh and its settings as JSON, and the clean test skips the folders that change on their own", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
   expect(l.addons.map((a) => a.addon.name)).toEqual(["docker", "docker-tools", "git", "linux-lab", "linux-shell", "rust", "sql"])

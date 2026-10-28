@@ -8,6 +8,9 @@
 #                    the command prints and exiting with its status
 #   lab stop         shuts it down, and with it goes everything that changed in it
 set -u
+# the machine's root, the files prepare writes and lab run's commands get a stock Ubuntu's modes,
+# not the caller's umask: after umask 077 the machine's / came out 700, and dbus failed to start
+umask 022
 # the learner's terminal runs it as learner, a lesson's setup and checks as root
 [ "$(id -u)" = 0 ] || exec sudo -n -- "$0" "$@"
 
