@@ -994,6 +994,8 @@ modules:
   - id: the-server
     part: "Operating Postgres"
     title: "The server"
+    # the official images for the container lesson; the rest of the module needs neither
+    sandbox: { profile: linux, addons: [sql, docker], nodes: 1 }
     outcome: "Start, configure and inspect a PostgreSQL server, and know which changes need a restart."
     lessons:
       - id: the-data-directory
