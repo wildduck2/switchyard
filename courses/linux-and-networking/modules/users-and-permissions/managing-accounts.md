@@ -712,7 +712,7 @@ These tasks work in the lab machine. Each one's setup stops it first, so it star
 id: ma-new-user
 title: An account for a new developer
 goal: |
-  In the lab machine, make an account for Amira Haddad: the name `amira`, the comment `Amira Haddad`, Bash as the login shell, a home `/home/amira` filled from `/etc/skel`, and membership of the group `devs`, which is already there. Her primary group is her own, `amira`.
+  In the lab machine, make an account for Amira Haddad: the name `amira`, the comment `Amira Haddad`, Bash as the login shell, a home `/home/amira` filled from `/etc/skel`, and membership of the group `devs`, which is already there. Their primary group is their own, `amira`.
 setup: |
   lab stop
   lab run 'groupadd -f devs'
@@ -725,7 +725,7 @@ checks:
     run: |
       lab run 'getent passwd amira | cut -d: -f1,5,6,7'
     expect: "amira:Amira Haddad:/home/amira:/bin/bash"
-  - name: amira's primary group is amira, and she is in devs
+  - name: amira's primary group is amira, and amira is in devs
     run: lab run 'id -gn amira; id -nG amira | tr " " "\n" | grep -x devs'
     expect: |
       amira

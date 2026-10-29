@@ -356,7 +356,7 @@ explain: "A umask belongs to a process. The script's process changed its own and
 
 ```quiz
 id: um-upg
-question: "/etc/login.defs has  UMASK 022  and  USERGROUPS_ENAB yes . amira's primary group is amira. What umask does her login get?"
+question: "/etc/login.defs has  UMASK 022  and  USERGROUPS_ENAB yes . amira's primary group is amira. What umask does their login get?"
 options:
   - "022"
   - text: "002"

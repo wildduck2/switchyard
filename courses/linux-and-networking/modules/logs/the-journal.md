@@ -548,8 +548,8 @@ setup: |
   rm -f /home/learner/lab/logs/amira.txt
 hints:
   - 'Who sent a message is in the field `_UID`, which journald fills in and nobody can fake.'
-  - '`id -u amira` gives her user ID, and `_UID=` that number matches her messages.'
-  - 'With `-t deploy` and `-o cat` as well, only the text of her deploy messages is left.'
+  - '`id -u amira` gives the user ID, and `_UID=` that number matches amira''s messages.'
+  - 'With `-t deploy` and `-o cat` as well, only the text of their deploy messages is left.'
 checks:
   - name: the file holds amira's three messages, oldest first
     run: |

@@ -182,7 +182,7 @@ logout
 Connection to localhost closed.
 ```
 
-The first time, `ssh` asks whether to trust this machine's key; `yes`. Then amira's password, `Lab-pass-1`, which it does not show as you type it. The lines after it are the **message of the day**, which `pam_motd` prints at each login. In amira's session, `who` lists both logins: yours, and hers, opened by `sshd`, on `pts/2`, from `::1`, `localhost`'s IPv6 address.
+The first time, `ssh` asks whether to trust this machine's key; `yes`. Then amira's password, `Lab-pass-1`, which it does not show as you type it. The lines after it are the **message of the day**, which `pam_motd` prints at each login. In amira's session, `who` lists both logins: yours, and theirs, opened by `sshd`, on `pts/2`, from `::1`, `localhost`'s IPv6 address.
 
 ```console runnable
 $ last -n 3
@@ -293,7 +293,7 @@ SESSION  UID USER    SEAT LEADER CLASS   TTY   IDLE SINCE
 4 sessions listed.
 ```
 
-Her session is a line of `who`, opened by `sshd` with no terminal, as `sleep` needs none, and two of `loginctl`: her login, `c5`, of the class `user`, and her `systemd --user`, `c6`, of the class `manager`. To end it, **`loginctl terminate-session NUMBER`** ends that one, and **`loginctl terminate-user amira`** every one of hers, with all her processes:
+Their session is a line of `who`, opened by `sshd` with no terminal, as `sleep` needs none, and two of `loginctl`: their login, `c5`, of the class `user`, and their `systemd --user`, `c6`, of the class `manager`. To end it, **`loginctl terminate-session NUMBER`** ends that one, and **`loginctl terminate-user amira`** every one of theirs, with all their processes:
 
 ```console runnable
 $ sudo loginctl terminate-user amira
@@ -308,7 +308,7 @@ amira    ssh          ::1              Thu Oct 29 17:53 - 17:53  (00:00)
 wtmpdb begins Thu Oct 29 17:53:33 2026
 ```
 
-She is gone from `who`, and `last` has her session's end. With a name, `wtmpdb begins` is the time of the oldest record it lists, her first login, not of the database's first. This ends what runs now and nothing more: she can log in again. `sudo usermod -L amira` locks her password, and `sudo chage -E 0 amira` the whole account, SSH keys too, as in *Passwords and logins*.
+amira is gone from `who`, and `last` has their session's end. With a name, `wtmpdb begins` is the time of the oldest record it lists, their first login, not of the database's first. This ends what runs now and nothing more: amira can log in again. `sudo usermod -L amira` locks their password, and `sudo chage -E 0 amira` the whole account, SSH keys too, as in *Passwords and logins*.
 
 ## `last`'s options
 
@@ -396,14 +396,14 @@ explain: "sshd knows the name is invalid at once, and logs it. Refusing at once 
 
 ```quiz
 id: li-end
-question: "amira is logged in over SSH, and must not be. Which command ends every session of hers, now?"
+question: "amira is logged in over SSH, and must not be. Which command ends every session of theirs, now?"
 options:
   - text: "`sudo loginctl terminate-user amira`"
     correct: true
   - "`sudo usermod -L amira`"
   - "`sudo passwd -d amira`"
   - "`sudo systemctl stop ssh`"
-explain: "Locking her password, or removing it, changes the next login, not the sessions she has. Stopping ssh stops new logins over SSH; the sessions that run go on."
+explain: "Locking their password, or removing it, changes the next login, not the sessions they have. Stopping ssh stops new logins over SSH; the sessions that run go on."
 ```
 
 ```task
@@ -461,9 +461,9 @@ solution: |
 
 ```task
 id: li-send-home
-title: End her sessions
+title: End amira's sessions
 goal: |
-  amira is logged in to the lab machine over SSH, and should not be. End every session of hers, now, and keep her account.
+  amira is logged in to the lab machine over SSH, and should not be. End every session of theirs, now, and keep their account.
 setup: |
   lab stop
   rm -rf /tmp/li-key; mkdir /tmp/li-key; ssh-keygen -q -t ed25519 -N "" -f /tmp/li-key/k; cp /tmp/li-key/k.pub /home/learner/lab/.li-key.pub
@@ -472,15 +472,15 @@ setup: |
   for n in 1 2; do setsid ssh -n -i /tmp/li-key/k -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null amira@10.200.1.2 sleep 3600 > /dev/null 2>&1 < /dev/null & done
   i=0; until [ "$(lab run 'loginctl list-sessions --no-legend' 2>/dev/null | grep -cw amira)" -ge 2 ] || [ $i -ge 30 ]; do i=$((i+1)); sleep 0.5; done
 hints:
-  - '`who` and `loginctl list-sessions` list her sessions.'
+  - '`who` and `loginctl list-sessions` list their sessions.'
   - '`loginctl terminate-user` ends every session of a user, with all their processes.'
-  - 'Locking her password changes the next login, not the ones she has.'
+  - 'Locking their password changes the next login, not the ones they have.'
 checks:
   - name: no process of amira's runs
     run: |
       i=0; until [ "$(lab run 'pgrep -u amira | wc -l')" -eq 0 ] || [ $i -ge 30 ]; do i=$((i+1)); sleep 0.5; done; lab run 'echo "$(pgrep -u amira | wc -l) processes"'
     expect: 0 processes
-  - name: her account is still there
+  - name: amira's account is still there
     run: |
       lab run 'id -un amira'
     expect: amira

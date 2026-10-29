@@ -354,17 +354,17 @@ explain: "The kernel runs the interpreter after #! as the caller and ignores the
 id: sb-setgid-dir
 question: "/srv/team is  drwxrwsr-x root devs . amira, whose primary group is amira, runs  touch /srv/team/x . Which group owns x?"
 options:
-  - "amira, her primary group"
+  - "amira, their primary group"
   - text: "devs, the directory's group"
     correct: true
   - "root, the directory's owner"
-  - "Whichever group she chose last with newgrp"
+  - "Whichever group they chose last with newgrp"
 explain: "In a setgid directory a new file takes the directory's group, and a new subdirectory takes the setgid bit too. That keeps every file in a shared folder in the team's group."
 ```
 
 ```quiz
 id: sb-sticky
-question: "In /tmp, drwxrwxrwt, tomas finds amira's file  -rw-rw-rw- . What can he do?"
+question: "In /tmp, drwxrwxrwt, tomas finds amira's file  -rw-rw-rw- . What can tomas do?"
 options:
   - "Delete it, since /tmp is writable by everyone"
   - "Nothing at all"

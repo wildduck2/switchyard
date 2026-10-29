@@ -370,20 +370,20 @@ questions:
 
   - id: e-li-terminate-cmd
     kind: command
-    question: 'End every session of the user `bilal`, with all his processes, now.'
+    question: 'End every session of the user `bilal`, with all their processes, now.'
     accept:
       - 'sudo loginctl terminate-user bilal'
     pattern: '^sudo loginctl terminate-user bilal$'
-    explain: '`terminate-session` ends one session, by its number from `loginctl list-sessions`. Neither keeps him from logging in again.'
+    explain: '`terminate-session` ends one session, by its number from `loginctl list-sessions`. Neither keeps bilal from logging in again.'
 
   - id: e-li-lock
     question: 'bilal logs in over SSH with a key. You run `sudo usermod -L bilal`. What changes?'
     options:
-      - text: 'Little: his sessions go on, and his key still lets him in; `chage -E 0` stops every login, and `loginctl terminate-user` ends the ones now'
+      - text: 'Little: the sessions go on, and the key still lets bilal in; `chage -E 0` stops every login, and `loginctl terminate-user` ends the ones now'
         correct: true
-      - 'His sessions end, and he cannot log in again'
-      - 'He cannot log in again, but his sessions go on'
-      - 'His key is deleted'
+      - 'The sessions end, and bilal cannot log in again'
+      - 'bilal cannot log in again, but the sessions go on'
+      - 'The key is deleted'
     explain: '`-L` puts a `!` before the password''s hash, so no password matches. A key never uses the password, and sshd lets it in; an expired account is refused by PAM, keys too.'
 
 practical:
@@ -458,7 +458,7 @@ practical:
     - id: p-intruder
       title: Someone came in
       goal: |
-        Someone tried names over SSH on the lab machine, then logged in as `bilal` with a key, and is still logged in. Write the names they tried that have no account to `/home/learner/lab/exam-intruder/invalid.txt`, each once, one a line, in alphabetical order. Then end bilal's sessions, and make sure that he cannot log in again, with his password or his key. Keep his account, and let the other users log in as before.
+        Someone tried names over SSH on the lab machine, then logged in as `bilal` with a key, and is still logged in. Write the names they tried that have no account to `/home/learner/lab/exam-intruder/invalid.txt`, each once, one a line, in alphabetical order. Then end bilal's sessions, and make sure that bilal cannot log in again, with their password or their key. Keep their account, and let the other users log in as before.
       hints:
         - 'sshd logs a name with no account as `Invalid user NAME from ...`.'
         - '`loginctl terminate-user` ends every session of a user, with all their processes.'
@@ -486,15 +486,15 @@ practical:
           run: |
             i=0; until [ "$(lab run 'pgrep -u bilal | wc -l')" -eq 0 ] || [ $i -ge 30 ]; do i=$((i+1)); sleep 0.5; done; lab run 'echo "$(pgrep -u bilal | wc -l) processes"'
           expect: 0 processes
-        - name: bilal's key no longer gets him in, and amira's still does
+        - name: bilal's key no longer gets in, and amira's still does
           run: |
             for u in bilal amira; do if ssh -n -i /tmp/exam-key/k -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$u@10.200.1.2" true > /dev/null 2>&1; then echo "$u gets in"; else echo "$u is refused"; fi; done
           expect: |
             bilal is refused
             amira gets in
-        - name: bilal's password no longer gets him in
+        - name: bilal's password no longer gets in
           run: |
-            lab run 'p=$(getent shadow bilal | cut -d: -f2); e=$(getent shadow bilal | cut -d: -f8); sh=$(getent passwd bilal | cut -d: -f7); today=$(( $(date +%s) / 86400 )); if [ -n "$e" ] && [ "$e" -le "$today" ]; then echo refused; elif [ "${p#!}" != "$p" ] || [ "$p" = "*" ]; then echo refused; else case "$sh" in */nologin|*/false) echo refused ;; *) echo "his password still gets him in" ;; esac; fi'
+            lab run 'p=$(getent shadow bilal | cut -d: -f2); e=$(getent shadow bilal | cut -d: -f8); sh=$(getent passwd bilal | cut -d: -f7); today=$(( $(date +%s) / 86400 )); if [ -n "$e" ] && [ "$e" -le "$today" ]; then echo refused; elif [ "${p#!}" != "$p" ] || [ "$p" = "*" ]; then echo refused; else case "$sh" in */nologin|*/false) echo refused ;; *) echo "the password still gets bilal in" ;; esac; fi'
           expect: refused
         - name: bilal's account is still there
           run: |

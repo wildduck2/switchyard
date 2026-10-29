@@ -95,12 +95,12 @@ questions:
 
   - id: e-ma-append-group
     kind: command
-    question: 'With `usermod`, add the account `amira` to the group `devs`, keeping every group she is already in.'
+    question: 'With `usermod`, add the account `amira` to the group `devs`, keeping every group it is already in.'
     accept:
       - sudo usermod -aG devs amira
       - sudo usermod -a -G devs amira
     pattern: '^sudo usermod (-aG ?devs|-a -G ?devs|-G ?devs -a|--append --groups[= ]devs|--groups[= ]devs --append|-a --groups[= ]devs|--append -G ?devs) amira$'
-    explain: '`-G` sets the whole list of supplementary groups, and `-a` makes it append instead. `usermod -G devs amira` alone would take her out of every other group.'
+    explain: '`-G` sets the whole list of supplementary groups, and `-a` makes it append instead. `usermod -G devs amira` alone would take amira out of every other group.'
 
   - id: e-ma-userdel-home
     kind: command
@@ -114,7 +114,7 @@ questions:
     question: '`report.txt` is `-rw----r--`, owned by `amira` with the group `devs`. `tomas` is in `devs`. Can `tomas` read it?'
     options:
       - 'Yes: the others'' set gives read to everyone'
-      - text: 'No: the group''s set applies to him and gives nothing, and the kernel never goes on to the others'' set'
+      - text: 'No: the group''s set applies to tomas and gives nothing, and the kernel never goes on to the others'' set'
         correct: true
       - 'Yes: a member of the group gets the better of the two sets'
       - 'No: only the owner may read a file in a group'
@@ -450,7 +450,7 @@ practical:
           expect: |
             system /srv/deploy /usr/sbin/nologin
             deployer
-        - name: amira, and lina once she joins devs, run a command as deployer without a password
+        - name: amira, and lina once in devs, run a command as deployer without a password
           run: lab run 'id lina >/dev/null 2>&1 || useradd -m -s /bin/bash -G devs lina; for u in amira lina; do runuser -u $u -- sudo -n -u deployer id -un; done'
           expect: |
             deployer

@@ -110,7 +110,7 @@ Every command below runs in `lab1`, until the last `exit`.
 
 ## su
 
-**`su - amira`** asks for amira's password, and then starts her login shell, as if she had logged in. The prompt shows the new user, and the first line is the greeting the sandbox's `/etc/profile.d/switchyard.sh` prints at every login that is not root's:
+**`su - amira`** asks for amira's password, and then starts their login shell, as if they had logged in. The prompt shows the new user, and the first line is the greeting the sandbox's `/etc/profile.d/switchyard.sh` prints at every login that is not root's:
 
 ```console
 $ su - amira
@@ -125,7 +125,7 @@ $ exit
 logout
 ```
 
-Type `Lab-pass-2026` at `Password:`. Nothing shows as you type. The **`-`**, which you can also write `-l` or `--login`, is what makes it a login: the shell starts in amira's home and reads her startup files, and the environment is hers. Without it, you get amira's user and a shell that keeps most of yours, the directory you were in included:
+Type `Lab-pass-2026` at `Password:`. Nothing shows as you type. The **`-`**, which you can also write `-l` or `--login`, is what makes it a login: the shell starts in amira's home and reads their startup files, and the environment is theirs. Without it, you get amira's user and a shell that keeps most of yours, the directory you were in included:
 
 ```console
 $ su amira
@@ -137,7 +137,7 @@ $ exit
 exit
 ```
 
-`su` set `HOME`, `USER`, `LOGNAME` and `SHELL` for amira, and kept the rest: your `PATH`, your variables, your directory. A shell half yours and half hers is how commands run from the wrong place, so write `su -` unless you mean it. `exit` printed `exit`, not `logout`, because the shell was not a login shell.
+`su` set `HOME`, `USER`, `LOGNAME` and `SHELL` for amira, and kept the rest: your `PATH`, your variables, your directory. A shell half yours and half theirs is how commands run from the wrong place, so write `su -` unless you mean it. `exit` printed `exit`, not `logout`, because the shell was not a login shell.
 
 A wrong password, or none, gets one line:
 
@@ -211,7 +211,7 @@ $ sudo -s pwd
 /home/learner
 ```
 
-- **`sudo -u amira -i pwd`** ran `pwd` in amira's login shell, from her home, after the greeting.
+- **`sudo -u amira -i pwd`** ran `pwd` in amira's login shell, from their home, after the greeting.
 - **`sudo -i pwd`** did the same as root: from `/root`, and no greeting, which `switchyard.sh` does not print for root.
 - **`sudo -s pwd`** ran root's shell where you are.
 
@@ -356,7 +356,7 @@ sudo: a password is required
 status 1
 ```
 
-**`sudo -l -U NAME`** lists another user's rules, which only root and users allowed `ALL` may do. The second line is how you try a command as amira without her password: `sudo -u amira` runs the inner `sudo` as amira, and **`-n`** stops it before it asks. `sudo` asks for a password first and checks the rules after, so to a user with no rule it says the same thing as to one who forgot it.
+**`sudo -l -U NAME`** lists another user's rules, which only root and users allowed `ALL` may do. The second line is how you try a command as amira without their password: `sudo -u amira` runs the inner `sudo` as amira, and **`-n`** stops it before it asks. `sudo` asks for a password first and checks the rules after, so to a user with no rule it says the same thing as to one who forgot it.
 
 Let amira restart the cron service, and nothing else, without a password. Write the rule into a file, and check it before it goes anywhere near `/etc/sudoers.d`:
 
@@ -406,7 +406,7 @@ status 1
 
 `restart cron` ran as root, with no password. amira typed `systemctl` without the path, which is fine: `sudo` finds it in `secure_path` and compares the full path with the rule. `stop cron` has other arguments, so the rule does not match it. A command with arguments in a rule matches those arguments exactly; a command without any matches it with any arguments at all.
 
-At her own keyboard, amira sees what a refused command really is. Her password is asked, because no rule says otherwise, and then refused anyway:
+At their own keyboard, amira sees what a refused command really is. Their password is asked, because no rule says otherwise, and then refused anyway:
 
 ```console
 $ su - amira
@@ -515,7 +515,7 @@ $ printf 'amira ALL=(root) NOPASSWD: sudoedit /etc/app.conf\n' > edit.rule
 $ sudo install -m 440 edit.rule /etc/sudoers.d/amira-edit
 ```
 
-`sudoedit FILE`, which is the same as `sudo -e FILE`, copies the file to a temporary file amira owns, runs her editor on the copy *as amira*, and when the editor exits, copies the result back as root. Her editor is the one `SUDO_EDITOR`, `VISUAL` or `EDITOR` names, in that order. A shell escape in it gets amira a shell as amira, which she had anyway. Any program that edits a file in place will do as an editor, so `sed -i` stands in for one here:
+`sudoedit FILE`, which is the same as `sudo -e FILE`, copies the file to a temporary file amira owns, runs their editor on the copy *as amira*, and when the editor exits, copies the result back as root. Their editor is the one `SUDO_EDITOR`, `VISUAL` or `EDITOR` names, in that order. A shell escape in it gets amira a shell as amira, which amira had anyway. Any program that edits a file in place will do as an editor, so `sed -i` stands in for one here:
 
 ```console runnable
 $ sudo -u amira env SUDO_EDITOR="sed -i s/80/8080/" sudoedit -n /etc/app.conf; echo "status $?"
@@ -553,7 +553,7 @@ $ sudo journalctl -t sudo -o cat --no-pager | grep -E '^ *amira :'
 - **`USER=root`** is who the command ran as, and **`COMMAND`** is the command, with its full path.
 - The `sudoedit` line names amira's editor and the real file, though the editor ran as amira, on a copy.
 
-The `-n` attempts that stopped at the password are not there. If you typed amira's commands at her keyboard above, her refusals are, with `command not allowed` before `TTY`, and so are the wrong passwords, as a line from `pam_unix(sudo:auth)`:
+The `-n` attempts that stopped at the password are not there. If you typed amira's commands at their keyboard above, their refusals are, with `command not allowed` before `TTY`, and so are the wrong passwords, as a line from `pam_unix(sudo:auth)`:
 
 ```console
    amira : command not allowed ; TTY=pts/1 ; PWD=/home/amira ; USER=root ; COMMAND=/usr/bin/systemctl stop cron
@@ -697,7 +697,7 @@ options:
     correct: true
   - "You are still learner until you type exit"
   - "su without a dash switches to root"
-explain: "Without -, su changes the user and sets HOME, USER, LOGNAME and SHELL, and keeps the rest: the directory, PATH and your variables. su - starts amira's login shell, in her home, with her environment."
+explain: "Without -, su changes the user and sets HOME, USER, LOGNAME and SHELL, and keeps the rest: the directory, PATH and your variables. su - starts amira's login shell, in their home, with their environment."
 ```
 
 ```quiz
@@ -726,13 +726,13 @@ explain: "sudo skips files in sudoers.d whose names contain . or end in ~, which
 
 ```quiz
 id: su-less
-question: "A rule lets amira run  /usr/bin/less /var/log/syslog  as root, and nothing else. What may she do as root?"
+question: "A rule lets amira run  /usr/bin/less /var/log/syslog  as root, and nothing else. What may amira do as root?"
 options:
   - "Only read /var/log/syslog"
   - "Read any file under /var/log"
   - text: "Anything: less runs a shell with !, and the shell runs as root"
     correct: true
-  - "Nothing, until she types her password"
+  - "Nothing, until amira types their password"
 explain: "A program that can start others gives away root. Pagers, editors, find -exec, awk and tar all can. Give access to the logs through a group such as adm, and to edit files, a sudoedit rule."
 ```
 
@@ -806,7 +806,7 @@ checks:
     expect: |
       port=8080
       644 root root
-  - name: lina, once she is in webadmins, may edit it too
+  - name: lina, once in webadmins, may edit it too
     run: lab run 'usermod -aG webadmins lina && runuser -u lina -- env SUDO_EDITOR=true sudoedit -n /etc/app.conf && echo "lina may"'
     expect: lina may
   - name: amira may not edit it, and tomas may run nothing else
