@@ -407,6 +407,7 @@ modules:
     part: "The system"
     title: "Software and packages"
     outcome: "Install, update, query and remove software from packages and from source, on Debian and Red Hat systems."
+    sandbox: { addons: [linux-system, linux-lab, docker] }
     lessons:
       - id: packages-and-repositories
         title: "Packages and repositories"
