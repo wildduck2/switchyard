@@ -1,0 +1,529 @@
+id: processes-exam
+title: "[[processes]] exam: Processes"
+intro: |
+  The practical part asks you to write a script that starts a command on its own, in a session of its own with a lower priority and a limit, to stop a group of workers the careful way, and to write a script that describes a process from `/proc`.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-wp-bashpid
+    question: 'Your shell is PID 4100. What does `echo $$ $BASHPID | cat` print?'
+    options:
+      - text: '`4100` and a different number: the `echo` ran in a fork of the shell, where `$BASHPID` is its own PID and `$$` is still the shell''s'
+        correct: true
+      - '`4100 4100`: `echo` is a builtin, so it runs in the shell itself'
+      - 'Two numbers, neither of them 4100: a pipeline runs in a new shell, with a `$$` of its own'
+      - 'The PID of `cat`, twice'
+    explain: 'Each part of a pipeline runs in a subshell, a fork of the shell, even a builtin. `$$` keeps the main shell''s PID in every subshell, and only `$BASHPID` says which process is running.'
+
+  - id: e-wp-exec
+    question: 'In the only shell of a terminal, you type `exec top`, then press `q`. What happens?'
+    options:
+      - 'You are back at the shell''s prompt'
+      - 'A new shell starts, since the terminal always has one'
+      - text: 'The terminal closes: `top` took the shell''s place, and when it ended nothing was left'
+        correct: true
+      - '`exec` refuses, since `top` needs the terminal'
+    explain: '`exec` replaces the shell with the program, in the same process, with no fork. There is no shell waiting for `top` to end. Start a `bash` first to try `exec`.'
+
+  - id: e-wp-stat
+    question: '`ps -o pid,stat,comm` prints `69963 Ss   bash` for your shell. What does `Ss` say?'
+    options:
+      - 'It is stopped, and it is a system process'
+      - 'It is sleeping in a way no signal can interrupt'
+      - 'It is asleep, and it has several threads'
+      - text: 'It is asleep, waiting, and it leads its session'
+        correct: true
+    explain: 'The first letter is the state, `S` for sleeping, as a shell is while it waits for a key. The letters after it add details, and `s` is a session leader. An uninterruptible sleep is `D`, a stopped process `T`, and several threads `l`.'
+
+  - id: e-wp-pstree
+    kind: command
+    question: 'Print the tree of processes from your shell down, with their PIDs.'
+    accept:
+      - 'pstree -p $$'
+    pattern: '^pstree (-p \$\$|\$\$ -p)$'
+    explain: '`pstree -p` adds the PIDs, and a PID starts the tree there. In the node your shell is not under process 1, so `pstree` with no PID would not show it.'
+
+  - id: e-lp-oldest
+    kind: command
+    question: 'Print the PID of the oldest process whose name is exactly `nginx`.'
+    accept:
+      - 'pgrep -o -x nginx'
+    pattern: '^pgrep (-o -x|-x -o|-ox|-xo|--oldest --exact|--exact --oldest) nginx$'
+    explain: '`-x` matches the whole name, so `nginx-debug` does not count, and `-o` picks the oldest of the matches, which for a server is usually its first process, the one that started the others.'
+
+  - id: e-lp-noheader
+    kind: command
+    question: 'Print only the command lines, with no header, of the processes running the program `sshd`.'
+    accept:
+      - 'ps -o args= -C sshd'
+    pattern: '^ps (-o ?args= -C sshd|-C sshd -o ?args=)$'
+    explain: '`-C` picks processes by the program''s name, and `-o args=` asks for the command line as the one column, the `=` with nothing after it dropping the header.'
+
+  - id: e-lp-top-r
+    question: 'In `top`, which key asks for a PID and a nice value, and changes the process''s nice value?'
+    options:
+      - '`k`'
+      - text: '`r`'
+        correct: true
+      - '`u`'
+      - '`1`'
+    explain: '`r` renices. `k` asks for a PID and a signal, and sends it, `u` shows one user''s processes, and `1` gives each processor a line.'
+
+  - id: e-lp-wait-all
+    question: 'A script must go on only when no `backup.sh` runs any more, and three of them run. Which line waits reliably on this machine?'
+    options:
+      - '`pidwait -x backup.sh`'
+      - '`wait $(pgrep -x backup.sh)`'
+      - text: '`while pgrep -x backup.sh > /dev/null; do sleep 1; done`'
+        correct: true
+      - '`pgrep -x backup.sh && sleep 1`'
+    explain: 'The loop asks again every second until `pgrep` finds none. `pidwait` 4.0.4 can return when half of several matches have ended, the `wait` builtin waits only for the shell''s own children, and the last line waits one second at most.'
+
+  - id: e-sg-group
+    kind: command
+    question: 'Send `TERM` to every process in process group 4120.'
+    accept:
+      - 'kill -- -4120'
+      - 'kill -TERM -- -4120'
+    pattern: '^kill (-TERM |-SIGTERM |-15 |-s TERM |-s SIGTERM )?-- -4120$'
+    explain: 'A negative PID names a process group. The `--` ends the options, since without it `kill` reads `-4120` as signal 4120.'
+
+  - id: e-sg-name
+    kind: command
+    question: 'A command ended with the status 137. Print the name of the signal that ended it.'
+    accept:
+      - 'kill -l 137'
+    pattern: '^kill -l 137$'
+    explain: 'A status above 128 is 128 plus the number of the signal that ended the command. `kill -l` with that status names it: 137 is 9, `KILL`.'
+
+  - id: e-sg-masks
+    question: 'A process''s `/proc/PID/status` has the line `SigIgn:	0000000000000002`. Which signal does it ignore?'
+    options:
+      - '`HUP`, signal 1'
+      - text: '`INT`, signal 2'
+        correct: true
+      - '`QUIT`, signal 3'
+      - 'Two signals, `HUP` and `INT`'
+    explain: 'The mask has a bit for each signal, the lowest bit signal 1. Hexadecimal 2 is binary 10: only the second bit is set, and that is signal 2, `INT`. Two signals would need two bits, as 6, `INT` and `QUIT`, has.'
+
+  - id: e-sg-trap-wait
+    question: 'A Bash script traps `TERM` to clean up, then runs `sleep 600`. After `kill PID`, it cleans up only when the 600 seconds are over. Why?'
+    options:
+      - text: 'Bash runs a trap when the command it is waiting for ends; `sleep 600 & wait $!` lets the trap run at once'
+        correct: true
+      - '`TERM` reached the `sleep`, not the script'
+      - 'A trap runs only for signals sent with `kill -s`'
+      - 'Bash blocks `TERM` while a command runs in the foreground'
+    explain: 'The signal reached the script at once, and Bash noted it, but it waits for its foreground command before it runs the trap. The `wait` builtin, though, returns as soon as a trapped signal arrives, so the trap runs then.'
+
+  - id: e-sg-timeout
+    question: 'What does `timeout -k 5 30 ./job.sh` do when `job.sh` ignores `TERM`?'
+    options:
+      - 'It sends `KILL` after 5 seconds, and `TERM` after 30'
+      - 'It sends `TERM` every 5 seconds, for 30 seconds'
+      - 'It sends `TERM` after 30 seconds and waits as long as the job runs, since `-k` matters only with `-s KILL`'
+      - text: 'It sends `TERM` after 30 seconds, and `KILL` 5 seconds later, since the job still runs'
+        correct: true
+    explain: 'The last number is the time the job gets, and `-k 5` is how long `timeout` waits after the signal, `TERM` by default, before it sends `KILL`.'
+
+  - id: e-js-disown-h
+    kind: command
+    question: 'Keep job 1 in Bash''s job table, but make Bash send it no `HUP` when the terminal hangs up.'
+    accept:
+      - 'disown -h %1'
+    pattern: '^disown -h %1$'
+    explain: '`disown -h` marks the job so that Bash leaves it out when it passes the hang-up on, and keeps it in the table, for `jobs` and `fg`. Plain `disown %1` takes it out of the table.'
+
+  - id: e-js-bg
+    kind: command
+    question: 'Let the stopped job 2 carry on, in the background.'
+    accept:
+      - 'bg %2'
+      - '%2 &'
+    pattern: '^(bg %2|%2 ?&)$'
+    explain: '`bg` sends the job `CONT` and leaves it in the background. `fg %2` would let it carry on too, with the terminal.'
+
+  - id: e-js-ttou
+    question: 'After `stty tostop`, you run `date &`, and `jobs -l` says `Stopped (tty output)`. Why?'
+    options:
+      - '`date` waited for a key'
+      - text: 'A background job wrote to the terminal, and with `tostop` that sends it `TTOU`, which stops it'
+        correct: true
+      - '`date` cannot run in the background'
+      - 'The terminal was busy with the shell''s prompt'
+    explain: 'With `tostop`, only the foreground job may write to the terminal. Reading is never allowed in the background, and that stop says `tty input`. `fg` gives it the terminal, and `stty -tostop` turns the setting off.'
+
+  - id: e-js-nohup-and
+    question: 'Over ssh, you run `nohup make && make install &`. The connection drops while `make install` runs. What happened to it?'
+    options:
+      - 'It went on, since `nohup` covers the whole line'
+      - 'It went on, and its output went to `nohup.out`'
+      - 'It ended, since `nohup` works only in the foreground'
+      - text: 'It ended with the hang-up: `nohup` covered only `make`; `nohup sh -c ''make && make install'' &` covers both'
+        correct: true
+    explain: '`nohup` runs one command, the one after it, with `HUP` ignored. `&& make install` belongs to the shell''s list, and that ran in the background job, which got the hang-up.'
+
+  - id: e-js-setsid-pid
+    question: 'At the prompt, `setsid sleep 900 &` prints `[1] 5120`, and the job is `Done` at once. Is 5120 the `sleep`?'
+    options:
+      - 'Yes: `setsid` runs the command in its own process'
+      - text: 'No: Bash made the job lead a process group, so `setsid` forked; 5120 was `setsid`, which ended, and `pgrep -x sleep` finds the `sleep`'
+        correct: true
+      - 'No: 5120 is the new session''s ID, not a process'
+      - 'Yes, and the `sleep` ended too, since its job is `Done`'
+    explain: 'The kernel refuses a new session to a process group leader, and at the prompt every job leads its group, so `setsid` forks a child to make it. In a script there is no job control, and `setsid` runs the command in its own process.'
+
+  - id: e-js-stopped-exit
+    question: 'A job is stopped, and you type `exit`. Bash says `There are stopped jobs.`, and you type `exit` again at once. What happens to the job?'
+    options:
+      - 'It carries on in the background'
+      - 'It stays stopped, out of the job table'
+      - text: 'It ends: the second `exit` ends Bash and its stopped jobs'
+        correct: true
+      - 'Bash refuses to exit until the job is gone'
+    explain: 'Bash warns once, and a second `exit` straight after goes through. A background job that is running goes on, since Bash sends no `HUP` when it exits on its own, but a stopped one is ended. Look at `jobs` first, and `fg` what you still want.'
+
+  - id: e-pf-cwd
+    kind: command
+    question: 'Print the folder that process 4120 is working in.'
+    accept:
+      - 'pwdx 4120'
+      - 'readlink /proc/4120/cwd'
+    pattern: '^(pwdx 4120|readlink (-v |-f )?/proc/4120/cwd|ls -l /proc/4120/cwd)$'
+    explain: '`/proc/PID/cwd` is a link to the working directory, and `pwdx` reads it. Both need the same permission, your own process or root.'
+
+  - id: e-pf-fdcount
+    kind: command
+    question: 'Print how many file descriptors process 4120 has open.'
+    accept:
+      - 'ls /proc/4120/fd | wc -l'
+    pattern: '^ls (-1 )?/proc/4120/fd/? ?\| ?wc -l$'
+    explain: '`/proc/PID/fd` has an entry for each open descriptor, so counting them counts the open files. `FDSize` in `status` is the size of the table, not the number open.'
+
+  - id: e-pf-fdsize
+    question: '`/proc/4120/status` says `FDSize:	256`. How many files does process 4120 have open?'
+    options:
+      - text: 'That line does not say: `FDSize` is the size of its table of descriptors, which grows as it needs to; `ls /proc/4120/fd | wc -l` counts the open ones'
+        correct: true
+      - '256'
+      - '253, since 0, 1 and 2 are the terminal'
+      - 'At most 256, its open-files limit'
+    explain: 'The kernel keeps a table of descriptors for each process, and makes it larger when it fills up. Its size says how many it has room for, not how many are open, and the limit is in `/proc/4120/limits`.'
+
+  - id: e-pf-exe
+    question: '`ps` shows a process of learner''s named `sshd`, and its `cmdline` says `/usr/sbin/sshd`. How do you see which program it really runs?'
+    options:
+      - text: '`ls -l /proc/PID/exe`: the name and the command line are the process''s to set, and `exe` is the program the kernel started, a link an ordinary process cannot change'
+        correct: true
+      - '`cat /proc/PID/comm`, which the kernel keeps'
+      - '`ps -o args= -p PID`, which reads the program from disk'
+      - '`pgrep -a sshd`'
+    explain: 'A process may change both `comm` and its arguments, and everything that prints them, `ps` and `pgrep` among them, shows what it set. `exe` is the kernel''s link to the file it runs.'
+
+  - id: e-pf-readlink
+    question: 'As learner, `readlink /proc/1/cwd` prints nothing, and its status is 1. Why?'
+    options:
+      - 'PID 1 has no working directory'
+      - '`/proc/1` belongs to the kernel, not to a process'
+      - '`readlink` needs `-f` for links in `/proc`'
+      - text: 'learner may not look at PID 1''s links, and plain `readlink` fails without a word; `readlink -v` prints `Permission denied`'
+        correct: true
+    explain: '`cwd`, `exe`, `root` and `fd` pass the same check `strace` must, and another user''s, or root''s, fail it. `sudo` reads them.'
+
+  - id: e-pf-link
+    question: 'A program still has the deleted `data.db` open, as descriptor 5. You run `ln -s /proc/4120/fd/5 data.db`. What happens?'
+    options:
+      - 'The file is back, for good'
+      - text: '`data.db` works only while the program keeps the file open; `cp /proc/4120/fd/5 data.db` copies it out to stay'
+        correct: true
+      - '`ln` refuses links into `/proc`'
+      - 'The program closes the file, since it is now linked twice'
+    explain: 'The link points at the process''s descriptor, which goes when the program closes the file or ends, and then the content is gone. `cp` reads through the descriptor into a file of its own.'
+
+  - id: e-pr-renice-group
+    kind: command
+    question: 'Set the nice value of every process in process group 4120 to 15.'
+    accept:
+      - 'renice -n 15 -g 4120'
+    pattern: '^renice (-n 15 -g 4120|-g 4120 -n 15|15 -g 4120|--priority 15 -g 4120)$'
+    explain: '`-g` takes process groups, so a parent and the children it forked are reniced together. A child keeps the nice value it was forked with when only its parent changes.'
+
+  - id: e-pr-ionice-idle
+    kind: command
+    question: 'Run `tar -cf home.tar /home` in the idle I/O class.'
+    accept:
+      - 'ionice -c 3 tar -cf home.tar /home'
+    pattern: '^ionice (-c ?3|--class[= ](3|idle)) tar -cf home\.tar /home$'
+    explain: 'Class 3, idle, gets the disk only when nothing else asks for it, and anyone may use it. Class 1, realtime, needs root.'
+
+  - id: e-pr-set
+    question: 'Process 4120 runs at nice 3. As root, you run `renice -n 5 -p 4120`. What is its nice value now?'
+    options:
+      - '8'
+      - '3'
+      - text: '5'
+        correct: true
+      - '-5'
+    explain: 'util-linux''s `renice -n` sets the value outright, though POSIX says it adds. `renice --relative 5` would have made it 8.'
+
+  - id: e-pr-mask
+    question: 'On which processors does `taskset 6 make` run `make`?'
+    options:
+      - 'Processor 6'
+      - 'Processors 0 to 5'
+      - 'Processors 0, 1 and 2'
+      - text: 'Processors 1 and 2'
+        correct: true
+    explain: 'Without `-c`, the number is a mask, a bit for each processor with the lowest bit processor 0. 6 is binary 110, processors 1 and 2. `taskset -c 6 make` would be processor 6.'
+
+  - id: e-pr-nice-neg
+    question: 'As learner, `nice -n -5 ./job.sh; echo $?` prints `nice: cannot set niceness: Permission denied`, and later `0`. What ran?'
+    options:
+      - 'Nothing: `nice` refused, and 0 is its own status'
+      - text: '`job.sh`, at the nice value it would have had anyway, and 0 is its status'
+        correct: true
+      - '`job.sh` at nice -5, after a warning'
+      - '`job.sh` at nice 19, the lowest a user may give'
+    explain: 'GNU `nice` warns when it cannot set the value, runs the command anyway and returns its status. Check the value with `ps -o ni`. Lowering a nice value takes root.'
+
+  - id: e-rl-prlimit
+    kind: command
+    question: 'Raise the soft open-files limit of process 812 to 4096, and leave its hard limit as it is.'
+    accept:
+      - 'prlimit --pid 812 --nofile=4096:'
+    pattern: '^prlimit ((--pid[= ]812|-p ?812) (--nofile=4096:|-n4096:)|(--nofile=4096:|-n4096:) (--pid[= ]812|-p ?812))$'
+    explain: '`SOFT:` with nothing after the colon changes only the soft limit. `--nofile=4096` alone sets both, and a hard limit lowered that way cannot be raised again without root.'
+
+  - id: e-rl-dash
+    question: 'A `#!/bin/sh` script runs `ulimit -f 2048`. How large a file may it write after that?'
+    options:
+      - text: '1 MiB: `sh`, which is dash, counts `-f` in blocks of 512 bytes'
+        correct: true
+      - '2 MiB, in blocks of 1024 bytes'
+      - '2048 bytes'
+      - '2 GiB, in KiB'
+    explain: 'POSIX counts `ulimit -f` in 512-byte blocks, and dash does, so 2048 blocks are 1048576 bytes. Bash counts 1024-byte blocks, so the same line under `#!/bin/bash` gives 2 MiB.'
+
+  - id: e-rl-star
+    question: '`/etc/security/limits.d/90-all.conf` holds `* hard nofile 65536`. Whose new logins get that limit?'
+    options:
+      - 'Everyone''s, root''s too'
+      - 'Only root''s'
+      - text: 'Every user''s but root''s: `*` lines never reach root, which needs a line that names `root`'
+        correct: true
+      - 'Nobody''s, since a `*` line needs a group'
+    explain: 'limits.conf(5) leaves root out of `*` and `@group` lines on purpose, so that a mistake there cannot lock root out.'
+
+  - id: e-rl-which
+    question: 'The end of `limits.conf` says `learner soft nofile 3000`, and `limits.d/10-team.conf` says `@learner soft nofile 5000`. learner is in the group learner. What does a new login of learner''s get?'
+    options:
+      - '5000: `limits.d` is read after `limits.conf`'
+      - text: '3000: a line for the user beats one for a group, wherever they stand'
+        correct: true
+      - '5000: the larger limit wins'
+      - 'The default: two lines for one limit cancel out'
+    explain: 'pam_limits ranks a line by whom it names: the user, then a group, then `*`. Order decides only between lines of the same kind, and then the later one wins.'
+
+  - id: e-rl-noconf
+    question: 'You save learner''s lines as `/etc/security/limits.d/learner`, and new logins do not get them. Why?'
+    options:
+      - 'The lines must go in `limits.conf` itself'
+      - 'learner must log out of every session first'
+      - '`pam_limits` reads `limits.d` only at boot'
+      - text: 'Only files whose names end in `.conf` are read'
+        correct: true
+    explain: 'pam_limits reads `limits.conf`, then each `*.conf` in `limits.d`, in the order of their names. A file without `.conf` is never read, and nothing says so.'
+
+  - id: e-zo-children
+    kind: command
+    question: 'Print the PID, the state and the command line of every child of process 5100.'
+    accept:
+      - 'ps -o pid,stat,args --ppid 5100'
+    pattern: '^ps (-o ?pid,stat,args --ppid[= ]5100|--ppid[= ]5100 -o ?pid,stat,args)$'
+    explain: '`--ppid` picks processes by their parent. A zombie among them is `Z` in `STAT`, and `args` shows it as `[name] <defunct>`, since it has no command line left.'
+
+  - id: e-zo-ign
+    question: 'A server sets `SIGCHLD` to be ignored, then forks a child for each request and never calls `wait`. How many zombies does it collect?'
+    options:
+      - 'One for each request'
+      - text: 'None: the kernel reaps the children of a process that ignores `SIGCHLD`'
+        correct: true
+      - 'One for each request, until `pids.max`'
+      - 'None, until the server ends, and then all of them'
+    explain: 'Ignoring `SIGCHLD` says the parent wants no statuses, and its children are reaped as they end. Leaving `SIGCHLD` at its default is not the same: the default does nothing with the signal too, but the kernel keeps every zombie for a `wait`.'
+
+  - id: e-zo-nspid
+    question: '`grep NSpid /proc/64131/status` prints `NSpid:	64131	1`. What does it say?'
+    options:
+      - 'Process 64131 is the child of PID 1'
+      - 'Process 64131 has one thread'
+      - text: 'The process is 64131 here, and 1, the first process, in the PID namespace made for it'
+        correct: true
+      - 'Process 64131 has been started once'
+    explain: '`NSpid` gives a process''s PID in each namespace it is in, outermost first. A container''s first process is PID 1 in its own namespace and another number on the machine.'
+
+  - id: e-zo-pid1
+    question: 'Which of these, run as PID 1 of a new PID namespace, leaves a zombie behind for every orphan that ends?'
+    options:
+      - 'A `bash -c` that runs commands and waits for them'
+      - '`docker-init`, which is tini'
+      - 'A Bash script that waits for its child in a loop'
+      - text: 'A `sleep`, which `sh -c` started with `exec`'
+        correct: true
+    explain: 'PID 1 adopts every orphan in its namespace, and only a parent''s `wait` reaps them. Bash reaps every child when it waits, and tini is made for it. `sleep` never waits for anything.'
+
+  - id: e-zo-grow
+    question: 'An hour apart, `top -b -n 1 | head -n 2` says `1 zombie`, then `140 zombies`. What do you look for?'
+    options:
+      - text: 'The parent: `ps -eo stat,pid,ppid,comm | awk ''$1 ~ /^Z/''` shows whose zombies they are, and that parent does not wait'
+        correct: true
+      - 'Nothing: zombies are how every process ends'
+      - 'The zombies themselves, to `kill -9` them'
+      - 'PID 1, to restart it'
+    explain: 'A zombie for a moment is normal, but a count that grows is a parent that never waits. Make it wait, if it can be asked, or end it, so that PID 1 adopts the zombies and reaps them.'
+
+practical:
+  tasks:
+    - id: p-launch
+      title: A command on its own
+      goal: |
+        Write `/home/learner/lab/exam-launch/launch.sh`, a Bash script that starts the command it is given, with its arguments as they were given, and returns at once, while the command runs on:
+
+        - in a new session of its own, with no terminal;
+        - at nice 5;
+        - with a soft open-files limit of 512, its hard limit left as it was;
+        - with its standard input from `/dev/null`, and its output and its errors added to the end of `/home/learner/lab/exam-launch/out.log`.
+      hints:
+        - '`setsid -f` starts a command in a session of its own, and returns at once.'
+        - 'What `nice -n` and `ulimit -Sn` set is inherited by the commands started after them.'
+        - '`< /dev/null >> FILE 2>&1` gives a command all three of its streams.'
+      folder: /home/learner/lab/exam-launch
+      setup: |
+        [ -d /home/learner/lab/exam-launch ] || { mkdir -p /home/learner/lab/exam-launch && printf '%s\n' 'started before launch.sh' > /home/learner/lab/exam-launch/out.log; }
+      checks:
+        - name: it returns at once, and the command leads a session of its own, with no terminal
+          run: |-
+            cd /home/learner; pkill -u learner -f '^sleep 307$'; s=$(date +%s); timeout 5 /home/learner/lab/exam-launch/launch.sh sleep 307 < /dev/null > /dev/null 2>&1; e=$(date +%s); p=; for i in $(seq 30); do p=$(pgrep -u learner -f '^sleep 307$'); [ -n "$p" ] && break; sleep 0.1; done; if [ -z "$p" ]; then echo "no sleep 307 is running"; else [ $((e - s)) -le 1 ] && echo "returned at once" || echo "returned after $((e - s)) s"; ps -o sid=,tty= -p "$p" | awk -v p="$p" '{ print ($1 == p ? "leads its session" : "in session " $1), ($2 == "?" ? "with no terminal" : "on " $2) }'; kill "$p"; fi
+          expect: |
+            returned at once
+            leads its session with no terminal
+        - name: the command runs at nice 5, with a soft open-files limit of 512 and the hard one unchanged
+          run: |-
+            cd /home/learner; pkill -u learner -f '^sleep 308$'; timeout 5 /home/learner/lab/exam-launch/launch.sh sleep 308 < /dev/null > /dev/null 2>&1; p=; for i in $(seq 30); do p=$(pgrep -u learner -f '^sleep 308$'); [ -n "$p" ] && break; sleep 0.1; done; [ -n "$p" ] || { echo "no sleep 308 is running"; exit; }; h=$(ulimit -H -n); echo "nice $(ps -o ni= -p "$p" | tr -d ' ')"; awk -v h="$h" '/^Max open files/ { print "soft " $4 ", hard " ($5 == h ? "unchanged" : $5) }' "/proc/$p/limits"; kill "$p"
+          expect: |
+            nice 5
+            soft 512, hard unchanged
+        - name: the arguments arrive as given, the input is /dev/null, and both streams are added to out.log
+          run: |-
+            cd /home/learner; f=/home/learner/lab/exam-launch/out.log; n=$(cat "$f" 2>/dev/null | wc -l); echo input | timeout 5 /home/learner/lab/exam-launch/launch.sh sh -c 'printf "[%s]\n" "$@"; echo "to errors" >&2; readlink /proc/$$/fd/0' x 'two words' '*' > /dev/null 2>&1; for i in $(seq 30); do [ "$(cat "$f" 2>/dev/null | wc -l)" -ge $((n + 4)) ] && break; sleep 0.1; done; tail -n 4 "$f"; echo "$(grep -c '^started before launch.sh$' "$f") earlier line"
+          expect: |
+            [two words]
+            [*]
+            to errors
+            /dev/null
+            1 earlier line
+      solution: |
+        cd ~/lab/exam-launch
+        cat > launch.sh <<'EOF'
+        #!/bin/bash
+        # launch.sh COMMAND [ARG]...: runs COMMAND in a session of its own, at nice 5, with a soft open-files limit of 512,
+        # its input from /dev/null and its output added to out.log
+        ulimit -Sn 512
+        setsid -f nice -n 5 "$@" < /dev/null >> /home/learner/lab/exam-launch/out.log 2>&1
+        EOF
+        chmod +x launch.sh
+        ./launch.sh sleep 5; sleep 0.5
+        ps -o pid,sid,tty,ni,comm -C sleep
+
+    - id: p-pool
+      title: Stop a pool, the careful way
+      goal: |
+        `pool.sh` runs in `/home/learner/lab/exam-pool`, with the three `worker.sh` it started, all in one process group, and they write to `pool.log`. Stop them all, as a careful administrator does: send every one of them `TERM` first, give them 2 seconds, and then send `KILL` to whatever of the group still runs. Do not change the scripts or `pool.log`.
+      hints:
+        - '`ps -o pid,pgid,sid,comm` shows the group, and `pgrep -o -x pool.sh` is the process that leads it.'
+        - 'A negative PID names a process group: `kill -s SIGNAL -- -PGID`.'
+        - '`pool.log` says how each worker took the `TERM`.'
+      folder: /home/learner/lab/exam-pool
+      setup: |
+        [ -d /home/learner/lab/exam-pool ] || { pkill -KILL -u learner -x pool.sh; pkill -KILL -u learner -x worker.sh; mkdir -p /home/learner/lab/exam-pool && cd /home/learner/lab/exam-pool && printf '%s\n' '#!/bin/bash' '# pool.sh: starts three workers, and waits for them' 'cd /home/learner/lab/exam-pool' 'for n in 1 2 3; do ./worker.sh "$n" & done' 'wait' > pool.sh && printf '%s\n' '#!/bin/bash' '# worker.sh N: works until TERM, and worker 2 is busy and goes on' 'n=$1' 'log=/home/learner/lab/exam-pool/pool.log' 'busy() { echo "worker $n: TERM, busy" >> "$log"; }' 'stop() { echo "worker $n: TERM, stopping" >> "$log"; exit 0; }' 'if [ "$n" = 2 ]; then trap busy TERM; else trap stop TERM; fi' 'echo "worker $n: started" >> "$log"' 'while :; do sleep 1 & wait $!; done' > worker.sh && chmod 755 pool.sh worker.sh && setsid -f ./pool.sh < /dev/null > /dev/null 2>&1; for i in $(seq 50); do [ "$(grep -c started pool.log 2>/dev/null)" = 3 ] && break; sleep 0.1; done; }
+      checks:
+        - name: pool.sh and its workers are gone
+          run: |-
+            for i in $(seq 30); do r=$( (pgrep -u learner -x pool.sh; pgrep -u learner -x worker.sh) | wc -l); [ "$r" = 0 ] && break; sleep 0.1; done; [ "$r" = 0 ] && echo "pool.sh and its workers are gone" || echo "$r of pool.sh and its workers still run"
+          expect: pool.sh and its workers are gone
+        - name: every worker got TERM first
+          run: |-
+            echo "$(grep -c ': TERM' /home/learner/lab/exam-pool/pool.log 2>/dev/null) of 3 workers got TERM"
+          expect: 3 of 3 workers got TERM
+      solution: |
+        cd ~/lab/exam-pool
+        ps -o pid,ppid,pgid,sid,stat,comm -p "$(pgrep -d, -x pool.sh),$(pgrep -d, -x worker.sh)"
+        g=$(ps -o pgid= -p "$(pgrep -o -x pool.sh)" | tr -d ' ')
+        kill -TERM -- -"$g"
+        sleep 2
+        pgrep -l -g "$g"
+        kill -KILL -- -"$g"
+        cat pool.log
+
+    - id: p-audit
+      title: A process in five lines
+      goal: |
+        Write `/home/learner/lab/exam-audit/audit.sh`, a Bash script that prints five lines about the process whose PID it is given, like these for a `python3` with three children, two of them zombies:
+
+        ```text
+        name python3
+        state S
+        parent 4100 bash
+        children 3, zombies 2
+        files 6 of 64
+        ```
+
+        - `name`: its name, as `ps -o comm` gives it.
+        - `state`: the letter of its state.
+        - `parent`: its parent's PID, and its parent's name.
+        - `children`: how many children it has, and how many of them are zombies.
+        - `files`: how many file descriptors it has open, and its soft open-files limit.
+
+        For a PID that is not running, it prints `no process PID` to standard error, with the PID it was given, prints nothing else, and exits with status 1.
+      hints:
+        - '`/proc/PID/status` has the state and the parent''s PID, a field to a line, and `/proc/PID/limits` the limits.'
+        - '`ps -o stat= --ppid PID` prints a line for each child, and a zombie''s starts with `Z`.'
+        - '`ls /proc/PID/fd` lists the open descriptors. `[ -d /proc/PID ]` says whether the process is there.'
+      folder: /home/learner/lab/exam-audit
+      setup: |
+        [ -d /home/learner/lab/exam-audit ] || mkdir -p /home/learner/lab/exam-audit
+      checks:
+        - name: it describes a process with children, zombies among them
+          run: |-
+            cd /home/learner; prlimit --nofile=64: python3 -c 'import os, time; fs = [open("/etc/hostname") for i in range(3)]; [os.fork() or os._exit(0) for i in range(2)]; os.fork() or time.sleep(30); time.sleep(30)' < /dev/null > /dev/null 2>&1 & p=$!; for i in $(seq 30); do [ "$(ps -o stat= --ppid "$p" | grep -c '^Z')" = 2 ] && [ "$(ps -o pid= --ppid "$p" | wc -l)" = 3 ] && break; sleep 0.1; done; want=$(printf '%s\n' "name python3" "state S" "parent $$ $(ps -o comm= -p $$)" "children 3, zombies 2" "files $(ls /proc/$p/fd | wc -l) of 64"); got=$(timeout 5 /home/learner/lab/exam-audit/audit.sh "$p" 2>&1); if [ "$got" = "$want" ]; then echo "audit.sh describes the python3"; else echo "audit.sh printed:"; echo "$got"; echo "and the process is:"; echo "$want"; fi; pkill -P "$p"; kill "$p"
+          expect: audit.sh describes the python3
+        - name: it describes a stopped process with no children
+          run: |-
+            cd /home/learner; prlimit --nofile=100: sleep 300 < /dev/null > /dev/null 2>&1 & p=$!; for i in $(seq 30); do [ "$(cat /proc/$p/comm 2>/dev/null)" = sleep ] && break; sleep 0.1; done; kill -STOP "$p"; for i in $(seq 30); do [ "$(ps -o stat= -p "$p" | cut -c1)" = T ] && break; sleep 0.1; done; want=$(printf '%s\n' "name sleep" "state T" "parent $$ $(ps -o comm= -p $$)" "children 0, zombies 0" "files $(ls /proc/$p/fd | wc -l) of 100"); got=$(timeout 5 /home/learner/lab/exam-audit/audit.sh "$p" 2>&1); if [ "$got" = "$want" ]; then echo "audit.sh describes the stopped sleep"; else echo "audit.sh printed:"; echo "$got"; echo "and the process is:"; echo "$want"; fi; kill -KILL "$p"
+          expect: audit.sh describes the stopped sleep
+        - name: for a PID that is not running, an error and status 1
+          run: |-
+            out=$(timeout 5 /home/learner/lab/exam-audit/audit.sh 999999 2>/dev/null); s=$?; err=$(timeout 5 /home/learner/lab/exam-audit/audit.sh 999999 2>&1 >/dev/null); echo "status $s, output [$out], errors [$err]"
+          expect: "status 1, output [], errors [no process 999999]"
+      solution: |
+        cd ~/lab/exam-audit
+        cat > audit.sh <<'EOF'
+        #!/bin/bash
+        # audit.sh PID: the process's name, state, parent, children and open files, from /proc and ps
+        p=$1
+        if [ ! -d "/proc/$p" ]; then
+          echo "no process $p" >&2
+          exit 1
+        fi
+        pp=$(awk '/^PPid:/ { print $2 }' "/proc/$p/status")
+        echo "name $(ps -o comm= -p "$p")"
+        echo "state $(awk '/^State:/ { print $2 }' "/proc/$p/status")"
+        echo "parent $pp $(ps -o comm= -p "$pp")"
+        echo "children $(ps -o pid= --ppid "$p" | wc -l), zombies $(ps -o stat= --ppid "$p" | grep -c '^Z')"
+        echo "files $(ls "/proc/$p/fd" | wc -l) of $(awk '/^Max open files/ { print $4 }' "/proc/$p/limits")"
+        EOF
+        chmod +x audit.sh
+        ./audit.sh $$
+        ./audit.sh 999999; echo "status $?"

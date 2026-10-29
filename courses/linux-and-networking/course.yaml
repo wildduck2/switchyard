@@ -351,6 +351,7 @@ modules:
     part: "The system"
     title: "Processes"
     outcome: "See, control, prioritise and limit what is running on a machine."
+    sandbox: { addons: [linux-system, linux-lab] }
     lessons:
       - id: what-a-process-is
         title: "What a process is"
