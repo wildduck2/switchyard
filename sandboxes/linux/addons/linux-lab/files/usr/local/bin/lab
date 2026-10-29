@@ -61,6 +61,11 @@ prepare() {
   r=$R/root
   # the image's policy-rc.d forbids services to start, which is the node's rule, not the machine's
   rm -f $r/usr/sbin/policy-rc.d
+  # the spools are the node's: a crontab or at job made in the node by mistake was in every boot,
+  # so the machine starts with none, and counts its at jobs from 1 again, as a stock Ubuntu does
+  find $r/var/spool/cron/crontabs $r/var/spool/cron/atjobs $r/var/spool/cron/atspool $r/var/spool/anacron \
+    -mindepth 1 ! -path $r/var/spool/cron/atjobs/.SEQ -delete 2>/dev/null
+  if [ -f $r/var/spool/cron/atjobs/.SEQ ]; then echo 0 >$r/var/spool/cron/atjobs/.SEQ; fi
   # the node gives the learner and root zsh; in the machine every account logs in to Bash
   sed -i -E 's#:(/usr)?/bin/zsh$#:/usr/bin/bash#' $r/etc/passwd
   # every unit an add-on enabled in the node, its timers and services, stays off until a lesson

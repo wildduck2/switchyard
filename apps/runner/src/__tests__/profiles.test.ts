@@ -278,6 +278,24 @@ it("boots the lab machine under umask 022, whatever umask the learner's shell ha
   expect(umask).toBeLessThan(lines.findIndex((s) => /\bmkdir\b/.test(s)))
 })
 
+it("boots the lab machine with none of the node's crontabs, at jobs or anacron timestamps", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const lab = l.addons.find((la) => la.addon.name === "linux-lab")?.files.find((f) => f.name === "usr/local/bin/lab")
+  const text = new TextDecoder().decode(lab?.content)
+  const start = text.indexOf("\nprepare() {")
+  const prepare = text.slice(start, text.indexOf("\n}\n", start))
+  // the machine's / is an overlay on the node's: a crontab made in the node by mistake was in every boot
+  const clear =
+    prepare
+      .split("\\\n")
+      .join("")
+      .split("\n")
+      .find((s) => /^\s*find .* -delete\b/.test(s)) ?? ""
+  for (const d of ["cron/crontabs", "cron/atjobs", "cron/atspool", "anacron"]) expect(clear).toContain(` $r/var/spool/${d} `)
+  expect(clear).toContain("-mindepth 1")
+  expect(prepare).toMatch(/echo 0 >\$r\/var\/spool\/cron\/atjobs\/\.SEQ/)
+})
+
 it("takes the immutable and append-only flags off ~/lab and /tmp, so the base's reset can empty them", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
   const reset = l.addons.find((la) => la.addon.name === "linux-lab")?.addon.reset ?? ""
