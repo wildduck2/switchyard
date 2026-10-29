@@ -201,7 +201,7 @@ issuer=CN=lab-ca
 
 ## Turning TLS on
 
-Four settings, and `ssl` itself is a postmaster context setting, so the server has to be restarted rather than reloaded.
+Four settings, and all four of them take effect on a reload. Every one of the sixteen settings whose name begins with those three letters has a context of `sighup`, which means that turning TLS on does not need a restart, whatever is commonly said about it. The server is stopped here all the same, because the next step is a deliberate mistake in the key file, and a server that refuses to start says so more plainly than a reload that quietly keeps the configuration it already had.
 
 ```console runnable
 $ pg_ctl -D pg -m fast stop | tail -1
@@ -818,7 +818,7 @@ setup: |
 hints:
   - 'The method needs the record type that requires encryption, and a local trust record as well so that the cluster can be set up over the socket.'
   - 'Give every key mode 600 before the server or the client library is asked to use it.'
-  - 'The server needs ssl on and the three file settings, and ssl is a postmaster setting, so write them before starting it.'
+  - 'The server needs ssl on and the three file settings, and the simplest order is to write all four of them before starting it.'
   - 'A connection verifying the authority needs sslrootcert, and one presenting a certificate needs sslcert and sslkey.'
 checks:
   - name: the name on the certificate and who signed it
