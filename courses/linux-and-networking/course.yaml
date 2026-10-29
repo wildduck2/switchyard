@@ -724,6 +724,7 @@ modules:
     part: "Security"
     title: "Cryptography and keys"
     outcome: "Hash, encrypt and sign files, and manage the keys that do it."
+    sandbox: { addons: [linux-system, linux-lab] }
     lessons:
       - id: hashes-and-checksums
         title: "Hashes and checksums"
