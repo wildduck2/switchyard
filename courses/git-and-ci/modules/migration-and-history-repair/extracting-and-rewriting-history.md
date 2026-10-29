@@ -653,16 +653,12 @@ solution: |
 id: erh-zeros-and-moved-refs
 question: "After `--path app/`, fourteen lines of `commit-map` end in forty zeros, and `rota` points at the same commit as `main`. What happened to the branch?"
 options:
-  - id: a
-    text: "The commit `rota` named touched nothing that was kept, so it was pruned, and a pruned commit's refs move to the first surviving ancestor — which for both branches is the same commit"
+  - text: "The commit `rota` named touched nothing that was kept, so it was pruned, and a pruned commit's refs move to the first surviving ancestor — which for both branches is the same commit"
     correct: true
-  - id: b
-    text: "filter-repo deletes branches it cannot rewrite and recreates them at `HEAD`, which is why both names agree"
-  - id: c
-    text: "The zeros mean those commits failed to rewrite, and the refs were left at the last commit that succeeded"
-  - id: d
-    text: "`rota` was never rewritten; it still points at its original commit, which happens to have the same id in both histories"
-explanation: |
+  - text: "filter-repo deletes branches it cannot rewrite and recreates them at `HEAD`, which is why both names agree"
+  - text: "The zeros mean those commits failed to rewrite, and the refs were left at the last commit that succeeded"
+  - text: "`rota` was never rewritten; it still points at its original commit, which happens to have the same id in both histories"
+explain: |
   Forty zeros is filter-repo's way of saying a commit is not in the new history. With the default `--prune-empty auto`, a commit whose filtered version makes no change to its parent's tree is dropped, and the manual states the consequence: when the parent of a commit is pruned, the first non-pruned ancestor becomes the new parent. Refs follow the same rule, so a branch whose own commits were all pruned slides down to whatever survives. The branch is still there and still valid; it just no longer distinguishes anything. Reading `git for-each-ref` after an extraction, and deleting the names that have collapsed together, is part of the job.
 ```
 
@@ -670,16 +666,12 @@ explanation: |
 id: erh-same-work-different-ids
 question: "`--path app/` and `--subdirectory-filter app` both produce a two-commit history with the same authors, dates and messages, but the tips are `475d9d3` and `8be9fb9`. Why are they not the same commits?"
 options:
-  - id: a
-    text: "A commit's id is the hash of its content, which includes the tree it names — one history has the files inside an `app` directory and the other has them at the root, so the trees differ and everything above them differs"
+  - text: "A commit's id is the hash of its content, which includes the tree it names — one history has the files inside an `app` directory and the other has them at the root, so the trees differ and everything above them differs"
     correct: true
-  - id: b
-    text: "filter-repo stamps each rewrite with a run identifier, so two runs never produce the same ids"
-  - id: c
-    text: "The subdirectory filter rewrites the committer dates to the time of the rewrite, while a path filter preserves them"
-  - id: d
-    text: "They are the same commits; the two repositories abbreviate object ids differently because their object counts differ"
-explanation: |
+  - text: "filter-repo stamps each rewrite with a run identifier, so two runs never produce the same ids"
+  - text: "The subdirectory filter rewrites the committer dates to the time of the rewrite, while a path filter preserves them"
+  - text: "They are the same commits; the two repositories abbreviate object ids differently because their object counts differ"
+explain: |
   Content addressing has no notion of "the same work". A commit object names a tree, and a tree that contains a subdirectory called `app` is a different object from a tree that contains the two files directly. Change the tree and the commit that names it changes, and so does every descendant. This is why two people running what they believe is the same rewrite can produce two incompatible histories from one original, and why the rewrite that gets published is the one run, once, by one person, with its `commit-map` kept.
 ```
 
@@ -687,16 +679,12 @@ explanation: |
 id: erh-mailmap-two-ways
 question: "An address in the history is wrong. A `.mailmap` file at the top of the repository and `git filter-repo --mailmap` both fix it. When is the rewrite the right choice?"
 options:
-  - id: a
-    text: "When the old address must not remain in the objects at all; otherwise prefer the file, which fixes the display for everyone, changes no object id and needs nobody to re-clone"
+  - text: "When the old address must not remain in the objects at all; otherwise prefer the file, which fixes the display for everyone, changes no object id and needs nobody to re-clone"
     correct: true
-  - id: b
-    text: "Always: a `.mailmap` only affects `git shortlog`, so any other command still shows the wrong address"
-  - id: c
-    text: "When the repository has more than one branch, since a `.mailmap` applies only to the branch it is committed on"
-  - id: d
-    text: "Never: `--mailmap` is for conversions from other systems and has no effect on a history that was always in Git"
-explanation: |
+  - text: "Always: a `.mailmap` only affects `git shortlog`, so any other command still shows the wrong address"
+  - text: "When the repository has more than one branch, since a `.mailmap` applies only to the branch it is committed on"
+  - text: "Never: `--mailmap` is for conversions from other systems and has no effect on a history that was always in Git"
+explain: |
   `.mailmap` is honoured by `git log`, `git shortlog` and `git blame`, on every branch, for everyone who has the file — and it costs nothing, because the objects do not change. The rewrite writes the corrected identity into the commits themselves, which changes the id of every commit from the first correction onwards and obliges everybody to re-clone. That price is worth paying when the address itself is the problem: a personal address that should never have been published, or synthetic identities left by an import. For the ordinary case of someone having changed employer, add them to `.mailmap`.
 ```
 
@@ -704,15 +692,11 @@ explanation: |
 id: erh-renames-not-followed
 question: "A file lived at `app/helpers.py` for a year and has been `app/util.py` ever since. You run `git filter-repo --path app/util.py` to extract its history. What do you get?"
 options:
-  - id: a
-    text: "Only the commits that spell the path `app/util.py`; the earlier year is silently dropped, because path filters match the path as each commit spells it and do not follow renames"
+  - text: "Only the commits that spell the path `app/util.py`; the earlier year is silently dropped, because path filters match the path as each commit spells it and do not follow renames"
     correct: true
-  - id: b
-    text: "The whole history of the file, because Git detects the rename when it walks the commits"
-  - id: c
-    text: "An error, because the path does not exist in the earliest commits"
-  - id: d
-    text: "The whole history, but with the early commits renamed to the current path automatically"
-explanation: |
+  - text: "The whole history of the file, because Git detects the rename when it walks the commits"
+  - text: "An error, because the path does not exist in the earliest commits"
+  - text: "The whole history, but with the early commits renamed to the current path automatically"
+explain: |
   The manual is explicit that renames are not followed, and the failure is quiet: you get a repository that looks complete and is missing a year. Name every path the content has ever had — `--path app/helpers.py --path app/util.py` — and add a `--path-rename app/helpers.py:app/util.py` if you want one name throughout. The previous lesson's `renames.txt` report exists precisely to tell you which old paths to list, and reading it before writing path filters is cheaper than discovering the gap after everyone has re-cloned.
 ```

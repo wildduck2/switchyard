@@ -424,7 +424,7 @@ options:
     correct: true
   - "tr needs -f to read a file"
   - "The sets must be in quotes"
-explanation: "tr's only arguments are its sets. Give it the file on standard input, with < or through a pipe."
+explain: "tr's only arguments are its sets. Give it the file on standard input, with < or through a pipe."
 ```
 
 ```quiz
@@ -436,7 +436,7 @@ options:
     correct: true
   - "a   b    c"
   - "a\nb\nc"
-explanation: "-s squeezes each run of a character in the set into one, so every run of spaces becomes a single space. -d ' ' would delete them and print abc."
+explain: "-s squeezes each run of a character in the set into one, so every run of spaces becomes a single space. -d ' ' would delete them and print abc."
 ```
 
 ```quiz
@@ -448,7 +448,7 @@ options:
   - text: "fmt -w 60"
     correct: true
   - "expand -t 60"
-explanation: "fold only breaks lines that are too long, and never joins short ones. fmt joins the lines of each paragraph and breaks them again to fill the width."
+explain: "fold only breaks lines that are too long, and never joins short ones. fmt joins the lines of each paragraph and breaks them again to fill the width."
 ```
 
 ```quiz
@@ -460,7 +460,7 @@ options:
     correct: true
   - "pr repeats the file until the page is full"
   - "wc counts the tabs pr adds"
-explanation: "A pr page is 66 lines: five lines of header, the text, and five empty lines at the foot, padded with empty lines. -t leaves out the header and the foot."
+explain: "A pr page is 66 lines: five lines of header, the text, and five empty lines at the foot, padded with empty lines. -t leaves out the header and the foot."
 ```
 
 ```mistakes

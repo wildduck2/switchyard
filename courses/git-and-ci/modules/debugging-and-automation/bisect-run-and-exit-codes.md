@@ -636,16 +636,12 @@ solution: |
 id: bre-reading-the-exit-codes
 question: "A `git bisect run` script exits 2 at one commit, 125 at another and 255 at a third. What does the run do with each?"
 options:
-  - id: a
-    text: "2 marks the commit bad, 125 skips it as untestable, and 255 aborts the run with an error"
+  - text: "2 marks the commit bad, 125 skips it as untestable, and 255 aborts the run with an error"
     correct: true
-  - id: b
-    text: "2 marks it bad, 125 marks it good, and 255 marks it bad with a warning"
-  - id: c
-    text: "All three mark the commit bad; only 0 is treated specially"
-  - id: d
-    text: "2 aborts the run, 125 skips the commit, and 255 marks it bad"
-explanation: |
+  - text: "2 marks it bad, 125 marks it good, and 255 marks it bad with a warning"
+  - text: "All three mark the commit bad; only 0 is treated specially"
+  - text: "2 aborts the run, 125 skips the commit, and 255 marks it bad"
+explain: |
   The manual states the contract exactly: exit 0 if the source is good, and a code between 1 and 127 inclusive, except 125, if it is bad. Any other code aborts the bisect process — so 128 and above, including the 255 that a program calling `exit(-1)` leaves behind, stop the run and report an error. 125 is reserved for "cannot be tested", and the manual explains the choice: 126 and 127 are what a POSIX shell returns for "found but not executable" and "command not found", so 125 is the highest value that cannot be one of those accidents. Note the consequence: if your script cannot find the compiler, the shell's 127 reaches Git as a plain "bad".
 ```
 
@@ -653,16 +649,12 @@ explanation: |
 id: bre-broken-is-not-bad
 question: "Partway through a bisect, the commit you land on does not build at all. Why is marking it `bad` the wrong answer?"
 options:
-  - id: a
-    text: "Because `bad` means the bug you are chasing is present, which you have not established; marking it bad steers the search towards whatever broke the build instead"
+  - text: "Because `bad` means the bug you are chasing is present, which you have not established; marking it bad steers the search towards whatever broke the build instead"
     correct: true
-  - id: b
-    text: "Because Git refuses to accept a mark for a commit whose build fails"
-  - id: c
-    text: "Because a build failure always means the commit is good, having come before the change"
-  - id: d
-    text: "Because marking it bad would delete the commit from the bisect range"
-explanation: |
+  - text: "Because Git refuses to accept a mark for a commit whose build fails"
+  - text: "Because a build failure always means the commit is good, having come before the change"
+  - text: "Because marking it bad would delete the commit from the bisect range"
+explain: |
   A bisect is a search for the first commit where one specific property changed. "Does not compile" is a different property, and feeding it in as `bad` converges on the first commit that broke the build — a real answer to a question you were not asking, arrived at after four more steps of testing. `git bisect skip`, or exit code 125 from a run script, says the honest thing: this commit cannot answer. The price is that skips cost steps, and the manual warns that skipping a commit adjacent to the culprit leaves Git unable to say which of them was the first bad one.
 ```
 
@@ -670,16 +662,12 @@ explanation: |
 id: bre-the-test-that-cannot-fail
 question: "A `git bisect run` finishes cleanly and names the branch tip as the first bad commit. What should you suspect first?"
 options:
-  - id: a
-    text: "That the script never returned a bad status — a wrong path, a missing binary or a suite that reports success when it finds no tests — so every commit was marked good and only the tip was left"
+  - text: "That the script never returned a bad status — a wrong path, a missing binary or a suite that reports success when it finds no tests — so every commit was marked good and only the tip was left"
     correct: true
-  - id: b
-    text: "That the bug really was introduced by the most recent commit, since bisect only reports what it measured"
-  - id: c
-    text: "That the good end of the range was marked on a commit that is actually bad"
-  - id: d
-    text: "That the repository has merge commits, which bisect cannot handle"
-explanation: |
+  - text: "That the bug really was introduced by the most recent commit, since bisect only reports what it measured"
+  - text: "That the good end of the range was marked on a commit that is actually bad"
+  - text: "That the repository has merge commits, which bisect cannot handle"
+explain: |
   Git cannot tell a passing test from a test that did not run; both are exit 0. When everything comes back good, the only commit left unaccounted for is the tip, and the run reports it with the same confidence it would report a real answer. The defence costs thirty seconds: run the script at the bad end and watch it exit non-zero, and run it at the good end and watch it exit zero, before you type `bisect run`. If it cannot fail where you know the bug is, it will not find the bug anywhere.
 ```
 
@@ -687,15 +675,11 @@ explanation: |
 id: bre-what-the-log-is-for
 question: "Ten steps into a long bisect you realise you marked a commit `good` when the test environment was dirty and it was actually bad. What is the cheapest correct recovery?"
 options:
-  - id: a
-    text: "Save `git bisect log` to a file, delete or correct the wrong line, `git bisect reset`, then `git bisect replay` the edited file"
+  - text: "Save `git bisect log` to a file, delete or correct the wrong line, `git bisect reset`, then `git bisect replay` the edited file"
     correct: true
-  - id: b
-    text: "Run `git bisect good` again on the same commit to overwrite the previous mark"
-  - id: c
-    text: "Start over: a bisect session cannot be corrected once a mark has been recorded"
-  - id: d
-    text: "Run `git bisect reset` and then `git bisect start` from the last correct step, which Git restores automatically"
-explanation: |
+  - text: "Run `git bisect good` again on the same commit to overwrite the previous mark"
+  - text: "Start over: a bisect session cannot be corrected once a mark has been recorded"
+  - text: "Run `git bisect reset` and then `git bisect start` from the last correct step, which Git restores automatically"
+explain: |
   `git bisect log` is not a transcript, it is the session as a list of commands: a `start` line with both ends and one `good`, `bad` or `skip` line per answer, each naming a full object id. The manual's own advice is to save that output, edit out the incorrect entries, reset and replay the file — all the correct answers are re-applied without retesting anything, and only the steps that actually depended on the mistake need doing again. The same file is how you hand a half-finished search to a colleague, and how you show in a bug report how the commit was found.
 ```

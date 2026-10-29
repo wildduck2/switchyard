@@ -575,7 +575,7 @@ options:
   - "The file is compressed"
   - "`ls` cannot see files in `/proc`"
   - "The status was empty a moment before"
-explanation: "`/proc` is a pseudo-filesystem. Each read asks the kernel for the text as it is at that moment, which is why `status` is never out of date, and why its size means nothing."
+explain: "`/proc` is a pseudo-filesystem. Each read asks the kernel for the text as it is at that moment, which is why `status` is never out of date, and why its size means nothing."
 ```
 
 ```quiz
@@ -587,7 +587,7 @@ options:
   - "Both say `MODE=slow`"
   - "Both say `MODE=fast`"
   - "The shell's says `MODE=slow`, and `app`'s says `MODE=fast`"
-explanation: "`environ` is the environment passed to `execve` when the program started. The shell changed its variable in its own memory, after it started, and passed the new value to `app` when it started it."
+explain: "`environ` is the environment passed to `execve` when the program started. The shell changed its variable in its own memory, after it started, and passed the new value to `app` when it started it."
 ```
 
 ```quiz
@@ -599,7 +599,7 @@ options:
   - "`ln -s /proc/$(pgrep -x app)/fd/4 app.log`"
   - "`readlink /proc/$(pgrep -x app)/fd/4 > app.log`"
   - "Nothing can: `rm` has deleted it"
-explanation: "Opening the link opens the deleted file, and `cp` writes its content to a new file with a name of its own. A symbolic link to `fd/4` breaks when `app` closes it or ends, and `readlink` writes only the old name with ` (deleted)` after it."
+explain: "Opening the link opens the deleted file, and `cp` writes its content to a new file with a name of its own. A symbolic link to `fd/4` breaks when `app` closes it or ends, and `readlink` writes only the old name with ` (deleted)` after it."
 ```
 
 ```quiz
@@ -611,7 +611,7 @@ options:
   - "The state, as for any process"
   - "`my app`"
   - "The parent's PID"
-explanation: "The name is field 2, in parentheses, and may contain spaces, so cutting on spaces splits it. Take the name from `status`, or drop everything up to the last `) ` with `sed 's/.*) //'`, and count from the state."
+explain: "The name is field 2, in parentheses, and may contain spaces, so cutting on spaces splits it. Take the name from `status`, or drop everything up to the last `) ` with `sed 's/.*) //'`, and count from the state."
 ```
 
 ```quiz
@@ -623,7 +623,7 @@ options:
   - "None of them: they belong to root"
   - "All of them: `/proc` is readable by everyone"
   - "Only `cmdline`"
-explanation: "`ps` needs the first three for every process, so anyone may read them. The others need the ptrace access check: the same user IDs as the target, or `CAP_SYS_PTRACE`."
+explain: "`ps` needs the first three for every process, so anyone may read them. The others need the ptrace access check: the same user IDs as the target, or `CAP_SYS_PTRACE`."
 ```
 
 ```mistakes

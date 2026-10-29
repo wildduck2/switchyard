@@ -481,7 +481,7 @@ options:
     correct: true
   - "Only deploy"
   - "Nobody, until they log in again"
-explanation: "The members field lists supplementary members only. deploy's fourth field in /etc/passwd is 1100, so devs is its primary group: it is in the group without being listed. id deploy shows both kinds."
+explain: "The members field lists supplementary members only. deploy's fourth field in /etc/passwd is 1100, so devs is its primary group: it is in the group without being listed. id deploy shows both kinds."
 ```
 
 ```quiz
@@ -493,7 +493,7 @@ options:
   - "!$y$j9T$…"
   - text: "An empty field"
     correct: true
-explanation: "An empty field means no password is asked for. Most login programs refuse it, but it must never be left. * means none was ever set and ! means locked; with either, no password can match."
+explain: "An empty field means no password is asked for. Most login programs refuse it, but it must never be left. * means none was ever set and ! means locked; with either, no password can match."
 ```
 
 ```quiz
@@ -505,7 +505,7 @@ options:
   - "grep cannot read /etc/passwd without sudo"
   - "getent also prints the password hash"
   - "getent is faster on a small file"
-explanation: "/etc/nsswitch.conf says where accounts come from, and getent follows it. On a machine that takes its users from LDAP, grep finds only the local ones. getent passwd prints the x from /etc/passwd, never a hash."
+explain: "/etc/nsswitch.conf says where accounts come from, and getent follows it. On a machine that takes its users from LDAP, grep finds only the local ones. getent passwd prints the x from /etc/passwd, never a hash."
 ```
 
 ```quiz
@@ -517,7 +517,7 @@ options:
     correct: true
   - "yescrypt makes a new hash every time the file is read"
   - "One of them is locked"
-explanation: "passwd picks a random salt for each hash and stores it between the $ signs. The same password with another salt gives another hash, so no table worked out in advance can turn a hash back into a password."
+explain: "passwd picks a random salt for each hash and stores it between the $ signs. The same password with another salt gives another hash, so no table worked out in advance can turn a hash back into a password."
 ```
 
 ```mistakes

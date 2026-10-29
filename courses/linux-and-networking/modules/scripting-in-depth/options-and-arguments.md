@@ -325,7 +325,7 @@ options:
     correct: true
   - "\"v:o\""
   - "\":v:o\""
-explanation: "A : after a letter means it takes a value, and a : at the start turns getopts' own messages off. \"v:o\" would make -v take the value instead."
+explain: "A : after a letter means it takes a value, and a : at the start turns getopts' own messages off. \"v:o\" would make -v take the value instead."
 ```
 
 ```quiz
@@ -337,7 +337,7 @@ options:
   - text: "4, and a.txt b.txt"
     correct: true
   - "5, and b.txt"
-explanation: "OPTIND is the index of the next argument to read: a.txt is the fourth. shift 3 drops -u, -n and 5."
+explain: "OPTIND is the index of the next argument to read: a.txt is the fourth. shift 3 drops -u, -n and 5."
 ```
 
 ```quiz
@@ -349,7 +349,7 @@ options:
   - text: "It prints a=1, then b= for ever"
     correct: true
   - "It prints nothing"
-explanation: "With one argument left, shift 2 fails and shifts nothing, so $# stays 1 and the loop never ends. Test [ $# -ge 2 ] first."
+explain: "With one argument left, shift 2 fails and shifts nothing, so $# stays 1 and the loop never ends. Test [ $# -ge 2 ] first."
 ```
 
 ```quiz
@@ -361,7 +361,7 @@ options:
     correct: true
   - "eval checks the options for errors"
   - "set -- would run the options as commands"
-explanation: "getopt prints 'b c' with its quotes. Unquoted $args is split at the space and keeps the quote characters; eval reads the text as shell words."
+explain: "getopt prints 'b c' with its quotes. Unquoted $args is split at the space and keeps the quote characters; eval reads the text as shell words."
 ```
 
 ```quiz
@@ -373,7 +373,7 @@ options:
   - text: "Print a message and the usage on standard error, and exit with status 2"
     correct: true
   - "Print the usage on standard error and exit 0"
-explanation: "A usage error is an error: standard error, and status 2, as Bash's builtins and the GNU tools use. Only -h, where the usage was asked for, prints it on standard output with status 0."
+explain: "A usage error is an error: standard error, and status 2, as Bash's builtins and the GNU tools use. Only -h, where the usage was asked for, prints it on standard output with status 0."
 ```
 
 ```mistakes

@@ -583,16 +583,12 @@ solution: |
 id: psh-lastexitcode
 question: "A PowerShell script runs `git diff --quiet` and then tests `$?`. What has it lost?"
 options:
-  - id: a
-    text: "The number: `$?` is a boolean, and the distinction between a difference found and the command failing outright is in the exit status"
+  - text: "The number: `$?` is a boolean, and the distinction between a difference found and the command failing outright is in the exit status"
     correct: true
-  - id: b
-    text: "Nothing, because `$?` is false exactly when `$LASTEXITCODE` is nonzero"
-  - id: c
-    text: "Nothing for `git diff`, but `$?` is unreliable after a command that writes to standard error"
-  - id: d
-    text: "The output, because `--quiet` suppresses it and only `$LASTEXITCODE` can recover it"
-explanation: |
+  - text: "Nothing, because `$?` is false exactly when `$LASTEXITCODE` is nonzero"
+  - text: "Nothing for `git diff`, but `$?` is unreliable after a command that writes to standard error"
+  - text: "The output, because `--quiet` suppresses it and only `$LASTEXITCODE` can recover it"
+explain: |
   `git diff --quiet` answers in three values, not two: 0 for no difference, 1 for a difference, and something else when the command could not run at all — a bad revision, a missing repository. `$?` collapses the last two into false, so a script that tests it treats a broken invocation as a dirty tree. `$LASTEXITCODE` keeps the number, which is why the supplied fixture switches on it and throws in its default branch. The same reasoning applies to `git check-ignore -q`, `git merge-base --is-ancestor` and `git rev-parse --verify --quiet`.
 ```
 
@@ -600,16 +596,12 @@ explanation: |
 id: psh-rename-records
 question: "Parsing `git status --porcelain=v2 -z`, you read a record starting with `2` and then read the next record as a new entry. What goes wrong?"
 options:
-  - id: a
-    text: "The next record is the rename's original path, not a new entry, because `-z` separates the two paths with a NUL as well"
+  - text: "The next record is the rename's original path, not a new entry, because `-z` separates the two paths with a NUL as well"
     correct: true
-  - id: b
-    text: "Nothing: with `-z` a rename entry is a single record and the paths are tab-separated inside it"
-  - id: c
-    text: "The parser will see a record starting with `1`, because renames are reported twice in version 2"
-  - id: d
-    text: "The original path is omitted entirely under `-z`, so the parser silently loses it"
-explanation: |
+  - text: "Nothing: with `-z` a rename entry is a single record and the paths are tab-separated inside it"
+  - text: "The parser will see a record starting with `1`, because renames are reported twice in version 2"
+  - text: "The original path is omitted entirely under `-z`, so the parser silently loses it"
+explain: |
   Without `-z` a rename entry carries both paths on one line with a tab between them. With `-z` there is no quoting and no in-band separator left, so Git emits the two paths as two NUL-terminated records — which is exactly what makes the format safe for filenames containing tabs. A parser has to consume the extra record, which is the one extra step in the supplied fixture after it matches a line beginning with `2`. Reading the output through `tr` to turn NULs into newlines makes it visible: the rename occupies two lines.
 ```
 
@@ -617,16 +609,12 @@ explanation: |
 id: psh-no-merge-header
 question: "A tool wants to know from `git status --porcelain=v2 --branch` whether a merge is in progress. What should it look for?"
 options:
-  - id: a
-    text: "An entry line beginning with `u`; there is no header that reports an operation in progress"
+  - text: "An entry line beginning with `u`; there is no header that reports an operation in progress"
     correct: true
-  - id: b
-    text: "The `# branch.head` header, which reads `merging` during a merge"
-  - id: c
-    text: "A `# branch.ab` header with both counts nonzero"
-  - id: d
-    text: "An extra header line, `# merge.head`, added when MERGE_HEAD exists"
-explanation: |
+  - text: "The `# branch.head` header, which reads `merging` during a merge"
+  - text: "A `# branch.ab` header with both counts nonzero"
+  - text: "An extra header line, `# merge.head`, added when MERGE_HEAD exists"
+explain: |
   Version 2's headers describe the branch and nothing else: the commit, the branch name, the upstream and the ahead-behind pair, all unchanged by a conflict. The evidence of a conflict is in the entries, where unmerged paths get their own line type with a leading `u`, ten fields and three object ids for the three index stages. A conflict that has been fully resolved leaves no `u` lines at all even though the merge is still in progress — at which point a tool that needs certainty checks for the MERGE_HEAD file rather than asking status.
 ```
 
@@ -634,15 +622,11 @@ explanation: |
 id: psh-autocrlf-vs-attribute
 question: "A Windows colleague's commits keep arriving with carriage returns. Which fix survives the next person joining the project?"
 options:
-  - id: a
-    text: "A committed `.gitattributes` marking the files as text, because it travels with the repository while `core.autocrlf` is per-machine"
+  - text: "A committed `.gitattributes` marking the files as text, because it travels with the repository while `core.autocrlf` is per-machine"
     correct: true
-  - id: b
-    text: "Asking them to set `core.autocrlf=input`, which is the setting the attribute is a shortcut for"
-  - id: c
-    text: "Setting `core.autocrlf=false` in the repository's own configuration, which overrides their global setting for this clone"
-  - id: d
-    text: "Running `git add --renormalize` once, which records the normalisation in the history so later clones inherit it"
-explanation: |
+  - text: "Asking them to set `core.autocrlf=input`, which is the setting the attribute is a shortcut for"
+  - text: "Setting `core.autocrlf=false` in the repository's own configuration, which overrides their global setting for this clone"
+  - text: "Running `git add --renormalize` once, which records the normalisation in the history so later clones inherit it"
+explain: |
   `core.autocrlf` is configuration, and configuration belongs to a person and a machine: it is not cloned, so every new contributor arrives with whatever their installer chose. An attribute is content — committed, cloned, and in force for everyone — which is why `*.txt text` is the durable answer and `eol=crlf` the way to insist on a particular ending for files that need one. `git add --renormalize` is a useful one-off to fix what is already committed, but it records bytes, not policy, and the next machine with the wrong setting undoes it.
 ```

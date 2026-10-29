@@ -364,7 +364,7 @@ options:
     correct: true
   - "An error"
   - "Every file in the folder"
-explanation: "A glob that matches nothing stays as it is, so the loop runs once with that word. [ -e \"$f\" ] || continue, or shopt -s nullglob, makes it run no times."
+explain: "A glob that matches nothing stays as it is, so the loop runs once with that word. [ -e \"$f\" ] || continue, or shopt -s nullglob, makes it run no times."
 ```
 
 ```quiz
@@ -376,7 +376,7 @@ options:
     correct: true
   - "It reads the file from the end"
   - "It keeps the spaces at the start of each line"
-explanation: "-r keeps backslashes as they are. Keeping the spaces at the ends of the line is what IFS= does."
+explain: "-r keeps backslashes as they are. Keeping the spaces at the ends of the line is what IFS= does."
 ```
 
 ```quiz
@@ -388,7 +388,7 @@ options:
     correct: true
   - "1"
   - "An error"
-explanation: "The loop after the pipe runs in a subshell, and its n is gone when it ends. done < names.txt runs it in your shell, and prints 5."
+explain: "The loop after the pipe runs in a subshell, and its n is gone when it ends. done < names.txt runs it in your shell, and prints 5."
 ```
 
 ```quiz
@@ -400,7 +400,7 @@ options:
   - text: "When grep finds done in status.txt and returns 0"
     correct: true
   - "Never; until needs a test in [ ]"
-explanation: "until goes on while its list fails, and stops at the first status of 0. Any command can be the list."
+explain: "until goes on while its list fails, and stops at the first status of 0. Any command can be the list."
 ```
 
 ```quiz
@@ -412,7 +412,7 @@ options:
     correct: true
   - "1x, 1y, 2x and 2y"
   - "Nothing"
-explanation: "break leaves the inner loop only, so the outer one goes on to 2. break 2 would have printed only 1x."
+explain: "break leaves the inner loop only, so the outer one goes on to 2. break 2 would have printed only 1x."
 ```
 
 ```mistakes

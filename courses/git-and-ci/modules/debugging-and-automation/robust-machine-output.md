@@ -499,16 +499,12 @@ solution: |
 id: rmo-what-quoting-costs
 question: "A script reads `git ls-files` line by line and opens each path. One line comes back as `\"two\\nlines.txt\"`, quotes and backslash included. What has gone wrong?"
 options:
-  - id: a
-    text: "Nothing in Git: that is the C-quoted form of a filename containing a newline, and the script has to unquote it before using it as a path"
+  - text: "Nothing in Git: that is the C-quoted form of a filename containing a newline, and the script has to unquote it before using it as a path"
     correct: true
-  - id: b
-    text: "The repository is corrupt; a filename cannot contain a newline, so Git has written a placeholder"
-  - id: c
-    text: "The terminal added the quotes for display, and the string the script received is the real name"
-  - id: d
-    text: "The file was committed from a system with different line endings, and the quoting is how Git records that"
-explanation: |
+  - text: "The repository is corrupt; a filename cannot contain a newline, so Git has written a placeholder"
+  - text: "The terminal added the quotes for display, and the string the script received is the real name"
+  - text: "The file was committed from a system with different line endings, and the quoting is how Git records that"
+explain: |
   Git's line-based output would be ambiguous if a path could contain a newline, so any path with whitespace or nonprintable characters comes back quoted in the manner of a C string literal — double quotes around it, backslash escapes inside. The line count stays honest, which is precisely why this bug survives review: the script counts the right number of files and then fails to open one of them. Undoing the quoting means implementing C escape sequences, octal escapes included. Asking for `-z` instead means the pathnames arrive exactly as they are, with a NUL between them, and NUL is the one byte a filename cannot contain.
 ```
 
@@ -516,16 +512,12 @@ explanation: |
 id: rmo-counting-nuls
 question: "A script runs `git status --porcelain=v2 -z` and splits the output on NUL to get one entry per piece. When does that go wrong?"
 options:
-  - id: a
-    text: "On rename and copy entries, which start with `2 ` and carry the original path as a second NUL-terminated field, so the record uses two separators"
+  - text: "On rename and copy entries, which start with `2 ` and carry the original path as a second NUL-terminated field, so the record uses two separators"
     correct: true
-  - id: b
-    text: "On untracked files, which are listed without a trailing NUL"
-  - id: c
-    text: "Whenever a path contains a space, because the path field is not the last field"
-  - id: d
-    text: "Never: in v2 every NUL is a record boundary, which is the point of the format"
-explanation: |
+  - text: "On untracked files, which are listed without a trailing NUL"
+  - text: "Whenever a path contains a space, because the path field is not the last field"
+  - text: "Never: in v2 every NUL is a record boundary, which is the point of the format"
+explain: |
   Four changed entries can produce five NULs. The ordinary record — the one that starts with `1` — is eight space-separated fields followed by the path, all in one NUL-terminated piece, and the path is last so spaces in it are harmless. The rename record starts with `2`, has one extra field for the change letter and similarity score, and then puts the original path in its own NUL-terminated field after the new one. A parser that counts separators instead of reading the leading character will treat that original path as a record, find no status in it, and either crash or quietly drop an entry. Dispatch on the first character of each record; it tells you how many fields the record is going to use.
 ```
 
@@ -533,16 +525,12 @@ explanation: |
 id: rmo-the-rename-order
 question: "A staged rename is reported by both `git status -z` and `git diff --cached --name-status -z`. What is the relationship between the two path orders?"
 options:
-  - id: a
-    text: "They are opposite: `git status -z` prints the new path then the original, while `git diff -z` prints the original then the new"
+  - text: "They are opposite: `git status -z` prints the new path then the original, while `git diff -z` prints the original then the new"
     correct: true
-  - id: b
-    text: "They are the same; only the separator differs between the two commands"
-  - id: c
-    text: "`git diff -z` omits the original path entirely, since the rename is already staged"
-  - id: d
-    text: "The order depends on the similarity score, with the higher-scoring path printed first in both"
-explanation: |
+  - text: "They are the same; only the separator differs between the two commands"
+  - text: "`git diff -z` omits the original path entirely, since the rename is already staged"
+  - text: "The order depends on the similarity score, with the higher-scoring path printed first in both"
+explain: |
   The `git status` manual states the reversal outright: in the `-z` format the arrow is omitted from rename entries and the field order is reversed, so `from -> to` becomes `to from`. `git diff --name-status -z` does not reverse anything — it prints the status field, then the original path, then the new one, the same order as its human output. Nothing about either choice is guessable, and both are stable, documented behaviour that scripts rely on. If you are writing code that reads both, write the field order in a comment beside each parser; if you are reading someone else's code, that comment is the first thing to check when renames come out backwards.
 ```
 
@@ -550,15 +538,11 @@ explanation: |
 id: rmo-quotepath-is-not-safety
 question: "Setting `core.quotePath=false` makes `git status` print an accented filename as readable UTF-8 instead of octal escapes. What else does it change?"
 options:
-  - id: a
-    text: "Nothing that matters for parsing: paths with newlines or other control characters are still quoted, because that quoting is what keeps the line-based format unambiguous"
+  - text: "Nothing that matters for parsing: paths with newlines or other control characters are still quoted, because that quoting is what keeps the line-based format unambiguous"
     correct: true
-  - id: b
-    text: "It turns off all quoting, so the output becomes safe to split on newlines"
-  - id: c
-    text: "It also applies to `-z` output, which then gains quoting for non-ASCII paths"
-  - id: d
-    text: "It changes the paths stored in the index, so later commands see the unquoted form"
-explanation: |
+  - text: "It turns off all quoting, so the output becomes safe to split on newlines"
+  - text: "It also applies to `-z` output, which then gains quoting for non-ASCII paths"
+  - text: "It changes the paths stored in the index, so later commands see the unquoted form"
+explain: |
   `core.quotePath` decides whether bytes above 127 are written as octal escapes. It is a display setting, and a good one: with it off, a terminal shows the name a person recognises. It does not and cannot turn off the escaping of control characters, because a newline inside an unquoted path would break the one guarantee the line-based format offers. So the output gets friendlier and stays exactly as unsafe to parse. The variable also has no effect under `-z`, where nothing is quoted at all. For a script the decision is not which quoting to use, it is not to be parsing the human format in the first place.
 ```

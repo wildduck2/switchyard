@@ -484,7 +484,7 @@ options:
   - text: "-r"
     correct: true
   - "-n"
-explanation: "-r prints strings as raw text. -c compacts, -s slurps all inputs into an array and -n reads no input."
+explain: "-r prints strings as raw text. -c compacts, -s slurps all inputs into an array and -n reads no input."
 ```
 
 ```quiz
@@ -496,7 +496,7 @@ options:
     correct: true
   - ".up must be written .\"up\""
   - "== compares only numbers"
-explanation: "JSON's true is not the string \"true\". select(.up) keeps the objects where .up is true."
+explain: "JSON's true is not the string \"true\". select(.up) keeps the objects where .up is true."
 ```
 
 ```quiz
@@ -508,7 +508,7 @@ options:
     correct: true
   - "Use -e"
   - "Write $n as .n"
-explanation: "--arg always makes a string, and jq sorts every number before every string. --argjson parses the value as JSON."
+explain: "--arg always makes a string, and jq sorts every number before every string. --argjson parses the value as JSON."
 ```
 
 ```quiz
@@ -520,7 +520,7 @@ options:
     correct: true
   - "jq -c '.[] | {name, ip}'"
   - "jq '.[] | [.name, .ip]'"
-explanation: "@tsv joins an array into one line with tabs, and -r prints it as text. .name, .ip gives two lines, and the others print JSON."
+explain: "@tsv joins an array into one line with tabs, and -r prints it as text. .name, .ip gives two lines, and the others print JSON."
 ```
 
 ```quiz
@@ -532,7 +532,7 @@ options:
   - "group_by needs -r"
   - "JSON Lines is not JSON"
   - "group_by only works on strings"
-explanation: "Each line is a separate input. jq -s 'group_by(.level)' slurps the stream into one array first."
+explain: "Each line is a separate input. jq -s 'group_by(.level)' slurps the stream into one array first."
 ```
 
 ```mistakes

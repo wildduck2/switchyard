@@ -538,7 +538,7 @@ options:
     correct: true
   - "a.b-c"
   - "-.b.c"
-explanation: "Without g, s replaces only the first match on each line. \\. is a literal dot; s/\\./-/g would print a-b-c."
+explain: "Without g, s replaces only the first match on each line. \\. is a literal dot; s/\\./-/g would print a-b-c."
 ```
 
 ```quiz
@@ -550,7 +550,7 @@ options:
     correct: true
   - "p always prints two copies"
   - "The log has each ERROR line twice"
-explanation: "With -n, only p prints, so sed -n '/ERROR/p' prints each ERROR line once, like grep ERROR."
+explain: "With -n, only p prints, so sed -n '/ERROR/p' prints each ERROR line once, like grep ERROR."
 ```
 
 ```quiz
@@ -562,7 +562,7 @@ options:
   - "It edits /srv/app/config.yml through the link"
   - "It refuses to edit a link"
   - "It edits both the link and the file"
-explanation: "-i writes a new file and renames it over the name it was given, which is the link. --follow-symlinks edits the file the link points at."
+explain: "-i writes a new file and renames it over the name it was given, which is the link. --follow-symlinks edits the file the link points at."
 ```
 
 ```quiz
@@ -574,7 +574,7 @@ options:
   - "An error"
   - text: "Everything from the start line to the end of the file"
     correct: true
-explanation: "A range stays on until a line matches its second address. If none does, it runs to the last line."
+explain: "A range stays on until a line matches its second address. If none does, it runs to the last line."
 ```
 
 ```mistakes

@@ -515,16 +515,12 @@ solution: |
 id: diff-which-pair
 question: "Which two things does `git diff-index --cached HEAD` compare?"
 options:
-  - id: a
-    text: "HEAD's tree against the index"
+  - text: "HEAD's tree against the index"
     correct: true
-  - id: b
-    text: "HEAD's tree against the working tree"
-  - id: c
-    text: "The index against the working tree"
-  - id: d
-    text: "HEAD against its parent"
-explanation: |
+  - text: "HEAD's tree against the working tree"
+  - text: "The index against the working tree"
+  - text: "HEAD against its parent"
+explain: |
   Drop the `--cached` and the right-hand side becomes the working tree instead. The index-against-working-tree comparison is `git diff-files`, and tree-against-tree is `git diff-tree`; between the three of them every pair is covered, and none of them guesses which you meant.
 ```
 
@@ -532,16 +528,12 @@ explanation: |
 id: diff-the-zeros
 question: "A raw line from `git diff-files` has `0000000000000000000000000000000000000000` where the destination object name goes. What do the zeros mean?"
 options:
-  - id: a
-    text: "The file on disk has not been hashed, so there is no object name to print — read the file if you need one"
+  - text: "The file on disk has not been hashed, so there is no object name to print — read the file if you need one"
     correct: true
-  - id: b
-    text: "The file is empty"
-  - id: c
-    text: "The file was deleted"
-  - id: d
-    text: "The object is missing from the object store and the repository is damaged"
-explanation: |
+  - text: "The file is empty"
+  - text: "The file was deleted"
+  - text: "The object is missing from the object store and the repository is damaged"
+explain: |
   Hashing every changed file just to print its name would make the diff cost as much as reading the whole working tree. Zeros are the format's way of saying "this side is a file, not an object". A deletion is shown by the destination *mode* being `000000` as well, which is how you tell the two apart.
 ```
 
@@ -549,16 +541,12 @@ explanation: |
 id: diff-recursive
 question: "`git diff-tree HEAD~1 HEAD` prints a line with mode `040000` on both sides and the path `yard`. Why?"
 options:
-  - id: a
-    text: "Without `-r` the comparison stops at the top level, so a changed subtree is reported as one changed entry"
+  - text: "Without `-r` the comparison stops at the top level, so a changed subtree is reported as one changed entry"
     correct: true
-  - id: b
-    text: "The directory's permissions changed"
-  - id: c
-    text: "A submodule lives at `yard`"
-  - id: d
-    text: "The subtree is corrupt and could not be read"
-explanation: |
+  - text: "The directory's permissions changed"
+  - text: "A submodule lives at `yard`"
+  - text: "The subtree is corrupt and could not be read"
+explain: |
   `040000` is the mode a tree entry has in its parent tree. Stopping there is the cheap comparison: two subtrees with the same object name are identical, whatever they contain, so an unchanged directory is dismissed with one string comparison. `-r` says to open the changed ones and keep going.
 ```
 
@@ -566,15 +554,11 @@ explanation: |
 id: diff-pairs-z
 question: "`git diff-tree -r HEAD~1 HEAD | git diff-pairs -z` dies with `fatal: got EOF while reading path`. What is wrong?"
 options:
-  - id: a
-    text: "The producing side was not given `-z`, so its records are tab- and newline-separated and `diff-pairs` runs off the end of the first one"
+  - text: "The producing side was not given `-z`, so its records are tab- and newline-separated and `diff-pairs` runs off the end of the first one"
     correct: true
-  - id: b
-    text: "`diff-pairs` cannot read from a pipe"
-  - id: c
-    text: "`-r` and `-z` cannot be used together"
-  - id: d
-    text: "One of the commits is missing from the object store"
-explanation: |
+  - text: "`diff-pairs` cannot read from a pipe"
+  - text: "`-r` and `-z` cannot be used together"
+  - text: "One of the commits is missing from the object store"
+explain: |
   `-z` is a property of the data, so both ends have to agree on it: `git diff-tree -z` to produce NUL-separated records and `git diff-pairs -z` to read them. Left off the reading end entirely, `diff-pairs` refuses up front instead, with `usage: working without -z is not supported`.
 ```

@@ -420,7 +420,7 @@ options:
   - text: "1"
     correct: true
   - "0"
-explanation: "\"${a[*]}\" joins every element, with a space between, into one word: x y z. \"${a[@]}\" would give 2, and ${a[@]} unquoted would give 3."
+explain: "\"${a[*]}\" joins every element, with a space between, into one word: x y z. \"${a[@]}\" would give 2, and ${a[@]} unquoted would give 3."
 ```
 
 ```quiz
@@ -432,7 +432,7 @@ options:
     correct: true
   - "0 1 3"
   - "0 2"
-explanation: "unset removes element 1 and leaves the others where they are. += appends after the highest index, 2, so s is at 3."
+explain: "unset removes element 1 and leaves the others where they are. += appends after the highest index, 2, so s is at 3."
 ```
 
 ```quiz
@@ -444,7 +444,7 @@ options:
   - text: "10.0.0.6"
     correct: true
   - "web"
-explanation: "Without declare -A, ip is an indexed array. web and db are unset variable names in an arithmetic index, so both are 0, and the second assignment replaced the first."
+explain: "Without declare -A, ip is an indexed array. web and db are unset variable names in an arithmetic index, so both are 0, and the second assignment replaced the first."
 ```
 
 ```quiz
@@ -456,7 +456,7 @@ options:
     correct: true
   - "ls prints nothing into a pipe"
   - "-t removed every line"
-explanation: "Every part of a pipeline runs in a subshell. mapfile -t names < <(ls) runs mapfile in this shell, so the array is still there after it."
+explain: "Every part of a pipeline runs in a subshell. mapfile -t names < <(ls) runs mapfile in this shell, so the array is still there after it."
 ```
 
 ```quiz
@@ -468,7 +468,7 @@ options:
   - text: "[[ -v m[k] ]]"
     correct: true
   - "(( ${#m[k]} ))"
-explanation: "-v tests whether the variable, here one key of the array, is set at all. The other three treat an empty value the same as a missing key."
+explain: "-v tests whether the variable, here one key of the array, is set at all. The other three treat an empty value the same as a missing key."
 ```
 
 ```mistakes

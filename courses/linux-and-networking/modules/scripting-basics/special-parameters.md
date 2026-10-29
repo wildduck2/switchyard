@@ -297,7 +297,7 @@ options:
     correct: true
   - "2 and a"
   - "1 and a b c"
-explanation: "The quotes made 'a b' one argument, so there are two, and $1 is a b with its space."
+explain: "The quotes made 'a b' one argument, so there are two, and $1 is a b with its space."
 ```
 
 ```quiz
@@ -309,7 +309,7 @@ options:
   - text: "cmd \"$@\""
     correct: true
   - "cmd $@"
-explanation: "\"$@\" expands to each argument as one word, exactly as it came. \"$*\" makes one word of them all, and the unquoted forms split names at spaces."
+explain: "\"$@\" expands to each argument as one word, exactly as it came. \"$*\" makes one word of them all, and the unquoted forms split names at spaces."
 ```
 
 ```quiz
@@ -321,7 +321,7 @@ options:
     correct: true
   - "Nothing"
   - "An error"
-explanation: "$10 is $1 followed by the character 0. Write ${10} for the tenth."
+explain: "$10 is $1 followed by the character 0. Write ${10} for the tenth."
 ```
 
 ```quiz
@@ -333,7 +333,7 @@ options:
     correct: true
   - "1"
   - "The number of lines"
-explanation: "A pipeline's status is its last command's. ${PIPESTATUS[0]} keeps the 2 from ls."
+explain: "A pipeline's status is its last command's. ${PIPESTATUS[0]} keeps the 2 from ls."
 ```
 
 ```quiz
@@ -345,7 +345,7 @@ options:
   - text: "The process number of backup.sh, running in the background"
     correct: true
   - "Nothing until backup.sh ends"
-explanation: "$! is the number of the last process started with &. $$ is the script's own, and wait $! waits for backup.sh and sets $? to its status."
+explain: "$! is the number of the last process started with &. $$ is the script's own, and wait $! waits for backup.sh and sets $? to its status."
 ```
 
 ```mistakes

@@ -246,7 +246,7 @@ options:
     correct: true
   - "Nothing; xargs refuses names with spaces"
   - "Every .jpg file"
-explanation: "xargs splits its input at blanks, so rm gets two arguments. -d '\\n' keeps each line whole, and find -print0 with xargs -0 handles any name."
+explain: "xargs splits its input at blanks, so rm gets two arguments. -d '\\n' keeps each line whole, and find -print0 with xargs -0 handles any name."
 ```
 
 ```quiz
@@ -258,7 +258,7 @@ options:
     correct: true
   - "Removes every file in the directory"
   - "Waits for input from the keyboard"
-explanation: "GNU xargs runs the command once even with no input. -r, or --no-run-if-empty, runs nothing instead."
+explain: "GNU xargs runs the command once even with no input. -r, or --no-run-if-empty, runs nothing instead."
 ```
 
 ```quiz
@@ -270,7 +270,7 @@ options:
   - text: "Three times: 1 to 4, 5 to 8, then 9 and 10"
     correct: true
   - "Ten times"
-explanation: "-n 4 puts at most four words on each command line, and the last one gets what is left."
+explain: "-n 4 puts at most four words on each command line, and the last one gets what is left."
 ```
 
 ```quiz
@@ -282,7 +282,7 @@ options:
   - text: "123"
     correct: true
   - "0, since the other commands succeeded"
-explanation: "xargs ends with 123 when any command ended with a status from 1 to 125. 124 means a command ended with 255, 125 one killed by a signal, and 126 and 127 a command that could not run or was not found."
+explain: "xargs ends with 123 when any command ended with a status from 1 to 125. 124 means a command ended with 255, 125 one killed by a signal, and 126 and 127 a command that could not run or was not found."
 ```
 
 ```mistakes

@@ -496,16 +496,12 @@ solution: |
 id: gc-what-prune-looks-at
 question: "`git gc` has just run. A blob you know is unreachable is still readable, and `git prune -n` prints nothing. Why?"
 options:
-  - id: a
-    text: "The collection moved it into a cruft pack, and `git prune` only deletes loose objects"
+  - text: "The collection moved it into a cruft pack, and `git prune` only deletes loose objects"
     correct: true
-  - id: b
-    text: "`git prune` ignores blobs; only commits and trees are prunable"
-  - id: c
-    text: "The blob became reachable when it was packed"
-  - id: d
-    text: "`git prune -n` only reports objects older than two weeks"
-explanation: |
+  - text: "`git prune` ignores blobs; only commits and trees are prunable"
+  - text: "The blob became reachable when it was packed"
+  - text: "`git prune -n` only reports objects older than two weeks"
+explain: |
   `git gc` writes unreachable objects into a cruft pack — a pack with a `.mtimes` file recording each object's age — rather than deleting them, so the grace period can still be honoured later. Once they are packed, `git prune` cannot see them: it walks the loose object directories and nothing else. Dropping them is `git gc --prune=now`, or a repack with a cruft expiration.
 ```
 
@@ -513,16 +509,12 @@ explanation: |
 id: gc-reflog-keeps-it
 question: "A commit you reset away is not prunable. What is the first thing to check?"
 options:
-  - id: a
-    text: "The reflog — its entries count as references, so the commit stays until they are expired"
+  - text: "The reflog — its entries count as references, so the commit stays until they are expired"
     correct: true
-  - id: b
-    text: "The commit's modification time, which must be older than two weeks"
-  - id: c
-    text: "Whether `gc.pruneExpire` has been set to never"
-  - id: d
-    text: "Whether the commit was signed; signed commits are never pruned"
-explanation: |
+  - text: "The commit's modification time, which must be older than two weeks"
+  - text: "Whether `gc.pruneExpire` has been set to never"
+  - text: "Whether the commit was signed; signed commits are never pruned"
+explain: |
   Reflogs are in the manual page's list of things that keep an object alive, along with branches and tags, the index, remote-tracking branches and anything under `refs/`. `git reflog expire --expire=now --all` drops the entries, and only then does the commit — with its tree and blob — become prunable. The modification time matters too, but only once nothing references the object.
 ```
 
@@ -530,16 +522,12 @@ explanation: |
 id: gc-auto-estimate
 question: "A repository has 33 loose objects. `git gc --auto` with `gc.auto` set to 5 packs it; with `gc.auto` set to 5000 it does nothing. What is being compared?"
 options:
-  - id: a
-    text: "The number of files in `objects/17` against the threshold divided by 256 — an estimate, not a count"
+  - text: "The number of files in `objects/17` against the threshold divided by 256 — an estimate, not a count"
     correct: true
-  - id: b
-    text: "The total number of loose objects against the threshold"
-  - id: c
-    text: "The size of the loose objects in kilobytes against the threshold"
-  - id: d
-    text: "The number of fan-out directories that exist against the threshold"
-explanation: |
+  - text: "The total number of loose objects against the threshold"
+  - text: "The size of the loose objects in kilobytes against the threshold"
+  - text: "The number of fan-out directories that exist against the threshold"
+explain: |
   Counting every loose object would mean reading 256 directories on every porcelain command that calls `git gc --auto`, so Git samples one — `objects/17` — and treats it as one 256th of the store. The manual page's wording is *approximately* more than this many loose objects. A repository can sit well above a low threshold and never trigger, simply because that one directory happens to be empty.
 ```
 
@@ -547,15 +535,11 @@ explanation: |
 id: gc-prune-now-risk
 question: "Why is `git gc --prune=now` described as risky on a repository other processes are using?"
 options:
-  - id: a
-    text: "It removes the age-based protection that keeps an object a concurrent writer has written but not yet referenced"
+  - text: "It removes the age-based protection that keeps an object a concurrent writer has written but not yet referenced"
     correct: true
-  - id: b
-    text: "It takes a lock that makes concurrent commands fail"
-  - id: c
-    text: "It rewrites existing packs, so readers holding them open get corrupt data"
-  - id: d
-    text: "It skips `git fsck`, so corruption goes unnoticed"
-explanation: |
+  - text: "It takes a lock that makes concurrent commands fail"
+  - text: "It rewrites existing packs, so readers holding them open get corrupt data"
+  - text: "It skips `git fsck`, so corruption goes unnoticed"
+explain: |
   Git's two mitigations for concurrent collection are both about time: an object newer than the prune date is kept along with everything reachable from it, and operations that write an object already present refresh its modification time. `--prune=now` sets the date to this instant, so neither mitigation applies. A process that has written a blob and is about to reference it — an `add`, an incoming push, a merge building a tree — can have that object deleted underneath it.
 ```

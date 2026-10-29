@@ -650,7 +650,7 @@ options:
   - "Not installed: dpkg removed it again. Install the dependency, then run `dpkg -i` again"
   - "Installed: only the warning is left. Nothing more is needed"
   - "Half-configured: its `postinst` failed. Run `dpkg --configure -a`"
-explanation: "`dpkg -l` shows `iU`. dpkg checks dependencies and fetches nothing; apt can, and with no package names `--fix-broken install` installs what the unpacked package needs, then has dpkg configure it."
+explain: "`dpkg -l` shows `iU`. dpkg checks dependencies and fetches nothing; apt can, and with no package names `--fix-broken install` installs what the unpacked package needs, then has dpkg configure it."
 ```
 
 ```quiz
@@ -662,7 +662,7 @@ options:
   - "A file in the package was damaged. Download the package again"
   - "A dependency is missing. Run `sudo apt --fix-broken install`"
   - "The package is held. Run `apt-mark unhold`"
-explanation: "`F` is half-configured: the files are unpacked and configuring them failed. Running the configuration again without fixing its cause fails the same way."
+explain: "`F` is half-configured: the files are unpacked and configuring them failed. Running the configuration again without fixing its cause fails the same way."
 ```
 
 ```quiz
@@ -674,7 +674,7 @@ options:
   - "Installs the package's file, and keeps yours as `greet.conf.dpkg-old`"
   - "Merges the two files"
   - "Refuses to install the new version"
-explanation: "`--force-confold` keeps the old, which is yours. `--force-confnew` takes the package's and keeps yours as `.dpkg-old`. Without either, dpkg asks at a terminal."
+explain: "`--force-confold` keeps the old, which is yours. `--force-confnew` takes the package's and keeps yours as `.dpkg-old`. Without either, dpkg asks at a terminal."
 ```
 
 ```quiz
@@ -686,7 +686,7 @@ options:
   - "`2.0`"
   - "`2.0-1`"
   - "`1:1.0`"
-explanation: "A `~` sorts before anything, even the end, so `2.0~beta1` comes before `2.0`. `2.0-1` adds a revision to `2.0`, and the epoch `1:` puts `1:1.0` after every version without one."
+explain: "A `~` sorts before anything, even the end, so `2.0~beta1` comes before `2.0`. `2.0-1` adds a revision to `2.0`, and the epoch `1:` puts `1:1.0` after every version without one."
 ```
 
 ```quiz
@@ -698,7 +698,7 @@ options:
   - "`rc` for both"
   - "Nothing for either"
   - "`ii` for both, until `dpkg -P`"
-explanation: "`-r` keeps conffiles, so greet stays in state `rc` until it is purged. hello leaves nothing behind, so dpkg forgets it."
+explain: "`-r` keeps conffiles, so greet stays in state `rc` until it is purged. hello leaves nothing behind, so dpkg forgets it."
 ```
 
 ```quiz
@@ -710,7 +710,7 @@ options:
   - "`debconf-set-selections` needs a reboot to take effect"
   - "`-f noninteractive` ignores the answers"
   - "Only `apt` reads debconf's answers"
-explanation: "debconf holds the answers, and each package's scripts decide how to use them. tzdata trusts the machine's own configuration first; change the link, then reconfigure."
+explain: "debconf holds the answers, and each package's scripts decide how to use them. tzdata trusts the machine's own configuration first; change the link, then reconfigure."
 ```
 
 ```task

@@ -24,6 +24,11 @@ export const str = (o: Obj, k: string, file: string, line: number | null, requir
   return String(v).replace(/\s+$/, "")
 }
 
+/** refuse a key the compiler does not read: a misspelled one would vanish from the page without a word */
+export function known(o: Obj, keys: readonly string[], what: string, file: string, line: number | null) {
+  for (const k of Object.keys(o)) if (!keys.includes(k)) throw new ContentError(file, line, `${what}: unknown key "${k}"; the keys are ${keys.join(", ")}`)
+}
+
 export const list = (o: Obj, k: string): unknown[] => {
   const v = o[k]
   if (v === undefined || v === null) return []

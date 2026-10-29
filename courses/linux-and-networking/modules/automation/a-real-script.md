@@ -523,7 +523,7 @@ options:
   - text: "One good archive fewer, and a broken one with the newest name"
     correct: true
   - "Nothing changes, since set -e stops the script"
-explanation: "The old archive went before the new one was written, and set -e stopped the script after the failed write, leaving the broken file. Write under a temporary name, check it, rename it, and only then remove old ones."
+explain: "The old archive went before the new one was written, and set -e stopped the script after the failed write, leaving the broken file. Write under a temporary name, check it, rename it, and only then remove old ones."
 ```
 
 ```quiz
@@ -534,7 +534,7 @@ options:
   - text: "A mail every night, and soon no one reads them, the night it fails among them"
     correct: true
   - "cron refuses to mail more than once a day"
-explanation: "Print only errors, and log the rest. Then a mail from the job means something is wrong."
+explain: "Print only errors, and log the rest. Then a mail from the job means something is wrong."
 ```
 
 ```quiz
@@ -545,7 +545,7 @@ options:
   - text: "sh, which is dash, ran it, and the #! line was only a comment. Run alone, the kernel read #!/bin/bash and started Bash"
     correct: true
   - "cron has changed SHELL"
-explanation: "The first line chooses the shell only when the file itself is run. A shell named before the file reads it as a script of its own."
+explain: "The first line chooses the shell only when the file itself is run. A shell named before the file reads it as a script of its own."
 ```
 
 ```quiz
@@ -556,7 +556,7 @@ options:
   - text: "learner can change it, and what learner writes in it runs as root the next night"
     correct: true
   - "cron will not run a file that is not root's"
-explanation: "A script root runs must be root's, and writable by no one else, and so must the folders on its path."
+explain: "A script root runs must be root's, and writable by no one else, and so must the folders on its path."
 ```
 
 ```quiz
@@ -567,7 +567,7 @@ options:
   - text: "mv within one file system is a rename, in one step. Across file systems mv copies, and half an archive could be seen under the real name"
     correct: true
   - "mktemp cannot make files in /tmp"
-explanation: "A rename never shows a file half written. That holds only inside one file system, so the temporary file goes beside its final name."
+explain: "A rename never shows a file half written. That holds only inside one file system, so the temporary file goes beside its final name."
 ```
 
 ```mistakes

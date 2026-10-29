@@ -560,16 +560,12 @@ solution: |
 id: pseudo-symbolic-ref-vs-switch
 question: "`git symbolic-ref HEAD refs/heads/night` left `git status` reporting a staged modification. Why?"
 options:
-  - id: a
-    text: "It wrote `HEAD` and nothing else — the index and working tree still hold what the old branch had checked out"
+  - text: "It wrote `HEAD` and nothing else — the index and working tree still hold what the old branch had checked out"
     correct: true
-  - id: b
-    text: "It staged the difference between the two branches on purpose"
-  - id: c
-    text: "The night branch has uncommitted work in it"
-  - id: d
-    text: "`status` is wrong after a plumbing command and needs `git update-index --refresh`"
-explanation: |
+  - text: "It staged the difference between the two branches on purpose"
+  - text: "The night branch has uncommitted work in it"
+  - text: "`status` is wrong after a plumbing command and needs `git update-index --refresh`"
+explain: |
   `git status` compares three things: `HEAD`, the index and the working tree. Changing which commit `HEAD` names, without touching the other two, makes the comparison report a difference that nobody made. `git switch` does the three writes together, which is why it is the command to use when there is a working tree. The bare write belongs in bare repositories and in scripts that know what they are doing.
 ```
 
@@ -577,16 +573,12 @@ explanation: |
 id: pseudo-detached-show-current
 question: "On a detached `HEAD`, `git branch --show-current` prints nothing and exits 0, while `git symbolic-ref -q HEAD` prints nothing and exits 1. Which should a script test?"
 options:
-  - id: a
-    text: "`git symbolic-ref -q HEAD`, because its exit status distinguishes detached from on-a-branch"
+  - text: "`git symbolic-ref -q HEAD`, because its exit status distinguishes detached from on-a-branch"
     correct: true
-  - id: b
-    text: "`git branch --show-current`, because porcelain is always the safer choice in scripts"
-  - id: c
-    text: "Either — both report the same thing in the status"
-  - id: d
-    text: "Neither; only `cat .git/HEAD` is reliable"
-explanation: |
+  - text: "`git branch --show-current`, because porcelain is always the safer choice in scripts"
+  - text: "Either — both report the same thing in the status"
+  - text: "Neither; only `cat .git/HEAD` is reliable"
+explain: |
   A script that runs `git branch --show-current` and tests the status is told everything is fine, then works with an empty branch name. `symbolic-ref -q` answers the question in the status, which is what `if` wants. `cat .git/HEAD` is the one to avoid: in a linked worktree that file is not this worktree's `HEAD`.
 ```
 
@@ -594,16 +586,12 @@ explanation: |
 id: pseudo-orig-head-depth
 question: "You reset hard twice, then want the commit you were on before the *first* reset. Can `ORIG_HEAD` give it to you?"
 options:
-  - id: a
-    text: "No — there is one slot and the second reset overwrote it; the reflog is where the older position survives"
+  - text: "No — there is one slot and the second reset overwrote it; the reflog is where the older position survives"
     correct: true
-  - id: b
-    text: "Yes, as `ORIG_HEAD@{1}`"
-  - id: c
-    text: "Yes, as `ORIG_HEAD~1`"
-  - id: d
-    text: "Only if the two resets were in different worktrees"
-explanation: |
+  - text: "Yes, as `ORIG_HEAD@{1}`"
+  - text: "Yes, as `ORIG_HEAD~1`"
+  - text: "Only if the two resets were in different worktrees"
+explain: |
   `ORIG_HEAD` is a single object name in a single file, rewritten by every operation that qualifies. `ORIG_HEAD~1` would be the parent of that commit, which is a different thing entirely, and `@{1}` syntax needs a reflog. `git reflog show HEAD` lists every position `HEAD` has held, which is what to reach for once more than one step has happened.
 ```
 
@@ -611,15 +599,11 @@ explanation: |
 id: pseudo-not-enumerated
 question: "Why does `git for-each-ref` not list `FETCH_HEAD` even while the file exists?"
 options:
-  - id: a
-    text: "Because it is a file in the git directory, not an entry in the ref store, and the ref store is what gets enumerated"
+  - text: "Because it is a file in the git directory, not an entry in the ref store, and the ref store is what gets enumerated"
     correct: true
-  - id: b
-    text: "Because `for-each-ref` hides refs whose names are capitalised"
-  - id: c
-    text: "Because it would need `--include-pseudorefs`"
-  - id: d
-    text: "Because it only exists for the duration of the fetch"
-explanation: |
+  - text: "Because `for-each-ref` hides refs whose names are capitalised"
+  - text: "Because it would need `--include-pseudorefs`"
+  - text: "Because it only exists for the duration of the fetch"
+explain: |
   Pseudorefs are found by name and never by listing. `git rev-parse FETCH_HEAD` works because the name is special-cased; nothing iterates over them, and there is no option to make `for-each-ref` do so. That also means a tool that walks every ref to decide what is reachable will not see them, which is exactly why a half-finished operation keeps its state there rather than under `refs/`.
 ```

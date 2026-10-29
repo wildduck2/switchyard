@@ -195,7 +195,7 @@ options:
   - "a.txt ab.txt b.txt"
   - "a.txt b.txt .c.txt"
   - "?.txt"
-explanation: "? is exactly one character, so ab.txt, with two, does not match. .c.txt starts with a dot, and a hidden name is matched only by a pattern that starts with a dot. Bash would print ?.txt itself only if nothing matched."
+explain: "? is exactly one character, so ab.txt, with two, does not match. .c.txt starts with a dot, and a hidden name is matched only by a pattern that starts with a dot. Bash would print ?.txt itself only if nothing matched."
 ```
 
 ## Changing the rules with `shopt`
@@ -371,7 +371,7 @@ options:
   - "rm removes a file named *.log"
   - "Bash prints  no match: *.log  and does not run rm"
   - "rm removes every file in the folder"
-explanation: "nullglob removes a pattern that matches nothing, so the command is just rm, which complains that it was given nothing to remove. Without nullglob, rm would get the text *.log and say there is no such file; failglob would print no match and not run rm. ls is the one that changes meaning with no arguments: it lists the folder."
+explain: "nullglob removes a pattern that matches nothing, so the command is just rm, which complains that it was given nothing to remove. Without nullglob, rm would get the text *.log and say there is no such file; failglob would print no match and not run rm. ls is the one that changes meaning with no arguments: it lists the folder."
 ```
 
 ```quiz
@@ -383,7 +383,7 @@ options:
   - "!(*.jpg)|!(*.png)"
   - "[!.jpg.png]*"
   - "*.!(jpg|png)"
-explanation: "!(p|q) is anything that matches neither pattern. Two !() joined with | is not one pattern. [!...] is one character not in the set, so [!.jpg.png]* is every name that does not start with . j p g or n. *.!(jpg|png) leaves out names with no dot, and still takes a name such as a.b.jpg: the * stops at the first dot, and b.jpg is neither jpg nor png."
+explain: "!(p|q) is anything that matches neither pattern. Two !() joined with | is not one pattern. [!...] is one character not in the set, so [!.jpg.png]* is every name that does not start with . j p g or n. *.!(jpg|png) leaves out names with no dot, and still takes a name such as a.b.jpg: the * stops at the first dot, and b.jpg is neither jpg nor png."
 ```
 
 ```mistakes

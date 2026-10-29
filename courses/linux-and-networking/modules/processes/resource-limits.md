@@ -645,7 +645,7 @@ options:
   - "A shell may change a limit only once"
   - "4096 is above `nr_open`"
   - "`ulimit -n` adds to the limit, and 2048 plus 4096 is too many"
-explanation: "Bash and dash both set the soft and the hard limit when neither option is given. `ulimit -Sn 2048` would have left the hard limit at 524288, and `ulimit -Sn 4096` would then have worked."
+explain: "Bash and dash both set the soft and the hard limit when neither option is given. `ulimit -Sn 2048` would have left the hard limit at 524288, and `ulimit -Sn 4096` would then have worked."
 ```
 
 ```quiz
@@ -657,7 +657,7 @@ options:
   - "`tar` met an error and chose to exit with 153"
   - "The disk was full"
   - "`tar` ran out of processor time"
-explanation: "`kill -l 153` says `XFSZ`. A full disk is the error `ENOSPC`, which `tar` reports with a message and status 2; processor time is `SIGXCPU`, status 152."
+explain: "`kill -l 153` says `XFSZ`. A full disk is the error `ENOSPC`, which `tar` reports with a message and status 2; processor time is `SIGXCPU`, status 152."
 ```
 
 ```quiz
@@ -669,7 +669,7 @@ options:
   - "The file must be named `limits.conf`"
   - "A soft limit in `limits.d` needs a hard line too"
   - "The change needs a reboot"
-explanation: "Your shell got its limits when you logged in, and a running process keeps them. `prlimit --pid` could raise this shell's now; a new session reads the file."
+explain: "Your shell got its limits when you logged in, and a running process keeps them. `prlimit --pid` could raise this shell's now; a new session reads the file."
 ```
 
 ```quiz
@@ -681,7 +681,7 @@ options:
   - "`nofile` cannot go above 1024"
   - "`limits.conf` only takes group names"
   - "nginx reads its limits once, at install"
-explanation: "systemd gives each unit `DefaultLimitNOFILE`, or the unit's own `LimitNOFILE=`. `systemctl show nginx -p LimitNOFILE` and `/proc/PID/limits` show what it has."
+explain: "systemd gives each unit `DefaultLimitNOFILE`, or the unit's own `LimitNOFILE=`. `systemctl show nginx -p LimitNOFILE` and `/proc/PID/limits` show what it has."
 ```
 
 ```quiz
@@ -693,7 +693,7 @@ options:
   - "4096 soft and 8192 hard"
   - "256 soft and 4096 hard"
   - "Unchanged: a running process's limits cannot be changed"
-explanation: "`--nofile=4096:` changes only the soft limit. Lowering the hard limit to 4096 was allowed, and raising it back takes root."
+explain: "`--nofile=4096:` changes only the soft limit. Lowering the hard limit to 4096 was allowed, and raising it back takes root."
 ```
 
 ```mistakes

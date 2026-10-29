@@ -422,7 +422,7 @@ options:
   - "The journal is empty"
   - "journald is not running"
   - "The journal's files are damaged"
-explanation: "The files belong to root and `systemd-journal`. A member of that group, root through `sudo`, and on an installed Ubuntu the group `adm`, read them. A new member must log in again for the group to count."
+explain: "The files belong to root and `systemd-journal`. A member of that group, root through `sudo`, and on an installed Ubuntu the group `adm`, read them. A new member must log in again for the group to count."
 ```
 
 ```quiz
@@ -434,7 +434,7 @@ options:
   - "Only those of priority `warning`"
   - "`warning` and everything less serious, down to `debug`"
   - "Those that contain the word warning"
-explanation: "A single level means that level and the ones above it, 0 to 4 here. `-p warning..warning` is the one level, and `-g warning` searches the text."
+explain: "A single level means that level and the ones above it, 0 to 4 here. `-p warning..warning` is the one level, and `-g warning` searches the text."
 ```
 
 ```quiz
@@ -446,7 +446,7 @@ options:
   - "Nothing: no message comes from two units"
   - "Everything from ssh.service, and errors from cron.service"
   - "Errors from both units, and every message of either"
-explanation: "Two values of the same field mean either; a different field must match as well. With `+` the line splits in two: `_SYSTEMD_UNIT=ssh.service + PRIORITY=3` is everything from ssh and every error."
+explain: "Two values of the same field mean either; a different field must match as well. With `+` the line splits in two: `_SYSTEMD_UNIT=ssh.service + PRIORITY=3` is everything from ssh and every error."
 ```
 
 ```quiz
@@ -458,7 +458,7 @@ options:
   - "`SYSLOG_IDENTIFIER`"
   - "`MESSAGE`"
   - "`PRIORITY`"
-explanation: "Fields that begin with `_` are journald's own, from the sender's process: its command, PID, user and unit. The sender sets the others, and may set them to anything."
+explain: "Fields that begin with `_` are journald's own, from the sender's process: its command, PID, user and unit. The sender sets the others, and may set them to anything."
 ```
 
 ```quiz
@@ -470,7 +470,7 @@ options:
   - "`journalctl -b -n 50`"
   - "`journalctl -n 50`"
   - "`journalctl --list-boots -n 50`"
-explanation: "`-b -1` is the boot before this one, and `-n 50` its last 50 lines. `-b` alone is this boot. It needs a journal kept on the disk; one kept in memory went with the reboot."
+explain: "`-b -1` is the boot before this one, and `-n 50` its last 50 lines. `-b` alone is this boot. It needs a journal kept on the disk; one kept in memory went with the reboot."
 ```
 
 ```quiz
@@ -482,7 +482,7 @@ options:
   - "`-g` searches only the program's name"
   - "`-g` needs the whole message"
   - "`-g` only works with `-u`"
-explanation: "`-g timeout`, in lowercase, ignores case. `--case-sensitive=false` ignores it for a pattern with capitals."
+explain: "`-g timeout`, in lowercase, ignores case. `--case-sensitive=false` ignores it for a pattern with capitals."
 ```
 
 ```task

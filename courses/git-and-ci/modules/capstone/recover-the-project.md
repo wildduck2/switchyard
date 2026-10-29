@@ -974,19 +974,15 @@ solution: |
 id: recover-why-the-notes-went-missing
 question: "A single `git fetch --prune origin` against the empty stand-in deleted `refs/remotes/origin/*`, which nobody minded, and `refs/notes/pipeline`, `refs/notes/releases` and `refs/notes/reviews`, which were this clone's own work. What made the notes refs fair game for a prune?"
 options:
-  - id: a
-    text: "The clone had a second fetch refspec writing into `refs/notes/*`, so a prune treats anything under there as a copy of a remote ref"
+  - text: "The clone had a second fetch refspec writing into `refs/notes/*`, so a prune treats anything under there as a copy of a remote ref"
     correct: true
-  - id: b
-    text: "Notes refs are always pruned, because git considers them server state rather than clone state"
+  - text: "Notes refs are always pruned, because git considers them server state rather than clone state"
     correct: false
-  - id: c
-    text: "The notes were unreachable from any branch, so the prune collected them as garbage"
+  - text: "The notes were unreachable from any branch, so the prune collected them as garbage"
     correct: false
-  - id: d
-    text: "`--prune` deletes every ref outside `refs/heads` and `refs/tags` when the remote is empty"
+  - text: "`--prune` deletes every ref outside `refs/heads` and `refs/tags` when the remote is empty"
     correct: false
-explanation: |
+explain: |
   A prune deletes refs on the destination side of a refspec that the remote no longer has on the source side. The usual refspec maps `refs/heads/*` to `refs/remotes/origin/*`, so a prune can only touch remote-tracking refs — which is why it is normally harmless. This clone had a second refspec, added so that notes would travel without being asked for, and it maps `refs/notes/*` straight onto `refs/notes/*`. That makes the clone's own notes namespace a destination, and an empty remote means every name in it is gone.
 
   B is wrong: a clone with only the default refspec keeps its notes forever, which is why the fresh `audit` clone in this lesson had to ask for notes explicitly. C confuses two mechanisms — pruning refs and garbage collecting objects. The objects survived the prune, which is exactly how they were recovered. D is wrong, and the proof is in the same output: `refs/tags/v0.1.0` and the local branches were untouched, because no refspec maps them.
@@ -996,19 +992,15 @@ explanation: |
 id: recover-mirror-not-bare
 question: "The origin was rebuilt with `git clone --mirror backups/yard.bundle origin.git`. If it had been rebuilt with `--bare` instead, everything would have looked right — eight commits of history, `main` in place, `v0.1.0` in place — and then no push would ever have been accepted again. Why?"
 options:
-  - id: a
-    text: "A bare clone copies branches and tags only, so the three `refs/notes/*` refs would be missing, and the hook reads evidence and reviews out of them"
+  - text: "A bare clone copies branches and tags only, so the three `refs/notes/*` refs would be missing, and the hook reads evidence and reviews out of them"
     correct: true
-  - id: b
-    text: "A bare clone has no `hooks` directory, so the `pre-receive` hook could not be installed"
+  - text: "A bare clone has no `hooks` directory, so the `pre-receive` hook could not be installed"
     correct: false
-  - id: c
-    text: "A bare clone keeps a `remote.origin` pointing at the bundle, and the hook refuses to run in a repository with a remote"
+  - text: "A bare clone keeps a `remote.origin` pointing at the bundle, and the hook refuses to run in a repository with a remote"
     correct: false
-  - id: d
-    text: "A bare clone rewrites object ids, so the shas in `policy.log` would no longer match anything"
+  - text: "A bare clone rewrites object ids, so the shas in `policy.log` would no longer match anything"
     correct: false
-explanation: |
+explain: |
   `--mirror` means every ref, verbatim, under the same name. `--bare` means what a normal clone would fetch — `refs/heads/*` and tags — written into a repository with no working tree. The difference is the notes refs, and in this project the notes are not decoration: the merge rule reads `refs/notes/pipeline` for evidence and `refs/notes/reviews` for an approval, and the tag rule reads evidence again. An origin without them refuses everything, and the refusal would look like a policy bug rather than a restore mistake.
 
   B is wrong: every repository git creates has a `hooks` directory, full of samples. C is wrong on both halves — the mirror is the one that keeps `remote.origin`, and the hook does not care. D is wrong and worth being firm about: object ids are content addresses, and copying objects never changes them. That is the property the whole recovery rests on.
@@ -1018,19 +1010,15 @@ explanation: |
 id: recover-why-update-ref-for-the-tag
 question: "The release tag was recovered with `git update-ref refs/tags/v0.1.1 <dangling tag id>` rather than by making the tag again with `git tag -s v0.1.1`. Both would leave a signed tag of that name pointing at that commit. What does the first one preserve that the second cannot?"
 options:
-  - id: a
-    text: "The original object, with its own signature and timestamp — which is what `policy.log` recorded and what the origin had already accepted once"
+  - text: "The original object, with its own signature and timestamp — which is what `policy.log` recorded and what the origin had already accepted once"
     correct: true
-  - id: b
-    text: "The tag's reachability, because a new tag would leave the old object dangling forever"
+  - text: "The tag's reachability, because a new tag would leave the old object dangling forever"
     correct: false
-  - id: c
-    text: "The tagger identity, because `git tag -s` would sign as whoever runs it"
+  - text: "The tagger identity, because `git tag -s` would sign as whoever runs it"
     correct: false
-  - id: d
-    text: "Nothing — the two are equivalent, and `update-ref` is only faster"
+  - text: "Nothing — the two are equivalent, and `update-ref` is only faster"
     correct: false
-explanation: |
+explain: |
   A tag object includes its message, its tagger, its timestamp and its signature over all of that. Sign the same name over the same commit a second time and you get a different object with a different id, because the timestamp alone differs. That matters here because the origin's log recorded the first object by id, and because the one durable claim a signed release makes is that *this* object was signed by that key at that time. Recovering the ref keeps the claim; re-signing replaces it with a new one and quietly loses the old.
 
   B is backwards as a reason, though the detail is true: re-tagging would leave the original dangling until `gc` expired it. C is wrong in this lab — the same key is right there in the keyring — and it is the weaker objection anyway. D is the answer to delete from your thinking: identical content is not the same object, and a signature is content.
@@ -1040,19 +1028,15 @@ explanation: |
 id: recover-what-only-the-tar-had
 question: "Of the things lost in this lesson, which came back from the tar and from nowhere else?"
 options:
-  - id: a
-    text: "The hooks, the public keyring with its `authorized` list, and `policy.log`"
+  - text: "The hooks, the public keyring with its `authorized` list, and `policy.log`"
     correct: true
-  - id: b
-    text: "The notes refs, because a bundle cannot carry them"
+  - text: "The notes refs, because a bundle cannot carry them"
     correct: false
-  - id: c
-    text: "`main` and the contribution branches, because the clones had been reset"
+  - text: "`main` and the contribution branches, because the clones had been reset"
     correct: false
-  - id: d
-    text: "The release note's digest, because the registry had been retagged"
+  - text: "The release note's digest, because the registry had been retagged"
     correct: false
-explanation: |
+explain: |
   Clone a repository and you get objects and refs. You never get its hooks, the GnuPG home it verifies signatures against, the list of fingerprints it will accept a release from, or its log of what it has accepted. Those four were in the tar, and if the tar had been missing, the objects would all still have been recoverable and the origin would still have been useless — a bare repository with no policy is not this project's origin.
 
   B is wrong twice over: a bundle made with `--all` carries notes refs, and this one did, which the verify output lists. C is wrong — `main` came out of the clone's own reflog and the contribution branch out of the merge's second parent. D is wrong: the release note is a notes ref, it came from the clone, and the registry was never part of this disaster.

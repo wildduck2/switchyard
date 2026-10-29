@@ -664,7 +664,7 @@ options:
   - "`Installing dependencies:`, which apt installs only if you say yes twice"
   - "`Suggested packages:`, which apt installs unless you say no"
   - "`Download size:`, which apt takes from your disk quota"
-explanation: "A plain install removes nothing. A removal in the plan means a conflict or a bad source, and saying yes removes those packages. Dependencies come with the one yes, and suggested packages only with `--install-suggests`."
+explain: "A plain install removes nothing. A removal in the plan means a conflict or a bad source, and saying yes removes those packages. Dependencies come with the one yes, and suggested packages only with `--install-suggests`."
 ```
 
 ```quiz
@@ -676,7 +676,7 @@ options:
   - "The whole package, waiting to be configured"
   - "Nothing: `rc` means removed completely"
   - "The package, with its configuration reset to the defaults"
-explanation: "`r` is wanted removed, `c` is config-files: the package was removed and its conffiles kept. `apt purge nginx-common` takes them, and `apt list '~c'` lists every package in that state."
+explain: "`r` is wanted removed, `c` is config-files: the package was removed and its conffiles kept. `apt purge nginx-common` takes them, and `apt list '~c'` lists every package in that state."
 ```
 
 ```quiz
@@ -688,7 +688,7 @@ options:
   - "It is older than the version in the archive"
   - "`autoremove` removes every library nothing has opened since the last boot"
   - "`apt remove sl` marked it for removal, and `autoremove` carries that out"
-explanation: "apt keeps the mark in `/var/lib/apt/extended_states`. A package you install by name is manual and never autoremoved; `apt-mark manual` turns an automatic one into a manual one."
+explain: "apt keeps the mark in `/var/lib/apt/extended_states`. A package you install by name is manual and never autoremoved; `apt-mark manual` turns an automatic one into a manual one."
 ```
 
 ```quiz
@@ -700,7 +700,7 @@ options:
   - "`apt install nginx/resolute`"
   - "`apt install --force nginx=1.28.3-2ubuntu1`"
   - "`apt update`, then the same command"
-explanation: "The `=` dependency needs both at the same version, and apt picks the newest `nginx-common` unless told. `nginx/resolute` matches every pocket, which all have the codename `resolute`, and so picks the newest nginx."
+explain: "The `=` dependency needs both at the same version, and apt picks the newest `nginx-common` unless told. `nginx/resolute` matches every pocket, which all have the codename `resolute`, and so picks the newest nginx."
 ```
 
 ```quiz
@@ -712,7 +712,7 @@ options:
   - "Both remove the other package, and `full-upgrade` also upgrades the kernel"
   - "Both stop with an error"
   - "`upgrade` removes the other package; `full-upgrade` asks first"
-explanation: "`upgrade` never removes a package, so an upgrade that needs a removal is not made. `full-upgrade`, `dist-upgrade` in apt-get, may remove, which is why its `REMOVING:` section needs reading."
+explain: "`upgrade` never removes a package, so an upgrade that needs a removal is not made. `full-upgrade`, `dist-upgrade` in apt-get, may remove, which is why its `REMOVING:` section needs reading."
 ```
 
 ```quiz
@@ -724,7 +724,7 @@ options:
   - "`apt` cannot run without a terminal"
   - "`apt` ignores `-y`"
   - "`apt-get` downloads packages faster"
-explanation: "Both use the same library and configuration. apt changes defaults for people at a terminal, and its manual page says its behaviour may change between versions; it prints a warning when its output goes to a pipe."
+explain: "Both use the same library and configuration. apt changes defaults for people at a terminal, and its manual page says its behaviour may change between versions; it prints a warning when its output goes to a pipe."
 ```
 
 ```task

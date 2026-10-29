@@ -940,63 +940,47 @@ solution: |
 id: ver-why-the-ladder
 question: "A release range contains one commit marked `feat!:` with a `BREAKING CHANGE:` footer and nine ordinary `feat:` commits. `version.sh` reports `2.0.0 1 breaking since v1.1.0` — one major step and nothing else. Why is that the right answer rather than a major step plus nine minor ones?"
 options:
-  - id: a
-    text: "A version number describes the compatibility of the release as a whole, and once anything in it breaks compatibility the whole release is breaking; the minor and patch fields reset because they count additions and fixes made *within* the current promise"
+  - text: "A version number describes the compatibility of the release as a whole, and once anything in it breaks compatibility the whole release is breaking; the minor and patch fields reset because they count additions and fixes made *within* the current promise"
     correct: true
-  - id: b
-    text: "SemVer allows only one field to change per release, so the tool has to pick the largest and discard the others"
-  - id: c
-    text: "The nine features are not counted because `--grep` stops at the first matching commit, so only the breaking one was ever seen"
-  - id: d
-    text: "The features would be counted if they had scopes; a bare `feat:` subject is advisory and only `feat(scope):` increments the minor number"
-explanation: |
+  - text: "SemVer allows only one field to change per release, so the tool has to pick the largest and discard the others"
+  - text: "The nine features are not counted because `--grep` stops at the first matching commit, so only the breaking one was ever seen"
+  - text: "The features would be counted if they had scopes; a bare `feat:` subject is advisory and only `feat(scope):` increments the minor number"
+explain: |
   The three fields are not three counters. They say what a consumer has to do to adopt the release: a major step means read the notes and change your code, a minor step means you may use something new, a patch step means nothing of yours changes. A release that breaks one thing and adds nine needs the first of those answers, and saying `2.9.0` would claim the nine additions are safe to adopt without reading anything — which they are, except for the part that isn't. That is why `version.sh` is a ladder of `if`/`elif` rather than three independent counts, and why the minor and patch fields go to zero: they are counts *inside* a promise, and the promise has just been replaced. Answer **b** states a rule SemVer does not have — it is about what each field means, not about how many may move. Answer **c** misreads `--grep`, which filters the whole range and does not stop at a match; the lesson's tool counts features separately and they really are nine. Answer **d** invents a distinction: a scope is an optional note about *where* the change landed, and `feat:` and `feat(cli):` carry exactly the same weight.
 ```
 ```quiz
 id: ver-what-cleanup-verbatim-is-for
 question: "`git tag -a notes-test -F .git/release-notes.txt` was given a file beginning with `## 1.1.0 - 2026-09-17` and containing `### Added` and `### Fixed`. Reading the tag back with `git tag -n99 -l` shows the bullets and none of the headings. What happened, and what prevents it?"
 options:
-  - id: a
-    text: "Git's default message cleanup strips lines starting with `#`, because in an editor those are its own instruction lines; `--cleanup=verbatim` turns the stripping off and keeps the message exactly as given"
+  - text: "Git's default message cleanup strips lines starting with `#`, because in an editor those are its own instruction lines; `--cleanup=verbatim` turns the stripping off and keeps the message exactly as given"
     correct: true
-  - id: b
-    text: "`-F` reads only the body of a message and discards any line that looks like a heading; `-m` would have kept them, one option per line"
-  - id: c
-    text: "The headings were kept but `git tag -n99 -l` prints only lines it recognises as prose; `git cat-file -p` would have shown them"
-  - id: d
-    text: "Markdown is not valid in a tag message because the object format reserves `#` for the header block, so the headings have to be written as `**1.1.0**` instead"
-explanation: |
+  - text: "`-F` reads only the body of a message and discards any line that looks like a heading; `-m` would have kept them, one option per line"
+  - text: "The headings were kept but `git tag -n99 -l` prints only lines it recognises as prose; `git cat-file -p` would have shown them"
+  - text: "Markdown is not valid in a tag message because the object format reserves `#` for the header block, so the headings have to be written as `**1.1.0**` instead"
+explain: |
   Git has one message-cleanup policy and it is tuned for the editor: when it opens an editor for a commit or a tag it writes instruction lines beginning with `#`, and the default `strip` cleanup removes them so you do not have to. Hand the same path a markdown file and the policy cannot tell your headings from its own comments — so they go, silently, and the tag looks fine until someone reads it. `--cleanup=verbatim` is the switch that says the message is already exactly what it should be, which is why the lesson's `release.sh` passes it. The contrast is worth doing once by hand, because nothing warns you. Answer **b** describes a behaviour `-F` does not have; it reads the file whole and then cleanup is applied, the same cleanup `-m` gets. Answer **c** is checkable and false — `git tag -n99 -l` prints the message, and `cat-file -p` on `notes-test` shows the same stripped text, because the stripping happened when the object was written. Answer **d** confuses the object's header block, which Git writes itself, with the message after it; markdown in a tag message is ordinary text.
 ```
 ```quiz
 id: ver-the-sha-on-a-tag-push
 question: "A workflow triggered by `on: push: tags: [v*]` runs for the tag `v1.1.0`, which is an annotated, signed tag. The job echoes `git cat-file -t $GITHUB_SHA` and gets `tag`. What does that mean for a step that wants the source the release was cut from?"
 options:
-  - id: a
-    text: "`GITHUB_SHA` is the id of the tag object, not of a commit, so anything that needs the commit or its tree must resolve it — `git rev-parse $GITHUB_SHA^{commit}` — and anything that passes it straight to a build argument will record an id that is not a commit at all"
+  - text: "`GITHUB_SHA` is the id of the tag object, not of a commit, so anything that needs the commit or its tree must resolve it — `git rev-parse $GITHUB_SHA^{commit}` — and anything that passes it straight to a build argument will record an id that is not a commit at all"
     correct: true
-  - id: b
-    text: "The tag is broken: a push event always carries a commit id, so `cat-file -t` returning `tag` means the tag object was pushed without its commit and the checkout is incomplete"
-  - id: c
-    text: "Nothing in particular, because Git dereferences tag objects automatically wherever a commit is expected, including in `git archive`, `git log` and a build argument recorded into an image label"
-  - id: d
-    text: "It means the workflow was triggered by the tag rather than by a commit, so the source has to come from the `before` field of the event, which holds the commit the tag was made on"
-explanation: |
+  - text: "The tag is broken: a push event always carries a commit id, so `cat-file -t` returning `tag` means the tag object was pushed without its commit and the checkout is incomplete"
+  - text: "Nothing in particular, because Git dereferences tag objects automatically wherever a commit is expected, including in `git archive`, `git log` and a build argument recorded into an image label"
+  - text: "It means the workflow was triggered by the tag rather than by a commit, so the source has to come from the `before` field of the event, which holds the commit the tag was made on"
+explain: |
   An annotated tag is its own object — a pointer to a commit, plus a name, a tagger, a message and, here, a signature — and a tag push event names that object, which is exactly why the lesson prints the type rather than assuming it. Most Git commands do dereference it for you, which is what makes this a quiet bug: `git log $GITHUB_SHA` and `git archive $GITHUB_SHA` behave, and then the id gets written into an image label or a metadata file and names something no commit lookup will ever find. `^{commit}` is the fix, and the lesson's `meta.sh` records both ids side by side so the difference is visible rather than inferred. Answer **b** invents a failure; pushing a tag pushes the commit it needs, and `tag` is simply the truth about the object. Answer **c** is right about the convenience and wrong about the conclusion — automatic dereferencing is why the problem surfaces late, not why it is absent. Answer **d** misreads the event: `before` is what the ref pointed at previously, which for a new tag is forty zeros.
 ```
 ```quiz
 id: ver-why-version-refname
 question: "`git tag -l` in a repository with five release tags prints `v1.0.0`, `v1.1.0`, `v1.10.0`, `v1.9.0`, `v2.0.0` — with `v1.10.0` ahead of `v1.9.0`. Meanwhile `git describe --tags --abbrev=0` has been answering `v2.0.0` correctly the whole time. What is going on?"
 options:
-  - id: a
-    text: "`git tag -l` lists refs in byte order, where `1` precedes `9`, and `--sort=version:refname` (or `tag.sort` set to it) compares the numbers instead; `describe` is unaffected because it walks the commit graph for the nearest reachable tag rather than reading a sorted list"
+  - text: "`git tag -l` lists refs in byte order, where `1` precedes `9`, and `--sort=version:refname` (or `tag.sort` set to it) compares the numbers instead; `describe` is unaffected because it walks the commit graph for the nearest reachable tag rather than reading a sorted list"
     correct: true
-  - id: b
-    text: "`git tag -l` sorts by the date each tag was created, so the order reflects when `v1.10.0` and `v1.9.0` were made rather than their numbers"
-  - id: c
-    text: "`describe` and `tag -l` use the same ordering, and the agreement is luck: `v2.0.0` happens to sort last as well as being the newest, so the same bug is simply invisible in `describe`"
-  - id: d
-    text: "The tags are listed correctly and `v1.10.0` really does precede `v1.9.0`, because SemVer compares version strings as text and `1.10` is an earlier version than `1.9`"
-explanation: |
+  - text: "`git tag -l` sorts by the date each tag was created, so the order reflects when `v1.10.0` and `v1.9.0` were made rather than their numbers"
+  - text: "`describe` and `tag -l` use the same ordering, and the agreement is luck: `v2.0.0` happens to sort last as well as being the newest, so the same bug is simply invisible in `describe`"
+  - text: "The tags are listed correctly and `v1.10.0` really does precede `v1.9.0`, because SemVer compares version strings as text and `1.10` is an earlier version than `1.9`"
+explain: |
   Two different questions with two different implementations. `git tag -l` is a ref listing, and a listing's default order is lexicographic over the ref names, which knows nothing about dots or digits — so `v1.10.0` lands between `v1.1.0` and `v1.9.0`, and any script taking the last line as the current version gets the wrong answer the moment a project reaches a double-digit minor. `--sort=version:refname` compares the numeric fields, and `git config set tag.sort version:refname` makes that the repository's default so the next person cannot be caught by it. `describe` never consulted the list: it walks backwards through the commit graph and reports the first tag it reaches, which is why it kept saying `v2.0.0`. Answer **b** describes `--sort=creatordate`, which is available and not the default. Answer **c** is disproved by the lesson in two commands — the extra tags point at an older commit, and `describe` ignores them entirely. Answer **d** has SemVer backwards: it compares each field numerically, so `1.9.0` precedes `1.10.0`, and the text comparison is exactly the bug.
 ```

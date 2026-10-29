@@ -367,7 +367,7 @@ options:
     correct: true
   - "So the trap also runs after KILL"
   - "So rm does not ask before it removes the file"
-explanation: "In single quotes the shell keeps $tmp as it is, and expands it when the trap runs. Double quotes work too, but they put in the value the variable had at the trap line."
+explain: "In single quotes the shell keeps $tmp as it is, and expands it when the trap runs. Double quotes work too, but they put in the value the variable had at the trap line."
 ```
 
 ```quiz
@@ -379,7 +379,7 @@ options:
   - text: "Only rm -f b.tmp"
     correct: true
   - "Only rm -f a.tmp"
-explanation: "Each signal has one trap, and the second trap … EXIT replaced the first. Put both removals in one cleanup function, and trap that."
+explain: "Each signal has one trap, and the second trap … EXIT replaced the first. Put both removals in one cleanup function, and trap that."
 ```
 
 ```quiz
@@ -391,7 +391,7 @@ options:
     correct: true
   - "Nothing: the INT is ignored, and the sleep goes on"
   - "The script ends with status 0, after printing stopped"
-explanation: "The INT ends the sleep, and the handler runs. A handler without exit lets the script go on. To stop, end it with exit 130."
+explain: "The INT ends the sleep, and the handler runs. A handler without exit lets the script go on. To stop, end it with exit 130."
 ```
 
 ```quiz
@@ -403,7 +403,7 @@ options:
     correct: true
   - "Never, because the sleep was not signalled"
   - "When the next kill comes"
-explanation: "Bash runs a trap when the command in the foreground has ended. Run the long command with & and wait for it, and wait returns at the signal."
+explain: "Bash runs a trap when the command in the foreground has ended. Run the long command with & and wait for it, and wait returns at the signal."
 ```
 
 ```quiz
@@ -415,7 +415,7 @@ options:
     correct: true
   - "set -u"
   - "shopt -s inherit_errexit"
-explanation: "set -E, errtrace, makes functions, command substitutions and subshells use the ERR trap. Without it they run with no ERR trap at all."
+explain: "set -E, errtrace, makes functions, command substitutions and subshells use the ERR trap. Without it they run with no ERR trap at all."
 ```
 
 ```mistakes

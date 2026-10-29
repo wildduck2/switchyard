@@ -597,16 +597,12 @@ solution: |
 id: compat-why-the-library-committed
 question: "A repository sets `core.hooksPath` to a directory holding a `pre-commit` hook that refuses everything. `git commit` is refused; a commit made through Dulwich succeeds. What is the explanation?"
 options:
-  - id: a
-    text: "The library runs hooks, but only the ones in `.git/hooks`; it does not honour `core.hooksPath`, and that directory is empty"
+  - text: "The library runs hooks, but only the ones in `.git/hooks`; it does not honour `core.hooksPath`, and that directory is empty"
     correct: true
-  - id: b
-    text: "Libraries never run hooks, because hooks are a feature of the `git` command rather than of the repository"
-  - id: c
-    text: "The hook was not executable, and Git reported the failure while the library ignored it"
-  - id: d
-    text: "`core.hooksPath` applies only to server-side hooks, so neither implementation should have run it"
-explanation: |
+  - text: "Libraries never run hooks, because hooks are a feature of the `git` command rather than of the repository"
+  - text: "The hook was not executable, and Git reported the failure while the library ignored it"
+  - text: "`core.hooksPath` applies only to server-side hooks, so neither implementation should have run it"
+explain: |
   The distinction matters because the obvious answer is the wrong one. Dulwich does run `pre-commit`, `commit-msg` and `post-commit` — from the standard location. What it does not implement is the one variable that moves that location, which is precisely the mechanism an organisation uses to ship a reviewed hook directory to every clone. So the policy that is actually deployed is invisible, and a policy nobody uses any more would have been honoured. Worth remembering alongside the larger point: client-side hooks are feedback, not enforcement, since `git commit --no-verify` skips them too. Enforcement lives on the server.
 ```
 
@@ -614,16 +610,12 @@ explanation: |
 id: compat-crlf-blob
 question: "Under `* text=auto`, Git stored a CRLF file as 11 bytes with line feeds only. A library staged a file with identical bytes and stored 13, carriage returns included. `git status` is clean. What has gone wrong, and when will it show?"
 options:
-  - id: a
-    text: "The repository now holds two encodings of the same kind of text; it shows the next time Git touches the second file, as a diff of every line"
+  - text: "The repository now holds two encodings of the same kind of text; it shows the next time Git touches the second file, as a diff of every line"
     correct: true
-  - id: b
-    text: "Nothing — `text=auto` only affects checkout, so both blobs are correct and will be converted on the way out"
-  - id: c
-    text: "The second file is corrupt and Git will refuse to check it out"
-  - id: d
-    text: "`git status` is wrong; it should be reporting the second file as modified immediately"
-explanation: |
+  - text: "Nothing — `text=auto` only affects checkout, so both blobs are correct and will be converted on the way out"
+  - text: "The second file is corrupt and Git will refuse to check it out"
+  - text: "`git status` is wrong; it should be reporting the second file as modified immediately"
+explain: |
   Both blobs are valid objects and `git status` is telling the truth: the working tree matches what was stored, because what was stored is what was on disk. The inconsistency is between the two files, not between the index and the tree. When somebody next edits the library's file with an editor that saves line feeds and stages it with Git, normalisation finally happens and the whole file appears to change. Note the clause in the manual that makes this sticky: conversion on checkin happens if the file was *not already in Git with CRLF endings* — so having stored it once wrong, Git will politely leave it wrong.
 ```
 
@@ -631,16 +623,12 @@ explanation: |
 id: compat-header-vs-signature
 question: "A commit object contains a `gpgsig` header. Which statement is true?"
 options:
-  - id: a
-    text: "Nothing yet — anyone who can write an object can write that header; only the exit status of `git verify-commit` is evidence"
+  - text: "Nothing yet — anyone who can write an object can write that header; only the exit status of `git verify-commit` is evidence"
     correct: true
-  - id: b
-    text: "The commit is signed, though the key may be unknown locally"
-  - id: c
-    text: "The commit is signed and valid, since Git refuses to store a commit whose signature does not verify"
-  - id: d
-    text: "The header proves the committer had a key, even if the signature has since expired"
-explanation: |
+  - text: "The commit is signed, though the key may be unknown locally"
+  - text: "The commit is signed and valid, since Git refuses to store a commit whose signature does not verify"
+  - text: "The header proves the committer had a key, even if the signature has since expired"
+explain: |
   The commit in this lesson was written with `git hash-object -t commit -w --stdin` and its entire signature is an English sentence; Git stored it without complaint, because object writing does not validate headers. The library accurately reports that the header is present, which is a statement about bytes and not about trust. Verification means parsing the signature packets, finding the key, and checking the trust path, expiry and revocation — `git verify-commit` for commits and `git verify-tag` for tags, with the exit status as the answer. A padlock drawn from `commit.gpgsig is not None` is a lie told confidently.
 ```
 
@@ -648,15 +636,11 @@ explanation: |
 id: compat-silence-is-not-success
 question: "`git add` on an ignored path prints a refusal and exits 1. The library's `add` on the same path returns normally and stages nothing. Which habit does this argue for?"
 options:
-  - id: a
-    text: "After a library call that was supposed to change something, assert that it changed — read the index or the id back rather than treating the absence of an exception as success"
+  - text: "After a library call that was supposed to change something, assert that it changed — read the index or the id back rather than treating the absence of an exception as success"
     correct: true
-  - id: b
-    text: "Wrap every library call in a try block, since the exception is the only reliable signal"
-  - id: c
-    text: "Call `git add` through a subprocess for every staging operation, because library staging cannot be trusted"
-  - id: d
-    text: "Disable `.gitignore` handling in the library so that both implementations behave identically"
-explanation: |
+  - text: "Wrap every library call in a try block, since the exception is the only reliable signal"
+  - text: "Call `git add` through a subprocess for every staging operation, because library staging cannot be trusted"
+  - text: "Disable `.gitignore` handling in the library so that both implementations behave identically"
+explain: |
   Both implementations honoured the ignore rule, so neither is wrong about the file; they disagree about how much to say. A caller written as "call it, catch the exception, otherwise report success" concludes the file was staged and goes on to commit a change that is not in the commit — a bug that survives testing for a long time, because the happy path really is happy. The fix is cheap and general: after staging, read the index; after committing, compare the id; after writing a ref, read it back. The exception is a signal, not the signal.
 ```

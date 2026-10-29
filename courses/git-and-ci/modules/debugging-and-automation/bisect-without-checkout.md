@@ -564,16 +564,12 @@ solution: |
 id: bwc-what-no-checkout-moves
 question: "With `git bisect start --no-checkout`, what points at the commit being tested, and where is `HEAD`?"
 options:
-  - id: a
-    text: "A ref called `BISECT_HEAD` points at it; `HEAD` stays on the branch you started from and the working tree is never written"
+  - text: "A ref called `BISECT_HEAD` points at it; `HEAD` stays on the branch you started from and the working tree is never written"
     correct: true
-  - id: b
-    text: "`HEAD` still moves to each commit, but the working tree is left stale so that nothing on disk changes"
-  - id: c
-    text: "`BISECT_HEAD` and `HEAD` both move, and only the index is left alone"
-  - id: d
-    text: "Nothing points at it; the commit is passed to the run script as an argument"
-explanation: |
+  - text: "`HEAD` still moves to each commit, but the working tree is left stale so that nothing on disk changes"
+  - text: "`BISECT_HEAD` and `HEAD` both move, and only the index is left alone"
+  - text: "Nothing points at it; the commit is passed to the run script as an argument"
+explain: |
   The option's whole effect is a substitution: instead of checking out the next candidate, Git updates a reference named `BISECT_HEAD` to point at it. `HEAD` does not move, the index does not move, no file is written, and `git status` reads the same before, during and after. That has two consequences worth keeping together in your head. A session can run in a repository whose working tree has uncommitted changes that an ordinary bisect's first checkout would refuse to overwrite — and the test has to go and read `BISECT_HEAD` itself, because nothing else will tell it which commit it is supposed to be judging.
 ```
 
@@ -581,16 +577,12 @@ explanation: |
 id: bwc-the-predicate-must-read-objects
 question: "Under `--no-checkout`, a run script greps a file in the working tree. What happens?"
 options:
-  - id: a
-    text: "It gives the same answer at every step, so every commit is marked the same way and the run reports a commit at one end of the range with no sign anything went wrong"
+  - text: "It gives the same answer at every step, so every commit is marked the same way and the run reports a commit at one end of the range with no sign anything went wrong"
     correct: true
-  - id: b
-    text: "Git notices the script never read `BISECT_HEAD` and aborts the run with an error"
-  - id: c
-    text: "The script reads the commit under test anyway, because Git redirects file reads during a bisect"
-  - id: d
-    text: "The run works, but takes one extra step per commit to re-read the tree"
-explanation: |
+  - text: "Git notices the script never read `BISECT_HEAD` and aborts the run with an error"
+  - text: "The script reads the commit under test anyway, because Git redirects file reads during a bisect"
+  - text: "The run works, but takes one extra step per commit to re-read the tree"
+explain: |
   Nothing in Git connects a run script to the commit it is meant to test except the ref. Under `--no-checkout` the working tree is a constant, so a script that reads it computes the same answer every time — and a constant answer is not an error, it is a verdict. All good gives you the tip; all bad gives you the oldest commit in the range; either way the report looks exactly like a successful search. The defence is cheap and specific to this flag: point `BISECT_HEAD` at a commit yourself with `git update-ref`, run the script, and check it answers differently at the two ends before you hand it to `git bisect run`.
 ```
 
@@ -598,16 +590,12 @@ explanation: |
 id: bwc-where-the-session-lives
 question: "During a bisect, what do `refs/bisect/bad` and `refs/bisect/good-<oid>` hold, and why is the good one named after an object id?"
 options:
-  - id: a
-    text: "The ends of the search as ordinary refs, with one `good-*` ref per good commit, because a session can have several good ends"
+  - text: "The ends of the search as ordinary refs, with one `good-*` ref per good commit, because a session can have several good ends"
     correct: true
-  - id: b
-    text: "A log of every commit tested so far, one ref per step, in the order they were tested"
-  - id: c
-    text: "The two commits Git is about to test next, pre-computed so that the next step is instant"
-  - id: d
-    text: "Backups of the branch tips, so that `git bisect reset` can restore them"
-explanation: |
+  - text: "A log of every commit tested so far, one ref per step, in the order they were tested"
+  - text: "The two commits Git is about to test next, pre-computed so that the next step is instant"
+  - text: "Backups of the branch tips, so that `git bisect reset` can restore them"
+explain: |
   A bisect session is state in the repository, not state in your shell: two kinds of ref under `refs/bisect`, plus `.git/BISECT_START`, `.git/BISECT_LOG` and friends, which is why it survives closing the terminal and why `git bisect log` can reconstruct the whole thing. `bad` is a single ref because there is one bad end, while every commit you mark good gets its own `good-<oid>` ref — `git bisect start <bad> <good> <good> <good>` is legal, and the search starts from the youngest of them. Scripts can read all of it: the manual's damaged-repository example collects the good ends with `git for-each-ref "--format=%(objectname)" refs/bisect/good-*` from inside the run script itself.
 ```
 
@@ -615,15 +603,11 @@ explanation: |
 id: bwc-when-to-reach-for-it
 question: "Which of these is NOT a reason to prefer `--no-checkout`?"
 options:
-  - id: a
-    text: "The test needs to compile the project, so skipping the checkout saves the build"
+  - text: "The test needs to compile the project, so skipping the checkout saves the build"
     correct: true
-  - id: b
-    text: "The working tree has uncommitted changes the first checkout would refuse to overwrite"
-  - id: c
-    text: "The question can be answered by reading one file out of the object store"
-  - id: d
-    text: "The repository is bare, so there is no working tree to check out in the first place"
-explanation: |
+  - text: "The working tree has uncommitted changes the first checkout would refuse to overwrite"
+  - text: "The question can be answered by reading one file out of the object store"
+  - text: "The repository is bare, so there is no working tree to check out in the first place"
+explain: |
   The option removes the checkout, not the test. If the test compiles the project, it needs files on disk, and `--no-checkout` leaves those files showing whatever commit you happened to be on — so the build either measures the wrong tree or fails outright. The flag is for predicates that answer from the object graph: does this path exist here, does this file contain this line, does this region of the graph pack cleanly. When the predicate is that shape, the win is real — nothing is written, nothing invalidates a build cache, uncommitted work stays put, and a bare repository can run the search at all. A bare repository assumes the option for exactly that reason: there is no tree, so there is nothing to check out.
 ```

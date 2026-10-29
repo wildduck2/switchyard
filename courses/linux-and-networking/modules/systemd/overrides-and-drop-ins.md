@@ -614,7 +614,7 @@ options:
   - "`/usr/lib/systemd/system/nginx.service.d/override.conf`"
   - "`/etc/systemd/system/nginx.service`, a copy of the whole unit"
   - "`/run/systemd/system/nginx.service.d/override.conf`"
-explanation: "Without options, edit writes a drop-in named `override.conf` in the unit's `.d` folder in `/etc`. `--full` writes the whole unit, `--runtime` writes to `/run`, and `--drop-in=` picks another name."
+explain: "Without options, edit writes a drop-in named `override.conf` in the unit's `.d` folder in `/etc`. `--full` writes the whole unit, `--runtime` writes to `/run`, and `--drop-in=` picks another name."
 ```
 
 ```quiz
@@ -626,7 +626,7 @@ options:
   - "Restarts app with `--debug`"
   - "Starts both commands, the unit's and the drop-in's"
   - "Stops app and leaves it failed"
-explanation: "`ExecStart=` is a list, and the drop-in added to it. A service may have one, so the unit fails to load with `bad-setting`, and a unit that fails to load stops nothing. `ExecStart=` with nothing after it, first, clears the list."
+explain: "`ExecStart=` is a list, and the drop-in added to it. A service may have one, so the unit fails to load with `bad-setting`, and a unit that fails to load stops nothing. `ExecStart=` with nothing after it, first, clears the list."
 ```
 
 ```quiz
@@ -638,7 +638,7 @@ options:
   - "cron no longer waits for anything"
   - "cron no longer waits for the units in its own file, and keeps the default ones"
   - "cron fails to load, as with two `ExecStart=`"
-explanation: "systemd.unit(5) says dependencies can only be added in drop-ins. To take one away, the unit needs a full copy in `/etc/systemd/system`."
+explain: "systemd.unit(5) says dependencies can only be added in drop-ins. To take one away, the unit needs a full copy in `/etc/systemd/system`."
 ```
 
 ```quiz
@@ -650,7 +650,7 @@ options:
   - "5, since `/etc` comes before `/run`"
   - "5, since a drop-in in `/run` only counts when `/etc` has none"
   - "Neither: two drop-ins that set the same thing make the unit fail to load"
-explanation: "systemd reads the drop-ins of all the folders in the order of their file names, and for a setting with one value the last wins. The folder only decides between two files of the same name."
+explain: "systemd reads the drop-ins of all the folders in the order of their file names, and for a setting with one value the last wins. The folder only decides between two files of the same name."
 ```
 
 ```quiz
@@ -662,7 +662,7 @@ options:
   - "Both count, the package's first"
   - "The package's still counts, since an empty file is skipped"
   - "The unit fails to load until the empty file is removed"
-explanation: "Of two drop-ins with the same name, only the one in the folder that comes first counts, `/etc` before `/usr/lib`. Ubuntu's `user@0.service.d/10-login-barrier.conf` cancels the template's drop-in the same way."
+explain: "Of two drop-ins with the same name, only the one in the folder that comes first counts, `/etc` before `/usr/lib`. Ubuntu's `user@0.service.d/10-login-barrier.conf` cancels the template's drop-in the same way."
 ```
 
 ```quiz
@@ -674,7 +674,7 @@ options:
   - "As `[EXTENDED]`, with web's other drop-ins"
   - "As `[OVERRIDDEN]`, with a diff"
   - "Nowhere, since set-property writes no file"
-explanation: "set-property keeps its change in `system.control`, in `/etc`, or in `/run` with `--runtime`. `systemctl status web` and `systemctl show -p DropInPaths web` list it, and `systemctl revert web` removes it."
+explain: "set-property keeps its change in `system.control`, in `/etc`, or in `/run` with `--runtime`. `systemctl status web` and `systemctl show -p DropInPaths web` list it, and `systemctl revert web` removes it."
 ```
 
 ```quiz
@@ -686,7 +686,7 @@ options:
   - "At once, since edit reloads systemd"
   - "Only after the next boot"
   - "After `systemctl daemon-reload`, which edit leaves to you"
-explanation: "edit reloads, so systemd has the setting, and `NeedDaemonReload=no`. Nice is set when a process starts. Resource settings such as `CPUWeight=` reach the running unit at the reload."
+explain: "edit reloads, so systemd has the setting, and `NeedDaemonReload=no`. Nice is set when a process starts. Resource settings such as `CPUWeight=` reach the running unit at the reload."
 ```
 
 ```task

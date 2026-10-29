@@ -293,7 +293,7 @@ options:
   - "echo \"$HOME is $HOME\""
   - "echo '$HOME is $HOME'"
   - "echo \\$HOME is \\$HOME"
-explanation: "The single quotes keep the first $HOME and is as text, and the unquoted $HOME after them is expanded. In double quotes both are expanded; in single quotes neither is; and a backslash keeps each $ as text."
+explain: "The single quotes keep the first $HOME and is as text, and the unquoted $HOME after them is expanded. In double quotes both are expanded; in single quotes neither is; and a backslash keeps each $ as text."
 ```
 
 ```quiz
@@ -305,7 +305,7 @@ options:
   - "a, a tab, b 2 *"
   - "a\\tb $((1 + 1)) *"
   - "a\\tb 2, and the names of the files in the folder"
-explanation: "In double quotes $((...)) is expanded, so it becomes 2, but * is not globbed, and a backslash is special only before $, `, \", \\ and a newline, so \\t stays a backslash and a t. $'a\\tb' would give a tab."
+explain: "In double quotes $((...)) is expanded, so it becomes 2, but * is not globbed, and a backslash is special only before $, `, \", \\ and a newline, so \\t stays a backslash and a t. $'a\\tb' would give a tab."
 ```
 
 ```quiz
@@ -317,7 +317,7 @@ options:
   - "echo 'don\\'t'"
   - "echo \"don\\'t\""
   - "echo 'don''t'"
-explanation: "Outside quotes, \\' is a plain '. In single quotes the backslash is text, so the second ' ends the quoting and t' opens another: the shell waits with > for it to close. In double quotes, a backslash before ' is kept, so it prints don\\'t. 'don''t' is two quoted pieces with nothing between, dont."
+explain: "Outside quotes, \\' is a plain '. In single quotes the backslash is text, so the second ' ends the quoting and t' opens another: the shell waits with > for it to close. In double quotes, a backslash before ' is kept, so it prints don\\'t. 'don''t' is two quoted pieces with nothing between, dont."
 ```
 
 ```mistakes

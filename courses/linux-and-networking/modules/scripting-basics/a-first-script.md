@@ -499,7 +499,7 @@ options:
     correct: true
   - "The terminal"
   - "Nothing: it is a comment, and the script runs in the current shell"
-explanation: "Your shell asks the kernel to run the file, and the kernel reads its first bytes. #! names the interpreter, which gets the script's path as its argument. To that interpreter the line is a comment."
+explain: "Your shell asks the kernel to run the file, and the kernel reads its first bytes. #! names the interpreter, which gets the script's path as its argument. To that interpreter the line is a comment."
 ```
 
 ```quiz
@@ -512,7 +512,7 @@ options:
   - text: "source hello.sh"
     correct: true
   - "exec ./hello.sh"
-explanation: "bash hello.sh and source hello.sh read the file, which needs only read permission. ./hello.sh and exec ./hello.sh ask the kernel to run it, and without x it says Permission denied."
+explain: "bash hello.sh and source hello.sh read the file, which needs only read permission. ./hello.sh and exec ./hello.sh ask the kernel to run it, and without x it says Permission denied."
 ```
 
 ```quiz
@@ -524,7 +524,7 @@ options:
   - text: ". setup.sh"
     correct: true
   - "sh setup.sh"
-explanation: "Only . (source) runs the lines in your own shell. The others start a child process, whose directory and variables end with it."
+explain: "Only . (source) runs the lines in your own shell. The others start a child process, whose directory and variables end with it."
 ```
 
 ```quiz
@@ -536,7 +536,7 @@ options:
     correct: true
   - "The script has Windows line endings"
   - "The script is not executable"
-explanation: "Ubuntu's /bin/sh is a link to dash, a POSIX shell without Bash's extras. Give a Bash script #!/bin/bash."
+explain: "Ubuntu's /bin/sh is a link to dash, a POSIX shell without Bash's extras. Give a Bash script #!/bin/bash."
 ```
 
 ```quiz
@@ -548,7 +548,7 @@ options:
   - text: "127"
     correct: true
   - "255"
-explanation: "127 is not found. 126 is found but not runnable, such as a script without its execute bit."
+explain: "127 is not found. 126 is found but not runnable, such as a script without its execute bit."
 ```
 
 ```mistakes

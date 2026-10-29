@@ -498,7 +498,7 @@ options:
   - "It brings job 1 back, the lowest number"
   - "Nothing: it needs a job spec"
   - "It brings both back, one after the other"
-explanation: "The current job, marked `+`, is the one started, stopped or moved last, and `fg`, `bg` and `kill %` take it when you name none. `fg %1` would bring `sleep` back."
+explain: "The current job, marked `+`, is the one started, stopped or moved last, and `fg`, `bg` and `kill %` take it when you name none. `fg %1` would bring `sleep` back."
 ```
 
 ```quiz
@@ -510,7 +510,7 @@ options:
   - "Bash stops every background job until you run `bg`"
   - "`cat` had no file to read and crashed"
   - "The terminal sent `TSTP` because Ctrl-Z was pressed"
-explanation: "Only the foreground job may read the terminal. `jobs -l` says `Stopped (tty input)`, and `fg` gives it the terminal to read."
+explain: "Only the foreground job may read the terminal. `jobs -l` says `Stopped (tty input)`, and `fg` gives it the terminal to read."
 ```
 
 ```quiz
@@ -522,7 +522,7 @@ options:
   - "`wc` is `sleep`'s child"
   - "They are two jobs that share a terminal"
   - "4120 is the session's leader"
-explanation: "The same PGID is the same process group, which is what a job is, and its ID is its leader's PID. The SID, 3900, is the session's, usually the shell's PID. PGID says nothing about who is whose parent."
+explain: "The same PGID is the same process group, which is what a job is, and its ID is its leader's PID. The SID, 3900, is the session's, usually the shell's PID. PGID says nothing about who is whose parent."
 ```
 
 ```quiz
@@ -534,7 +534,7 @@ options:
   - "`make &`"
   - "`make > build.log 2>&1 &`"
   - "`make`, stopped with Ctrl-Z"
-explanation: "When the connection drops, the terminal hangs up and the shell sends `HUP` to every job, running or stopped. Only the one under `nohup` ignores it. A redirection moves the output, not the signal."
+explain: "When the connection drops, the terminal hangs up and the shell sends `HUP` to every job, running or stopped. Only the one under `nohup` ignores it. A redirection moves the output, not the signal."
 ```
 
 ```quiz
@@ -546,7 +546,7 @@ options:
   - "Bash sends it `HUP`, and it ends"
   - "It stops, and waits for a terminal"
   - "Bash refuses to exit while it runs"
-explanation: "`exit` is not a hang-up. Bash ends stopped jobs when you exit twice, but leaves running ones alone, unless `huponexit` is on. A closed window or a dropped connection is a hang-up, and ends them."
+explain: "`exit` is not a hang-up. Bash ends stopped jobs when you exit twice, but leaves running ones alone, unless `huponexit` is on. A closed window or a dropped connection is a hang-up, and ends them."
 ```
 
 ```mistakes

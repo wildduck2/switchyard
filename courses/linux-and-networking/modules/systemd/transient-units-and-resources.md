@@ -405,7 +405,7 @@ options:
   - "A scope's processes are limited, and a service's are not"
   - "A scope holds other units, and a service holds processes"
   - "The scope is a user's, and only root has services"
-explanation: "A service's processes are systemd's children. A scope groups processes that already run, here the shell `lab` started, which logind registered as a session. Both get a cgroup and limits. What holds other units is a slice."
+explain: "A service's processes are systemd's children. A scope groups processes that already run, here the shell `lab` started, which logind registered as a session. Both get a cgroup and limits. What holds other units is a slice."
 ```
 
 ```quiz
@@ -417,7 +417,7 @@ options:
   - "`systemctl show 4120`"
   - "`systemd-cgtop 4120`"
   - "`ls /sys/fs/cgroup/4120`"
-explanation: "`systemctl status` takes a PID and shows the unit whose cgroup the process is in. `cat /proc/4120/cgroup` gives the path, which names it too."
+explain: "`systemctl status` takes a PID and shows the unit whose cgroup the process is in. `cat /proc/4120/cgroup` gives the path, which names it too."
 ```
 
 ```quiz
@@ -429,7 +429,7 @@ options:
   - "The whole machine ran out of memory"
   - "systemd stopped the unit for asking for more than 100 MB"
   - "The unit used more than 100 MB of swap"
-explanation: "`MemoryMax=` is a limit on the unit's cgroup, and the OOM killer acts inside it when it is reached, with memory to spare elsewhere. `Mem peak` in the status says how high it went."
+explain: "`MemoryMax=` is a limit on the unit's cgroup, and the OOM killer acts inside it when it is reached, with memory to spare elsewhere. `Mem peak` in the status says how high it went."
 ```
 
 ```quiz
@@ -441,7 +441,7 @@ options:
   - "20% of every CPU on the machine"
   - "A weight of 20000 against the default of 100000"
   - "20,000 tasks, out of 100,000"
-explanation: "That is `CPUQuota=20%` in the kernel's form, in microseconds: the quota in each period. `40%` would be `40000 100000`, and `200%` two whole CPUs, `200000 100000`."
+explain: "That is `CPUQuota=20%` in the kernel's form, in microseconds: the quota in each period. `40%` would be `40000 100000`, and `200%` two whole CPUs, `200000 100000`."
 ```
 
 ```quiz
@@ -453,7 +453,7 @@ options:
   - "Two thirds and one third of one CPU"
   - "The first twice as many CPUs as the second"
   - "Nothing changes: the weight takes effect after a restart"
-explanation: "A weight is a share when the CPUs are all busy. With idle CPUs, each service gets one to itself. A cap that holds always is `CPUQuota=`."
+explain: "A weight is a share when the CPUs are all busy. With idle CPUs, each service gets one to itself. A cap that holds always is `CPUQuota=`."
 ```
 
 ```quiz
@@ -465,7 +465,7 @@ options:
   - "It starts again at boot, and the copy goes on"
   - "It starts again at boot, from the beginning"
   - "It is kept in `/etc/systemd/system`, stopped"
-explanation: "A transient unit lives in `/run`, and the boot starts with an empty one. A job that must come back is a unit file, enabled, or a timer with `Persistent=`."
+explain: "A transient unit lives in `/run`, and the boot starts with an empty one. A job that must come back is a unit file, enabled, or a timer with `Persistent=`."
 ```
 
 ```task

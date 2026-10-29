@@ -515,7 +515,7 @@ options:
     correct: true
   - "Nothing: a mask of r-- shuts out named users"
   - "Write only"
-explanation: "The mask caps named users, the owning group and named groups. getfacl marks such a line #effective:r--. setfacl -m recalculates the mask, unless given -n; chmod on the group's bits sets it directly."
+explain: "The mask caps named users, the owning group and named groups. getfacl marks such a line #effective:r--. setfacl -m recalculates the mask, unless given -n; chmod on the group's bits sets it directly."
 ```
 
 ```quiz
@@ -527,7 +527,7 @@ options:
     correct: true
   - "Yes, but only through sudo"
   - "chmod refuses to run on a file with an ACL"
-explanation: "With an ACL, the group's place in the mode is the mask. The entry is still there, #effective:---, and comes back when the mask does."
+explain: "With an ACL, the group's place in the mode is the mask. The entry is still there, #effective:---, and comes back when the mask does."
 ```
 
 ```quiz
@@ -539,7 +539,7 @@ options:
     correct: true
   - "Only if uploads is setgid"
   - "Only after setfacl -R"
-explanation: "A new file's ACL comes from the directory's default ACL, cut by the mode the program asked for. touch asks for rw-rw-rw-, so the mask is rw- and www-data gets rw-."
+explain: "A new file's ACL comes from the directory's default ACL, cut by the mode the program asked for. touch asks for rw-rw-rw-, so the mask is rw- and www-data gets rw-."
 ```
 
 ```quiz
@@ -551,7 +551,7 @@ options:
     correct: true
   - "tar cf a.tar FILE, then tar xf a.tar"
   - "cat FILE > COPY"
-explanation: "cp keeps the ACL with -p or -a, mv on one filesystem keeps it because it only renames, and tar needs --acls when it creates the archive and when it extracts it."
+explain: "cp keeps the ACL with -p or -a, mv on one filesystem keeps it because it only renames, and tar needs --acls when it creates the archive and when it extracts it."
 ```
 
 ```mistakes

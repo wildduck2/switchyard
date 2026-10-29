@@ -489,7 +489,7 @@ options:
     correct: true
   - "100, 10, 9"
   - "9, 100, 10"
-explanation: "Without -n, sort compares text, character by character, and 1 comes before 9. sort -n compares the numbers' values."
+explain: "Without -n, sort compares text, character by character, and 1 comes before 9. sort -n compares the numbers' values."
 ```
 
 ```quiz
@@ -501,7 +501,7 @@ options:
     correct: true
   - "Keeps only line 9"
   - "Removes all three"
-explanation: "uniq drops a line only when it equals the line just before it. Sort first, sort log | uniq, or use sort -u."
+explain: "uniq drops a line only when it equals the line just before it. Sort first, sort log | uniq, or use sort -u."
 ```
 
 ```quiz
@@ -513,7 +513,7 @@ options:
     correct: true
   - "-k 2 sorts by the second character, -k 2,2 by the second field"
   - "-k 2,2 sorts by field 2 twice, for ties"
-explanation: "A key runs from its start field to its end field, and to the end of the line when no end is given. Lines that tie on the key are then compared whole, unless -s is given."
+explain: "A key runs from its start field to its end field, and to the end of the line when no end is given. Lines that tie on the key are then compared whole, unless -s is given."
 ```
 
 ```quiz
@@ -525,7 +525,7 @@ options:
     correct: true
   - "md5sum image.iso prints a sum"
   - "wc -c image.iso prints no error"
-explanation: "-c recomputes each file's checksum and compares it with the list. A file of the right size can still have wrong bytes, and a sum on its own means nothing until it is compared with the published one."
+explain: "-c recomputes each file's checksum and compares it with the list. A file of the right size can still have wrong bytes, and a sum on its own means nothing until it is compared with the published one."
 ```
 
 ```mistakes

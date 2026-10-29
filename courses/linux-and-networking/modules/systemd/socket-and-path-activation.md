@@ -421,7 +421,7 @@ options:
   - "The connection is refused, and the program must try again"
   - "systemd answers in D-Bus's place until it starts"
   - "The program waits until systemd orders it after D-Bus"
-explanation: "systemd opened the socket before starting any service, so it accepts connections from the start. They wait until `dbus.service` runs and takes the socket, and nothing need be ordered after D-Bus."
+explain: "systemd opened the socket before starting any service, so it accepts connections from the start. They wait until `dbus.service` runs and takes the socket, and nothing need be ordered after D-Bus."
 ```
 
 ```quiz
@@ -433,7 +433,7 @@ options:
   - "The service opens 127.0.0.1:8085 itself, once systemd frees it"
   - "systemd writes the socket's path into `LISTEN_PATH`"
   - "As its standard input"
-explanation: "The sockets start at file descriptor 3, after standard input, output and error, and `LISTEN_FDS` says how many. Standard input is the socket only with `StandardInput=socket`."
+explain: "The sockets start at file descriptor 3, after standard input, output and error, and `LISTEN_FDS` says how many. Standard input is the socket only with `StandardInput=socket`."
 ```
 
 ```quiz
@@ -445,7 +445,7 @@ options:
   - "The connection is refused: the service is stopped"
   - "The connection waits until someone starts the service"
   - "systemd refuses the stop while the socket runs"
-explanation: "The socket still listens, and a connection to it starts its service. systemd only warns, `its triggering units are still active`. Stopping the socket too ends it."
+explain: "The socket still listens, and a connection to it starts its service. systemd only warns, `its triggering units are still active`. Stopping the socket too ends it."
 ```
 
 ```quiz
@@ -457,7 +457,7 @@ options:
   - "The socket accepts connections from every address, not only 127.0.0.1"
   - "`clock.service` gets the listening socket and accepts the connections itself"
   - "Connections are accepted before the service has started"
-explanation: "With `Accept=no`, the default, one service gets the listening socket. With `yes`, each connection is a new instance of the template, whose input or output can be the connection."
+explain: "With `Accept=no`, the default, one service gets the listening socket. With `yes`, each connection is a new instance of the template, whose input or output can be the connection."
 ```
 
 ```quiz
@@ -469,7 +469,7 @@ options:
   - "`sudo systemctl enable notes.service`"
   - "`sudo systemctl enable notes.socket notes.service`"
   - "`sudo systemctl start notes.socket`"
-explanation: "The socket is what starts at boot, and it starts the service when a client comes. The service cannot be enabled with no `[Install]`, and enabled, it would run at every boot whether anyone came or not."
+explain: "The socket is what starts at boot, and it starts the service when a client comes. The service cannot be enabled with no `[Install]`, and enabled, it would run at every boot whether anyone came or not."
 ```
 
 ```quiz
@@ -481,7 +481,7 @@ options:
   - "`PathExists=/srv/incoming`"
   - "`PathModified=/srv/incoming/`"
   - "`ListenStream=/srv/incoming`"
-explanation: "It starts the service while the folder has anything in it, and checks again when the service ends. `PathExists=` on the folder holds all the time, so the service would start again and again until the trigger limit stopped it."
+explain: "It starts the service while the folder has anything in it, and checks again when the service ends. `PathExists=` on the folder holds all the time, so the service would start again and again until the trigger limit stopped it."
 ```
 
 ```task

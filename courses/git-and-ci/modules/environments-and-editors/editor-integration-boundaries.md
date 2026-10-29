@@ -649,16 +649,12 @@ solution: |
 id: ed-why-wait
 question: "You set `core.editor` to a windowed editor's command without its waiting flag. You run `git commit`, the window opens, you type a message and save. What does Git commit?"
 options:
-  - id: a
-    text: "Nothing — Git read the unchanged template the moment the command returned, found no message in it, and aborted before you finished typing"
+  - text: "Nothing — Git read the unchanged template the moment the command returned, found no message in it, and aborted before you finished typing"
     correct: true
-  - id: b
-    text: "The message you typed, because Git re-reads the file when it changes on disk"
-  - id: c
-    text: "An empty commit with no message, since the file was empty when Git read it"
-  - id: d
-    text: "The message you typed, but only if the editor saves before Git's internal timeout expires"
-explanation: |
+  - text: "The message you typed, because Git re-reads the file when it changes on disk"
+  - text: "An empty commit with no message, since the file was empty when Git read it"
+  - text: "The message you typed, but only if the editor saves before Git's internal timeout expires"
+explain: |
   There is no watching and no timeout. Git writes the template, runs the editor command, waits for that command to exit, reads the file, and decides. A windowed editor's command exists to pass the file to an application that is already running, so it exits in milliseconds and Git reads a file nobody has touched. The template is comments only, the stripped message is empty, and Git prints `Aborting commit due to empty commit message.` and exits 1. Your text arrives in `.git/COMMIT_EDITMSG` seconds later, correct and useless. The flag that fixes it — `--wait`, `-w`, `-f` depending on the editor — makes the command stay alive until the window closes.
 ```
 
@@ -666,16 +662,12 @@ explanation: |
 id: ed-dumb-terminal
 question: "A CI job runs `git commit` with no `-m`, and fails with `error: Terminal is dumb, but EDITOR unset`. `VISUAL` is set to `vim` in the job's environment. Why did Git not use it?"
 options:
-  - id: a
-    text: "`VISUAL` means a full-screen editor, and Git skips it entirely when `TERM` is unset or `dumb`; with `EDITOR` also unset there was nothing left"
+  - text: "`VISUAL` means a full-screen editor, and Git skips it entirely when `TERM` is unset or `dumb`; with `EDITOR` also unset there was nothing left"
     correct: true
-  - id: b
-    text: "`VISUAL` is read only by `git rebase -i`, never by `git commit`"
-  - id: c
-    text: "CI environments strip `VISUAL` from the environment before running the job"
-  - id: d
-    text: "`vim` is not installed on the runner, so Git fell through to the next source"
-explanation: |
+  - text: "`VISUAL` is read only by `git rebase -i`, never by `git commit`"
+  - text: "CI environments strip `VISUAL` from the environment before running the job"
+  - text: "`vim` is not installed on the runner, so Git fell through to the next source"
+explain: |
   The order of preference is `GIT_EDITOR`, `core.editor`, `VISUAL`, `EDITOR`, then the compiled-in default — with one exception written into Git: on a dumb terminal the `VISUAL` step is skipped, because the whole point of `VISUAL` is that it names an editor that needs a real screen. A CI runner, a cron job and a Git hook all have no `TERM`, so all three hit this. Note what Git does *not* do: it does not fall through to the compiled default either, because that would also be a terminal editor. The fix is never to rely on an editor in automation — pass `-m` or `-F`, or set `GIT_EDITOR`, which is checked before the dumb-terminal rule applies.
 ```
 
@@ -683,16 +675,12 @@ explanation: |
 id: ed-sequence-editor
 question: "Your `core.editor` is set and works everywhere, but `git rebase -i` opens the todo list in something else entirely. What is happening?"
 options:
-  - id: a
-    text: "The todo list uses `GIT_SEQUENCE_EDITOR` or `sequence.editor`, which fall back to `core.editor` only when neither is set — so one of them is set"
+  - text: "The todo list uses `GIT_SEQUENCE_EDITOR` or `sequence.editor`, which fall back to `core.editor` only when neither is set — so one of them is set"
     correct: true
-  - id: b
-    text: "`core.editor` applies to commit messages only; rebase always uses the compiled-in default"
-  - id: c
-    text: "The todo list is opened by the rebase backend, which reads `EDITOR` and ignores Git configuration"
-  - id: d
-    text: "`git rebase -i` opens the todo in the pager, not in an editor, so `core.pager` is what you are seeing"
-explanation: |
+  - text: "`core.editor` applies to commit messages only; rebase always uses the compiled-in default"
+  - text: "The todo list is opened by the rebase backend, which reads `EDITOR` and ignores Git configuration"
+  - text: "`git rebase -i` opens the todo in the pager, not in an editor, so `core.pager` is what you are seeing"
+explain: |
   An interactive rebase opens two different files with two different settings. The instruction list goes to `GIT_SEQUENCE_EDITOR`, then `sequence.editor`, and only then to whatever `git var GIT_EDITOR` answers; any message a `reword` or `squash` asks for goes to the message editor as usual. Both values are shell text, so both obey the same quoting rules. This separation is useful on purpose — `GIT_SEQUENCE_EDITOR=:` runs a rebase with no todo editing at all, which is how `--autosquash` is scripted — and confusing by accident, which is how a tool that set `sequence.editor` once leaves you editing todo lists in an editor you do not remember choosing.
 ```
 
@@ -700,15 +688,11 @@ explanation: |
 id: ed-invisible-file
 question: "A colleague edits a tracked configuration file, saves it, and `git status` reports a clean tree. The change is really in the file. What should they run first?"
 options:
-  - id: a
-    text: "`git ls-files -v` on the file, to see whether a lower-case tag says `assume-unchanged` or `skip-worktree` is set"
+  - text: "`git ls-files -v` on the file, to see whether a lower-case tag says `assume-unchanged` or `skip-worktree` is set"
     correct: true
-  - id: b
-    text: "`git status --ignored`, because the file has been added to a `.gitignore` somewhere up the tree"
-  - id: c
-    text: "`git update-index --refresh`, because the index has a stale timestamp for the file"
-  - id: d
-    text: "`git fsck`, because an index that misreports a tracked file is corrupt"
-explanation: |
+  - text: "`git status --ignored`, because the file has been added to a `.gitignore` somewhere up the tree"
+  - text: "`git update-index --refresh`, because the index has a stale timestamp for the file"
+  - text: "`git fsck`, because an index that misreports a tracked file is corrupt"
+explain: |
   A tracked file that Git insists is unmodified almost always has a bit set on its index entry. `assume-unchanged` is a promise that the file will not change, which Git believes without checking; `skip-worktree` says not to take the file from the worktree at all. `git ls-files -v` shows both: `H` is a normal entry, lower-case `h` is assume-unchanged, `S` is skip-worktree. Editor plugins, build tools and old advice about keeping local configuration out of the way all set these, and the effect looks exactly like a Git bug. Clearing the bit with `--no-assume-unchanged` brings the change back, unchanged and still there. Ignoring is a different mechanism and cannot apply here, because an ignore rule has no effect on a file that is already tracked.
 ```

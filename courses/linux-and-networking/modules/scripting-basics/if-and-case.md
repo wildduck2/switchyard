@@ -253,7 +253,7 @@ options:
     correct: true
   - "Whether app.log exists"
   - "The number of lines that matched"
-explanation: "if runs its list and reads the exit status. grep -q prints nothing; its status is 0 when a line matched."
+explain: "if runs its list and reads the exit status. grep -q prints nothing; its status is 0 when a line matched."
 ```
 
 ```quiz
@@ -265,7 +265,7 @@ options:
   - "no"
   - "An error"
   - "Nothing"
-explanation: "[ false ] tests whether the string false is empty. It is not, so the test is true. if false; runs the command false, which fails."
+explain: "[ false ] tests whether the string false is empty. It is not, so the test is true. if false; runs the command false, which fails."
 ```
 
 ```quiz
@@ -277,7 +277,7 @@ options:
     correct: true
   - "then must be on its own line"
   - "-f needs [[ ]]"
-explanation: "Bash reports a syntax error near fi. A branch that should do nothing holds the command : instead."
+explain: "Bash reports a syntax error near fi. A branch that should do nothing holds the command : instead."
 ```
 
 ```quiz
@@ -289,7 +289,7 @@ options:
   - "notes"
   - "text, then notes"
   - "Nothing"
-explanation: "The patterns are tried from the top, and the first that matches runs. With ;;& in place of the first ;; it would go on and print notes too."
+explain: "The patterns are tried from the top, and the first that matches runs. With ;;& in place of the first ;; it would go on and print notes too."
 ```
 
 ```quiz
@@ -301,7 +301,7 @@ options:
     correct: true
   - "The script waits"
   - "The folder is made"
-explanation: "A failed command does not stop a script by itself. cd \"$1\" || exit 1 stops it."
+explain: "A failed command does not stop a script by itself. cd \"$1\" || exit 1 stops it."
 ```
 
 ```mistakes

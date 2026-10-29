@@ -117,6 +117,8 @@ export interface ExerciseItem {
   /** run in the sandbox right before the checks, for example to create containers the file acts on */
   before?: string
   checks: Check[]
+  /** shown one at a time, as a task's are */
+  hints: string[]
   solution?: string
   setup?: string
   /** the node the file is written to (default 1) */

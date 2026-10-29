@@ -387,7 +387,7 @@ options:
   - "/var/lib"
   - "/var/log"
   - "/var/spool"
-explanation: "/var/cache holds what a program could make again, so the FHS requires the system to work without it. /var/lib is programs' state, such as the package database; /var/log is the record of what happened; /var/spool is work still waiting to be done."
+explain: "/var/cache holds what a program could make again, so the FHS requires the system to work without it. /var/lib is programs' state, such as the package database; /var/log is the record of what happened; /var/spool is work still waiting to be done."
 ```
 
 ```quiz
@@ -399,7 +399,7 @@ options:
   - "Its programs are run but never read"
   - "The kernel keeps a copy of it in memory"
   - "Only root can write to it"
-explanation: "The FHS moved every file that changes while the system runs out of /usr into /var, so /usr changes only when software is installed or updated. Being owned by root does not make a directory read-only for root."
+explain: "The FHS moved every file that changes while the system runs out of /usr into /var, so /usr changes only when software is installed or updated. Being owned by root does not make a directory read-only for root."
 ```
 
 ```quiz
@@ -411,7 +411,7 @@ options:
   - "/usr/bin"
   - "~/.local/bin"
   - "/etc"
-explanation: "/usr/local/bin is in every user's PATH, ahead of /usr/bin, and no package writes there. /usr/bin belongs to the package manager, ~/.local/bin is in your own PATH only, and the FHS forbids programs in /etc."
+explain: "/usr/local/bin is in every user's PATH, ahead of /usr/bin, and no package writes there. /usr/bin belongs to the package manager, ~/.local/bin is in your own PATH only, and the FHS forbids programs in /etc."
 ```
 
 ```mistakes

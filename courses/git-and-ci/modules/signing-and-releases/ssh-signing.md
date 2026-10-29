@@ -524,62 +524,46 @@ solution: |
 id: ssh-why-the-file
 question: "Why does SSH signing need an allowed signers file when OpenPGP signing does not?"
 options:
-  - id: a
-    text: "Because SSH signatures are weaker and need a second check."
-  - id: b
-    text: "Because an SSH public key carries no identity of its own, so something outside it has to say whose it is."
+  - text: "Because SSH signatures are weaker and need a second check."
+  - text: "Because an SSH public key carries no identity of its own, so something outside it has to say whose it is."
     correct: true
-  - id: c
-    text: "Because Git cannot read SSH private keys directly."
-  - id: d
-    text: "Because the file stores the fingerprints Git compares against."
-explanation: "An OpenPGP key has user ids inside it. An SSH key is an algorithm, some bytes and a comment nobody checks, so the mapping from key to person lives in a file you write. Without that file Git refuses to verify at all and reports the commit as unsigned."
+  - text: "Because Git cannot read SSH private keys directly."
+  - text: "Because the file stores the fingerprints Git compares against."
+explain: "An OpenPGP key has user ids inside it. An SSH key is an algorithm, some bytes and a comment nobody checks, so the mapping from key to person lives in a file you write. Without that file Git refuses to verify at all and reports the commit as unsigned."
 ```
 
 ```quiz
 id: ssh-what-g-means
 question: "`git verify-commit` prints a good signature line with a fingerprint but no principal, then `No principal matched.`, and `%G?` is `U`. What happened?"
 options:
-  - id: a
-    text: "The commit was altered after it was signed."
-  - id: b
-    text: "The key expired."
-  - id: c
-    text: "The signature is intact, but the key that made it is not listed in the allowed signers file."
+  - text: "The commit was altered after it was signed."
+  - text: "The key expired."
+  - text: "The signature is intact, but the key that made it is not listed in the allowed signers file."
     correct: true
-  - id: d
-    text: "`gpg.format` is still set to openpgp."
-explanation: "The two lines answer two different questions. The signature checks out against the key embedded in it, which is what the fingerprint line says. The file has no line for that key, so Git has nobody to attribute it to, exits 1, and reports `U` for unknown."
+  - text: "`gpg.format` is still set to openpgp."
+explain: "The two lines answer two different questions. The signature checks out against the key embedded in it, which is what the fingerprint line says. The file has no line for that key, so Git has nobody to attribute it to, exits 1, and reports `U` for unknown."
 ```
 
 ```quiz
 id: ssh-signing-key-path
 question: "What should `user.signingKey` hold when `gpg.format` is ssh?"
 options:
-  - id: a
-    text: "The path to the private key file."
-  - id: b
-    text: "The path to the public key file, or the text of the public key itself."
+  - text: "The path to the private key file."
+  - text: "The path to the public key file, or the text of the public key itself."
     correct: true
-  - id: c
-    text: "The key's fingerprint."
-  - id: d
-    text: "The email address in the key's comment."
-explanation: "Git hands the public key to `ssh-keygen`, which finds the matching private half beside it or in the agent. A path ending in `.pub` is the usual form; the literal key text, starting with the algorithm name, works too and travels better in a configuration file."
+  - text: "The key's fingerprint."
+  - text: "The email address in the key's comment."
+explain: "Git hands the public key to `ssh-keygen`, which finds the matching private half beside it or in the agent. A path ending in `.pub` is the usual form; the literal key text, starting with the algorithm name, works too and travels better in a configuration file."
 ```
 
 ```quiz
 id: ssh-namespaces
 question: "A line in the allowed signers file reads `day@yard.example namespaces=\"file\" ssh-ed25519 AAAA…`. What does `git verify-commit` say about a commit that key signed?"
 options:
-  - id: a
-    text: "It verifies, because the key is listed."
-  - id: b
-    text: "It reports `Could not verify signature.` and says the key is not permitted in the git namespace."
+  - text: "It verifies, because the key is listed."
+  - text: "It reports `Could not verify signature.` and says the key is not permitted in the git namespace."
     correct: true
-  - id: c
-    text: "It reports `No principal matched.`"
-  - id: d
-    text: "It warns, but exits 0."
-explanation: "Git signs and verifies in the namespace `git`. A line restricted to `file` allows that key for file signatures only, so verification fails with the file name, the line number and the reason, and exits 1. Options must be double-quoted, or `ssh-keygen` rejects the whole file."
+  - text: "It reports `No principal matched.`"
+  - text: "It warns, but exits 0."
+explain: "Git signs and verifies in the namespace `git`. A line restricted to `file` allows that key for file signatures only, so verification fails with the file name, the line number and the reason, and exits 1. Options must be double-quoted, or `ssh-keygen` rejects the whole file."
 ```

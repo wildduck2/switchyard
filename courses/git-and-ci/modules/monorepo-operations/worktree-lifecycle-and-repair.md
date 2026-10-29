@@ -510,16 +510,12 @@ solution: |
 id: worktree-what-is-shared
 question: "You commit in a worktree. Which of these does the main worktree see immediately, with no fetch?"
 options:
-  - id: a
-    text: "The new commit and the moved branch, because objects and refs are shared"
+  - text: "The new commit and the moved branch, because objects and refs are shared"
     correct: true
-  - id: b
-    text: "Nothing, until you push from one to the other"
-  - id: c
-    text: "The commit, but the branch has to be updated by hand"
-  - id: d
-    text: "Everything, including the worktree's HEAD and index"
-explanation: |
+  - text: "Nothing, until you push from one to the other"
+  - text: "The commit, but the branch has to be updated by hand"
+  - text: "Everything, including the worktree's HEAD and index"
+explain: |
   A worktree has its own HEAD, index and HEAD reflog, and nothing else. Objects, branches, tags, configuration and hooks all live in the one common directory, so a commit made in one working tree is on the branch everywhere the moment it is made. The one thing the main worktree does not inherit is the other worktree's HEAD — that is what makes them separate.
 ```
 
@@ -527,16 +523,12 @@ explanation: |
 id: worktree-already-used
 question: "`git switch nightwork` fails with a message naming another directory. What is Git protecting you from?"
 options:
-  - id: a
-    text: "Two working trees committing on top of each other on one branch"
+  - text: "Two working trees committing on top of each other on one branch"
     correct: true
-  - id: b
-    text: "A branch being checked out while an editor has files open"
-  - id: c
-    text: "A detached HEAD, which worktrees cannot have"
-  - id: d
-    text: "Nothing; the restriction is a performance measure"
-explanation: |
+  - text: "A branch being checked out while an editor has files open"
+  - text: "A detached HEAD, which worktrees cannot have"
+  - text: "Nothing; the restriction is a performance measure"
+explain: |
   The branch is a single ref in a single repository. If two working trees had it checked out, a commit in one would move the ref under the other, whose index and files still describe the old tip. Git refuses and names the directory holding it. When you genuinely want the same history in two places, `git worktree add --detach` checks out the commit and claims no branch.
 ```
 
@@ -544,16 +536,12 @@ explanation: |
 id: worktree-prunable-meaning
 question: "After moving a worktree with `mv`, the listing marks it `prunable` but commands still work inside it. Which command fixes the state without losing that worktree's own files?"
 options:
-  - id: a
-    text: "`git worktree repair <new path>`"
+  - text: "`git worktree repair <new path>`"
     correct: true
-  - id: b
-    text: "`git worktree prune`, then `git worktree add` again"
-  - id: c
-    text: "`git worktree move <old path> <new path>`"
-  - id: d
-    text: "`git worktree unlock <new path>`"
-explanation: |
+  - text: "`git worktree prune`, then `git worktree add` again"
+  - text: "`git worktree move <old path> <new path>`"
+  - text: "`git worktree unlock <new path>`"
+explain: |
   Only the repository's back-pointer is stale: the `gitdir` file still names the old directory, so Git thinks the worktree is gone while the worktree's own `.git` file still finds the administrative directory. `repair` rewrites that one pointer. Pruning and re-adding would also produce a correct listing, at the cost of that worktree's HEAD reflog and index, and `move` cannot be used because the old path no longer exists.
 ```
 
@@ -561,15 +549,11 @@ explanation: |
 id: worktree-prune-and-branch
 question: "A worktree directory was deleted with `rm -rf` and `git worktree prune -v` has removed its bookkeeping. What happened to the branch that was checked out in it?"
 options:
-  - id: a
-    text: "It is untouched, with the commits made in that worktree still on it"
+  - text: "It is untouched, with the commits made in that worktree still on it"
     correct: true
-  - id: b
-    text: "It was deleted along with the worktree"
-  - id: c
-    text: "It is still there, but detached from its commits"
-  - id: d
-    text: "It survives only if the worktree was locked"
-explanation: |
+  - text: "It was deleted along with the worktree"
+  - text: "It is still there, but detached from its commits"
+  - text: "It survives only if the worktree was locked"
+explain: |
   Prune removes an administrative directory whose `gitdir` file points nowhere — a pointer to a directory, not any history. The branch is an ordinary ref in the shared repository and the commits are ordinary objects, so both outlive the working tree they were made in. What is lost is that worktree's HEAD, index and HEAD reflog, which is why `git worktree remove` — which checks for uncommitted changes first — is the better way to finish with one.
 ```

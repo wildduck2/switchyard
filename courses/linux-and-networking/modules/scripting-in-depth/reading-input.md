@@ -321,7 +321,7 @@ options:
     correct: true
   - "three"
   - "Empty, since there are more words than names"
-explanation: "Each name but the last takes one field. The last takes the rest of the line, separators and all."
+explain: "Each name but the last takes one field. The last takes the rest of the line, separators and all."
 ```
 
 ```quiz
@@ -333,7 +333,7 @@ options:
     correct: true
   - "C:\\temp"
   - "An error"
-explanation: "Without -r, read takes each backslash as an escape and removes it. while IFS= read -r line keeps the line as it is."
+explain: "Without -r, read takes each backslash as an escape and removes it. while IFS= read -r line keeps the line as it is."
 ```
 
 ```quiz
@@ -345,7 +345,7 @@ options:
   - text: "What it was before: a space, a tab and a newline"
     correct: true
   - "A comma and a space"
-explanation: "An assignment in front of a command applies to that command only. The shell's IFS never changed."
+explain: "An assignment in front of a command applies to that command only. The shell's IFS never changed."
 ```
 
 ```quiz
@@ -357,7 +357,7 @@ options:
   - text: "read prints the prompt only when its input is a terminal"
     correct: true
   - "names.txt is empty"
-explanation: "From a file there is nobody to ask, so read skips the prompt and reads the line."
+explain: "From a file there is nobody to ask, so read skips the prompt and reads the line."
 ```
 
 ```quiz
@@ -369,7 +369,7 @@ options:
     correct: true
   - "read needs -u"
   - "hosts.txt needs a newline at the end"
-explanation: "Every command in the loop shares its standard input. ssh -n, ssh … < /dev/null, or the file on another descriptor with read -u 3 and 3< hosts.txt keeps it off."
+explain: "Every command in the loop shares its standard input. ssh -n, ssh … < /dev/null, or the file on another descriptor with read -u 3 and 3< hosts.txt keeps it off."
 ```
 
 ```mistakes

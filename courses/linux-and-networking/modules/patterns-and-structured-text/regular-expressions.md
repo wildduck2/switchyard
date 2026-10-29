@@ -606,7 +606,7 @@ options:
   - text: "grep '1\\.5' versions.txt"
     correct: true
   - "grep '1*5' versions.txt"
-explanation: "A dot matches any one character, so 1.5 also matches 1x5, in either flavour. A backslash makes it a literal dot, and so does [.]."
+explain: "A dot matches any one character, so 1.5 also matches 1x5, in either flavour. A backslash makes it a literal dot, and so does [.]."
 ```
 
 ```quiz
@@ -618,7 +618,7 @@ options:
     correct: true
   - "An a and then zero or more b"
   - "Nothing: grep reports an error"
-explanation: "In a basic expression + is an ordinary character. Write ab\\+ (a GNU extension) or grep -E 'ab+' for one or more b."
+explain: "In a basic expression + is an ordinary character. Write ab\\+ (a GNU extension) or grep -E 'ab+' for one or more b."
 ```
 
 ```quiz
@@ -630,7 +630,7 @@ options:
   - text: "10"
     correct: true
   - "The number of x characters"
-explanation: "x* matches zero or more x, and every line has zero x in it, so every line matches. One or more is xx* in a basic expression or x+ in an extended one."
+explain: "x* matches zero or more x, and every line has zero x in it, so every line matches. One or more is xx* in a basic expression or x+ in an extended one."
 ```
 
 ```quiz
@@ -642,7 +642,7 @@ options:
   - text: "\"hi\" and \"bye\", the whole quoted stretch on one line"
     correct: true
   - "Nothing"
-explanation: "A match starts as far left as it can and is then as long as it can be, so .* runs to the last quote. '\"[^\"]*\"' stops at the first closing quote and prints \"hi\" and \"bye\" on two lines."
+explain: "A match starts as far left as it can and is then as long as it can be, so .* runs to the last quote. '\"[^\"]*\"' stops at the first closing quote and prints \"hi\" and \"bye\" on two lines."
 ```
 
 ```quiz
@@ -654,7 +654,7 @@ options:
   - "The quotes stop the class from working"
   - text: "A class must go inside a bracket expression, as [[:digit:]]; [:digit:] alone would be a list of the characters : d i g t"
     correct: true
-explanation: "The class name between [: and :] is only special inside another pair of brackets. GNU grep refuses the one-bracket form because it is almost always a mistake, and exits with status 2."
+explain: "The class name between [: and :] is only special inside another pair of brackets. GNU grep refuses the one-bracket form because it is almost always a mistake, and exits with status 2."
 ```
 
 ```mistakes

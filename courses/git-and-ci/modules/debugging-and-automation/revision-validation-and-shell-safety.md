@@ -570,16 +570,12 @@ solution: |
 id: rvs-which-side-means-what
 question: "A repository has a branch called `report` and a tracked file called `report`. What is the difference between `git log report --` and `git log -- report`?"
 options:
-  - id: a
-    text: "The first asks for the history of the branch; the second asks for the commits that touched the file"
+  - text: "The first asks for the history of the branch; the second asks for the commits that touched the file"
     correct: true
-  - id: b
-    text: "They are the same; the separator only tells Git that the argument list has ended"
-  - id: c
-    text: "The first is the file and the second is the branch, since paths come first in Git's argument order"
-  - id: d
-    text: "The first is valid and the second is an error, because a path cannot be given without a revision"
-explanation: |
+  - text: "They are the same; the separator only tells Git that the argument list has ended"
+  - text: "The first is the file and the second is the branch, since paths come first in Git's argument order"
+  - text: "The first is valid and the second is an error, because a path cannot be given without a revision"
+explain: |
   Everything before the separator is a revision and everything after it is a path, so moving it moves the meaning of the argument. Without it the command cannot be answered at all: Git will guess when only one reading is possible, but when both are, it errors out and tells you to disambiguate. The two answers really are different — in this lesson's repository the branch is two commits behind the tip, so the branch reading and the file reading return different commits — and nothing in the output of either would tell you that you got the one you did not want.
 ```
 
@@ -587,16 +583,12 @@ explanation: |
 id: rvs-tags-beat-branches
 question: "A repository has both a branch `dup` and a tag `dup`. A script runs `git rev-parse --verify --quiet dup` and uses the id it prints. What does it get?"
 options:
-  - id: a
-    text: "The tag's object id, with no warning, because `refs/tags/` is searched before `refs/heads/` and `--quiet` suppresses the ambiguity warning along with the error message"
+  - text: "The tag's object id, with no warning, because `refs/tags/` is searched before `refs/heads/` and `--quiet` suppresses the ambiguity warning along with the error message"
     correct: true
-  - id: b
-    text: "The branch's object id, because a branch is the more specific kind of ref"
-  - id: c
-    text: "Nothing, and a nonzero status, because `--verify` refuses an ambiguous name"
-  - id: d
-    text: "Both ids, one per line, leaving the script to choose"
-explanation: |
+  - text: "The branch's object id, because a branch is the more specific kind of ref"
+  - text: "Nothing, and a nonzero status, because `--verify` refuses an ambiguous name"
+  - text: "Both ids, one per line, leaving the script to choose"
+explain: |
   The resolution order is fixed and documented in six rules: the special files in the git directory, then `refs/<name>`, then `refs/tags/<name>`, then `refs/heads/<name>`, then the two remote forms. Tags are rule three and branches are rule four, so the tag wins. Run without `--quiet`, `git rev-parse` prints a warning that the refname is ambiguous before printing the id — and that warning is the only sign anything was decided for you. Adding `--quiet` to make the script tidy removes it. The way out is not to rely on the order: say `refs/heads/dup` or `refs/tags/dup`, or run `git show-ref dup` first and refuse when it returns more than one line.
 ```
 
@@ -604,16 +596,12 @@ explanation: |
 id: rvs-verify-is-not-enough
 question: "A deployment script does `oid=$(git rev-parse --verify \"$input\")` and checks the exit status. Which input gets through and still breaks something downstream?"
 options:
-  - id: a
-    text: "`main:README.md`, which verifies as a blob — `--verify` guarantees that one object exists, not that it is a commit"
+  - text: "`main:README.md`, which verifies as a blob — `--verify` guarantees that one object exists, not that it is a commit"
     correct: true
-  - id: b
-    text: "An empty string, which verifies as `HEAD`"
-  - id: c
-    text: "A branch name containing a slash, which `--verify` accepts but cannot resolve"
-  - id: d
-    text: "A short object id, which `--verify` expands to the wrong object when it is ambiguous"
-explanation: |
+  - text: "An empty string, which verifies as `HEAD`"
+  - text: "A branch name containing a slash, which `--verify` accepts but cannot resolve"
+  - text: "A short object id, which `--verify` expands to the wrong object when it is ambiguous"
+explain: |
   `--verify` checks that exactly one parameter was given and that it names something in the object database. A path expression such as `main:README.md` satisfies both: the blob exists, the id is printed, the status is zero. So does an annotated tag, which returns the tag object rather than the commit it points at — something later in the script then asks for a commit and gets a type error far from the cause. The fix is in the same manual paragraph: add the peeling operator and ask for what you need, `"$input^{commit}"`. A tag peels through to its commit, a blob fails immediately, and the check now matches the use.
 ```
 
@@ -621,15 +609,11 @@ explanation: |
 id: rvs-one-is-not-a-failure
 question: "A script under `set -e` runs `git diff --quiet` and then interprets the result. It exits silently, printing nothing. Why?"
 options:
-  - id: a
-    text: "`git diff --quiet` exits 1 when there are differences, and under `set -e` a nonzero status outside a condition ends the script before the interpreting line runs"
+  - text: "`git diff --quiet` exits 1 when there are differences, and under `set -e` a nonzero status outside a condition ends the script before the interpreting line runs"
     correct: true
-  - id: b
-    text: "`--quiet` suppresses output, so the script ran to the end and simply printed nothing"
-  - id: c
-    text: "`git diff` exits 1 only when it fails, so the repository must be corrupt"
-  - id: d
-    text: "`set -e` does not apply to Git commands, so something else in the script exited"
-explanation: |
+  - text: "`--quiet` suppresses output, so the script ran to the end and simply printed nothing"
+  - text: "`git diff` exits 1 only when it fails, so the repository must be corrupt"
+  - text: "`set -e` does not apply to Git commands, so something else in the script exited"
+explain: |
   Exit 1 from `git diff --quiet` is the answer to the question, not a failure: 0 means no differences and 1 means there were some. `set -e` cannot tell the two apart, so it treats the answer as an error and ends the script — which looks exactly like a missing tool, since nothing is printed. Exit 128 is the one that really is a failure, and it is what you get for a revision that does not exist. Capture the status into a variable on the line immediately after the command, before anything else can overwrite it, and dispatch with a `case`: zero and one are answers, and everything else is reported and passed outwards.
 ```

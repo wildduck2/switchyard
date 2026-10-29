@@ -510,16 +510,12 @@ solution: |
 id: fib-prerequisite-meaning
 question: "A bundle header contains the line `-b7fc59c… yard: entry 4`. What does it mean?"
 options:
-  - id: a
-    text: "It is a prerequisite: the bundle does not contain that commit and expects the receiving repository to have it already, and the subject is printed so a person can tell what is expected"
+  - text: "It is a prerequisite: the bundle does not contain that commit and expects the receiving repository to have it already, and the subject is printed so a person can tell what is expected"
     correct: true
-  - id: b
-    text: "That commit was removed from the bundle because it was corrupt"
-  - id: c
-    text: "The bundle deletes that commit from the receiving repository when applied"
-  - id: d
-    text: "It is the oldest commit the bundle carries"
-explanation: |
+  - text: "That commit was removed from the bundle because it was corrupt"
+  - text: "The bundle deletes that commit from the receiving repository when applied"
+  - text: "It is the oldest commit the bundle carries"
+explain: |
   Lines in the header that start with a minus sign are the prerequisites — the boundary of the range the bundle was made from. `git bundle verify` reports them as the refs the bundle requires, and a repository missing any of them refuses the bundle with a status of 1. A complete bundle, made with `--all` and no range, has no such lines.
 ```
 
@@ -527,16 +523,12 @@ explanation: |
 id: fib-verify-scope
 question: "`git bundle verify` says a file is okay. What has it actually checked?"
 options:
-  - id: a
-    text: "The header: that the file looks like a bundle, and that every prerequisite is present in the repository you ran it in — the pack is never read, so a truncated bundle still passes"
+  - text: "The header: that the file looks like a bundle, and that every prerequisite is present in the repository you ran it in — the pack is never read, so a truncated bundle still passes"
     correct: true
-  - id: b
-    text: "Every object in the pack, against its checksum"
-  - id: c
-    text: "That the bundle can be cloned, by doing a dry-run clone into a temporary directory"
-  - id: d
-    text: "Nothing beyond the file being readable"
-explanation: |
+  - text: "Every object in the pack, against its checksum"
+  - text: "That the bundle can be cloned, by doing a dry-run clone into a temporary directory"
+  - text: "Nothing beyond the file being readable"
+explain: |
   Verify answers one question — will this bundle apply here — and it needs a repository to answer it, which is why `list-heads` exists for when you only have the file. Integrity is a separate question: cut a bundle short and verify still says okay, while a clone from the same file dies with an early end-of-file. Record a size and a checksum beside a backup, and test a restore.
 ```
 
@@ -544,16 +536,12 @@ explanation: |
 id: fib-selectors
 question: "You bundle a repository with `--branches` instead of `--all`. What is missing from the file?"
 options:
-  - id: a
-    text: "The tags and `HEAD` — so a clone from it has the branches but no tags, and nothing recorded about which branch to check out"
+  - text: "The tags and `HEAD` — so a clone from it has the branches but no tags, and nothing recorded about which branch to check out"
     correct: true
-  - id: b
-    text: "Nothing: `--branches` and `--all` are synonyms"
-  - id: c
-    text: "The commit objects, which `--branches` replaces with prerequisites"
-  - id: d
-    text: "The reflogs, which `--all` includes"
-explanation: |
+  - text: "Nothing: `--branches` and `--all` are synonyms"
+  - text: "The commit objects, which `--branches` replaces with prerequisites"
+  - text: "The reflogs, which `--all` includes"
+explain: |
   `--all` is `--branches` plus `--tags` plus `HEAD`, and the selectors are passed straight to `git rev-list`. Narrowing them is a decision about what the other end will be able to do, so check the result with `git bundle list-heads` rather than trusting the flag you meant to type.
 ```
 
@@ -561,15 +549,11 @@ explanation: |
 id: fib-dated-bundle
 question: "`git bundle create week.bundle --since=2026-09-04T12:00:00+00:00 --all` warns that a branch is excluded by the rev-list options. What happened, and why does it matter?"
 options:
-  - id: a
-    text: "That branch has no commits after the cutoff, so there was nothing to carry for it and the ref was left out — a backup made this way is missing a branch unless you check `list-heads`"
+  - text: "That branch has no commits after the cutoff, so there was nothing to carry for it and the ref was left out — a backup made this way is missing a branch unless you check `list-heads`"
     correct: true
-  - id: b
-    text: "The branch was deleted from the repository by the bundle command"
-  - id: c
-    text: "The branch is older than the bundle format supports"
-  - id: d
-    text: "The warning is cosmetic: the ref is in the bundle but its commits are prerequisites"
-explanation: |
+  - text: "The branch was deleted from the repository by the bundle command"
+  - text: "The branch is older than the bundle format supports"
+  - text: "The warning is cosmetic: the ref is in the bundle but its commits are prerequisites"
+explain: |
   A date is just another `rev-list` restriction. Refs whose history falls entirely outside it have nothing to contribute and are dropped with a warning, and the bundle acquires a prerequisite at the boundary of each ref that survives. Read what went in with `git bundle list-heads` instead of assuming `--all` meant all.
 ```

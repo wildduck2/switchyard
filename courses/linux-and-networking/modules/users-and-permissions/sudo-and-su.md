@@ -697,7 +697,7 @@ options:
     correct: true
   - "You are still learner until you type exit"
   - "su without a dash switches to root"
-explanation: "Without -, su changes the user and sets HOME, USER, LOGNAME and SHELL, and keeps the rest: the directory, PATH and your variables. su - starts amira's login shell, in her home, with her environment."
+explain: "Without -, su changes the user and sets HOME, USER, LOGNAME and SHELL, and keeps the rest: the directory, PATH and your variables. su - starts amira's login shell, in her home, with her environment."
 ```
 
 ```quiz
@@ -709,7 +709,7 @@ options:
     correct: true
   - "Your account is not in the sudo group"
   - "su - only works from a console"
-explanation: "su asks for the target account's password. passwd -S root shows L. Ubuntu gives root's power through sudo, with each person's own password; sudo -i gives a root shell."
+explain: "su asks for the target account's password. passwd -S root shows L. Ubuntu gives root's power through sudo, with each person's own password; sudo -i gives a root shell."
 ```
 
 ```quiz
@@ -721,7 +721,7 @@ options:
   - text: "@includedir skips file names that contain a dot"
     correct: true
   - "The rule must also be in /etc/sudoers"
-explanation: "sudo skips files in sudoers.d whose names contain . or end in ~, which are what editors and package managers leave as backups. Name the file deploy. visudo -c, which lists every file it reads, would not have listed it."
+explain: "sudo skips files in sudoers.d whose names contain . or end in ~, which are what editors and package managers leave as backups. Name the file deploy. visudo -c, which lists every file it reads, would not have listed it."
 ```
 
 ```quiz
@@ -733,7 +733,7 @@ options:
   - text: "Anything: less runs a shell with !, and the shell runs as root"
     correct: true
   - "Nothing, until she types her password"
-explanation: "A program that can start others gives away root. Pagers, editors, find -exec, awk and tar all can. Give access to the logs through a group such as adm, and to edit files, a sudoedit rule."
+explain: "A program that can start others gives away root. Pagers, editors, find -exec, awk and tar all can. Give access to the logs through a group such as adm, and to edit files, a sudoedit rule."
 ```
 
 ```mistakes

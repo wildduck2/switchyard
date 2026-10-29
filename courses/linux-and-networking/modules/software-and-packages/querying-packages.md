@@ -508,7 +508,7 @@ options:
   - "Only root can search for files in `/etc`"
   - "The file was changed after it was installed, so dpkg dropped it"
   - "`dpkg -S` searches only `/usr`"
-explanation: "`base-passwd` ships `/usr/share/base-passwd/passwd.master`, and its `postinst` makes `/etc/passwd` from it. Changed conffiles stay in dpkg's records; this file was never one."
+explain: "`base-passwd` ships `/usr/share/base-passwd/passwd.master`, and its `postinst` makes `/etc/passwd` from it. Changed conffiles stay in dpkg's records; this file was never one."
 ```
 
 ```quiz
@@ -520,7 +520,7 @@ options:
   - "`/bin/ls` is a different program from `/usr/bin/ls`"
   - "dpkg does not search `/bin` without `-a`"
   - "`/bin/ls` was installed by a script"
-explanation: "With the merged `/usr`, `/bin/ls` and `/usr/bin/ls` are one file, reached two ways. dpkg does not resolve links in what you give it."
+explain: "With the merged `/usr`, `/bin/ls` and `/usr/bin/ls` are one file, reached two ways. dpkg does not resolve links in what you give it."
 ```
 
 ```quiz
@@ -532,7 +532,7 @@ options:
   - "`dpkg -L sl`"
   - "`dpkg -S sl`"
   - "`apt policy sl`"
-explanation: "`dpkg -L` knows only installed packages, and `dpkg -S` searches their files. The `.deb` itself lists its files, and `apt-file` can search a repository's file lists without downloading the package."
+explain: "`dpkg -L` knows only installed packages, and `dpkg -S` searches their files. The `.deb` itself lists its files, and `apt-file` can search a repository's file lists without downloading the package."
 ```
 
 ```quiz
@@ -544,7 +544,7 @@ options:
   - "The version Ubuntu released nginx with"
   - "A version still being tested"
   - "The version installed the last time nginx was on this machine"
-explanation: "Every repository's versions get priority 500 by default, so the newest wins. Pinning changes the priorities, and with them the candidate."
+explain: "Every repository's versions get priority 500 by default, so the newest wins. Pinning changes the priorities, and with them the candidate."
 ```
 
 ```quiz
@@ -556,7 +556,7 @@ options:
   - "The packages libsqlite3-0 depends on"
   - "Every package in the lists that mentions sqlite"
   - "The installed versions of libsqlite3-0"
-explanation: "`rdepends` is reverse dependencies: what needs the package. `depends` lists what the package needs, and `--installed` limits either list to packages on the machine."
+explain: "`rdepends` is reverse dependencies: what needs the package. `depends` lists what the package needs, and `--installed` limits either list to packages on the machine."
 ```
 
 ```quiz
@@ -568,7 +568,7 @@ options:
   - "`apt show nano`"
   - "`apt-cache search nano`"
   - "`apt-cache depends nano`"
-explanation: "`dpkg -s` reads dpkg's status record of the installed package. `apt show` shows the candidate from the lists, which is the installed version only when nothing newer is in them."
+explain: "`dpkg -s` reads dpkg's status record of the installed package. `apt show` shows the candidate from the lists, which is the installed version only when nothing newer is in them."
 ```
 
 ```task

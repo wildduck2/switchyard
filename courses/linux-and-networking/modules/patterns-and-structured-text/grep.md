@@ -407,7 +407,7 @@ options:
     correct: true
   - "0"
   - "The line itself, once"
-explanation: "-c counts matching lines, not matches. grep -o GET access.log | wc -l counts the matches: 3."
+explain: "-c counts matching lines, not matches. grep -o GET access.log | wc -l counts the matches: 3."
 ```
 
 ```quiz
@@ -419,7 +419,7 @@ options:
   - text: "2, because there was an error"
     correct: true
   - "It depends on the order of the files"
-explanation: "An error makes the status 2 whatever was found, and -s only hides the message. With -q, a match makes it 0 even with the error."
+explain: "An error makes the status 2 whatever was found, and -s only hides the message. With -q, a match makes it 0 even with the error."
 ```
 
 ```quiz
@@ -431,7 +431,7 @@ options:
   - text: "grep -r -l -w --include='*.conf' Listen /etc"
     correct: true
   - "grep -L -r Listen /etc --include=conf"
-explanation: "-r goes into every directory, --include='*.conf' keeps the files with that ending, -l prints each file's name once and -w keeps Listen a whole word. /etc/*.conf only looks at /etc itself, and grep needs -r to search a directory."
+explain: "-r goes into every directory, --include='*.conf' keeps the files with that ending, -l prints each file's name once and -w keeps Listen a whole word. /etc/*.conf only looks at /etc itself, and grep needs -r to search a directory."
 ```
 
 ```quiz
@@ -443,7 +443,7 @@ options:
   - text: "-F treats each dot as a dot, not any character, and -w stops 10.0.0.1 matching inside 10.0.0.12"
     correct: true
   - "-w makes grep ignore case"
-explanation: "As regular expressions, the dots in an address match any character. -F makes every pattern fixed text, and -w needs a non-word character or the line's edge on both sides of the match."
+explain: "As regular expressions, the dots in an address match any character. -F makes every pattern fixed text, and -w needs a non-word character or the line's edge on both sides of the match."
 ```
 
 ```quiz
@@ -455,7 +455,7 @@ options:
     correct: true
   - "grep could not open cache.db"
   - "cache.db matched only because -r was given"
-explanation: "A file with NUL bytes in it counts as binary. grep reports that it matches instead of printing lines full of control characters. -I skips binary files and -a treats them as text."
+explain: "A file with NUL bytes in it counts as binary. grep reports that it matches instead of printing lines full of control characters. -I skips binary files and -a treats them as text."
 ```
 
 ```mistakes

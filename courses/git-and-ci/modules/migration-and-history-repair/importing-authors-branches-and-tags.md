@@ -745,16 +745,12 @@ solution: |
 id: iab-why-the-branch-map
 question: "`git check-ref-format \"refs/heads/rel 1.0\"` prints nothing and exits 1, while `refs/heads/release-1.0` exits 0. Why does a conversion run that check before it writes a single object?"
 options:
-  - id: a
-    text: "A ref name may not contain a space, so the old name cannot survive; the replacement is a decision for the people who use the branch, and it belongs in a map agreed before the import rather than in a tool's guess half way through one"
+  - text: "A ref name may not contain a space, so the old name cannot survive; the replacement is a decision for the people who use the branch, and it belongs in a map agreed before the import rather than in a tool's guess half way through one"
     correct: true
-  - id: b
-    text: "The check warms Git's ref cache so that the import can create refs faster"
-  - id: c
-    text: "fast-import would accept the name and create the branch, so the check exists only to produce a warning for the log"
-  - id: d
-    text: "The check converts the name into a legal one, and its exit status says whether a conversion was needed"
-explanation: |
+  - text: "The check warms Git's ref cache so that the import can create refs faster"
+  - text: "fast-import would accept the name and create the branch, so the check exists only to produce a warning for the log"
+  - text: "The check converts the name into a legal one, and its exit status says whether a conversion was needed"
+explain: |
   `git check-ref-format` is a validator and nothing else: it prints nothing, and its exit status is the whole answer. Space is one of the characters rule 4 forbids anywhere in a ref name, along with control characters, tilde, caret and colon. Finding that out before the conversion turns it into a question for the team that is leaving — is this branch `release-1.0`, or something else they would rather call it — and the answer goes in `branches.map`. Finding it out during the conversion leaves you with a half-written import and a decision to make in a hurry.
 ```
 
@@ -762,16 +758,12 @@ explanation: |
 id: iab-author-vs-committer
 question: "In the converted repository every commit has a different author but the same committer, `Import <import@example.invalid>`. Is that right, and why?"
 options:
-  - id: a
-    text: "Yes: the author is the person the old system recorded, and the committer is the conversion that created these objects — two separate fields for two separate facts"
+  - text: "Yes: the author is the person the old system recorded, and the committer is the conversion that created these objects — two separate fields for two separate facts"
     correct: true
-  - id: b
-    text: "No: both fields should carry the mapped identity, and a differing committer means the author map was applied to only one of them"
-  - id: c
-    text: "Yes, but only because fast-import cannot set a per-commit committer; a real conversion would make them match"
-  - id: d
-    text: "No: the committer should be the person running the import, under their own account, so that the history records who was at the keyboard"
-explanation: |
+  - text: "No: both fields should carry the mapped identity, and a differing committer means the author map was applied to only one of them"
+  - text: "Yes, but only because fast-import cannot set a per-commit committer; a real conversion would make them match"
+  - text: "No: the committer should be the person running the import, under their own account, so that the history records who was at the keyboard"
+explain: |
   A commit records two identities with two dates, and a conversion is the clearest case for them being different. The author is a fact about the old history and has to be preserved exactly; the committer is a fact about these objects, which were made today by a conversion. Checking the two separately catches the two opposite mistakes — putting the operator in the author field throws the old authorship away, and putting the old author in the committer field claims the departing team performed an import they have never heard of. The committer identity can be any identity the conversion agrees on; what matters is that it is the conversion's, and that it is the same on every commit so the import is recognisable later.
 ```
 
@@ -779,16 +771,12 @@ explanation: |
 id: iab-unmapped-ids
 question: "The unmapped run produces commits with the same messages, the same trees and the same dates as the mapped one, and yet not a single object id matches. What does that tell a migration plan?"
 options:
-  - id: a
-    text: "The author line is part of the bytes a commit's id is the hash of, so correcting identities after an import is not a field edit — it rewrites every commit from the first changed one onwards, and every tag and branch that pointed at them"
+  - text: "The author line is part of the bytes a commit's id is the hash of, so correcting identities after an import is not a field edit — it rewrites every commit from the first changed one onwards, and every tag and branch that pointed at them"
     correct: true
-  - id: b
-    text: "The ids differ because the two imports ran at different times, and re-running the mapped conversion would reproduce the unmapped ids"
-  - id: c
-    text: "Object ids are allocated in sequence by each repository, so two repositories never agree on them regardless of content"
-  - id: d
-    text: "Only the commit ids differ; the tree and blob ids are the same, which means an identity fix touches nothing that anybody has cloned"
-explanation: |
+  - text: "The ids differ because the two imports ran at different times, and re-running the mapped conversion would reproduce the unmapped ids"
+  - text: "Object ids are allocated in sequence by each repository, so two repositories never agree on them regardless of content"
+  - text: "Only the commit ids differ; the tree and blob ids are the same, which means an identity fix touches nothing that anybody has cloned"
+explain: |
   A commit object is a short text — the tree, the parents, the author line, the committer line and the message — and its id is the hash of that text. Change one address in it and the commit is a different object, which makes its child a different object, all the way to the tip. Trees and blobs are untouched, which is exactly why the content looks identical, but every ref anybody has fetched now names an object that is about to be replaced. Deciding the author map before the import costs an afternoon of asking people for their address; deciding it afterwards costs a coordinated rewrite of a repository other people have already cloned.
 ```
 
@@ -796,15 +784,11 @@ explanation: |
 id: iab-counting-the-payload
 question: "The converter's `data` helper appends a newline to the text, counts the bytes of the result with `len(payload.encode())`, and writes that count. Why bytes rather than characters, and why is the newline at the end of the `data` line itself not counted?"
 options:
-  - id: a
-    text: "The count is a byte count, so one non-ASCII character in a name or message would make a character count too small and leave the reader parsing content as commands; the LF after the count is the command line's own terminator, which is syntax rather than payload"
+  - text: "The count is a byte count, so one non-ASCII character in a name or message would make a character count too small and leave the reader parsing content as commands; the LF after the count is the command line's own terminator, which is syntax rather than payload"
     correct: true
-  - id: b
-    text: "Characters and bytes are the same here, and the LF is excluded only so that the count matches what `wc -c` reports for the file"
-  - id: c
-    text: "fast-import re-encodes the payload itself, so the count is advisory and any value within a few bytes is accepted"
-  - id: d
-    text: "The count must exclude every newline in the payload, which is why the helper adds one and then leaves it out of the total"
-explanation: |
+  - text: "Characters and bytes are the same here, and the LF is excluded only so that the count matches what `wc -c` reports for the file"
+  - text: "fast-import re-encodes the payload itself, so the count is advisory and any value within a few bytes is accepted"
+  - text: "The count must exclude every newline in the payload, which is why the helper adds one and then leaves it out of the total"
+explain: |
   The reader takes exactly as many bytes as the count says and then expects the next command. A count that is one too small leaves a stray byte where a command should be and the import fails, or worse, succeeds strangely; a count that is too large swallows the next command. Python's `len` on a string counts characters, so an accented letter in an author's name or a message would be counted once and written as two bytes — hence the `encode`. The trailing newline the helper adds is part of the content, as any text file's last line should be, and the count covers it. The LF that ends `data 16` is punctuation in the stream's grammar, not content, which is why the manual excludes it.
 ```

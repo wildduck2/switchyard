@@ -342,7 +342,7 @@ options:
   - text: "Runs a command called name, with = and ana as its arguments"
     correct: true
   - "Compares name with ana"
-explanation: "An assignment has no spaces around =. With them, the first word is a command name, and Bash says name: command not found."
+explain: "An assignment has no spaces around =. With them, the first word is a command name, and Bash says name: command not found."
 ```
 
 ```quiz
@@ -354,7 +354,7 @@ options:
     correct: true
   - "An error: stage is not set"
   - "stage"
-explanation: "A child gets the environment, and stage is not in it until export stage. Then the script would print test."
+explain: "A child gets the environment, and stage is not in it until export stage. Then the script would print test."
 ```
 
 ```quiz
@@ -366,7 +366,7 @@ options:
     correct: true
   - "An error"
   - "prod, but only in new terminals"
-explanation: "The script's environment is its own copy. To change your own shell, source the file instead of running it."
+explain: "The script's environment is its own copy. To change your own shell, source the file instead of running it."
 ```
 
 ```quiz
@@ -379,7 +379,7 @@ options:
   - text: "declare -p"
     correct: true
   - "printenv"
-explanation: "set and declare are builtins and see the shell's own variables. env and printenv are programs, and see only the environment they were given."
+explain: "set and declare are builtins and see the shell's own variables. env and printenv are programs, and see only the environment they were given."
 ```
 
 ```quiz
@@ -391,7 +391,7 @@ options:
   - "Asia/Tokyo, exported"
   - "Asia/Tokyo, not exported"
   - "Unset"
-explanation: "NAME=value before a command puts the variable in that command's environment and leaves the shell as it was."
+explain: "NAME=value before a command puts the variable in that command's environment and leaves the shell as it was."
 ```
 
 ```mistakes

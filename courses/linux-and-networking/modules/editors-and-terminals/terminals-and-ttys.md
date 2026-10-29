@@ -846,7 +846,7 @@ options:
     correct: true
   - "The third virtual console, Ctrl-Alt-F3"
   - "A pipe between two shells"
-explanation: "Opening /dev/ptmx makes a new pair. The program that opened it keeps one end, and the other appears as the next number in /dev/pts, where the shell runs. Virtual consoles are /dev/ttyN and serial ports /dev/ttySN."
+explain: "Opening /dev/ptmx makes a new pair. The program that opened it keeps one end, and the other appears as the next number in /dev/pts, where the shell runs. Virtual consoles are /dev/ttyN and serial ports /dev/ttySN."
 ```
 
 ```quiz
@@ -858,7 +858,7 @@ options:
     correct: true
   - "bash, which edits every line typed in its terminal"
   - "The terminal program in the browser"
-explanation: "With icanon on, the line discipline does the erasing and hands cat the finished line. With stty -icanon, cat would get each key as you typed it, the Backspace too."
+explain: "With icanon on, the line discipline does the erasing and hands cat the finished line. With stty -icanon, cat would get each key as you typed it, the Backspace too."
 ```
 
 ```quiz
@@ -870,7 +870,7 @@ options:
   - text: "The server has no terminfo entry for the type in TERM"
     correct: true
   - "The terminal has too few columns"
-explanation: "ssh passes TERM on, and the server looks it up in its own terminfo. Copy the entry with  infocmp -x | ssh server -- tic -x - , or set TERM to a type it has, such as xterm-256color."
+explain: "ssh passes TERM on, and the server looks it up in its own terminfo. Copy the entry with  infocmp -x | ssh server -- tic -x - , or set TERM to a type it has, such as xterm-256color."
 ```
 
 ```quiz
@@ -882,7 +882,7 @@ options:
     correct: true
   - "Run  stty sane , which switches the character set back"
   - "Press Ctrl-C until the letters come back"
-explanation: "The file switched the terminal to the DEC line-drawing set. The keys still work, and reset sends the terminal a full reset, which switches the set back. stty sane changes the line settings only, not what the terminal draws."
+explain: "The file switched the terminal to the DEC line-drawing set. The keys still work, and reset sends the terminal a full reset, which switches the set back. stty sane changes the line settings only, not what the terminal draws."
 ```
 
 ```mistakes

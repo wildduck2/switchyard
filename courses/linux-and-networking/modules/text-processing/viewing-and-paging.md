@@ -385,7 +385,7 @@ options:
     correct: true
   - "Runs a command called ERROR in the background"
   - "Marks the current line as ERROR"
-explanation: "& filters the lines shown; & and Enter on its own shows them all again. /ERROR jumps to a match and keeps every line."
+explain: "& filters the lines shown; & and Enter on its own shows them all again. /ERROR jumps to a match and keeps every line."
 ```
 
 ```quiz
@@ -397,7 +397,7 @@ options:
     correct: true
   - "tail -n 0 app.log"
   - "cat app.log"
-explanation: "tail -f follows the file it opened, which is now app.log.1. tail -F follows the name, and reopens it when another file takes it."
+explain: "tail -f follows the file it opened, which is now app.log.1. tail -F follows the name, and reopens it when another file takes it."
 ```
 
 ```quiz
@@ -409,7 +409,7 @@ options:
     correct: true
   - "od adds two bytes for the line ending"
   - "It is the number of lines"
-explanation: "od prints offsets in octal unless -A says otherwise; -A d prints them in decimal. The last line is the offset just past the last byte, which is the file's length."
+explain: "od prints offsets in octal unless -A says otherwise; -A d prints them in decimal. The last line is the offset just past the last byte, which is the file's length."
 ```
 
 ```quiz
@@ -421,7 +421,7 @@ options:
     correct: true
   - "nl -s a notes.txt"
   - "tac -n notes.txt"
-explanation: "nl numbers only lines with text on them by default; -b a numbers all of them, as cat -n does. -s sets what goes between the number and the line."
+explain: "nl numbers only lines with text on them by default; -b a numbers all of them, as cat -n does. -s sets what goes between the number and the line."
 ```
 
 ```mistakes

@@ -526,7 +526,7 @@ options:
     correct: true
   - "awk -F ' ' '{ print $1 }'"
   - "cut -f 2"
-explanation: "awk's default splitting takes any run of blanks as one separator and ignores blanks at the ends. cut -d ' ' sees an empty field between each pair of spaces, and cut -f 2 splits at tabs."
+explain: "awk's default splitting takes any run of blanks as one separator and ignores blanks at the ends. cut -d ' ' sees an empty field between each pair of spaces, and cut -f 2 splits at tabs."
 ```
 
 ```quiz
@@ -538,7 +538,7 @@ options:
   - text: "9% is not a number, so the comparison is between the strings \"9%\" and \"80\", and 9 comes after 8"
     correct: true
   - "> compares lengths"
-explanation: "A field is compared as a number only when it looks like one. $5 + 0 > 80 turns 9% into 9 and 100% into 100 before comparing."
+explain: "A field is compared as a number only when it looks like one. $5 + 0 > 80 turns 9% into 9 and 100% into 100 before comparing."
 ```
 
 ```quiz
@@ -550,7 +550,7 @@ options:
   - text: "Every line except the first"
     correct: true
   - "Nothing, because there is no action"
-explanation: "A rule with no action prints the lines its pattern is true for, and NR > 1 is true on line 2 and later."
+explain: "A rule with no action prints the lines its pattern is true for, and NR > 1 is true on line 2 and later."
 ```
 
 ```quiz
@@ -562,7 +562,7 @@ options:
     correct: true
   - ",a,b,c"
   - "a b c,"
-explanation: "print alone prints $0 as it was read. OFS goes between the values of print a, b and into $0 when a field is assigned, so { $1 = $1; print } prints a,b,c."
+explain: "print alone prints $0 as it was read. OFS goes between the values of print a, b and into $0 when a field is assigned, so { $1 = $1; print } prints a,b,c."
 ```
 
 ```quiz
@@ -574,7 +574,7 @@ options:
   - "The file is empty"
   - "awk cannot count in END"
   - "n++ is not valid awk"
-explanation: "An unset variable is 0 as a number and empty as a string. print n + 0 prints 0 instead."
+explain: "An unset variable is 0 as a number and empty as a string. print n + 0 prints 0 instead."
 ```
 
 ```mistakes

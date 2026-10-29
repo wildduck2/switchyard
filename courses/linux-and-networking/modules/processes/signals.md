@@ -522,7 +522,7 @@ options:
     correct: true
   - "`KILL`, which ends it at once"
   - "`HUP`, which makes it read its configuration again"
-explanation: "`kill` sends `TERM` by default. `KILL` is `kill -9` or `kill -KILL`, and only when you ask for it."
+explain: "`kill` sends `TERM` by default. `KILL` is `kill -9` or `kill -KILL`, and only when you ask for it."
 ```
 
 ```quiz
@@ -533,7 +533,7 @@ options:
     correct: true
   - "`TERM` and `INT`"
   - "`HUP` and `QUIT`"
-explanation: "The kernel always acts on `KILL` and `STOP` itself. `TERM`, `INT`, `HUP` and `QUIT` can all be caught or ignored, as `catcher.sh` ignored `INT`."
+explain: "The kernel always acts on `KILL` and `STOP` itself. `TERM`, `INT`, `HUP` and `QUIT` can all be caught or ignored, as `catcher.sh` ignored `INT`."
 ```
 
 ```quiz
@@ -544,7 +544,7 @@ options:
     correct: true
   - "`backup.sh` failed with its own error number 143"
   - "`backup.sh` ran for 143 seconds and timed out"
-explanation: "A status over 128 is what the shell reports when a signal ended the command: 128 plus the signal's number. `kill -l 143` prints `TERM`. A program could exit with 143 by itself, but by convention none does."
+explain: "A status over 128 is what the shell reports when a signal ended the command: 128 plus the signal's number. `kill -l 143` prints `TERM`. A program could exit with 143 by itself, but by convention none does."
 ```
 
 ```quiz
@@ -555,7 +555,7 @@ options:
     correct: true
   - "Sends signal 0, which ends the process quietly"
   - "Lists the signals process 4120 catches"
-explanation: "Signal 0 is not delivered. `kill` only checks that the PID exists and that you have the right to signal it, which makes `kill -0` a test for a running process."
+explain: "Signal 0 is not delivered. `kill` only checks that the PID exists and that you have the right to signal it, which makes `kill -0` a test for a running process."
 ```
 
 ```quiz
@@ -566,7 +566,7 @@ options:
     correct: true
   - "`KILL` only works after a `TERM` has been sent"
   - "`TERM` is faster than `KILL`"
-explanation: "A program can catch `TERM` and end properly. `KILL` cannot be caught, so nothing of the program's own runs, and `tidy.sh` left its lock behind."
+explain: "A program can catch `TERM` and end properly. `KILL` cannot be caught, so nothing of the program's own runs, and `tidy.sh` left its lock behind."
 ```
 
 ```mistakes

@@ -577,7 +577,7 @@ options:
     correct: true
   - "The last line for each value of the first field"
   - "Each value of the first field, sorted"
-explanation: "seen[$1]++ gives 0 the first time a value is seen and then a larger number, so ! is true only on its first line. Nothing is sorted."
+explain: "seen[$1]++ gives 0 the first time a value is seen and then a larger number, so ! is true only on its first line. Nothing is sorted."
 ```
 
 ```quiz
@@ -589,7 +589,7 @@ options:
     correct: true
   - "== assigns in awk"
   - "length(a) counts from 0"
-explanation: "Any reference to an element creates it with an empty value. The in operator is the one test that does not."
+explain: "Any reference to an element creates it with an empty value. The in operator is the one test that does not."
 ```
 
 ```quiz
@@ -601,7 +601,7 @@ options:
   - text: "ab    |  3.14|"
     correct: true
   - "ab|3.14|"
-explanation: "%-6s pads the string to 6 columns on the right. %6.2f gives two digits after the point and pads the number to 6 columns on the left."
+explain: "%-6s pads the string to 6 columns on the right. %6.2f gives two digits after the point and pads the number to 6 columns on the left."
 ```
 
 ```quiz
@@ -613,7 +613,7 @@ options:
   - text: "> after print is a redirection, so 5 went into a file called 3"
     correct: true
   - "awk needs a newline after BEGIN"
-explanation: "In a print statement, > starts a redirection. print (5 > 3) prints the comparison, 1."
+explain: "In a print statement, > starts a redirection. print (5 > 3) prints the comparison, 1."
 ```
 
 ```quiz
@@ -625,7 +625,7 @@ options:
     correct: true
   - "gawk drops the accent"
   - "mawk counts from 0"
-explanation: "gawk counts characters in a UTF-8 locale. mawk always counts bytes, as gawk does with LC_ALL=C or -b."
+explain: "gawk counts characters in a UTF-8 locale. mawk always counts bytes, as gawk does with LC_ALL=C or -b."
 ```
 
 ```mistakes

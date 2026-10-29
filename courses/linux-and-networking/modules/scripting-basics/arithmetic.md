@@ -356,7 +356,7 @@ options:
     correct: true
   - "2, an error"
   - "It depends on set -e"
-explanation: "(( )) gives status 1 when the result is 0. n++ gives the value before adding, which was 0. (( ++n )) gives 1, and status 0."
+explain: "(( )) gives status 1 when the result is 0. n++ gives the value before adding, which was 0. (( ++n )) gives 1, and status 0."
 ```
 
 ```quiz
@@ -368,7 +368,7 @@ options:
     correct: true
   - "echo $(( part / (total * 100) ))"
   - "echo $(( (part / total) * 100 ))"
-explanation: "Division keeps only the whole part, so 37 / 120 is 0. Multiplying by 100 first keeps the digits: 3700 / 120 is 30."
+explain: "Division keeps only the whole part, so 37 / 120 is 0. Multiplying by 100 first keeps the digits: 3700 / 120 is 30."
 ```
 
 ```quiz
@@ -380,7 +380,7 @@ options:
     correct: true
   - "3.50"
   - "An error, since bc needs -l"
-explanation: "scale starts at 0, so bc keeps no decimal places. scale=2 or bc -l gives 3.50."
+explain: "scale starts at 0, so bc keeps no decimal places. scale=2 or bc -l gives 3.50."
 ```
 
 ```quiz
@@ -392,7 +392,7 @@ options:
   - text: "echo $(( 10#$m + 1 ))"
     correct: true
   - "echo $(( m ))1"
-explanation: "A leading 0 means octal, and 9 is not an octal digit, so the first is an error. 10# reads 09 in base 10."
+explain: "A leading 0 means octal, and 9 is not an octal digit, so the first is an error. 10# reads 09 in base 10."
 ```
 
 ```quiz
@@ -404,7 +404,7 @@ options:
   - "9, 10 and 11 on one line"
   - "9 and 11"
   - "Only 9, since -w is the width"
-explanation: "-w pads every number with zeros to the width of the widest, here two digits."
+explain: "-w pads every number with zeros to the width of the widest, here two digits."
 ```
 
 ```mistakes

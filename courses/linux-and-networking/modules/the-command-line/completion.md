@@ -166,7 +166,7 @@ options:
   - "cat notes-may.txt, with a space after it"
   - "cat no, with the two names listed under it"
   - "cat notes-june.txt notes-may.txt"
-explanation: "Tab writes as far as the names agree, notes-, and adds no space, because the word is not finished. The next Tab has nothing to add; the one after lists both names. Alt-* would write both names on the line."
+explain: "Tab writes as far as the names agree, notes-, and adds no space, because the word is not finished. The next Tab has nothing to add; the one after lists both names. Alt-* would write both names on the line."
 ```
 
 ## Tab's settings
@@ -510,7 +510,7 @@ options:
   - "small and gr"
   - "pack and gr"
   - "gr and pack"
-explanation: "$2 is the word being completed, gr, and $3 is the word before it, small. $1 is the command's name, pack. COMP_CWORD is 2, and COMP_WORDS is (pack small gr)."
+explain: "$2 is the word being completed, gr, and $3 is the word before it, small. $1 is the command's name, pack. COMP_CWORD is 2, and COMP_WORDS is (pack small gr)."
 ```
 
 ```quiz
@@ -522,7 +522,7 @@ options:
   - "complete -f -X '*.pdf' view"
   - "complete -W '*.pdf' view"
   - "compgen -f -X '!*.pdf' view"
-explanation: "-X removes the names that match its pattern, and the ! in front turns it round: it removes the ones that do not match. Without the !, it removes the PDFs. -W does not expand globs, so it offers the text *.pdf itself, and compgen prints matches once instead of setting a rule."
+explain: "-X removes the names that match its pattern, and the ! in front turns it round: it removes the ones that do not match. Without the !, it removes the PDFs. -W does not expand globs, so it offers the text *.pdf itself, and compgen prints matches once instead of setting a rule."
 ```
 
 ```mistakes

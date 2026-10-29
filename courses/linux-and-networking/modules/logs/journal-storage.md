@@ -406,7 +406,7 @@ options:
   - "`persistent` keeps the journal in memory"
   - "The main file wins over the drop-in"
   - "journald needs a reboot to read its settings"
-explanation: "journald starts in `/run` because `/var` may not be ready, and moves to the disk on a flush. At boot, `systemd-journal-flush.service` asks for it; after a restart with a journal in `/run`, you ask."
+explain: "journald starts in `/run` because `/var` may not be ready, and moves to the disk on a flush. At boot, `systemd-journal-flush.service` asks for it; after a restart with a journal in `/run`, you ask."
 ```
 
 ```quiz
@@ -418,7 +418,7 @@ options:
   - "Set `SystemMaxUse=` higher"
   - "Run `journalctl --rotate` before each shutdown"
   - "Set `ForwardToSyslog=yes`"
-explanation: "`auto` keeps the journal on the disk only if `/var/log/journal` exists, and in memory otherwise. `persistent` makes the folder itself."
+explain: "`auto` keeps the journal on the disk only if `/var/log/journal` exists, and in memory otherwise. `persistent` makes the folder itself."
 ```
 
 ```quiz
@@ -430,7 +430,7 @@ options:
   - "1G: the main file wins"
   - "The smaller of the two, for safety"
   - "Neither: two settings are an error"
-explanation: "The main file is read first, then the drop-ins in the order of their names. `systemd-analyze cat-config systemd/journald.conf` shows the order."
+explain: "The main file is read first, then the drop-ins in the order of their names. `systemd-analyze cat-config systemd/journald.conf` shows the order."
 ```
 
 ```quiz
@@ -442,7 +442,7 @@ options:
   - "The vacuum runs later, at night"
   - "`--vacuum-size` counts compressed sizes"
   - "The journal on the disk is never vacuumed, only the one in `/run`"
-explanation: "The active files are never deleted. `journalctl --rotate` archives them first, and the vacuum can then delete them too."
+explain: "The active files are never deleted. `journalctl --rotate` archives them first, and the vacuum can then delete them too."
 ```
 
 ```quiz
@@ -454,7 +454,7 @@ options:
   - "It is a hash that proves the message was not changed"
   - "It is the sender's process ID"
   - "It marks the line the terminal's cursor was on"
-explanation: "A program that ships the journal elsewhere keeps the last cursor it sent, and starts from it next time, with no message lost or sent twice. `--cursor-file` keeps it in a file for you."
+explain: "A program that ships the journal elsewhere keeps the last cursor it sent, and starts from it next time, with no message lost or sent twice. `--cursor-file` keeps it in a file for you."
 ```
 
 ```quiz
@@ -466,7 +466,7 @@ options:
   - "`journalctl -b -1`"
   - "`cat /mnt/var/log/journal/*/system.journal`"
   - "`journalctl --machine=/mnt`"
-explanation: "`-D` reads the journal files in a folder, and `--root=/mnt` does the same from the disk's root. `journalctl` alone reads the machine it runs on, and the files are binary, so `cat` shows little."
+explain: "`-D` reads the journal files in a folder, and `--root=/mnt` does the same from the disk's root. `journalctl` alone reads the machine it runs on, and the files are binary, so `cat` shows little."
 ```
 
 ```task

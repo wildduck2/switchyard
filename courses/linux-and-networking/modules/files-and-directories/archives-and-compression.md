@@ -1126,7 +1126,7 @@ options:
   - "notes.txt  notes.txt.gz"
   - "notes.txt, now compressed in place"
   - "notes.gz"
-explanation: "gzip, bzip2 and xz replace the file with the compressed one, unless -k keeps the original. zstd is the one that keeps it without being asked."
+explain: "gzip, bzip2 and xz replace the file with the compressed one, unless -k keeps the original. zstd is the one that keeps it without being asked."
 ```
 
 ```quiz
@@ -1138,7 +1138,7 @@ options:
   - "A gzip-compressed tar archive"
   - "Nothing: tar refuses the .gz name without -z"
   - "A gzip file of docs with no tar inside"
-explanation: "The name does not compress anything. -z compresses with gzip, and -a picks the compressor from the name. file backup.tar.gz says POSIX tar archive."
+explain: "The name does not compress anything. -z compresses with gzip, and -a picks the compressor from the name. file backup.tar.gz says POSIX tar archive."
 ```
 
 ```quiz
@@ -1150,7 +1150,7 @@ options:
   - "/opt/app/app-2.1/bin/app and /opt/app/app-2.1/README"
   - "/opt/app/app and /opt/app/README"
   - "app-2.1/bin/app and app-2.1/README in the current directory"
-explanation: "-C changes into /opt/app first, and --strip-components=1 drops the first part of each name, app-2.1/, as it extracts."
+explain: "-C changes into /opt/app first, and --strip-components=1 drops the first part of each name, app-2.1/, as it extracts."
 ```
 
 ```mistakes

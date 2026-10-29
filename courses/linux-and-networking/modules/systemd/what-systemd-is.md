@@ -456,7 +456,7 @@ options:
   - "None: the daemon has no parent until it exits"
   - "The shell that started the parent"
   - "systemd-journald, which collects every service's output"
-explanation: "The kernel makes process 1 the parent of every orphan, and process 1 reaps it, so no orphan is left a zombie for long."
+explain: "The kernel makes process 1 the parent of every orphan, and process 1 reaps it, so no orphan is left a zombie for long."
 ```
 
 ```quiz
@@ -468,7 +468,7 @@ options:
   - "The service crashed, and systemd will restart it"
   - "The service's program runs, and its main process exited and left a child"
   - "The service was stopped by an administrator"
-explanation: "`exited` is the SUB state of a service whose program has finished; ACTIVE stays `active` because what it did is still in effect. A crash would make it `failed`."
+explain: "`exited` is the SUB state of a service whose program has finished; ACTIVE stays `active` because what it did is still in effect. A crash would make it `failed`."
 ```
 
 ```quiz
@@ -480,7 +480,7 @@ options:
   - "The unit is disabled, so it cannot start until it is enabled"
   - "The unit file has a setting systemd cannot read"
   - "The unit has no `[Install]` section"
-explanation: "A disabled unit can still be started by hand; only a masked one cannot. A file systemd could not use is `bad-setting` or `error`, and a file with no `[Install]` section is `static`."
+explain: "A disabled unit can still be started by hand; only a masked one cannot. A file systemd could not use is `bad-setting` or `error`, and a file with no `[Install]` section is `static`."
 ```
 
 ```quiz
@@ -492,7 +492,7 @@ options:
   - "It starts at every boot, as every static unit does"
   - "It never starts until someone enables it"
   - "cron starts it"
-explanation: "A static unit has no `[Install]` section, so it cannot be enabled. It runs when a timer, a socket, or another unit's dependency asks for it."
+explain: "A static unit has no `[Install]` section, so it cannot be enabled. It runs when a timer, a socket, or another unit's dependency asks for it."
 ```
 
 ```quiz
@@ -504,7 +504,7 @@ options:
   - "It runs now, and will not start at the next boot"
   - "It is enabled, and the preset will disable it at the next boot"
   - "Its file is broken, so its state and preset disagree"
-explanation: "STATE is what the links on disk say now. PRESET is what `systemctl preset` would make it, from the rules in the `system-preset` folders."
+explain: "STATE is what the links on disk say now. PRESET is what `systemctl preset` would make it, from the rules in the `system-preset` folders."
 ```
 
 ```quiz
@@ -516,7 +516,7 @@ options:
   - "fstrim made the boot 3s slower, and should be disabled"
   - "critical-chain hides units that took more than a second"
   - "fstrim started after the boot finished, so blame counts it twice"
-explanation: "systemd starts units side by side. blame sorts by how long each took; only the chain the default target waited on made the boot slower."
+explain: "systemd starts units side by side. blame sorts by how long each took; only the chain the default target waited on made the boot slower."
 ```
 
 ```task

@@ -561,16 +561,12 @@ solution: |
 id: limits-green-and-skipped
 question: "A local run of a five-job workflow exits zero. One of the five asked for `runs-on: windows-latest`, and the log holds a line about an unsupported platform. What has the green status established, and what would the hosted service have done?"
 options:
-  - id: a
-    text: "That four jobs passed and one never ran: locally an unplaceable job is skipped and does not affect the status, while on the service it is queued until the run times out"
+  - text: "That four jobs passed and one never ran: locally an unplaceable job is skipped and does not affect the status, while on the service it is queued until the run times out"
     correct: true
-  - id: b
-    text: "That all five jobs passed, since a runner that cannot be found is substituted with the default Linux image"
-  - id: c
-    text: "Nothing at all, because a run containing a skipped job reports a neutral status rather than success"
-  - id: d
-    text: "That four jobs passed and the fifth failed, which the exit status reflects as a warning rather than an error"
-explanation: |
+  - text: "That all five jobs passed, since a runner that cannot be found is substituted with the default Linux image"
+  - text: "Nothing at all, because a run containing a skipped job reports a neutral status rather than success"
+  - text: "That four jobs passed and the fifth failed, which the exit status reflects as a warning rather than an error"
+explain: |
   A skipped job is the most expensive kind of silence in CI, because it looks exactly like a pass. Locally a `runs-on` label with no platform mapping produces one line of log and no effect on the exit status, so a workflow whose only real work happens on a platform you cannot run comes back green having done nothing. On the hosted service the same mistake behaves differently and no better: the job is queued, waiting for a runner that will never claim it, and the run eventually hits its timeout — a failure that arrives hours later and names a timeout rather than a typo. The practical defence is to count, not to glance: check that the number of jobs that succeeded is the number you expected, and treat the skip line as an error in anything automated. The exit status answers "did anything fail?", which is a weaker question than "did everything run?", and only the second one is what you wanted to ask.
 ```
 
@@ -578,16 +574,12 @@ explanation: |
 id: limits-what-dryrun-skips
 question: "A step is to be checked with `act --dryrun` before anyone lets it near real data. The runner's default platform is the machine itself rather than a container image. What does the dry run do?"
 options:
-  - id: a
-    text: "It skips container creation, which on this platform means nothing to skip, so the step executes and whatever it writes stays written"
+  - text: "It skips container creation, which on this platform means nothing to skip, so the step executes and whatever it writes stays written"
     correct: true
-  - id: b
-    text: "It parses the workflow and prints the plan without executing any step, since that is what the flag is for"
-  - id: c
-    text: "It executes the step with every command replaced by a no-op, so nothing happens but the step's structure is exercised"
-  - id: d
-    text: "It refuses to run at all without an image, because a dry run is defined in terms of the container it would have created"
-explanation: |
+  - text: "It parses the workflow and prints the plan without executing any step, since that is what the flag is for"
+  - text: "It executes the step with every command replaced by a no-op, so nothing happens but the step's structure is exercised"
+  - text: "It refuses to run at all without an image, because a dry run is defined in terms of the container it would have created"
+explain: |
   The flag's own help says `disable container creation, validates only workflow correctness` — and the first half of that is the whole of its behaviour. Container creation is what gets skipped; the runner's step executor is not what gets skipped. On a platform mapped to an image there is a container to create, so skipping it leaves nowhere for the step to run and nothing of yours executes. On a platform mapped to the machine, there was never a container in the plan, so the dry run removes nothing and the step runs with your user's permissions, writing to any absolute path it names. Two habits follow: pass an image when you want a dry run to be dry, and never use `--dryrun` as the safety check before a step that deletes, publishes or notifies. For the question "is this workflow well formed?" a static checker is both safer and more informative; for "what would this do?", reading the step is the only honest answer.
 ```
 
@@ -595,16 +587,12 @@ explanation: |
 id: limits-untriggered
 question: "A workflow with `on: push: branches: [release]` and a path filter runs perfectly under a local runner but has never once started on the hosted service. Why can the local runs not find the problem?"
 options:
-  - id: a
-    text: "A local runner selects workflows by event name alone: branch, path, tag and type filters are never evaluated, so a filter that can never match still runs locally"
+  - text: "A local runner selects workflows by event name alone: branch, path, tag and type filters are never evaluated, so a filter that can never match still runs locally"
     correct: true
-  - id: b
-    text: "The filters are evaluated, but only when an event payload is supplied, and a run without one bypasses them"
-  - id: c
-    text: "The filters are evaluated locally against the checked-out branch, so the problem must be in the service's branch protection rather than the workflow"
-  - id: d
-    text: "Local runs apply the filters and report a skipped workflow, which is easy to miss among the other jobs"
-explanation: |
+  - text: "The filters are evaluated, but only when an event payload is supplied, and a run without one bypasses them"
+  - text: "The filters are evaluated locally against the checked-out branch, so the problem must be in the service's branch protection rather than the workflow"
+  - text: "Local runs apply the filters and report a skipped workflow, which is easy to miss among the other jobs"
+explain: |
   The only selection a local runner makes is the event's name: ask it for `pull_request` and a workflow that declares only `push` is not listed, and that is the end of its filtering. Everything inside the `on:` block — `branches`, `branches-ignore`, `paths`, `paths-ignore`, `tags`, `types` — is ignored, with or without an event payload, so a filter that could never match any real push runs happily on your machine. That makes "why did my workflow not trigger?" the one question local execution is structurally unable to answer, and it is the most common question there is. It is also the quietest failure in the system: no run means no log, no annotation and no notification, so nothing arrives to tell you anything is wrong. Trigger blocks have to be tested where they are evaluated — a scratch branch, a throwaway tag, a draft pull request — and a static checker is worth running first, since it at least catches a filter that is misspelled or malformed.
 ```
 
@@ -612,15 +600,11 @@ explanation: |
 id: limits-token-and-permissions
 question: "A job declares `permissions: {}` and reads `secrets.GITHUB_TOKEN`. Locally the value is empty until a token is passed on the command line, after which the job reads it in full. What does that say about testing authorization locally?"
 options:
-  - id: a
-    text: "It cannot be tested: no token is minted and `permissions:` is not enforced, so the job gets whatever you supply regardless of what it declared"
+  - text: "It cannot be tested: no token is minted and `permissions:` is not enforced, so the job gets whatever you supply regardless of what it declared"
     correct: true
-  - id: b
-    text: "It can be tested as long as a real token with the same scopes is supplied, since the runner applies the declared permissions to whatever it is given"
-  - id: c
-    text: "It is tested implicitly, because a job that declares no permissions and still succeeds proves it needs none"
-  - id: d
-    text: "It cannot be tested locally, but a dry run reports which permissions each step would require"
-explanation: |
+  - text: "It can be tested as long as a real token with the same scopes is supplied, since the runner applies the declared permissions to whatever it is given"
+  - text: "It is tested implicitly, because a job that declares no permissions and still succeeds proves it needs none"
+  - text: "It cannot be tested locally, but a dry run reports which permissions each step would require"
+explain: |
   Minting a scoped, short-lived token is something a service does for a job running on its own hardware against its own API; a program on your machine has nothing to mint it from. So locally the token is the empty string until you pass one, and then it is exactly the string you passed — in both `secrets.GITHUB_TOKEN` and `github.token`, which are the same value — with the `permissions:` block having no effect on either. Nothing about authorization is therefore under test: not whether the declared scopes are sufficient, not whether they are too generous, not whether a forbidden request fails cleanly or half-way. On the service the token is issued per job with the permissions you declared, limited to the one repository, expired when the job ends, and refused by the API for anything outside the declaration. Split the work accordingly: locally, prove your job makes the right calls in the right order against a stub; on the service, in a scratch repository on a branch, prove the permissions are enough and no more. Supplying a real credential to a local run buys nothing and risks a great deal, since the local run has no masking guarantees you did not arrange yourself.
 ```

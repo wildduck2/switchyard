@@ -348,7 +348,7 @@ options:
     correct: true
   - "Root needs -r to remove a file"
   - "The file is open in another program"
-explanation: "The mode never stops root. The immutable flag stops everyone, root included, until root clears it with chattr -i. The error is Operation not permitted, not Permission denied."
+explain: "The mode never stops root. The immutable flag stops everyone, root included, until root clears it with chattr -i. The error is Operation not permitted, not Permission denied."
 ```
 
 ```quiz
@@ -360,7 +360,7 @@ options:
     correct: true
   - "sed -i 's/a/b/' app.log"
   - "truncate -s 0 app.log"
-explanation: "Only opening for appending is allowed. > and truncate would cut the file, and sed -i replaces it with a new file by renaming, which append-only refuses too."
+explain: "Only opening for appending is allowed. > and truncate would cut the file, and sed -i replaces it with a new file by renaming, which append-only refuses too."
 ```
 
 ```quiz
@@ -372,7 +372,7 @@ options:
   - "Renaming a file in it"
   - text: "Changing what is in a file already in it"
     correct: true
-explanation: "On a directory, i freezes its list of names. The files themselves have their own flags, and without i of their own they can still be written."
+explain: "On a directory, i freezes its list of names. The files themselves have their own flags, and without i of their own they can still be written."
 ```
 
 ```quiz
@@ -384,7 +384,7 @@ options:
     correct: true
   - "Use chattr instead"
   - "The filesystem has no extended attributes; nothing will"
-explanation: "Every attribute name starts with a namespace. user. is the one a file's writer may use; trusted. is root's, security. the kernel's and root's, and system. holds ACLs. attr adds user. for you."
+explain: "Every attribute name starts with a namespace. user. is the one a file's writer may use; trusted. is root's, security. the kernel's and root's, and system. holds ACLs. attr adds user. for you."
 ```
 
 ```mistakes

@@ -462,16 +462,12 @@ solution: |
 id: neg-why-sixteen
 question: "A fetch sends sixteen `have` lines and then waits. What decides the sixteen?"
 options:
-  - id: a
-    text: "It is the batch size the client sends before pausing to read the server's acknowledgements"
+  - text: "It is the batch size the client sends before pausing to read the server's acknowledgements"
     correct: true
-  - id: b
-    text: "The number of refs in the client repository"
-  - id: c
-    text: "The number of commits the client is behind"
-  - id: d
-    text: "The maximum number of object names that fit in one pkt-line"
-explanation: |
+  - text: "The number of refs in the client repository"
+  - text: "The number of commits the client is behind"
+  - text: "The maximum number of object names that fit in one pkt-line"
+explain: |
   Negotiation is a conversation in rounds. The client offers a batch of commits, reads what the server acknowledges, and either stops — because the server said `ready` — or offers another batch. On this repository one batch was enough, which is why the trace shows a single round.
 ```
 
@@ -479,16 +475,12 @@ explanation: |
 id: neg-skipping-shape
 question: "Under `skipping`, the haves after the tips are entries 40, 38, 8, 23, 35, 3, 18, 30, 1, 26 and 11. Why that order?"
 options:
-  - id: a
-    text: "It is probing the history at widening intervals, so a few offers bracket the fork point instead of marching towards it"
+  - text: "It is probing the history at widening intervals, so a few offers bracket the fork point instead of marching towards it"
     correct: true
-  - id: b
-    text: "It is the order the commits appear in the pack, which is reverse chronological by tree"
-  - id: c
-    text: "It offers only commits whose object name begins with a digit, which is what makes it faster"
-  - id: d
-    text: "It is random, to avoid the server caching an answer from a previous fetch"
-explanation: |
+  - text: "It is the order the commits appear in the pack, which is reverse chronological by tree"
+  - text: "It offers only commits whose object name begins with a digit, which is what makes it faster"
+  - text: "It is random, to avoid the server caching an answer from a previous fetch"
+explain: |
   `skipping` assumes the fork point could be anywhere and spreads its guesses out, roughly doubling the gap each time. On deep shared history that finds the boundary in one or two rounds where `consecutive` would need many. The cost is offers the server has never heard of, which teach it nothing.
 ```
 
@@ -496,16 +488,12 @@ explanation: |
 id: neg-noop-cost
 question: "The `noop` fetch and the negotiated fetch both ended with `FETCH_HEAD` at the same commit. What was different?"
 options:
-  - id: a
-    text: "The negotiated fetch received six objects; the `noop` fetch received the whole history again, 126 more objects in a second pack"
+  - text: "The negotiated fetch received six objects; the `noop` fetch received the whole history again, 126 more objects in a second pack"
     correct: true
-  - id: b
-    text: "Nothing measurable — `noop` only skips the acknowledgements, and the pack is built the same way"
-  - id: c
-    text: "The `noop` fetch left the repository corrupt until the next `git gc`"
-  - id: d
-    text: "The `noop` fetch updated `origin/main` but not `FETCH_HEAD`"
-explanation: |
+  - text: "Nothing measurable — `noop` only skips the acknowledgements, and the pack is built the same way"
+  - text: "The `noop` fetch left the repository corrupt until the next `git gc`"
+  - text: "The `noop` fetch updated `origin/main` but not `FETCH_HEAD`"
+explain: |
   Without `have` lines the server cannot exclude anything, so it packs everything reachable from the wants. The result is correct and enormous. `noop` exists for the rare case where the client knows its haves are worthless, and measuring the objects that arrive is how you tell the difference.
 ```
 
@@ -513,15 +501,11 @@ explanation: |
 id: neg-negotiate-only-use
 question: "What is `git fetch --negotiate-only --negotiation-tip=main` for?"
 options:
-  - id: a
-    text: "Finding the newest commit the client and server agree on, with no objects transferred and no refs updated"
+  - text: "Finding the newest commit the client and server agree on, with no objects transferred and no refs updated"
     correct: true
-  - id: b
-    text: "Fetching only the refs that need updating, skipping the pack for refs already current"
-  - id: c
-    text: "Checking that the remote is reachable before a push"
-  - id: d
-    text: "Pre-warming the server's negotiation cache so the next real fetch is faster"
-explanation: |
+  - text: "Fetching only the refs that need updating, skipping the pack for refs already current"
+  - text: "Checking that the remote is reachable before a push"
+  - text: "Pre-warming the server's negotiation cache so the next real fetch is faster"
+explain: |
   It runs the negotiation and prints what the server acknowledged. Nothing is downloaded and no ref moves, which makes it the cheapest way to ask how far apart two repositories are — and it needs both a `--negotiation-tip` and protocol v2, since there is no v0 way to have the conversation without the pack.
 ```

@@ -458,7 +458,7 @@ options:
     correct: true
   - "The PATH from /etc/environment, since cron ignores PATH lines"
   - "The PATH of the shell you ran crontab in"
-explanation: "cron does not expand anything in a variable line. Write the PATH in full: PATH=/home/learner/bin:/usr/local/bin:/usr/bin:/bin."
+explain: "cron does not expand anything in a variable line. Write the PATH in full: PATH=/home/learner/bin:/usr/local/bin:/usr/bin:/bin."
 ```
 
 ```quiz
@@ -470,7 +470,7 @@ options:
     correct: true
   - "cron refuses to install the line"
   - "The file is named home-%F.tgz"
-explanation: "cron turns the first % into the end of the command, and the rest into standard input. Write \\%F, or put the command in a script."
+explain: "cron turns the first % into the end of the command, and the rest into standard input. Write \\%F, or put the command in a script."
 ```
 
 ```quiz
@@ -482,7 +482,7 @@ options:
     correct: true
   - "SHELL is /bin/sh, which cannot run ./ paths"
   - "The script has no #! line"
-explanation: "Use the full path, /srv/app/clean.sh, and have the script cd to its own folder if it names files without one."
+explain: "Use the full path, /srv/app/clean.sh, and have the script cd to its own folder if it names files without one."
 ```
 
 ```quiz
@@ -494,7 +494,7 @@ options:
   - text: "It is gone: there is no mail system to hand it to"
     correct: true
   - "cron kept it, and mails it once an MTA is installed"
-explanation: "cron mails a job's output through /usr/sbin/sendmail, and with no mail system there is none. Redirect the output to a log with >> FILE 2>&1, or install a mail system."
+explain: "cron mails a job's output through /usr/sbin/sendmail, and with no mail system there is none. Redirect the output to a log with >> FILE 2>&1, or install a mail system."
 ```
 
 ```quiz
@@ -506,7 +506,7 @@ options:
     correct: true
   - "Only PATH"
   - "The variables in ~/.profile"
-explanation: "No login shell runs for a job, so ~/.profile and ~/.bashrc are not read. TERM, LANG and USER are missing too."
+explain: "No login shell runs for a job, so ~/.profile and ~/.bashrc are not read. TERM, LANG and USER are missing too."
 ```
 
 ```mistakes

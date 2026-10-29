@@ -435,7 +435,7 @@ options:
     correct: true
   - "2 3"
   - "1 and an empty y"
-explanation: "x=2 set the shell's x, since there was no local for it. y was local to f, and was gone when f returned, so $y is empty. The line prints 2 and a space."
+explain: "x=2 set the shell's x, since there was no local for it. y was local to f, and was gone when f returned, so $y is empty. The line prints 2 and a space."
 ```
 
 ```quiz
@@ -447,7 +447,7 @@ options:
     correct: true
   - "2"
   - "It has none"
-explanation: "A function's status is the last command's, and echo succeeded. To hand on grep's status, end with grep, or write grep -q root /etc/passwd || return."
+explain: "A function's status is the last command's, and echo succeeded. To hand on grep's status, end with grep, or write grep -q root /etc/passwd || return."
 ```
 
 ```quiz
@@ -459,7 +459,7 @@ options:
   - text: "echo \"$name\", and the caller writes file=$(f)"
     correct: true
   - "local name, which the caller can read"
-explanation: "return carries only a status from 0 to 255. Data goes on standard output, which $( ) reads; a local variable is gone when the function returns."
+explain: "return carries only a status from 0 to 255. Data goes on standard output, which $( ) reads; a local variable is gone when the function returns."
 ```
 
 ```quiz
@@ -471,7 +471,7 @@ options:
   - text: "$? is the status of local, which succeeded; declare local out first and assign on its own line"
     correct: true
   - "$( ) never gives a status"
-explanation: "local is a command with its own status. local out; out=$(make 2>&1) keeps make's status in $?. ShellCheck calls it SC2155."
+explain: "local is a command with its own status. local out; out=$(make 2>&1) keeps make's status in $?. ShellCheck calls it SC2155."
 ```
 
 ```quiz
@@ -483,7 +483,7 @@ options:
     correct: true
   - "Adding a shebang to lib.sh"
   - "exec lib.sh"
-explanation: "source lib.sh looks in PATH and the current folder, which is ~. The path beside the script finds it from anywhere. A library needs no execute bit, since it is read, not run."
+explain: "source lib.sh looks in PATH and the current folder, which is ~. The path beside the script finds it from anywhere. A library needs no execute bit, since it is read, not run."
 ```
 
 ```mistakes

@@ -231,7 +231,7 @@ options:
   - "Files are too slow for the kernel"
   - "To keep them secret from root"
   - "Because journald forbids it"
-explanation: "The kernel logs from its first microsecond. The buffer has a fixed size, and the oldest lines give way to new ones; journald and dmesg read it, and journald keeps a copy on the disk."
+explain: "The kernel logs from its first microsecond. The buffer has a fixed size, and the oldest lines give way to new ones; journald and dmesg read it, and journald keeps a copy on the disk."
 ```
 
 ```quiz
@@ -243,7 +243,7 @@ options:
   - "The buffer is empty"
   - "The user is not in the group `systemd-journal`"
   - "dmesg works only on the console"
-explanation: "The kernel's messages can show addresses in its memory, which help an attacker. `sudo dmesg` reads it, or `journalctl -k` for a member of `systemd-journal` or `adm` on a machine whose journal has the kernel's lines."
+explain: "The kernel's messages can show addresses in its memory, which help an attacker. `sudo dmesg` reads it, or `journalctl -k` for a member of `systemd-journal` or `adm` on a machine whose journal has the kernel's lines."
 ```
 
 ```quiz
@@ -255,7 +255,7 @@ options:
   - "In `dmesg`, at the top"
   - "In `/proc/kmsg`"
   - "Nowhere: the kernel's log is in memory only"
-explanation: "The ring buffer starts empty at each boot. journald copied its lines into the journal as they came, and a journal on the disk keeps the boots before."
+explain: "The ring buffer starts empty at each boot. journald copied its lines into the journal as they came, and a journal on the disk keeps the boots before."
 ```
 
 ```quiz
@@ -267,7 +267,7 @@ options:
   - "nginx killed java"
   - "The kernel killed nginx, then java"
   - "java invoked nginx, which ran out of memory"
-explanation: "The process that asks for memory triggers the OOM killer; the killer picks the process whose death frees the most, by its `oom_score`. They are often the same process, and not always."
+explain: "The process that asks for memory triggers the OOM killer; the killer picks the process whose death frees the most, by its `oom_score`. They are often the same process, and not always."
 ```
 
 ```quiz
@@ -279,7 +279,7 @@ options:
   - "Seconds since 1970"
   - "Lines since the buffer was cleared"
   - "Microseconds since the last message"
-explanation: "It is the kernel's monotonic clock since boot, the clock `/proc/uptime` shows. `dmesg -T` turns it into a date, a guess on a machine that has slept."
+explain: "It is the kernel's monotonic clock since boot, the clock `/proc/uptime` shows. `dmesg -T` turns it into a date, a guess on a machine that has slept."
 ```
 
 ```task

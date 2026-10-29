@@ -563,7 +563,7 @@ options:
   - "nginx version 1.28.3, built 2 times for Ubuntu 1.11"
   - "nginx for Ubuntu 11, release 1.28.3"
   - "nginx 1.28.3, compressed with arm64"
-explanation: "`NAME_VERSION_ARCH.deb`. In `1.28.3-2ubuntu1.11`, `1.28.3` is the upstream version, `-2` the Debian revision, and `ubuntu1.11` the Ubuntu changes, here security fixes made after release."
+explain: "`NAME_VERSION_ARCH.deb`. In `1.28.3-2ubuntu1.11`, `1.28.3` is the upstream version, `-2` the Debian revision, and `ubuntu1.11` the Ubuntu changes, here security fixes made after release."
 ```
 
 ```quiz
@@ -575,7 +575,7 @@ options:
   - "`debian-binary`"
   - "`data.tar.*`, in `/usr/share/doc`"
   - "The `Release` file of the repository it came from"
-explanation: "`debian-binary` is only the format's version, 2.0, and `data.tar` the files that get installed. The repository's `Packages` index repeats the control file, but the `Release` file lists only indexes."
+explain: "`debian-binary` is only the format's version, 2.0, and `data.tar` the files that get installed. The repository's `Packages` index repeats the control file, but the `Release` file lists only indexes."
 ```
 
 ```quiz
@@ -587,7 +587,7 @@ options:
   - "In `resolute`, which is updated in place"
   - "Only in `resolute-security`, which must be named on its own line"
   - "In `resolute-backports`"
-explanation: "The release suite is frozen. Fixes go to the pockets, and a security fix is copied into `-updates` as well, so a machine that names only `-updates` still gets it, later. `-backports` carries newer versions of a few programs."
+explain: "The release suite is frozen. Fixes go to the pockets, and a security fix is copied into `-updates` as well, so a machine that names only `-updates` still gets it, later. `-backports` carries newer versions of a few programs."
 ```
 
 ```quiz
@@ -599,7 +599,7 @@ options:
   - "apt signs the packages it downloads with that key"
   - "apt adds the key to the keyring every repository shares"
   - "apt downloads the key from the repository"
-explanation: "Each stanza names the keys that may sign its index. A key named only there cannot vouch for an index that claims to be Ubuntu's, which is what one shared keyring allowed."
+explain: "Each stanza names the keys that may sign its index. A key named only there cannot vouch for an index that claims to be Ubuntu's, which is what one shared keyring allowed."
 ```
 
 ```quiz
@@ -611,7 +611,7 @@ options:
   - "The new indexes, unchecked"
   - "Nothing: apt deletes the repository from the sources"
   - "Ubuntu's main archive in its place"
-explanation: "apt refuses the index it could not check and keeps the previous index files, as its warning says. On a new machine there are none, and the repository's packages are simply not found."
+explain: "apt refuses the index it could not check and keeps the previous index files, as its warning says. On a new machine there are none, and the repository's packages are simply not found."
 ```
 
 ```quiz
@@ -623,7 +623,7 @@ options:
   - "At `apt update`, when it checks the `InRelease` signature"
   - "When dpkg unpacks it and a file's MD5 differs"
   - "Nowhere: packages are not signed one by one"
-explanation: "Each link is checked against the one above it: the package against `Packages`, `Packages` against `Release`, and `Release` by its signature. The indexes are untouched, so `apt update` passes, and the download fails its hash check."
+explain: "Each link is checked against the one above it: the package against `Packages`, `Packages` against `Release`, and `Release` by its signature. The indexes are untouched, so `apt update` passes, and the download fails its hash check."
 ```
 
 ```task

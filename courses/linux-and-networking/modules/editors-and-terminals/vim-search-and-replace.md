@@ -645,7 +645,7 @@ options:
   - text: ":%s/http/https/g"
     correct: true
   - ":g/http/https/"
-explanation: "% is every line, and the g flag every match on each line. Without % only the cursor's line changes; without g only the first match on each line."
+explain: "% is every line, and the g flag every match on each line. Without % only the cursor's line changes; without g only the first match on each line."
 ```
 
 ```quiz
@@ -657,7 +657,7 @@ options:
     correct: true
   - "To the next line"
   - "Back to where the search began"
-explanation: "n repeats the search in its own direction, so after ? it goes on backwards. N goes the other way."
+explain: "n repeats the search in its own direction, so after ? it goes on backwards. N goes the other way."
 ```
 
 ```quiz
@@ -669,7 +669,7 @@ options:
     correct: true
   - "\"1"
   - "\"_"
-explanation: "\"0 holds the last yank, and a delete does not touch it. \"\" and \"1 now hold the deleted line, and \"_ never holds anything."
+explain: "\"0 holds the last yank, and a delete does not touch it. \"\" and \"1 now hold the deleted line, and \"_ never holds anything."
 ```
 
 ```quiz
@@ -681,7 +681,7 @@ options:
     correct: true
   - "Deletes the word ERROR on every line"
   - "Opens a visual selection of the ERROR lines"
-explanation: ":v runs the command on every line that does not match, so only the ERROR lines are left. :g/ERROR/d would delete the ERROR lines."
+explain: ":v runs the command on every line that does not match, so only the ERROR lines are left. :g/ERROR/d would delete the ERROR lines."
 ```
 
 ```mistakes

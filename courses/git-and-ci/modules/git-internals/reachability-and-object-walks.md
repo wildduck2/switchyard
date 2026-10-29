@@ -461,16 +461,12 @@ solution: |
 id: reach-why-kept
 question: "Why does a blob stay in a repository?"
 options:
-  - id: a
-    text: "Because a walk from some root — a ref, HEAD, or a reflog entry — arrives at it through commits and trees"
+  - text: "Because a walk from some root — a ref, HEAD, or a reflog entry — arrives at it through commits and trees"
     correct: true
-  - id: b
-    text: "Because its reference count is above zero"
-  - id: c
-    text: "Because it is listed in `.git/index`"
-  - id: d
-    text: "Because no one has run `git rm` on the file"
-explanation: |
+  - text: "Because its reference count is above zero"
+  - text: "Because it is listed in `.git/index`"
+  - text: "Because no one has run `git rm` on the file"
+explain: |
   There is no reference count and no deletion bookkeeping in Git. Objects are kept because a walk can reach them and deleted when a walk cannot, which is why every question in this lesson is answered by running a walk rather than by reading a table. The index does keep an object alive for `gc` purposes, but it is one more root, not a count.
 ```
 
@@ -478,16 +474,12 @@ explanation: |
 id: reach-not-all
 question: "`git rev-list --objects <candidate> --not --all` printed nothing, but the candidate commit certainly has objects. What is the most likely reason?"
 options:
-  - id: a
-    text: "HEAD is one of the roots `--all` subtracts, and HEAD is at the candidate — so it excluded itself"
+  - text: "HEAD is one of the roots `--all` subtracts, and HEAD is at the candidate — so it excluded itself"
     correct: true
-  - id: b
-    text: "`--objects` and `--not` cannot be used together"
-  - id: c
-    text: "The candidate is unreachable, and `rev-list` skips unreachable commits"
-  - id: d
-    text: "The objects are packed, and `--objects` only walks loose ones"
-explanation: |
+  - text: "`--objects` and `--not` cannot be used together"
+  - text: "The candidate is unreachable, and `rev-list` skips unreachable commits"
+  - text: "The objects are packed, and `--objects` only walks loose ones"
+explain: |
   `--all` means every ref under `refs/` plus HEAD. On a detached HEAD sitting on the candidate, the candidate is among the roots being subtracted and the answer is empty — which is exactly right, since a server that already had HEAD would need nothing. Name a narrower set of roots, such as `--branches --tags`, when that is the question you meant to ask.
 ```
 
@@ -495,16 +487,12 @@ explanation: |
 id: reach-dangling-vs-unreachable
 question: "`git fsck --no-reflogs` reported 3 dangling objects; `git fsck --no-reflogs --unreachable` reported 7. Why the difference?"
 options:
-  - id: a
-    text: "Dangling means unreachable and not pointed at by any other unreachable object — the other four hang below the dangling commits"
+  - text: "Dangling means unreachable and not pointed at by any other unreachable object — the other four hang below the dangling commits"
     correct: true
-  - id: b
-    text: "The unreachable list includes reachable objects as well"
-  - id: c
-    text: "`--unreachable` also counts objects inside packfiles, `--dangling` only loose ones"
-  - id: d
-    text: "The four extra objects are corrupt, not merely unreachable"
-explanation: |
+  - text: "The unreachable list includes reachable objects as well"
+  - text: "`--unreachable` also counts objects inside packfiles, `--dangling` only loose ones"
+  - text: "The four extra objects are corrupt, not merely unreachable"
+explain: |
   Every dangling object is unreachable, but not every unreachable object is dangling: a tree below an abandoned commit has something pointing at it. The dangling list is therefore the short list of entry points to look at when recovering work, and the unreachable list is the full set that `gc` would remove.
 ```
 
@@ -512,15 +500,11 @@ explanation: |
 id: reach-missing
 question: "A loose object file was deleted from `.git/objects`. Which command notices first?"
 options:
-  - id: a
-    text: "`git fsck`, which reports `missing blob` and exits non-zero; `git log` and `git status` can both succeed without ever reading those bytes"
+  - text: "`git fsck`, which reports `missing blob` and exits non-zero; `git log` and `git status` can both succeed without ever reading those bytes"
     correct: true
-  - id: b
-    text: "`git status`, because it verifies every object against the index"
-  - id: c
-    text: "The next `git commit`, which re-verifies the whole history"
-  - id: d
-    text: "Nothing notices until `git gc` rebuilds the pack"
-explanation: |
+  - text: "`git status`, because it verifies every object against the index"
+  - text: "The next `git commit`, which re-verifies the whole history"
+  - text: "Nothing notices until `git gc` rebuilds the pack"
+explain: |
   Commands read the objects they need and no others, so damage stays quiet until something asks for those exact bytes — a log of subjects never opens a blob, and a status compares the working tree against index entries that record object names without reading them. `git fsck` is the command whose job is to walk everything, which is why a scheduled integrity check is worth having rather than relying on a command tripping over it.
 ```

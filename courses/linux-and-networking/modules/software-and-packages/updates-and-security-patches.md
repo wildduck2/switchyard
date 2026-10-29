@@ -457,7 +457,7 @@ options:
   - "python3-apt's, since `resolute-updates` has the newest fixes"
   - "Both, since every update is in `resolute-updates`"
   - "Neither: only `unattended-upgrade --dry-run` can tell"
-explanation: "Ubuntu publishes security updates in the security pocket and copies them into `-updates`. A version in `-updates` alone fixes some other bug."
+explain: "Ubuntu publishes security updates in the security pocket and copies them into `-updates`. A version in `-updates` alone fixes some other bug."
 ```
 
 ```quiz
@@ -469,7 +469,7 @@ options:
   - "Every update apt lists"
   - "Only updates whose changelog names a CVE"
   - "Nothing until `apt upgrade` has run once"
-explanation: "The variables become `Ubuntu` and `resolute`, and each pair is an `ORIGIN:SUITE` the run may take versions from."
+explain: "The variables become `Ubuntu` and `resolute`, and each pair is an `ORIGIN:SUITE` the run may take versions from."
 ```
 
 ```quiz
@@ -481,7 +481,7 @@ options:
   - "A line in root's crontab"
   - "`apt update`, which installs security updates as it reads the lists"
   - "needrestart, after each install"
-explanation: "`apt-daily.timer` refreshes the lists and downloads; `apt-daily-upgrade.timer` installs. The `APT::Periodic` options in `20auto-upgrades` say whether each step runs."
+explain: "`apt-daily.timer` refreshes the lists and downloads; `apt-daily-upgrade.timer` installs. The `APT::Periodic` options in `20auto-upgrades` say whether each step runs."
 ```
 
 ```quiz
@@ -493,7 +493,7 @@ options:
   - "The library is missing, and the service will crash on its next call into it"
   - "The upgrade failed, and the package must be reinstalled"
   - "The process has finished with the library"
-explanation: "A mapped file stays in use after its name goes. needrestart finds such processes and names their services."
+explain: "A mapped file stays in use after its name goes. needrestart finds such processes and names their services."
 ```
 
 ```quiz
@@ -505,7 +505,7 @@ options:
   - "The file's permissions changed. `chmod 755 /usr/bin/hello` fixes it"
   - "The file is a conffile you changed. Nothing needs fixing"
   - "The package is half-installed. `dpkg --configure -a` fixes it"
-explanation: "`5` in the third place is the checksum test, and `?` marks tests dpkg did not run. A conffile would have `c` before the name."
+explain: "`5` in the third place is the checksum test, and `?` marks tests dpkg did not run. A conffile would have `c` before the name."
 ```
 
 ```quiz
@@ -517,7 +517,7 @@ options:
   - "Every `CVE-` number in the changelog"
   - "The `CVE-` numbers in the installed version's entry"
   - "`apt-cache policy nginx`"
-explanation: "The changelog is newest first, and each entry belongs to one version. The installed version's entry and the ones below it are already on the machine."
+explain: "The changelog is newest first, and each entry belongs to one version. The installed version's entry and the ones below it are already on the machine."
 ```
 
 ```task

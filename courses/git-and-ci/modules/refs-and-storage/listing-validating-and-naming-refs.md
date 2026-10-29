@@ -631,16 +631,12 @@ solution: |
 id: refs-star-prefix
 question: "In a `for-each-ref` format, what does the `*` in `%(*objectname)` do?"
 options:
-  - id: a
-    text: "Peels the ref first, so the field describes the commit an annotated tag points at rather than the tag object"
+  - text: "Peels the ref first, so the field describes the commit an annotated tag points at rather than the tag object"
     correct: true
-  - id: b
-    text: "Matches any field whose name ends in `objectname`"
-  - id: c
-    text: "Marks the field as required, so the ref is skipped when it is empty"
-  - id: d
-    text: "Prints the field for every ref rather than only the current one"
-explanation: |
+  - text: "Matches any field whose name ends in `objectname`"
+  - text: "Marks the field as required, so the ref is skipped when it is empty"
+  - text: "Prints the field for every ref rather than only the current one"
+explain: |
   The star is a peel instruction, and it is the reason one format can handle both kinds of tag. A lightweight tag has nothing to peel, so the starred fields come out empty, and an annotated tag reports its own type in `%(objecttype)` and `commit` in `%(*objecttype)`. `git show-ref --dereference` does the same peeling in its own output, as the extra `^{}` rows.
 ```
 
@@ -648,16 +644,12 @@ explanation: |
 id: refs-show-ref-statuses
 question: "`git show-ref --exists refs/heads/nope` exits with 2 while `git show-ref --verify --quiet refs/heads/nope` exits with 1. Why would a script prefer the first?"
 options:
-  - id: a
-    text: "Because 2 is reserved for \"no such ref\", leaving other statuses free to mean the ref store could not be read"
+  - text: "Because 2 is reserved for \"no such ref\", leaving other statuses free to mean the ref store could not be read"
     correct: true
-  - id: b
-    text: "Because `--exists` is faster on repositories with many refs"
-  - id: c
-    text: "Because `--verify` cannot be used on branches, only on tags"
-  - id: d
-    text: "There is no difference; the two statuses are interchangeable"
-explanation: |
+  - text: "Because `--exists` is faster on repositories with many refs"
+  - text: "Because `--verify` cannot be used on branches, only on tags"
+  - text: "There is no difference; the two statuses are interchangeable"
+explain: |
   `--verify --quiet` collapses every negative answer into 1, so a broken ref store and a missing branch look identical. `--exists` splits them: 0 for present, 2 for absent, anything else for a real failure. In a script that creates a ref when one is missing, that difference is the gap between doing the right thing and doing the right thing on top of a damaged repository.
 ```
 
@@ -665,16 +657,12 @@ explanation: |
 id: refs-check-ref-format-branch
 question: "Why does `git check-ref-format --branch bad..name` exit with 128 when `git check-ref-format refs/heads/bad..name` exits with 1?"
 options:
-  - id: a
-    text: "`--branch` was asked to print a resolved name and has none to give, so the failure is fatal rather than a verdict"
+  - text: "`--branch` was asked to print a resolved name and has none to give, so the failure is fatal rather than a verdict"
     correct: true
-  - id: b
-    text: "Branch names are validated by stricter rules than ref names"
-  - id: c
-    text: "128 always means the repository could not be opened"
-  - id: d
-    text: "The first form ran outside a repository"
-explanation: |
+  - text: "Branch names are validated by stricter rules than ref names"
+  - text: "128 always means the repository could not be opened"
+  - text: "The first form ran outside a repository"
+explain: |
   Without `--branch` the command is a predicate: it answers yes with 0 and no with 1 and prints nothing. With `--branch` it is a resolver — it accepts things like `@{-1}` and prints the branch they mean — and a resolver that cannot produce a value fails the way any other Git command fails. Knowing which mode you are in tells you which status to test for.
 ```
 
@@ -682,15 +670,11 @@ explanation: |
 id: refs-name-rev-refs
 question: "`git name-rev` calls the current commit `tags/v2.1^0`, but you want the branch it is on. What gets you that?"
 options:
-  - id: a
-    text: "`--refs='refs/heads/*'`, which restricts the search to branches"
+  - text: "`--refs='refs/heads/*'`, which restricts the search to branches"
     correct: true
-  - id: b
-    text: "`--name-only`, which drops everything but the branch"
-  - id: c
-    text: "`--all`, which lists every possible name and lets you pick"
-  - id: d
-    text: "Nothing — `name-rev` always prefers tags and cannot be told otherwise"
-explanation: |
+  - text: "`--name-only`, which drops everything but the branch"
+  - text: "`--all`, which lists every possible name and lets you pick"
+  - text: "Nothing — `name-rev` always prefers tags and cannot be told otherwise"
+explain: |
   `name-rev` searches every ref by default and prefers whichever gives the shortest description, which on a tagged commit is nearly always the tag. `--refs` takes a pattern and narrows the search; restricting it to `refs/heads/*` turns the command into "which branch is this commit on". `--name-only` is an unrelated option that only removes the echoed object name from the output.
 ```

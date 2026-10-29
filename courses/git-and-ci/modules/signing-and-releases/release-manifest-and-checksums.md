@@ -483,62 +483,46 @@ solution: |
 id: release-reproducible
 question: "Why is `git archive` byte-for-byte reproducible from the same tag?"
 options:
-  - id: a
-    text: "Because Git caches the archive after the first build."
-  - id: b
-    text: "Because everything that would normally vary — timestamps, owner, file order — is taken from the commit or fixed, rather than from the machine."
+  - text: "Because Git caches the archive after the first build."
+  - text: "Because everything that would normally vary — timestamps, owner, file order — is taken from the commit or fixed, rather than from the machine."
     correct: true
-  - id: c
-    text: "Because the tag is signed."
-  - id: d
-    text: "It is not; only the uncompressed tar is reproducible."
-explanation: "Entries carry the commit's date and a fixed `root/root` owner, the order comes from the tree, and the compression settings are fixed, so the tar and the tar.gz both come out identical every time. That is what makes a published checksum checkable by a stranger: they can rebuild the file and get the same hash."
+  - text: "Because the tag is signed."
+  - text: "It is not; only the uncompressed tar is reproducible."
+explain: "Entries carry the commit's date and a fixed `root/root` owner, the order comes from the tree, and the compression settings are fixed, so the tar and the tar.gz both come out identical every time. That is what makes a published checksum checkable by a stranger: they can rebuild the file and get the same hash."
 ```
 
 ```quiz
 id: release-export-subst
 question: "A tarball unpacks with no `.git` directory. How can the file `VERSION` inside it name the commit it was built from?"
 options:
-  - id: a
-    text: "The build script wrote it afterwards."
-  - id: b
-    text: "`VERSION` carries the `export-subst` attribute, so `git archive` expanded `$Format:%H$` into the commit as the archive was written."
+  - text: "The build script wrote it afterwards."
+  - text: "`VERSION` carries the `export-subst` attribute, so `git archive` expanded `$Format:%H$` into the commit as the archive was written."
     correct: true
-  - id: c
-    text: "Git stores a hidden copy of the commit in every archive entry."
-  - id: d
-    text: "It cannot; the placeholder stays literal."
-explanation: "`export-subst` runs the file through the same placeholder expansion `git log --format` uses, at archive time. The companion attribute is `export-ignore`, which keeps a path out of the archive entirely. In the tag made before the attributes file existed, the same placeholders come out exactly as typed."
+  - text: "Git stores a hidden copy of the commit in every archive entry."
+  - text: "It cannot; the placeholder stays literal."
+explain: "`export-subst` runs the file through the same placeholder expansion `git log --format` uses, at archive time. The companion attribute is `export-ignore`, which keeps a path out of the archive entirely. In the tag made before the attributes file existed, the same placeholders come out exactly as typed."
 ```
 
 ```quiz
 id: release-get-tar-commit-id
 question: "A tar arrives with no manifest and no documentation. What does `git get-tar-commit-id < file.tar` tell you?"
 options:
-  - id: a
-    text: "Nothing, unless the tar was signed."
-  - id: b
-    text: "The commit the archive was built from, which `git archive` records in the tar header."
+  - text: "Nothing, unless the tar was signed."
+  - text: "The commit the archive was built from, which `git archive` records in the tar header."
     correct: true
-  - id: c
-    text: "The checksum of the archive."
-  - id: d
-    text: "The tag name."
-explanation: "`git archive` writes the commit into the tar's header and into a zip's archive comment, independently of anything in the tree. It gives you the commit, not the tag — a commit can carry several tags or none — and it only works for archives Git produced."
+  - text: "The checksum of the archive."
+  - text: "The tag name."
+explain: "`git archive` writes the commit into the tar's header and into a zip's archive comment, independently of anything in the tree. It gives you the commit, not the tag — a commit can carry several tags or none — and it only works for archives Git produced."
 ```
 
 ```quiz
 id: release-what-sums-prove
 question: "A release publishes `SHA256SUMS` beside its archives, and `sha256sum -c` passes. What has that proved?"
 options:
-  - id: a
-    text: "That the archives came from the project's maintainers."
-  - id: b
-    text: "That the archives match the list — and nothing about who wrote the list."
+  - text: "That the archives came from the project's maintainers."
+  - text: "That the archives match the list — and nothing about who wrote the list."
     correct: true
-  - id: c
-    text: "That the tag they were built from is signed."
-  - id: d
-    text: "That the archives are reproducible."
-explanation: "Anyone who replaces the archives can replace the list with them. The checksums close the gap between the file and the list; a signature over the tag, and over the checksum file itself, is what closes the gap between the list and a person. Reproducibility is the third leg: it lets a stranger rebuild the archive and compare, without trusting either."
+  - text: "That the tag they were built from is signed."
+  - text: "That the archives are reproducible."
+explain: "Anyone who replaces the archives can replace the list with them. The checksums close the gap between the file and the list; a signature over the tag, and over the checksum file itself, is what closes the gap between the list and a person. Reproducibility is the third leg: it lets a stranger rebuild the archive and compare, without trusting either."
 ```

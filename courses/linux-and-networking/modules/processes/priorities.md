@@ -546,7 +546,7 @@ options:
   - "About 98 percent and 1 percent"
   - "Half each"
   - "The nice 19 one runs only when the nice 0 one sleeps"
-explanation: "The weights divide a processor between processes that want the same one. On four processors, each spinner had its own. Kept on one processor with `taskset -c 1`, they got 98 and 1."
+explain: "The weights divide a processor between processes that want the same one. On four processors, each spinner had its own. Kept on one processor with `taskset -c 1`, they got 98 and 1."
 ```
 
 ```quiz
@@ -558,7 +558,7 @@ options:
   - "Process 4120 is not yours any more"
   - "`renice -n` adds, so it tried to go to 10 plus 0"
   - "A nice value can only be changed once"
-explanation: "Lowering a nice value takes `CAP_SYS_NICE`, or an `RLIMIT_NICE` above 20 minus the value you want. The default limit is 0, which allows no lowering. `sudo renice -n 0 -p 4120` works."
+explain: "Lowering a nice value takes `CAP_SYS_NICE`, or an `RLIMIT_NICE` above 20 minus the value you want. The default limit is 0, which allows no lowering. `sudo renice -n 0 -p 4120` works."
 ```
 
 ```quiz
@@ -570,7 +570,7 @@ options:
   - "At 15, like their parent"
   - "At 15, once they next fork"
   - "At 7, half way"
-explanation: "Only children `build.sh` starts from now on get 15. To change every process of the job, renice its process group: `renice -n 15 -g PGID`."
+explain: "Only children `build.sh` starts from now on get 15. To change every process of the job, renice its process group: `renice -n 15 -g PGID`."
 ```
 
 ```quiz
@@ -582,7 +582,7 @@ options:
   - "A normal process at nice -31"
   - "A normal process at nice 0 that is waiting"
   - "An idle process"
-explanation: "For a normal process, `PR` is 20 plus the nice value, 0 to 39. Below 0 is real-time: -2 for priority 1 to -100 for 99, which `top` shows as `rt`. `ps -o cls,rtprio` says `FF 30` or `RR 30`."
+explain: "For a normal process, `PR` is 20 plus the nice value, 0 to 39. Below 0 is real-time: -2 for priority 1 to -100 for 99, which `top` shows as `rt`. `ps -o cls,rtprio` says `FF 30` or `RR 30`."
 ```
 
 ```quiz
@@ -594,7 +594,7 @@ options:
   - "It makes the backup wait behind every other best-effort process"
   - "It gives the backup seven times less disk"
   - "It makes it idle"
-explanation: "`mq-deadline` serves real-time first, best-effort next and idle last, and never reads the level. `ionice -c 3`, idle, would keep the backup out of the way. `bfq` would use the level too."
+explain: "`mq-deadline` serves real-time first, best-effort next and idle last, and never reads the level. `ionice -c 3`, idle, would keep the backup out of the way. `bfq` would use the level too."
 ```
 
 ```mistakes

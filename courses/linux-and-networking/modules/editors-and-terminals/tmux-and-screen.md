@@ -857,7 +857,7 @@ options:
     correct: true
   - "It is paused until you attach again"
   - "tmux restarts it when you attach"
-explanation: "The kernel hangs up on the session of the terminal that went, and the tmux server is in a session of its own, with no terminal. Log in again and tmux attach."
+explain: "The kernel hangs up on the session of the terminal that went, and the tmux server is in a session of its own, with no terminal. Log in again and tmux attach."
 ```
 
 ```quiz
@@ -869,7 +869,7 @@ options:
     correct: true
   - "The pane with the ID %1"
   - "Line 1 of the history of the pane logs"
-explanation: "A target is session:window.pane. Each part is a name or an index, and a pane's ID, such as %1, is a target on its own."
+explain: "A target is session:window.pane. Each part is a name or an index, and a pane's ID, such as %1, is a target on its own."
 ```
 
 ```quiz
@@ -881,7 +881,7 @@ options:
   - text: "The server was already running and read the file when it started; tmux source-file ~/.tmux.conf runs it again"
     correct: true
   - "Ctrl-A is screen's, so tmux cannot use it"
-explanation: "tmux reads its config once, when its server starts. source-file runs the file in the running server, and a new server reads it anyway."
+explain: "tmux reads its config once, when its server starts. source-file runs the file in the running server, and a new server reads it anyway."
 ```
 
 ```quiz
@@ -893,7 +893,7 @@ options:
   - text: "A socket left by a screen process that died without cleaning up; screen -wipe removes it"
     correct: true
   - "A session waiting for its first window"
-explanation: "Each session has a socket in /run/screen/S-USER. When the process behind one is gone, the socket stays, and screen -wipe clears it. A detached session that runs is (Detached)."
+explain: "Each session has a socket in /run/screen/S-USER. When the process behind one is gone, the socket stays, and screen -wipe clears it. A detached session that runs is (Detached)."
 ```
 
 ```mistakes

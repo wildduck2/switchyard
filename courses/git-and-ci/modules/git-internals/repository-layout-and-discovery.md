@@ -531,16 +531,12 @@ solution: |
 id: layout-git-dir-relative
 question: "A script runs `git rev-parse --git-dir`, saves the answer, then changes directory and uses it. What goes wrong?"
 options:
-  - id: a
-    text: "The answer may be the relative path `.git`, which stops meaning the right thing as soon as you move; `--absolute-git-dir` avoids it"
+  - text: "The answer may be the relative path `.git`, which stops meaning the right thing as soon as you move; `--absolute-git-dir` avoids it"
     correct: true
-  - id: b
-    text: "Nothing: `--git-dir` is always absolute"
-  - id: c
-    text: "The answer is cached per process, so it goes stale after any Git command"
-  - id: d
-    text: "`--git-dir` fails outside the top level of the working tree"
-explanation: |
+  - text: "Nothing: `--git-dir` is always absolute"
+  - text: "The answer is cached per process, so it goes stale after any Git command"
+  - text: "`--git-dir` fails outside the top level of the working tree"
+explain: |
   `--git-dir` prints `.git` when you are at the top level and an absolute path when you are not, which is the worst combination for a script: it works in testing and breaks in a subdirectory, or the other way round. `--absolute-git-dir` always answers absolutely, and `--git-path <name>` is better still when what you want is a file inside the repository.
 ```
 
@@ -548,16 +544,12 @@ explanation: |
 id: layout-worktree-dot-git
 question: "In a linked worktree, `.git` is a file containing `gitdir: /path/to/book/.git/worktrees/rota`. What is that path?"
 options:
-  - id: a
-    text: "This worktree's own part of the repository — its HEAD, index and HEAD reflog — while objects and refs stay in the common directory"
+  - text: "This worktree's own part of the repository — its HEAD, index and HEAD reflog — while objects and refs stay in the common directory"
     correct: true
-  - id: b
-    text: "A complete copy of the repository, kept in sync by `git worktree`"
-  - id: c
-    text: "A temporary directory deleted when the worktree is removed, holding nothing of value"
-  - id: d
-    text: "A symbolic link to the main repository's `.git`"
-explanation: |
+  - text: "A complete copy of the repository, kept in sync by `git worktree`"
+  - text: "A temporary directory deleted when the worktree is removed, holding nothing of value"
+  - text: "A symbolic link to the main repository's `.git`"
+explain: |
   A worktree needs its own HEAD, index and ORIG_HEAD, because it is standing on a different branch with different staged content — and it needs nothing else of its own, because objects and refs are the repository, not the desk. `git rev-parse --git-dir` gives the private part, `--git-common-dir` the shared part, and `--git-path <name>` resolves a name to whichever of the two it belongs in.
 ```
 
@@ -565,16 +557,12 @@ explanation: |
 id: layout-bare-no-toplevel
 question: "In a bare repository, `git rev-parse --show-toplevel` fails with `fatal: this operation must be run in a work tree`. Why is that the right answer?"
 options:
-  - id: a
-    text: "A bare repository has no working tree at all, so there is no top level to print"
+  - text: "A bare repository has no working tree at all, so there is no top level to print"
     correct: true
-  - id: b
-    text: "The working tree exists but is hidden until a branch is checked out"
-  - id: c
-    text: "`--show-toplevel` only works when `core.bare` is unset"
-  - id: d
-    text: "The repository is corrupt; a bare clone should still have a top level"
-explanation: |
+  - text: "The working tree exists but is hidden until a branch is checked out"
+  - text: "`--show-toplevel` only works when `core.bare` is unset"
+  - text: "The repository is corrupt; a bare clone should still have a top level"
+explain: |
   Bare means exactly this: the repository directory with no tree wrapped around it, which is what a server wants and what `git clone --bare` makes. Commands that need files to read or write — `status`, `add`, `checkout`, `--show-toplevel` — have nothing to work on and say so. `git rev-parse --is-bare-repository` and `git repo info layout.bare` are the questions to ask first.
 ```
 
@@ -582,15 +570,11 @@ explanation: |
 id: layout-git-dir-env
 question: "A script sets `GIT_DIR=/srv/book.git` and nothing else, then runs `git status` from `/tmp`. What does Git think the working tree is?"
 options:
-  - id: a
-    text: "`/tmp` — with `GIT_DIR` set and `GIT_WORK_TREE` unset, the current directory becomes the working tree"
+  - text: "`/tmp` — with `GIT_DIR` set and `GIT_WORK_TREE` unset, the current directory becomes the working tree"
     correct: true
-  - id: b
-    text: "`/srv/book` — Git strips the `.git` suffix to find the tree"
-  - id: c
-    text: "There is none, and Git treats the repository as bare"
-  - id: d
-    text: "Git refuses to run until `GIT_WORK_TREE` is set as well"
-explanation: |
+  - text: "`/srv/book` — Git strips the `.git` suffix to find the tree"
+  - text: "There is none, and Git treats the repository as bare"
+  - text: "Git refuses to run until `GIT_WORK_TREE` is set as well"
+explain: |
   The two variables are independent, and setting one without the other is the classic way to get a command that appears to work and reports nonsense — `git status` will faithfully compare `/srv/book.git`'s index against whatever happens to be in `/tmp`. Set both, or use `git -C <path>`, which simply moves before discovery and leaves the normal rules in place.
 ```

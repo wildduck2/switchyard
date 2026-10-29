@@ -567,63 +567,47 @@ solution: |
 id: gates-why-the-name-is-the-commit
 question: "A team keeps one record per branch — `ci-records/main` — holding the status of the last run on that branch. What breaks?"
 options:
-  - id: a
-    text: "The record describes whichever commit was tested last, so a newer commit inherits a verdict nothing proved about it"
+  - text: "The record describes whichever commit was tested last, so a newer commit inherits a verdict nothing proved about it"
     correct: true
-  - id: b
-    text: "Nothing breaks, as long as every commit is recorded before the next one is made"
-  - id: c
-    text: "The gate cannot read it, because a hook is only given shas and never branch names"
-  - id: d
-    text: "It works for pushes but not for merges, which have two parents and therefore two records"
-explanation: |
+  - text: "Nothing breaks, as long as every commit is recorded before the next one is made"
+  - text: "The gate cannot read it, because a hook is only given shas and never branch names"
+  - text: "It works for pushes but not for merges, which have two parents and therefore two records"
+explain: |
   A branch name is a moving target and a commit is not. The moment anything is committed, a record filed under a branch is about a commit that is no longer at the end of it, and a gate reading that record will accept untested work on the strength of a run of something else. Naming the record after the sha removes the possibility: the sha is computed from the content, so a record under that name can only ever be about that content, and the question — is there a passing record for the commit arriving — has one answer that cannot drift. Answer **b** is the usual defence of the branch-shaped record, and it fails the first time two commits are made before a run, or a commit is amended, or two people push. Answer **c** gets the mechanics backwards: the hook is given the ref name as well as both shas, so it could read such a file; the trouble is what the file means, not whether it can be found.
 ```
 ```quiz
 id: gates-the-dirty-tree
 question: "The recorder refuses to write anything when `git status --porcelain` reports a tracked change. Why is that refusal necessary here in a way it would not be on a hosted runner?"
 options:
-  - id: a
-    text: "A locally bound run tests the working tree, so with an edit in place the run is about content no commit holds"
+  - text: "A locally bound run tests the working tree, so with an edit in place the run is about content no commit holds"
     correct: true
-  - id: b
-    text: "Because the runner cannot compute a sha while the tree is dirty, so the record would have no name"
-  - id: c
-    text: "Because an uncommitted change makes the run fail, and a failing record would block the push"
-  - id: d
-    text: "It is not necessary; the refusal is a convenience so that the right commit gets recorded first"
-explanation: |
+  - text: "Because the runner cannot compute a sha while the tree is dirty, so the record would have no name"
+  - text: "Because an uncommitted change makes the run fail, and a failing record would block the push"
+  - text: "It is not necessary; the refusal is a convenience so that the right commit gets recorded first"
+explain: |
   There is no checkout action in this sandbox, so a job that needs the repository is given the working directory with `--bind`. That makes the run a test of the tree in front of you, including every edit you have not committed. A hosted runner checks out the commit the event names, so the question cannot arise there. Locally the two coincide only while the tree is clean, and a record written from a dirty tree says that a commit passed when what passed was something else — the worst kind of wrong answer, because the gate will believe it and the evidence looks perfect. Note which changes count: ignored files are outside the claim on purpose, which is why the lab's run logs do not block the recorder, while an untracked source file does. Answer **c** inverts the risk: the dangerous case is the dirty tree that *passes*, since a failure would simply be recorded and refused.
 ```
 ```quiz
 id: gates-failing-records
 question: "Should a recorder write a record for a run that failed?"
 options:
-  - id: a
-    text: "Yes: the record states what happened, and a failing record is what distinguishes a tested commit from an untested one"
+  - text: "Yes: the record states what happened, and a failing record is what distinguishes a tested commit from an untested one"
     correct: true
-  - id: b
-    text: "No: a record is permission to push, so recording a failure only creates something that must be deleted"
-  - id: c
-    text: "No: the gate compares the status against zero, so a non-zero record is indistinguishable from no record"
-  - id: d
-    text: "Only if the failure was in the runner rather than in the suite, which is why the status is kept at all"
-explanation: |
+  - text: "No: a record is permission to push, so recording a failure only creates something that must be deleted"
+  - text: "No: the gate compares the status against zero, so a non-zero record is indistinguishable from no record"
+  - text: "Only if the failure was in the runner rather than in the suite, which is why the status is kept at all"
+explain: |
   Three situations look identical from the outside — nobody has tested this commit, somebody tested it and it failed, somebody tested it and it passed — and a gate that cannot tell the first two apart cannot say anything useful to the person pushing. With failing records kept, the two refusals read differently: no record of a run for this commit, or a recorded run that exited with a status. The first means run the tests; the second means fix the code. Answer **c** is the mistake worth naming, because the hook does compare against zero and both cases end in a refusal — but the messages differ, and the message is the part a person acts on. A record is a statement about what happened, and only the gate turns a statement into a decision.
 ```
 ```quiz
 id: gates-what-a-gate-cannot-do
 question: "The gate accepts main only with a passing record. Which of these does it also stop?"
 options:
-  - id: a
-    text: "None of them: a push to another branch, a rewritten main, and a hand-written record all get through"
+  - text: "None of them: a push to another branch, a rewritten main, and a hand-written record all get through"
     correct: true
-  - id: b
-    text: "A rewritten main, because a forced update is not a fast-forward and the hook rejects it"
-  - id: c
-    text: "A hand-written record, because the recorder is the only thing that may write to the records directory"
-  - id: d
-    text: "A push to another branch, because the gate's rules apply to every ref the push updates"
-explanation: |
+  - text: "A rewritten main, because a forced update is not a fast-forward and the hook rejects it"
+  - text: "A hand-written record, because the recorder is the only thing that may write to the records directory"
+  - text: "A push to another branch, because the gate's rules apply to every ref the push updates"
+explain: |
   Each of the three is a different kind of limit and all three are worth knowing. The gate names one ref, so a push to any other branch passes without a word said, which is deliberate: work in progress has to be shareable, and what needs protecting is the branch other people build on. The gate says nothing about history being rewritten — the lesson force-pushes an amended main past it, with a lease, and the only thing the gate asks is whether that new commit has a record; refusing non-fast-forwards is a separate policy with its own mechanism. And a record is a file, so anybody who can write that directory can write one by hand. That last limit is not an oversight in the hook but a statement about where trust lives: on the hosted service the same evidence is a status posted with a token, and the protection comes from who holds the token rather than from the rule that reads it.
 ```

@@ -176,7 +176,7 @@ options:
   - "drafts/report-old.txt"
   - "cp report.txt drafts/"
   - "The whole line, unchanged"
-explanation: "Ctrl-K kills from the cursor to the end of the line, so everything from the d on is gone. Ctrl-U would kill what is before the cursor, leaving drafts/report-old.txt, and Ctrl-Y would bring either back."
+explain: "Ctrl-K kills from the cursor to the end of the line, so everything from the d on is gone. Ctrl-U would kill what is before the cursor, leaving drafts/report-old.txt, and Ctrl-Y would bring either back."
 ```
 
 ## Which key does what: bind
@@ -415,7 +415,7 @@ options:
   - "Nothing: Readline reads /etc/inputrc and then ~/.inputrc"
   - "The Down arrow searches forward as well"
   - "Bash's history is no longer saved"
-explanation: "Readline reads ~/.inputrc instead of /etc/inputrc, not after it, so a file of your own starts with $include /etc/inputrc to keep the system's. The Down arrow needs a binding of its own, \"\\e[B\": history-search-forward."
+explain: "Readline reads ~/.inputrc instead of /etc/inputrc, not after it, so a file of your own starts with $include /etc/inputrc to keep the system's. The Down arrow needs a binding of its own, \"\\e[B\": history-search-forward."
 ```
 
 ```mistakes

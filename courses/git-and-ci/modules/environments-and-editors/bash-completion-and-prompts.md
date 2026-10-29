@@ -558,16 +558,12 @@ solution: |
 id: bsh-two-files-two-jobs
 question: "A colleague's dotfiles source only `/usr/share/bash-completion/completions/git`, and their prompt is bare. What is missing?"
 options:
-  - id: a
-    text: "The prompt function lives in a separate file, `git-sh-prompt`, which has to be sourced as well"
+  - text: "The prompt function lives in a separate file, `git-sh-prompt`, which has to be sourced as well"
     correct: true
-  - id: b
-    text: "Nothing is missing; `__git_ps1` needs `GIT_PS1_SHOWDIRTYSTATE` set before it prints anything"
-  - id: c
-    text: "The completion script defines the prompt function but only inside an interactive shell"
-  - id: d
-    text: "The prompt needs `PROMPT_COMMAND` set, and the completion script sets it for you"
-explanation: |
+  - text: "Nothing is missing; `__git_ps1` needs `GIT_PS1_SHOWDIRTYSTATE` set before it prints anything"
+  - text: "The completion script defines the prompt function but only inside an interactive shell"
+  - text: "The prompt needs `PROMPT_COMMAND` set, and the completion script sets it for you"
+explain: |
   The two scripts were one file until Git 1.7.12 and are separate now: the completion script defines around eighty functions and not one of them is the prompt, while the prompt library defines exactly one. On this distribution there is a shim at `/etc/bash_completion.d/git-prompt` whose whole purpose is to source the prompt library when the completion system loads, precisely so that dotfiles written against the old arrangement keep working — but a setup that sources the completion file directly bypasses the shim. Sourcing both is the fix.
 ```
 
@@ -575,16 +571,12 @@ explanation: |
 id: bsh-what-dollar-means
 question: "Your prompt reads `(main $)` and nothing else. What does that tell you?"
 options:
-  - id: a
-    text: "The stash is not empty; the working tree and index are clean as far as the prompt was asked to look"
+  - text: "The stash is not empty; the working tree and index are clean as far as the prompt was asked to look"
     correct: true
-  - id: b
-    text: "There are staged changes waiting to be committed"
-  - id: c
-    text: "The branch has diverged from its upstream"
-  - id: d
-    text: "A merge or rebase is in progress"
-explanation: |
+  - text: "There are staged changes waiting to be committed"
+  - text: "The branch has diverged from its upstream"
+  - text: "A merge or rebase is in progress"
+explain: |
   The dollar is the stash marker, from `GIT_PS1_SHOWSTASHSTATE`. The absence of the others is weaker evidence than it looks: an asterisk or a plus only ever appears when `GIT_PS1_SHOWDIRTYSTATE` is set, and a percent only when `GIT_PS1_SHOWUNTRACKEDFILES` is, so a clean-looking prompt may just be an unconfigured one. An operation in progress would show as a vertical bar and a word after the branch name, and a divergence from upstream as a separate character again. The dollar is worth having set, because a forgotten stash is the one piece of state nothing else reminds you about.
 ```
 
@@ -592,16 +584,12 @@ explanation: |
 id: bsh-two-installation-forms
 question: "Why does the two-argument form of `__git_ps1` assign a `PS1` that mentions a variable instead of the branch name?"
 options:
-  - id: a
-    text: "Because that form is meant to run from `PROMPT_COMMAND`, so the branch is expanded when the prompt is printed rather than substituted once"
+  - text: "Because that form is meant to run from `PROMPT_COMMAND`, so the branch is expanded when the prompt is printed rather than substituted once"
     correct: true
-  - id: b
-    text: "Because it caches the branch name, and the variable is only refreshed when you change directory"
-  - id: c
-    text: "Because assigning the branch directly would break the backslash escapes in the prefix and suffix"
-  - id: d
-    text: "Because the single-argument form is deprecated and the variable is a compatibility shim"
-explanation: |
+  - text: "Because it caches the branch name, and the variable is only refreshed when you change directory"
+  - text: "Because assigning the branch directly would break the backslash escapes in the prefix and suffix"
+  - text: "Because the single-argument form is deprecated and the variable is a compatibility shim"
+explain: |
   Both forms produce the same prompt; they differ in where the work happens. The single-argument form goes inside `PS1` as a command substitution, so Bash runs it in a subshell before every prompt. The two-argument form is called from `PROMPT_COMMAND`, does its Git work in the shell itself, and then assembles a `PS1` whose branch is a variable reference — expanded a moment later when the prompt is printed. Assembling rather than substituting is also what lets it insert colour escapes, which is why `GIT_PS1_SHOWCOLORHINTS` only works in that form.
 ```
 
@@ -609,15 +597,11 @@ explanation: |
 id: bsh-dwim-candidate
 question: "In a clone with no local branch called `topic` but a remote-tracking `origin/topic`, completion offers `topic` after `git checkout top`. What is it offering?"
 options:
-  - id: a
-    text: "A guess: `git checkout topic` would create a local branch from the remote-tracking one, and `GIT_COMPLETION_CHECKOUT_NO_GUESS` removes such suggestions"
+  - text: "A guess: `git checkout topic` would create a local branch from the remote-tracking one, and `GIT_COMPLETION_CHECKOUT_NO_GUESS` removes such suggestions"
     correct: true
-  - id: b
-    text: "The remote-tracking ref under a shortened name, which checking out would detach HEAD"
-  - id: c
-    text: "A stale entry from the completion cache, refreshed by the next fetch"
-  - id: d
-    text: "Nothing special; `topic` is a local branch that `git branch` does not list"
-explanation: |
+  - text: "The remote-tracking ref under a shortened name, which checking out would detach HEAD"
+  - text: "A stale entry from the completion cache, refreshed by the next fetch"
+  - text: "Nothing special; `topic` is a local branch that `git branch` does not list"
+explain: |
   The candidate list for `checkout` has two groups: the refs that exist, and the names that would be created if you asked for them. The second group is the completion mirroring `git checkout`'s own guessing — give it a name that matches exactly one remote-tracking branch and it creates a local branch set up to track it. Useful until the day a typo matches something on the remote and you acquire a branch you did not mean to, which is what the no-guess variable exists for. The completion script's own header documents it with that example.
 ```

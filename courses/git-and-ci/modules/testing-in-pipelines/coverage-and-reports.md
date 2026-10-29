@@ -705,63 +705,47 @@ solution: |
 id: reports-coverage-and-correctness
 question: "The regression in this lesson leaves the suite with one failure and the coverage report still saying a hundred per cent. What does that pair of numbers mean?"
 options:
-  - id: a
-    text: "Coverage says which code ran, so a wrong answer from code that ran is invisible to it; the failure count is the number about correctness"
+  - text: "Coverage says which code ran, so a wrong answer from code that ran is invisible to it; the failure count is the number about correctness"
     correct: true
-  - id: b
-    text: "The coverage report was written before the failing test ran, so it is stale and would have been lower"
-  - id: c
-    text: "A hundred per cent with a failure means the instrumentation is broken, since a failing function cannot be counted as covered"
-  - id: d
-    text: "The two disagree because coverage counts functions rather than lines; a line-based tool would have reported less than a hundred"
-explanation: |
+  - text: "The coverage report was written before the failing test ran, so it is stale and would have been lower"
+  - text: "A hundred per cent with a failure means the instrumentation is broken, since a failing function cannot be counted as covered"
+  - text: "The two disagree because coverage counts functions rather than lines; a line-based tool would have reported less than a hundred"
+explain: |
   Coverage is a measurement of execution, not of judgement. Every function in the library was called, so every function is covered, and the one that returned a wrong number is covered exactly as thoroughly as the ones that did not. This is the reason a coverage threshold is the weakest gate in a pipeline and the one most often treated as the strongest: it can be satisfied by tests that assert nothing at all, and raising it does not make a suite better at noticing that the code is wrong. Answer **b** misreads the order — the suite writes the coverage report after running every test, from the markers all of them left — and **c** inverts what the marker means, since a function records that it was entered and has no idea what it later returned. Answer **d** names a real difference in granularity that would change the percentage on other code, but not here: with a line-based tool the body of this library would still be fully executed, and the measurement would still be a hundred.
 ```
 ```quiz
 id: reports-always-publish
 question: "The publish job carries `needs: test` and `if: always()`, and the threshold step in the test job never ran during the failing run. Which explanation of those two facts is right?"
 options:
-  - id: a
-    text: "A dependent job runs only if what it needs succeeded unless `always()` says otherwise, and a step's default condition is `success()`, so everything after the failed step in that job was skipped"
+  - text: "A dependent job runs only if what it needs succeeded unless `always()` says otherwise, and a step's default condition is `success()`, so everything after the failed step in that job was skipped"
     correct: true
-  - id: b
-    text: "`always()` on the publish job also applies to the steps of the job it needs, which is why the threshold step was skipped rather than failed"
-  - id: c
-    text: "The threshold step was skipped because the coverage report was missing, and the publish job ran because uploads are never gated"
-  - id: d
-    text: "Both follow from the runner labels: a self-hosted job always runs, and a container job stops at its first failure"
-explanation: |
+  - text: "`always()` on the publish job also applies to the steps of the job it needs, which is why the threshold step was skipped rather than failed"
+  - text: "The threshold step was skipped because the coverage report was missing, and the publish job ran because uploads are never gated"
+  - text: "Both follow from the runner labels: a self-hosted job always runs, and a container job stops at its first failure"
+explain: |
   Two defaults, in two places. Inside a job, a step with no `if` carries `success()`, so once the suite's step failed the threshold step was skipped and the log simply does not contain the check a reader might have gone looking for. Between jobs, `needs` means both order and condition, so a dependent job is skipped when what it needs fails — which for a job whose whole purpose is publishing the reports is exactly backwards, and `if: always()` is how that is corrected. The run you most want the report from is the one that failed. Answer **b** invents a scope that conditions do not have: a job's `if` is about that job. Answer **c** gets the cause of the skip wrong, and the claim about uploads is the opposite of the trap people fall into, which is putting the upload in a step after the tests and then finding the artifact missing on exactly the runs that mattered. Answer **d** attributes to the runner something that is purely a property of the workflow.
 ```
 ```quiz
 id: reports-what-an-upload-is
 question: "`tools/upload.sh` makes three HTTP calls instead of using `actions/upload-artifact`. What does that tell you about artifacts, and where did the address and the credential come from?"
 options:
-  - id: a
-    text: "The action is a client of an artifact service whose address and token the runner exports into every step; locally those variables point at the server act started for the artifact path"
+  - text: "The action is a client of an artifact service whose address and token the runner exports into every step; locally those variables point at the server act started for the artifact path"
     correct: true
-  - id: b
-    text: "The script talks to the Docker socket, and the action would have done the same thing through a Node library"
-  - id: c
-    text: "Artifacts are written straight to the directory given by the artifact path, and the three calls are a local act convention with no hosted equivalent"
-  - id: d
-    text: "The credential is the repository's token, which is why an upload only works inside a workflow triggered by a push"
-explanation: |
+  - text: "The script talks to the Docker socket, and the action would have done the same thing through a Node library"
+  - text: "Artifacts are written straight to the directory given by the artifact path, and the three calls are a local act convention with no hosted equivalent"
+  - text: "The credential is the repository's token, which is why an upload only works inside a workflow triggered by a push"
+explain: |
   An artifact upload is a create, a put per file and a finalise against an HTTP service, and the upload action is a program that makes those calls. The runner hands every step the address in `ACTIONS_RUNTIME_URL` and a credential in `ACTIONS_RUNTIME_TOKEN`, so the client does not need to know whether it is talking to GitHub's service or the small server act starts because of `--artifact-server-path`. That sameness of shape is what makes a local run worth anything. Answer **c** describes what it looks like from outside — the files do end up in that directory — but the job never touches it: the job talks to a service, and where the service puts the bytes is its business, which is exactly why the same job works unchanged against the hosted one. Note also what the script does with the credential: it goes into a header held in a variable and is never printed, because a token in a log is a token everybody who can read the log now has.
 ```
 ```quiz
 id: reports-digest-or-path
 question: "The record names each report twice: once by path, once by its sha256 digest. What does the digest add?"
 options:
-  - id: a
-    text: "A path says where a file was and a digest says what it was, so the digest is what lets anyone later check that the file they are holding is the one the verdict came from"
+  - text: "A path says where a file was and a digest says what it was, so the digest is what lets anyone later check that the file they are holding is the one the verdict came from"
     correct: true
-  - id: b
-    text: "It makes the record unique, since two pull requests could otherwise produce identical records"
-  - id: c
-    text: "It lets the reports be found again if the artifact path is deleted, because the digest is the address they are stored under"
-  - id: d
-    text: "It proves the reports were produced by this workflow rather than written by hand"
-explanation: |
+  - text: "It makes the record unique, since two pull requests could otherwise produce identical records"
+  - text: "It lets the reports be found again if the artifact path is deleted, because the digest is the address they are stored under"
+  - text: "It proves the reports were produced by this workflow rather than written by hand"
+explain: |
   The record exists to connect a verdict to its evidence, and a path is a weak connection: directories are overwritten, artifacts expire, and a file at the same path a week later is a different file with no way to tell. A digest is computed from the content, so holding the file and the record is enough to settle whether they belong together — which is what `sha256sum -c` does in the lesson, recomputing both digests from the bytes and comparing. Note what the digest does not do. It is not an identifier you can fetch by, so **c** is wrong: this artifact store is a directory and nothing resolves digests to files. And it says nothing about where the bytes came from, so **d** is wrong too — anybody can write a report by hand and record its digest honestly. Tying evidence to the run that produced it needs something else again, which is where provenance comes in later in this module.
 ```

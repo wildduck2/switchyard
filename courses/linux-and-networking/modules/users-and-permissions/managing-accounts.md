@@ -655,7 +655,7 @@ options:
     correct: true
   - "sudo and devs: usermod refuses without -a"
   - "ops, until amira's next login, then sudo, devs and ops"
-explanation: "-G sets the whole list of supplementary groups, and takes amira out of every one it does not name. usermod -aG ops amira appends, which is almost always what you mean. gpasswd -a amira ops adds one too."
+explain: "-G sets the whole list of supplementary groups, and takes amira out of every one it does not name. usermod -aG ops amira appends, which is almost always what you mean. gpasswd -a amira ops adds one too."
 ```
 
 ```quiz
@@ -667,7 +667,7 @@ options:
     correct: true
   - "The docker group needs a password first"
   - "id learner would show the group is missing"
-explanation: "A process keeps the groups it started with. id learner reads the files and shows docker at once; id with no name shows your shell's groups, without it. Log out and in again, or open a new SSH session."
+explain: "A process keeps the groups it started with. id learner reads the files and shows docker at once; id with no name shows your shell's groups, without it. Log out and in again, or open a new SSH session."
 ```
 
 ```quiz
@@ -679,7 +679,7 @@ options:
   - "A login at the console"
   - text: "sudo -u backup-agent COMMAND"
     correct: true
-explanation: "nologin is a login shell, and only what starts the login shell meets it: su -, ssh and console logins. sudo -u runs the command directly, which is also how a service runs as its account."
+explain: "nologin is a login shell, and only what starts the login shell meets it: su -, ssh and console logins. sudo -u runs the command directly, which is also how a service runs as its account."
 ```
 
 ```quiz
@@ -691,7 +691,7 @@ options:
     correct: true
   - "The account, locked"
   - "Only lin's group, which groupdel must remove"
-explanation: "userdel takes the lines out of the four files, and the private group with them. The home and every other file keep their owner's number, which ls shows bare. userdel -r removes the home and mail spool, and find / -uid N finds the rest."
+explain: "userdel takes the lines out of the four files, and the private group with them. The home and every other file keep their owner's number, which ls shows bare. userdel -r removes the home and mail spool, and find / -uid N finds the rest."
 ```
 
 ```mistakes

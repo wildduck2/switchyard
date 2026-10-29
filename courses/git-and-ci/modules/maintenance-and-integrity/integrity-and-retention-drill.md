@@ -444,16 +444,12 @@ solution: |
 id: drill-mirror-is-not-a-backup
 question: "Before pruning, you take `git clone --mirror https://host/yard.git backup.git`. What does that backup not contain?"
 options:
-  - id: a
-    text: "Everything no ref reaches: reflog-only commits, stashes left behind and unreferenced objects"
+  - text: "Everything no ref reaches: reflog-only commits, stashes left behind and unreferenced objects"
     correct: true
-  - id: b
-    text: "Nothing — `--mirror` copies every object in the source repository"
-  - id: c
-    text: "The configuration and hooks, but every object is there"
-  - id: d
-    text: "Objects older than the `gc.pruneExpire` window, which the server excludes from transfers"
-explanation: |
+  - text: "Nothing — `--mirror` copies every object in the source repository"
+  - text: "The configuration and hooks, but every object is there"
+  - text: "Objects older than the `gc.pruneExpire` window, which the server excludes from transfers"
+explain: |
   A mirror copies refs and what is reachable from them. That is the right backup for a repository whose refs are in order, and the wrong one before a drill like this, where the thing you are trying not to lose is precisely what no ref points at. Copying the directory keeps everything; cloning keeps what the refs reach.
 ```
 
@@ -461,16 +457,12 @@ explanation: |
 id: drill-order-of-operations
 question: "Why does the drill create the `rescue` branch before running `git reflog expire`, when both end with the same objects in the repository?"
 options:
-  - id: a
-    text: "Because after the expiry nothing inside the repository names those commits any more — the object names have to come from somewhere, and the reflog was the somewhere"
+  - text: "Because after the expiry nothing inside the repository names those commits any more — the object names have to come from somewhere, and the reflog was the somewhere"
     correct: true
-  - id: b
-    text: "Because `git reflog expire` refuses to run while unreferenced commits exist"
-  - id: c
-    text: "Because a branch created after an expiry points at a cruft pack rather than at the object"
-  - id: d
-    text: "The order does not matter; `git gc` restores reflog entries for commits that are still on disk"
-explanation: |
+  - text: "Because `git reflog expire` refuses to run while unreferenced commits exist"
+  - text: "Because a branch created after an expiry points at a cruft pack rather than at the object"
+  - text: "The order does not matter; `git gc` restores reflog entries for commits that are still on disk"
+explain: |
   The reflog is the index of what you reset away. Expiring it first does not delete the commits, but it removes the only listing of their names, and finding them afterwards means reading raw objects or going back to the backup. Decide what to keep while something still tells you what is there.
 ```
 
@@ -478,16 +470,12 @@ explanation: |
 id: drill-fsck-clean-means
 question: "`git fsck --full` on the repository at the start of this drill reports two dangling blobs and exits 0. What does that tell you?"
 options:
-  - id: a
-    text: "Nothing is damaged or missing — two objects simply have nothing pointing at them, which is a retention question rather than an integrity one"
+  - text: "Nothing is damaged or missing — two objects simply have nothing pointing at them, which is a retention question rather than an integrity one"
     correct: true
-  - id: b
-    text: "Two objects are corrupt and need restoring from a backup"
-  - id: c
-    text: "The repository needs `git gc` before `git fsck` can give a meaningful answer"
-  - id: d
-    text: "Two commits were lost in the reset and can no longer be recovered"
-explanation: |
+  - text: "Two objects are corrupt and need restoring from a backup"
+  - text: "The repository needs `git gc` before `git fsck` can give a meaningful answer"
+  - text: "Two commits were lost in the reset and can no longer be recovered"
+explain: |
   Dangling means unreferenced, not broken, and a report of dangling objects with exit status 0 is the healthy case. The commits the reset discarded are not even listed, because the reflog still refers to them — which is why the reflog, not `fsck`, is where this drill finds the work at risk.
 ```
 
@@ -495,15 +483,11 @@ explanation: |
 id: drill-retire-the-backup
 question: "The repaired repository passes `git fsck --full` straight after `git gc --prune=now`. Is the directory copy still worth keeping?"
 options:
-  - id: a
-    text: "Yes — it holds the objects the prune destroyed, and nothing else does; retire it once the repaired repository has been used for real work"
+  - text: "Yes — it holds the objects the prune destroyed, and nothing else does; retire it once the repaired repository has been used for real work"
     correct: true
-  - id: b
-    text: "No — a clean `fsck` proves nothing was lost, so the copy is now redundant"
-  - id: c
-    text: "No — keeping it risks somebody pushing from the stale copy by mistake"
-  - id: d
-    text: "Yes, forever — a repository that has been pruned can never be trusted again"
-explanation: |
+  - text: "No — a clean `fsck` proves nothing was lost, so the copy is now redundant"
+  - text: "No — keeping it risks somebody pushing from the stale copy by mistake"
+  - text: "Yes, forever — a repository that has been pruned can never be trusted again"
+explain: |
   `git fsck` checks that what remains is consistent, not that what left was unwanted. The copy is the only record of the pruned objects, and the cost of keeping it for a while is a directory. Retire it after the repaired repository has carried real work without anyone missing anything.
 ```

@@ -514,16 +514,12 @@ solution: |
 id: audit-find-the-pages
 question: "`git help -g | grep format` prints nothing. How do you find the file-format documentation?"
 options:
-  - id: a
-    text: "They are manual pages in section 5: `man -k gitformat` lists them, and `git help format-<name>` opens one"
+  - text: "They are manual pages in section 5: `man -k gitformat` lists them, and `git help format-<name>` opens one"
     correct: true
-  - id: b
-    text: "They are only on the web; a local Git install ships command pages alone"
-  - id: c
-    text: "`git help -a` lists them, under the plumbing commands"
-  - id: d
-    text: "They are in `.git/info/formats`, written when the repository is created"
-explanation: |
+  - text: "They are only on the web; a local Git install ships command pages alone"
+  - text: "`git help -a` lists them, under the plumbing commands"
+  - text: "They are in `.git/info/formats`, written when the repository is created"
+explain: |
   The seven `gitformat-*` pages are installed with Git as section 5 (file format) manual pages. `git help -g` lists concept guides, which these are not, so the grep comes back empty with status 1. `man -k gitformat` finds all seven, and `git help format-chunk` works because `git help` adds the `gitformat-` prefix for you.
 ```
 
@@ -531,16 +527,12 @@ explanation: |
 id: audit-last-chunk-length
 question: "A chunk table has six chunk rows. How long is the sixth chunk?"
 options:
-  - id: a
-    text: "The seventh row's offset minus the sixth's — the final row has a zero ID and exists to supply that offset"
+  - text: "The seventh row's offset minus the sixth's — the final row has a zero ID and exists to supply that offset"
     correct: true
-  - id: b
-    text: "The file size minus the sixth row's offset"
-  - id: c
-    text: "It is in a length field beside the offset in each row"
-  - id: d
-    text: "Unknown; the last chunk must be read until the data stops making sense"
-explanation: |
+  - text: "The file size minus the sixth row's offset"
+  - text: "It is in a length field beside the offset in each row"
+  - text: "Unknown; the last chunk must be read until the data stops making sense"
+explain: |
   Every row is four bytes of ID and eight bytes of offset, with no length field, so a chunk's length is always the next row's offset minus its own. That is why the table has `(C+1)` rows: the final row's four zero bytes end the table and its offset marks where the chunk data stops. The file size would give the wrong answer, because the trailing hash — twenty bytes for SHA-1 — comes after the chunks.
 ```
 
@@ -548,16 +540,12 @@ explanation: |
 id: audit-oidl-arithmetic
 question: "A multi-pack-index's `OIDL` chunk is 1380 bytes in a SHA-1 repository. What does that tell you?"
 options:
-  - id: a
-    text: "It indexes sixty-nine objects, because the chunk is one twenty-byte object name per object"
+  - text: "It indexes sixty-nine objects, because the chunk is one twenty-byte object name per object"
     correct: true
-  - id: b
-    text: "It indexes 1380 objects, one byte each"
-  - id: c
-    text: "It covers sixty-nine packs, one name per pack"
-  - id: d
-    text: "Nothing: `OIDL` is a lookup table whose size depends on the fanout, not on the object count"
-explanation: |
+  - text: "It indexes 1380 objects, one byte each"
+  - text: "It covers sixty-nine packs, one name per pack"
+  - text: "Nothing: `OIDL` is a lookup table whose size depends on the fanout, not on the object count"
+explain: |
   `OIDL` is the object ID list: every object the index covers, in lexicographic order, at the repository's hash length. 1380 divided by 20 is 69, which is exactly the `in-pack` count the store reports. The fanout chunk `OIDF` is the one with a fixed size — 256 slots of four bytes, 1024 bytes, whatever the object count.
 ```
 
@@ -565,15 +553,11 @@ explanation: |
 id: audit-which-files-are-derived
 question: "An audit reports that `git commit-graph verify` fails while `git fsck --connectivity-only` passes. What is the repair?"
 options:
-  - id: a
-    text: "Delete the commit-graph and write it again — it is derived from the objects and holds nothing of its own"
+  - text: "Delete the commit-graph and write it again — it is derived from the objects and holds nothing of its own"
     correct: true
-  - id: b
-    text: "Restore the repository from a backup; a failed verify means object loss"
-  - id: c
-    text: "Run `git fsck --strict`, which rebuilds the graph as a side effect"
-  - id: d
-    text: "Edit the damaged chunk in place with the offsets the chunk table gives"
-explanation: |
+  - text: "Restore the repository from a backup; a failed verify means object loss"
+  - text: "Run `git fsck --strict`, which rebuilds the graph as a side effect"
+  - text: "Edit the damaged chunk in place with the offsets the chunk table gives"
+explain: |
   The commit-graph, the multi-pack-index, the reverse indexes and the bitmaps are caches: every fact in them is recoverable from the packs, which is why a clean `fsck` next to a failing cache verify means nothing has been lost. Deleting the file and writing it again is the whole repair. The staging area and the packs themselves are the files that hold something unique.
 ```

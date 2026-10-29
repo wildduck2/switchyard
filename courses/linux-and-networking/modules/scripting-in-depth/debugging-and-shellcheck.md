@@ -492,7 +492,7 @@ options:
     correct: true
   - "Runs deploy.sh without reading ~/.bashrc"
   - "Reports every bug in deploy.sh, as ShellCheck would"
-explanation: "-n is noexec: Bash reads the script and stops before running it. It finds an if without fi, but not a mistake inside an expression, or anything that only goes wrong when a command runs."
+explain: "-n is noexec: Bash reads the script and stops before running it. It finds an if without fi, but not a mistake inside an expression, or anything that only goes wrong when a command runs."
 ```
 
 ```quiz
@@ -504,7 +504,7 @@ options:
   - text: "The command ran one level deeper, such as inside a $( )"
     correct: true
   - "The command came from a function"
-explanation: "The first character of PS4 is repeated once for each level: + for the script's own commands, ++ for one inside a command substitution or subshell."
+explain: "The first character of PS4 is repeated once for each level: + for the script's own commands, ++ for one inside a command substitution or subshell."
 ```
 
 ```quiz
@@ -516,7 +516,7 @@ options:
     correct: true
   - "So the trace goes to standard error"
   - "So Bash takes PS4 from the environment when it runs as root"
-explanation: "PS4 is expanded each time a trace line is printed. With double quotes, LINENO would be put in at the assignment, and every line would show the same number."
+explain: "PS4 is expanded each time a trace line is printed. With double quotes, LINENO would be put in at the assignment, and every line would show the same number."
 ```
 
 ```quiz
@@ -528,7 +528,7 @@ options:
     correct: true
   - "Run shellcheck with -S error from now on"
   - "Put the line in a .shellcheckrc file"
-explanation: "Here the $PATH is meant to be printed as it is, so the finding is wrong for this line. A disable comment with a reason turns it off for that command only, and tells the next reader why."
+explain: "Here the $PATH is meant to be printed as it is, so the finding is wrong for this line. A disable comment with a reason turns it off for that command only, and tells the next reader why."
 ```
 
 ```quiz
@@ -540,7 +540,7 @@ options:
   - "for f in $(ls) "
   - text: "${f%%.*}  where  ${f%.*}  was meant"
     correct: true
-explanation: "Both forms are correct shell, and only you know which part of the name you wanted. The other three are mistakes in any script, and ShellCheck reports them as SC2086, SC2164 and SC2045."
+explain: "Both forms are correct shell, and only you know which part of the name you wanted. The other three are mistakes in any script, and ShellCheck reports them as SC2086, SC2164 and SC2045."
 ```
 
 ```mistakes

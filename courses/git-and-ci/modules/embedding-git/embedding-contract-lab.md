@@ -650,16 +650,12 @@ solution: |
 id: lab-why-the-path-came-back
 question: "An endpoint ran `git rev-parse --verify <revision>` with a revision of `--show-toplevel` supplied by the caller, and returned the repository's absolute path. Which two mistakes produced that, together?"
 options:
-  - id: a
-    text: "The revision was parsed as an option because there was no `--end-of-options`, and the endpoint returned standard output without checking the exit status"
+  - text: "The revision was parsed as an option because there was no `--end-of-options`, and the endpoint returned standard output without checking the exit status"
     correct: true
-  - id: b
-    text: "The revision was passed through a shell, which expanded it into a different command"
-  - id: c
-    text: "`--verify` is the wrong option for resolving a revision; `--quiet` would have prevented it"
-  - id: d
-    text: "`git rev-parse` printed the path on standard error, and the endpoint merged the two streams"
-explanation: |
+  - text: "The revision was passed through a shell, which expanded it into a different command"
+  - text: "`--verify` is the wrong option for resolving a revision; `--quiet` would have prevented it"
+  - text: "`git rev-parse` printed the path on standard error, and the endpoint merged the two streams"
+explain: |
   Neither mistake is enough on its own. Git exited 128, so an endpoint that checked the status would have refused no matter what was parsed; and with `--end-of-options` the string would have been looked up as an object name, found nothing, and printed nothing on standard output. It took both. The lasting lesson is the second one: a Git command that fails can still have written to standard output before it failed, so the exit status is the authority and the output is only evidence once the status says zero. There was no shell anywhere in this, which is worth noting — avoiding `shell=True` is necessary and nowhere near sufficient.
 ```
 
@@ -667,16 +663,12 @@ explanation: |
 id: lab-prefix-is-not-allowlist
 question: "An endpoint maps a repository name to a directory by joining it onto a base path, then checks that the result is still inside that base. Which request does this fail to stop?"
 options:
-  - id: a
-    text: "A name like `gamma` that stays inside the base directory but is not a repository the service was meant to serve"
+  - text: "A name like `gamma` that stays inside the base directory but is not a repository the service was meant to serve"
     correct: true
-  - id: b
-    text: "A name containing `..`, which normalises to a directory outside the base"
-  - id: c
-    text: "An absolute path, which replaces the base entirely when joined"
-  - id: d
-    text: "None — a prefix check after normalisation is sufficient"
-explanation: |
+  - text: "A name containing `..`, which normalises to a directory outside the base"
+  - text: "An absolute path, which replaces the base entirely when joined"
+  - text: "None — a prefix check after normalisation is sufficient"
+explain: |
   The prefix check does stop the traversal and the absolute path, which is why it feels like the fix. What it cannot do is distinguish the repositories you serve from every other directory that exists, or will exist, under that base — anything another part of the system drops there becomes reachable. The allow-list asks a different question: not "where did this string end up" but "is this one of the names I serve". When the set is not a literal dictionary it becomes a lookup in the table that already knows which projects exist, and the property that matters is the same — the filesystem path is computed by your program, not influenced by the caller.
 ```
 
@@ -684,16 +676,12 @@ explanation: |
 id: lab-one-versus-128
 question: "`git cat-file -e` exits 1 for one input and 128 for another. What is the difference, and why should an endpoint keep it?"
 options:
-  - id: a
-    text: "1 means a question Git understood and answered no to; 128 means Git could not parse the input at all — collapsing them reports a missing object for input that was never valid"
+  - text: "1 means a question Git understood and answered no to; 128 means Git could not parse the input at all — collapsing them reports a missing object for input that was never valid"
     correct: true
-  - id: b
-    text: "1 is a missing object and 128 is a missing repository; the endpoint needs both to pick a message"
-  - id: c
-    text: "128 always indicates a corrupt object database, which should be reported to an operator rather than the caller"
-  - id: d
-    text: "There is no reliable difference; Git's exit statuses above 1 are not documented"
-explanation: |
+  - text: "1 is a missing object and 128 is a missing repository; the endpoint needs both to pick a message"
+  - text: "128 always indicates a corrupt object database, which should be reported to an operator rather than the caller"
+  - text: "There is no reliable difference; Git's exit statuses above 1 are not documented"
+explain: |
   The all-zero object id is a perfectly well-formed name for an object that happens not to exist, and that is exit 1. The string `not an id` is not a name at all, and that is exit 128 with a message on standard error. `git-cat-file(1)` documents both in one sentence. The distinction matters at the other end of the wire: a caller told "not found" will look for a file that was never addressable, while a caller told "bad request" fixes their input. It is also why `rev-parse --verify --quiet` deserves care — `--quiet` silences the missing-revision message, not the wrong-type one, so the exit status remains the thing you branch on.
 ```
 
@@ -701,15 +689,11 @@ explanation: |
 id: lab-stderr-to-the-logs
 question: "Why does the hardened endpoint discard Git's standard error instead of including it in failure responses?"
 options:
-  - id: a
-    text: "Those messages are written for a developer at a terminal: they can contain server paths and reveal whether a given path exists on disk, and their wording changes between versions"
+  - text: "Those messages are written for a developer at a terminal: they can contain server paths and reveal whether a given path exists on disk, and their wording changes between versions"
     correct: true
-  - id: b
-    text: "Git writes nothing useful to standard error once `--quiet` is given"
-  - id: c
-    text: "Reading both streams risks deadlocking the subprocess, so one must be discarded"
-  - id: d
-    text: "Standard error is not valid UTF-8 and cannot be safely included in a response"
-explanation: |
+  - text: "Git writes nothing useful to standard error once `--quiet` is given"
+  - text: "Reading both streams risks deadlocking the subprocess, so one must be discarded"
+  - text: "Standard error is not valid UTF-8 and cannot be safely included in a response"
+explain: |
   Compare the three refusals in this lesson: one names the repository's absolute directory, one confirms whether an absolute path exists on the server's disk — which makes the endpoint a filesystem oracle for anyone willing to ask repeatedly — and one is harmless. Nothing in the exit status tells you which you have, and a new Git version may reword all three. So the messages go to your logs, with a request id, where they are exactly what you want during an incident, and the response carries a status from a set you defined and can enumerate. Reading both streams is fine, incidentally, as long as you use `subprocess.run` or `communicate` rather than reading one pipe to exhaustion yourself.
 ```

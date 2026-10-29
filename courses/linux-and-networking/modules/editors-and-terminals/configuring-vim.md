@@ -678,7 +678,7 @@ options:
     correct: true
   - "~/.vimrc replaces /etc/vim/vimrc"
   - "The file needs a  :  before each command"
-explanation: "defaults.vim is read only when no user vimrc exists. A ~/.vimrc that wants the defaults starts with  unlet! skip_defaults_vim  and  source $VIMRUNTIME/defaults.vim . The system vimrc is still read."
+explain: "defaults.vim is read only when no user vimrc exists. A ~/.vimrc that wants the defaults starts with  unlet! skip_defaults_vim  and  source $VIMRUNTIME/defaults.vim . The system vimrc is still read."
 ```
 
 ```quiz
@@ -690,7 +690,7 @@ options:
     correct: true
   - "setlocal is faster"
   - "setlocal keeps the value after Vim quits"
-explanation: "setlocal changes only the buffer's own value. With set, the first shell script you open would change the global value, and every file you open after it would get 2."
+explain: "setlocal changes only the buffer's own value. With set, the first shell script you open would change the global value, and every file you open after it would get 2."
 ```
 
 ```quiz
@@ -702,7 +702,7 @@ options:
     correct: true
   - "after is read only for shell scripts"
   - "~/.vim/ftplugin is for Neovim"
-explanation: "runtimepath lists ~/.vim first and ~/.vim/after last. A plugin in ~/.vim/ftplugin runs before Vim's own, which may set the same options again."
+explain: "runtimepath lists ~/.vim first and ~/.vim/after last. A plugin in ~/.vim/ftplugin runs before Vim's own, which may set the same options again."
 ```
 
 ```quiz
@@ -714,7 +714,7 @@ options:
     correct: true
   - "It cannot be removed"
   - "It needs a leader key"
-explanation: "Both map in normal mode. With nmap, the keys on the right go through the mappings again, so one mapping can set off another, or itself."
+explain: "Both map in normal mode. With nmap, the keys on the right go through the mappings again, so one mapping can set off another, or itself."
 ```
 
 ```mistakes

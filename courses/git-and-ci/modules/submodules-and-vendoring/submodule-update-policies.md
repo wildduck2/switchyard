@@ -553,62 +553,46 @@ solution: |
 id: update-default-mode
 question: "A submodule is checked out on its own `main`, two commits ahead of the pin. What does a plain `git submodule update` do?"
 options:
-  - id: a
-    text: "Nothing; the submodule is newer, so it is left alone."
-  - id: b
-    text: "Checks out the recorded commit, detached, leaving `main` where it was."
+  - text: "Nothing; the submodule is newer, so it is left alone."
+  - text: "Checks out the recorded commit, detached, leaving `main` where it was."
     correct: true
-  - id: c
-    text: "Fast-forwards the pin to `main`."
-  - id: d
-    text: "Refuses, because the checkout differs from the pin."
-explanation: "The default mode exists to make a checkout match the recorded commit, whatever the checkout was doing. It detaches HEAD at the pin; the branch is untouched and still points where it did. Nothing about the superproject's recorded commit changes either."
+  - text: "Fast-forwards the pin to `main`."
+  - text: "Refuses, because the checkout differs from the pin."
+explain: "The default mode exists to make a checkout match the recorded commit, whatever the checkout was doing. It detaches HEAD at the pin; the branch is untouched and still points where it did. Nothing about the superproject's recorded commit changes either."
 ```
 
 ```quiz
 id: update-remote-pins
 question: "After `git submodule update --remote`, what has changed in the superproject?"
 options:
-  - id: a
-    text: "The gitlinks now record the new tips."
-  - id: b
-    text: "Nothing is recorded; the checkouts moved and the superproject reports them as modified until someone commits."
+  - text: "The gitlinks now record the new tips."
+  - text: "Nothing is recorded; the checkouts moved and the superproject reports them as modified until someone commits."
     correct: true
-  - id: c
-    text: "`.gitmodules` is rewritten with the new commit ids."
-  - id: d
-    text: "The submodules are fetched but not checked out."
-explanation: "`--remote` is a checkout operation. It moves working state, and the superproject shows the paths as modified exactly as it would for an edited file. Committing in the superproject is what turns a moved checkout into a new pin."
+  - text: "`.gitmodules` is rewritten with the new commit ids."
+  - text: "The submodules are fetched but not checked out."
+explain: "`--remote` is a checkout operation. It moves working state, and the superproject shows the paths as modified exactly as it would for an edited file. Committing in the superproject is what turns a moved checkout into a new pin."
 ```
 
 ```quiz
 id: update-merge-vs-rebase
 question: "You have a commit on branch `sidework` in a submodule, and the superproject's pin has moved forward. Which mode replays your commit on top of the newly pinned one, with no merge commit?"
 options:
-  - id: a
-    text: "`git submodule update --merge`"
-  - id: b
-    text: "`git submodule update --rebase`"
+  - text: "`git submodule update --merge`"
+  - text: "`git submodule update --rebase`"
     correct: true
-  - id: c
-    text: "`git submodule update --remote`"
-  - id: d
-    text: "`git submodule update --force`"
-explanation: "`--rebase` replays the branch's own commits onto the recorded commit and leaves the branch checked out. `--merge` reaches the same checkout state by merging instead, which keeps the original commits and adds a merge commit. `--remote` ignores the pin entirely, and `--force` is about overwriting a dirty checkout."
+  - text: "`git submodule update --remote`"
+  - text: "`git submodule update --force`"
+explain: "`--rebase` replays the branch's own commits onto the recorded commit and leaves the branch checked out. `--merge` reaches the same checkout state by merging instead, which keeps the original commits and adds a merge commit. `--remote` ignores the pin entirely, and `--force` is about overwriting a dirty checkout."
 ```
 
 ```quiz
 id: update-none
 question: "`.gitmodules` carries `update = none` for a submodule. What does `git submodule update --init --force` do with it?"
 options:
-  - id: a
-    text: "Initialises and checks it out, because `--force` overrides the setting."
-  - id: b
-    text: "Prints `Skipping submodule` and leaves it alone."
+  - text: "Initialises and checks it out, because `--force` overrides the setting."
+  - text: "Prints `Skipping submodule` and leaves it alone."
     correct: true
-  - id: c
-    text: "Fails with an error about an unknown update mode."
-  - id: d
-    text: "Removes the submodule from the working tree."
-explanation: "`none` means this submodule is not one `git submodule update` handles, and `--force` is about discarding local changes during a checkout, not about overriding the mode. It is how large projects keep dependencies recorded in the tree without making everyone check them out."
+  - text: "Fails with an error about an unknown update mode."
+  - text: "Removes the submodule from the working tree."
+explain: "`none` means this submodule is not one `git submodule update` handles, and `--force` is about discarding local changes during a checkout, not about overriding the mode. It is how large projects keep dependencies recorded in the tree without making everyone check them out."
 ```

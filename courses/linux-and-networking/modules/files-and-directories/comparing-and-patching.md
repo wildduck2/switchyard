@@ -640,7 +640,7 @@ options:
   - "Line 4 of b.txt, tea, was added after line 3 of a.txt"
   - "Lines 3 and 4 of a.txt differ from b.txt"
   - "tea is the fourth difference between the files"
-explanation: "d deletes the first file's lines on the left, here line 4, and the number on the right says where the second file is at that point. < shows a line from the first file."
+explain: "d deletes the first file's lines on the left, here line 4, and the number on the right says where the second file is at that point. < shows a line from the first file."
 ```
 
 ```quiz
@@ -652,7 +652,7 @@ options:
   - "Lines 4 and 5, changed in line 10"
   - "Lines 10 to 4 of the old file"
   - "4 lines removed and 5 added, wherever they are"
-explanation: "-START,COUNT is the old file's part, +START,COUNT the new file's. Together with the context lines, the hunk grew by one line: something was added."
+explain: "-START,COUNT is the old file's part, +START,COUNT the new file's. Together with the context lines, the hunk grew by one line: something was added."
 ```
 
 ```quiz
@@ -664,7 +664,7 @@ options:
   - "patch -p0 < fix.patch"
   - "patch -p2 < fix.patch"
   - "patch src/main.c -R < fix.patch"
-explanation: "-p1 strips one directory, a/, leaving src/main.c, which is there. -p0 looks for a/src/main.c, and -p2 for main.c in the current directory. -R would take the change back out."
+explain: "-p1 strips one directory, a/, leaving src/main.c, which is there. -p0 looks for a/src/main.c, and -p2 for main.c in the current directory. -R would take the change back out."
 ```
 
 ```mistakes

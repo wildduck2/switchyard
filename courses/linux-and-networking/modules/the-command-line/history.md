@@ -128,7 +128,7 @@ options:
   - "grep error syslog"
   - "cd /var/log"
   - "Entry 1 of the list"
-explanation: "!string is the most recent command that starts with string. The last command starting with l is ls -l, entry 42. !?log? would find grep error syslog, the most recent one containing log."
+explain: "!string is the most recent command that starts with string. The last command starting with l is ls -l, entry 42. !?log? would find grep error syslog, the most recent one containing log."
 ```
 
 ## Words from the last command
@@ -250,7 +250,7 @@ options:
   - "notes/ backup.tgz"
   - "backup.tgz notes/"
   - ". tar"
-explanation: "!$ is the last word, the . at the end. !^ is word 1, the first after the command's name, which is the option -czf: options are words too. !:2 would be backup.tgz."
+explain: "!$ is the last word, the . at the end. !^ is word 1, the first after the command's name, which is the option -czf: options are words too. !:2 would be backup.tgz."
 ```
 
 ## Searching: Ctrl-R
@@ -433,7 +433,7 @@ options:
   - "export TOKEN=abc123"
   - "history"
   - "A command that failed with an error"
-explanation: "HISTCONTROL=ignoreboth includes ignorespace: a command starting with a space is not kept. history itself is kept unless HISTIGNORE says otherwise, and so is a command that fails: the history keeps what you typed, whatever it did."
+explain: "HISTCONTROL=ignoreboth includes ignorespace: a command starting with a space is not kept. history itself is kept unless HISTIGNORE says otherwise, and so is a command that fails: the history keeps what you typed, whatever it did."
 ```
 
 ```mistakes

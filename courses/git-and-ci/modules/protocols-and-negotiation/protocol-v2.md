@@ -447,16 +447,12 @@ solution: |
 id: v2-what-changed
 question: "What is the structural difference between the v0 and v2 ref advertisements?"
 options:
-  - id: a
-    text: "v0 sends every ref before the client speaks; v2 sends a list of commands, and refs arrive only if the client calls `ls-refs`"
+  - text: "v0 sends every ref before the client speaks; v2 sends a list of commands, and refs arrive only if the client calls `ls-refs`"
     correct: true
-  - id: b
-    text: "v2 compresses the advertisement, so the same refs arrive in fewer bytes"
-  - id: c
-    text: "v2 sends the refs in a packfile instead of as pkt-lines"
-  - id: d
-    text: "v0 advertises branches only, while v2 advertises branches and tags in separate messages"
-explanation: |
+  - text: "v2 compresses the advertisement, so the same refs arrive in fewer bytes"
+  - text: "v2 sends the refs in a packfile instead of as pkt-lines"
+  - text: "v0 advertises branches only, while v2 advertises branches and tags in separate messages"
+explain: |
   The v2 advertisement is a capability list naming commands — `ls-refs` and `fetch` — with the options each one takes. Nothing about the repository's refs is sent until the client asks, which is what lets a client that only wants one branch avoid paying for the whole namespace.
 ```
 
@@ -464,16 +460,12 @@ explanation: |
 id: v2-delimiter-packet
 question: "In a v2 request, what separates the command's capabilities from its arguments?"
 options:
-  - id: a
-    text: "A `0001` delimiter packet"
+  - text: "A `0001` delimiter packet"
     correct: true
-  - id: b
-    text: "A `0000` flush packet, the same one that ends the request"
-  - id: c
-    text: "A blank pkt-line, `0004`"
-  - id: d
-    text: "Nothing — arguments are recognised by their keywords, such as `want` and `ref-prefix`"
-explanation: |
+  - text: "A `0000` flush packet, the same one that ends the request"
+  - text: "A blank pkt-line, `0004`"
+  - text: "Nothing — arguments are recognised by their keywords, such as `want` and `ref-prefix`"
+explain: |
   v2 adds the delimiter packet `0001` for exactly this: one message with two parts. The flush `0000` still ends the whole message, and `0002` marks the end of a response. Those three are the only packets whose length field is not a real length.
 ```
 
@@ -481,16 +473,12 @@ explanation: |
 id: v2-ref-prefix
 question: "`git ls-remote --heads` prints the same two branches under both protocol versions. What did `ref-prefix` change?"
 options:
-  - id: a
-    text: "Where the filtering happened — under v2 the server sent two ref lines instead of five, so the saving is in the transfer, not the output"
+  - text: "Where the filtering happened — under v2 the server sent two ref lines instead of five, so the saving is in the transfer, not the output"
     correct: true
-  - id: b
-    text: "Nothing; `ref-prefix` is advisory and servers are free to ignore it"
-  - id: c
-    text: "The order of the refs, which v2 sorts by prefix before sending"
-  - id: d
-    text: "The peeling of tags, which only happens for refs matching the prefix"
-explanation: |
+  - text: "Nothing; `ref-prefix` is advisory and servers are free to ignore it"
+  - text: "The order of the refs, which v2 sorts by prefix before sending"
+  - text: "The peeling of tags, which only happens for refs matching the prefix"
+explain: |
   Under v0 the whole advertisement arrives and the client discards what it did not ask for. Under v2 the client says `ref-prefix refs/heads/` and the server sends matching refs only. The visible answer is identical, which is why this is easy to miss and worth measuring in the trace.
 ```
 
@@ -498,15 +486,11 @@ explanation: |
 id: v2-clone-has-no-haves
 question: "Why does the clone's `fetch` request end with `done` and get no `acknowledgments` section back?"
 options:
-  - id: a
-    text: "An empty repository has nothing to offer, so there is nothing to negotiate and the client says so"
+  - text: "An empty repository has nothing to offer, so there is nothing to negotiate and the client says so"
     correct: true
-  - id: b
-    text: "`done` disables the acknowledgments section for the rest of the connection"
-  - id: c
-    text: "Clones always use version 0 semantics inside a v2 session"
-  - id: d
-    text: "The server sends acknowledgments only when the `wait-for-done` capability was requested"
-explanation: |
+  - text: "`done` disables the acknowledgments section for the rest of the connection"
+  - text: "Clones always use version 0 semantics inside a v2 session"
+  - text: "The server sends acknowledgments only when the `wait-for-done` capability was requested"
+explain: |
   Negotiation exists to find commits both sides have. A clone has none, so it sends `want` lines, finishes with `done`, and the server goes straight to the `packfile` section. The incremental fetch in the same lesson sends `have` lines and gets `acknowledgments`, `ACK` and `ready` before the pack.
 ```

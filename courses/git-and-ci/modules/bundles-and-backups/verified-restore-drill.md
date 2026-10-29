@@ -568,16 +568,12 @@ solution: |
 id: vrd-remove-the-origin
 question: "A server restored with `git clone --mirror backup/history.bundle srv.git` has four `remote.origin.*` keys in its config. `git remote remove origin` drops them and prints *A branch outside the refs/remotes/ hierarchy was not removed*. What is that note about, and why remove the remote at all?"
 options:
-  - id: a
-    text: "The mirror's refspec `+refs/*:refs/*` makes `refs/heads/main` a ref of that remote, so Git declines to delete the branch while removing the remote. The remote has to go because its url is the backup file, which will not be there next time"
+  - text: "The mirror's refspec `+refs/*:refs/*` makes `refs/heads/main` a ref of that remote, so Git declines to delete the branch while removing the remote. The remote has to go because its url is the backup file, which will not be there next time"
     correct: true
-  - id: b
-    text: "The note means the removal failed; the keys are still in the config and need editing by hand"
-  - id: c
-    text: "It means `main` was never restored and has to be recreated with `git branch main`"
-  - id: d
-    text: "Nothing needs removing: a bare server ignores `remote.origin.url`, and the note is advisory only"
-explanation: |
+  - text: "The note means the removal failed; the keys are still in the config and need editing by hand"
+  - text: "It means `main` was never restored and has to be recreated with `git branch main`"
+  - text: "Nothing needs removing: a bare server ignores `remote.origin.url`, and the note is advisory only"
+explain: |
   Removing a remote normally deletes its tracking refs under `refs/remotes/<name>/`, and Git will not extend that to a branch, which is what the mirror refspec has made `main` look like. The branch is the whole point of the restore, so the caution is welcome. The reason to remove the remote is operational: leaving it means the restored server names a bundle in a directory that may be unmounted tomorrow, and anybody reading `git remote -v` on it is told something untrue about where the repository comes from.
 ```
 
@@ -585,16 +581,12 @@ explanation: |
 id: vrd-what-fsck-proves
 question: "`git fsck --full` on a freshly restored bare repository exits 0 with no output. Which of these does that result establish?"
 options:
-  - id: a
-    text: "That every object reachable from every ref is present and hashes to its own name — and nothing at all about hooks, config, reflogs, LFS objects or submodule repositories"
+  - text: "That every object reachable from every ref is present and hashes to its own name — and nothing at all about hooks, config, reflogs, LFS objects or submodule repositories"
     correct: true
-  - id: b
-    text: "That the restore is complete: a repository with a missing branch would fail `fsck`"
-  - id: c
-    text: "That the backup was taken while nothing was pushing, since a torn copy always passes `fsck`"
-  - id: d
-    text: "That the working copies cloned from it will have their untracked files back"
-explanation: |
+  - text: "That the restore is complete: a repository with a missing branch would fail `fsck`"
+  - text: "That the backup was taken while nothing was pushing, since a torn copy always passes `fsck`"
+  - text: "That the working copies cloned from it will have their untracked files back"
+explain: |
   `fsck` is a consistency check over the object database, and it has no opinion about what *should* have been there. A bundle made from a repository that had already lost a branch restores cleanly and passes. That is why the manifest comparison is a separate step: `fsck` answers "is what I have intact?", the manifest answers "do I have what I had?". A torn filesystem copy is the case `fsck` does catch, by naming the ref that points at an absent object.
 ```
 
@@ -602,16 +594,12 @@ explanation: |
 id: vrd-marker-and-checkout
 question: "In a restored clone, `git lfs ls-files` prints `a93cefb963 - blob.bin`. You copy the backed-up store into `.git/lfs/objects` and run `git lfs ls-files` again: still a minus. What is going on?"
 options:
-  - id: a
-    text: "The marker describes the working copy, not the store: a minus is a pointer and an asterisk is a full object. The objects are in place, and `git lfs checkout` is what writes them over the pointers"
+  - text: "The marker describes the working copy, not the store: a minus is a pointer and an asterisk is a full object. The objects are in place, and `git lfs checkout` is what writes them over the pointers"
     correct: true
-  - id: b
-    text: "The copy went to the wrong place; LFS keeps objects in `.git/objects/lfs`"
-  - id: c
-    text: "The oids in the backup do not match, and `git lfs fsck` would report the mismatch"
-  - id: d
-    text: "`git lfs ls-files` caches its answer, and the cache clears on the next commit"
-explanation: |
+  - text: "The copy went to the wrong place; LFS keeps objects in `.git/objects/lfs`"
+  - text: "The oids in the backup do not match, and `git lfs fsck` would report the mismatch"
+  - text: "`git lfs ls-files` caches its answer, and the cache clears on the next commit"
+explain: |
   The manual puts it in one sentence: an asterisk after the oid indicates a full object, a minus indicates an LFS pointer. So the marker flips when the file in the working copy is replaced, which is `git lfs checkout`'s job — and that command can only do it if the object is already in the local store or can be fetched from an endpoint. Restoring the store and checking out are two steps, and a drill that stops after the first one leaves every large file as three lines of metadata.
 ```
 
@@ -619,15 +607,11 @@ explanation: |
 id: vrd-submodule-layout
 question: "The restored history's `.gitmodules` gives the submodule url as `../dep.git`. What does a fresh offline `git clone --recurse-submodules srv.git fresh` need in order to succeed?"
 options:
-  - id: a
-    text: "`dep.git` restored from its own backup, sitting beside `srv.git` so the relative url resolves, and the `file` transport allowed for submodules with `-c protocol.file.allow=always`"
+  - text: "`dep.git` restored from its own backup, sitting beside `srv.git` so the relative url resolves, and the `file` transport allowed for submodules with `-c protocol.file.allow=always`"
     correct: true
-  - id: b
-    text: "Nothing extra: the superproject's bundle contains the submodule's objects, since `--all` includes them"
-  - id: c
-    text: "A `submodule.dep.url` override in the clone's config, because relative submodule urls only work over HTTP"
-  - id: d
-    text: "`git submodule absorbgitdirs` in the restored server before cloning"
-explanation: |
+  - text: "Nothing extra: the superproject's bundle contains the submodule's objects, since `--all` includes them"
+  - text: "A `submodule.dep.url` override in the clone's config, because relative submodule urls only work over HTTP"
+  - text: "`git submodule absorbgitdirs` in the restored server before cloning"
+explain: |
   A gitlink records which commit of another repository the superproject wants, and nothing more: those objects live in that other repository and are backed up separately. The relative url is resolved against the superproject's url, so a restore that puts the two repositories in different directories produces a clone that registers the submodule and then fails to fetch it. The `protocol.file.allow` default of `user` blocks the `file` transport for submodule clones; allowing it for the one command is the usual answer during a restore on a machine where you placed both directories yourself.
 ```

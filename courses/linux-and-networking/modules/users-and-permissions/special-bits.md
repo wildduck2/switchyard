@@ -335,7 +335,7 @@ options:
     correct: true
   - "learner is in the group shadow"
   - "The kernel lets every user write their own line in /etc/shadow"
-explanation: "The setuid bit gives the process the file owner's effective UID, and the kernel checks permissions against that. The real UID still says who started it, and passwd lets a user change only their own password unless the real UID is root."
+explain: "The setuid bit gives the process the file owner's effective UID, and the kernel checks permissions against that. The real UID still says who started it, and passwd lets a user change only their own password unless the real UID is root."
 ```
 
 ```quiz
@@ -347,7 +347,7 @@ options:
     correct: true
   - "As root, but only the first command"
   - "It refuses to run"
-explanation: "The kernel runs the interpreter after #! as the caller and ignores the bit, since a script could be swapped between the kernel's look and the shell's read. Use a sudo rule for a script that must run as root."
+explain: "The kernel runs the interpreter after #! as the caller and ignores the bit, since a script could be swapped between the kernel's look and the shell's read. Use a sudo rule for a script that must run as root."
 ```
 
 ```quiz
@@ -359,7 +359,7 @@ options:
     correct: true
   - "root, the directory's owner"
   - "Whichever group she chose last with newgrp"
-explanation: "In a setgid directory a new file takes the directory's group, and a new subdirectory takes the setgid bit too. That keeps every file in a shared folder in the team's group."
+explain: "In a setgid directory a new file takes the directory's group, and a new subdirectory takes the setgid bit too. That keeps every file in a shared folder in the team's group."
 ```
 
 ```quiz
@@ -371,7 +371,7 @@ options:
   - text: "Change what is in it, but not delete or rename it"
     correct: true
   - "Rename it, but not delete it"
-explanation: "The file's mode lets anyone write to it. Deleting and renaming change the directory, and the sticky bit allows those only to the file's owner, the directory's owner and root."
+explain: "The file's mode lets anyone write to it. Deleting and renaming change the directory, and the sticky bit allows those only to the file's owner, the directory's owner and root."
 ```
 
 ```mistakes

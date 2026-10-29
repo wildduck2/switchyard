@@ -326,7 +326,7 @@ options:
     correct: true
   - "It always succeeds"
   - "It makes a file named notes.txt]"
-explanation: "[ is a command, so it needs spaces round it, like any other command and its arguments. [-f is one word, and no command has that name."
+explain: "[ is a command, so it needs spaces round it, like any other command and its arguments. [-f is one word, and no command has that name."
 ```
 
 ```quiz
@@ -338,7 +338,7 @@ options:
   - text: "Prints  [: =: unary operator expected  and fails with status 2"
     correct: true
   - "Waits for input"
-explanation: "Without quotes, the empty variable disappears and [ sees  = yes ] , which is not a test. [ \"$name\" = yes ] compares an empty string, and fails with 1."
+explain: "Without quotes, the empty variable disappears and [ sees  = yes ] , which is not a test. [ \"$name\" = yes ] compares an empty string, and fails with 1."
 ```
 
 ```quiz
@@ -350,7 +350,7 @@ options:
   - "The backslash is wrong; it should be [ 10 > 9 ]"
   - "[ cannot compare numbers"
   - "10 is read as octal"
-explanation: "< and > compare in sorted order, character by character. -gt compares numbers: [ 10 -gt 9 ] succeeds."
+explain: "< and > compare in sorted order, character by character. -gt compares numbers: [ 10 -gt 9 ] succeeds."
 ```
 
 ```quiz
@@ -362,7 +362,7 @@ options:
   - "[[ $f == \"*.log\" ]]"
   - "[[ $f =~ '*.log' ]]"
   - "[ $f == \"*.log\" ]"
-explanation: "An unquoted glob on the right of == is a pattern. Quoted, it is the text *.log, which app.log is not."
+explain: "An unquoted glob on the right of == is a pattern. Quoted, it is the text *.log, which app.log is not."
 ```
 
 ```quiz
@@ -374,7 +374,7 @@ options:
   - text: "14"
     correct: true
   - "v2.14"
-explanation: "BASH_REMATCH[0] is the whole match, 2.14; [1] is the first group, 2; [2] is the second, 14."
+explain: "BASH_REMATCH[0] is the whole match, 2.14; [1] is the first group, 2; [2] is the second, 14."
 ```
 
 ```mistakes

@@ -613,63 +613,47 @@ solution: |
 id: lint-refused-with-a-clean-file
 question: "A commit is refused by the `pre-commit` hook, with a finding against `src/backup.sh`. You check that file: `git diff HEAD -- src/backup.sh` prints nothing, so what is on disk is byte for byte what the last commit holds. What is going on?"
 options:
-  - id: a
-    text: "The hook checked the index, which still holds a version with the problem in it; what is on disk was never read"
+  - text: "The hook checked the index, which still holds a version with the problem in it; what is on disk was never read"
     correct: true
-  - id: b
-    text: "The hook checked the last commit, because that is what `git archive` gives it, and the problem is in the last commit"
-  - id: c
-    text: "The scratch directory from an earlier run was left behind, so the hook checked a stale copy"
-  - id: d
-    text: "A finding against a file that matches the last commit can only be stale output, and the refusal is a bug in the hook"
-explanation: |
+  - text: "The hook checked the last commit, because that is what `git archive` gives it, and the problem is in the last commit"
+  - text: "The scratch directory from an earlier run was left behind, so the hook checked a stale copy"
+  - text: "A finding against a file that matches the last commit can only be stale output, and the refusal is a bug in the hook"
+explain: |
   The hook's first line is `git write-tree`, which writes out the index — the staged content, which is exactly what the commit would record — and the tree it extracts and checks is that one. So the subject of a `pre-commit` hook is the proposed commit, and the working tree is neither read nor touched. The state in the question is reached in one command: restore the file into the working tree from the last commit without touching the index, and now the good version is on disk while the broken version is staged, which the short status spells `MM`. Answer **b** names the right command and the wrong argument: `git archive` is given the tree that `git write-tree` just produced, not `HEAD`. The lesson's second experiment is the mirror image of this one — an index the hook is happy with and a working tree that still fails the same checks — and both are correct at once, because a commit and a desk are different things.
 ```
 ```quiz
 id: lint-what-no-verify-reaches
 question: "Somebody commits with `git commit --no-verify` and pushes. The push is refused by the server, quoting the same finding the client hook would have printed. Which account of that pair is right?"
 options:
-  - id: a
-    text: "The client hook is a file in their own clone and theirs to skip; the server hook is in a repository they do not control, so the same checks are advice at one end and a condition at the other"
+  - text: "The client hook is a file in their own clone and theirs to skip; the server hook is in a repository they do not control, so the same checks are advice at one end and a condition at the other"
     correct: true
-  - id: b
-    text: "The flag should have skipped the server hook too, and the refusal is a misconfiguration"
-  - id: c
-    text: "The server hook ran because the client hook did not; had the client hook run and passed, the server would have taken its word for it"
-  - id: d
-    text: "The client hook is redundant and should be removed, since the server catches everything it would have caught"
-explanation: |
+  - text: "The flag should have skipped the server hook too, and the refusal is a misconfiguration"
+  - text: "The server hook ran because the client hook did not; had the client hook run and passed, the server would have taken its word for it"
+  - text: "The client hook is redundant and should be removed, since the server catches everything it would have caught"
+explain: |
   `--no-verify` on `git commit` skips the hooks that commit runs — `pre-commit` and `commit-msg` — and it is one of four or five equally easy ways to get past a file that lives in your own clone: delete it, remove its executable bit, edit the rule out, or point `core.hooksPath` elsewhere. None of them needs anybody's permission, which is why a client-side hook is a convenience for the person committing rather than enforcement. The server's copy is enforcement precisely because its clone is not theirs. Answer **c** describes a protocol that does not exist: nothing travels from the client hook to the server, and a server that trusted such a claim would be trusting the one party with a reason to lie. Answer **d** has a true premise and the wrong conclusion — the client hook's value is not coverage but latency, catching a one-character mistake in a second rather than at the end of a push, and that is worth keeping even though it can be walked past.
 ```
 ```quiz
 id: lint-what-the-job-needs
 question: "The lint job here runs with the image named explicitly, the working directory bound, and one binary mounted read-only. What is each of those three for, and what would the job do without the bind?"
 options:
-  - id: a
-    text: "The image supplies a shell and the text tools, the bind supplies the repository to check, the mount supplies the one tool the image has never heard of; without the bind the script would find no files to check"
+  - text: "The image supplies a shell and the text tools, the bind supplies the repository to check, the mount supplies the one tool the image has never heard of; without the bind the script would find no files to check"
     correct: true
-  - id: b
-    text: "The bind is a speed optimisation; without it the repository would be copied in instead, slower but otherwise identical"
-  - id: c
-    text: "Without the bind the job would check the last commit rather than the working tree, which is what a hosted runner does in any case"
-  - id: d
-    text: "The mount is unnecessary, since the image would install the missing tool when the script asked for it"
-explanation: |
+  - text: "The bind is a speed optimisation; without it the repository would be copied in instead, slower but otherwise identical"
+  - text: "Without the bind the job would check the last commit rather than the working tree, which is what a hosted runner does in any case"
+  - text: "The mount is unnecessary, since the image would install the missing tool when the script asked for it"
+explain: |
   Each flag closes one gap that a hosted runner closes with a step. There is no `actions/checkout` reachable here, so the repository arrives through `--bind`, which hands the working directory to the container at its own path; the default executor on this machine is the opposite problem, with every tool installed and a workspace that is an empty cache directory; and `actionlint` is a single static binary, so lending it read-only is enough. Answer **d** fails on the sandbox having no network, and would be a bad idea with one: a job that installs its own tools is a job whose results depend on when it ran. Answer **c** is worth being clear about, because the difference it names is real but pointed the other way: a bound run tests the working tree, uncommitted edits included, which is exactly why the previous lesson's recorder refuses to write a record while the tree is dirty.
 ```
 ```quiz
 id: lint-why-the-case-table
 question: "The linter has five rules, and beside it a table naming five fixtures and the one rule each of them breaks. Why is that table worth maintaining?"
 options:
-  - id: a
-    text: "Because a rule that has stopped matching reports nothing, and a tool that reports nothing looks exactly like a clean tree"
+  - text: "Because a rule that has stopped matching reports nothing, and a tool that reports nothing looks exactly like a clean tree"
     correct: true
-  - id: b
-    text: "Because the linter reads the table to know which rules to apply to which files"
-  - id: c
-    text: "So that the linter can be run against the fixtures instead of the source, which is much faster"
-  - id: d
-    text: "Because any tool that gates a commit must be tested to the same standard as the code it gates"
-explanation: |
+  - text: "Because the linter reads the table to know which rules to apply to which files"
+  - text: "So that the linter can be run against the fixtures instead of the source, which is much faster"
+  - text: "Because any tool that gates a commit must be tested to the same standard as the code it gates"
+explain: |
   Every other kind of tool fails loudly. A linter fails silently: the output of a broken rule and the output of a clean file are both nothing, so the day a pattern stops matching is the day the rule quietly stops existing, and nobody finds out until the problem it guarded against reaches production. The table makes that visible by asserting the other direction — this file must still produce this tag — and the bracketed tags are what let it assert about which rule fired rather than about the wording of a message, so the message can be reworded whenever a reader would be better served. The drift comes from both sides, too: the lesson renames a tag in the linter, and the task appends a line to a fixture, which is the more insidious case because nothing about the project's own code changed and no check complained. Answer **b** has it backwards — the rules live in the linter and the table is read only by its suite — and **c** describes running the linter on files nobody ships.
 ```

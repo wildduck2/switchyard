@@ -427,7 +427,7 @@ options:
   - "/etc/profile and ~/.profile, which reads ~/.bashrc"
   - "None: only the first shell of a session reads startup files"
   - "All of them again, in the same order as the terminal's shell"
-explanation: "A bash typed at a prompt is interactive but not a login shell, so Bash reads /etc/bash.bashrc and ~/.bashrc. The profile files are for login shells, such as the terminal's own bash -l."
+explain: "A bash typed at a prompt is interactive but not a login shell, so Bash reads /etc/bash.bashrc and ~/.bashrc. The profile files are for login shells, such as the terminal's own bash -l."
 ```
 
 ```quiz
@@ -439,7 +439,7 @@ options:
   - "EDITOR is set and nothing else changes, since Bash reads all three files"
   - "Nothing: Ubuntu's Bash reads only ~/.profile"
   - "EDITOR is set only in shells you start with bash, not in the login shell"
-explanation: "A login shell reads only the first of ~/.bash_profile, ~/.bash_login and ~/.profile that exists. ~/.profile was what read ~/.bashrc; the new file has to read it itself, with [ -f ~/.profile ] && . ~/.profile."
+explain: "A login shell reads only the first of ~/.bash_profile, ~/.bash_login and ~/.profile that exists. ~/.profile was what read ~/.bashrc; the new file has to read it itself, with [ -f ~/.profile ] && . ~/.profile."
 ```
 
 ```quiz
@@ -451,7 +451,7 @@ options:
   - "~/.bashrc: every interactive shell reads it, so it is never missed"
   - "~/.bash_logout, so it is ready for the next login"
   - "/etc/bash.bashrc, since PATH is a system setting"
-explanation: "PATH is exported, so programs and shells inherit it from the login shell. In ~/.bashrc the line runs again in every shell started from another, and ~/tools goes into PATH once more each time."
+explain: "PATH is exported, so programs and shells inherit it from the login shell. In ~/.bashrc the line runs again in every shell started from another, and ~/tools goes into PATH once more each time."
 ```
 
 ```mistakes

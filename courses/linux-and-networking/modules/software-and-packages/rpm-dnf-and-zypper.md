@@ -754,7 +754,7 @@ options:
   - "The version of tree's source"
   - "The version of rpm that built it"
   - "The architecture it runs on"
-explanation: "A package file is NAME-VERSION-RELEASE.ARCH.rpm. The version is the program's own, and the release counts the packager's builds of it, here with the distribution it was built for."
+explain: "A package file is NAME-VERSION-RELEASE.ARCH.rpm. The version is the program's own, and the release counts the packager's builds of it, here with the distribution it was built for."
 ```
 
 ```quiz
@@ -766,7 +766,7 @@ options:
   - "`rpm -ql FILE.rpm`"
   - "`rpm -qf FILE.rpm`"
   - "`rpm -K FILE.rpm`"
-explanation: "`-q` queries, `-l` lists files, and `-p` makes the argument a package file. Without `-p`, rpm looks for an installed package by that name."
+explain: "`-q` queries, `-l` lists files, and `-p` makes the argument a package file. Without `-p`, rpm looks for an installed package by that name."
 ```
 
 ```quiz
@@ -778,7 +778,7 @@ options:
   - "The package was changed after it was signed"
   - "The package was never signed"
   - "rpm's database is damaged"
-explanation: "The digests passed, in lower case. The signature could not be checked, since rpm has no such key; `rpm --import` adds the vendor's key."
+explain: "The digests passed, in lower case. The signature could not be checked, since rpm has no such key; `rpm --import` adds the vendor's key."
 ```
 
 ```quiz
@@ -790,7 +790,7 @@ options:
   - "What is in the file; `rpm --restore`"
   - "The file's time; `touch`"
   - "Nothing: `M` means the file matches"
-explanation: "Each place is a test, a dot when it passes; `M` is the mode. `rpm --restore` sets modes, owners, groups and times back from the database, but not what is in a file."
+explain: "Each place is a test, a dot when it passes; `M` is the mode. `rpm --restore` sets modes, owners, groups and times back from the database, but not what is in a file."
 ```
 
 ```quiz
@@ -802,7 +802,7 @@ options:
   - "It reads it but installs nothing from it"
   - "It reads it without checking signatures"
   - "It deletes it at the next `dnf makecache`"
-explanation: "`dnf repolist` lists the enabled ones. `--enablerepo` turns one on for a single command, and `enabled=1` for good."
+explain: "`dnf repolist` lists the enabled ones. `--enablerepo` turns one on for a single command, and `enabled=1` for good."
 ```
 
 ```quiz
@@ -814,7 +814,7 @@ options:
   - "`zypper update`"
   - "`zypper lr`"
   - "`zypper mr -da`"
-explanation: "`zypper refresh` downloads the repositories' lists. `zypper update` installs updates, as `apt upgrade` does."
+explain: "`zypper refresh` downloads the repositories' lists. `zypper update` installs updates, as `apt upgrade` does."
 ```
 
 ```task

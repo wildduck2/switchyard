@@ -590,7 +590,7 @@ options:
   - "Both files"
   - "Nothing"
   - "Only proj/notes.txt"
-explanation: "find rounds each size up to whole mebibytes before it compares. 300 bytes rounds up to 1 M, which is not less than 1 M, so only the empty file matches. -size -1024k or a size in bytes, with c, means what was meant."
+explain: "find rounds each size up to whole mebibytes before it compares. 300 bytes rounds up to 1 M, which is not less than 1 M, so only the empty file matches. -size -1024k or a size in bytes, with c, means what was meant."
 ```
 
 ```quiz
@@ -602,7 +602,7 @@ options:
   - "Every .jpg and .png file"
   - "Only the .jpg files"
   - "Every file, because -o matches everything"
-explanation: "Tests side by side are joined by an invisible -a, which binds tighter than -o, so the expression is  -name '*.jpg' -o ( -name '*.png' -a -print ) . Write  \\( -name '*.jpg' -o -name '*.png' \\) -print  instead."
+explain: "Tests side by side are joined by an invisible -a, which binds tighter than -o, so the expression is  -name '*.jpg' -o ( -name '*.png' -a -print ) . Write  \\( -name '*.jpg' -o -name '*.png' \\) -print  instead."
 ```
 
 ```quiz
@@ -614,7 +614,7 @@ options:
   - "-mtime -1"
   - "-mtime +1"
   - "-mtime 2"
-explanation: "find divides the age by 24 hours and drops the fraction: 30 hours is 1.25 days, which counts as 1. -mtime -1 needs 0, under 24 hours, and -mtime +1 needs 2 or more. 30 hours is 1800 minutes, more than 1000."
+explain: "find divides the age by 24 hours and drops the fraction: 30 hours is 1.25 days, which counts as 1. -mtime -1 needs 0, under 24 hours, and -mtime +1 needs 2 or more. 30 hours is 1800 minutes, more than 1000."
 ```
 
 ```mistakes

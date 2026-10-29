@@ -359,7 +359,7 @@ options:
   - text: "0"
     correct: true
   - "1"
-explanation: "`wait` with no arguments waits for every job, and its own status is 0 whatever the jobs did. Keep each PID from `$!` and `wait` for each one to get its status."
+explain: "`wait` with no arguments waits for every job, and its own status is 0 whatever the jobs did. Keep each PID from `$!` and `wait` for each one to get its status."
 ```
 
 ```quiz
@@ -370,7 +370,7 @@ options:
   - text: "`$!` is the PID of the last background job, so the next `&` replaces it"
     correct: true
   - "`wait` needs the PIDs in the order they were started"
-explanation: "Each background job sets `$!` to its own PID. Save it at once, in a variable or an array, to `wait` for that job later."
+explain: "Each background job sets `$!` to its own PID. Save it at once, in a variable or an array, to `wait` for that job later."
 ```
 
 ```quiz
@@ -381,7 +381,7 @@ options:
   - "Twelve"
   - text: "One: with no -n or -L, xargs puts all twelve names on one command line"
     correct: true
-explanation: "`-P` runs up to four commands at once, but `xargs` makes as few commands as it can. Add `-n 1`, or a few names per command with `-n 3`."
+explain: "`-P` runs up to four commands at once, but `xargs` makes as few commands as it can. Add `-n 1`, or a few names per command with `-n 3`."
 ```
 
 ```quiz
@@ -392,7 +392,7 @@ options:
     correct: true
   - "123 hosts failed"
   - "./check was not found"
-explanation: "123 means one or more commands failed, without saying which. 127 would be a command that was not found."
+explain: "123 means one or more commands failed, without saying which. 127 would be a command that was not found."
 ```
 
 ```quiz
@@ -403,7 +403,7 @@ options:
   - text: "They keep running, because Bash started them with INT ignored"
     correct: true
   - "They stop when they next print something"
-explanation: "In a script, background jobs ignore Ctrl+C's signal. A `trap 'kill $(jobs -p) 2>/dev/null' EXIT` stops them when the script ends."
+explain: "In a script, background jobs ignore Ctrl+C's signal. A `trap 'kill $(jobs -p) 2>/dev/null' EXIT` stops them when the script ends."
 ```
 
 ```mistakes

@@ -360,7 +360,7 @@ options:
     correct: true
   - "Whichever shell your terminal runs"
   - "BusyBox ash"
-explanation: "/bin/sh is a link to dash on Ubuntu and Debian. Bash runs it only if you run bash script.sh."
+explain: "/bin/sh is a link to dash on Ubuntu and Debian. Bash runs it only if you run bash script.sh."
 ```
 
 ```quiz
@@ -372,7 +372,7 @@ options:
     correct: true
   - "sh sends &> to standard error"
   - "/dev/null always contains x"
-explanation: "sh has no &>. The & ends the command and runs it in the background, and > /dev/null is a command of its own. Write  > /dev/null 2>&1 ."
+explain: "sh has no &>. The & ends the command and runs it in the background, and > /dev/null is a command of its own. Write  > /dev/null 2>&1 ."
 ```
 
 ```quiz
@@ -384,7 +384,7 @@ options:
     correct: true
   - "sh lib.sh"
   - ". lib.sh 2>/dev/null"
-explanation: "A name without a / is looked for in PATH, like a command, and dash does not try the current folder. sh lib.sh would run lib.sh in a new shell, so its functions would not be in yours."
+explain: "A name without a / is looked for in PATH, like a command, and dash does not try the current folder. sh lib.sh would run lib.sh in a new shell, so its functions would not be in yours."
 ```
 
 ```quiz
@@ -396,7 +396,7 @@ options:
     correct: true
   - "It is removed, and the script goes on"
   - "timeout removes it"
-explanation: "Add  trap 'exit 143' TERM , and the same for INT and HUP. exit ends the script normally, and that runs the EXIT trap, in dash and in Bash."
+explain: "Add  trap 'exit 143' TERM , and the same for INT and HUP. exit ends the script normally, and that runs the EXIT trap, in dash and in Bash."
 ```
 
 ```quiz
@@ -408,7 +408,7 @@ options:
   - text: "notes_2.txt"
     correct: true
   - "meeting-notes-2026.txt"
-explanation: "-p allows only letters, digits, . _ and -, in names of at most 14 bytes. The space and the é are not allowed, and meeting-notes-2026.txt is 22 bytes."
+explain: "-p allows only letters, digits, . _ and -, in names of at most 14 bytes. The space and the é are not allowed, and meeting-notes-2026.txt is 22 bytes."
 ```
 
 ```mistakes

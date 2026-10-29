@@ -507,7 +507,7 @@ options:
   - "1"
   - "2"
   - "141"
-explanation: "A pipe ends with its last command's status. sort worked, so the pipe's status is 0, though grep ended with 2. With pipefail it would be 2."
+explain: "A pipe ends with its last command's status. sort worked, so the pipe's status is 0, though grep ended with 2. With pipefail it would be 2."
 ```
 
 ```quiz
@@ -519,7 +519,7 @@ options:
   - text: "backup goes on past the cp, and the if gets the status of backup's last command"
     correct: true
   - "Bash prints a warning, and backup returns 1"
-explanation: "A function called from an if, a while, &&, || or ! runs with -e off for every line, so the failure is lost unless backup checks it itself, with cp … || return."
+explain: "A function called from an if, a while, &&, || or ! runs with -e off for every line, so the failure is lost unless backup checks it itself, with cp … || return."
 ```
 
 ```quiz
@@ -531,7 +531,7 @@ options:
     correct: true
   - "(( ++count ))"
   - ": $(( count += 1 ))"
-explanation: "(( )) ends with 1 when its value is 0, and count++ has the old value, 0. ++count has the new value, 1, and the two assignments always end with 0."
+explain: "(( )) ends with 1 when its value is 0, and count++ has the old value, 0. ++count has the new value, 1, and the two assignments always end with 0."
 ```
 
 ```quiz
@@ -543,7 +543,7 @@ options:
   - "name=${1:-world}"
   - text: "echo \"first: $1\""
     correct: true
-explanation: "$1 is unset when there is no first argument, and -u makes that an error. $#, \"$@\" and ${1:-world} are all allowed to find nothing."
+explain: "$1 is unset when there is no first argument, and -u makes that an error. $#, \"$@\" and ${1:-world} are all allowed to find nothing."
 ```
 
 ```quiz
@@ -555,7 +555,7 @@ options:
   - text: "fetch.sh was still running after 30 seconds, and timeout stopped it"
     correct: true
   - "fetch.sh was killed by signal 124"
-explanation: "124 is timeout's status for a command it had to stop. A command that ends in time gives its own status, a missing one 127, and a signal N gives 128 + N."
+explain: "124 is timeout's status for a command it had to stop. A command that ends in time gives its own status, a missing one 127, and a signal N gives 128 + N."
 ```
 
 ```mistakes

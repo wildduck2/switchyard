@@ -1078,7 +1078,7 @@ options:
     correct: true
   - "The terminal sends the wrong keys"
   - "Vim needs Ctrl held to type text"
-explanation: "In normal mode h moves left, e to the end of a word, l right, and o opens a line below in insert mode. Press Esc, u to undo, and i before typing."
+explain: "In normal mode h moves left, e to the end of a word, l right, and o opens a line below in insert mode. Press Esc, u to undo, and i before typing."
 ```
 
 ```quiz
@@ -1090,7 +1090,7 @@ options:
     correct: true
   - ":w"
   - ":w!"
-explanation: ":x and ZZ write only when the buffer has changes. :wq writes every time, which changes the file's time of change."
+explain: ":x and ZZ write only when the buffer has changes. :wq writes every time, which changes the file's time of change."
 ```
 
 ```quiz
@@ -1102,7 +1102,7 @@ options:
   - text: "Press Q and find the other Vim, in another terminal or stopped with Ctrl+Z"
     correct: true
   - "Press E and edit anyway"
-explanation: "STILL RUNNING means another Vim has the file open. Editing in both loses changes, and deleting its swap file loses its protection. When the process is gone, D appears among the choices."
+explain: "STILL RUNNING means another Vim has the file open. Editing in both loses changes, and deleting its swap file loses its protection. When the process is gone, D appears among the choices."
 ```
 
 ```quiz
@@ -1114,7 +1114,7 @@ options:
     correct: true
   - "The file is open in another Vim"
   - "The disk is full"
-explanation: "/etc/hosts belongs to root. Quit with :q! and use sudoedit /etc/hosts."
+explain: "/etc/hosts belongs to root. Quit with :q! and use sudoedit /etc/hosts."
 ```
 
 ```mistakes

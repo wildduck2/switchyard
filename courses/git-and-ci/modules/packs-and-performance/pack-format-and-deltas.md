@@ -470,16 +470,12 @@ solution: |
 id: pack-delta-size-column
 question: "A line of `git verify-pack -v` reads `blob 7 18 2284 1 <base>`. How big is that blob?"
 options:
-  - id: a
-    text: "Unknown from this line — 7 is the size of the delta data; ask `git cat-file -s` for the object's size"
+  - text: "Unknown from this line — 7 is the size of the delta data; ask `git cat-file -s` for the object's size"
     correct: true
-  - id: b
-    text: "Seven bytes, with 18 bytes of overhead in the pack"
-  - id: c
-    text: "Eighteen bytes, since that is its size in the packfile"
-  - id: d
-    text: "Two thousand two hundred and eighty-four bytes, the offset being the size"
-explanation: |
+  - text: "Seven bytes, with 18 bytes of overhead in the pack"
+  - text: "Eighteen bytes, since that is its size in the packfile"
+  - text: "Two thousand two hundred and eighty-four bytes, the offset being the size"
+explain: |
   For a delta object the third column is the size of the delta instructions and the fourth is those instructions compressed in the pack. The object's real size — the number that went into its hash — is not on the line at all. `git cat-file -s` reports it, and `git cat-file --batch-check` can print `%(objectsize)` and `%(objectsize:disk)` side by side, which is the clearer way to ask.
 ```
 
@@ -487,16 +483,12 @@ explanation: |
 id: pack-delta-direction
 question: "Successive versions of one file are packed. Which one is most likely stored in full?"
 options:
-  - id: a
-    text: "The newest, with older versions stored as deltas against it"
+  - text: "The newest, with older versions stored as deltas against it"
     correct: true
-  - id: b
-    text: "The oldest, with each later version a delta against the one before"
-  - id: c
-    text: "The smallest, since it makes the shortest base"
-  - id: d
-    text: "Whichever was committed first in the pack's object order"
-explanation: |
+  - text: "The oldest, with each later version a delta against the one before"
+  - text: "The smallest, since it makes the shortest base"
+  - text: "Whichever was committed first in the pack's object order"
+explain: |
   Git prefers newer objects as bases, so the versions commands reach for constantly — the current content of the working tree — are a single inflate, while the historical ones walk a chain. It also tends to make the larger object the base, because a delta that trims a base is shorter than one that appends to it. Both effects point the same way for a file that grows over time.
 ```
 
@@ -504,16 +496,12 @@ explanation: |
 id: pack-repack-reuse
 question: "`git repack -adq --window=0` on an already-packed repository leaves the deltas in place. Why?"
 options:
-  - id: a
-    text: "Existing deltas are reused unless `-f` is given, so the window setting never applied"
+  - text: "Existing deltas are reused unless `-f` is given, so the window setting never applied"
     correct: true
-  - id: b
-    text: "`--window=0` means an unlimited window, not an empty one"
-  - id: c
-    text: "`-d` prevents any change to delta representation"
-  - id: d
-    text: "Because the pack was already optimal, so Git skipped the work"
-explanation: |
+  - text: "`--window=0` means an unlimited window, not an empty one"
+  - text: "`-d` prevents any change to delta representation"
+  - text: "Because the pack was already optimal, so Git skipped the work"
+explain: |
   `git pack-objects` reuses a delta it finds in an existing pack instead of searching for a new one, which is why routine repacking is cheap. The delta search options only apply to objects it has to deltify from scratch. `-f`, which passes `--no-reuse-delta`, is what makes a repack reconsider every object — and it is correspondingly expensive on a large repository.
 ```
 
@@ -521,15 +509,11 @@ explanation: |
 id: pack-loose-cannot-delta
 question: "Why is a loose object's `%(deltabase)` always forty zeros?"
 options:
-  - id: a
-    text: "A loose object is a complete compressed object in its own file, with nowhere to record a base"
+  - text: "A loose object is a complete compressed object in its own file, with nowhere to record a base"
     correct: true
-  - id: b
-    text: "Because loose objects are always smaller than the delta threshold"
-  - id: c
-    text: "Because Git computes delta bases only when running `git gc`"
-  - id: d
-    text: "Because the delta base is stored in the index file, which loose objects share"
-explanation: |
+  - text: "Because loose objects are always smaller than the delta threshold"
+  - text: "Because Git computes delta bases only when running `git gc`"
+  - text: "Because the delta base is stored in the index file, which loose objects share"
+explain: |
   Delta representation is a property of the pack format: the pack entry's header says this object is a delta and names or offsets its base, and the index makes both findable. A loose object's file holds a type, a length and the content, compressed — there is no field for a base and no index to resolve one. That is the second reason packs exist, after the file-count problem.
 ```

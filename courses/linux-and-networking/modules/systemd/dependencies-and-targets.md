@@ -488,7 +488,7 @@ options:
   - "Starts db, waits for it, then starts report"
   - "Waits until something else starts db"
   - "Fails, since db is not running"
-explanation: "`After=` orders two units that start in the same go. It pulls nothing in: `Wants=` or `Requires=` would."
+explain: "`After=` orders two units that start in the same go. It pulls nothing in: `Wants=` or `Requires=` would."
 ```
 
 ```quiz
@@ -500,7 +500,7 @@ options:
   - "After ten seconds, once db is ready"
   - "Never: app waits until db is stopped"
   - "At once, without starting db"
-explanation: "With no ordering, systemd starts both at the same moment. `Requires=` pulls db in, and `After=db.service` would make app wait for it."
+explain: "With no ordering, systemd starts both at the same moment. `Requires=` pulls db in, and `After=db.service` would make app wait for it."
 ```
 
 ```quiz
@@ -512,7 +512,7 @@ options:
   - "Both failed, with the result `dependency` for app"
   - "app waiting, until db starts"
   - "Neither started: systemd checks the whole tree first"
-explanation: "`Wants=` does not care whether db starts. With `Requires=` or `BindsTo=`, app's job would fail with the result `dependency`."
+explain: "`Wants=` does not care whether db starts. With `Requires=` or `BindsTo=`, app's job would fail with the result `dependency`."
 ```
 
 ```quiz
@@ -524,7 +524,7 @@ options:
   - "It is stopped, since it requires db"
   - "It is restarted, and db with it"
   - "It fails, with the result `dependency`"
-explanation: "`systemctl stop db` or `restart db` would reach app. A unit that ends by itself is not a job; `BindsTo=` stops app when db stops for any reason."
+explain: "`systemctl stop db` or `restart db` would reach app. A unit that ends by itself is not a job; `BindsTo=` stops app when db stops for any reason."
 ```
 
 ```quiz
@@ -536,7 +536,7 @@ options:
   - "`systemctl isolate graphical.target`"
   - "`systemctl isolate rescue.target`"
   - "`telinit 3`, which systemd still has"
-explanation: "Runlevels 2, 3 and 4 map to `multi-user.target`, 5 to `graphical.target`, 1 to `rescue.target`. systemd 258 removed `telinit`, `runlevel` and the `runlevelN.target` links."
+explain: "Runlevels 2, 3 and 4 map to `multi-user.target`, 5 to `graphical.target`, 1 to `rescue.target`. systemd 258 removed `telinit`, `runlevel` and the `runlevelN.target` links."
 ```
 
 ```quiz
@@ -548,7 +548,7 @@ options:
   - "Isolate needs `sudo`, and the refusal is about rights"
   - "sysinit.target is active already, so there is nothing to do"
   - "Only `multi-user.target` and `graphical.target` can be isolated"
-explanation: "isolate stops every unit the target does not pull in, so only targets meant to be a whole state of the machine allow it: multi-user, graphical, rescue, emergency and a few more."
+explain: "isolate stops every unit the target does not pull in, so only targets meant to be a whole state of the machine allow it: multi-user, graphical, rescue, emergency and a few more."
 ```
 
 ```task

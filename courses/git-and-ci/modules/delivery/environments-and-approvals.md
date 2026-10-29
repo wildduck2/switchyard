@@ -733,63 +733,47 @@ solution: |
 id: env-why-an-approval-names-a-digest
 question: "`1.1.0` was approved for production and promoted there. A commit later, `1.1.0` was rebuilt and production refused it: `promote: nobody has approved sha256:48f7d7c805da... for prod`. Nothing was revoked. Why is this the behaviour you want?"
 options:
-  - id: a
-    text: "Because the approval was of a specific set of bytes, and the rebuild produced different bytes under the same name — so the old decision simply does not describe the new image, and letting it through would deploy something nobody has looked at"
+  - text: "Because the approval was of a specific set of bytes, and the rebuild produced different bytes under the same name — so the old decision simply does not describe the new image, and letting it through would deploy something nobody has looked at"
     correct: true
-  - id: b
-    text: "Because an approval expires when a newer artifact exists for the same version, which is what keeps approvals from accumulating"
-  - id: c
-    text: "Because the registry tag moved, and an approval is invalidated whenever the tag it was issued against stops pointing at the same image"
-  - id: d
-    text: "Because the second build came from a different commit, and the approval records a commit that the promotion compares against the current `HEAD`"
-explanation: |
+  - text: "Because an approval expires when a newer artifact exists for the same version, which is what keeps approvals from accumulating"
+  - text: "Because the registry tag moved, and an approval is invalidated whenever the tag it was issued against stops pointing at the same image"
+  - text: "Because the second build came from a different commit, and the approval records a commit that the promotion compares against the current `HEAD`"
+explain: |
   The approval is a file whose name is `sha256:4cb604620030....prod` and whose first line repeats that digest. The promotion resolves `1.1.0` to the digest the latest build wrote down, looks for an approval with that name, and finds none — not because anything was cancelled, but because the question "has anyone approved these bytes?" has a different answer for different bytes. That is the entire argument for approving artifacts rather than names: a version string is a label someone chooses, and a system that approves labels can be made to deploy anything by re-using one. Answer **b** invents an expiry rule; both approvals are still on disk and the old one remains perfectly valid for the old digest, which is what makes the audit trail honest. Answer **c** gets the mechanism backwards — the tag moving is a symptom, and the promotion never consults the tag at all; it reads the digest file the build wrote. Answer **d** describes a check the tool does not make: the commit is recorded in the approval for the humans, and comparing it to `HEAD` would refuse every promotion made from a branch that has moved on, which is most of them.
 ```
 ```quiz
 id: env-what-downstream-means
 question: "A run holding production's token, with an approval on disk naming exactly the digest it is deploying, was still refused: `promote: sha256:4cb604620030... has never been in stage; production is downstream of staging`. What was missing?"
 options:
-  - id: a
-    text: "Evidence that these bytes have ever run anywhere: the promotion ledger had no staging line for this digest, so nothing in the system could say the artifact works, however much permission the run had"
+  - text: "Evidence that these bytes have ever run anywhere: the promotion ledger had no staging line for this digest, so nothing in the system could say the artifact works, however much permission the run had"
     correct: true
-  - id: b
-    text: "Permission: the approval covered the digest but not the environment order, so a second approval from staging's owner was required first"
-  - id: c
-    text: "The image itself — production pulls from staging's registry, so the digest has to be cached there by a staging deploy before production can start it"
-  - id: d
-    text: "A newer token: tokens are scoped to one environment at a time, and production's token only works once staging has released its claim on the digest"
-explanation: |
+  - text: "Permission: the approval covered the digest but not the environment order, so a second approval from staging's owner was required first"
+  - text: "The image itself — production pulls from staging's registry, so the digest has to be cached there by a staging deploy before production can start it"
+  - text: "A newer token: tokens are scoped to one environment at a time, and production's token only works once staging has released its claim on the digest"
+explain: |
   Permission and evidence are different things, and this refusal is about the second. The run had the right credential and a valid human decision attached to the right bytes; what it did not have was any record that the artifact had been deployed and come up somewhere less important first. The check is a single `grep` for a line beginning `stage <version> <digest> ` in `state/promotions.txt`, and that line can only have been written by a staging promotion that actually succeeded — the tool appends to the ledger after the container answers its health page, never before. This is why the ledger stores digests: a ledger of version names would have matched an older line for a different artifact published under the same name. Answer **b** turns an ordering requirement into a second approval, which the tool neither asks for nor would be helped by. Answer **c** invents a registry topology; both environments pull from the same registry on `127.0.0.1:5000`, and production's `docker run` would have fetched the image perfectly well. Answer **d** describes a locking scheme that does not exist: the two tokens are independent, and staging has no claim to release.
 ```
 ```quiz
 id: env-what-masking-is-worth
 question: "The staging job printed `the run was given a token of 14 characters` and then `printing it gives ***`. What has the masking actually bought you?"
 options:
-  - id: a
-    text: "Protection against the accident of a forgotten debug line, and nothing more: the runner replaces the exact secret string in what the job writes, so the length still leaked, and any transformation of the value — hashing it, reversing it, printing it a character at a time — reaches the log unmasked"
+  - text: "Protection against the accident of a forgotten debug line, and nothing more: the runner replaces the exact secret string in what the job writes, so the length still leaked, and any transformation of the value — hashing it, reversing it, printing it a character at a time — reaches the log unmasked"
     correct: true
-  - id: b
-    text: "A guarantee that the secret cannot leave the job, since the runner filters the job's network traffic and its log through the same replacement"
-  - id: c
-    text: "Nothing at all — the asterisks are produced by the shell rather than the runner, and the real value is still in the log file on disk under the formatting"
-  - id: d
-    text: "Encryption of the log: lines mentioning a secret are stored encrypted and decrypted only for viewers who are allowed to see that environment's secrets"
-explanation: |
+  - text: "A guarantee that the secret cannot leave the job, since the runner filters the job's network traffic and its log through the same replacement"
+  - text: "Nothing at all — the asterisks are produced by the shell rather than the runner, and the real value is still in the log file on disk under the formatting"
+  - text: "Encryption of the log: lines mentioning a secret are stored encrypted and decrypted only for viewers who are allowed to see that environment's secrets"
+explain: |
   Masking is a string replacement. The runner knows the values it loaded as secrets, scans what each step writes, and substitutes `***` for exact occurrences — which is genuinely useful, because the most common way a secret escapes is a debugging `echo` nobody meant to commit. It is also the whole of what it does. The length got through in this very job, printed deliberately to make the point. A secret that is transformed before printing is no longer the string being searched for, so `rev`, `base64`, `cut -c1-4` and a hash all produce output the replacement cannot recognise. Answer **b** credits the runner with watching the network, which nothing in a job's `run:` step is subject to; a secret handed to `curl` goes wherever the job sends it. Answer **c** is wrong about both the source and the storage: the shell knows nothing about secrets, and the substitution happens before the line is written down. Answer **d** describes per-viewer log encryption, which no runner implements — logs are plain text, which is precisely why masking exists at all.
 ```
 ```quiz
 id: env-what-environment-declares
 question: "Both the `staging` and `production` jobs carry an `environment:` key. Under `act` in this lesson it changed nothing about what ran. What is it for on a hosted runner, and what does that say about the rules this lesson's scripts enforce?"
 options:
-  - id: a
-    text: "It names the place the service holds rules for — required reviewers, a wait timer, a branch restriction — so the run can be paused or rejected by something outside the repository; the script's own checks are the rules a repository can enforce by itself, and a run cannot pause itself for a human"
+  - text: "It names the place the service holds rules for — required reviewers, a wait timer, a branch restriction — so the run can be paused or rejected by something outside the repository; the script's own checks are the rules a repository can enforce by itself, and a run cannot pause itself for a human"
     correct: true
-  - id: b
-    text: "It selects which machine the job runs on, which is why `act` ignored it: with one local runner there is only one environment to choose from"
-  - id: c
-    text: "It scopes the secrets the job can read, and nothing else; on a hosted runner `secrets.STAGE_TOKEN` resolves only inside a job whose environment declares it"
-  - id: d
-    text: "It is purely documentation on every runner, hosted or not — the deployment rules always live in the workflow file, and the key exists so the user interface can group runs by name"
-explanation: |
+  - text: "It selects which machine the job runs on, which is why `act` ignored it: with one local runner there is only one environment to choose from"
+  - text: "It scopes the secrets the job can read, and nothing else; on a hosted runner `secrets.STAGE_TOKEN` resolves only inside a job whose environment declares it"
+  - text: "It is purely documentation on every runner, hosted or not — the deployment rules always live in the workflow file, and the key exists so the user interface can group runs by name"
+explain: |
   The division is the useful part of the answer. Everything this lesson refuses — no token, the wrong token, no approval for these bytes, no staging history — is checkable by a script reading files, and so it belongs in the repository where you can read it, test it and watch it fail. What a script cannot do is stop itself and wait for a named person to click a button: that needs a service holding state the workflow cannot reach, and `environment:` is the name under which it holds it. Answer **c** is half right in a way worth separating out: hosted environments really can carry their own secrets, and that is one of the rules they hold — but it is not all the key does, and the protection rules are the reason it matters here. Answer **b** confuses it with `runs-on:`, which is the key that selects a runner; `act` ignored `environment:` because it implements no protection rules, not because there was only one machine. Answer **d** denies that anything outside the workflow file can govern a deployment, which would make required reviewers impossible to implement — and reviewers are the main thing anyone wants from an environment.
 ```

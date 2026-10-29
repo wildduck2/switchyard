@@ -643,7 +643,7 @@ options:
   - "It is deleted, and the other name now leads nowhere"
   - "rm refuses, because the file has another name"
   - "It is moved to the other name's directory"
-explanation: "A hard link is a name, and rm removes one name. The file goes only when its last name is removed and no program has it open. A symbolic link to report.txt, unlike the other hard link, would now be broken."
+explain: "A hard link is a name, and rm removes one name. The file goes only when its last name is removed and no program has it open. A symbolic link to report.txt, unlike the other hard link, would now be broken."
 ```
 
 ```quiz
@@ -655,7 +655,7 @@ options:
   - "releases/v2"
   - "Nothing; -f deleted it"
   - "ln fails, because live exists"
-explanation: "ln follows live to the directory releases/v1 and puts the new link inside it, as cp does with a directory. -n treats live as a plain name, so ln -sfn releases/v2 live replaces the link itself."
+explain: "ln follows live to the directory releases/v1 and puts the new link inside it, as cp does with a directory. -n treats live as a plain name, so ln -sfn releases/v2 live replaces the link itself."
 ```
 
 ```quiz
@@ -667,7 +667,7 @@ options:
   - "Only links/abs"
   - "Both"
   - "Neither"
-explanation: "A link's name is looked up each time it is used. ../data/settings.conf is worked out from the link's own directory, which moved with the target. The absolute path names a directory that no longer exists."
+explain: "A link's name is looked up each time it is used. ../data/settings.conf is worked out from the link's own directory, which moved with the target. The absolute path names a directory that no longer exists."
 ```
 
 ```mistakes

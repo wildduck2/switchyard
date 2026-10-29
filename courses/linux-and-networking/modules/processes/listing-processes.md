@@ -549,7 +549,7 @@ options:
     correct: true
   - "It has been running for four seconds since it was last restarted"
   - "It answers each query in four seconds"
-explanation: "TIME is processor time, not time since it started. ELAPSED, or etime, is the time since it started."
+explain: "TIME is processor time, not time since it started. ELAPSED, or etime, is the time since it started."
 ```
 
 ```quiz
@@ -560,7 +560,7 @@ options:
   - text: "RSS"
     correct: true
   - "%CPU"
-explanation: "RSS, the resident set size, is the part of the process that is in memory. VSZ counts every mapping, used or not, and is often far larger."
+explain: "RSS, the resident set size, is the part of the process that is in memory. VSZ counts every mapping, used or not, and is often far larger."
 ```
 
 ```quiz
@@ -571,7 +571,7 @@ options:
   - text: "`pgrep -f 'worker.sh beta'`"
     correct: true
   - "`pgrep -x beta`"
-explanation: "pgrep matches the process's name, which has no arguments. -f matches the whole command line, arguments and all."
+explain: "pgrep matches the process's name, which has no arguments. -f matches the whole command line, arguments and all."
 ```
 
 ```quiz
@@ -582,7 +582,7 @@ options:
   - text: "The script's own command line, `bash ./watchdog.sh`, contains `dog`"
     correct: true
   - "-f matches the parent's name"
-explanation: "pgrep leaves itself out, not the script that runs it. Match the name exactly with pgrep -x dog, or anchor the pattern."
+explain: "pgrep leaves itself out, not the script that runs it. Match the name exactly with pgrep -x dog, or anchor the pattern."
 ```
 
 ```quiz
@@ -593,7 +593,7 @@ options:
     correct: true
   - "The processors are 6 % busy"
   - "Six users are logged in"
-explanation: "The load is the average count of processes running, ready to run or waiting for a disk, over 1, 5 and 15 minutes. Above the number of processors, some wait."
+explain: "The load is the average count of processes running, ready to run or waiting for a disk, over 1, 5 and 15 minutes. Above the number of processors, some wait."
 ```
 
 ```mistakes

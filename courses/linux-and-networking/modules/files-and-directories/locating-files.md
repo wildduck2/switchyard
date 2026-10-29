@@ -398,7 +398,7 @@ options:
   - "locate does not search home directories"
   - "locate needs -e to find a file"
   - "The name needs a wildcard: locate '*report.txt'"
-explanation: "locate searches the list updatedb last wrote. Run sudo updatedb, or search the disk itself with find, for files newer than the last run. -e only removes entries that are gone."
+explain: "locate searches the list updatedb last wrote. Run sudo updatedb, or search the disk itself with find, for files newer than the last run. -e only removes entries that are gone."
 ```
 
 ```quiz
@@ -410,7 +410,7 @@ options:
   - "Paths that contain nginx or conf"
   - "Paths that end in conf inside a directory called nginx"
   - "An error: locate takes one pattern"
-explanation: "plocate prints only paths that match every pattern. The older mlocate printed paths that matched any of them, unless -A was given."
+explain: "plocate prints only paths that match every pattern. The older mlocate printed paths that matched any of them, unless -A was given."
 ```
 
 ```quiz
@@ -422,7 +422,7 @@ options:
   - "PRUNEPATHS only takes effect at the next boot"
   - "updatedb reads PRUNENAMES, not PRUNEPATHS"
   - "locate must be run with -e to apply PRUNEPATHS"
-explanation: "updatedb compares each directory's path with the list exactly, and /srv/archive is printed without a slash. Write /srv/archive."
+explain: "updatedb compares each directory's path with the list exactly, and /srv/archive is printed without a slash. Write /srv/archive."
 ```
 
 ```mistakes

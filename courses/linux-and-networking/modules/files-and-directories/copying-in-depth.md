@@ -634,7 +634,7 @@ options:
   - "They are one file with two names, as in the original"
   - "latest.pdf is a symbolic link to report.pdf"
   - "They have today's time, since -p keeps only the mode"
-explanation: "-p keeps the mode, owner and times, but not hard links, so cp -rp copies the one file once for each name. --preserve=links keeps them, and -a includes it."
+explain: "-p keeps the mode, owner and times, but not hard links, so cp -rp copies the one file once for each name. --preserve=links keeps them, and -a includes it."
 ```
 
 ```quiz
@@ -646,7 +646,7 @@ options:
     correct: true
   - "644 less the umask"
   - "600, until you set one with chmod"
-explanation: "install gives every file rwxr-xr-x, 755, unless -m sets another mode, whatever the original had. That suits a program, and is wrong for a settings file or a secret: install those with -m 640 or -m 600."
+explain: "install gives every file rwxr-xr-x, 755, unless -m sets another mode, whatever the original had. That suits a program, and is wrong for a settings file or a secret: install those with -m 640 or -m 600."
 ```
 
 ```quiz
@@ -658,7 +658,7 @@ options:
   - "Nothing on either side: the file was lost"
   - "film.mkv where it was, and nothing on the USB stick, since mv cleans up"
   - "Part of film.mkv in each place"
-explanation: "Across filesystems, mv copies the file and deletes the original only once the copy is complete. When the copy fails, the original is untouched, but the part already written stays on the other filesystem until you delete it."
+explain: "Across filesystems, mv copies the file and deletes the original only once the copy is complete. When the copy fails, the original is untouched, but the part already written stays on the other filesystem until you delete it."
 ```
 
 ```mistakes

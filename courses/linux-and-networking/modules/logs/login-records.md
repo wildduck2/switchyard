@@ -355,7 +355,7 @@ options:
   - "`who` lists the users in `/etc/passwd`, and `last` the ones who logged in"
   - "`who` reads the journal, and `last` the kernel's ring buffer"
   - "`who` is for local logins, and `last` for SSH"
-explanation: "`who` and `w` ask systemd-logind for the sessions that exist now. `last` reads wtmpdb's database, where each login has its start and its end."
+explain: "`who` and `w` ask systemd-logind for the sessions that exist now. `last` reads wtmpdb's database, where each login has its start and its end."
 ```
 
 ```quiz
@@ -367,7 +367,7 @@ options:
   - "`/var/log/wtmp`, which `login` writes"
   - "The journal, which `systemd-logind` writes"
   - "`/run/utmp`, which `sshd` writes"
-explanation: "The fixed-size `wtmp` records keep their time in 32 bits, which run out in 2038. wtmpdb keeps it in 64, in a database, written through PAM by every kind of login."
+explain: "The fixed-size `wtmp` records keep their time in 32 bits, which run out in 2038. wtmpdb keeps it in 64, in a database, written through PAM by every kind of login."
 ```
 
 ```quiz
@@ -379,7 +379,7 @@ options:
   - "`last`"
   - "`who -a`"
   - "`journalctl -u ssh`"
-explanation: "lastlog2's database has one record a user, the latest login. `last` has every login, and the latest of a user is the first of theirs it lists; `lastlog2 -b 90` lists the accounts unused for 90 days."
+explain: "lastlog2's database has one record a user, the latest login. `last` has every login, and the latest of a user is the first of theirs it lists; `lastlog2 -b 90` lists the accounts unused for 90 days."
 ```
 
 ```quiz
@@ -391,7 +391,7 @@ options:
   - "So that the password can be checked against the root account instead"
   - "To make an account for that name if the password is right"
   - "Because sshd learns that the user does not exist only after the password"
-explanation: "sshd knows the name is invalid at once, and logs it. Refusing at once would tell a guesser that the name is not worth trying; asking for a password, and refusing it, looks the same as a wrong one."
+explain: "sshd knows the name is invalid at once, and logs it. Refusing at once would tell a guesser that the name is not worth trying; asking for a password, and refusing it, looks the same as a wrong one."
 ```
 
 ```quiz
@@ -403,7 +403,7 @@ options:
   - "`sudo usermod -L amira`"
   - "`sudo passwd -d amira`"
   - "`sudo systemctl stop ssh`"
-explanation: "Locking her password, or removing it, changes the next login, not the sessions she has. Stopping ssh stops new logins over SSH; the sessions that run go on."
+explain: "Locking her password, or removing it, changes the next login, not the sessions she has. Stopping ssh stops new logins over SSH; the sessions that run go on."
 ```
 
 ```task

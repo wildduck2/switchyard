@@ -633,63 +633,47 @@ solution: |
 id: trig-ignore-covers-everything
 question: "A workflow is triggered by `push`, with a `paths-ignore` list whose only entry is `docs/**`. Somebody pushes one commit that edits `docs/guide.md` and `src/app.js` together. Does the workflow run?"
 options:
-  - id: a
-    text: "Yes: an ignore list only skips a push whose every changed file it covers, and the source file is not covered"
+  - text: "Yes: an ignore list only skips a push whose every changed file it covers, and the source file is not covered"
     correct: true
-  - id: b
-    text: "No: one changed file matching the ignore list is enough to skip the push, which is what the key is for"
-  - id: c
-    text: "Yes, but only because a mixed commit cannot be filtered; the service skips filtering and runs everything"
-  - id: d
-    text: "It depends on the order of the files in the commit, since the first file decided is the one that decides the push"
-explanation: |
+  - text: "No: one changed file matching the ignore list is enough to skip the push, which is what the key is for"
+  - text: "Yes, but only because a mixed commit cannot be filtered; the service skips filtering and runs everything"
+  - text: "It depends on the order of the files in the commit, since the first file decided is the one that decides the push"
+explain: |
   The name promises one thing and the rule says another, which is why this is the filter people get wrong most often. `paths-ignore` is evaluated over the whole set of files the push changed, and the push is skipped only when **every** one of them is covered by the list; a single file left over is enough to start the run. So an ignore list does not mean "skip pushes that touch the documentation", it means "skip pushes that touch nothing but the documentation" — and a commit that edits a guide and a source file together is a push that touches something else. That is almost always the behaviour you wanted, since the point of the filter is to avoid burning a build on a typo fix, not to make your tests disappear whenever a document happens to be in the commit. The failure to watch for is the opposite one: a workflow you believe is skipped quietly running on half your pushes, or `paths` and `paths-ignore` written as if they were mirror images. They are not symmetrical — `paths` passes when **any** file matches, `paths-ignore` fails only when **all** files match — so converting one into the other is a rewrite, not a rename. When it matters, write the two payloads out, one mixed and one not, and ask a checker rather than reasoning from the key's name.
 ```
 ```quiz
 id: trig-default-types
 question: "A `pull_request` workflow is changed to declare `types: [opened]` so that it stops running so often. What does the change cost, and what were the types before it?"
 options:
-  - id: a
-    text: "The checks stop running when the author pushes again, because the default is opened, synchronize and reopened"
+  - text: "The checks stop running when the author pushes again, because the default is opened, synchronize and reopened"
     correct: true
-  - id: b
-    text: "Nothing: the default is opened alone, so declaring it changes only how explicit the file is"
-  - id: c
-    text: "The checks stop running on a reopened pull request, which the default covered along with every other type"
-  - id: d
-    text: "The checks run once per pull request rather than once per commit, which is what the author of the change was asking for"
-explanation: |
+  - text: "Nothing: the default is opened alone, so declaring it changes only how explicit the file is"
+  - text: "The checks stop running on a reopened pull request, which the default covered along with every other type"
+  - text: "The checks run once per pull request rather than once per commit, which is what the author of the change was asking for"
+explain: |
   Declare no `types:` and you get `[opened, synchronize, reopened]` — and `synchronize` is the one that matters, because it is the event for "the author pushed more commits to the branch". Remove it and the checks run on the first commit of a pull request and never again: the author pushes a fix, the pull request keeps the green tick it earned from the code it no longer contains, and the review is being done against evidence that has expired. That is worse than having no checks at all, since a stale pass is trusted and a missing pass is noticed. The right reason to write `types:` is to **add** something the default leaves out — `closed`, so a merged pull request can clean up its preview environment; `ready_for_review`, so a draft does not burn minutes until somebody asks for eyes; `labeled`, for a workflow a human opts into. If the real complaint is cost rather than noise, the tools for it are `paths` filters, a `concurrency` group with `cancel-in-progress` so an old run is cancelled when a new commit arrives, and jobs that exit early on a cheap condition. All three keep `synchronize` and reduce the work; removing `synchronize` only reduces the truth.
 ```
 ```quiz
 id: trig-tag-is-not-a-branch
 question: "A release workflow is triggered by `push`, with a `tags` list holding `v*.*.*` and a `paths` list holding `src/**`. The release commit is pushed to `main`, and nothing starts. What is going on?"
 options:
-  - id: a
-    text: "The tag has not been pushed yet: a branch push cannot match a tag filter, and the path filter is dead weight either way"
+  - text: "The tag has not been pushed yet: a branch push cannot match a tag filter, and the path filter is dead weight either way"
     correct: true
-  - id: b
-    text: "The path filter rejected it, since the release commit changed only the version file and nothing under the source directory"
-  - id: c
-    text: "A tag filter matches the tags that point at the pushed commit, so the tag has to exist before the commit is pushed"
-  - id: d
-    text: "Both filters have to match and the branch is not a tag, so the workflow can only ever run on a tag that also changes the source"
-explanation: |
+  - text: "The path filter rejected it, since the release commit changed only the version file and nothing under the source directory"
+  - text: "A tag filter matches the tags that point at the pushed commit, so the tag has to exist before the commit is pushed"
+  - text: "Both filters have to match and the branch is not a tag, so the workflow can only ever run on a tag that also changes the source"
+explain: |
   A push event carries exactly one ref, and that ref is either a branch or a tag — there is no event that is both. So `branches` and `tags` filter two disjoint namespaces: a workflow declaring only `tags:` never runs when you push a commit, and one declaring only `branches:` never runs when you push a tag. On release day that means two events, not one. `git push` sends the commit; `git push origin v1.2.0`, or `git push --follow-tags`, sends the tag, and only the second starts this workflow. Nothing is broken when the first push does nothing — the trigger has simply not happened yet. The second half of the answer is the part that bites later: **path filters are not evaluated for a tag push at all**, so the `paths:` key in this workflow has no effect and never will. It reads like a tightening and is pure decoration, which is exactly the kind of line that survives a review because everybody assumes it is doing something. Remove it, and if you really need the release to depend on what changed, compute that inside a job — where you can read the diff with the full expression language and `if:` conditions, and where somebody can see your reasoning.
 ```
 ```quiz
 id: trig-quantifiers-not-wildcards
 question: "A tag filter is written `v1.+` in the hope of catching `v1.22` and friends. What does that pattern actually match?"
 options:
-  - id: a
-    text: "Names with one or more dots after `v1`, since `+` is a quantifier on the character before it rather than a wildcard"
+  - text: "Names with one or more dots after `v1`, since `+` is a quantifier on the character before it rather than a wildcard"
     correct: true
-  - id: b
-    text: "Nothing at all, because `+` is not a character these filters recognise and the pattern is rejected as malformed"
-  - id: c
-    text: "Exactly `v1.22` and any other name with `v1.` followed by one or more characters, which is what was intended"
-  - id: d
-    text: "Any name starting with `v1` and containing at least one more component, with the dot treated as a separator"
-explanation: |
+  - text: "Nothing at all, because `+` is not a character these filters recognise and the pattern is rejected as malformed"
+  - text: "Exactly `v1.22` and any other name with `v1.` followed by one or more characters, which is what was intended"
+  - text: "Any name starting with `v1` and containing at least one more component, with the dot treated as a separator"
+explain: |
   Filter patterns look like shell globs, behave like neither globs nor regular expressions, and have two characters that catch everybody: `?` and `+` are **quantifiers on the preceding character**, exactly as in a regular expression. So `v1.+` asks for `v1` followed by one or more dots, and `v1.22` — one dot, then digits — does not match it; `v1.?` makes the dot optional and therefore matches the bare name `v1`. If you meant "anything after the dot", the character that does that is `*`, which matches any run of characters up to a slash, or `**`, which matches across slashes too. That difference is the other half of the same lesson: `release/*` matches `release/2.1` and not `release/2.1/hotfix`, while `release/**` matches both, which is why nearly every filter worth writing uses the double form. The honest advice is to stop being clever here. This is a small language of GitHub's own with no test runner, no error for a pattern that matches nothing, and no notification when a workflow silently stops triggering — a misspelled filter produces no run, and no run produces no log. Keep patterns to literal text plus `*` and `**`, check them against real names before you trust them, and put anything that needs real matching into an `if:` expression inside the job, where the language is documented and the result is visible.
 ```

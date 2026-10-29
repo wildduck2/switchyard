@@ -464,16 +464,12 @@ solution: |
 id: hash-what-is-hashed
 question: "Two files in different repositories hold exactly the same bytes. What are their blob names?"
 options:
-  - id: a
-    text: "Identical, as long as both repositories use the same hash function — the name depends only on the type, the length and the contents"
+  - text: "Identical, as long as both repositories use the same hash function — the name depends only on the type, the length and the contents"
     correct: true
-  - id: b
-    text: "Different, because the hash includes the file's path"
-  - id: c
-    text: "Different, because the hash includes the repository's identity"
-  - id: d
-    text: "Identical only if both files were committed by the same author"
-explanation: |
+  - text: "Different, because the hash includes the file's path"
+  - text: "Different, because the hash includes the repository's identity"
+  - text: "Identical only if both files were committed by the same author"
+explain: |
   The hashed bytes are `<type> <length>\0<contents>` and nothing else — no path, no author, no repository, no timestamp. That is what lets two people who have never met produce the same object, what makes a fetch able to say "I already have that one", and what makes `printf … | sha1sum` reproduce Git's answer exactly.
 ```
 
@@ -481,16 +477,12 @@ explanation: |
 id: hash-literally
 question: "`git hash-object -t commit --literally` wrote an object whose contents are the line `this is not a commit`. What is wrong with the object?"
 options:
-  - id: a
-    text: "Nothing, as far as storage is concerned: its name is the hash of its bytes. It is invalid as a commit, which is what `git fsck` reports"
+  - text: "Nothing, as far as storage is concerned: its name is the hash of its bytes. It is invalid as a commit, which is what `git fsck` reports"
     correct: true
-  - id: b
-    text: "Its hash is wrong, because the contents do not parse"
-  - id: c
-    text: "It was written to the index rather than the object store"
-  - id: d
-    text: "Nothing at all; `git fsck` accepts it because the header says `commit`"
-explanation: |
+  - text: "Its hash is wrong, because the contents do not parse"
+  - text: "It was written to the index rather than the object store"
+  - text: "Nothing at all; `git fsck` accepts it because the header says `commit`"
+explain: |
   Storage and meaning are separate layers. The object store takes a type, a length and some bytes, computes a name and writes a file — it never parses the contents. Everything that cares what a commit looks like, from `git log` to `git fsck`, is above that layer, which is why the write succeeds and the structural check later fails.
 ```
 
@@ -498,16 +490,12 @@ explanation: |
 id: hash-sha256-same-rule
 question: "You compute `printf 'blob 14\\0Bread at six.\\n' | sha256sum` on a machine with no SHA-256 repository. Later you create one and commit that file. What is the blob's name?"
 options:
-  - id: a
-    text: "Exactly the number `sha256sum` printed — the rule is the same, only the hash function differs"
+  - text: "Exactly the number `sha256sum` printed — the rule is the same, only the hash function differs"
     correct: true
-  - id: b
-    text: "A different number, because Git salts SHA-256 names with the repository's format version"
-  - id: c
-    text: "A SHA-1 name, because the blob content is converted before hashing"
-  - id: d
-    text: "Unpredictable, because SHA-256 names include the commit date"
-explanation: |
+  - text: "A different number, because Git salts SHA-256 names with the repository's format version"
+  - text: "A SHA-1 name, because the blob content is converted before hashing"
+  - text: "Unpredictable, because SHA-256 names include the commit date"
+explain: |
   The header is built the same way, the contents are the same bytes, and only the function applied to them changes. That is the whole of the SHA-256 work from a user's point of view — the names are 64 characters instead of 40, trees are correspondingly larger, and nothing about the model moves.
 ```
 
@@ -515,15 +503,11 @@ explanation: |
 id: hash-mismatched-algorithms
 question: "`git fetch` between a SHA-1 and a SHA-256 repository fails with `mismatched algorithms`. What is the fix?"
 options:
-  - id: a
-    text: "There is none today: pick one format per repository and keep it; interoperability is designed but not usable yet"
+  - text: "There is none today: pick one format per repository and keep it; interoperability is designed but not usable yet"
     correct: true
-  - id: b
-    text: "Fetch with `--no-verify-objects`, which skips the name check"
-  - id: c
-    text: "Convert the client with `git init --object-format` in the existing repository"
-  - id: d
-    text: "Use a bundle instead of a fetch; bundles are format-neutral"
-explanation: |
+  - text: "Fetch with `--no-verify-objects`, which skips the name check"
+  - text: "Convert the client with `git init --object-format` in the existing repository"
+  - text: "Use a bundle instead of a fetch; bundles are format-neutral"
+explain: |
   Every name in the history — every tree entry, every parent line — is written in one algorithm, so exchanging history means translating all of it, which is what the hash function transition document specifies and what Git cannot yet do. A repository's format is chosen at `git init` or `git clone` time and is effectively permanent, so choose SHA-1 for anything that must exchange history with other people.
 ```

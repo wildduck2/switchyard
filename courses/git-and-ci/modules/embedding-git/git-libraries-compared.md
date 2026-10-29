@@ -713,16 +713,12 @@ solution: |
 id: lib-version-zero-promise
 question: "A repository's `core.repositoryFormatVersion` is 0, and someone has added `extensions.partialClone = origin` to its configuration. What does Git do with that key?"
 options:
-  - id: a
-    text: "Nothing — extensions are not consulted at version 0, so the key is inert and the repository stays readable by every implementation"
+  - text: "Nothing — extensions are not consulted at version 0, so the key is inert and the repository stays readable by every implementation"
     correct: true
-  - id: b
-    text: "Honours it, because the key is present and its meaning does not depend on the version number"
-  - id: c
-    text: "Refuses the repository, because an extension at version 0 is a configuration error"
-  - id: d
-    text: "Raises the version to 1 automatically the next time it writes the configuration"
-explanation: |
+  - text: "Honours it, because the key is present and its meaning does not depend on the version number"
+  - text: "Refuses the repository, because an extension at version 0 is a configuration error"
+  - text: "Raises the version to 1 automatically the next time it writes the configuration"
+explain: |
   Version 0 is a promise rather than a setting: this repository uses nothing an old implementation would not understand. Honouring an extension there would break that promise, so the whole section is ignored, and a key written into it by hand does nothing at all. The manual states the other half of the rule — it is an error to specify an extension when the version is not 1 — which is a statement about what tools should write, not a check that fires on every read. The practical consequence is that enabling a feature means two edits, the version and the key, and tools like `git init --object-format=sha256` make both.
 ```
 
@@ -730,16 +726,12 @@ explanation: |
 id: lib-invalid-decoy
 question: "In a repository with `extensions.refStorage = reftable`, the file `.git/HEAD` contains `ref: refs/heads/.invalid`. Why?"
 options:
-  - id: a
-    text: "So that a tool which reads `.git/HEAD` directly fails to resolve anything, rather than silently reading a stale or wrong commit"
+  - text: "So that a tool which reads `.git/HEAD` directly fails to resolve anything, rather than silently reading a stale or wrong commit"
     correct: true
-  - id: b
-    text: "Because the branch has not been created yet; it will be replaced by the real branch at the first commit"
-  - id: c
-    text: "Because reftable repositories are always detached, and `.invalid` is how Git spells a detached HEAD on disk"
-  - id: d
-    text: "It is a leftover from initialisation that Git removes when the repository is packed"
-explanation: |
+  - text: "Because the branch has not been created yet; it will be replaced by the real branch at the first commit"
+  - text: "Because reftable repositories are always detached, and `.invalid` is how Git spells a detached HEAD on disk"
+  - text: "It is a leftover from initialisation that Git removes when the repository is packed"
+explain: |
   The real HEAD lives in the reftable now, but too much software assumes `.git/HEAD` exists to simply delete it. So Git leaves a file whose content cannot possibly resolve: `.invalid` is not a legal component of a reference name, so a naive reader gets a clean failure instead of an answer. The repository in this lesson has a commit and a branch, and `git rev-parse HEAD` resolves it perfectly — only the loose-file path is poisoned. It is the same instinct as the allow-list on extensions: when an implementation cannot be sure it understands the storage, an error is the correct output and a plausible-looking commit id is the dangerous one.
 ```
 
@@ -747,16 +739,12 @@ explanation: |
 id: lib-stricter-than-git
 question: "Git reads the `partial-clone` repository without complaint; Dulwich raises `UnsupportedExtension: partialClone` on the same directory. Which conclusion follows?"
 options:
-  - id: a
-    text: "The library implements a smaller subset than Git and declares it by name at open time, which is correct behaviour rather than a defect"
+  - text: "The library implements a smaller subset than Git and declares it by name at open time, which is correct behaviour rather than a defect"
     correct: true
-  - id: b
-    text: "The repository is corrupt, and Git is failing to notice"
-  - id: c
-    text: "Dulwich is out of date; any current version of any library would open it"
-  - id: d
-    text: "The extension only takes effect for libraries, so Git is ignoring a setting it should honour"
-explanation: |
+  - text: "The repository is corrupt, and Git is failing to notice"
+  - text: "Dulwich is out of date; any current version of any library would open it"
+  - text: "The extension only takes effect for libraries, so Git is ignoring a setting it should honour"
+explain: |
   Every reimplementation covers part of Git, and the extensions allow-list is where it states which part. Dulwich understands `objectFormat`, `worktreeConfig` and `refStorage = reftable`, so a repository carrying anything else is refused by name before a single object is read. That is the contract working: a wrong answer would be far worse than a refusal. It also shows the asymmetry that decides architecture — a subprocess harness cannot have a compatibility problem of this kind, because the program doing the work is Git itself, which is why a sound design gates the library call and falls back rather than treating the exception as unexpected.
 ```
 
@@ -764,15 +752,11 @@ explanation: |
 id: lib-what-costs
 question: "Asking Git a hundred one-object questions with a hundred `git cat-file -e` processes takes tens of milliseconds; one `git cat-file --batch-check` fed the same hundred revisions takes about one. What is the difference made of?"
 options:
-  - id: a
-    text: "Process creation and Git's per-start work — opening the repository, reading configuration, setting up the object store — paid a hundred times instead of once"
+  - text: "Process creation and Git's per-start work — opening the repository, reading configuration, setting up the object store — paid a hundred times instead of once"
     correct: true
-  - id: b
-    text: "Object lookup itself, which the batch command performs with a faster algorithm"
-  - id: c
-    text: "Output buffering; the one-shot form flushes after every object and the batch form does not"
-  - id: d
-    text: "Disk reads, since the batch command keeps the pack files mapped and the one-shot form re-reads them from disk every time"
-explanation: |
+  - text: "Object lookup itself, which the batch command performs with a faster algorithm"
+  - text: "Output buffering; the one-shot form flushes after every object and the batch form does not"
+  - text: "Disk reads, since the batch command keeps the pack files mapped and the one-shot form re-reads them from disk every time"
+explain: |
   The lookups are the same lookups. What changes is how often everything around them happens: fork and exec, dynamic linking, finding the repository, reading three levels of configuration, opening the object store. The counting shim makes this exact rather than inferred — six calls become six processes, or one. The same reasoning is why a library is fast: it pays that cost once per process too. Reach for the batch commands first, because they give you most of the saving with no compatibility surface at all, and reach for a library when you also need typed objects in memory rather than lines of text.
 ```

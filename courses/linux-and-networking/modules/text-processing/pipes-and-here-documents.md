@@ -437,7 +437,7 @@ options:
     correct: true
   - "1 0"
   - "Nothing; a pipeline has no status"
-explanation: "A pipeline's status is its last command's. PIPESTATUS holds every stage's, here 1 0, and with set -o pipefail the pipeline reports the last non-zero one."
+explain: "A pipeline's status is its last command's. PIPESTATUS holds every stage's, here 1 0, and with set -o pipefail the pipeline reports the last non-zero one."
 ```
 
 ```quiz
@@ -449,7 +449,7 @@ options:
     correct: true
   - "head sent it an error message on standard error"
   - "The shell killed it after one second"
-explanation: "A writer into a pipe with no reader gets SIGPIPE, which ends it. A status above 128 is 128 plus the signal's number; kill -l 141 prints PIPE."
+explain: "A writer into a pipe with no reader gets SIGPIPE, which ends it. A status above 128 is 128 plus the signal's number; kill -l 141 prints PIPE."
 ```
 
 ```quiz
@@ -461,7 +461,7 @@ options:
     correct: true
   - "cat > run.sh <<- EOF (then the line, then EOF)"
   - "cat > run.sh <<< echo $HOME"
-explanation: "With the word after << quoted, the lines are taken as written. Unquoted, $HOME is expanded to /home/learner, with <<- as well, and the here-string expands it too."
+explain: "With the word after << quoted, the lines are taken as written. Unquoted, $HOME is expanded to /home/learner, with <<- as well, and the here-string expands it too."
 ```
 
 ```quiz
@@ -473,7 +473,7 @@ options:
   - text: "read ran in a subshell, a copy of the shell that ended with the pipeline, so word was set only there"
     correct: true
   - "word must be written $word in the read command"
-explanation: "Every stage of a pipeline runs in a subshell. read word <<< hello, or read word < <(echo hello), runs read in the shell itself."
+explain: "Every stage of a pipeline runs in a subshell. read word <<< hello, or read word < <(echo hello), runs read in the shell itself."
 ```
 
 ```mistakes

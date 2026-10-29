@@ -320,7 +320,7 @@ options:
   - "rsyslog cannot write to a local disk"
   - "Remote logs need no rotation"
   - "The journal is deleted at every boot"
-explanation: "A copy kept elsewhere, as each message happens, is out of reach of root on the machine that sent it, and of its disk failing."
+explain: "A copy kept elsewhere, as each message happens, is out of reach of root on the machine that sent it, and of its disk failing."
 ```
 
 ```quiz
@@ -332,7 +332,7 @@ options:
   - "Nothing: `%HOSTNAME%` is the connection's address"
   - "Read the other hosts' files"
   - "Stop the server with a long host name"
-explanation: "`%HOSTNAME%` is a field of the message, which the sender writes. `%FROMHOST-IP%` is the address the receiver saw, and TLS with certificates proves who the sender is."
+explain: "`%HOSTNAME%` is a field of the message, which the sender writes. `%FROMHOST-IP%` is the address the receiver saw, and TLS with certificates proves who the sender is."
 ```
 
 ```quiz
@@ -344,7 +344,7 @@ options:
   - "rsyslog keeps them, and sends them when the server is back"
   - "rsyslog stops writing the local files until the server is back"
   - "They go to the server over UDP instead"
-explanation: "With no queue, a failed send suspends the action, 30 seconds by default, and the action's messages are dropped. The other rules, the local files, are not held up."
+explain: "With no queue, a failed send suspends the action, 30 seconds by default, and the action's messages are dropped. The other rules, the local files, are not held up."
 ```
 
 ```quiz
@@ -356,7 +356,7 @@ options:
   - "`protocol=\"udp\"` and `port=\"514\"`"
   - "`template=\"RSYSLOG_SyslogProtocol23Format\"` and `& stop`"
   - "`queue.type=\"Direct\"` and `action.resumeInterval=\"30\"`"
-explanation: "The queue is where the messages wait, and a retry count of -1 keeps retrying and keeping them. `queue.filename` adds the disk for an overflow and a restart."
+explain: "The queue is where the messages wait, and a retry count of -1 keeps retrying and keeping them. `queue.filename` adds the disk for an overflow and a restart."
 ```
 
 ```quiz
@@ -368,7 +368,7 @@ options:
   - "UDP"
   - "RFC 3164"
   - "TCP on port 6514"
-explanation: "TCP accepts a message into a connection the other side has closed, and the sender finds out only on the next. RELP waits for the receiver's confirmation, and sends again what was not confirmed."
+explain: "TCP accepts a message into a connection the other side has closed, and the sender finds out only on the next. RELP waits for the receiver's confirmation, and sends again what was not confirmed."
 ```
 
 ```task

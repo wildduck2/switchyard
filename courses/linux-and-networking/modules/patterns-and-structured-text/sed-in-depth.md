@@ -347,7 +347,7 @@ options:
   - "g"
   - text: "G"
     correct: true
-explanation: "h and H write into the hold space, g and G read from it, and the capitals append with a newline instead of replacing. x exchanges the two."
+explain: "h and H write into the hold space, g and G read from it, and the capitals append with a newline instead of replacing. x exchanges the two."
 ```
 
 ```quiz
@@ -359,7 +359,7 @@ options:
     correct: true
   - "Prints a, b, c and d unchanged"
   - "Prints only a,b"
-explanation: "Each cycle reads one line and N appends the next, so each cycle sees a pair. s replaces the newline between them, once per pair."
+explain: "Each cycle reads one line and N appends the next, so each cycle sees a pair. s replaces the newline between them, once per pair."
 ```
 
 ```quiz
@@ -371,7 +371,7 @@ options:
   - text: "sed '0,/^port=/s/=.*/=8080/' conf"
     correct: true
   - "sed '/^port=/,$s/=.*/=8080/' conf"
-explanation: "A range looks for its end from the line after its start, so 1,/^port=/ runs to line 9. GNU sed's 0,/re/ can end on line 1 itself."
+explain: "A range looks for its end from the line after its start, so 1,/^port=/ runs to line 9. GNU sed's 0,/re/ can end on line 1 itself."
 ```
 
 ```quiz
@@ -383,7 +383,7 @@ options:
     correct: true
   - "t tests whether the line is the last"
   - "t turns on the g flag"
-explanation: "t branches when a substitution has succeeded since the last input line or the last t. Without it, s runs once per cycle."
+explain: "t branches when a substitution has succeeded since the last input line or the last t. Without it, s runs once per cycle."
 ```
 
 ```mistakes

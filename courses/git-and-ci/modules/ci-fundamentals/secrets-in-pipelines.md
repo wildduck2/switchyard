@@ -457,16 +457,12 @@ solution: |
 id: keys-masking-is-substitution
 question: "A pipeline's logs have started printing file paths as `/srv/***/report.txt`, and a version string as `***2`. Nothing in those lines was meant to be secret. What is happening?"
 options:
-  - id: a
-    text: "A secret's value is a substring of that output, and masking replaces every occurrence of a registered value anywhere in the log"
+  - text: "A secret's value is a substring of that output, and masking replaces every occurrence of a registered value anywhere in the log"
     correct: true
-  - id: b
-    text: "The runner is masking paths it considers sensitive, which it decides from the directory's permissions"
-  - id: c
-    text: "A step registered the wrong value with a masking command, which can be undone by registering the correct one"
-  - id: d
-    text: "The log viewer is redacting on display only, and the raw log still holds the original text"
-explanation: |
+  - text: "The runner is masking paths it considers sensitive, which it decides from the directory's permissions"
+  - text: "A step registered the wrong value with a masking command, which can be undone by registering the correct one"
+  - text: "The log viewer is redacting on display only, and the raw log still holds the original text"
+explain: |
   Masking is text substitution over the log stream: the runner searches every line for each value it was given and replaces it, with no idea whether that occurrence was a credential or a coincidence. A short secret, or one that is a dictionary word or a common path component, therefore rewrites unrelated output and makes logs unreadable and arguments unresolvable — a good reason to prefer long random values even when a short one would authenticate fine. The same mechanism explains the limit in the other direction: a value transformed on its way out, split in half, encoded or sliced, is no longer the string being searched for and is printed in full. Masking is a seatbelt against accidents, not a control against intent, and the published hardening guidance says exactly that.
 ```
 
@@ -474,16 +470,12 @@ explanation: |
 id: keys-absent-is-empty
 question: "A deploy job uses `${{ secrets.DEPLOY_TOKEN }}`, the secret is not configured for this run, and the job's log shows no error about it. What does the step receive, and what should the workflow do about it?"
 options:
-  - id: a
-    text: "The empty string, and a step should check for it by name and fail loudly before anything tries to use it"
+  - text: "The empty string, and a step should check for it by name and fail loudly before anything tries to use it"
     correct: true
-  - id: b
-    text: "The literal text of the expression, which the receiving program will reject as a malformed credential"
-  - id: c
-    text: "Nothing: the runner refuses to start a job that references a secret it was not given"
-  - id: d
-    text: "The value from the default environment, since an unset secret falls back to the repository's settings"
-explanation: |
+  - text: "The literal text of the expression, which the receiving program will reject as a malformed credential"
+  - text: "Nothing: the runner refuses to start a job that references a secret it was not given"
+  - text: "The value from the default environment, since an unset secret falls back to the repository's settings"
+explain: |
   An expression naming a secret that does not exist evaluates to the empty string, and that is not an error — the step runs, the variable is empty, and the job is free to succeed. This is far more common than a leak and much harder to read, because the symptom appears somewhere else: an authentication failure that looks like an outage, a signature made over nothing, an upload that went to a default endpoint. The causes are mundane — a name spelled differently in two places, a secret that exists in one environment and not another, a local run with no secrets file. The remedy is four lines at the top of the job: if the value is empty, print which name is empty and exit non-zero. A pipeline that cannot possibly succeed should say so in its first few seconds, naming the missing thing.
 ```
 
@@ -491,16 +483,12 @@ explanation: |
 id: keys-into-the-artifact
 question: "A job writes a token into a config file, the log shows no secret anywhere, and the job then uploads that file as a build artifact. Is the secret exposed?"
 options:
-  - id: a
-    text: "Yes: masking covers the log and nothing else, so the value is in the clear in anything the job stores or sends"
+  - text: "Yes: masking covers the log and nothing else, so the value is in the clear in anything the job stores or sends"
     correct: true
-  - id: b
-    text: "No: the runner masks artifact contents on upload using the same value list"
-  - id: c
-    text: "No, as long as the file is deleted at the end of the job, since the artifact is only an index of paths"
-  - id: d
-    text: "Only if the repository is public, because private-repository artifacts are encrypted with the run's own key"
-explanation: |
+  - text: "No: the runner masks artifact contents on upload using the same value list"
+  - text: "No, as long as the file is deleted at the end of the job, since the artifact is only an index of paths"
+  - text: "Only if the repository is public, because private-repository artifacts are encrypted with the run's own key"
+explain: |
   The mask sits between a step's output and the log. A file is not output: it is a filesystem, and the upload is a deliberate HTTP transfer of bytes the runner never inspects. So the artifact holds the credential verbatim, it outlives the run by the retention period, and anyone who can see the run can download it — for a public repository, that is everyone. The same hole exists in a cache entry, a test report, a coverage upload, a core dump, an image layer built from the file, and a log the job writes to disk and then uploads. Two habits close it: write credentials outside the directory that gets uploaded, or delete the file in the same step that created it, and know what is inside anything you upload. The runner helps you not print a secret; it cannot help you not ship one.
 ```
 
@@ -508,15 +496,11 @@ explanation: |
 id: keys-which-store
 question: "A team puts its deployment region in the repository's secret store, reasoning that less exposure is always safer. What does that cost them?"
 options:
-  - id: a
-    text: "Every log that mentions the region is rewritten with asterisks, so the logs are harder to read and the value's audience is mislabelled as dangerous"
+  - text: "Every log that mentions the region is rewritten with asterisks, so the logs are harder to read and the value's audience is mislabelled as dangerous"
     correct: true
-  - id: b
-    text: "Nothing in practice: a masked value behaves identically to an unmasked one everywhere except the log"
-  - id: c
-    text: "The region can no longer be used in an `if` condition, since secrets are not available to expressions"
-  - id: d
-    text: "The runner refuses to pass masked values to actions, so every step that needs the region has to re-derive it"
-explanation: |
+  - text: "Nothing in practice: a masked value behaves identically to an unmasked one everywhere except the log"
+  - text: "The region can no longer be used in an `if` condition, since secrets are not available to expressions"
+  - text: "The runner refuses to pass masked values to actions, so every step that needs the region has to re-derive it"
+explain: |
   The two stores exist to mark a difference, and the test is not importance but consequence: what happens if this value appears in a log that anyone can read? A region, a bucket name, a feature flag or a version number has no such consequence, and putting it among secrets buys nothing while rewriting it out of every log line that would have helped you debug — the substring behaviour of masking working exactly as designed, against you. It also misleads the next person about what is dangerous, which is how real credentials end up handled casually. The reverse mistake is the same error with the consequences inverted: a credential in the variable store is printed in full, in every log, forever.
 ```

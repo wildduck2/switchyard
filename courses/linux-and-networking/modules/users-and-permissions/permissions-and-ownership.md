@@ -506,7 +506,7 @@ options:
     correct: true
   - "Yes: the owner may always read their own files"
   - "No: a file needs r in all three sets"
-explanation: "The kernel picks one set: the owner's for the owner, the group's for a member of the group, the others' for the rest. It never goes on to the next one. The owner may still chmod the file back, since chmod asks about ownership, not the mode."
+explain: "The kernel picks one set: the owner's for the owner, the group's for a member of the group, the others' for the rest. It never goes on to the next one. The owner may still chmod the file back, since chmod asks about ownership, not the mode."
 ```
 
 ```quiz
@@ -518,7 +518,7 @@ options:
   - text: "ls dir prints the names, but cat dir/file.txt and cd dir are refused"
     correct: true
   - "Nothing at all"
-explanation: "r lets ls read the list of names. Reaching a file through the directory, or cd into it, needs x, which is missing. ls -l shows ? for every detail, because getting them needs x too."
+explain: "r lets ls read the list of names. Reaching a file through the directory, or cd into it, needs x, which is missing. ls -l shows ? for every detail, because getting them needs x too."
 ```
 
 ```quiz
@@ -530,7 +530,7 @@ options:
   - "No: nobody may write to old.txt"
   - "No: only root may delete root's files"
   - "Only with sudo"
-explanation: "Deleting and renaming change the directory, so the directory's w decides. rm -f deletes the file without asking; plain rm asks first, as a courtesy. Directories like /tmp stop this with the sticky bit, the subject of the Special bits lesson."
+explain: "Deleting and renaming change the directory, so the directory's w decides. rm -f deletes the file without asking; plain rm asks first, as a courtesy. Directories like /tmp stop this with the sticky bit, the subject of the Special bits lesson."
 ```
 
 ```quiz
@@ -542,7 +542,7 @@ options:
     correct: true
   - "-rwxr--r-- with the group and others cleared"
   - "-rw-r--r--: X takes x from files"
-explanation: "X means x for a directory, and for a file that already has x in any of its three sets. That is right for scripts, and wrong after a chmod -R 777, when every file has x: take it away with a-x first."
+explain: "X means x for a directory, and for a file that already has x in any of its three sets. That is right for scripts, and wrong after a chmod -R 777, when every file has x: take it away with a-x first."
 ```
 
 ```mistakes

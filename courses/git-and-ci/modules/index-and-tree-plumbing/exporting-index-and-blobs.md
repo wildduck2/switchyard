@@ -527,16 +527,12 @@ solution: |
 id: export-what-it-reads
 question: "You are on `main`, the index has a staged change to `hours.md`, and you run `git checkout-index -f hours.md`. What lands in the file?"
 options:
-  - id: a
-    text: "The staged content, because `checkout-index` reads the index and nothing else"
+  - text: "The staged content, because `checkout-index` reads the index and nothing else"
     correct: true
-  - id: b
-    text: "The content from the last commit on `main`"
-  - id: c
-    text: "Whatever was already in the file — the command refuses when the index differs from HEAD"
-  - id: d
-    text: "A merge of the staged content and the file's current content"
-explanation: |
+  - text: "The content from the last commit on `main`"
+  - text: "Whatever was already in the file — the command refuses when the index differs from HEAD"
+  - text: "A merge of the staged content and the file's current content"
+explain: |
   HEAD never enters into it. `checkout-index` copies the blob the index entry names into the path the entry names, which is why staging a change and then running it writes the staged version back over your edits. If you wanted the committed version you would have to fill an index from that commit first.
 ```
 
@@ -544,16 +540,12 @@ explanation: |
 id: export-the-prefix
 question: "What is the difference between `--prefix=../out/` and `--prefix=../out`?"
 options:
-  - id: a
-    text: "The first puts the files inside a directory `out`; the second glues `out` onto each top-level name, giving `outhours.md`"
+  - text: "The first puts the files inside a directory `out`; the second glues `out` onto each top-level name, giving `outhours.md`"
     correct: true
-  - id: b
-    text: "None — Git adds the slash when the prefix names a directory"
-  - id: c
-    text: "The second fails, because a prefix must end in a slash"
-  - id: d
-    text: "The second writes everything into one file called `out`"
-explanation: |
+  - text: "None — Git adds the slash when the prefix names a directory"
+  - text: "The second fails, because a prefix must end in a slash"
+  - text: "The second writes everything into one file called `out`"
+explain: |
   The prefix is prepended to each path as a string, and the slash is just another character in it. That is also what makes `--prefix=copy-` work as a renaming trick, and what makes a forgotten slash scatter files beside the directory you meant to fill.
 ```
 
@@ -561,16 +553,12 @@ explanation: |
 id: export-stat-refresh
 question: "Why does `git checkout-index -u` exist?"
 options:
-  - id: a
-    text: "Writing the file leaves the index's stat data stale, so the entry looks possibly-modified until something re-hashes it; `-u` records the new stat data as it writes"
+  - text: "Writing the file leaves the index's stat data stale, so the entry looks possibly-modified until something re-hashes it; `-u` records the new stat data as it writes"
     correct: true
-  - id: b
-    text: "It updates the index to match the working tree, like `git add`"
-  - id: c
-    text: "It updates the branch to point at the checked-out content"
-  - id: d
-    text: "It un-stages the paths it writes"
-explanation: |
+  - text: "It updates the index to match the working tree, like `git add`"
+  - text: "It updates the branch to point at the checked-out content"
+  - text: "It un-stages the paths it writes"
+explain: |
   The index caches size, mtime and inode so `git status` can skip files whose stat data still matches. A file written behind the index's back breaks that cache for that entry, and Git falls back to reading and hashing it. `-u` keeps the cache intact, which matters once "a few entries" becomes "a few hundred thousand".
 ```
 
@@ -578,15 +566,11 @@ explanation: |
 id: export-unmerged
 question: "`git checkout-index hours.md` says `hours.md is unmerged` and exits 1. What does `--stage=2` change?"
 options:
-  - id: a
-    text: "It picks our side out of the index and writes it to the file; the path stays unmerged until you stage it"
+  - text: "It picks our side out of the index and writes it to the file; the path stays unmerged until you stage it"
     correct: true
-  - id: b
-    text: "It resolves the conflict in favour of our side and marks the path merged"
-  - id: c
-    text: "It writes the file with conflict markers around both sides"
-  - id: d
-    text: "It stages our side and commits the merge"
-explanation: |
+  - text: "It resolves the conflict in favour of our side and marks the path merged"
+  - text: "It writes the file with conflict markers around both sides"
+  - text: "It stages our side and commits the merge"
+explain: |
   `--stage=<n>` is a read: it says which of the three entries to copy out. Nothing is collapsed, nothing is staged, and `git ls-files -u` still shows three lines afterwards. Resolving means writing a stage-zero entry, which is `git add`'s job.
 ```

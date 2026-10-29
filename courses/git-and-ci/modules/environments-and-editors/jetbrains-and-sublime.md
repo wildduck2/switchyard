@@ -589,16 +589,12 @@ solution: |
 id: jbs-shelf-hides-untracked
 question: "You shelve with `git stash push -u -m \"wip\"`, then run `git stash show --stat` and see one file. You were sure there were two. What happened?"
 options:
-  - id: a
-    text: "The untracked file is in the stash entry, but `git stash show` leaves untracked files out of its summary unless `-u` is given"
+  - text: "The untracked file is in the stash entry, but `git stash show` leaves untracked files out of its summary unless `-u` is given"
     correct: true
-  - id: b
-    text: "`-u` stores untracked files only if they are inside a tracked directory, and this one was not"
-  - id: c
-    text: "The untracked file was stored but immediately dropped, because a stash can hold only tracked content"
-  - id: d
-    text: "`--stat` always shows one line per stash entry rather than one per file"
-explanation: |
+  - text: "`-u` stores untracked files only if they are inside a tracked directory, and this one was not"
+  - text: "The untracked file was stored but immediately dropped, because a stash can hold only tracked content"
+  - text: "`--stat` always shows one line per stash entry rather than one per file"
+explain: |
   Storing and showing are two different options that happen to share a letter. `git stash push -u` stores the untracked files — short status afterwards is empty, which is the proof — but `git stash show` summarises only the tracked part of the entry until you ask for the rest with `-u` as well. Most of the "my stash lost a file" stories end here: the file was in the entry the whole time, and `git stash pop` would have brought it back. When in doubt, `git stash show -u --stat` is the honest summary.
 ```
 
@@ -606,16 +602,12 @@ explanation: |
 id: jbs-update-project-parts
 question: "An IDE's Update Project, with the rebase option chosen, runs which sequence against a dirty working tree?"
 options:
-  - id: a
-    text: "Stash the changes, `git fetch`, `git rebase @{u}`, then restore the stash"
+  - text: "Stash the changes, `git fetch`, `git rebase @{u}`, then restore the stash"
     correct: true
-  - id: b
-    text: "`git pull --rebase` alone, which handles the dirty tree itself"
-  - id: c
-    text: "`git fetch` then `git reset --hard @{u}`, since a rebase cannot run on a dirty tree"
-  - id: d
-    text: "`git stash`, `git merge @{u}`, then `git rebase` to straighten the result"
-explanation: |
+  - text: "`git pull --rebase` alone, which handles the dirty tree itself"
+  - text: "`git fetch` then `git reset --hard @{u}`, since a rebase cannot run on a dirty tree"
+  - text: "`git stash`, `git merge @{u}`, then `git rebase` to straighten the result"
+explain: |
   Neither a rebase nor a merge will start while the working tree has changes, so the shelf is not an extra feature — it is a prerequisite the IDE handles quietly. After it, `git fetch` moves the remote-tracking branch and nothing else, and `git rebase @{u}` replays your commits on top of what arrived. Choosing Merge in the same dialog substitutes `git merge @{u}`. Doing it by hand costs two extra commands and gives you a shelf with a message you wrote, which matters when the restore conflicts and you have to work out what the shelf was.
 ```
 
@@ -623,16 +615,12 @@ explanation: |
 id: jbs-behind-after-amend
 question: "After amending a commit you had already pushed, `git push` is refused with the message that the tip of your branch is behind its remote counterpart. Is that accurate?"
 options:
-  - id: a
-    text: "Technically yes — the remote holds a commit your branch no longer contains — but Git's hint to run `git pull` is wrong here, because you replaced that commit rather than fell behind"
+  - text: "Technically yes — the remote holds a commit your branch no longer contains — but Git's hint to run `git pull` is wrong here, because you replaced that commit rather than fell behind"
     correct: true
-  - id: b
-    text: "No; the message is a bug, and the push was refused because the commit ids differ"
-  - id: c
-    text: "Yes, and `git pull` is the right fix, since it will fast-forward over your amended commit"
-  - id: d
-    text: "No; the branch is ahead, and the refusal is about the remote's branch protection"
-explanation: |
+  - text: "No; the message is a bug, and the push was refused because the commit ids differ"
+  - text: "Yes, and `git pull` is the right fix, since it will fast-forward over your amended commit"
+  - text: "No; the branch is ahead, and the refusal is about the remote's branch protection"
+explain: |
   An amend creates a new commit and abandons the old one, so the remote's tip is no longer an ancestor of yours. Git's fast-forward rule describes that correctly and its canned hint — pull first — is advice for the common case, not for this one. Following it would merge the commit you were trying to replace back into your history. The right answer is `git push --force-with-lease`, which replaces the remote ref only if it still points where you last saw it, so you overwrite your own rewrite and never somebody else's new work.
 ```
 
@@ -640,15 +628,11 @@ explanation: |
 id: jbs-what-fixup-does
 question: "`git commit --fixup HEAD` has just run. What has changed in the repository?"
 options:
-  - id: a
-    text: "One new commit exists, whose subject is `fixup!` followed by the subject of the commit it names; nothing has been rewritten yet"
+  - text: "One new commit exists, whose subject is `fixup!` followed by the subject of the commit it names; nothing has been rewritten yet"
     correct: true
-  - id: b
-    text: "The previous commit has been amended to include the staged change"
-  - id: c
-    text: "A note has been attached to the previous commit, to be applied at the next rebase"
-  - id: d
-    text: "The staged change has been written to the rebase todo list without creating a commit"
-explanation: |
+  - text: "The previous commit has been amended to include the staged change"
+  - text: "A note has been attached to the previous commit, to be applied at the next rebase"
+  - text: "The staged change has been written to the rebase todo list without creating a commit"
+explain: |
   `--fixup` is only a message convention with a command to write it. You get an ordinary commit with a marked subject, and the branch is one commit longer — deliberately visible, so that nobody publishes it by accident. The rewriting happens later, when `git rebase --autosquash` reads the marker, moves the commit directly after the one its subject names, and changes its action from pick to fixup so that the marked message vanishes. `squash!` is the variant that keeps both messages, and `amend!` the one that replaces the original message.
 ```

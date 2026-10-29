@@ -385,80 +385,60 @@ Six hooks installed, `main` back where it started, and nothing uncommitted. Ever
 id: mrw-flag
 question: "`post-checkout` runs with its third argument set to `0`. What happened?"
 options:
-  - id: a
-    text: "A branch was checked out and the working tree did not change"
-  - id: b
-    text: "Some files were checked out, not a branch"
+  - text: "A branch was checked out and the working tree did not change"
+  - text: "Some files were checked out, not a branch"
     correct: true
-  - id: c
-    text: "The checkout failed and Git is reporting the failure"
-  - id: d
-    text: "The repository has no commits yet"
-explanation: "The third argument is a branch flag: `1` when a whole branch was checked out, `0` when individual paths were, as with `git restore <path>` or `git checkout -- <path>`. Whether the tree changed is answered by comparing the first two arguments, not by this one."
+  - text: "The checkout failed and Git is reporting the failure"
+  - text: "The repository has no commits yet"
+explain: "The third argument is a branch flag: `1` when a whole branch was checked out, `0` when individual paths were, as with `git restore <path>` or `git checkout -- <path>`. Whether the tree changed is answered by comparing the first two arguments, not by this one."
 ```
 
 ```quiz
 id: mrw-which-commit-hook
 question: "A merge of two diverged branches succeeds and writes a merge commit. Which hook runs before that commit?"
 options:
-  - id: a
-    text: "`pre-commit`, as for any other commit"
-  - id: b
-    text: "`pre-merge-commit`"
+  - text: "`pre-commit`, as for any other commit"
+  - text: "`pre-merge-commit`"
     correct: true
-  - id: c
-    text: "Both, in that order"
-  - id: d
-    text: "Neither; merge commits are not hooked"
-explanation: "Git calls `pre-merge-commit` instead of `pre-commit`, because the content of a merge commit was computed by the merge machinery rather than typed by a person. A conflicted merge finished by hand is different: that concluding commit runs `pre-commit`."
+  - text: "Both, in that order"
+  - text: "Neither; merge commits are not hooked"
+explain: "Git calls `pre-merge-commit` instead of `pre-commit`, because the content of a merge commit was computed by the merge machinery rather than typed by a person. A conflicted merge finished by hand is different: that concluding commit runs `pre-commit`."
 ```
 
 ```quiz
 id: mrw-squash-flag
 question: "`post-merge` is called with `1`. What does that say?"
 options:
-  - id: a
-    text: "One commit was created by the merge"
-  - id: b
-    text: "The merge had one conflict"
-  - id: c
-    text: "It was a squash merge, so no commit was made"
+  - text: "One commit was created by the merge"
+  - text: "The merge had one conflict"
+  - text: "It was a squash merge, so no commit was made"
     correct: true
-  - id: d
-    text: "The merge was a fast-forward"
-explanation: "The only argument `post-merge` gets is a squash flag: `1` after `git merge --squash`, which leaves the changes staged and makes no commit, and `0` for every other successful merge, fast-forwards included."
+  - text: "The merge was a fast-forward"
+explain: "The only argument `post-merge` gets is a squash flag: `1` after `git merge --squash`, which leaves the changes staged and makes no commit, and `0` for every other successful merge, fast-forwards included."
 ```
 
 ```quiz
 id: mrw-rewrite-input
 question: "What does a `post-rewrite` hook find on its standard input?"
 options:
-  - id: a
-    text: "The commit message of each new commit"
-  - id: b
-    text: "One line per replaced commit, holding the old object name and the new one"
+  - text: "The commit message of each new commit"
+  - text: "One line per replaced commit, holding the old object name and the new one"
     correct: true
-  - id: c
-    text: "Nothing; everything is in the arguments"
-  - id: d
-    text: "The name of the command that did the rewriting"
-explanation: "The command's name is the hook's single argument, `amend` or `rebase`. The pairs come on standard input, one line each, old name then new name, and a hook should read them to end of file even when it does nothing with them."
+  - text: "Nothing; everything is in the arguments"
+  - text: "The name of the command that did the rewriting"
+explain: "The command's name is the hook's single argument, `amend` or `rebase`. The pairs come on standard input, one line each, old name then new name, and a hook should read them to end of file even when it does nothing with them."
 ```
 
 ```quiz
 id: mrw-no-verify
 question: "A merge is run with `--no-verify`. Which of these still runs?"
 options:
-  - id: a
-    text: "`post-merge`"
+  - text: "`post-merge`"
     correct: true
-  - id: b
-    text: "`pre-merge-commit`"
-  - id: c
-    text: "`commit-msg`"
-  - id: d
-    text: "None of them"
-explanation: "`--no-verify` skips the hooks that could refuse — `pre-merge-commit` and `commit-msg` — and leaves the reporting hook alone. `post-merge` runs after a successful merge whatever options were given."
+  - text: "`pre-merge-commit`"
+  - text: "`commit-msg`"
+  - text: "None of them"
+explain: "`--no-verify` skips the hooks that could refuse — `pre-merge-commit` and `commit-msg` — and leaves the reporting hook alone. `post-merge` runs after a successful merge whatever options were given."
 ```
 
 ## Practice

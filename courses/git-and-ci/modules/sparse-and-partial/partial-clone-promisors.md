@@ -551,16 +551,12 @@ solution: |
 id: promisor-what-the-flag-means
 question: "A clone's configuration has `remote.origin.promisor=true`. What does that tell you?"
 options:
-  - id: a
-    text: "That some objects are certainly missing from this repository"
-  - id: b
-    text: "That Git will ask this remote for any object it finds it does not have, instead of reporting the repository as broken"
+  - text: "That some objects are certainly missing from this repository"
+  - text: "That Git will ask this remote for any object it finds it does not have, instead of reporting the repository as broken"
     correct: true
-  - id: c
-    text: "That the remote is a bare repository"
-  - id: d
-    text: "That the next fetch will be filtered"
-explanation: |
+  - text: "That the remote is a bare repository"
+  - text: "That the next fetch will be filtered"
+explain: |
   The flag is about where to go when something is absent, and nothing more. It is set because the clone asked for a filter, whether or not the server honoured it — the clone from `plain.git` has every object and the flag as well. `remote.origin.partialclonefilter` is the separate setting that governs what later fetches ask for.
 ```
 
@@ -568,16 +564,12 @@ explanation: |
 id: promisor-the-dangerous-walk
 question: "In a `blob:none` clone of a large repository, which of these quietly downloads every missing blob?"
 options:
-  - id: a
-    text: "`git rev-list --objects --all --missing=print`"
-  - id: b
-    text: "`git rev-list --objects --all --missing=allow-promisor`"
-  - id: c
-    text: "`git rev-list --objects --all`"
+  - text: "`git rev-list --objects --all --missing=print`"
+  - text: "`git rev-list --objects --all --missing=allow-promisor`"
+  - text: "`git rev-list --objects --all`"
     correct: true
-  - id: d
-    text: "`git ls-tree -r HEAD --name-only`"
-explanation: |
+  - text: "`git ls-tree -r HEAD --name-only`"
+explain: |
   A full object walk needs the objects, and in a partial clone the ones it does not have are fetched one at a time without a word. The two `--missing` spellings tell the walk what to do when it meets an absent object — print it, or accept it — and neither fetches anything. Listing a tree costs nothing either: the names are in the trees, and only the contents are away.
 ```
 
@@ -585,16 +577,12 @@ explanation: |
 id: promisor-which-filter
 question: "A repository's history is modest but it carries a few hundred large binary fixtures. Everyday work never touches them. Which filter fits best?"
 options:
-  - id: a
-    text: "`--filter=tree:0`, so nothing but the commits is downloaded"
-  - id: b
-    text: "`--filter=blob:limit=1m`, so the small files come and the fixtures stay on the server"
+  - text: "`--filter=tree:0`, so nothing but the commits is downloaded"
+  - text: "`--filter=blob:limit=1m`, so the small files come and the fixtures stay on the server"
     correct: true
-  - id: c
-    text: "`--filter=blob:none`, so no file content is downloaded at all"
-  - id: d
-    text: "`--depth=1`, so only the newest commit is downloaded"
-explanation: |
+  - text: "`--filter=blob:none`, so no file content is downloaded at all"
+  - text: "`--depth=1`, so only the newest commit is downloaded"
+explain: |
   A size limit sends everything the day-to-day work needs and holds back exactly the objects that are the problem, so almost nothing is ever fetched afterwards. `blob:none` would work but makes the first checkout fetch every file. `tree:0` is for reading history, not for working in. A shallow clone is a different trade entirely — it cuts the history, not the file contents — and it is the next lesson but one.
 ```
 
@@ -602,15 +590,11 @@ explanation: |
 id: promisor-missing-count
 question: "A `tree:0` clone of a repository with seven commits reports seven missing objects, not twenty-three. Why?"
 options:
-  - id: a
-    text: "Because only the root trees are filtered; the trees inside them still come"
-  - id: b
-    text: "Because the seven commits share their subtrees, so there are only seven distinct ones"
-  - id: c
-    text: "Because Git cannot name an object it has never seen, and the contents of a missing tree are unknown"
+  - text: "Because only the root trees are filtered; the trees inside them still come"
+  - text: "Because the seven commits share their subtrees, so there are only seven distinct ones"
+  - text: "Because Git cannot name an object it has never seen, and the contents of a missing tree are unknown"
     correct: true
-  - id: d
-    text: "Because `--missing=print` reports only the first missing object on each path"
-explanation: |
+  - text: "Because `--missing=print` reports only the first missing object on each path"
+explain: |
   The walk reaches each commit, finds that the root tree it points at is absent, prints it and stops: what that tree contained — subtrees, blobs, all of it — is written inside the object that is not here. The seven are the seven root trees. Fetch one and the walk gets one level deeper, and finds the next layer missing.
 ```

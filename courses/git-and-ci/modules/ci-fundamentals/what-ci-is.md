@@ -782,16 +782,12 @@ solution: |
 id: ci-what-the-server-is-told
 question: "A push updates two branches at once and the bare repository's `post-receive` hook runs. What does the hook get?"
 options:
-  - id: a
-    text: "Two lines on standard input, each one the old object id, the new object id and the full ref name, and no command-line arguments"
+  - text: "Two lines on standard input, each one the old object id, the new object id and the full ref name, and no command-line arguments"
     correct: true
-  - id: b
-    text: "Two invocations of the hook, one per ref, each with the ref name as its first argument"
-  - id: c
-    text: "One line on standard input naming the branch that moved last, with the rest in the reflog"
-  - id: d
-    text: "The pushed objects on standard input, which the hook is expected to read and index itself"
-explanation: |
+  - text: "Two invocations of the hook, one per ref, each with the ref name as its first argument"
+  - text: "One line on standard input naming the branch that moved last, with the rest in the reflog"
+  - text: "The pushed objects on standard input, which the hook is expected to read and index itself"
+explain: |
   `post-receive` runs once for the whole push, takes no arguments, and reads one line per successfully updated ref: `<old-oid> SP <new-oid> SP <ref-name> LF`, with the all-zeroes id when a ref is being created or deleted. `pre-receive` gets the same three fields before anything is written, which is why it is the one that can refuse. Those three fields are all any continuous-integration system is told to begin with: a hosted service wraps them in JSON, adds who pushed and which repository, and starts a program. Everything else a run knows, it goes and looks up.
 ```
 
@@ -799,16 +795,12 @@ explanation: |
 id: ci-stale-event-sha
 question: "A local run of a workflow reports `github.sha` as a commit from yesterday, but the test fails on a change made this morning. What happened?"
 options:
-  - id: a
-    text: "The event file was not rebuilt, so act took the sha from its `after` field while the steps ran against the files in the working tree"
+  - text: "The event file was not rebuilt, so act took the sha from its `after` field while the steps ran against the files in the working tree"
     correct: true
-  - id: b
-    text: "act checked out the commit in the event and the working tree change leaked in through a mount"
-  - id: c
-    text: "The run used a cached result from yesterday, which the step durations in the log would confirm"
-  - id: d
-    text: "`github.sha` is always the merge-base of the branch and its upstream, which has not moved since yesterday"
-explanation: |
+  - text: "act checked out the commit in the event and the working tree change leaked in through a mount"
+  - text: "The run used a cached result from yesterday, which the step durations in the log would confirm"
+  - text: "`github.sha` is always the merge-base of the branch and its upstream, which has not moved since yesterday"
+explain: |
   Locally the two halves come from different places. For a push event, act reads `github.sha` out of the event file's `after` when the file says `"deleted": false`, and otherwise falls back to the clone's `HEAD`; the steps, meanwhile, run against a copy of the working tree, uncommitted changes and all, because act's checkout copies rather than clones. A hosted runner cannot drift this way — it checks out the id the event named — so the habit that keeps local runs honest is to generate the event from the push you are actually testing, as `tools/event.sh` does from the server's log.
 ```
 
@@ -816,16 +808,12 @@ explanation: |
 id: ci-tag-run-sha
 question: "A workflow triggered by pushing the annotated tag `v1.0.0` runs `git show $GITHUB_SHA` and sees a tag message, not a diff. Why?"
 options:
-  - id: a
-    text: "The push event's `after` for a tag ref is the tag object's id, so `github.sha` is the tag, and the commit is `$GITHUB_SHA^{commit}`"
+  - text: "The push event's `after` for a tag ref is the tag object's id, so `github.sha` is the tag, and the commit is `$GITHUB_SHA^{commit}`"
     correct: true
-  - id: b
-    text: "Annotated tags have no commit until they are merged, so `github.sha` is all that exists"
-  - id: c
-    text: "`github.sha` is the id of the workflow file for tag events, which is why it is not a commit"
-  - id: d
-    text: "`git show` prints the tag message whenever the repository is a shallow clone, whatever the id is"
-explanation: |
+  - text: "Annotated tags have no commit until they are merged, so `github.sha` is all that exists"
+  - text: "`github.sha` is the id of the workflow file for tag events, which is why it is not a commit"
+  - text: "`git show` prints the tag message whenever the repository is a shallow clone, whatever the id is"
+explain: |
   An annotated tag is an object: it has its own id, a message, a tagger and a pointer to the commit. Pushing it updates `refs/tags/v1.0.0` to the **tag object's** id, so that is what the hook logs, what the push event carries in `after`, and what `github.sha` becomes. A job that wants the commit asks for it — `git rev-parse $GITHUB_SHA^{commit}` — and a job that wants the version takes it from the ref name with `${GITHUB_REF#refs/tags/}`. A lightweight tag points straight at the commit and hides the distinction, which is exactly why release automation prefers the annotated kind.
 ```
 
@@ -833,15 +821,11 @@ explanation: |
 id: ci-delivery-versus-deployment
 question: "A pipeline runs tests on every push and builds a versioned, checksummed artifact on every tag, but a release only goes live after someone writes the version into an approval file. What is this?"
 options:
-  - id: a
-    text: "Continuous integration and continuous delivery, but not continuous deployment: the artifact is always ready to ship, and shipping is still a decision"
+  - text: "Continuous integration and continuous delivery, but not continuous deployment: the artifact is always ready to ship, and shipping is still a decision"
     correct: true
-  - id: b
-    text: "Continuous deployment, because the pipeline deploys without anyone touching the deployment job"
-  - id: c
-    text: "Continuous integration only, because a pipeline with a manual gate in it is not delivery"
-  - id: d
-    text: "Neither, since continuous delivery requires the deployment job to run on every push to the default branch"
-explanation: |
+  - text: "Continuous deployment, because the pipeline deploys without anyone touching the deployment job"
+  - text: "Continuous integration only, because a pipeline with a manual gate in it is not delivery"
+  - text: "Neither, since continuous delivery requires the deployment job to run on every push to the default branch"
+explain: |
   The three words name three different questions. Integration asks whether a commit is sound, and runs on every push. Delivery asks whether the project is shippable, and its evidence is an artifact built once, versioned and recorded — ready whether or not anyone ships it. Deployment asks whether it goes out, and continuous deployment is the case where that question is answered automatically by the first two. Removing the gate turns this pipeline into continuous deployment without changing a single test; keeping it is a judgement about the blast radius of being wrong, not about the tooling.
 ```

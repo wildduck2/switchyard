@@ -557,7 +557,7 @@ options:
   - text: "Yes: the timestamp is yesterday's date, and anacron compares dates, not hours"
     correct: true
   - "Only with -f"
-explanation: "A timestamp holds only the year, month and day. Period 1 means \"once on each day\", and it is a new day."
+explain: "A timestamp holds only the year, month and day. Period 1 means \"once on each day\", and it is a new day."
 ```
 
 ```quiz
@@ -568,7 +568,7 @@ options:
   - text: "cron, with @hourly or 0 * * * *"
     correct: true
   - "at, with now + 1 hour"
-explanation: "anacron's periods are whole days. cron runs hourly jobs, and misses those that fall while the laptop is closed, which for an hourly job matters little. at runs a job once."
+explain: "anacron's periods are whole days. cron runs hourly jobs, and misses those that fall while the laptop is closed, which for an hourly job matters little. at runs a job once."
 ```
 
 ```quiz
@@ -579,7 +579,7 @@ options:
   - text: "In /srv/data, with the variables you had when you ran at"
     correct: true
   - "In /, as root"
-explanation: "at saves the folder, the umask and your exported variables in the job, which at -c shows. A job that cannot go back to the folder stops with \"Execution directory inaccessible\"."
+explain: "at saves the folder, the umask and your exported variables in the job, which at -c shows. A job that cannot go back to the folder stops with \"Execution directory inaccessible\"."
 ```
 
 ```quiz
@@ -590,7 +590,7 @@ options:
   - text: "No: when cron.allow exists, only the users in it may, and cron.deny is not read"
     correct: true
   - "Yes: the two files cancel each other out"
-explanation: "An allow file is a list of the only users who may. A deny file is read only when there is no allow file. The same goes for at.allow and at.deny."
+explain: "An allow file is a list of the only users who may. A deny file is read only when there is no allow file. The same goes for at.allow and at.deny."
 ```
 
 ```quiz
@@ -601,7 +601,7 @@ options:
   - text: "It keeps running: the file stops ops using crontab, not cron running the crontab"
     correct: true
   - "cron removes ops's crontab"
-explanation: "cron.deny is read by the crontab command. Remove the crontab as root, with sudo crontab -u ops -r."
+explain: "cron.deny is read by the crontab command. Remove the crontab as root, with sudo crontab -u ops -r."
 ```
 
 ```mistakes

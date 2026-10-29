@@ -484,7 +484,7 @@ options:
   - "The one in `/usr/lib/systemd/system`, since packages own their units"
   - "The one in `/run/systemd/system`, since it is the newest"
   - "All three, read in turn, each changing the one before"
-explanation: "With whole files of the same name, the first folder in the list wins: `/etc` before `/run` before `/usr/lib`. Only drop-ins in `.d` folders are read together."
+explain: "With whole files of the same name, the first folder in the list wins: `/etc` before `/run` before `/usr/lib`. Only drop-ins in `.d` folders are read together."
 ```
 
 ```quiz
@@ -496,7 +496,7 @@ options:
   - "A restart keeps the old command; `stop` and then `start` reads the new one"
   - "`/etc` files are read at boot only"
   - "The change needs `systemctl reenable app`"
-explanation: "systemd reads unit files when it starts and at `daemon-reload`, and does not watch the folders. `systemctl status app` warns that the file changed on disk."
+explain: "systemd reads unit files when it starts and at `daemon-reload`, and does not watch the folders. `systemctl status app` warns that the file changed on disk."
 ```
 
 ```quiz
@@ -508,7 +508,7 @@ options:
   - "nobody"
   - "The user who ran `systemctl start`"
   - "A user systemd makes for the unit"
-explanation: "A system service runs as root unless the unit says otherwise. `DynamicUser=yes` would make a user for the unit; `User=` names one."
+explain: "A system service runs as root unless the unit says otherwise. `DynamicUser=yes` would make a user for the unit; `User=` names one."
 ```
 
 ```quiz
@@ -520,7 +520,7 @@ options:
   - "`simple`, the default"
   - "Neither: both start, and the unit fails after"
   - "Only `forking`"
-explanation: "`simple` counts the start done once systemd has forked, before it runs the program, so the start succeeds and the unit fails right after. `exec` waits for the program to be run."
+explain: "`simple` counts the start done once systemd has forked, before it runs the program, so the start succeeds and the unit fails right after. `exec` waits for the program to be run."
 ```
 
 ```quiz
@@ -532,7 +532,7 @@ options:
   - "`Restart=always`"
   - "`Type=simple`"
   - "`WantedBy=multi-user.target`"
-explanation: "With `RemainAfterExit=yes`, the unit stays `active (exited)` after its commands finish, and `stop` runs its `ExecStop=`. Without it, it is `inactive` once its job is done."
+explain: "With `RemainAfterExit=yes`, the unit stays `active (exited)` after its commands finish, and `stop` runs its `ExecStop=`. Without it, it is `inactive` once its job is done."
 ```
 
 ```quiz
@@ -544,7 +544,7 @@ options:
   - "`/usr/local/bin/backup backup@home.service`"
   - "`/usr/local/bin/backup %i`, since specifiers are for the shell"
   - "Nothing: an instance needs a file of its own, `backup@home.service`"
-explanation: "`%i` is the instance name, the text between `@` and `.service`. `%n` would be the full unit name; one template file serves every instance."
+explain: "`%i` is the instance name, the text between `@` and `.service`. `%n` would be the full unit name; one template file serves every instance."
 ```
 
 ```task

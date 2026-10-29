@@ -951,19 +951,15 @@ solution: |
 id: audit-which-digest-is-the-digest
 question: "Three sha256 values turned up for one release: the one `production` resolves to, the `config.digest` inside the platform's manifest, and the one the build note recorded as what `docker build` produced. A report says the release is `sha256:7040ad…`, the build note's value. What is wrong with that report?"
 options:
-  - id: a
-    text: "It names the local image id, which identifies the configuration blob as that one daemon stored it and is not what anybody can fetch from the registry"
+  - text: "It names the local image id, which identifies the configuration blob as that one daemon stored it and is not what anybody can fetch from the registry"
     correct: true
-  - id: b
-    text: "Nothing — all three are digests of the same image, so any of them identifies the release"
+  - text: "Nothing — all three are digests of the same image, so any of them identifies the release"
     correct: false
-  - id: c
-    text: "It names a digest that changes every time the image is pulled, because pulling recompresses the layers"
+  - text: "It names a digest that changes every time the image is pulled, because pulling recompresses the layers"
     correct: false
-  - id: d
-    text: "It is wrong only if the image is multi-platform; for a single-platform build the three values are equal"
+  - text: "It is wrong only if the image is multi-platform; for a single-platform build the three values are equal"
     correct: false
-explanation: |
+explain: |
   A digest is the hash of a specific document. The tag `production` resolves to an index — the list of per-platform manifests — and that index digest is what the release note records, what `promote.sh` retags and what an auditor can fetch by digest and get the same bytes. The platform manifest's `config.digest` names a different document, the configuration blob, which is one level further in. The build note's value is the id the local daemon gave the image it built, which is a config digest of its own and belongs to a machine, not to a registry.
 
   B is the answer to avoid, because it is nearly true and useless: they are digests of different documents about the same image, and only one of them can be looked up as the thing being served. C invents a property git and OCI both go to some length to avoid; content addresses do not change on transfer. D is wrong too — the index exists for a single-platform build as well, which this lesson's output shows: one arm64 manifest and one attestation under it.
@@ -973,19 +969,15 @@ explanation: |
 id: audit-good-signature-wrong-key
 question: "The release tag `v0.1.3` was signed with the robot key. In the maintainer's clone, `git tag -v v0.1.3` reports a good signature with no warnings at all. The origin refused the push anyway. Which statement describes what happened?"
 options:
-  - id: a
-    text: "Verification and authorization are different questions: the signature was valid, and the fingerprint was not on the origin's `authorized` list"
+  - text: "Verification and authorization are different questions: the signature was valid, and the fingerprint was not on the origin's `authorized` list"
     correct: true
-  - id: b
-    text: "The clone's keyring is corrupt, because a key that fails on the origin cannot verify locally"
+  - text: "The clone's keyring is corrupt, because a key that fails on the origin cannot verify locally"
     correct: false
-  - id: c
-    text: "The origin rejected it because the robot key is not in the origin's keyring at all, so the signature could not be checked"
+  - text: "The origin rejected it because the robot key is not in the origin's keyring at all, so the signature could not be checked"
     correct: false
-  - id: d
-    text: "The tag was lightweight rather than annotated, which is what the hook actually objected to"
+  - text: "The tag was lightweight rather than annotated, which is what the hook actually objected to"
     correct: false
-explanation: |
+explain: |
   The clone trusts both secret keys because both were generated in it, so gpg answers the only question it is asked — do these bytes carry a good signature from a key I hold — with a yes. The origin asks a second question that gpg has no opinion about: is this fingerprint one this project releases with. That answer is a line in a file, and the refusal quotes the fingerprint it would not accept.
 
   B inverts the situation; both verifications succeed, and they succeed against different keyrings. C is specifically wrong here and worth knowing: the robot's public key *is* in the origin's release keyring, which is why the hook could extract a fingerprint to complain about — a key it could not verify at all produces the earlier refusal about carrying no signature this origin can verify. D is a different rule, checked before this one, and the tag was annotated and signed.
@@ -995,19 +987,15 @@ explanation: |
 id: audit-never-accepted-here
 question: "A merge that was well formed, signed by the maintainer, and brought in a branch with a valid proposal and a real change was refused with the message that the branch merged into `main` was never accepted here. Where did the origin get the information to refuse it?"
 options:
-  - id: a
-    text: "From its own `policy.log`, which it greps for an accept line naming that contribution sha"
+  - text: "From its own `policy.log`, which it greps for an accept line naming that contribution sha"
     correct: true
-  - id: b
-    text: "From the signature, which covers only the merge and not its second parent"
+  - text: "From the signature, which covers only the merge and not its second parent"
     correct: false
-  - id: c
-    text: "From the absence of the branch under `refs/heads/contrib/`, since a merged branch must still exist on the origin"
+  - text: "From the absence of the branch under `refs/heads/contrib/`, since a merged branch must still exist on the origin"
     correct: false
-  - id: d
-    text: "From the proposal file, which the hook re-validates for every push to `main`"
+  - text: "From the proposal file, which the hook re-validates for every push to `main`"
     correct: false
-explanation: |
+explain: |
   The rule is a line of shell: grep the log for an accept line whose ref is a contribution branch and whose sha is this merge's second parent. The origin is not reasoning about the content at all — it is consulting its own record of what it has previously allowed through the contribution gate, which is why a sha that was never offered cannot be merged no matter how well formed the merge is or who signed it.
 
   B is wrong on the mechanics: the signature covers the merge commit, which names both parents, so it pins the sha rather than failing to mention it. C is a plausible-sounding rule that this origin does not have, and a brittle one, since branches get deleted after merge in most projects. D would be a reasonable extra check and is not the one the message came from; the proposal is validated when the contribution branch is pushed, and the log line is what that validation leaves behind.
@@ -1017,19 +1005,15 @@ explanation: |
 id: audit-rollback-past-the-labels
 question: "`production` was rolled back from `v0.1.2` to `v0.1.1`, and reading the provenance labels out of the image it then served returned nothing at all. What should the report say about that?"
 options:
-  - id: a
-    text: "That `v0.1.1` predates the change which added the labels, so for that release the provenance link is the release note and nothing in the image"
+  - text: "That `v0.1.1` predates the change which added the labels, so for that release the provenance link is the release note and nothing in the image"
     correct: true
-  - id: b
-    text: "That the rollback was performed incorrectly, because a promotion that loses labels has retagged the wrong digest"
+  - text: "That the rollback was performed incorrectly, because a promotion that loses labels has retagged the wrong digest"
     correct: false
-  - id: c
-    text: "That the registry strips labels from images older than the current release"
+  - text: "That the registry strips labels from images older than the current release"
     correct: false
-  - id: d
-    text: "That the `v0.1.1` image cannot be audited at all, since nothing connects it to a commit"
+  - text: "That the `v0.1.1` image cannot be audited at all, since nothing connects it to a commit"
     correct: false
-explanation: |
+explain: |
   Labels are built in, so an image built before the Dockerfile grew them does not have them and never will. That is a fact about the release, not a fault in the rollback, and it is exactly the kind of thing a report exists to say: provenance read from inside the image is available from `v0.1.2` onward, and for anything older the chain runs through the release note on the commit.
 
   B misreads the evidence: the digest the rollback retagged is the one `v0.1.1`'s own note records, which the same rehearsal checks. C invents a registry behaviour that would make content addressing impossible. D overstates it in the direction that gets people to stop looking: the note ties that digest to a commit, the commit is on `main` with its own evidence, and the tag over it is signed. It is a shorter chain with one fewer independent link, which is worth writing down rather than despairing about.

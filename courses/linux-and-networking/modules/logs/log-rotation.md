@@ -437,7 +437,7 @@ options:
   - "`daily` rotates once a week"
   - "A new rule needs a restart of logrotate"
   - "logrotate reads `/etc/logrotate.d` only at boot"
-explanation: "The state file, `/var/lib/logrotate/status`, holds the last rotation of each log. A log missing from it gets the time of that run, and is due a day later. `logrotate -f` rotates it now."
+explain: "The state file, `/var/lib/logrotate/status`, holds the last rotation of each log. A log missing from it gets the time of that run, and is due a day later. `logrotate -f` rotates it now."
 ```
 
 ```quiz
@@ -449,7 +449,7 @@ options:
   - "logrotate copied the log the wrong way round"
   - "`delaycompress` writes to `.1`"
   - "The new `app.log` has the wrong mode"
-explanation: "A rename does not change an open file. The program must open `app.log` again, which a `postrotate` reload or restart makes it do, or the rule uses `copytruncate` and leaves it the same file."
+explain: "A rename does not change an open file. The program must open `app.log` again, which a `postrotate` reload or restart makes it do, or the rule uses `copytruncate` and leaves it the same file."
 ```
 
 ```quiz
@@ -461,7 +461,7 @@ options:
   - "Compression of the old files"
   - "The new file's mode"
   - "Nothing: it is always the better choice"
-explanation: "logrotate copies the log, then empties it. Lines that arrive in between are in neither file. It also needs a program that appends: one that writes at its own offset leaves zero bytes before its next line."
+explain: "logrotate copies the log, then empties it. Lines that arrive in between are in neither file. It also needs a program that appends: one that writes at its own offset leaves zero bytes before its next line."
 ```
 
 ```quiz
@@ -473,7 +473,7 @@ options:
   - "gzip cannot compress a file in `/var/log`"
   - "It compresses twice, for a smaller file"
   - "`compress` alone deletes the old files"
-explanation: "`delaycompress` leaves `.1` as it is until the next rotation. A program that writes a last line to it after the rename does not write into a compressed file, and yesterday's log needs no `zcat`."
+explain: "`delaycompress` leaves `.1` as it is until the next rotation. A program that writes a last line to it after the rename does not write into a compressed file, and yesterday's log needs no `zcat`."
 ```
 
 ```quiz
@@ -485,7 +485,7 @@ options:
   - "`chmod 777` on the folder"
   - "Running logrotate with `-f`"
   - "`missingok` in the rule"
-explanation: "A folder a group can write in lets its members plant links for root to follow. `su` makes logrotate work there with that group's rights only, and nothing more."
+explain: "A folder a group can write in lets its members plant links for root to follow. `su` makes logrotate work there with that group's rights only, and nothing more."
 ```
 
 ```quiz
@@ -497,7 +497,7 @@ options:
   - "`logrotate -v /etc/logrotate.d/app`"
   - "`logrotate -f /etc/logrotate.d/app`"
   - "`logrotate -s /dev/null /etc/logrotate.d/app`"
-explanation: "`-d` is debug mode: it reads, decides and prints, and changes nothing, the state file included. `-v` and `-f` do the rotation."
+explain: "`-d` is debug mode: it reads, decides and prints, and changes nothing, the state file included. `-v` and `-f` do the rotation."
 ```
 
 ```task

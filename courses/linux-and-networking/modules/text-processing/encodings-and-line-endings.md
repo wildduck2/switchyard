@@ -307,7 +307,7 @@ options:
     correct: true
   - "file will call it UTF-8 text"
   - "Each character takes two bytes"
-explanation: "UTF-8 and the ISO-8859 encodings keep ASCII's 128 characters as the same single bytes, so ASCII text is all three at once. file calls it ASCII text, the narrowest name that fits."
+explain: "UTF-8 and the ISO-8859 encodings keep ASCII's 128 characters as the same single bytes, so ASCII text is all three at once. file calls it ASCII text, the narrowest name that fits."
 ```
 
 ```quiz
@@ -319,7 +319,7 @@ options:
     correct: true
   - "The terminal does not support colours"
   - "The name was encoded in base64"
-explanation: "é is c3 a9 in UTF-8. Read as Latin-1, c3 is Ã and a9 is ©. The fix is to read the text as UTF-8, not to change the letters."
+explain: "é is c3 a9 in UTF-8. Read as Latin-1, c3 is Ã and a9 is ©. The fix is to read the text as UTF-8, not to change the letters."
 ```
 
 ```quiz
@@ -331,7 +331,7 @@ options:
     correct: true
   - "The file is UTF-16"
   - "Each line has a trailing space"
-explanation: "^M is the carriage return, \\r, and $ marks the line feed. Remove the carriage returns with tr -d '\\r' into a new file, or sed -i 's/\\r$//'."
+explain: "^M is the carriage return, \\r, and $ marks the line feed. Remove the carriage returns with tr -d '\\r' into a new file, or sed -i 's/\\r$//'."
 ```
 
 ```quiz
@@ -343,7 +343,7 @@ options:
   - text: "Not at all: echo c2VjcmV0 | base64 -d prints it"
     correct: true
   - "Safe, because base64 cannot be reversed"
-explanation: "base64 is an encoding, not encryption: it turns bytes into text and back with no key. Treat base64 values as plain text."
+explain: "base64 is an encoding, not encryption: it turns bytes into text and back with no key. Treat base64 values as plain text."
 ```
 
 ```mistakes

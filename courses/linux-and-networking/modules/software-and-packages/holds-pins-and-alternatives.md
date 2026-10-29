@@ -560,7 +560,7 @@ options:
   - "Upgrades them, since a hold only stops `apt install`"
   - "Stops with an error until the holds are taken off"
   - "Removes them, since their versions are held back"
-explanation: "A hold stops apt changing a package on its own. Naming it with `apt install` asks for the change, and dpkg installs a file you give it whatever the hold."
+explain: "A hold stops apt changing a package on its own. Naming it with `apt install` asks for the change, and dpkg installs a file you give it whatever the hold."
 ```
 
 ```quiz
@@ -572,7 +572,7 @@ options:
   - "dpkg refuses, since the package is held"
   - "dpkg installs it, and the package stays held"
   - "dpkg unpacks it and leaves it unconfigured until the hold is taken off"
-explanation: "Holds are for apt and the tools like it. dpkg installs what you give it, and installing sets the selection to `install`."
+explain: "Holds are for apt and the tools like it. dpkg installs what you give it, and installing sets the selection to `install`."
 ```
 
 ```quiz
@@ -584,7 +584,7 @@ options:
   - "`Pin: version 1.28.3-2ubuntu1` with `Pin-Priority: 990`"
   - "`Pin: release a=resolute` with `Pin-Priority: 990`"
   - "`Pin: release n=resolute` with `Pin-Priority: 1001`"
-explanation: "Below 1000 apt never chooses a version older than the installed one. `n=resolute` matches every pocket, so it raises the new version with the old."
+explain: "Below 1000 apt never chooses a version older than the installed one. `n=resolute` matches every pocket, so it raises the new version with the old."
 ```
 
 ```quiz
@@ -596,7 +596,7 @@ options:
   - "`Pin: release n=resolute`"
   - "`Pin: release c=resolute`"
   - "`Pin: origin resolute`"
-explanation: "`a=` is the archive, the `Suite` field, which each pocket has its own of. `n=` is the codename, which they share, and `c=` is the component, such as `main`."
+explain: "`a=` is the archive, the `Suite` field, which each pocket has its own of. `n=` is the codename, which they share, and `c=` is the component, such as `main`."
 ```
 
 ```quiz
@@ -608,7 +608,7 @@ options:
   - "Installs the oldest version of sl"
   - "Installs sl, since naming a package overrides a pin"
   - "Installs sl and holds it"
-explanation: "A negative priority prevents a version from being installed, and the pin matches every version, so `apt-cache policy sl` shows `Candidate: (none)`."
+explain: "A negative priority prevents a version from being installed, and the pin matches every version, so `apt-cache policy sl` shows `Candidate: (none)`."
 ```
 
 ```quiz
@@ -620,7 +620,7 @@ options:
   - "It stays at nano until you run `update-alternatives --config editor`"
   - "It stays at nano, since nano was there first"
   - "The group goes to manual mode"
-explanation: "In auto mode the group points at the alternative with the highest priority, which changes as packages come and go. `--set` puts it in manual mode, which keeps a choice."
+explain: "In auto mode the group points at the alternative with the highest priority, which changes as packages come and go. `--set` puts it in manual mode, which keeps a choice."
 ```
 
 ```task

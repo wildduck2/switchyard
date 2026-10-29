@@ -356,7 +356,7 @@ options:
   - "Facility 8 and priority 6"
   - "Facility 6, `lpr`, and priority 8"
   - "Facility 86, a local one"
-explanation: "PRI is the facility times 8 plus the priority: 86 is 10 × 8 + 6. `authpriv` is for login details, and `info` is an ordinary message."
+explain: "PRI is the facility times 8 plus the priority: 86 is 10 × 8 + 6. `authpriv` is for login details, and `info` is an ordinary message."
 ```
 
 ```quiz
@@ -368,7 +368,7 @@ options:
   - "journald forbids a second logger"
   - "`/var/log` belongs to the wrong group"
   - "rsyslog needs a restart of journald first"
-explanation: "`Alias=syslog.service` in rsyslog's `[Install]` becomes a link in `/etc/systemd/system` on `enable`. Without it, the socket has no service to hand its messages to and refuses to start, and rsyslog with it."
+explain: "`Alias=syslog.service` in rsyslog's `[Install]` becomes a link in `/etc/systemd/system` on `enable`. Without it, the socket has no service to hand its messages to and refuses to start, and rsyslog with it."
 ```
 
 ```quiz
@@ -380,7 +380,7 @@ options:
   - "Only messages from `auth` and `authpriv`"
   - "Every message, and `auth` and `authpriv` twice"
   - "Nothing: `none` cancels the whole line"
-explanation: "`;` adds selectors to the same rule, and `none` takes facilities out of what the earlier ones matched. It is Ubuntu's rule for `/var/log/syslog`, which keeps login details out of a file more people read."
+explain: "`;` adds selectors to the same rule, and `none` takes facilities out of what the earlier ones matched. It is Ubuntu's rule for `/var/log/syslog`, which keeps login details out of a file more people read."
 ```
 
 ```quiz
@@ -392,7 +392,7 @@ options:
   - "`& stop` only works in RainerScript"
   - "`local5` cannot be stopped"
   - "rsyslog reads `/etc/rsyslog.d` in reverse order"
-explanation: "Files are read in name order, and each message goes through the rules in that order. A number below 50 puts the rule, and its `stop`, ahead of the default rules."
+explain: "Files are read in name order, and each message goes through the rules in that order. A number below 50 puts the rule, and its `stop`, ahead of the default rules."
 ```
 
 ```quiz
@@ -404,7 +404,7 @@ options:
   - "Starts rsyslog with one worker"
   - "Sends one test message through the rules"
   - "Reloads the running daemon's configuration"
-explanation: "`-N` is a config check, and 1 its level. It exits 0 when the configuration is good, so `rsyslogd -N1 && systemctl restart rsyslog` restarts only a working one."
+explain: "`-N` is a config check, and 1 its level. It exits 0 when the configuration is good, so `rsyslogd -N1 && systemctl restart rsyslog` restarts only a working one."
 ```
 
 ```quiz
@@ -416,7 +416,7 @@ options:
   - "`/var/log/syslog`"
   - "`/var/log/messages`"
   - "`/var/log/secure`"
-explanation: "sshd logs to `auth` and `authpriv`, and Ubuntu's rules send those to `auth.log` and keep them out of `syslog`. Red Hat writes them to `/var/log/secure`, and its everything-file is `/var/log/messages`."
+explain: "sshd logs to `auth` and `authpriv`, and Ubuntu's rules send those to `auth.log` and keep them out of `syslog`. Red Hat writes them to `/var/log/secure`, and its everything-file is `/var/log/messages`."
 ```
 
 ```task

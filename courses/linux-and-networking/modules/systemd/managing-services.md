@@ -438,7 +438,7 @@ options:
   - "The unit is masked"
   - "The unit is not installed"
   - "The unit is stopped, as any unit that is not running"
-explanation: "`●` is active, `○` inactive, and `×` failed. A masked unit shows `○` and `Loaded: masked`; a missing one, `Unit myapp.service could not be found.`"
+explain: "`●` is active, `○` inactive, and `×` failed. A masked unit shows `○` and `Loaded: masked`; a missing one, `Unit myapp.service could not be found.`"
 ```
 
 ```quiz
@@ -450,7 +450,7 @@ options:
   - "A new PID: every reload starts a new process"
   - "`MainPID=0`: the service is stopped during the reload"
   - "`MainPID=1`: systemd itself rereads the configuration"
-explanation: "`ExecReload=` usually sends the main process a signal, such as `SIGHUP`. A `restart` stops the process and starts a new one."
+explain: "`ExecReload=` usually sends the main process a signal, such as `SIGHUP`. A `restart` stops the process and starts a new one."
 ```
 
 ```quiz
@@ -462,7 +462,7 @@ options:
   - "`systemctl enable SERVICE`"
   - "`systemctl start SERVICE`"
   - "`systemctl unmask SERVICE`"
-explanation: "`enable` only makes the link for the next boot, and `start` only runs it now. `--now` does both."
+explain: "`enable` only makes the link for the next boot, and `start` only runs it now. `--now` does both."
 ```
 
 ```quiz
@@ -474,7 +474,7 @@ options:
   - "A `.masked` copy of the unit file in `/usr/lib/systemd/system`"
   - "A line in `/etc/systemd/system.conf`"
   - "It removes the links in the `.wants` folders, as `disable` does"
-explanation: "A unit file in `/etc/systemd/system` wins over the one in `/usr/lib/systemd/system`, and an empty one from `/dev/null` is a unit nothing can start. `unmask` removes the link."
+explain: "A unit file in `/etc/systemd/system` wins over the one in `/usr/lib/systemd/system`, and an empty one from `/dev/null` is a unit nothing can start. `unmask` removes the link."
 ```
 
 ```quiz
@@ -486,7 +486,7 @@ options:
   - "Restarts it 100ms later"
   - "Restarts it five times, then marks it `start-limit-hit`"
   - "Marks it `failed`"
-explanation: "`on-failure` restarts after an unclean exit status, a killing signal, a timeout or a watchdog. `SIGTERM`, `SIGINT`, `SIGHUP` and `SIGPIPE` count as clean; `Restart=always` would restart anyway."
+explain: "`on-failure` restarts after an unclean exit status, a killing signal, a timeout or a watchdog. `SIGTERM`, `SIGINT`, `SIGHUP` and `SIGPIPE` count as clean; `Restart=always` would restart anyway."
 ```
 
 ```quiz
@@ -498,7 +498,7 @@ options:
   - "`systemctl is-failed nginx`"
   - "`systemctl list-unit-files nginx.service`"
   - "`systemctl reset-failed nginx`"
-explanation: "systemd knows the process exited with an error; the program's own lines in the journal, or its own test, say why. `reset-failed` only clears the state, once the cause is fixed."
+explain: "systemd knows the process exited with an error; the program's own lines in the journal, or its own test, say why. `reset-failed` only clears the state, once the cause is fixed."
 ```
 
 ```task

@@ -335,7 +335,7 @@ options:
   - "command echo hi"
   - "\\echo hi"
   - "builtin echo hi"
-explanation: "A name with a / in it is run as a file, with no lookup. command skips aliases and functions, but a builtin still comes before PATH, so command echo is the builtin. \\echo skips only an alias, and builtin echo asks for the builtin by name."
+explain: "A name with a / in it is run as a file, with no lookup. command skips aliases and functions, but a builtin still comes before PATH, so command echo is the builtin. \\echo skips only an alias, and builtin echo asks for the builtin by name."
 ```
 
 ```quiz
@@ -347,7 +347,7 @@ options:
   - "/usr/local/bin/tool, since it comes first in PATH"
   - "Neither: Bash says the name is ambiguous"
   - "/usr/local/bin/tool, once type -a tool has searched again"
-explanation: "Bash remembered /usr/bin/tool in its hash table, and does not search PATH for a name it remembers. hash -r empties the table; type -a searches PATH but does not change the table."
+explain: "Bash remembered /usr/bin/tool in its hash table, and does not search PATH for a name it remembers. hash -r empties the table; type -a searches PATH but does not change the table."
 ```
 
 ```quiz
@@ -359,7 +359,7 @@ options:
   - "Both run the script with sh"
   - "Permission denied twice, status 126"
   - "command not found twice, status 127"
-explanation: "./run.sh has a slash, so Bash runs that file, and is refused: 126. run.sh has none, so Bash looks it up, and the current folder is not in PATH: 127."
+explain: "./run.sh has a slash, so Bash runs that file, and is refused: 126. run.sh has none, so Bash looks it up, and the current folder is not in PATH: 127."
 ```
 
 ```mistakes

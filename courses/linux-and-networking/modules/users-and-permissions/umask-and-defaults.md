@@ -339,7 +339,7 @@ options:
     correct: true
   - "744"
   - "600"
-explanation: "touch asks for 666. A 3 in the mask clears write and execute, and the file never asked for execute, so only write goes: rw-r--r--, 644. Subtracting digits gives the wrong 633."
+explain: "touch asks for 666. A 3 in the mask clears write and execute, and the file never asked for execute, so only write goes: rw-r--r--, 644. Subtracting digits gives the wrong 633."
 ```
 
 ```quiz
@@ -351,7 +351,7 @@ options:
   - "077: the script changed it"
   - "077 until you log out"
   - "000: umask is reset when a script ends"
-explanation: "A umask belongs to a process. The script's process changed its own and passed it to whatever it started; the shell that started it keeps its own. Only a script read with . or source runs in your shell, and would change it."
+explain: "A umask belongs to a process. The script's process changed its own and passed it to whatever it started; the shell that started it keeps its own. Only a script read with . or source runs in your shell, and would change it."
 ```
 
 ```quiz
@@ -363,7 +363,7 @@ options:
     correct: true
   - "000"
   - "027"
-explanation: "With USERGROUPS_ENAB yes, pam_umask copies the owner's bits of the mask to the group's for an account, not root, whose primary group has its name. The owner's digit is 0, so the group's becomes 0 too: 002."
+explain: "With USERGROUPS_ENAB yes, pam_umask copies the owner's bits of the mask to the group's for an account, not root, whose primary group has its name. The owner's digit is 0, so the group's becomes 0 too: 002."
 ```
 
 ```quiz
@@ -375,7 +375,7 @@ options:
     correct: true
   - "666"
   - "It depends on who owns key.pem"
-explanation: "cp asks for the source's mode, and the umask can only take bits away from that. 600 less 022 is still 600. Under umask 077, a 750 source would come out 700."
+explain: "cp asks for the source's mode, and the umask can only take bits away from that. 600 less 022 is still 600. Under umask 077, a 750 source would come out 700."
 ```
 
 ```mistakes

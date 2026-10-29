@@ -399,16 +399,12 @@ solution: |
 id: midx-what-it-indexes
 question: "What does a multi-pack index record?"
 options:
-  - id: a
-    text: "For every object in every pack, which pack holds it and at what offset"
+  - text: "For every object in every pack, which pack holds it and at what offset"
     correct: true
-  - id: b
-    text: "The objects themselves, so the individual pack indexes can be deleted"
-  - id: c
-    text: "Which packs are safe to delete on the next maintenance run"
-  - id: d
-    text: "A list of the packs, with their sizes and creation times"
-explanation: |
+  - text: "The objects themselves, so the individual pack indexes can be deleted"
+  - text: "Which packs are safe to delete on the next maintenance run"
+  - text: "A list of the packs, with their sizes and creation times"
+explain: |
   It is one sorted table of object names over the whole pack directory, with a pack reference and an offset for each. That turns a lookup across N packs into a single binary search, and gives every object a position in one global ordering — which is what makes a bitmap over several packs possible. The per-pack `.idx` files stay where they are; the multi-pack index is an addition, not a replacement.
 ```
 
@@ -416,16 +412,12 @@ explanation: |
 id: midx-bitmap-advantage
 question: "Why can a bitmap be written over a multi-pack index when a pack bitmap needs a single pack?"
 options:
-  - id: a
-    text: "A bitmap addresses objects by position in an ordering, and the multi-pack index provides one that spans every pack"
+  - text: "A bitmap addresses objects by position in an ordering, and the multi-pack index provides one that spans every pack"
     correct: true
-  - id: b
-    text: "The multi-pack index copies the objects into one place first"
-  - id: c
-    text: "Multi-pack bitmaps store object names instead of bit positions"
-  - id: d
-    text: "A multi-pack bitmap covers only commits, which are always in the newest pack"
-explanation: |
+  - text: "The multi-pack index copies the objects into one place first"
+  - text: "Multi-pack bitmaps store object names instead of bit positions"
+  - text: "A multi-pack bitmap covers only commits, which are always in the newest pack"
+explain: |
   A bitmap is a bit per object, so it needs an agreed order for the objects. A pack supplies that order for its own contents, which is why a pack bitmap forces everything into one pack. The multi-pack index supplies the same thing across all the packs, so a bitmap can be written without repacking the repository first.
 ```
 
@@ -433,16 +425,12 @@ explanation: |
 id: midx-repack-then-expire
 question: "`git multi-pack-index repack --batch-size=0` leaves four packs where there were three, and `git count-objects -v` reports every object twice. Why does it not delete the old packs?"
 options:
-  - id: a
-    text: "Because a concurrent Git process may still be reading them through the index it loaded; `expire` deletes them on a later pass"
+  - text: "Because a concurrent Git process may still be reading them through the index it loaded; `expire` deletes them on a later pass"
     correct: true
-  - id: b
-    text: "Because the old packs may contain objects the new one is missing"
-  - id: c
-    text: "Because deleting a pack requires `git prune`, which has its own expiry window"
-  - id: d
-    text: "Because the duplication is the point: it gives the repository a second copy of every object"
-explanation: |
+  - text: "Because the old packs may contain objects the new one is missing"
+  - text: "Because deleting a pack requires `git prune`, which has its own expiry window"
+  - text: "Because the duplication is the point: it gives the repository a second copy of every object"
+explain: |
   The repack writes a new pack and repoints the index at it, which is enough to make the old packs unnecessary but not enough to make deleting them safe — another process may be partway through reading one. `git multi-pack-index expire` removes the packs the current index no longer refers to, and `git maintenance` runs the two in the order expire-then-repack so that the deletion always lags a run behind the replacement.
 ```
 
@@ -450,15 +438,11 @@ explanation: |
 id: midx-bitmap-after-expire
 question: "After `git multi-pack-index repack` and `expire`, the `.bitmap` file is gone. What happened?"
 options:
-  - id: a
-    text: "The multi-pack index was rewritten, and a bitmap belongs to one specific index — so it has to be written again"
+  - text: "The multi-pack index was rewritten, and a bitmap belongs to one specific index — so it has to be written again"
     correct: true
-  - id: b
-    text: "`expire` deleted it as an unreferenced file"
-  - id: c
-    text: "The bitmap was merged into the new pack's own `.bitmap`"
-  - id: d
-    text: "Bitmaps are only kept while more than one pack exists"
-explanation: |
+  - text: "`expire` deleted it as an unreferenced file"
+  - text: "The bitmap was merged into the new pack's own `.bitmap`"
+  - text: "Bitmaps are only kept while more than one pack exists"
+explain: |
   The file is named `multi-pack-index-<hash>.bitmap` after the index it describes, because the bit positions are the index's object order. Rewrite the index and those positions no longer mean anything, so the old bitmap is discarded rather than kept as a trap. Any automation that repacks and expires should write the bitmap again at the end.
 ```

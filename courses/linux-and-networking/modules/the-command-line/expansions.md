@@ -583,7 +583,7 @@ options:
   - "file1 file2 file3 file4"
   - "file{1..$n}"
   - "file"
-explanation: "Brace expansion runs first, and {1..$n} is not a sequence, since $n is not yet a number, so the braces stay. Then $n becomes 4. Nothing expands the braces after that. echo file$(seq $n) would not work either: it gives file1 2 3 4. printf 'file%s\\n' $(seq $n) gives the four names."
+explain: "Brace expansion runs first, and {1..$n} is not a sequence, since $n is not yet a number, so the braces stay. Then $n becomes 4. Nothing expands the braces after that. echo file$(seq $n) would not work either: it gives file1 2 3 4. printf 'file%s\\n' $(seq $n) gives the four names."
 ```
 
 ```quiz
@@ -595,7 +595,7 @@ options:
   - "2: a  b and a  b"
   - "4: a, b, a and b"
   - "1: a  b a  b"
-explanation: "The unquoted $v is split at the spaces into a and b; the run of two spaces counts as one separator. The quoted \"$v\" is not split, so it is one word with both spaces kept."
+explain: "The unquoted $v is split at the spaces into a and b; the run of two spaces counts as one separator. The quoted \"$v\" is not split, so it is one word with both spaces kept."
 ```
 
 ```quiz
@@ -607,7 +607,7 @@ options:
   - "*.md *.md"
   - "notes.md todo.md notes.md todo.md"
   - "$g notes.md todo.md"
-explanation: "Both become *.md in step 2. In double quotes it is not split or matched, so it stays *.md. Unquoted, pathname expansion runs on it after step 2 and turns it into the two file names."
+explain: "Both become *.md in step 2. In double quotes it is not split or matched, so it stays *.md. Unquoted, pathname expansion runs on it after step 2 and turns it into the two file names."
 ```
 
 ```mistakes

@@ -687,16 +687,12 @@ solution: |
 id: t2p-target-values
 question: "A script sets `GIT_TRACE2_PERF=trace.txt` before running Git and then finds no trace file. What happened?"
 options:
-  - id: a
-    text: "A trace target must be 1, 2 or true, a file descriptor from 3 to 9, or an absolute path — a relative path is rejected with a warning and no tracing happens"
+  - text: "A trace target must be 1, 2 or true, a file descriptor from 3 to 9, or an absolute path — a relative path is rejected with a warning and no tracing happens"
     correct: true
-  - id: b
-    text: "The file was written into the repository's git directory instead of the current directory"
-  - id: c
-    text: "The perf target only writes when a command takes longer than a threshold, and this one was too fast"
-  - id: d
-    text: "`GIT_TRACE2_PERF` only accepts a directory, and a file name is silently ignored"
-explanation: |
+  - text: "The file was written into the repository's git directory instead of the current directory"
+  - text: "The perf target only writes when a command takes longer than a threshold, and this one was too fast"
+  - text: "`GIT_TRACE2_PERF` only accepts a directory, and a file name is silently ignored"
+explain: |
   Every trace variable, old and new, takes the same set of values: a truthy number or `true` for standard error, a small integer for an already-open file descriptor, or a path beginning with a slash to append to. A relative path is none of those, and Trace2 says so — `warning: trace2: unknown value` — then carries on without tracing, because a bad trace setting must never stop the command. Writing to a file rather than standard error is usually what you want anyway, since it keeps the trace out of the output you are trying to read.
 ```
 
@@ -704,16 +700,12 @@ explanation: |
 id: t2p-protected-config
 question: "You add `trace2.perfTarget` to a repository's own `.git/config`, run a command, and no trace appears — with no error. Why?"
 options:
-  - id: a
-    text: "Trace2 settings are read only from the system and global config; repository, worktree and `-c` settings are ignored"
+  - text: "Trace2 settings are read only from the system and global config; repository, worktree and `-c` settings are ignored"
     correct: true
-  - id: b
-    text: "The setting needs `trace2.perfBrief` alongside it before it takes effect"
-  - id: c
-    text: "Repository config is read too late for `git status`, but would work for a slower command"
-  - id: d
-    text: "The value has to be quoted in the config file, and an unquoted path is discarded"
-explanation: |
+  - text: "The setting needs `trace2.perfBrief` alongside it before it takes effect"
+  - text: "Repository config is read too late for `git status`, but would work for a slower command"
+  - text: "The value has to be quoted in the config file, and an unquoted path is discarded"
+explain: |
   Trace2 is configured before the repository's config is read, and the manual states the consequence outright: Trace2 config settings are only read from the system and global config files, while repository local and worktree config files and `-c` command-line arguments are not respected. That is a safety property as much as an implementation detail — a repository you clone cannot switch tracing on, and cannot name the file your traces are written to. To configure tracing per project you point `GIT_CONFIG_GLOBAL` at a file of your own, or set the environment variable for the one command.
 ```
 
@@ -721,16 +713,12 @@ explanation: |
 id: t2p-counts-not-clocks
 question: "Two runs of the same `git status` give noticeably different region timings. Which part of the trace is worth comparing between runs?"
 options:
-  - id: a
-    text: "The data events — counts such as `refresh/sum_lstat`, `directories-visited` and `paths-visited` — which depend on the work, not on the machine's mood"
+  - text: "The data events — counts such as `refresh/sum_lstat`, `directories-visited` and `paths-visited` — which depend on the work, not on the machine's mood"
     correct: true
-  - id: b
-    text: "The `t_abs` column, which is measured from a fixed epoch and so is comparable"
-  - id: c
-    text: "Nothing; a perf trace is only meaningful as an average over many runs"
-  - id: d
-    text: "The number of region events, which is fixed for a given command"
-explanation: |
+  - text: "The `t_abs` column, which is measured from a fixed epoch and so is comparable"
+  - text: "Nothing; a perf trace is only meaningful as an average over many runs"
+  - text: "The number of region events, which is fixed for a given command"
+explain: |
   Durations move with cache state, load and the filesystem, so a single pair of numbers rarely means anything. The counts do not: one lstat per tracked file, one visit per directory in the walk, one path per entry considered. They tell you the size of the job, and they are what a change in configuration actually changes — turning untracked files off takes the directory walk out of the trace altogether rather than merely making it faster. Region counts are not fixed either: an index that needs writing back adds a region that a second run may not have.
 ```
 
@@ -738,15 +726,11 @@ explanation: |
 id: t2p-process-tree
 question: "A traced `git fetch` writes six files into the trace directory, and two different processes each report starting a child with id 0. What does that mean?"
 options:
-  - id: a
-    text: "Child ids are numbered per process, so the two zeroes are different children; the session id, which appends the child's id to its parent's after a slash, is what reconstructs the tree"
+  - text: "Child ids are numbered per process, so the two zeroes are different children; the session id, which appends the child's id to its parent's after a slash, is what reconstructs the tree"
     correct: true
-  - id: b
-    text: "The same child was started twice, once by each parent, and the id identifies the program"
-  - id: c
-    text: "One of the two is a retry after the first child failed, which the exit code would confirm"
-  - id: d
-    text: "Child id 0 always means the transport process, which both `fetch` and `upload-pack` share"
-explanation: |
+  - text: "The same child was started twice, once by each parent, and the id identifies the program"
+  - text: "One of the two is a retry after the first child failed, which the exit code would confirm"
+  - text: "Child id 0 always means the transport process, which both `fetch` and `upload-pack` share"
+explain: |
   Each process counts its own children from zero, so `fetch` has children 0 to 3 and `upload-pack` has a child 0 of its own — the `pack-objects` that builds the pack. The relationship is in the session id, which is a timestamp, a host hash and a process id, with each child's id appended to its parent's after a slash; counting the slashes gives the depth, and indenting by it prints the tree. Note also that six processes can produce seven `exit` events: `git maintenance --detach` forks a worker that inherits both the trace file and the session id of its parent.
 ```

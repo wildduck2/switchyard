@@ -1,6 +1,6 @@
 # Writing courses
 
-A course is a folder under `courses/`, compiled at build time by `@switchyard/kit`. The web app and `bun run check` use the same compiler, so a broken quiz, an invalid regex, an unknown figure, a stale SVG export or a task that needs a sandbox the lesson does not have fails with the file and line.
+A course is a folder under `courses/`, compiled at build time by `@switchyard/kit`. The web app and `bun run check` use the same compiler, so a broken quiz, a misspelled key, an invalid regex, an unknown figure, a stale SVG export or a task that needs a sandbox the lesson does not have fails with the file and line.
 
 Start a new one from the template:
 
@@ -213,7 +213,7 @@ solution: |
 ```
 ````
 
-Exercises also take `setup`, `node` and `optional`.
+Exercises also take `hints`, shown one at a time as a task's are, and `setup`, `node` and `optional`.
 
 **Checklist**: steps the learner ticks off by hand, for work that happens outside the sandbox (installing Docker Desktop, reading a policy) or in a course with no sandbox.
 
@@ -230,7 +230,7 @@ items:
 ```
 ````
 
-Item ids must be unique within their lesson. A lesson is complete when every quiz, command, task, exercise and checklist in it is done, except the `optional` ones.
+Every block takes only the keys shown here: one the compiler does not read, such as `explanation` for `explain`, fails the check rather than vanishing from the page. Item ids must be unique within their lesson. A lesson is complete when every quiz, command, task, exercise and checklist in it is done, except the `optional` ones.
 
 ### Shared setup scripts
 

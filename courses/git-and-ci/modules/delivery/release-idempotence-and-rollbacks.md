@@ -829,63 +829,47 @@ solution: |
 id: rep-why-ask-the-registry
 question: "The publisher decides whether a version exists by asking the registry with `crane digest`, never by building the version and comparing. Two rebuilds of the same commit were shown: the cached one reproduced the published digest exactly, and the `--no-cache` one produced different bytes in the config and two layers. What does that pair of results establish?"
 options:
-  - id: a
-    text: "That a rebuild answers a question about the local build cache rather than about the release, so it cannot be an identity test — while one request to the registry answers the only question that matters, which is what other people have already been given"
+  - text: "That a rebuild answers a question about the local build cache rather than about the release, so it cannot be an identity test — while one request to the registry answers the only question that matters, which is what other people have already been given"
     correct: true
-  - id: b
-    text: "That `--no-cache` corrupts a build, so a pipeline should never use it and a cached rebuild is a sound way to check whether a version is already published"
-  - id: c
-    text: "That image digests are random, so no comparison between builds can mean anything and only tags can identify a release"
-  - id: d
-    text: "That the two builds used different source, since identical input to a deterministic tool cannot produce different output"
-explanation: |
+  - text: "That `--no-cache` corrupts a build, so a pipeline should never use it and a cached rebuild is a sound way to check whether a version is already published"
+  - text: "That image digests are random, so no comparison between builds can mean anything and only tags can identify a release"
+  - text: "That the two builds used different source, since identical input to a deterministic tool cannot produce different output"
+explain: |
   The cached rebuild agreeing to the byte is the trap: it makes "rebuild and compare" look sound, and it is the result you will get on the machine where you try it, minutes after the original build. The uncached one shows what you were actually relying on. An image embeds the moment it was made and layers embed file modification times, so two builds agree only when the second one did not really happen — when the cache answered for it. A cache is local and perishable: a different runner, a prune, a week later, and the same commit yields different bytes. Meanwhile the registry needs one request, no build, and answers the question you care about — not *could I produce these bytes again* but *what are the bytes already published under this version*. Answer **b** reads the demonstration backwards; `--no-cache` did not corrupt anything, it removed the thing that was hiding the nondeterminism. Answer **c** overshoots: digests are not random, they are exact functions of content, which is precisely why a changed timestamp changes them. Answer **d** states a reasonable principle about deterministic tools and then mistakes a build for one; builds are reproducible only when they are deliberately made so, with `SOURCE_DATE_EPOCH` and friends, which this one is not.
 ```
 ```quiz
 id: rep-what-adopt-does
 question: "With `state/digest-1.1.0.txt` deleted, `publish.sh 1.1.0` refused in three lines and exited 1 rather than building the version again, and the fix was the explicit `publish.sh 1.1.0 --adopt`. Why refuse, and what does adopting actually restore?"
 options:
-  - id: a
-    text: "Because rebuilding would push different bytes under a version that has already been published and verified, making every signed manifest for it wrong about the registry; `--adopt` copies the registry's digest into the local record and touches nothing else"
+  - text: "Because rebuilding would push different bytes under a version that has already been published and verified, making every signed manifest for it wrong about the registry; `--adopt` copies the registry's digest into the local record and touches nothing else"
     correct: true
-  - id: b
-    text: "Because the tool cannot build without the record, since the record is where the build arguments are kept; `--adopt` reconstructs those arguments so the build can proceed"
-  - id: c
-    text: "Because a missing state file means the workspace is corrupt and no further work should be trusted; `--adopt` marks the workspace as repaired after a human has checked it"
-  - id: d
-    text: "Because pushing to an existing tag is rejected by the registry; `--adopt` is how the publisher avoids an error it cannot handle"
-explanation: |
+  - text: "Because the tool cannot build without the record, since the record is where the build arguments are kept; `--adopt` reconstructs those arguments so the build can proceed"
+  - text: "Because a missing state file means the workspace is corrupt and no further work should be trusted; `--adopt` marks the workspace as repaired after a human has checked it"
+  - text: "Because pushing to an existing tag is rejected by the registry; `--adopt` is how the publisher avoids an error it cannot handle"
+explain: |
   The refusal protects everyone downstream. A rebuild would succeed and the push would succeed, and the registry would then serve a *different* image under `1.1.0` — so every signed manifest for that version, every checksum anybody verified, every record of what was tested, would be a correct document about bytes the registry no longer serves. One missing local file is not a good enough reason for that, and the tool says so rather than guessing. Adoption is the small, explicit alternative: the registry is the record of what exists, so copy its digest into the file that was supposed to hold it. No build, no push, no change to the image. And no change to the evidence either — the manifest, the tarball and the checksum file are a separate matter, which is why the flag's message mentions only the digest. Answer **b** invents a dependency: the build arguments come from the version and the tag, and the record holds one digest. Answer **d** is wrong about registries, which happily accept a new push to an existing tag — that is exactly why the publisher has to refuse, since nothing else will.
 ```
 ```quiz
 id: rep-why-the-job-checks-its-own-trigger
 question: "The workflow is declared `on: push` with a `tags:` filter of `v*`, and yet an event file naming `refs/heads/main` started the job locally — where the job's own first step stopped it in under two milliseconds. What is the right conclusion about that filter and that step?"
 options:
-  - id: a
-    text: "The filter is what decides whether a hosted run happens at all and still belongs there, but `act` does not apply it, so anything the job truly depends on — here, that the ref is a tag it can read a version out of — has to be checked by the job"
+  - text: "The filter is what decides whether a hosted run happens at all and still belongs there, but `act` does not apply it, so anything the job truly depends on — here, that the ref is a tag it can read a version out of — has to be checked by the job"
     correct: true
-  - id: b
-    text: "The filter is broken by `act` and should be deleted from workflows that are run locally, since a filter that is not applied is misleading"
-  - id: c
-    text: "The guard step is redundant defensive programming: the branch event was a mistake of the operator's and the fix is to pass the right event file"
-  - id: d
-    text: "`act` applied the filter correctly and the job ran because `refs/heads/main` matches the glob `v*` once the `refs/heads/` prefix is stripped"
-explanation: |
+  - text: "The filter is broken by `act` and should be deleted from workflows that are run locally, since a filter that is not applied is misleading"
+  - text: "The guard step is redundant defensive programming: the branch event was a mistake of the operator's and the fix is to pass the right event file"
+  - text: "`act` applied the filter correctly and the job ran because `refs/heads/main` matches the glob `v*` once the `refs/heads/` prefix is stripped"
+explain: |
   Two true things that do not contradict each other. On GitHub the ref filter is a gate in front of the whole run: a branch push never starts this workflow, and deleting the filter would mean every push to every branch tries to publish. Locally, `act` reads the workflow and runs the job whichever ref the event names — so the filter is documentation and the gate is gone. Hence the step. The job derives its version from the ref with `${GITHUB_REF_NAME#v}`, which means a ref that is not a tag makes the version meaningless; a job that states that precondition itself keeps working wherever it is run, which is the whole bargain of taking a workflow off the hosted runner. Answer **b** throws away the hosted gate to tidy up the local story. Answer **c** mistakes the lesson for an accident: operators pass the wrong file, re-runs arrive with stale payloads, and a replay of an old event is a normal thing to do. Answer **d** is simply not what happened — `main` does not match `v*`, and the output shows `ref_type` as `branch` with the job running regardless.
 ```
 ```quiz
 id: rep-what-a-rollback-undoes
 question: "After `1.2.0` failed its health check, `rollback.sh` put `1.1.0` back from `release/app-1.1.0.manifest` and the front door recovered. At the end `v1.2.0` was still a tag, `1.2.0` was still published and verifiable, and `state/deployed.txt` still carried its `unhealthy` line. Is anything about that state wrong, and what made the rollback cheap?"
 options:
-  - id: a
-    text: "Nothing is wrong: a rollback replaces what is running, not what was published, and the bad release stays on the record as something that happened — and it was cheap because the digest it needed was in a signed file and in the registry already, so nothing had to be built"
+  - text: "Nothing is wrong: a rollback replaces what is running, not what was published, and the bad release stays on the record as something that happened — and it was cheap because the digest it needed was in a signed file and in the registry already, so nothing had to be built"
     correct: true
-  - id: b
-    text: "The rollback was incomplete: `1.2.0` should have been deleted from the registry and `v1.2.0` removed, since leaving a known-bad release published invites someone to deploy it again"
-  - id: c
-    text: "The `unhealthy` line should have been removed once the rollback succeeded, so the ledger reflects the current state of the system rather than a history of attempts"
-  - id: d
-    text: "The rollback should have rebuilt `1.1.0` from its tag rather than reusing the published image, since reusing an old image risks deploying something that no longer matches the source"
-explanation: |
+  - text: "The rollback was incomplete: `1.2.0` should have been deleted from the registry and `v1.2.0` removed, since leaving a known-bad release published invites someone to deploy it again"
+  - text: "The `unhealthy` line should have been removed once the rollback succeeded, so the ledger reflects the current state of the system rather than a history of attempts"
+  - text: "The rollback should have rebuilt `1.1.0` from its tag rather than reusing the published image, since reusing an old image risks deploying something that no longer matches the source"
+explain: |
   A rollback is to a deployment what a revert is to history: a new state that restores what worked, recorded as having happened. The published artifact is not the problem and cannot be unpublished without breaking everyone who already has it; the tag is a fact about the source; and the `unhealthy` line is the single most valuable line in the lab, because it is the only one produced by actually running the thing. Cheapness follows from where the information lives: the manifest names a digest, the registry still has those bytes, and the rollback is one container start — no build, no cache, no network beyond the registry, which is what makes it the first thing to reach for rather than the last. Answer **b** proposes deleting a release to keep people from deploying it; the way to stop a bad version being deployed is a gate, not an erasure, and erasure breaks every verifier that already recorded it. Answer **c** turns a ledger into a status display and throws away the history that explains the current state. Answer **d** gets the risk exactly backwards: rebuilding is what would introduce bytes nobody has verified, and the manifest exists so that the thing you put back is provably the thing that worked.
 ```

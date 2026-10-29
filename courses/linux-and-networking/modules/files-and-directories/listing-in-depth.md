@@ -484,7 +484,7 @@ options:
   - "It is empty, and ls is showing the size it was made for"
   - "It takes 2 GiB on the disk, and ls -s rounds that down to 0"
   - "It is a link to a 2 GiB file somewhere else"
-explanation: "The size, 2147483648 bytes, is the file's length; the 0 in front is the space it takes. A file can be long without taking space when it is sparse, made by truncate or by seeking past the end: reading it gives zero bytes until something writes there. A link would start with l and show ->."
+explain: "The size, 2147483648 bytes, is the file's length; the 0 in front is the space it takes. A file can be long without taking space when it is sparse, made by truncate or by seeking past the end: reading it gives zero bytes until something writes there. A link would start with l and show ->."
 ```
 
 ```quiz
@@ -496,7 +496,7 @@ options:
   - "The modification time, and so what ls -l shows"
   - "The access time"
   - "None: chmod changes no times"
-explanation: "chmod changes the file's details, not its contents, and every change to a file sets its change time. The modification time moves only when the contents change, and the access time when they are read."
+explain: "chmod changes the file's details, not its contents, and every change to a file sets its change time. The modification time moves only when the contents change, and the access time when they are read."
 ```
 
 ```quiz
@@ -508,7 +508,7 @@ options:
   - ".env  a.txt"
   - "a.txt"
   - "a.txt  b.log"
-explanation: "-A lists every name but . and .., and --hide gives way to -a and -A, so nothing is hidden. With -I '*.log' in place of --hide, b.log would stay out."
+explain: "-A lists every name but . and .., and --hide gives way to -a and -A, so nothing is hidden. With -I '*.log' in place of --hide, b.log would stay out."
 ```
 
 ```mistakes

@@ -655,16 +655,12 @@ solution: |
 id: btf-zero-is-the-old-word
 question: "You start a session with `git bisect start --term-old broken --term-new fixed` to find the commit that fixed a bug, and hand it a run script. What must the script's exit status be at a commit where the bug is still present?"
 options:
-  - id: a
-    text: "0, because 0 always means the old term, which here is `broken`"
+  - text: "0, because 0 always means the old term, which here is `broken`"
     correct: true
-  - id: b
-    text: "1, because the bug being present is a failure and failures exit non-zero"
-  - id: c
-    text: "125, because the commit does not demonstrate the property being searched for"
-  - id: d
-    text: "Either 0 or 1; with custom terms Git works out which end the script means from the first two answers"
-explanation: |
+  - text: "1, because the bug being present is a failure and failures exit non-zero"
+  - text: "125, because the commit does not demonstrate the property being searched for"
+  - text: "Either 0 or 1; with custom terms Git works out which end the script means from the first two answers"
+explain: |
   The protocol between a run script and Git never changes: exit 0 is the old term, 1 to 127 except 125 is the new term, 125 is untestable, 128 and above abort. Renaming the ends renames nothing in that contract. What changes is which state the old term describes — and when you are hunting for a fix, the old state is the broken one, so the script exits 0 where the bug is still there and non-zero where it is gone. That reads backwards to anyone used to test runners, which is why the manual's own example of custom terms is this exact case. Get it the wrong way round and the search still completes, still prints a commit, and is wrong by roughly the width of the range.
 ```
 
@@ -672,16 +668,12 @@ explanation: |
 id: btf-two-correct-answers
 question: "A feature branch with four commits was merged into `main`. Bisecting the whole range names a commit inside the branch; bisecting with `--first-parent` names the merge. Which answer is correct?"
 options:
-  - id: a
-    text: "Both: one is where the change was written, the other is where it reached the trunk, and which you want depends on the question"
+  - text: "Both: one is where the change was written, the other is where it reached the trunk, and which you want depends on the question"
     correct: true
-  - id: b
-    text: "The commit inside the branch; the merge only moved an existing change, so it cannot have introduced anything"
-  - id: c
-    text: "The merge; commits inside a branch are not part of the trunk's history and bisect should never have tested them"
-  - id: d
-    text: "Neither can be trusted, because a history with merges is not a sequence and bisect assumes one"
-explanation: |
+  - text: "The commit inside the branch; the merge only moved an existing change, so it cannot have introduced anything"
+  - text: "The merge; commits inside a branch are not part of the trunk's history and bisect should never have tested them"
+  - text: "Neither can be trusted, because a history with merges is not a sequence and bisect assumes one"
+explain: |
   The two searches answer two questions. Walking the whole graph asks "which commit first had this property", and the honest answer is the commit on the branch that wrote it. `--first-parent` asks "which state of the trunk first had this property", and the answer is the merge, because the trunk went from not having it to having it in one step. Pick by what you will do next: to find the author and read a five-line diff, you want the branch commit; to decide which release contains the change, what else arrived with it, or what to revert, you want the merge — reverting a merge is one commit, reverting four is four. There is also a practical reason to prefer `--first-parent` on a trunk-based repository: the commits inside a branch are work in progress and may describe states that never ran anywhere.
 ```
 
@@ -689,16 +681,12 @@ explanation: |
 id: btf-pathspec-blind-spot
 question: "You restrict a bisect to `src/` with `git bisect start <bad> <good> -- src/` and it names a commit. When is that answer wrong?"
 options:
-  - id: a
-    text: "When the change actually came from outside the pathspec — a build file, a dependency bump, a renamed directory — because those commits were never candidates"
+  - text: "When the change actually came from outside the pathspec — a build file, a dependency bump, a renamed directory — because those commits were never candidates"
     correct: true
-  - id: b
-    text: "When the range contains merge commits, which a pathspec makes bisect skip"
-  - id: c
-    text: "When the pathspec matches more than one directory, which makes the candidate set ambiguous"
-  - id: d
-    text: "Never: a pathspec only removes commits that cannot possibly have caused the change"
-explanation: |
+  - text: "When the range contains merge commits, which a pathspec makes bisect skip"
+  - text: "When the pathspec matches more than one directory, which makes the candidate set ambiguous"
+  - text: "Never: a pathspec only removes commits that cannot possibly have caused the change"
+explain: |
   A pathspec applies the same history simplification as `git log -- <path>`: the candidate set becomes the commits that changed those paths, and everything else is invisible. That is an assumption you are asserting, not something Git verifies. If the real cause was a version bump in a lockfile, a compiler flag in a Makefile, or a directory rename that moved the code into `src/` from somewhere else, the search never gets a chance to find it and instead converges on the nearest commit that did touch the path — a confident, specific, wrong answer. Narrowing by path is the cheapest speed-up a bisect has, and the price is that it is only as good as your guess about where the cause lives.
 ```
 
@@ -706,15 +694,11 @@ explanation: |
 id: btf-skip-versus-scope
 question: "To make a bisect blame a merge rather than the commits inside the merged branch, you run `git bisect skip <merge>^1..<merge>^2` before the search. What happens?"
 options:
-  - id: a
-    text: "The run ends with `There are only 'skip'ped commits left to test` and lists the branch commits and the merge as possible answers"
+  - text: "The run ends with `There are only 'skip'ped commits left to test` and lists the branch commits and the merge as possible answers"
     correct: true
-  - id: b
-    text: "The search ignores the branch and reports the merge, which is what `--first-parent` does by another route"
-  - id: c
-    text: "Git refuses the range, because `skip` takes a single commit"
-  - id: d
-    text: "The branch commits are removed from the range, and the search reports whichever trunk commit comes after the merge"
-explanation: |
+  - text: "The search ignores the branch and reports the merge, which is what `--first-parent` does by another route"
+  - text: "Git refuses the range, because `skip` takes a single commit"
+  - text: "The branch commits are removed from the range, and the search reports whichever trunk commit comes after the merge"
+explain: |
   `skip` says a commit cannot be tested; it does not say a commit is not a candidate. After the trunk commit before the branch answers old and the merge answers new, the only commits that could separate them are the skipped ones, so the search has nothing left to try and says so, offering every commit it could not rule out — the four branch commits and the merge. `--first-parent` is a different claim: it removes the branch's interior from the graph the search walks, so the merge is the only commit where the trunk's state can have changed, and the search converges on it. Skip ranges earn their keep elsewhere, on a stretch of history that genuinely cannot be built, where you are excluding the untestable rather than trying to shape the answer.
 ```

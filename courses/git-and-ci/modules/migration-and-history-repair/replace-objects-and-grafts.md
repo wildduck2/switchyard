@@ -633,16 +633,12 @@ solution: |
 id: rog-what-the-ref-holds
 question: "`git replace -l --format=long` prints `2947a5c… (commit) -> 48a6567… (commit)`. What exactly is stored on disk, and what is the id that `git log --oneline` prints for that commit?"
 options:
-  - id: a
-    text: "A ref named `refs/replace/2947a5c…` whose value is `48a6567…`; the log prints `2947a5c`, the id of the commit that is in the history, with the replacement's message beside it"
+  - text: "A ref named `refs/replace/2947a5c…` whose value is `48a6567…`; the log prints `2947a5c`, the id of the commit that is in the history, with the replacement's message beside it"
     correct: true
-  - id: b
-    text: "A rewritten commit object stored under `2947a5c…`; the log prints `2947a5c` because the object was edited in place"
-  - id: c
-    text: "An entry in `.git/info/grafts`; the log prints `48a6567`, the id of the object it actually read"
-  - id: d
-    text: "A note attached to `2947a5c…`; the log prints both ids, the original and the replacement"
-explanation: |
+  - text: "A rewritten commit object stored under `2947a5c…`; the log prints `2947a5c` because the object was edited in place"
+  - text: "An entry in `.git/info/grafts`; the log prints `48a6567`, the id of the object it actually read"
+  - text: "A note attached to `2947a5c…`; the log prints both ids, the original and the replacement"
+explain: |
   The manual states it in two sentences: the name of the replace reference is the object id of the object that is replaced, and its content is the object id of the replacement. Nothing is edited in place — Git objects are immutable, and `2947a5c` is still there with `wip` in it. The log prints `2947a5c` because that is the id the child commit's parent pointer names and the id the walk reached; what the object layer hands back for that id is the replacement's content, which is where the new message comes from. `git --no-replace-objects log` reads the same history without the substitution.
 ```
 
@@ -650,16 +646,12 @@ explanation: |
 id: rog-graft-is-not-cosmetic
 question: "After `git replace --graft` joins two unconnected histories, which of these changes?"
 options:
-  - id: a
-    text: "Every ancestry question in that repository, including `git merge-base`, `git blame`, `git bisect` and `rev-list` counts, because they all read commits through the same object layer"
+  - text: "Every ancestry question in that repository, including `git merge-base`, `git blame`, `git bisect` and `rev-list` counts, because they all read commits through the same object layer"
     correct: true
-  - id: b
-    text: "Only `git log`'s output; the graft is a display option and other commands read the stored parents"
-  - id: c
-    text: "Only commands given `--replace-objects`, which is off by default"
-  - id: d
-    text: "Nothing until the repository is repacked, when the graft is written into the commit objects"
-explanation: |
+  - text: "Only `git log`'s output; the graft is a display option and other commands read the stored parents"
+  - text: "Only commands given `--replace-objects`, which is off by default"
+  - text: "Nothing until the repository is repacked, when the graft is written into the commit objects"
+explain: |
   Replacement references are used by default by every Git command, so a graft is a real answer to "who is this commit's parent" for everything that walks history. `git merge-base main legacy` fails before the graft and names the legacy tip after it; a bisect will descend into the imported history; `git rev-list --count` goes up. That is what makes a graft useful for joining an import, and what makes it dangerous to leave in place and forget: a script that reports history from this clone reports a history no other clone has. Turn it off for one command with `git --no-replace-objects`, or for a whole script with `GIT_NO_REPLACE_OBJECTS=1`.
 ```
 
@@ -667,16 +659,12 @@ explanation: |
 id: rog-nobody-else-sees-it
 question: "You graft two histories and your colleague re-clones the same server. What do they see, and why?"
 options:
-  - id: a
-    text: "The unjoined history, because the default fetch refspec covers `refs/heads/*` only; the replace refs exist and are visible to `git ls-remote`, but nothing fetches them unless you ask"
+  - text: "The unjoined history, because the default fetch refspec covers `refs/heads/*` only; the replace refs exist and are visible to `git ls-remote`, but nothing fetches them unless you ask"
     correct: true
-  - id: b
-    text: "The joined history, because replace refs are part of the repository and are cloned with it"
-  - id: c
-    text: "The unjoined history, because replace refs cannot be pushed to a server at all"
-  - id: d
-    text: "An error, because their clone has commits whose parents it cannot resolve"
-explanation: |
+  - text: "The joined history, because replace refs are part of the repository and are cloned with it"
+  - text: "The unjoined history, because replace refs cannot be pushed to a server at all"
+  - text: "An error, because their clone has commits whose parents it cannot resolve"
+explain: |
   `refs/replace/*` is an ordinary refs namespace: real refs, listed by `git ls-remote`, pushable with `git push origin "refs/replace/*"` and fetchable with `refs/replace/*:refs/replace/*`. What it is not is part of any default refspec, so an overlay stays local until somebody makes a deliberate decision. That is usually what you want — but it also means an import join that everybody should see has to be pushed and documented, or every colleague will keep seeing two unconnected histories while your clone shows one.
 ```
 
@@ -684,15 +672,11 @@ explanation: |
 id: rog-overlay-or-rewrite
 question: "The joined, re-worded history is the one you want to keep. What is the difference between leaving the replace refs in place and running filter-repo to bake them in?"
 options:
-  - id: a
-    text: "The overlay keeps every existing object id and is undone by `git replace -d`; baking writes new commits, so every id from the join onwards changes and everyone has to re-clone"
+  - text: "The overlay keeps every existing object id and is undone by `git replace -d`; baking writes new commits, so every id from the join onwards changes and everyone has to re-clone"
     correct: true
-  - id: b
-    text: "There is no difference in the result; filter-repo only writes the replace refs into a file so they survive a repack"
-  - id: c
-    text: "Baking is reversible with `git replace -d` as well, because filter-repo keeps the old objects in `refs/original`"
-  - id: d
-    text: "The overlay changes commit ids as soon as it is pushed; baking leaves them alone"
-explanation: |
+  - text: "There is no difference in the result; filter-repo only writes the replace refs into a file so they survive a repack"
+  - text: "Baking is reversible with `git replace -d` as well, because filter-repo keeps the old objects in `refs/original`"
+  - text: "The overlay changes commit ids as soon as it is pushed; baking leaves them alone"
+explain: |
   An overlay is two refs and some unreferenced objects. No commit id changes, no branch moves, nothing has to be published, and `git replace -d` takes it off in one command — which is why it is the right tool for archaeology, for a view you need this afternoon, and for trying out a join before committing to it. Baking the same view in with `git filter-repo --replace-refs delete-no-add` makes it the stored history: the graft commit becomes a real commit, every descendant is recomputed with a new id, and you are back in force-push-and-re-clone territory. Decide which one you need before you run the rewrite, not after.
 ```

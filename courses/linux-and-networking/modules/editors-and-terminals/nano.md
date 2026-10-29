@@ -634,7 +634,7 @@ options:
   - text: "Alt and U together, or Esc and then U"
     correct: true
   - "U, then Enter"
-explanation: "^ stands for Ctrl and M- for Meta, which is Alt on a PC keyboard. Pressing Esc first and then the key sends the same thing, which helps where a terminal or a browser takes Alt for itself."
+explain: "^ stands for Ctrl and M- for Meta, which is Alt on a PC keyboard. Pressing Esc first and then the key sends the same thing, which helps where a terminal or a browser takes Alt for itself."
 ```
 
 ```quiz
@@ -646,7 +646,7 @@ options:
   - text: "Quits without writing the changes since the last save"
     correct: true
   - "Saves and quits"
-explanation: "Y writes first, asking for the name, N quits and drops the unsaved changes, and ^C cancels the exit."
+explain: "Y writes first, asking for the name, N quits and drops the unsaved changes, and ^C cancels the exit."
 ```
 
 ```quiz
@@ -658,7 +658,7 @@ options:
   - "vim"
   - "ed"
   - "The editor command's choice"
-explanation: "sensible-editor tries VISUAL, then EDITOR, then the choice select-editor wrote, then editor, nano and vi. The first one set wins."
+explain: "sensible-editor tries VISUAL, then EDITOR, then the choice select-editor wrote, then editor, nano and vi. The first one set wins."
 ```
 
 ```quiz
@@ -670,7 +670,7 @@ options:
     correct: true
   - "~/.profile is read only by graphical logins"
   - "export does not work in ~/.profile"
-explanation: "~/.profile is read once, at login. A new login has VISUAL, and so does this shell after  . ~/.profile ."
+explain: "~/.profile is read once, at login. A new login has VISUAL, and so does this shell after  . ~/.profile ."
 ```
 
 ```mistakes

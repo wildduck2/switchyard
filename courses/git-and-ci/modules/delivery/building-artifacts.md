@@ -1127,63 +1127,47 @@ solution: |
 id: rel-why-the-archive
 question: "`build.sh` takes its input from `git archive <commit>` and extracts it into a temporary directory, rather than building from the working tree it is already standing in. The tree is usually clean, so what does the archive actually buy?"
 options:
-  - id: a
-    text: "The build's input becomes a function of the commit alone: the same commit gives byte-identical input on any machine at any time, and nothing uncommitted, ignored or left over from an earlier build can reach the artifact"
+  - text: "The build's input becomes a function of the commit alone: the same commit gives byte-identical input on any machine at any time, and nothing uncommitted, ignored or left over from an earlier build can reach the artifact"
     correct: true
-  - id: b
-    text: "It is faster, because `git archive` streams from the object database while reading the working tree would stat every file"
-  - id: c
-    text: "It is the only way to get the commit id into the build, since a build that reads the working tree has no way to call `git rev-parse`"
-  - id: d
-    text: "It avoids file locking: building from the working tree would block anyone editing the same files, and the archive gives the build a private copy to hold open"
-explanation: |
+  - text: "It is faster, because `git archive` streams from the object database while reading the working tree would stat every file"
+  - text: "It is the only way to get the commit id into the build, since a build that reads the working tree has no way to call `git rev-parse`"
+  - text: "It avoids file locking: building from the working tree would block anyone editing the same files, and the archive gives the build a private copy to hold open"
+explain: |
   "Usually clean" is the problem. A build that reads the working tree is correct exactly as often as the tree happens to be right, and nothing about it tells you which times those were. The archive removes the question: `git archive` walks a tree object whose entries are already sorted and whose content is already fixed, and takes its one timestamp from the commit, so two archives of the same commit are the same bytes anywhere — which the lesson shows twice, once with a clean tree and once with an edit in place that the archive ignores. Everything downstream inherits that property, which is why the two file checksums come out identical across four separate builds and across a month of other work. Answer **b** may even be true on a huge repository, and it is not why the archive is there. Answer **c** is wrong — any build can run `git rev-parse` — and the reason to pass the commit in as a build argument is that the *context* no longer contains a `.git` directory to ask. Answer **d** invents a locking model Git does not have.
 ```
 ```quiz
 id: rel-what-the-digest-is
 question: "`docker push` reported `sha256:4e4dc361…`, and `crane`, `skopeo` and the registry's `Docker-Content-Digest` header all agree. Piping the manifest through `sha256sum` gives the same hex. What is that digest the hash of?"
 options:
-  - id: a
-    text: "The bytes of the image manifest: a small JSON document listing the config's digest and size and each layer's digest and size, so it commits to every byte of the image through that chain"
+  - text: "The bytes of the image manifest: a small JSON document listing the config's digest and size and each layer's digest and size, so it commits to every byte of the image through that chain"
     correct: true
-  - id: b
-    text: "The concatenated contents of the image's layers, which is why two images with the same layers always share a digest"
-  - id: c
-    text: "The image's filesystem after all layers are applied, computed by the daemon when the build finishes"
-  - id: d
-    text: "The tag plus the repository name plus the push time, signed by the registry so that a tag cannot be reused"
-explanation: |
+  - text: "The concatenated contents of the image's layers, which is why two images with the same layers always share a digest"
+  - text: "The image's filesystem after all layers are applied, computed by the daemon when the build finishes"
+  - text: "The tag plus the repository name plus the push time, signed by the registry so that a tag cannot be reused"
+explain: |
   The digest is the SHA-256 of the manifest's bytes, which is why `curl` piped into `sha256sum` computes it without any image tooling at all. The manifest itself contains only descriptors — a config digest and size, and a digest and size per layer — so it is tiny, and hashing it still commits to the whole image: change a layer and its digest changes, which changes the manifest, which changes the manifest's hash. Answer **b** is the tempting one and the lesson disproves it directly: the two `--no-cache` builds have identical `RootFS.Layers` and different digests, because the config in between them differs by its `created` timestamp. Answer **c** describes something nobody computes; there is no single filesystem hash in the format. Answer **d** has it backwards — the digest is content, not a receipt, and a tag can be reused freely, which is the point of the block where it moves.
 ```
 ```quiz
 id: rel-tag-versus-digest
 question: "An image was published as `app:1.0.0` and tested. Later, someone builds `1.0.0` again from a newer commit and pushes it to the same tag. What is true afterwards?"
 options:
-  - id: a
-    text: "The tag resolves to the new manifest and the old one is still fetchable by its digest, so anything that recorded the digest can still name and pull exactly what was tested"
+  - text: "The tag resolves to the new manifest and the old one is still fetchable by its digest, so anything that recorded the digest can still name and pull exactly what was tested"
     correct: true
-  - id: b
-    text: "The registry rejects the second push, because a tag that already exists is immutable unless it is deleted first"
-  - id: c
-    text: "The tag still resolves to the first manifest, and the second push created a second manifest that is only reachable by digest"
-  - id: d
-    text: "Both manifests are deleted and the tag becomes a list, so pulling `app:1.0.0` fetches whichever of the two the registry answers with first"
-explanation: |
+  - text: "The registry rejects the second push, because a tag that already exists is immutable unless it is deleted first"
+  - text: "The tag still resolves to the first manifest, and the second push created a second manifest that is only reachable by digest"
+  - text: "Both manifests are deleted and the tag becomes a list, so pulling `app:1.0.0` fetches whichever of the two the registry answers with first"
+explain: |
   A registry tag is a mutable pointer, exactly as a branch is on the Git side: the second push moves it, the first manifest is unnamed rather than removed, and `crane digest` on the old digest still answers, which the lesson shows by removing the local tags and pulling by digest — labels, revision and all still intact. This is the whole argument for recording the digest and for deployments carrying digests rather than tags: a tag is a name people use, and names get reused, usually by someone with a good reason and no idea what was already called that. Answer **b** describes tag immutability, which some registries can be configured to enforce and plain `registry:3` does not. Answer **c** gets the direction wrong — the push would be pointless if it did not move the tag. Answer **d** is not how any registry behaves; nothing is deleted on a push.
 ```
 ```quiz
 id: rel-what-the-sums-catch
 question: "The release ships `SHA256SUMS`, and `record.sh` refuses to write a record when `sha256sum -c` fails. What does that protect against, and what does it not?"
 options:
-  - id: a
-    text: "It catches any change to the files after the build — a truncated copy, a script that edited an artifact in place, a half-finished build — and it catches nothing from someone who can also rewrite `SHA256SUMS`, which needs a signature over the checksum file"
+  - text: "It catches any change to the files after the build — a truncated copy, a script that edited an artifact in place, a half-finished build — and it catches nothing from someone who can also rewrite `SHA256SUMS`, which needs a signature over the checksum file"
     correct: true
-  - id: b
-    text: "It proves the files were built from the recorded commit, because the checksums were computed from the commit's archive rather than from the files on disk"
-  - id: c
-    text: "It protects the image as well, since the image digest in the record is one of the lines `sha256sum -c` verifies"
-  - id: d
-    text: "It makes the release tamper-proof, because an attacker who changes a file cannot produce another file with the same SHA-256"
-explanation: |
+  - text: "It proves the files were built from the recorded commit, because the checksums were computed from the commit's archive rather than from the files on disk"
+  - text: "It protects the image as well, since the image digest in the record is one of the lines `sha256sum -c` verifies"
+  - text: "It makes the release tamper-proof, because an attacker who changes a file cannot produce another file with the same SHA-256"
+explain: |
   A checksum file answers one question — are these the bytes that were there when the sums were written — and the honest reading of it is that most release incidents are accidents, and accidents is what it catches: the truncated download, the half-run build, the well-meaning script that appended a line to `dist/app`, which is the failure the lesson stages. What it cannot do is survive anyone who can write to the directory, because they can recompute `SHA256SUMS` too; closing that needs a signature over the checksum file, and that is the next thing a release pipeline adds. Answer **b** claims more than the file says: the sums were computed from the files in `dist`, and what ties those files to a commit is that the build read nothing else — a property of the build, not of the checksums. Answer **c** confuses the two halves of the record; `sha256sum -c` reads the lines in `SHA256SUMS`, which name two files and no image. Answer **d** is true about SHA-256 and irrelevant: nobody needs a collision when they can edit both files.
 ```

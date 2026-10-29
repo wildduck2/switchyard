@@ -904,63 +904,47 @@ solution: |
 id: health-what-the-health-check-is-for
 question: "`act` printed that the service container went from starting to healthy before the first step ran, and then the job's own first step reported that the store answered a `PING` on its second try. Why keep both the health check and the wait?"
 options:
-  - id: a
-    text: "The health check is the runner's gate — the job does not start until it passes — but it is sampled on an interval, so it is both later than real readiness and absent whenever a service declares no options; the wait inside the job is the part that is guaranteed to run"
+  - text: "The health check is the runner's gate — the job does not start until it passes — but it is sampled on an interval, so it is both later than real readiness and absent whenever a service declares no options; the wait inside the job is the part that is guaranteed to run"
     correct: true
-  - id: b
-    text: "The wait is left over from before service health checks existed; a service with a health check cannot be reached before it is ready, so the step is dead weight"
-  - id: c
-    text: "The health check decides whether the container is restarted, and the wait decides whether the job fails, so they report the same condition to two different places"
-  - id: d
-    text: "The wait is needed because the health check runs inside the service container, where it can only see the service's own socket and not the published port the job uses"
-explanation: |
+  - text: "The wait is left over from before service health checks existed; a service with a health check cannot be reached before it is ready, so the step is dead weight"
+  - text: "The health check decides whether the container is restarted, and the wait decides whether the job fails, so they report the same condition to two different places"
+  - text: "The wait is needed because the health check runs inside the service container, where it can only see the service's own socket and not the published port the job uses"
+explain: |
   They answer to different owners. The health check belongs to the service declaration, and the runner honours it: nothing in the job runs until the container reports healthy, which is what stops a suite from starting against a service that will never come up. But a health check is a command on a timer — with a one second interval, the first result arrives a second after the container starts, which is why the job's wait could say the store had answered while Docker still called it `starting`. And the moment somebody declares a service with no options at all, there is nothing to wait for: the run here printed no health lines whatsoever. A readiness loop inside the job survives both of those, costs one step and one second, and says in the log what it waited for. Answer **b** is the reasoning behind most service-container flakes. Answer **c** invents a restart policy that `services:` does not have. Answer **d** sounds plausible but is backwards: the health command inside the container is a perfectly good test of the service, and the published port is reachable as soon as the service is listening.
 ```
 ```quiz
 id: health-what-the-failed-migration-left
 question: "The third migration set `release:prefix` and then failed on its second command. Afterwards the version was still 2 and `release:prefix` held `r`. What does that say about the next run?"
 options:
-  - id: a
-    text: "A list of commands is not a transaction: the version only moves after the last one, so a failure leaves a store that is neither version — and whatever runs next must either start from a fresh service or cope with the half-applied state"
+  - text: "A list of commands is not a transaction: the version only moves after the last one, so a failure leaves a store that is neither version — and whatever runs next must either start from a fresh service or cope with the half-applied state"
     correct: true
-  - id: b
-    text: "The runner rolled the migration back and left the key as a record that it had been attempted, so the state is consistent and the next run will simply apply it again"
-  - id: c
-    text: "The version is the only state that matters, so a store at version 2 is indistinguishable from one that never saw the third migration"
-  - id: d
-    text: "Because the test for the prefix also failed, the two failures are the same fact reported twice, and fixing the test is what makes the state consistent"
-explanation: |
+  - text: "The runner rolled the migration back and left the key as a record that it had been attempted, so the state is consistent and the next run will simply apply it again"
+  - text: "The version is the only state that matters, so a store at version 2 is indistinguishable from one that never saw the third migration"
+  - text: "Because the test for the prefix also failed, the two failures are the same fact reported twice, and fixing the test is what makes the state consistent"
+explain: |
   The store stopped halfway through a change and nothing put it back. That is not a flaw in this toy runner — it is what a migration is, unless the thing underneath offers a transaction and the runner uses it. Two consequences follow. First, the version number is a claim about which migrations finished, not a description of the data, so reading it is not enough to know what is in there. Second, the next attempt runs against that leftover: here it happened to work, because setting a key that is already set changes nothing, but a migration whose first command appends to a list would double the list on the second attempt. The reliable version of this is a service created for the job and thrown away with it, which is exactly what a declared service gives you — every run in this lesson began at version 0. Answer **b** describes a rollback that did not happen. Answer **c** is the mistake the key `release:prefix` exists to disprove. Answer **d** gets the direction wrong: the test failed because the data is wrong, and the data is wrong because the migration is wrong.
 ```
 ```quiz
 id: health-the-name-and-the-port
 question: "In the local run, `getent hosts store` found no address for the service's name, while a connection to `127.0.0.1:6379` answered. On the hosted service, a container job addresses a service by that name. What is the difference, and what should the workflow do about it?"
 options:
-  - id: a
-    text: "The local runner put the job container on the host's network and the service on its own with a published port, so the name has no address there; a workflow that reads the host and port from the environment runs in both places, where one hard-coded answer runs in one"
+  - text: "The local runner put the job container on the host's network and the service on its own with a published port, so the name has no address there; a workflow that reads the host and port from the environment runs in both places, where one hard-coded answer runs in one"
     correct: true
-  - id: b
-    text: "The name only resolves once the service is healthy, so the lookup was simply too early and the same workflow would work unchanged if it waited first"
-  - id: c
-    text: "Service names are resolved by the hosted runner's own DNS as part of expression evaluation, so they are a workflow-level feature that no local runner can provide"
-  - id: d
-    text: "The local runner does not implement `services:` at all, and the connection succeeded because another container happened to be publishing that port"
-explanation: |
+  - text: "The name only resolves once the service is healthy, so the lookup was simply too early and the same workflow would work unchanged if it waited first"
+  - text: "Service names are resolved by the hosted runner's own DNS as part of expression evaluation, so they are a workflow-level feature that no local runner can provide"
+  - text: "The local runner does not implement `services:` at all, and the connection succeeded because another container happened to be publishing that port"
+explain: |
   This is a difference in networking, not in features. The log says it plainly: the service container was created on a network named after the job, while the job container was created with the host's network — so the service's name is in a DNS the job cannot see, and what the job can see is the port the service publishes on the machine. The hosted service puts a container job on the job's network instead, where the service's label is its hostname. Neither is wrong; they are different places. The practical answer is to stop hard-coding either one: take the address from an environment variable or a workflow input with a sensible default, and the same steps work locally and on the hosted runner. Answer **b** confuses a name that does not exist with one that is not ready yet. Answer **c** invents an expression-level feature; service names are ordinary container DNS. Answer **d** is contradicted by the log, which shows the runner creating the network and the service and waiting for its health.
 ```
 ```quiz
 id: health-the-leftover-service
 question: "The run whose service never became healthy left both of its containers running, and the next run failed during set-up with `Bind for 0.0.0.0:6379 failed: port is already allocated` — even though both runs were given `--rm`. Why, and what is the cure?"
 options:
-  - id: a
-    text: "`--rm` removes containers when a job finishes, and a job that fails during set-up never finishes; the leftover still publishes the port, so the next service cannot bind it — look with `docker ps` and remove it, and prefer a port that is not pinned on the machine"
+  - text: "`--rm` removes containers when a job finishes, and a job that fails during set-up never finishes; the leftover still publishes the port, so the next service cannot bind it — look with `docker ps` and remove it, and prefer a port that is not pinned on the machine"
     correct: true
-  - id: b
-    text: "The second run reused the first run's service container, and it failed because that container was already marked unhealthy rather than because of the port"
-  - id: c
-    text: "Two jobs cannot publish the same container port on one machine even when the first has finished, so each workflow needs a port of its own"
-  - id: d
-    text: "The error comes from the network the first run left behind, and removing the network — not the containers — is what frees the address"
-explanation: |
+  - text: "The second run reused the first run's service container, and it failed because that container was already marked unhealthy rather than because of the port"
+  - text: "Two jobs cannot publish the same container port on one machine even when the first has finished, so each workflow needs a port of its own"
+  - text: "The error comes from the network the first run left behind, and removing the network — not the containers — is what frees the address"
+explain: |
   Cleanup is attached to the end of a job, and the sick job had no end: it died while the runner was still setting it up, so the removal step never ran and both containers stayed, one of them holding `0.0.0.0:6379`. Everything after that is ordinary Docker: a published host port belongs to one container at a time, and the daemon refuses the second. Two habits make it a non-event. Look before you theorise — `docker ps` named the culprit in one line, and the image and unhealthy status said which run it came from. And prefer not to pin a host port for a service that only the job talks to, because a port the machine chooses cannot collide with yesterday's wreckage. Answer **b** describes a reuse that does not happen; each run creates a new service container. Answer **c** would make service containers almost unusable, and the run after the cleanup disproves it. Answer **d** names a real leftover — the network is removed at the start of the next run of the same job — but a network is not an address on the machine, and removing it would not have freed the port.
 ```

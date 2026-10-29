@@ -424,7 +424,7 @@ options:
   - text: "Each minute another copy starts and waits for the lock, so dozens of them queue up"
     correct: true
   - "flock gives up at once, so sync never runs"
-explanation: "Without `-n` or `-w`, `flock` waits for the lock. Only one `sync` runs at a time, but each minute adds a waiting copy. `flock -n` would make each one give up, and leave the work to the copy that is running."
+explain: "Without `-n` or `-w`, `flock` waits for the lock. Only one `sync` runs at a time, but each minute adds a waiting copy. `flock -n` would make each one give up, and leave the work to the copy that is running."
 ```
 
 ```quiz
@@ -435,7 +435,7 @@ options:
   - text: "When `sleep 600` ends, since it has descriptor 9 open too"
     correct: true
   - "Never, until someone deletes /run/lock/job.lock"
-explanation: "A child gets a copy of its parent's open files, and the lock belongs to the open file. It is let go when the last process with the file open closes it or ends. Deleting the file would not free it, and would let two copies run at once."
+explain: "A child gets a copy of its parent's open files, and the lock belongs to the open file. It is let go when the last process with the file open closes it or ends. Deleting the file would not free it, and would let two copies run at once."
 ```
 
 ```quiz
@@ -446,7 +446,7 @@ options:
   - text: "A job killed with `kill -9` never removes its PID file, but its lock goes when it ends"
     correct: true
   - "flock works on every file system, and a PID file does not"
-explanation: "The kernel lets go of a `flock` lock when the last process holding it ends, however it ends. A PID file stays after a crash, and blocks every later run until someone removes it."
+explain: "The kernel lets go of a `flock` lock when the last process holding it ends, however it ends. A PID file stays after a crash, and blocks every later run until someone removes it."
 ```
 
 ```quiz
@@ -457,7 +457,7 @@ options:
   - text: "Makes a link named v3 inside releases/v2, and leaves app/current as it was"
     correct: true
   - "Fails, because app/current is there"
-explanation: "`ln` follows a link to a folder and puts the new link inside the folder. `-n` treats the link as the link itself, so `ln -sfn releases/v3 app/current` replaces it."
+explain: "`ln` follows a link to a folder and puts the new link inside the folder. `-n` treats the link as the link itself, so `ln -sfn releases/v3 app/current` replaces it."
 ```
 
 ```quiz
@@ -468,7 +468,7 @@ options:
   - text: "Yes: across file systems mv copies and then deletes, and the copy can be read half made"
     correct: true
   - "No: the reader waits for mv to finish"
-explanation: "`mv` is one step only when it can rename, inside one file system. Make the temporary file in the folder the real one is in, with `mktemp` there."
+explain: "`mv` is one step only when it can rename, inside one file system. Make the temporary file in the folder the real one is in, with `mktemp` there."
 ```
 
 ```mistakes

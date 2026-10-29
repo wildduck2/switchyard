@@ -518,62 +518,46 @@ solution: |
 id: trust-two-questions
 question: "`git verify-commit` prints `Good \"git\" signature with ED25519 key SHA256:…` and then `No principal matched.`, and exits 1. Is the commit signed?"
 options:
-  - id: a
-    text: "No — the verification failed."
-  - id: b
-    text: "Yes, and the signature is intact; what is missing is a line in the allowed signers file saying whose key that is."
+  - text: "No — the verification failed."
+  - text: "Yes, and the signature is intact; what is missing is a line in the allowed signers file saying whose key that is."
     correct: true
-  - id: c
-    text: "Yes, but the commit was altered after signing."
-  - id: d
-    text: "Only partly — the message is signed but the tree is not."
-explanation: "The two lines answer two different questions. The first says the bytes match a signature made by that key. The second says Git has no entry for that key, so it cannot attribute it to anyone. `%G?` reports `U`, and the exit status is 1 because the policy question failed, not the arithmetic one."
+  - text: "Yes, but the commit was altered after signing."
+  - text: "Only partly — the message is signed but the tree is not."
+explain: "The two lines answer two different questions. The first says the bytes match a signature made by that key. The second says Git has no entry for that key, so it cannot attribute it to anyone. `%G?` reports `U`, and the exit status is 1 because the policy question failed, not the arithmetic one."
 ```
 
 ```quiz
 id: trust-b-versus-u
 question: "What is the difference between `%G?` reporting `B` and reporting `U`?"
 options:
-  - id: a
-    text: "`B` means the key is untrusted and `U` means the signature is broken."
-  - id: b
-    text: "`B` means the signature does not match the bytes; `U` means it does match, but the key is not in the allowed signers file or not valid for that time."
+  - text: "`B` means the key is untrusted and `U` means the signature is broken."
+  - text: "`B` means the signature does not match the bytes; `U` means it does match, but the key is not in the allowed signers file or not valid for that time."
     correct: true
-  - id: c
-    text: "They are the same; `B` is the older spelling."
-  - id: d
-    text: "`B` applies to tags and `U` to commits."
-explanation: "`B` is a failure of the signature itself — a changed byte, or a revoked key, which SSH verification also treats as a signature failure. `U` is a sound signature whose key nobody vouched for, or whose `valid-after` or `valid-before` window does not cover the commit's timestamp."
+  - text: "They are the same; `B` is the older spelling."
+  - text: "`B` applies to tags and `U` to commits."
+explain: "`B` is a failure of the signature itself — a changed byte, or a revoked key, which SSH verification also treats as a signature failure. `U` is a sound signature whose key nobody vouched for, or whose `valid-after` or `valid-before` window does not cover the commit's timestamp."
 ```
 
 ```quiz
 id: trust-merge-guard
 question: "`git merge --verify-signatures` refuses with `fatal: Commit … does not have a GPG signature.` What does that tell you about the branch?"
 options:
-  - id: a
-    text: "The branch tip was signed by a key missing from the allowed signers file."
-  - id: b
-    text: "Its tip commit carries no signature at all."
+  - text: "The branch tip was signed by a key missing from the allowed signers file."
+  - text: "Its tip commit carries no signature at all."
     correct: true
-  - id: c
-    text: "The signing key was revoked."
-  - id: d
-    text: "`gpg.format` is set wrongly."
-explanation: "That wording is the `N` case. A tip signed by an unknown key gives the different message about an untrusted signature, allegedly by nobody; a revoked or altered one gives a message about a bad signature. All three exit 128 and leave the branch where it was."
+  - text: "The signing key was revoked."
+  - text: "`gpg.format` is set wrongly."
+explain: "That wording is the `N` case. A tip signed by an unknown key gives the different message about an untrusted signature, allegedly by nobody; a revoked or altered one gives a message about a bad signature. All three exit 128 and leave the branch where it was."
 ```
 
 ```quiz
 id: trust-rotate-a-key
 question: "A signing key is retired and replaced. How do commits signed with the old key keep verifying?"
 options:
-  - id: a
-    text: "They are re-signed with the new key."
-  - id: b
-    text: "The old key stays in the allowed signers file with `valid-before` set to the day it was retired, and the new key gets `valid-after`."
+  - text: "They are re-signed with the new key."
+  - text: "The old key stays in the allowed signers file with `valid-before` set to the day it was retired, and the new key gets `valid-after`."
     correct: true
-  - id: c
-    text: "The old key is added to the revocation file."
-  - id: d
-    text: "They stop verifying, and that is expected."
-explanation: "The validity options are compared against the commit's own timestamp, not the clock, so a `valid-before` window keeps old history verifying while making the retired key useless for anything new. Revocation is for a key that was lost or copied, and it fails every signature the key ever made."
+  - text: "The old key is added to the revocation file."
+  - text: "They stop verifying, and that is expected."
+explain: "The validity options are compared against the commit's own timestamp, not the clock, so a `valid-before` window keeps old history verifying while making the retired key useless for anything new. Revocation is for a key that was lost or copied, and it fails every signature the key ever made."
 ```

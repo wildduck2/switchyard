@@ -298,7 +298,7 @@ options:
     correct: true
   - "echo \"${f#*.}\""
   - "echo \"${f##*.}\""
-explanation: "%% cuts the longest match of .* from the end, which starts at the first dot. %.* gives backup.tar, #*. gives tar.gz and ##*. gives gz."
+explain: "%% cuts the longest match of .* from the end, which starts at the first dot. %.* gives backup.tar, #*. gives tar.gz and ##*. gives gz."
 ```
 
 ```quiz
@@ -310,7 +310,7 @@ options:
   - "echo \"${p#*/}\""
   - "echo \"${p%/*}\""
   - "echo \"${p%%/*}\""
-explanation: "##*/ cuts the longest match from the start, up to the last /. #*/ cuts only the first /, %/* leaves /var/log/nginx, and %%/* leaves nothing."
+explain: "##*/ cuts the longest match from the start, up to the last /. #*/ cuts only the first /, %/* leaves /var/log/nginx, and %%/* leaves nothing."
 ```
 
 ```quiz
@@ -322,7 +322,7 @@ options:
     correct: true
   - "An error"
   - "[name]"
-explanation: "Without the colon, the default is used only when the variable is unset. ${name:-guest} would give guest for an empty value too."
+explain: "Without the colon, the default is used only when the variable is unset. ${name:-guest} would give guest for an empty value too."
 ```
 
 ```quiz
@@ -334,7 +334,7 @@ options:
     correct: true
   - "It prints the error and goes on with dest empty"
   - "It waits for the folder to be typed"
-explanation: "${x:?msg} prints the message to standard error and ends a script that is not interactive."
+explain: "${x:?msg} prints the message to standard error and ends a script that is not interactive."
 ```
 
 ```quiz
@@ -346,7 +346,7 @@ options:
     correct: true
   - "202610"
   - "2"
-explanation: ":- is the default form, and d has a value. The last two characters are ${d: -2}, with a space, or ${d:(-2)}."
+explain: ":- is the default form, and d has a value. The last two characters are ${d: -2}, with a space, or ${d:(-2)}."
 ```
 
 ```mistakes

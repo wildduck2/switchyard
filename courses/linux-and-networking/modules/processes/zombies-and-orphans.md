@@ -305,7 +305,7 @@ options:
   - "`kill -KILL 5120` again, as root"
   - "`kill -CHLD 5120`"
   - "Nothing until the machine restarts"
-explanation: "A zombie has ended already; only its PID and status are left, for the parent's `wait`. Signals go to processes, and there is none to receive them."
+explain: "A zombie has ended already; only its PID and status are left, for the parent's `wait`. Signals go to processes, and there is none to receive them."
 ```
 
 ```quiz
@@ -317,7 +317,7 @@ options:
   - "It is killed with its parent"
   - "It becomes a zombie at once"
   - "It keeps the dead script's PID as its parent"
-explanation: "An orphan is not a fault: the kernel gives it a new parent. A `SIGHUP` from the terminal is a separate question, which *Jobs and sessions* answered with `nohup` and `setsid`."
+explain: "An orphan is not a fault: the kernel gives it a new parent. A `SIGHUP` from the terminal is a separate question, which *Jobs and sessions* answered with `nohup` and `setsid`."
 ```
 
 ```quiz
@@ -329,7 +329,7 @@ options:
   - "Memory, slowly"
   - "Open files"
   - "Nothing at all"
-explanation: "Twenty zombies took `pids.current` from 6 to 27. The node may have 4096."
+explain: "Twenty zombies took `pids.current` from 6 to 27. The node may have 4096."
 ```
 
 ```quiz
@@ -341,7 +341,7 @@ options:
   - "Docker always waits 10 seconds"
   - "Python ignores `TERM` everywhere"
   - "The container has too many zombies"
-explanation: "Outside a container, `TERM`'s default action ends the app. At PID 1 there is no default action. A `TERM` handler in the app, or `docker run --init`, makes it stop at once."
+explain: "Outside a container, `TERM`'s default action ends the app. At PID 1 there is no default action. A `TERM` handler in the app, or `docker run --init`, makes it stop at once."
 ```
 
 ```quiz
@@ -353,7 +353,7 @@ options:
   - "`--fork` runs `CMD` in the background; `--mount-proc` hides the node's files"
   - "`--fork` copies the node's processes in; `--mount-proc` makes `/proc` read-only"
   - "Both are needed for root to run it"
-explanation: "Without `--fork`, `unshare` itself stays in the old namespace and only its next child is PID 1. Without `--mount-proc`, `ps` reads the old `/proc` and shows the node's processes."
+explain: "Without `--fork`, `unshare` itself stays in the old namespace and only its next child is PID 1. Without `--mount-proc`, `ps` reads the old `/proc` and shows the node's processes."
 ```
 
 ```mistakes

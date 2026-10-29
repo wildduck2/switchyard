@@ -499,16 +499,12 @@ solution: |
 id: combine-object-counts
 question: "Against the same repository, four clones report 50, 30, 19 and 7 objects. Which is the one made with `--depth=1`, with no other control?"
 options:
-  - id: a
-    text: "30"
-  - id: b
-    text: "19"
+  - text: "30"
+  - text: "19"
     correct: true
-  - id: c
-    text: "7"
-  - id: d
-    text: "50"
-explanation: |
+  - text: "7"
+  - text: "50"
+explain: |
   Fifty is the full clone. Thirty drops every blob the checkout did not need, which is the partial clone. Seven is all three controls together: one commit, the trees it needs, and one blob. Nineteen is one commit with everything that commit contains — every tree and every blob of the current state, and nothing older.
 ```
 
@@ -516,16 +512,12 @@ explanation: |
 id: combine-blame-truth
 question: "`git blame` on a two-line file gives different answers in a partial clone and a shallow clone. Which is right, and why?"
 options:
-  - id: a
-    text: "The shallow one, because it has the complete current file"
-  - id: b
-    text: "The partial one, because it has the complete history and fetches whatever content the walk needs"
+  - text: "The shallow one, because it has the complete current file"
+  - text: "The partial one, because it has the complete history and fetches whatever content the walk needs"
     correct: true
-  - id: c
-    text: "Both, for different definitions of blame"
-  - id: d
-    text: "Neither; blame needs a full clone"
-explanation: |
+  - text: "Both, for different definitions of blame"
+  - text: "Neither; blame needs a full clone"
+explain: |
   Blame walks the history of a path and compares versions. A partial clone has every commit and every tree, so the walk is complete, and the contents it needs arrive by lazy fetch. A shallow clone has one commit and stops there, attributing every line to the boundary — marked with a caret, dated wrongly, and reported with a zero exit status.
 ```
 
@@ -533,16 +525,12 @@ explanation: |
 id: combine-offline-failure
 question: "With the server unreachable, which clone prints `could not fetch ... from promisor remote`?"
 options:
-  - id: a
-    text: "The shallow clone, when asked for a commit below its boundary"
-  - id: b
-    text: "The full clone, when asked for anything at all"
-  - id: c
-    text: "The partial clone, when a command needs an object it has not downloaded"
+  - text: "The shallow clone, when asked for a commit below its boundary"
+  - text: "The full clone, when asked for anything at all"
+  - text: "The partial clone, when a command needs an object it has not downloaded"
     correct: true
-  - id: d
-    text: "Any clone with a sparse checkout, when a path outside the cone is read"
-explanation: |
+  - text: "Any clone with a sparse checkout, when a path outside the cone is read"
+explain: |
   Only a partial clone has objects it expects to fetch later, so only a partial clone can discover at the worst moment that the remote is gone. It fails loudly rather than answering incompletely. A shallow clone never fetches, so it never fails — it just answers wrongly. A sparse checkout reads from objects that are already local.
 ```
 
@@ -550,15 +538,11 @@ explanation: |
 id: combine-the-recipe
 question: "A team clones a huge monorepo with `--filter=blob:none --sparse`, narrows to their directories and adds the sparse index. What does `git backfill --sparse` add on top?"
 options:
-  - id: a
-    text: "The files of the other directories, so the working tree is complete"
-  - id: b
-    text: "The history of the paths in the cone, so history commands inside it stop needing the network"
+  - text: "The files of the other directories, so the working tree is complete"
+  - text: "The history of the paths in the cone, so history commands inside it stop needing the network"
     correct: true
-  - id: c
-    text: "The commits below a shallow boundary"
-  - id: d
-    text: "Nothing, because the checkout already fetched what the cone needs"
-explanation: |
+  - text: "The commits below a shallow boundary"
+  - text: "Nothing, because the checkout already fetched what the cone needs"
+explain: |
   The checkout fetched the current version of each file in the cone, which is enough to edit and build. What it did not fetch is every older version, which is what `git log -p`, `git blame` and `git bisect` reach for — one lazy fetch at a time, over the network, in the middle of whatever you were doing. Backfilling the cone pays for all of it once, and leaves everything outside the cone on the server.
 ```

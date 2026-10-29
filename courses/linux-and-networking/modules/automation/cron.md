@@ -538,7 +538,7 @@ options:
     correct: true
   - "10:07"
   - "11:00"
-explanation: "*/20 in the minute field is 0, 20 and 40, every hour. A step counts from the start of its range, not from when you installed the job."
+explain: "*/20 in the minute field is 0, 20 and 40, every hour. A step counts from the start of its range, not from when you installed the job."
 ```
 
 ```quiz
@@ -550,7 +550,7 @@ options:
     correct: true
   - "Only Mondays"
   - "None: the two day fields conflict"
-explanation: "With both day fields set, a day that matches either one runs the job. Only a field that starts with * leaves the other to decide alone."
+explain: "With both day fields set, a day that matches either one runs the job. Only a field that starts with * leaves the other to decide alone."
 ```
 
 ```quiz
@@ -562,7 +562,7 @@ options:
     correct: true
   - "Five: crontab - refuses a crontab that is already there"
   - "None: @daily needs the five fields too"
-explanation: "crontab FILE and crontab - replace the whole crontab. To add a line, install the old one and the new line together: { crontab -l; echo 'LINE'; } | crontab - ."
+explain: "crontab FILE and crontab - replace the whole crontab. To add a line, install the old one and the new line together: { crontab -l; echo 'LINE'; } | crontab - ."
 ```
 
 ```quiz
@@ -574,7 +574,7 @@ options:
     correct: true
   - "Files in /etc/cron.d must be executable"
   - "The journal only shows jobs that ran"
-explanation: "Only letters, digits, _ and - are allowed, so that backups such as job.dpkg-old never run. Name it backup. A file that is group-writable gets an INSECURE MODE line in the journal; a dotted one gets nothing."
+explain: "Only letters, digits, _ and - are allowed, so that backups such as job.dpkg-old never run. Name it backup. A file that is group-writable gets an INSECURE MODE line in the journal; a dotted one gets nothing."
 ```
 
 ```quiz
@@ -586,7 +586,7 @@ options:
     correct: true
   - "@daily /usr/local/bin/backup"
   - "0 3 * * * sudo /usr/local/bin/backup"
-explanation: "/etc/crontab and the files in /etc/cron.d have a sixth field, the user the job runs as. In a user's crontab, root would be taken as the name of the command."
+explain: "/etc/crontab and the files in /etc/cron.d have a sixth field, the user the job runs as. In a user's crontab, root would be taken as the name of the command."
 ```
 
 ```mistakes

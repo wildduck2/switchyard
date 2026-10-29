@@ -1233,16 +1233,12 @@ solution: |
 id: pipe-why-the-event-not-the-runner
 question: "Every job reads the commit out of the event file with `tools/event-sha.sh` instead of using `$GITHUB_SHA`, which the runner sets for free. What did this lesson measure that justifies the extra script?"
 options:
-  - id: a
-    text: "Act fills `GITHUB_SHA` from the repository it was started in rather than from the event, so with a stale event file it names the checkout instead of the push the run is for"
+  - text: "Act fills `GITHUB_SHA` from the repository it was started in rather than from the event, so with a stale event file it names the checkout instead of the push the run is for"
     correct: true
-  - id: b
-    text: "Act leaves `GITHUB_SHA` empty, so reading it would give the jobs nothing to file their records under"
-  - id: c
-    text: "`GITHUB_SHA` is the merge commit on pull-request events, and a project that files evidence under it would be describing a commit that exists nowhere in the branch"
-  - id: d
-    text: "Reading the event file is cheaper than reading the environment, which matters because all four jobs do it"
-explanation: |
+  - text: "Act leaves `GITHUB_SHA` empty, so reading it would give the jobs nothing to file their records under"
+  - text: "`GITHUB_SHA` is the merge commit on pull-request events, and a project that files evidence under it would be describing a commit that exists nowhere in the branch"
+  - text: "Reading the event file is cheaper than reading the environment, which matters because all four jobs do it"
+explain: |
   The refused run prints both values two lines apart: the event names one commit, the repository is at another, and `GITHUB_SHA` is sitting on the repository's side of that disagreement. That is the measurement. A pipeline that files its evidence under the runner's variable is filing it under whatever happened to be checked out, which is the one value not under the control of the thing that asked for the run — and locally, with a reusable event file, the two come apart the moment you amend a commit. Answer **b** is simply not what the output shows; the variable is set, and the refusal prints it. Answer **c** describes something real about GitHub's `pull_request` events, where `GITHUB_SHA` is the test merge rather than your commit, and it is a good reason to be careful with the variable in general — but it is not what this lesson measured, and this workflow runs on pushes. Answer **d** is backwards: `event-sha.sh` starts a Python process in every job, so reading the event is strictly the more expensive option. Correctness is the only thing paying for it.
 ```
 
@@ -1250,16 +1246,12 @@ explanation: |
 id: pipe-why-record-before-failing
 question: "Each check step captures the check's exit status into a variable, records the status, prints the log, and only then fails with a bare test. What breaks if the step just runs the check and lets a failure end it?"
 options:
-  - id: a
-    text: "A failing check leaves no record, so every commit is either green or unrecorded, and the gate cannot tell a failure from a check that never ran"
+  - text: "A failing check leaves no record, so every commit is either green or unrecorded, and the gate cannot tell a failure from a check that never ran"
     correct: true
-  - id: b
-    text: "Nothing important breaks, but act stops printing the log, so a human watching the run has to open the file afterwards"
-  - id: c
-    text: "The later jobs run anyway, because act only stops a `needs` chain when a step has recorded a failure status"
-  - id: d
-    text: "The status file keeps the previous run's conclusion, because nothing overwrites it on the way out"
-explanation: |
+  - text: "Nothing important breaks, but act stops printing the log, so a human watching the run has to open the file afterwards"
+  - text: "The later jobs run anyway, because act only stops a `needs` chain when a step has recorded a failure status"
+  - text: "The status file keeps the previous run's conclusion, because nothing overwrites it on the way out"
+explain: |
   Recording before failing is what gives `require.sh` three distinct refusals instead of two. *Concluded failure* and *the pipeline has not run on this commit* are different states that need different responses — one is a red check somebody has to fix, the other is an unknown — and a pipeline that writes evidence only on success collapses them into a single shrug. The task in this lesson that breaks the test is the proof: the commit ends up with a `test` record saying `failure`, with the reason in it, which is strictly more than the absence of a file would have told anybody. Answer **b** undervalues it; the log is the smaller loss, and in this workflow the `cat` of the log comes after the record for exactly that reason. Answer **c** has act's behaviour wrong: the chain stops on the step's exit status, and the record has nothing to do with it. Answer **d** imagines a file that does not exist — each commit gets its own directory, so a commit with no run has no file to go stale.
 ```
 
@@ -1267,16 +1259,12 @@ explanation: |
 id: pipe-what-the-old-record-is-worth
 question: "Rewording a commit message left the amended commit with no evidence, while `require.sh` on the commit it replaced still printed a green verdict. What is the right description of that older record?"
 options:
-  - id: a
-    text: "It is still true about the commit it names, and simply irrelevant to the branch, which now points somewhere else"
+  - text: "It is still true about the commit it names, and simply irrelevant to the branch, which now points somewhere else"
     correct: true
-  - id: b
-    text: "It is stale and should be deleted, because the commit it names is no longer on any branch"
-  - id: c
-    text: "It is false, because the tree it describes has been replaced by an identical one under a new commit"
-  - id: d
-    text: "It became a forgery the moment the branch moved, which is what the `sha` field inside the record exists to catch"
-explanation: |
+  - text: "It is stale and should be deleted, because the commit it names is no longer on any branch"
+  - text: "It is false, because the tree it describes has been replaced by an identical one under a new commit"
+  - text: "It became a forgery the moment the branch moved, which is what the `sha` field inside the record exists to catch"
+explain: |
   True and irrelevant are different things, and keeping them apart is the point of filing evidence under a commit rather than under a branch. The record claimed that four checks passed on one specific tree, that tree still exists under that commit, and nothing about the amend made the claim untrue — it made it uninteresting, because nobody is offering that commit any more. Answer **b** is the tempting one and it is how a project loses its history: the last lesson of this capstone has to answer questions about what was shipped weeks ago, and it answers them out of records for commits that are long since off the tip of a branch. Answer **c** reaches for falseness because the trees are identical, which is backwards — identical trees are why re-running is cheap, not why the old answer is wrong. Answer **d** misreads the `sha` field, which exists to catch a record *filed under a commit it is not about*, the copied-directory case. An honest record for an abandoned commit matches its own path perfectly.
 ```
 
@@ -1284,15 +1272,11 @@ explanation: |
 id: pipe-reading-a-half-run
 question: "A commit's status directory holds exactly two files, `lint` concluding `success` and `test` concluding `failure`. There is no `build` and no `scan`. What does that tell a reviewer?"
 options:
-  - id: a
-    text: "`test` failed, so `build` and `scan` never started, and nothing at all is known about whether this commit builds or what is in its image"
+  - text: "`test` failed, so `build` and `scan` never started, and nothing at all is known about whether this commit builds or what is in its image"
     correct: true
-  - id: b
-    text: "The build and the scan ran and found nothing worth reporting, which is why they wrote no record"
-  - id: c
-    text: "The build and the scan were skipped by a condition in the workflow, because act does not start a job whose dependency concluded `failure`"
-  - id: d
-    text: "The build and the scan crashed hard enough to take the runner with them, which is why neither a record nor a log survives"
-explanation: |
+  - text: "The build and the scan ran and found nothing worth reporting, which is why they wrote no record"
+  - text: "The build and the scan were skipped by a condition in the workflow, because act does not start a job whose dependency concluded `failure`"
+  - text: "The build and the scan crashed hard enough to take the runner with them, which is why neither a record nor a log survives"
+explain: |
   Absence means never-run, and in a `needs` chain it is the normal consequence of a failure upstream rather than a sign of anything unusual. The gate reports the first thing that actually went wrong — `test on … concluded failure` — and the two unknowns behind it stay unknown, which is the honest answer to a question nobody asked the machine. Answer **b** inverts the design: every check here records its conclusion whether it passes or fails, so silence is never good news. Answer **c** is close enough to be worth untangling — the effect is right, the mechanism is wrong. There is no `if:` condition anywhere in this workflow; `needs` makes the dependency, and act stops the chain because the job it depended on exited non-zero. And answer **d** is ruled out by act's own last line, which names the job that stopped the run, and by the logs directory, which holds exactly the two logs the two jobs that ran produced.
 ```

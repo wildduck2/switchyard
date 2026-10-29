@@ -585,16 +585,12 @@ solution: |
 id: bfc-twenty-bytes
 question: "Two bundles of the same six-entry history differ by twenty bytes: 1610 for the v2 file and 1630 for the v3 one. What are the twenty bytes, and what are they for?"
 options:
-  - id: a
-    text: "The line `@object-format=sha1` and its newline — a v3 capability that names the hash algorithm the object ids are written in, which a v2 header has no way to express"
+  - text: "The line `@object-format=sha1` and its newline — a v3 capability that names the hash algorithm the object ids are written in, which a v2 header has no way to express"
     correct: true
-  - id: b
-    text: "A checksum trailer that lets `git bundle verify` detect truncation without reading the pack"
-  - id: c
-    text: "A second copy of the signature line, kept for readers that only understand v2"
-  - id: d
-    text: "The prerequisite list, which v2 bundles store inside the pack instead of in the header"
-explanation: |
+  - text: "A checksum trailer that lets `git bundle verify` detect truncation without reading the pack"
+  - text: "A second copy of the signature line, kept for readers that only understand v2"
+  - text: "The prerequisite list, which v2 bundles store inside the pack instead of in the header"
+explain: |
   Same refs, same pack, one extra header line. That line is the whole reason the v3 format exists: a repository using sha-256 has to say so in its bundles, and the v2 grammar is a signature, prerequisites and references with nowhere to put a declaration. Everything else about reading the two files is identical, which is why `sed` and `od` are enough to tell them apart.
 ```
 
@@ -602,16 +598,12 @@ explanation: |
 id: bfc-verify-is-relative
 question: "`git bundle verify inc2.bundle` in a repository prints `error: Repository lacks these prerequisite commits:` and exits 1. You apply `inc1.bundle` and run the identical command again: it prints `is okay` and exits 0. What changed?"
 options:
-  - id: a
-    text: "The repository. A bundle is verified against the repository in front of it, so the same file is unusable before its prerequisite is present and usable afterwards"
+  - text: "The repository. A bundle is verified against the repository in front of it, so the same file is unusable before its prerequisite is present and usable afterwards"
     correct: true
-  - id: b
-    text: "The bundle was repaired by the fetch, which rewrote its header to drop the prerequisite"
-  - id: c
-    text: "The first run was a false negative caused by the missing object being packed rather than loose"
-  - id: d
-    text: "Nothing changed; `verify` is non-deterministic and should be run with `--strict`"
-explanation: |
+  - text: "The bundle was repaired by the fetch, which rewrote its header to drop the prerequisite"
+  - text: "The first run was a false negative caused by the missing object being packed rather than loose"
+  - text: "Nothing changed; `verify` is non-deterministic and should be run with `--strict`"
+explain: |
   The file is a constant: a pack plus a header that names what the reader must already have. Verification is a question about the reader, which is why a restore procedure checks each link of a chain at the moment it is about to apply it rather than checking the whole chain up front, and why the exit status — not the text — is the thing a script should branch on. `-q` exists for exactly that script.
 ```
 
@@ -619,16 +611,12 @@ explanation: |
 id: bfc-no-negotiation
 question: "A v3 bundle whose header says `@frobnicate=yes` is refused by `git bundle verify`, by `git bundle list-heads` and by `git clone`, all with `error: unknown capability 'frobnicate=yes'`, even though its pack is intact. Why is refusing the right behaviour?"
 options:
-  - id: a
-    text: "A file has no round trip in which the two ends agree on what they support, so a reader that met an unknown capability could not know what it was being asked to do — the format says unknown capabilities abort"
+  - text: "A file has no round trip in which the two ends agree on what they support, so a reader that met an unknown capability could not know what it was being asked to do — the format says unknown capabilities abort"
     correct: true
-  - id: b
-    text: "The capability line is part of the pack checksum, so an edited header makes the pack unreadable"
-  - id: c
-    text: "Only `git clone` truly needs to refuse; `verify` and `list-heads` are being over-cautious"
-  - id: d
-    text: "Git refuses any bundle it did not write itself, which is what the capability list records"
-explanation: |
+  - text: "The capability line is part of the pack checksum, so an edited header makes the pack unreadable"
+  - text: "Only `git clone` truly needs to refuse; `verify` and `list-heads` are being over-cautious"
+  - text: "Git refuses any bundle it did not write itself, which is what the capability list records"
+explain: |
   Every other Git exchange begins with both sides advertising what they can do. A bundle is read long after its writer has gone, so there is nobody to ask, and the manual states the consequence plainly: because there is no opportunity for negotiation, unknown capabilities cause `git bundle` to abort. Note where the refusal happens — before the pack is touched, which is why the clone leaves no directory behind. A capability is a requirement, not a hint.
 ```
 
@@ -636,15 +624,11 @@ explanation: |
 id: bfc-peeled-advertisement
 question: "`git ls-remote` on a complete bundle lists `HEAD`, `refs/heads/main` and `refs/tags/v1`. On the mirror restored from that same bundle it lists those three and `refs/tags/v1^{}`. Where did the fourth line come from?"
 options:
-  - id: a
-    text: "It is the peeled tag: a repository advertises the commit an annotated tag points at as well as the tag object, and the bundle header has no production for that line"
+  - text: "It is the peeled tag: a repository advertises the commit an annotated tag points at as well as the tag object, and the bundle header has no production for that line"
     correct: true
-  - id: b
-    text: "The restore created a lightweight tag beside the annotated one"
-  - id: c
-    text: "The mirror clone fetched the tag's target from somewhere else, so it has an object the bundle did not"
-  - id: d
-    text: "`^{}` marks a ref that failed to restore and is advertised as a placeholder"
-explanation: |
+  - text: "The restore created a lightweight tag beside the annotated one"
+  - text: "The mirror clone fetched the tag's target from somewhere else, so it has an object the bundle did not"
+  - text: "`^{}` marks a ref that failed to restore and is advertised as a placeholder"
+explain: |
   The objects are identical on both sides — the annotated tag object and the commit it names are in the pack either way. What differs is the advertisement: a server peels its tags so a client can see what a tag resolves to without fetching the tag object first, and the bundle format has no line for it. Checking the names rather than the lines shows the two sources agree: `git ls-remote` on the bundle and `git bundle list-heads` on the same file, both sorted, are the same set.
 ```

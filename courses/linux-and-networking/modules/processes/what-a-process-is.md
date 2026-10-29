@@ -387,7 +387,7 @@ options:
   - text: "It forks a copy of itself, the copy execs `ls`, and bash waits for it"
     correct: true
   - "It reads the `ls` program into its own memory and runs it as a builtin"
-explanation: "fork makes the child, a copy of bash with a new PID. exec replaces the child's program with ls, keeping the PID. wait hands bash the child's exit status when it ends."
+explain: "fork makes the child, a copy of bash with a new PID. exec replaces the child's program with ls, keeping the PID. wait hands bash the child's exit status when it ends."
 ```
 
 ```quiz
@@ -398,7 +398,7 @@ options:
     correct: true
   - "The subshell's own PID"
   - "0"
-explanation: "bash sets $$ once, when it starts, and the fork copies it, so a subshell's $$ is still the main shell's. $BASHPID is the subshell's own PID."
+explain: "bash sets $$ once, when it starts, and the fork copies it, so a subshell's $$ is still the main shell's. $BASHPID is the subshell's own PID."
 ```
 
 ```quiz
@@ -409,7 +409,7 @@ options:
   - "Only root may run programs that change folders"
   - text: "A child's current folder is its own, so a program could change only its own folder, not the shell's"
     correct: true
-explanation: "The shell would fork a child to run a cd program, the child would change its own folder and end, and the shell would stay where it was."
+explain: "The shell would fork a child to run a cd program, the child would change its own folder and end, and the shell would stay where it was."
 ```
 
 ```quiz
@@ -420,7 +420,7 @@ options:
   - text: "Its bash is replaced by sleep in the same process, and the lines after it never run"
     correct: true
   - "It forks, and goes on at once while sleep runs"
-explanation: "exec replaces the program the process runs, keeping the PID. Nothing of the script is left to run the next line."
+explain: "exec replaces the program the process runs, keeping the PID. Nothing of the script is left to run the next line."
 ```
 
 ```quiz
@@ -431,7 +431,7 @@ options:
     correct: true
   - "bash is PID 1's parent"
   - "Its parent has ended, and 0 marks an orphan"
-explanation: "Docker started the shell from outside the container. ps shows 0 for a parent that is not one of the container's processes. An orphan is taken in by PID 1, and shows PPID 1."
+explain: "Docker started the shell from outside the container. ps shows 0 for a parent that is not one of the container's processes. An orphan is taken in by PID 1, and shows PPID 1."
 ```
 
 ```mistakes

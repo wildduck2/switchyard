@@ -445,7 +445,7 @@ options:
     correct: true
   - "ls /etc/hostname /nowhere 2> all.txt"
   - "ls /etc/hostname /nowhere > all.txt 2>1"
-explanation: "Redirections run left to right. > all.txt points 1 at the file, then 2>&1 copies 1, the file. Written the other way round, 2 copies 1 while it is still the terminal. 2>1 writes the errors to a file named 1."
+explain: "Redirections run left to right. > all.txt points 1 at the file, then 2>&1 copies 1, the file. Written the other way round, 2 copies 1 while it is still the terminal. 2>1 writes the errors to a file named 1."
 ```
 
 ```quiz
@@ -457,7 +457,7 @@ options:
   - text: "Nothing: the shell emptied it before sort started reading"
     correct: true
   - "An error message from sort"
-explanation: "The shell opens names.txt for > first, which empties it, and only then starts sort, which reads an empty file. Write to another file and rename it, or use sort -o names.txt names.txt."
+explain: "The shell opens names.txt for > first, which empties it, and only then starts sort, which reads an empty file. Write to another file and rename it, or use sort -o names.txt names.txt."
 ```
 
 ```quiz
@@ -469,7 +469,7 @@ options:
   - text: "Closes descriptor 3 in the shell; steps.log keeps what was written"
     correct: true
   - "Sends descriptor 3 to standard output"
-explanation: "n>&- closes descriptor n. Anything written to it is in the file already; a later >&3 fails with Bad file descriptor until something opens 3 again."
+explain: "n>&- closes descriptor n. Anything written to it is in the file already; a later >&3 fails with Bad file descriptor until something opens 3 again."
 ```
 
 ```quiz
@@ -481,7 +481,7 @@ options:
     correct: true
   - "sudo drops standard output"
   - "/etc/motd is immutable"
-explanation: "Redirections are the shell's job and happen before the command runs, with the shell's permissions. sudo sh -c 'echo hi > /etc/motd' or echo hi | sudo tee /etc/motd does the opening as root."
+explain: "Redirections are the shell's job and happen before the command runs, with the shell's permissions. sudo sh -c 'echo hi > /etc/motd' or echo hi | sudo tee /etc/motd does the opening as root."
 ```
 
 ```mistakes

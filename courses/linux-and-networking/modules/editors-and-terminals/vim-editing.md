@@ -495,7 +495,7 @@ options:
     correct: true
   - "five"
   - "three four five"
-explanation: "d is the operator and 3w the motion: three words ahead, to the f of four. Everything from the cursor to there is deleted. 3dw does the same."
+explain: "d is the operator and 3w the motion: three words ahead, to the f of four. Everything from the cursor to there is deleted. 3dw does the same."
 ```
 
 ```quiz
@@ -507,7 +507,7 @@ options:
   - text: "ci\""
     correct: true
   - "ca\""
-explanation: "i\" is the inside of the quotes, wherever the cursor is in them; c deletes it and enters insert mode. a\" would take the quotes as well, and cw only the rest of one word."
+explain: "i\" is the inside of the quotes, wherever the cursor is in them; c deletes it and enters insert mode. a\" would take the quotes as well, and cw only the rest of one word."
 ```
 
 ```quiz
@@ -519,7 +519,7 @@ options:
     correct: true
   - "Repeats the last motion"
   - "Undoes the change"
-explanation: ". repeats the last change: entering insert mode with A, the text typed, and leaving it."
+explain: ". repeats the last change: entering insert mode with A, the text typed, and leaving it."
 ```
 
 ```quiz
@@ -531,7 +531,7 @@ options:
     correct: true
   - "ddP"
   - "Yp"
-explanation: "yy yanks the line. p puts a line below the cursor's line, P above. ddP would move the line, not copy it."
+explain: "yy yanks the line. p puts a line below the cursor's line, P above. ddP would move the line, not copy it."
 ```
 
 ```mistakes

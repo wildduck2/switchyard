@@ -412,7 +412,7 @@ options:
     correct: true
   - "It exits with status 1 and an error"
   - "It waits until a system log starts"
-explanation: "Unless asked with --socket-errors=on, logger does not report a missing socket when the machine was not started by systemd. The message is lost without a word."
+explain: "Unless asked with --socket-errors=on, logger does not report a missing socket when the machine was not started by systemd. The message is lost without a word."
 ```
 
 ```quiz
@@ -423,7 +423,7 @@ options:
   - text: "journalctl -t ops"
     correct: true
   - "journalctl -t user"
-explanation: "logger's tag is the user's name unless -t gives another. _COMM=logger would also find it, among every other logger message."
+explain: "logger's tag is the user's name unless -t gives another. _COMM=logger would also find it, among every other logger message."
 ```
 
 ```quiz
@@ -434,7 +434,7 @@ options:
   - text: "Those at warning, err, crit, alert and emerg"
     correct: true
   - "Those at warning, notice, info and debug"
-explanation: "-p shows that priority and every more serious one, numbers 0 to 4 here. -p warning..warning shows warning alone."
+explain: "-p shows that priority and every more serious one, numbers 0 to 4 here. -p warning..warning shows warning alone."
 ```
 
 ```quiz
@@ -445,7 +445,7 @@ options:
   - text: "journalctl -g disk"
     correct: true
   - "Both"
-explanation: "A pattern all in small letters matches either case. One with a capital matches as written, so DISK misses Disk. --case-sensitive=no matches either way."
+explain: "A pattern all in small letters matches either case. One with a capital matches as written, so DISK misses Disk. --case-sensitive=no matches either way."
 ```
 
 ```quiz
@@ -456,7 +456,7 @@ options:
   - text: "3, job.sh's status"
     correct: true
   - "Nothing: systemd-cat sends echo's output to the journal too"
-explanation: "systemd-cat runs the command and exits with its status. In ./job.sh | systemd-cat -t job the status would be systemd-cat's, and only the standard output would be logged."
+explain: "systemd-cat runs the command and exits with its status. In ./job.sh | systemd-cat -t job the status would be systemd-cat's, and only the standard output would be logged."
 ```
 
 ```mistakes

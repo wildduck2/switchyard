@@ -587,7 +587,7 @@ options:
     correct: true
   - "5200"
   - "An error: fields must be listed in order"
-explanation: "cut prints the fields it keeps in the order they are in the line, whatever order -f lists them in. To swap them, cut each into its own file and paste them back in the order you want, or use awk."
+explain: "cut prints the fields it keeps in the order they are in the line, whatever order -f lists them in. To swap them, cut each into its own file and paste them back in the order you want, or use awk."
 ```
 
 ```quiz
@@ -599,7 +599,7 @@ options:
     correct: true
   - "Use paste instead, which does the same job"
   - "Give the larger file first"
-explanation: "join reads both files once, top to bottom, side by side, and can only pair them when both are in the order sort gives on the key. paste pairs lines by position and never looks at a key."
+explain: "join reads both files once, top to bottom, side by side, and can only pair them when both are in the order sort gives on the key. paste pairs lines by position and never looks at a key."
 ```
 
 ```quiz
@@ -611,7 +611,7 @@ options:
   - "ana, then ben, then cai, each on its own line followed by a comma"
   - "ana, ben and cai on one line, with tabs between them"
   - "Nothing: paste needs two files"
-explanation: "-s pastes all of a file's lines into one line, and -d , puts a comma between them instead of a tab."
+explain: "-s pastes all of a file's lines into one line, and -d , puts a comma between them instead of a tab."
 ```
 
 ```quiz
@@ -623,7 +623,7 @@ options:
     correct: true
   - "The pattern did not match, so csplit wrote nothing"
   - "'{*}' adds an extra empty piece at the start"
-explanation: "csplit cuts just before each matching line, so the lines before the first match are a piece of their own, empty here. -z leaves empty pieces out."
+explain: "csplit cuts just before each matching line, so the lines before the first match are a piece of their own, empty here. -z leaves empty pieces out."
 ```
 
 ```mistakes

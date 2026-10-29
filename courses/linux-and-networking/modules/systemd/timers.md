@@ -451,7 +451,7 @@ options:
   - "Nothing, until `Unit=` names one"
   - "`timers.target`"
   - "Every service whose name starts with `backup`"
-explanation: "A timer starts the unit of its own name with `.service`. `Unit=` in `[Timer]` names another. A timer whose unit does not exist fails to start."
+explain: "A timer starts the unit of its own name with `.service`. `Unit=` in `[Timer]` names another. A timer whose unit does not exist fails to start."
 ```
 
 ```quiz
@@ -463,7 +463,7 @@ options:
   - "Every day at 00:15"
   - "Fifteen minutes after each run, every day"
   - "Once, fifteen minutes after the timer is enabled"
-explanation: "Both count from an event: `OnBootSec=` from the boot, `OnUnitActiveSec=` from when the service last started. Neither knows the time of day; that is `OnCalendar=`."
+explain: "Both count from an event: `OnBootSec=` from the boot, `OnUnitActiveSec=` from when the service last started. Neither knows the time of day; that is `OnCalendar=`."
 ```
 
 ```quiz
@@ -475,7 +475,7 @@ options:
   - "`0 9 * * 1-5`"
   - "`*-*-* 09:00 Mon..Fri`"
   - "`weekdays 09:00`"
-explanation: "The day of the week comes first, then the date, then the time, and the date may be left out. `0 9 * * 1-5` is cron's form, and it does not parse. `systemd-analyze calendar` says which do."
+explain: "The day of the week comes first, then the date, then the time, and the date may be left out. `0 9 * * 1-5` is cron's form, and it does not parse. `systemd-analyze calendar` says which do."
 ```
 
 ```quiz
@@ -487,7 +487,7 @@ options:
   - "At 02:30 the next night, as if nothing were missed"
   - "Never: a missed run is dropped"
   - "At 08:00, and again at 02:30 the night after to make up for it"
-explanation: "`Persistent=` keeps the time of the last run in `/var/lib/systemd/timers/`, and a timer that finds a run missed since then starts the service at once. Without it, the backup waits for the next 02:30."
+explain: "`Persistent=` keeps the time of the last run in `/var/lib/systemd/timers/`, and a timer that finds a run missed since then starts the service at once. Without it, the backup waits for the next 02:30."
 ```
 
 ```quiz
@@ -499,7 +499,7 @@ options:
   - "The machine was busy, and the service waited for a free CPU"
   - "`RandomizedDelaySec=` is 41 seconds by default"
   - "The clock was 41 seconds wrong"
-explanation: "systemd puts timers due in the same minute together, so the machine wakes once for them. `AccuracySec=1s` makes it go off within a second; `RandomizedDelaySec=` adds a random delay, and is 0 unless set."
+explain: "systemd puts timers due in the same minute together, so the machine wakes once for them. `AccuracySec=1s` makes it go off within a second; `RandomizedDelaySec=` adds a random delay, and is 0 unless set."
 ```
 
 ```quiz
@@ -511,7 +511,7 @@ options:
   - "`sudo systemctl enable --now backup.service`"
   - "`sudo systemctl start backup.timer`"
   - "`sudo systemctl enable backup.service backup.timer`"
-explanation: "The timer is what starts at boot, from `WantedBy=timers.target`, and it starts the service on time. An enabled service would also run once at every boot, and a timer that is only started is gone at the next."
+explain: "The timer is what starts at boot, from `WantedBy=timers.target`, and it starts the service on time. An enabled service would also run once at every boot, and a timer that is only started is gone at the next."
 ```
 
 ```task
