@@ -1,0 +1,1602 @@
+id: client-authentication-exam
+title: "[[client-authentication]] exam: the file, the methods, and reading the refusal"
+intro: |
+  Questions on the file the server reads from the top and stops at, on the six record types and the four fields a record compares, on verifiers and the three password methods, on the methods that ask the kernel or a certificate instead, on the second file that translates a name, on the four methods that hand the decision to something outside the cluster, on turning encryption on and keeping it on, on the one method whose code the server does not ship, and on reading a refusal from the two sentences it produces. Fifteen drawn per attempt.
+
+  The practical part asks you to build clusters of your own and prove which record decided a connection, to make a password method refuse in four different ways, to translate a name with a map, and to read the log and the client error for every group of failure.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-ca-hba-first-match
+    question: "The server has found a record whose type, database, user and address all match the connection. What happens to the records below it?"
+    options:
+      - text: Nothing. The method on the matched record is the only one tried
+        correct: true
+      - They are tried in turn until one of them accepts the connection
+      - They are tried only if the matched record uses a password method
+      - The server takes the most specific of all the matching records
+    explain: "First match wins, which is why a broad record above a narrow one makes the narrow one unreachable and nothing warns about it."
+  - id: e-ca-hba-unreachable
+    question: "A record that would let a client in sits below a broader record that also matches. What does the server say about it?"
+    options:
+      - text: Nothing at all, in the view or in the log
+        correct: true
+      - It reports an error on that line when the file is read
+      - It logs a warning naming both line numbers at every reload
+      - It reorders the file so that the narrower record is tried first
+    explain: "An unreachable record is perfectly valid, so neither the view nor the log has anything to report."
+  - id: e-ca-hba-six-types
+    question: "How many record types does the file format have, and what distinguishes most of them?"
+    options:
+      - text: Six, one for the socket and five for TCP that differ in what they demand about encryption
+        correct: true
+      - Three, being local, host and hostssl
+      - Six, one per authentication method family
+      - Four, with one type per address family
+    explain: "The socket type is local, and host, hostssl, hostnossl, hostgssenc and hostnogssenc are the TCP five."
+  - id: e-ca-hba-hostssl-off
+    question: "A hostssl record is in the file on a server whose ssl setting is off. What does the server do with it?"
+    options:
+      - text: Rejects the line as a rule and says so in the view and in the log
+        correct: true
+      - Accepts it, and the record simply never matches anything
+      - Accepts it and treats it as a host record
+      - Refuses to start until the record is removed
+    explain: "A record that cannot match anything is reported rather than silently kept, because keeping it would hide a configuration mistake."
+  - id: e-ca-hba-replication-keyword
+    question: "Which connections does the replication keyword in the database field match?"
+    options:
+      - text: Only a physical replication connection, which the keyword all does not cover
+        correct: true
+      - Every replication connection, physical and logical alike
+      - Only a logical replication connection
+      - Any connection from a role with the replication attribute
+    explain: "A logical replication connection asks for a named database, so it is an ordinary connection as far as this file is concerned."
+  - id: e-ca-hba-user-file
+    question: "A record names a user file with an at sign in front of it. What does the view show in the user column?"
+    options:
+      - text: The expanded contents of the file, so the list can be checked without reading it
+        correct: true
+      - The file name as it was written in the record
+      - The at sign alone, since the list is resolved per connection
+      - An error, because a file is only valid in the database field
+    explain: "That expansion is the reason the view is the honest reading of a record rather than the file text."
+  - id: e-ca-hba-cidr-expansion
+    question: "Which field of a record is worth checking in the view rather than by eye in the file?"
+    options:
+      - text: The address, because the view prints the netmask the prefix length expanded to
+        correct: true
+      - The method, because the view prints its full name
+      - The database, because the view resolves sameuser
+      - The user, because the view resolves group membership
+    explain: "A prefix length one digit out is invisible in the file and obvious as a netmask."
+  - id: e-ca-hba-samehost
+    question: "What is stored for the keywords samehost and samenet in the address field?"
+    options:
+      - text: The keyword as written, because it depends on the machine's own interfaces when a connection arrives
+        correct: true
+      - The list of addresses they expanded to when the file was read
+      - A netmask computed at the last reload
+      - Nothing, because both keywords are resolved into ordinary records
+    explain: "Both are evaluated per connection, so a machine that gains an interface changes what they match without a reload."
+  - id: e-ca-hba-two-refusals
+    question: "What is the difference between the refusal that names an entry and the refusal that says the file rejects the connection?"
+    options:
+      - text: The first means nothing matched, the second means a reject record matched
+        correct: true
+      - The first is for TCP and the second for socket connections
+      - The first comes from the server and the second from the client
+      - The first means the file is unreadable and the second means it is invalid
+    explain: "One repair adds a record and the other finds the record that is already there."
+  - id: e-ca-hba-no-entry-fields
+    question: "What does the no entry message name?"
+    options:
+      - text: The host, the user, the database and the encryption state
+        correct: true
+      - The host and the user only, to avoid naming databases to a stranger
+      - The line number the server stopped reading at
+      - The method the server would have used
+    explain: "Those four are exactly the fields of the record you are missing, which is why the message is the specification for the line to write."
+  - id: e-ca-hba-local-vs-host
+    question: "A client connects to 127.0.0.1 on the server's own machine. Which record type can match it?"
+    options:
+      - text: A host type record, because the connection is TCP whatever the address is
+        correct: true
+      - The local type, because the client and server are on one machine
+      - Either, since the server treats loopback TCP as a socket connection
+      - Neither, because loopback connections bypass the file
+    explain: "A socket connection prints itself as a bracketed word rather than an address, and the local type matches only that."
+  - id: e-ca-hba-line-vs-rule
+    question: "A log line names line three of the file. How does that relate to the rule numbers in the view?"
+    options:
+      - text: Line numbers count comments and blank lines, rule numbers do not
+        correct: true
+      - They are the same number, since every line is a rule
+      - Rule numbers count comments and line numbers do not
+      - Line numbers restart in every included file and rule numbers do too
+    explain: "Rule numbers skip what is not a record, so the two diverge as soon as the file has a comment in it."
+  - id: e-ca-hba-include-order
+    question: "Where in the sequence do the records of an included file sit?"
+    options:
+      - text: Where the include directive is, so position in the parent file decides
+        correct: true
+      - At the end, after every record in the parent file
+      - At the start, before every record in the parent file
+      - In rule number order across all files, sorted by file name
+    explain: "That makes an include as capable of shadowing a later record as any record written in place."
+  - id: e-ca-hba-parse-error
+    question: "A reload is issued and one record in the file has a syntax error. What is deciding connections afterwards?"
+    options:
+      - text: The rules that were in force before the reload, with one line in the log saying the file was not reloaded
+        correct: true
+      - The records that parsed, with the bad one skipped
+      - Nothing, because the server refuses every connection until the file is fixed
+      - The default rules the cluster was created with
+    explain: "The file is accepted or rejected whole, and the only sign is that log line, which is why a reload with no log read is a reload nobody checked."
+  - id: e-ca-hba-view-parses
+    question: "Why can the view that parses the file disagree with what the server is using?"
+    options:
+      - text: It parses the file when it is queried, rather than reporting the rules in force
+        correct: true
+      - It caches the file from the last successful reload
+      - It reads the file only at server start
+      - It reports the rules in force and cannot disagree
+    explain: "That is what makes the view useful for finding an error and useless for answering which rules are deciding."
+  - id: e-ca-hba-file-mode
+    question: "What does the server check about the mode of pg_hba.conf?"
+    options:
+      - text: Nothing, so protecting the file is the operating system's job
+        correct: true
+      - That it is not readable by anybody but the server account
+      - That it is not writable by a group
+      - That it matches the mode of the data directory
+    explain: "A record in search and bind mode holds a service account password in the clear, which is the reason that silence matters."
+  - id: e-ca-pw-verifier-stored
+    question: "What does the cluster store when a role is given a password?"
+    options:
+      - text: A verifier, whose kind is decided by password_encryption at the time it is made
+        correct: true
+      - The password, encrypted with the cluster's own key
+      - A hash of the password with no salt, so that two roles with one password match
+      - Nothing, because the password is checked against the operating system
+    explain: "The password itself is never stored, which is why there is no way to read one back out of a cluster."
+  - id: e-ca-pw-scram-shape
+    question: "What is in the first field of a SCRAM verifier?"
+    options:
+      - text: The algorithm name and the iteration count
+        correct: true
+      - The salt, in base sixty four
+      - The length of the stored key
+      - The time the password was set
+    explain: "The two keys and the random salt follow it, and the whole thing is a hundred and thirty three characters at the default count."
+  - id: e-ca-pw-where-verifier
+    question: "Which catalog holds the verifier, and what does the other one show?"
+    options:
+      - text: pg_authid holds it, and pg_roles shows a row of asterisks instead
+        correct: true
+      - pg_roles holds it, and pg_authid is a view over it
+      - pg_shadow holds it, and both others show asterisks
+      - Both hold it, and only a superuser can read either
+    explain: "Only a superuser can read the real thing, which is why an audit query is a read of pg_authid."
+  - id: e-ca-pw-md5-under-scram
+    question: "A role whose verifier is md5 connects against a scram-sha-256 record. What happens?"
+    options:
+      - text: It cannot authenticate at all, and the log detail says the role has no valid SCRAM secret
+        correct: true
+      - The server falls back to an md5 exchange for that role
+      - The password is accepted and the verifier is rewritten as SCRAM
+      - The connection succeeds with a warning in the log
+    explain: "The record names a mechanism the stored verifier cannot perform, so there is nothing to fall back to."
+  - id: e-ca-pw-md5-method
+    question: "What does the md5 method do when the role's verifier is a SCRAM one?"
+    options:
+      - text: Quietly performs a SCRAM exchange instead
+        correct: true
+      - Refuses the connection, because the verifier is the wrong kind
+      - Sends the password as text, since md5 cannot be computed
+      - Rewrites the verifier as md5 and then proceeds
+    explain: "Which is why the md5 method hides an unmigrated cluster rather than exposing one."
+  - id: e-ca-pw-password-method
+    question: "What is the one thing to know about the password method?"
+    options:
+      - text: It sends the password as text, so it is the method never to use without TLS
+        correct: true
+      - It is a synonym for scram-sha-256 in this version
+      - It works only with an md5 verifier
+      - It hashes the password on the client before sending it
+    explain: "It does work with either verifier, which is its only advantage and not nearly enough of one."
+  - id: e-ca-pw-one-sentence
+    question: "Four different things are wrong with four roles, and all four get the same client sentence. Where is the difference?"
+    options:
+      - text: In a detail line in the server log, which also quotes the record that was used
+        correct: true
+      - In the five digit code the client receives
+      - In the client sentence, which names the reason in its last clause
+      - Nowhere, because the server does not distinguish them
+    explain: "No password, an md5 verifier under a SCRAM record, a wrong password and an expired password are four failures with one client error between them."
+  - id: e-ca-pw-scram-iterations
+    question: "When is scram_iterations applied?"
+    options:
+      - text: When a verifier is made, so changing it affects only new passwords
+        correct: true
+      - At every authentication, so changing it affects every role at once
+      - At the next reload, which rewrites every verifier
+      - Only at initdb time, and it cannot be changed afterwards
+    explain: "A cluster can therefore hold verifiers at several counts at once, each carrying its own in its first field."
+  - id: e-ca-pw-iterations-trade
+    question: "What is the trade in raising the iteration count?"
+    options:
+      - text: An offline attack gets proportionally dearer and so does every connection
+        correct: true
+      - The verifier gets longer and the exchange gets shorter
+      - Older clients can no longer authenticate
+      - Nothing, because the count is only advisory
+    explain: "A good trade for long lived connections and a poor one for a pool that opens a connection per request."
+  - id: e-ca-pw-plaintext-in-log
+    question: "Why is an alter role with a plaintext password a hazard?"
+    options:
+      - text: The statement text, and so the password, can end up in the log
+        correct: true
+      - The password is stored unhashed until the next reload
+      - The password is sent to every standby in the clear
+      - The statement is refused unless password_encryption is set to plain
+    explain: "The same statement accepts a complete verifier in place of a password, which is how the plaintext stays on the client."
+  - id: e-ca-pw-valid-until
+    question: "A role's valid until date passes while it has an open session. What happens?"
+    options:
+      - text: New connections are refused and the open session carries on
+        correct: true
+      - The open session is terminated at the next statement
+      - Nothing until the next reload
+      - The role is dropped
+    explain: "The client sees only the ordinary password failure, and the reason is in the log detail."
+  - id: e-ca-pw-passfile-mode
+    question: "A password file is readable by other users on the machine. What does the client do?"
+    options:
+      - text: Ignores the file, with a warning before the error that looks like the real problem
+        correct: true
+      - Refuses to start at all
+      - Reads it anyway and warns once per connection
+      - Rewrites its mode and continues
+    explain: "The warning comes first and the useless error second, which is the wrong way round for anybody reading quickly."
+  - id: e-ca-pw-require-auth
+    question: "What does the require_auth connection parameter do?"
+    options:
+      - text: Lets the client refuse a method the server asks for
+        correct: true
+      - Tells the server which method to choose for this connection
+      - Overrides the record in pg_hba.conf for this role
+      - Requires that the connection be encrypted
+    explain: "The negated form is the one worth putting in an application's connection string, since it names what must never happen."
+  - id: e-ca-pw-channel-binding
+    question: "Why does channel_binding set to require need TLS?"
+    options:
+      - text: Without encryption there is no channel to bind the exchange to
+        correct: true
+      - Because the binding data is sent in the certificate
+      - Because the server only offers binding over the direct negotiation path
+      - It does not. It works on a Unix socket too
+    explain: "The point of binding is to tie the authentication exchange to this particular encrypted channel."
+  - id: e-ca-pw-mysql-plugin-column
+    question: "Why can the method and the verifier never disagree on a MySQL account?"
+    options:
+      - text: The method lives in the account beside the verifier, and changing one rewrites the other
+        correct: true
+      - MySQL stores only one kind of verifier
+      - MySQL checks them against each other at every connection
+      - MySQL has no verifier, only a plugin name
+    explain: "Which is the whole difference from a record naming a method and a catalog holding a verifier that may not suit it."
+  - id: e-ca-pw-mysql-native-disabled
+    question: "What happens when a MySQL account is created with mysql_native_password in this version?"
+    options:
+      - text: It fails with an error about the plugin, because the plugin is disabled rather than merely deprecated
+        correct: true
+      - It succeeds with a deprecation warning
+      - It succeeds and the account is created with the caching plugin instead
+      - It succeeds and the account cannot connect
+    explain: "Disabled is a stronger state than deprecated, and the error is about the plugin rather than about syntax."
+  - id: e-ca-pw-mysql-expired
+    question: "What can a MySQL account with an expired password do?"
+    options:
+      - text: Connect into a state where the only permitted statement sets a new password
+        correct: true
+      - Nothing. The connection is refused outright
+      - Everything, with a warning
+      - Only read, until the password is changed
+    explain: "Postgres has no equivalent, where an expired password is an ordinary refusal."
+  - id: e-ca-pw-mysql-dual
+    question: "What does holding two passwords on a MySQL account make possible?"
+    options:
+      - text: A rotation across a fleet of clients without a maintenance window
+        correct: true
+      - Two roles sharing one account
+      - A password that expires without locking the account
+      - An account that accepts either of two plugins
+    explain: "The old password keeps working while the clients are updated one at a time."
+  - id: e-ca-pw-sqlite-nothing
+    question: "What protects a SQLite database from being read by another program on the machine?"
+    options:
+      - text: The file's mode and owner, since there is no pragma for a key
+        correct: true
+      - The pragma that sets a key, which the library always provides
+      - A hash of the schema stored in the file header
+      - Nothing. Any program can read any SQLite file
+    explain: "No pragma for a key and no function for hashing, which puts the whole question in the file system."
+  - id: e-ca-pi-peer-compares
+    question: "What does the peer method compare?"
+    options:
+      - text: The operating system user on the other end of the socket with the role name asked for
+        correct: true
+      - A password held by the operating system with the one the client sent
+      - The client's address with the address field of the record
+      - The name in the client's certificate with the role name asked for
+    explain: "The kernel attaches those credentials to the socket, and the client cannot forge them because the client did not write them."
+  - id: e-ca-pi-peer-strength
+    question: "Why is peer the strongest method available for a local connection?"
+    options:
+      - text: Nothing is stored and nothing is sent, so there is nothing to steal or replay
+        correct: true
+      - It uses a longer hash than SCRAM does
+      - It checks the password against the operating system's own file
+      - It requires encryption, which the socket provides
+    explain: "Which is also why it is unavailable for any other kind of connection."
+  - id: e-ca-pi-peer-host
+    question: "A peer record is written on a host line. What does the server do?"
+    options:
+      - text: Refuses the line as a rule, because socket credentials are not a property of a TCP connection
+        correct: true
+      - Accepts it and treats it as ident
+      - Accepts it, and it matches only connections from the loopback address
+      - Accepts it and compares the operating system user of the client machine
+    explain: "The row in the view has an error and no rule number, and the other records are numbered as though it were not there."
+  - id: e-ca-pi-ident-local
+    question: "A local record names ident as its method. What does the server do?"
+    options:
+      - text: Treats it as peer, and the view reports peer to tell you so
+        correct: true
+      - Refuses it, the way it refuses peer on a host line
+      - Asks a daemon on the local machine on port one hundred and thirteen
+      - Accepts it and fails every connection, since no ident service is running
+    explain: "It is the one place in the file where the method the server will use is not the method the field names."
+  - id: e-ca-pi-ident-tcp
+    question: "What does an ident record do over TCP, and what does that cost?"
+    options:
+      - text: Asks a daemon on the client's machine who owns the connection, which means trusting a machine you do not administer
+        correct: true
+      - Asks the kernel for the remote user, which only works on the same machine
+      - Reads the user name out of the startup packet, which the client chose
+      - Asks the directory named in the record, which has to be reachable
+    explain: "The answer is as trustworthy as the machine that gave it, which is why the method is rare on anything but a controlled network."
+  - id: e-ca-pi-peer-failure-wording
+    question: "What is in a peer failure, and what is not?"
+    options:
+      - text: The method is named and no password is mentioned, and a role that does not exist gives the same sentence as a role that does not match
+        correct: true
+      - The operating system user is named in the client error
+      - The role is named and the method is not
+      - The failure mentions a password, because peer falls back to one
+    explain: "The two cases being one sentence is the same reticence the password methods showed, for the same reason."
+  - id: e-ca-pi-sslmode-require
+    question: "A client connects with sslmode set to require. What has it verified?"
+    options:
+      - text: Nothing beyond that the connection is encrypted
+        correct: true
+      - That the certificate was signed by an authority it trusts
+      - That the certificate names the host it asked for
+      - That the server accepted its own certificate as well
+    explain: "It stops somebody reading the connection and does nothing whatever about somebody answering it."
+  - id: e-ca-pi-verify-full-client
+    question: "A server certificate names localhost and a client connects to the loopback address with sslmode set to verify-full. Where does the refusal come from?"
+    options:
+      - text: The client library, before the server was asked to authenticate anything
+        correct: true
+      - The server, which compared its own certificate with the address
+      - The record in pg_hba.conf, which did not match
+      - The certificate authority, asked whether the name was valid
+    explain: "An address is not a name, and the error appears nowhere in the server log."
+  - id: e-ca-pi-cert-checks
+    question: "What does the cert method check?"
+    options:
+      - text: That the certificate was signed by the authority file, and that its subject is the role name asked for
+        correct: true
+      - Only that the certificate was signed by the authority file
+      - That the certificate's subject exists as a role in the cluster
+      - That the certificate holds a password matching the role's verifier
+    explain: "It is the peer comparison with a certificate authority in place of the kernel."
+  - id: e-ca-pi-cert-record-type
+    question: "Which record types can carry the cert method?"
+    options:
+      - text: Only the type that requires encryption, since a client certificate needs a TLS handshake
+        correct: true
+      - Any TCP type, but not the socket type
+      - Any type at all
+      - Only the socket type, like peer
+    explain: "It is an error on both the socket type and the plain TCP type, for the same reason peer is an error on a TCP type."
+  - id: e-ca-pi-no-cert-no-detail
+    question: "Which of these failures leaves no detail line in the log?"
+    options:
+      - text: A connection with no client certificate against a cert record
+        correct: true
+      - A certificate whose subject is not the role asked for
+      - A peer connection whose operating system user does not match
+      - A wrong password against a scram-sha-256 record
+    explain: "The record demanded a certificate and there was not one, so the failure happened before the method was reached and there is no record to quote."
+  - id: e-ca-pi-clientcert-is-option
+    question: "What is clientcert?"
+    options:
+      - text: An option on another method, whose stronger value adds the cert comparison to it
+        correct: true
+      - A method in its own right, like cert
+      - A setting in postgresql.conf naming the authority file
+      - A client connection parameter deciding what the client sends
+    explain: "A record that is scram-sha-256 with a full certificate requirement is the one to copy, because neither half is much use on its own."
+  - id: e-ca-pi-clientcert-adds
+    question: "What does clientcert set to verify-full add to a scram-sha-256 record?"
+    options:
+      - text: The certificate subject must also equal the role name, so a password alone is refused
+        correct: true
+      - It replaces the password check with a certificate check
+      - It makes the client verify the server's certificate fully
+      - It requires the connection to be encrypted
+    explain: "The requirement for encryption comes from the record type, which is why the option is only valid on a record that has it."
+  - id: e-ca-pi-mysql-require-x509
+    question: "A MySQL account carries a certificate requirement and a client connects without one. What does the client see?"
+    options:
+      - text: The ordinary access denied error, with no mention of a certificate
+        correct: true
+      - An error naming the requirement that failed
+      - An error about the authentication plugin
+      - A successful connection in a restricted state
+    explain: "The requirement lives in a column of the account, and reading that column is the only way to find out which requirement an account carries."
+  - id: e-ca-pi-mysql-own-ca
+    question: "Why are MySQL connections encrypted on a server nobody configured for it?"
+    options:
+      - text: The server makes itself a certificate authority and a certificate on first start
+        correct: true
+      - MySQL refuses an unencrypted connection by default
+      - The client library encrypts without a certificate at all
+      - The packaging installs a certificate from a public authority
+    explain: "No client can recognise that certificate, since every MySQL server in the world generates one of the same shape."
+  - id: e-ca-pi-sqlite-access
+    question: "What is the whole of SQLite's access control?"
+    options:
+      - text: The owner and mode of the file
+        correct: true
+      - A pragma naming an authority file
+      - A key set by the application at open time
+      - The directory's own access list, which the engine reads
+    explain: "There is no connection to encrypt and no name to compare, so the question moves entirely into the file system."
+  - id: e-ca-um-why-the-file
+    question: "What problem does pg_ident.conf solve?"
+    options:
+      - text: The methods that compare a name compare it for equality, and the name outside the database is rarely equal to the one inside it
+        correct: true
+      - It holds the passwords for roles that have none in the catalog
+      - It decides which databases a role may connect to
+      - It lists the operating system users permitted to run the server
+    explain: "Three of the methods in this module compare a name, and a map is how that name is translated."
+  - id: e-ca-um-three-fields
+    question: "What are the three fields of an entry in pg_ident.conf?"
+    options:
+      - text: The name of the map, the external name, and the role name
+        correct: true
+      - The name of the map, the role name, and the method
+      - The external name, the role name, and the database
+      - The record number, the external name, and the role name
+    explain: "A record opts into a map by naming it in an option, which is why the map name is the first field."
+  - id: e-ca-um-replaces
+    question: "What does attaching a map to a peer record do to the comparison the method would have made?"
+    options:
+      - text: Replaces it, so only the pairs in the map are permitted
+        correct: true
+      - Adds to it, so the role of the same name still works
+      - Tries the map first and falls back to the name comparison
+      - Nothing, unless the two names differ
+    explain: "A map with one entry takes away every identity it does not mention, which is why a real map file often has a line mapping a name to itself."
+  - id: e-ca-um-every-entry
+    question: "Two entries share a map name and name different roles. What happens?"
+    options:
+      - text: Both are permitted, because every entry whose map name matches is tried
+        correct: true
+      - The first wins and the second is unreachable
+      - The file is rejected for a duplicate map name
+      - The last wins, since the file is read from the top
+    explain: "This file is a set of pairs and not a sequence, so nothing in it can be shadowed, which is the opposite of the habit the other file teaches."
+  - id: e-ca-um-log-line
+    question: "Where do the map name, the role asked for and the name authenticated as appear together?"
+    options:
+      - text: In a LOG line in the server log, written before the failure
+        correct: true
+      - In the client error, which names all three
+      - In the view that parses the map file
+      - In the detail line that quotes the record
+    explain: "It is the only place all three appear together, which makes it the line to look for when a map is refusing a connection."
+  - id: e-ca-um-view-privilege
+    question: "Who may read the view that parses pg_ident.conf?"
+    options:
+      - text: A superuser, or a role granted pg_read_all_settings
+        correct: true
+      - Any role that may connect to the cluster
+      - Only a role with the replication attribute
+      - Only the operating system account that owns the data directory
+    explain: "The same restriction applies to the view for the other file, which is why a probe reads both as a superuser."
+  - id: e-ca-um-plus-and-all
+    question: "What do a leading plus in the third field and the bare keyword all mean?"
+    options:
+      - text: The plus permits any member of that group, and all permits every role
+        correct: true
+      - The plus permits the group itself and all permits every database
+      - The plus is a comment marker and all is a role name
+      - The plus requires membership and all requires a password
+    explain: "Quoted, all is an ordinary role name that nothing is called, and the view prints the same four characters either way."
+  - id: e-ca-um-all-second-field
+    question: "What does all mean in the second field of an entry?"
+    options:
+      - text: An external name matched as text, because the keyword belongs to the third field only
+        correct: true
+      - Every external name, as it does in the third field
+      - Every operating system user on the machine
+      - Nothing. The second field may not hold that word
+    explain: "The second field is matched exactly, case included, unless it begins with a slash."
+  - id: e-ca-um-regex
+    question: "When is the second field a regular expression, and what may the third field then hold?"
+    options:
+      - text: When it begins with a slash, and the third field may then refer to the first captured group
+        correct: true
+      - When it contains a star, and the third field may hold a star too
+      - Always, since every field is an expression
+      - When the record's option says so, and the third field holds a group number
+    explain: "An entry capturing the part before the domain is the version of this file most deployments using certificates have."
+  - id: e-ca-um-dangling-reference
+    question: "A third field refers to a captured group and the second field is not an expression. What does the view report?"
+    options:
+      - text: No error, because the reference is treated as an ordinary role name
+        correct: true
+      - An error about a reference with nothing to refer to
+      - An error from the regular expression engine
+      - An error saying a field is missing
+    explain: "An empty error column means the line was understood, not that it will work, which is the limit of what that view can tell you."
+  - id: e-ca-um-bad-regex
+    question: "Who reports a malformed regular expression in the second field?"
+    options:
+      - text: The regular expression engine, when the file is read
+        correct: true
+      - The method, at the first connection that would have used it
+      - Nobody. The line is skipped
+      - The client library, which compiles the expression
+    explain: "A line with a field missing says so in as many words instead, which is a different error from a different part of the server."
+  - id: e-ca-um-six-methods
+    question: "On which methods is the option that attaches a map valid?"
+    options:
+      - text: The six where the name the client proves is not already a role name
+        correct: true
+      - Every method in the file format
+      - Only peer and cert
+      - Only the methods that hand the decision to something outside the cluster
+    explain: "A method that proves nothing has no name to translate, and one that proves the role name itself has no need to."
+  - id: e-ca-um-ldap-no-map
+    question: "Why can an LDAP record not name a map?"
+    options:
+      - text: Its name translation is the prefix and suffix, or the search attribute and base, written in the record itself
+        correct: true
+      - Because a directory already returns a role name
+      - Because the map file cannot hold a name with a comma in it
+      - It can. The option is valid on every external method
+    explain: "When a deployment needs the role name to be something other than what the person types, the answer there is a search filter."
+  - id: e-ca-um-include-relative
+    question: "How does an include directive in the map file resolve a relative path?"
+    options:
+      - text: Against the directory of the file holding the directive
+        correct: true
+      - Against the data directory
+      - Against the current directory of the server process
+      - Against the directory named in the configuration file setting
+    explain: "The entries then run as one sequence across every included file, which for this file means one set of pairs."
+  - id: e-ca-um-parse-failure
+    question: "A parse failure anywhere in the map file is found at reload. What is deciding connections afterwards?"
+    options:
+      - text: The mappings that were already in force
+        correct: true
+      - No mappings at all, so every mapped record refuses
+      - The entries that parsed, with the bad one skipped
+      - The entries of the included files only
+    explain: "Which is why the connections, and not the view, are the only reliable answer to which mappings are deciding."
+  - id: e-ca-um-what-is-matched
+    question: "What does a map match against?"
+    options:
+      - text: Whatever the method proved, so an operating system user for peer and the certificate subject for cert
+        correct: true
+      - The user name in the startup packet, always
+      - The role name the client asked for
+      - The address the connection arrived from
+    explain: "The map is a translation of the proven name, which is why it is only valid on the methods that prove one."
+  - id: e-ca-um-mysql-no-file
+    question: "Where does MySQL put the external name?"
+    options:
+      - text: In a clause of the account, so there is one place to look and one statement per account
+        correct: true
+      - In a file of pairs beside its configuration
+      - In a column of a system table that is not writable
+      - Nowhere. MySQL has no external names
+    explain: "The same shape of difference this module keeps finding, with the policy in the account rather than in a record and a file."
+  - id: e-ca-ex-build-vs-typo
+    question: "What is the difference between a misspelled method and a method this build does not have?"
+    options:
+      - text: One is no method at all, and the other is a real method the server cannot carry out, with its own wording
+        correct: true
+      - Both give the same error, since the server compares against one list
+      - A missing build option is a warning rather than an error
+      - A missing build option makes the line parse with no rule number
+    explain: "Neither line parses, so neither is a rule, but only one of the two is fixed by editing the word."
+  - id: e-ca-ex-no-settings
+    question: "How many settings does the server have for LDAP, RADIUS and PAM between them?"
+    options:
+      - text: None. Everything those methods need is written in the record as an option
+        correct: true
+      - One each, naming the server to contact
+      - Three, matching the three Kerberos settings
+      - Ten, one per option the records accept
+    explain: "A directory is a property of a network and a record is already a statement about a network, which makes the record the sensible place for it."
+  - id: e-ca-ex-where-options-visible
+    question: "Where are a record's options visible?"
+    options:
+      - text: In the view that parses the file, as an array, and nowhere else
+        correct: true
+      - In pg_settings, one row per option
+      - In the server log at every reload
+      - In the catalog, beside the role they apply to
+    explain: "Which is why most of the work with these methods is done by reading that array."
+  - id: e-ca-ex-no-password-needed
+    question: "What does a role authenticated by a directory need in the cluster?"
+    options:
+      - text: To exist and to have login, and preferably no password at all
+        correct: true
+      - A verifier of the right kind for the directory's hash
+      - A password matching the one in the directory
+      - Membership in a group named in the record
+    explain: "None of the four methods looks at the stored verifier, and a password nobody uses is a password nobody rotates."
+  - id: e-ca-ex-two-modes
+    question: "What are LDAP's two modes, and how many operations does each cost?"
+    options:
+      - text: Simple bind is one bind, and search and bind is a bind, a search and a bind
+        correct: true
+      - Simple bind is two binds and search and bind is one
+      - Both are one bind, differing only in the port
+      - Simple bind is a search and search and bind is a bind
+    explain: "The extra cost buys not having to know the shape of the entry names, and every connection pays it."
+  - id: e-ca-ex-simple-bind-options
+    question: "How does simple bind work out which entry to bind as?"
+    options:
+      - text: It drops the role name between something in front and something behind, both written in the record
+        correct: true
+      - It searches the directory for an entry whose attribute equals the role name
+      - It asks the directory to resolve the role name
+      - It uses the role name unchanged as the entry name
+    explain: "Which is one round trip and no configuration on the directory's side, at the cost of knowing the shape of the names in advance."
+  - id: e-ca-ex-service-account-password
+    question: "Why is the service account's password visible in the clear in the view?"
+    options:
+      - text: Because it is in the file in the clear and has to be, which is why the file's mode matters
+        correct: true
+      - Because the view decrypts it for a superuser
+      - Because the password has already been used and is no longer secret
+      - It is not. The view masks it with asterisks
+    explain: "It is the one piece of information in that file that is a secret, and the server checks nothing about the mode."
+  - id: e-ca-ex-both-modes
+    question: "A record is written with the options of both LDAP modes. What happens?"
+    options:
+      - text: The server refuses the line rather than guessing which mode was meant
+        correct: true
+      - The search mode wins, because it is more specific
+      - The simple mode wins, because it is cheaper
+      - Both are tried in turn
+    explain: "If what you want is a prefix and a base, what you actually want is a search filter."
+  - id: e-ca-ex-filter-vs-attribute
+    question: "What is the relationship between a search filter and a search attribute?"
+    options:
+      - text: The filter is the general form and replaces the attribute, so the two may not both appear
+        correct: true
+      - The filter narrows what the attribute found
+      - The attribute is required and the filter is optional
+      - They are two names for the same option
+    explain: "A filter with one term is an attribute, and a filter can find an entry whose user identifier or whose mail address is the role name."
+  - id: e-ca-ex-url-expansion
+    question: "What does the server do with an LDAP URL written in a record?"
+    options:
+      - text: Takes it apart into several options, so the view shows what the server understood
+        correct: true
+      - Stores it as one option and resolves it per connection
+      - Rejects it, since a URL is not valid in a record
+      - Passes it to the client library unchanged
+    explain: "The port comes out of the scheme, which is the same reason the expanded netmask in the other file is worth reading."
+  - id: e-ca-ex-no-tls-plaintext
+    question: "A simple bind record names neither encryption option. What travels to the directory?"
+    options:
+      - text: The client's password, in the clear
+        correct: true
+      - A hash of the password, salted by the directory
+      - Nothing. The server refuses to bind without encryption
+      - The password, encrypted with the shared secret
+    explain: "A simple bind is defined to send the password and let the directory check it, which is the whole reason those two options exist."
+  - id: e-ca-ex-ldap-two-failures
+    question: "Two LDAP failures give the client the same sentence. What distinguishes them in the log?"
+    options:
+      - text: Invalid credentials means a directory considered the bind, and cannot contact means the bind never happened
+        correct: true
+      - One names the method and the other does not
+      - One is a FATAL and the other a LOG
+      - Nothing. Both are identical in the log too
+    explain: "A typo and an outage are the same sentence to the client, and the server log is the only place the difference is written down."
+  - id: e-ca-ex-ldap-wrong-prefix
+    question: "A prefix and suffix that do not suit the directory produce the ordinary client sentence. What is the fix in the log?"
+    options:
+      - text: The log prints the whole entry name that was built, to be compared with what the directory holds
+        correct: true
+      - The log prints the directory's own error code and nothing else
+      - The log names the option that was wrong
+      - Nothing is logged, since the bind never happened
+    explain: "Comparing those two strings is the fix for most LDAP problems that are not network problems."
+  - id: e-ca-ex-gssapi-no-password
+    question: "What does GSSAPI send over the network?"
+    options:
+      - text: No password at all, since the client proves possession of a ticket it got earlier
+        correct: true
+      - The password, encrypted with the server's key
+      - A hash of the password, salted by the realm
+      - The password, but only inside an encrypted channel
+    explain: "That makes it the strongest of the four by a distance and the hardest to set up, because both ends have to be part of a realm first."
+  - id: e-ca-ex-gssapi-two-halves
+    question: "A cluster with no keytab and a client with no ticket both fail. Which half fails first?"
+    options:
+      - text: The client, which gives up before the server is asked for anything
+        correct: true
+      - The server, which has no key to answer with
+      - Both at once, and the client gets both errors
+      - Neither. The connection falls back to a password
+    explain: "A client with no ticket fails the same way against a server with no keytab as against a perfectly configured one."
+  - id: e-ca-ex-radius-secret
+    question: "What does the shared secret protect a RADIUS password from?"
+    options:
+      - text: Somebody watching the network, and not at all from anybody who has the secret
+        correct: true
+      - Everybody, since the password is properly encrypted
+      - Nobody. The password is sent as text
+      - The RADIUS server itself, which never sees the password
+    explain: "Undoing the obscuring is one line of arithmetic for anybody holding the secret, which is why the secret is the whole of RADIUS security."
+  - id: e-ca-ex-radius-lists
+    question: "A RADIUS record names two servers and one secret. Is that valid?"
+    options:
+      - text: Yes. Either one value for every server, or exactly as many as there are servers
+        correct: true
+      - No. Every list must have the same length
+      - Yes, but only if the servers share a port as well
+      - No. A record may name only one server
+    explain: "Two servers with one secret is the common arrangement of a primary and a standby that share a configuration."
+  - id: e-ca-ex-radius-wrong-secret
+    question: "A RADIUS server answers with a signature made from a different secret. What appears in the log?"
+    options:
+      - text: A timeout, because the response was discarded unread and the real one never came
+        correct: true
+      - A line saying the signature did not verify
+      - A line saying the credentials were rejected
+      - Nothing at all
+    explain: "A wrong secret and an unreachable server are indistinguishable from both sides, and both cost three seconds an attempt."
+  - id: e-ca-ex-radius-length
+    question: "What is the limit on a RADIUS password, and why?"
+    options:
+      - text: A hundred and twenty eight characters, because the protocol obscures a password in sixteen byte blocks and the server chains eight
+        correct: true
+      - Sixty four characters, which is the size of the packet
+      - Two hundred and fifty five characters, the size of an attribute
+      - There is no limit, but a long one is slow
+    explain: "Plenty for a password and not plenty for a token, and the server reports it rather than silently truncating."
+  - id: e-ca-ex-pam-quiet
+    question: "A PAM record names a service that does not exist on the machine. Where is the diagnosis?"
+    options:
+      - text: Not in the server log, which says nothing about a missing service, but in the system log where the modules write
+        correct: true
+      - In the server log, which names the missing file
+      - In the view, which checks the service exists when the file is read
+      - In the client error, which names the service
+    explain: "PAM is deliberately quiet about why it refused, which is a security property rather than an oversight."
+  - id: e-ca-ex-pam-not-root
+    question: "Why does a PAM record that looks right still fail on a stock machine?"
+    options:
+      - text: The usual stack checks a password against a file only root may read, and the server does not run as root
+        correct: true
+      - PAM requires a build option this server does not have
+      - PAM cannot be used on a socket record
+      - The service name has to match the cluster name
+    explain: "Which is why PAM on a database server is nearly always pointed at something other than local accounts."
+  - id: e-ca-ex-mysql-commercial
+    question: "Why can this MySQL server not authenticate against a directory?"
+    options:
+      - text: Those plugins belong to the commercial edition, so on a community server they are not there to configure
+        correct: true
+      - They need a configuration file the packaging does not install
+      - They are built in but disabled by the authentication policy
+      - They need the performance schema, which is off
+    explain: "The answer naming the plugin and saying it is not loaded is honest rather than a complaint about syntax."
+  - id: e-ca-tc-reload-not-restart
+    question: "What does turning TLS on require?"
+    options:
+      - text: Writing the settings and reloading, since all of them have the context that a reload satisfies
+        correct: true
+      - A restart, because the listening socket changes
+      - A restart, because the library is loaded at startup
+      - Nothing. It is on by default
+    explain: "The postmaster start time before and after is the same, which is the proof, and the sessions that already existed are untouched."
+  - id: e-ca-tc-existing-sessions
+    question: "TLS is turned on and reloaded. What happens to the sessions that already existed?"
+    options:
+      - text: They stay unencrypted, because what a connection negotiated at its start is what it keeps for its whole life
+        correct: true
+      - They are upgraded at their next statement
+      - They are terminated, and the clients reconnect
+      - They are upgraded only if the client asked for encryption
+    explain: "There is no mechanism for changing the encryption of a connection that is already open."
+  - id: e-ca-tc-hostssl-clause
+    question: "A plain connection meets a hostssl record. What does the error say?"
+    options:
+      - text: The ordinary no entry sentence with one extra clause saying no encryption
+        correct: true
+      - That the record requires TLS and the connection has none
+      - That the certificate could not be verified
+      - That the server does not support encryption
+    explain: "There is no mention of TLS or a certificate anywhere in it, which is the clause people miss while rereading the address."
+  - id: e-ca-tc-four-files
+    question: "Which of the four settings that turn TLS on is not about the server's own identity?"
+    options:
+      - text: The authority that client certificates are checked against
+        correct: true
+      - The switch itself
+      - The certificate file name
+      - The key file name
+    explain: "The two file names are relative to the data directory, and the authority is only consulted when a client presents a certificate."
+  - id: e-ca-tc-direct-negotiation
+    question: "What does direct negotiation save, and what does it demand?"
+    options:
+      - text: A round trip, and a client mode strict enough that a fallback is never needed
+        correct: true
+      - A round trip, and nothing else
+      - A certificate check, and a modern server
+      - Nothing. It is a synonym for the original arrangement
+    explain: "With nothing asked and nothing answered, a fallback would mean sending the first bytes in the clear to a server that may never have offered encryption."
+  - id: e-ca-tc-bad-value-refused
+    question: "Why is an unrecognised value for a negotiation or encryption parameter refused rather than treated as the default?"
+    options:
+      - text: Because the alternative to an error is a typo producing a weaker connection than the one asked for
+        correct: true
+      - Because the parameter is validated by the server, which has a list
+      - Because the value is sent in the startup packet and must be legal
+      - It is not refused. It falls back to the default with a warning
+    explain: "The same reasoning appears in the GSSAPI encryption parameter and in the negotiation one."
+  - id: e-ca-tc-version-floor
+    question: "A version floor is raised above the client's ceiling. What do the two halves of the failure say?"
+    options:
+      - text: The client names its own range and the server names its own, and only the server's hint describes something you can change
+        correct: true
+      - Both name the same range, so either will do
+      - The client names the server's range, which is the useful one
+      - Only the server reports anything, since the client cannot tell why
+    explain: "The whole failure happens before any record is consulted, so it is not an authentication failure and no role appears in it."
+  - id: e-ca-tc-two-cipher-settings
+    question: "Why are there two cipher settings, and what is the trap?"
+    options:
+      - text: TLS 1.3 redefined the list, so narrowing the older setting changes nothing about a 1.3 connection
+        correct: true
+      - One is for the server and one for the client
+      - One names suites and the other names groups
+      - One is read at startup and the other at reload
+    explain: "A connection reporting an unexpected suite was decided by one of the two, and which one depends entirely on the version."
+  - id: e-ca-tc-groups-typo
+    question: "A misspelled value in the groups setting is reloaded. What happens?"
+    options:
+      - text: The server logs the complaint and carries on with the groups the library already had
+        correct: true
+      - The server refuses the reload and keeps the whole old configuration
+      - The server refuses every encrypted connection
+      - The server stops
+    explain: "A quiet failure in a security setting, which means an administrator who does not read the log will believe they changed something."
+  - id: e-ca-tc-rotation
+    question: "A certificate is replaced in place and the server is reloaded. What is in the log?"
+    options:
+      - text: Only the line saying a reload happened, because no setting changed
+        correct: true
+      - A line for each of the two file settings, reporting a new value
+      - A line saying the certificate was replaced
+      - Nothing at all
+    explain: "The settings still name the same two file names, and what changed is inside them, which is why both files must be in place before the reload."
+  - id: e-ca-tc-rotation-clients
+    question: "After a rotation to a certificate with a different name, which clients still connect?"
+    options:
+      - text: Those checking only the authority, while those checking the name refuse
+        correct: true
+      - All of them, since the authority is the same
+      - None of them, until they are restarted
+      - Only those with sslmode set to require
+    explain: "That difference is the clearest demonstration of what the two strict client modes are for."
+  - id: e-ca-tc-encrypted-key
+    question: "A server is started with an encrypted key and nothing to supply the passphrase. What happens?"
+    options:
+      - text: It does not start, and the log holds a prompt nobody can answer and then a processing error
+        correct: true
+      - It starts with TLS disabled and a warning
+      - It starts and prompts at the first encrypted connection
+      - It refuses only encrypted connections
+    explain: "The message says processing error rather than anything about a passphrase, which is the three in the morning failure after somebody helpfully encrypted the key."
+  - id: e-ca-tc-passphrase-reload
+    question: "The setting that says the passphrase command may be run again is off, and a certificate is replaced and reloaded. What happens?"
+    options:
+      - text: The reload is refused in two log lines and the old certificate stays in use
+        correct: true
+      - The server stops, because it cannot read the new key
+      - The reload succeeds, since the key did not change
+      - Every encrypted connection is refused until a restart
+    explain: "The gentler behaviour is why it is a LOG and not a FATAL, and the cost is that rotation by reload needs a command that can run without a human."
+  - id: e-ca-tc-revocation
+    question: "What does revoking a certificate actually do?"
+    options:
+      - text: Adds a serial number to a list the authority publishes, since an authority cannot unsign anything
+        correct: true
+      - Marks the certificate itself as invalid
+      - Tells every server to stop accepting it
+      - Shortens the certificate's expiry
+    explain: "The list has to be regenerated whenever something is revoked and whenever it expires, and reach every server, and a list nobody updates quietly says nothing is revoked."
+  - id: e-ca-tc-revoked-log
+    question: "What does the server log when a revoked client certificate is presented?"
+    options:
+      - text: The depth at which the check failed, where zero is the certificate the client presented
+        correct: true
+      - The serial number of the revoked certificate
+      - The name of the list file it was found in
+      - Nothing. The client alert is the only record
+    explain: "A larger depth would mean the authority itself was revoked, which is a much worse day."
+  - id: e-ca-tc-sslrootcert-system
+    question: "What does the client value that means the machine's own public store insist on?"
+    options:
+      - text: The strongest client mode, and it fails against an internal authority
+        correct: true
+      - Nothing, and it works with any authority
+      - That the server also present a client authority
+      - That the connection use direct negotiation
+    explain: "It is the right answer for a managed database behind a public certificate and the wrong one for a lab or internal authority."
+  - id: e-ca-tc-mysql-have-ssl
+    question: "Why is the status variable older guides use to ask whether MySQL has TLS an error now?"
+    options:
+      - text: It was removed, because the modern answer is that TLS is always available
+        correct: true
+      - It was renamed, and the old name is deprecated
+      - It is only present when a certificate is configured
+      - It needs the performance schema, which is off
+    explain: "Asking for it gives an error about an unknown variable, which is how you learn the question no longer applies."
+  - id: e-ca-tc-mysql-global-switch
+    question: "What is MySQL's counterpart of the record type that requires encryption?"
+    options:
+      - text: A global switch that applies to the whole server at once
+        correct: true
+      - A clause of the account, set per account
+      - A file of records, like the Postgres one
+      - Nothing. MySQL cannot require encryption
+    explain: "The shape of the difference this module keeps finding, with the decision in one switch rather than in a file of records."
+  - id: e-ca-oa-one-setting
+    question: "How many settings does the whole OAuth feature have?"
+    options:
+      - text: One, naming the libraries the server may load, with an empty boot value
+        correct: true
+      - Two, naming the issuer and the scope
+      - Four, matching the four client parameters
+      - None. Everything is written in the record
+    explain: "Its context is the one a reload satisfies, and the name is plural because the value is a list."
+  - id: e-ca-oa-no-token-setting
+    question: "Why does no setting anywhere have the word token in its name?"
+    options:
+      - text: Because the token is produced elsewhere, carried by the client and judged by a library
+        correct: true
+      - Because the setting is spelled with the word bearer instead
+      - Because tokens are configured in the record rather than in settings
+      - Because the feature is not built into this server
+    explain: "The server's configuration holds only the name of the library, and the record holds the name of the issuer."
+  - id: e-ca-oa-ships-nothing
+    question: "What does the server ship for the validator side of this method?"
+    options:
+      - text: A header saying what a validator must look like, and no implementation at all
+        correct: true
+      - A default validator for the common identity providers
+      - A validator that accepts any signed token
+      - Nothing at all, not even a header
+    explain: "Judging a token is a decision about an organisation's identity provider, and nobody can ship a default for it."
+  - id: e-ca-oa-empty-setting
+    question: "An oauth record is written and reloaded while the setting is still empty. What is deciding connections afterwards?"
+    options:
+      - text: The rules that were in force before, because one bad record rejects the whole file
+        correct: true
+      - The oauth record, which is accepted and fails per connection
+      - Nothing, since the file could not be read
+      - The records above the bad one only
+    explain: "The line saying the file was not reloaded is the one that matters operationally, and it is the same line a misspelled method produces."
+  - id: e-ca-oa-validator-allow-list
+    question: "Why does the setting exist at all, when a record could name a library directly?"
+    options:
+      - text: Because a record naming any library on the machine would mean whoever can write that file can run code in the server
+        correct: true
+      - Because the record field has a length limit
+      - Because the library has to be loaded before the record is read
+      - Because several records may share one library
+    explain: "The setting is an allow list that only a superuser can change, and the record is allowed only to pick from it."
+  - id: e-ca-oa-validator-filled-in
+    question: "A record with no validator option is parsed while the setting lists exactly one library. What does the view show?"
+    options:
+      - text: The validator option, filled in by the server, because there is nothing else it could be
+        correct: true
+      - No validator option, since none was written
+      - An error asking for the option
+      - The validator option, empty
+    explain: "Writing it explicitly changes nothing, and naming something the setting does not list is refused."
+  - id: e-ca-oa-two-arguments
+    question: "What two arguments can an oauth record not do without?"
+    options:
+      - text: The issuer and the scope
+        correct: true
+      - The issuer and the validator
+      - The validator and the map
+      - The client identifier and the secret
+    explain: "A reader fixing the record by adding whatever the error asked for sees the same shape of error twice before the line parses."
+  - id: e-ca-oa-empty-scope
+    question: "What is the difference between an empty scope and an absent one?"
+    options:
+      - text: An empty one is accepted and means ask for no particular scope, and an absent one is an error
+        correct: true
+      - There is none. Both are errors
+      - There is none. Both are accepted
+      - An empty one is an error and an absent one defaults
+    explain: "A scope with spaces in it is one value, because a scope list in this protocol is space separated."
+  - id: e-ca-oa-server-never-contacts
+    question: "What does the server do with the issuer it sends to the client?"
+    options:
+      - text: Nothing. It is an instruction passed through, and the server never tries to reach it
+        correct: true
+      - Fetches the issuer's key at reload and caches it
+      - Checks that the name resolves before accepting the record
+      - Contacts it once per connection to validate the token
+    explain: "The checking happens afterwards inside the library, against the token that comes back."
+  - id: e-ca-oa-record-types
+    question: "Which record types can carry the oauth method, and which one would a real deployment use?"
+    options:
+      - text: Any of them, and a real deployment would use the type that requires encryption
+        correct: true
+      - Only the type that requires encryption, which the server enforces
+      - Only TCP types, since a token is a network credential
+      - Only the socket type, since the client needs an HTTP client
+    explain: "Everything the method uses travels inside the protocol, so nothing restricts it, and a bearer token sent unencrypted is handed to anybody watching."
+  - id: e-ca-oa-delegate
+    question: "What does the option that turns off the name translation do?"
+    options:
+      - text: Hands the library the role the client asked for along with the token, and takes a yes or no about that pair
+        correct: true
+      - Makes the server use the role name in the token unchanged
+      - Makes the server skip authentication for that record
+      - Makes the library choose the role name from the token's subject
+    explain: "An identity provider often knows more about a person than their name, and a library that can see group memberships answers a question a file of pairs cannot."
+  - id: e-ca-oa-delegate-and-map
+    question: "A record names both a map and the delegation option. What happens?"
+    options:
+      - text: It is refused, because the server is being asked to translate a name and also not to
+        correct: true
+      - The map wins, since it is more specific
+      - The delegation wins, since it is checked first
+      - Both apply, with the map tried first
+    explain: "It is the only error in that lesson about two options rather than one."
+  - id: e-ca-oa-client-two-parameters
+    question: "A client connects to an oauth record with neither of the two client parameters set. What happens?"
+    options:
+      - text: The client refuses to start the exchange, and the server log gains nothing at all
+        correct: true
+      - The server refuses it and logs a FATAL
+      - The client proceeds and the server asks for a password instead
+      - The client asks the server for the issuer and then proceeds
+    explain: "An administrator reading the log of a cluster whose clients all fail this way finds an empty log and concludes the clients are not reaching the server."
+  - id: e-ca-oa-when-loaded
+    question: "When is the validator library loaded?"
+    options:
+      - text: When the client sends the first message of the authentication exchange, inside the backend serving that connection
+        correct: true
+      - When the server reads the configuration file
+      - When the record matches the connection
+      - At server start, like a preloaded library
+    explain: "Which is why the failure to load it is reported to that one client, and why it can be watched one connection at a time."
+  - id: e-ca-oa-magic-block
+    question: "A shared library compiled from an ordinary C file is named in the setting. What refuses it?"
+    options:
+      - text: The check for the block of identifying data every loadable library must carry, recording the version it was built against
+        correct: true
+      - The check for the validator's own magic number, which comes first
+      - The lookup of the symbol the server calls for the callbacks
+      - Nothing. It loads and then crashes
+    explain: "That check is not specific to this method, and a validator has a second magic number on top of it."
+  - id: e-ca-wn-log-connections-list
+    question: "What kind of value does the setting that reports connections take in this version?"
+    options:
+      - text: A list of aspects, each naming one of the lines the server can write while a connection is set up
+        correct: true
+      - A boolean, on or off
+      - An enumeration of three verbosity levels
+      - An integer, being how many lines to write
+    explain: "A bad word in it gives an error naming the parameter and then the one word it could not understand, with the wording invalid option rather than invalid value."
+  - id: e-ca-wn-authenticated-line
+    question: "Which line is the one to know by heart, and what three things does it name?"
+    options:
+      - text: The authenticated line, naming the identity proved, the method that proved it, and the file and line of the record
+        correct: true
+      - The received line, naming the address, the port and the protocol
+      - The authorized line, naming the role, the database and the application
+      - The ready line, naming the fork time, the authentication time and the total
+    explain: "It is the only place in either program where the record that decided this connection is written down."
+  - id: e-ca-wn-receipt
+    question: "What does the received line mean?"
+    options:
+      - text: The operating system has handed the postmaster a socket, before anything is known about who is calling
+        correct: true
+      - The role and the database have been checked
+      - The credential has been accepted
+      - The session is open and the client may run a statement
+    explain: "The address is a bracketed word for a socket connection and a real address and port for a TCP one."
+  - id: e-ca-wn-authorized
+    question: "What does the authorized line say, and what does it leave out?"
+    options:
+      - text: The session is open and the client may run a statement, and it says nothing about how the client proved who it was
+        correct: true
+      - The credential was accepted, and nothing about the database
+      - The record matched, and nothing about the role
+      - The connection arrived, and nothing about the address
+    explain: "It is written after the role, the database and the connection limits have been checked, and it names the application."
+  - id: e-ca-wn-which-aspect-to-keep
+    question: "If only one aspect is to be left on, which is it and why?"
+    options:
+      - text: The one about authentication, because it is the only one that says something no other line says
+        correct: true
+      - The one about receipt, because it proves the connection arrived
+      - The one about authorization, because it names the application
+      - The one about durations, because it is the only one about performance
+    explain: "Everything with every aspect on is five lines for one select of a constant, which on a cluster where every request opens a connection is a great deal of log for very little information."
+  - id: e-ca-wn-user-vs-identity
+    question: "Why does a trust record report a user and a scram record report an identity?"
+    options:
+      - text: Trust proves nothing, so the server prints the role name that was asked for, while scram proves a name
+        correct: true
+      - The two words are interchangeable and the choice is arbitrary
+      - Trust is older and uses the older wording
+      - Scram has no role name to print, only a verifier
+    explain: "For scram the proved name happens to be the same string, and for a certificate or a directory entry it is not the same string at all."
+  - id: e-ca-wn-no-authenticated-line
+    question: "A refusal has no authenticated line above it. Which half of the system has the problem?"
+    options:
+      - text: The file or the credential
+        correct: true
+      - The role, the database or a limit
+      - The client library, which refused locally
+      - The network between the client and the server
+    explain: "Reading one line decides which half of the system to go and look at, which is the single most useful habit in the lesson."
+  - id: e-ca-wn-reason-lines
+    question: "Which of these failures has no reason line above the record in the log?"
+    options:
+      - text: A wrong password
+        correct: true
+      - A role that does not exist
+      - A role whose password has expired
+      - A role with no password assigned
+    explain: "The server will not say the password was wrong having already said so, and will not say anything about the role because the role is fine."
+  - id: e-ca-wn-nologin
+    question: "A role proves who it is and is then refused for not being permitted to log in. What is in the log?"
+    options:
+      - text: The authenticated line, then the refusal, with no detail and no record quoted
+        correct: true
+      - The refusal alone, with the record quoted
+      - A reason line naming the attribute, then the record
+      - Nothing, since the client was told everything
+    explain: "No record is quoted because the record did its job, and the authenticated line above the refusal is the proof."
+  - id: e-ca-wn-database-closed
+    question: "Two different sentences cover a missing database and a closed one. Why is the second worth recognising?"
+    options:
+      - text: Because it is how a cluster is drained before maintenance
+        correct: true
+      - Because it means the database file is corrupt
+      - Because it is the only one with a five digit code
+      - Because it is reported to the client and not the log
+    explain: "Two columns say it, one being what the statement changed and the other a count rather than a flag."
+  - id: e-ca-wn-limit-zero
+    question: "What does a role connection limit of zero achieve?"
+    options:
+      - text: The cleanest way to stop an application connecting without changing its password or touching the file
+        correct: true
+      - Nothing, since zero means unlimited
+      - It drops every existing session of that role
+      - It refuses only connections that are not from the loopback address
+    explain: "The failure it produces says too many connections when the real number permitted is none."
+  - id: e-ca-wn-verbose
+    question: "What does the verbose value of the error verbosity setting add?"
+    options:
+      - text: The five character code, and a location naming a function and a line in the server's own source
+        correct: true
+      - The record that matched, which the default omits
+      - The client's address and the role name
+      - A stack of every message the connection produced
+    explain: "A code is a stable thing to match on and a sentence is not, which is why verbose is what to set for an hour while a monitor is being written."
+  - id: e-ca-wn-terse
+    question: "Why is the terse value the wrong move on a cluster whose authentication is being debugged?"
+    options:
+      - text: It drops the detail, which is the record that matched
+        correct: true
+      - It drops the FATAL level, so refusals are not logged
+      - It drops the authenticated line
+      - It drops the five character code
+    explain: "It exists for a server whose log is read by a machine that wants one line per event, and default is the value to leave it at."
+  - id: e-ca-wn-codes-shared
+    question: "A wrong password and a role that does not exist carry the same five character code. What does that explain?"
+    options:
+      - text: The mechanical reason the two look identical to the client
+        correct: true
+      - That the server cannot tell them apart either
+      - That the role was created and then dropped
+      - That the code is unreliable and should not be matched on
+    explain: "Telling a stranger which role names are real is telling them where to aim, which is why the sentence is the same too."
+  - id: e-ca-wn-too-many-code
+    question: "Which class does the code for too many connections belong to?"
+    options:
+      - text: Insufficient resources, beside out of memory and disk full
+        correct: true
+      - Invalid authorization specification
+      - Invalid password
+      - Object not in prerequisite state
+    explain: "Which is the honest place for it, since it is not an authentication failure at all."
+  - id: e-ca-wn-client-side
+    question: "A client error names a function in the client library. What does that tell you?"
+    options:
+      - text: The failure is the client's, and the server log has nothing about it
+        correct: true
+      - The server refused and the library relayed it
+      - The server log has the detail and the client has the sentence
+      - The library version does not match the server's
+    explain: "If the error begins with the fatal level the server wrote it and the log has more, and that one rule sorts every failure in the lesson."
+  - id: e-ca-wn-empty-log
+    question: "Three connection attempts fail and the server log does not grow by a line. What happened?"
+    options:
+      - text: The client decided locally that it could not proceed, so nothing ever reached the server
+        correct: true
+      - The log level was set too high to record them
+      - The server was not running
+      - The failures were logged to the system log instead
+    explain: "An empty log is read as evidence that the connection never arrived, and the conclusion drawn is that something is wrong with the network."
+  - id: e-ca-wn-log-hostname
+    question: "What does turning the host name setting on cost?"
+    options:
+      - text: A reverse lookup per connection, in the path of every new session
+        correct: true
+      - A restart, since the resolver is read at startup
+      - Nothing, which is why it is on by default
+      - One lookup per reload, which is cached
+    explain: "Which is why it is off by default and why turning it on is a thing to do deliberately on a cluster with a known small number of clients."
+  - id: e-ca-wn-startup-packet-permission
+    question: "A non-superuser asks for the connection logging setting in the startup packet. What happens?"
+    options:
+      - text: The connection is refused outright, which is what the superuser-backend context means
+        correct: true
+      - The request is ignored and the connection proceeds
+      - The setting is applied for that session only
+      - The request is logged and the connection proceeds without it
+    explain: "The same request from a superuser is accepted, which is worth knowing when a log is unexpectedly missing lines for one application."
+  - id: e-ca-wn-reserved-slots
+    question: "What are the reserved connection slots for?"
+    options:
+      - text: Letting an administrator get in to fix a cluster that is full
+        correct: true
+      - Keeping room for the autovacuum workers
+      - Holding connections for replication
+      - Nothing. They are a legacy setting
+    explain: "The recommendation for a cluster behind a pooler is to set the pooler's limit below the cluster's and leave the reserved slots alone."
+  - id: e-ca-wn-mysql-using-password
+    question: "What is the single most useful word in MySQL's access denied error?"
+    options:
+      - text: The clause saying whether a password was offered at all
+        correct: true
+      - The error number, which is stable
+      - The host, as the server resolved it
+      - The database the account asked for
+    explain: "It separates a client with no password configured from a client whose password is wrong."
+  - id: e-ca-wn-mysql-aborted
+    question: "Which MySQL counter is the one to graph?"
+    options:
+      - text: The running total of connections that did not complete, since a client with a stale password shows up as a slope
+        correct: true
+      - The count of connections currently open
+      - The count of connections refused by the host cache
+      - The count of queries per second
+    explain: "Six more counters, all zero here, are each a reason a connection failed before any account was looked at, which Postgres cannot count because the failure happened in the client's own process."
+  - id: e-ca-wn-sqlite-mode-zero
+    question: "A SQLite file with a mode of zero is opened. What does the engine say?"
+    options:
+      - text: That it cannot open the file, with no mention of permissions
+        correct: true
+      - That permission was denied on the file
+      - That the database is read only
+      - That the file is not a database
+    explain: "The engine asked the operating system for the file and was refused, and the reason is in the mode."
+  - id: e-ca-wn-sqlite-extended-code
+    question: "What should an application built on SQLite branch on?"
+    options:
+      - text: The extended result code name, because the sentence is not always different
+        correct: true
+      - The sentence, which is stable across versions
+      - The Python exception class, which is specific enough
+      - The file's mode, read before opening
+    explain: "A directory that does not exist gives the identical sentence to a file that cannot be read, which is the trap that makes the sentence the wrong thing to match on."
+
+practical:
+  intro: |
+    Four tasks, each a cluster of your own on a port of its own. The first reads the file and the two sentences it produces, the second makes one password method refuse in four different ways and reads the reason above the record, the third translates a name off a certificate, and the fourth proves which half of the system a refusal came from. Set the log line prefix to the empty string in every cluster so the lines you quote are exactly what the server wrote.
+  tasks:
+    - id: e-ca-t-file
+      title: "The file, and the two sentences"
+      goal: |
+        Build a cluster of your own on port 5741 with roles x1 and x2, and write four files.
+
+        1. `addr.txt` -- the address and the netmask the view shows for a record written with the block 10.0.0.0/8, separated by a space.
+        2. `kinds.txt` -- the error the view holds for a hostssl record on this server.
+        3. `two.txt` -- two lines, being the FATAL line x2 gets from a file that lets x1 and learner in and rejects everybody else, and the FATAL line x2 gets from the same file with the reject record taken away.
+        4. `named.txt` -- the part of the log line from user onwards that names the record x1 authenticated against, with the directory removed from the path, where the first line of the file is a comment.
+      folder: /home/learner/lab/exam-auth/file
+      setup: |
+        mkdir -p /home/learner/lab/exam-auth/file
+        rm -f /home/learner/lab/exam-auth/file/addr.txt /home/learner/lab/exam-auth/file/kinds.txt /home/learner/lab/exam-auth/file/two.txt /home/learner/lab/exam-auth/file/named.txt
+      hints:
+        - 'The view is restricted, so read it as learner and keep a record in the file that lets learner in.'
+        - 'The view parses the file when it is queried, so the first two files need no reload at all.'
+        - 'Pass -w to psql so a connection that cannot succeed fails rather than waiting for a password.'
+        - 'Set log_connections to authentication so the line naming the record is written.'
+      checks:
+        - name: the block expanded
+          run: cd /home/learner/lab/exam-auth/file && test -s addr.txt && cat addr.txt
+          expect: |
+            10.0.0.0 255.0.0.0
+        - name: a record that cannot match
+          run: cd /home/learner/lab/exam-auth/file && test -s kinds.txt && cat kinds.txt
+          expect: |
+            hostssl record cannot match because SSL is disabled
+        - name: rejected, and then not covered at all
+          run: cd /home/learner/lab/exam-auth/file && test -s two.txt && cat two.txt
+          expect: |
+            FATAL:  pg_hba.conf rejects connection for host "[local]", user "x2", database "postgres", no encryption
+            FATAL:  no pg_hba.conf entry for host "[local]", user "x2", database "postgres", no encryption
+        - name: the record the server used
+          run: cd /home/learner/lab/exam-auth/file && test -s named.txt && cat named.txt
+          expect: |
+            user="x1" method=trust (pg_hba.conf:2)
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-auth/file
+        rm -f addr.txt kinds.txt two.txt named.txt
+        if [ -f pg/postmaster.pid ]; then pg_ctl -D pg -m immediate stop > /dev/null; fi
+        rm -rf pg pg.log
+        T=/home/learner/lab/exam-auth/file
+        initdb -D pg -U learner --locale=C --encoding=UTF8 > /dev/null 2>&1
+        printf "autovacuum = off\nlog_line_prefix = ''\nlog_connections = 'authentication'\n" >> pg/postgresql.conf
+        pg_ctl -D pg -l pg.log -o "-p 5741 -k $T" start > /dev/null
+        export PGHOST=$T PGPORT=5741 PGDATABASE=postgres
+        psql -w -q -c "create role x1 login" -c "create role x2 login"
+        printf 'local all learner trust\nhost all all 10.0.0.0/8 trust\nhostssl all all 127.0.0.1/32 trust\n' > pg/pg_hba.conf
+        psql -w -tAq -c "select address || ' ' || netmask from pg_hba_file_rules where address = '10.0.0.0'" > addr.txt
+        psql -w -tAq -c "select error from pg_hba_file_rules where error is not null" > kinds.txt
+        printf 'local all x1 trust\nlocal all learner trust\nlocal all all reject\n' > pg/pg_hba.conf
+        pg_ctl -D pg reload > /dev/null; sleep 0.4
+        psql -w -U x2 -tAq -c "select 1" 2>&1 | grep -o 'FATAL.*' > two.txt
+        printf 'local all x1 trust\nlocal all learner trust\n' > pg/pg_hba.conf
+        pg_ctl -D pg reload > /dev/null; sleep 0.4
+        psql -w -U x2 -tAq -c "select 1" 2>&1 | grep -o 'FATAL.*' >> two.txt
+        printf '# the first line is a comment\nlocal all x1      trust\nlocal all learner trust\n' > pg/pg_hba.conf
+        pg_ctl -D pg reload > /dev/null; sleep 0.4
+        psql -w -U x1 -tAq -c "select 1" > /dev/null
+        grep 'connection authenticated' pg.log | tail -1 | grep -o 'user=.*' | sed 's|(/.*/|(|' > named.txt
+        pg_ctl -D pg -m fast stop > /dev/null
+    - id: e-ca-t-pw
+      title: "One method, four refusals"
+      goal: |
+        Build a cluster of your own on port 5742 whose iteration count is 20000 and whose only method is scram-sha-256, apart from a trust record for learner, with four roles. y1 has an ordinary password, y2 has an md5 verifier, y3 has no password at all, and y4 has a password that expired on the first of January 2020. Write four files.
+
+        1. `kinds.txt` -- two lines, one per role, each holding the role name, the first three characters of its verifier, and the length of its verifier, separated by spaces, for y1 and y2 in that order.
+        2. `scram.txt` -- two lines, being what y1 reports as the current user with the right password, and the FATAL line it gets with the wrong one.
+        3. `details.txt` -- three lines, being the detail line the log holds for y2, then for y3, then for y4.
+        4. `rounds.txt` -- the first nineteen characters of y1's verifier, which is the algorithm and the count.
+      folder: /home/learner/lab/exam-auth/pw
+      setup: |
+        mkdir -p /home/learner/lab/exam-auth/pw
+        rm -f /home/learner/lab/exam-auth/pw/kinds.txt /home/learner/lab/exam-auth/pw/scram.txt /home/learner/lab/exam-auth/pw/details.txt /home/learner/lab/exam-auth/pw/rounds.txt
+      hints:
+        - 'The verifier is in pg_authid, which only a superuser may read, and printing a fixed prefix and a length is enough for both files.'
+        - 'An md5 verifier is made by setting password_encryption in the session before the role is created.'
+        - 'PGPASSWORD in front of one psql command supplies a password without exporting it.'
+        - 'Each of the three details has its own wording, so grep for the wording rather than for the word DETAIL.'
+      checks:
+        - name: two kinds of verifier
+          run: cd /home/learner/lab/exam-auth/pw && test -s kinds.txt && cat kinds.txt
+          expect: |
+            y1 SCR 134
+            y2 md5 35
+        - name: the right password and the wrong one
+          run: cd /home/learner/lab/exam-auth/pw && test -s scram.txt && cat scram.txt
+          expect: |
+            y1
+            FATAL:  password authentication failed for user "y1"
+        - name: three reasons for one sentence
+          run: cd /home/learner/lab/exam-auth/pw && test -s details.txt && cat details.txt
+          expect: |
+            DETAIL:  User "y2" does not have a valid SCRAM secret.
+            DETAIL:  User "y3" has no password assigned.
+            DETAIL:  User "y4" has an expired password.
+        - name: the count in the verifier
+          run: cd /home/learner/lab/exam-auth/pw && test -s rounds.txt && cat rounds.txt
+          expect: |
+            SCRAM-SHA-256$20000
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-auth/pw
+        rm -f kinds.txt scram.txt details.txt rounds.txt
+        if [ -f pg/postmaster.pid ]; then pg_ctl -D pg -m immediate stop > /dev/null; fi
+        rm -rf pg pg.log
+        T=/home/learner/lab/exam-auth/pw
+        initdb -D pg -U learner --locale=C --encoding=UTF8 > /dev/null 2>&1
+        printf "autovacuum = off\nlog_line_prefix = ''\nscram_iterations = 20000\n" >> pg/postgresql.conf
+        printf 'local all learner trust\nlocal all all scram-sha-256\n' > pg/pg_hba.conf
+        pg_ctl -D pg -l pg.log -o "-p 5742 -k $T" start > /dev/null
+        export PGHOST=$T PGPORT=5742 PGDATABASE=postgres
+        psql -w -q -c "create role y1 login password 'labpass'"
+        psql -w -q -c "set password_encryption = 'md5'" -c "create role y2 login password 'labpass'"
+        psql -w -q -c "create role y3 login"
+        psql -w -q -c "create role y4 login password 'labpass' valid until '2020-01-01'"
+        psql -w -tAq -c "select rolname || ' ' || left(rolpassword, 3) || ' ' || length(rolpassword) from pg_authid where rolname in ('y1', 'y2') order by rolname" > kinds.txt
+        PGPASSWORD=labpass psql -w -U y1 -tAq -c "select current_user" > scram.txt
+        PGPASSWORD=wrong psql -w -U y1 -tAq -c "select 1" 2>&1 | grep -o 'FATAL.*' >> scram.txt
+        PGPASSWORD=labpass psql -w -U y2 -tAq -c "select 1" > /dev/null 2>&1
+        PGPASSWORD=labpass psql -w -U y3 -tAq -c "select 1" > /dev/null 2>&1
+        PGPASSWORD=labpass psql -w -U y4 -tAq -c "select 1" > /dev/null 2>&1
+        grep 'valid SCRAM secret' pg.log | tail -1 > details.txt
+        grep 'has no password assigned' pg.log | tail -1 >> details.txt
+        grep 'has an expired password' pg.log | tail -1 >> details.txt
+        psql -w -tAq -c "select substring(rolpassword, 1, 19) from pg_authid where rolname = 'y1'" > rounds.txt
+        pg_ctl -D pg -m fast stop > /dev/null
+    - id: e-ca-t-map
+      title: "A name off a certificate"
+      goal: |
+        Build a cluster of your own on port 5743 with TLS on, a certificate authority of your own named exam-ca, a server certificate for localhost, and a client certificate whose name is ops at example.org, with roles ops and two, and write four files.
+
+        1. `subject.txt` -- the subject of the client certificate, as `openssl x509` prints it.
+        2. `nomap.txt` -- the FATAL line a connection asking for ops gets against a cert record with no map, which compares the subject whole.
+        3. `who.txt` -- two lines, being what ops reports as the current user once the record names a map whose expression captures the part before the domain, and what the server reports as the distinguished name of the certificate it accepted.
+        4. `log.txt` -- the LOG line the same connection leaves when it asks for the role two instead.
+      folder: /home/learner/lab/exam-auth/map
+      setup: |
+        mkdir -p /home/learner/lab/exam-auth/map
+        rm -f /home/learner/lab/exam-auth/map/subject.txt /home/learner/lab/exam-auth/map/nomap.txt /home/learner/lab/exam-auth/map/who.txt /home/learner/lab/exam-auth/map/log.txt
+      hints:
+        - 'The method needs the record type that requires encryption, and a local trust record as well so the cluster can be set up over the socket.'
+        - 'Give every key mode 600 before the server or the client library is asked to use it.'
+        - 'Write the map entry with printf and a format of one string, because the file contains a backslash.'
+        - 'The distinguished name of an accepted client certificate is a column of pg_stat_ssl.'
+      checks:
+        - name: the name the authority issued
+          run: cd /home/learner/lab/exam-auth/map && test -s subject.txt && cat subject.txt
+          expect: |
+            subject=CN=ops@example.org
+        - name: compared whole, it is not a role name
+          run: cd /home/learner/lab/exam-auth/map && test -s nomap.txt && cat nomap.txt
+          expect: |
+            FATAL:  certificate authentication failed for user "ops"
+        - name: the role and the certificate it came from
+          run: cd /home/learner/lab/exam-auth/map && test -s who.txt && cat who.txt
+          expect: |
+            ops
+            /CN=ops@example.org
+        - name: one pair, and not the other
+          run: cd /home/learner/lab/exam-auth/map && test -s log.txt && cat log.txt
+          expect: |
+            LOG:  no match in usermap "mz" for user "two" authenticated as "ops@example.org"
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-auth/map
+        rm -f subject.txt nomap.txt who.txt log.txt
+        if [ -f pg/postmaster.pid ]; then pg_ctl -D pg -m immediate stop > /dev/null; fi
+        rm -rf pg pg.log
+        T=/home/learner/lab/exam-auth/map
+        openssl req -new -x509 -days 365 -noenc -keyout ca.key -out ca.crt -subj "/CN=exam-ca" 2> /dev/null
+        openssl req -new -noenc -keyout server.key -out server.csr -subj "/CN=localhost" 2> /dev/null
+        openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -days 365 -out server.crt 2> /dev/null
+        openssl req -new -noenc -keyout cl.key -out cl.csr -subj "/CN=ops@example.org" 2> /dev/null
+        openssl x509 -req -in cl.csr -CA ca.crt -CAkey ca.key -days 365 -out cl.crt 2> /dev/null
+        chmod 600 ca.key server.key cl.key
+        openssl x509 -in cl.crt -noout -subject > subject.txt
+        initdb -D pg -U learner --locale=C --encoding=UTF8 > /dev/null 2>&1
+        printf "autovacuum = off\nlog_line_prefix = ''\nssl = on\n" >> pg/postgresql.conf
+        printf "ssl_cert_file = '$T/server.crt'\nssl_key_file = '$T/server.key'\nssl_ca_file = '$T/ca.crt'\n" >> pg/postgresql.conf
+        printf 'local all all trust\nhostssl all all 127.0.0.1/32 cert\n' > pg/pg_hba.conf
+        pg_ctl -D pg -l pg.log -o "-p 5743 -k $T -h 127.0.0.1" start > /dev/null
+        export PGHOST=$T PGPORT=5743 PGDATABASE=postgres
+        psql -w -q -c "create role ops login" -c "create role two login"
+        C="host=127.0.0.1 sslmode=verify-ca sslrootcert=ca.crt sslcert=cl.crt sslkey=cl.key"
+        psql -w "$C user=ops" -tAq -c "select 1" 2>&1 | grep -o 'FATAL.*' > nomap.txt
+        printf '%s\n' 'mz /^(.*)@example\.org$ \1' > pg/pg_ident.conf
+        printf 'local all all trust\nhostssl all all 127.0.0.1/32 cert map=mz\n' > pg/pg_hba.conf
+        pg_ctl -D pg reload > /dev/null; sleep 0.4
+        psql -w "$C user=ops" -tAq -c "select current_user" > who.txt
+        psql -w "$C user=ops" -tAq -c "select client_dn from pg_stat_ssl where pid = pg_backend_pid()" >> who.txt
+        psql -w "$C user=two" -tAq -c "select 1" > /dev/null 2>&1
+        grep 'no match in usermap' pg.log | tail -1 > log.txt
+        pg_ctl -D pg -m fast stop > /dev/null
+    - id: e-ca-t-log
+      title: "Which half, and the code"
+      goal: |
+        Build a cluster of your own on port 5744 listening on the loopback address, whose records are a trust record for learner on the socket and scram-sha-256 for TCP, with a role z1 that may log in and a role z2 that may not, both with the password labpass. Write four files.
+
+        1. `auth.txt` -- the line the log holds naming the identity z1 proved, the method, and the record.
+        2. `codes.txt` -- two lines, being the FATAL line for a wrong password and the FATAL line for a database that does not exist, both with the five character code in them.
+        3. `client.txt` -- two lines, being the error a connection as z1 with no password at all gets, and the word same if the log did not grow by a line across three such attempts.
+        4. `nologin.txt` -- the FATAL line z2 gets after proving who it is.
+      folder: /home/learner/lab/exam-auth/log
+      setup: |
+        mkdir -p /home/learner/lab/exam-auth/log
+        rm -f /home/learner/lab/exam-auth/log/auth.txt /home/learner/lab/exam-auth/log/codes.txt /home/learner/lab/exam-auth/log/client.txt /home/learner/lab/exam-auth/log/nologin.txt
+      hints:
+        - 'Start the server with an extra -h of the loopback address so a TCP connection can be made at all.'
+        - 'The five character code is added by log_error_verbosity, which is a reload away.'
+        - 'Wait for the new verbosity to be in force by reading it back before making the connection that should carry a code.'
+        - 'Count the lines of the log before the three client side attempts and compare afterwards.'
+      checks:
+        - name: the line that names the record
+          run: cd /home/learner/lab/exam-auth/log && test -s auth.txt && cat auth.txt
+          expect: |
+            LOG:  connection authenticated: identity="z1" method=scram-sha-256 (/home/learner/lab/exam-auth/log/pg/pg_hba.conf:2)
+        - name: two codes from two classes
+          run: cd /home/learner/lab/exam-auth/log && test -s codes.txt && cat codes.txt
+          expect: |
+            FATAL:  28P01: password authentication failed for user "z1"
+            FATAL:  3D000: database "nosuchdb" does not exist
+        - name: the refusal that never reached the server
+          run: cd /home/learner/lab/exam-auth/log && test -s client.txt && cat client.txt
+          expect: |
+            fe_sendauth: no password supplied
+            same
+        - name: proved, and refused anyway
+          run: cd /home/learner/lab/exam-auth/log && test -s nologin.txt && cat nologin.txt
+          expect: |
+            FATAL:  role "z2" is not permitted to log in
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-auth/log
+        rm -f auth.txt codes.txt client.txt nologin.txt
+        if [ -f pg/postmaster.pid ]; then pg_ctl -D pg -m immediate stop > /dev/null; fi
+        rm -rf pg pg.log
+        T=/home/learner/lab/exam-auth/log
+        initdb -D pg -U learner --locale=C --encoding=UTF8 > /dev/null 2>&1
+        printf "autovacuum = off\nlog_line_prefix = ''\nlog_connections = 'authentication'\n" >> pg/postgresql.conf
+        printf 'local all learner trust\nhost all all 127.0.0.1/32 scram-sha-256\n' > pg/pg_hba.conf
+        pg_ctl -D pg -l pg.log -o "-p 5744 -k $T -h 127.0.0.1" start > /dev/null
+        export PGHOST=$T PGPORT=5744 PGDATABASE=postgres
+        psql -w -q -c "create role z1 login password 'labpass'"
+        psql -w -q -c "create role z2 nologin password 'labpass'"
+        PGPASSWORD=labpass psql -w -h 127.0.0.1 -U z1 -tAq -c "select 1" > /dev/null
+        grep 'connection authenticated' pg.log | tail -1 > auth.txt
+        PGPASSWORD=labpass psql -w -h 127.0.0.1 -U z2 -tAq -c "select 1" > /dev/null 2>&1
+        grep -o 'FATAL:  role "z2" is not permitted to log in' pg.log | tail -1 > nologin.txt
+        psql -w -q -c "alter system set log_error_verbosity = 'verbose'"
+        psql -w -tAq -c "select pg_reload_conf()" > /dev/null
+        until [ "$(psql -w -tAq -c 'show log_error_verbosity')" = "verbose" ]; do sleep 0.2; done
+        PGPASSWORD=wrong psql -w -h 127.0.0.1 -U z1 -tAq -c "select 1" > /dev/null 2>&1
+        grep -o 'FATAL:  28P01: password authentication failed for user "z1"' pg.log | tail -1 > codes.txt
+        PGPASSWORD=labpass psql -w -h 127.0.0.1 -U z1 -d nosuchdb -tAq -c "select 1" > /dev/null 2>&1
+        grep -o 'FATAL:  3D000: database "nosuchdb" does not exist' pg.log | tail -1 >> codes.txt
+        N=$(wc -l < pg.log)
+        psql -w -h 127.0.0.1 -U z1 -tAq -c "select 1" 2>&1 | grep -o 'fe_sendauth.*' > client.txt
+        psql -w -h 127.0.0.1 -U z1 -tAq -c "select 1" > /dev/null 2>&1
+        psql -w -h 127.0.0.1 -U z1 -tAq -c "select 1" > /dev/null 2>&1
+        if [ "$(wc -l < pg.log)" = "$N" ]; then echo same >> client.txt; else echo grew >> client.txt; fi
+        pg_ctl -D pg -m fast stop > /dev/null
