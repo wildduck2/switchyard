@@ -35,6 +35,13 @@ install: |
   fi
   packages install systemd systemd-container dbus libpam-systemd cron anacron at rsyslog logrotate \
     chrony openssh-server locales
+  # systemd's tmpfiles give /var/log/journal POSIX ACLs, and the machine's upper layer is a tmpfs
+  # with none, so overlayfs cannot copy the folder up and refuses anything new in it: journald
+  # would keep the journal in /run for good. The folder, still empty here, is made again without
+  # them, with the owner and mode tmpfiles' own z line gives it
+  if [ -d /var/log/journal ] && [ -z "$(ls -A /var/log/journal)" ]; then
+    rmdir /var/log/journal && mkdir -m 2755 /var/log/journal && chgrp systemd-journal /var/log/journal
+  fi
   # the accounts they made
   awk -F: 'NR == FNR { old[$1]; next } !($1 in old) { print $1 }' $s/passwd /etc/passwd >$s/users
   awk -F: 'NR == FNR { old[$1]; next } !($1 in old) { print $1 }' $s/group /etc/group >$s/groups

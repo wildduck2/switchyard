@@ -28,7 +28,7 @@ CG=/sys/fs/cgroup/lab
 VE=ve-$M
 NS=/run/systemd/nspawn
 # the machine boots with the units of these packages enabled, as a stock Ubuntu does, and no others
-KEEP="systemd systemd-sysv systemd-resolved systemd-timesyncd dbus dbus-daemon dbus-user-session udev"
+KEEP="systemd systemd-sysv systemd-resolved systemd-timesyncd dbus dbus-daemon dbus-user-session udev wtmpdb"
 
 # nspawn's PID, and only while it is the nspawn this script started
 nspawn_pid() {
@@ -99,6 +99,9 @@ prepare() {
       *) rm -f "$l" ;;
     esac
   done
+  # the logins and boots in the records are the machine's own, not the node's, whose su and
+  # logins wrote them into the same files
+  rm -f $r/var/log/wtmp.db $r/var/lib/lastlog/lastlog2.db
   echo "$M" >$r/etc/hostname
   # empty, so systemd makes a fresh one each boot
   : >$r/etc/machine-id

@@ -329,7 +329,17 @@ it("takes the immutable and append-only flags off ~/lab and /tmp, so the base's 
 
 it("writes every add-on's scripts as plain sh and its settings as JSON, and the clean test skips the folders that change on their own", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
-  expect(l.addons.map((a) => a.addon.name)).toEqual(["docker", "docker-tools", "git", "linux-lab", "linux-shell", "linux-system", "rust", "sql"])
+  expect(l.addons.map((a) => a.addon.name)).toEqual([
+    "docker",
+    "docker-tools",
+    "git",
+    "linux-lab",
+    "linux-logins",
+    "linux-shell",
+    "linux-system",
+    "rust",
+    "sql",
+  ])
   for (const la of l.addons) {
     const a = la.addon
     const scripts = { install: a.install, remove: a.remove, reset: a.reset ?? "", ready: a.ready.run }
@@ -533,6 +543,47 @@ it("installs locales with the lab machine, whose remove puts back the locale set
       .split(/[\s"]+/)
   expect(flat(lab?.install)).toContain("locales")
   expect(flat(lab?.remove)).toContain("locales")
+})
+
+it("makes /var/log/journal again without the ACLs the lab machine's tmpfs upper layer cannot copy up, so its journal can leave /run", () => {
+  const install = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons.find((a) => a.addon.name === "linux-lab")?.addon.install ?? ""
+  // with them, overlayfs refused every mkdir in the folder, and journald kept the journal volatile
+  const remake = install.indexOf("rmdir /var/log/journal && mkdir -m 2755 /var/log/journal && chgrp systemd-journal /var/log/journal")
+  expect(remake).toBeGreaterThan(install.indexOf("packages install systemd "))
+  // only while it is empty, as the node leaves it: its journald never runs
+  expect(install).toContain('if [ -d /var/log/journal ] && [ -z "$(ls -A /var/log/journal)" ]; then')
+})
+
+it("installs wtmpdb and lastlog2 in an add-on of their own, for last and lastlog2, which a stock 26.04 leaves out, and boots the lab machine with wtmpdb's boot record on", () => {
+  const addons = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons
+  const l = addons.find((a) => a.addon.name === "linux-logins")
+  const lab = addons.find((a) => a.addon.name === "linux-lab")
+  const flat = (script = "") =>
+    script
+      .split("\\\n")
+      .join("")
+      .split(/[\s"]+/)
+  for (const p of ["wtmpdb", "libpam-wtmpdb", "lastlog2", "libpam-lastlog2"]) {
+    expect(flat(l?.addon.install)).toContain(p)
+    expect(flat(l?.addon.remove)).toContain(p)
+    // not with the lab machine: their PAM lines and units would be in every later module's sandbox
+    expect(flat(lab?.addon.install)).not.toContain(p)
+  }
+  // the units of KEEP's packages stay enabled in the machine: wtmpdb-update-boot.service writes the
+  // reboot lines last shows
+  const script = new TextDecoder().decode(lab?.files.find((f) => f.name === "usr/local/bin/lab")?.content)
+  const keep = script.match(/^KEEP="([^"]*)"$/m)?.[1].split(" ") ?? []
+  expect(keep).toContain("wtmpdb")
+  // the node's logins write its databases, which the machine's / is an overlay on: it boots with
+  // none of them
+  const start = script.indexOf("\nprepare() {")
+  const prepare = script.slice(start, script.indexOf("\n}\n", start))
+  expect(prepare).toContain("rm -f $r/var/log/wtmp.db $r/var/lib/lastlog/lastlog2.db")
+  // lastlog2's purge leaves its database, and with it the folder: the remove deletes it first
+  const remove = l?.addon.remove ?? ""
+  const db = remove.indexOf("rm -f /var/lib/lastlog/lastlog2.db")
+  expect(db).toBeGreaterThan(-1)
+  expect(db).toBeLessThan(remove.indexOf("packages remove "))
 })
 
 /** a folder of commands that log how they were called to $LOG, and print what `out` gives them */
