@@ -305,7 +305,7 @@ it("takes the immutable and append-only flags off ~/lab and /tmp, so the base's 
 
 it("writes every add-on's scripts as plain sh and its settings as JSON, and the clean test skips the folders that change on their own", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
-  expect(l.addons.map((a) => a.addon.name)).toEqual(["docker", "docker-tools", "git", "linux-lab", "linux-shell", "rust", "sql"])
+  expect(l.addons.map((a) => a.addon.name)).toEqual(["docker", "docker-tools", "git", "linux-lab", "linux-shell", "linux-system", "rust", "sql"])
   for (const la of l.addons) {
     const a = la.addon
     const scripts = { install: a.install, remove: a.remove, reset: a.reset ?? "", ready: a.ready.run }
@@ -440,6 +440,40 @@ it("keeps the base's GNU coreutils when Rust comes on: a C toolchain without bui
     expect(script).not.toMatch(/^\s*(packages install|set --) .*\bbuild-essential\b/m)
     expect(script).toContain("gcc g++ make libc6-dev pkg-config libssl-dev gdb lldb valgrind musl-tools ripgrep")
   }
+})
+
+it("gives the Linux course's system modules their tools in linux-system: a C toolchain without build-essential, GnuPG, which the base no longer has, and CUPS without systemd", () => {
+  const s = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons.find((a) => a.addon.name === "linux-system")
+  if (!s) throw new Error("the linux-system add-on is missing")
+  const list =
+    "sysstat fio iotop-c strace lsof gdb gcc make libc6-dev rpm gnupg uidmap busybox-static xvfb xauth x11-apps x11-xserver-utils cups cups-bsd xorriso restic aide suricata"
+  const [install, remove] = [s.addon.install, s.addon.remove].map((script) =>
+    script
+      .split("\\\n")
+      .join("")
+      .split("\n")
+      .map((l) => l.trim().split(/\s+/).join(" ")),
+  )
+  for (const lines of [install, remove]) expect(lines.filter((l) => /\bbuild-essential\b/.test(l) && /^packages /.test(l))).toEqual([])
+  expect(install).toContainEqual(`packages install ${list.replace("cups-bsd", "cups-bsd dbus-x11")}`)
+  expect(remove).toContainEqual(`packages remove ${list}`)
+  // dbus-x11, purged by name while CUPS's dconf is still on, makes apt put dbus-user-session and
+  // systemd in its place: it goes as pulled in, with the dconf that needs it
+  expect(install.indexOf("apt-mark auto dbus-x11 >/dev/null")).toBeGreaterThan(install.findIndex((l) => l.startsWith("packages install ")))
+  expect(remove.filter((l) => /\bdbus-x11\b/.test(l) && !l.startsWith("#"))).toEqual([])
+})
+
+it("installs locales with the lab machine, whose remove puts back the locale settings that its postinst moves and its purge deletes", () => {
+  const lab = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons.find((a) => a.addon.name === "linux-lab")?.addon
+  // locales in a second add-on had two copies of /etc/default/locale to put back, and whichever
+  // came off last could leave the node with the other's
+  const flat = (script = "") =>
+    script
+      .split("\\\n")
+      .join("")
+      .split(/[\s"]+/)
+  expect(flat(lab?.install)).toContain("locales")
+  expect(flat(lab?.remove)).toContain("locales")
 })
 
 /** a folder of commands that log how they were called to $LOG, and print what `out` gives them */

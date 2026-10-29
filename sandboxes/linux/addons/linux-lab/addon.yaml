@@ -3,22 +3,25 @@ title: Lab machine
 description: >-
   A stock Ubuntu with systemd as PID 1, booted inside the node from the node's own files, for the
   Linux course's lessons that need an init system or change the system: accounts and sudo, units,
-  the journal, timers, cron and at, logging, and the services a lesson starts. `lab` opens a shell
-  in it as the learner and `lab run` runs a command in it as root. Installs systemd,
-  systemd-nspawn, D-Bus, cron, anacron, at, rsyslog, logrotate, chrony and the OpenSSH server in the
-  node, where none of them runs. About 43 MB on disk.
+  the journal, timers, cron and at, logging, locales, and the services a lesson starts. `lab` opens
+  a shell in it as the learner and `lab run` runs a command in it as root. Installs systemd,
+  systemd-nspawn, D-Bus, cron, anacron, at, rsyslog, logrotate, chrony, the OpenSSH server and
+  locales in the node, where none of them runs. About 59 MB on disk.
 install: |
   echo "Installing systemd, D-Bus and the services the lab machine runs"
   # systemd, nspawn and D-Bus boot the machine, and libpam-systemd gives the shell lab opens in it
-  # a logind session. The rest are the services the lessons start there. None of them runs in the
-  # node: its PID 1 is not systemd, and the base's policy-rc.d keeps the installs from starting
-  # them. systemd-resolved is left out: the machine needs no resolver of its own, and its install
-  # would take over the node's /etc/resolv.conf, which Docker mounts
+  # a logind session. The rest are the services the lessons start there, and locales, whose
+  # locale-gen the locales lesson runs there. None of them runs in the node: its PID 1 is not
+  # systemd, and the base's policy-rc.d keeps the installs from starting them. systemd-resolved is
+  # left out: the machine needs no resolver of its own, and its install would take over the node's
+  # /etc/resolv.conf, which Docker mounts
   #
   # What the installs change outside their own files, as it is before them, for the remove to put
-  # back: systemd's moves /etc/default/locale to /etc/locale.conf and links it back, links /etc/mtab
-  # and /etc/vconsole.conf, fills /etc/machine-id and makes folders like /root/.ssh; rsyslog's gives
-  # /var/log to its group; and they make accounts. An install run again keeps the first copy
+  # back: systemd's, as locales' does, moves /etc/default/locale to /etc/locale.conf and links it
+  # back, and the purge of locales deletes both, which is why locales is in this add-on and no
+  # other; systemd's links /etc/mtab and /etc/vconsole.conf, fills /etc/machine-id and makes folders
+  # like /root/.ssh; rsyslog's gives /var/log to its group; and they make accounts. An install run
+  # again keeps the first copy
   s=/var/lib/sandbox/linux-lab
   if [ ! -d $s ]; then
     mkdir -p $s
@@ -31,7 +34,7 @@ install: |
     stat -c '%u:%g %a' /var/log >$s/var-log
   fi
   packages install systemd systemd-container dbus libpam-systemd cron anacron at rsyslog logrotate \
-    chrony openssh-server
+    chrony openssh-server locales
   # the accounts they made
   awk -F: 'NR == FNR { old[$1]; next } !($1 in old) { print $1 }' $s/passwd /etc/passwd >$s/users
   awk -F: 'NR == FNR { old[$1]; next } !($1 in old) { print $1 }' $s/group /etc/group >$s/groups
@@ -52,7 +55,7 @@ remove: |
   done
   rm -rf /run/lab /run/lab.boot /run/lab.lock
   ip route show | awk '$1 ~ /^10[.]200[.][0-9]+[.]0[/]24$/ { print $1 }' | xargs -r -n1 ip route del
-  mine="systemd systemd-container dbus libpam-systemd cron anacron at rsyslog logrotate chrony openssh-server"
+  mine="systemd systemd-container dbus libpam-systemd cron anacron at rsyslog logrotate chrony openssh-server locales"
   # systemd-sysv, which libpam-systemd pulls in, is protected: apt takes it only by name and when
   # allowed to remove such a package, which the packages helper never allows. It goes first, on its
   # own, when its purge takes nothing but this add-on's packages, as an add-on still on that needs

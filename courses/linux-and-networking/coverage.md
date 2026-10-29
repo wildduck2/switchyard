@@ -14,12 +14,12 @@ two lists, and what is left out, is `docs/superpowers/specs/2026-10-27-linux-cou
 2. **Every command in a node**: the programs in `/usr/bin` and `/usr/sbin` of the `linux`
    profile's base image, with no add-on on it (its tag moves with every change to the profile),
    and of every course add-on built so far, read package by package, and the 105 `gnu*` names
-   `gnu-coreutils` adds for the same programs. On 2026-10-28, with `linux-shell` and `linux-lab`,
-   that is 709 programs: 601 that a module teaches and 108 left out, each with its reason.
-   `bun tools/coverage.ts commands` regenerates the table from a node's inventory and refuses a
-   program with no row, so each add-on's programs are mapped when it is built. The 15 programs no
-   node has yet, GnuPG's among them, keep their rows in a table of their own until the add-on that
-   installs them is built.
+   `gnu-coreutils` adds for the same programs. On 2026-10-29, with `linux-shell`, `linux-lab` and
+   `linux-system`, that is 1010 programs: 716 that a module teaches and 294 left out, each with its
+   reason. `bun tools/coverage.ts commands` regenerates the table from a node's inventory and
+   refuses a program with no row, so each add-on's programs are mapped when it is built. The 6
+   programs no node has yet keep their rows in a table of their own until the add-on that installs
+   them is built.
 
 An item taught from prepared evidence rather than live, because the tool is no longer packaged
 for Ubuntu 26.04 or needs hardware no node or VM has, says so in its lesson; the design lists them.
@@ -732,6 +732,7 @@ One row per package and destination, for the base image and the course's add-ons
 | `?` | `pebble` | `tls-and-certificates` |
 | `acl` | `chacl` `getfacl` `setfacl` | `users-and-permissions` |
 | `adduser` | `addgroup` `adduser` `delgroup` `deluser` | `users-and-permissions` |
+| `aide` | `aide` | `system-security` |
 | `anacron` | `anacron` | `automation` |
 | `apt` | `apt` `apt-cache` `apt-cdrom` `apt-config` `apt-get` `apt-mark` | `software-and-packages` |
 | `at` | `at` `atd` `atq` `atrm` `batch` | `automation` |
@@ -744,10 +745,16 @@ One row per package and destination, for the base image and the course's add-ons
 | `bc` | `bc` | `scripting-basics` |
 | `bind9-dnsutils` | `delv` `dig` `mdig` `nslookup` `nsupdate` | `dns` |
 | `bind9-host` | `host` | `dns` |
+| `binutils` | `addr2line` `c++filt` `nm` `objcopy` `objdump` `readelf` `size` `strings` `strip` | `inside-a-process` |
+| `binutils` | `ar` `as` `ld` `ld.bfd` `ranlib` | `software-and-packages` |
+| `binutils` | `elfedit` | out of scope: no task a working administrator does needs it |
+| `binutils` | `gp-archive` `gp-collect-app` `gp-display-html` `gp-display-src` `gp-display-text` `gprof` `gprofng` `gprofng-archive` `gprofng-collect-app` `gprofng-display-html` `gprofng-display-src` `gprofng-display-text` `gprofng-gmon` | out of scope: a programmer's profiler for programs built for it; the course profiles with perf and BPF |
+| `binutils-aarch64-linux-gnu` | `aarch64-linux-gnu-addr2line` `aarch64-linux-gnu-ar` `aarch64-linux-gnu-as` `aarch64-linux-gnu-c++filt` `aarch64-linux-gnu-elfedit` `aarch64-linux-gnu-gprof` `aarch64-linux-gnu-ld` `aarch64-linux-gnu-ld.bfd` `aarch64-linux-gnu-nm` `aarch64-linux-gnu-objcopy` `aarch64-linux-gnu-objdump` `aarch64-linux-gnu-ranlib` `aarch64-linux-gnu-readelf` `aarch64-linux-gnu-size` `aarch64-linux-gnu-strings` `aarch64-linux-gnu-strip` | out of scope: the same programs under the architecture's prefix or the compiler's version, for build scripts; the course runs them by their short names |
 | `bsdextrautils` | `col` `colcrt` `colrm` `column` `hd` `hexdump` `look` `rev` `ul` | `text-processing` |
 | `bsdutils` | `renice` | `processes` |
 | `bsdutils` | `script` `scriptlive` `scriptreplay` | `editors-and-terminals` |
 | `bsdutils` | `wall` | `boot-and-recovery` |
+| `busybox-static` | `busybox` `static-sh` | `isolation-from-scratch` |
 | `bzip2` | `bunzip2` `bzcat` `bzcmp` `bzdiff` `bzegrep` `bzexe` `bzfgrep` `bzgrep` `bzip2` `bzip2recover` `bzless` `bzmore` | `files-and-directories` |
 | `ca-certificates` | `update-ca-certificates` | `tls-and-certificates` |
 | `chrony` | `chronyc` `chronyd` | `time-locales-and-desktops` |
@@ -772,12 +779,27 @@ One row per package and destination, for the base image and the course's add-ons
 | `coreutils-from-gnu` | `stty` `tty` | `editors-and-terminals` |
 | `cpio` | `cpio` | `files-and-directories` |
 | `cpio` | `mt` `mt-gnu` | `backup-and-recovery` |
+| `cpp` | `cpp` | `software-and-packages` |
+| `cpp-15` | `cpp-15` | out of scope: the same programs under the architecture's prefix or the compiler's version, for build scripts; the course runs them by their short names |
+| `cpp-15-aarch64-linux-gnu` | `aarch64-linux-gnu-cpp-15` | out of scope: the same programs under the architecture's prefix or the compiler's version, for build scripts; the course runs them by their short names |
+| `cpp-aarch64-linux-gnu` | `aarch64-linux-gnu-cpp` | out of scope: the same programs under the architecture's prefix or the compiler's version, for build scripts; the course runs them by their short names |
 | `cron` | `cron` `crontab` | `automation` |
+| `cups` | `cupsfilter` | `time-locales-and-desktops` |
+| `cups-bsd` | `lpc` `lpq` `lpr` `lprm` | `time-locales-and-desktops` |
+| `cups-client` | `cancel` `cupsaccept` `cupsctl` `cupsdisable` `cupsenable` `cupsreject` `lp` `lpadmin` `lpinfo` `lpmove` `lpoptions` `lpstat` | `time-locales-and-desktops` |
+| `cups-client` | `cupstestppd` | out of scope: for PPD driver files, which CUPS has deprecated in favour of driverless printing |
+| `cups-daemon` | `cupsd` | `time-locales-and-desktops` |
+| `cups-filters` | `driverless-fax` `foomatic-rip` | out of scope: a filter CUPS runs itself while it prints, not a tool |
+| `cups-filters-core-drivers` | `driverless` | `time-locales-and-desktops` |
+| `cups-ipp-utils` | `ippevepcl` `ippeveps` | out of scope: a filter CUPS runs itself while it prints, not a tool |
+| `cups-ipp-utils` | `ippeveprinter` `ippfind` `ipptool` | `time-locales-and-desktops` |
+| `cups-ppdc` | `ppdc` `ppdhtml` `ppdi` `ppdmerge` `ppdpo` | out of scope: for PPD driver files, which CUPS has deprecated in favour of driverless printing |
 | `curl` | `curl` `wcurl` | `network-troubleshooting` |
 | `dash` | `dash` `sh` | `scripting-in-depth` |
 | `dbus-bin` | `dbus-cleanup-sockets` `dbus-update-activation-environment` | out of scope: plumbing a desktop session's start-up runs, not a tool |
 | `dbus-bin` | `dbus-monitor` `dbus-send` `dbus-uuidgen` | `kernel-and-hardware` |
 | `dbus-daemon` | `dbus-daemon` `dbus-run-session` | `kernel-and-hardware` |
+| `dbus-x11` | `dbus-launch` | out of scope: plumbing a desktop session's start-up runs, not a tool |
 | `debconf` | `debconf` `debconf-apt-progress` `debconf-communicate` `debconf-copydb` `debconf-escape` `debconf-set-selections` `debconf-show` `dpkg-preconfigure` `dpkg-reconfigure` | `software-and-packages` |
 | `debianutils` | `add-shell` `remove-shell` `update-shells` | `users-and-permissions` |
 | `debianutils` | `installkernel` | `kernel-and-hardware` |
@@ -786,7 +808,9 @@ One row per package and destination, for the base image and the course's add-ons
 | `debianutils` | `savelog` | `logs` |
 | `debianutils` | `tempfile` | `scripting-in-depth` |
 | `debianutils` | `which` `which.debianutils` | `files-and-directories` |
+| `debugedit` | `debugedit` `debugedit-classify-ar` `find-debuginfo` `sepdebugcrcfix` | out of scope: a packaging helper for package maintainers' scripts; building packages is a follow-up |
 | `diffutils` | `cmp` `diff` `diff3` `sdiff` | `files-and-directories` |
+| `dirmngr` | `dirmngr` `dirmngr-client` | `cryptography` |
 | `dpkg` | `dpkg` `dpkg-deb` `dpkg-divert` `dpkg-query` `dpkg-split` `dpkg-statoverride` `update-alternatives` | `software-and-packages` |
 | `dpkg` | `dpkg-maintscript-helper` `dpkg-realpath` `dpkg-trigger` | out of scope: a packaging helper for package maintainers' scripts; building packages is a follow-up |
 | `dpkg` | `start-stop-daemon` | `boot-and-recovery` |
@@ -797,9 +821,26 @@ One row per package and destination, for the base image and the course's add-ons
 | `file` | `file` | `getting-started` |
 | `findutils` | `find` | `files-and-directories` |
 | `findutils` | `xargs` | `text-processing` |
+| `fio` | `fio` | `performance-and-capacity` |
+| `fio` | `fio-btrace2fio` `fio-dedupe` `fio-genzipf` `fio-verify-state` `fio2gnuplot` `fio_generate_plots` `fio_jsonplus_clat2csv` `genfio` | out of scope: fio's helpers for replaying traces and plotting results; the course reads fio's own report |
 | `gawk` | `awk` `gawk` `nawk` | `patterns-and-structured-text` |
 | `gawk` | `gawkbug` | out of scope: no task a working administrator does needs it |
+| `gcc` | `c89` `c89-gcc` `c99` `c99-gcc` `gcc` | `software-and-packages` |
+| `gcc` | `gcc-ar` `gcc-nm` `gcc-ranlib` `gcov` `gcov-dump` `gcov-tool` `lto-dump` | out of scope: a programmer's tool for test coverage or link-time optimisation; a programming course teaches it |
+| `gcc-15` | `gcc-15` `gcc-ar-15` `gcc-nm-15` `gcc-ranlib-15` `gcov-15` `gcov-dump-15` `gcov-tool-15` `lto-dump-15` | out of scope: the same programs under the architecture's prefix or the compiler's version, for build scripts; the course runs them by their short names |
+| `gcc-15-aarch64-linux-gnu` | `aarch64-linux-gnu-gcc-15` `aarch64-linux-gnu-gcc-ar-15` `aarch64-linux-gnu-gcc-nm-15` `aarch64-linux-gnu-gcc-ranlib-15` `aarch64-linux-gnu-gcov-15` `aarch64-linux-gnu-gcov-dump-15` `aarch64-linux-gnu-gcov-tool-15` `aarch64-linux-gnu-lto-dump-15` | out of scope: the same programs under the architecture's prefix or the compiler's version, for build scripts; the course runs them by their short names |
+| `gcc-15-aarch64-linux-gnu` | `cc` | `software-and-packages` |
+| `gcc-aarch64-linux-gnu` | `aarch64-linux-gnu-gcc` `aarch64-linux-gnu-gcc-ar` `aarch64-linux-gnu-gcc-nm` `aarch64-linux-gnu-gcc-ranlib` `aarch64-linux-gnu-gcov` `aarch64-linux-gnu-gcov-dump` `aarch64-linux-gnu-gcov-tool` `aarch64-linux-gnu-lto-dump` | out of scope: the same programs under the architecture's prefix or the compiler's version, for build scripts; the course runs them by their short names |
+| `gdb` | `aarch64-linux-gnu-run` `gdb-add-index` | out of scope: no task a working administrator does needs it |
+| `gdb` | `gcore` `gdb` `gdbtui` `gstack` | `inside-a-process` |
+| `ghostscript` | `dvipdf` `eps2eps` `gsbj` `gsdj` `gsdj500` `gslj` `gslp` `gsnd` `pdf2dsc` `pf2afm` `pfbtopfa` `pphs` `printafm` `ps2ascii` `ps2epsi` `ps2pdf12` `ps2pdf13` `ps2pdf14` `ps2pdfwr` `ps2ps` `ps2ps2` `ps2txt` | out of scope: Ghostscript's scripts for one format or printer each; the printing lesson converts with gs, ps2pdf and pdf2ps |
+| `ghostscript` | `ghostscript` `gs` `pdf2ps` `ps2pdf` | `time-locales-and-desktops` |
+| `ghostscript` | `update-gsfontmap` | out of scope: keeps Ghostscript's font map up to date for packages' install scripts, not a tool a user runs |
 | `git` | `git` `git-receive-pack` `git-shell` `git-upload-archive` `git-upload-pack` `scalar` | out of scope: taught by the Git course |
+| `gpg` | `gpg` | `cryptography` |
+| `gpg-agent` | `gpg-agent` | `cryptography` |
+| `gpgconf` | `gpg-connect-agent` `gpgconf` | `cryptography` |
+| `gpgsm` | `gpgsm` | `cryptography` |
 | `gpgv` | `gpgv` | `cryptography` |
 | `grep` | `egrep` `fgrep` `grep` `rgrep` | `patterns-and-structured-text` |
 | `groff-base` | `eqn` `geqn` `gpic` `groff` `grog` `grops` `grotty` `gtbl` `neqn` `nroff` `pic` `preconv` `soelim` `tbl` `troff` | out of scope: the typesetter man pages are rendered with; the course reads manuals, it does not write them |
@@ -810,6 +851,7 @@ One row per package and destination, for the base image and the course's add-ons
 | `init-system-helpers` | `deb-systemd-helper` `deb-systemd-invoke` | out of scope: a packaging helper for package maintainers' scripts; building packages is a follow-up |
 | `init-system-helpers` | `invoke-rc.d` `service` `update-rc.d` | `boot-and-recovery` |
 | `install-info` | `ginstall-info` `install-info` `update-info-dir` | out of scope: keeps the Info directory up to date for packages' install scripts, not a tool a user runs |
+| `iotop-c` | `iotop` `iotop-c` | `performance-and-capacity` |
 | `iproute2` | `arpd` `dcb` `devlink` `dpll` `genl` `netshaper` `rdma` `tipc` `vdpa` | out of scope: drives hardware no node or VM has |
 | `iproute2` | `bridge` | `virtual-networks` |
 | `iproute2` | `ctstat` | `nat-and-routers` |
@@ -825,14 +867,19 @@ One row per package and destination, for the base image and the course's add-ons
 | `libc-bin` | `iconv` `iconvconfig` | `text-processing` |
 | `libc-bin` | `ld.so` `ldconfig` `ldd` `pldd` | `inside-a-process` |
 | `libc-bin` | `locale` `localedef` `tzselect` `zdump` `zic` | `time-locales-and-desktops` |
+| `libc-dev-bin` | `gencat` | out of scope: no task a working administrator does needs it |
 | `libcap2-bin` | `capsh` `getcap` `getpcaps` `setcap` | `isolation-from-scratch` |
 | `libpam-modules-bin` | `faillock` `pam_extrausers_chkpwd` `pam_extrausers_update` `pam_namespace_helper` `pam_timestamp_check` `pwhistory_helper` `unix_chkpwd` `unix_update` | `system-security` |
 | `libpam-modules-bin` | `mkhomedir_helper` | `directory-services` |
 | `libpam-runtime` | `pam-auth-update` `pam_getenv` | `system-security` |
 | `libperl5.40` | `cpan5.40-aarch64-linux-gnu` `perl5.40-aarch64-linux-gnu` | out of scope: a language runtime or its tooling; the course scripts in Bash, awk and sed |
+| `locales` | `locale-gen` `update-locale` `validlocale` | `time-locales-and-desktops` |
 | `login` | `login` `nologin` | `system-security` |
 | `logrotate` | `logrotate` | `logs` |
 | `logsave` | `logsave` | `logs` |
+| `lsof` | `lsof` | `inside-a-process` |
+| `make` | `gmake` `make` | `software-and-packages` |
+| `make` | `make-first-existing-target` | out of scope: no task a working administrator does needs it |
 | `man-db` | `accessdb` `apropos` `catman` `lexgrog` `man` `man-recode` `mandb` `manpath` `whatis` | `getting-started` |
 | `mawk` | `mawk` | `patterns-and-structured-text` |
 | `mount` | `losetup` `mount` `swapoff` `swapon` `umount` | `disks-and-filesystems` |
@@ -848,7 +895,9 @@ One row per package and destination, for the base image and the course's add-ons
 | `patch` | `patch` | `files-and-directories` |
 | `perl` | `corelist` `cpan` `enc2xs` `encguess` `h2ph` `h2xs` `instmodsh` `json_pp` `libnetcfg` `perlbug` `perldoc` `perlivp` `perlthanks` `piconv` `pl2pm` `pod2html` `pod2man` `pod2text` `pod2usage` `podchecker` `prove` `ptar` `ptardiff` `ptargrep` `shasum` `splain` `streamzip` `xsubpp` `zipdetails` | out of scope: a language runtime or its tooling; the course scripts in Bash, awk and sed |
 | `perl-base` | `perl` `perl5.40.1` | out of scope: a language runtime or its tooling; the course scripts in Bash, awk and sed |
+| `pinentry-curses` | `pinentry` `pinentry-curses` | `cryptography` |
 | `plocate` | `locate` `plocate` `plocate-build` `updatedb` `updatedb.plocate` | `files-and-directories` |
+| `poppler-utils` | `pdfattach` `pdfdetach` `pdffonts` `pdfimages` `pdfinfo` `pdfseparate` `pdfsig` `pdftocairo` `pdftohtml` `pdftoppm` `pdftops` `pdftotext` `pdfunite` | out of scope: the PDF tools CUPS's filters use; the course prints PDFs, it does not take them apart |
 | `procps` | `free` `slabtop` `tload` `uptime` `vmstat` `w` | `performance-and-capacity` |
 | `procps` | `kill` `pgrep` `pidwait` `pkill` `ps` `pwdx` `skill` `snice` `top` | `processes` |
 | `procps` | `pmap` | `inside-a-process` |
@@ -860,14 +909,26 @@ One row per package and destination, for the base image and the course's add-ons
 | `python3-minimal` | `py3clean` `py3compile` `py3versions` `python3` | out of scope: a language runtime or its tooling; the course scripts in Bash, awk and sed |
 | `python3.14` | `pdb3.14` `pydoc3.14` `pygettext3.14` | out of scope: a language runtime or its tooling; the course scripts in Bash, awk and sed |
 | `python3.14-minimal` | `python3.14` | out of scope: a language runtime or its tooling; the course scripts in Bash, awk and sed |
+| `restic` | `restic` | `backup-and-recovery` |
+| `rpcsvc-proto` | `rpcgen` | out of scope: a programmer's tool that writes the C code of an RPC service; a programming course teaches it |
+| `rpm` | `gendiff` `rpmbuild` `rpmsign` `rpmspec` | out of scope: a packaging helper for package maintainers' scripts; building packages is a follow-up |
+| `rpm` | `rpm` `rpmdb` `rpmkeys` `rpmquery` `rpmverify` | `software-and-packages` |
+| `rpm` | `rpmgraph` `rpmlua` `rpmsort` | out of scope: no task a working administrator does needs it |
+| `rpm2cpio` | `rpm2archive` `rpm2cpio` | `software-and-packages` |
 | `rsync` | `rrsync` `rsync` `rsync-ssl` | `backup-and-recovery` |
 | `rsyslog` | `rsyslogd` | `logs` |
 | `screen` | `screen` | `editors-and-terminals` |
 | `sed` | `sed` | `patterns-and-structured-text` |
 | `sensible-utils` | `select-editor` `sensible-browser` `sensible-editor` `sensible-pager` `sensible-terminal` | `editors-and-terminals` |
 | `shellcheck` | `shellcheck` | `scripting-in-depth` |
+| `ssl-cert` | `make-ssl-cert` | out of scope: makes the snakeoil certificate for packages' install scripts, not a tool a user runs |
+| `strace` | `strace` `strace-log-merge` | `inside-a-process` |
 | `sudo` | `cvtsudoers.ws` `sudo` `sudo.ws` `sudoedit` `sudoreplay.ws` `visudo` `visudo.ws` | `users-and-permissions` |
 | `sudo` | `sudo_logsrvd` `sudo_sendlog.ws` | out of scope: no task a working administrator does needs it |
+| `suricata` | `suricata` `suricatactl` `suricatasc` | `system-security` |
+| `sysstat` | `cifsiostat` | `file-sharing` |
+| `sysstat` | `iostat` `mpstat` `pidstat` `sadf` `sar` `sar.sysstat` | `performance-and-capacity` |
+| `sysstat` | `tapestat` | out of scope: drives hardware no node or VM has |
 | `systemd` | `busctl` `kernel-install` `systemd-detect-virt` `systemd-firstboot` `systemd-id128` `systemd-machine-id-setup` | `kernel-and-hardware` |
 | `systemd` | `hostnamectl` `networkctl` | `interfaces-and-configuration` |
 | `systemd` | `journalctl` `loginctl` | `logs` |
@@ -892,7 +953,9 @@ One row per package and destination, for the base image and the course's add-ons
 | `tmux` | `tmux` | `editors-and-terminals` |
 | `tree` | `tree` | `getting-started` |
 | `ucf` | `ucf` `ucfq` `ucfr` | `software-and-packages` |
+| `uidmap` | `getsubids` `newgidmap` `newuidmap` | `isolation-from-scratch` |
 | `unzip` | `funzip` `unzip` `unzipsfx` `zipgrep` `zipinfo` | `files-and-directories` |
+| `user-session-migration` | `user-session-migration` | out of scope: plumbing a desktop session's start-up runs, not a tool |
 | `util-linux` | `agetty` `getty` `sulogin` | `boot-and-recovery` |
 | `util-linux` | `blkdiscard` `blockdev` `fstrim` | `advanced-storage` |
 | `util-linux` | `blkid` `fallocate` `findfs` `findmnt` `fsck` `lsblk` `mkfs` `mkswap` `mountpoint` `partx` `swaplabel` `wipefs` | `disks-and-filesystems` |
@@ -916,6 +979,20 @@ One row per package and destination, for the base image and the course's add-ons
 | `vim-common` | `helpztags` | `editors-and-terminals` |
 | `vim-runtime` | `vimtutor` | `editors-and-terminals` |
 | `wget` | `wget` | `network-troubleshooting` |
+| `x11-apps` | `atobm` `bitmap` `bmtoa` `ico` `oclock` `rendercheck` `transset` `x11perf` `x11perfcomp` `xbiff` `xcalc` `xclipboard` `xconsole` `xcursorgen` `xcutsel` `xditview` `xedit` `xgc` `xload` `xmag` `xman` `xmore` | out of scope: X11's sample programs beyond the few the X lesson runs |
+| `x11-apps` | `xclock` `xeyes` `xlogo` `xwd` `xwud` | `time-locales-and-desktops` |
+| `x11-common` | `X11` | `time-locales-and-desktops` |
+| `x11-xkb-utils` | `setxkbmap` `xkbcomp` | `time-locales-and-desktops` |
+| `x11-xkb-utils` | `xkbbell` `xkbevd` `xkbprint` `xkbvleds` `xkbwatch` | out of scope: X11's sample programs beyond the few the X lesson runs |
+| `x11-xserver-utils` | `iceauth` `sessreg` | out of scope: plumbing a desktop session's start-up runs, not a tool |
+| `x11-xserver-utils` | `showrgb` `xcmsdb` `xgamma` `xkeystone` `xrefresh` `xsetmode` `xsetpointer` `xstdcmap` `xvidtune` | out of scope: no task a working administrator does needs it |
+| `x11-xserver-utils` | `xhost` `xmodmap` `xrandr` `xrdb` `xset` `xsetroot` | `time-locales-and-desktops` |
+| `xauth` | `xauth` | `time-locales-and-desktops` |
+| `xfonts-utils` | `bdftopcf` `bdftruncate` `fonttosfnt` `ucs2any` | out of scope: no task a working administrator does needs it |
+| `xfonts-utils` | `mkfontdir` `mkfontscale` `update-fonts-alias` `update-fonts-dir` `update-fonts-scale` | out of scope: keeps X's font directories up to date for packages' install scripts, not a tool a user runs |
+| `xorriso` | `osirrox` `xorriso` `xorrisofs` | `backup-and-recovery` |
+| `xorriso` | `xorrecord` | out of scope: drives hardware no node or VM has |
+| `xvfb` | `Xvfb` `xvfb-run` | `time-locales-and-desktops` |
 | `xz-utils` | `lzcat` `lzcmp` `lzdiff` `lzegrep` `lzfgrep` `lzgrep` `lzless` `lzma` `lzmainfo` `lzmore` `unlzma` `unxz` `xz` `xzcat` `xzcmp` `xzdiff` `xzegrep` `xzfgrep` `xzgrep` `xzless` `xzmore` | `files-and-directories` |
 | `zip` | `zip` `zipcloak` `zipnote` `zipsplit` | `files-and-directories` |
 | `zsh` | `rzsh` `zsh` `zsh5` | `getting-started` |
@@ -929,13 +1006,7 @@ them, and the add-on that does is not built yet. Each row moves to the table abo
 
 | Package | Commands | Module or exclusion |
 | --- | --- | --- |
-| `dirmngr` | `dirmngr` `dirmngr-client` | `cryptography` |
 | `git-filter-repo` | `git-filter-repo` | out of scope: taught by the Git course |
 | `git-lfs` | `git-lfs` | out of scope: taught by the Git course |
-| `gpg` | `gpg` | `cryptography` |
-| `gpg-agent` | `gpg-agent` | `cryptography` |
-| `gpgconf` | `gpg-connect-agent` `gpgconf` | `cryptography` |
-| `gpgsm` | `gpgsm` | `cryptography` |
 | `perl-openssl-defaults` | `dh_perl_openssl` | out of scope: a packaging helper for package maintainers' scripts; building packages is a follow-up |
-| `pinentry-curses` | `pinentry` `pinentry-curses` | `cryptography` |
 | `python3-dulwich` | `dul-receive-pack` `dul-upload-pack` `dulwich` | out of scope: taught by the Git course |
