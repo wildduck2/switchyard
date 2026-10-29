@@ -467,6 +467,7 @@ modules:
     part: "The system"
     title: "Logs"
     outcome: "Find, filter, keep, rotate and collect the logs every part of the system writes."
+    sandbox: { addons: [linux-lab] }
     lessons:
       - id: the-journal
         title: "The journal"
@@ -488,7 +489,7 @@ modules:
         objective: "Read the kernel's messages with `dmesg` and `journalctl -k`, with their levels and readable times."
       - id: login-records
         title: "Login records"
-        objective: "Read who logged in, when and from where with `last`, `lastb`, `lastlog` and `who`, and find failed logins in the journal."
+        objective: "Read who logged in, when and from where with `who`, `last` and `lastlog2`, say why `lastb` and `lastlog` are gone, and find failed logins in the journal."
   - id: boot-and-recovery
     part: "The system"
     title: "Boot and recovery"

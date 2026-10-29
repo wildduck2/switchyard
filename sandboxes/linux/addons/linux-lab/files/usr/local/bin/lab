@@ -165,12 +165,13 @@ start() {
   }
   prepare
   # a cgroup of its own beside the node's init group, every controller delegated, so the machine's
-  # services get MemoryMax= and the rest
+  # services get MemoryMax= and the rest. CAP_SYSLOG, which nspawn's default set leaves out, lets
+  # the machine's root read the kernel's ring buffer with dmesg, as an installed Ubuntu's does
   mkdir -p $CG
   [ -d /home/learner/lab ] || install -d -o learner -g learner /home/learner/lab
   setsid sh -c "echo \$\$ >$CG/cgroup.procs; echo \$\$ >$R/nspawn.pid; exec systemd-nspawn --quiet \
     --boot --machine=$M --directory=$R/root --network-veth --bind=/home/learner/lab --register=no \
-    --keep-unit --console=read-only --link-journal=no" </dev/null >$R/console.log 2>&1 9>&- &
+    --keep-unit --console=read-only --link-journal=no --capability=CAP_SYSLOG" </dev/null >$R/console.log 2>&1 9>&- &
   i=0
   until L=$(leader) && ip link show "$VE" >/dev/null 2>&1; do
     i=$((i + 1))

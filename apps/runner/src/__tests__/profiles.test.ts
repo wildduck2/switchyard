@@ -278,6 +278,16 @@ it("boots the lab machine under umask 022, whatever umask the learner's shell ha
   expect(umask).toBeLessThan(lines.findIndex((s) => /\bmkdir\b/.test(s)))
 })
 
+it("boots the lab machine with CAP_SYSLOG, so its root reads the kernel's ring buffer as an installed Ubuntu's does", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const lab = l.addons.find((la) => la.addon.name === "linux-lab")?.files.find((f) => f.name === "usr/local/bin/lab")
+  const text = new TextDecoder().decode(lab?.content).split("\\\n").join("")
+  // nspawn's default set leaves it out: sudo dmesg in the learner's shell said Operation not permitted,
+  // while lab run, which nsenter starts with the node's set, read it
+  const nspawn = text.split("\n").find((s) => /exec systemd-nspawn /.test(s)) ?? ""
+  expect(nspawn).toMatch(/\s--capability=CAP_SYSLOG\b/)
+})
+
 it("boots the lab machine with none of the node's crontabs, at jobs or anacron timestamps", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
   const lab = l.addons.find((la) => la.addon.name === "linux-lab")?.files.find((f) => f.name === "usr/local/bin/lab")
