@@ -322,6 +322,7 @@ modules:
     part: "Shell scripting"
     title: "Automation"
     outcome: "Run scripts unattended, on a schedule, one at a time, with their output kept."
+    sandbox: { addons: [linux-lab] }
     lessons:
       - id: cron
         title: "cron"
