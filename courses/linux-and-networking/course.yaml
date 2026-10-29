@@ -437,6 +437,7 @@ modules:
     part: "The system"
     title: "systemd and services"
     outcome: "Run, change and write services, timers and sockets, and control the resources they use."
+    sandbox: { addons: [linux-lab] }
     lessons:
       - id: what-systemd-is
         title: "What systemd is"
