@@ -49,6 +49,15 @@ install: |
   # connects as the operating system user to a database of the same name, and that is what every
   # lesson after the first one assumes. The first module still teaches peer authentication, the
   # postgres superuser and creating a role, by looking at the ones that are already here
+  # an earlier removal of this add-on took the cluster's data and configuration with it but left
+  # postgresql-18 installed, because the remove named the metapackage: installing again then puts
+  # no cluster back, since the server package's postinst makes one only on a first install. The
+  # locale comes from /etc/default/locale either way, so a cluster made here is the one that was
+  # taken away
+  if ! pg_lsclusters -h | awk '{ print $1, $2 }' | grep -qx '18 main'; then
+    echo "Making the cluster again, which an earlier removal of this add-on took"
+    pg_createcluster 18 main >/dev/null
+  fi
   echo "Creating the learner role and database"
   pg_ctlcluster 18 main start
   runuser -u postgres -- psql -q -c "CREATE ROLE learner LOGIN SUPERUSER" -c "CREATE DATABASE learner OWNER learner"
