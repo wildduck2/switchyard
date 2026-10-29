@@ -437,7 +437,7 @@ skip_if_unavailable=False
 tsflags=nodocs
 ```
 
-`installonly_limit=3` keeps three kernels, which are installed beside each other, never upgraded. `clean_requirements_on_remove` removes the packages a removed one pulled in, as `apt autoremove` would. `best` takes the newest version or fails, and `skip_if_unavailable=False` stops when a repository cannot be read. `tsflags=nodocs`, which this container image sets, installs no documentation. **`dnf repolist`** lists the enabled repositories, and **`--enablerepo=ID`** turns one on for one command:
+`installonly_limit=3` keeps three kernels, which are installed beside each other, never upgraded. `clean_requirements_on_remove` removes the packages a removed one pulled in, as `apt autoremove` would. `best` takes the newest version or fails, and `skip_if_unavailable=False` stops when a repository cannot be read. `tsflags=nodocs`, which this container image sets, installs no documentation. **`/etc/yum.conf`**, the file older guides name, is here too, as a link to `dnf/dnf.conf`, so yum's guides edit the same settings. **`dnf repolist`** lists the enabled repositories, and **`--enablerepo=ID`** turns one on for one command:
 
 ```console runnable
 $ docker exec rocky dnf repolist
