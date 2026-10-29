@@ -3,7 +3,8 @@ title: System tools
 description: >-
   What the Linux course's system, storage and security modules use beside the base: sysstat, fio
   and iotop for performance; strace, lsof and gdb for looking inside a process; gcc and make for
-  building from source; rpm; GnuPG, which the base no longer installs; newuidmap and a static
+  building from source; rpm; a copy of part of Ubuntu's archive, with the downloads the packages
+  module installs from in the lab machine, which has no network; GnuPG, which the base no longer installs; newuidmap and a static
   busybox for building a container by hand; Xvfb with the X11 tools; CUPS; xorriso and restic for
   backups; AIDE and Suricata for intrusion detection. None of their services runs in the node: the
   lessons that start one start it in the lab machine. About 650 MB on disk, most of it Mesa for
@@ -13,7 +14,8 @@ install: |
   # sysstat, fio and iotop-c for the performance module; strace, lsof and gdb for the inside of a
   # process; gcc, make and libc6-dev for building from source, without build-essential, which in
   # 26.04 pulls in coreutils-from-uutils in place of the base's GNU coreutils; rpm, which brings
-  # rpm2cpio, for the packages module; GnuPG for the cryptography module, since the base no longer
+  # rpm2cpio, and apt-utils, whose apt-ftparchive indexes the archive below, for the packages
+  # module; GnuPG for the cryptography module, since the base no longer
   # installs it; uidmap's newuidmap and a static busybox for the container built by hand; Xvfb,
   # xauth, x11-apps and xhost's x11-xserver-utils for X11 on a virtual display; CUPS and its BSD
   # commands; xorriso and restic for backups; AIDE and Suricata for the security module. locales is
@@ -29,7 +31,7 @@ install: |
     mkdir -p $s
     cp -p /etc/passwd /etc/group $s/
   fi
-  packages install sysstat fio iotop-c strace lsof gdb gcc make libc6-dev rpm gnupg uidmap \
+  packages install sysstat fio iotop-c strace lsof gdb gcc make libc6-dev rpm apt-utils gnupg uidmap \
     busybox-static xvfb xauth x11-apps x11-xserver-utils cups cups-bsd dbus-x11 xorriso restic aide \
     suricata
   # dbus-x11 counts as pulled in, not asked for, so it leaves with the dconf that needs it: purged by
@@ -37,9 +39,37 @@ install: |
   apt-mark auto dbus-x11 >/dev/null
   awk -F: 'NR == FNR { old[$1]; next } !($1 in old) { print $1 }' $s/passwd /etc/passwd >$s/users
   awk -F: 'NR == FNR { old[$1]; next } !($1 in old) { print $1 }' $s/group /etc/group >$s/groups
+  # The packages module's: the lab machine has no network, so what its apt installs comes from a
+  # copy of part of Ubuntu's archive in /srv/ubuntu, which its sources name when it boots. Each
+  # package is there at every version the snapshot's pockets have, so an upgrade, a downgrade and a
+  # security update can be shown: sl and the ncurses it pulls in for autoremove, nginx for
+  # conffiles, services, holds, pins and its security update, ed for the editor alternative, SQLite
+  # for a library a running program still holds after its upgrade, and unattended-upgrades and
+  # needrestart with what they need from beyond the base
+  linux-archive /srv/ubuntu hello cowsay sl libncurses6 ed nginx nginx-common sqlite3 libsqlite3-0 \
+    unattended-upgrades distro-info-data lsb-release python-apt-common python3-apt python3-dbus \
+    python3-distro-info needrestart gettext-base libintl-perl libmodule-find-perl \
+    libproc-processtable-perl libsort-naturally-perl libterm-readkey-perl
+  # and what the lessons download, which the lab machine could not: GNU hello's release with its
+  # signature, beside the key that signed it, in this add-on's files, and a Rocky Linux package
+  # with Rocky's key, for rpm
+  d=/srv/downloads
+  mkdir -p $d
+  cp "$(get https://ftp.gnu.org/gnu/hello/hello-2.12.3.tar.gz 0d5f60154382fee10b114a1c34e785d8b1f492073ae2d3a6f7b147687b366aa0)" $d/
+  cp "$(get https://ftp.gnu.org/gnu/hello/hello-2.12.3.tar.gz.sig 8f875bf880f56276d44389fee54d89a6e6cc3e79f58c011ad31ce7f91a3cc73a)" $d/
+  v=https://dl.rockylinux.org/vault/rocky/10.0/BaseOS
+  cp "$(get $v/aarch64/os/RPM-GPG-KEY-Rocky-10 be8c4f070b696e64d8ce40e59a95a57e8b5c776f0015c2fd64e14b896622bdb4)" $d/
+  case $(uname -m) in
+    aarch64) rpm=$(get $v/aarch64/os/Packages/t/tree-2.1.0-8.el10.aarch64.rpm 64767c9f59512c4982e284007d7c639eb5848f4f048d77f423802bcf03f4e85d) ;;
+    *) rpm=$(get $v/x86_64/os/Packages/t/tree-2.1.0-8.el10.x86_64.rpm 0e369a1fa65ec95993653c63564510e333ab7b767633536518b1642231582c1e) ;;
+  esac
+  cp "$rpm" $d/
+  chmod 644 $d/*
 remove: |
+  # the archive, the key that checks it, and the downloads
+  rm -rf /srv/ubuntu /srv/downloads /usr/share/keyrings/switchyard-archive-keyring.gpg
   # dbus-x11 is not named: the autoremove takes it with CUPS's dconf
-  packages remove sysstat fio iotop-c strace lsof gdb gcc make libc6-dev rpm gnupg uidmap \
+  packages remove sysstat fio iotop-c strace lsof gdb gcc make libc6-dev rpm apt-utils gnupg uidmap \
     busybox-static xvfb xauth x11-apps x11-xserver-utils cups cups-bsd xorriso restic aide suricata
   # the accounts the installs made, each once no file on the node is its any more: a package an
   # add-on still on keeps, such as CUPS's for the lab machine's printers, keeps its group
@@ -58,4 +88,5 @@ remove: |
   fi
   # dpkg's file of permission overrides, which the installs made, stays behind empty
   if [ ! -s /var/lib/dpkg/statoverride ]; then rm -f /var/lib/dpkg/statoverride; fi
-ready: { run: 'command -v gcc && command -v gpg && command -v suricata', timeout: 60 }
+ready: { run: 'command -v gcc && command -v gpg && command -v suricata && test -s /srv/ubuntu/dists/resolute/InRelease', timeout: 60 }
+files: files/

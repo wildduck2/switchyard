@@ -61,6 +61,19 @@ prepare() {
   r=$R/root
   # the image's policy-rc.d forbids services to start, which is the node's rule, not the machine's
   rm -f $r/usr/sbin/policy-rc.d
+  # the image's apt settings are a container's: downloads deleted after each install, no
+  # translations, gzipped lists, no daily updates. The machine is a stock Ubuntu, and has none
+  rm -f $r/etc/apt/apt.conf.d/docker-*
+  # it has no network either: with linux-system on, its apt gets the packages the lessons install
+  # from the copy of part of the archive that the add-on built, named as a stock Ubuntu names its
+  # mirror, with the security pocket in a stanza of its own
+  if [ -d $r/srv/ubuntu/dists ]; then
+    rm -f $r/etc/apt/sources.list.d/*
+    printf '%s\n' 'Types: deb' 'URIs: file:/srv/ubuntu' 'Suites: resolute resolute-updates' \
+      'Components: main universe' 'Signed-By: /usr/share/keyrings/switchyard-archive-keyring.gpg' '' \
+      'Types: deb' 'URIs: file:/srv/ubuntu' 'Suites: resolute-security' 'Components: main universe' \
+      'Signed-By: /usr/share/keyrings/switchyard-archive-keyring.gpg' >$r/etc/apt/sources.list.d/ubuntu.sources
+  fi
   # the spools are the node's: a crontab or at job made in the node by mistake was in every boot,
   # so the machine starts with none, and counts its at jobs from 1 again, as a stock Ubuntu does
   find $r/var/spool/cron/crontabs $r/var/spool/cron/atjobs $r/var/spool/cron/atspool $r/var/spool/anacron \

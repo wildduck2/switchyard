@@ -296,6 +296,30 @@ it("boots the lab machine with none of the node's crontabs, at jobs or anacron t
   expect(prepare).toMatch(/echo 0 >\$r\/var\/spool\/cron\/atjobs\/\.SEQ/)
 })
 
+it("boots the lab machine with a stock Ubuntu's apt settings, and with linux-system on gives its apt the archive in /srv/ubuntu", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const lab = l.addons.find((la) => la.addon.name === "linux-lab")?.files.find((f) => f.name === "usr/local/bin/lab")
+  const text = new TextDecoder().decode(lab?.content)
+  const start = text.indexOf("\nprepare() {")
+  const prepare = text.slice(start, text.indexOf("\n}\n", start))
+  // the image's are a container's: downloads deleted, no translations, gzipped lists, no daily updates
+  expect(prepare).toContain("rm -f $r/etc/apt/apt.conf.d/docker-*")
+  // the machine has no network: the snapshot's sources give way to the add-on's copy, when it is there
+  const local = prepare.slice(prepare.indexOf("if [ -d $r/srv/ubuntu/dists ]; then"))
+  expect(local).not.toBe(prepare)
+  expect(local).toContain("rm -f $r/etc/apt/sources.list.d/*")
+  expect(local).toContain(">$r/etc/apt/sources.list.d/ubuntu.sources")
+  for (const field of [
+    "Types: deb",
+    "URIs: file:/srv/ubuntu",
+    "Suites: resolute resolute-updates",
+    "Suites: resolute-security",
+    "Components: main universe",
+    "Signed-By: /usr/share/keyrings/switchyard-archive-keyring.gpg",
+  ])
+    expect(local).toContain(`'${field}'`)
+})
+
 it("takes the immutable and append-only flags off ~/lab and /tmp, so the base's reset can empty them", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
   const reset = l.addons.find((la) => la.addon.name === "linux-lab")?.addon.reset ?? ""
@@ -446,7 +470,7 @@ it("gives the Linux course's system modules their tools in linux-system: a C too
   const s = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons.find((a) => a.addon.name === "linux-system")
   if (!s) throw new Error("the linux-system add-on is missing")
   const list =
-    "sysstat fio iotop-c strace lsof gdb gcc make libc6-dev rpm gnupg uidmap busybox-static xvfb xauth x11-apps x11-xserver-utils cups cups-bsd xorriso restic aide suricata"
+    "sysstat fio iotop-c strace lsof gdb gcc make libc6-dev rpm apt-utils gnupg uidmap busybox-static xvfb xauth x11-apps x11-xserver-utils cups cups-bsd xorriso restic aide suricata"
   const [install, remove] = [s.addon.install, s.addon.remove].map((script) =>
     script
       .split("\\\n")
@@ -461,6 +485,41 @@ it("gives the Linux course's system modules their tools in linux-system: a C too
   // systemd in its place: it goes as pulled in, with the dconf that needs it
   expect(install.indexOf("apt-mark auto dbus-x11 >/dev/null")).toBeGreaterThan(install.findIndex((l) => l.startsWith("packages install ")))
   expect(remove.filter((l) => /\bdbus-x11\b/.test(l) && !l.startsWith("#"))).toEqual([])
+})
+
+it("builds the packages module's copy of part of Ubuntu's archive in /srv/ubuntu, fetches its downloads to /srv/downloads, and takes both off with linux-system", () => {
+  const s = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons.find((a) => a.addon.name === "linux-system")
+  if (!s) throw new Error("the linux-system add-on is missing")
+  const lines = (script: string) =>
+    script
+      .split("\\\n")
+      .join("")
+      .split("\n")
+      .map((l) => l.trim().split(/\s+/).join(" "))
+  const [install, remove] = [lines(s.addon.install), lines(s.addon.remove)]
+  const archive = s.files.find((f) => f.name === "usr/local/lib/sandbox/linux-archive")
+  expect(archive?.mode).toBe(0o755)
+  const builder = new TextDecoder().decode(archive?.content)
+  // the three pockets a stock Ubuntu's sources name, each signed by a key whose secret half is deleted
+  expect(builder).toContain('suites="resolute resolute-updates resolute-security"')
+  expect(builder).toContain('--clearsign -o "dists/$s/InRelease"')
+  expect(builder).toContain("/usr/share/keyrings/switchyard-archive-keyring.gpg")
+  // apt-ftparchive is apt-utils', and the package lists are the ones packages install fetched
+  const build = install.findIndex((l) => l.startsWith("linux-archive /srv/ubuntu "))
+  expect(build).toBeGreaterThan(install.findIndex((l) => l.startsWith("packages install ")))
+  for (const p of ["sl", "nginx", "sqlite3", "libsqlite3-0", "ed", "unattended-upgrades", "needrestart"]) expect(install[build].split(" ")).toContain(p)
+  // the downloads, pinned: GNU hello's release and its signature, and Rocky's tree with its key
+  for (const sha of [
+    "0d5f60154382fee10b114a1c34e785d8b1f492073ae2d3a6f7b147687b366aa0",
+    "8f875bf880f56276d44389fee54d89a6e6cc3e79f58c011ad31ce7f91a3cc73a",
+    "be8c4f070b696e64d8ce40e59a95a57e8b5c776f0015c2fd64e14b896622bdb4",
+    "64767c9f59512c4982e284007d7c639eb5848f4f048d77f423802bcf03f4e85d",
+    "0e369a1fa65ec95993653c63564510e333ab7b767633536518b1642231582c1e",
+  ])
+    expect(install.filter((l) => l.includes("$(get ") && l.includes(` ${sha})`)).length).toBe(1)
+  // the key that signed hello, which the lab machine could not fetch
+  expect(s.files.find((f) => f.name === "srv/downloads/hello-signer.asc")?.mode).toBe(0o644)
+  expect(remove).toContainEqual("rm -rf /srv/ubuntu /srv/downloads /usr/share/keyrings/switchyard-archive-keyring.gpg")
 })
 
 it("installs locales with the lab machine, whose remove puts back the locale settings that its postinst moves and its purge deletes", () => {
