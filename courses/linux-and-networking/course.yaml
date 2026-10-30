@@ -780,6 +780,7 @@ modules:
     part: "Networking"
     title: "How networks work"
     outcome: "Explain how data crosses a network, layer by layer, and see every layer on the wire."
+    sandbox: { addons: [linux-net] }
     lessons:
       - id: layers-and-encapsulation
         title: "Layers and encapsulation"
