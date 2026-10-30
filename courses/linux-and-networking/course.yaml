@@ -748,6 +748,7 @@ modules:
     part: "Security"
     title: "Isolation from scratch"
     outcome: "Isolate a process with the kernel's own features, build a container out of them with no runtime, and confine a service with them."
+    sandbox: { addons: [linux-system, linux-lab] }
     lessons:
       - id: namespaces
         title: "Namespaces"
