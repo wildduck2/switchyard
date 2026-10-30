@@ -861,6 +861,7 @@ modules:
     part: "Networking"
     title: "Routing"
     outcome: "Route between networks by hand, by policy and with routing protocols."
+    sandbox: { addons: [linux-net] }
     lessons:
       - id: the-routing-table
         title: "The routing table"
@@ -882,10 +883,10 @@ modules:
         objective: "Route IPv6 between networks, and see router advertisements install routes."
       - id: ospf
         title: "OSPF"
-        objective: "Run OSPF between three routers with FRR, read the neighbours and routes it learns with `vtysh`, and watch it route around a failure."
+        objective: "Run OSPF between four routers in two areas with FRR, read the neighbours, database and routes it learns with `vtysh`, and watch it route around a failure."
       - id: bgp
         title: "BGP"
-        objective: "Peer two autonomous systems with FRR's BGP, announce prefixes, and filter what each side accepts."
+        objective: "Peer three autonomous systems with FRR's BGP, announce prefixes, choose between their paths, and filter what each side accepts and sends."
   - id: virtual-networks
     part: "Networking"
     title: "Virtual networks"
