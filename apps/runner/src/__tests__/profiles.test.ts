@@ -326,6 +326,80 @@ it("says nothing of a boot that failed, when lab stop finds the PID it left behi
   }
 })
 
+it("starts udevd in the lab machine when udev is installed, though its /sys is read-only, and leaves the triggers off", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const lab = l.addons.find((la) => la.addon.name === "linux-lab")?.files.find((f) => f.name === "usr/local/bin/lab")
+  const text = new TextDecoder().decode(lab?.content)
+  const start = text.indexOf("\nudevd() {")
+  expect(start).toBeGreaterThan(-1)
+  const fn = text.slice(start, text.indexOf("\n}\n", start) + 3)
+  const prepare = text.slice(text.indexOf("\nprepare() {"), text.indexOf("\n}\n", text.indexOf("\nprepare() {")))
+  expect(prepare).toMatch(/^\s*udevd$/m)
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sy-lab-"))
+  const units = path.join(dir, "usr/lib/systemd/system")
+  const run = () => {
+    const r = Bun.spawnSync(["sh", "-c", `${fn}\nr=${dir}; udevd; echo "status $?"`], { stdout: "pipe", stderr: "pipe" })
+    expect(r.stderr.toString()).toBe("")
+    return r.stdout.toString()
+  }
+  const dropins = () =>
+    fs.existsSync(units)
+      ? fs
+          .readdirSync(units, { recursive: true })
+          .map(String)
+          .filter((f) => f.endsWith(".conf"))
+          .sort()
+      : []
+  try {
+    // without udev, as in every module before linux-net brings it, the machine is as it was
+    expect(run()).toBe("status 0\n")
+    expect(dropins()).toEqual([])
+    // netplan apply and try reload udevd, and stopped with udevadm's "No such file or directory"
+    // while its units' ConditionPathIsReadWrite=/sys kept it off
+    fs.mkdirSync(units, { recursive: true })
+    for (const u of ["systemd-udevd.service", "systemd-udevd-control.socket", "systemd-udevd-kernel.socket", "systemd-udev-trigger.service"])
+      fs.writeFileSync(path.join(units, u), "[Unit]\nConditionPathIsReadWrite=/sys\n")
+    expect(run()).toBe("status 0\n")
+    expect(dropins()).toEqual(["systemd-udevd-control.socket.d/lab.conf", "systemd-udevd-kernel.socket.d/lab.conf", "systemd-udevd.service.d/lab.conf"])
+    for (const d of dropins()) expect(fs.readFileSync(path.join(units, d), "utf8")).toBe("[Unit]\nConditionPathIsReadWrite=\n")
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+it("names the lab machine in files of mode 644, not the 755 of the image's empty placeholders", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const lab = l.addons.find((la) => la.addon.name === "linux-lab")?.files.find((f) => f.name === "usr/local/bin/lab")
+  const text = new TextDecoder().decode(lab?.content)
+  const start = text.indexOf("\nnames() {")
+  expect(start).toBeGreaterThan(-1)
+  const fn = text.slice(start, text.indexOf("\n}\n", start) + 3)
+  const prepare = text.slice(text.indexOf("\nprepare() {"), text.indexOf("\n}\n", text.indexOf("\nprepare() {")))
+  expect(prepare).toMatch(/^\s*names$/m)
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sy-lab-"))
+  const etc = path.join(dir, "etc")
+  const mode = (f: string) => fs.statSync(path.join(etc, f)).mode & 0o777
+  try {
+    // Docker's placeholders in the image: a redirect into them kept their mode
+    fs.mkdirSync(etc)
+    for (const f of ["hostname", "hosts", "resolv.conf"]) {
+      fs.writeFileSync(path.join(etc, f), "")
+      fs.chmodSync(path.join(etc, f), 0o755)
+    }
+    const r = Bun.spawnSync(["sh", "-c", `${fn}\nr=${dir}; M=lab2; names; echo "status $?"`], { stdout: "pipe", stderr: "pipe" })
+    expect(r.stderr.toString()).toBe("")
+    expect(r.stdout.toString()).toBe("status 0\n")
+    expect(["hostname", "hosts", "resolv.conf"].map(mode)).toEqual([0o644, 0o644, 0o644])
+    expect(fs.readFileSync(path.join(etc, "hostname"), "utf8")).toBe("lab2\n")
+    expect(fs.readFileSync(path.join(etc, "hosts"), "utf8")).toBe(
+      "127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n10.200.1.2 lab1\n10.200.2.2 lab2\n10.200.3.2 lab3\n",
+    )
+    expect(fs.readFileSync(path.join(etc, "resolv.conf"), "utf8")).toBe("")
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 it("boots the lab machine with a stock Ubuntu's apt settings, and with linux-system on gives its apt the archive in /srv/ubuntu", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
   const lab = l.addons.find((la) => la.addon.name === "linux-lab")?.files.find((f) => f.name === "usr/local/bin/lab")

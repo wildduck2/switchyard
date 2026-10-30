@@ -831,6 +831,7 @@ modules:
     part: "Networking"
     title: "Interfaces and configuration"
     outcome: "Configure interfaces, addresses and names by hand and with every tool a distribution uses to make them last."
+    sandbox: { addons: [linux-net, linux-lab] }
     lessons:
       - id: interfaces-with-ip
         title: "Interfaces with ip"

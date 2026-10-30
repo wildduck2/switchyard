@@ -57,6 +57,32 @@ booting() {
   echo "$b"
 }
 
+# udevd, when udev is installed: its units start only with /sys writable, which nspawn mounts
+# read-only, and netplan apply and try stopped at udevadm control --reload. With the condition
+# cleared udevd runs and /sys stays read-only. The trigger and settle services keep it: a trigger
+# writes every device's uevent file, and failing would leave the machine degraded
+udevd() {
+  for u in systemd-udevd.service systemd-udevd-control.socket systemd-udevd-kernel.socket systemd-udevd-varlink.socket; do
+    [ -f $r/usr/lib/systemd/system/$u ] || continue
+    mkdir -p $r/usr/lib/systemd/system/$u.d
+    printf '[Unit]\nConditionPathIsReadWrite=\n' >$r/usr/lib/systemd/system/$u.d/lab.conf
+  done
+  return 0
+}
+
+# The machine's name, and every node's machine in /etc/hosts, until the DNS module puts a server in
+# their place. The image's /etc/hostname, /etc/hosts and /etc/resolv.conf are the empty files Docker
+# mounts its own over, of mode 755, which a redirect keeps
+names() {
+  echo "$M" >$r/etc/hostname
+  {
+    printf '127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n'
+    for m in 1 2 3; do printf '10.200.%s.2 lab%s\n' "$m" "$m"; done
+  } >$r/etc/hosts
+  chmod 644 $r/etc/hostname $r/etc/hosts
+  if [ -f $r/etc/resolv.conf ] && [ ! -L $r/etc/resolv.conf ]; then chmod 644 $r/etc/resolv.conf; fi
+}
+
 # The upper layer, before the machine first boots: what makes the node a sandbox comes out of it
 prepare() {
   r=$R/root
@@ -103,19 +129,15 @@ prepare() {
   # the logins and boots in the records are the machine's own, not the node's, whose su and
   # logins wrote them into the same files
   rm -f $r/var/log/wtmp.db $r/var/lib/lastlog/lastlog2.db
-  echo "$M" >$r/etc/hostname
+  names
   # empty, so systemd makes a fresh one each boot
   : >$r/etc/machine-id
-  # every node's machine, until the DNS module puts a server in their place
-  {
-    printf '127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n'
-    for m in 1 2 3; do printf '10.200.%s.2 lab%s\n' "$m" "$m"; done
-  } >$r/etc/hosts
   mkdir -p $r/etc/systemd/network $r/etc/systemd/system/multi-user.target.wants
   printf '[Match]\nName=host0\n\n[Network]\nAddress=10.200.%s.2/24\nGateway=10.200.%s.1\n' "$n" "$n" \
     >$r/etc/systemd/network/10-lab.network
   ln -sf /usr/lib/systemd/system/systemd-networkd.service \
     $r/etc/systemd/system/multi-user.target.wants/systemd-networkd.service
+  udevd
 }
 
 # Each other node's machine network through that node, and forwarding on in this node's own network
