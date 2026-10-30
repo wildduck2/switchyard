@@ -365,6 +365,7 @@ it("writes every add-on's scripts as plain sh and its settings as JSON, and the 
     "git",
     "linux-lab",
     "linux-logins",
+    "linux-net",
     "linux-shell",
     "linux-system",
     "rust",
@@ -614,6 +615,227 @@ it("installs wtmpdb and lastlog2 in an add-on of their own, for last and lastlog
   const db = remove.indexOf("rm -f /var/lib/lastlog/lastlog2.db")
   expect(db).toBeGreaterThan(-1)
   expect(db).toBeLessThan(remove.indexOf("packages remove "))
+})
+
+it("gives the networking modules their tools in linux-net, with the packages of other add-ons that they need, and answers tshark's and iperf3's questions before the install", () => {
+  const net = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons.find((a) => a.addon.name === "linux-net")?.addon
+  const flat = (script = "") =>
+    script
+      .split("\\\n")
+      .join("")
+      .split("\n")
+      .map((l) => l.trim().split(/\s+/).join(" "))
+  const [install, remove] = [flat(net?.install), flat(net?.remove)]
+  const mine = remove.find((l) => l.startsWith('mine="'))?.slice(6, -1) ?? ""
+  for (const p of [
+    "tcpdump",
+    "tshark",
+    "nftables",
+    "iptables",
+    "conntrack",
+    "ipvsadm",
+    "wireguard-tools",
+    "frr",
+    "network-manager",
+    "netplan.io",
+    "ifupdown",
+    "net-tools",
+    "ulogd2",
+  ])
+    expect(mine.split(" ")).toContain(p)
+  // tcpdump, FRR, NetworkManager and netplan need systemd, FRR's logrotate a cron and FRR lsof, which
+  // linux-lab and linux-system ask for: named here too, the packages helper leaves them while this
+  // add-on is on, where their removes would have purged them and taken these with them
+  for (const p of ["systemd", "dbus", "cron", "logrotate", "lsof"]) expect(mine.split(" ")).toContain(p)
+  expect(install).toContainEqual(`packages install ${mine}`)
+  // the questions answered no: captures and servers run in namespaces, which take sudo anyway
+  const seed = install.findIndex((l) => l.endsWith("| debconf-set-selections"))
+  expect(install[seed]).toContain("'iperf3 iperf3/start_daemon boolean false'")
+  expect(install.slice(seed - 1, seed + 1).join(" ")).toContain("'wireshark-common wireshark-common/install-setuid boolean false'")
+  expect(seed).toBeLessThan(install.findIndex((l) => l.startsWith("packages install ")))
+  // ifupdown's postinst writes /etc/network/interfaces, which its purge leaves as the admin's: the
+  // remove deletes it when the install found none, once ifupdown is gone
+  const none = install.indexOf("if [ ! -e /etc/network/interfaces ]; then : >$s/no-interfaces; fi")
+  expect([none > -1, none < install.findIndex((l) => l.startsWith("packages install "))]).toEqual([true, true])
+  const back = remove.indexOf(`if [ -f $s/no-interfaces ] && [ "$(dpkg-query -W -f='\${db:Status-Status}' ifupdown 2>/dev/null)" != installed ]; then`)
+  expect(back).toBeGreaterThan(remove.findIndex((l) => l.startsWith("packages remove ")))
+  expect(remove.slice(back + 1, back + 3)).toEqual(["rm -f /etc/network/interfaces", "rmdir /etc/network 2>/dev/null || :"])
+})
+
+it("leaves to apt a linux-net package that one from outside it depends on, as Docker's held docker-ce does on iptables, and to the packages helper the ones another add-on asked for", () => {
+  const remove = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons.find((a) => a.addon.name === "linux-net")?.addon.remove ?? ""
+  const from = remove.indexOf('mine="')
+  const to = remove.indexOf("\n", remove.indexOf("packages remove $going"))
+  expect([from > -1, to > from]).toEqual([true, true])
+  const mine = remove.slice(from + 6, remove.indexOf('"', from + 6)).split(/\s+/)
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sy-net-"))
+  try {
+    const bin = path.join(dir, "bin")
+    const state = path.join(dir, "packages")
+    fs.mkdirSync(bin)
+    fs.mkdirSync(state)
+    // what each add-on asked for: Docker's tools tcpdump and nftables too
+    fs.writeFileSync(path.join(state, "linux-net"), `${mine.join("\n")}\n`)
+    fs.writeFileSync(path.join(state, "docker-tools"), "nftables\ntcpdump\n")
+    const stub = (name: string, body: string) => fs.writeFileSync(path.join(bin, name), `#!/bin/sh\necho "${name} $*" >>"$LOG"\n${body}\n`, { mode: 0o755 })
+    // apt 3.2 will not purge iptables while the docker-ce that the Docker add-on holds needs it, and
+    // says so with status 100; nmap's purge would take zenmap, installed by hand; ethtool's takes
+    // nothing else, and tcpdump's would take nothing either
+    stub(
+      "apt-get",
+      `case "$*" in
+"-s purge iptables") echo 'E: Unable to satisfy dependencies. Reached two conflicting assignments:' >&2; exit 100 ;;
+"-s purge nmap") printf 'Purg nmap [1]\\nPurg zenmap [2]\\n' ;;
+"-s purge ethtool") printf 'Purg ethtool [1]\\n' ;;
+esac`,
+    )
+    stub("apt-mark", `if [ "$1" = showmanual ]; then printf 'docker-ce\\nethtool\\niptables\\nnftables\\nnmap\\ntcpdump\\nzenmap\\n'; fi`)
+    stub("packages", "")
+    const log = path.join(dir, "log")
+    const r = Bun.spawnSync(["sh", "-c", remove.slice(from, to)], {
+      env: { PATH: `${bin}:${process.env.PATH}`, LOG: log, SANDBOX_PACKAGES_STATE: state, SANDBOX_CACHE: "/var/cache/switchyard/linux-net" },
+      stdout: "pipe",
+      stderr: "pipe",
+    })
+    expect(`${r.exitCode} ${r.stderr.toString().trim()}`.trim()).toBe("0")
+    const calls = fs.readFileSync(log, "utf8").trim().split("\n")
+    // nmap and iptables stay, pulled in, for the autoremove after zenmap and docker-ce to take;
+    // Docker's tools' two are named, for the helper to leave
+    expect(calls.filter((c) => c.startsWith("apt-mark auto"))).toEqual(["apt-mark auto nmap", "apt-mark auto iptables"])
+    expect(calls.filter((c) => c.startsWith("packages "))).toEqual([`packages remove ${mine.filter((p) => p !== "nmap" && p !== "iptables").join(" ")}`])
+    // the claimed ones are not even simulated
+    expect(calls.filter((c) => /purge (nftables|tcpdump)$/.test(c))).toEqual([])
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+it("leaves to apt a docker-tools package that Docker's held docker-ce needs, as apt 3.2 refuses to purge nftables beside it, with linux-net's block", () => {
+  const addons = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons
+  const [tools, net] = ["docker-tools", "linux-net"].map((n) => addons.find((a) => a.addon.name === n)?.addon)
+  const block = (script = "") => {
+    const at = script.indexOf("\nstate=${SANDBOX_PACKAGES_STATE:-/var/lib/sandbox/packages}\n")
+    return at < 0 ? "" : script.slice(at + 1, script.indexOf("packages remove $going", at) + "packages remove $going".length)
+  }
+  // the same in both, which tells its own claims from the others' by the add-on's cache
+  expect(block(tools?.remove)).not.toBe("")
+  expect(block(tools?.remove)).toBe(block(net?.remove))
+  const remove = tools?.remove ?? ""
+  const from = remove.indexOf('mine="')
+  const mine = remove.slice(from + 6, remove.indexOf('"', from + 6)).split(/\s+/)
+  // the packages the install asked for, version pins off
+  const install = (tools?.install ?? "")
+    .split("\\\n")
+    .join("")
+    .split("\n")
+    .find((l) => l.trim().startsWith("packages install "))
+  expect(mine).toEqual(
+    install
+      ?.trim()
+      .split(/\s+/)
+      .slice(2)
+      .map((p) => p.replace(/=.*/, "")) ?? [],
+  )
+  // tcpdump and the OpenSSH server need the systemd linux-lab and linux-net ask for, and purge as
+  // they come off: named here, it stays while Docker's tools are on
+  expect(mine).toContain("systemd")
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sy-tools-"))
+  try {
+    const bin = path.join(dir, "bin")
+    const state = path.join(dir, "packages")
+    fs.mkdirSync(bin)
+    fs.mkdirSync(state)
+    // linux-net, still on, asked for tcpdump and conntrack too
+    fs.writeFileSync(path.join(state, "docker-tools"), `${mine.join("\n")}\n`)
+    fs.writeFileSync(path.join(state, "linux-net"), "conntrack\ntcpdump\n")
+    const stub = (name: string, body: string) => fs.writeFileSync(path.join(bin, name), `#!/bin/sh\necho "${name} $*" >>"$LOG"\n${body}\n`, { mode: 0o755 })
+    // apt 3.2 will not purge nftables while the docker-ce that the Docker add-on holds needs it;
+    // every other purge takes only the package named
+    stub(
+      "apt-get",
+      `case "$*" in
+"-s purge nftables") echo 'E: Unable to satisfy dependencies. Reached two conflicting assignments:' >&2; exit 100 ;;
+"-s purge "*) echo "Purg $3 [1]" ;;
+esac`,
+    )
+    stub("apt-mark", `if [ "$1" = showmanual ]; then printf 'docker-ce\\n${mine.join("\\n")}\\n'; fi`)
+    stub("packages", "")
+    const log = path.join(dir, "log")
+    const r = Bun.spawnSync(["sh", "-c", remove.slice(from, remove.indexOf("packages remove $going") + "packages remove $going".length)], {
+      env: { PATH: `${bin}:${process.env.PATH}`, LOG: log, SANDBOX_PACKAGES_STATE: state, SANDBOX_CACHE: "/var/cache/switchyard/docker-tools" },
+      stdout: "pipe",
+      stderr: "pipe",
+    })
+    expect(`${r.exitCode} ${r.stderr.toString().trim()}`.trim()).toBe("0")
+    const calls = fs.readFileSync(log, "utf8").trim().split("\n")
+    // nftables stays, pulled in, for the autoremove after docker-ce to take; the rest are named,
+    // linux-net's two for the helper to leave
+    expect(calls.filter((c) => c.startsWith("apt-mark auto"))).toEqual(["apt-mark auto nftables"])
+    expect(calls.filter((c) => c.startsWith("packages "))).toEqual([`packages remove ${mine.filter((p) => p !== "nftables").join(" ")}`])
+    expect(calls.filter((c) => /purge (conntrack|tcpdump)$/.test(c))).toEqual([])
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+it("keeps what systemd's install changes in one copy that linux-lab, linux-net and Docker's tools share, taken by whichever brings systemd and put back by whichever takes it off", () => {
+  const addons = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons
+  const block = (script: string) => {
+    const at = script.indexOf("y=/var/lib/sandbox/systemd\n")
+    return at < 0 ? "" : script.slice(at, script.indexOf("\nfi\n", at) + 4)
+  }
+  const [lab, net, tools] = ["linux-lab", "linux-net", "docker-tools"].map((n) => addons.find((a) => a.addon.name === n)?.addon)
+  const [save, restore] = [block(lab?.install ?? ""), block(lab?.remove ?? "")]
+  // taken only while systemd is not on yet, and put back only once it is gone
+  expect(save).toContain(`if [ ! -d $y ] && [ "$(dpkg-query -W -f='\${db:Status-Status}' systemd 2>/dev/null)" != installed ]; then`)
+  expect(save).toContain("tar -C / -cpf $y/changed.tar -T -")
+  expect(restore).toContain(`if [ -d $y ] && [ "$(dpkg-query -W -f='\${db:Status-Status}' systemd 2>/dev/null)" != installed ]; then`)
+  expect(restore).toContain("tar -C / -xpf $y/changed.tar")
+  expect(restore).toContain("rm -rf $y")
+  // the same in all three: a copy of its own, taken after another add-on's systemd, put back that
+  // systemd's changes, and one discarded while another kept systemd on was lost. Docker's tools
+  // bring systemd with tcpdump and the OpenSSH server
+  for (const a of [net, tools]) {
+    expect(block(a?.install ?? "")).toBe(save)
+    expect(block(a?.remove ?? "")).toBe(restore)
+  }
+  expect(lab?.install).not.toContain("$s/changed")
+  // the copy comes before the packages, and goes back after them
+  for (const a of [lab, net, tools]) {
+    expect(a?.install.indexOf(save)).toBeLessThan(a?.install.indexOf("packages install ") ?? -1)
+    expect(a?.remove.indexOf(restore)).toBeGreaterThan(a?.remove.indexOf("packages remove ") ?? -1)
+  }
+})
+
+it("deletes the accounts linux-lab, linux-net, linux-system and Docker's tools made in one way, and hands one still in use to the others on, for the last of them to delete", () => {
+  const addons = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons
+  const block = (n: string) => {
+    const remove = addons.find((a) => a.addon.name === n)?.addon.remove ?? ""
+    const at = remove.indexOf("  used=$({\n")
+    return at < 0 ? "" : remove.slice(at, remove.indexOf("  rm -rf $s\n", at))
+  }
+  const [lab, net, system, tools] = ["linux-lab", "linux-net", "linux-system", "docker-tools"].map(block)
+  expect(lab).not.toBe("")
+  // the same in all four: each comes off while the others may keep what it made in use
+  expect([net === lab, system === lab, tools === lab]).toEqual([true, true, true])
+  // an account a package still on declares for systemd-sysusers stays, as systemd's and D-Bus's do
+  // while the other of linux-lab and linux-net keeps them
+  expect(lab).toContain(`awk '$1 ~ /^u/ { print "u " $2; print "g " $2 } $1 == "g" { print "g " $2 }' /usr/lib/sysusers.d/*.conf 2>/dev/null`)
+  // and the group an account that stays has for its own: FRR gives /var/log/frr to the syslog
+  // account rsyslog made, and groupdel refused syslog's group, which stopped linux-lab's remove
+  const own = lab.indexOf(`used=$(echo "$used"; awk -F: 'NR == FNR { g[$3] = $1; next } { print "g " g[$4] }' /etc/group /etc/passwd)`)
+  expect([own > lab.indexOf('userdel "$u"'), own < lab.indexOf('groupdel "$g"')]).toEqual([true, true])
+  // the ones that stay go to the lists of the other add-ons on that keep them, which delete them
+  // once nothing uses them: linux-net's systemd accounts were left when linux-lab kept them in use
+  for (const [list, db] of [
+    ["users", "passwd"],
+    ["groups", "group"],
+  ]) {
+    const pass = lab.indexOf(`for o in /var/lib/sandbox/*/${list}; do`)
+    expect(`${list} ${pass > lab.indexOf('groupdel "$g"')}`).toBe(`${list} true`)
+    expect(lab.slice(pass)).toContain(`if [ "$o" != $s/${list} ] && [ -f "$o" ]; then`)
+    expect(lab.slice(pass)).toContain(`if getent ${db} "$a" >/dev/null; then echo "$a"; fi; done >>"$o"`)
+  }
 })
 
 /** a folder of commands that log how they were called to $LOG, and print what `out` gives them */

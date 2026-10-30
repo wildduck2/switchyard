@@ -71,17 +71,35 @@ remove: |
   # dbus-x11 is not named: the autoremove takes it with CUPS's dconf
   packages remove sysstat fio iotop-c strace lsof gdb gcc make libc6-dev rpm apt-utils gnupg uidmap \
     busybox-static xvfb xauth x11-apps x11-xserver-utils cups cups-bsd xorriso restic aide suricata
-  # the accounts the installs made, each once no file on the node is its any more: a package an
-  # add-on still on keeps, such as CUPS's for the lab machine's printers, keeps its group
+  # the accounts the installs made, each once no file on the node is its any more and no package
+  # still on declares it for systemd-sysusers: a package an add-on still on keeps, such as CUPS's for
+  # the lab machine's printers, keeps its group
   s=/var/lib/sandbox/linux-system
   if [ -d $s ]; then
-    used=$(find / -xdev \( -path /proc -o -path /sys -o -path /dev -o -path /run -o -path /tmp \) \
-      -prune -o -printf 'u %u\ng %g\n' 2>/dev/null | sort -u)
+    used=$({
+      find / -xdev \( -path /proc -o -path /sys -o -path /dev -o -path /run -o -path /tmp \) \
+        -prune -o -printf 'u %u\ng %g\n' 2>/dev/null
+      awk '$1 ~ /^u/ { print "u " $2; print "g " $2 } $1 == "g" { print "g " $2 }' /usr/lib/sysusers.d/*.conf 2>/dev/null
+    } | sort -u)
     for u in $(cat $s/users 2>/dev/null); do
       if getent passwd "$u" >/dev/null && ! echo "$used" | grep -qxF "u $u"; then userdel "$u"; fi
     done
+    # and the group an account that stays has for its own, which groupdel refuses
+    used=$(echo "$used"; awk -F: 'NR == FNR { g[$3] = $1; next } { print "g " g[$4] }' /etc/group /etc/passwd)
     for g in $(cat $s/groups 2>/dev/null); do
       if getent group "$g" >/dev/null && ! echo "$used" | grep -qxF "g $g"; then groupdel "$g"; fi
+    done
+    # the ones that stay go to the lists of the other add-ons on that keep one, for whichever comes
+    # off last to delete
+    for o in /var/lib/sandbox/*/users; do
+      if [ "$o" != $s/users ] && [ -f "$o" ]; then
+        for a in $(cat $s/users 2>/dev/null); do if getent passwd "$a" >/dev/null; then echo "$a"; fi; done >>"$o"
+      fi
+    done
+    for o in /var/lib/sandbox/*/groups; do
+      if [ "$o" != $s/groups ] && [ -f "$o" ]; then
+        for a in $(cat $s/groups 2>/dev/null); do if getent group "$a" >/dev/null; then echo "$a"; fi; done >>"$o"
+      fi
     done
     rm -rf $s
     rmdir /var/lib/sandbox 2>/dev/null || :

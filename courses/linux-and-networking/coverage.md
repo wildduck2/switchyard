@@ -735,6 +735,9 @@ One row per package and destination, for the base image and the course's add-ons
 | `aide` | `aide` | `system-security` |
 | `anacron` | `anacron` | `automation` |
 | `apt` | `apt` `apt-cache` `apt-cdrom` `apt-config` `apt-get` `apt-mark` | `software-and-packages` |
+| `apt-utils` | `apt-extracttemplates` | out of scope: a packaging helper for package maintainers' scripts; building packages is a follow-up |
+| `apt-utils` | `apt-ftparchive` | `software-and-packages` |
+| `apt-utils` | `apt-sortpkgs` | out of scope: a repository maintainer's tool; building repositories is a follow-up |
 | `at` | `at` `atd` `atq` `atrm` `batch` | `automation` |
 | `attr` | `attr` `getfattr` `setfattr` | `users-and-permissions` |
 | `base-files` | `locale-check` | `time-locales-and-desktops` |
@@ -750,6 +753,7 @@ One row per package and destination, for the base image and the course's add-ons
 | `binutils` | `elfedit` | out of scope: no task a working administrator does needs it |
 | `binutils` | `gp-archive` `gp-collect-app` `gp-display-html` `gp-display-src` `gp-display-text` `gprof` `gprofng` `gprofng-archive` `gprofng-collect-app` `gprofng-display-html` `gprofng-display-src` `gprofng-display-text` `gprofng-gmon` | out of scope: a programmer's profiler for programs built for it; the course profiles with perf and BPF |
 | `binutils-aarch64-linux-gnu` | `aarch64-linux-gnu-addr2line` `aarch64-linux-gnu-ar` `aarch64-linux-gnu-as` `aarch64-linux-gnu-c++filt` `aarch64-linux-gnu-elfedit` `aarch64-linux-gnu-gprof` `aarch64-linux-gnu-ld` `aarch64-linux-gnu-ld.bfd` `aarch64-linux-gnu-nm` `aarch64-linux-gnu-objcopy` `aarch64-linux-gnu-objdump` `aarch64-linux-gnu-ranlib` `aarch64-linux-gnu-readelf` `aarch64-linux-gnu-size` `aarch64-linux-gnu-strings` `aarch64-linux-gnu-strip` | out of scope: the same programs under the architecture's prefix or the compiler's version, for build scripts; the course runs them by their short names |
+| `bridge-utils` | `brctl` | `virtual-networks` |
 | `bsdextrautils` | `col` `colcrt` `colrm` `column` `hd` `hexdump` `look` `rev` `ul` | `text-processing` |
 | `bsdutils` | `renice` | `processes` |
 | `bsdutils` | `script` `scriptlive` `scriptreplay` | `editors-and-terminals` |
@@ -758,6 +762,7 @@ One row per package and destination, for the base image and the course's add-ons
 | `bzip2` | `bunzip2` `bzcat` `bzcmp` `bzdiff` `bzegrep` `bzexe` `bzfgrep` `bzgrep` `bzip2` `bzip2recover` `bzless` `bzmore` | `files-and-directories` |
 | `ca-certificates` | `update-ca-certificates` | `tls-and-certificates` |
 | `chrony` | `chronyc` `chronyd` | `time-locales-and-desktops` |
+| `conntrack` | `conntrack` | `firewalls` |
 | `coreutils-from-gnu` | `[` `env` `expr` `factor` `false` `printenv` `printf` `seq` `sleep` `test` `true` `yes` | `scripting-basics` |
 | `coreutils-from-gnu` | `arch` `hostid` `mknod` | `kernel-and-hardware` |
 | `coreutils-from-gnu` | `b2sum` `cksum` `sha1sum` `sha224sum` `sha384sum` `shred` `sum` | `cryptography` |
@@ -818,11 +823,14 @@ One row per package and destination, for the base image and the course's add-ons
 | `e2fsprogs` | `chattr` `lsattr` | `users-and-permissions` |
 | `e2fsprogs` | `e2image` | `backup-and-recovery` |
 | `e2fsprogs` | `e2mmpstatus` `e2scrub` `e2scrub_all` `e4crypt` `resize2fs` | `advanced-storage` |
+| `ethtool` | `ethtool` | `interfaces-and-configuration` |
 | `file` | `file` | `getting-started` |
 | `findutils` | `find` | `files-and-directories` |
 | `findutils` | `xargs` | `text-processing` |
 | `fio` | `fio` | `performance-and-capacity` |
 | `fio` | `fio-btrace2fio` `fio-dedupe` `fio-genzipf` `fio-verify-state` `fio2gnuplot` `fio_generate_plots` `fio_jsonplus_clat2csv` `genfio` | out of scope: fio's helpers for replaying traces and plotting results; the course reads fio's own report |
+| `frr` | `mtracebis` | out of scope: multicast routing, which no lesson builds |
+| `frr` | `vtysh` | `routing` |
 | `gawk` | `awk` `gawk` `nawk` | `patterns-and-structured-text` |
 | `gawk` | `gawkbug` | out of scope: no task a working administrator does needs it |
 | `gcc` | `c89` `c89-gcc` `c99` `c99-gcc` `gcc` | `software-and-packages` |
@@ -847,11 +855,15 @@ One row per package and destination, for the base image and the course's add-ons
 | `gzip` | `gunzip` `gzexe` `gzip` `uncompress` `zcat` `zcmp` `zdiff` `zegrep` `zfgrep` `zforce` `zgrep` `zless` `zmore` `znew` | `files-and-directories` |
 | `hostname` | `dnsdomainname` `domainname` `hostname` `nisdomainname` `ypdomainname` | `interfaces-and-configuration` |
 | `htop` | `htop` | `processes` |
+| `ifupdown` | `ifdown` `ifquery` `ifup` | `interfaces-and-configuration` |
+| `inetutils-telnet` | `inetutils-telnet` `telnet` | `network-troubleshooting` |
 | `info` | `info` `infobrowser` | `getting-started` |
 | `init-system-helpers` | `deb-systemd-helper` `deb-systemd-invoke` | out of scope: a packaging helper for package maintainers' scripts; building packages is a follow-up |
 | `init-system-helpers` | `invoke-rc.d` `service` `update-rc.d` | `boot-and-recovery` |
 | `install-info` | `ginstall-info` `install-info` `update-info-dir` | out of scope: keeps the Info directory up to date for packages' install scripts, not a tool a user runs |
 | `iotop-c` | `iotop` `iotop-c` | `performance-and-capacity` |
+| `ipcalc` | `ipcalc` | `addressing` |
+| `iperf3` | `iperf3` | `tcp-and-traffic` |
 | `iproute2` | `arpd` `dcb` `devlink` `dpll` `genl` `netshaper` `rdma` `tipc` `vdpa` | out of scope: drives hardware no node or VM has |
 | `iproute2` | `bridge` | `virtual-networks` |
 | `iproute2` | `ctstat` | `nat-and-routers` |
@@ -859,8 +871,17 @@ One row per package and destination, for the base image and the course's add-ons
 | `iproute2` | `routel` `rtmon` | `routing` |
 | `iproute2` | `ss` | `how-networks-work` |
 | `iproute2` | `tc` | `tcp-and-traffic` |
+| `iptables` | `arptables` `arptables-nft` `arptables-nft-restore` `arptables-nft-save` `arptables-restore` `arptables-save` `arptables-translate` `ebtables` `ebtables-nft` `ebtables-nft-restore` `ebtables-nft-save` `ebtables-restore` `ebtables-save` `ebtables-translate` | out of scope: nftables' arp and bridge tables filter what they filtered; the course filters with nftables and iptables |
+| `iptables` | `ip6tables` `ip6tables-apply` `ip6tables-legacy` `ip6tables-legacy-restore` `ip6tables-legacy-save` `ip6tables-nft` `ip6tables-nft-restore` `ip6tables-nft-save` `ip6tables-restore` `ip6tables-restore-translate` `ip6tables-save` `ip6tables-translate` `iptables` `iptables-apply` `iptables-legacy` `iptables-legacy-restore` `iptables-legacy-save` `iptables-nft` `iptables-nft-restore` `iptables-nft-save` `iptables-restore` `iptables-restore-translate` `iptables-save` `iptables-translate` `xtables-monitor` | `firewalls` |
+| `iptables` | `iptables-xml` `nfnl_osf` | out of scope: no task a working administrator does needs it |
+| `iptables` | `xtables-legacy-multi` `xtables-nft-multi` | out of scope: the one program the iptables names run as |
+| `iptraf-ng` | `iptraf` `iptraf-ng` | `network-troubleshooting` |
+| `iputils-arping` | `arping` | `addressing` |
 | `iputils-ping` | `ping` `ping4` `ping6` | `network-troubleshooting` |
+| `iputils-tracepath` | `tracepath` | `tcp-and-traffic` |
+| `ipvsadm` | `ipvsadm` `ipvsadm-restore` `ipvsadm-save` | `nat-and-routers` |
 | `jq` | `jq` | `patterns-and-structured-text` |
+| `lastlog2` | `lastlog2` | `logs` |
 | `less` | `less` `lessecho` `lessfile` `lesskey` `lesspipe` `pager` | `text-processing` |
 | `libc-bin` | `getconf` | `scripting-in-depth` |
 | `libc-bin` | `getent` | `users-and-permissions` |
@@ -883,10 +904,27 @@ One row per package and destination, for the base image and the course's add-ons
 | `man-db` | `accessdb` `apropos` `catman` `lexgrog` `man` `man-recode` `mandb` `manpath` `whatis` | `getting-started` |
 | `mawk` | `mawk` | `patterns-and-structured-text` |
 | `mount` | `losetup` `mount` `swapoff` `swapon` `umount` | `disks-and-filesystems` |
+| `mtr-tiny` | `mtr` | `network-troubleshooting` |
+| `mtr-tiny` | `mtr-packet` | out of scope: the helper mtr runs to send its probes |
 | `nano` | `editor` `nano` `pico` `rnano` | `editors-and-terminals` |
+| `ncat` | `ncat` | `network-troubleshooting` |
 | `ncurses-bin` | `captoinfo` `clear` `infocmp` `infotocap` `reset` `tabs` `tic` `toe` `tput` `tset` | `editors-and-terminals` |
+| `ndisc6` | `addr2name` `dnssort` `name2addr` `tcpspray.ndisc6` `tcpspray6` `tcptraceroute6` | out of scope: no task a working administrator does needs it |
+| `ndisc6` | `ndisc6` `rdisc6` | `addressing` |
+| `ndisc6` | `rltraceroute6` `tracert6` | out of scope: other names for the traceroute6 the reachability lesson runs |
+| `ndisc6` | `traceroute6` | `network-troubleshooting` |
 | `neovim` | `nvim` | `editors-and-terminals` |
+| `net-tools` | `arp` `ifconfig` `route` | `interfaces-and-configuration` |
+| `net-tools` | `ipmaddr` `iptunnel` `nameif` `rarp` | out of scope: `ip maddr`, `ip tunnel` and udev's link files do their work, and RARP went with BOOTP |
+| `net-tools` | `mii-tool` `plipconfig` `slattach` | out of scope: drives hardware no node or VM has |
+| `net-tools` | `netstat` | `system-security` |
 | `netcat-openbsd` | `nc` `nc.openbsd` `netcat` | `how-networks-work` |
+| `netplan.io` | `netplan` | `interfaces-and-configuration` |
+| `network-manager` | `NetworkManager` `nm-online` `nmcli` | `interfaces-and-configuration` |
+| `network-manager` | `nmtui` `nmtui-connect` `nmtui-edit` `nmtui-hostname` | out of scope: a full-screen menu over what nmcli does; the lesson types nmcli |
+| `nftables` | `nft` | `firewalls` |
+| `nmap` | `nmap` | `system-security` |
+| `nmap` | `nping` | out of scope: no task a working administrator does needs it |
 | `openssh-client` | `scp` `sftp` `ssh` `ssh-add` `ssh-agent` `ssh-argv0` `ssh-copy-id` `ssh-keygen` `ssh-keyscan` | `ssh` |
 | `openssh-server` | `sshd` | `ssh` |
 | `openssl` | `c_rehash` `openssl` | `tls-and-certificates` |
@@ -921,6 +959,8 @@ One row per package and destination, for the base image and the course's add-ons
 | `sed` | `sed` | `patterns-and-structured-text` |
 | `sensible-utils` | `select-editor` `sensible-browser` `sensible-editor` `sensible-pager` `sensible-terminal` | `editors-and-terminals` |
 | `shellcheck` | `shellcheck` | `scripting-in-depth` |
+| `socat` | `filan` `procan` `socat-broker.sh` `socat-chain.sh` `socat-mux.sh` `socat1` | out of scope: the file socat runs as, and its debugging helpers and example scripts |
+| `socat` | `socat` | `network-troubleshooting` |
 | `ssl-cert` | `make-ssl-cert` | out of scope: makes the snakeoil certificate for packages' install scripts, not a tool a user runs |
 | `strace` | `strace` `strace-log-merge` | `inside-a-process` |
 | `sudo` | `cvtsudoers.ws` `sudo` `sudo.ws` `sudoedit` `sudoreplay.ws` `visudo` `visudo.ws` | `users-and-permissions` |
@@ -950,10 +990,17 @@ One row per package and destination, for the base image and the course's add-ons
 | `sysvinit-utils` | `pidof` | `processes` |
 | `tar` | `rmt` `rmt-tar` `tarcat` | `backup-and-recovery` |
 | `tar` | `tar` | `files-and-directories` |
+| `tcpdump` | `tcpdump` | `how-networks-work` |
 | `tmux` | `tmux` | `editors-and-terminals` |
+| `traceroute` | `lft` `lft.db` `tcptraceroute` `tcptraceroute.db` `traceproto` `traceproto.db` `traceroute-nanog` `traceroute.db` `traceroute6.db` | out of scope: the files traceroute runs as, and wrappers for the methods its own options pick |
+| `traceroute` | `traceroute` | `network-troubleshooting` |
 | `tree` | `tree` | `getting-started` |
+| `tshark` | `tshark` | `network-troubleshooting` |
 | `ucf` | `ucf` `ucfq` `ucfr` | `software-and-packages` |
+| `udev` | `systemd-hwdb` | out of scope: rebuilds the hardware database for packages' install scripts, not a tool a user runs |
+| `udev` | `udevadm` | `kernel-and-hardware` |
 | `uidmap` | `getsubids` `newgidmap` `newuidmap` | `isolation-from-scratch` |
+| `ulogd2` | `ulogd` | `firewalls` |
 | `unzip` | `funzip` `unzip` `unzipsfx` `zipgrep` `zipinfo` | `files-and-directories` |
 | `user-session-migration` | `user-session-migration` | out of scope: plumbing a desktop session's start-up runs, not a tool |
 | `util-linux` | `agetty` `getty` `sulogin` | `boot-and-recovery` |
@@ -979,6 +1026,11 @@ One row per package and destination, for the base image and the course's add-ons
 | `vim-common` | `helpztags` | `editors-and-terminals` |
 | `vim-runtime` | `vimtutor` | `editors-and-terminals` |
 | `wget` | `wget` | `network-troubleshooting` |
+| `wireguard-tools` | `wg` `wg-quick` | `tunnels-and-vpns` |
+| `wireshark-common` | `capinfos` `editcap` `mergecap` | `network-troubleshooting` |
+| `wireshark-common` | `captype` `mmdbresolve` `randpkt` `rawshark` `reordercap` `sharkd` `text2pcap` | out of scope: no task a working administrator does needs it |
+| `wireshark-common` | `dumpcap` | out of scope: the program tshark captures through |
+| `wtmpdb` | `last` `wtmpdb` | `logs` |
 | `x11-apps` | `atobm` `bitmap` `bmtoa` `ico` `oclock` `rendercheck` `transset` `x11perf` `x11perfcomp` `xbiff` `xcalc` `xclipboard` `xconsole` `xcursorgen` `xcutsel` `xditview` `xedit` `xgc` `xload` `xmag` `xman` `xmore` | out of scope: X11's sample programs beyond the few the X lesson runs |
 | `x11-apps` | `xclock` `xeyes` `xlogo` `xwd` `xwud` | `time-locales-and-desktops` |
 | `x11-common` | `X11` | `time-locales-and-desktops` |

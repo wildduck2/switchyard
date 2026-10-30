@@ -245,7 +245,7 @@ installs into the node, and the lab machine finds it there.
 | `linux-shell` | the course's own `sandbox:` line, so every module | `vi` and `vim` pointed at Vim, which the base installs beside Neovim but resolves to Neovim (Neovim stays as `nvim`); `tmux`, `screen`, ShellCheck, `bc`, `gawk`, `bzip2`, `cpio`, `acl`, `attr`, `plocate`, the `info` reader; and the course's reset for the node |
 | `linux-lab` | every module with a lesson in the lab machine | systemd, `systemd-container`, D-Bus, `libpam-systemd`, `cron`, `anacron`, `at`, `rsyslog`, `logrotate`, chrony, the OpenSSH server, and `lab` |
 | `linux-system` | modules of The system, Storage and Security that use them | sysstat, fio, gdb, strace, the build tools (`gcc`, `make`, `libc6-dev` and the rest, without `build-essential`, which pulls in `coreutils-from-uutils` in place of the base's GNU coreutils), `rpm`, Xvfb with `xauth` and `x11-apps`, `xorriso`, `restic`, CUPS, AIDE, Suricata |
-| `linux-net` | the Networking modules and the ones after them | `tcpdump`, `tshark`, `ethtool`, `traceroute`, `mtr`, `nmap` and the other capture and test tools, nftables, iptables, `conntrack`, `ipvsadm`, `wireguard-tools`, `ipcalc`, `telnet`, FRR, NetworkManager, netplan, `net-tools`, `ifupdown` |
+| `linux-net` | the Networking modules and the ones after them | `tcpdump`, `tshark`, `ethtool`, `traceroute`, `tracepath`, `arping`, `mtr`, `nmap`, `ncat`, `socat`, `iperf3`, `iptraf-ng`, `telnet`, nftables, iptables, `conntrack`, `ipvsadm`, ulogd2, `wireguard-tools`, `ipcalc`, FRR, NetworkManager, netplan, `ifupdown`, `net-tools`, `bridge-utils`, `ndisc6`; and systemd, D-Bus, cron, logrotate and `lsof`, which they need |
 | `linux-services` | Network services, Securing networks, the capstone | BIND, Unbound, Kea, dnsmasq, radvd, Apache, nginx, HAProxy, Squid, Samba, the NFS server and autofs, vsftpd, Pure-FTPd, Postfix, Dovecot with Pigeonhole, OpenLDAP and SSSD, OpenVPN with easy-rsa, strongSwan, certbot with a local ACME server, fail2ban, ufw, firewalld |
 | `linux-vm` | every module with a lesson in the VM | QEMU and the guest images, above |
 
@@ -266,6 +266,22 @@ A purge misses what an install changes outside its package's files, so `linux-la
 copies what systemd's and rsyslog's change (`/etc/default/locale`, `/etc/mtab`, `/etc/machine-id`,
 the folders `systemd-tmpfiles` makes, `/var/log`'s group) and lists the accounts they make, and its
 remove puts the copy back and deletes each account no file on the node still belongs to.
+`linux-net`'s packages bring systemd too (tcpdump, FRR, NetworkManager and netplan need it), and so
+do Docker's tools' (tcpdump and the OpenSSH server), so systemd's part of that copy is one the three
+add-ons share, in `/var/lib/sandbox/systemd`: taken by whichever brings systemd, put back by
+whichever takes it off, in any order. `linux-lab`, `linux-net`, `linux-system` and Docker's tools
+delete the accounts they made in one way: an account stays while a
+file is still its or a package still on declares it for `systemd-sysusers`, its own group stays with
+it, and the ones that stay go to the lists of the others still on, for whichever comes off last to
+delete (`linux-lab`'s systemd declares the accounts `linux-net`'s made first, and FRR gives
+`/var/log/frr` to the `syslog` account rsyslog made). Each names the packages of another add-on that
+its own need (systemd, D-Bus, cron and logrotate of `linux-lab`'s, `lsof` of `linux-system`'s), so
+that add-on's remove leaves them. `linux-net`'s remove purges none of its packages that one
+installed by hand from outside it needs, as Docker's `docker-ce` needs `iptables` (apt 3.2 refuses
+that purge outright, as the Docker add-on holds `docker-ce`): marked as pulled in, it goes with the
+autoremove after the last package that needs it. Docker's tools' remove failed the same way on
+`nftables` beside Docker, and now runs the same lines; they name systemd as `linux-net` does, so
+`linux-lab`'s and `linux-net`'s removes leave it while they are on.
 `systemd-sysv` is protected, so the remove purges it by name, and only when that takes nothing but
 the add-on's own packages. The `packages` helper's autoremove ignores Recommends, as its install
 does (the base's Git recommends the OpenSSH client the server pulls in), and it purges the
@@ -372,7 +388,7 @@ its own module later, and `isolation-from-scratch` repeats namespaces and cgroup
 | Networking | `interfaces-and-configuration` | 8 | namespaces in the node; networkd, NetworkManager, netplan and ifupdown in the lab machine |
 | Networking | `routing` | 8 | namespaces in the node |
 | Networking | `virtual-networks` | 7 | namespaces in the node; wireless in the VM |
-| Networking | `tcp-and-traffic` | 7 | namespaces in the node |
+| Networking | `tcp-and-traffic` | 7 | namespaces in the node; `congestion-control` in the VM, since the node's kernel has no BBR |
 | Networking | `network-troubleshooting` | 8 | namespaces in the node |
 | Network services | `dns` | 8 | lab machines on two nodes |
 | Network services | `dhcp-and-autoconfiguration` | 7 | lab machine, with clients in namespaces |
@@ -383,7 +399,7 @@ its own module later, and `isolation-from-scratch` repeats namespaces and cgroup
 | Network services | `directory-services` | 4 | lab machines on two nodes |
 | Securing networks | `ssh` | 8 | lab machines on two nodes |
 | Securing networks | `firewalls` | 8 | lab machine, with namespaces |
-| Securing networks | `nat-and-routers` | 5 | namespaces in the node |
+| Securing networks | `nat-and-routers` | 5 | namespaces in the node; `connection-tracking` in the VM, since the node's kernel has no conntrack helpers and a namespace cannot set the table's size |
 | Securing networks | `tunnels-and-vpns` | 6 | lab machines on two nodes |
 | Capstone | `capstone` | 6 | lab machines on three nodes |
 
@@ -551,11 +567,29 @@ exclusion groups are in §4.
   ntpsec's), `lsdev` (procinfo), `iotop-c`, `iptraf-ng`, `syslinux`, `isolinux` and `pxelinux`,
   `grub-pc`, `dracut`, `kdump-tools`, `targetcli-fb` or `tgt`, `bpftrace`, `linux-tools` for the
   VM's kernel, `tshark`, Suricata, AIDE and pebble. Anything missing is taught from configuration
-  and from output captured where it still runs, as §2 says.
-- **What the node's kernel has**, read from its config: `TCP_CONG_BBR`, `NET_SCH_FQ`,
-  `NET_SCH_TBF`, `NET_SCH_HTB`, `NET_CLS_U32`, `IFB`, the `NFT_*` and `NETFILTER_XT_*` modules the
-  firewall lessons use, conntrack helpers, and `NFSD` for the NFS server in the lab machine.
-  Anything absent moves its lesson to the VM.
+  and from output captured where it still runs, as §2 says. `linux-net`'s were proved on
+  2026-10-30, with no `Remv` line; `wireless-tools` (`iwconfig`, `iwlist`) is gone from 26.04, so
+  the wireless lesson needs another source for the two.
+- **What the node's kernel has, done on 2026-10-30.** Read from `/proc/config.gz` (6.12.76-linuxkit
+  on aarch64, with no `/lib/modules`, so only what is built in) and tried in a network namespace of
+  the node. Present: the TBF, HTB, SFQ, PRIO, HFSC, RED, netem and ingress qdiscs; the u32, fw,
+  matchall and BPF classifiers, with the police, mirred and gact actions; bridges with VLAN
+  filtering, 802.1Q, bonding, macvlan, ipvlan, VXLAN, Geneve, GRE, IP-in-IP, WireGuard, TUN and
+  TAP; policy routing, multipath routes, nexthop objects and MPLS; IPVS with rr, wrr and sh;
+  nf_tables with conntrack, NAT, sets, maps, counters, limits, `ct count`, reject, MSS clamping to
+  `rt mtu`, numgen, queue and tracing, and `fib` in the `ip` and `ip6` families; iptables over
+  nf_tables with the xt matches and targets, TCPMSS among them, and `iptables-legacy`; XFRM with
+  ESP; and `NFSD`. Absent: BBR (reno and cubic only), the fq, fq_codel and cake qdiscs (a veth
+  starts with noqueue), the flower classifier, IFB, VRF, team, XFRM interfaces, TCP MD5 signatures,
+  every conntrack helper, nf_tables' quota, socket and flowtables and `fib` in the `inet` family,
+  and IPVS's lc. In a namespace `nf_conntrack_max` is read-only, and a `log` rule counts packets
+  but writes nothing to the kernel's log, whose switch for other namespaces is the Docker host's;
+  `log group` to ulogd2 and `nft monitor trace` work. So `congestion-control` and
+  `connection-tracking` move to the VM (§7). The other lessons stay, use what is present, and say
+  in a sentence what this kernel lacks where a reader would reach for it: fq_codel in
+  `traffic-shaping`, BGP passwords in `bgp`, XFRM interfaces in `ipsec`, lc in
+  `load-balancing-with-ipvs`, and a plain `log` rule in `logging-and-tracing-rules`, which logs
+  through ulogd2.
 - **What overlayfs allows, done on 2026-10-28.** The node's root is overlayfs over the Docker
   host's ext4, which might have refused `chattr` flags, ACLs or quotas that ext4 allows. Tried as
   `learner` in `~/lab` and, to compare, in `~/.local/share`, an ext4 volume: `setfacl -m` and

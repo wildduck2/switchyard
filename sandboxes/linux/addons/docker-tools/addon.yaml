@@ -44,10 +44,35 @@ install: |
   esac
   gh=https://github.com
   echo "Installing the packages the course uses"
-  # skopeo publishes no binaries, so it is Ubuntu's, held so an upgrade in a node keeps its version
-  packages install openssh-server openssh-client nftables tcpdump conntrack attr apache2-utils uidmap bc \
+  # the accounts the installs make, as they are before them, for the remove to delete. An install
+  # run again keeps the first copy
+  s=/var/lib/sandbox/docker-tools
+  if [ ! -d $s ]; then
+    mkdir -p $s
+    cp -p /etc/passwd /etc/group $s/
+  fi
+  # systemd's changes outside its own files, as they are before it comes, since tcpdump and the
+  # OpenSSH server need it: it links /etc/mtab and /etc/vconsole.conf, fills /etc/machine-id, moves
+  # /etc/default/locale to /etc/locale.conf and links it back, and makes folders like /root/.ssh.
+  # One copy, shared with linux-lab and linux-net, whose packages bring systemd too: taken by
+  # whichever add-on brings it, put back by whichever takes it off
+  y=/var/lib/sandbox/systemd
+  if [ ! -d $y ] && [ "$(dpkg-query -W -f='${db:Status-Status}' systemd 2>/dev/null)" != installed ]; then
+    mkdir -p $y
+    printf '%s\n' etc/default/locale etc/locale.conf etc/vconsole.conf etc/mtab etc/machine-id \
+      root/.ssh var/lib/machines var/lib/portables var/lib/private >$y/changed
+    for p in $(cat $y/changed); do
+      if [ -e "/$p" ] || [ -L "/$p" ]; then echo "$p"; fi
+    done | tar -C / -cpf $y/changed.tar -T -
+  fi
+  # skopeo publishes no binaries, so it is Ubuntu's, held so an upgrade in a node keeps its version.
+  # systemd, which linux-lab and linux-net ask for and purge as they come off, is named too, so it
+  # stays while this add-on is on
+  packages install systemd openssh-server openssh-client nftables tcpdump conntrack attr apache2-utils uidmap bc \
     slirp4netns skopeo=1.21.0~pre1-2build1 python3-docker python3-paramiko python3-pytest python3-dotenv \
     python3-wrapt python3-typing-extensions python3-pip nodejs
+  awk -F: 'NR == FNR { old[$1]; next } !($1 in old) { print $1 }' $s/passwd /etc/passwd >$s/users
+  awk -F: 'NR == FNR { old[$1]; next } !($1 in old) { print $1 }' $s/group /etc/group >$s/groups
   apt-mark hold skopeo >/dev/null
   # the users, groups, subordinate IDs and homes as they are now, with the packages' own: the reset
   # restores them, without the ones lessons add
@@ -198,16 +223,77 @@ remove: |
     /usr/local/libexec/docker/cli-plugins/docker-model /usr/local/libexec/docker/cli-plugins/docker-mcp \
     /usr/local/libexec/docker/cli-plugins/docker-agent \
     /usr/share/bash-completion/completions/kind /usr/share/bash-completion/completions/kubectl
-  # the plugin folder and its parents, unless something else keeps a file there
-  rmdir -p /usr/local/libexec/docker/cli-plugins 2>/dev/null || true
+  # the plugin folder and docker's, unless something else keeps a file there; not /usr/local/libexec,
+  # which the base has, empty
+  rmdir /usr/local/libexec/docker/cli-plugins /usr/local/libexec/docker 2>/dev/null || true
   rm -rf /opt/actions /opt/docker-bench-security /usr/local/lib/devcontainers-cli
   rm -rf /usr/local/share/sandbox/docker-tools
   if command -v pip >/dev/null; then
     pip uninstall -q -y --no-cache-dir --disable-pip-version-check --break-system-packages --root-user-action=ignore testcontainers
   fi
-  packages remove openssh-server openssh-client nftables tcpdump conntrack attr apache2-utils uidmap bc \
-    slirp4netns skopeo python3-docker python3-paramiko python3-pytest python3-dotenv \
-    python3-wrapt python3-typing-extensions python3-pip nodejs
+  mine="systemd openssh-server openssh-client nftables tcpdump conntrack attr apache2-utils uidmap bc slirp4netns skopeo python3-docker python3-paramiko python3-pytest python3-dotenv python3-wrapt python3-typing-extensions python3-pip nodejs"
+  # one that a package installed by hand from outside this add-on depends on is not purged, which
+  # would take that package with it, or which apt refuses outright when that package is held, as
+  # apt 3.2 refuses nftables while the docker-ce the Docker add-on holds needs it: marked as pulled
+  # in, it goes with the autoremove after the last package that needs it. The ones another add-on
+  # that is still on asked for, the packages helper leaves
+  state=${SANDBOX_PACKAGES_STATE:-/var/lib/sandbox/packages}
+  others=" $(for f in "$state"/*; do if [ -f "$f" ] && [ "${f##*/}" != "${SANDBOX_CACHE##*/}" ]; then tr '\n' ' ' <"$f"; fi; done) "
+  manual=" $(apt-mark showmanual | tr '\n' ' ') "
+  going=''
+  for p in $mine; do
+    case $others in *" $p "*) going="$going $p"; continue ;; esac
+    if ! sim=$(apt-get -s purge "$p" 2>/dev/null) || echo "$sim" | awk -v mine=" $mine " -v manual="$manual" \
+      '/^(Purg|Remv) / && !index(mine, " " $2 " ") && index(manual, " " $2 " ") { n++ } END { exit !n }'; then
+      apt-mark auto "$p" >/dev/null
+    else
+      going="$going $p"
+    fi
+  done
+  packages remove $going
+  # systemd's changes go back from the copy taken before it came, once it is gone: linux-lab or
+  # linux-net may still be on, and keep it
+  y=/var/lib/sandbox/systemd
+  if [ -d $y ] && [ "$(dpkg-query -W -f='${db:Status-Status}' systemd 2>/dev/null)" != installed ]; then
+    for p in $(cat $y/changed); do
+      if [ -d "/$p" ] && [ ! -L "/$p" ]; then rmdir "/$p" 2>/dev/null || :; else rm -f "/$p"; fi
+    done
+    tar -C / -xpf $y/changed.tar
+    rm -rf $y
+  fi
+  # the accounts the installs made, each once no file on the node is its any more and no package
+  # still on declares it for systemd-sysusers: systemd's stay while linux-lab or linux-net keeps it,
+  # and go with the last of their removes
+  s=/var/lib/sandbox/docker-tools
+  if [ -d $s ]; then
+    used=$({
+      find / -xdev \( -path /proc -o -path /sys -o -path /dev -o -path /run -o -path /tmp \) \
+        -prune -o -printf 'u %u\ng %g\n' 2>/dev/null
+      awk '$1 ~ /^u/ { print "u " $2; print "g " $2 } $1 == "g" { print "g " $2 }' /usr/lib/sysusers.d/*.conf 2>/dev/null
+    } | sort -u)
+    for u in $(cat $s/users 2>/dev/null); do
+      if getent passwd "$u" >/dev/null && ! echo "$used" | grep -qxF "u $u"; then userdel "$u"; fi
+    done
+    # and the group an account that stays has for its own, which groupdel refuses
+    used=$(echo "$used"; awk -F: 'NR == FNR { g[$3] = $1; next } { print "g " g[$4] }' /etc/group /etc/passwd)
+    for g in $(cat $s/groups 2>/dev/null); do
+      if getent group "$g" >/dev/null && ! echo "$used" | grep -qxF "g $g"; then groupdel "$g"; fi
+    done
+    # the ones that stay go to the lists of the other add-ons on that keep one, for whichever comes
+    # off last to delete
+    for o in /var/lib/sandbox/*/users; do
+      if [ "$o" != $s/users ] && [ -f "$o" ]; then
+        for a in $(cat $s/users 2>/dev/null); do if getent passwd "$a" >/dev/null; then echo "$a"; fi; done >>"$o"
+      fi
+    done
+    for o in /var/lib/sandbox/*/groups; do
+      if [ "$o" != $s/groups ] && [ -f "$o" ]; then
+        for a in $(cat $s/groups 2>/dev/null); do if getent group "$a" >/dev/null; then echo "$a"; fi; done >>"$o"
+      fi
+    done
+    rm -rf $s
+  fi
+  rmdir /var/lib/sandbox 2>/dev/null || :
 reset: |
   # what the Docker course's lessons make beyond the containers, images, volumes and networks
   # that the Docker add-on's reset has removed by now. The base's reset runs after this one: it

@@ -17,21 +17,27 @@ install: |
   # /etc/resolv.conf, which Docker mounts
   #
   # What the installs change outside their own files, as it is before them, for the remove to put
-  # back: systemd's, as locales' does, moves /etc/default/locale to /etc/locale.conf and links it
-  # back, and the purge of locales deletes both, which is why locales is in this add-on and no
-  # other; systemd's links /etc/mtab and /etc/vconsole.conf, fills /etc/machine-id and makes folders
-  # like /root/.ssh; rsyslog's gives /var/log to its group; and they make accounts. An install run
-  # again keeps the first copy
+  # back: rsyslog's gives /var/log to its group, and they make accounts. An install run again keeps
+  # the first copy
   s=/var/lib/sandbox/linux-lab
   if [ ! -d $s ]; then
     mkdir -p $s
     cp -p /etc/passwd /etc/group $s/
-    printf '%s\n' etc/default/locale etc/locale.conf etc/vconsole.conf etc/mtab etc/machine-id \
-      root/.ssh var/lib/machines var/lib/portables var/lib/private >$s/changed
-    for p in $(cat $s/changed); do
-      if [ -e "/$p" ] || [ -L "/$p" ]; then echo "$p"; fi
-    done | tar -C / -cpf $s/changed.tar -T -
     stat -c '%u:%g %a' /var/log >$s/var-log
+  fi
+  # and systemd's: it links /etc/mtab and /etc/vconsole.conf, fills /etc/machine-id, moves
+  # /etc/default/locale to /etc/locale.conf and links it back, as locales' does, and makes folders
+  # like /root/.ssh. The purge of locales deletes both locale files, which is why locales is in this
+  # add-on and no other. One copy, shared with linux-net and Docker's tools, whose packages bring
+  # systemd too: taken by whichever add-on brings it, put back by whichever takes it off
+  y=/var/lib/sandbox/systemd
+  if [ ! -d $y ] && [ "$(dpkg-query -W -f='${db:Status-Status}' systemd 2>/dev/null)" != installed ]; then
+    mkdir -p $y
+    printf '%s\n' etc/default/locale etc/locale.conf etc/vconsole.conf etc/mtab etc/machine-id \
+      root/.ssh var/lib/machines var/lib/portables var/lib/private >$y/changed
+    for p in $(cat $y/changed); do
+      if [ -e "/$p" ] || [ -L "/$p" ]; then echo "$p"; fi
+    done | tar -C / -cpf $y/changed.tar -T -
   fi
   packages install systemd systemd-container dbus libpam-systemd cron anacron at rsyslog logrotate \
     chrony openssh-server locales
@@ -77,28 +83,51 @@ remove: |
     fi
   fi
   packages remove $mine
-  # what the installs changed outside their own files goes back to the copy taken before them, as
-  # long as systemd is gone: its files and links, and the folders it made while still empty
+  # systemd's changes go back from the copy taken before it came, once it is gone: its files and
+  # links, and the folders it made while still empty. linux-net or Docker's tools may still be on,
+  # and keep it
+  y=/var/lib/sandbox/systemd
+  if [ -d $y ] && [ "$(dpkg-query -W -f='${db:Status-Status}' systemd 2>/dev/null)" != installed ]; then
+    for p in $(cat $y/changed); do
+      if [ -d "/$p" ] && [ ! -L "/$p" ]; then rmdir "/$p" 2>/dev/null || :; else rm -f "/$p"; fi
+    done
+    tar -C / -xpf $y/changed.tar
+    rm -rf $y
+  fi
+  # and what the installs changed besides
   s=/var/lib/sandbox/linux-lab
   if [ -d $s ]; then
-    if [ "$(dpkg-query -W -f='${db:Status-Status}' systemd 2>/dev/null)" != installed ]; then
-      for p in $(cat $s/changed); do
-        if [ -d "/$p" ] && [ ! -L "/$p" ]; then rmdir "/$p" 2>/dev/null || :; else rm -f "/$p"; fi
-      done
-      tar -C / -xpf $s/changed.tar
-    fi
     read -r owner mode <$s/var-log
     chown "$owner" /var/log
     chmod "$mode" /var/log
-    # the accounts the installs made, each once no file on the node is its any more: a package an
-    # add-on still on keeps, like the OpenSSH client the Git add-on asks for, keeps its group
-    used=$(find / -xdev \( -path /proc -o -path /sys -o -path /dev -o -path /run -o -path /tmp \) \
-      -prune -o -printf 'u %u\ng %g\n' 2>/dev/null | sort -u)
+    # the accounts the installs made, each once no file on the node is its any more and no package
+    # still on declares it for systemd-sysusers: a package an add-on still on keeps, like the OpenSSH
+    # client the Git add-on asks for, keeps its group, systemd and D-Bus, which linux-net may keep,
+    # their accounts, and linux-net's FRR rsyslog's syslog, which it gives /var/log/frr
+    used=$({
+      find / -xdev \( -path /proc -o -path /sys -o -path /dev -o -path /run -o -path /tmp \) \
+        -prune -o -printf 'u %u\ng %g\n' 2>/dev/null
+      awk '$1 ~ /^u/ { print "u " $2; print "g " $2 } $1 == "g" { print "g " $2 }' /usr/lib/sysusers.d/*.conf 2>/dev/null
+    } | sort -u)
     for u in $(cat $s/users 2>/dev/null); do
       if getent passwd "$u" >/dev/null && ! echo "$used" | grep -qxF "u $u"; then userdel "$u"; fi
     done
+    # and the group an account that stays has for its own, which groupdel refuses
+    used=$(echo "$used"; awk -F: 'NR == FNR { g[$3] = $1; next } { print "g " g[$4] }' /etc/group /etc/passwd)
     for g in $(cat $s/groups 2>/dev/null); do
       if getent group "$g" >/dev/null && ! echo "$used" | grep -qxF "g $g"; then groupdel "$g"; fi
+    done
+    # the ones that stay go to the lists of the other add-ons on that keep one, for whichever comes
+    # off last to delete
+    for o in /var/lib/sandbox/*/users; do
+      if [ "$o" != $s/users ] && [ -f "$o" ]; then
+        for a in $(cat $s/users 2>/dev/null); do if getent passwd "$a" >/dev/null; then echo "$a"; fi; done >>"$o"
+      fi
+    done
+    for o in /var/lib/sandbox/*/groups; do
+      if [ "$o" != $s/groups ] && [ -f "$o" ]; then
+        for a in $(cat $s/groups 2>/dev/null); do if getent group "$a" >/dev/null; then echo "$a"; fi; done >>"$o"
+      fi
     done
     rm -rf $s
     rmdir /var/lib/sandbox 2>/dev/null || :
