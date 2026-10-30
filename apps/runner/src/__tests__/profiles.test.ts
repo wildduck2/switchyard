@@ -357,6 +357,16 @@ it("takes the immutable and append-only flags off ~/lab and /tmp, so the base's 
   expect(reset).toMatch(/^chattr -R -i -a \/home\/learner\/lab \/tmp\b/m)
 })
 
+it("ends the processes a lesson left in its network namespaces before it deletes them", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const reset = l.addons.find((la) => la.addon.name === "linux-shell")?.addon.reset ?? ""
+  // a server started with ip netns exec keeps its namespace, and its port, after the name is
+  // deleted, out of sight of ip netns and of every later reset
+  const kill = reset.search(/^for n in \$\(ip netns list \| awk '\{print \$1\}'\); do ip netns pids "\$n"; done \| xargs -r kill -9/m)
+  expect(kill).toBeGreaterThan(-1)
+  expect(reset.indexOf("ip -all netns delete")).toBeGreaterThan(kill)
+})
+
 it("writes every add-on's scripts as plain sh and its settings as JSON, and the clean test skips the folders that change on their own", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
   expect(l.addons.map((a) => a.addon.name)).toEqual([

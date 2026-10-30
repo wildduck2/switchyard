@@ -78,5 +78,8 @@ reset: |
   chmod 750 /home/learner
   # topologies in the node are built wholly inside network namespaces, their bridges and veth
   # pairs too, so deleting the namespaces takes every link a lesson made. The image has none, and
-  # Docker keeps its own under /run/docker/netns, where `ip netns` does not look
+  # Docker keeps its own under /run/docker/netns, where `ip netns` does not look. A server a lesson
+  # started in one with ip netns exec would keep it, out of sight, after the name is gone, so the
+  # processes in each go first
+  for n in $(ip netns list | awk '{print $1}'); do ip netns pids "$n"; done | xargs -r kill -9 2>/dev/null || :
   ip -all netns delete
