@@ -891,6 +891,7 @@ modules:
     part: "Networking"
     title: "Virtual networks"
     outcome: "Build the bridges, links, devices and radios that machines, virtual machines and containers are connected with."
+    sandbox: { addons: [linux-net] }
     lessons:
       - id: bridges
         title: "Bridges"

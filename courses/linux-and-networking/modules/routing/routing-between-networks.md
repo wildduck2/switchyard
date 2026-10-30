@@ -507,7 +507,7 @@ checks:
     expect: 10.11.0.10 answers
   - name: the replies cross one router
     run: |
-      sudo ip netns exec a1 ping -c 1 -w 5 10.12.0.10 2>&1 | grep -o 'ttl=[0-9]*' || echo "no reply"
+      sudo ip netns exec a1 ping -c 1 -w 5 10.12.0.10 2>&1 | grep -m 1 -o 'ttl=[0-9]*' || echo "no reply"
     expect: ttl=63
 solution: |
   sudo ip netns exec ra sysctl -w net.ipv4.ip_forward=1

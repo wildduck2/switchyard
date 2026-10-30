@@ -1,0 +1,553 @@
+id: virtual-networks-exam
+title: "[[virtual-networks]] exam: Virtual networks"
+intro: |
+  The practical part asks you to join two switch ports into one LACP port channel that carries two VLANs to a router, to give a virtual machine a card in one VLAN, and to find why containers kept apart on a bridge reach nothing at all.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-br-reply
+    question: 'On a bridge whose table is empty, `h1` pings `h2`. Out of which ports do the ARP request and `h2`''s reply leave the bridge?'
+    options:
+      - 'Both are flooded out of every port, since neither address was in the table when the ping started'
+      - text: 'The request out of every port but `h1`''s; the reply out of `h1`''s port alone, since the request taught the bridge where `h1` is'
+        correct: true
+      - 'Both out of `h2`''s port alone, since the bridge reads the address the ARP request asks for'
+      - 'The request out of `h2`''s port alone, and the reply flooded'
+    explain: 'The bridge learns from source addresses, and the request came from `h1`: by the time the reply comes, the bridge knows `h1`''s port. Only the broadcast is flooded; `h3` hears the request and nothing after it.'
+
+  - id: e-br-flush
+    question: 'To make `br0` forget what it learned, someone runs `sudo bridge fdb flush dev br0`, without `dynamic`. What else goes?'
+    options:
+      - 'Nothing else: a flush only ever removes learned entries'
+      - 'The VLAN list of every port'
+      - 'The ports themselves, which must be added again'
+      - text: 'The static entries and the bridge''s own permanent ones, so an address on `br0` stops answering'
+        correct: true
+    explain: '`dynamic` limits a flush to learned entries, and `brport` to one port. Without it the bridge also loses the entries that tell it which frames are for itself.'
+
+  - id: e-br-isolated
+    question: '`eth1` and `eth2` are ports of `br0` with `isolated on`; `eth3` is not isolated. Which hosts reach each other?'
+    options:
+      - text: '`eth1`''s and `eth2`''s hosts each reach `eth3`''s, but not each other'
+        correct: true
+      - 'None: an isolated port talks to no other port'
+      - 'Only `eth1`''s and `eth2`''s, the two isolated ones'
+      - 'All three: isolation only stops flooding'
+    explain: 'Isolated ports cannot talk to each other, only to ports that are not isolated, the way a hotel''s rooms each reach the way out but not each other. Making the way out isolated too cuts everyone off.'
+
+  - id: e-br-learning-off
+    question: '`learning off` is set on `eth2`, and `h2`, behind it, still answers pings. How does the bridge get frames to `h2`?'
+    options:
+      - 'It sends them to `eth2`, which it remembers from the last flood'
+      - 'It cannot: frames for an address that is not in the table are dropped'
+      - text: 'It floods every one out of every port, since it never learns where `h2` is'
+        correct: true
+      - 'It sends them to `br0`, which forwards them'
+    explain: 'An unknown address is flooded, not dropped; with learning off on `eth2`, `h2`''s address never enters the table. `flood off` on the other ports, with static entries, is what makes a port carry only the addresses you name.'
+
+  - id: e-br-stp-join
+    question: 'A port joins a bridge that has STP on and `forward_delay 400`. When does it start passing frames?'
+    options:
+      - 'At once; STP blocks it later if it turns out to close a loop'
+      - 'After 400 seconds'
+      - 'Only when the root bridge sends it a BPDU naming it'
+      - text: 'After 4 seconds in `listening` and 4 in `learning`, unless STP puts it in `blocking`'
+        correct: true
+    explain: 'A port that forwarded at once could close a loop for a moment, long enough for a storm; that is why it listens first. `forward_delay` counts in hundredths of a second, 400 being 4 seconds, down from 15.'
+
+  - id: e-veth-ns-delete
+    question: 'A container''s network namespace is deleted. What happens to the host''s end of its veth pair?'
+    options:
+      - 'It stays on the host with `NO-CARRIER`, until someone deletes it'
+      - 'It moves into the host''s namespace as the container''s `eth0`'
+      - text: 'It is deleted too: the namespace''s interfaces go with it, and a pair lives and dies together'
+        correct: true
+      - 'It turns into a loopback interface'
+    explain: '`NO-CARRIER` is what the host''s end shows while the container''s end is down; once that end is deleted, so is the pair. That is why a runtime leaves no veth ends behind when a container goes.'
+
+  - id: e-veth-index
+    question: 'In the namespace `v1`, links with the indexes 11 and 12 were made, then both deleted. What index does the next link made in `v1` get?'
+    options:
+      - '11, the lowest free one'
+      - '2, since the namespace starts counting again'
+      - text: '13: a namespace keeps counting up, and does not give 11 and 12 out again'
+        correct: true
+      - 'The index its peer has in the other namespace'
+    explain: 'Each namespace counts its own indexes, upward; another namespace may well have its own 11. That is why `@if13` names one interface, and not one that was deleted before.'
+
+  - id: e-veth-speed
+    question: '`ethtool veth0` reports `Speed: 10000Mb/s`. How fast can the pair carry traffic?'
+    options:
+      - '10 Gb/s at most: the driver holds the pair to the speed it reports'
+      - 'As fast as the host''s physical card'
+      - '1 Gb/s, like the cards it stands for'
+      - text: 'As fast as the CPU can copy frames; the 10000 is a number the driver makes up'
+        correct: true
+    explain: 'A veth pair has no wire, so it has no line rate; the driver reports a speed for the tools that want one, and slows nothing down to match it.'
+
+  - id: e-veth-pid
+    question: 'A runtime''s container does not show in `ip netns list`, and one of its processes has the ID 4242 on the host. How do you move the link `vc9` into the container''s network namespace?'
+    options:
+      - text: '`ip link set vc9 netns 4242`: `netns` also takes a process ID'
+        correct: true
+      - 'You cannot; only the runtime that made the namespace can put links in it'
+      - '`ip netns add 4242`, then `ip link set vc9 netns 4242`'
+      - '`ip link set vc9 master 4242`'
+    explain: 'A process ID names the namespace that process is in, which is how a runtime reaches namespaces with no name. `ip netns add 4242` would make a new, empty namespace called 4242.'
+
+  - id: e-vl-mtu
+    question: 'A VLAN interface `eth0.10` is made on `eth0`, whose MTU is 1500. What is `eth0.10`''s MTU, and what must `eth0` carry for it?'
+    options:
+      - '1496: the tag takes four bytes of every packet'
+      - text: '1500; the link carries frames of 1518 bytes, four more than Ethernet''s 1514, which almost every card does'
+        correct: true
+      - '1504, the tag added to the MTU'
+      - '9000, since VLANs need jumbo frames'
+    explain: 'The tag goes in the Ethernet header, not in the packet, so the packet keeps its 1500 bytes and the frame grows by four. A tagged ping''s frame is 102 bytes where an untagged one''s is 98.'
+
+  - id: e-vl-change-id
+    question: '`sudo ip link set eth0.20 type vlan id 30` returns without an error. What changed?'
+    options:
+      - '`eth0.20` now carries VLAN 30'
+      - '`eth0.20` carries both VLANs, 20 and 30'
+      - 'Its name changed to `eth0.30`'
+      - text: 'Nothing: it still carries VLAN 20. Delete it and make it again'
+        correct: true
+    explain: '`ip -d link show eth0.20` still says `id 20`. The name never followed the ID anyway: `eth0.20` is only a custom.'
+
+  - id: e-vl-no-filter
+    question: 'A bridge has VLAN lists on its ports, `eth1` in VLAN 10 and `eth2` in VLAN 20, but `vlan_filtering 0`. The hosts behind them have addresses in one network. Does one reach the other?'
+    options:
+      - text: 'Yes: a bridge that does not filter ignores its VLAN lists, and every port is in one network'
+        correct: true
+      - 'No: the VLAN lists keep them apart whether or not the bridge filters'
+      - 'Only if their frames are tagged'
+      - 'No: a bridge takes no VLAN lists while it does not filter'
+    explain: 'The lists are kept, and used once `vlan_filtering 1` is set: `ip link set br0 type bridge vlan_filtering 1`.'
+
+  - id: e-vl-hop
+    question: 'A host on an access port in VLAN 10 sends a frame tagged for VLAN 20. What does the VLAN-filtering bridge do with it?'
+    options:
+      - 'Forwards it into VLAN 20, as its tag says'
+      - 'Takes the tag off and forwards it in VLAN 10'
+      - text: 'Drops it: the port is not in VLAN 20'
+        correct: true
+      - 'Forwards it into both VLANs'
+    explain: 'A port takes in only frames of the VLANs on its list; untagged ones go to its PVID. That is what keeps a host out of VLANs it is not in, whatever it puts in its frames.'
+
+  - id: e-bd-two-switches
+    question: 'A server''s two links go to two switches that know nothing of bonding or of each other. Which mode keeps it on the network if either link or switch fails?'
+    options:
+      - text: '`active-backup`: one link carries the traffic, and the other takes over'
+        correct: true
+      - '`802.3ad`, which uses both links'
+      - '`balance-rr`, which sends on both in turn'
+      - '`broadcast`, which sends every frame on both'
+    explain: '`802.3ad` needs LACP on the switch ports, and `balance-rr` and `broadcast` need the ports grouped; two unrelated switches do neither. `active-backup` needs nothing from them.'
+
+  - id: e-bd-arp-monitor
+    question: 'A bond''s switch has lost its own uplink, but still gives the bond''s link a carrier. Which monitor notices that the link leads nowhere?'
+    options:
+      - '`miimon 100`, which checks every link every 100 milliseconds'
+      - '`lacp_rate fast`'
+      - text: 'The ARP monitor, `arp_interval` with `arp_ip_target` set to the gateway'
+        correct: true
+      - '`num_grat_arp`'
+    explain: '`miimon` sees only the carrier of the cable to the switch, which is still there. The ARP monitor asks a real neighbour, and counts a link as down when nothing is heard on it.'
+
+  - id: e-bd-mode-change
+    question: '`sudo ip link set bond0 type bond mode 802.3ad`, on a bond that is up and has two links, answers `unable to set option because the bond device has slaves`. What does the change take?'
+    options:
+      - 'Bringing `bond0` down; the links can stay'
+      - 'Setting the mode on each link instead'
+      - text: 'Taking both links out with `nomaster` and bringing `bond0` down, or deleting the bond and making it again'
+        correct: true
+      - 'Taking the links out; the bond can stay up'
+    explain: 'The mode changes only on a bond that has no links and is down: with links it says `has slaves`, and up without them `the bond is up`.'
+
+  - id: e-bd-enslave-up
+    question: '`sudo ip link set eth1 master bond0` answers `Device can not be enslaved while up`. What now?'
+    options:
+      - 'Bring `bond0` down, then add `eth1`'
+      - text: 'Take `eth1` down and add it again; a bond that is up brings it up with itself'
+        correct: true
+      - 'Give `eth1` an address first'
+      - 'Make the bond again, with `eth1` named in `ip link add`'
+    explain: 'It is the link that must be down, not the bond: a bond takes links while it is up, and brings each up as it joins.'
+
+  - id: e-bd-lacp-rate
+    question: 'One end of an 802.3ad bond has `lacp_rate fast`. What does that change?'
+    options:
+      - 'That end sends its LACP frames every second'
+      - 'The links run at a higher speed'
+      - 'The transmit hash takes the ports into account'
+      - text: 'That end asks the other to send its LACP frames every second, instead of every 30'
+        correct: true
+    explain: 'The rate is a request to the partner: each end sends as often as the other asks, and a fast rate lets a link that falls silent be noticed sooner. The hash is `xmit_hash_policy`.'
+
+  - id: e-mv-vepa
+    question: 'Two macvlan children of `eth0` were made with `ip link add ... type macvlan`, without `mode`. Behind an ordinary switch, they cannot reach each other. Why?'
+    options:
+      - 'macvlan children never reach each other; that takes ipvlan'
+      - text: 'Without `mode` a child is `vepa`, and siblings reach each other only through a switch that sends frames back'
+        correct: true
+      - 'Without `mode` a child is `private`'
+      - 'The parent must be put in promiscuous mode first'
+    explain: '`private` would keep them apart even behind such a switch. `mode bridge`, which connects siblings inside the host, is almost always what is meant, and a child''s mode changes live.'
+
+  - id: e-mv-shim
+    question: 'A host''s containers are macvlan children of its `eth0`, in `bridge` mode, at 10.80.0.21 and 10.80.0.22. How does the host reach them?'
+    options:
+      - 'It already does, through `eth0`, which has an address in their network'
+      - 'By turning IP forwarding on'
+      - 'By putting the children in `private` mode'
+      - text: 'With a macvlan of its own, a shim, with a /32 address, and routes to the containers through it'
+        correct: true
+    explain: 'A child''s frames never go up into its parent''s own stack, so `eth0`''s address does not help. The shim is a sibling, which `bridge` mode connects; its /32 takes no route for the whole network away from `eth0`.'
+
+  - id: e-iv-dhcp
+    question: 'Three containers have ipvlan children of one `eth0`, and each runs a DHCP client that the server tells apart by MAC address. What do they get?'
+    options:
+      - 'A lease each: an ipvlan child has its own MAC address'
+      - 'No lease: DHCP does not work over ipvlan'
+      - text: 'One lease between them, since every child has the parent''s MAC address'
+        correct: true
+      - 'The host''s own address'
+    explain: 'It is a macvlan child that has a MAC address of its own. ipvlan children get their addresses from their configuration, or from a DHCP client that sends a client ID of its own.'
+
+  - id: e-iv-l3-arp
+    question: 'What part does an ipvlan child in L3 mode take in the LAN''s ARP?'
+    options:
+      - 'It answers ARP requests for its address with a MAC address of its own'
+      - 'It answers them with the parent''s MAC address, as in L2 mode'
+      - 'It sends ARP requests of its own, and the parent passes the answers on'
+      - text: 'None: it has the `NOARP` flag, and the parent routes its packets, so the LAN must route its address to the host'
+        correct: true
+    explain: 'That is what stops broadcasts at the host, and why a machine on the LAN needs a route to the child''s address through the host''s.'
+
+  - id: e-tt-owner
+    question: '`/dev/net/tun` is `crw-rw-rw-`, open to everyone. What keeps a user from attaching to a TUN device made for someone else?'
+    options:
+      - 'Nothing: anyone who can open `/dev/net/tun` may attach to any device'
+      - 'The group of `/dev/net/tun`, which a user must join'
+      - text: 'The device''s owner: attaching takes being the `user` it was made for, or `CAP_NET_ADMIN`'
+        correct: true
+      - 'Only root may call `TUNSETIFF` at all'
+    explain: 'Opening the file only reaches the driver; `TUNSETIFF` then checks who may have the device. Making a device, or attaching to one that does not exist yet, always takes `CAP_NET_ADMIN`.'
+
+  - id: e-tt-no-mac
+    question: '`ip link show tun0` prints `link/none`, and the flags `POINTOPOINT` and `NOARP`. Why has `tun0` no MAC address?'
+    options:
+      - 'It gets one when a program attaches'
+      - text: 'It carries IP packets with no Ethernet header, so there is nowhere a MAC address would go'
+        correct: true
+      - 'It shares the host card''s, as an ipvlan child does'
+      - 'It is down; addresses appear when it comes up'
+    explain: 'A TAP device, which carries whole Ethernet frames, does have one, and can be a bridge port; a TUN device can be neither.'
+
+  - id: e-tt-disabled
+    question: 'A TAP device `vnet0` is an up port of `br0`, and `bridge link` shows it `disabled`. What is missing?'
+    options:
+      - 'STP, which blocked it'
+      - 'An address on `vnet0`'
+      - '`learning on` on the port'
+      - text: 'A program on the other end: with nothing attached it has no carrier, and the port forwards once the hypervisor opens it'
+        correct: true
+    explain: 'A port without a carrier is `disabled`, STP or not; `blocking` would be STP''s doing. A bridge port needs no address of its own.'
+
+  - id: e-tt-pi
+    question: 'A program attached to `tun0` without `IFF_NO_PI`. What comes before the IP packet in each read?'
+    options:
+      - text: 'Four bytes of packet information: flags and the protocol'
+        correct: true
+      - 'An Ethernet header, 14 bytes'
+      - 'The `vnet_hdr` header'
+      - 'Nothing: the flag only matters for TAP devices'
+    explain: 'An Ethernet header is what a TAP device''s reads start with, and `vnet_hdr` comes only when the program asks for it. Without `IFF_NO_PI`, the IP header starts at offset 4, not 0.'
+
+  - id: e-br-stp-cmd
+    kind: command
+    question: 'Make a bridge named `br1` with STP on from the moment it exists.'
+    accept:
+      - 'sudo ip link add br1 type bridge stp_state 1'
+    pattern: '^sudo ip l(i(nk?)?)? add (name )?br1 type bridge stp_state 1$'
+    explain: 'Turning STP on after the ports are joined leaves a moment with a loop and no protocol; a bridge that has it from birth never does.'
+
+  - id: e-br-flush-cmd
+    kind: command
+    question: 'Make `br0` forget the addresses it learned on its port `eth3`, and nothing else.'
+    accept:
+      - 'sudo bridge fdb flush dev br0 brport eth3 dynamic'
+    pattern: '^sudo bridge fdb flush dev br0 (brport eth3 dynamic|dynamic brport eth3)$'
+    explain: '`brport` limits the flush to one port and `dynamic` to learned entries; without `dynamic`, the static and permanent entries go too.'
+
+  - id: e-br-isolate-cmd
+    kind: command
+    question: 'Make the bridge port `eth2` isolated, so that it reaches only ports that are not.'
+    accept:
+      - 'sudo bridge link set dev eth2 isolated on'
+    pattern: '^sudo bridge link set dev eth2 isolated on$'
+    explain: '`bridge -d link show dev eth2` shows the switch afterwards, among the port''s others: `learning`, `flood` and `hairpin`.'
+
+  - id: e-veth-pair-cmd
+    kind: command
+    question: 'In one command, make a veth pair with `vc1` in the current namespace and its peer, named `eth0`, in the namespace `c1`.'
+    accept:
+      - 'sudo ip link add vc1 type veth peer name eth0 netns c1'
+    pattern: '^sudo ip l(i(nk?)?)? add (name )?vc1 type veth peer (name )?eth0 netns c1$'
+    explain: 'What follows `peer` is about the far end: its name, its namespace, its MAC address. The pair is born with each end where it belongs, the way a runtime makes it.'
+
+  - id: e-veth-ethtool-cmd
+    kind: command
+    question: 'Print the veth driver''s counters for `eth0`, which start with the index of its peer.'
+    accept:
+      - 'ethtool -S eth0'
+    pattern: '^(sudo )?ethtool (-S|--statistics) eth0$'
+    explain: 'The first counter, `peer_ifindex`, is the far end''s index in its own namespace; `/sys/class/net/eth0/iflink` holds the same number.'
+
+  - id: e-vl-filter-cmd
+    kind: command
+    question: 'Turn VLAN filtering on for the bridge `br0`, which already exists.'
+    accept:
+      - 'sudo ip link set br0 type bridge vlan_filtering 1'
+    pattern: '^sudo ip l(i(nk?)?)? set (dev )?br0 type bridge vlan_filtering 1$'
+    explain: 'Until then the ports'' VLAN lists are ignored. Every port starts in VLAN 1, as its PVID and untagged, so nothing changes until the ports are given other VLANs.'
+
+  - id: e-vl-trunk-cmd
+    kind: command
+    question: 'Add VLAN 40 to the bridge port `eth9`, tagged both ways, as on a trunk.'
+    accept:
+      - 'sudo bridge vlan add dev eth9 vid 40'
+    pattern: '^sudo bridge vlan add dev eth9 vid 40$'
+    explain: 'Without `pvid`, untagged frames coming in are not put in VLAN 40, and without `untagged`, VLAN 40''s frames leave with their tag.'
+
+  - id: e-vl-del-cmd
+    kind: command
+    question: 'The bridge port `eth1` was made an access port in VLAN 10, and is still a member of VLAN 1. Take VLAN 1 off it.'
+    accept:
+      - 'sudo bridge vlan del dev eth1 vid 1'
+    pattern: '^sudo bridge vlan del(ete)? dev eth1 vid 1$'
+    explain: '`bridge vlan add ... pvid untagged` moves the PVID to the new VLAN, and leaves the port a member of VLAN 1, whose frames still leave by it.'
+
+  - id: e-bd-lacp-cmd
+    kind: command
+    question: 'Make an 802.3ad bond `bond0` that checks its links'' carrier every 100 milliseconds and asks its partner for LACP frames every second.'
+    accept:
+      - 'sudo ip link add bond0 type bond mode 802.3ad miimon 100 lacp_rate fast'
+    pattern: '^sudo ip l(i(nk?)?)? add (name )?bond0 type bond mode 802\.3ad ((miimon 100 )?lacp_rate fast|lacp_rate fast( miimon 100)?)$'
+    explain: 'An 802.3ad bond gets `miimon 100` even when it is left out, so naming it only makes it plain. The links then join with `master bond0`, each while it is down, and the switch ports at the other end need LACP of their own.'
+
+  - id: e-bd-active-cmd
+    kind: command
+    question: 'Move the traffic of the active-backup bond `bond0` to its link `eth1` now, by hand.'
+    accept:
+      - 'sudo ip link set bond0 type bond active_slave eth1'
+    pattern: '^sudo ip l(i(nk?)?)? set (dev )?bond0 type bond active_slave eth1$'
+    explain: 'That is how the traffic leaves a link before its cable is unplugged. `ip -d link show eth1` then says `bond_slave state ACTIVE`, and the other link `BACKUP`.'
+
+  - id: e-mv-private-cmd
+    kind: command
+    question: 'Change the macvlan `mv1`, which already exists, to `private` mode.'
+    accept:
+      - 'sudo ip link set mv1 type macvlan mode private'
+    pattern: '^sudo ip l(i(nk?)?)? set (dev )?mv1 type macvlan mode private$'
+    explain: 'A child''s mode changes live; in `private` it reaches no sibling, even through a switch that sends frames back.'
+
+  - id: e-mv-route-cmd
+    kind: command
+    question: 'The host''s shim `mv0` is up, with the address 10.80.0.20/32. Send the host''s packets for the container at 10.80.0.21 through it.'
+    accept:
+      - 'sudo ip route add 10.80.0.21/32 dev mv0'
+    pattern: '^sudo ip r(o(ute?)?)? add 10\.80\.0\.21(/32)? dev mv0$'
+    explain: 'The /32 route is longer than the LAN''s /24 on `eth0`, so it wins, and the packets leave through the shim, from its address, 10.80.0.20.'
+
+  - id: e-tt-linkdel-cmd
+    kind: command
+    question: 'Remove the TUN device `tun3`, whatever flags it was made with.'
+    accept:
+      - 'sudo ip link del tun3'
+    pattern: '^sudo ip l(i(nk?)?)? del(ete)? (dev )?tun3$'
+    explain: '`ip tuntap del` attaches to the device to remove it, so it must give the same `mode` and flags, such as `multi_queue`; `ip link del` does not attach.'
+
+  - id: e-tt-detail-cmd
+    kind: command
+    question: 'Show the details of `tun0`, among them the line that gives its type, whether it is persistent, and its owner.'
+    accept:
+      - 'ip -d link show tun0'
+    pattern: '^(sudo )?ip (-d|-details) l(i(nk?)?)? (show|list|ls) (dev )?tun0$'
+    explain: 'The line reads like `tun type tun pi off vnet_hdr off persist on user learner`. `ip tuntap show` says the same in short, for every device.'
+
+practical:
+  tasks:
+    - id: p-port-channel
+      title: One channel, two VLANs
+      goal: |
+        `ex-rt` routes between VLAN 10 (`10.97.10.0/24`, where `ex-a` is) and VLAN 20 (`10.97.20.0/24`, where `ex-b` is). It does it over an 802.3ad bond of its two links, `eth0` and `eth1`, with a VLAN interface for each VLAN on the bond. Those links end at the ports `p1` and `p2` of the switch `ex-sw`, which nobody has set up yet. On `ex-sw`, make `p1` and `p2` one LACP port channel, `bond0`, and make it a trunk port of the VLAN-filtering bridge `br0` that carries VLANs 10 and 20 tagged, so that `ex-a` and `ex-b` reach each other through `ex-rt`.
+      hints:
+        - 'On `ex-sw`, the bond needs `mode 802.3ad` and `miimon 100`, and each link joins it while it is down: `sudo ip -n ex-sw link set p1 master bond0`.'
+        - '`sudo ip -n ex-sw link set bond0 master br0 up` makes the bond a port of `br0`, and brings it up with its links.'
+        - 'A trunk port has its VLANs without `pvid` or `untagged`: `sudo bridge -n ex-sw vlan add dev bond0 vid 10`, and the same for 20.'
+      folder: /home/learner/lab/exam-port-channel
+      setup: |
+        d=/home/learner/lab/exam-port-channel
+        for n in ex-a ex-b ex-sw ex-rt; do sudo ip netns pids $n 2>/dev/null | xargs -r sudo kill -9; sudo ip netns delete $n 2>/dev/null; done
+        rm -rf $d && mkdir -p $d
+        for n in ex-a ex-b ex-sw ex-rt; do sudo ip netns add $n; sudo ip netns exec $n sysctl -q -w net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1; sudo ip -n $n link set lo up; done
+        sudo ip -n ex-sw link add br0 type bridge vlan_filtering 1
+        sudo ip -n ex-a link add eth0 type veth peer name e1 netns ex-sw
+        sudo ip -n ex-b link add eth0 type veth peer name e2 netns ex-sw
+        sudo ip -n ex-rt link add eth0 type veth peer name p1 netns ex-sw
+        sudo ip -n ex-rt link add eth1 type veth peer name p2 netns ex-sw
+        for p in e1 e2; do sudo ip -n ex-sw link set $p master br0 up; sudo bridge -n ex-sw vlan del dev $p vid 1; done
+        sudo bridge -n ex-sw vlan add dev e1 vid 10 pvid untagged
+        sudo bridge -n ex-sw vlan add dev e2 vid 20 pvid untagged
+        sudo ip -n ex-sw link set br0 up
+        sudo ip -n ex-rt link add bond0 type bond mode 802.3ad miimon 100 lacp_rate fast
+        sudo ip -n ex-rt link set eth0 master bond0; sudo ip -n ex-rt link set eth1 master bond0; sudo ip -n ex-rt link set bond0 up
+        for v in 10 20; do sudo ip -n ex-rt link add link bond0 name bond0.$v type vlan id $v; sudo ip -n ex-rt addr add 10.97.$v.1/24 dev bond0.$v; sudo ip -n ex-rt link set bond0.$v up; done
+        sudo ip netns exec ex-rt sysctl -q -w net.ipv4.ip_forward=1
+        sudo ip -n ex-a addr add 10.97.10.11/24 dev eth0; sudo ip -n ex-a link set eth0 up; sudo ip -n ex-a route add default via 10.97.10.1
+        sudo ip -n ex-b addr add 10.97.20.12/24 dev eth0; sudo ip -n ex-b link set eth0 up; sudo ip -n ex-b route add default via 10.97.20.1
+      checks:
+        - name: p1 and p2 are one LACP port channel with ex-rt
+          run: |
+            m=$(sudo ip netns exec ex-rt cat /sys/class/net/bond0/address)
+            i=0; while [ $i -lt 100 ]; do n=$(sudo ip netns exec ex-sw cat /sys/class/net/bond0/bonding/ad_num_ports 2>/dev/null); p=$(sudo ip netns exec ex-sw cat /sys/class/net/bond0/bonding/ad_partner_mac 2>/dev/null); [ "$n" = 2 ] && [ "$p" = "$m" ] && break; sleep 0.1; i=$((i+1)); done
+            echo "ports: ${n:-none}, partner is ex-rt: $([ "$p" = "$m" ] && echo yes || echo no)"
+          expect: "ports: 2, partner is ex-rt: yes"
+        - name: bond0 is a port of br0 with VLANs 10 and 20 tagged
+          run: |
+            sudo ip -n ex-sw link show bond0 2>&1 | grep -o 'master br0'
+            sudo bridge -n ex-sw -j vlan show dev bond0 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); print(" ".join(str(v["vlan"]) + ":" + (",".join(v.get("flags", [])) or "tagged") for p in d for v in p["vlans"] if v["vlan"] in (10, 20)))'
+          expect: |
+            master br0
+            10:tagged 20:tagged
+        - name: ex-a reaches ex-b through ex-rt
+          run: |
+            sudo ip netns exec ex-a ping -c 1 -w 5 10.97.20.12 2>&1 | grep -m 1 -o 'ttl=[0-9]*' || echo "no reply"
+          expect: ttl=63
+      solution: |
+        sudo ip -n ex-sw link add bond0 type bond mode 802.3ad miimon 100
+        sudo ip -n ex-sw link set p1 master bond0
+        sudo ip -n ex-sw link set p2 master bond0
+        sudo ip -n ex-sw link set bond0 master br0 up
+        sudo bridge -n ex-sw vlan add dev bond0 vid 10
+        sudo bridge -n ex-sw vlan add dev bond0 vid 20
+
+    - id: p-guest-vlan
+      title: A guest in VLAN 30
+      goal: |
+        The hypervisor `ex-hv` has a VLAN-filtering bridge, `br0`, whose port `eth0` is a trunk to `ex-net`, the router of VLAN 30 (`10.98.30.1`) and VLAN 40 (`10.98.40.1`). A virtual machine will run there as `learner`, and its card must be in VLAN 30 alone, the way a host on an access port is: it sends and receives untagged frames, and never sees VLAN 40. Give it a persistent TAP device, `vm0`, in `ex-hv`, that `learner` may attach to without root, and make that device such a port of `br0`.
+      hints:
+        - '`sudo ip -n ex-hv tuntap add dev vm0 mode tap user learner` makes the device; `master br0 up` makes it an up port.'
+        - 'A new port starts in VLAN 1. An access port in VLAN 30 has `vid 30 pvid untagged`, and VLAN 1 taken off.'
+        - '`sudo bridge -n ex-hv vlan show dev vm0` should list VLAN 30 alone, with `PVID` and `Egress Untagged`.'
+      folder: /home/learner/lab/exam-guest-vlan
+      setup: |
+        d=/home/learner/lab/exam-guest-vlan
+        for n in ex-hv ex-net; do sudo ip netns pids $n 2>/dev/null | xargs -r sudo kill -9; sudo ip netns delete $n 2>/dev/null; done
+        rm -rf $d && mkdir -p $d
+        for n in ex-hv ex-net; do sudo ip netns add $n; sudo ip netns exec $n sysctl -q -w net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1; sudo ip -n $n link set lo up; done
+        sudo ip -n ex-hv link add br0 type bridge vlan_filtering 1
+        sudo ip -n ex-net link add eth0 type veth peer name eth0 netns ex-hv
+        sudo ip -n ex-hv link set eth0 master br0 up
+        sudo bridge -n ex-hv vlan del dev eth0 vid 1
+        sudo bridge -n ex-hv vlan add dev eth0 vid 30
+        sudo bridge -n ex-hv vlan add dev eth0 vid 40
+        sudo ip -n ex-hv link set br0 up
+        sudo ip -n ex-net link set eth0 up
+        for v in 30 40; do sudo ip -n ex-net link add link eth0 name eth0.$v type vlan id $v; sudo ip -n ex-net addr add 10.98.$v.1/24 dev eth0.$v; sudo ip -n ex-net link set eth0.$v up; done
+      checks:
+        - name: vm0 is a persistent TAP device that learner may attach to
+          run: |
+            sudo ip -n ex-hv -d link show vm0 2>&1 | grep -o 'tun type [a-z]*\|persist [a-z]*\|user [a-z]*' | tr '\n' ' ' | sed 's/ $//'; echo
+          expect: tun type tap persist on user learner
+        - name: vm0 is a port of br0 in VLAN 30 alone, untagged
+          run: |
+            sudo ip -n ex-hv link show vm0 2>&1 | grep -o 'master br0'
+            sudo bridge -n ex-hv -j vlan show dev vm0 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); print(" ".join(str(v["vlan"]) + ":" + ",".join(v.get("flags", [])) for p in d for v in p["vlans"]))'
+          expect: |
+            master br0
+            30:PVID,Egress Untagged
+        - name: a guest on vm0 hears VLAN 30's broadcasts untagged, and nothing of VLAN 40
+          run: |
+            sudo ip netns exec ex-hv sudo -u learner timeout 10 python3 -c '
+            import fcntl, os, struct, time
+            fd = os.open("/dev/net/tun", os.O_RDWR)
+            fcntl.ioctl(fd, 0x400454ca, struct.pack("16sH", b"vm0", 0x1002))
+            os.set_blocking(fd, False)
+            seen = set()
+            end = time.time() + 5
+            while time.time() < end:
+                try:
+                    f = os.read(fd, 2048)
+                except BlockingIOError:
+                    time.sleep(0.05)
+                    continue
+                if f[12:14].hex() == "8100":
+                    seen.add("a tagged frame")
+                elif f[12:14].hex() == "0806":
+                    seen.add("ARP for " + ".".join(map(str, f[38:42])))
+            print(", ".join(sorted(seen)) or "nothing")
+            ' 2>&1 | tail -n 1 &
+            i=0; while [ $i -lt 30 ]; do [ "$(sudo bridge -n ex-hv link show dev vm0 2>/dev/null | grep -o 'state [a-z]*')" = "state forwarding" ] && break; sleep 0.1; i=$((i+1)); done
+            sudo ip -n ex-net neigh flush all
+            sudo ip netns exec ex-net ping -c 1 -W 1 10.98.30.50 > /dev/null 2>&1
+            sudo ip netns exec ex-net ping -c 1 -W 1 10.98.40.50 > /dev/null 2>&1
+            wait
+          expect: ARP for 10.98.30.50
+      solution: |
+        sudo ip -n ex-hv tuntap add dev vm0 mode tap user learner
+        sudo ip -n ex-hv link set vm0 master br0 up
+        sudo bridge -n ex-hv vlan del dev vm0 vid 1
+        sudo bridge -n ex-hv vlan add dev vm0 vid 30 pvid untagged
+
+    - id: p-apart
+      title: Kept apart, and cut off
+      goal: |
+        The containers `ex-c1` (`10.99.0.21`) and `ex-c2` (`10.99.0.22`) are on the bridge `br0` of `ex-host`, each through a veth pair, and so is their gateway, `ex-gw`, at `10.99.0.1`. They are meant to be kept apart with port isolation: neither container may reach the other, and each must reach the gateway. Neither reaches anything. Fix it on `ex-host`, leaving the containers and `ex-gw` as they are and every port in `br0`.
+      hints:
+        - '`sudo ip -n ex-c1 link show eth0` says whether its cable has a carrier, and `@ifN` names its peer''s index in `ex-host`.'
+        - '`sudo bridge -n ex-host -d link show` prints every port''s switches. Isolated ports cannot talk to each other, only to ports that are not isolated.'
+        - 'Each container''s own port stays isolated; the gateway''s must not be.'
+      folder: /home/learner/lab/exam-apart
+      setup: |
+        d=/home/learner/lab/exam-apart
+        for n in ex-host ex-gw ex-c1 ex-c2; do sudo ip netns pids $n 2>/dev/null | xargs -r sudo kill -9; sudo ip netns delete $n 2>/dev/null; done
+        rm -rf $d && mkdir -p $d
+        for n in ex-host ex-gw ex-c1 ex-c2; do sudo ip netns add $n; sudo ip netns exec $n sysctl -q -w net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1; sudo ip -n $n link set lo up; done
+        sudo ip -n ex-host link add br0 type bridge; sudo ip -n ex-host link set br0 up
+        sudo ip -n ex-gw link add eth0 type veth peer name up0 netns ex-host
+        sudo ip -n ex-c1 link add eth0 type veth peer name vc1 netns ex-host
+        sudo ip -n ex-c2 link add eth0 type veth peer name vc2 netns ex-host
+        for p in up0 vc1 vc2; do sudo ip -n ex-host link set $p master br0; sudo bridge -n ex-host link set dev $p isolated on; done
+        sudo ip -n ex-host link set up0 up; sudo ip -n ex-host link set vc2 up
+        for a in ex-gw:10.99.0.1 ex-c1:10.99.0.21 ex-c2:10.99.0.22; do n=${a%%:*}; sudo ip -n $n addr add ${a#*:}/24 dev eth0; sudo ip -n $n link set eth0 up; done
+      checks:
+        - name: each container reaches the gateway
+          run: |
+            for n in ex-c1 ex-c2; do sudo ip netns exec $n ping -c 1 -w 3 10.99.0.1 > /dev/null 2>&1 && echo "$n reaches 10.99.0.1" || echo "$n does not reach 10.99.0.1"; done
+          expect: |
+            ex-c1 reaches 10.99.0.1
+            ex-c2 reaches 10.99.0.1
+        - name: the containers do not reach each other
+          run: |
+            if sudo ip netns exec ex-c1 ping -c 1 -w 3 10.99.0.1 > /dev/null 2>&1; then
+              sudo ip netns exec ex-c1 ping -c 1 -W 1 10.99.0.22 > /dev/null 2>&1 && echo "ex-c1 reaches ex-c2" || echo "ex-c1 does not reach ex-c2"
+              sudo ip netns exec ex-c2 ping -c 1 -W 1 10.99.0.21 > /dev/null 2>&1 && echo "ex-c2 reaches ex-c1" || echo "ex-c2 does not reach ex-c1"
+            else echo "ex-c1 does not reach 10.99.0.1"; fi
+          expect: |
+            ex-c1 does not reach ex-c2
+            ex-c2 does not reach ex-c1
+        - name: every port is in br0, the containers' isolated and the gateway's not
+          run: |
+            for p in up0 vc1 vc2; do echo "$p: $(sudo bridge -n ex-host -d link show dev $p 2>/dev/null | grep -o 'master br0\|isolated [a-z]*' | tr '\n' ' ' | sed 's/ $//')"; done
+          expect: |
+            up0: master br0 isolated off
+            vc1: master br0 isolated on
+            vc2: master br0 isolated on
+      solution: |
+        sudo ip -n ex-host link set vc1 up
+        sudo bridge -n ex-host link set dev up0 isolated off
