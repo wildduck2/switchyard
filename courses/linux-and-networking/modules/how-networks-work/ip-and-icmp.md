@@ -19,7 +19,7 @@ sources:
   - title: "RFC 4443: ICMPv6 for the Internet Protocol Version 6"
     url: https://www.rfc-editor.org/rfc/rfc4443
   - title: "LPI 109.1: Fundamentals of internet protocols"
-    url: https://wiki.lpi.org/wiki/LPIC-1_Objectives_V5.0#109.1_Fundamentals_of_internet_protocols_.28weight:_4.29
+    url: https://wiki.lpi.org/wiki/LPIC-1_Objectives_V5.0#109.1_Fundamentals_of_internet_protocols
   - title: "ping(8)"
     url: https://man7.org/linux/man-pages/man8/ping.8.html
   - title: "ip-sysctl: IP Sysctl"

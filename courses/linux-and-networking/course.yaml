@@ -807,6 +807,7 @@ modules:
     part: "Networking"
     title: "Addresses and subnets"
     outcome: "Read, plan and resolve IPv4 and IPv6 addresses."
+    sandbox: { addons: [linux-net] }
     lessons:
       - id: ipv4-addresses
         title: "IPv4 addresses"
