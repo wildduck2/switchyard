@@ -49,10 +49,11 @@ leader() {
   return 1
 }
 
-# the lab process booting the machine, while it still is one: a node's /run outlives a restart
+# the lab process booting the machine, while it still is one: a node's /run outlives a restart, and
+# a boot that failed leaves its PID, whose process is gone
 booting() {
   b=$(cat /run/lab.boot 2>/dev/null) || return 1
-  tr '\0' ' ' </proc/"$b"/cmdline 2>/dev/null | grep -qF 'bin/lab ' || return 1
+  { tr '\0' ' ' </proc/"$b"/cmdline; } 2>/dev/null | grep -qF 'bin/lab ' || return 1
   echo "$b"
 }
 

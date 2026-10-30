@@ -306,6 +306,26 @@ it("boots the lab machine with none of the node's crontabs, at jobs or anacron t
   expect(prepare).toMatch(/echo 0 >\$r\/var\/spool\/cron\/atjobs\/\.SEQ/)
 })
 
+it("says nothing of a boot that failed, when lab stop finds the PID it left behind", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const lab = l.addons.find((la) => la.addon.name === "linux-lab")?.files.find((f) => f.name === "usr/local/bin/lab")
+  const text = new TextDecoder().decode(lab?.content)
+  const start = text.indexOf("\nbooting() {")
+  const booting = text.slice(start, text.indexOf("\n}\n", start) + 3)
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sy-lab-"))
+  try {
+    // only a boot that gets the machine running removes /run/lab.boot, and its process is gone by
+    // the next stop: dash said "cannot open /proc/PID/cmdline" in a task's setup
+    fs.writeFileSync(path.join(dir, "lab.boot"), "999999999\n")
+    const fn = booting.replaceAll("/run/lab.boot", path.join(dir, "lab.boot")).replaceAll("/proc/", `${dir}/proc/`)
+    const r = Bun.spawnSync(["sh", "-c", `${fn}\nbooting; echo "status $?"`], { stdout: "pipe", stderr: "pipe" })
+    expect(r.stdout.toString()).toBe("status 1\n")
+    expect(r.stderr.toString()).toBe("")
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 it("boots the lab machine with a stock Ubuntu's apt settings, and with linux-system on gives its apt the archive in /srv/ubuntu", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
   const lab = l.addons.find((la) => la.addon.name === "linux-lab")?.files.find((f) => f.name === "usr/local/bin/lab")
