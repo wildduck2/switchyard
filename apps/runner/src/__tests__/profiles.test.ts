@@ -1090,6 +1090,66 @@ it("deletes what linux-services' packages' scripts leave behind once those packa
   expect(remove.slice(page + 1, page + 4)).toEqual(["  rm -f /var/www/html/index.nginx-debian.html", "  rmdir /var/www/html /var/www 2>/dev/null || :", "fi"])
 })
 
+it("gives the DNS module systemd-resolved in linux-services alone, so only its lab machines boot it, and deletes the copy of the node's resolv.conf its install leaves in /run", () => {
+  const addons = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons
+  const packages = (n: string) =>
+    (addons.find((a) => a.addon.name === n)?.addon.install ?? "")
+      .split("\\\n")
+      .join("")
+      .split("\n")
+      .filter((l) => l.trim().startsWith("packages install "))
+      .flatMap((l) => l.trim().split(/\s+/).slice(2))
+  expect(packages("linux-services")).toContain("systemd-resolved")
+  // the machines of the modules before it, whose outputs were captured without it
+  for (const n of ["linux-lab", "linux-net"]) expect(packages(n)).not.toContain("systemd-resolved")
+  // its postinst copies the node's resolv.conf to /run/systemd/resolve before it fails to replace
+  // the file Docker mounts; the manifest leaves /run out, so no clean test sees the copy
+  const remove = (addons.find((a) => a.addon.name === "linux-services")?.addon.remove ?? "").split("\n")
+  const copy = remove.indexOf(
+    `if [ "$(dpkg-query -W -f='\${db:Status-Status}' systemd-resolved 2>/dev/null)" != installed ]; then rm -rf /run/systemd/resolve; fi`,
+  )
+  expect(copy).toBeGreaterThan(remove.findIndex((l) => l.startsWith("packages remove ")))
+})
+
+it("gives the DNS module's lab machines their internet with dns-lab, which refuses to run anywhere but in a machine systemd boots", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const lab = l.addons.find((la) => la.addon.name === "linux-services")?.files.find((f) => f.name === "usr/local/lib/lab/dns-lab")
+  expect(lab?.mode).toBe(0o755)
+  const lines = new TextDecoder().decode(lab?.content).split("\n")
+  // in the node it would rewrite the resolv.conf Docker mounts and start a named beside the learner's
+  const guard = lines.findIndex((s) => s.startsWith('[ "$(cat /proc/1/comm 2>/dev/null)" = systemd ] ||'))
+  expect(guard).toBeGreaterThan(-1)
+  expect(guard).toBeLessThan(lines.findIndex((s) => /^\s*(ip|rm|systemctl|printf|cat|install|mkdir) /.test(s)))
+  // the runner deletes an add-on's files and leaves their folders; the base has no /usr/local/lib/lab
+  const remove = (l.addons.find((la) => la.addon.name === "linux-services")?.addon.remove ?? "").split("\n")
+  expect(remove).toContain("rmdir /usr/local/lib/lab 2>/dev/null || :")
+})
+
+it("has dns-lab write the lab machine's resolv.conf as a file of its own, when a lesson left it a link to systemd-resolved's", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const lab = l.addons.find((la) => la.addon.name === "linux-services")?.files.find((f) => f.name === "usr/local/lib/lab/dns-lab")
+  const lines = new TextDecoder().decode(lab?.content).split("\n")
+  // through the link, the write lands in resolved's stub-resolv.conf, which resolved writes over
+  const write = lines.findIndex((s) => s.includes(">/etc/resolv.conf"))
+  expect(write).toBeGreaterThan(-1)
+  expect(lines.slice(0, write).map((s) => s.trim())).toContain("rm -f /etc/resolv.conf")
+})
+
+it("has dns-lab put named's options and zones back as the package has them in both modes, so a lesson starts from the same named whatever the last lesson or task left", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const lab = l.addons.find((la) => la.addon.name === "linux-services")?.files.find((f) => f.name === "usr/local/lib/lab/dns-lab")
+  const lines = new TextDecoder().decode(lab?.content).split("\n")
+  const zones = lines.indexOf('if [ "$what" = zones ]; then')
+  expect(zones).toBeGreaterThan(-1)
+  for (const f of ["named.conf.options", "named.conf.local"]) {
+    const write = lines.findIndex((s) => s.includes(`>/etc/bind/${f}`) || s.startsWith(`keep /etc/bind/${f} `))
+    expect(write).toBeGreaterThan(-1)
+    expect(write).toBeLessThan(zones)
+  }
+  // the zone files the lessons write, and the copies and journals named keeps of them
+  expect(lines.slice(0, zones)).toContain("rm -f /etc/bind/db.* /var/cache/bind/db.* /var/lib/bind/db.*")
+})
+
 it("keeps what systemd's install changes in one copy that linux-lab, linux-net, linux-services and Docker's tools share, taken by whichever brings systemd and put back by whichever takes it off", () => {
   const addons = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons
   const block = (script: string) => {

@@ -977,7 +977,7 @@ modules:
     part: "Network services"
     title: "DNS"
     outcome: "Resolve, serve, delegate and secure names with BIND and the resolvers in front of it."
-    sandbox: { nodes: 2 }
+    sandbox: { nodes: 2, addons: [linux-net, linux-lab, linux-services] }
     lessons:
       - id: how-dns-works
         title: "How DNS works"

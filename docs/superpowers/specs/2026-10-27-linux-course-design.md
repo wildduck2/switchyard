@@ -325,8 +325,10 @@ and the VM is x86_64 everywhere.
 
 ## 6. How lessons are written here
 
-- **Fixtures live under `/home/learner/lab/<module>/<lesson>`**, built by `setup` from a script in
-  the course's `shared/`, so a lesson never depends on the one before it. A lesson that needs
+- **Fixtures live under `/home/learner/lab/<module>/<lesson>`**, built by `setup`, so a lesson
+  never depends on the one before it. A fixture the lab machine needs in several lessons is a
+  script an add-on installs, such as `linux-services`' `/usr/local/lib/lab/dns-lab`, which makes
+  the DNS module's root, `test.` and `shop.test` servers in the machine. A lesson that needs
   system state (a user, a unit, a mount) creates it in its setup in the lab machine or the VM,
   where the reset discards it, and a namespace in the node is one the reset deletes.
 - **The learner works as `learner` and uses `sudo`** for what needs root, written out in every
@@ -591,7 +593,12 @@ exclusion groups are in §4.
   which the NetBIOS lesson turns off; fail2ban's stop fails when it comes before the server has
   made its socket, so a check waits for `fail2ban-client ping`; and firewalld fails to start with
   its IPv6 reverse-path filter on, whose rule needs `fib` in the inet family, so `linux-services`
-  sets `IPv6_rpfilter=no` and the firewalld lesson says why.
+  sets `IPv6_rpfilter=no` and the firewalld lesson says why. `systemd-resolved` joined
+  `linux-services` on 2026-10-31 for the DNS module (a throwaway install in a bare node exits 0,
+  cannot replace the `resolv.conf` Docker mounts, and leaves a copy in `/run/systemd/resolve`,
+  which the remove deletes), so the lab machine boots it as a stock Ubuntu does, and dnsmasq then
+  fails to start there with port 53 in use on 127.0.0.53, as it does on a stock Ubuntu: its lesson
+  sets `bind-interfaces` or turns resolved's stub listener off.
 - **What the node's kernel has, done on 2026-10-30.** Read from `/proc/config.gz` (6.12.76-linuxkit
   on aarch64, with no `/lib/modules`, so only what is built in) and tried in a network namespace of
   the node. Present: the TBF, HTB, SFQ, PRIO, HFSC, RED, netem and ingress qdiscs; the u32, fw,

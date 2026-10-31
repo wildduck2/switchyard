@@ -2,7 +2,8 @@ name: linux-services
 title: Network services
 description: >-
   The servers the Linux course's Network services and Securing networks modules and its capstone
-  run in the lab machine: BIND, Unbound and dnsmasq for DNS; Kea and radvd for addresses; Apache,
+  run in the lab machine: BIND, Unbound, dnsmasq and systemd-resolved for DNS, with dns-lab, which
+  makes the DNS module's root and zones in a lab machine; Kea and radvd for addresses; Apache,
   nginx, HAProxy and Squid for the web; Samba, the NFS server, autofs and vsftpd for files;
   Postfix and Dovecot with Pigeonhole for mail; OpenLDAP and SSSD for logins; OpenVPN with
   easy-rsa and strongSwan for VPNs; certbot with Pebble, a local ACME server; and fail2ban, ufw
@@ -26,6 +27,11 @@ install: |
   # dc=lab,dc=test, whose admin is cn=admin,dc=lab,dc=test with the password secret, as the
   # OpenLDAP guide's examples have it, and its purge takes the database. Samba's smb.conf takes
   # no WINS server from DHCP
+  #
+  # systemd-resolved is the DNS module's, which only this add-on's lab machines boot, as a stock
+  # Ubuntu does: those of the modules before it run without one. In the node its postinst copies
+  # /etc/resolv.conf to /run/systemd/resolve and fails to put its link in place of the file Docker
+  # mounts, which it says, and leaves the file as it is
   printf '%s\n' 'postfix postfix/main_mailer_type select No configuration' \
     'slapd slapd/no_configuration boolean false' 'slapd slapd/domain string lab.test' \
     'slapd shared/organization string Lab' 'slapd slapd/password1 password secret' \
@@ -58,7 +64,7 @@ install: |
     done | tar -C / -cpf $y/changed.tar -T -
   fi
   packages install systemd dbus libpam-systemd cron logrotate iptables apache2-utils bind9 unbound dnsmasq \
-    kea-dhcp4-server kea-dhcp6-server radvd apache2 nginx haproxy squid samba smbclient nfs-kernel-server \
+    systemd-resolved kea-dhcp4-server kea-dhcp6-server radvd apache2 nginx haproxy squid samba smbclient nfs-kernel-server \
     autofs vsftpd postfix dovecot-imapd dovecot-pop3d dovecot-lmtpd dovecot-sieve dovecot-managesieved slapd \
     ldap-utils sssd-ldap sssd-tools libnss-sss libpam-sss openvpn easy-rsa strongswan-swanctl charon-systemd \
     certbot pebble fail2ban ufw firewalld
@@ -76,7 +82,7 @@ install: |
   mkdir -p /srv/pure-ftpd
   (cd /srv/pure-ftpd && apt-get $o download -q $need)
 remove: |
-  mine="systemd dbus libpam-systemd cron logrotate iptables apache2-utils bind9 unbound dnsmasq kea-dhcp4-server kea-dhcp6-server radvd apache2 nginx haproxy squid samba smbclient nfs-kernel-server autofs vsftpd postfix dovecot-imapd dovecot-pop3d dovecot-lmtpd dovecot-sieve dovecot-managesieved slapd ldap-utils sssd-ldap sssd-tools libnss-sss libpam-sss openvpn easy-rsa strongswan-swanctl charon-systemd certbot pebble fail2ban ufw firewalld"
+  mine="systemd dbus libpam-systemd cron logrotate iptables apache2-utils bind9 unbound dnsmasq systemd-resolved kea-dhcp4-server kea-dhcp6-server radvd apache2 nginx haproxy squid samba smbclient nfs-kernel-server autofs vsftpd postfix dovecot-imapd dovecot-pop3d dovecot-lmtpd dovecot-sieve dovecot-managesieved slapd ldap-utils sssd-ldap sssd-tools libnss-sss libpam-sss openvpn easy-rsa strongswan-swanctl charon-systemd certbot pebble fail2ban ufw firewalld"
   # systemd-sysv, which libpam-systemd pulls in, is protected: apt takes it only by name and when
   # allowed to remove such a package, which the packages helper never allows, and it refuses to
   # purge systemd while it is on. It goes first, on its own, when its purge takes nothing an add-on
@@ -118,14 +124,18 @@ remove: |
   # what the packages' scripts leave once they are gone: slapd's remove dumps the lab's directory
   # into /var/backups, nginx's install puts its welcome page in /var/www/html, and Dovecot's
   # folders stay, emptied, when the packages with files in them go after the one that made them, as
-  # xml-core's /etc/xml does when polkitd, whose catalog is in it, goes after xml-core
+  # xml-core's /etc/xml does when polkitd, whose catalog is in it, goes after xml-core; and
+  # systemd-resolved's install leaves its copy of the node's resolv.conf in /run
   if [ "$(dpkg-query -W -f='${db:Status-Status}' slapd 2>/dev/null)" != installed ]; then rm -rf /var/backups/slapd-*; fi
+  if [ "$(dpkg-query -W -f='${db:Status-Status}' systemd-resolved 2>/dev/null)" != installed ]; then rm -rf /run/systemd/resolve; fi
   if [ "$(dpkg-query -W -f='${db:Status-Status}' nginx-common 2>/dev/null)" != installed ]; then
     rm -f /var/www/html/index.nginx-debian.html
     rmdir /var/www/html /var/www 2>/dev/null || :
   fi
   rmdir /etc/dovecot/conf.d /etc/dovecot 2>/dev/null || :
   rmdir /etc/xml 2>/dev/null || :
+  # the folder dns-lab came in, which the runner leaves once it has deleted the file
+  rmdir /usr/local/lib/lab 2>/dev/null || :
   # systemd's changes go back from the copy taken before it came, once it is gone: linux-lab,
   # linux-net or Docker's tools may still be on, and keep it
   y=/var/lib/sandbox/systemd
@@ -181,3 +191,4 @@ remove: |
   # dpkg's file of permission overrides, which the installs made, stays behind empty
   if [ ! -s /var/lib/dpkg/statoverride ]; then rm -f /var/lib/dpkg/statoverride; fi
 ready: { run: 'command -v named && command -v slapd && command -v postfix && command -v smbd && command -v firewall-cmd && command -v pebble', timeout: 60 }
+files: files/
