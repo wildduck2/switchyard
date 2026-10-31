@@ -1,0 +1,2010 @@
+id: the-command-line-programs-exam
+title: "Exam: [[the-command-line-programs]]"
+intro: |
+  Ten lessons of programs that come in the same packages as the server and
+  are reached from a shell rather than from a connection. Some of them are
+  wrappers over a statement, some of them read the files directly and never
+  connect to anything, and two of them modify a data directory in a way that
+  cannot be undone.
+
+  The questions are about what each program does, what it refuses and why,
+  and which of them is the one to reach for when the server will not start.
+  The practical section builds clusters of its own and reads the programs
+  against them.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: e-cl-createdb-what
+    question: "What does createdb actually do?"
+    options:
+      - text: It connects to a database and sends one CREATE DATABASE statement
+        correct: true
+      - It creates the directory tree itself, without a server
+      - It calls initdb for the new database
+      - It writes a row into pg_database directly
+  - id: e-cl-createdb-echo
+    question: "What is the first line createdb -e echoes before the statement itself?"
+    options:
+      - text: The client setting an empty search path, so that nothing in the statement resolves through a schema somebody else controls
+        correct: true
+      - A comment naming the program and its version
+      - The connection string it used
+      - The name of the maintenance database
+  - id: e-cl-createdb-extra
+    question: "createdb is given a second argument after the database name. What is it?"
+    options:
+      - text: A comment, which the program applies with a second statement
+        correct: true
+      - The owner of the new database
+      - The template to copy
+      - The tablespace to put it in
+  - id: e-cl-createdb-template1
+    question: "A database is created with no template option. What does it contain?"
+    options:
+      - text: Whatever template1 contains, because template1 is the default template
+        correct: true
+      - Nothing but the system catalogs, like template0
+      - Whatever the maintenance database contains
+      - Nothing, until a schema is created in it
+  - id: e-cl-createdb-template0
+    question: "Why does a database created from template0 not have the objects somebody added to template1?"
+    options:
+      - text: Because template0 is the pristine copy and is meant to stay that way, which is why it is the template a different encoding or locale has to use
+        correct: true
+      - Because template0 is emptied after every create
+      - Because objects in template1 are only copied when the strategy is file copy
+      - Because template0 is a view over the catalogs rather than a database
+  - id: e-cl-createdb-noname
+    question: "createdb is run with no database name and no environment variable. What does it create?"
+    options:
+      - text: A database named after the role it connected as
+        correct: true
+      - Nothing, and it exits with an error about a missing name
+      - A database named postgres
+      - A database named after the current directory
+  - id: e-cl-createdb-env
+    question: "What happens when PGDATABASE names something and createdb is given no argument?"
+    options:
+      - text: The variable supplies the name of the database to create
+        correct: true
+      - The variable names the maintenance database and the new one is named after the role
+      - The variable is ignored, because it only applies to clients that run statements
+      - The program refuses, because the name is ambiguous
+  - id: e-cl-createuser-noname
+    question: "createuser is run with no role name and no interactive option. What happens?"
+    options:
+      - text: It fails, because a role has no name to fall back on
+        correct: true
+      - It creates a role named after the operating system user
+      - It creates a role named postgres
+      - It prompts for the name
+  - id: e-cl-createdb-twice
+    question: "A database that already exists is created again. Where does the error come from?"
+    options:
+      - text: From the server, and the program prints it under its own name and exits with a failure
+        correct: true
+      - From the program, which checks pg_database first
+      - From the client library, which caches the database list
+      - From the shell, because the program exits before connecting
+  - id: e-cl-createdb-priv
+    question: "A role without the CREATEDB attribute runs createdb. What does it get?"
+    options:
+      - text: A permission error from the server, since the privilege is checked where the statement runs
+        correct: true
+      - A usage message, because the program checks the attribute first
+      - A database owned by the maintenance role instead
+      - A prompt for a password
+  - id: e-cl-createdb-owner
+    question: "createdb is run as a role with CREATEDB and no owner option. Who owns the database?"
+    options:
+      - text: The role that ran it
+        correct: true
+      - The role named in the maintenance database connection
+      - The bootstrap superuser
+      - Nobody, until an owner is set
+  - id: e-cl-dropdb-connected
+    question: "A database with one open session is dropped. What happens?"
+    options:
+      - text: The server refuses, because a database with sessions in it cannot be dropped, and the force option is what ends them
+        correct: true
+      - The session is ended and the database is dropped
+      - The drop waits until the session ends
+      - The drop succeeds and the session keeps working against the removed files
+  - id: e-cl-dropdb-template
+    question: "Why does dropping template1 fail?"
+    options:
+      - text: Because it is marked as a template and the server refuses to drop one
+        correct: true
+      - Because the maintenance connection is to template1
+      - Because it has no owner
+      - Because it always has a connection in it
+  - id: e-cl-dropdb-ifexists
+    question: "What does the option that tolerates a missing database change?"
+    options:
+      - text: The statement gains an IF EXISTS clause, so the server emits a notice instead of an error and the status is zero
+        correct: true
+      - The program checks pg_database before sending anything
+      - The program sends nothing at all when the database is missing
+      - The status becomes zero while the error is still printed
+  - id: e-cl-dropdb-prompt
+    question: "A piped answer of no is given to a confirming drop and the database survives in a script but not when the same thing is typed. Why?"
+    options:
+      - text: Because the prompt is read from the controlling terminal when there is one, so the pipe is ignored in a terminal and honoured when there is no terminal
+        correct: true
+      - Because the program reads the answer twice and keeps the second
+      - Because the pipe is closed before the prompt is printed
+      - Because the prompt is written to the standard error stream
+  - id: e-cl-maintenance-db
+    question: "What is the maintenance database for?"
+    options:
+      - text: It is the database the wrapper connects to in order to send a statement about another database
+        correct: true
+      - It is the database the new objects are created in
+      - It is the database the program writes its log to
+      - It is the template the new database is copied from
+  - id: e-cl-dropuser-depends
+    question: "A role that owns a schema is dropped. What does the server say?"
+    options:
+      - text: That the role cannot be dropped because objects depend on it, with a detail line naming the schema
+        correct: true
+      - That the role does not exist
+      - Nothing, and the schema is dropped with it
+      - That the role has to be reassigned first, and it does the reassignment
+  - id: e-cl-wrappers-value
+    question: "The same database is created with psql and a statement, and then with createdb. What is the difference?"
+    options:
+      - text: None to the server, which receives the same statement either way, so the wrapper is convenience in a shell script rather than a different mechanism
+        correct: true
+      - The wrapper can create a database where psql cannot
+      - The wrapper runs outside a transaction and psql does not
+      - The wrapper validates the encoding and locale first
+  - id: e-cl-isready-sends
+    question: "What does pg_isready send to the server?"
+    options:
+      - text: The startup handshake and nothing else, since it never runs a statement
+        correct: true
+      - A select of one
+      - A call to a health function in the catalog
+      - The same query a describing command sends
+  - id: e-cl-isready-privilege
+    question: "Which privilege does pg_isready need?"
+    options:
+      - text: None, because it never gets as far as running anything and a role that does not exist is good enough
+        correct: true
+      - Connect on the database it names
+      - Membership in a monitoring role
+      - Execute on a function in the catalog
+  - id: e-cl-isready-nosuchrole
+    question: "pg_isready is given a role that was never created and a database that was never created. What does it report?"
+    options:
+      - text: That the server is accepting connections, with a status of zero
+        correct: true
+      - That the server is rejecting connections, with a status of one
+      - No response, with a status of two
+      - An error about the role, with a status of two
+  - id: e-cl-isready-fatal
+    question: "Three default pg_isready checks are run against a healthy server. What appears in the log?"
+    options:
+      - text: Three failure lines, one for each check, because with no database named the client asks for one named after the role
+        correct: true
+      - Nothing at all, since the check never connects
+      - Three connection lines, one for each check
+      - One failure line, since the server collapses repeats
+  - id: e-cl-isready-fatal-fix
+    question: "How is the log noise from a default pg_isready check removed?"
+    options:
+      - text: By naming a database that exists, after which a successful check writes nothing at all
+        correct: true
+      - By using the quiet option
+      - By turning connection logging off
+      - By giving it a longer timeout
+  - id: e-cl-isready-quiet-log
+    question: "Does the quiet option change what the server logs?"
+    options:
+      - text: No, because it only suppresses the program's own line and the connection is the same either way
+        correct: true
+      - Yes, because the quiet form skips the handshake
+      - Yes, because the quiet form reuses a cached answer
+      - Yes, because the quiet form connects to the maintenance database instead
+  - id: e-cl-isready-status0
+    question: "What does a pg_isready status of zero mean?"
+    options:
+      - text: The server answered and is accepting connections
+        correct: true
+      - The server answered, whatever it said
+      - The program made no attempt
+      - The connection succeeded and a statement ran
+  - id: e-cl-isready-status1
+    question: "Which state does a pg_isready status of one report?"
+    options:
+      - text: A server that answered and is rejecting connections, which is what a cluster in the middle of starting up or shutting down does
+        correct: true
+      - A server that did not answer at all
+      - A bad option on the command line
+      - A role or database that does not exist
+  - id: e-cl-isready-status2
+    question: "A port nothing listens on and a socket directory that does not exist both give the same pg_isready status. Which one?"
+    options:
+      - text: Two, which is no response
+        correct: true
+      - One, which is rejecting
+      - Three, which is no attempt made
+      - Zero, since the program only reports what it could reach
+  - id: e-cl-isready-status3
+    question: "What produces a pg_isready status of three?"
+    options:
+      - text: An argument the program could not use, such as an unknown option or a port that is not a number, so no attempt was made
+        correct: true
+      - A server that is still starting up
+      - A connection that timed out
+      - A database that does not exist
+  - id: e-cl-isready-psql-compare
+    question: "The same bad role and database are given to psql with a statement. How does its status differ?"
+    options:
+      - text: psql wanted to run something, so a connection it could not finish is a failure and its status is two
+        correct: true
+      - psql reports zero as well, since the handshake is the same
+      - psql reports one, since the server rejected it
+      - psql reports three, since the arguments were unusable
+  - id: e-cl-isready-smart
+    question: "A smart shutdown is waiting for an open session to finish. What does pg_isready report?"
+    options:
+      - text: That the server is rejecting connections, with a status of one
+        correct: true
+      - That the server is accepting connections, since it is still running
+      - No response, since the postmaster has stopped listening
+      - An error, since the state is undefined
+  - id: e-cl-isready-stopped
+    question: "A cluster is stopped cleanly. What do pg_isready and pg_ctl status report?"
+    options:
+      - text: pg_isready says no response with a status of two, and pg_ctl status says no server is running with a status of three
+        correct: true
+      - Both say no server is running, with a status of three
+      - Both say no response, with a status of two
+      - pg_isready says rejecting and pg_ctl status says stopped
+  - id: e-cl-isready-maxconn
+    question: "Every connection slot is taken. What does pg_isready say?"
+    options:
+      - text: That the server is accepting connections, because the handshake it does is not refused by the slot limit in the way a client wanting a backend is
+        correct: true
+      - That the server is rejecting connections
+      - No response
+      - An error about too many clients, with a status of two
+  - id: e-cl-isready-timeout
+    question: "What does the timeout option of pg_isready do when it is set to zero?"
+    options:
+      - text: It waits for ever rather than giving up, which is why a health check keeps the default rather than disabling it
+        correct: true
+      - It makes the program give up at once
+      - It is refused, because the value has to be positive
+      - It makes the program retry three times
+  - id: e-cl-isready-recovery
+    question: "A standby is serving read-only queries. What does pg_isready report about it?"
+    options:
+      - text: That it is accepting connections, since the program cannot tell a standby from a primary and a health check has to ask the catalog itself
+        correct: true
+      - That it is rejecting connections, because writes are refused
+      - No response, because a standby does not complete the handshake
+      - That it is in recovery, which is a status of its own
+  - id: e-cl-isready-mysql
+    question: "What is the MySQL equivalent of pg_isready?"
+    options:
+      - text: The ping subcommand of mysqladmin, which can repeat itself on an interval
+        correct: true
+      - A mysqld option that prints the server state
+      - A statement against the performance schema
+      - There is none, so a client has to connect and run something
+  - id: e-cl-isready-sqlite
+    question: "Why is there nothing like pg_isready for SQLite?"
+    options:
+      - text: Because there is no server to ask, so the nearest question is whether the file is readable and intact, which the integrity pragmas answer
+        correct: true
+      - Because the library answers it internally and never reports it
+      - Because the file always answers
+      - Because the check is the journal mode pragma
+  - id: e-cl-vacuumdb-what
+    question: "What does vacuumdb do that a VACUUM statement does not?"
+    options:
+      - text: It lists the relations itself and sends one statement per relation, which is what lets it work in parallel and select them by schema or age
+        correct: true
+      - It vacuums without taking any lock
+      - It runs inside the server rather than as a client
+      - It rewrites the files directly, without the server
+  - id: e-cl-vacuumdb-two
+    question: "A vacuum of a single table with vacuumdb -e turns out to be two statements. What is the second one?"
+    options:
+      - text: A vacuum that does nothing but the database-wide statistics, which the per-table statements were told to skip
+        correct: true
+      - A commit of the first one
+      - An analyze of the same table
+      - A checkpoint
+  - id: e-cl-vacuumdb-skip
+    question: "Why does vacuumdb tell each per-table vacuum to skip the database statistics?"
+    options:
+      - text: So that the work is done once at the end rather than once per table, which matters when there are thousands of them
+        correct: true
+      - Because those statistics need a lock no table vacuum can take
+      - Because the statistics are only valid after a checkpoint
+      - Because a parallel job cannot update them
+  - id: e-cl-vacuumdb-z
+    question: "What is the difference between the analyze option and the analyze-only option?"
+    options:
+      - text: The first adds ANALYZE to the vacuum, and the second sends an ANALYZE instead of a vacuum
+        correct: true
+      - The first analyzes every column and the second only the indexed ones
+      - The first runs after the vacuum and the second before it
+      - The second is the same statement with a lower cost delay
+  - id: e-cl-vacuumdb-stages
+    question: "What does the staged analyze form send?"
+    options:
+      - text: Three passes over the same relations, raising the statistics target each time, so that something usable exists after the first pass
+        correct: true
+      - One analyze per column, in order of size
+      - One analyze per schema, in dependency order
+      - An analyze inside a transaction that it rolls back if it takes too long
+  - id: e-cl-vacuumdb-stages-why
+    question: "Why does the staged form exist?"
+    options:
+      - text: Because after a restore there are no statistics at all, and a rough set quickly is worth more than a perfect set in an hour
+        correct: true
+      - Because a single analyze cannot be interrupted
+      - Because the planner refuses to run without statistics
+      - Because it is the only form that works on a standby
+  - id: e-cl-vacuumdb-missing
+    question: "What does the option that analyzes only what is missing do on a second run?"
+    options:
+      - text: Nothing, because every relation now has statistics
+        correct: true
+      - The same work again, since the option only affects the first run
+      - It analyzes only the relations that changed
+      - It refuses, because there is nothing to do
+  - id: e-cl-vacuumdb-columns
+    question: "A table name is given with a list of columns in brackets. What does vacuumdb do with it?"
+    options:
+      - text: It passes the column list through, so only those columns are analyzed
+        correct: true
+      - It vacuums only the pages those columns live on
+      - It refuses, because a vacuum has no column list
+      - It analyzes the whole table and ignores the list
+  - id: e-cl-vacuumdb-jobs
+    question: "What does the parallel jobs option of vacuumdb open?"
+    options:
+      - text: One connection per job, each sending its own statements
+        correct: true
+      - One connection with several statements in flight
+      - One background worker per job inside the server
+      - One process per job, all sharing the first connection
+  - id: e-cl-vacuumdb-xid
+    question: "What does the minimum transaction age option change?"
+    options:
+      - text: The listing query, which gains a condition on the age of the relation, so the selection happens before any vacuum is sent
+        correct: true
+      - The vacuum statement, which gains a freeze clause
+      - The order of the statements, oldest first
+      - The cost delay, which is raised for young relations
+  - id: e-cl-vacuumdb-priv
+    question: "A role with no privileges on a schema runs vacuumdb against a table in it. Where does it fail?"
+    options:
+      - text: In the program's own listing query, before any vacuum is sent, because that query runs with the role's privileges like anything else
+        correct: true
+      - In the vacuum, which is skipped with a warning
+      - In the connection, which is refused
+      - It does not fail, because a vacuum needs no privilege
+  - id: e-cl-vacuumdb-verbose
+    question: "Where does the output of the verbose option come from?"
+    options:
+      - text: From the server, which sends it as information messages that the client prints on its error stream
+        correct: true
+      - From the program, which counts the statements it sent
+      - From the statistics views, which the program reads afterwards
+      - From the log file, which the program reads
+  - id: e-cl-reindexdb-forms
+    question: "Which statement does reindexdb send when it is given a schema?"
+    options:
+      - text: REINDEX SCHEMA, with the schema name
+        correct: true
+      - One REINDEX TABLE per table in the schema
+      - REINDEX DATABASE with a schema filter
+      - One REINDEX INDEX per index in the schema
+  - id: e-cl-reindexdb-system
+    question: "What does the system option of reindexdb cover?"
+    options:
+      - text: The catalog indexes of the database it is run against, as a single statement
+        correct: true
+      - Every index in the cluster, including other databases
+      - The indexes of the system schemas of every database
+      - The shared catalogs only
+  - id: e-cl-reindexdb-concurrently
+    question: "What does the concurrent form of reindexdb change?"
+    options:
+      - text: The statement gains CONCURRENTLY, so the rebuild does not block writes and costs more work and a second index copy
+        correct: true
+      - The program opens several connections
+      - The rebuild happens in the background after the program exits
+      - The statement is sent inside a transaction
+  - id: e-cl-clusterdb-index
+    question: "clusterdb is run against a table that was never clustered. What happens?"
+    options:
+      - text: The server refuses, because the index to cluster on is remembered in the table definition and this table has none
+        correct: true
+      - The program picks the primary key
+      - The program picks the first index it finds
+      - The table is rewritten in physical order with no index at all
+  - id: e-cl-clusterdb-where
+    question: "Where does the index a cluster uses come from?"
+    options:
+      - text: From the table definition, set once with an alter statement, which is why the command line has no index option for the ordinary form
+        correct: true
+      - From the command line, which is the only place it can be given
+      - From the planner, which chooses the cheapest
+      - From the statistics, which record the best correlated index
+  - id: e-cl-clusterdb-all
+    question: "What does clusterdb send when no table is named?"
+    options:
+      - text: A bare CLUSTER, which the server applies to every table in the database that has a clustered index
+        correct: true
+      - One CLUSTER per table, including tables with no clustered index
+      - Nothing, because a table is required
+      - A CLUSTER for each schema in turn
+  - id: e-cl-pgbench-tables
+    question: "Which four tables does pgbench build?"
+    options:
+      - text: accounts, branches, tellers and history, the last of which starts empty
+        correct: true
+      - accounts, orders, items and history
+      - accounts and history only, with the rest created on demand
+      - accounts, branches, tellers and a log table in another schema
+  - id: e-cl-pgbench-scale
+    question: "What does the scale factor multiply?"
+    options:
+      - text: The number of rows in every table except history, so one scale is a hundred thousand accounts, ten tellers and one branch
+        correct: true
+      - The number of clients
+      - The number of transactions each client runs
+      - The size of each row
+  - id: e-cl-pgbench-default-script
+    question: "Which script does pgbench run when none is named?"
+    options:
+      - text: The built-in one that models the old benchmark, with three updates, an insert and a select in one transaction
+        correct: true
+      - A single select of one row
+      - A single update of one row
+      - Whatever the last run used
+  - id: e-cl-pgbench-n
+    question: "What does the option that skips vacuuming do?"
+    options:
+      - text: It stops pgbench vacuuming the four tables before the run, which it otherwise does so that the measurement starts from a known state
+        correct: true
+      - It stops the server vacuuming during the run
+      - It skips the vacuum in the initialization step
+      - It turns off autovacuum for the duration
+  - id: e-cl-pgbench-threads
+    question: "A run asks for one client and two threads. What does pgbench report?"
+    options:
+      - text: One thread, because there cannot be more threads than clients
+        correct: true
+      - Two threads, one of them idle
+      - An error, because the numbers contradict each other
+      - Two threads, each running the client in turn
+  - id: e-cl-pgbench-connect
+    question: "What does the option that reconnects do to the connection count?"
+    options:
+      - text: It makes it one connection per transaction rather than one per client, which is how the cost of connecting is measured
+        correct: true
+      - It halves it, since connections are reused in pairs
+      - It leaves it alone and only changes the report
+      - It opens one connection per thread
+  - id: e-cl-pgbench-protocol
+    question: "How does the protocol option show up in the server log?"
+    options:
+      - text: As a plain statement, an unnamed execute, or an execute of a named prepared statement, one for each of the three protocols
+        correct: true
+      - As the same statement line in all three cases
+      - As a statement in the first case and nothing in the other two
+      - As a different transaction identifier in each case
+  - id: e-cl-pgbench-prepared
+    question: "Why is the prepared protocol usually the fastest of the three?"
+    options:
+      - text: Because the statement is parsed and planned once per connection and then executed by name
+        correct: true
+      - Because it sends fewer bytes per transaction
+      - Because it skips the transaction wrapper
+      - Because it batches several transactions into one round trip
+  - id: e-cl-pgbench-r
+    question: "What does the report option add?"
+    options:
+      - text: A latency per statement of the script, which is how a slow step inside a transaction is found
+        correct: true
+      - A histogram of transaction latencies
+      - A line per client
+      - The plan of each statement
+  - id: e-cl-pgbench-var-missing
+    question: "A custom script uses a variable that nothing set. What does the server receive?"
+    options:
+      - text: A colon followed by a name, which is a syntax error, and the run is aborted with a status of two
+        correct: true
+      - An empty string, so the statement runs and returns nothing
+      - A null, so the statement runs
+      - Nothing, because pgbench checks the script first
+  - id: e-cl-pgbench-define
+    question: "How is a value given to a variable a custom script reads?"
+    options:
+      - text: With the define option on the command line, as a name and a value
+        correct: true
+      - With an environment variable of the same name
+      - With a set meta-command, which is the only way
+      - By naming it after the script file
+  - id: e-cl-pgbench-metacommand
+    question: "A script contains a meta-command pgbench does not know. When does it fail?"
+    options:
+      - text: Before any transaction runs, because the script is parsed first
+        correct: true
+      - On the first transaction, as a server error
+      - At the end, as a summary of failures
+      - Never, because unknown meta-commands are ignored
+  - id: e-cl-pgbench-log
+    question: "What does the logging option write?"
+    options:
+      - text: A file per thread named after the process, with one line per transaction
+        correct: true
+      - A line per statement in the server log
+      - A single file with one line per client
+      - A summary file written at the end
+  - id: e-cl-pgbench-aggregate
+    question: "What does the aggregate interval option change about the log?"
+    options:
+      - text: It replaces the line per transaction with a line per interval, which is how a long run is logged without a file per transaction
+        correct: true
+      - It writes the same lines with a timestamp added
+      - It makes the log one file per interval
+      - It only changes the progress report, not the log
+  - id: e-cl-pgbench-steps
+    question: "What does the initialization steps option let you do?"
+    options:
+      - text: Choose which parts of the build to run, such as dropping, creating, generating, vacuuming and the keys, in the order you give
+        correct: true
+      - Run the build in parallel
+      - Repeat the build several times
+      - Build only the accounts table
+  - id: e-cl-pgbench-server-side
+    question: "What is the difference between the client-side and server-side generation steps?"
+    options:
+      - text: One sends the rows from the client and the other has the server generate them, which saves the round trips on a large scale
+        correct: true
+      - One writes to a temporary table first
+      - One uses copy and the other uses inserts, which is the only difference
+      - One generates the history rows and the other does not
+  - id: e-cl-pgbench-partitions
+    question: "What does the partitions option do to the accounts table?"
+    options:
+      - text: It makes it a partitioned table with that many children, which is how the load is run against a partitioned schema
+        correct: true
+      - It splits the rows across that many tablespaces
+      - It creates that many copies of the table
+      - It partitions every table, not only accounts
+  - id: e-cl-pgbench-rate
+    question: "What does the rate option do?"
+    options:
+      - text: It aims for a fixed number of transactions a second and reports how far behind schedule the clients fell
+        correct: true
+      - It caps the number of clients
+      - It limits each transaction to a fixed time
+      - It sets the interval between progress reports
+  - id: e-cl-amcheck-extension
+    question: "pg_amcheck is run against a database where the amcheck extension was never created. What happens?"
+    options:
+      - text: It warns that it is skipping the database, errors that there is nothing to check, and exits with a failure
+        correct: true
+      - It installs the extension and carries on
+      - It checks the heap and skips the indexes
+      - It connects and reports that everything is fine
+  - id: e-cl-amcheck-where
+    question: "Why does pg_amcheck need an extension at all when it is a client program?"
+    options:
+      - text: Because the checking is done by functions inside the server, and the program only decides what to call them on
+        correct: true
+      - Because the extension carries the client library
+      - Because the extension holds the catalog the program queries
+      - Because the extension is what grants it the privileges it needs
+  - id: e-cl-amcheck-install
+    question: "Where does the option that installs the extension put it?"
+    options:
+      - text: In the catalog schema, so that a program which cannot know what search path anybody uses can still find the functions
+        correct: true
+      - In the public schema of each database
+      - In a schema named after the extension
+      - In the first schema on the search path
+  - id: e-cl-amcheck-clean
+    question: "What does a clean pg_amcheck run print?"
+    options:
+      - text: Nothing at all, which is why the verbose form is the only way to know what it looked at
+        correct: true
+      - One line per relation checked
+      - A summary of the relations and blocks checked
+      - The word ok
+  - id: e-cl-amcheck-methods
+    question: "Which index access methods does pg_amcheck check?"
+    options:
+      - text: Only btree, so a database whose interesting indexes are hash or gin or brin gets almost nothing out of it
+        correct: true
+      - Every method that has a validation function
+      - Btree and hash
+      - All of them, through the generic index interface
+  - id: e-cl-amcheck-gin
+    question: "A gin index is named on the pg_amcheck command line. What comes back?"
+    options:
+      - text: An error saying there are no btree indexes matching the name, with the status that means the program could not run
+        correct: true
+      - A warning and a clean exit
+      - A corruption report, since the index cannot be verified
+      - The index is checked with the generic checker
+  - id: e-cl-amcheck-status
+    question: "What is the difference between a pg_amcheck status of one and a status of two?"
+    options:
+      - text: One means the program could not do the work and two means it did the work and found something, which is the distinction a script around it has to get right
+        correct: true
+      - One means corruption and two means a crash
+      - One is a warning and two is an error
+      - There is no difference, both are failures
+  - id: e-cl-amcheck-toast
+    question: "A table with a toast table is named for checking. What else gets checked?"
+    options:
+      - text: Its toast table, which comes along without being named
+        correct: true
+      - Nothing else, since only what is named is checked
+      - Every table in the same schema
+      - Its indexes only, and not the toast table
+  - id: e-cl-amcheck-skip
+    question: "What are the three values the option that skips pages accepts?"
+    options:
+      - text: All-visible, all-frozen and none, and an invalid value makes the program list them
+        correct: true
+      - Heap, index and toast
+      - Yes, no and auto
+      - Pages, blocks and relations
+  - id: e-cl-amcheck-heapallindexed
+    question: "What does the heap-all-indexed check add?"
+    options:
+      - text: It verifies that every row the heap holds has an entry in the index, which is the expensive direction of the same question
+        correct: true
+      - It verifies that every index entry points at a row that exists
+      - It verifies the visibility map against the heap
+      - It rebuilds the index if an entry is missing
+  - id: e-cl-amcheck-privilege
+    question: "What privilege does a monitoring account need to run pg_amcheck?"
+    options:
+      - text: Execute on the amcheck functions and nothing else, not even select on the tables
+        correct: true
+      - Select on every table it checks
+      - Membership in a predefined monitoring role
+      - Superuser, because the functions read raw pages
+  - id: e-cl-checksums-running
+    question: "pg_checksums is run against a cluster whose server is up. What happens?"
+    options:
+      - text: It refuses, because it reads and writes the files directly and will not do that while a server has them open
+        correct: true
+      - It connects to the server and asks it to do the work
+      - It checks the pages the server is not currently using
+      - It works, but warns that the result may be stale
+  - id: e-cl-checksums-disable
+    question: "Why does disabling checksums take no time at all?"
+    options:
+      - text: Because nothing on any page has to change, only the control file
+        correct: true
+      - Because the pages are rewritten lazily by the next vacuum
+      - Because the program only marks the pages as unverified
+      - Because it works in parallel across the whole cluster
+  - id: e-cl-checksums-enable-after
+    question: "Checksums are disabled and immediately enabled again. How many files does the enable write?"
+    options:
+      - text: None, because the pages still carry checksums that match
+        correct: true
+      - Every file in the cluster, since each page has to be rewritten
+      - Only the control file and the files changed since the disable
+      - One per database, to record the new state
+  - id: e-cl-checksums-enable-risk
+    question: "What is the uncomfortable half of enabling checksums?"
+    options:
+      - text: The enable blesses whatever is on disk, so a page that was already wrong becomes a page that is now officially right
+        correct: true
+      - The enable cannot be undone
+      - The enable needs twice the disk space while it runs
+      - The enable only covers pages written after it
+  - id: e-cl-checksums-off-check
+    question: "A check is run against a cluster whose checksums are off. What happens?"
+    options:
+      - text: It errors, rather than succeeding with nothing to report
+        correct: true
+      - It succeeds, having checked nothing
+      - It enables them first and then checks
+      - It checks the control file only and reports that
+  - id: e-cl-checksums-flip
+    question: "Four bytes are flipped in the padding of a row of a stopped cluster with checksums on. What does a check report?"
+    options:
+      - text: One bad checksum, printing both the value it computed and the value stored in the page, with a failing status
+        correct: true
+      - Nothing, since padding is not covered by the checksum
+      - A warning, because the row is still readable
+      - A bad checksum for every page of the relation
+  - id: e-cl-checksums-flip-read
+    question: "The server is started again on that cluster and the damaged table is read. What happens?"
+    options:
+      - text: The read fails, naming the block and the path of the relation, and the setting that treats a damaged page as empty is the only way to read the rest
+        correct: true
+      - The read succeeds, since the checksum is only checked by the program
+      - The server repairs the page from the log
+      - The server refuses to start at all
+  - id: e-cl-checksums-flip-off
+    question: "The same four bytes are flipped with checksums off. What is the only evidence?"
+    options:
+      - text: The data itself, since the check succeeds and the query succeeds and nothing anywhere notices
+        correct: true
+      - A warning in the log on the first read
+      - A line in the statistics view for the database
+      - Nothing at all, not even the data, since the bytes are padding
+  - id: e-cl-checksums-header
+    question: "Four bytes are written over a transaction identifier in a tuple header. Why can no checksum catch it?"
+    options:
+      - text: Because the page's checksum was recomputed when the server wrote the page, so the page is internally consistent and only arithmetic on the header finds the problem
+        correct: true
+      - Because the header is not part of the page
+      - Because the checksum covers only the row data
+      - Because the checksum is only computed on read
+  - id: e-cl-checksums-header-who
+    question: "Which program finds a damaged tuple header?"
+    options:
+      - text: pg_amcheck, through the heap verification function, which reports the block and the offset and says the identifier is beyond the next valid one
+        correct: true
+      - pg_checksums, with the check option
+      - pg_controldata, from the counters
+      - Neither, so only a query failure reveals it
+  - id: e-cl-checksums-two-kinds
+    question: "What is the division of labour between the two programs of that lesson?"
+    options:
+      - text: One knows nothing about the contents and asks whether the page is the one that was written, the other knows what a heap and a btree should look like and asks whether the contents make sense
+        correct: true
+      - One checks the heap and the other the indexes
+      - One works on a running server and the other on a stopped one, and they check the same things
+      - One checks the files and the other the log
+  - id: e-cl-controldata-connect
+    question: "What does pg_controldata connect to?"
+    options:
+      - text: Nothing, since it opens a file in the data directory and prints it
+        correct: true
+      - The server, over the socket
+      - The server, in single user mode
+      - The log, through the same reader pg_waldump uses
+  - id: e-cl-controldata-state
+    question: "A cluster is stopped with an immediate stop. What does the state field say?"
+    options:
+      - text: In production, which is the stale value that tells the next start to recover
+        correct: true
+      - Shut down, like any other stop
+      - Crashed, which is a state of its own
+      - In recovery, because recovery is pending
+  - id: e-cl-controldata-redo
+    question: "Which field says where recovery will begin?"
+    options:
+      - text: The redo location of the last checkpoint, which the log then confirms when the server starts
+        correct: true
+      - The checkpoint location itself
+      - The minimum recovery ending location
+      - The latest checkpoint's NextXID
+  - id: e-cl-controldata-redo-equal
+    question: "Why is the checkpoint location not the same as the redo location of that checkpoint?"
+    options:
+      - text: Because the server kept writing while it wrote the checkpoint, so the position recovery has to start from is earlier than the record that describes it
+        correct: true
+      - Because the two fields are written at different times by different processes
+      - Because one is a position in the log and the other a position in the file
+      - They are the same after any checkpoint
+  - id: e-cl-controldata-settings
+    question: "Why are settings such as the connection limit written into the control file?"
+    options:
+      - text: So that a standby can refuse a primary configured smaller than itself rather than corrupting itself later
+        correct: true
+      - So that the server can start without reading the configuration file
+      - So that pg_controldata can report them without a connection
+      - So that a restore can put them back
+  - id: e-cl-controldata-immutable
+    question: "Which group of control file fields makes a data directory unusable by a differently compiled server?"
+    options:
+      - text: The alignment, the block size, the blocks per segment, the log block size and the bytes per log segment
+        correct: true
+      - The two version numbers alone
+      - The system identifier and the timeline
+      - The locale and encoding fields
+  - id: e-cl-waldump-name
+    question: "What are the two ways of telling pg_waldump what to read?"
+    options:
+      - text: A segment file, or a range of positions, and the range is the one to prefer because the positions come from the server
+        correct: true
+      - A segment file, or a timeline number
+      - A transaction identifier, or a range of positions
+      - A relation, or a block
+  - id: e-cl-waldump-seven
+    question: "One transaction inserts three rows into a table with one index. How many records does the log hold for it?"
+    options:
+      - text: Seven, which are three heap inserts, three index leaf inserts and one commit
+        correct: true
+      - Four, one per row and one commit
+      - One, since a transaction is one record
+      - Three, since the index entries ride along with the heap records
+  - id: e-cl-waldump-commit-size
+    question: "Which of those records is the smallest?"
+    options:
+      - text: The commit, because it carries almost nothing while the heap records carry the data
+        correct: true
+      - The first heap insert, because the others reference it
+      - An index record, because the key is short
+      - They are all the same size
+  - id: e-cl-waldump-rmgr
+    question: "What is a resource manager in the log?"
+    options:
+      - text: The part of the server that wrote the record and knows how to replay it, and the program lists twenty-two of them
+        correct: true
+      - The process that wrote the record
+      - The lock manager entry for the record
+      - The background worker that will replay it
+  - id: e-cl-waldump-stats
+    question: "How do the two statistics forms differ?"
+    options:
+      - text: The resource manager form prints every one whether it appeared or not, and the record form prints only the types that did
+        correct: true
+      - One counts records and the other counts bytes
+      - One reads the whole log and the other only the range given
+      - One is by transaction and the other by relation
+  - id: e-cl-waldump-fpi-column
+    question: "Why does the statistics output separate the record size from the full page image size?"
+    options:
+      - text: Because the first is how much work the server did and the second is how much of the log is copies of pages
+        correct: true
+      - Because full page images are stored in a different file
+      - Because the images are compressed and the records are not
+      - Because the images are not replayed
+  - id: e-cl-waldump-fpi-when
+    question: "Why does the first change to a page after a checkpoint carry a copy of the whole page?"
+    options:
+      - text: Because a checkpoint resets the flag that says the page has already been written out in full, and a torn page can only be repaired from a whole copy
+        correct: true
+      - Because the page has to be rewritten to update its checksum
+      - Because the checkpoint truncates the log and the record would otherwise have no history
+      - Because the page was evicted from the buffer cache
+  - id: e-cl-waldump-end
+    question: "Why does dumping the segment the server is currently writing always end in an error?"
+    options:
+      - text: Because the end of the log is uninitialised space, and a record length of zero is the only way the program can find out that it has arrived
+        correct: true
+      - Because the file is locked by the server
+      - Because the last record is always incomplete
+      - Because the program refuses to read a segment that is still being written
+  - id: e-cl-receivewal-start
+    question: "Which pg_receivewal option says where the stream should start?"
+    options:
+      - text: None of them, because the program does not choose, it starts where the directory it was given leaves off or where the server says
+        correct: true
+      - The start position option, which is required
+      - The slot option, which carries the position
+      - The timeline option, which implies a start
+  - id: e-cl-receivewal-size
+    question: "A few kilobytes have been streamed. How big is the file in the target directory?"
+    options:
+      - text: A whole segment, because the file is created at its full size before anything is written so the file system has already found the space
+        correct: true
+      - As many bytes as were streamed
+      - One block, which grows as records arrive
+      - Nothing yet, since the file appears only when the segment is complete
+  - id: e-cl-receivewal-partial
+    question: "What does the suffix on an in-progress segment do?"
+    options:
+      - text: It keeps anything in the server from reading the file, which is the point because a half received segment must not look like a segment
+        correct: true
+      - It tells the program where to resume
+      - It marks the file as compressed
+      - It is only a convention and nothing reads it
+  - id: e-cl-receivewal-slot
+    question: "What does giving pg_receivewal a replication slot change?"
+    options:
+      - text: It turns a best effort copy into the server's own promise to keep every segment after the slot's restart position
+        correct: true
+      - It makes the stream synchronous
+      - It lets the program choose where to start
+      - It makes the server send the segments compressed
+  - id: e-cl-receivewal-boundary
+    question: "Without the synchronous option, where does the slot's restart position sit?"
+    options:
+      - text: At the last segment boundary with an offset of zero, because the program only acknowledges at boundaries
+        correct: true
+      - Exactly where the server is, since the slot is updated on every record
+      - At the start of the stream, since it never moves
+      - Nowhere, because a slot has no position until it is dropped
+  - id: e-cl-receivewal-sync-cost
+    question: "What is the trade in the synchronous option?"
+    options:
+      - text: The slot is exactly caught up at the cost of one flush per batch, against one segment of disk lag and far fewer round trips without it
+        correct: true
+      - It compresses at the cost of processor time
+      - It keeps two copies at the cost of disk
+      - It is faster but can lose a segment
+  - id: e-cl-receivewal-sync-state
+    question: "What synchronisation state does a running pg_receivewal show in the replication view?"
+    options:
+      - text: Async with a priority of zero, because the program can flush synchronously but cannot take part in the commit wait
+        correct: true
+      - Sync, as soon as the synchronous option is given
+      - Potential, until it is listed in the synchronous standby names
+      - Quorum, since it is one of several receivers
+  - id: e-cl-receivewal-compress
+    question: "What does compression give up?"
+    options:
+      - text: The guarantee that the space was already there, because a compressed file cannot be preallocated at a full segment
+        correct: true
+      - The ability to rename a completed segment
+      - The ability to use a slot
+      - Nothing, since the file is still a whole segment
+  - id: e-cl-receivewal-wrongsize
+    question: "The target directory holds a file named like a segment that is the wrong size. What does the program do?"
+    options:
+      - text: Warns about it one file at a time, skips it, leaves it untouched and exits zero, so a monitoring check has to read the warnings rather than the status
+        correct: true
+      - Refuses to start, with a failing status
+      - Deletes it and carries on
+      - Pads it to a full segment and uses it
+  - id: e-cl-receivewal-noloop
+    question: "The server is not there at all. What is the difference the no-loop option makes?"
+    options:
+      - text: With it the program exits with a failure, and without it the program is a daemon retrying for ever, which is the difference between the two ways it is used
+        correct: true
+      - With it the program waits, and without it the program exits
+      - It only affects what happens at the end of a segment
+      - It has no effect when the server is down
+  - id: e-cl-receivewal-drop
+    question: "The slot is dropped. What is the consequence the program does not warn about?"
+    options:
+      - text: That the log the slot was holding is now free for the server to recycle, so the archive can fall behind without anything saying so
+        correct: true
+      - That the stream stops immediately
+      - That the files already written become unreadable
+      - That the archive has to be verified again
+  - id: e-cl-verifybackup-connect
+    question: "Which option of pg_verifybackup names the server?"
+    options:
+      - text: None, because the program never connects and everything it needs is in the backup directory
+        correct: true
+      - The connection string option, which is required
+      - The host and port options, as in every other client
+      - The database option, since the manifest is read from the catalog
+  - id: e-cl-manifest-contents
+    question: "What does the backup manifest hold?"
+    options:
+      - text: A version, a system identifier, one entry per file with a path and size and modification time and checksum, one range of log, and a hash over everything above it
+        correct: true
+      - A list of file names and nothing else
+      - The whole control file and a list of relations
+      - A copy of the configuration and the list of tablespaces
+  - id: e-cl-manifest-hash
+    question: "What does the hash at the end of the manifest make impossible?"
+    options:
+      - text: Editing the manifest, since one word changed anywhere makes the program refuse before it reads a single backup file
+        correct: true
+      - Reading the manifest without the server
+      - Verifying the backup more than once
+      - Copying the manifest elsewhere
+  - id: e-cl-manifest-regenerate
+    question: "A manifest is lost. Can it be regenerated?"
+    options:
+      - text: No, because only the server can make one, which is why a copy kept elsewhere and named with the manifest option is the only recovery
+        correct: true
+      - Yes, with the option that writes a manifest for an existing directory
+      - Yes, by running the verification with the option that creates it
+      - Yes, from the control file and a directory listing
+  - id: e-cl-verifybackup-size
+    question: "Why does the size difference report print both numbers?"
+    options:
+      - text: So that a truncation and an append are distinguishable, which the message alone would not be
+        correct: true
+      - Because the manifest stores the size twice
+      - To let a script compute the checksum offset
+      - Because the program cannot tell which number is right
+  - id: e-cl-verifybackup-extra
+    question: "Why is a file on disk that the manifest does not mention reported at all?"
+    options:
+      - text: Because a file nobody can account for is either an abandoned restore or somebody's working copy or two backups written on top of each other
+        correct: true
+      - Because it will make the restore fail
+      - Because the manifest hash covers the directory listing
+      - It is not reported, only counted
+  - id: e-cl-verifybackup-skip
+    question: "What does skipping the checksums prove?"
+    options:
+      - text: Only that the names and sizes match, which is seconds instead of hours and lets the same damaged backup verify successfully
+        correct: true
+      - The same thing faster, since the sizes imply the contents
+      - Nothing at all, since the program refuses without checksums
+      - That the manifest is intact, which is the expensive half anyway
+  - id: e-cl-verifybackup-exitonerror
+    question: "When is the option that stops at the first difference the wrong one?"
+    options:
+      - text: When somebody is standing in front of a damaged backup and needs the whole list, rather than running a nightly check that only has to fail
+        correct: true
+      - When the backup is in tar format
+      - When the manifest has no checksums
+      - When more than one file is expected to differ, since the option then reports nothing
+  - id: e-cl-verifybackup-notchecked
+    question: "Which files does pg_verifybackup deliberately not check?"
+    options:
+      - text: The automatic configuration file, the two signal files and anything under the log directory, every one of them a file a restore is expected to write
+        correct: true
+      - Every file whose name starts with pg_
+      - The configuration files and the control file
+      - The relation cache files, which each backend rewrites
+  - id: e-cl-verifybackup-waldump
+    question: "Who actually reads the log range the manifest names?"
+    options:
+      - text: pg_waldump, which the verification runs over the range, so the check needs that program installed and a failure prints that program's error text
+        correct: true
+      - pg_verifybackup itself, with its own reader
+      - The server, over a connection
+      - pg_controldata, from the control file in the backup
+  - id: e-cl-verifybackup-nowal
+    question: "A backup was taken with no log at all. What is its state?"
+    options:
+      - text: Unverifiable on its own, and not damaged but incomplete by design, until an archive written by a receiver started before the backup is named
+        correct: true
+      - Damaged, and the verification says so
+      - Verifiable, since the log check is optional by default
+      - Unusable, since a backup with no log cannot be restored
+  - id: e-cl-verifybackup-tar
+    question: "What is different about verifying a backup in tar format?"
+    options:
+      - text: The log cannot be read inside an archive at all, so skipping the log check is not a choice about cost, and bytes appended to the archive are invisible
+        correct: true
+      - The members are not checked, only the archive's own checksum
+      - The manifest is inside the archive and cannot be named separately
+      - Nothing, since the program unpacks the archive first
+  - id: e-cl-receivewal-mysql
+    question: "How does MySQL do the streaming half of that job?"
+    options:
+      - text: With a mode of the log reader that connects as a replica and writes the raw files, which pg_receivewal cannot do in reverse since it cannot read what it wrote
+        correct: true
+      - With a dedicated archiver program
+      - With a plugin that writes the files
+      - It does not, so the files have to be copied from the data directory
+  - id: e-cl-receivewal-mysql-slot
+    question: "What does the MySQL arrangement lack?"
+    options:
+      - text: A slot, so the server will purge a rotated file whenever it is told to with nothing checking whether a connected client has it yet
+        correct: true
+      - A way to write the files raw
+      - A way to connect as a replica
+      - A way to compress what it writes
+  - id: e-cl-summarize-settings
+    question: "Which two settings govern the summaries an incremental backup needs?"
+    options:
+      - text: The one that turns the summarizer on and the one that says how long its files are kept, both reloadable
+        correct: true
+      - The log level and the checkpoint timer
+      - The archive mode and the archive command
+      - The backup manifest checksum and the summary interval
+  - id: e-cl-summarize-dir
+    question: "Where do the summary files live?"
+    options:
+      - text: In a directory beside the log segments, not inside them
+        correct: true
+      - Inside the log segment directory with the segments
+      - In the global directory beside the control file
+      - In the backup directory, written at backup time
+  - id: e-cl-summarize-name
+    question: "What is in a summary file's name?"
+    options:
+      - text: A timeline and two positions each padded to eight hex digits, so a name can be assembled from the catalog view rather than guessed
+        correct: true
+      - A timestamp and a sequence number
+      - The checkpoint identifier it was cut at
+      - A hash of the blocks it covers
+  - id: e-cl-summarize-cut
+    question: "What cuts a summary file?"
+    options:
+      - text: A checkpoint, not a log switch, which is why a predicate on the end position is what finds the file covering some work
+        correct: true
+      - A log switch, which is why every segment has one
+      - The keep time expiring
+      - The next backup
+  - id: e-cl-incr-size
+    question: "An incremental backup is taken after a little work. Which part is the same size as in the full backup?"
+    options:
+      - text: The log part, because the log is streamed rather than copied, while the data part is a fraction of the full one
+        correct: true
+      - Neither, since both are proportional to the changes
+      - The data part, since every file still gets an entry
+      - Both, since only the contents of the files differ
+  - id: e-cl-incr-label
+    question: "What does the backup label gain in an incremental backup?"
+    options:
+      - text: Two lines, the position the increment is measured from and the timeline
+        correct: true
+      - One line naming the earlier backup's directory
+      - A list of the relations that changed
+      - Nothing, since the label is the same in both
+  - id: e-cl-incr-untouched
+    question: "A relation nothing touched since the earlier backup. What is in its file?"
+    options:
+      - text: Twelve bytes, which are a magic number and a count of zero blocks and the page count of the relation, so the file is as small as a file can be and still say nothing happened
+        correct: true
+      - Nothing, since the file is absent
+      - The whole relation, since only changed blocks are skipped
+      - A single empty page
+  - id: e-cl-incr-start
+    question: "An incremental backup directory is handed to the server as a data directory. What happens?"
+    options:
+      - text: The server refuses, saying this is an incremental backup and not a data directory, with a hint naming the program to run instead
+        correct: true
+      - The server starts and reads only the changed blocks
+      - The server starts and finds the relations empty
+      - The server combines it with the earlier backup itself
+  - id: e-cl-combine-plan
+    question: "What is the useful part of pg_combinebackup's dry run plan?"
+    options:
+      - text: The lines saying how many blocks come from which input, which are the whole mechanism in a handful of lines
+        correct: true
+      - The count of directories it would create
+      - The total size it would write
+      - The list of files it would read
+  - id: e-cl-combine-refuse
+    question: "Which of these is NOT one of the ways a chain is refused?"
+    options:
+      - text: A chain whose newest backup is older than its oldest, since the program sorts them itself
+        correct: true
+      - An incremental backup given first
+      - A full backup given second
+      - A target directory that is not empty
+  - id: e-cl-incr-off
+    question: "An incremental backup is asked for on a cluster whose summarizer is off. Where does the refusal come from?"
+    options:
+      - text: From the server, because the server is the side that would have to produce the list of changed blocks, and the program then removes the directory it had already created
+        correct: true
+      - From the program, before it connects
+      - From the earlier backup's manifest, which records the setting
+      - From the summary directory, which is empty
+  - id: e-cl-rewind-source
+    question: "pg_rewind can be given its source two ways. Which is the one actually used, and why?"
+    options:
+      - text: A connection string to a running server, because the server that won a failover is the one that is up
+        correct: true
+      - A data directory, because reading files is faster than streaming them
+      - A base backup, because it already carries a manifest
+      - A log archive, because the changed blocks are listed in it
+  - id: e-cl-rewind-prereq
+    question: "What makes a rewind possible at all?"
+    options:
+      - text: That the log describes every change to every page, which needs either the hint logging setting on or data page checksums on, and neither can be turned on while the server runs
+        correct: true
+      - That both clusters were made by the same base backup
+      - That the archive holds every segment since the divergence
+      - That the two clusters are on the same timeline
+  - id: e-cl-rewind-running
+    question: "The target's postmaster is still up. Why does the program announce that it is running the server before it fails?"
+    options:
+      - text: Because the control file of a running cluster says the same thing as a crashed one, so the program cannot tell them apart by reading and tries the one thing that would fix the second case
+        correct: true
+      - Because it needs a connection to the target to read its log
+      - Because it always runs the target once, to take the lock
+      - Because the recovery has to finish before the files can be compared
+  - id: e-cl-rewind-notdiverged
+    question: "Source and target have never diverged. What does pg_rewind do?"
+    options:
+      - text: Reports that they are on the same timeline and that no rewind is required, and exits zero, which is the one refusal-shaped output that is not a failure
+        correct: true
+      - Copies nothing and exits with a failure, since there is nothing to do
+      - Rewinds to the last common checkpoint anyway
+      - Refuses, because a rewind needs two timelines
+  - id: e-cl-rewind-identifier
+    question: "A source from an entirely different cluster is given. What catches it?"
+    options:
+      - text: The system identifier, before the shutdown check ever runs
+        correct: true
+      - The timeline comparison, after the connection is made
+      - The file list, once the copy has started
+      - Nothing, which is why the operator has to be sure
+  - id: e-cl-rewind-timeline
+    question: "What is a timeline?"
+    options:
+      - text: A number stamped into the log, so two clusters on different timelines have histories that agree up to a point and disagree after it
+        correct: true
+      - A record of every promotion the cluster has had
+      - The order in which checkpoints were written
+      - A field of the backup label, used only by a restore
+  - id: e-cl-rewind-dryrun-crashed
+    question: "Why can a dry run against a crashed target not tell whether the real run would succeed?"
+    options:
+      - text: Because a dry run cannot run the single-user recovery that would make the target clean, which is one of the few places where the dry run cannot answer the question
+        correct: true
+      - Because a dry run does not read the control file
+      - Because a dry run never connects to the source
+      - Because a crashed target has no log to read
+  - id: e-cl-rewind-stdout
+    question: "How many bytes does pg_rewind write to standard output?"
+    options:
+      - text: None, so a pipeline keeping only standard output keeps nothing, including the position the servers diverged at
+        correct: true
+      - One line per file copied
+      - The diverged position and nothing else
+      - Everything, which is why the messages can be filtered
+  - id: e-cl-rewind-checkpoint
+    question: "Why does the program rewind from the last common checkpoint rather than from the divergence?"
+    options:
+      - text: Because a checkpoint is the only position replay can start at
+        correct: true
+      - Because the divergence position is not known until the copy finishes
+      - Because the blocks changed since the divergence are not recorded
+      - Because the checkpoint is where the timeline number changes
+  - id: e-cl-rewind-log
+    question: "Where does the list of changed blocks come from?"
+    options:
+      - text: The log in the target, which is why the program needs that log at all
+        correct: true
+      - The summary files the summarizer writes
+      - A comparison of every block on both sides
+      - The source's backup manifest
+  - id: e-cl-rewind-notcopied
+    question: "A rewind copies fifty-one megabytes out of a seventy-one megabyte source. What are the twenty it leaves?"
+    options:
+      - text: Every block still identical on both sides
+        correct: true
+      - The log segments, which are streamed afterwards
+      - The configuration files, which are never copied
+      - The free space in the relations
+  - id: e-cl-rewind-conninfo
+    question: "After a rewind with the recovery option, the automatic configuration file holds two connection strings. Where did the first one come from?"
+    options:
+      - text: From the source's own copy of that file, which the rewind copied across, since the source had itself been made by a base backup from the target
+        correct: true
+      - From the rewind, which writes one per timeline
+      - From the control file, which records the last primary
+      - From the target's old configuration, which the rewind preserves
+  - id: e-cl-rewind-trap
+    question: "Why does a rewound cluster come back with the source's port?"
+    options:
+      - text: Because the program copies the contents of the source data directory, and in an installation built from a bare initialization the configuration files are inside it
+        correct: true
+      - Because the recovery option writes the source's connection settings into the main file
+      - Because the control file carries the port and the program updates it
+      - Because the target's file is renamed and the source's is used in its place
+  - id: e-cl-rewind-trap-error
+    question: "That cluster refuses to start. What does the error name?"
+    options:
+      - text: A lock file, because the Unix socket file is what collides first rather than the port
+        correct: true
+      - The port, which is already in use
+      - The configuration file, which has two port lines
+      - The control file, whose state is wrong
+  - id: e-cl-rewind-trap-fix
+    question: "Which option excludes the configuration files from the copy?"
+    options:
+      - text: There is none, and the option that names a configuration file only says which file to use when the program starts the target itself
+        correct: true
+      - The option that names a configuration file, which is exactly the fix
+      - The option that writes recovery settings, which skips them
+      - The exclude option, which takes a list of names
+  - id: e-cl-rewind-lost
+    question: "Fifty rows were written to the old primary after the divergence. What happens to them?"
+    options:
+      - text: They are gone from that directory for good, which is not a defect but the definition of the operation
+        correct: true
+      - They are kept in the log and replayed after the rewind
+      - They are moved into a file beside the backup label
+      - They survive, since a rewind only copies changed blocks
+  - id: e-cl-rewind-tli-field
+    question: "The rewound cluster follows the new primary, yet its control file still reads the old timeline. Why?"
+    options:
+      - text: Because the field is the timeline of the last checkpoint, and a cluster in recovery writes a restartpoint instead and has not done one yet
+        correct: true
+      - Because the field is only updated on promotion
+      - Because the rewind writes the field and never updates it
+      - Because the field holds the timeline the backup was taken on
+  - id: e-cl-sub-nosource
+    question: "pg_createsubscriber has no option naming a source data directory. Why not?"
+    options:
+      - text: Because the program copies nothing, so the target has to be a physical copy already
+        correct: true
+      - Because it takes the source from the standby's connection settings only
+      - Because it always runs on the publisher
+      - Because it reads the source over the replication protocol
+  - id: e-cl-sub-names
+    question: "Why do the three naming options matter more than they look?"
+    options:
+      - text: Because without them the program invents names, and a cluster then carries objects nobody chose
+        correct: true
+      - Because the conversion fails without them
+      - Because the names have to match on both sides
+      - Because the publisher refuses a generated name
+  - id: e-cl-sub-identifier
+    question: "What is the only thing standing between pg_createsubscriber and a corrupted cluster?"
+    options:
+      - text: The comparison of the system identifiers from both ends, which must be equal
+        correct: true
+      - The check that the standby is stopped
+      - The timeline comparison
+      - The dry run, which the operator is expected to read
+  - id: e-cl-sub-options
+    question: "Why does the program start the standby with options on the command line rather than from its configuration file?"
+    options:
+      - text: So that a half converted cluster is not reachable by anything else
+        correct: true
+      - Because the configuration file may name a port already in use
+      - Because the file has not been written yet at that point
+      - Because single user mode cannot read a configuration file
+  - id: e-cl-sub-slot-line
+    question: "One line of the verbose dry run has no dry-run prefix. Which, and why?"
+    options:
+      - text: The one that creates the replication slot, because a slot is the only way to get the position the next step needs
+        correct: true
+      - The one that compares the identifiers, because it has to read the real values
+      - The one that starts the standby, because the start is real either way
+      - The one that writes the subscription, because it is written to a file
+  - id: e-cl-sub-nocopy
+    question: "Five hundred rows are on the publisher and the new subscriber has all of them. How many were copied?"
+    options:
+      - text: None, because the replication progress is set to the position the standby had already reached
+        correct: true
+      - All of them, by the initial table synchronization
+      - Only the ones written after the slot was created
+      - None, because the subscription starts empty and catches up from the log
+  - id: e-cl-sub-oneway
+    question: "What makes the conversion one-way?"
+    options:
+      - text: Modifying the system identifier of the subscriber and resetting its log, after which the target is no longer a copy in the only sense the program checks
+        correct: true
+      - Dropping the standby signal file
+      - Creating the publication on the other side
+      - Setting the replication progress, which cannot be undone
+  - id: e-cl-sub-writable
+    question: "What reading separates a subscriber from a standby?"
+    options:
+      - text: That the subscriber is writable, so a row inserted locally and a row inserted on the publisher leave one row on one side and two on the other with nothing noticing
+        correct: true
+      - That the subscriber is out of recovery
+      - That the subscriber has a replication origin
+      - That the subscriber reports a different timeline
+  - id: e-cl-sub-twice
+    question: "The same directory is converted twice. What does the second attempt say?"
+    options:
+      - text: The same thing a cluster that was never a standby says, that the directory is not a copy, because the first conversion changed the identifier
+        correct: true
+      - That the subscription already exists
+      - That the publication already exists on the other side
+      - That the cluster is not in recovery
+  - id: e-cl-rewind-mysql
+    question: "A MySQL replica is stopped, written to locally, and started again while its source has taken a row of its own. What happens?"
+    options:
+      - text: Replication simply works, the missing transaction is applied, and the replica keeps for ever the one transaction the source has never seen, with nothing reporting the divergence and nothing repairing it
+        correct: true
+      - The replica refuses to start with an error naming the extra transaction
+      - The replica rolls back its own transaction and catches up
+      - The applier reports an error and the worker stops
+  - id: e-cl-pe-postmaster
+    question: "A script still calls the server by its old name. What happens?"
+    options:
+      - text: Nothing at all, because the name was removed in version sixteen after twenty years, so there is no output and the failure status depends on which shell ran it
+        correct: true
+      - It works, since the old name is still a symbolic link
+      - It prints a deprecation warning and runs
+      - It starts a server with the default options
+  - id: e-cl-pe-postmaster-why
+    question: "Why do people still believe that program exists?"
+    options:
+      - text: Because the name survives in the lock file and the options file and half the error messages and every piece of folklore about the system
+        correct: true
+      - Because the help text still lists it
+      - Because the packaging still installs it
+      - Because the server still answers to it over the socket
+  - id: e-cl-pe-refuse-c
+    question: "The option that asks the server a question refuses for two settings while the cluster runs. Why those two?"
+    options:
+      - text: Because a setting computed from the data directory needs the program to go far enough into startup to open the control file, which means taking the lock a running server holds
+        correct: true
+      - Because those two are only known to a running server
+      - Because those two cannot be printed without a connection
+      - Because those two are written at initialization and never read again
+  - id: e-cl-pe-describe
+    question: "What does the option that prints the whole settings catalogue need?"
+    options:
+      - text: Nothing, since it prints tab-separated lines before any server exists
+        correct: true
+      - A data directory, which it reads the catalogue from
+      - A running server, which it connects to
+      - A configuration file, which it parses first
+  - id: e-cl-pe-opts
+    question: "What is the options file the server writes beside its lock file?"
+    options:
+      - text: A record for a person, with one quoted word per argument, and not a command to replay since nothing in the system ever reads it back
+        correct: true
+      - The command the control program replays on the next start
+      - The settings the server will reload on the next signal
+      - A copy of the configuration file, flattened
+  - id: e-cl-pe-five
+    question: "Three options that look like settings are typed on a command line. Why do five settings show that source?"
+    options:
+      - text: Because the port and the socket directory are settings like any other and are recorded the same way, which makes that count the cheapest way to find out what a running server was told
+        correct: true
+      - Because two of the three expand into two settings each
+      - Because the control program adds two of its own
+      - Because the automatic configuration file contributes two more
+  - id: e-cl-pe-single-delim
+    question: "What is the one fact that matters about single user mode?"
+    options:
+      - text: That the delimiter is the newline rather than the semicolon, which is the opposite of every other way of talking to the system
+        correct: true
+      - That the output is the internal typed format
+      - That it takes the lock a server would take
+      - That nothing it writes is logged
+  - id: e-cl-pe-single-root
+    question: "Why does the server refuse to run as root?"
+    options:
+      - text: Because a server running as root would let anybody who could inject SQL own the machine
+        correct: true
+      - Because the data directory is owned by another account
+      - Because the lock file cannot be written by root
+      - Because the configuration file forbids it
+  - id: e-cl-pe-reset-cost
+    question: "A hundred rows are committed and acknowledged but not yet in the data files when the cluster is stopped immediately and its log is reset by force. What does the next start report?"
+    options:
+      - text: Nothing unusual, and the table holds the thousand rows it had before, with no error anywhere and nothing recording the loss
+        correct: true
+      - A recovery that replays the hundred rows
+      - A warning that the log was reset and some transactions may be missing
+      - An error, because the control file says the cluster was shut down cleanly
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab`. Every task here builds the cluster it needs with `initdb`, because each one wants its own port and its own socket directory, and none of that belongs on a cluster somebody else is using. Each task prepares what it needs and is graded by reading the files you leave behind.
+
+    Most of these readings are a line a program printed on its standard error stream, so redirect both streams into the file. Where a task asks for an exit status, write it as the word exit and the number on a line of its own, immediately after the output it belongs to, because a status read later is the status of whatever ran last.
+
+  tasks:
+    - id: p-cl-clients
+      title: The programs that create, drop and ask
+      goal: |
+        Work in `/home/learner/lab/exam-cl/one`. Nothing is built for you.
+
+        Build a cluster on port 6119 in a `p` directory with autovacuum off, a socket directory of the task folder, no network listener and an empty log line prefix. Then drive the four wrapper programs and the one that only asks a question.
+
+        Record in `create.txt` what `createdb -e` echoed for a plain database and its exit status, what it echoed for one created from `template0` with an encoding and a locale, the name and encoding and collation of both from `pg_database`, and the error and exit status of creating the first one again and of naming a template that does not exist.
+
+        Record in `drop.txt` what `dropdb -e` echoed for a database that exists with its status, the error and status of dropping it again, what the form that tolerates a missing name echoed with its status, the prompt text a confirming drop printed when the answer was no with its status, and the count of the database afterwards.
+
+        Record in `user.txt` what `createuser -e` echoed for a role with four attributes and a connection limit and its status, what it echoed for a role that cannot log in and for one placed in that role, the six columns of all three from `pg_roles`, the notice and echo and status of a tolerant drop of a role that is not there, the error and status of the same drop without that option, and the error and detail and status of dropping a role that owns a schema.
+
+        Record in `ready.txt` the line and status `pg_isready` printed against the running cluster, the status of its quiet form, the line and status for a port nothing listens on, the same for a directory that does not exist, the two lines and status for an option it does not know, and the line and status once the cluster is stopped.
+      folder: /home/learner/lab/exam-cl/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-cl/one
+        rm -f /home/learner/lab/exam-cl/one/create.txt /home/learner/lab/exam-cl/one/drop.txt /home/learner/lab/exam-cl/one/user.txt /home/learner/lab/exam-cl/one/ready.txt
+      hints:
+        - 'Every one of these programs takes the socket directory with -h and the port with -p, which is less work than setting the environment.'
+        - 'The echo option prints the statement the program built, and the first line of every echo is the client setting an empty search path.'
+        - 'A confirming drop reads its answer through the controlling terminal when there is one, so pipe the answer into setsid dropdb -i rather than into dropdb -i.'
+        - 'pg_isready has four statuses and this task produces three of them, since a port nothing listens on and a directory that is not there are both no response.'
+      checks:
+        - name: "What createdb echoed and what it refused"
+          run: cd /home/learner/lab/exam-cl/one && test -s create.txt && cat create.txt
+          expect: |
+            SELECT pg_catalog.set_config('search_path', '', false);
+            CREATE DATABASE shop;
+            exit 0
+            SELECT pg_catalog.set_config('search_path', '', false);
+            CREATE DATABASE warm ENCODING 'UTF8' TEMPLATE template0 LOCALE 'C';
+            shop|UTF8|C
+            warm|UTF8|C
+            createdb: error: database creation failed: ERROR:  database "shop" already exists
+            exit 1
+            createdb: error: database creation failed: ERROR:  template database "nosuch" does not exist
+            exit 1
+        - name: "What dropdb echoed, refused and asked"
+          run: cd /home/learner/lab/exam-cl/one && test -s drop.txt && cat drop.txt
+          expect: |
+            SELECT pg_catalog.set_config('search_path', '', false);
+            DROP DATABASE warm;
+            exit 0
+            dropdb: error: database removal failed: ERROR:  database "warm" does not exist
+            exit 1
+            NOTICE:  database "warm" does not exist, skipping
+            SELECT pg_catalog.set_config('search_path', '', false);
+            DROP DATABASE IF EXISTS warm;
+            exit 0
+            Are you sure? (y/n) Database "shop" will be permanently removed.
+            exit 0
+            1
+        - name: "The roles createuser made and the two drops"
+          run: cd /home/learner/lab/exam-cl/one && test -s user.txt && cat user.txt
+          expect: |
+            SELECT pg_catalog.set_config('search_path', '', false);
+            CREATE ROLE boss SUPERUSER CREATEDB CREATEROLE INHERIT LOGIN NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 5;
+            exit 0
+            SELECT pg_catalog.set_config('search_path', '', false);
+            CREATE ROLE grp1 NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT NOLOGIN NOREPLICATION NOBYPASSRLS;
+            SELECT pg_catalog.set_config('search_path', '', false);
+            CREATE ROLE member1 NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT LOGIN NOREPLICATION NOBYPASSRLS IN ROLE grp1;
+            boss|t|t|t|t|5
+            grp1|f|f|f|f|-1
+            member1|t|f|f|f|-1
+            NOTICE:  role "nosuchrole" does not exist, skipping
+            SELECT pg_catalog.set_config('search_path', '', false);
+            DROP ROLE IF EXISTS nosuchrole;
+            exit 0
+            dropuser: error: removal of role "nosuchrole" failed: ERROR:  role "nosuchrole" does not exist
+            exit 1
+            dropuser: error: removal of role "boss" failed: ERROR:  role "boss" cannot be dropped because some objects depend on it
+            DETAIL:  owner of schema s1
+            exit 1
+        - name: "Four questions and their statuses"
+          run: cd /home/learner/lab/exam-cl/one && test -s ready.txt && cat ready.txt
+          expect: |
+            /home/learner/lab/exam-cl/one:6119 - accepting connections
+            exit 0
+            exit 0
+            /home/learner/lab/exam-cl/one:5999 - no response
+            exit 2
+            /nosuchdir:6119 - no response
+            exit 2
+            /usr/lib/postgresql/18/bin/pg_isready: unrecognized option '--nosuch'
+            pg_isready: hint: Try "pg_isready --help" for more information.
+            exit 3
+            /home/learner/lab/exam-cl/one:6119 - no response
+            exit 2
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-cl/one
+        rm -f create.txt drop.txt user.txt ready.txt e1.txt st.txt p.log
+        if [ -f p/postmaster.pid ]; then pg_ctl -D p -m immediate stop > /dev/null 2>&1; fi
+        rm -rf p
+        initdb -D p -U learner --locale=C --encoding=UTF8 --no-sync > /dev/null 2>&1
+        printf '%s\n' "autovacuum = off" "port = 6119" "unix_socket_directories = '/home/learner/lab/exam-cl/one'" "listen_addresses = ''" "log_line_prefix = ''" "checkpoint_timeout = 1h" >> p/postgresql.conf
+        pg_ctl -D p -l p.log start > /dev/null
+        timeout 60 sh -c 'until pg_isready -q -h /home/learner/lab/exam-cl/one -p 6119; do sleep 1; done'
+        createdb -h /home/learner/lab/exam-cl/one -p 6119 -e shop > create.txt 2>&1; echo "exit $?" >> create.txt
+        createdb -h /home/learner/lab/exam-cl/one -p 6119 -e -T template0 -E UTF8 --locale=C warm >> create.txt 2>&1
+        psql -w -X -h /home/learner/lab/exam-cl/one -p 6119 -d postgres -tAc "select datname, pg_encoding_to_char(encoding), datcollate from pg_database where datname in ('shop', 'warm') order by 1" >> create.txt
+        createdb -h /home/learner/lab/exam-cl/one -p 6119 shop >> create.txt 2>&1; echo "exit $?" >> create.txt
+        createdb -h /home/learner/lab/exam-cl/one -p 6119 -T nosuch odd >> create.txt 2>&1; echo "exit $?" >> create.txt
+        dropdb -h /home/learner/lab/exam-cl/one -p 6119 -e warm > drop.txt 2>&1; echo "exit $?" >> drop.txt
+        dropdb -h /home/learner/lab/exam-cl/one -p 6119 warm >> drop.txt 2>&1; echo "exit $?" >> drop.txt
+        dropdb -h /home/learner/lab/exam-cl/one -p 6119 -e --if-exists warm >> drop.txt 2>&1; echo "exit $?" >> drop.txt
+        printf '%s\n' "n" | setsid dropdb -h /home/learner/lab/exam-cl/one -p 6119 -i shop >> drop.txt 2>&1; echo "exit $?" >> drop.txt
+        psql -w -X -h /home/learner/lab/exam-cl/one -p 6119 -d postgres -tAc "select count(*) from pg_database where datname = 'shop'" >> drop.txt
+        createuser -h /home/learner/lab/exam-cl/one -p 6119 -e -s -d -r -c 5 boss > user.txt 2>&1; echo "exit $?" >> user.txt
+        createuser -h /home/learner/lab/exam-cl/one -p 6119 -e --no-login grp1 >> user.txt 2>&1
+        createuser -h /home/learner/lab/exam-cl/one -p 6119 -e -g grp1 member1 >> user.txt 2>&1
+        psql -w -X -h /home/learner/lab/exam-cl/one -p 6119 -d postgres -tAc "select rolname, rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, rolconnlimit from pg_roles where rolname in ('boss', 'grp1', 'member1') order by 1" >> user.txt
+        dropuser -h /home/learner/lab/exam-cl/one -p 6119 -e --if-exists nosuchrole >> user.txt 2>&1; echo "exit $?" >> user.txt
+        dropuser -h /home/learner/lab/exam-cl/one -p 6119 nosuchrole >> user.txt 2>&1; echo "exit $?" >> user.txt
+        psql -w -X -h /home/learner/lab/exam-cl/one -p 6119 -d postgres -q -c "create schema s1 authorization boss" > /dev/null
+        dropuser -h /home/learner/lab/exam-cl/one -p 6119 boss >> user.txt 2>&1; echo "exit $?" >> user.txt
+        pg_isready -h /home/learner/lab/exam-cl/one -p 6119 > ready.txt 2>&1; echo "exit $?" >> ready.txt
+        pg_isready -h /home/learner/lab/exam-cl/one -p 6119 -q >> ready.txt 2>&1; echo "exit $?" >> ready.txt
+        pg_isready -h /home/learner/lab/exam-cl/one -p 5999 >> ready.txt 2>&1; echo "exit $?" >> ready.txt
+        pg_isready -h /nosuchdir -p 6119 >> ready.txt 2>&1; echo "exit $?" >> ready.txt
+        pg_isready --nosuch >> ready.txt 2>&1; echo "exit $?" >> ready.txt
+        pg_ctl -D p -m fast stop > /dev/null
+        pg_isready -h /home/learner/lab/exam-cl/one -p 6119 >> ready.txt 2>&1; echo "exit $?" >> ready.txt
+    - id: p-cl-maintenance
+      title: Maintenance across a database and the standard load
+      goal: |
+        Work in `/home/learner/lab/exam-cl/two`. Nothing is built for you.
+
+        Build a cluster on port 6120 in a `p` directory with autovacuum off, a socket directory of the task folder, no network listener and an empty log line prefix. Give it a `shop` database with a schema `app` holding a table `t1` of two thousand rows with a primary key and a second index, and a table `t2` of five hundred rows, a `bench` database, and a login role `plain1` that owns nothing.
+
+        Record in `vac.txt` the statements `vacuumdb -e` sent for a table with the analyze option, then for the analyze-only form, then the five lines the staged form sent, then the two lines and exit status of the same vacuum run as the role that owns nothing, and the same two lines and status for its analyze-only form.
+
+        Record in `rein.txt` the five statements `reindexdb -e` sent for a table, an index, a schema, the system catalogs and the concurrent form.
+
+        Record in `clus.txt` the statement `clusterdb -e` sent for a table with no clustered index with the error and status that followed, the same statement and status once an index has been named in the table definition, the statement the whole-database form sent, and the table and index that `pg_index` then reports as clustered.
+
+        Record in `bench.txt` the five lines `pgbench -i` printed that are not timings together with the four notices it printed first, the row counts of the four tables it built, the three client and thread and transaction lines of a run with four clients and two threads and five transactions each with the count actually processed, the transaction type and query mode of a select-only run in the simple protocol, the count processed by a custom script given a variable on the command line, and the two error lines and exit status of the same script with the variable left out.
+      folder: /home/learner/lab/exam-cl/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-cl/two
+        rm -f /home/learner/lab/exam-cl/two/vac.txt /home/learner/lab/exam-cl/two/rein.txt /home/learner/lab/exam-cl/two/clus.txt /home/learner/lab/exam-cl/two/bench.txt
+      hints:
+        - 'The echo option prints the statements the program sent, which is the only way to see that a vacuum of one table is two statements rather than one.'
+        - 'A role with no privileges on the schema fails in the listing query rather than in the vacuum, so keep only the lines that begin with the program name.'
+        - 'clusterdb names the index from the table definition rather than from the command line, which is why the first attempt fails and the second does not.'
+        - 'A custom script with a variable nobody set reaches the server as a colon followed by a name, so the error is a syntax error and the status is two.'
+      checks:
+        - name: "What vacuumdb sent and what a role with no privileges got"
+          run: cd /home/learner/lab/exam-cl/two && test -s vac.txt && cat vac.txt
+          expect: |
+            VACUUM (SKIP_DATABASE_STATS, ANALYZE) app.t2;
+            VACUUM (ONLY_DATABASE_STATS);
+            ANALYZE app.t2;
+            VACUUM (ONLY_DATABASE_STATS);
+            SET default_statistics_target=1; SET vacuum_cost_delay=0;
+            ANALYZE app.t2;
+            SET default_statistics_target=10; RESET vacuum_cost_delay;
+            ANALYZE app.t2;
+            RESET default_statistics_target;
+            ANALYZE app.t2;
+            vacuumdb: vacuuming database "shop"
+            vacuumdb: error: query failed: ERROR:  permission denied for schema app
+            exit 1
+            vacuumdb: vacuuming database "shop"
+            vacuumdb: error: query failed: ERROR:  permission denied for schema app
+            exit 1
+        - name: "The five statements reindexdb sent"
+          run: cd /home/learner/lab/exam-cl/two && test -s rein.txt && cat rein.txt
+          expect: |
+            REINDEX TABLE app.t1;
+            REINDEX INDEX app.t1_pkey;
+            REINDEX SCHEMA app;
+            REINDEX SYSTEM shop;
+            REINDEX TABLE CONCURRENTLY app.t1;
+        - name: "The clustering that failed and the one that worked"
+          run: cd /home/learner/lab/exam-cl/two && test -s clus.txt && cat clus.txt
+          expect: |
+            CLUSTER app.t1;
+            clusterdb: error: clustering of table "app.t1" in database "shop" failed: ERROR:  there is no previously clustered index for table "t1"
+            exit 1
+            CLUSTER app.t1;
+            exit 0
+            CLUSTER;
+            t1|t1_pkey
+        - name: "What pgbench built and what it reported"
+          run: cd /home/learner/lab/exam-cl/two && test -s bench.txt && cat bench.txt
+          expect: |
+            dropping old tables...
+            NOTICE:  table "pgbench_accounts" does not exist, skipping
+            NOTICE:  table "pgbench_branches" does not exist, skipping
+            NOTICE:  table "pgbench_history" does not exist, skipping
+            NOTICE:  table "pgbench_tellers" does not exist, skipping
+            creating tables...
+            generating data (client-side)...
+            vacuuming...
+            creating primary keys...
+            pgbench_accounts|100000
+            pgbench_branches|1
+            pgbench_history|0
+            pgbench_tellers|10
+            number of clients: 4
+            number of threads: 2
+            number of transactions per client: 5
+            number of transactions actually processed: 20/20
+            transaction type: <builtin: select only>
+            query mode: simple
+            number of transactions actually processed: 1/1
+            pgbench: error: client 0 script 0 aborted in command 0 query 0: ERROR:  syntax error at or near ":"
+            pgbench: error: Run was aborted; the above results are incomplete.
+            exit 2
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-cl/two
+        rm -f vac.txt rein.txt clus.txt bench.txt two.sql p.log e1.txt e2.txt e3.txt e4.txt st.txt st2.txt st3.txt st4.txt
+        if [ -f p/postmaster.pid ]; then pg_ctl -D p -m immediate stop > /dev/null 2>&1; fi
+        rm -rf p
+        initdb -D p -U learner --locale=C --encoding=UTF8 --no-sync > /dev/null 2>&1
+        printf '%s\n' "autovacuum = off" "port = 6120" "unix_socket_directories = '/home/learner/lab/exam-cl/two'" "listen_addresses = ''" "log_line_prefix = ''" "checkpoint_timeout = 1h" "max_wal_size = 4GB" >> p/postgresql.conf
+        pg_ctl -D p -l p.log start > /dev/null
+        timeout 60 sh -c 'until pg_isready -q -h /home/learner/lab/exam-cl/two -p 6120; do sleep 1; done'
+        createdb -h /home/learner/lab/exam-cl/two -p 6120 shop
+        createdb -h /home/learner/lab/exam-cl/two -p 6120 bench
+        psql -w -X -h /home/learner/lab/exam-cl/two -p 6120 -d shop -q -c "create schema app" -c "create table app.t1 (a int primary key, b text)" -c "insert into app.t1 select i, md5(i::text) from generate_series(1, 2000) i" -c "create index t1_b on app.t1 (b)" -c "create table app.t2 (a int)" -c "insert into app.t2 select generate_series(1, 500)"
+        psql -w -X -h /home/learner/lab/exam-cl/two -p 6120 -d postgres -q -c "create role plain1 login"
+        vacuumdb -h /home/learner/lab/exam-cl/two -p 6120 -e -z -t app.t2 shop 2>&1 | grep -E "^(VACUUM|ANALYZE)" > vac.txt
+        vacuumdb -h /home/learner/lab/exam-cl/two -p 6120 -e -Z -t app.t2 shop 2>&1 | grep -E "^(VACUUM|ANALYZE)" >> vac.txt
+        vacuumdb -h /home/learner/lab/exam-cl/two -p 6120 -e --analyze-in-stages -t app.t2 shop 2>&1 | grep -E "^(SET default|RESET default|ANALYZE)" >> vac.txt
+        vacuumdb -h /home/learner/lab/exam-cl/two -p 6120 -U plain1 -t app.t2 shop > e1.txt 2>&1; echo "exit $?" > st.txt
+        grep -E "^vacuumdb: (vacuuming|error)" e1.txt >> vac.txt
+        cat st.txt >> vac.txt
+        vacuumdb -h /home/learner/lab/exam-cl/two -p 6120 -U plain1 -Z -t app.t2 shop > e2.txt 2>&1; echo "exit $?" > st2.txt
+        grep -E "^vacuumdb: (vacuuming|error)" e2.txt >> vac.txt
+        cat st2.txt >> vac.txt
+        reindexdb -h /home/learner/lab/exam-cl/two -p 6120 -e -t app.t1 shop 2>&1 | grep -E "^REINDEX" > rein.txt
+        reindexdb -h /home/learner/lab/exam-cl/two -p 6120 -e -i app.t1_pkey shop 2>&1 | grep -E "^REINDEX" >> rein.txt
+        reindexdb -h /home/learner/lab/exam-cl/two -p 6120 -e -S app shop 2>&1 | grep -E "^REINDEX" >> rein.txt
+        reindexdb -h /home/learner/lab/exam-cl/two -p 6120 -e -s shop 2>&1 | grep -E "^REINDEX" >> rein.txt
+        reindexdb -h /home/learner/lab/exam-cl/two -p 6120 -e --concurrently -t app.t1 shop 2>&1 | grep -E "^REINDEX" >> rein.txt
+        clusterdb -h /home/learner/lab/exam-cl/two -p 6120 -e -t app.t1 shop > e3.txt 2>&1; echo "exit $?" > st3.txt
+        grep -E "^(CLUSTER|clusterdb)" e3.txt > clus.txt
+        cat st3.txt >> clus.txt
+        psql -w -X -h /home/learner/lab/exam-cl/two -p 6120 -d shop -q -c "alter table app.t1 cluster on t1_pkey"
+        clusterdb -h /home/learner/lab/exam-cl/two -p 6120 -e -t app.t1 shop > e4.txt 2>&1; echo "exit $?" > st4.txt
+        grep -E "^(CLUSTER|clusterdb)" e4.txt >> clus.txt
+        cat st4.txt >> clus.txt
+        clusterdb -h /home/learner/lab/exam-cl/two -p 6120 -e shop 2>&1 | grep -E "^CLUSTER" >> clus.txt
+        psql -w -X -h /home/learner/lab/exam-cl/two -p 6120 -d shop -tAc "select c.relname, i.relname from pg_class c join pg_index x on x.indrelid = c.oid join pg_class i on i.oid = x.indexrelid where x.indisclustered order by 1" >> clus.txt
+        pgbench -h /home/learner/lab/exam-cl/two -p 6120 -i bench 2>&1 | grep -vE "elapsed|^done in" > bench.txt
+        psql -w -X -h /home/learner/lab/exam-cl/two -p 6120 -d bench -tAc "select relname, reltuples::bigint from pg_class where relname like 'pgbench%' and relkind = 'r' order by 1" >> bench.txt
+        pgbench -h /home/learner/lab/exam-cl/two -p 6120 -c 4 -j 2 -t 5 -n bench 2>&1 | grep -E "number of (clients|threads|transactions)" >> bench.txt
+        pgbench -h /home/learner/lab/exam-cl/two -p 6120 -S -M simple -t 3 -n bench 2>&1 | grep -E "transaction type|query mode" >> bench.txt
+        printf '%s\n' "SELECT :tag AS tag;" > two.sql
+        pgbench -h /home/learner/lab/exam-cl/two -p 6120 -f two.sql -D tag=7 -t 1 -n bench 2>&1 | grep -E "actually processed" >> bench.txt
+        pgbench -h /home/learner/lab/exam-cl/two -p 6120 -f two.sql -t 1 -n bench 2>&1 | grep "^pgbench: error" >> bench.txt
+        pgbench -h /home/learner/lab/exam-cl/two -p 6120 -f two.sql -t 1 -n bench > /dev/null 2>&1; echo "exit $?" >> bench.txt
+        pg_ctl -D p -m fast stop > /dev/null
+    - id: p-cl-verify
+      title: Checking the structure, the checksums and the files
+      goal: |
+        Work in `/home/learner/lab/exam-cl/three`. Nothing is built for you.
+
+        Build a cluster on port 6121 in a `p` directory with autovacuum off, a socket directory of the task folder, no network listener and an empty log line prefix, with a `shop` database holding a schema `app` and a table `t1` of five hundred rows with a primary key.
+
+        Record in `amcheck.txt` the warning and error and exit status of a check of a database without the extension, the status of the run that installs it and the extension name and schema it landed in, the number of bytes a clean check wrote with its status, and the error and status of naming a table that matches nothing and of an invalid value for the option that skips pages.
+
+        Record in `checksums.txt` the control file line that says whether checksums are on, the refusal and status of a check while the server runs, then with the cluster stopped the three lines and status of disabling them and the control file line afterwards, the error and status of a check with them off, and the two counts and the line an enable prints with the control file line afterwards.
+
+        Record in `control.txt` the number of lines `pg_controldata` prints, the cluster state after a clean stop, the two version numbers, the four recovery and backup fields of a cluster that was never restored, and the five sizes that were decided when the cluster was created.
+
+        Record in `waldump.txt` the number of records one transaction of three rows into a table with a primary key wrote, the tally of those records by resource manager, the tally by record type, the number of resource managers the program lists, and the error it ends with when asked to read to the end of the log with the position masked and its exit status.
+      folder: /home/learner/lab/exam-cl/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-cl/three
+        rm -f /home/learner/lab/exam-cl/three/amcheck.txt /home/learner/lab/exam-cl/three/checksums.txt /home/learner/lab/exam-cl/three/control.txt /home/learner/lab/exam-cl/three/waldump.txt
+      hints:
+        - 'A clean run of pg_amcheck prints nothing at all, so measure it with wc -c rather than looking for a line.'
+        - 'The option that installs the extension puts it in the catalog schema rather than on the search path.'
+        - 'Enabling checksums straight after disabling them writes nothing, because the pages still carry the checksums they had.'
+        - 'The pages of the table and its index have to be written once after a checkpoint before the transaction you measure, or the records will carry whole page images and there will be more than seven of them.'
+      checks:
+        - name: "What pg_amcheck needs and what it refuses"
+          run: cd /home/learner/lab/exam-cl/three && test -s amcheck.txt && cat amcheck.txt
+          expect: |
+            pg_amcheck: warning: skipping database "shop": amcheck is not installed
+            pg_amcheck: error: no relations to check
+            exit 1
+            install exit 0
+            amcheck|pg_catalog
+            clean output bytes 0
+            exit 0
+            pg_amcheck: error: no heap tables to check matching "app.nosuch"
+            exit 1
+            pg_amcheck: error: invalid argument for option --skip
+            exit 1
+        - name: "Disabling and enabling data checksums"
+          run: cd /home/learner/lab/exam-cl/three && test -s checksums.txt && cat checksums.txt
+          expect: |
+            Data page checksum version:           1
+            pg_checksums: error: cluster must be shut down
+            exit 1
+            pg_checksums: syncing data directory
+            pg_checksums: updating control file
+            Checksums disabled in cluster
+            exit 0
+            Data page checksum version:           0
+            pg_checksums: error: data checksums are not enabled in cluster
+            exit 1
+            Files written:  0
+            Blocks written: 0
+            Checksums enabled in cluster
+            Data page checksum version:           1
+        - name: "The control file of a cluster that is nothing but itself"
+          run: cd /home/learner/lab/exam-cl/three && test -s control.txt && cat control.txt
+          expect: |
+            51
+            Database cluster state:               shut down
+            pg_control version number:            1800
+            Catalog version number:               202506291
+            Minimum recovery ending location:     0/0
+            Backup start location:                0/0
+            Backup end location:                  0/0
+            End-of-backup record required:        no
+            Maximum data alignment:               8
+            Database block size:                  8192
+            Blocks per segment of large relation: 131072
+            WAL block size:                       8192
+            Bytes per WAL segment:                16777216
+        - name: "One transaction read out of the log"
+          run: cd /home/learner/lab/exam-cl/three && test -s waldump.txt && cat waldump.txt
+          expect: |
+            7
+            3 Btree
+            3 Heap
+            1 Transaction
+            1 COMMIT
+            3 INSERT
+            3 INSERT_LEAF
+            22
+            pg_waldump: error: error in WAL record at <a position>: invalid record length at <a position>: expected at least 24, got 0
+            exit 1
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-cl/three
+        rm -f amcheck.txt checksums.txt control.txt waldump.txt e1.txt e2.txt e3.txt e4.txt e5.txt st.txt st2.txt st3.txt st4.txt st5.txt p.log
+        if [ -f p/postmaster.pid ]; then pg_ctl -D p -m immediate stop > /dev/null 2>&1; fi
+        rm -rf p
+        initdb -D p -U learner --locale=C --encoding=UTF8 --no-sync > /dev/null 2>&1
+        printf '%s\n' "autovacuum = off" "port = 6121" "unix_socket_directories = '/home/learner/lab/exam-cl/three'" "listen_addresses = ''" "log_line_prefix = ''" "checkpoint_timeout = 1h" "max_wal_size = 4GB" >> p/postgresql.conf
+        pg_ctl -D p -l p.log start > /dev/null
+        timeout 60 sh -c 'until pg_isready -q -h /home/learner/lab/exam-cl/three -p 6121; do sleep 1; done'
+        createdb -h /home/learner/lab/exam-cl/three -p 6121 shop
+        psql -w -X -h /home/learner/lab/exam-cl/three -p 6121 -d shop -q -c "create schema app" -c "create table app.t1 (a int primary key, b text)" -c "insert into app.t1 select i, md5(i::text) from generate_series(1, 500) i"
+        pg_amcheck -h /home/learner/lab/exam-cl/three -p 6121 -d shop > e1.txt 2>&1; echo "exit $?" > st.txt
+        cat e1.txt > amcheck.txt
+        cat st.txt >> amcheck.txt
+        pg_amcheck -h /home/learner/lab/exam-cl/three -p 6121 -d shop --install-missing > /dev/null 2>&1; echo "install exit $?" >> amcheck.txt
+        psql -w -X -h /home/learner/lab/exam-cl/three -p 6121 -d shop -tAc "select e.extname, n.nspname from pg_extension e join pg_namespace n on n.oid = e.extnamespace where e.extname = 'amcheck'" >> amcheck.txt
+        pg_amcheck -h /home/learner/lab/exam-cl/three -p 6121 -d shop > e2.txt 2>&1; echo "exit $?" > st2.txt
+        echo "clean output bytes $(wc -c < e2.txt)" >> amcheck.txt
+        cat st2.txt >> amcheck.txt
+        pg_amcheck -h /home/learner/lab/exam-cl/three -p 6121 -d shop -t app.nosuch >> amcheck.txt 2>&1; echo "exit $?" >> amcheck.txt
+        pg_amcheck -h /home/learner/lab/exam-cl/three -p 6121 -d shop --skip=nosuch >> amcheck.txt 2>&1; echo "exit $?" >> amcheck.txt
+        pg_controldata p | grep "Data page checksum" > checksums.txt
+        pg_checksums -D p --check > e3.txt 2>&1; echo "exit $?" > st3.txt
+        cat e3.txt >> checksums.txt
+        cat st3.txt >> checksums.txt
+        pg_ctl -D p -m fast stop > /dev/null
+        pg_checksums -D p --disable >> checksums.txt 2>&1; echo "exit $?" >> checksums.txt
+        pg_controldata p | grep "Data page checksum" >> checksums.txt
+        pg_checksums -D p --check > e4.txt 2>&1; echo "exit $?" > st4.txt
+        cat e4.txt >> checksums.txt
+        cat st4.txt >> checksums.txt
+        pg_checksums -D p --enable 2>&1 | grep -E "Files written|Blocks written|Checksums enabled" >> checksums.txt
+        pg_controldata p | grep "Data page checksum" >> checksums.txt
+        pg_controldata p | wc -l > control.txt
+        pg_controldata p | grep "Database cluster state" >> control.txt
+        pg_controldata p | grep -E "pg_control version number|Catalog version number" >> control.txt
+        pg_controldata p | grep -E "Minimum recovery ending location|Backup start location|Backup end location|End-of-backup record required" >> control.txt
+        pg_controldata p | grep -E "Maximum data alignment|Database block size|Blocks per segment|WAL block size|Bytes per WAL segment" >> control.txt
+        pg_ctl -D p -l p.log start > /dev/null
+        timeout 60 sh -c 'until pg_isready -q -h /home/learner/lab/exam-cl/three -p 6121; do sleep 1; done'
+        psql -w -X -h /home/learner/lab/exam-cl/three -p 6121 -d shop -q -c "create table app.t9 (a int primary key)" -c "insert into app.t9 values (0)" -c "checkpoint" -c "insert into app.t9 values (-1)"
+        psql -w -X -h /home/learner/lab/exam-cl/three -p 6121 -d shop -tAc "select pg_current_wal_lsn()" > s1.txt
+        psql -w -X -h /home/learner/lab/exam-cl/three -p 6121 -d shop -q -c "begin" -c "insert into app.t9 select generate_series(1, 3)" -c "commit"
+        psql -w -X -h /home/learner/lab/exam-cl/three -p 6121 -d shop -tAc "select pg_current_wal_lsn()" > e1l.txt
+        S1=$(cat s1.txt)
+        E1=$(cat e1l.txt)
+        pg_waldump -p p/pg_wal -s "$S1" -e "$E1" 2> /dev/null | wc -l > waldump.txt
+        pg_waldump -p p/pg_wal -s "$S1" -e "$E1" 2> /dev/null | awk '{print $2}' | sort | uniq -c | sed -E 's|^ +||' >> waldump.txt
+        pg_waldump -p p/pg_wal -s "$S1" -e "$E1" 2> /dev/null | sed -E 's|.*desc: ([A-Z_0-9]+).*|\1|' | sort | uniq -c | sed -E 's|^ +||' >> waldump.txt
+        pg_waldump --rmgr=list | wc -l >> waldump.txt
+        pg_waldump -p p/pg_wal -s "$S1" 2>&1 | tail -1 | sed -E 's|[0-9A-F]+/[0-9A-F]+|<a position>|g' >> waldump.txt
+        pg_waldump -p p/pg_wal -s "$S1" > /dev/null 2>&1; echo "exit $?" >> waldump.txt
+        pg_ctl -D p -m fast stop > /dev/null
+    - id: p-cl-backups
+      title: A manifest, four kinds of damage and an incremental chain
+      goal: |
+        Work in `/home/learner/lab/exam-cl/four`. Nothing is built for you.
+
+        Build a cluster on port 6122 in a `p` directory with autovacuum off, a socket directory of the task folder, no network listener, an empty log line prefix and log summarization on, holding two tables of twenty thousand rows each with primary keys. Take a full backup in `bk`, then an incremental one in `inc` measured from it, then reconstruct them into `comb`.
+
+        Record in `manifest.txt` the exit status of the full backup, then the top level keys of its manifest and the version and the per file keys and the checksum algorithms and the number of log ranges with their keys and the length of the manifest checksum, then the line a clean verification prints and the status of its quiet form.
+
+        Record in `damage.txt` the error and status of a verification after a file was overwritten with the same number of different bytes, the line and status of the same verification with checksums skipped, then the error after the file was emptied, the error after it was moved away, the error after a file the manifest never mentioned was added, the line and status of a verification told to ignore that name, and the line a verification prints once everything has been put back.
+
+        Record in `incr.txt` the name and setting and unit and context of the two summarization settings, the number of summarizer processes, the directory the summaries live in, the exit status of the incremental backup, the two lines its label carries that a full one does not with the position masked, whether its data part is smaller than the full one, the size of the placeholder file for the table nothing touched, the line a verification of it prints, and the exit status and the two lines of an attempt to start a copy of it as a cluster.
+
+        Record in `combine.txt` the version line and the identifier line of a dry run with the identifier masked, the number of lines in its plan, the tally of what it would do by the verb of each line, the six lines that say which blocks it would read from where with the file numbers masked, then the exit status of the real run and the line a verification of the result prints, and three refusals with their statuses, an incremental backup given on its own, a full backup given second, and a target directory that is not empty.
+      folder: /home/learner/lab/exam-cl/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-cl/four
+        rm -f /home/learner/lab/exam-cl/four/manifest.txt /home/learner/lab/exam-cl/four/damage.txt /home/learner/lab/exam-cl/four/incr.txt /home/learner/lab/exam-cl/four/combine.txt
+      hints:
+        - 'An incremental backup is measured from the earlier manifest, which is named with -i and is the file inside the earlier backup.'
+        - 'A summary is cut at a checkpoint rather than at a log switch, so write, checkpoint, and then wait for a summary whose end position is past the one you recorded.'
+        - 'The plan of a reconstruction is printed by the debug option rather than by a verbose one, and the dry run option on its own prints nothing.'
+        - 'A copy of an incremental backup needs a port and a socket directory of its own on the command line, or it will fail on the lock file of the cluster it came from instead of on what it is.'
+      checks:
+        - name: "The manifest and a clean verification"
+          run: cd /home/learner/lab/exam-cl/four && test -s manifest.txt && cat manifest.txt
+          expect: |
+            exit 0
+            top level ['Files', 'Manifest-Checksum', 'PostgreSQL-Backup-Manifest-Version', 'System-Identifier', 'WAL-Ranges']
+            version 2
+            per file ['Checksum', 'Checksum-Algorithm', 'Last-Modified', 'Path', 'Size']
+            algorithms ['CRC32C']
+            wal ranges 1 ['End-LSN', 'Start-LSN', 'Timeline']
+            checksum length 64
+            backup successfully verified
+            exit 0
+        - name: "Four kinds of difference and the option that hides one"
+          run: cd /home/learner/lab/exam-cl/four && test -s damage.txt && cat damage.txt
+          expect: |
+            pg_verifybackup: error: checksum mismatch for file "pg_hba.conf"
+            exit 1
+            backup successfully verified
+            exit 0
+            pg_verifybackup: error: "pg_hba.conf" has size 0 on disk but size 5721 in the manifest
+            pg_verifybackup: error: "pg_hba.conf" is present in the manifest but not on disk
+            pg_verifybackup: error: "extra.txt" is present on disk but not in the manifest
+            backup successfully verified
+            exit 0
+            backup successfully verified
+        - name: "Summarization and the backup it makes possible"
+          run: cd /home/learner/lab/exam-cl/four && test -s incr.txt && cat incr.txt
+          expect: |
+            summarize_wal|on||sighup
+            wal_summary_keep_time|14400|min|sighup
+            1
+            p/pg_wal/summaries
+            exit 0
+            INCREMENTAL FROM LSN: <a position>
+            INCREMENTAL FROM TLI: 1
+            incremental base smaller yes
+            untouched placeholder bytes 12
+            backup successfully verified
+            exit 1
+            FATAL:  this is an incremental backup, not a data directory
+            HINT:  Use pg_combinebackup to reconstruct a valid data directory.
+        - name: "The reconstruction and the chains it refuses"
+          run: cd /home/learner/lab/exam-cl/four && test -s combine.txt && cat combine.txt
+          expect: |
+            pg_combinebackup: read server version 18 from file "inc/PG_VERSION"
+            pg_combinebackup: system identifier is <the identifier>
+            plan lines 1021
+            976 copy
+            27 create
+            1 generate
+            4 have
+            2 reconstruct
+            1 recursively
+            pg_combinebackup: would reconstruct "comb/base/5/<a filenode>" (168 blocks, checksum CRC32C)
+            pg_combinebackup: would have read 165 blocks from "bk/base/5/<a filenode>"
+            pg_combinebackup: would have read 3 blocks from "inc/base/5/INCREMENTAL.<a filenode>"
+            pg_combinebackup: would reconstruct "comb/base/5/<a filenode>" (57 blocks, checksum CRC32C)
+            pg_combinebackup: would have read 56 blocks from "bk/base/5/<a filenode>"
+            pg_combinebackup: would have read 1 blocks from "inc/base/5/INCREMENTAL.<a filenode>"
+            exit 0
+            backup successfully verified
+            pg_combinebackup: error: backup at "inc" is an incremental backup, but the first backup should be a full backup
+            exit 1
+            pg_combinebackup: error: backup at "bk" is a full backup, but only the first backup should be a full backup
+            exit 1
+            pg_combinebackup: error: directory "comb" exists but is not empty
+            exit 1
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-cl/four
+        rm -f manifest.txt damage.txt incr.txt combine.txt d1.txt hba.orig hba.moved e1.txt st.txt p.log i.log window.sql
+        if [ -f p/postmaster.pid ]; then pg_ctl -D p -m immediate stop > /dev/null 2>&1; fi
+        rm -rf p bk inc inc2 comb c2
+        initdb -D p -U learner --locale=C --encoding=UTF8 --no-sync > /dev/null 2>&1
+        printf '%s\n' "autovacuum = off" "port = 6122" "unix_socket_directories = '/home/learner/lab/exam-cl/four'" "listen_addresses = ''" "log_line_prefix = ''" "checkpoint_timeout = 1h" "max_wal_size = 4GB" "summarize_wal = on" >> p/postgresql.conf
+        pg_ctl -D p -l p.log start > /dev/null
+        timeout 60 sh -c 'until pg_isready -q -h /home/learner/lab/exam-cl/four -p 6122; do sleep 1; done'
+        psql -w -X -h /home/learner/lab/exam-cl/four -p 6122 -d postgres -q -c "create table t1 (a int primary key, b text)" -c "insert into t1 select i, md5(i::text) from generate_series(1, 20000) i" -c "create table t2 (a int primary key, b text)" -c "insert into t2 select i, md5(i::text) from generate_series(1, 20000) i" -c "checkpoint"
+        pg_basebackup -h /home/learner/lab/exam-cl/four -p 6122 -D bk -X stream; echo "exit $?" > manifest.txt
+        python3 -c "import json; d = json.load(open('bk/backup_manifest')); print('top level', sorted(d)); print('version', d['PostgreSQL-Backup-Manifest-Version']); print('per file', sorted(d['Files'][0])); print('algorithms', sorted(set(f['Checksum-Algorithm'] for f in d['Files']))); print('wal ranges', len(d['WAL-Ranges']), sorted(d['WAL-Ranges'][0])); print('checksum length', len(d['Manifest-Checksum']))" >> manifest.txt
+        pg_verifybackup bk >> manifest.txt 2>&1
+        pg_verifybackup -q bk >> manifest.txt 2>&1; echo "exit $?" >> manifest.txt
+        cp bk/pg_hba.conf hba.orig
+        S1=$(wc -c < bk/pg_hba.conf)
+        head -c "$S1" /dev/zero | tr '\0' 'x' > bk/pg_hba.conf
+        pg_verifybackup bk > damage.txt 2>&1; echo "exit $?" >> damage.txt
+        pg_verifybackup -s bk >> damage.txt 2>&1; echo "exit $?" >> damage.txt
+        cp hba.orig bk/pg_hba.conf
+        printf '' > bk/pg_hba.conf
+        pg_verifybackup bk >> damage.txt 2>&1
+        cp hba.orig bk/pg_hba.conf
+        mv bk/pg_hba.conf hba.moved
+        pg_verifybackup bk >> damage.txt 2>&1
+        mv hba.moved bk/pg_hba.conf
+        printf 'hello\n' > bk/extra.txt
+        pg_verifybackup bk >> damage.txt 2>&1
+        pg_verifybackup -i extra.txt bk >> damage.txt 2>&1; echo "exit $?" >> damage.txt
+        rm -f bk/extra.txt
+        pg_verifybackup bk >> damage.txt 2>&1
+        psql -w -X -h /home/learner/lab/exam-cl/four -p 6122 -d postgres -tAc "select name, setting, unit, context from pg_settings where name in ('summarize_wal', 'wal_summary_keep_time') order by 1" > incr.txt
+        psql -w -X -h /home/learner/lab/exam-cl/four -p 6122 -d postgres -tAc "select count(*) from pg_stat_activity where backend_type = 'walsummarizer'" >> incr.txt
+        ls -d p/pg_wal/summaries >> incr.txt
+        P1=$(psql -w -X -h /home/learner/lab/exam-cl/four -p 6122 -d postgres -tAc "select pg_current_wal_insert_lsn()")
+        printf '%s\n' "select count(*) from pg_available_wal_summaries() where end_lsn > '$P1'" > window.sql
+        psql -w -X -h /home/learner/lab/exam-cl/four -p 6122 -d postgres -q -c "update t1 set b = upper(b) where a <= 50" -c "checkpoint"
+        timeout 90 sh -c 'until [ "$(psql -w -X -h /home/learner/lab/exam-cl/four -p 6122 -d postgres -tAf window.sql)" -ge 1 ]; do sleep 1; done'
+        pg_basebackup -h /home/learner/lab/exam-cl/four -p 6122 -D inc -X stream -i bk/backup_manifest; echo "exit $?" >> incr.txt
+        grep -E "^INCREMENTAL" inc/backup_label | sed -E 's|0/[0-9A-F]+|<a position>|' >> incr.txt
+        echo "incremental base smaller $([ "$(du -sk inc/base | cut -f1)" -lt "$(du -sk bk/base | cut -f1)" ] && echo yes || echo no)" >> incr.txt
+        F1=$(psql -w -X -h /home/learner/lab/exam-cl/four -p 6122 -d postgres -tAc "select relfilenode from pg_class where relname = 't2'")
+        echo "untouched placeholder bytes $(stat -c %s "$(find inc/base -name "INCREMENTAL.$F1" | head -1)")" >> incr.txt
+        pg_verifybackup inc >> incr.txt 2>&1
+        cp -a inc inc2
+        pg_ctl -D inc2 -o "-p 6123 -k /home/learner/lab/exam-cl/four" -l i.log start > /dev/null 2>&1; echo "exit $?" >> incr.txt
+        grep -E "^(FATAL|HINT)" i.log >> incr.txt
+        pg_combinebackup -o comb -n -d bk inc > d1.txt 2>&1
+        grep -E "read server version|system identifier" d1.txt | sed -E 's|is [0-9]+|is <the identifier>|' > combine.txt
+        echo "plan lines $(wc -l < d1.txt)" >> combine.txt
+        grep "would" d1.txt | awk '{print $3}' | sort | uniq -c | sed -E 's|^ +||' >> combine.txt
+        grep -E "would reconstruct|would have read" d1.txt | sed -E 's|INCREMENTAL\.[0-9]+|INCREMENTAL.<a filenode>|g; s|/[0-9]+"|/<a filenode>"|g' >> combine.txt
+        pg_combinebackup -o comb bk inc >> combine.txt 2>&1; echo "exit $?" >> combine.txt
+        pg_verifybackup comb >> combine.txt 2>&1
+        pg_combinebackup -o c2 inc >> combine.txt 2>&1; echo "exit $?" >> combine.txt
+        pg_combinebackup -o c2 bk bk >> combine.txt 2>&1; echo "exit $?" >> combine.txt
+        pg_combinebackup -o comb bk inc >> combine.txt 2>&1; echo "exit $?" >> combine.txt
+        pg_ctl -D p -m fast stop > /dev/null
