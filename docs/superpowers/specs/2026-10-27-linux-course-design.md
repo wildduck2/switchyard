@@ -246,12 +246,12 @@ installs into the node, and the lab machine finds it there.
 | `linux-lab` | every module with a lesson in the lab machine | systemd, `systemd-container`, D-Bus, `libpam-systemd`, `cron`, `anacron`, `at`, `rsyslog`, `logrotate`, chrony, the OpenSSH server, and `lab` |
 | `linux-system` | modules of The system, Storage and Security that use them | sysstat, fio, gdb, strace, the build tools (`gcc`, `make`, `libc6-dev` and the rest, without `build-essential`, which pulls in `coreutils-from-uutils` in place of the base's GNU coreutils), `rpm`, Xvfb with `xauth` and `x11-apps`, `xorriso`, `restic`, CUPS, AIDE, Suricata |
 | `linux-net` | the Networking modules and the ones after them | `tcpdump`, `tshark`, `ethtool`, `traceroute`, `tracepath`, `arping`, `mtr`, `nmap`, `ncat`, `socat`, `iperf3`, `iptraf-ng`, `telnet`, nftables, iptables, `conntrack`, `ipvsadm`, ulogd2, `wireguard-tools`, `ipcalc`, FRR, NetworkManager, netplan, `ifupdown`, `net-tools`, `bridge-utils`, `ndisc6`; and systemd, D-Bus, cron, logrotate and `lsof`, which they need |
-| `linux-services` | Network services, Securing networks, the capstone | BIND, Unbound, Kea, dnsmasq, radvd, Apache, nginx, HAProxy, Squid, Samba, the NFS server and autofs, vsftpd, Pure-FTPd, Postfix, Dovecot with Pigeonhole, OpenLDAP and SSSD, OpenVPN with easy-rsa, strongSwan, certbot with a local ACME server, fail2ban, ufw, firewalld |
+| `linux-services` | Network services, Securing networks, the capstone | BIND, Unbound, Kea, dnsmasq, radvd, Apache, nginx, HAProxy, Squid, Samba, the NFS server and autofs, vsftpd, Pure-FTPd (downloaded only, as it conflicts with vsftpd), Postfix, Dovecot with Pigeonhole, OpenLDAP and SSSD, OpenVPN with easy-rsa, strongSwan, certbot with a local ACME server, fail2ban, ufw, firewalld |
 | `linux-vm` | every module with a lesson in the VM | QEMU and the guest images, above |
 
-`linux-services` is the largest. If it is slow to install on first use, it is split by module
-(§10). The add-ons do not exist yet, and the compiler rejects an add-on name the repository does not
-have, so the outline names none: each module's `sandbox:` line gains its add-ons as they are built.
+`linux-services` is the largest, at 311 MB installed (§10), so it is not split. The add-ons do not
+exist yet, and the compiler rejects an add-on name the repository does not have, so the outline
+names none: each module's `sandbox:` line gains its add-ons as they are built.
 
 Each package is proved first with `apt -s` in a node. A `Remv` line means the install would swap
 something in the base, such as coreutils, and that package does not go in. A package whose install
@@ -562,14 +562,36 @@ exclusion groups are in §4.
   `--init`, which is left out. The other 73 were the Git add-on's and those of systemd, `adduser`,
   GnuPG, OpenSSH, `patch`, `ucf` and a Perl packaging helper, which the base no longer installs. `linux-shell` adds 36, `adduser` among
   them, and makes `awk` gawk and `vi` Vim.
-- **Which packages Ubuntu 26.04 still has**, proved with `apt -s` against the pinned snapshot:
-  ISC `dhcpd` beside Kea, `xinetd`, TCP wrappers (`tcpd`, libwrap), Pure-FTPd, `ntpdate` (or
-  ntpsec's), `lsdev` (procinfo), `iotop-c`, `iptraf-ng`, `syslinux`, `isolinux` and `pxelinux`,
-  `grub-pc`, `dracut`, `kdump-tools`, `targetcli-fb` or `tgt`, `bpftrace`, `linux-tools` for the
-  VM's kernel, `tshark`, Suricata, AIDE and pebble. Anything missing is taught from configuration
-  and from output captured where it still runs, as §2 says. `linux-net`'s were proved on
-  2026-10-30, with no `Remv` line; `wireless-tools` (`iwconfig`, `iwlist`) is gone from 26.04, so
-  the wireless lesson needs another source for the two.
+- **Which packages Ubuntu 26.04 still has, done on 2026-10-31.** Read from the pinned snapshot's
+  indexes for amd64 and arm64 (`resolute`, `-updates` and `-security`, main and universe). All
+  are there but `ntpdate`, whose place `ntpsec-ntpdate` takes: ISC `dhcpd` (`isc-dhcp-server`
+  4.4.3-P1) beside Kea 3.0.3, `xinetd`, TCP wrappers (`tcpd` and `libwrap0` 7.6.q), Pure-FTPd
+  1.0.50, `lsdev` (procinfo), `iotop-c`, `iptraf-ng`, `dracut`, `kdump-tools`, `targetcli-fb` and
+  `tgt`, `bpftrace` 0.25, `linux-tools-generic` (7.0.0-38) for the VM's kernel, `tshark` 4.6,
+  Suricata 8.0, AIDE 0.19 and pebble 2.6. `syslinux` and `grub-pc` are amd64 only; `isolinux`,
+  `pxelinux` and `syslinux-common` are on both. Anything missing is taught from configuration and
+  from output captured where it still runs, as §2 says. `linux-net`'s were proved on 2026-10-30,
+  with no `Remv` line; `wireless-tools` (`iwconfig`, `iwlist`) is gone from 26.04, so the wireless
+  lesson needs another source for the two. `linux-services`'s packages, Pure-FTPd aside, simulate
+  in a node with `linux-shell` as 182 packages and 310 MB, with no `Remv` line; on the bare base
+  they install as 185 packages, 70.7 MB to download and 311 MB on disk. Pure-FTPd conflicts with
+  every other `ftp-server`, vsftpd among them, so `linux-services` only downloads it to
+  `/srv/pure-ftpd`, with what it needs that the node lacks (`pure-ftpd-common`, `openbsd-inetd`,
+  `update-inetd` and `tcpd`, 362 KB), and its lesson installs it in the lab machine in vsftpd's
+  place.
+- **`linux-services` in the lab machine, done on 2026-10-31.** In a node with `linux-shell`,
+  `linux-lab` and `linux-services`, each server was started alone in the lab machine with
+  `systemctl start`, read, and stopped: BIND (`named`), Unbound, dnsmasq, Kea's DHCPv4 and DHCPv6
+  servers, radvd, Apache, nginx, HAProxy, Squid, `smbd`, the NFS server, autofs, vsftpd, Postfix,
+  Dovecot, slapd, SSSD, OpenVPN, strongSwan, fail2ban, ufw, firewalld and certbot's timer start
+  and stop with no failed unit, and so does Pure-FTPd once installed from `/srv/pure-ftpd`.
+  Postfix, SSSD and radvd were given a minimal configuration first, as their lessons will write:
+  Postfix is left unconfigured, and SSSD and radvd ship none. Three findings for the lessons:
+  `nmbd` is skipped by its unit's own check, since Samba as installed has `disable netbios = yes`,
+  which the NetBIOS lesson turns off; fail2ban's stop fails when it comes before the server has
+  made its socket, so a check waits for `fail2ban-client ping`; and firewalld fails to start with
+  its IPv6 reverse-path filter on, whose rule needs `fib` in the inet family, so `linux-services`
+  sets `IPv6_rpfilter=no` and the firewalld lesson says why.
 - **What the node's kernel has, done on 2026-10-30.** Read from `/proc/config.gz` (6.12.76-linuxkit
   on aarch64, with no `/lib/modules`, so only what is built in) and tried in a network namespace of
   the node. Present: the TBF, HTB, SFQ, PRIO, HFSC, RED, netem and ingress qdiscs; the u32, fw,
@@ -601,9 +623,14 @@ exclusion groups are in §4.
   bound in from the node, takes ACLs in the machine too. A lab task that needs an ACL works in
   `~/lab`.
 - **Add-on sizes.** Each is measured when it is built, and none may be larger than the SQL add-on,
-  about 1.5 GB on disk. One that is gets split by module, `linux-services` first.
-- **`pebble` is already in the image** at `/usr/bin/pebble`, owned by no package. Find which build
-  step put it there before the TLS module relies on it.
+  about 1.5 GB on disk. One that is gets split by module. `linux-services`, the largest, is 311 MB,
+  so none is split.
+- **`pebble` in the image, found on 2026-10-31.** `/usr/bin/pebble`, owned by no package, is
+  Canonical's Pebble service manager, not Let's Encrypt's ACME test server. No step of the profile
+  puts it there: the pinned `ubuntu:26.04` image is built with rockcraft, and its second layer is
+  a rock's control layer, which brings it. Ubuntu's `pebble` package (2.6.0, universe) is the ACME
+  server, and dpkg writes it over the unowned file, so `linux-services` keeps the image's copy and
+  puts it back when it comes off. The TLS lessons use the package's.
 - **Build order.** The shell and scripting parts (10 modules, 77 lessons) need `linux-shell` and
   Bash in the terminal; their accounts, cron and logging lessons also need the lab machine, so the
   first spike comes before them. The VM modules wait for the second spike. The plan sets the rest.

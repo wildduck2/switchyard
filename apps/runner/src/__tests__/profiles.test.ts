@@ -450,6 +450,7 @@ it("writes every add-on's scripts as plain sh and its settings as JSON, and the 
     "linux-lab",
     "linux-logins",
     "linux-net",
+    "linux-services",
     "linux-shell",
     "linux-system",
     "rust",
@@ -862,13 +863,240 @@ esac`,
   }
 })
 
-it("keeps what systemd's install changes in one copy that linux-lab, linux-net and Docker's tools share, taken by whichever brings systemd and put back by whichever takes it off", () => {
+it("gives the network services modules their servers in linux-services, with the packages of other add-ons that they need, answers Postfix's, slapd's and Samba's questions before the install, and keeps the image's own pebble", () => {
+  const addons = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons
+  const [services, net] = ["linux-services", "linux-net"].map((n) => addons.find((a) => a.addon.name === n)?.addon)
+  const flat = (script = "") =>
+    script
+      .split("\\\n")
+      .join("")
+      .split("\n")
+      .map((l) => l.trim().split(/\s+/).join(" "))
+  const [install, remove] = [flat(services?.install), flat(services?.remove)]
+  const mine = (remove.find((l) => l.startsWith('mine="'))?.slice(6, -1) ?? "").split(" ")
+  for (const p of [
+    "bind9",
+    "unbound",
+    "dnsmasq",
+    "kea-dhcp4-server",
+    "kea-dhcp6-server",
+    "radvd",
+    "apache2",
+    "nginx",
+    "haproxy",
+    "squid",
+    "samba",
+    "nfs-kernel-server",
+    "autofs",
+    "vsftpd",
+    "postfix",
+    "dovecot-imapd",
+    "dovecot-sieve",
+    "slapd",
+    "sssd-ldap",
+    "openvpn",
+    "easy-rsa",
+    "strongswan-swanctl",
+    "certbot",
+    "pebble",
+    "fail2ban",
+    "ufw",
+    "firewalld",
+  ])
+    expect(mine).toContain(p)
+  // Pure-FTPd conflicts with every other ftp-server, vsftpd among them: only downloaded, for its
+  // lesson to install in the lab machine
+  expect(mine).not.toContain("pure-ftpd")
+  // what they need of the packages other add-ons ask for: named here too, the packages helper
+  // leaves them while this add-on is on, where those add-ons' removes would have purged them and
+  // taken these with them. firewalld's polkitd needs a logind, libpam-systemd; ufw iptables; and
+  // apache2 its apache2-utils, which Docker's tools ask for
+  for (const p of ["systemd", "dbus", "libpam-systemd", "cron", "logrotate", "iptables", "apache2-utils"]) expect(mine).toContain(p)
+  expect(install).toContainEqual(`packages install ${mine.join(" ")}`)
+  const at = install.findIndex((l) => l.startsWith("packages install "))
+  // Postfix is left unconfigured, which would otherwise write the node's name into main.cf, and
+  // slapd makes the lab's directory, dc=lab,dc=test, whose purge takes its database
+  const seed = install.findIndex((l) => l.endsWith("| debconf-set-selections"))
+  const seeds = install[seed] ?? ""
+  for (const q of [
+    "'postfix postfix/main_mailer_type select No configuration'",
+    "'slapd slapd/domain string lab.test'",
+    "'slapd slapd/purge_database boolean true'",
+    "'samba-common samba-common/dhcp boolean false'",
+  ])
+    expect(seeds).toContain(q)
+  expect([seed > -1, seed < at]).toEqual([true, true])
+  // the image's /usr/bin/pebble is Canonical's service manager, from the rock layer of the Ubuntu
+  // image, which no package owns, so dpkg writes the ACME server over it: kept before, put back after
+  const keep = install.indexOf("if [ -f /usr/bin/pebble ] && ! dpkg -S /usr/bin/pebble >/dev/null 2>&1; then cp -p /usr/bin/pebble $s/pebble; fi")
+  expect([keep > -1, keep < at]).toEqual([true, true])
+  const back = remove.indexOf("if [ -f $s/pebble ] && [ ! -e /usr/bin/pebble ]; then cp -p $s/pebble /usr/bin/pebble; fi")
+  expect(back).toBeGreaterThan(remove.findIndex((l) => l.startsWith("packages remove ")))
+  // linux-net's block, which leaves iptables to apt beside Docker's held docker-ce
+  const block = (script = "") => {
+    const from = script.indexOf("\nstate=${SANDBOX_PACKAGES_STATE:-/var/lib/sandbox/packages}\n")
+    return from < 0 ? "" : script.slice(from + 1, script.indexOf("packages remove $going", from) + "packages remove $going".length)
+  }
+  expect(block(services?.remove)).not.toBe("")
+  expect(block(services?.remove)).toBe(block(net?.remove))
+})
+
+it("purges the systemd-sysv that firewalld's logind pulls in before linux-services' packages, unless an add-on still on asked for what that takes, or a package installed by hand needs it", () => {
+  const remove = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons.find((a) => a.addon.name === "linux-services")?.addon.remove ?? ""
+  const mine = remove.slice(0, remove.indexOf("\n", remove.indexOf('mine="')))
+  const from = remove.indexOf(`if [ "$(dpkg-query -W -f='\${db:Status-Status}' systemd-sysv 2>/dev/null)" = installed ]; then`)
+  const to = remove.indexOf("\nfi\n", from) + 4
+  expect([from > -1, from < remove.indexOf("\nstate=${SANDBOX_PACKAGES_STATE:-/var/lib/sandbox/packages}\n")]).toEqual([true, true])
+  const run = (claims: Record<string, string>, purges: string, auto: string) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sy-services-"))
+    try {
+      const bin = path.join(dir, "bin")
+      const state = path.join(dir, "packages")
+      fs.mkdirSync(bin)
+      fs.mkdirSync(state)
+      for (const [a, ps] of Object.entries(claims)) fs.writeFileSync(path.join(state, a), ps)
+      const stub = (name: string, body: string) => fs.writeFileSync(path.join(bin, name), `#!/bin/sh\necho "${name} $*" >>"$LOG"\n${body}\n`, { mode: 0o755 })
+      // the purge took libpam-systemd and firewalld, when it ran
+      stub(
+        "dpkg-query",
+        `case "$*" in *" systemd-sysv") echo installed ;; *) printf 'libpam-systemd not-installed\\nfirewalld not-installed\\nbind9 installed\\n' ;; esac`,
+      )
+      stub("apt-get", `if [ "$*" = "-s purge systemd-sysv" ]; then printf '${purges}'; fi`)
+      stub("apt-mark", `if [ "$1" = showauto ]; then printf '${auto}'; fi`)
+      const log = path.join(dir, "log")
+      const r = Bun.spawnSync(["sh", "-c", `${mine}\n${remove.slice(from, to)}\necho "mine:$mine"`], {
+        env: { PATH: `${bin}:${process.env.PATH}`, LOG: log, SANDBOX_PACKAGES_STATE: state, SANDBOX_CACHE: "/var/cache/switchyard/linux-services" },
+        stdout: "pipe",
+        stderr: "pipe",
+      })
+      const purged = fs
+        .readFileSync(log, "utf8")
+        .split("\n")
+        .filter((c) => c.startsWith("apt-get purge "))
+      const left = r.stdout
+        .toString()
+        .split("\n")
+        .find((l) => l.startsWith("mine:"))
+      return `${r.exitCode} ${purged.join("; ")} ${r.stderr.toString().trim()} ${left === `mine:${full}` ? "mine as it was" : left}`.trim()
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  }
+  const full = mine.slice(6, -1)
+  const purges = "Purg systemd-sysv [259]\\nPurg libpam-systemd [259]\\nPurg polkitd [127]\\nPurg firewalld [2.3.1]\\n"
+  const auto = "systemd-sysv\\npolkitd\\npython3-firewall\\n"
+  // alone: what goes is its own, or what apt pulled in for it, and the rest of the remove asks apt
+  // only about the ones still installed, as apt knows nothing of a package it purged
+  expect(run({ "linux-services": "firewalld\nlibpam-systemd\n" }, purges, auto)).toBe("0 apt-get purge -y -q --allow-remove-essential systemd-sysv  mine:bind9")
+  // linux-lab, still on, asked for libpam-systemd for the shell lab opens
+  expect(run({ "linux-services": "firewalld\nlibpam-systemd\n", "linux-lab": "systemd\nlibpam-systemd\n" }, purges, auto)).toBe(
+    "0  Leaving systemd-sysv: purging it would take libpam-systemd mine as it was",
+  )
+  // a package installed by hand, which no add-on asked for, needs the logind too
+  expect(run({ "linux-services": "firewalld\nlibpam-systemd\n" }, `${purges}Purg gdm3 [49]\\n`, auto)).toBe(
+    "0  Leaving systemd-sysv: purging it would take gdm3 mine as it was",
+  )
+})
+
+it("takes off the permission overrides linux-services' installs made, Dovecot's and Kea's, once their purges took the paths and before the accounts they name go", () => {
+  const services = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons.find((a) => a.addon.name === "linux-services")?.addon
+  const [install, remove] = [services?.install ?? "", services?.remove ?? ""]
+  // dpkg's list as it is before the installs, kept beside the copy of the accounts
+  const keep = install.indexOf("\n  dpkg-statoverride --list >$s/statoverride || :\n")
+  expect([keep > install.indexOf("if [ ! -d $s ]; then"), keep < install.indexOf("packages install ")]).toEqual([true, true])
+  // dpkg stops on an override for an account that is gone, as Kea's _kea is once userdel runs
+  const from = remove.indexOf("dpkg-statoverride --list | while read -r u g m p; do")
+  const to = remove.indexOf("\n  done\n", from) + "\n  done\n".length
+  expect([from > remove.indexOf("packages remove $going"), to < remove.indexOf('userdel "$u"')]).toEqual([true, true])
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sy-overrides-"))
+  try {
+    const bin = path.join(dir, "bin")
+    for (const d of [bin, path.join(dir, "s"), path.join(dir, "srv")]) fs.mkdirSync(d)
+    // one from before the installs, whose path is gone as well; Dovecot's and Kea's, whose purges
+    // took their paths; and one whose path is still there
+    fs.writeFileSync(path.join(dir, "s", "statoverride"), `root root 755 ${dir}/old\n`)
+    fs.writeFileSync(
+      path.join(dir, "list"),
+      [`root root 755 ${dir}/old`, `root root 700 ${dir}/etc/dovecot/private`, `_kea _kea 750 ${dir}/etc/kea`, `root root 750 ${dir}/srv`, ""].join("\n"),
+    )
+    fs.writeFileSync(path.join(bin, "dpkg-statoverride"), `#!/bin/sh\nif [ "$1" = --list ]; then cat "$LIST"; else echo "$*" >>"$LOG"; fi\n`, { mode: 0o755 })
+    const log = path.join(dir, "log")
+    const r = Bun.spawnSync(["sh", "-ec", `s=${dir}/s\n${remove.slice(from, to)}`], {
+      env: { PATH: `${bin}:${process.env.PATH}`, LIST: path.join(dir, "list"), LOG: log },
+      stdout: "pipe",
+      stderr: "pipe",
+    })
+    expect(`${r.exitCode} ${r.stderr.toString()}`).toBe("0 ")
+    expect(fs.readFileSync(log, "utf8")).toBe(`--remove ${dir}/etc/dovecot/private\n--remove ${dir}/etc/kea\n`)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+it("downloads Pure-FTPd, which conflicts with vsftpd, with what it needs that the node lacks, to /srv/pure-ftpd for its lesson to install in the lab machine, and deletes them with linux-services", () => {
+  const services = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons.find((a) => a.addon.name === "linux-services")?.addon
+  const [install, remove] = [services?.install ?? "", services?.remove ?? ""]
+  const from = install.indexOf("\no=")
+  const to = install.indexOf("download -q $need)", from) + "download -q $need)".length
+  expect([from > install.indexOf("packages install "), to > from + "download -q $need)".length]).toEqual([true, true])
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sy-pure-ftpd-")))
+  try {
+    const bin = path.join(dir, "bin")
+    fs.mkdirSync(bin)
+    fs.mkdirSync(path.join(dir, "srv", "pure-ftpd"), { recursive: true })
+    fs.writeFileSync(path.join(dir, "srv", "pure-ftpd", "old.deb"), "")
+    // apt in the node, with linux-services on, would take vsftpd off for it
+    const sim =
+      "Remv vsftpd [3.0.5-0ubuntu5]\\nInst openbsd-inetd (0.20221205-3 Ubuntu:26.04/resolute [arm64])\\nInst pure-ftpd-common (1.0.50-2.2build4 Ubuntu:26.04/resolute [all])\\nInst pure-ftpd (1.0.50-2.2build4 Ubuntu:26.04/resolute [arm64])\\nConf openbsd-inetd (0.20221205-3 Ubuntu:26.04/resolute [arm64])\\n"
+    fs.writeFileSync(path.join(bin, "apt-get"), `#!/bin/sh\necho "$PWD $*" >>"$LOG"\ncase "$*" in *" -s install "*) printf '${sim}' ;; esac\n`, { mode: 0o755 })
+    const log = path.join(dir, "log")
+    const r = Bun.spawnSync(["sh", "-ec", install.slice(from + 1, to).replaceAll("/srv/", `${dir}/srv/`)], {
+      cwd: dir,
+      env: { PATH: `${bin}:${process.env.PATH}`, LOG: log, SANDBOX_CACHE: `${dir}/cache` },
+      stdout: "pipe",
+      stderr: "pipe",
+    })
+    expect(`${r.exitCode} ${r.stderr.toString()}`).toBe("0 ")
+    const o = `-o Dir::Cache::archives=${dir}/cache/apt/ -o Dir::State::Lists=${dir}/cache/lists/`
+    expect(fs.readFileSync(log, "utf8").split("\n")).toEqual([
+      `${dir} ${o} -s install --no-install-recommends pure-ftpd`,
+      `${dir}/srv/pure-ftpd ${o} download -q openbsd-inetd pure-ftpd-common pure-ftpd`,
+      "",
+    ])
+    // a download from an earlier install is gone
+    expect(fs.readdirSync(path.join(dir, "srv", "pure-ftpd"))).toEqual([])
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+  expect(remove.split("\n")).toContain("rm -rf /srv/pure-ftpd")
+})
+
+it("turns off firewalld's IPv6 reverse-path filter after the install, whose rule needs nftables' fib in the inet family, which the node's kernel lacks", () => {
+  const install = (get(loadProfiles(findRoot(import.meta.dir)), "linux").addons.find((a) => a.addon.name === "linux-services")?.addon.install ?? "").split("\n")
+  // GNU sed's -i, the node's: the purge takes the edited conffile as it takes the stock one
+  const off = install.indexOf("sed -i 's/^IPv6_rpfilter=.*/IPv6_rpfilter=no/' /etc/firewalld/firewalld.conf")
+  expect(off).toBeGreaterThan(install.findIndex((l) => l.startsWith("packages install ")))
+})
+
+it("deletes what linux-services' packages' scripts leave behind once those packages are gone: slapd's dump of the lab's directory, nginx's welcome page, and Dovecot's and the XML catalog's emptied folders", () => {
+  const remove = (get(loadProfiles(findRoot(import.meta.dir)), "linux").addons.find((a) => a.addon.name === "linux-services")?.addon.remove ?? "").split("\n")
+  const purge = remove.findIndex((l) => l.startsWith("packages remove "))
+  const dump = remove.indexOf(`if [ "$(dpkg-query -W -f='\${db:Status-Status}' slapd 2>/dev/null)" != installed ]; then rm -rf /var/backups/slapd-*; fi`)
+  const page = remove.indexOf(`if [ "$(dpkg-query -W -f='\${db:Status-Status}' nginx-common 2>/dev/null)" != installed ]; then`)
+  const folders = remove.indexOf("rmdir /etc/dovecot/conf.d /etc/dovecot 2>/dev/null || :")
+  // xml-core's, which polkitd also owns: purged before polkitd, it finds polkitd's catalog still there
+  const catalogs = remove.indexOf("rmdir /etc/xml 2>/dev/null || :")
+  for (const at of [dump, page, folders, catalogs]) expect(at).toBeGreaterThan(purge)
+  expect(remove.slice(page + 1, page + 4)).toEqual(["  rm -f /var/www/html/index.nginx-debian.html", "  rmdir /var/www/html /var/www 2>/dev/null || :", "fi"])
+})
+
+it("keeps what systemd's install changes in one copy that linux-lab, linux-net, linux-services and Docker's tools share, taken by whichever brings systemd and put back by whichever takes it off", () => {
   const addons = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons
   const block = (script: string) => {
     const at = script.indexOf("y=/var/lib/sandbox/systemd\n")
     return at < 0 ? "" : script.slice(at, script.indexOf("\nfi\n", at) + 4)
   }
-  const [lab, net, tools] = ["linux-lab", "linux-net", "docker-tools"].map((n) => addons.find((a) => a.addon.name === n)?.addon)
+  const [lab, net, tools, services] = ["linux-lab", "linux-net", "docker-tools", "linux-services"].map((n) => addons.find((a) => a.addon.name === n)?.addon)
   const [save, restore] = [block(lab?.install ?? ""), block(lab?.remove ?? "")]
   // taken only while systemd is not on yet, and put back only once it is gone
   expect(save).toContain(`if [ ! -d $y ] && [ "$(dpkg-query -W -f='\${db:Status-Status}' systemd 2>/dev/null)" != installed ]; then`)
@@ -876,32 +1104,32 @@ it("keeps what systemd's install changes in one copy that linux-lab, linux-net a
   expect(restore).toContain(`if [ -d $y ] && [ "$(dpkg-query -W -f='\${db:Status-Status}' systemd 2>/dev/null)" != installed ]; then`)
   expect(restore).toContain("tar -C / -xpf $y/changed.tar")
   expect(restore).toContain("rm -rf $y")
-  // the same in all three: a copy of its own, taken after another add-on's systemd, put back that
+  // the same in all four: a copy of its own, taken after another add-on's systemd, put back that
   // systemd's changes, and one discarded while another kept systemd on was lost. Docker's tools
-  // bring systemd with tcpdump and the OpenSSH server
-  for (const a of [net, tools]) {
+  // bring systemd with tcpdump and the OpenSSH server, linux-services with nearly every server
+  for (const a of [net, tools, services]) {
     expect(block(a?.install ?? "")).toBe(save)
     expect(block(a?.remove ?? "")).toBe(restore)
   }
   expect(lab?.install).not.toContain("$s/changed")
   // the copy comes before the packages, and goes back after them
-  for (const a of [lab, net, tools]) {
+  for (const a of [lab, net, tools, services]) {
     expect(a?.install.indexOf(save)).toBeLessThan(a?.install.indexOf("packages install ") ?? -1)
     expect(a?.remove.indexOf(restore)).toBeGreaterThan(a?.remove.indexOf("packages remove ") ?? -1)
   }
 })
 
-it("deletes the accounts linux-lab, linux-net, linux-system and Docker's tools made in one way, and hands one still in use to the others on, for the last of them to delete", () => {
+it("deletes the accounts linux-lab, linux-net, linux-services, linux-system and Docker's tools made in one way, and hands one still in use to the others on, for the last of them to delete", () => {
   const addons = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons
   const block = (n: string) => {
     const remove = addons.find((a) => a.addon.name === n)?.addon.remove ?? ""
     const at = remove.indexOf("  used=$({\n")
     return at < 0 ? "" : remove.slice(at, remove.indexOf("  rm -rf $s\n", at))
   }
-  const [lab, net, system, tools] = ["linux-lab", "linux-net", "linux-system", "docker-tools"].map(block)
+  const [lab, net, services, system, tools] = ["linux-lab", "linux-net", "linux-services", "linux-system", "docker-tools"].map(block)
   expect(lab).not.toBe("")
-  // the same in all four: each comes off while the others may keep what it made in use
-  expect([net === lab, system === lab, tools === lab]).toEqual([true, true, true])
+  // the same in all five: each comes off while the others may keep what it made in use
+  expect([net === lab, services === lab, system === lab, tools === lab]).toEqual([true, true, true, true])
   // an account a package still on declares for systemd-sysusers stays, as systemd's and D-Bus's do
   // while the other of linux-lab and linux-net keeps them
   expect(lab).toContain(`awk '$1 ~ /^u/ { print "u " $2; print "g " $2 } $1 == "g" { print "g " $2 }' /usr/lib/sysusers.d/*.conf 2>/dev/null`)
