@@ -945,6 +945,7 @@ modules:
     part: "Networking"
     title: "Network troubleshooting"
     outcome: "Find why two machines cannot talk, or talk slowly, one layer at a time."
+    sandbox: { addons: [linux-net] }
     lessons:
       - id: a-troubleshooting-method
         title: "A troubleshooting method"
@@ -966,10 +967,10 @@ modules:
         objective: "Find hosts and open ports with `nmap`, tell open, closed and filtered apart, and identify the services behind them."
       - id: name-resolution-failures
         title: "Name resolution failures"
-        objective: "Tell a resolver failure from a missing record, a wrong `/etc/hosts` entry and a broken `nsswitch.conf` with `getent`, `dig` and `resolvectl`."
+        objective: "Tell a missing name from a name server that fails, refuses or does not answer, and find a wrong `/etc/hosts` entry, a broken `nsswitch.conf` and a search-list trap with `getent` and `dig`."
       - id: finding-what-is-slow
         title: "Finding what is slow"
-        objective: "Measure latency, throughput and loss with `ping`, `iperf3`, `ss` and `iptraf-ng`, and find which hop or host is slow."
+        objective: "Find the hop, the direction, the queue or the program that makes a request slow, with `ping`, `mtr`, `iperf3`, `tc -s`, `ss`, `netstat` and `iptraf-ng`."
 
   # ---------------------------------------------------------------- Network services
   - id: dns
