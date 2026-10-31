@@ -918,6 +918,7 @@ modules:
     part: "Networking"
     title: "TCP in depth and traffic control"
     outcome: "Explain how TCP behaves on a real link, tune it, and shape the traffic on an interface."
+    sandbox: { addons: [linux-net] }
     lessons:
       - id: connection-states
         title: "Connection states"
