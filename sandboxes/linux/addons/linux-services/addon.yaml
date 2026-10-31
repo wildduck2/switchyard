@@ -5,11 +5,12 @@ description: >-
   run in the lab machine: BIND, Unbound, dnsmasq and systemd-resolved for DNS, with dns-lab, which
   makes the DNS module's root and zones in a lab machine; Kea, ISC's DHCP server, relay and
   client, dhcpcd and radvd for addresses, with dhcp-lab, which makes the DHCP module's LAN,
-  clients and relay router in a lab machine; Apache, nginx, HAProxy and Squid for the web; Samba,
+  clients and relay router in a lab machine; Apache, PHP-FPM, nginx, HAProxy and Squid for the
+  web, with web-lab, which makes the web module's clients and back ends in a lab machine; Samba,
   the NFS server, autofs and vsftpd for files; Postfix and Dovecot with Pigeonhole for mail;
   OpenLDAP and SSSD for logins; OpenVPN with easy-rsa and strongSwan for VPNs; certbot with
   Pebble, a local ACME server; and fail2ban, ufw and firewalld. None of them runs in the node: the
-  lessons start what they teach in the lab machine. About 310 MB on disk.
+  lessons start what they teach in the lab machine. About 340 MB on disk.
 install: |
   echo "Installing the DNS, DHCP, web, file, mail, directory, VPN and firewall servers"
   # Each with its own clients where the base has none: smbclient for Samba, ldap-utils for slapd.
@@ -66,7 +67,7 @@ install: |
   fi
   packages install systemd dbus libpam-systemd cron logrotate iptables apache2-utils bind9 unbound dnsmasq \
     systemd-resolved kea-dhcp4-server kea-dhcp6-server radvd isc-dhcp-server isc-dhcp-relay isc-dhcp-client \
-    dhcpcd-base apache2 nginx haproxy squid samba smbclient nfs-kernel-server autofs vsftpd postfix \
+    dhcpcd-base apache2 php-fpm nginx haproxy squid samba smbclient nfs-kernel-server autofs vsftpd postfix \
     dovecot-imapd dovecot-pop3d dovecot-lmtpd dovecot-sieve dovecot-managesieved slapd \
     ldap-utils sssd-ldap sssd-tools libnss-sss libpam-sss openvpn easy-rsa strongswan-swanctl charon-systemd \
     certbot pebble fail2ban ufw firewalld
@@ -84,7 +85,7 @@ install: |
   mkdir -p /srv/pure-ftpd
   (cd /srv/pure-ftpd && apt-get $o download -q $need)
 remove: |
-  mine="systemd dbus libpam-systemd cron logrotate iptables apache2-utils bind9 unbound dnsmasq systemd-resolved kea-dhcp4-server kea-dhcp6-server radvd isc-dhcp-server isc-dhcp-relay isc-dhcp-client dhcpcd-base apache2 nginx haproxy squid samba smbclient nfs-kernel-server autofs vsftpd postfix dovecot-imapd dovecot-pop3d dovecot-lmtpd dovecot-sieve dovecot-managesieved slapd ldap-utils sssd-ldap sssd-tools libnss-sss libpam-sss openvpn easy-rsa strongswan-swanctl charon-systemd certbot pebble fail2ban ufw firewalld"
+  mine="systemd dbus libpam-systemd cron logrotate iptables apache2-utils bind9 unbound dnsmasq systemd-resolved kea-dhcp4-server kea-dhcp6-server radvd isc-dhcp-server isc-dhcp-relay isc-dhcp-client dhcpcd-base apache2 php-fpm nginx haproxy squid samba smbclient nfs-kernel-server autofs vsftpd postfix dovecot-imapd dovecot-pop3d dovecot-lmtpd dovecot-sieve dovecot-managesieved slapd ldap-utils sssd-ldap sssd-tools libnss-sss libpam-sss openvpn easy-rsa strongswan-swanctl charon-systemd certbot pebble fail2ban ufw firewalld"
   # systemd-sysv, which libpam-systemd pulls in, is protected: apt takes it only by name and when
   # allowed to remove such a package, which the packages helper never allows, and it refuses to
   # purge systemd while it is on. It goes first, on its own, when its purge takes nothing an add-on

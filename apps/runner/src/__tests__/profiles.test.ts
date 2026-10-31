@@ -888,6 +888,9 @@ it("gives the network services modules their servers in linux-services, with the
     "isc-dhcp-client",
     "dhcpcd-base",
     "apache2",
+    // PHP's FastCGI server, for Apache's proxy_fcgi and nginx's fastcgi_pass: mod_php would switch
+    // Apache to the prefork MPM the web module teaches beside event
+    "php-fpm",
     "nginx",
     "haproxy",
     "squid",
@@ -1177,6 +1180,22 @@ it("has dhcp-lab give each client namespace a dhclient and a dhcpcd that keep th
   expect(text).toContain("env resolvconf=none")
   // an empty resolv.conf of its own, which ip netns exec puts over the machine's for the clients to write
   expect(text).toContain(": >/etc/netns/$p/resolv.conf")
+})
+
+it("gives the web module's lab machines their clients and back ends with web-lab, which refuses to run anywhere but in a machine systemd boots", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const files = l.addons.find((la) => la.addon.name === "linux-services")?.files
+  const lab = files?.find((f) => f.name === "usr/local/lib/lab/web-lab")
+  expect(lab?.mode).toBe(0o755)
+  const lines = new TextDecoder().decode(lab?.content).split("\n")
+  // in the node it would make bridges and namespaces in the node's own network, and a unit in its /etc
+  const guard = lines.findIndex((s) => s.startsWith('[ "$(cat /proc/1/comm 2>/dev/null)" = systemd ] ||'))
+  expect(guard).toBeGreaterThan(-1)
+  expect(guard).toBeLessThan(lines.findIndex((s) => /^\s*(ip|rm|systemctl|printf|cat|install|mkdir|cp|sed) /.test(s)))
+  // each back end runs in its own namespace, as a unit a lesson can stop and start again
+  expect(lines).toContain("NetworkNamespacePath=/run/netns/%i")
+  expect(lines).toContain("ExecStart=/usr/bin/python3 /usr/local/lib/lab/backend %i")
+  expect(files?.find((f) => f.name === "usr/local/lib/lab/backend")?.mode).toBe(0o755)
 })
 
 it("keeps what systemd's install changes in one copy that linux-lab, linux-net, linux-services and Docker's tools share, taken by whichever brings systemd and put back by whichever takes it off", () => {

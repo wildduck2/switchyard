@@ -1034,13 +1034,14 @@ modules:
     part: "Network services"
     title: "Web servers and proxies"
     outcome: "Serve, proxy, balance and cache HTTP with Apache, nginx, HAProxy and Squid."
+    sandbox: { addons: [linux-net, linux-lab, linux-services] }
     lessons:
       - id: http-on-the-wire
         title: "HTTP on the wire"
         objective: "Send requests by hand with `nc` and `curl -v`, and read methods, status codes, headers and redirects."
       - id: http-versions
         title: "HTTP/1.1, HTTP/2 and HTTP/3"
-        objective: "See what keep-alive, multiplexing and QUIC change, with `curl --http1.1`, `--http2` and `--http3`."
+        objective: "See what keep-alive, multiplexing and QUIC change, with `curl --http1.1` and `--http2`, and HTTP/3 with `openssl s_client -quic`."
       - id: apache
         title: "Apache"
         objective: "Serve sites from Apache's virtual hosts, by name and by address, enable modules and sites, redirect, and read its access and error logs."
