@@ -1007,6 +1007,7 @@ modules:
     part: "Network services"
     title: "DHCP and address autoconfiguration"
     outcome: "Hand out addresses and settings to a network's machines, for IPv4 and IPv6."
+    sandbox: { addons: [linux-net, linux-lab, linux-services] }
     lessons:
       - id: how-dhcp-works
         title: "How DHCP works"

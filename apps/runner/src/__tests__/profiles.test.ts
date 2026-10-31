@@ -881,6 +881,12 @@ it("gives the network services modules their servers in linux-services, with the
     "kea-dhcp4-server",
     "kea-dhcp6-server",
     "radvd",
+    // ISC's DHCP server, relay and client, which LPI names and 26.04 still has in universe, and
+    // dhcpcd, the client Ubuntu's installer uses: the DHCP module runs them beside Kea
+    "isc-dhcp-server",
+    "isc-dhcp-relay",
+    "isc-dhcp-client",
+    "dhcpcd-base",
     "apache2",
     "nginx",
     "haproxy",
@@ -1148,6 +1154,29 @@ it("has dns-lab put named's options and zones back as the package has them in bo
   }
   // the zone files the lessons write, and the copies and journals named keeps of them
   expect(lines.slice(0, zones)).toContain("rm -f /etc/bind/db.* /var/cache/bind/db.* /var/lib/bind/db.*")
+})
+
+it("gives the DHCP module's lab machines their LAN with dhcp-lab, which refuses to run anywhere but in a machine systemd boots", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const lab = l.addons.find((la) => la.addon.name === "linux-services")?.files.find((f) => f.name === "usr/local/lib/lab/dhcp-lab")
+  expect(lab?.mode).toBe(0o755)
+  const lines = new TextDecoder().decode(lab?.content).split("\n")
+  // in the node it would make a bridge and namespaces in the node's own network
+  const guard = lines.findIndex((s) => s.startsWith('[ "$(cat /proc/1/comm 2>/dev/null)" = systemd ] ||'))
+  expect(guard).toBeGreaterThan(-1)
+  expect(guard).toBeLessThan(lines.findIndex((s) => /^\s*(ip|rm|systemctl|printf|cat|install|mkdir|cp|sed) /.test(s)))
+})
+
+it("has dhcp-lab give each client namespace a dhclient and a dhcpcd that keep their DNS servers to the namespace, where the machine's would hand them to its systemd-resolved", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const lab = l.addons.find((la) => la.addon.name === "linux-services")?.files.find((f) => f.name === "usr/local/lib/lab/dhcp-lab")
+  const text = new TextDecoder().decode(lab?.content)
+  // resolved's hooks call resolvectl with the namespace's ifindex, which names another of the
+  // machine's links; dhcpcd's hook calls resolvconf, which is resolvectl too
+  expect(text).toContain("rm -f /etc/netns/$p/dhcp/dhclient-enter-hooks.d/resolved-enter /etc/netns/$p/dhcp/dhclient-exit-hooks.d/resolved")
+  expect(text).toContain("env resolvconf=none")
+  // an empty resolv.conf of its own, which ip netns exec puts over the machine's for the clients to write
+  expect(text).toContain(": >/etc/netns/$p/resolv.conf")
 })
 
 it("keeps what systemd's install changes in one copy that linux-lab, linux-net, linux-services and Docker's tools share, taken by whichever brings systemd and put back by whichever takes it off", () => {
