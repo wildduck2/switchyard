@@ -453,6 +453,7 @@ it("writes every add-on's scripts as plain sh and its settings as JSON, and the 
     "linux-services",
     "linux-shell",
     "linux-system",
+    "linux-x11",
     "rust",
     "sql",
   ])
@@ -1312,6 +1313,41 @@ it("gives the directory module's lab machines lab1's name, and lab1 a directory 
   expect(lines).toContain("olcTLSCertificateFile: /etc/ssl/lab/ldap.lab.test.chain.crt")
   expect(lines).toContain("olcTLSCertificateKeyFile: /etc/ssl/lab/ldap.lab.test.key")
   expect(lines).toContain("grep -q '^TLS_CACERT' /etc/ldap/ldap.conf || echo 'TLS_CACERT /srv/ca/root/ca.crt' >>/etc/ldap/ldap.conf")
+})
+
+it("gives the SSH module's lab machines an sshd, accounts with passwords and no penalties for each other, and lab2 inner behind it, with ssh-lab, which refuses to run anywhere but in a machine systemd boots", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const labAddon = l.addons.find((la) => la.addon.name === "linux-lab")
+  const lab = labAddon?.files.find((f) => f.name === "usr/local/lib/lab/ssh-lab")
+  expect(lab?.mode).toBe(0o755)
+  expect(labAddon?.addon.description).toContain("ssh-lab")
+  const text = new TextDecoder().decode(lab?.content)
+  const lines = text.split("\n")
+  // in the node it would start the node's own sshd and set the node's passwords
+  const guard = lines.findIndex((s) => s.startsWith('[ "$(cat /proc/1/comm 2>/dev/null)" = systemd ] ||'))
+  expect(guard).toBeGreaterThan(-1)
+  expect(guard).toBeLessThan(lines.findIndex((s) => /^\s*(printf|systemctl|useradd|chpasswd|ip|grep|case) /.test(s)))
+  // the lessons and checks fail logins on purpose: PerSourcePenalties would then turn lab1 away
+  expect(text).toContain("'PerSourcePenaltyExemptList 127.0.0.0/8,::1,10.200.0.0/16,10.201.0.1'")
+  // a password only while an account has none, so one a learner set stays
+  expect(lines).toContain("for a in learner:Lab-ssh-26 kim:Kim-ssh-26 alex:Alex-ssh-26; do")
+  expect(lines).toContain("    '!' | '!*' | '*' | '') echo \"$a\" | chpasswd ;;")
+  // inner: a namespace on lab2 with an sshd of its own, in a unit that outlives the setup
+  expect(lines).toContain("  ip -n inner addr add 10.201.0.2/24 dev eth0")
+  expect(text).toContain("systemd-run -q --unit=sshd-inner")
+  expect(text).toContain("-o HostKey=/etc/ssh/inner/ssh_host_ed25519_key")
+})
+
+it("installs xauth and the X clients for the port forwarding lesson's ssh -X, and no X server", () => {
+  const x11 = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons.find((a) => a.addon.name === "linux-x11")
+  const words = (script = "") => script.split(/\s+/)
+  for (const p of ["xauth", "x11-apps"]) {
+    expect(words(x11?.addon.install)).toContain(p)
+    expect(words(x11?.addon.remove)).toContain(p)
+  }
+  for (const p of ["xserver-xorg", "xvfb", "xserver-xorg-core"]) expect(words(x11?.addon.install)).not.toContain(p)
+  // sshd turns -X down without xauth
+  expect(x11?.addon.ready?.run).toContain("command -v xauth")
 })
 
 it("keeps what systemd's install changes in one copy that linux-lab, linux-net, linux-services and Docker's tools share, taken by whichever brings systemd and put back by whichever takes it off", () => {

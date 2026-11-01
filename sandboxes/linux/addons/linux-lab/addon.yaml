@@ -6,7 +6,8 @@ description: >-
   the journal, timers, cron and at, logging, locales, and the services a lesson starts. `lab` opens
   a shell in it as the learner and `lab run` runs a command in it as root. Installs systemd,
   systemd-nspawn, D-Bus, cron, anacron, at, rsyslog, logrotate, chrony, the OpenSSH server and
-  locales in the node, where none of them runs. About 59 MB on disk.
+  locales in the node, where none of them runs, with ssh-lab, which makes the SSH module's sshd,
+  accounts and inner host in a lab machine. About 59 MB on disk.
 install: |
   echo "Installing systemd, D-Bus and the services the lab machine runs"
   # systemd, nspawn and D-Bus boot the machine, and libpam-systemd gives the shell lab opens in it

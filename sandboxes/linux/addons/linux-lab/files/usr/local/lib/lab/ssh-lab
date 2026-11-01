@@ -1,0 +1,62 @@
+#!/bin/sh
+# ssh-lab: the SSH module's machines, made in the lab machine its lessons and setups boot.
+#
+#   ssh-lab          on lab1 and lab2, sshd started, the password Lab-ssh-26 for learner, and two
+#                    more accounts, kim and alex, with the passwords Kim-ssh-26 and Alex-ssh-26
+#   ssh-lab inner    on lab2, also inner, a host on a network of lab2's own, 10.201.0.0/24, that
+#                    only lab2 reaches: a network namespace at 10.201.0.2, named inner in lab2's
+#                    /etc/hosts, with an sshd of its own, its own host key and the name inner. It
+#                    shares lab2's files, and with them its accounts and their keys
+#
+# It runs as often as a setup likes: what is there already stays, with what was changed in it.
+[ "$(cat /proc/1/comm 2>/dev/null)" = systemd ] || {
+  echo "ssh-lab: run it in the lab machine, as lab run /usr/local/lib/lab/ssh-lab does" >&2
+  exit 1
+}
+set -eu
+case $(hostname) in
+  lab1 | lab2) ;;
+  *) echo "ssh-lab: lab1 and lab2 are the SSH lab's machines, not $(hostname)" >&2; exit 1 ;;
+esac
+
+# sshd turns a source away for a while once it has failed enough (PerSourcePenalties), and the
+# lessons and the checks fail on purpose: the lab's own addresses are exempt, inner's is not
+if [ ! -f /etc/ssh/sshd_config.d/05-lab.conf ]; then
+  printf '%s\n' '# ssh-lab: no penalties for the lab machines, which fail on purpose' \
+    'PerSourcePenaltyExemptList 127.0.0.0/8,::1,10.200.0.0/16,10.201.0.1' >/etc/ssh/sshd_config.d/05-lab.conf
+  if systemctl is-active -q ssh; then systemctl reload ssh; fi
+fi
+systemctl start ssh
+# each account's password only while it has none: learner's is locked in the image, and a password
+# a lesson or a learner set stays
+for a in learner:Lab-ssh-26 kim:Kim-ssh-26 alex:Alex-ssh-26; do
+  u=${a%%:*}
+  id "$u" >/dev/null 2>&1 || useradd -m -s /bin/bash "$u"
+  case $(getent shadow "$u" | cut -d: -f2) in
+    '!' | '!*' | '*' | '') echo "$a" | chpasswd ;;
+  esac
+done
+
+[ "${1:-}" = inner ] || exit 0
+[ "$(hostname)" = lab2 ] || { echo "ssh-lab inner: inner sits behind lab2, not $(hostname)" >&2; exit 1; }
+grep -q ' inner$' /etc/hosts || echo '10.201.0.2 inner' >>/etc/hosts
+if ! ip netns list | grep -q '^inner\b'; then
+  ip netns add inner
+  ip link add inner0 type veth peer name eth0 netns inner
+  ip addr add 10.201.0.1/24 dev inner0
+  ip link set inner0 up
+  ip -n inner link set lo up
+  ip -n inner addr add 10.201.0.2/24 dev eth0
+  ip -n inner link set eth0 up
+  ip -n inner route add default via 10.201.0.1
+fi
+[ -f /etc/ssh/inner/ssh_host_ed25519_key ] || {
+  mkdir -p /etc/ssh/inner
+  ssh-keygen -q -t ed25519 -N '' -C root@inner -f /etc/ssh/inner/ssh_host_ed25519_key
+}
+# a unit of its own, so that it outlives the command that starts it; unshare gives its sessions the
+# name inner, and sshd's privilege separation uses ssh.service's /run/sshd
+systemctl is-active -q sshd-inner || systemd-run -q --unit=sshd-inner --description='inner, the host behind lab2' \
+  ip netns exec inner unshare --uts sh -c 'hostname inner && exec /usr/sbin/sshd -D -o HostKey=/etc/ssh/inner/ssh_host_ed25519_key -o PidFile=/run/sshd-inner.pid'
+i=0
+until ip netns exec inner ss -Htln 'sport = :22' | grep -q . || [ $i -ge 100 ]; do i=$((i + 1)); sleep 0.1; done

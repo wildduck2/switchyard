@@ -1159,7 +1159,7 @@ modules:
     part: "Securing networks"
     title: "SSH"
     outcome: "Work on remote machines securely, and move files and traffic between them."
-    sandbox: { nodes: 2 }
+    sandbox: { nodes: 2, addons: [linux-net, linux-lab] }
     lessons:
       - id: logging-in-with-keys
         title: "Logging in with keys"
