@@ -1,0 +1,2810 @@
+id: extensions-exam
+title: "Exam: [[extensions]]"
+intro: |
+  Five lessons about the statement that runs a script as the extension owner
+  and records in the catalogue that every type and function and operator and
+  operator class the script names belongs together under one name and one
+  version. The first is the arrangement itself, where availability is a
+  directory of files on the machine and installation is a row in one
+  database's catalogue, and where the control file decides what the statement
+  may do and who may run it, and where a dependency row is what makes an
+  extension a unit rather than a schema full of functions somebody wrote. The
+  second takes the two jobs almost every schema has, which are an identifier
+  that does not come from a sequence and anything to do with hashing or
+  encryption, and measures what the ordering of a key costs in an index, what
+  goes in the second argument when a password is checked, and why a message
+  format is the right thing to encrypt a column with and a raw block cipher is
+  not. The third does two of the supplied modules together because they share
+  a shape, asking of each what the statement adds and what the type does and
+  where it is indexed and where it stops working and what you would use
+  instead today, and the answer to the last one is not the same for the two of
+  them. The fourth is the arrangement the standard calls a foreign table,
+  where a definition here has its rows somewhere else, and where almost
+  everything that matters once it works is one line in a plan. The fifth is
+  the step before installing anything, answered with the files on disk and the
+  rows in the catalogue, since the question is not whether an extension works
+  but what the code is and where it came from and what it will be allowed to
+  do inside the server process.
+
+  The questions are drawn from a pool covering all five lessons, and the
+  practical half is four tasks that install and read and drop extensions of
+  the server's own and build their own tables and schemas and drop them again.
+  The last of them ends in the course MySQL server and a SQLite file, because
+  three of the readings that matter most are differences between the engines
+  rather than facts about one of them.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: e-ce-available
+    question: "A server reports sixty available extensions and one installed one. What are those two numbers counting?"
+    options:
+      - text: available is a count of control files in a directory on the machine, and installed is a count of rows in one database's catalogue
+        correct: true
+      - available is what the distribution offers to download, and installed is what is on disk
+      - available is what the current role may install, and installed is what any role has installed
+      - both count rows in the same catalogue, one of them filtered by a flag
+  - id: e-ce-oneinstalled
+    question: "A database nobody has touched since initdb already has one extension installed. Which, and why?"
+    options:
+      - text: the procedural language initdb puts in every new database, at version one point zero, in the catalogue schema and not relocatable
+        correct: true
+      - the trigram extension, because the template database carries it
+      - the statistics extension, because the server loads it at startup
+      - none of them, since a fresh database has no extensions at all
+  - id: e-ce-controlcount
+    question: "The extension directory holds two hundred and forty four files and sixty of them are control files. What are the other hundred and eighty four?"
+    options:
+      - text: the install and upgrade scripts, since an extension ships one base script and one script per version step
+        correct: true
+      - the shared libraries the control files name
+      - documentation and licence files that travel with each extension
+      - one catalogue dump per extension, used when a dump is restored
+  - id: e-ce-modulepath
+    question: "A control file writes its library as a path beginning with a placeholder rather than an absolute path. Why?"
+    options:
+      - text: the server expands it to its own library directory while it reads the script, so the same file works wherever the server was installed
+        correct: true
+      - the placeholder is a variable the installing session can set to any directory
+      - it keeps the script portable between major versions of the server
+      - it is a comment the server ignores, since the library is found by name
+  - id: e-ce-relocatable
+    question: "What does the relocatable flag in a control file decide?"
+    options:
+      - text: whether the extension can be moved to another schema after it has been installed
+        correct: true
+      - whether the extension can be installed into a schema other than the default one
+      - whether the extension's library can be loaded from a directory of your own
+      - whether the extension can be installed in more than one database
+  - id: e-ce-trustedkey
+    question: "Twenty five of the sixty control files say they are trusted. What follows for the other thirty five?"
+    options:
+      - text: they can only be installed by a superuser, because saying nothing means the default
+        correct: true
+      - they can be installed by anybody, since the flag only restricts the ones that have it
+      - they must be installed into the catalogue schema
+      - they cannot be installed at all without a configuration change
+  - id: e-ce-requires
+    question: "Ten of the sixty control files carry a requires line. What does installing one of those ten do?"
+    options:
+      - text: it refuses unless the named extension is already installed, and with the cascade clause it installs both as two separate extensions
+        correct: true
+      - it installs the named extension's objects into the same extension as one unit
+      - it installs nothing and prints a notice naming what is missing
+      - it installs the named extension automatically, since a requirement is always resolved
+  - id: e-ce-superusercol
+    question: "The catalogue's superuser column reads true for every version of every extension the server ships. What is that column saying?"
+    options:
+      - text: that a superuser is allowed to install this version, which is true of everything, so the useful flag is the trusted one beside it
+        correct: true
+      - that only a superuser may install this version
+      - that the extension's functions run with superuser rights once installed
+      - that the extension was installed by a superuser
+  - id: e-ce-objects
+    question: "Installing one extension records ninety five objects against it in the dependency catalogue. What makes those ninety five one thing rather than a schema full of functions?"
+    options:
+      - text: a dependency row per object naming the extension, which is what gives them one name and one version and one drop
+        correct: true
+      - they all live in a schema of the extension's own
+      - they all come from the same shared library
+      - the catalogue stores the install script beside them
+  - id: e-ce-fourtypes
+    question: "A single install statement creates four types where the extension documents only one. What are the other three?"
+    options:
+      - text: the array of the type and the index signature type with its own array, which exist so one of the operator classes can work
+        correct: true
+      - a domain, a range and a composite type built on the first one
+      - three internal types used by the install script and dropped at the end
+      - the same type at three different alignments, chosen when the column is created
+  - id: e-ce-ifnotexists
+    question: "You install an extension that is already installed, with the clause that avoids an error. What do you get?"
+    options:
+      - text: a notice saying it is already installed and that the statement is skipping it
+        correct: true
+      - an error, since the clause only applies to a drop
+      - nothing at all, since the clause makes the statement silent
+      - an upgrade to the default version, since the statement is idempotent
+  - id: e-ce-notavailable
+    question: "Installing an extension that the machine does not have gives an error and a hint. What does the hint name?"
+    options:
+      - text: the thing that has to be true on the machine before the statement can work, which is the extension's files being installed
+        correct: true
+      - the role that would be allowed to install it
+      - the version clause that would have worked
+      - the schema the extension wanted to use
+  - id: e-ce-libcount
+    question: "The server's library directory holds ninety one shared objects while the extension directory holds sixty control files. Why the difference?"
+    options:
+      - text: many of those libraries are loadable modules or the server's own encoding conversions, which have no extension to own them
+        correct: true
+      - each extension ships more than one library
+      - the extra libraries are older versions kept for upgrades
+      - the difference is the libraries of extensions that are available but not installed
+  - id: e-ce-nobase
+    question: "An extension ships eight scripts and its default version is one point eight, yet the only base script on disk is for one point four. What does that mean for a plain install?"
+    options:
+      - text: the server runs the base script and then the upgrade scripts in turn, so there is no single file for the default version
+        correct: true
+      - the install fails until a base script for the default version is written
+      - the server installs one point four and leaves it there
+      - the default version in the control file is wrong and is ignored
+  - id: e-ce-scriptheader
+    question: "Every install script the server ships begins with a line that makes psql complain. What is it for?"
+    options:
+      - text: it stops somebody running the script by hand, since doing so creates the objects without the catalogue rows that make them an extension
+        correct: true
+      - it checks the server version before any object is created
+      - it refuses to run unless the caller is a superuser
+      - it marks the script as generated and not to be edited
+  - id: e-ce-placeholders
+    question: "Fifty seven lines of one base script name the library placeholder. What are those lines?"
+    options:
+      - text: the function declarations, each one pointing at the symbol in the library that implements it
+        correct: true
+      - comments recording where the library was built
+      - grants, which have to name the library they apply to
+      - the operator definitions, which name the library rather than a function
+  - id: e-ce-upgradescript
+    question: "The upgrade script from one point four to one point five is two statements that change the planner estimates of two operators. What does that tell you about an upgrade script?"
+    options:
+      - text: it is the difference between two versions rather than the whole extension, so it may change nothing a query would notice
+        correct: true
+      - it is a complete install script for the newer version
+      - it must recreate every object the extension owns
+      - it is only run when the extension is reinstalled from scratch
+  - id: e-ce-noversion
+    question: "An install statement with no version clause installs the default version. What decides it?"
+    options:
+      - text: the default version line in the control file, which the catalogue repeats
+        correct: true
+      - the newest script file on disk
+      - the newest version the server was compiled against
+      - the version the previous database in the cluster used
+  - id: e-ce-sameversion
+    question: "You ask to update an extension to the version it is already at. What happens?"
+    options:
+      - text: a notice, because there is nothing to do
+        correct: true
+      - an error naming the version
+      - the base script is run again
+      - the extension is dropped and recreated at that version
+  - id: e-ce-downgrade
+    question: "Updating an extension to an older version is an error. Why?"
+    options:
+      - text: there is no downgrade script, and nothing in the design says there has to be one
+        correct: true
+      - a downgrade is only allowed for a superuser
+      - the catalogue records only the newest version an extension has reached
+      - the server refuses because the older version may not understand the data
+  - id: e-ce-updatepaths
+    question: "Why is the function that lists the update paths worth reading before upgrading an extension in a real database?"
+    options:
+      - text: it prints the list of scripts the server would run for each source version, which is the only description of what the upgrade does
+        correct: true
+      - it tells you whether the upgrade needs a restart
+      - it says how long the upgrade will take
+      - it checks the library on disk against the installed version
+  - id: e-ce-schemapath
+    question: "You install an extension into a schema of your own, then write a value of its type with the type name qualified. The expression still fails. Why?"
+    options:
+      - text: the operator is in that schema too, and an operator written plainly is looked up on the search path rather than beside the type
+        correct: true
+      - a qualified type name is not allowed in a cast
+      - the type cannot be used outside the schema it was installed into
+      - the extension has to be relocated before any of its objects can be used
+  - id: e-ce-setschema
+    question: "Moving a relocatable extension to another schema succeeds, and the same statement on a procedural language is refused. What does the refusal talk about?"
+    options:
+      - text: the extension, since the control file says it cannot be relocated, rather than anything about the schema
+        correct: true
+      - the schema, which does not exist yet
+      - the role, which does not own the extension
+      - the objects, which are in use by other sessions
+  - id: e-ce-pgcatalog
+    question: "Installing an extension into the system catalogue schema is allowed. Why is it still a bad habit?"
+    options:
+      - text: the server is entitled to its own opinion about what is in there, so a later upgrade may collide with what you put in it
+        correct: true
+      - objects in that schema cannot be dropped at all
+      - that schema is not on anybody's search path by default
+      - the extension would then be installed in every database in the cluster
+  - id: e-ce-memberdrop
+    question: "Dropping one function that belongs to an extension is refused. Why is that the behaviour you want?"
+    options:
+      - text: it stops a single careless statement leaving the extension half installed
+        correct: true
+      - the function is in use by another session
+      - only the extension's owner may drop its objects
+      - the function is needed by the install script if it is run again
+  - id: e-ce-addmember
+    question: "You add a function of your own to an extension with the alter statement. What is now true of it?"
+    options:
+      - text: it is protected from being dropped on its own, and dropping the extension drops it too with no warning
+        correct: true
+      - it is moved into the extension's schema
+      - it is recorded in the extension's install script
+      - it can no longer be altered or recreated
+  - id: e-ce-columncascade
+    question: "An extension cannot be dropped because a table column uses its type, and the detail line names the column. What would a cascade do?"
+    options:
+      - text: drop the column and leave the table standing with its other columns
+        correct: true
+      - drop the table, since a column cannot exist on its own
+      - convert the column to text and keep the data
+      - refuse again, because a cascade does not apply to columns
+  - id: e-ce-requirecascade
+    question: "Dropping an extension that another extension requires, with cascade, is a much larger statement than dropping a type with cascade. Why?"
+    options:
+      - text: the dependent is a whole extension, so the cascade takes every object that extension owns
+        correct: true
+      - a cascade on an extension always drops every extension in the database
+      - the requirement is recorded twice, so the statement runs twice
+      - the cascade drops the library from disk as well
+  - id: e-ce-twoprivileges
+    question: "Which two ordinary privileges let a role that is not a superuser install a trusted extension?"
+    options:
+      - text: create on the database and create on the schema it will be installed into
+        correct: true
+      - usage on the schema and execute on the extension's functions
+      - create on the database and the replication attribute
+      - membership in the role that owns the extension directory
+  - id: e-ce-nottrusted
+    question: "The same role with the same privileges is refused for an extension that is not trusted. What does the hint name?"
+    options:
+      - text: a superuser, since the install script may create a function in C
+        correct: true
+      - the trusted flag, which the role could set
+      - the schema, which the role does not own
+      - the extension's requires line
+  - id: e-ce-comment
+    question: "You replace an extension's comment with one of your own. Where does it show up?"
+    options:
+      - text: in every listing of installed extensions, which is the first thing to read in a database somebody else built
+        correct: true
+      - only in the control file, which is rewritten
+      - nowhere, since the comment on an extension cannot be changed
+      - in the dump, as a separate comment statement on each of its objects
+  - id: e-ce-perdatabase
+    question: "A database created a moment ago has the extension available and not installed, while another database in the same cluster has it. Why?"
+    options:
+      - text: availability is a property of the machine and installation is a property of one database
+        correct: true
+      - the new database has not been analyzed yet
+      - extensions are installed per role, and the role differs
+      - the new database was created from a template that excludes extensions
+  - id: e-ce-mysqlplugin
+    question: "MySQL has no extension object. What is the closest thing, and what is the difference that matters most?"
+    options:
+      - text: a plugin, which is loaded for the whole server rather than installed in one database, so nothing records what a given schema depends on
+        correct: true
+      - a component, which is installed per database exactly as an extension is
+      - a stored routine library, which is dumped with the schema
+      - a storage engine, which is chosen per table and carries its own version
+  - id: e-ce-mysqlfile
+    question: "The MySQL statement that loads a plugin takes a file name rather than a package name. What follows?"
+    options:
+      - text: the error is about a file the loader could not open, so the server cannot tell you what it does have
+        correct: true
+      - the statement can load a plugin from any directory on the machine
+      - the plugin is recorded with the version the file declares
+      - the plugin is loaded only for the current session
+  - id: e-ce-sqlitecompiled
+    question: "SQLite has a text search engine and a spatial index among its modules, and nothing to install. Why?"
+    options:
+      - text: they are compiled into the library, so whether you have them is a property of the build rather than of any database
+        correct: true
+      - they are loaded from a directory the engine searches at startup
+      - they are installed per file by a pragma
+      - they are extensions the engine downloads the first time they are used
+  - id: e-ce-sqliteload
+    question: "Loading an extension at run time in SQLite gives, for a library that is not there, an error from the dynamic loader and nothing else. What is missing compared with an extension?"
+    options:
+      - text: a catalogue of what is available, a version, a recorded dependency and a privilege check, because there is no server and no second user
+        correct: true
+      - only the version, since the other three are kept in the database file
+      - only the privilege check, since the engine records versions and dependencies
+      - nothing, since the arrangement is the same with different names
+  - id: e-pc-already
+    question: "The system catalogue holds twenty one functions for the identifier type with no extension installed at all. What are most of them?"
+    options:
+      - text: the type's own support functions, which exist so it can be compared and hashed and sorted and sent over the wire
+        correct: true
+      - the five versions of the generator the older extension used to provide
+      - the hashing functions, which the type needs to build a value
+      - casts to and from every string type
+  - id: e-pc-generators
+    question: "Which identifier generators does the modern server have without any extension?"
+    options:
+      - text: the random one under two names and the time ordered one with a second form that takes an interval
+        correct: true
+      - the random one only
+      - the name based ones, which hash a name inside a namespace
+      - the time based one that embeds the machine's network hardware address
+  - id: e-pc-textcolumn
+    question: "Why is holding an identifier in a text column the first and worst mistake?"
+    options:
+      - text: it costs forty bytes against sixteen, compares as a string and accepts anything
+        correct: true
+      - it cannot be indexed, since a string index would be too large
+      - it loses the version bits, which the type needs to sort
+      - the server rewrites it on every read to validate it
+  - id: e-pc-spellings
+    question: "Four different strings are accepted as the same identifier value. What does the type allow?"
+    options:
+      - text: braces around it, the dashes left out, and hexadecimal in either case
+        correct: true
+      - any string of thirty six characters
+      - a decimal number as well as hexadecimal
+      - leading and trailing whitespace, which is trimmed
+  - id: e-pc-version
+    question: "Where is the version of an identifier value, and what does it say?"
+    options:
+      - text: one nibble of the value, in the fifteenth character of the printed form, saying how the other bits were chosen
+        correct: true
+      - the first character, saying which generator made it
+      - the last character, saying how many bits are random
+      - nowhere in the value, since the version is recorded by the generator
+  - id: e-pc-timestamp
+    question: "The function that reads a timestamp out of an identifier returns nothing for one of the two versions. Which, and why?"
+    options:
+      - text: the random one, because there is nothing in it to read
+        correct: true
+      - the time ordered one, because its timestamp is encrypted
+      - the random one, because the function needs the generator's state
+      - neither, since both carry a creation time
+  - id: e-pc-readable
+    question: "A version seven identifier carries a readable creation time. Why does that cut both ways?"
+    options:
+      - text: it is why the value sorts, and it is also why anybody who sees one knows when the row was made
+        correct: true
+      - it is why the value is unique, and also why it is larger
+      - it is why the value can be indexed, and also why the index is larger
+      - it is why the value validates, and also why it cannot be generated offline
+  - id: e-pc-interval
+    question: "The second form of the time ordered generator takes an interval. What is it for?"
+    options:
+      - text: shifting the timestamp, for loading rows whose real creation time is not now
+        correct: true
+      - setting how often the generator's counter is reset
+      - deciding how much of the value is random
+      - controlling how long the value stays unique
+  - id: e-pc-ordering
+    question: "A hundred values of each version are generated in order. What does the comparison of the two sort orders show?"
+    options:
+      - text: every one of the time ordered values sorts in the order it was made, and more than ninety of the random ones do not
+        correct: true
+      - both sort in the order they were made, since both carry a counter
+      - neither sorts in order, since both are mostly random
+      - the random ones sort in order within one session and not across sessions
+  - id: e-pc-nocoordination
+    question: "A thousand generated values with no collision is the right shape of evidence rather than a proof. What is the point being made?"
+    options:
+      - text: there is no coordination anywhere in it, so a client can make an identifier before it talks to the database
+        correct: true
+      - the generator is cryptographically secure, which the count demonstrates
+      - a collision is impossible, which the count proves
+      - the values are unique within one database, which is all that is needed
+  - id: e-pc-tablesize
+    question: "Three tables of a hundred thousand rows differ only in the primary key. What is the difference in table size?"
+    options:
+      - text: both identifier tables are the same size as each other and about fifteen per cent larger than the integer one, which is the eight extra bytes per row
+        correct: true
+      - the random one is largest, because random values compress badly
+      - all three are the same, since the row header dominates
+      - the time ordered one is smallest, because its values share a prefix
+  - id: e-pc-indexsize
+    question: "In the index rather than the table, the two identifier versions part company. What is the order, and why?"
+    options:
+      - text: the integer smallest, the time ordered one larger, the random one larger again, because inserting in random order splits pages that were already full
+        correct: true
+      - the integer smallest and the two identifier versions equal, since the values are the same width
+      - the random one smallest, because its values spread evenly over the pages
+      - the time ordered one largest, because its values share a prefix that cannot be compressed
+  - id: e-pc-whyrandom
+    question: "Choosing the random version costs about forty per cent of the primary key index for ever. What is the reason to choose it anyway?"
+    options:
+      - text: you do not want the creation time of a row readable by anybody who sees its identifier
+        correct: true
+      - it is faster to generate, which matters at that row count
+      - it is the only version a client can generate offline
+      - it is the only version the type will validate
+  - id: e-pc-ossp
+    question: "The older identifier extension offers five versions, one of which duplicates the modern server. Which two are the reason to install it anyway?"
+    options:
+      - text: the two name based ones, which hash a name inside a namespace so the same name gives the same value on any machine for ever
+        correct: true
+      - the two time based ones, which embed the network hardware address
+      - the random one and its multicast form
+      - none of them, since the server now has everything it offers
+  - id: e-pc-multicast
+    question: "The extension's multicast form of the time based generator differs from the plain one in one way. What does it do?"
+    options:
+      - text: it replaces the hardware address field with random bits
+        correct: true
+      - it shifts the timestamp fields to the front so the value sorts
+      - it uses a shared counter so two machines cannot collide
+      - it hashes the hardware address rather than storing it
+  - id: e-pc-namespaces
+    question: "Four of the extension's five constants are namespaces from the specification. What is the fifth?"
+    options:
+      - text: the all zero value, which is a conventional way to say no identifier at all
+        correct: true
+      - the namespace for a name the application invents
+      - the newest version's namespace, added later
+      - the machine's own identifier, read at install time
+  - id: e-pc-fourjobs
+    question: "The cryptographic extension's thirty seven functions separate into four jobs. Which are they?"
+    options:
+      - text: hashing, password storage, the message family, and the raw block cipher with the random byte generator
+        correct: true
+      - hashing, signing, key management and certificate handling
+      - encryption, decryption, compression and encoding
+      - password storage, key derivation, random numbers and time stamping
+  - id: e-pc-volatility
+    question: "The volatility of the extension's functions decides more than it looks. What does it decide?"
+    options:
+      - text: a hash is immutable and can be indexed or generated, while anything that makes a salt or a random byte or a message cannot
+        correct: true
+      - which functions a non superuser may call
+      - which functions may be used in a check constraint rather than a trigger
+      - which functions run inside the server process rather than the client
+  - id: e-pc-digestlength
+    question: "Why is it worth saying out loud that a digest's byte count is the number in its name divided by eight?"
+    options:
+      - text: the hexadecimal form is twice as long, which is where mistakes with column widths come from
+        correct: true
+      - the function returns the length in bits rather than bytes
+      - the algorithms are named after their key length rather than their output
+      - the byte count changes with the input length
+  - id: e-pc-samebytes
+    question: "The extension's hash of a string and the server's own function give exactly the same bytes. What follows?"
+    options:
+      - text: hashing alone is not a reason to install anything, so what the extension adds is the keyed hash and the password functions and the ciphers
+        correct: true
+      - the extension is loaded automatically when the server's function is called
+      - the server's function is a wrapper around the extension's
+      - the two will diverge when the extension is upgraded
+  - id: e-pc-hmac
+    question: "What question does a keyed hash answer that a plain hash does not?"
+    options:
+      - text: whether the value was produced by somebody who had the key
+        correct: true
+      - whether the value was produced recently
+      - whether two values are the same
+      - whether the value has been compressed
+  - id: e-pc-saltcost
+    question: "The salt generator takes an algorithm and a cost. Where does the cost end up, and what does adding one to it do?"
+    options:
+      - text: in the prefix of the salt, so it survives into the stored value, and adding one doubles the work
+        correct: true
+      - in a separate column, and adding one adds one round
+      - in the server's configuration, and adding one doubles the memory used
+      - nowhere, since the cost is only used while the hash is computed
+  - id: e-pc-twohashes
+    question: "Two hashes of the same password are different. Why is that what you want, and what does it make wrong?"
+    options:
+      - text: each has its own salt, which is the point, and it makes comparing two hashes the wrong way to check a password
+        correct: true
+      - the function is volatile, which makes it unusable in a query
+      - the salt is random, which means a password can never be checked
+      - the algorithm differs between calls, which makes the hash unportable
+  - id: e-pc-checkpassword
+    question: "How does checking a password work, given that two hashes of it differ?"
+    options:
+      - text: the stored value goes in where the salt goes, so the function reads the algorithm and the cost and the salt out of its front
+        correct: true
+      - the function is called twice and the two results are compared
+      - the salt is stored in a second column and passed separately
+      - the function decrypts the stored value with the password as the key
+  - id: e-pc-saltliteral
+    question: "A literal string that is not a generated salt is accepted as the second argument. What does it silently do?"
+    options:
+      - text: it falls through to the original scheme, which uses two characters of salt, truncates the password at eight characters and gives a thirteen character hash
+        correct: true
+      - it raises an error naming the algorithm it could not read
+      - it hashes without a salt, giving the same result every time
+      - it uses the default algorithm at the default cost
+  - id: e-pc-statementlog
+    question: "What is the other half of the rule about never writing a literal as the salt?"
+    options:
+      - text: the password arrives in a statement, so it is in the server log and in the statement statistics view
+        correct: true
+      - the salt has to be stored in a column of its own
+      - the cost has to be raised every year
+      - the hash has to be recomputed on every login
+  - id: e-pc-messagelength
+    question: "Encrypting eight bytes with the message functions gives seventy four bytes. What are the rest?"
+    options:
+      - text: a message format with a header, a salt derived key and an integrity check
+        correct: true
+      - padding to the next block boundary
+      - the key, stored alongside so the value can be read back
+      - a compressed copy of the input kept for verification
+  - id: e-pc-nondeterministic
+    question: "The same input encrypted twice with the message functions gives two different outputs. Why is that what you want in a column?"
+    options:
+      - text: a deterministic output tells anybody who can read the table which rows hold the same value
+        correct: true
+      - it makes the column impossible to index, which protects it
+      - it means the key can be changed without rewriting the column
+      - it makes the output shorter, since the format can be chosen per row
+  - id: e-pc-wrongpassword
+    question: "Decrypting with the wrong password is an error rather than a wrong answer. What makes that possible?"
+    options:
+      - text: the message carries an integrity check
+        correct: true
+      - the password is stored in the message header
+      - the server keeps a hash of the password used
+      - the function tries every algorithm until one works
+  - id: e-pc-rawdeterministic
+    question: "The raw block cipher gives sixteen bytes for eight bytes of input, the same every time. Why is that the wrong default for a column?"
+    options:
+      - text: equal values are visibly equal, so the column leaks which rows hold the same value
+        correct: true
+      - the output is too short to be secure
+      - the function is immutable, so it cannot be used in an insert
+      - the output cannot be decrypted without the original length
+  - id: e-pc-padding
+    question: "The raw cipher's output is always strictly larger than its input, even when the input is a whole number of blocks. Why?"
+    options:
+      - text: the padding is mandatory, so a full block is added when the input already fits
+        correct: true
+      - the output carries a length header
+      - the output is base64 encoded
+      - the key is appended so the value can be checked
+  - id: e-pc-iv
+    question: "Two different chaining modes of the raw cipher gave exactly the same bytes for an eight byte input. What does that prove?"
+    options:
+      - text: the initialisation vector is all zeros, so the first block of the chained mode is identical to the unchained one
+        correct: true
+      - the two modes are aliases for the same mode
+      - the input was too short for chaining to apply
+      - the key was folded, which removes the difference between modes
+  - id: e-pc-ivform
+    question: "The form of the raw cipher that takes a vector gives different outputs for different vectors and needs the same one back. What have you built by then?"
+    options:
+      - text: the first two steps of the message format the other functions already implement
+        correct: true
+      - a keyed hash with a salt
+      - a password verifier with a cost
+      - a deterministic cipher that can be indexed
+  - id: e-pc-randombytes
+    question: "The base64 form of sixteen random bytes is twenty four characters. Why is that the number to remember?"
+    options:
+      - text: it is the width to give a column that holds a token
+        correct: true
+      - it is the longest token the generator can produce
+      - it is the length a password verifier needs
+      - it is the block size of the default cipher
+  - id: e-pc-mysqlversion
+    question: "The MySQL identifier function returns a value whose version nibble is one. Which scheme is that?"
+    options:
+      - text: the time based one, with the machine's network hardware address in it
+        correct: true
+      - the random one, since the server uses a cryptographic generator
+      - the name based one, hashed from the server's host name
+      - the time ordered one, which is why it sorts
+  - id: e-pc-mysqlvalidity
+    question: "MySQL has no identifier type, only a function that tests a value. What is the real difference that follows?"
+    options:
+      - text: the column is sixteen binary bytes and nothing stops a wrong value going into it
+        correct: true
+      - the value cannot be indexed, since the column has no type
+      - the value cannot be compared, since there is no equality operator
+      - the value is stored as text, which costs forty bytes
+  - id: e-pc-binflag
+    question: "The flag on the MySQL packing function moves the two timestamp fields to the front. What does it achieve, and what does it cost?"
+    options:
+      - text: it turns the time based identifier into one that sorts by time and therefore inserts in order, and it has to match on the way back out or the value is wrong with no error
+        correct: true
+      - it compresses the value to twelve bytes, and it cannot be reversed
+      - it makes the value random, and it loses the creation time
+      - it validates the value, and it is slower
+  - id: e-pc-sha2length
+    question: "The MySQL hash family is one function with the length as an argument. What do zero and an unsupported length do?"
+    options:
+      - text: zero means two hundred and fifty six, and an unsupported length gives a null rather than an error
+        correct: true
+      - both give an error naming the supported lengths
+      - zero gives a null and an unsupported length gives the default
+      - zero means the longest supported, and an unsupported length is rounded down
+  - id: e-pc-mysqlcipher
+    question: "The MySQL cipher and the raw Postgres cipher produced the same sixteen bytes for the same input and key. Why?"
+    options:
+      - text: both default to the same cipher in the same unchained mode with no vector and the key used directly
+        correct: true
+      - both call the same system library through the same wrapper
+      - both derive the key from a salt in the same way
+      - the inputs were short enough that only the padding mattered
+  - id: e-pc-keylength
+    question: "A MySQL key of the wrong length is accepted rather than refused. What does the server do with it?"
+    options:
+      - text: it folds the key by exclusive or, so a short key gives a different answer with nothing telling you
+        correct: true
+      - it pads the key with zeros, which is documented
+      - it hashes the key to the right length
+      - it truncates the key and warns
+  - id: e-pc-mysqlwrongkey
+    question: "Decrypting with the wrong key in MySQL gives a null rather than an error. What is missing?"
+    options:
+      - text: an integrity check, which the format does not have at all
+        correct: true
+      - the mode, which has to be set for errors to be raised
+      - the vector, which is where the check would be stored
+      - the key length, which the function cannot verify
+  - id: e-pc-mysqlnopassword
+    question: "What is missing from MySQL for storing a password, and where does the work go instead?"
+    options:
+      - text: there is no salt and cost pair and no password hashing function, so it is done by the application or left to the authentication plugin on the account
+        correct: true
+      - there is no hashing function at all, so the password is stored encrypted
+      - the function exists but is only callable by a superuser
+      - the server hashes the password automatically on insert
+  - id: e-pc-sqlitehash
+    question: "The SQLite hash function and the Postgres digest of the same input agreed to the byte. What does that agreement tell you?"
+    options:
+      - text: a standard hash is a standard hash, so nothing about where it is computed changes the answer
+        correct: true
+      - the two engines share the same system library
+      - SQLite calls out to the operating system, as Postgres does
+      - the inputs were short enough to fit in one block
+  - id: e-pc-sqlitemissing
+    question: "What does SQLite have for identifiers and ciphers?"
+    options:
+      - text: random bytes and the hex of them, with no type and no validation and no version bits, and no cipher of any kind
+        correct: true
+      - a generator for the random version and a block cipher
+      - a name based generator and a keyed hash
+      - the same functions as Postgres, under different names
+  - id: e-hc-classes
+    question: "The key value extension installs four operator classes. What do they decide?"
+    options:
+      - text: which index a column of the type can go in, and they cover the tree, the hash, the inverted and the signature kinds
+        correct: true
+      - which operators the type has, one class per operator
+      - which casts the type offers
+      - how the type is stored on disk
+  - id: e-hc-casts
+    question: "The key value extension installs three casts, and one direction is missing. Which, and why does it matter?"
+    options:
+      - text: there is nothing at all from the binary document type, which is the first thing to inconvenience anybody migrating
+        correct: true
+      - there is nothing to text, so a value cannot be printed
+      - there is nothing to the array type, so keys cannot be listed
+      - there is nothing from text, so a literal cannot be written
+  - id: e-hc-arrowtext
+    question: "The arrow operator on a key value map returns text. What follows from that one fact?"
+    options:
+      - text: half the limits of the type, since arithmetic needs a cast and two maps differing only in how a number was written are not equal
+        correct: true
+      - the map cannot be indexed, since text is not comparable
+      - a missing key is an error rather than a null
+      - the map can hold only one level, since text cannot nest
+  - id: e-hc-order
+    question: "The pairs of a map come back in a different order from the one they were written in. What order is it?"
+    options:
+      - text: sorted by length and then by value, which is what a set of pairs with no order to preserve allows
+        correct: true
+      - the order the keys were first seen in the table
+      - alphabetical by key
+      - the order of the hash of each key
+  - id: e-hc-duplicate
+    question: "A literal with the same key twice keeps one of them. Which, and why is it worth knowing?"
+    options:
+      - text: the first, silently, so a map built by concatenation can lose a pair
+        correct: true
+      - the last, with a notice
+      - neither, since the literal is refused
+      - both, since the map allows repeated keys
+  - id: e-hc-barenull
+    question: "A value written as a bare null in a key value literal gives something a nullable column cannot. What?"
+    options:
+      - text: the key exists while reading it gives nothing, which are two different questions the type can separate
+        correct: true
+      - the key is dropped, which saves space
+      - the value is the string null, which sorts first
+      - the pair is kept but hidden from the key list
+  - id: e-hc-percent
+    question: "The two percent operators on a key value map give what?"
+    options:
+      - text: the whole map as a flat array of alternating keys and values, and as a two dimensional array of pairs
+        correct: true
+      - the number of pairs and the number of distinct values
+      - the keys and the values as two separate arrays
+      - the map as text and as a document
+  - id: e-hc-minushstore
+    question: "Subtracting one key value map from another removes the pairs matching how?"
+    options:
+      - text: in both key and value, which is why subtracting a map that shares only keys removes nothing
+        correct: true
+      - in key only, which is why the result is always empty
+      - in value only, regardless of the key
+      - in neither, since the operator removes every key on the right
+  - id: e-hc-tworoutes
+    question: "The same five hundred rows can be found by reading a value out and comparing it, or by asking whether the map contains a pair. Which choice does that pose?"
+    options:
+      - text: the one made on every query of this kind, since only the containment form is served by the default index
+        correct: true
+      - whether the query is correct, since the two forms give different counts
+      - whether the value is text or a number
+      - whether the map is stored inline or out of line
+  - id: e-hc-skeys
+    question: "A set returning function over the whole column answers a question a table of fixed columns cannot be asked. Which?"
+    options:
+      - text: what keys are in use, which is the reason somebody reaches for the type
+        correct: true
+      - how many rows have a null value
+      - which rows share a value
+      - what the average size of a map is
+  - id: e-hc-rewrite
+    question: "Writing one key of a map with a subscripted assignment rewrites what?"
+    options:
+      - text: the whole value in the row, because a map is one datum
+        correct: true
+      - only the one pair, since the pairs are stored separately
+      - the index entry only, since the map is stored in the index
+      - nothing, since the assignment returns a new map rather than changing the row
+  - id: e-hc-samesize
+    question: "The same data in a key value column and in a binary document column came to exactly the same number of bytes. What does the measurement answer?"
+    options:
+      - text: the claim that the key value type is the compact one, since both store a flat map of short strings in about the same way
+        correct: true
+      - the claim that the document type is faster to read
+      - the claim that the document type cannot be indexed
+      - the claim that the key value type compresses better
+  - id: e-hc-gindefault
+    question: "Why does an index on a key value column need nothing extra in the statement?"
+    options:
+      - text: the inverted class is the default for the type, so the access method takes it without being told
+        correct: true
+      - the type has only one operator class
+      - the server chooses the class from the query
+      - the extension creates the index when it is installed
+  - id: e-hc-sparse
+    question: "Asking for a key that is in no row at all is answered with almost no heap access. Why is that shape worth knowing?"
+    options:
+      - text: it is what makes a sparse key cheap, since the index knows the key is absent without reading the table
+        correct: true
+      - it means the index is covering for that query
+      - it means the planner used a one time filter instead
+      - it means the key list is cached in shared memory
+  - id: e-hc-exprindex
+    question: "An index on the arrow expression and the inverted index on the column answer different questions. What is the trade?"
+    options:
+      - text: one inverted index answers questions about any key, and an expression index answers questions about one key and is smaller
+        correct: true
+      - the expression index answers any key and is larger
+      - the inverted index cannot answer a question about one key at all
+      - the two are interchangeable, and the smaller one is always chosen
+  - id: e-hc-gist
+    question: "A signature index on a key value column returned two hundred and forty rows and the recheck threw away two hundred. Why?"
+    options:
+      - text: that index stores a lossy signature of the map, while the inverted one stores the keys and the pairs themselves and is exact
+        correct: true
+      - the index was out of date and had not been vacuumed
+      - the query asked for a value rather than a key
+      - the signature length was too long for the map
+  - id: e-hc-nesting
+    question: "Writing a nested value in a key value literal is a syntax error at the first brace. What does that mean for storing a document in a value?"
+    options:
+      - text: it stores text the server will not look inside or index or validate
+        correct: true
+      - it stores a document, which the extension parses on read
+      - it is refused, so nothing can be stored
+      - it stores a reference to another map
+  - id: e-hc-loose
+    question: "The two conversions from a key value map to a document differ how?"
+    options:
+      - text: the plain one quotes every value because that is the truth, and the loose one makes a value that parses as a number into a number
+        correct: true
+      - the plain one drops nulls and the loose one keeps them
+      - the plain one is immutable and the loose one is volatile
+      - the plain one keeps the stored order and the loose one sorts the keys
+  - id: e-hc-migrate
+    question: "There is no cast from a binary document to a key value map. What is the way across?"
+    options:
+      - text: taking the document apart into parallel arrays, which works for a flat object of scalars and loses anything nested
+        correct: true
+      - casting through text, which preserves everything
+      - a function the extension installs for exactly this
+      - a server setting that enables the cast
+  - id: e-hc-recommend
+    question: "With seventeen operators against twenty four and eighty one document functions beside them, what is the recommendation?"
+    options:
+      - text: a new column should be the document type, and the key value type earns one only for a flat set of text labels where the key operators and the inverted index are the whole requirement
+        correct: true
+      - the key value type for anything flat, since it is smaller
+      - the document type only when the data is nested
+      - either, since the two are equivalent for flat data
+  - id: e-hc-citextcasts
+    question: "The case insensitive text extension installs eight casts rather than three. Why so many?"
+    options:
+      - text: a type that wants to be usable everywhere text is needs a cast to and from every string type
+        correct: true
+      - each cast handles one collation
+      - the extra casts are to and from the document types
+      - five of them are for the array form of the type
+  - id: e-hc-citextclasses
+    question: "The case insensitive type has three operator classes and no inverted or signature one. Why?"
+    options:
+      - text: there is nothing inside a string to ask about, so only the tree, the hash and the pattern classes make sense
+        correct: true
+      - the inverted class was removed in a later version
+      - an inverted index cannot be built on a variable length type
+      - the type is not comparable, so only hashing works
+  - id: e-hc-folding
+    question: "Why is the case insensitive type a case insensitive type rather than a case insensitive comparison?"
+    options:
+      - text: every string operator resolves to the version of itself for that type, so equality and the pattern and the regular expression operator all fold
+        correct: true
+      - the type folds the value when it is stored
+      - the type carries a collation that the operators read
+      - the server rewrites the query to lower both sides
+  - id: e-hc-keepscase
+    question: "A value of the case insensitive type prints as it was written and keeps its length. Where does folding stop?"
+    options:
+      - text: at any function or operator that takes the type and produces a string, since the result is text and the rest of the expression is case sensitive again
+        correct: true
+      - at the index, which stores the folded form
+      - at the comparison, which is the only place it ever applied
+      - nowhere, since the type folds everything it touches
+  - id: e-hc-groupby
+    question: "Three values of which two differ only in case count as two distinct values. What does that make work as a person expects?"
+    options:
+      - text: a grouping, since the two spellings fall into one group
+        correct: true
+      - a unique index, which would otherwise be impossible
+      - an ordering, which would otherwise be undefined
+      - a cast to text, which would otherwise lose a value
+  - id: e-hc-accents
+    question: "What does the case insensitive type not do?"
+    options:
+      - text: accents, which are a different question with their own extension
+        correct: true
+      - patterns, which it folds but cannot index
+      - ordering, which stays case sensitive
+      - grouping, which needs an explicit cast
+  - id: e-hc-indexscan
+    question: "Equality on a case insensitive column gives an index scan rather than a bitmap scan with a recheck. Why is that the strongest argument for the type?"
+    options:
+      - text: a tree index on the type is an ordinary tree index with the folding comparison in it, so there is nothing to recheck
+        correct: true
+      - the index stores both spellings, so no heap access is needed
+      - the planner knows the column is unique
+      - the index is smaller, so it fits in memory
+  - id: e-hc-exprcost
+    question: "An expression index on a lowered text column works and has two costs over the case insensitive type. Which?"
+    options:
+      - text: the query must write the expression exactly every time, and the plan has a recheck
+        correct: true
+      - the index is larger, and it cannot be unique
+      - the index cannot serve a pattern, and it folds accents
+      - the index is only used by a superuser, and it must be rebuilt after an upgrade
+  - id: e-hc-crosstype
+    question: "Comparing a case insensitive column against a text column finds none of the two thousand rows that differ only in case. Why?"
+    options:
+      - text: there is exactly one equality operator involving the type and both its sides are that type, so the parser resolves the comparison in text instead
+        correct: true
+      - the text column has a different collation
+      - the comparison is folded on one side only, which makes it asymmetric
+      - the planner rewrote the comparison to use the index on the text column
+  - id: e-hc-literalfine
+    question: "The cross type trap does not appear when the other side is a bare literal. Why?"
+    options:
+      - text: a literal takes the type of the other side, so there is nothing to resolve
+        correct: true
+      - a literal is always folded before comparison
+      - the parser prefers the case insensitive operator for literals
+      - a literal is compared as bytes, which happens to agree
+  - id: e-hc-citextpattern
+    question: "A prefix pattern on a case insensitive column cannot use an index even with the pattern class installed and sequential scans disabled. Why?"
+    options:
+      - text: a folding comparison gives a pattern no bounds it can turn into a range
+        correct: true
+      - the pattern class does not support that type
+      - the index was built with the wrong collation
+      - a pattern is never indexable without a trigram index
+  - id: e-hc-bothneeded
+    question: "A table that needs both case insensitive equality and prefix search wants what?"
+    options:
+      - text: the type for equality and an expression index on the lowered text for the patterns
+        correct: true
+      - two case insensitive columns with different operator classes
+      - a trigram index, which serves both
+      - the text column only, since the type serves neither
+  - id: e-hc-unique
+    question: "A unique index on a case insensitive column refuses two spellings of one name and the same index on a text column accepts them. Why is that the textbook use?"
+    options:
+      - text: it is a constraint a text column cannot carry without indexing an expression
+        correct: true
+      - it is the only place the type is faster than the alternative
+      - it is the only index kind the type supports
+      - it is the only way to make the column searchable
+  - id: e-hc-nondeterministic
+    question: "A nondeterministic collation does everything the case insensitive type does. What does nondeterministic mean, and what does it cost?"
+    options:
+      - text: the server is allowed to call two different strings equal, which is what makes folding possible and also what stops an equality test from stopping at the bytes
+        correct: true
+      - the collation may give different answers in different sessions
+      - the collation is chosen at run time from the locale
+      - the comparison is approximate, so a unique constraint cannot use it
+  - id: e-hc-collationfix
+    question: "The pattern problem has a nicer fix with a collation than with the type. What is it?"
+    options:
+      - text: a collation can be overridden in one expression, so an index spelling out a different one gives real bounds with no function in the query
+        correct: true
+      - a collation can be changed on the column without a rewrite
+      - a collation makes the pattern operator fold, which the type does not
+      - a collation lets the planner rewrite the pattern as an equality
+  - id: e-hc-strength
+    question: "One character of the collation's locale string decides something the case insensitive type cannot do at all. What?"
+    options:
+      - text: whether accents fold as well as case
+        correct: true
+      - whether the collation is deterministic
+      - whether the collation can be used in an index
+      - whether the comparison is case sensitive
+  - id: e-hc-whichroute
+    question: "Which route is right for a new column, and when is the extension still the right answer?"
+    options:
+      - text: the collation for a new column, and the extension in a database that already uses it, since changing the type of a column is a rewrite
+        correct: true
+      - the extension for a new column, since it is simpler to write
+      - the collation always, since the extension is deprecated
+      - either, since they behave identically in every case
+  - id: e-hc-mysqldefault
+    question: "In MySQL, case insensitive text is not an extension. What is it?"
+    options:
+      - text: the default, since the default collation ignores accents and case
+        correct: true
+      - a storage engine option set per table
+      - a session variable set by the client
+      - a plugin that ships enabled
+  - id: e-hc-mysqlquestion
+    question: "With eighty nine collations for one character set, of which fifty five are case insensitive, what is the question in MySQL?"
+    options:
+      - text: never whether to install something, but which collation is in force and whether anybody chose it
+        correct: true
+      - which of the collations the server was compiled with
+      - whether the column is text or a document
+      - whether the client supports the collation
+  - id: e-hc-mysqlplans
+    question: "MySQL managed the plan neither Postgres route did. Which, and why?"
+    options:
+      - text: a prefix pattern as a range on the index, because the collation is in the index and the pattern uses the same one
+        correct: true
+      - an equality as a unique lookup, which Postgres cannot do
+      - a grouping without a sort, because the collation is nondeterministic
+      - an accent insensitive pattern, which needs no index at all
+  - id: e-hc-mysqlrule
+    question: "What rule follows from the MySQL plans?"
+    options:
+      - text: the collation goes on the column and a query never mentions case
+        correct: true
+      - the query lowers both sides and the column keeps its collation
+      - the collation goes on the connection, which the client sets
+      - the column is declared binary and the comparison names a collation
+  - id: e-hc-mysqljson
+    question: "In MySQL a document column cannot be indexed directly. What is the answer?"
+    options:
+      - text: a stored generated column with an index, which is the same expression index written as a column
+        correct: true
+      - a functional index on the extraction expression, which is allowed for documents
+      - an inverted index, which the server builds automatically
+      - a full text index, which covers every key
+  - id: e-hc-sqlitecollation
+    question: "In SQLite, which of the three built in collations folds case, and how far?"
+    options:
+      - text: the one that folds ASCII case only, so accents are untouched for the same reason the extension leaves them
+        correct: true
+      - the binary one, which folds everything
+      - the numeric one, which folds digits and case
+      - none of them, since folding is done by the pattern operator
+  - id: e-hc-sqlitelike
+    question: "Two things about SQLite pattern matching surprise people in the same row of readings. What are they?"
+    options:
+      - text: the pattern operator folds ASCII case on any column because that is a property of the operator, and the other pattern operator never does
+        correct: true
+      - both pattern operators fold, but only on a declared column
+      - neither pattern operator folds, so a collation is always needed
+      - the pattern operator folds accents but not case
+  - id: e-hc-sqliteindex
+    question: "An index on a column declared with the folding collation in SQLite serves more than either Postgres route managed. What?"
+    options:
+      - text: both equality and a prefix pattern with real bounds
+        correct: true
+      - a grouping without a sort as well as equality
+      - an accent insensitive equality
+      - a unique constraint across two columns
+  - id: e-fd-fourobjects
+    question: "A foreign table needs four kinds of object for what a person would call one thing. Why four?"
+    options:
+      - text: the vocabulary is the standard's rather than the server's own, with the wrapper being code, the server saying where, the mapping saying who and the table saying what
+        correct: true
+      - each object is owned by a different role
+      - the planner needs one object per stage of the query
+      - three of them are optional and exist only for compatibility
+  - id: e-fd-whatitis
+    question: "What happens when a query touches a foreign table?"
+    options:
+      - text: the server opens a connection to the other place, sends it a statement, reads the rows back and feeds them into the plan as if they had come off a disk page
+        correct: true
+      - the server copies the remote table into a temporary table first
+      - the server reads the rows from a cached snapshot refreshed on a schedule
+      - the planner rewrites the query into a call on the remote server's own planner
+  - id: e-fd-superuser
+    question: "None of the three wrappers the server ships is trusted. Why is that the right default?"
+    options:
+      - text: deciding which machines a database may talk to is not a decision to hand to anybody who can create a table
+        correct: true
+      - the wrappers are experimental and may crash the server
+      - a wrapper writes to the data directory, which only a superuser may do
+      - the wrappers have no owner until a superuser installs them
+  - id: e-fd-handler
+    question: "The wrapper row names a handler and a validator. What does each do?"
+    options:
+      - text: the handler is the entry point that gives the planner and executor a table of function pointers, and the validator is called when an option is written
+        correct: true
+      - the handler opens the connection and the validator checks the remote credentials
+      - the handler parses the remote SQL and the validator checks the column types
+      - the handler runs the query and the validator checks the returned rows
+  - id: e-fd-zerohere
+    question: "The two tables in the second database do not exist in the course database, and that zero is the point. Why?"
+    options:
+      - text: nothing about the course database knows the second one holds anything until the three objects are created
+        correct: true
+      - the second database is in a different cluster, so it cannot be reached
+      - the wrapper hides remote tables until a schema is imported
+      - the tables exist but are invisible without a user mapping
+  - id: e-fd-nopassword
+    question: "The server object in the lesson carries no password. Why not?"
+    options:
+      - text: it connects over the socket directory rather than a host name, so there is nothing to send a password over
+        correct: true
+      - the password is stored in the wrapper rather than the server
+      - a server object may never carry a password
+      - the remote server trusts every local connection by default
+  - id: e-fd-mappingscope
+    question: "What is a user mapping per?"
+    options:
+      - text: per local role and per server, saying which credentials this role presents to that server
+        correct: true
+      - per server only, so every role shares one set of credentials
+      - per foreign table, so each table can use a different account
+      - per database, so every role in it connects the same way
+  - id: e-fd-handwritten
+    question: "The column list on a hand written foreign table is checked against the other side when?"
+    options:
+      - text: never at creation, so nothing has verified it yet
+        correct: true
+      - at creation, by the validator
+      - at the first query, which is why it is cheap
+      - when a schema is imported over it
+  - id: e-fd-peerfail
+    question: "The first query against the foreign table fails with a peer authentication failure. What does the error teach?"
+    options:
+      - text: where a foreign table runs, since the other end of the socket is the backend serving the query and it runs as the operating system user the server runs as
+        correct: true
+      - that the three statements were written in the wrong order
+      - that the socket directory option was wrong
+      - that the remote database was not accepting connections
+  - id: e-fd-peerfix
+    question: "What fixes the peer authentication failure?"
+    options:
+      - text: mapping the local role to the remote role the server process can actually authenticate as
+        correct: true
+      - adding a password to the server object
+      - changing the authentication rule in the configuration file
+      - creating the mapping for the superuser instead
+  - id: e-fd-import
+    question: "Writing a column list by hand is fine for one table and a poor idea for forty. What does importing a schema do?"
+    options:
+      - text: the wrapper reads the other side's catalogue and writes the definitions with the real types and the not null flags from its primary keys
+        correct: true
+      - the wrapper copies the remote tables into local ones
+      - the server creates a view per remote table
+      - the wrapper writes one foreign table covering every remote table
+  - id: e-fd-importoptions
+    question: "Every imported foreign table carries the same two options the hand written one carries. Why?"
+    options:
+      - text: that is what the import wrote, since the options are how a definition names its remote schema and table
+        correct: true
+      - the server copies the options from the first table in the schema
+      - the wrapper requires those two options on every table it reads
+      - the options were inherited from the server object
+  - id: e-fd-remotesql
+    question: "Why is the remote SQL line of a verbose plan the whole lesson?"
+    options:
+      - text: it is the statement the other server was sent, printed by the wrapper, and reading it is how anybody finds out whether a query is being answered or merely fed
+        correct: true
+      - it is the statement the local planner would have run if the table were local
+      - it shows how many rows crossed the wire
+      - it names the remote server and the mapping used
+  - id: e-fd-groupingstays
+    question: "A grouping with an ordering and a limit stayed local, so the other server was asked for one column of twenty thousand rows. Why did the planner not hand the work over?"
+    options:
+      - text: without being told otherwise the wrapper estimates a remote query from local statistics and a guess, and a guess is not a good enough reason to hand over a whole aggregate
+        correct: true
+      - a grouping can never be pushed down by this wrapper
+      - the ordering made the grouping unshippable
+      - the remote server had no index to support the grouping
+  - id: e-fd-useremote
+    question: "One option replaced the guess with a question. What does it do, and what does it cost?"
+    options:
+      - text: it has the planner ask the other server to cost the query during planning, at the price of a round trip
+        correct: true
+      - it copies the remote statistics into the local catalogue
+      - it forces every clause to be shipped regardless of cost
+      - it caches the remote plan so later queries skip planning
+  - id: e-fd-firstthing
+    question: "Nothing about the query text changed between the local and the remote plans. What does that make the remote estimate option?"
+    options:
+      - text: the first thing to set and the first thing to check in a real deployment
+        correct: true
+      - a tuning knob that rarely matters once statistics are analysed
+      - a compatibility setting for older remote servers
+      - an option best left off, since the round trip costs more than it saves
+  - id: e-fd-joincondition
+    question: "A remote join was sent as one statement with the where clause folded into the join condition. Why there?"
+    options:
+      - text: that is where the other server's planner wants it
+        correct: true
+      - the wrapper cannot send a separate where clause with a join
+      - folding it is the only way to keep the clause shippable
+      - the local planner had already evaluated the clause
+  - id: e-fd-twoservers
+    question: "The same remote database reached through a second server object gives a hash join rather than a remote one. Why?"
+    options:
+      - text: a join goes remote only when both sides are reachable in one statement, and as far as the planner is concerned those are two different places
+        correct: true
+      - two server objects may not share a user mapping
+      - the second server object lacked the remote estimate option
+      - the wrapper refuses to join two foreign tables at all
+  - id: e-fd-localjoin
+    question: "A join to a ten row local table is a nested loop with the foreign side materialized. What is bought by predicate pushdown there?"
+    options:
+      - text: only the needed rows cross the wire, since the join itself cannot go because half of it is here
+        correct: true
+      - the join is executed remotely, which is the whole saving
+      - the local table is sent to the remote server once
+      - the foreign side is fetched once per outer row rather than whole
+  - id: e-fd-inlined
+    question: "Two functions doing the same thing part company at the wrapper. Why does the single expression SQL one ship?"
+    options:
+      - text: the planner inlines it, so by the time the wrapper sees the clause the function is gone and what remains is a call to a built in it knows the other side has
+        correct: true
+      - a SQL function is marked shippable by default
+      - the wrapper sends the function's definition along with the query
+      - the remote server has the same function because the import created it
+  - id: e-fd-extracolumn
+    question: "The second remote statement asked for a column the first did not need. What is that?"
+    options:
+      - text: how a local filter shows up as extra traffic, since the column has to be fetched to be filtered here
+        correct: true
+      - a bug in the wrapper's column pruning
+      - the effect of the remote estimate option
+      - the wrapper fetching the primary key for row locking
+  - id: e-fd-splitclause
+    question: "A volatile call stayed while a shippable predicate in the same clause went over. What does that show?"
+    options:
+      - text: the wrapper splits a where clause rather than giving up on it
+        correct: true
+      - the volatile call was evaluated twice, once on each side
+      - the wrapper ships a clause only when every part of it is shippable
+      - the planner reordered the clause to put the volatile call last
+  - id: e-fd-limitsplit
+    question: "A limit on a plain foreign scan did not go while the ordering did, and a limit ships happily with a grouping. What crossed the socket in the first case?"
+    options:
+      - text: twenty thousand ordered rows, of which five were kept
+        correct: true
+      - five rows, since the limit was folded into the ordering
+      - one row, since the ordering was done remotely
+      - nothing, since the scan was answered from local statistics
+  - id: e-fd-extensions
+    question: "An extension's own function ships only once the extension is named in the server options. What is that option?"
+    options:
+      - text: a promise that the named extensions are installed over there at a compatible version, which the wrapper does not verify
+        correct: true
+      - a request for the remote server to install them
+      - a list the wrapper checks against the remote catalogue at planning time
+      - a setting that makes the wrapper send the extension's definitions along
+  - id: e-fd-stablenotshipped
+    question: "The operator still did not ship even with its extension named. Why?"
+    options:
+      - text: its underlying function is stable because it reads a session setting, and the wrapper would be sending it to a session whose settings it does not control
+        correct: true
+      - an operator can never be shipped, only a function
+      - the operator's schema was not on the remote search path
+      - the operator is volatile, and volatile expressions never ship
+  - id: e-fd-schemaqualified
+    question: "A shipped extension function is written out with its schema. Why?"
+    options:
+      - text: so the other side's search path cannot change which function it means
+        correct: true
+      - so the remote planner can find the extension's catalogue row
+      - because the wrapper always qualifies every name it sends
+      - because an unqualified name would be refused by the validator
+  - id: e-fd-noindex
+    question: "An index on a foreign table is refused outright. What follows?"
+    options:
+      - text: there is nothing here to index, the remote table's indexes do the work over there, and pushdown matters more than any index anybody could wish for
+        correct: true
+      - an index must be created on the remote side through the wrapper
+      - a foreign table can only be indexed after a schema import
+      - the wrapper supports indexes only for the file based wrapper
+  - id: e-fd-checkconstraint
+    question: "A check constraint on a foreign table is what?"
+    options:
+      - text: not enforced anywhere, but an assertion that something is true about the data over there
+        correct: true
+      - enforced on the remote server when a row is written
+      - enforced locally on every row that is read
+      - refused, since a foreign table cannot carry constraints
+  - id: e-fd-constrainttrap
+    question: "With constraint exclusion on, a query over a foreign table with a violating row returned zero with no error. Why is that the cost of such a constraint?"
+    options:
+      - text: the planner compared the predicate with the constraint, concluded no row could match and replaced the scan with a one time filter, since from its point of view it was told the truth
+        correct: true
+      - the wrapper filtered the violating row out before returning it
+      - the remote server refused the row at insert time
+      - the plan used a stale set of statistics
+  - id: e-fd-analyze
+    question: "An analyze on a foreign table does what?"
+    options:
+      - text: fetches the remote table, samples it and writes local statistics, with the page count being the remote table's as the wrapper reports it
+        correct: true
+      - asks the remote server for its own statistics and copies them
+      - records nothing, since a foreign table has no statistics
+      - rewrites the column list from the remote catalogue
+  - id: e-fd-updateplaceholders
+    question: "An update whose filter cannot ship becomes two statements, the second with placeholders. What is the wrapper doing?"
+    options:
+      - text: selecting every candidate row with its physical location and locking it, filtering here, then updating row by row by that location
+        correct: true
+      - preparing one statement and executing it once per matching value
+      - sending the filter as a parameter the remote server evaluates
+      - copying the rows into a temporary table and updating from it
+  - id: e-fd-updatecost
+    question: "What does the two statement update cost at scale, and where does it say so?"
+    options:
+      - text: a round trip per row, with the plan being the only place it shows
+        correct: true
+      - a full table lock on the remote side, reported as a warning
+      - a second connection per row, visible in the remote activity view
+      - nothing beyond the extra statement, since the wrapper batches the updates
+  - id: e-fd-notdistributed
+    question: "A local rollback rolled the remote work back. What is still missing?"
+    options:
+      - text: a distributed transaction, since there is no two phase commit and the remote commit is issued during the local commit after the point of no return
+        correct: true
+      - nothing, since the wrapper uses two phase commit when it is available
+      - the remote transaction, which the wrapper opens only for writes
+      - a savepoint, without which a partial rollback is impossible
+  - id: e-fd-fetchbatch
+    question: "Two options worth knowing control what?"
+    options:
+      - text: how many rows to fetch per round trip on a read, and how many inserted rows go in one statement
+        correct: true
+      - how many connections the wrapper opens, and how long it keeps them
+      - how many rows to sample on an analyze, and how often to repeat it
+      - how many clauses to ship, and how deep a join to push down
+  - id: e-fd-appname
+    question: "A setting the extension registers exists only in a session that has loaded the wrapper's library. What is it worth setting to?"
+    options:
+      - text: something that identifies the application, so the remote server's activity view says which application the connection is really working for
+        correct: true
+      - the name of the server object, so the remote server can group connections
+      - the local role's name, so the remote log shows who ran the query
+      - the fetch size, since it is read per session
+  - id: e-fd-privilegeladder
+    question: "Select on the table and usage on the server are not enough for a role to query a foreign table. What is?"
+    options:
+      - text: a user mapping, since that is what carries the credentials, and the grant on the server is the one that lets a role create a foreign table rather than the one that lets a query through
+        correct: true
+      - a grant on the wrapper as well as on the server
+      - membership in the role that owns the server object
+      - a password on the server object rather than on the mapping
+  - id: e-fd-securityrule
+    question: "An unprivileged role's mapping must present something it could only have if it is who it says it is. Why does the rule exist?"
+    options:
+      - text: so an unprivileged role cannot be given a mapping that borrows the server's own operating system identity
+        correct: true
+      - so the remote server can log which role ran each query
+      - so the wrapper can reuse one connection for several roles
+      - so a mapping can be dropped without breaking the server object
+  - id: e-fd-superusermapping
+    question: "Why may a superuser's mapping connect however the remote server's rules allow, including peer and trust?"
+    options:
+      - text: a superuser could read the data anyway
+        correct: true
+      - a superuser's mapping is checked by the remote server instead
+      - the rule applies only to mappings created by the wrapper's owner
+      - a superuser's connection is always made over the socket
+  - id: e-fd-dropcascade
+    question: "The refusal to drop the server names four dependents in the order they depend on each other. What does one cascade take, and what does it not?"
+    options:
+      - text: the server, the mapping and both foreign tables, and not the remote tables, which are in another database and were never this extension's to drop
+        correct: true
+      - the wrapper as well, since the server depends on it
+      - the remote tables too, since the foreign tables point at them
+      - only the server, leaving the mapping and the tables behind
+  - id: e-fd-dblinkplan
+    question: "The older function based extension gives a function scan with a filter. Why is there no pushdown?"
+    options:
+      - text: the query text is a string the planner cannot see into, so the where clause is applied here after every row has crossed the wire
+        correct: true
+      - the extension has no validator to check the clause
+      - the function is volatile, so no clause may be pushed into it
+      - the remote server refuses a filter sent through that interface
+  - id: e-fd-dblinkcolumns
+    question: "The column list declared at a call site of the older extension is a promise. What happens when it is wrong?"
+    options:
+      - text: a run time error on the first row that disagrees, which moves the checking from install time to query time
+        correct: true
+      - the call is refused when it is parsed
+      - the wrong columns come back silently as nulls
+      - the extension casts the values to the declared types
+  - id: e-fd-dblinkstillfor
+    question: "What is the older extension still for?"
+    options:
+      - text: holding a connection open by name, a query somebody wants to write themselves, or something there is no declarative way to express
+        correct: true
+      - reading from a server too old for the wrapper
+      - joining two remote databases in one statement
+      - writing to a remote server inside a distributed transaction
+  - id: e-fd-filefdw
+    question: "The file based wrapper's server object carries no options. Why?"
+    options:
+      - text: there is no server
+        correct: true
+      - the options are all on the user mapping instead
+      - the wrapper reads them from the table definition
+      - the server object is created only to satisfy the standard
+  - id: e-fd-filefdwtrade
+    question: "Nothing is ever pushed down to a file based foreign table. What is the trade that makes it worth it?"
+    options:
+      - text: reading a file the server can see as a table, so a query or a view or an insert can treat it as one with no loading step
+        correct: true
+      - the file is parsed once and cached for later queries
+      - the wrapper writes the rows back to the file on an update
+      - the plan is simpler, so the planner is faster
+  - id: e-fd-filefdwhint
+    question: "A missing file gives an error whose hint says what, and why does creating one of these need a privilege?"
+    options:
+      - text: that the server process is the thing doing the reading, which makes it a way to read any file the server account can read
+        correct: true
+      - that the file must be in the data directory, which only a superuser may write
+      - that the wrapper needs a user mapping for the operating system account
+      - that the file must be owned by the role creating the table
+  - id: e-fd-mysqlfederated
+    question: "MySQL's federated storage engine is compiled in and switched off, so what happens?"
+    options:
+      - text: the table cannot be created at all
+        correct: true
+      - the table is created and every query against it errors
+      - the table is created as a local table instead
+      - the engine is enabled automatically on the first such table
+  - id: e-fd-mysqlreach
+    question: "Where a Postgres deployment reaches for a foreign table, what does a MySQL one generally reach for?"
+    options:
+      - text: replication, or something outside the database
+        correct: true
+      - a federated table, which is the standard answer there
+      - a wrapper written against the engine's own interface
+      - a scheduled event that copies the rows
+  - id: e-fd-mysqlnowrapper
+    question: "What is missing from MySQL that a Postgres deployment has?"
+    options:
+      - text: a wrapper interface, so there is no way to write a new one
+        correct: true
+      - a catalogue of remote servers, which has to be kept in a file
+      - the ability to name a remote table in a query at all
+      - a storage engine that can reach another server
+  - id: e-fd-sqliteattach
+    question: "SQLite has no network, so the question is different. What does it have?"
+    options:
+      - text: more than one file open at once, since an attached database is another schema in the same connection
+        correct: true
+      - a client that can open a file over a network share
+      - a virtual table that reads another file through a wrapper
+      - a replication mode that keeps two files in step
+  - id: e-fd-sqlitejoin
+    question: "A join across two attached SQLite files has an ordinary plan using the second file's index. Why?"
+    options:
+      - text: to the planner both tables are in one connection, so an attached database is just another schema
+        correct: true
+      - the engine copies the second file into memory first
+      - the join is rewritten into two separate queries
+      - the second file's index is loaded into the first file's schema
+  - id: e-fd-sqliteatomic
+    question: "What does a transaction spanning attached SQLite files give that nothing else in the lesson does?"
+    options:
+      - text: atomic writes across two stores, under a master journal
+        correct: true
+      - a two phase commit between two servers
+      - a distributed transaction with a prepared phase
+      - a rollback that reaches a remote database
+  - id: e-fd-sqlitenotremote
+    question: "What is an attached SQLite file not?"
+    options:
+      - text: remote, since both files are on this disk opened by this process
+        correct: true
+      - indexed, since an attached file's indexes are ignored
+      - writable, since an attached file is opened read only
+      - transactional, since each file has its own journal
+  - id: e-te-threecounts
+    question: "Sixty available, one installed and a hundred and thirty one versions are three different questions. What are they?"
+    options:
+      - text: what the machine has files for, what this database has installed, and how many versions those files between them describe
+        correct: true
+      - what the cluster has, what the schema has, and how many upgrade scripts exist
+      - what is trusted, what is relocatable, and how many are required by another
+      - what a dump would carry, what a restore would need, and how many are at the newest version
+  - id: e-te-twodirs
+    question: "The server itself says where the two directories are. What is in each?"
+    options:
+      - text: the share directory holds control files and install scripts, which are text, and the library directory holds shared objects, which are not
+        correct: true
+      - the share directory holds the libraries and the library directory holds the scripts
+      - the share directory holds the catalogue and the library directory holds the control files
+      - both hold the same files, one for reading and one for loading
+  - id: e-te-provenance
+    question: "The control file, the library and the server binary all belong to one package. Why is that the strongest provenance there is?"
+    options:
+      - text: there is nothing left to judge that was not already judged by running this server
+        correct: true
+      - the package manager signs each file separately
+      - one package means one author, so there is only one person to trust
+      - the files were compiled together, so their versions must agree
+  - id: e-te-nopackage
+    question: "A file in the library directory that no package owns gives no answer to the package manager. What is that?"
+    options:
+      - text: itself the finding
+        correct: true
+      - a harmless gap, since a package only tracks files it installed
+      - proof the file was built from source on this machine
+      - a sign the package database needs rebuilding
+  - id: e-te-inherits
+    question: "A packaged extension inherits what a tarball does not?"
+    options:
+      - text: the distribution's signing and security updates and bug reports
+        correct: true
+      - the server's own major version guarantees
+      - the trusted flag, which only a package can set
+      - a place in the catalogue of available extensions
+  - id: e-te-modes
+    question: "Why is it worth checking that the three files are root owned and not writable by anybody else rather than assuming it?"
+    options:
+      - text: the server reads the script and loads the library as the account it runs as
+        correct: true
+      - the package manager refuses to install a file with the wrong mode
+      - a writable script would be refused by the install statement
+      - the catalogue records the mode of every file it reads
+  - id: e-te-elevenothers
+    question: "The package lists eighty paths under the library directory and the directory holds ninety one shared objects. What does the difference say?"
+    options:
+      - text: eleven of them came with other packages
+        correct: true
+      - eleven were built on this machine from source
+      - eleven are upgrade scripts rather than libraries
+      - eleven belong to extensions that are installed rather than available
+  - id: e-te-sixlines
+    question: "Six lines of a control file decide everything a later section measures. Which?"
+    options:
+      - text: a comment, a default version, the library path written with a placeholder, and the two flags
+        correct: true
+      - the name, the owner, the schema, the version and the two flags
+      - the comment, the requires key, the schema and three options
+      - the version, the script list, the library list and the trusted flag
+  - id: e-te-requirestwo
+    question: "A control file with a requires key tells you what before you install anything?"
+    options:
+      - text: this extension is not one thing but two, and both will be in the dump
+        correct: true
+      - the other extension will be installed automatically with no record
+      - the install will fail unless the other one is dropped first
+      - the two share one version number
+  - id: e-te-superusercol
+    question: "The superuser column of the version catalogue is true for everything, so what is the column that matters?"
+    options:
+      - text: the trusted column
+        correct: true
+      - the relocatable column
+      - the schema column
+      - the requires column
+  - id: e-te-trustedclaim
+    question: "Just under half of the hundred and thirty one versions are trusted, and the default is the safe one. What does that make the flag?"
+    options:
+      - text: a claim an author decided to make about their own install script
+        correct: true
+      - a judgement the packager made after reviewing the code
+      - a property the server derives from the script's contents
+      - a setting an administrator turns on per database
+  - id: e-te-scriptcount
+    question: "There are a hundred and eighty four scripts for sixty extensions. Why more scripts than extensions?"
+    options:
+      - text: each ships one base script and one upgrade script per version step
+        correct: true
+      - each ships a script per supported server major version
+      - each ships a script per operator class it installs
+      - some extensions ship a script for each schema they can live in
+  - id: e-te-basescript
+    question: "A base script whose every function is in C gives you what, and what does it not give?"
+    options:
+      - text: the surface, since the script is a list of declarations, and nothing about behaviour, since the implementations are in the library
+        correct: true
+      - the behaviour, since the declarations carry the volatility and the cost
+      - the surface and the behaviour, since a C declaration includes the body
+      - neither, since a C function has no declaration in the script
+  - id: e-te-maintenance
+    question: "Eight scripts against three is the first maintenance signal. What is the signal?"
+    options:
+      - text: how many version steps somebody wrote an upgrade script for
+        correct: true
+      - how many server versions the extension supports
+      - how many separate libraries the extension ships
+      - how many schemas the extension can be installed into
+  - id: e-te-thirdline
+    question: "The third line of a base script is a comment above a command. What does that command do?"
+    options:
+      - text: it stops somebody sourcing the script by hand
+        correct: true
+      - it sets the search path for the rest of the script
+      - it checks the server's major version before going on
+      - it records the extension's version in the catalogue
+  - id: e-te-securitydefiner
+    question: "Exactly one of the hundred and eighty four shipped scripts declares a function as security definer. What does that mean, and which function is it?"
+    options:
+      - text: it runs as its owner and therefore as a superuser, and it is one extension's second way to open a connection
+        correct: true
+      - it runs as the caller, and it is a monitoring view's reader
+      - it runs as the extension's owner, and it is a procedural language's handler
+      - it runs with no privilege checks, and it is a foreign data wrapper's validator
+  - id: e-te-twowords
+    question: "The two forms of that connect function call the same C function and differ only in what?"
+    options:
+      - text: the two words at the end of the declaration
+        correct: true
+      - the argument types, one taking a name and one a connection string
+      - the volatility, one being stable and one volatile
+      - the schema each is created in
+  - id: e-te-authoranswer
+    question: "The author's answer is in the same file as the declaration. What is it?"
+    options:
+      - text: two revokes taking both forms away from public, under a comment that says so
+        correct: true
+      - a grant of execute to a single role the extension creates
+      - a search path setting on the function
+      - a comment telling administrators not to install the extension
+  - id: e-te-grantspublic
+    question: "The reverse grep found ten grants to public across nine files. What were they all?"
+    options:
+      - text: a select on a monitoring view, which is the one thing it is reasonable to let everybody read
+        correct: true
+      - execute on a function that takes no arguments
+      - usage on a schema the extension creates
+      - select on a table of the extension's own configuration
+  - id: e-te-searchpath
+    question: "Thirteen scripts set a search path. What is that the same as?"
+    options:
+      - text: the precaution a careful security definer function takes
+        correct: true
+      - the placeholder the server replaces while it reads the script
+      - the schema option in the control file
+      - the relocatable flag, written a different way
+  - id: e-te-nobody
+    question: "The definition the server writes for an extension's function has no body. What does it have instead?"
+    options:
+      - text: a library name and a symbol, so the row is only a pointer
+        correct: true
+      - a reference to the install script and a line number
+      - the source of the C function, compressed
+      - a hash of the library the server checks on every call
+  - id: e-te-promises
+    question: "The properties beside such a function in the catalogue are what?"
+    options:
+      - text: promises the author made rather than facts the server checked
+        correct: true
+      - facts the server derived from the library's symbols
+      - values the package manager recorded at build time
+      - defaults the server applies to every C function
+  - id: e-te-onelibrary
+    question: "All sixty of the extension's functions point at one library. What does that explain?"
+    options:
+      - text: why the two halves travel together and have to be installed at the same version
+        correct: true
+      - why the extension cannot be relocated to another schema
+      - why the extension is not trusted
+      - why the dump carries no definitions
+  - id: e-te-librarypath
+    question: "The library search path defaults to the server's own directory. What does that mean for an extension's functions?"
+    options:
+      - text: they can only be loaded from a directory root owns
+        correct: true
+      - they can be loaded from any directory the server account can read
+      - they are loaded from the share directory instead
+      - they are copied into the data directory on install
+  - id: e-te-nohandler
+    question: "The language catalogue says two of the four languages are trusted and two are not, and the third column says why that is not a matter of degree. What does it say?"
+    options:
+      - text: those two have no call handler at all, because there is nothing to interpret
+        correct: true
+      - those two have no validator, so their functions cannot be checked
+      - those two are internal to the server and cannot be granted
+      - those two have no owner, so nobody can grant usage on them
+  - id: e-te-cfunction
+    question: "What is a C function, once the server has called it?"
+    options:
+      - text: machine code in the server process, running as the operating system user the server runs as, sharing its memory, able to open files and sockets, and subject to no privilege check
+        correct: true
+      - interpreted code in a sandbox with the server's own privileges
+      - a separate process the server talks to over a pipe
+      - code the server checks against a list of allowed system calls
+  - id: e-te-trustedchanges
+    question: "What does the trusted flag change about what a C function can do?"
+    options:
+      - text: nothing, since it only says an ordinary role may run the install script
+        correct: true
+      - it restricts the function to reading the database it was installed in
+      - it stops the function opening files and sockets
+      - it makes the function run as the calling role rather than the server account
+  - id: e-te-alreadythere
+    question: "The database already holds eighty nine such functions pointing at twenty six libraries. What are they, and what does that say?"
+    options:
+      - text: the server's own encoding conversions and dictionaries, so the arrangement being trusted is the one the server already uses for itself
+        correct: true
+      - leftovers from extensions installed and dropped, which should be cleaned up
+      - functions from a third party package, which is why the count is high
+      - the procedural languages' handlers, which is why they are not trusted
+  - id: e-te-needed
+    question: "Why is the list of libraries a shared object needs a short honest summary of what its code does?"
+    options:
+      - text: one needing only the C library and the loader cannot be talking to the network, while one needing the client library reads another database by being a client of it
+        correct: true
+      - the list is written by the author in the control file
+      - the loader refuses to load a library whose list does not match the extension's purpose
+      - the list names every function the library calls
+  - id: e-te-magicblock
+    question: "What does the magic block symbol do?"
+    options:
+      - text: the server calls it at load time to compare the version, so a library built against another major version refuses to load instead of crashing the server
+        correct: true
+      - it registers the extension's functions with the planner
+      - it allocates the shared memory the module needs
+      - it records the library's checksum in the catalogue
+  - id: e-te-missingsymbol
+    question: "The symbol the catalogue named being absent from the library is what kind of failure?"
+    options:
+      - text: a run time failure on the first call rather than an install time error
+        correct: true
+      - an install time error, since the server resolves every symbol on install
+      - a load time error, caught by the magic block
+      - no failure at all, since the server falls back to the SQL definition
+  - id: e-te-closedhole
+    question: "The one extension with a security definer function shows two forms of each name in the catalogue. What are they?"
+    options:
+      - text: the safe one, not security definer and runnable by public, and the unsafe one, security definer and not
+        correct: true
+      - one for each argument type, both runnable by public
+      - one in the extension's schema and one in the public schema
+      - one for a superuser and one for an ordinary role, chosen at call time
+  - id: e-te-nocontrol
+    question: "Forty three of the ninety one shared objects have no control file at all. What are they?"
+    options:
+      - text: encoding conversions with catalogue rows and no extension to own them, and modules that work by being loaded rather than by creating anything
+        correct: true
+      - libraries left behind by extensions that were dropped
+      - upgrade libraries for older versions of the same extensions
+      - private helpers the extensions' own libraries link against
+  - id: e-te-threesettings
+    question: "A module that allocates shared memory or registers a background worker can only be turned on through one of the three settings. Which, and why?"
+    options:
+      - text: the one that needs a restart, because the module is loaded into the postmaster before any backend exists
+        correct: true
+      - the one any user can set in their own session, since the memory is per session
+      - the one a superuser sets for new sessions, since only a superuser may allocate memory
+      - any of the three, since all of them load the library
+  - id: e-te-installsnotwork
+    question: "The statistics module installs cleanly and then reading its view is an error. What is broken?"
+    options:
+      - text: nothing, since the SQL half is a view over a function that expects shared memory only allocated if the library was loaded at startup
+        correct: true
+      - the install, which left the objects in an inconsistent state
+      - the library, which was built against another server version
+      - the view's grants, which were written for a role that does not exist
+  - id: e-te-readdocs
+    question: "What is the difference between a maintenance window and a surprise for that module?"
+    options:
+      - text: reading the documentation for those words before planning the install
+        correct: true
+      - installing it into a schema of its own
+      - checking the trusted flag before running the statement
+      - running the install inside an explicit transaction
+  - id: e-te-collision
+    question: "A function of your own called similarity makes the trigram extension fail. What does the error give you, and what is left behind?"
+    options:
+      - text: the colliding declaration in full, the script file and the line number inside it, and nothing left behind, since the install is one transaction
+        correct: true
+      - only the name that collided, with the extension half installed
+      - the script file alone, with the extension's functions created and its operators missing
+      - a notice rather than an error, with the colliding function replaced
+  - id: e-te-ownschema
+    question: "What is the clearest argument for giving an extension a schema of its own?"
+    options:
+      - text: a name collision with something already in the schema, which the failed install demonstrates
+        correct: true
+      - the dump, which carries the schema name
+      - the trusted flag, which only applies within one schema
+      - the upgrade path, which is recorded per schema
+  - id: e-te-dumplines
+    question: "A dump of a table with a column of an extension's type and an index with its operator class holds what?"
+    options:
+      - text: two create extension statements, the table, the column and the index, and exactly zero definitions of functions or operators or types
+        correct: true
+      - the extension's definitions in full, so the dump is self contained
+      - the table only, with the extension's objects left out along with the column
+      - a comment naming the extensions and nothing else about them
+  - id: e-te-notselfcontained
+    question: "A restore where the extensions are not available fails at the line that creates one. What does that make every extension installed?"
+    options:
+      - text: a requirement of every machine the database will ever be restored onto, a far longer lived commitment than the install felt like
+        correct: true
+      - a dependency of the dump program rather than of the database
+      - a part of the dump, since the definitions travel with it
+      - an optional component the restore skips with a warning
+  - id: e-te-dropnamescolumn
+    question: "The refusal to drop an extension names the column rather than the table. What follows?"
+    options:
+      - text: the cascade is narrower than it sounds and no less destructive, since it would drop the column and leave the table standing
+        correct: true
+      - the cascade would drop the whole table, which is why the column is named
+      - the cascade is safe, since only the column's type is removed
+      - the refusal can be cleared by renaming the column
+  - id: e-te-otherdependents
+    question: "Besides columns of the extension's type, what else holds an extension in place?"
+    options:
+      - text: an index built with one of its operator classes, and a view or a default or a check constraint that calls one of its functions
+        correct: true
+      - a role granted execute on one of its functions
+      - a dump taken while it was installed
+      - a session that has loaded its library
+  - id: e-te-versioncount
+    question: "The installable version count is smaller than the script count. Why?"
+    options:
+      - text: the upgrade chain reaches back past the oldest installable version
+        correct: true
+      - some scripts are for server versions this one cannot run
+      - some scripts belong to another extension in the same directory
+      - some versions were withdrawn and their scripts left in place
+  - id: e-te-paths
+    question: "The update path function lists the scripts the server would run. What is that?"
+    options:
+      - text: the one preparation that matters before an upgrade
+        correct: true
+      - a record of the scripts already run on this database
+      - the list of scripts the package would reinstall
+      - the order the scripts were written in
+  - id: e-te-nineversions
+    question: "Nine versions is not a warning but the opposite. Why, and what does one version alone not tell you?"
+    options:
+      - text: nine versions is nine rounds of fixes somebody wrote an upgrade script for, while one version might mean finished or might mean abandoned and the count alone does not say which
+        correct: true
+      - nine versions means the extension is unstable, and one means it is finished
+      - nine versions means a long upgrade chain to run, and one means none
+      - nine versions means nine libraries to install, and one means a single file
+  - id: e-te-tenrequire
+    question: "Ten extensions' default versions require another. What does installing one of those install?"
+    options:
+      - text: three things, and all three go in the dump
+        correct: true
+      - two things, with only the first recorded in the catalogue
+      - one thing, since the requirement is a build time dependency
+      - as many as the chain of requirements is long, with none recorded
+  - id: e-te-mysqlmost
+    question: "Forty nine plugins are loaded in the MySQL server, and most of the count is the server itself. What are they?"
+    options:
+      - text: twenty seven information schema tables and thirteen storage engines
+        correct: true
+      - twenty seven authentication plugins and thirteen character sets
+      - twenty seven components and thirteen loadable functions
+      - twenty seven files from the plugin directory and thirteen built in
+  - id: e-te-mysqlsurvives
+    question: "Only one of the forty nine came from a file, and it is recorded in a table. What does the record do?"
+    options:
+      - text: it is what makes the plugin survive a restart
+        correct: true
+      - it records the plugin's version for upgrades
+      - it records which database the plugin was installed in
+      - it lets the server refuse a drop while something depends on it
+  - id: e-te-mysqlnocatalogue
+    question: "The one difference that matters between the two available and installed distinctions is what?"
+    options:
+      - text: there is no catalogue of what is available, so the Postgres server can read sixty control files and name the comment and the default version and the trusted flag while the MySQL server reads nothing until a file is named
+        correct: true
+      - the MySQL plugin directory is not readable, so nothing can be listed
+      - MySQL has no notion of a plugin being available at all
+      - the Postgres catalogue is per database and the MySQL one per server
+  - id: e-te-mysqlerror
+    question: "Both MySQL load statements take a file name rather than a package name. What follows for the error?"
+    options:
+      - text: it comes from the dynamic loader and can only say that one file is missing, where the Postgres message comes from a catalogue lookup and can say what the server does have
+        correct: true
+      - it comes from the storage engine and names the table that needed the plugin
+      - it is a warning rather than an error, since the plugin may appear later
+      - it names the package the file would have come from
+  - id: e-te-mysqlnodeps
+    question: "What follows from a MySQL plugin being loaded for the whole server rather than installed in one database?"
+    options:
+      - text: nothing says what a schema depends on, no version is tracked, there is no upgrade path and no dependency recorded, so nothing refuses a drop
+        correct: true
+      - every schema must load it separately in each session
+      - the plugin's objects appear in every database's catalogue
+      - a dump of one database carries the plugin's definition
+  - id: e-te-sqliteend
+    question: "SQLite sits at the other end of the range with two hundred and eleven functions and seventeen modules. What is there to install?"
+    options:
+      - text: nothing, since all of them are compiled in
+        correct: true
+      - the modules, which load from a directory beside the file
+      - the functions, which are registered per connection
+      - the text search and spatial modules, which ship as separate files
+  - id: e-te-sqlitecompile
+    question: "The compile options say which optional pieces the build has, including the ability to load one at run time. What kind of fact is that?"
+    options:
+      - text: a property of how the library was compiled
+        correct: true
+      - a setting that can be changed per connection
+      - a privilege granted to the account opening the file
+      - a property of the database file rather than the library
+  - id: e-te-sqlitesuffix
+    question: "Loading a library in SQLite has two spellings that differ in one detail. What?"
+    options:
+      - text: the dot command appends the suffix once, and the function form appends it to a path that already has it
+        correct: true
+      - the dot command reads from the library directory and the function form from the current one
+      - the dot command needs a privilege and the function form does not
+      - the dot command records the load and the function form does not
+  - id: e-te-sqlitenothing
+    question: "SQLite has no catalogue, no version, no dependency and no privilege around a loaded library. Why not?"
+    options:
+      - text: there is no server and no second user to protect anything from
+        correct: true
+      - the library is loaded into the client rather than a server process
+      - the file format has no room to record them
+      - the engine records them in a temporary table instead
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab`. Every task here works in the course database as the `learner` role, installs the extensions it needs out of the ones the server already ships, builds the tables and schemas and servers it needs and drops all of them again on the way out, so that running a task twice gives the same files. Each task is graded by reading the files you leave behind.
+
+    Several of these readings are a refusal, which psql and the two other clients write on their standard error stream, so redirect both streams into the file. The last task ends in the course MySQL server and a SQLite file of its own, and the last reading of each file that touches another engine is the count or the listing that proves nothing was left behind.
+
+  tasks:
+    - id: p-ex-available
+      title: What is on the machine, and what one statement adds
+      goal: |
+        Work in `/home/learner/lab/exam-m50/one`. Nothing is built for you.
+
+        Name every object of your own with an `ob_` prefix, drop anything left from an earlier run before you start, and end with nothing of your own in the catalogue.
+
+        Record in `avail.txt` the three counts that are three different questions, then the one extension a fresh database already has with its version and its relocatable flag and its schema, then the two directories the server itself names, then how many files are in the first of them with how many of those are control files and how many are scripts and how many shared objects are in the second.
+
+        Record in `control.txt` one control file whole, then across all of them how many say they are trusted and how many say they cannot be relocated and how many name a requirement, then the names of the ones that cannot be relocated, then the superuser and trusted columns of the version catalogue for three extensions.
+
+        Record in `scripts.txt` the name of one extension's base script with how many lines it has and how many of them name the placeholder the server replaces and how many declare a function in C, then the line that stops somebody sourcing it by hand, then how many scripts two extensions ship, then the only shipped script that declares a function as security definer with how many files matched and how many lines, then what that same file does about it, then how many grants to public there are across how many files.
+
+        Record in `install.txt` the catalogue row of an extension installed into a schema of your own, then what one statement added counted per catalogue, then the type names it brought, then one value read out of the type, then the message for installing it twice and the message for the clause that makes that a notice, then every update path out of the base version with the scripts each one would run, then the three counts that prove nothing is left.
+      folder: /home/learner/lab/exam-m50/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-m50/one
+        cd /home/learner/lab/exam-m50/one
+        rm -f avail.txt control.txt scripts.txt install.txt
+        psql -w -q -d learner -c "drop extension if exists hstore cascade" > /dev/null 2>&1
+        psql -w -q -d learner -c "drop schema if exists ob_s1 cascade" > /dev/null 2>&1
+      hints:
+        - 'The three counts come from three different places, so one of them is a view over files on disk, one is a view over versions and one is a catalogue table.'
+        - 'A base script is the one whose name has a single version in it, so filter the two version names out rather than taking the first match of a glob.'
+        - 'Installing an extension into a schema of your own does not put that schema on the search path, so set it in the same session as the expression that reads the type.'
+        - 'The update path function takes the extension name and gives a row per pair of versions, so filter it to the base version as the source and leave out the pairs with no path.'
+      checks:
+        - name: "What is available and what is installed"
+          run: cd /home/learner/lab/exam-m50/one && test -s avail.txt && cat avail.txt
+          expect: |
+            the three counts:
+            60|131|1
+            the one installed:
+            plpgsql|1.0|f|pg_catalog
+            the two directories:
+            /usr/share/postgresql/18/extension
+            /usr/lib/postgresql/18/lib
+            what is in each:
+            244|60|184|91
+        - name: "The control file and the two flags"
+          run: cd /home/learner/lab/exam-m50/one && test -s control.txt && cat control.txt
+          expect: |
+            the control file:
+            # hstore extension
+            comment = 'data type for storing sets of (key, value) pairs'
+            default_version = '1.8'
+            module_pathname = '$libdir/hstore'
+            relocatable = true
+            trusted = true
+            the three key counts:
+            25|7|10
+            the ones that cannot be relocated:
+            plperl
+            plperlu
+            plpgsql
+            plpython3u
+            pltcl
+            pltclu
+            xml2
+            the trusted flag per version:
+            hstore|1.4|t|t
+            hstore|1.5|t|t
+            hstore|1.6|t|t
+            hstore|1.7|t|t
+            hstore|1.8|t|t
+            pgcrypto|1.3|t|t
+            pgcrypto|1.4|t|t
+            plpgsql|1.0|t|t
+        - name: "The scripts on disk and what to grep them for"
+          run: cd /home/learner/lab/exam-m50/one && test -s scripts.txt && cat scripts.txt
+          expect: |
+            the base script:
+            hstore--1.4.sql
+            550|57|57
+            -- complain if script is sourced in psql, rather than via CREATE EXTENSION
+            the scripts per extension:
+            8|9
+            the security definer grep:
+            dblink--1.2.sql
+            1|2
+            what the same file does about it:
+            REVOKE ALL ON FUNCTION dblink_connect_u (text) FROM public;
+            REVOKE ALL ON FUNCTION dblink_connect_u (text, text) FROM public;
+            the grants to public:
+            10|9
+        - name: "What one statement added and the way back out"
+          run: cd /home/learner/lab/exam-m50/one && test -s install.txt && cat install.txt
+          expect: |
+            the catalogue row:
+            hstore|1.8|t|ob_s1
+            what one statement added:
+            pg_cast|3
+            pg_opclass|4
+            pg_operator|20
+            pg_opfamily|4
+            pg_proc|60
+            pg_type|4
+            the types it brought:
+            _ghstore
+            _hstore
+            ghstore
+            hstore
+            one value read out:
+            2
+            the two messages:
+            ERROR:  extension "hstore" already exists
+            NOTICE:  extension "hstore" already exists, skipping
+            the update paths out of the base version:
+            1.4|1.5|1.4--1.5
+            1.4|1.6|1.4--1.5--1.6
+            1.4|1.7|1.4--1.5--1.6--1.7
+            1.4|1.8|1.4--1.5--1.6--1.7--1.8
+            what is left:
+            0|0|1
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-m50/one
+        rm -f avail.txt control.txt scripts.txt install.txt
+        S=$(pg_config --sharedir)/extension
+        L=$(pg_config --pkglibdir)
+        echo "the three counts:" > avail.txt
+        psql -w -X -d learner -tA -F '|' -c "select (select count(*) from pg_available_extensions), (select count(*) from pg_available_extension_versions), (select count(*) from pg_extension)" >> avail.txt
+        echo "the one installed:" >> avail.txt
+        psql -w -X -d learner -tA -F '|' -c "select e.extname, e.extversion, e.extrelocatable, n.nspname from pg_extension e join pg_namespace n on n.oid = e.extnamespace" >> avail.txt
+        echo "the two directories:" >> avail.txt
+        echo "$S" >> avail.txt
+        echo "$L" >> avail.txt
+        echo "what is in each:" >> avail.txt
+        echo "$(/bin/ls $S | wc -l)|$(/bin/ls $S/*.control | wc -l)|$(/bin/ls $S/*.sql | wc -l)|$(/bin/ls $L/*.so | wc -l)" >> avail.txt
+        echo "the control file:" > control.txt
+        cat $S/hstore.control >> control.txt
+        echo "the three key counts:" >> control.txt
+        echo "$(cat $S/*.control | grep -c "^trusted")|$(cat $S/*.control | grep -c "^relocatable = false")|$(cat $S/*.control | grep -c "^requires")" >> control.txt
+        echo "the ones that cannot be relocated:" >> control.txt
+        grep -l "^relocatable = false" $S/*.control | sed "s|.*/||; s|\.control$||" | sort >> control.txt
+        echo "the trusted flag per version:" >> control.txt
+        psql -w -X -d learner -tA -F '|' -c "select name, version, superuser, trusted from pg_available_extension_versions where name in ('hstore','plpgsql','pgcrypto') order by name, version" >> control.txt
+        B=$(/bin/ls $S/hstore--*.sql | grep -v -- "--.*--" | head -1)
+        echo "the base script:" > scripts.txt
+        echo "$B" | sed "s|.*/||" >> scripts.txt
+        echo "$(cat $B | wc -l)|$(grep -c MODULE_PATHNAME $B)|$(grep -c "LANGUAGE C" $B)" >> scripts.txt
+        sed -n '3p' $B >> scripts.txt
+        echo "the scripts per extension:" >> scripts.txt
+        echo "$(/bin/ls $S/hstore--*.sql | wc -l)|$(/bin/ls $S/citext--*.sql | wc -l)" >> scripts.txt
+        echo "the security definer grep:" >> scripts.txt
+        grep -l "SECURITY DEFINER" $S/*.sql | sed "s|.*/||" >> scripts.txt
+        echo "$(grep -c "SECURITY DEFINER" $S/*.sql | grep -v ":0$" | wc -l)|$(grep -h "SECURITY DEFINER" $S/*.sql | wc -l)" >> scripts.txt
+        echo "what the same file does about it:" >> scripts.txt
+        grep -h "^REVOKE" $S/dblink--1.2.sql >> scripts.txt
+        echo "the grants to public:" >> scripts.txt
+        echo "$(grep -h "TO PUBLIC" $S/*.sql | wc -l)|$(grep -l "TO PUBLIC" $S/*.sql | wc -l)" >> scripts.txt
+        psql -w -q -d learner -c "create schema ob_s1" > /dev/null
+        psql -w -q -d learner -c "create extension hstore schema ob_s1" > /dev/null
+        echo "the catalogue row:" > install.txt
+        psql -w -X -d learner -tA -F '|' -c "select e.extname, e.extversion, e.extrelocatable, n.nspname from pg_extension e join pg_namespace n on n.oid = e.extnamespace where e.extname = 'hstore'" >> install.txt
+        echo "what one statement added:" >> install.txt
+        psql -w -X -d learner -tA -F '|' -c "select c.relname, count(*) from pg_depend d join pg_class c on c.oid = d.classid where d.refclassid = 'pg_extension'::regclass and d.refobjid = (select oid from pg_extension where extname = 'hstore') and d.deptype = 'e' group by c.relname order by c.relname" >> install.txt
+        echo "the types it brought:" >> install.txt
+        psql -w -X -d learner -tAc "select typname from pg_type where typnamespace = 'ob_s1'::regnamespace order by typname" >> install.txt
+        echo "one value read out:" >> install.txt
+        psql -w -X -q -d learner -tAc "set search_path = ob_s1, public" -c "select ('a=>1, b=>2'::hstore)->'b'" >> install.txt
+        echo "the two messages:" >> install.txt
+        psql -w -X -q -d learner -c "create extension hstore schema ob_s1" >> install.txt 2>&1
+        psql -w -X -q -d learner -c "create extension if not exists hstore schema ob_s1" >> install.txt 2>&1
+        echo "the update paths out of the base version:" >> install.txt
+        psql -w -X -d learner -tA -F '|' -c "select source, target, path from pg_extension_update_paths('hstore') where source = '1.4' and path is not null order by target" >> install.txt
+        psql -w -q -d learner -c "drop extension hstore" > /dev/null
+        psql -w -q -d learner -c "drop schema ob_s1" > /dev/null
+        echo "what is left:" >> install.txt
+        psql -w -X -d learner -tA -F '|' -c "select (select count(*) from pg_extension where extname = 'hstore'), (select count(*) from pg_namespace where nspname = 'ob_s1'), (select count(*) from pg_extension)" >> install.txt
+    - id: p-ex-identifiers
+      title: An identifier that is not a number, and a password you can store
+      goal: |
+        Work in `/home/learner/lab/exam-m50/two`. Nothing is built for you.
+
+        Name every object with an `ob_` prefix, drop anything left from an earlier run before you start, and end with nothing of your own in the database. One section needs three tables of fifty thousand rows differing only in their primary key, which are a bigint, a random identifier and a time ordered one.
+
+        Record in `uuids.txt` the two extensions with their default versions and whether either is installed, then how many functions the system catalogue already holds for the type with no extension at all, then three spellings of one value compared against a fourth, then the refusal for sixteen bytes of something else, then the version nibble of each of the two generators with whether the variant is one of the four values it may be, then the three timestamp readings that say which of them carries one, then a thousand of each with how many distinct values there are, then how many of a hundred time ordered values arrive in order.
+
+        Record in `keys.txt` the three table sizes, then the two index sizes that do not depend on arrival order, then the three comparisons that place the random index against the other two, then the column name and type and average width of the time ordered key.
+
+        Record in `hashes.txt` how many functions the cryptographic extension brought under how many names, then six algorithms with the length each one returns, then the two readings that show the extension and the server agree to the byte, then the refusal for an algorithm that is not one, then a keyed hash with its length and whether the same message under two keys gives the same answer, then the volatility of four of its functions.
+
+        Record in `secrets.txt` the prefix and the length of a generated salt at two costs and for the older scheme, then the three readings that check a password without printing the verifier, then whether two hashes of one password are equal, then the length and the first two characters of what a literal that is not a salt gives with the reading that shows it truncates, then the length of an encrypted message with its round trip and whether two encryptions of one value are equal, then the error for the wrong password, then the raw block cipher with its lengths and its determinism and the two chaining modes compared, then the length of sixteen random bytes written two ways, then the counts that prove nothing is left.
+      folder: /home/learner/lab/exam-m50/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-m50/two
+        cd /home/learner/lab/exam-m50/two
+        rm -f uuids.txt keys.txt hashes.txt secrets.txt
+        psql -w -q -d learner -c "drop table if exists ob_k1, ob_k2, ob_k3" > /dev/null 2>&1
+        psql -w -q -d learner -c "drop extension if exists pgcrypto cascade" > /dev/null 2>&1
+        psql -w -q -d learner -c "drop extension if exists \"uuid-ossp\" cascade" > /dev/null 2>&1
+      hints:
+        - 'The length of a verifier and its algorithm prefix and a boolean comparison are all a check needs, so never put the verifier itself in a file.'
+        - 'The index on a random key is the one measurement that changes between runs, so compare it against the other two rather than printing its size.'
+        - 'The second argument of the password function is a generated salt the first time and the stored value every time after, which is what makes one function do both jobs.'
+        - 'A literal that is not a salt is still accepted, so read the length of what comes back rather than expecting an error.'
+      checks:
+        - name: "The type the server already has"
+          run: cd /home/learner/lab/exam-m50/two && test -s uuids.txt && cat uuids.txt
+          expect: |
+            the two extensions:
+            pgcrypto|1.4|t
+            uuid-ossp|1.1|t
+            what the server already has:
+            22
+            four spellings of one value:
+            t|t|t
+            the refusal for sixteen bytes of something else:
+            ERROR:  invalid input syntax for type uuid: "not a uuid at all"
+            LINE 1: select 'not a uuid at all'::uuid
+                           ^
+            the two version nibbles:
+            4|7|t
+            the three timestamp readings:
+            t|t|t
+            a thousand of each:
+            1000|1000
+            how many of a hundred arrive in order:
+            100
+        - name: "What each version of a key costs"
+          run: cd /home/learner/lab/exam-m50/two && test -s keys.txt && cat keys.txt
+          expect: |
+            the three table sizes:
+            2637824|3039232|3039232
+            the two index sizes that do not depend on arrival order:
+            1138688|1589248
+            the three comparisons:
+            t|t|t
+            the column types and widths:
+            id|uuid|16
+        - name: "Hashing, and what the extension adds"
+          run: cd /home/learner/lab/exam-m50/two && test -s hashes.txt && cat hashes.txt
+          expect: |
+            what the extension brought:
+            37|23
+            the six algorithms and their lengths:
+            md5|16
+            sha1|20
+            sha224|28
+            sha256|32
+            sha384|48
+            sha512|64
+            one hash both ways:
+            t|t
+            the refusal for an algorithm that is not:
+            ERROR:  Cannot use "sha999": No such hash algorithm
+            a keyed hash under two keys:
+            32|f
+            the volatility of four of them:
+            digest|i
+            gen_random_bytes|v
+            gen_salt|v
+            hmac|i
+        - name: "A password, a message and a raw cipher"
+          run: cd /home/learner/lab/exam-m50/two && test -s secrets.txt && cat secrets.txt
+          expect: |
+            the salt prefixes and lengths:
+            $2a$06$|29|$2a$08$|$1$|11
+            the three readings that check a password:
+            60|$2a$06$|t|f
+            two hashes of one password:
+            f
+            what a literal that is not a salt gives:
+            13|no|t
+            a message rather than a cipher output:
+            80|a secret value|f
+            the wrong password:
+            ERROR:  Wrong key or corrupt data
+            the raw block cipher:
+            16|t|32|t
+            random bytes:
+            16|24
+            what is left:
+            1|0
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-m50/two
+        rm -f uuids.txt keys.txt hashes.txt secrets.txt
+        echo "the two extensions:" > uuids.txt
+        psql -w -X -d learner -tA -F '|' -c "select name, default_version, installed_version is null as not_installed from pg_available_extensions where name in ('pgcrypto','uuid-ossp') order by name" >> uuids.txt
+        echo "what the server already has:" >> uuids.txt
+        psql -w -X -d learner -tAc "select count(*) from pg_proc where pronamespace = 'pg_catalog'::regnamespace and (proname like '%uuid%' or prorettype = 'uuid'::regtype)" >> uuids.txt
+        echo "four spellings of one value:" >> uuids.txt
+        psql -w -X -d learner -tA -F '|' -c "select '{a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11}'::uuid = 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'::uuid, 'a0eebc999c0b4ef8bb6d6bb9bd380a11'::uuid = 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'::uuid, 'A0EEBC99-9C0B-4EF8-BB6D-6BB9BD380A11'::uuid = 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'::uuid" >> uuids.txt
+        echo "the refusal for sixteen bytes of something else:" >> uuids.txt
+        psql -w -X -q -d learner -tAc "select 'not a uuid at all'::uuid" >> uuids.txt 2>&1
+        echo "the two version nibbles:" >> uuids.txt
+        psql -w -X -d learner -tA -F '|' -c "select uuid_extract_version(gen_random_uuid()), uuid_extract_version(uuidv7()), substring(uuidv7()::text, 20, 1) in ('8','9','a','b') as variant" >> uuids.txt
+        echo "the three timestamp readings:" >> uuids.txt
+        psql -w -X -d learner -tA -F '|' -c "select uuid_extract_timestamp(gen_random_uuid()) is null, uuid_extract_timestamp(uuidv7()) is not null, uuid_extract_timestamp(uuidv7(interval '-1 year')) < now() - interval '300 days'" >> uuids.txt
+        echo "a thousand of each:" >> uuids.txt
+        psql -w -X -d learner -tA -F '|' -c "with g as (select gen_random_uuid() as a, uuidv7() as b from generate_series(1, 1000)) select count(distinct a), count(distinct b) from g" >> uuids.txt
+        echo "how many of a hundred arrive in order:" >> uuids.txt
+        psql -w -X -d learner -tA -F '|' -c "with g as (select i, uuidv7() as v from generate_series(1, 100) i), h as (select i, v, lag(v) over (order by i) as p from g) select count(*) filter (where p is null or v > p) from h" >> uuids.txt
+        psql -w -X -d learner -q -c "create table ob_k1 (id bigserial primary key, payload text not null)" > /dev/null
+        psql -w -X -d learner -q -c "create table ob_k2 (id uuid primary key default gen_random_uuid(), payload text not null)" > /dev/null
+        psql -w -X -d learner -q -c "create table ob_k3 (id uuid primary key default uuidv7(), payload text not null)" > /dev/null
+        psql -w -X -d learner -q -c "insert into ob_k1 (payload) select 'row ' || i from generate_series(1, 50000) i" > /dev/null
+        psql -w -X -d learner -q -c "insert into ob_k2 (payload) select 'row ' || i from generate_series(1, 50000) i" > /dev/null
+        psql -w -X -d learner -q -c "insert into ob_k3 (payload) select 'row ' || i from generate_series(1, 50000) i" > /dev/null
+        psql -w -X -d learner -q -c "analyze ob_k1, ob_k2, ob_k3" > /dev/null
+        echo "the three table sizes:" > keys.txt
+        psql -w -X -d learner -tA -F '|' -c "select pg_table_size('ob_k1'), pg_table_size('ob_k2'), pg_table_size('ob_k3')" >> keys.txt
+        echo "the two index sizes that do not depend on arrival order:" >> keys.txt
+        psql -w -X -d learner -tA -F '|' -c "select pg_relation_size('ob_k1_pkey'), pg_relation_size('ob_k3_pkey')" >> keys.txt
+        echo "the three comparisons:" >> keys.txt
+        psql -w -X -d learner -tA -F '|' -c "select pg_relation_size('ob_k2_pkey') > pg_relation_size('ob_k3_pkey'), pg_relation_size('ob_k3_pkey') > pg_relation_size('ob_k1_pkey'), pg_relation_size('ob_k2_pkey') > pg_relation_size('ob_k1_pkey')" >> keys.txt
+        echo "the column types and widths:" >> keys.txt
+        psql -w -X -d learner -tA -F '|' -c "select a.attname, t.typname, s.avg_width from pg_attribute a join pg_type t on t.oid = a.atttypid join pg_stats s on s.tablename = 'ob_k3' and s.attname = a.attname where a.attrelid = 'ob_k3'::regclass and a.attnum = 1" >> keys.txt
+        psql -w -X -d learner -q -c "drop table ob_k1, ob_k2, ob_k3" > /dev/null
+        psql -w -q -d learner -c "create extension pgcrypto" > /dev/null
+        echo "what the extension brought:" > hashes.txt
+        psql -w -X -d learner -tA -F '|' -c "select count(*), count(distinct proname) from pg_proc where oid in (select objid from pg_depend where refclassid = 'pg_extension'::regclass and refobjid = (select oid from pg_extension where extname = 'pgcrypto') and classid = 'pg_proc'::regclass)" >> hashes.txt
+        echo "the six algorithms and their lengths:" >> hashes.txt
+        psql -w -X -d learner -tA -F '|' -c "select a, length(digest('switchyard', a)) from unnest(array['md5','sha1','sha224','sha256','sha384','sha512']) a" >> hashes.txt
+        echo "one hash both ways:" >> hashes.txt
+        psql -w -X -d learner -tA -F '|' -c "select encode(digest('switchyard', 'sha256'), 'hex') = encode(sha256('switchyard'), 'hex'), encode(digest('switchyard', 'md5'), 'hex') = md5('switchyard')" >> hashes.txt
+        echo "the refusal for an algorithm that is not:" >> hashes.txt
+        psql -w -X -q -d learner -tAc "select digest('switchyard', 'sha999')" >> hashes.txt 2>&1
+        echo "a keyed hash under two keys:" >> hashes.txt
+        psql -w -X -d learner -tA -F '|' -c "select length(hmac('a message', 'labkey1', 'sha256')), encode(hmac('a message', 'labkey1', 'sha256'), 'hex') = encode(hmac('a message', 'labkey2', 'sha256'), 'hex')" >> hashes.txt
+        echo "the volatility of four of them:" >> hashes.txt
+        psql -w -X -d learner -tA -F '|' -c "select proname, provolatile from pg_proc where proname in ('digest','hmac','gen_salt','gen_random_bytes') and pronamespace = 'public'::regnamespace group by proname, provolatile order by proname" >> hashes.txt
+        echo "the salt prefixes and lengths:" > secrets.txt
+        psql -w -X -d learner -tA -F '|' -c "select left(gen_salt('bf', 6), 7), length(gen_salt('bf', 6)), left(gen_salt('bf', 8), 7), left(gen_salt('md5'), 3), length(gen_salt('md5'))" >> secrets.txt
+        echo "the three readings that check a password:" >> secrets.txt
+        psql -w -X -d learner -tA -F '|' -c "with h as (select crypt('labpass', gen_salt('bf', 6)) as v) select length(v), left(v, 7), crypt('labpass', v) = v, crypt('labpass2', v) = v from h" >> secrets.txt
+        echo "two hashes of one password:" >> secrets.txt
+        psql -w -X -d learner -tAc "select crypt('labpass', gen_salt('bf', 6)) = crypt('labpass', gen_salt('bf', 6))" >> secrets.txt
+        echo "what a literal that is not a salt gives:" >> secrets.txt
+        psql -w -X -d learner -tA -F '|' -c "select length(crypt('labpass', 'nosuchsalt')), left(crypt('labpass', 'nosuchsalt'), 2), crypt('labpassword-is-long', 'nosuchsalt') = crypt('labpassword-is-longer', 'nosuchsalt')" >> secrets.txt
+        echo "a message rather than a cipher output:" >> secrets.txt
+        psql -w -X -d learner -tA -F '|' -c "select length(pgp_sym_encrypt('a secret value', 'labpass')), pgp_sym_decrypt(pgp_sym_encrypt('a secret value', 'labpass'), 'labpass'), pgp_sym_encrypt('a secret value', 'labpass') = pgp_sym_encrypt('a secret value', 'labpass')" >> secrets.txt
+        echo "the wrong password:" >> secrets.txt
+        psql -w -X -q -d learner -tAc "select pgp_sym_decrypt(pgp_sym_encrypt('a secret value', 'labpass'), 'labpass2')" >> secrets.txt 2>&1
+        echo "the raw block cipher:" >> secrets.txt
+        psql -w -X -d learner -tA -F '|' -c "select length(encrypt('12345678', 'labkey', 'aes')), encrypt('12345678', 'labkey', 'aes') = encrypt('12345678', 'labkey', 'aes'), length(encrypt('1234567890123456', 'labkey', 'aes')), encode(encrypt('12345678', 'labkey', 'aes'), 'hex') = encode(encrypt('12345678', 'labkey', 'aes-cbc'), 'hex')" >> secrets.txt
+        echo "random bytes:" >> secrets.txt
+        psql -w -X -d learner -tA -F '|' -c "select length(gen_random_bytes(16)), length(encode(gen_random_bytes(16), 'base64'))" >> secrets.txt
+        psql -w -q -d learner -c "drop extension pgcrypto" > /dev/null
+        echo "what is left:" >> secrets.txt
+        psql -w -X -d learner -tA -F '|' -c "select (select count(*) from pg_extension), (select count(*) from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r')" >> secrets.txt
+    - id: p-ex-supplied
+      title: Two supplied types, and what replaced each of them
+      goal: |
+        Work in `/home/learner/lab/exam-m50/three`. Nothing is built for you.
+
+        Name every object with an `ob_` prefix, drop anything left from an earlier run before you start, and end with nothing of your own in the database. One section needs a table of two thousand rows with three keys per row and the same data again as a binary document, and another needs a table of two thousand rows holding the same names in a folding column and a plain one.
+
+        Record in `pairs.txt` the two extensions with their trusted flag and whether either is installed, then what one statement added counted per catalogue, then the four operator classes with the access method each one belongs to and whether it is the default, then the three casts, then a map written by hand with its type, then the stored order of three pairs with what a duplicate key keeps and what a bare null does to the two questions you can ask of a key, then four ways of taking a map apart, then three ways of building one, then the five question operators, then four operators that change a map rather than asking about it.
+
+        Record in `mapindex.txt` the four counts that compare reading a value out against asking whether the map contains a pair, then every key in use with how many rows hold it, then the average width and the distinct count of the column, then the two table sizes with which of them is larger, then the plan with no index, then the plan once the default class is indexed, then the plan for the other spelling of the same question before and after an expression index exists, then the two index sizes, then the three readings that show everything in the map is text, then the two conversions out.
+
+        Record in `fold.txt` what the folding extension added counted per catalogue, then its three operator classes, then five comparison readings, then what a value gives back with the type of two expressions over it, then the ordering and the distinct count with the accents it leaves alone, then the three counts that compare the two columns, then the plan for the type and the plan for the expression index with the three index sizes, then the three counts that show the cross type trap, then the one equality operator with both its sides, then the plan a prefix pattern gets with sequential scans turned off and the plan the same column gets for equality, then the refusal a unique index gives and the count that shows which row it allowed.
+
+        Record in `collate.txt` the catalogue row of a nondeterministic collation of your own, then the three readings that say what it folds, then the plan for equality on a column carrying it, then the plan for a prefix pattern, then the plan once an index spells out another collation, then the refusal the unique index gives, then the three counts that prove nothing is left.
+      folder: /home/learner/lab/exam-m50/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-m50/three
+        cd /home/learner/lab/exam-m50/three
+        rm -f pairs.txt mapindex.txt fold.txt collate.txt
+        psql -w -q -d learner -c "drop table if exists ob_m1, ob_m2, ob_t1" > /dev/null 2>&1
+        psql -w -q -d learner -c "drop extension if exists hstore cascade" > /dev/null 2>&1
+        psql -w -q -d learner -c "drop extension if exists citext cascade" > /dev/null 2>&1
+        psql -w -q -d learner -c "drop collation if exists ob_ci" > /dev/null 2>&1
+      hints:
+        - 'The default operator class for a map is the inverted one, so an index on the column needs nothing said about the class and the other spelling of the question needs an index on the expression.'
+        - 'A duplicate key and a bare null are both accepted, so read what comes back rather than expecting either to fail.'
+        - 'The cross type trap only appears when the other side is really text, so compare the folding column against a function result rather than against a literal.'
+        - 'A nondeterministic collation is created with the provider and the locale and the flag spelled out, and the locale string is where the strength goes.'
+      checks:
+        - name: "A map, its operators and what it installs"
+          run: cd /home/learner/lab/exam-m50/three && test -s pairs.txt && cat pairs.txt
+          expect: |
+            the two extensions:
+            citext|1.8|t|t
+            hstore|1.8|t|t
+            what one statement added:
+            pg_cast|3
+            pg_opclass|4
+            pg_operator|20
+            pg_opfamily|4
+            pg_proc|60
+            pg_type|4
+            the four operator classes:
+            btree|btree_hstore_ops|t
+            gin|gin_hstore_ops|t
+            gist|gist_hstore_ops|t
+            hash|hash_hstore_ops|t
+            the three casts:
+            hstore|json
+            hstore|jsonb
+            text[]|hstore
+            a map by hand:
+            "size"=>"3", "colour"=>"red"|hstore
+            the stored order and two things that look like mistakes:
+            "a"=>"2", "zz"=>"1", "mmm"=>"3"|1|t|t
+            taking it apart:
+            {a,b}|{1,2}|{a,1,b,2}|{{a,1},{b,2}}
+            three ways to build one:
+            "a"=>"1", "c"=>"3"|"x"=>"1", "y"=>"2"|"k"=>"v"
+            the five question operators:
+            t|t|t|t|t
+            three that change a map:
+            "b"=>"2"||"b"=>"2"|"a"=>"9", "b"=>"2"
+        - name: "Indexing a map two ways"
+          run: cd /home/learner/lab/exam-m50/three && test -s mapindex.txt && cat mapindex.txt
+          expect: |
+            the four counts:
+            500|500|2000|0
+            every key in use:
+            colour|2000
+            size|2000
+            tag|2000
+            the three statistics:
+            51|100
+            the two table sizes:
+            212992|270336|t
+            the plan with no index:
+            Aggregate
+              ->  Seq Scan on ob_m1
+                    Filter: (props @> '"colour"=>"red"'::hstore)
+            the plan with the default class:
+            Aggregate
+              ->  Bitmap Heap Scan on ob_m1
+                    Recheck Cond: (props @> '"colour"=>"red"'::hstore)
+                    ->  Bitmap Index Scan on ob_m1_gin
+            the plan for the other spelling:
+            Aggregate
+              ->  Seq Scan on ob_m1
+                    Filter: ((props -> 'colour'::text) = 'red'::text)
+            the plan once the expression is indexed:
+            Aggregate
+              ->  Bitmap Heap Scan on ob_m1
+                    Recheck Cond: ((props -> 'colour'::text) = 'red'::text)
+                    ->  Bitmap Index Scan on ob_m1_expr
+            the two index sizes:
+            40960|32768
+            what the type cannot do:
+            f|t|t
+            the two conversions out:
+            {"n": "10", "s": "abc"}|{"n": 10, "s": "abc"}
+        - name: "A column that ignores case, and where it stops"
+          run: cd /home/learner/lab/exam-m50/three && test -s fold.txt && cat fold.txt
+          expect: |
+            what one statement added:
+            pg_cast|8
+            pg_opclass|3
+            pg_operator|26
+            pg_opfamily|3
+            pg_proc|47
+            pg_type|2
+            the three operator classes:
+            btree|citext_ops|t
+            hash|citext_ops|t
+            btree|citext_pattern_ops|f
+            five comparison readings:
+            t|f|t|t|f
+            what it gives back:
+            AdA|3|text|text
+            the ordering and the distinct count:
+            a,B,c|B,a,c|2
+            the accents it leaves alone:
+            f
+            the three counts:
+            1|0|1
+            the plan for the type:
+            Index Scan using ob_t1_c on ob_t1
+              Index Cond: (c = 'name7'::citext)
+            the plan for the expression index:
+            Index Scan using ob_t1_l on ob_t1
+              Index Cond: (lower(t) = 'name7'::text)
+            the three index sizes:
+            73728|73728|73728
+            the cross type trap:
+            0|2000|0
+            the one equality operator:
+            citext|citext
+            the pattern that cannot use an index:
+            Seq Scan on ob_t1
+              Disabled: true
+              Filter: (c ~~ 'name7%'::citext)
+            the same column with equality:
+            Index Scan using ob_t1_cp on ob_t1
+              Index Cond: (c = 'name7'::citext)
+            the unique constraint and the row it allows:
+            ERROR:  duplicate key value violates unique constraint "ob_t1_cu"
+            DETAIL:  Key (c)=(NAME7) already exists.
+            1
+        - name: "The route that needs nothing installed"
+          run: cd /home/learner/lab/exam-m50/three && test -s collate.txt && cat collate.txt
+          expect: |
+            the collation row:
+            i|f|und-u-ks-level2
+            the three readings:
+            t|t|f
+            the plan for equality:
+            Index Scan using ob_t1_n on ob_t1
+              Index Cond: (n = 'name7'::text)
+            the plan for the pattern:
+            Seq Scan on ob_t1
+              Disabled: true
+              Filter: (n ~~ 'name7%'::text)
+            the plan once an index spells out a collation:
+            Index Scan using ob_t1_nb on ob_t1
+              Index Cond: (((n)::text ~>=~ 'name7'::text) AND ((n)::text ~<~ 'name8'::text))
+              Filter: ((n)::text ~~ 'name7%'::text)
+            the duplicate the collation refuses:
+            ERROR:  duplicate key value violates unique constraint "ob_t1_nu"
+            DETAIL:  Key (n)=(NAME7) already exists.
+            what is left:
+            1|0|0
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-m50/three
+        rm -f pairs.txt mapindex.txt fold.txt collate.txt
+        echo "the two extensions:" > pairs.txt
+        psql -w -X -d learner -tA -F '|' -c "select a.name, v.version, v.trusted, a.installed_version is null as not_installed from pg_available_extensions a join pg_available_extension_versions v using (name) where a.name in ('hstore','citext') and v.version = a.default_version order by a.name" >> pairs.txt
+        psql -w -q -d learner -c "create extension hstore" > /dev/null
+        echo "what one statement added:" >> pairs.txt
+        psql -w -X -d learner -tA -F '|' -c "select c.relname, count(*) from pg_depend d join pg_class c on c.oid = d.classid where d.refclassid = 'pg_extension'::regclass and d.refobjid = (select oid from pg_extension where extname = 'hstore') and d.deptype = 'e' group by c.relname order by c.relname" >> pairs.txt
+        echo "the four operator classes:" >> pairs.txt
+        psql -w -X -d learner -tA -F '|' -c "select am.amname, oc.opcname, oc.opcdefault from pg_opclass oc join pg_am am on am.oid = oc.opcmethod where oc.oid in (select objid from pg_depend where refclassid = 'pg_extension'::regclass and refobjid = (select oid from pg_extension where extname = 'hstore') and classid = 'pg_opclass'::regclass) order by am.amname" >> pairs.txt
+        echo "the three casts:" >> pairs.txt
+        psql -w -X -d learner -tA -F '|' -c "select format_type(castsource, null), format_type(casttarget, null) from pg_cast where oid in (select objid from pg_depend where refclassid = 'pg_extension'::regclass and refobjid = (select oid from pg_extension where extname = 'hstore') and classid = 'pg_cast'::regclass) order by 1, 2" >> pairs.txt
+        echo "a map by hand:" >> pairs.txt
+        psql -w -X -d learner -tA -F '|' -c "select 'colour=>red, size=>3'::hstore, pg_typeof('colour=>red'::hstore)" >> pairs.txt
+        echo "the stored order and two things that look like mistakes:" >> pairs.txt
+        psql -w -X -d learner -tA -F '|' -c "select 'zz=>1, a=>2, mmm=>3'::hstore::text, ('k=>1, k=>2'::hstore)->'k', ('k=>NULL'::hstore) ? 'k', ('k=>NULL'::hstore)->'k' is null" >> pairs.txt
+        echo "taking it apart:" >> pairs.txt
+        psql -w -X -d learner -tA -F '|' -c "select akeys('a=>1, b=>2'::hstore)::text, avals('a=>1, b=>2'::hstore)::text, hstore_to_array('a=>1, b=>2'::hstore)::text, hstore_to_matrix('a=>1, b=>2'::hstore)::text" >> pairs.txt
+        echo "three ways to build one:" >> pairs.txt
+        psql -w -X -d learner -tA -F '|' -c "select slice('a=>1, b=>2, c=>3'::hstore, array['a','c'])::text, hstore(array['x','y'], array['1','2'])::text, hstore('k', 'v')::text" >> pairs.txt
+        echo "the five question operators:" >> pairs.txt
+        psql -w -X -d learner -tA -F '|' -c "select 'a=>1, b=>2'::hstore ? 'a', 'a=>1, b=>2'::hstore ?& array['a','b'], 'a=>1, b=>2'::hstore ?| array['a','z'], 'a=>1, b=>2'::hstore @> 'a=>1'::hstore, 'a=>1'::hstore <@ 'a=>1, b=>2'::hstore" >> pairs.txt
+        echo "three that change a map:" >> pairs.txt
+        psql -w -X -d learner -tA -F '|' -c "select ('a=>1, b=>2'::hstore - 'a'::text)::text, ('a=>1, b=>2'::hstore - array['a','b'])::text, ('a=>1, b=>2'::hstore - 'a=>1'::hstore)::text, ('a=>1'::hstore || 'a=>9, b=>2'::hstore)::text" >> pairs.txt
+        psql -w -X -d learner -q -c "create table ob_m1 (id int primary key, props hstore not null)" > /dev/null
+        psql -w -X -d learner -q -c "insert into ob_m1 select i, hstore(array['colour','size','tag'], array[(array['red','blue','green','grey'])[1 + i % 4], (i % 10)::text, 'tag' || (i % 50)]) from generate_series(1, 2000) i" > /dev/null
+        psql -w -X -d learner -q -c "create table ob_m2 as select id, props::jsonb as props from ob_m1" > /dev/null
+        psql -w -X -d learner -q -c "analyze ob_m1, ob_m2" > /dev/null
+        echo "the four counts:" > mapindex.txt
+        psql -w -X -d learner -tA -F '|' -c "select (select count(*) from ob_m1 where props->'colour' = 'red'), (select count(*) from ob_m1 where props @> 'colour=>red'), (select count(*) from ob_m1 where props ? 'colour'), (select count(*) from ob_m1 where props ? 'weight')" >> mapindex.txt
+        echo "every key in use:" >> mapindex.txt
+        psql -w -X -d learner -tA -F '|' -c "select key, count(*) from (select skeys(props) as key from ob_m1) s group by key order by key" >> mapindex.txt
+        echo "the three statistics:" >> mapindex.txt
+        psql -w -X -d learner -tA -F '|' -c "select avg_width, n_distinct from pg_stats where tablename = 'ob_m1' and attname = 'props'" >> mapindex.txt
+        echo "the two table sizes:" >> mapindex.txt
+        psql -w -X -d learner -tA -F '|' -c "select pg_table_size('ob_m1'), pg_table_size('ob_m2'), pg_table_size('ob_m2') > pg_table_size('ob_m1')" >> mapindex.txt
+        echo "the plan with no index:" >> mapindex.txt
+        psql -w -X -d learner -tAc "explain (costs off) select count(*) from ob_m1 where props @> 'colour=>red'" | head -3 >> mapindex.txt
+        psql -w -X -d learner -q -c "create index ob_m1_gin on ob_m1 using gin (props)" > /dev/null
+        psql -w -X -d learner -q -c "analyze ob_m1" > /dev/null
+        echo "the plan with the default class:" >> mapindex.txt
+        psql -w -X -d learner -tAc "explain (costs off) select count(*) from ob_m1 where props @> 'colour=>red'" | head -4 >> mapindex.txt
+        echo "the plan for the other spelling:" >> mapindex.txt
+        psql -w -X -d learner -tAc "explain (costs off) select count(*) from ob_m1 where props->'colour' = 'red'" | head -3 >> mapindex.txt
+        psql -w -X -d learner -q -c "create index ob_m1_expr on ob_m1 ((props->'colour'))" > /dev/null
+        echo "the plan once the expression is indexed:" >> mapindex.txt
+        psql -w -X -d learner -tAc "explain (costs off) select count(*) from ob_m1 where props->'colour' = 'red'" | head -4 >> mapindex.txt
+        echo "the two index sizes:" >> mapindex.txt
+        psql -w -X -d learner -tA -F '|' -c "select pg_relation_size('ob_m1_gin'), pg_relation_size('ob_m1_expr')" >> mapindex.txt
+        echo "what the type cannot do:" >> mapindex.txt
+        psql -w -X -d learner -tA -F '|' -c "select ('n=>1'::hstore)->'n' = ('n=>1.0'::hstore)->'n', ('n=>10'::hstore)->'n' < ('n=>9'::hstore)->'n', (('n=>10'::hstore)->'n')::int > (('n=>9'::hstore)->'n')::int" >> mapindex.txt
+        echo "the two conversions out:" >> mapindex.txt
+        psql -w -X -d learner -tA -F '|' -c "select hstore_to_json('n=>10, s=>abc'::hstore)::text, hstore_to_json_loose('n=>10, s=>abc'::hstore)::text" >> mapindex.txt
+        psql -w -X -d learner -q -c "drop table ob_m1, ob_m2" > /dev/null
+        psql -w -q -d learner -c "drop extension hstore" > /dev/null
+        psql -w -q -d learner -c "create extension citext" > /dev/null
+        echo "what one statement added:" > fold.txt
+        psql -w -X -d learner -tA -F '|' -c "select c.relname, count(*) from pg_depend d join pg_class c on c.oid = d.classid where d.refclassid = 'pg_extension'::regclass and d.refobjid = (select oid from pg_extension where extname = 'citext') and d.deptype = 'e' group by c.relname order by c.relname" >> fold.txt
+        echo "the three operator classes:" >> fold.txt
+        psql -w -X -d learner -tA -F '|' -c "select am.amname, oc.opcname, oc.opcdefault from pg_opclass oc join pg_am am on am.oid = oc.opcmethod where oc.oid in (select objid from pg_depend where refclassid = 'pg_extension'::regclass and refobjid = (select oid from pg_extension where extname = 'citext') and classid = 'pg_opclass'::regclass) order by oc.opcname" >> fold.txt
+        echo "five comparison readings:" >> fold.txt
+        psql -w -X -d learner -tA -F '|' -c "select 'Ada'::citext = 'ada'::citext, 'Ada'::text = 'ada'::text, 'Ada'::citext like 'ad%', 'Ada'::citext ~ '^ad', 'Ada'::citext <> 'ada'::citext" >> fold.txt
+        echo "what it gives back:" >> fold.txt
+        psql -w -X -d learner -tA -F '|' -c "select 'AdA'::citext::text, length('AdA'::citext), pg_typeof(lower('AdA'::citext)), pg_typeof('AdA'::citext || 'x')" >> fold.txt
+        echo "the ordering and the distinct count:" >> fold.txt
+        psql -w -X -d learner -tA -F '|' -c "select (select string_agg(v::text, ',' order by v) from unnest(array['a','B','c']::citext[]) v), (select string_agg(v, ',' order by v) from unnest(array['a','B','c']) v), (select count(distinct v) from unnest(array['Ada','ada','bob']::citext[]) v)" >> fold.txt
+        echo "the accents it leaves alone:" >> fold.txt
+        psql -w -X -d learner -tAc "select U&'\00C9'::citext = 'e'::citext" >> fold.txt
+        psql -w -X -d learner -q -c "create table ob_t1 (id int primary key, c citext not null, t text not null)" > /dev/null
+        psql -w -X -d learner -q -c "insert into ob_t1 select i, 'Name' || i, 'Name' || i from generate_series(1, 2000) i" > /dev/null
+        psql -w -X -d learner -q -c "create index ob_t1_c on ob_t1 (c)" > /dev/null
+        psql -w -X -d learner -q -c "create index ob_t1_t on ob_t1 (t)" > /dev/null
+        psql -w -X -d learner -q -c "create index ob_t1_l on ob_t1 (lower(t))" > /dev/null
+        psql -w -X -d learner -q -c "analyze ob_t1" > /dev/null
+        echo "the three counts:" >> fold.txt
+        psql -w -X -d learner -tA -F '|' -c "select (select count(*) from ob_t1 where c = 'name7'), (select count(*) from ob_t1 where t = 'name7'), (select count(*) from ob_t1 where lower(t) = 'name7')" >> fold.txt
+        echo "the plan for the type:" >> fold.txt
+        psql -w -X -d learner -tAc "explain (costs off) select id from ob_t1 where c = 'name7'" | head -2 >> fold.txt
+        echo "the plan for the expression index:" >> fold.txt
+        psql -w -X -d learner -tAc "explain (costs off) select id from ob_t1 where lower(t) = 'name7'" | head -3 >> fold.txt
+        echo "the three index sizes:" >> fold.txt
+        psql -w -X -d learner -tA -F '|' -c "select pg_relation_size('ob_t1_c'), pg_relation_size('ob_t1_t'), pg_relation_size('ob_t1_l')" >> fold.txt
+        echo "the cross type trap:" >> fold.txt
+        psql -w -X -d learner -tA -F '|' -c "select (select count(*) from ob_t1 where c = upper(t)), (select count(*) from ob_t1 where c = upper(t)::citext), (select count(*) from ob_t1 where c::text = upper(t))" >> fold.txt
+        echo "the one equality operator:" >> fold.txt
+        psql -w -X -d learner -tA -F '|' -c "select format_type(oprleft, null), format_type(oprright, null) from pg_operator where oprname = '=' and (format_type(oprleft, null) = 'citext' or format_type(oprright, null) = 'citext')" >> fold.txt
+        echo "the pattern that cannot use an index:" >> fold.txt
+        psql -w -X -d learner -q -c "create index ob_t1_cp on ob_t1 (c citext_pattern_ops)" > /dev/null
+        psql -w -X -q -d learner -tAc "set enable_seqscan = off" -c "explain (costs off) select id from ob_t1 where c like 'name7%'" | head -3 >> fold.txt
+        echo "the same column with equality:" >> fold.txt
+        psql -w -X -d learner -tAc "explain (costs off) select id from ob_t1 where c = 'name7'" | head -2 >> fold.txt
+        echo "the unique constraint and the row it allows:" >> fold.txt
+        psql -w -X -d learner -q -c "create unique index ob_t1_cu on ob_t1 (c)" > /dev/null
+        psql -w -X -q -d learner -tAc "insert into ob_t1 values (9001, 'NAME7', 'NAME7')" >> fold.txt 2>&1
+        psql -w -X -d learner -q -c "insert into ob_t1 values (9002, 'xname7', 'NAME7')" > /dev/null
+        psql -w -X -d learner -tA -F '|' -c "select count(*) from ob_t1 where t = 'NAME7'" >> fold.txt
+        psql -w -X -d learner -q -c "delete from ob_t1 where id >= 9000" > /dev/null
+        psql -w -q -d learner -c "create collation ob_ci (provider = icu, locale = 'und-u-ks-level2', deterministic = false)" > /dev/null
+        echo "the collation row:" > collate.txt
+        psql -w -X -d learner -tA -F '|' -c "select collprovider, collisdeterministic, colllocale from pg_collation where collname = 'ob_ci'" >> collate.txt
+        echo "the three readings:" >> collate.txt
+        psql -w -X -d learner -tA -F '|' -c "select 'Ada' = 'ada' collate ob_ci, 'Ada' like 'ad%' collate ob_ci, U&'\00C9' = 'e' collate ob_ci" >> collate.txt
+        psql -w -X -d learner -q -c "alter table ob_t1 add column n text collate ob_ci" > /dev/null
+        psql -w -X -d learner -q -c "update ob_t1 set n = t" > /dev/null
+        psql -w -X -d learner -q -c "create index ob_t1_n on ob_t1 (n)" > /dev/null
+        psql -w -X -d learner -q -c "analyze ob_t1" > /dev/null
+        echo "the plan for equality:" >> collate.txt
+        psql -w -X -d learner -tAc "explain (costs off) select id from ob_t1 where n = 'name7'" | head -2 >> collate.txt
+        echo "the plan for the pattern:" >> collate.txt
+        psql -w -X -q -d learner -tAc "set enable_seqscan = off" -c "explain (costs off) select id from ob_t1 where n like 'name7%'" | head -3 >> collate.txt
+        psql -w -X -d learner -q -c "create index ob_t1_nb on ob_t1 (n collate \"C\" text_pattern_ops)" > /dev/null
+        echo "the plan once an index spells out a collation:" >> collate.txt
+        psql -w -X -d learner -tAc "explain (costs off) select id from ob_t1 where n collate \"C\" like 'name7%'" | head -3 >> collate.txt
+        echo "the duplicate the collation refuses:" >> collate.txt
+        psql -w -X -d learner -q -c "create unique index ob_t1_nu on ob_t1 (n)" > /dev/null
+        psql -w -X -q -d learner -tAc "insert into ob_t1 (id, c, t, n) values (9003, 'a', 'a', 'NAME7')" >> collate.txt 2>&1
+        psql -w -X -d learner -q -c "drop table ob_t1" > /dev/null
+        psql -w -q -d learner -c "drop collation ob_ci" > /dev/null
+        psql -w -q -d learner -c "drop extension citext" > /dev/null
+        echo "what is left:" >> collate.txt
+        psql -w -X -d learner -tA -F '|' -c "select (select count(*) from pg_extension), (select count(*) from pg_collation where collname = 'ob_ci'), (select count(*) from pg_class where relnamespace = 'public'::regnamespace)" >> collate.txt
+    - id: p-ex-foreign
+      title: A table whose rows are elsewhere, and what you are trusting
+      goal: |
+        Work in `/home/learner/lab/exam-m50/four`. Nothing is built for you.
+
+        Name every object with an `ob_` prefix, put the SQLite file in the task folder, drop anything left from an earlier run before you start, and end with nothing of your own in any of the three engines and no file. One section needs a table of twenty thousand rows with a tag and an amount and a small table of ten labels, reached through a server object pointing back at the course database over the socket.
+
+        Record in `foreign.txt` the three wrappers the server ships with their trusted flag and whether any is installed, then what one statement added counted per catalogue, then the wrapper row with its handler and its validator and whether it carries options, then the server with its options and the mapping with the role it belongs to, then the first query and the refusal it gives, then the rules from the authentication file that explain it, then the three readings once the mapping names a role the server process can authenticate as, then an imported schema with every column and its not null flag, then the options on every foreign table, then the refusal an index gives.
+
+        Record in `plans.txt` the plan lines for a count with no remote estimate, then the remote statement for a where clause with two conditions, then the remote statement for a grouping with an ordering and a limit, then the plan for a join between two foreign tables, then the same grouping and the same join once the option is on and the table has been analysed, then the plan for a join to a local table, then the plan that shows what a limit does and does not do on its own.
+
+        Record in `trust.txt` the only shipped script that declares a function as security definer, then the definition the server stored for one of the wrapper's own functions with its language and its body and the library it names, then the whole extension read at once as five counts, then the four languages with whether each is trusted and whether it has a call handler, then the library search path, then what three libraries link against, then the two symbols worth checking by name, then the four counts of what a schema dump holds with both of its extension statements, then the refusal to drop an extension a column depends on with the count of columns using the type.
+
+        Record in `engines.txt` the MySQL plugins grouped by type, then the only one that came from a file, then both tables that record what was installed with the plugin directory, then both refusals for a file that is not there, then how many functions and modules SQLite has compiled in with the compile option that says it can load one at run time, then its error for a library that is not there, then the counts and the listing that prove nothing is left in any of the three engines.
+      folder: /home/learner/lab/exam-m50/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-m50/four
+        cd /home/learner/lab/exam-m50/four
+        rm -f foreign.txt plans.txt trust.txt engines.txt ob.sql ob1.db
+        psql -w -q -d learner -c "drop server if exists ob_srv cascade" > /dev/null 2>&1
+        psql -w -q -d learner -c "drop schema if exists ob_imp cascade" > /dev/null 2>&1
+        psql -w -q -d learner -c "drop table if exists ob_src, ob_small, ob_dmp" > /dev/null 2>&1
+        psql -w -q -d learner -c "drop extension if exists postgres_fdw cascade" > /dev/null 2>&1
+        psql -w -q -d learner -c "drop extension if exists citext cascade" > /dev/null 2>&1
+        psql -w -q -d learner -c "drop extension if exists hstore cascade" > /dev/null 2>&1
+      hints:
+        - 'The backend serving the query is the other end of the socket, so a mapping asking to connect as your own role is what the peer rule refuses.'
+        - 'The remote statement is printed by the wrapper in the verbose plan, so read that line rather than guessing what crossed the wire.'
+        - 'The option that replaces the planner guess with a question is set on the server object, and the table wants analysing afterwards.'
+        - 'A dump of a schema carries the statement that installs an extension and none of its definitions, so count the create lines of each kind rather than reading the file.'
+      checks:
+        - name: "Three objects, a refusal and an import"
+          run: cd /home/learner/lab/exam-m50/four && test -s foreign.txt && cat foreign.txt
+          expect: |
+            the three wrappers:
+            dblink|f|t
+            file_fdw|f|t
+            postgres_fdw|f|t
+            what one statement added:
+            pg_foreign_data_wrapper|1
+            pg_proc|5
+            the wrapper row:
+            postgres_fdw|postgres_fdw_handler|postgres_fdw_validator|t
+            the server and the mapping:
+            ob_srv|postgres_fdw|{dbname=learner}
+            {user=learner}|learner
+            the first query:
+            ERROR:  could not connect to server "ob_srv"
+            DETAIL:  connection to server on socket "/var/run/postgresql/.s.PGSQL.5432" failed: FATAL:  Peer authentication failed for user "learner"
+            the two rules that explain it:
+            local   all             postgres                                peer
+            local   all             all                                     peer
+            local   replication     all                                     peer
+            the three readings once the mapping is right:
+            20000|9641550|50
+            the imported schema:
+            ob_small|tag|text|t
+            ob_small|label|text|t
+            ob_src|id|integer|t
+            ob_src|tag|text|t
+            ob_src|amount|integer|t
+            the options on every foreign table:
+            ob_far|{schema_name=public,table_name=ob_src}
+            ob_small|{schema_name=public,table_name=ob_small}
+            ob_src|{schema_name=public,table_name=ob_src}
+            the index refusal:
+            ERROR:  cannot create index on relation "ob_far"
+            DETAIL:  This operation is not supported for foreign tables.
+        - name: "What crossed the wire, and what moved"
+          run: cd /home/learner/lab/exam-m50/four && test -s plans.txt && cat plans.txt
+          expect: |
+            a count with no remote estimate:
+            Foreign Scan
+              Relations: Aggregate on (public.ob_far)
+              Remote SQL: SELECT count(*) FROM public.ob_src
+            a where clause with two conditions:
+              Remote SQL: SELECT id FROM public.ob_src WHERE ((amount > 900)) AND ((tag = 'tag7'))
+            the grouping with no remote estimate:
+              Remote SQL: SELECT tag, count(*) FROM public.ob_src GROUP BY 1 ORDER BY count(*) DESC NULLS FIRST LIMIT 3::bigint
+            the join with no remote estimate:
+              ->  Merge Join
+                    ->  Foreign Scan on public.ob_far f
+                          Remote SQL: SELECT tag FROM public.ob_src ORDER BY tag ASC NULLS LAST
+                          ->  Foreign Scan on ob_imp.ob_small s
+                                Remote SQL: SELECT tag FROM public.ob_small ORDER BY tag ASC NULLS LAST
+            the same grouping once the option is on and the table analysed:
+            Foreign Scan
+              Relations: Aggregate on (public.ob_far)
+              Remote SQL: SELECT tag, count(*) FROM public.ob_src GROUP BY 1 ORDER BY count(*) DESC NULLS FIRST LIMIT 3::bigint
+            the same join once the option is on and the table analysed:
+            Foreign Scan
+              Relations: Aggregate on ((public.ob_far f) INNER JOIN (ob_imp.ob_small s))
+              Remote SQL: SELECT r1.tag, count(*) FROM (public.ob_src r1 INNER JOIN public.ob_small r2 ON (((r1.tag = r2.tag)))) GROUP BY 1
+            a join to a local table:
+            Hash Join
+                    Remote SQL: SELECT id, tag FROM public.ob_src WHERE ((amount > 970))
+                    ->  Seq Scan on public.ob_small s
+            what a limit does and does not do:
+            Limit
+                    Remote SQL: SELECT id FROM public.ob_src ORDER BY id ASC NULLS LAST
+        - name: "What the code is and what it may do"
+          run: cd /home/learner/lab/exam-m50/four && test -s trust.txt && cat trust.txt
+          expect: |
+            the security definer grep:
+            dblink--1.2.sql
+            what a function in an extension is:
+            postgres_fdw_handler|c|postgres_fdw_handler|$libdir/postgres_fdw
+            the whole extension read at once:
+            5|5|0|0|1
+            what you are trusting:
+            c|f|t
+            internal|f|t
+            plpgsql|t|f
+            sql|t|t
+            the library search path:
+            $libdir
+            what three libraries link against:
+            hstore: libc.so.6 ld-linux-aarch64.so.1 
+            pgcrypto: libcrypto.so.3 libz.so.1 libc.so.6 ld-linux-aarch64.so.1 
+            postgres_fdw: libpq.so.5 libc.so.6 ld-linux-aarch64.so.1 
+            the two symbols worth checking:
+            1|2
+            what the dump depends on:
+            2|0|0|0
+            CREATE EXTENSION IF NOT EXISTS hstore WITH SCHEMA public;
+            CREATE EXTENSION IF NOT EXISTS postgres_fdw WITH SCHEMA public;
+            what a drop would take:
+            ERROR:  cannot drop extension hstore because other objects depend on it
+            DETAIL:  column props of table ob_dmp depends on type hstore
+            HINT:  Use DROP ... CASCADE to drop the dependent objects too.
+            1
+        - name: "The same question in the other two engines"
+          run: cd /home/learner/lab/exam-m50/four && test -s engines.txt && cat engines.txt
+          expect: |
+            the plugins by type:
+            plugin_type	n
+            AUDIT	2
+            AUTHENTICATION	4
+            DAEMON	2
+            FTPARSER	1
+            INFORMATION SCHEMA	27
+            STORAGE ENGINE	13
+            the one that came from a file:
+            plugin_name	plugin_type	load_option
+            auth_socket	AUTHENTICATION	ON
+            both tables and the directory:
+            plugins_recorded
+            1
+            components_recorded
+            0
+            @@plugin_dir
+            /usr/lib/mysql/plugin/
+            both refusals:
+            ERROR 1126 (HY000) at line 1: Can't open shared library '/usr/lib/mysql/plugin/nosuchplugin.so' (errno: 11 /usr/lib/mysql/plugin/nosuchplugin.so: cannot open shared object file: No such file or directory)
+            ERROR 1126 (HY000) at line 1: Can't open shared library 'nosuchplugin.so' (errno: 11 /usr/lib/mysql/plugin/nosuchplugin.so: cannot open shared object file: No such file or directory)
+            what SQLite has compiled in:
+            211
+            19
+            ENABLE_LOAD_EXTENSION
+            the error for a library that is not there:
+            Error: stepping, /var/tmp/ob_nosuch.so: cannot open shared object file: No such file or directory
+            what is left in all three:
+            1|0|0|0
+            1
+            ls: cannot access 'ob.sql': No such file or directory
+            ls: cannot access 'ob1.db': No such file or directory
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-m50/four
+        rm -f foreign.txt plans.txt trust.txt engines.txt ob.sql ob1.db
+        echo "the three wrappers:" > foreign.txt
+        psql -w -X -d learner -tA -F '|' -c "select a.name, v.trusted, a.installed_version is null as not_installed from pg_available_extensions a join pg_available_extension_versions v using (name) where a.name in ('postgres_fdw','file_fdw','dblink') and v.version = a.default_version order by a.name" >> foreign.txt
+        psql -w -q -d learner -c "create extension postgres_fdw" > /dev/null
+        echo "what one statement added:" >> foreign.txt
+        psql -w -X -d learner -tA -F '|' -c "select c.relname, count(*) from pg_depend d join pg_class c on c.oid = d.classid where d.refclassid = 'pg_extension'::regclass and d.refobjid = (select oid from pg_extension where extname = 'postgres_fdw') and d.deptype = 'e' group by c.relname order by c.relname" >> foreign.txt
+        echo "the wrapper row:" >> foreign.txt
+        psql -w -X -d learner -tA -F '|' -c "select fdwname, fdwhandler::regproc, fdwvalidator::regproc, fdwoptions is null from pg_foreign_data_wrapper where fdwname = 'postgres_fdw'" >> foreign.txt
+        psql -w -X -d learner -q -c "create table ob_src (id int primary key, tag text not null, amount int not null)" > /dev/null
+        psql -w -X -d learner -q -c "insert into ob_src select i, 'tag' || (i % 50), i % 977 from generate_series(1, 20000) i" > /dev/null
+        psql -w -X -d learner -q -c "create index ob_src_tag on ob_src (tag)" > /dev/null
+        psql -w -X -d learner -q -c "create table ob_small (tag text primary key, label text not null)" > /dev/null
+        psql -w -X -d learner -q -c "insert into ob_small select 'tag' || i, 'label ' || i from generate_series(0, 9) i" > /dev/null
+        psql -w -X -d learner -q -c "analyze ob_src, ob_small" > /dev/null
+        psql -w -q -d learner -c "create server ob_srv foreign data wrapper postgres_fdw options (dbname 'learner')" > /dev/null
+        psql -w -q -d learner -c "create user mapping for learner server ob_srv options (user 'learner')" > /dev/null
+        psql -w -q -d learner -c "create foreign table ob_far (id int, tag text, amount int) server ob_srv options (schema_name 'public', table_name 'ob_src')" > /dev/null
+        echo "the server and the mapping:" >> foreign.txt
+        psql -w -X -d learner -tA -F '|' -c "select s.srvname, w.fdwname, s.srvoptions::text from pg_foreign_server s join pg_foreign_data_wrapper w on w.oid = s.srvfdw where s.srvname = 'ob_srv'" >> foreign.txt
+        psql -w -X -d learner -tA -F '|' -c "select u.umoptions::text, r.rolname from pg_user_mapping u join pg_roles r on r.oid = u.umuser join pg_foreign_server s on s.oid = u.umserver where s.srvname = 'ob_srv'" >> foreign.txt
+        echo "the first query:" >> foreign.txt
+        psql -w -X -q -d learner -tAc "select count(*) from ob_far" >> foreign.txt 2>&1
+        echo "the two rules that explain it:" >> foreign.txt
+        sudo grep -E "^local" /etc/postgresql/18/main/pg_hba.conf >> foreign.txt
+        psql -w -q -d learner -c "alter user mapping for learner server ob_srv options (set user 'postgres')" > /dev/null
+        echo "the three readings once the mapping is right:" >> foreign.txt
+        psql -w -X -d learner -tA -F '|' -c "select count(*), sum(amount), count(distinct tag) from ob_far" >> foreign.txt
+        echo "the imported schema:" >> foreign.txt
+        psql -w -q -d learner -c "create schema ob_imp" > /dev/null
+        psql -w -q -d learner -c "import foreign schema public limit to (ob_src, ob_small) from server ob_srv into ob_imp" > /dev/null
+        psql -w -X -d learner -tA -F '|' -c "select c.relname, a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull from pg_class c join pg_attribute a on a.attrelid = c.oid where c.relnamespace = 'ob_imp'::regnamespace and a.attnum > 0 order by c.relname, a.attnum" >> foreign.txt
+        echo "the options on every foreign table:" >> foreign.txt
+        psql -w -X -d learner -tA -F '|' -c "select c.relname, t.ftoptions::text from pg_foreign_table t join pg_class c on c.oid = t.ftrelid order by c.relname" >> foreign.txt
+        echo "the index refusal:" >> foreign.txt
+        psql -w -X -q -d learner -tAc "create index ob_far_tag on ob_far (tag)" >> foreign.txt 2>&1
+        echo "a count with no remote estimate:" > plans.txt
+        psql -w -X -d learner -tAc "explain (verbose, costs off) select count(*) from ob_far" | grep -E "Foreign Scan|Relations|Remote SQL" >> plans.txt
+        echo "a where clause with two conditions:" >> plans.txt
+        psql -w -X -d learner -tAc "explain (verbose, costs off) select id from ob_far where tag = 'tag7' and amount > 900" | grep "Remote SQL" >> plans.txt
+        echo "the grouping with no remote estimate:" >> plans.txt
+        psql -w -X -d learner -tAc "explain (verbose, costs off) select tag, count(*) from ob_far group by tag order by count(*) desc limit 3" | grep -E "GroupAggregate|HashAggregate|Remote SQL" >> plans.txt
+        echo "the join with no remote estimate:" >> plans.txt
+        psql -w -X -d learner -tAc "explain (verbose, costs off) select f.tag, count(*) from ob_far f join ob_imp.ob_small s on s.tag = f.tag group by f.tag" | grep -E "Join|Foreign Scan|Remote SQL" >> plans.txt
+        psql -w -q -d learner -c "alter server ob_srv options (add use_remote_estimate 'true')" > /dev/null
+        psql -w -q -d learner -c "analyze ob_far" > /dev/null
+        echo "the same grouping once the option is on and the table analysed:" >> plans.txt
+        psql -w -X -d learner -tAc "explain (verbose, costs off) select tag, count(*) from ob_far group by tag order by count(*) desc limit 3" | grep -E "Foreign Scan|Relations|Remote SQL" >> plans.txt
+        echo "the same join once the option is on and the table analysed:" >> plans.txt
+        psql -w -X -d learner -tAc "explain (verbose, costs off) select f.tag, count(*) from ob_far f join ob_imp.ob_small s on s.tag = f.tag group by f.tag" | grep -E "Foreign Scan|Relations|Remote SQL" >> plans.txt
+        echo "a join to a local table:" >> plans.txt
+        psql -w -X -d learner -tAc "explain (verbose, costs off) select f.id from ob_far f join ob_small s on s.tag = f.tag where f.amount > 970" | grep -E "Loop|Join|Seq Scan|Materialize|Remote SQL" >> plans.txt
+        echo "what a limit does and does not do:" >> plans.txt
+        psql -w -X -d learner -tAc "explain (verbose, costs off) select id from ob_far order by id limit 5" | grep -E "Limit|Remote SQL" >> plans.txt
+        echo "the security definer grep:" > trust.txt
+        S=$(pg_config --sharedir)/extension
+        grep -l "SECURITY DEFINER" $S/*.sql | sed "s|.*/||" >> trust.txt
+        echo "what a function in an extension is:" >> trust.txt
+        psql -w -X -d learner -tA -F '|' -c "select p.proname, l.lanname, p.prosrc, p.probin from pg_proc p join pg_language l on l.oid = p.prolang where p.proname = 'postgres_fdw_handler'" >> trust.txt
+        echo "the whole extension read at once:" >> trust.txt
+        psql -w -X -d learner -tA -F '|' -c "select count(*), count(*) filter (where l.lanname = 'c'), count(*) filter (where p.prosecdef), count(*) filter (where p.proleakproof), count(distinct p.probin) from pg_proc p join pg_language l on l.oid = p.prolang where p.oid in (select objid from pg_depend where refclassid = 'pg_extension'::regclass and refobjid = (select oid from pg_extension where extname = 'postgres_fdw') and classid = 'pg_proc'::regclass)" >> trust.txt
+        echo "what you are trusting:" >> trust.txt
+        psql -w -X -d learner -tA -F '|' -c "select lanname, lanpltrusted, lanplcallfoid = 0 as no_handler from pg_language order by lanname" >> trust.txt
+        echo "the library search path:" >> trust.txt
+        psql -w -X -d learner -tAc "show dynamic_library_path" >> trust.txt
+        echo "what three libraries link against:" >> trust.txt
+        L=$(pg_config --pkglibdir)
+        for N in hstore pgcrypto postgres_fdw; do echo "$N: $(readelf -d $L/$N.so | grep NEEDED | sed 's/.*\[//; s/\]//' | tr '\n' ' ')"; done >> trust.txt
+        echo "the two symbols worth checking:" >> trust.txt
+        echo "$(readelf -s -W $L/postgres_fdw.so | grep -c Pg_magic_func)|$(readelf -s -W $L/postgres_fdw.so | grep -c postgres_fdw_handler)" >> trust.txt
+        psql -w -q -d learner -c "create extension hstore" > /dev/null
+        psql -w -X -d learner -q -c "create table ob_dmp (id int primary key, props hstore not null)" > /dev/null
+        psql -w -X -d learner -q -c "create index ob_dmp_gin on ob_dmp using gin (props)" > /dev/null
+        pg_dump -s -d learner > ob.sql
+        echo "what the dump depends on:" >> trust.txt
+        echo "$(grep -c "^CREATE EXTENSION" ob.sql)|$(grep -c "^CREATE FUNCTION" ob.sql)|$(grep -c "^CREATE OPERATOR" ob.sql)|$(grep -c "^CREATE TYPE" ob.sql)" >> trust.txt
+        grep "^CREATE EXTENSION" ob.sql | sort >> trust.txt
+        echo "what a drop would take:" >> trust.txt
+        psql -w -X -q -d learner -tAc "drop extension hstore" >> trust.txt 2>&1
+        psql -w -X -d learner -tAc "select count(*) from pg_attribute where atttypid = 'hstore'::regtype and attnum > 0" >> trust.txt
+        echo "the plugins by type:" > engines.txt
+        mysql learner --default-character-set=utf8mb4 -e "select plugin_type, count(*) as n from information_schema.plugins group by plugin_type order by plugin_type" >> engines.txt
+        echo "the one that came from a file:" >> engines.txt
+        mysql learner --default-character-set=utf8mb4 -e "select plugin_name, plugin_type, load_option from information_schema.plugins where plugin_library is not null" >> engines.txt
+        echo "both tables and the directory:" >> engines.txt
+        mysql learner --default-character-set=utf8mb4 -e "select count(*) as plugins_recorded from mysql.plugin; select count(*) as components_recorded from mysql.component" >> engines.txt
+        mysql learner --default-character-set=utf8mb4 -e "select @@plugin_dir" >> engines.txt
+        echo "both refusals:" >> engines.txt
+        mysql learner --default-character-set=utf8mb4 -e "install plugin ob_p soname 'nosuchplugin.so'" >> engines.txt 2>&1
+        mysql learner --default-character-set=utf8mb4 -e "create function ob_f returns integer soname 'nosuchplugin.so'" >> engines.txt 2>&1
+        echo "what SQLite has compiled in:" >> engines.txt
+        sqlite3 /home/learner/lab/exam-m50/four/ob1.db "select count(*) from pragma_function_list; select count(*) from pragma_module_list" >> engines.txt
+        sqlite3 /home/learner/lab/exam-m50/four/ob1.db "select * from pragma_compile_options where compile_options like '%LOAD_EXTENSION%'" >> engines.txt
+        echo "the error for a library that is not there:" >> engines.txt
+        sqlite3 /home/learner/lab/exam-m50/four/ob1.db "select load_extension('/var/tmp/ob_nosuch')" >> engines.txt 2>&1
+        psql -w -X -d learner -q -c "drop table ob_dmp" > /dev/null
+        psql -w -q -d learner -c "drop extension hstore" > /dev/null
+        psql -w -q -d learner -c "drop server ob_srv cascade" > /dev/null 2>&1
+        psql -w -q -d learner -c "drop schema ob_imp cascade" > /dev/null 2>&1
+        psql -w -X -d learner -q -c "drop table ob_src, ob_small" > /dev/null
+        psql -w -q -d learner -c "drop extension postgres_fdw" > /dev/null
+        rm -f ob.sql ob1.db
+        echo "what is left in all three:" >> engines.txt
+        psql -w -X -d learner -tA -F '|' -c "select (select count(*) from pg_extension), (select count(*) from pg_foreign_server), (select count(*) from pg_foreign_table), (select count(*) from pg_class where relnamespace = 'public'::regnamespace)" >> engines.txt
+        mysql learner --default-character-set=utf8mb4 -N -e "select count(*) from mysql.plugin" >> engines.txt
+        /bin/ls ob.sql ob1.db 2>&1 | sed "s|.*/||" >> engines.txt
