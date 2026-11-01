@@ -1,0 +1,513 @@
+id: firewalls-exam
+title: "[[firewalls]] exam: Firewalls"
+intro: |
+  The practical part asks you to give lab1 a firewall of its own in `/etc/nftables.conf`, closed by default, with a set of admins and a counter of what it drops, loaded at every boot; to make lab1 a router with `firewalld`, a zone for the LAN, the DMZ in `dmz` and a policy between them; and to ban, with `fail2ban` and a filter of your own, any address that asks the web server for a WordPress login page.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-pp-own-packet
+    question: 'A program on `lab1` connects to `web` at `172.16.0.10`. Which hooks on `lab1` does its first packet pass?'
+    options:
+      - text: '`output`, then `postrouting`'
+        correct: true
+      - '`prerouting`, `forward`, then `postrouting`'
+      - '`output`, `forward`, then `postrouting`'
+      - '`input`, then `output`'
+    explain: 'A packet the machine makes starts at `output` and leaves through `postrouting`. `forward` is for packets that came in on one interface and are passing through.'
+
+  - id: e-pp-reply-hook
+    question: '`pc1` pings `lab1`, and the request passes `prerouting` and `input`. Which hook on `lab1` does the reply pass first?'
+    options:
+      - text: '`output`'
+        correct: true
+      - '`forward`'
+      - '`prerouting`'
+      - '`input`, on its way back'
+    explain: 'The reply is a packet `lab1` makes itself, so it starts at `output` and leaves through `postrouting`, like any other.'
+
+  - id: e-pp-dnat-early
+    question: 'A rule changes the destination of packets for port 8081 to `192.168.10.1:8080` with `dnat`. Why must it run on `prerouting`, before the routing decision?'
+    options:
+      - text: 'Routing chooses `input` or `forward` from the destination address, so the new one must be in place when it decides'
+        correct: true
+      - 'Only `prerouting` chains may change a port'
+      - 'Connection tracking runs after routing and would undo it'
+      - 'The `input` hook drops every packet a rule has changed'
+    explain: 'After the change the packet is for the machine itself, so it must go to `input`; on `forward` it would already be on its way elsewhere.'
+
+  - id: e-pp-ingress-use
+    question: 'What does a chain on the `netdev` family''s `ingress` hook of `lan0` see?'
+    options:
+      - text: 'Everything arriving on `lan0`, before `prerouting`, ARP among it'
+        correct: true
+      - 'IPv4 and IPv6 packets for this machine alone, after routing'
+      - 'Packets leaving through `lan0`'
+      - 'Only packets the machine forwards from `lan0`'
+    explain: 'It sits on one device, earlier than any other hook, which suits dropping a flood before the rest of the stack does any work on it; `egress` is its twin for what leaves.'
+
+  - id: e-pp-forward-cmd
+    kind: command
+    question: 'The table `inet filter` exists. Add a base chain to it called `forward`, of type `filter`, on the `forward` hook at the `filter` priority.'
+    accept:
+      - "sudo nft add chain inet filter forward '{ type filter hook forward priority filter; }'"
+    pattern: '^sudo nft add chain inet filter forward ([''"])\{ ?type filter hook forward priority (?:filter|0) ?; ?\}\1$'
+    explain: 'The braces and the semicolon are quoted so that the shell passes them to `nft`. With no `policy`, packets that reach the end of the chain are accepted.'
+
+  - id: e-nf-inet
+    question: 'Which table family lets one set of rules see IPv4 and IPv6 packets both?'
+    options:
+      - text: '`inet`'
+        correct: true
+      - '`ip`'
+      - '`ip6`'
+      - '`netdev`'
+    explain: '`ip` sees only IPv4 and `ip6` only IPv6; a ruleset in one of them alone leaves the other family open.'
+
+  - id: e-nf-ip-saddr
+    question: 'An `inet` table has the rule `ip saddr 192.168.10.12 drop`. Does it stop `pc2` reaching the machine over IPv6, from `fd00:10::12`?'
+    options:
+      - text: 'No: `ip saddr` matches IPv4 packets only, and IPv6 needs `ip6 saddr`'
+        correct: true
+      - 'Yes: an `inet` table applies each rule to both families'
+      - 'Yes: nft finds `pc2`''s IPv6 address by itself'
+      - 'No: an `inet` table cannot match addresses at all'
+    explain: 'In an `inet` table a rule that names an IPv4 field matches IPv4 packets alone, so a block of one machine needs a rule for each of its addresses.'
+
+  - id: e-nf-add-insert
+    question: 'What is the difference between `nft add rule` and `nft insert rule`, when neither names a position?'
+    options:
+      - text: '`add` puts the rule at the end of the chain, and `insert` at the top'
+        correct: true
+      - '`insert` replaces the rule at the top'
+      - '`add` makes the chain if it is missing, and `insert` does not'
+      - 'None: they are two names for one command'
+    explain: 'Order decides which rule wins, so a drop that must come before the accepts is inserted; `position N` puts a rule beside the one with handle N.'
+
+  - id: e-nf-flush-first
+    question: 'Why does a ruleset file such as `/etc/nftables.conf` usually start with `flush ruleset`?'
+    options:
+      - text: 'So that loading it again replaces the rules instead of adding a second copy'
+        correct: true
+      - 'Because nft refuses a file that does not start with it'
+      - 'So that the file loads faster'
+      - 'So that rules of other programs are kept'
+    explain: '`nft -f` adds to what is loaded; with the flush first, a reload leaves exactly the file''s rules, and it removes every other table too, other programs'' among them.'
+
+  - id: e-nf-handles-cmd
+    kind: command
+    question: 'Print the chain `input` of the table `inet filter` with each rule''s handle, the number `nft delete rule` needs.'
+    accept:
+      - 'sudo nft -a list chain inet filter input'
+    pattern: '^sudo nft (?:-a|--handle) list chain inet filter input$'
+    explain: 'Each rule ends with `# handle N`; the numbers stay with the rules, so deleting one does not move the others''.'
+
+  - id: e-sf-first-rule
+    question: 'Why is `ct state established,related accept` usually a chain''s first rule?'
+    options:
+      - text: 'Most packets belong to connections already let in; accepting them at once leaves the other rules to judge only new ones'
+        correct: true
+      - 'nft requires `ct` rules to come first'
+      - 'Connection tracking switches itself off for rules before it'
+      - 'It makes the chain drop invalid packets'
+    explain: 'Every later rule then decides about connections, not packets: a rule that lets in port 80 needs to see only each connection''s first packet.'
+
+  - id: e-sf-invalid
+    question: 'Which of these packets has the `ct state` `invalid`?'
+    options:
+      - text: 'A FIN for a connection conntrack does not know'
+        correct: true
+      - 'A SYN for a port nothing listens on'
+      - 'An ACK with data for a connection whose flow was deleted, with `nf_conntrack_tcp_loose` at 1'
+      - 'The ICMP *port unreachable* about a UDP datagram the machine sent'
+    explain: 'A FIN can only end a connection, so with none to end it fits nothing. The SYN is `new`, and so is the ACK, as conntrack picks the connection up in the middle; the ICMP error is `related`.'
+
+  - id: e-sf-open-session
+    question: 'A new rule drops new connections from `pc2`, which already had an SSH session open to `lab1`. What happens to that session, and how do you end it?'
+    options:
+      - text: 'It goes on, as its packets are `established`; deleting its flow with `conntrack -D` makes them fit no flow, and the rules then judge them'
+        correct: true
+      - 'It ends at once, as the rule applies to every packet from `pc2`'
+      - 'It ends at the next reboot only'
+      - 'It goes on, and nothing short of restarting `sshd` ends it'
+    explain: 'The first rule accepts the session''s packets without a look at who sent them. With its flow gone, conntrack picks the session up again, its next packet is `new`, and the drop catches it.'
+
+  - id: e-sf-timeout
+    question: '`net.netfilter.nf_conntrack_tcp_timeout_established` is `432000`. What does that mean?'
+    options:
+      - text: 'An established TCP connection stays in the table for 432000 seconds, five days, after its last packet'
+        correct: true
+      - 'A TCP connection may last no longer than five days'
+      - 'The table holds at most 432000 connections'
+      - 'conntrack checks the table every 432000 milliseconds'
+    explain: 'A quiet connection kept that long is still let back in by an `established` rule; `nf_conntrack_max` is the size of the table.'
+
+  - id: e-sf-list-cmd
+    kind: command
+    question: 'List the connections in the connection table to TCP port 80.'
+    accept:
+      - 'sudo conntrack -L -p tcp --dport 80'
+    pattern: '^sudo conntrack (?:(?:-L|--dump) -p tcp (?:--dport|--orig-port-dst) 80|-p tcp (?:--dport|--orig-port-dst) 80 (?:-L|--dump))$'
+    explain: 'The port is matched in the original direction, the one the first packet went; `-s` and `-d` filter by address the same way.'
+
+  - id: e-sm-named-anonymous
+    question: 'What does a named set give that `tcp dport { 22, 80 }` does not?'
+    options:
+      - text: 'Its elements can be added and removed while the rules that use it stay as they are'
+        correct: true
+      - 'It is faster to look up'
+      - 'It can hold ports, which an anonymous set cannot'
+      - 'It survives a reboot by itself'
+    explain: 'An anonymous set belongs to its rule and changes only with it. A named set is in the table, under its name, and several rules can use it.'
+
+  - id: e-sm-one-type
+    question: 'A set is declared with `type ipv4_addr`. What happens when you add `fd00:10::12` to it?'
+    options:
+      - text: 'nft refuses it: a set holds one type, and an IPv6 address needs a set of `type ipv6_addr`'
+        correct: true
+      - 'nft adds it, as `inet` sets hold both families'
+      - 'nft turns it into an IPv4 address'
+      - 'nft adds it, and rules then ignore it'
+    explain: 'A ruleset that blocks addresses of both families keeps two sets, one for each, and a rule for each.'
+
+  - id: e-sm-expires
+    question: '`nft list set` shows `192.168.10.12 expires 4m51s` in a set. What does that say?'
+    options:
+      - text: 'The element is removed from the set in 4 minutes and 51 seconds'
+        correct: true
+      - 'The address has been in the set for 4 minutes and 51 seconds'
+      - 'The set is deleted in 4 minutes and 51 seconds'
+      - 'The address was last seen 4 minutes and 51 seconds ago'
+    explain: 'In a set with `flags timeout`, each element counts down; `update` puts the countdown back to the start, and `add` leaves it.'
+
+  - id: e-sm-dynamic-flag
+    question: 'The set `rate` is declared `{ type ipv4_addr; }`, and `nft` refuses the rule `tcp dport 22 update @rate { ip saddr limit rate over 3/minute } drop` with *Invalid argument*. What does the set lack?'
+    options:
+      - text: '`flags dynamic`: an element with a limit or a count of its own needs a dynamic set'
+        correct: true
+      - '`flags interval`'
+      - 'Elements: a set must hold one before a rule may update it'
+      - 'A `timeout` for each element'
+    explain: 'A plain `add @rate { ip saddr }` goes in without the flag, which hides the need until an element carries state; declare sets the packet path writes to as `dynamic`.'
+
+  - id: e-sm-add-element-cmd
+    kind: command
+    question: 'Add `192.168.10.12` to the set `blocked` in the table `inet filter`.'
+    accept:
+      - "sudo nft add element inet filter blocked '{ 192.168.10.12 }'"
+    pattern: '^sudo nft add element inet filter blocked ([''"]?)\{ ?192\.168\.10\.12 ?\}\1$'
+    explain: 'The rule that uses `@blocked` stays as it was and sees the new element at once; `nft delete element` with the same braces takes it out.'
+
+  - id: e-ipt-order
+    question: '`INPUT` gets `-A INPUT -j DROP`, then `-A INPUT -p tcp --dport 22 -j ACCEPT`. Can new SSH connections come in?'
+    options:
+      - text: 'No: `-A` put the accept after the drop, and the drop matches first'
+        correct: true
+      - 'Yes: `ACCEPT` rules always win'
+      - 'Yes: `iptables` sorts the rules from most to least exact'
+      - 'No: an `ACCEPT` after a `DROP` is refused'
+    explain: 'The first rule that ends a packet''s way decides; the accept belonged before the drop, with `-I INPUT`.'
+
+  - id: e-ipt-tables
+    question: 'How do `iptables`''s tables and chains differ from nftables''?'
+    options:
+      - text: '`iptables` has fixed tables, `filter`, `nat`, `mangle` and `raw`, with built-in chains in upper case; nftables has only the tables and chains you make'
+        correct: true
+      - '`iptables` makes its tables and chains when you name them, as nftables does'
+      - '`iptables` keeps all its rules in one chain'
+      - 'They do not differ: `iptables` is another name for `nft`'
+    explain: '`INPUT`, `FORWARD` and `OUTPUT` are on the hooks of the same names; `-N` makes a chain of your own that rules jump to.'
+
+  - id: e-ipt-drop-reject
+    question: 'A client''s connection meets `-j DROP` on the server. What does the client see?'
+    options:
+      - text: 'Nothing comes back: it tries again until it gives up on a timeout'
+        correct: true
+      - '"Connection refused", at once'
+      - 'An ICMP message that the host is unreachable'
+      - 'The connection opens and closes'
+    explain: '`-j REJECT` answers, so the client fails at once; `DROP` leaves it waiting, which slows a scan and an honest client both.'
+
+  - id: e-ipt-restore
+    question: 'What does `sudo iptables-restore < rules.v4` do to each table the file names?'
+    options:
+      - text: 'It replaces the table''s rules with the file''s, as one transaction'
+        correct: true
+      - 'It adds the file''s rules after the ones already there'
+      - 'It loads only the rules that are not loaded yet'
+      - 'It checks the file and loads nothing'
+    explain: 'Either every rule in a table loads or none does, so a typo leaves the old rules; `-t` tests a file without loading it.'
+
+  - id: e-ipt-list-cmd
+    kind: command
+    question: 'Print `INPUT`''s rules the way `iptables-save` writes them, as the options that would make them.'
+    accept:
+      - 'sudo iptables -S INPUT'
+    pattern: '^sudo iptables (?:-t filter )?(?:-S|--list-rules) INPUT$'
+    explain: 'The first line, `-P INPUT DROP` or `-P INPUT ACCEPT`, is the policy; `-L -n -v` shows the same rules in a table, with their counters.'
+
+  - id: e-uf-outgoing
+    question: '`ufw` drops incoming connections by default. What happens to the connections `lab1` makes out?'
+    options:
+      - text: 'They are let out, as outgoing is allowed by default, and their replies come back as part of each connection'
+        correct: true
+      - 'They are dropped until `ufw allow out` opens each port'
+      - 'They go out, and the replies are dropped'
+      - 'Only DNS and HTTP are let out'
+    explain: '`ufw status verbose` shows the three defaults, incoming, outgoing and routed; `ufw default deny outgoing` closes the way out too.'
+
+  - id: e-uf-delete-number
+    question: 'How do you delete the third of `ufw`''s rules?'
+    options:
+      - text: 'Read the numbers with `ufw status numbered`, then run `ufw delete 3`'
+        correct: true
+      - '`ufw remove 3`'
+      - '`ufw deny 3`'
+      - 'Edit `/etc/ufw/user.rules` and restart `ufw`'
+    explain: 'The numbers move after each delete, so read them again before the next; `ufw delete allow 80/tcp` deletes by the rule itself.'
+
+  - id: e-uf-disable-leftovers
+    question: 'What does `ufw disable` leave in the kernel?'
+    options:
+      - text: '`ufw`''s chains and the jumps to them, emptied, with the policies set to `ACCEPT`'
+        correct: true
+      - 'Nothing: every table and chain is deleted'
+      - 'Every rule, still dropping'
+      - 'Only the rules for IPv6'
+    explain: 'The leftovers let every packet through, but they are still there for the next manager to meet; clear them before another starts.'
+
+  - id: e-fd-default-zone
+    question: 'A packet''s source address is in no zone''s sources, and its interface is in no zone. Which zone''s rules apply to it?'
+    options:
+      - text: 'The default zone''s, `public` unless changed'
+        correct: true
+      - 'None: firewalld drops it'
+      - '`trusted`''s'
+      - '`block`''s'
+    explain: 'A packet takes the zone of its source if one claims it, of its interface if not, and the default zone last; `--get-default-zone` names it.'
+
+  - id: e-fw-one-manager
+    question: 'Why run only one of `ufw`, `firewalld` and your own nftables ruleset on a machine?'
+    options:
+      - text: 'Each loads its own tables into the kernel; a packet must pass them all, and each one''s commands show only its own rules'
+        correct: true
+      - 'The kernel accepts the rules of one program only'
+      - 'The second one deletes the first one''s rules'
+      - 'They share one table, and their rules overwrite each other'
+    explain: 'A packet one accepts and another drops is dropped, and the manager you are reading tells you nothing about why; turn the others off.'
+
+  - id: e-fd-r2p-cmd
+    kind: command
+    question: 'Make `firewalld`''s running configuration, changed with commands that had no `--permanent`, its permanent one.'
+    accept:
+      - 'sudo firewall-cmd --runtime-to-permanent'
+    pattern: '^sudo firewall-cmd --runtime-to-permanent$'
+    explain: 'It writes every zone and policy as it runs now to `/etc/firewalld`, so a reload or a boot keeps the changes.'
+
+  - id: e-lt-ulogd
+    question: 'In the lab machine, where does a packet logged with `log group 0` end up?'
+    options:
+      - text: 'With `ulogd2`, the program listening on group 0, which writes it to `/var/log/ulog/syslogemu.log`'
+        correct: true
+      - 'In the kernel''s log, which `journalctl -k` reads'
+      - 'In `/var/log/syslog`, by itself'
+      - 'In the counter of the rule'
+    explain: 'A group hands each packet to a program over netlink; which program, and where it writes, is up to the program.'
+
+  - id: e-lt-plain-log
+    question: 'Plain `log` rules, with no group, write nothing to the journal in the lab machine. Why?'
+    options:
+      - text: 'The kernel keeps log lines only for its first network namespace unless `net.netfilter.nf_log_all_netns` is set, and the lab machine has one of its own'
+        correct: true
+      - '`log` works only in `ip` tables'
+      - 'The journal drops lines that start with a prefix'
+      - 'A `log` rule needs `counter` before it'
+    explain: 'The switch is the whole kernel''s, not the namespace''s, which is why the lessons log to a group, which works anywhere.'
+
+  - id: e-lt-nflog-tcpdump
+    question: 'What does `sudo tcpdump -n -i nflog:1` read?'
+    options:
+      - text: 'The packets rules log with `log group 1`'
+        correct: true
+      - 'Every packet on the first interface'
+      - 'The packets dropped by the first rule'
+      - 'The first packet of each connection'
+    explain: '`nflog:N` is a capture device for netlink log group N; `tcpdump` listens on the group as `ulogd2` would.'
+
+  - id: e-lt-trace-id
+    question: 'In `nft monitor trace`, several lines start with the same `trace id`. What do they share?'
+    options:
+      - text: 'They follow one packet through the chains of one hook'
+        correct: true
+      - 'They come from the same rule'
+      - 'They belong to the same connection'
+      - 'They came in on the same interface'
+    explain: 'Each line is a rule or a verdict the packet met; a packet that passes two hooks shows up with a new id at the second.'
+
+  - id: e-lt-trace-cmd
+    kind: command
+    question: 'A rule sets `meta nftrace set 1` on some packets. Watch the trace of each one as it passes the chains.'
+    accept:
+      - 'sudo nft monitor trace'
+    pattern: '^sudo nft monitor trace$'
+    explain: 'It prints until stopped, a line for each rule a traced packet meets and the verdict it gets; without a rule that sets `nftrace`, it prints nothing.'
+
+  - id: e-ba-priority
+    question: '`fail2ban`''s chain is on `input` at `priority filter - 1`. Why that priority?'
+    options:
+      - text: 'It runs before a chain of yours at `filter`, so a ban holds even when your rules would accept the address'
+        correct: true
+      - 'Chains at `filter - 1` cannot be flushed'
+      - 'It runs after your rules, so they can override a ban'
+      - 'Only chains at `filter - 1` may use sets'
+    explain: 'Its `drop` or `reject` is final whatever later chains say, and its `policy accept` lets everyone else go on to yours.'
+
+  - id: e-ba-many-addresses
+    question: 'Passwords are guessed from many addresses in one IPv6 /64, each staying under `maxretry`. What does `fail2ban` do?'
+    options:
+      - text: 'Nothing: it counts each address alone, and none reaches the limit'
+        correct: true
+      - 'It bans the whole /64'
+      - 'It bans the first address it saw'
+      - 'It stops the `sshd` service'
+    explain: 'Guessing spread over enough addresses gets past a per-address count; `sshd`''s own penalties and keys in place of passwords are the other defences.'
+
+  - id: e-ba-increment
+    question: 'What does `bantime.increment = true` change?'
+    options:
+      - text: 'Each new ban of an address that was banned before lasts longer than the last'
+        correct: true
+      - 'Each ban lasts one second longer than `bantime`'
+      - '`maxretry` goes up after each ban'
+      - 'Bans never end'
+    explain: '`fail2ban` remembers past bans in its database, so a returning address meets a longer ban each time.'
+
+  - id: e-ba-persource
+    question: 'What is OpenSSH''s `PerSourcePenalties`?'
+    options:
+      - text: '`sshd` itself refusing, for a while, addresses that failed to log in, crashed it or never tried'
+        correct: true
+      - 'A `fail2ban` jail for `sshd`'
+      - 'A firewall rule `sshd` adds to the kernel'
+      - 'A limit on the sessions one user may hold'
+    explain: 'It needs no firewall and no log reading, and `sshd -T` shows its settings; `fail2ban` adds bans for every service whose log it reads.'
+
+practical:
+  tasks:
+    - id: p-fw-host
+      title: A host firewall at boot
+      goal: |
+        In the lab machine, with `fw-lab`'s networks, write `/etc/nftables.conf` with a table `inet host` whose `input` chain drops what it does not let in, with no answer. Let in replies to `lab1`'s own connections, loopback, ICMP and ICMPv6, SSH on port 22 and the web server on port 80 from everyone, and the admin page on port 8080 from the addresses in a set `admins`, which holds `pc1`, at `192.168.10.11`. A named counter, `dropped`, counts the packets the chain drops and nothing else. Have `nftables.service` load the file at every boot, and now.
+      hints:
+        - 'A set and a counter are declared in the table, beside the chain: `set admins { … }` and `counter dropped { }`.'
+        - '`tcp dport 8080 ip saddr @admins accept`, and `counter name dropped` as the chain''s last rule, just before its policy.'
+        - 'Start the file with `flush ruleset`; `sudo nft -c -f /etc/nftables.conf` checks it, and `sudo systemctl enable --now nftables` loads it.'
+      setup: |
+        lab stop
+        lab run 'nft list tables >/dev/null 2>&1' || { echo "This task needs nftables in the node's kernel, which this node lacks" >&2; exit 1; }
+        lab run 'systemctl disable --now nftables firewalld fail2ban ufw >/dev/null 2>&1; nft flush ruleset; /usr/local/lib/lab/fw-lab' >/dev/null 2>&1
+      checks:
+        - name: nftables.service is enabled
+          run: |
+            lab run 'systemctl is-enabled nftables'
+          expect: "enabled"
+        - name: loaded from the file, it drops by default and lets in SSH, the web server and the admin from pc1
+          run: |
+            lab run 'nft flush ruleset; systemctl restart nftables; ip netns exec pc2 curl -s -m 1 -o /dev/null http://192.168.10.1:3306/; echo $?; ip netns exec pc2 curl -s -m 1 -o /dev/null http://192.168.10.1:8080/; echo $?; ip netns exec pc1 curl -s -m 2 http://192.168.10.1:8080/ | head -1; ip netns exec pc2 curl -s -m 2 http://192.168.10.1/ | head -1; ip netns exec pc2 nc -z -w 2 fd00:10::1 22 2>/dev/null && echo ssh6; ip netns exec pc2 ping -c 1 -W 2 fd00:10::1 >/dev/null && echo ping6'
+          expect: "28\n28\nadmin got GET / HTTP/1.1 from 192.168.10.11\nlab1 got GET / HTTP/1.1 from 192.168.10.12\nssh6\nping6"
+        - name: the set admins decides who gets the admin page
+          run: |
+            lab run 'nft get element inet host admins "{ 192.168.10.11 }" >/dev/null 2>&1 && echo pc1; nft add element inet host admins "{ 192.168.10.12 }" && ip netns exec pc2 curl -s -m 2 http://192.168.10.1:8080/ | head -1; nft delete element inet host admins "{ 192.168.10.12 }" 2>/dev/null'
+          expect: "pc1\nadmin got GET / HTTP/1.1 from 192.168.10.12"
+        - name: the counter dropped counts what the chain drops, and nothing it lets in
+          run: |
+            lab run 'nft reset counter inet host dropped >/dev/null && { ip netns exec pc1 curl -s -m 2 -o /dev/null http://192.168.10.1/; nft list counter inet host dropped | grep -o "packets [0-9]*"; ip netns exec pc2 curl -s -m 1 -o /dev/null http://192.168.10.1:3306/; nft list counter inet host dropped | grep -o "packets [0-9]*"; } | paste -sd" "'
+          match: 'packets 0 packets [1-9][0-9]*'
+        - name: a reload adds nothing
+          run: |
+            lab run 'a=$(nft list ruleset | wc -l); systemctl reload nftables; systemctl reload nftables; b=$(nft list ruleset | wc -l); [ "$a" = "$b" ] && echo same || echo "$a lines, then $b"'
+          expect: "same"
+      solution: |
+        lab
+        printf '%s\n' 'flush ruleset' 'table inet host {' '  set admins {' '    type ipv4_addr' '    elements = { 192.168.10.11 }' '  }' '  counter dropped {' '  }' '  chain input {' '    type filter hook input priority filter; policy drop;' '    ct state established,related accept' '    iif lo accept' '    meta l4proto { icmp, ipv6-icmp } accept' '    tcp dport { 22, 80 } accept' '    tcp dport 8080 ip saddr @admins accept' '    counter name dropped' '  }' '}' | sudo tee /etc/nftables.conf > /dev/null
+        sudo nft -c -f /etc/nftables.conf
+        sudo systemctl enable --now nftables
+
+    - id: p-fw-zones
+      title: A router with zones
+      goal: |
+        In the lab machine, with `fw-lab`'s networks, have `firewalld` run now and at every boot, and make `lab1` a router with it, all in its permanent configuration. Put `lan0` in a new zone, `lan`, which lets in SSH and the web server on port 80 and nothing else, and `dmz0` in the zone `dmz`. The LAN must reach the web server in the DMZ, `web` at `172.16.0.10`, on port 80, and the DMZ must open no connection into the LAN.
+      hints:
+        - '`sudo systemctl enable --now firewalld`, then `--permanent` on every change and `firewall-cmd --reload` at the end.'
+        - '`--new-zone=lan`, then `--zone=lan --add-interface=lan0`, `--add-service=ssh` and `--add-service=http`.'
+        - 'Traffic between zones needs a policy: `--new-policy=NAME`, then `--policy=NAME` with `--add-ingress-zone=lan`, `--add-egress-zone=dmz` and `--add-service=http`.'
+      setup: |
+        lab stop
+        lab run 'nft list tables >/dev/null 2>&1' || { echo "This task needs nftables in the node's kernel, which this node lacks" >&2; exit 1; }
+        lab run 'systemctl disable --now firewalld nftables fail2ban ufw >/dev/null 2>&1; rm -f /etc/firewalld/zones/*.xml /etc/firewalld/zones/*.old /etc/firewalld/policies/*.xml /etc/firewalld/policies/*.old; nft flush ruleset; /usr/local/lib/lab/fw-lab' >/dev/null 2>&1
+      checks:
+        - name: firewalld runs, and starts at boot
+          run: |
+            lab run 'firewall-cmd --state 2>&1; systemctl is-enabled firewalld'
+          expect: "running\nenabled"
+        - name: lan0 is in lan, which lets in SSH and the web server, and dmz0 is in dmz
+          run: |
+            lab run 'firewall-cmd --permanent --get-zone-of-interface=lan0 2>&1; firewall-cmd --permanent --get-zone-of-interface=dmz0 2>&1; firewall-cmd --permanent --zone=lan --list-services 2>&1'
+          expect: "lan\ndmz\nhttp ssh"
+        - name: after a reload, the LAN reaches web and lab1's web server, and not the admin page
+          run: |
+            lab run 'firewall-cmd --reload >/dev/null 2>&1; ip netns exec pc2 curl -s -m 2 http://172.16.0.10/ | head -1; ip netns exec pc1 curl -s -m 2 http://192.168.10.1/ | head -1; ip netns exec pc2 curl -s -m 2 -o /dev/null http://192.168.10.1:8080/; echo $?'
+          expect: "web got GET / HTTP/1.1 from 192.168.10.12\nlab1 got GET / HTTP/1.1 from 192.168.10.11\n7"
+        - name: web in the DMZ cannot connect to pc1
+          run: |
+            lab run '(timeout 5 ip netns exec pc1 nc -l 9999 >/dev/null 2>&1 &); for i in $(seq 50); do ip netns exec pc1 ss -Hltn "sport = :9999" | grep -q . && break; sleep 0.1; done; ip netns exec web nc -z -w 2 192.168.10.11 9999 2>/dev/null && echo open || echo closed'
+          expect: "closed"
+      solution: |
+        lab
+        sudo systemctl enable --now firewalld
+        sudo firewall-cmd --permanent --new-zone=lan
+        sudo firewall-cmd --permanent --zone=lan --add-interface=lan0
+        sudo firewall-cmd --permanent --zone=lan --add-service=ssh
+        sudo firewall-cmd --permanent --zone=lan --add-service=http
+        sudo firewall-cmd --permanent --zone=dmz --add-interface=dmz0
+        sudo firewall-cmd --permanent --new-policy=lan-to-dmz
+        sudo firewall-cmd --permanent --policy=lan-to-dmz --add-ingress-zone=lan
+        sudo firewall-cmd --permanent --policy=lan-to-dmz --add-egress-zone=dmz
+        sudo firewall-cmd --permanent --policy=lan-to-dmz --add-service=http
+        sudo firewall-cmd --reload
+
+    - id: p-fw-ban
+      title: Ban the WordPress hunters
+      goal: |
+        No WordPress runs on `lab1`, so an address that asks its web server for `/wp-login.php` is looking for one to break into. In the lab machine, with `fw-lab`'s networks, ban such addresses from the web server on port 80, and from nothing else, for an hour, once they have asked twice within 10 minutes. The web server is the unit `fw-http`, and it writes each request to the journal in Apache's common log format, the client's address first. Write the filter as `/etc/fail2ban/filter.d/wp-login.conf`, and a jail `wp-login` that uses it; never ban `pc1`, at `192.168.10.11`; and have `fail2ban` run now and at every boot.
+      hints:
+        - 'The filter needs only `[Definition]` and a `failregex` with `<HOST>` where the address is. `fail2ban` reads the line with the program''s name before it, so leave out `^`.'
+        - 'The jail reads the journal: `backend = systemd` and `journalmatch = _SYSTEMD_UNIT=fw-http.service`, with `port = http`, `maxretry`, `findtime`, `bantime` and `ignoreip`.'
+        - '`fail2ban-regex ''A LINE'' wp-login` tests the filter, and `sudo systemctl enable --now fail2ban` starts it.'
+      setup: |
+        lab stop
+        lab run 'nft list tables >/dev/null 2>&1' || { echo "This task needs nftables in the node's kernel, which this node lacks" >&2; exit 1; }
+        lab run 'systemctl disable --now fail2ban nftables firewalld ufw >/dev/null 2>&1; rm -f /etc/fail2ban/jail.local /etc/fail2ban/jail.d/*.local /etc/fail2ban/filter.d/wp-login.* /var/lib/fail2ban/fail2ban.sqlite3; nft flush ruleset; /usr/local/lib/lab/fw-lab' >/dev/null 2>&1
+      checks:
+        - name: fail2ban runs, and starts at boot
+          run: |
+            lab run 'systemctl is-active fail2ban; systemctl is-enabled fail2ban'
+          expect: "active\nenabled"
+        - name: the jail wp-login bans after 2 tries in 10 minutes, for an hour, and never pc1
+          run: |
+            lab run 'for i in $(seq 50); do fail2ban-client ping >/dev/null 2>&1 && break; sleep 0.2; done; for s in maxretry findtime bantime; do fail2ban-client get wp-login $s 2>&1; done; fail2ban-client get wp-login ignoreip 2>&1 | grep -c "192\.168\.10\.11$"'
+          expect: "2\n600\n3600\n1"
+        - name: the filter matches a request for /wp-login.php, and not one for another page
+          run: |
+            lab run 'fail2ban-regex "lab1 python3[1]: 192.0.2.7 - - [01/Nov/2026 08:00:00] \"GET /wp-login.php HTTP/1.1\" 200 -" wp-login 2>&1 | grep -o "[0-9]* matched"; fail2ban-regex "lab1 python3[1]: 192.0.2.7 - - [01/Nov/2026 08:00:00] \"GET /index.html HTTP/1.1\" 200 -" wp-login 2>&1 | grep -o "[0-9]* matched"'
+          expect: "1 matched\n0 matched"
+        - name: two tries ban pc2 from the web server, and not from SSH
+          run: |
+            lab run 'fail2ban-client unban --all >/dev/null 2>&1; for i in 1 2; do ip netns exec pc2 curl -s -m 2 -o /dev/null http://192.168.10.1/wp-login.php; done; for i in $(seq 100); do fail2ban-client get wp-login banned 2>/dev/null | grep -q 192.168.10.12 && break; sleep 0.1; done; ip netns exec pc2 curl -s -m 2 -o /dev/null http://192.168.10.1/ && echo "pc2 web" || echo "pc2 refused"; ip netns exec pc2 nc -z -w 2 192.168.10.1 22 2>/dev/null && echo "pc2 ssh"; ip netns exec pc1 curl -s -m 2 http://192.168.10.1/ | head -1'
+          expect: "pc2 refused\npc2 ssh\nlab1 got GET / HTTP/1.1 from 192.168.10.11"
+      solution: |
+        lab
+        printf '%s\n' '[Definition]' 'failregex = <HOST> \S+ \S+ \[[^]]*\] "(?:GET|POST) /wp-login\.php' | sudo tee /etc/fail2ban/filter.d/wp-login.conf
+        printf '%s\n' '[wp-login]' 'enabled = true' 'backend = systemd' 'journalmatch = _SYSTEMD_UNIT=fw-http.service' 'port = http' 'maxretry = 2' 'findtime = 10m' 'bantime = 1h' 'ignoreip = 127.0.0.1/8 ::1 192.168.10.11' | sudo tee /etc/fail2ban/jail.local
+        sudo systemctl enable --now fail2ban

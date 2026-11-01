@@ -1189,6 +1189,7 @@ modules:
     part: "Securing networks"
     title: "Firewalls"
     outcome: "Filter traffic with nftables and iptables, and keep a host closed to everything it does not serve."
+    sandbox: { addons: [linux-net, linux-lab, linux-services] }
     lessons:
       - id: the-packet-path
         title: "The packet path"

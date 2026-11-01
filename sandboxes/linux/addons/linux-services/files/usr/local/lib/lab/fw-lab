@@ -1,0 +1,97 @@
+#!/bin/sh
+# fw-lab: the firewall module's networks, made in the lab machine its setups boot.
+#
+# The LAN: a bridge, lan0, with the machine at 192.168.10.1/24 and fd00:10::1/64, and two network
+# namespaces on it, pc1 at 192.168.10.11 and fd00:10::11, the admin's PC, and pc2 at
+# 192.168.10.12 and fd00:10::12, anyone else's. Each has one NIC, eth0, and its default routes
+# through the machine. IPv6 sits beside IPv4, so a ruleset for one family alone shows its hole.
+#
+# The DMZ: a bridge, dmz0, with the machine at 172.16.0.1/24 and fd00:16::1/64, and a namespace on
+# it, web, at 172.16.0.10 and fd00:16::10, running a web server. The machine routes between the
+# two networks, so the LAN reaches web through it.
+#
+# The services a ruleset lets in or keeps out, each /usr/local/lib/lab/backend, which answers every
+# request with its own name and the request it got: on the machine, fw-http on port 80, open to
+# everyone, and fw-admin on port 8080, an admin page for pc1 alone; in the DMZ, fw-web on port 80;
+# and sshd on the machine. `systemctl stop fw-admin` takes one down. It adds no rules: the
+# ruleset is the lesson's.
+#
+# Each run makes the namespaces and their services again; the bridges stay, as a server
+# listening on one of their addresses would lose it.
+[ "$(cat /proc/1/comm 2>/dev/null)" = systemd ] || {
+  echo "fw-lab: run it in the lab machine, as lab run /usr/local/lib/lab/fw-lab does" >&2
+  exit 1
+}
+set -eu
+
+# a namespace and everything running in it
+gone() {
+  for n in "$@"; do
+    pids=$(ip netns pids "$n" 2>/dev/null) || continue
+    # shellcheck disable=SC2086 # one PID a word
+    if [ -n "$pids" ]; then kill -9 $pids 2>/dev/null || :; fi
+    # the cable first: a namespace's NICs go some time after the namespace, and a new one of the
+    # same name finds the old one in its way
+    ip link del "$n" 2>/dev/null || :
+    ip netns del "$n"
+  done
+}
+
+# a bridge with the machine's two addresses on it; nodad, so IPv6 works at once
+bridge() {
+  ip link show "$1" >/dev/null 2>&1 || ip link add "$1" type bridge
+  ip addr replace "$2/24" dev "$1"
+  ip addr replace "$3/64" dev "$1" nodad
+  ip link set "$1" up
+}
+
+# a namespace on a bridge: name, bridge and its two addresses, whose routers are their
+# network's .1 and ::1, the machine
+host() {
+  ip netns add "$1"
+  ip link add "$1" type veth peer name eth0 netns "$1"
+  ip link set "$1" master "$2" up
+  ip -n "$1" link set lo up
+  ip -n "$1" addr add "$3/24" dev eth0
+  ip -n "$1" addr add "$4/64" dev eth0 nodad
+  ip -n "$1" link set eth0 up
+  ip -n "$1" route add default via "${3%.*}.1"
+  ip -n "$1" -6 route add default via "${4%:*}:1"
+}
+
+for u in fw-http fw-admin fw-web; do
+  systemctl stop "$u" 2>/dev/null || :
+  systemctl reset-failed "$u" 2>/dev/null || :
+done
+gone pc1 pc2 web
+bridge lan0 192.168.10.1 fd00:10::1
+bridge dmz0 172.16.0.1 fd00:16::1
+host pc1 lan0 192.168.10.11 fd00:10::11
+host pc2 lan0 192.168.10.12 fd00:10::12
+host web dmz0 172.16.0.10 fd00:16::10
+sysctl -qw net.ipv4.ip_forward=1 net.ipv6.conf.all.forwarding=1
+# Docker loads br_netfilter in the node's kernel, which would pass what a bridge switches, pc1 to
+# pc2, through forward and the other IP hooks as if the machine routed it. A router has no such
+# module, and the switches are this network namespace's alone.
+sysctl -qw net.bridge.bridge-nf-call-iptables=0 net.bridge.bridge-nf-call-ip6tables=0 net.bridge.bridge-nf-call-arptables=0
+
+systemctl start ssh
+systemd-run -q --unit=fw-http --description="fw-lab's web server, on port 80" /usr/bin/python3 /usr/local/lib/lab/backend lab1 80
+systemd-run -q --unit=fw-admin --description="fw-lab's admin page, on port 8080" /usr/bin/python3 /usr/local/lib/lab/backend admin 8080
+systemd-run -q --unit=fw-web --description="fw-lab's DMZ web server, in the namespace web" -p NetworkNamespacePath=/run/netns/web /usr/bin/python3 /usr/local/lib/lab/backend web 80
+# listening before the lesson's next command asks them anything
+for s in ":22" ":80" ":8080" "web:80"; do
+  case $s in
+    web:*) ns="ip netns exec web" ;;
+    *) ns= ;;
+  esac
+  i=0
+  until [ -n "$($ns ss -Hltn "sport = :${s#*:}")" ]; do
+    i=$((i + 1))
+    if [ $i -gt 100 ]; then
+      echo "fw-lab: nothing listens on $s after 10 seconds" >&2
+      exit 1
+    fi
+    sleep 0.1
+  done
+done

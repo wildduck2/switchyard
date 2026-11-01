@@ -1315,6 +1315,43 @@ it("gives the directory module's lab machines lab1's name, and lab1 a directory 
   expect(lines).toContain("grep -q '^TLS_CACERT' /etc/ldap/ldap.conf || echo 'TLS_CACERT /srv/ca/root/ca.crt' >>/etc/ldap/ldap.conf")
 })
 
+it("gives the firewall module's lab machine a LAN, a DMZ and services to protect with fw-lab, which refuses to run anywhere but in a machine systemd boots", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const services = l.addons.find((la) => la.addon.name === "linux-services")
+  const lab = services?.files.find((f) => f.name === "usr/local/lib/lab/fw-lab")
+  expect(lab?.mode).toBe(0o755)
+  expect(services?.addon.description).toContain("fw-lab")
+  const lines = new TextDecoder().decode(lab?.content).split("\n")
+  // in the node it would make bridges and namespaces in the node's own network and route between them
+  const guard = lines.findIndex((s) => s.startsWith('[ "$(cat /proc/1/comm 2>/dev/null)" = systemd ] ||'))
+  expect(guard).toBeGreaterThan(-1)
+  expect(guard).toBeLessThan(lines.findIndex((s) => /^\s*(ip|rm|systemctl|systemd-run|sysctl|printf|cat|bridge|host) /.test(s)))
+  // the LAN the machine guards, with IPv6 beside IPv4 so a firewall for one family alone shows its hole,
+  // and a DMZ it routes to
+  for (const s of [
+    "bridge lan0 192.168.10.1 fd00:10::1",
+    "bridge dmz0 172.16.0.1 fd00:16::1",
+    "host pc1 lan0 192.168.10.11 fd00:10::11",
+    "host pc2 lan0 192.168.10.12 fd00:10::12",
+    "host web dmz0 172.16.0.10 fd00:16::10",
+  ])
+    expect(lines).toContain(s)
+  expect(lines).toContain("sysctl -qw net.ipv4.ip_forward=1 net.ipv6.conf.all.forwarding=1")
+  // the node's br_netfilter would pass what the bridges switch, pc1 to pc2, through the IP hooks as
+  // if lab1 routed it; the switches are the machine's own network namespace's, as a router's are
+  expect(lines).toContain("sysctl -qw net.bridge.bridge-nf-call-iptables=0 net.bridge.bridge-nf-call-ip6tables=0 net.bridge.bridge-nf-call-arptables=0")
+  // the services a ruleset lets in or keeps out: sshd, a web server open to all and an admin page for pc1 alone
+  expect(lines).toContain("systemctl start ssh")
+  expect(lines.some((s) => s.includes("--unit=fw-http") && s.includes("/usr/local/lib/lab/backend lab1 80"))).toBe(true)
+  expect(lines.some((s) => s.includes("--unit=fw-admin") && s.includes("/usr/local/lib/lab/backend admin 8080"))).toBe(true)
+  // and a web server in the DMZ, in its namespace, as a unit a lesson can stop and start again
+  expect(
+    lines.some((s) => s.includes("--unit=fw-web") && s.includes("NetworkNamespacePath=/run/netns/web") && s.includes("/usr/local/lib/lab/backend web 80")),
+  ).toBe(true)
+  // it adds no rules of its own: the ruleset is the lesson's
+  expect(lines.some((s) => /^\s*(nft|iptables|ufw|firewall-cmd) /.test(s))).toBe(false)
+})
+
 it("gives the SSH module's lab machines an sshd, accounts with passwords and no penalties for each other, and lab2 inner behind it, with ssh-lab, which refuses to run anywhere but in a machine systemd boots", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
   const labAddon = l.addons.find((la) => la.addon.name === "linux-lab")
