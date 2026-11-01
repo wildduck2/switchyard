@@ -1094,7 +1094,7 @@ modules:
     part: "Network services"
     title: "File sharing"
     outcome: "Share files between Linux and Windows machines with NFS, Samba, FTP and SFTP."
-    sandbox: { nodes: 2 }
+    sandbox: { nodes: 2, addons: [linux-net, linux-lab, linux-services] }
     lessons:
       - id: an-nfs-server
         title: "An NFS server"

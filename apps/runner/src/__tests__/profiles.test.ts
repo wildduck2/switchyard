@@ -895,14 +895,23 @@ it("gives the network services modules their servers in linux-services, with the
     "haproxy",
     "squid",
     "samba",
+    // the kernel's SMB client's mount.cifs, winbindd, and samba-tool, which python3-samba carries,
+    // for the Samba lessons; and an FTP client, tnftp, for the FTP lesson's active and passive modes
+    "cifs-utils",
+    "winbind",
+    "python3-samba",
     "nfs-kernel-server",
     "autofs",
     "vsftpd",
+    "tnftp",
     "postfix",
     "dovecot-imapd",
     "dovecot-sieve",
     "slapd",
     "sssd-ldap",
+    // the words pam_pwquality checks passwords against, which libpam-sss pulls in: apt leaves them
+    // out as only a Recommends, and every passwd and chpasswd said "error loading dictionary"
+    "cracklib-runtime",
     "openvpn",
     "easy-rsa",
     "strongswan-swanctl",
@@ -1212,6 +1221,26 @@ it("gives the TLS module's lab machines a CA, certificates and an ACME server wi
   // Pebble answers at once and takes every nonce, so a lesson's certbot runs as fast, and prints the same, each time
   expect(lines).toContain("Environment=PEBBLE_VA_NOSLEEP=1 PEBBLE_WFE_NONCEREJECT=0")
   expect(lines).toContain("ExecStart=/usr/bin/pebble -config /etc/pebble/pebble-config.json")
+})
+
+it("gives the file-sharing module's lab machines disks NFS can export with file-lab, which refuses to run anywhere but in a machine systemd boots", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const lab = l.addons.find((la) => la.addon.name === "linux-services")?.files.find((f) => f.name === "usr/local/lib/lab/file-lab")
+  expect(lab?.mode).toBe(0o755)
+  const text = new TextDecoder().decode(lab?.content)
+  const lines = text.split("\n")
+  // in the node it would mount over the node's own /srv and start an NFS server in the node's network
+  const guard = lines.findIndex((s) => s.startsWith('[ "$(cat /proc/1/comm 2>/dev/null)" = systemd ] ||'))
+  expect(guard).toBeGreaterThan(-1)
+  expect(guard).toBeLessThan(lines.findIndex((s) => /^\s*(mount|mkdir|disk|exportfs|systemctl|printf|cat|sed|echo) /.test(s)))
+  // the machine's own disk is an overlay, which NFS cannot export: each disk is a tmpfs of its own,
+  // so each export keeps its own options, mounted once however often it runs
+  expect(lines).toContain('  mountpoint -q "$1" || mount -t tmpfs -o "size=$2,mode=$3" "$4" "$1"')
+  for (const d of ["disk /srv/nfs ", "disk /srv/nfs/projects ", "disk /srv/nfs/public "]) expect(lines.some((s) => s.startsWith(d))).toBe(true)
+  // the server the client lessons mount from: the NFSv4 root, and mountd and statd on fixed ports
+  expect(lines).toContain("/srv/nfs 10.200.0.0/16(ro,fsid=0,no_subtree_check)")
+  expect(lines).toContain("port=20048")
+  expect(lines).toContain("systemctl restart nfs-server")
 })
 
 it("keeps what systemd's install changes in one copy that linux-lab, linux-net, linux-services and Docker's tools share, taken by whichever brings systemd and put back by whichever takes it off", () => {
