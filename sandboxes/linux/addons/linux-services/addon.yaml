@@ -11,7 +11,8 @@ description: >-
   vsftpd with tnftp, an FTP client, for files; Postfix, Dovecot with Pigeonhole, and bsd-mailx's
   mail client for mail, with mail-lab, which makes the email module's DNS and Postfix in a lab
   machine; OpenLDAP and SSSD for logins, with ldap-lab, which makes the directory module's
-  directory in a lab machine; OpenVPN with easy-rsa and strongSwan for VPNs; certbot with Pebble,
+  directory in a lab machine; OpenVPN with easy-rsa and strongSwan for VPNs, with vpn-lab, which
+  makes the tunnels module's LANs and second site in a lab machine; certbot with Pebble,
   a local ACME server, and tls-lab, which makes the TLS module's CAs, certificates and Pebble in a
   lab machine; fail2ban, ufw and firewalld, with fw-lab, which makes the firewall module's LAN,
   DMZ and services in a lab machine; and nat-lab, which makes the NAT module's LAN, internet and

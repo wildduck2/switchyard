@@ -1,0 +1,186 @@
+#!/bin/sh
+# vpn-lab [far] [overlay] [laptop]: the tunnels module's networks, made in the lab machine its
+# lessons and setups boot. On labN:
+#
+# A LAN behind the machine: a bridge, lan0, with the machine at 192.168.N.1/24, and one PC on it, the
+# network namespace pcN, with one NIC, eth0, at 192.168.N.10, which routes through the machine and
+# runs a web server on port 80 that answers with its name and the address the request came from.
+#
+# The network between the machines, 10.200.0.0/16, stands for the internet, and like the internet
+# it carries no private addresses: the machine gets unreachable routes for 192.168.0.0/16 and
+# 172.16.0.0/12, which a tunnel's narrower routes go past. Without them a packet for the other
+# site's LAN, sent before its tunnel is up, would leave through the node and out of the sandbox.
+#
+# far: the second site, in this machine, for a task that needs only one: a bridge, wan0, with this
+# machine at 203.0.113.1/24, and on it the namespace gw2, the second site's router, at 203.0.113.2,
+# with pc2 behind it at 192.168.2.10, gw2 at 192.168.2.1, and pc2's web server. gw2 forwards and has
+# no other route: its end of a tunnel is the task's setup to make.
+#
+# overlay: a bridge, br0, with no address, for an overlay network to join, and on it a virtual
+# machine, the namespace vmN, at 192.168.100.1N/24, with a web server on port 80. With far as well,
+# gw2 gets a br0 of its own, with vm2 on it at 192.168.100.12; the tunnel into it is the task's
+# setup to make.
+#
+# laptop: a second machine on the LAN, the namespace laptop at 192.168.N.20, and the machine
+# masquerading the LAN out host0, as a home router does, in an nftables table of its own, vpn-lab.
+#
+# The web servers are units, each in its namespace: vpn-pcN, vpn-pc2 with far, vpn-vmN with overlay
+# and vpn-vm2 with both. Each run makes the namespaces and their servers again; the bridges stay, as
+# a server listening on one of their addresses would lose it.
+[ "$(cat /proc/1/comm 2>/dev/null)" = systemd ] || {
+  echo "vpn-lab: run it in the lab machine, as lab run /usr/local/lib/lab/vpn-lab does" >&2
+  exit 1
+}
+set -eu
+far= overlay= laptop=
+for w in "$@"; do
+  case $w in
+  far) far=1 ;;
+  overlay) overlay=1 ;;
+  laptop) laptop=1 ;;
+  *)
+    echo "usage: vpn-lab [far] [overlay] [laptop]" >&2
+    exit 2
+    ;;
+  esac
+done
+n=$(hostname)
+n=${n#lab}
+if [ -n "$far" ] && [ "$n" != 1 ]; then
+  echo "vpn-lab: far is for lab1, whose second site is pc2 behind gw2" >&2
+  exit 2
+fi
+
+# a namespace and everything running in it, then its cable, which goes some time after the
+# namespace, and a new one of the same name would find the old one in its way
+gone() {
+  for ns in "$@"; do
+    pids=$(ip netns pids "$ns" 2>/dev/null) || continue
+    # shellcheck disable=SC2086 # one PID a word
+    [ -z "$pids" ] || kill -9 $pids 2>/dev/null || :
+    ip link del "$ns" 2>/dev/null || :
+    ip netns del "$ns"
+  done
+}
+
+# a bridge with the machine's address on it
+bridge() {
+  ip link show "$1" >/dev/null 2>&1 || ip link add "$1" type bridge
+  ip addr replace "$2" dev "$1"
+  ip link set "$1" up
+}
+
+# a namespace on a bridge, with one NIC, eth0, its address and, when given, its default route:
+# name, bridge, address, router. The machine's end of the cable is named after the namespace
+host() {
+  ip netns add "$1"
+  ip link add "$1" type veth peer name eth0 netns "$1"
+  ip link set "$1" master "$2" up
+  ip -n "$1" link set lo up
+  ip -n "$1" link set eth0 up
+  ip -n "$1" addr add "$3" dev eth0
+  if [ $# -gt 3 ]; then ip -n "$1" route add default via "$4"; fi
+}
+
+# the kernel features the module's lessons use, each said when it is missing, as the machine that
+# runs the sandbox decides what its kernel has
+for k in ipip gre gretap vxlan geneve wireguard; do
+  if ip link add vpn-lab-test type $k remote 127.0.0.2 id 1 >/dev/null 2>&1 \
+    || ip link add vpn-lab-test type $k remote 127.0.0.2 >/dev/null 2>&1 \
+    || ip link add vpn-lab-test type $k >/dev/null 2>&1; then
+    ip link del vpn-lab-test
+  else
+    echo "vpn-lab: this kernel has no $k tunnels; the lessons that make one will fail" >&2
+  fi
+done
+[ -c /dev/net/tun ] || echo "vpn-lab: this machine has no /dev/net/tun; OpenVPN will fail" >&2
+ip xfrm state >/dev/null 2>&1 || echo "vpn-lab: this kernel has no IPsec (XFRM); strongSwan will fail" >&2
+
+for u in "vpn-pc$n" vpn-pc2 "vpn-vm$n" vpn-vm2; do
+  systemctl stop "$u" 2>/dev/null || :
+  systemctl reset-failed "$u" 2>/dev/null || :
+done
+gone "pc$n" laptop gw2 pc2 "vm$n" vm2
+nft delete table ip vpn-lab 2>/dev/null || :
+sysctl -qw net.ipv4.ip_forward=1
+# Docker loads br_netfilter in the node's kernel, which would pass what a bridge switches through
+# the IP hooks; a router has no such module. A kernel without it has none
+if [ -d /proc/sys/net/bridge ]; then
+  sysctl -qw net.bridge.bridge-nf-call-iptables=0 net.bridge.bridge-nf-call-ip6tables=0 net.bridge.bridge-nf-call-arptables=0
+fi
+ip route replace unreachable 192.168.0.0/16
+ip route replace unreachable 172.16.0.0/12
+
+bridge lan0 "192.168.$n.1/24"
+host "pc$n" lan0 "192.168.$n.10/24" "192.168.$n.1"
+systemd-run -q --unit="vpn-pc$n" --description="vpn-lab's web server on pc$n, in the namespace pc$n" \
+  -p NetworkNamespacePath="/run/netns/pc$n" /usr/bin/python3 /usr/local/lib/lab/backend "pc$n" 80
+up="pc$n:80"
+
+if [ -n "$far" ]; then
+  bridge wan0 203.0.113.1/24
+  ip netns add gw2
+  ip link add gw2 type veth peer name eth0 netns gw2
+  ip link set gw2 master wan0 up
+  ip -n gw2 link set lo up
+  ip -n gw2 link set eth0 up
+  ip -n gw2 addr add 203.0.113.2/24 dev eth0
+  ip netns exec gw2 sysctl -qw net.ipv4.ip_forward=1
+  # pc2's cable runs straight to gw2, whose end is lan0
+  ip netns add pc2
+  ip -n gw2 link add lan0 type veth peer name eth0 netns pc2
+  ip -n gw2 addr add 192.168.2.1/24 dev lan0
+  ip -n gw2 link set lan0 up
+  ip -n pc2 link set lo up
+  ip -n pc2 link set eth0 up
+  ip -n pc2 addr add 192.168.2.10/24 dev eth0
+  ip -n pc2 route add default via 192.168.2.1
+  systemd-run -q --unit=vpn-pc2 --description="vpn-lab's web server on pc2, in the namespace pc2" \
+    -p NetworkNamespacePath=/run/netns/pc2 /usr/bin/python3 /usr/local/lib/lab/backend pc2 80
+  up="$up pc2:80"
+fi
+if [ -n "$overlay" ]; then
+  ip link show br0 >/dev/null 2>&1 || ip link add br0 type bridge
+  ip link set br0 up
+  host "vm$n" br0 "192.168.100.1$n/24"
+  systemd-run -q --unit="vpn-vm$n" --description="vpn-lab's web server on vm$n, in the namespace vm$n" \
+    -p NetworkNamespacePath="/run/netns/vm$n" /usr/bin/python3 /usr/local/lib/lab/backend "vm$n" 80
+  up="$up vm$n:80"
+fi
+if [ -n "$far" ] && [ -n "$overlay" ]; then
+  ip -n gw2 link add br0 type bridge
+  ip -n gw2 link set br0 up
+  ip netns add vm2
+  ip -n gw2 link add vm2 type veth peer name eth0 netns vm2
+  ip -n gw2 link set vm2 master br0 up
+  ip -n vm2 link set lo up
+  ip -n vm2 link set eth0 up
+  ip -n vm2 addr add 192.168.100.12/24 dev eth0
+  systemd-run -q --unit=vpn-vm2 --description="vpn-lab's web server on vm2, in the namespace vm2" \
+    -p NetworkNamespacePath=/run/netns/vm2 /usr/bin/python3 /usr/local/lib/lab/backend vm2 80
+  up="$up vm2:80"
+fi
+if [ -n "$laptop" ]; then
+  host laptop lan0 "192.168.$n.20/24" "192.168.$n.1"
+  nft -f - <<EOF
+table ip vpn-lab {
+	chain postrouting {
+		type nat hook postrouting priority srcnat; policy accept;
+		oifname "host0" ip saddr 192.168.$n.0/24 masquerade
+	}
+}
+EOF
+fi
+
+# listening before the lesson's next command asks them anything
+for s in $up; do
+  i=0
+  until [ -n "$(ip netns exec "${s%:*}" ss -Hltn "sport = :${s#*:}")" ]; do
+    i=$((i + 1))
+    if [ $i -gt 100 ]; then
+      echo "vpn-lab: nothing listens on $s after 10 seconds" >&2
+      exit 1
+    fi
+    sleep 0.1
+  done
+done

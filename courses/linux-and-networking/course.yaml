@@ -1240,7 +1240,7 @@ modules:
     part: "Securing networks"
     title: "Tunnels and VPNs"
     outcome: "Join networks across others with IP tunnels, overlays and encrypted VPNs."
-    sandbox: { nodes: 2 }
+    sandbox: { nodes: 2, addons: [linux-net, linux-lab, linux-services] }
     lessons:
       - id: ip-tunnels
         title: "IP tunnels"
