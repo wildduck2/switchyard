@@ -489,7 +489,7 @@ practical:
           run: |
             lab run 'for i in $(seq 20); do s=$(curl -s -m 2 -o /dev/null -w "%{http_code}" https://shop.test/); [ "$s" = 400 ] && break; sleep 0.5; done; echo "$s"'
           expect: "400"
-        - name: alice reaches web1, which is told her subject
+        - name: alice reaches web1, which is told alice's subject
           run: |
             lab run 'curl -s -m 2 --cert /etc/ssl/lab/clients/alice.crt --key /etc/ssl/lab/clients/alice.key https://shop.test/ | grep -i -E "^(web1 got|x-client-dn:)" | sed "s/ GET .*//" | tr A-Z a-z | xargs'
           expect: "web1 got x-client-dn: cn=alice,o=lab"

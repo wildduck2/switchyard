@@ -416,7 +416,7 @@ $ curl -s -u bob:blue-hat-7 http://localhost/team/; curl -s -o /dev/null -w "%{h
 [Sat Oct 31 20:37:12.233985 2026] [authz_core:error] [pid 928:tid 937] [client ::1:55382] AH01631: user carol: authorization failure for "/team/":
 ```
 
-`a2enmod` turns on the modules a module needs first, here `authz_core`, already on. `bob`, in `staff`, gets in. `carol`'s password is right, and she is not in `staff`: **`AH01631 ... authorization failure`**, where `alice`'s wrong password was an authentication failure. The two questions, answered by two modules, in the error log. A user name may be in several groups, and the file is read again on each request, so a change to it needs no reload.
+`a2enmod` turns on the modules a module needs first, here `authz_core`, already on. `bob`, in `staff`, gets in. `carol`'s password is right, and `carol` is not in `staff`: **`AH01631 ... authorization failure`**, where `alice`'s wrong password was an authentication failure. The two questions, answered by two modules, in the error log. A user name may be in several groups, and the file is read again on each request, so a change to it needs no reload.
 
 ## .htaccess
 
@@ -811,14 +811,14 @@ $ sudo systemctl stop apache2 php8.5-fpm
 
 ```quiz
 id: acc-two-steps
-question: "`carol` sends the right password for `/team/`, which has `Require group staff`, and gets `401` with `AH01631: user carol: authorization failure` in the error log. Which step refused her?"
+question: "`carol` sends the right password for `/team/`, which has `Require group staff`, and gets `401` with `AH01631: user carol: authorization failure` in the error log. Which step refused carol?"
 options:
-  - text: "Authorization: Apache knows who she is, and she is not in `staff`"
+  - text: "Authorization: Apache knows who the user is, and carol is not in `staff`"
     correct: true
-  - "Authentication: her password is wrong"
-  - "`mod_access_compat`: her address is not allowed"
+  - "Authentication: the password is wrong"
+  - "`mod_access_compat`: the client's address is not allowed"
   - "`AllowOverride`: the group file is in an `.htaccess`"
-explain: "A wrong password is an authentication failure, `AH01617`. `AH01631` comes after it: the user is known, and the `Require` rule does not let her in."
+explain: "A wrong password is an authentication failure, `AH01617`. `AH01631` comes after it: the user is known, and the `Require` rule does not let carol in."
 ```
 
 ```quiz

@@ -243,11 +243,11 @@ web1 got GET /orders HTTP/1.1 from 10.0.80.1
 X-Client-CN: bob
 ```
 
-bob gets 403 for `/admin`, and Apache's log says why. Everywhere else he gets in, and the backend is told it is bob, though he sent `X-Client-CN: alice` himself: `set` replaces a header the client sent. `RequestHeader add` would have passed his on as well, and a backend that trusts the header would believe him. The backend must also be reachable only through the proxy, or anyone can send it any header.
+bob gets 403 for `/admin`, and Apache's log says why. Everywhere else bob gets in, and the backend is told it is bob, though the request carried `X-Client-CN: alice`: `set` replaces a header the client sent. `RequestHeader add` would have passed the client's on as well, and a backend that trusts the header would believe it. The backend must also be reachable only through the proxy, or anyone can send it any header.
 
 ## Revoking a client
 
-bob's key is lost, and his certificate must stop working before it expires. The issuing CA revokes it and publishes a new CRL, as in *A certificate authority*:
+bob's key is lost, and bob's certificate must stop working before it expires. The issuing CA revokes it and publishes a new CRL, as in *A certificate authority*:
 
 ```console runnable
 $ sudo openssl ca -config /srv/ca/issuing/openssl.cnf -revoke /etc/ssl/lab/clients/bob.crt -crl_reason keyCompromise
@@ -316,7 +316,7 @@ $ sudo curl -s --cert /etc/ssl/lab/shop.test.crt --key /etc/ssl/lab/shop.test.ke
 <head><title>400 The SSL certificate error</title></head>
 ```
 
-`$ssl_client_s_dn` is written the other way round from OpenSSL's, as RFC 4514 has it, the common name first. bob got in: his certificate is revoked at the CA, but this server has not been given the list. The server's certificate as a client's is refused even with `optional`, which lets in clients without a certificate, not clients with a bad one. Unlike Apache, nginx finishes the handshake and refuses at the HTTP level, with a 400 page; **`ssl_verify_client on`** refuses clients without a certificate the same way:
+`$ssl_client_s_dn` is written the other way round from OpenSSL's, as RFC 4514 has it, the common name first. bob got in: bob's certificate is revoked at the CA, but this server has not been given the list. The server's certificate as a client's is refused even with `optional`, which lets in clients without a certificate, not clients with a bad one. Unlike Apache, nginx finishes the handshake and refuses at the HTTP level, with a 400 page; **`ssl_verify_client on`** refuses clients without a certificate the same way:
 
 ```console runnable
 $ sudo sed -i 's/ssl_verify_client optional;/ssl_verify_client on;/' /etc/nginx/sites-available/shop-mtls; sudo nginx -t -q && sudo systemctl reload nginx
@@ -435,9 +435,9 @@ explain: "The server could not link alice's certificate to its root without the 
 id: mtls-depth
 question: "With only the lab's root in `SSLCACertificateFile`, why must `SSLVerifyDepth` be 2 for alice's certificate?"
 options:
-  - text: "Her chain goes up two CA certificates, the issuing CA's and then the root's"
+  - text: "The chain goes up two CA certificates, the issuing CA's and then the root's"
     correct: true
-  - "Because she sends two files"
+  - "Because alice sends two files"
   - "Because TLS 1.3 needs it"
   - "It need not; depth only limits server certificates"
 explain: "The default, 1, allows only a certificate signed by a CA in the file."
@@ -565,7 +565,7 @@ solution: |
 id: mtls-revoke-bob
 title: bob's lost key
 goal: |
-  In the lab machine, Apache serves `https://shop.test/`, configured in `/etc/apache2/sites-available/shop-mtls.conf`, to any client with a certificate from the lab's CA. bob has lost his key. Revoke his certificate, `/etc/ssl/lab/clients/bob.crt`, in the lab's issuing CA, `/srv/ca/issuing`, and make Apache refuse it, while alice still gets in.
+  In the lab machine, Apache serves `https://shop.test/`, configured in `/etc/apache2/sites-available/shop-mtls.conf`, to any client with a certificate from the lab's CA. bob has lost their key. Revoke bob's certificate, `/etc/ssl/lab/clients/bob.crt`, in the lab's issuing CA, `/srv/ca/issuing`, and make Apache refuse it, while alice still gets in.
 setup: |
   lab stop
   lab run '/usr/local/lib/lab/web-lab; /usr/local/lib/lab/tls-lab; cp /srv/ca/root/ca.crt /usr/local/share/ca-certificates/lab-root.crt; update-ca-certificates >/dev/null 2>&1; /usr/local/lib/lab/tls-lab client alice; /usr/local/lib/lab/tls-lab client bob; mkdir -p /var/www/shop; echo shop > /var/www/shop/index.html; printf "%s\n" "<VirtualHost *:443>" "    ServerName shop.test" "    DocumentRoot /var/www/shop" "    SSLEngine on" "    SSLCertificateFile /etc/ssl/lab/shop.test.chain.crt" "    SSLCertificateKeyFile /etc/ssl/lab/shop.test.key" "    SSLCACertificateFile /srv/ca/root/ca.crt" "    SSLVerifyClient require" "    SSLVerifyDepth 2" "</VirtualHost>" > /etc/apache2/sites-available/shop-mtls.conf; a2enmod -q ssl; a2ensite -q shop-mtls; systemctl restart apache2'
