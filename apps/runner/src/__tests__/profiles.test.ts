@@ -51,6 +51,20 @@ const get = (m: Map<string, LoadedProfile>, name: string) => {
   return lp
 }
 
+it("leaves out Syncthing's conflict copies, which would put a stale file in the image and change its hash", () => {
+  try {
+    const sh = { "etc/profile.d/switchyard.sh": "new" }
+    const linux = `${LINUX}files: files/\n`
+    const clean = linuxOf(addonRepo({ linux, files: sh }))
+    // Syncthing keeps the extension, so /etc/profile would source this copy at every login
+    const copy = linuxOf(addonRepo({ linux, files: { ...sh, "etc/profile.d/switchyard.sync-conflict-20261101-151956-LIWAKSI.sh": "old" } }))
+    expect(copy.files.map((f) => f.name)).toEqual(["etc/profile.d/switchyard.sh"])
+    expect(copy.hash).toBe(clean.hash)
+  } finally {
+    cleanRepos()
+  }
+})
+
 it("hashes the volumes a profile keeps, and leaves a profile without any as it was", () => {
   try {
     const d = linuxOf(addonRepo({ linux: LINUX.replace("volumes: [/var/lib/docker]\n", "") }))
