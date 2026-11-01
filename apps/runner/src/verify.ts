@@ -33,6 +33,7 @@ import {
 import type { Check, ExerciseItem, TaskItem } from "@switchyard/kit/types"
 import { atPromptEnd, PLAIN_PROMPT, plain } from "./prompt"
 import { configDir } from "./settings"
+import { settleAfter } from "./typing"
 import { addonSets } from "./verify-addons"
 
 const repo = findRoot(import.meta.dir)
@@ -251,10 +252,15 @@ async function type(node: number, shell: string | undefined, script: string, tim
   send({ t: "term.input", term, data: "/bin/pwd >/dev/null 2>&1 || cd\r" })
   await sleep(250)
   // type every line, comments and blank lines included: inside a heredoc they are content (a #! line, say)
-  for (const l of script.replace(/\s+$/, "").split("\n")) {
+  const lines = script.replace(/\s+$/, "").split("\n")
+  const runsSudo = settleAfter(lines)
+  for (const [i, l] of lines.entries()) {
     send({ t: "term.input", term, data: `${l}\r` })
     // an interactive container may pull an image first; wait for its prompt before typing on
     if (interactive.test(l)) await settle(term, 90_000)
+    // sudo would read the next lines into its command's terminal and lose them (typing.ts): wait
+    // until it is done, however long it stays quiet
+    else if (runsSudo[i]) await atPrompt(term, 90_000)
     else await sleep(250)
   }
   // a command that reads the terminal while it runs, as the dev container CLI does, would swallow
