@@ -318,6 +318,22 @@ it("prepares the lab machine's upper layer once, so a reboot from inside the mac
   expect(start.split("\n").some((s) => /^\s*prepare\s*$/.test(s))).toBe(false)
 })
 
+it("waits for a machine rebooting from inside to end before logging in, as its shell ends a moment before nspawn does", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const lab = l.addons.find((la) => la.addon.name === "linux-lab")?.files.find((f) => f.name === "usr/local/bin/lab")
+  const text = new TextDecoder().decode(lab?.content)
+  const from = text.indexOf("\nstart() {")
+  const start = text.slice(from, text.indexOf("\n}\n", from))
+  // stopping, then a bus that refuses, then no nspawn: a lab typed in between logged in to the old boot
+  const ask = start.indexOf('timeout 5 nsenter --all --target "$L" systemctl is-system-running 2>/dev/null')
+  expect(ask).toBeGreaterThan(-1)
+  const wait = start.indexOf("stopping | '')", ask)
+  expect(wait).toBeGreaterThan(ask)
+  expect(start.indexOf("while nspawn_pid >/dev/null && [ $i -lt 300 ]; do", wait)).toBeGreaterThan(wait)
+  // before the machine still there is taken as booted
+  expect(ask).toBeLessThan(start.indexOf("if L=$(leader); then\n    routes\n    return 0"))
+})
+
 it("says nothing of a boot that failed, when lab stop finds the PID it left behind", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
   const lab = l.addons.find((la) => la.addon.name === "linux-lab")?.files.find((f) => f.name === "usr/local/bin/lab")
@@ -1350,8 +1366,12 @@ it("gives the firewall module's lab machine a LAN, a DMZ and services to protect
     expect(lines).toContain(s)
   expect(lines).toContain("sysctl -qw net.ipv4.ip_forward=1 net.ipv6.conf.all.forwarding=1")
   // the node's br_netfilter would pass what the bridges switch, pc1 to pc2, through the IP hooks as
-  // if lab1 routed it; the switches are the machine's own network namespace's, as a router's are
-  expect(lines).toContain("sysctl -qw net.bridge.bridge-nf-call-iptables=0 net.bridge.bridge-nf-call-ip6tables=0 net.bridge.bridge-nf-call-arptables=0")
+  // if lab1 routed it; the switches are the machine's own network namespace's, as a router's are.
+  // A kernel without the module has no switches, and set -e would end the script at a sysctl of them
+  const trimmed = lines.map((s) => s.trim())
+  const off = trimmed.indexOf("sysctl -qw net.bridge.bridge-nf-call-iptables=0 net.bridge.bridge-nf-call-ip6tables=0 net.bridge.bridge-nf-call-arptables=0")
+  expect(off).toBeGreaterThan(0)
+  expect(trimmed[off - 1]).toBe("if [ -d /proc/sys/net/bridge ]; then")
   // the services a ruleset lets in or keeps out: sshd, a web server open to all and an admin page for pc1 alone
   expect(lines).toContain("systemctl start ssh")
   expect(lines.some((s) => s.includes("--unit=fw-http") && s.includes("/usr/local/lib/lab/backend lab1 80"))).toBe(true)
@@ -1362,6 +1382,73 @@ it("gives the firewall module's lab machine a LAN, a DMZ and services to protect
   ).toBe(true)
   // it adds no rules of its own: the ruleset is the lesson's
   expect(lines.some((s) => /^\s*(nft|iptables|ufw|firewall-cmd) /.test(s))).toBe(false)
+})
+
+it("gives the NAT module's lab machine a LAN, the internet and a DMZ to route between with nat-lab, which refuses to run anywhere but in a machine systemd boots", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const services = l.addons.find((la) => la.addon.name === "linux-services")
+  const lab = services?.files.find((f) => f.name === "usr/local/lib/lab/nat-lab")
+  expect(lab?.mode).toBe(0o755)
+  expect(services?.addon.description).toContain("nat-lab")
+  const text = new TextDecoder().decode(lab?.content)
+  const lines = text.split("\n")
+  const trimmed = lines.map((s) => s.trim())
+  // in the node it would make bridges and namespaces in the node's own network and route between them
+  const guard = lines.findIndex((s) => s.startsWith('[ "$(cat /proc/1/comm 2>/dev/null)" = systemd ] ||'))
+  expect(guard).toBeGreaterThan(-1)
+  expect(guard).toBeLessThan(lines.findIndex((s) => /^\s*(ip|rm|systemctl|systemd-run|sysctl|printf|cat|bridge|host|static) /.test(s)))
+  // the router's three networks: the LAN, with IPv6 a global prefix the router routes, the internet,
+  // where the router has its one public address, and a DMZ of web servers to balance
+  for (const s of [
+    "bridge lan0 192.168.10.1 2001:db8:10::1",
+    "bridge wan0 198.51.100.2 2001:db8:100::2",
+    "bridge dmz0 172.16.0.1",
+    "host pc1 lan0 enp1s0 52:54:00:00:10:01",
+    "host pc2 lan0 enp2s0 52:54:00:00:10:02",
+    "host outside wan0 eth0 52:54:00:00:64:0a",
+    "host web1 dmz0 eth0 52:54:00:00:16:0b",
+    "host web2 dmz0 eth0 52:54:00:00:16:0c",
+    "static web1 eth0 172.16.0.11",
+    "static web2 eth0 172.16.0.12",
+  ])
+    expect(trimmed).toContain(s)
+  // outside is on the internet: no route to the private LAN, which only NAT reaches it from, and
+  // one to the LAN's IPv6 prefix through the router, as the ISP that gave the prefix routes it
+  expect(trimmed).toContain("ip -n outside -6 route add 2001:db8:10::/64 via 2001:db8:100::2")
+  expect(text).not.toMatch(/ip -n outside (-4 )?route add (default|192\.168)/)
+  // without router the PCs have their addresses and the machine forwards; with it they wait for a
+  // DHCP server, and forwarding is what the machine's own settings make it
+  const branch = text.slice(text.indexOf('\nif [ "$what" = nat ]; then\n'))
+  const nat = branch.slice(0, branch.indexOf("\nelse\n"))
+  expect(nat).toContain("static pc1 enp1s0 192.168.10.11 2001:db8:10::11")
+  expect(nat).toContain("static pc2 enp2s0 192.168.10.12 2001:db8:10::12")
+  expect(nat).toContain("sysctl -qw net.ipv4.ip_forward=1 net.ipv6.conf.all.forwarding=1")
+  expect(text.split("net.ipv4.ip_forward=1").length).toBe(2)
+  // the machine's network copies IPv4 forwarding, on, from the node's kernel: with router it gets
+  // the kernel's default at every boot, a file systemd-sysctl reads before /etc/sysctl.d, and has
+  // every file's forwarding line applied now as a boot does, so a reboot shows what the machine's
+  // own settings do. Only that key: the rest would warn of the node kernel's missing switches
+  const router = branch.slice(branch.indexOf("\nelse\n"), branch.indexOf("\nfi\n") + 1)
+  const vendor = router.indexOf("/usr/lib/sysctl.d/10-nat-lab.conf")
+  expect(vendor).toBeGreaterThan(-1)
+  expect(router).toContain("'net.ipv4.ip_forward = 0'")
+  expect(router.indexOf("/usr/lib/systemd/systemd-sysctl --prefix=net.ipv4.ip_forward\n")).toBeGreaterThan(vendor)
+  // the bridges switch, as fw-lab's do, with the node's br_netfilter off for them where it is loaded
+  const off = trimmed.indexOf("sysctl -qw net.bridge.bridge-nf-call-iptables=0 net.bridge.bridge-nf-call-ip6tables=0 net.bridge.bridge-nf-call-arptables=0")
+  expect(off).toBeGreaterThan(0)
+  expect(trimmed[off - 1]).toBe("if [ -d /proc/sys/net/bridge ]; then")
+  // the servers, each a unit in its namespace: outside's web server and DNS server, pc2's web server
+  // for a port forward, and the DMZ's two
+  for (const [unit, ns, cmd] of [
+    ["nat-outside", "outside", "/usr/local/lib/lab/backend outside 80"],
+    ["nat-dns", "outside", "/usr/sbin/dnsmasq"],
+    ["nat-pc2", "pc2", "/usr/local/lib/lab/backend pc2 80"],
+    ["nat-web1", "web1", "/usr/local/lib/lab/backend web1 80"],
+    ["nat-web2", "web2", "/usr/local/lib/lab/backend web2 80"],
+  ])
+    expect(lines.some((s) => s.includes(`--unit=${unit}`) && s.includes(`NetworkNamespacePath=/run/netns/${ns}`) && s.includes(cmd))).toBe(true)
+  // it adds no rules and no virtual servers: translating and balancing are the lessons'
+  expect(lines.some((s) => /^\s*(nft|iptables|ip6tables|ipvsadm) /.test(s))).toBe(false)
 })
 
 it("gives the SSH module's lab machines an sshd, accounts with passwords and no penalties for each other, and lab2 inner behind it, with ssh-lab, which refuses to run anywhere but in a machine systemd boots", () => {

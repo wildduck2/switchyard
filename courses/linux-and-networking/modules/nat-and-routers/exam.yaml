@@ -1,0 +1,488 @@
+id: nat-and-routers-exam
+title: "[[nat-and-routers]] exam: NAT and Linux routers"
+intro: |
+  The practical part asks you to publish two servers on the router's one public address with port forwards that load at every boot; to share a service on another port between the DMZ's web servers with IPVS, each client staying on one server, also at every boot; and to masquerade the LAN from a range of ports, pings and all, while the DMZ keeps its own addresses.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-ms-ttl
+    question: '`pc1` pings `outside` through the router, and the reply says `ttl=63`. What does the 63 tell?'
+    options:
+      - text: 'One router passed the packet on, taking one from the 64 it started with'
+        correct: true
+      - 'The reply took 63 milliseconds'
+      - '63 packets were lost on the way'
+      - 'The router translated the packet 63 times'
+    explain: 'Each router takes one from a packet''s TTL as it forwards it; the time is the separate `time=` field.'
+
+  - id: e-ms-oifname
+    question: 'A router masquerades with `oifname "wan0" masquerade`. Why name `wan0`, rather than masquerade everything that leaves?'
+    options:
+      - 'So the rule matches TCP alone'
+      - text: 'Without it, traffic from the LAN to the DMZ would be translated too, and the DMZ''s servers would see every client as the router'
+        correct: true
+      - 'Because `masquerade` needs an interface name to find an address'
+      - 'So the replies from the internet are translated back'
+    explain: 'Only packets leaving for the internet need the public address. `masquerade` takes the address of whatever interface a packet leaves by, so it needs no name to find one.'
+
+  - id: e-ms-icmp-id
+    question: 'ICMP has no ports. How does conntrack tell two PCs'' pings to the same server apart?'
+    options:
+      - 'By the packets'' TTL'
+      - 'By each PC''s MAC address'
+      - text: 'By the echo request''s `id`, which the reply carries back'
+        correct: true
+      - 'It cannot: one PC at a time may ping a server'
+    explain: '`conntrack -L` shows `type=8 code=0 id=469` for the request and `type=0` with the same `id` for the reply; MAC addresses never leave the LAN.'
+
+  - id: e-ms-open-conn
+    question: 'A connection from `pc1` is open through `oifname "wan0" masquerade`. You replace the rule with `oifname "wan0" snat to 198.51.100.3`. Which source address does the open connection use from then on?'
+    options:
+      - text: '`198.51.100.2`, until the connection ends or `conntrack -D` deletes its entry'
+        correct: true
+      - '`198.51.100.3`, from its next packet'
+      - 'None: replacing the rule drops the connection'
+      - '`192.168.10.11`, untranslated'
+    explain: 'The translation was decided on the connection''s first packet and is kept in its entry; a `nat` chain sees no later packets, so a new rule changes only new connections.'
+
+  - id: e-ms-port-range
+    question: '`sudo nft add rule ip nat postrouting oifname "wan0" masquerade to :20000-20099` fails with *transport protocol mapping is only valid after transport protocol match*. What does the rule lack?'
+    options:
+      - 'A `counter` before `masquerade`'
+      - '`snat` instead of `masquerade`, which takes no ports'
+      - 'Quotes around the range'
+      - text: 'A match for the protocol, such as `meta l4proto { tcp, udp }`, as ports belong to TCP and UDP'
+        correct: true
+    explain: 'Ports exist only in TCP and UDP, so a range needs a protocol match before it; with one, `masquerade to` takes the range well enough.'
+
+  - id: e-ms-snat-pool
+    question: 'What does `oifname "wan0" snat to 198.51.100.2-198.51.100.5` do?'
+    options:
+      - 'Uses `198.51.100.2`, and the others only while `wan0` is down'
+      - 'Picks one of the four addresses once, and uses it for every connection'
+      - text: 'Shares the connections going out on `wan0` over the four addresses'
+        correct: true
+      - 'Translates the destination of the replies into the range'
+    explain: 'A range after `snat to` is a pool of source addresses, not a list of spares; the replies are translated back from each connection''s entry.'
+
+  - id: e-ms-table-full
+    question: 'The connection table holds `nf_conntrack_max` entries. What does the kernel do with a new connection''s first packet?'
+    options:
+      - 'Removes the oldest established connection to make room'
+      - text: 'Drops an old flow that never saw a reply to make room, and if there is none, drops the packet and logs *nf_conntrack: table full, dropping packet*'
+        correct: true
+      - 'Lets it through untracked, with no NAT'
+      - 'Doubles `nf_conntrack_max`'
+    explain: 'Unanswered flows go first, counted in `early_drop`; established connections are kept, and a refused new one counts in `drop`.'
+
+  - id: e-ms-ctstat
+    question: 'On a router with flows in its table, `ctstat -c 1` prints nothing and exits 1. Why?'
+    options:
+      - 'The table is empty'
+      - '`ctstat` needs `sudo`'
+      - text: 'Called `ctstat`, `lnstat` reads `ip_conntrack` in `/proc/net/stat`, the file''s old name; `-f nf_conntrack` names today''s'
+        correct: true
+      - '`-c 1` asks for no lines at all'
+    explain: '`/proc/net/stat` holds `nf_conntrack`, `rt_cache` and `synproxy`; the empty output is a missing file, not an empty table, which `conntrack -C` would count.'
+
+  - id: e-ms-masq-iptables-cmd
+    kind: command
+    question: 'With `iptables`, masquerade everything that leaves by `wan0`.'
+    accept:
+      - 'sudo iptables -t nat -A POSTROUTING -o wan0 -j MASQUERADE'
+    pattern: '^sudo iptables (?:(?:-t|--table) nat (?:-A|--append) POSTROUTING|(?:-A|--append) POSTROUTING (?:-t|--table) nat) (?:(?:-o|--out-interface) wan0 -j MASQUERADE|-j MASQUERADE (?:-o|--out-interface) wan0)$'
+    explain: '`-t nat` picks the `nat` table, whose `POSTROUTING` chain is the `postrouting` hook; `-o wan0` is `oifname "wan0"`. Without `-t nat`, `-A POSTROUTING` would look in the `filter` table, which has no such chain.'
+
+  - id: e-ms-src-nat-cmd
+    kind: command
+    question: 'List the flows in the connection table whose source address was translated, and no others.'
+    accept:
+      - 'sudo conntrack -L --src-nat'
+    pattern: '^sudo conntrack (?:(?:-L|--dump) (?:--src-nat|-n)|(?:--src-nat|-n) (?:-L|--dump))$'
+    explain: '`--src-nat` keeps the flows a `masquerade` or `snat` changed; `--dst-nat` lists those a `dnat` changed.'
+
+  - id: e-pf-no-port
+    question: 'A rule reads `iifname "wan0" tcp dport 8080 dnat to 192.168.10.12`, with no port after the address. Where does a connection to the router''s port 8080 go?'
+    options:
+      - '`192.168.10.12` port 80, the web port'
+      - text: '`192.168.10.12` port 8080: with no port named, the port stays'
+        correct: true
+      - 'Nowhere: `dnat to` needs a port'
+      - 'To the router''s own port 8080'
+    explain: 'Only the address changes; a forward to another port names it, as `dnat to 192.168.10.12:80` does.'
+
+  - id: e-pf-reply-change
+    question: '`conntrack -L --dst-nat` shows `src=198.51.100.10 dst=198.51.100.2 sport=46432 dport=8080 src=192.168.10.12 dst=198.51.100.10 sport=80 dport=46432`. What does the router do to `pc2`''s replies as it forwards them?'
+    options:
+      - 'Changes their destination to `198.51.100.2`'
+      - 'Nothing: they are already addressed to `198.51.100.10`'
+      - 'Changes their source to `192.168.10.1`'
+      - text: 'Changes their source back to `198.51.100.2` port 8080, which `outside` connected to'
+        correct: true
+    explain: 'The replies match the entry''s reply direction, from `192.168.10.12` port 80. They are addressed right already, but untranslated `outside` would get an answer from an address it never called.'
+
+  - id: e-pf-incomplete
+    question: 'With `pc2`''s default route pointing at `192.168.10.254`, `ip -n pc2 neigh show 192.168.10.254` prints `192.168.10.254 dev enp2s0 INCOMPLETE`. What does `INCOMPLETE` mean?'
+    options:
+      - text: '`pc2` sent an ARP request for the address and got no answer'
+        correct: true
+      - 'The route to the address lacks a gateway'
+      - 'The router dropped half of the packets'
+      - 'The entry worked once, and has since timed out'
+    explain: 'A neighbour entry waits for the ARP reply that gives it a MAC address. With no machine at `192.168.10.254` none comes, so `pc2`''s SYN-ACK never leaves and the client times out.'
+
+  - id: e-pf-map-miss
+    question: 'The router forwards with `iifname "wan0" dnat ip addr . port to tcp dport map { 8080 : 192.168.10.12 . 80, 8081 : 172.16.0.11 . 80 }`. Where does a connection from the internet to its port 8082 go?'
+    options:
+      - 'To `192.168.10.12` port 8082, the first entry''s address'
+      - 'The map drops it'
+      - text: 'To the router itself: the map has no 8082, so the rule does not match'
+        correct: true
+      - 'To `172.16.0.11` port 80, the last entry'
+    explain: 'A lookup that finds nothing leaves the packet as it is, addressed to the router; nothing in the rule drops it.'
+
+  - id: e-pf-direct-lan
+    question: 'A router''s `forward` chain has `policy drop`, `ct state established,related accept`, `iifname "lan0" oifname "wan0" accept` and `ct status dnat accept`. A packet comes in on `wan0` addressed straight to `192.168.10.12` port 80, with no port forward involved. What happens to it?'
+    options:
+      - 'It is accepted: `ct status dnat` covers every packet to the LAN'
+      - 'It is accepted as `related`'
+      - 'It goes to the router''s own port 80'
+      - text: 'It is dropped: no `dnat` rule changed it, so no rule matches and the policy takes it'
+        correct: true
+    explain: '`ct status dnat` matches only the connections a `dnat` rule translated; a connection from outside to a LAN address is `new`, not `related`.'
+
+  - id: e-pf-split-dns
+    question: 'The LAN''s machines reach a LAN server by its public name, which needs hairpin NAT on the router. What avoids it?'
+    options:
+      - 'A second port forward on `lan0`'
+      - text: 'Split DNS: a DNS server on the LAN that answers the server''s name with its LAN address'
+        correct: true
+      - 'Masquerading every connection that leaves on `lan0`'
+      - 'Turning forwarding off on `lan0`'
+    explain: 'With the LAN address the PCs talk to the server directly over the switch, and nothing needs translating; masquerading everything on `lan0` would hide every client''s address from the server.'
+
+  - id: e-pf-output-source
+    question: 'With `ip daddr 198.51.100.2 tcp dport 8080 dnat to 192.168.10.12:80` in a `nat` chain on `output`, the router''s own `curl http://198.51.100.2:8080/` reaches `pc2`, whose server says it came `from 198.51.100.2`. Why that address?'
+    options:
+      - 'The `output` chain masquerades as well'
+      - '`pc2` sees every connection from the router at the router''s public address'
+      - text: 'The router picked the source for the destination it was asked for, its own public address, before the chain changed the destination'
+        correct: true
+      - 'The router''s own packets always leave from `wan0`''s address'
+    explain: 'A connection to `198.51.100.2` starts from that address. The translation changed only the destination, so `pc2` answers `198.51.100.2`, the router itself.'
+
+  - id: e-pf-iptables-forward
+    question: 'With `iptables`, the `FORWARD` chain drops by default. Which rule lets in every connection that a `DNAT` rule in the `nat` table''s `PREROUTING` chain translated?'
+    options:
+      - '`-A FORWARD -p tcp --dport 8080 -j ACCEPT`'
+      - '`-A FORWARD -i wan0 -j ACCEPT`'
+      - text: '`-A FORWARD -m conntrack --ctstate DNAT -j ACCEPT`'
+        correct: true
+      - '`-t nat -A FORWARD -j ACCEPT`'
+    explain: '`--ctstate DNAT` is `ct status dnat`. `FORWARD` sees the packets after the translation, never with port 8080, and `-i wan0` would let in everything from the internet.'
+
+  - id: e-pf-dnat-cmd
+    kind: command
+    question: 'The table `ip nat` has a chain `prerouting` on the `prerouting` hook. Add a rule to it that forwards TCP port 2222, coming in on `wan0`, to the SSH server of `pc1`, port 22 at `192.168.10.11`.'
+    accept:
+      - 'sudo nft add rule ip nat prerouting iifname "wan0" tcp dport 2222 dnat to 192.168.10.11:22'
+    pattern: '^sudo nft (?:add|insert) rule ip nat prerouting iifname (?:"wan0"|wan0) tcp dport 2222 dnat (?:ip )?to 192\.168\.10\.11:22$'
+    explain: 'The port after the address is the one to forward to; without it, the connection would go to `pc1`''s port 2222.'
+
+  - id: e-pf-list-rules-cmd
+    kind: command
+    question: 'Print the rules in the `PREROUTING` chain of `iptables`'' `nat` table as the commands that make them.'
+    accept:
+      - 'sudo iptables -t nat -S PREROUTING'
+    pattern: '^sudo iptables (?:(?:-t|--table) nat (?:-S|--list-rules) PREROUTING|(?:-S|--list-rules) PREROUTING (?:-t|--table) nat)$'
+    explain: '`-S` prints each rule as the options that add it, with the `-m tcp` it implies; without `-t nat` it would read the `filter` table, which has no `PREROUTING`.'
+
+  - id: e-rt-tunnels
+    question: '`ls /proc/sys/net/ipv4/conf` on the router lists `gre0`, `sit0` and `tunl0`, which nobody made. What are they?'
+    options:
+      - 'Tunnels `nat-lab` set up between its networks'
+      - text: 'Devices the kernel makes in every network namespace for each kind of tunnel it has loaded, down and unused'
+        correct: true
+      - 'Interfaces left over from the last boot'
+      - 'The router''s ends of the PCs'' cables'
+    explain: 'They come with the kernel''s tunnel code, not with anyone''s configuration; the router''s ends of `nat-lab`''s cables are named after the namespaces at their other ends, `pc1`, `outside` and the rest.'
+
+  - id: e-rt-accept-redirects
+    question: 'Before `ip_forward` is turned on, `net.ipv4.conf.all.accept_redirects` is 1; after, it is 0. What set it?'
+    options:
+      - '`90-router.conf`'
+      - 'Ubuntu''s `55-network-security.conf`, at boot'
+      - text: 'The kernel, which sets it to 0 when IPv4 forwarding is turned on: a router keeps its own routes'
+        correct: true
+      - '`rp_filter`, when forwarding began'
+    explain: 'It changes as a side effect of forwarding; the router''s own file set only `ip_forward` and `all.forwarding`.'
+
+  - id: e-rt-send-redirects
+    question: 'With `send_redirects` at 1, what does a router do when it forwards a packet out of the interface it came in on?'
+    options:
+      - 'Drops it as a loop'
+      - 'Sends it back to its sender'
+      - 'Masquerades it'
+      - text: 'Forwards it, and tells the sender with an ICMP redirect of a better next hop'
+        correct: true
+    explain: 'A packet that leaves the way it came had a shorter path, through another router on the sender''s network; on a LAN with no other router there is nothing to tell, so many set it to 0.'
+
+  - id: e-rt-rp-source
+    question: '`grep -rn "rp_filter" /etc/sysctl.d /usr/lib/sysctl.d` prints `/usr/lib/sysctl.d/55-network-security.conf:5:net.ipv4.conf.all.rp_filter=2`. What does this setting make the machine do?'
+    options:
+      - text: 'Drop a packet whose source address it has no route back to at all'
+        correct: true
+      - 'Drop every packet from a private address'
+      - 'Accept every packet, whatever its source'
+      - 'Drop every packet that has passed another router'
+    explain: '2 is *loose* reverse path filtering, Ubuntu''s default, set in Ubuntu''s own file in `/usr/lib/sysctl.d`; private addresses are routed like any other.'
+
+  - id: e-rt-network-pre
+    question: 'Why does `nftables.service` run `Before=network-pre.target`?'
+    options:
+      - 'So it can read the addresses the network gets'
+      - 'Because `nft` needs the network to load a file'
+      - 'So that stopping the network flushes the rules'
+      - text: 'So the rules are loaded before the network comes up, and no packet passes a machine with none'
+        correct: true
+    explain: 'The firewall is in place before the first interface is up, which is why its rules match interfaces by name, with `iifname`: they do not exist yet.'
+
+  - id: e-rt-icmpv6
+    question: 'The router''s `input` chain drops by default. Why does it accept `ipv6-icmp`?'
+    options:
+      - 'So the internet can ping the router'
+      - 'Because `ct state established` does not cover IPv6'
+      - text: 'IPv6''s neighbour discovery and router solicitations are ICMPv6; without them the LAN cannot find the router or ask for its advertisements'
+        correct: true
+      - 'dnsmasq sends its DHCP answers over ICMPv6'
+    explain: 'Neighbour discovery is how IPv6 finds a neighbour''s MAC address; dnsmasq''s DHCP is UDP, which the chain lets in from the LAN on port 67.'
+
+  - id: e-rt-no-interface
+    question: 'A router''s `/etc/dnsmasq.d/lan.conf` has a `dhcp-range` and no `interface=` line. What does dnsmasq do?'
+    options:
+      - 'Refuses to start'
+      - 'Serves the loopback alone'
+      - text: 'Answers DNS and DHCP on every interface, the internet''s side included'
+        correct: true
+      - 'Serves the first interface it finds'
+    explain: '`interface=lan0` limits it to the LAN, and the loopback it adds itself; without it, machines on `wan0` could take addresses and use the router''s DNS.'
+
+  - id: e-rt-no-resolv
+    question: 'Why does the router''s dnsmasq file have `no-resolv` and `server=198.51.100.10`?'
+    options:
+      - text: 'So dnsmasq sends the names it does not know to the provider''s DNS server, and reads no `resolv.conf`'
+        correct: true
+      - 'So dnsmasq answers no DNS questions, only DHCP'
+      - 'So the PCs get no `resolv.conf`'
+      - 'So the LAN''s own names are looked up at `198.51.100.10`'
+    explain: 'The names under `lan` it answers itself, from `local=/lan/` and the leases; everything else goes to `198.51.100.10`.'
+
+  - id: e-rt-proto-ra
+    question: 'On `pc1`, `ip -6 route show default` prints `default via fe80::d494:2eff:feff:b3b4 dev enp1s0 proto ra metric 1024 expires 1795sec`. Where did the route come from?'
+    options:
+      - 'From the DHCPv6 lease `dhcpcd` took'
+      - text: 'From the router''s advertisements, pointing at the router''s link-local address'
+        correct: true
+      - 'From `nat-lab`, by hand'
+      - 'From the kernel''s default for every IPv6 interface'
+    explain: '`proto ra` marks a route learned from a router advertisement, which expires unless the next one renews it; with `ra-only`, dnsmasq serves no DHCPv6 at all.'
+
+  - id: e-rt-sysctl-load-cmd
+    kind: command
+    question: 'Apply the settings in `/etc/sysctl.d/90-router.conf` now, without a reboot.'
+    accept:
+      - 'sudo sysctl -p /etc/sysctl.d/90-router.conf'
+    pattern: '^sudo sysctl (?:-p ?|--load=)/etc/sysctl\.d/90-router\.conf$'
+    explain: '`-p FILE` applies one file and prints what it set; at boot `systemd-sysctl` reads it with the others, in order of their names.'
+
+  - id: e-ipvs-input-hook
+    question: 'The virtual service is at `198.51.100.2`, the router''s own address. Where does IPVS take a client''s packet?'
+    options:
+      - 'On `prerouting`, before the routing decision, as `dnat` does'
+      - text: 'On netfilter''s `input` hook, after routing has decided the packet is for the machine itself'
+        correct: true
+      - 'On `forward`, as the packet passes through'
+      - 'In the real server, which holds the address too'
+    explain: 'A packet to the director''s own address is routed to `input`, where IPVS rewrites its destination in NAT mode and sends it on; `dnat` works earlier, on `prerouting`.'
+
+  - id: e-ipvs-lnc
+    question: 'What does `ipvsadm -Lnc` list?'
+    options:
+      - 'The virtual services and their real servers, as numbers'
+      - 'The same entries as `conntrack -L`'
+      - text: 'IPVS''s own connection table: each connection''s client, virtual service and real server, its state, and how long its entry has left'
+        correct: true
+      - 'The connections each real server holds to clients directly'
+    explain: '`-c` reads IPVS''s table, which it keeps apart from conntrack''s; `-Ln` alone lists the services and their servers.'
+
+  - id: e-ipvs-inactconn
+    question: '`ipvsadm -Ln` shows a real server as `-> 172.16.0.11:80  Masq  1  0  9`. What are the 0 and the 9?'
+    options:
+      - text: '`ActiveConn`, its established connections, and `InActConn`, the others, most of them closed and waiting out `TIME_WAIT`'
+        correct: true
+      - 'Its weight and its connections'
+      - 'Its failed connections and its successful ones'
+      - 'Its connections in the last second and in the last minute'
+    explain: 'After `Forward` come `Weight`, here 1, then `ActiveConn` and `InActConn`; each `curl` closed its connection at once, so its entry counts as inactive.'
+
+  - id: e-ipvs-no-s
+    question: 'On this sandbox, `sudo ipvsadm -A -t 198.51.100.2:80` with no `-s` fails with *Scheduler or persistence engine not found*. Why?'
+    options:
+      - 'A virtual service needs a real server first'
+      - text: 'With no `-s`, `ipvsadm` asks for `wlc`, which this kernel lacks; it has `rr`, `wrr` and `sh`'
+        correct: true
+      - 'The address is on no interface'
+      - '`-A` needs `-p` to pick a persistence engine'
+    explain: 'On a stock Ubuntu machine the service would get `wlc`, weighted least connections; naming a scheduler the kernel has avoids the question.'
+
+  - id: e-ipvs-stats-lag
+    question: 'Straight after a burst of connections, `ipvsadm -Ln --stats` shows the old counts, and three seconds later the new ones. Why?'
+    options:
+      - 'The counters count closed connections alone'
+      - '`--stats` reads the file `ipvsadm-save` writes'
+      - text: 'The kernel adds the counters up in the background, every two seconds'
+        correct: true
+      - 'The real servers report them to the director'
+    explain: 'The counts lag behind the traffic until the next update, which is why the lesson waits with `sleep 3`; `--rate` is worked out the same way.'
+
+  - id: e-ipvs-timeout
+    question: '`ipvsadm -L --timeout` prints `Timeout (tcp tcpfin udp): 900 120 300`. What does the 900 mean?'
+    options:
+      - 'A TCP connection is closed after 900 seconds, busy or not'
+      - 'Persistence lasts 900 seconds'
+      - 'A real server is taken out after 900 seconds with no answer'
+      - text: 'The entry of an established TCP connection lives 900 seconds with no packets before it goes'
+        correct: true
+    explain: 'The timeouts are for idle entries: 120 seconds after a FIN, 300 for UDP. Persistence is `-p`, and IPVS never takes a server out by itself.'
+
+  - id: e-ipvs-hex
+    question: '`/proc/net/ip_vs` lists a service as `TCP  C6336402:0050 rr  persistent 60000`. Which service is it?'
+    options:
+      - text: 'TCP `198.51.100.2` port 80, round robin, persistent for 60 seconds'
+        correct: true
+      - 'TCP `198.51.100.2` port 50, round robin, with 60000 connections'
+      - 'TCP `192.51.100.2` port 80, persistent for 60000 seconds'
+      - 'TCP `198.51.100.2` port 80, round robin, with a weight of 60000'
+    explain: 'Each pair of hexadecimal digits is a byte, `C6` 198, `33` 51, `64` 100, `02` 2, and `0050` is 80; 60000 is `-p 60` in milliseconds.'
+
+  - id: e-ipvs-dr-arp
+    question: 'In direct routing, `-g`, each real server holds the virtual address on its loopback interface and sets `arp_ignore` to 1 and `arp_announce` to 2. Why?'
+    options:
+      - 'So the servers can reach the director'
+      - text: 'So they do not answer ARP for the virtual address, which would take it from the director'
+        correct: true
+      - 'So their replies go back through the director'
+      - 'So the director can change the packets'' destination address'
+    explain: 'The director changes only the frame''s destination MAC address, and the servers reply to the client directly from the virtual address, so their replies never pass the director.'
+
+  - id: e-ipvs-add-cmd
+    kind: command
+    question: 'Add a real server to the virtual service TCP `198.51.100.2:80`: `172.16.0.13` port 80, in NAT mode, with a weight of 2.'
+    accept:
+      - 'sudo ipvsadm -a -t 198.51.100.2:80 -r 172.16.0.13:80 -m -w 2'
+    pattern: '^sudo ipvsadm (?:-a|--add-server) (?:-t|--tcp-service) 198\.51\.100\.2:80 (?:-r|--real-server) 172\.16\.0\.13:80 (?:(?:-m|--masquerading) (?:-w ?|--weight[ =])2|(?:-w ?|--weight[ =])2 (?:-m|--masquerading))$'
+    explain: '`-a` adds a real server, `-m` sends its packets by masquerading, and `-w 2` gives it twice the share of a server of weight 1 under `wrr`. Without `-m`, `ipvsadm` would use direct routing, `-g`.'
+
+  - id: e-ipvs-del-cmd
+    kind: command
+    question: 'Take the real server `172.16.0.12` port 80 out of the virtual service TCP `198.51.100.2:80`.'
+    accept:
+      - 'sudo ipvsadm -d -t 198.51.100.2:80 -r 172.16.0.12:80'
+    pattern: '^sudo ipvsadm (?:-d|--delete-server) (?:-t|--tcp-service) 198\.51\.100\.2:80 (?:-r|--real-server) 172\.16\.0\.12:80$'
+    explain: '`-d` deletes one real server; `-D` would delete the whole service, and a weight of 0 only stops new connections.'
+
+practical:
+  tasks:
+    - id: p-nat-publish
+      title: Two servers on one address, at every boot
+      goal: |
+        In the lab machine, with `nat-lab`'s networks, give the router a ruleset in `/etc/nftables.conf` that loads at every boot. It masquerades what the LAN sends out on `wan0`. Its `forward` chain drops by default, lets the LAN out to the internet and the replies back, and lets through two port forwards from the internet: the router's TCP port 8080 to `pc2`'s web server, port 80 at `192.168.10.12`, and its port 8081 to `web1`'s, port 80 at `172.16.0.11`. Both servers see the internet's clients by their own addresses. The check reboots the lab machine, and plugs the networks back in.
+      hints:
+        - 'Ubuntu''s `nftables.service` loads `/etc/nftables.conf` at boot once it is enabled; `nft -c -f` checks a file before that.'
+        - 'One `dnat` rule can serve both ports, with a map from the port the client used to an address and a port.'
+        - 'The `forward` chain sees the translated packets; `ct status dnat` matches what a port forward chose.'
+      setup: |
+        lab stop
+        lab run 'nft list tables >/dev/null 2>&1' || { echo "This task needs nftables in the node's kernel, which this node lacks" >&2; exit 1; }
+        lab run '/usr/local/lib/lab/nat-lab' >/dev/null 2>&1
+      checks:
+        - name: nftables starts at boot
+          run: |
+            lab run 'systemctl is-enabled nftables'
+          expect: "enabled"
+        - name: after a reboot, the internet reaches pc2 on 8080 and web1 on 8081, seen as itself, and the LAN reaches the internet
+          run: |
+            lab run 'systemctl reboot' >/dev/null 2>&1; lab run '/usr/local/lib/lab/nat-lab >/dev/null 2>&1; ip netns exec outside curl -s -m 2 http://198.51.100.2:8080/ | head -1; ip netns exec outside curl -s -m 2 http://198.51.100.2:8081/ | head -1; ip netns exec pc1 curl -s -m 2 http://198.51.100.10/ | head -1'
+          expect: "pc2 got GET / HTTP/1.1 from 198.51.100.10\nweb1 got GET / HTTP/1.1 from 198.51.100.10\noutside got GET / HTTP/1.1 from 198.51.100.2"
+        - name: forward drops by default, and the DMZ cannot connect to the LAN
+          run: |
+            lab run 'nft list ruleset | grep -c "hook forward priority filter; policy drop;"; ip netns exec web1 curl -s -m 2 -o /dev/null http://192.168.10.12/; echo $?'
+          expect: "1\n28"
+      solution: |
+        lab
+        printf '%s\n' 'flush ruleset' 'table inet filter {' 'chain forward {' 'type filter hook forward priority filter; policy drop;' 'ct state established,related accept' 'iifname "lan0" oifname "wan0" accept' 'ct status dnat accept' '}' '}' 'table ip nat {' 'chain prerouting {' 'type nat hook prerouting priority dstnat;' 'iifname "wan0" dnat ip addr . port to tcp dport map { 8080 : 192.168.10.12 . 80, 8081 : 172.16.0.11 . 80 }' '}' 'chain postrouting {' 'type nat hook postrouting priority srcnat;' 'oifname "wan0" masquerade' '}' '}' > forwards.nft
+        sudo nft -c -f forwards.nft
+        sudo cp forwards.nft /etc/nftables.conf
+        sudo systemctl enable --now nftables
+
+    - id: p-nat-director
+      title: A load balancer on another port
+      goal: |
+        In the lab machine, with `nat-lab`'s networks, make the router the director of a new virtual service at its address `198.51.100.2`, TCP port 8080, shared between the DMZ's web servers `web1` and `web2`, at `172.16.0.11` and `172.16.0.12`, on their port 80, in NAT mode. Its scheduler sends each client to the same server every time, by a hash of the client's address. Have Ubuntu's `ipvsadm` service load the table at every boot. The check reboots the lab machine.
+      hints:
+        - 'In NAT mode a real server''s port can differ from the service''s: `-r 172.16.0.11:80` under `-t 198.51.100.2:8080`.'
+        - 'Source hashing is one of the three schedulers this kernel has.'
+        - 'The service loads `/etc/ipvsadm.rules`, and only when `/etc/default/ipvsadm` says so.'
+      setup: |
+        lab stop
+        lab run '/usr/local/lib/lab/nat-lab' >/dev/null 2>&1
+      checks:
+        - name: outside gets an answer on port 8080, from the same server each time
+          run: |
+            lab run 'for i in 1 2 3 4; do ip netns exec outside curl -s -m 2 http://198.51.100.2:8080/ | head -n 1 | cut -d " " -f 1; done | sort -u | grep -c "^web"'
+          expect: "1"
+        - name: the ipvsadm service starts at boot
+          run: |
+            lab run 'systemctl is-enabled ipvsadm'
+          expect: "enabled"
+        - name: after a reboot, the table is back, with source hashing and both servers in NAT mode
+          run: |
+            lab run 'systemctl reboot' >/dev/null 2>&1; lab run 'ipvsadm-save -n | sort'
+          match: '-A -t 198\.51\.100\.2:8080 -s sh\n-a -t 198\.51\.100\.2:8080 -r 172\.16\.0\.11:80 -m -w [1-9][0-9]*\n-a -t 198\.51\.100\.2:8080 -r 172\.16\.0\.12:80 -m -w [1-9][0-9]*'
+      solution: |
+        lab
+        sudo ipvsadm -A -t 198.51.100.2:8080 -s sh
+        sudo ipvsadm -a -t 198.51.100.2:8080 -r 172.16.0.11:80 -m
+        sudo ipvsadm -a -t 198.51.100.2:8080 -r 172.16.0.12:80 -m
+        sudo ipvsadm-save -n | sudo tee /etc/ipvsadm.rules
+        sudo sed -i 's/^AUTO="false"/AUTO="true"/' /etc/default/ipvsadm
+        sudo systemctl enable ipvsadm
+
+    - id: p-nat-ports
+      title: The LAN out through a range of ports
+      goal: |
+        In the lab machine, with `nat-lab`'s networks, the router forwards and translates nothing. An upstream firewall lets through only the router's ports 30000 to 30099. Masquerade what the LAN, `192.168.10.0/24`, sends out on `wan0`: its TCP and UDP connections from those ports alone, and its pings as well. The DMZ's traffic to the internet keeps its own addresses.
+      hints:
+        - 'A `nat` chain on `postrouting`, at `priority srcnat`, with rules for `oifname "wan0"` and `ip saddr 192.168.10.0/24`.'
+        - '`masquerade to :30000-30099` takes a range only after a match for the protocol; pings have no ports, and need a rule of their own.'
+      setup: |
+        lab stop
+        lab run 'nft list tables >/dev/null 2>&1' || { echo "This task needs nftables in the node's kernel, which this node lacks" >&2; exit 1; }
+        lab run '/usr/local/lib/lab/nat-lab' >/dev/null 2>&1
+      checks:
+        - name: pc1 reaches outside's web server from the router's address, and pings it
+          run: |
+            lab run 'ip netns exec pc1 curl -s -m 2 http://198.51.100.10/ | head -1; ip netns exec pc1 ping -c 1 -W 2 198.51.100.10 >/dev/null && echo ping'
+          expect: "outside got GET / HTTP/1.1 from 198.51.100.2\nping"
+        - name: pc2's connections leave from ports 30000 to 30099, and web1's are not translated
+          run: |
+            lab run 'conntrack -F >/dev/null 2>&1; for i in 1 2 3; do ip netns exec pc2 curl -s -m 2 -o /dev/null http://198.51.100.10/; done; conntrack -L -p tcp -s 192.168.10.12 2>/dev/null | sed -n "s/.*dport=\([0-9]*\).*/\1/p" | awk "\$1 >= 30000 && \$1 <= 30099 {n++} END {print n+0}"; ip netns exec web1 curl -s -m 1 http://198.51.100.10/ | head -1; echo end'
+          expect: "3\nend"
+      solution: |
+        lab
+        sudo nft add table ip nat
+        sudo nft add chain ip nat postrouting '{ type nat hook postrouting priority srcnat; }'
+        sudo nft add rule ip nat postrouting oifname "wan0" ip saddr 192.168.10.0/24 meta l4proto '{ tcp, udp }' masquerade to :30000-30099
+        sudo nft add rule ip nat postrouting oifname "wan0" ip saddr 192.168.10.0/24 masquerade

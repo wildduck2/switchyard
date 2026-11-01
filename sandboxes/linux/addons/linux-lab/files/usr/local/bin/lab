@@ -171,6 +171,20 @@ boot() {
 }
 
 start() {
+  # systemctl reboot in the machine ends the learner's shell while its systemd still stops the rest,
+  # and nspawn goes a moment later: a lab typed at once logged in to the boot on its way out. One
+  # that is stopping, or no longer answers, is waited for, and booted again
+  if L=$(leader); then
+    case $(timeout 5 nsenter --all --target "$L" systemctl is-system-running 2>/dev/null) in
+      stopping | '')
+        i=0
+        while nspawn_pid >/dev/null && [ $i -lt 300 ]; do
+          sleep 0.1
+          i=$((i + 1))
+        done
+        ;;
+    esac
+  fi
   if L=$(leader); then
     routes
     return 0

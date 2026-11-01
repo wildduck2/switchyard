@@ -1219,6 +1219,7 @@ modules:
     part: "Securing networks"
     title: "NAT and Linux routers"
     outcome: "Build a Linux router that connects, translates, forwards and balances traffic for a private network."
+    sandbox: { addons: [linux-net, linux-lab, linux-services] }
     lessons:
       - id: masquerading
         title: "Masquerading"
