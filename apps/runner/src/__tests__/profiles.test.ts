@@ -905,6 +905,8 @@ it("gives the network services modules their servers in linux-services, with the
     "vsftpd",
     "tnftp",
     "postfix",
+    // mail and mailx, the mail client LPI names, which no package here brings
+    "bsd-mailx",
     "dovecot-imapd",
     "dovecot-sieve",
     "slapd",
@@ -1241,6 +1243,42 @@ it("gives the file-sharing module's lab machines disks NFS can export with file-
   expect(lines).toContain("/srv/nfs 10.200.0.0/16(ro,fsid=0,no_subtree_check)")
   expect(lines).toContain("port=20048")
   expect(lines).toContain("systemctl restart nfs-server")
+})
+
+it("gives the email module's lab machines the lab's DNS, and a Postfix for their own domain, with mail-lab, which refuses to run anywhere but in a machine systemd boots", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const lab = l.addons.find((la) => la.addon.name === "linux-services")?.files.find((f) => f.name === "usr/local/lib/lab/mail-lab")
+  expect(lab?.mode).toBe(0o755)
+  const text = new TextDecoder().decode(lab?.content)
+  const lines = text.split("\n")
+  // in the node it would write a unit into the node's own /etc and point the node's resolv.conf at it
+  const guard = lines.findIndex((s) => s.startsWith('[ "$(cat /proc/1/comm 2>/dev/null)" = systemd ] ||'))
+  expect(guard).toBeGreaterThan(-1)
+  expect(guard).toBeLessThan(lines.findIndex((s) => /^\s*(cat|cp|printf|postconf|newaliases|systemctl|hostname|case) /.test(s)))
+  // mail finds a domain's server by its MX record: each machine answers for both domains itself,
+  // on an address of its own, and its lookups go there
+  expect(lines).toContain("Type=forking")
+  for (const s of [
+    "--listen-address=127.0.0.2 --bind-interfaces --local=/test/",
+    "--mx-host=north.test,mail.north.test,10 --mx-host=south.test,mail.south.test,10",
+    "--host-record=mail.north.test,10.200.1.2 --host-record=mail.south.test,10.200.2.2",
+    // a domain with no machine of its own, whose mail lab1 takes: Postfix's virtual alias domain
+    "--mx-host=west.test,mail.north.test,10",
+  ])
+    expect(text).toContain(s)
+  expect(lines).toContain("nameserver 127.0.0.2")
+  // with sss in nsswitch.conf and no SSSD running, a missing user is a failed lookup, and Postfix's
+  // local defers mail for one for five days instead of bouncing it: users come from the files alone
+  expect(lines).toContain("sed -i -E '/^(passwd|group|shadow):/s/ sss//' /etc/nsswitch.conf")
+  // the Postfix the lessons after the first start from: Ubuntu's own main.cf for the machine's
+  // domain, logged to /var/log/mail.log by rsyslog, as on a stock Ubuntu
+  expect(lines).toContain("cp /usr/share/postfix/main.cf.debian /etc/postfix/main.cf")
+  expect(lines).toContain("systemctl enable -q --now rsyslog")
+  // and the Dovecot the delivery lesson sets up: Maildir in each home, delivered by LMTP with Sieve,
+  // on a socket in Postfix's chroot that Postfix's local hands each user's mail to
+  expect(lines).toContain("mail_inbox_path = ~/Maildir")
+  expect(lines).toContain("  unix_listener /var/spool/postfix/private/dovecot-lmtp {")
+  expect(lines).toContain("postconf -e 'mailbox_transport = lmtp:unix:private/dovecot-lmtp'")
 })
 
 it("keeps what systemd's install changes in one copy that linux-lab, linux-net, linux-services and Docker's tools share, taken by whichever brings systemd and put back by whichever takes it off", () => {

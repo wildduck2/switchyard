@@ -1118,14 +1118,14 @@ modules:
     part: "Network services"
     title: "Email"
     outcome: "Send, relay, deliver, filter and serve mail with Postfix and Dovecot."
-    sandbox: { nodes: 2 }
+    sandbox: { nodes: 2, addons: [linux-net, linux-lab, linux-services] }
     lessons:
       - id: how-email-moves
         title: "How email moves"
         objective: "Follow a message from mail client to transfer agent to delivery agent, read the MX lookup and the headers it gathers, and speak SMTP by hand."
       - id: postfix
         title: "Postfix"
-        objective: "Send and receive mail with Postfix, read `main.cf`, manage the queue with `mailq` and `postqueue`, set aliases with `newaliases` and `~/.forward`, and use the `sendmail` commands every MTA offers."
+        objective: "Send and receive mail with Postfix, read `main.cf`, manage the queue with `mailq` and `postqueue`, set aliases with `newaliases` and `~/.forward`, use the `sendmail` commands every MTA offers, and take mail for a second domain."
       - id: relaying-and-security
         title: "Relaying and security"
         objective: "Close an open relay, relay through a smarthost, encrypt SMTP with TLS, and say what SPF, DKIM and DMARC check and how Sendmail and Exim differ."
@@ -1134,7 +1134,7 @@ modules:
         objective: "Deliver to mbox and Maildir, filter mail by sender, recipient, header and size with Sieve's tests and its `keep`, `fileinto`, `redirect`, `reject`, `discard`, `stop` and `vacation`, and say what procmail did."
       - id: imap-and-pop3
         title: "IMAP and POP3"
-        objective: "Serve mailboxes with Dovecot over IMAP and POP3 with TLS, check it with `doveconf` and `doveadm`, read mail with a client, and say where Courier fits."
+        objective: "Serve mailboxes with Dovecot over IMAP and POP3 with TLS, take users' mail on the submission port with Dovecot's logins, check it with `doveconf` and `doveadm`, read mail with a client, and say where Courier fits."
   - id: directory-services
     part: "Network services"
     title: "Directory services"
