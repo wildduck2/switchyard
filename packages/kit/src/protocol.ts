@@ -3,7 +3,7 @@
  * JSON messages over one WebSocket, on 127.0.0.1 unless the runner was started on a network.
  */
 
-export const PROTOCOL = 6
+export const PROTOCOL = 7
 export const DEFAULT_RUNNER_PORT = 4839
 /** where the page looks for the runner unless its pairing names another address */
 export const DEFAULT_RUNNER_URL = `http://127.0.0.1:${DEFAULT_RUNNER_PORT}`

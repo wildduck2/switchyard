@@ -1,6 +1,6 @@
 import { expect, it } from "bun:test"
 
-import { nodeOfTerm, shellOfTerm, termId } from "../protocol"
+import { nodeOfTerm, PROTOCOL, shellOfTerm, termId } from "../protocol"
 
 it("maps terms to nodes", () => {
   expect(termId(2)).toBe("node2")
@@ -22,6 +22,12 @@ it("has a terminal per shell on a node, all of them its user's", () => {
     expect(nodeOfTerm(bad)).toBeNull()
     expect(shellOfTerm(bad)).toBeNull()
   }
+})
+
+it("speaks protocol 7 or later, as a protocol 6 runner drops a shell's terminal without a word", () => {
+  // runner 0.3.0's parser takes node<n> alone: an app on its protocol would ask it for node1-bash,
+  // pass the hello, and wait for ever on a terminal that never opens
+  expect(PROTOCOL).toBeGreaterThanOrEqual(7)
 })
 
 it("has no terminal but the nodes'", () => {
