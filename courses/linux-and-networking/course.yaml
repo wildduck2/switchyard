@@ -1139,7 +1139,7 @@ modules:
     part: "Network services"
     title: "Directory services"
     outcome: "Keep users and groups in an LDAP directory and log in with them on every machine."
-    sandbox: { nodes: 2 }
+    sandbox: { nodes: 2, addons: [linux-net, linux-lab, linux-services] }
     lessons:
       - id: ldap-concepts
         title: "LDAP concepts"

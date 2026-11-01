@@ -1281,6 +1281,39 @@ it("gives the email module's lab machines the lab's DNS, and a Postfix for their
   expect(lines).toContain("postconf -e 'mailbox_transport = lmtp:unix:private/dovecot-lmtp'")
 })
 
+it("gives the directory module's lab machines lab1's name, and lab1 a directory of users and groups and StartTLS, with ldap-lab, which refuses to run anywhere but in a machine systemd boots", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const services = l.addons.find((la) => la.addon.name === "linux-services")
+  const lab = services?.files.find((f) => f.name === "usr/local/lib/lab/ldap-lab")
+  expect(lab?.mode).toBe(0o755)
+  expect(services?.addon.description).toContain("ldap-lab")
+  const text = new TextDecoder().decode(lab?.content)
+  const lines = text.split("\n")
+  // in the node it would start a slapd and write the node's own /etc/hosts
+  const guard = lines.findIndex((s) => s.startsWith('[ "$(cat /proc/1/comm 2>/dev/null)" = systemd ] ||'))
+  expect(guard).toBeGreaterThan(-1)
+  expect(guard).toBeLessThan(lines.findIndex((s) => /^\s*(cat|cp|printf|grep|ldapadd|ldapmodify|systemctl|hostname|case|ext) /.test(s)))
+  // both machines find lab1 by the name its certificate has
+  expect(lines).toContain("grep -q ' ldap.lab.test' /etc/hosts || echo '10.200.1.2 ldap.lab.test ldap' >>/etc/hosts")
+  // root's ldapi:/// connection changes cn=config and only reads the directory, whose own rules come
+  // first, so the admin writes the tree, and only once
+  expect(lines).toContain('ext() { "$@" -Q -Y EXTERNAL -H ldapi:///; }')
+  expect(lines).toContain("if ! ext ldapsearch -s base -b ou=people,dc=lab,dc=test >/dev/null 2>&1; then")
+  expect(lines).toContain("  } | ldapadd -x -D cn=admin,dc=lab,dc=test -w secret -H ldapi:/// >/dev/null")
+  // the users SSSD gives the machines: POSIX accounts, with hashed passwords
+  for (const s of ["objectClass: posixAccount", "objectClass: shadowAccount", 'userPassword: $(slappasswd -s "$5")']) expect(lines).toContain(s)
+  for (const s of ["user kim 10001 'Kim Lee' Lee Kim-dir-26", "user alex 10002 'Alex Moss' Moss Alex-dir-26", "user sam 10003 'Sam Reyes' Reyes Sam-dir-26"])
+    expect(text).toContain(s)
+  // two kinds of group: posixGroup for the machines' groups, groupOfNames with DNs for slapd's own rules
+  expect(text).toContain("'dn: cn=team,ou=groups,dc=lab,dc=test' 'objectClass: posixGroup' 'cn: team' 'gidNumber: 10000'")
+  expect(text).toContain("'dn: cn=helpdesk,ou=groups,dc=lab,dc=test' 'objectClass: groupOfNames'")
+  // tls: a key slapd can read once it runs as openldap, and the CA every client on lab1 trusts
+  expect(lines).toContain("chgrp openldap /etc/ssl/lab/ldap.lab.test.key")
+  expect(lines).toContain("olcTLSCertificateFile: /etc/ssl/lab/ldap.lab.test.chain.crt")
+  expect(lines).toContain("olcTLSCertificateKeyFile: /etc/ssl/lab/ldap.lab.test.key")
+  expect(lines).toContain("grep -q '^TLS_CACERT' /etc/ldap/ldap.conf || echo 'TLS_CACERT /srv/ca/root/ca.crt' >>/etc/ldap/ldap.conf")
+})
+
 it("keeps what systemd's install changes in one copy that linux-lab, linux-net, linux-services and Docker's tools share, taken by whichever brings systemd and put back by whichever takes it off", () => {
   const addons = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons
   const block = (script: string) => {
