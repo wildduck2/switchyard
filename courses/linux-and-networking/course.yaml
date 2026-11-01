@@ -1266,7 +1266,7 @@ modules:
     part: "Capstone"
     title: "Capstone: a small network"
     outcome: "Design, build, run, secure and repair a small network of machines and the services on it."
-    sandbox: { nodes: 3 }
+    sandbox: { nodes: 3, addons: [linux-net, linux-lab, linux-services, linux-system] }
     lessons:
       - id: design-the-network
         title: "Design the network"
