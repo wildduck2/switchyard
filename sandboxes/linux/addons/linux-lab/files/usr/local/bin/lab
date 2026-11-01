@@ -7,6 +7,7 @@
 #   lab run COMMAND  boots it if need be and runs COMMAND with sh -c as root in it, printing what
 #                    the command prints and exiting with its status
 #   lab stop         shuts it down, and with it goes everything that changed in it
+#                    (a reboot from inside it, systemctl reboot, keeps all of it)
 set -u
 # the machine's root, the files prepare writes and lab run's commands get a stock Ubuntu's modes,
 # not the caller's umask: after umask 077 the machine's / came out 700, and dbus failed to start
@@ -186,7 +187,10 @@ start() {
     echo "lab: could not mount $M's root" >&2
     return 1
   }
-  prepare
+  # once for each upper layer: systemctl reboot in the machine ends nspawn and leaves $R, and with it
+  # what changed in the machine, as a reboot leaves a disk; a second prepare would take the units
+  # the learner enabled and the crontabs they made. lab stop unmounts $R, the mark too
+  [ -e $R/prepared ] || { prepare && : >$R/prepared; }
   # a cgroup of its own beside the node's init group, every controller delegated, so the machine's
   # services get MemoryMax= and the rest. CAP_SYSLOG, which nspawn's default set leaves out, lets
   # the machine's root read the kernel's ring buffer with dmesg, as an installed Ubuntu's does

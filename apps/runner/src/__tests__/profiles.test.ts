@@ -306,6 +306,18 @@ it("boots the lab machine with none of the node's crontabs, at jobs or anacron t
   expect(prepare).toMatch(/echo 0 >\$r\/var\/spool\/cron\/atjobs\/\.SEQ/)
 })
 
+it("prepares the lab machine's upper layer once, so a reboot from inside the machine keeps the units it enabled and the crontabs it made, as a disk does", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const lab = l.addons.find((la) => la.addon.name === "linux-lab")?.files.find((f) => f.name === "usr/local/bin/lab")
+  const text = new TextDecoder().decode(lab?.content)
+  const from = text.indexOf("\nstart() {")
+  const start = text.slice(from, text.indexOf("\n}\n", from))
+  // the upper layer is on $R's tmpfs, which only lab stop unmounts: systemctl reboot in the machine
+  // ends nspawn and leaves it, and a second prepare took every unit the learner had enabled
+  expect(start).toContain("[ -e $R/prepared ] || { prepare && : >$R/prepared; }")
+  expect(start.split("\n").some((s) => /^\s*prepare\s*$/.test(s))).toBe(false)
+})
+
 it("says nothing of a boot that failed, when lab stop finds the PID it left behind", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
   const lab = l.addons.find((la) => la.addon.name === "linux-lab")?.files.find((f) => f.name === "usr/local/bin/lab")
