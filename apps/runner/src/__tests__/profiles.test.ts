@@ -1198,6 +1198,22 @@ it("gives the web module's lab machines their clients and back ends with web-lab
   expect(files?.find((f) => f.name === "usr/local/lib/lab/backend")?.mode).toBe(0o755)
 })
 
+it("gives the TLS module's lab machines a CA, certificates and an ACME server with tls-lab, which refuses to run anywhere but in a machine systemd boots", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const lab = l.addons.find((la) => la.addon.name === "linux-services")?.files.find((f) => f.name === "usr/local/lib/lab/tls-lab")
+  expect(lab?.mode).toBe(0o755)
+  const lines = new TextDecoder().decode(lab?.content).split("\n")
+  // in the node it would write a CA into /srv and a unit into the node's own /etc
+  const guard = lines.findIndex((s) => s.startsWith('[ "$(cat /proc/1/comm 2>/dev/null)" = systemd ] ||'))
+  expect(guard).toBeGreaterThan(-1)
+  expect(guard).toBeLessThan(lines.findIndex((s) => /^\s*(ip|rm|systemctl|printf|cat|install|mkdir|cp|sed|openssl) /.test(s)))
+  // the CA is made once: a second run would give every certificate a new issuer the lesson's trust lacks
+  expect(lines).toContain("[ -f $r/ca.crt ] || root")
+  // Pebble answers at once and takes every nonce, so a lesson's certbot runs as fast, and prints the same, each time
+  expect(lines).toContain("Environment=PEBBLE_VA_NOSLEEP=1 PEBBLE_WFE_NONCEREJECT=0")
+  expect(lines).toContain("ExecStart=/usr/bin/pebble -config /etc/pebble/pebble-config.json")
+})
+
 it("keeps what systemd's install changes in one copy that linux-lab, linux-net, linux-services and Docker's tools share, taken by whichever brings systemd and put back by whichever takes it off", () => {
   const addons = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons
   const block = (script: string) => {

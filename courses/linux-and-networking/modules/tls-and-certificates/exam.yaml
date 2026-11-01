@@ -1,0 +1,505 @@
+id: tls-and-certificates-exam
+title: "[[tls-and-certificates]] exam: TLS and certificates"
+intro: |
+  The practical part asks you to serve a wiki over HTTPS from Apache, with a certificate you issue from the lab's CA; to get a shop's certificate from a local ACME server and have its renewals reach Apache by themselves; and to let into an nginx site only the clients whose certificates come from the lab's CAs and are not revoked.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-hs-sni
+    question: 'Why does a client put the server''s name in its ClientHello, in `server_name`?'
+    options:
+      - text: 'So that a server with several sites on one address can choose which certificate to send, before anything is encrypted'
+        correct: true
+      - 'So that the server can check the name against its own certificate'
+      - 'So that the name is encrypted with the server''s key'
+      - 'Because TLS 1.3 chooses its key share from the name'
+    explain: 'The certificate comes in the server''s first flight, so the server must know the site before it answers. SNI travels in the clear, which is why a capture shows the names a client visits.'
+
+  - id: e-hs-key-share
+    question: 'In TLS 1.3, what do the `key_share` entries of the ClientHello and the ServerHello carry?'
+    options:
+      - text: 'Each side''s ephemeral ECDHE public key, from which both derive the same secret'
+        correct: true
+      - 'The session key, encrypted with the server''s public key'
+      - 'The public key in the server''s certificate'
+      - 'The cipher suites each side allows'
+    explain: 'Each side sends a fresh public key for a group such as X25519, and both compute the shared secret the handshake keys come from. The certificate''s key only signs the handshake, in CertificateVerify.'
+
+  - id: e-hs-sni-cmd
+    kind: command
+    question: 'With `openssl s_client`, connect to `192.168.10.1` on port 443, ask for `shop.test`''s site by SNI, and print only a short summary of the handshake.'
+    accept:
+      - 'openssl s_client -connect 192.168.10.1:443 -servername shop.test -brief'
+      - 'openssl s_client -connect 192.168.10.1:443 -servername shop.test -brief </dev/null'
+    pattern: '^openssl s_client (?:-connect 192\.168\.10\.1:443 -servername shop\.test|-servername shop\.test -connect 192\.168\.10\.1:443) -brief(?: </dev/null)?$|^openssl s_client -brief (?:-connect 192\.168\.10\.1:443 -servername shop\.test|-servername shop\.test -connect 192\.168\.10\.1:443)(?: </dev/null)?$'
+    explain: 's_client sends the name in `-connect` as SNI when it is a name; an address is never sent, so `-servername` is needed here. `-brief` prints the protocol, the suite, the peer''s certificate and the verification, and leaves out the rest.'
+
+  - id: e-hs-forward-secrecy
+    question: 'A server''s private key leaks a year after a TLS 1.3 connection to it was captured. Can the capture be decrypted with the key?'
+    options:
+      - text: 'No: the keys came from an ephemeral ECDHE exchange, and the certificate''s key only signed it'
+        correct: true
+      - 'Yes: the key decrypts the secret the client sent'
+      - 'Only if the session had been resumed'
+      - 'Only if the suite was `TLS_AES_128_GCM_SHA256`'
+    explain: 'Both ECDHE keys were thrown away after the handshake, so nothing that remains can rebuild the secret. TLS 1.2''s RSA key exchange, where the client encrypted the secret with the server''s key, did not have this; TLS 1.3 dropped it.'
+
+  - id: e-hs-alpn
+    question: 'What does ALPN settle, in the handshake?'
+    options:
+      - text: 'Which protocol runs inside the connection, such as `h2` or `http/1.1`'
+        correct: true
+      - 'Which certificate the server sends'
+      - 'Which cipher suite the connection uses'
+      - 'Whether the session can be resumed'
+    explain: 'The client lists the protocols it speaks and the server picks one, in the same round trip, so an HTTP/2 connection needs no upgrade afterwards. curl''s `-v` shows it as `ALPN: server accepted h2`.'
+
+  - id: e-cert-text-cmd
+    kind: command
+    question: 'Print every field of `shop.test.crt`, a PEM certificate, as text, without the encoded certificate after it.'
+    accept:
+      - 'openssl x509 -in shop.test.crt -noout -text'
+      - 'openssl x509 -noout -text -in shop.test.crt'
+    pattern: '^openssl x509 (?:-in shop\.test\.crt -noout -text|-in shop\.test\.crt -text -noout|-noout -text -in shop\.test\.crt|-text -noout -in shop\.test\.crt|-noout -in shop\.test\.crt -text|-text -in shop\.test\.crt -noout)$'
+    explain: '`-text` prints the fields; `-noout` leaves out the PEM block that `x509` would print after them. `-subject`, `-dates` or `-ext NAME` in place of `-text` print only those.'
+
+  - id: e-cert-checkend
+    question: '`openssl x509 -in shop.test.crt -noout -checkend 2592000` prints `Certificate will expire` and exits `1`. What does that say?'
+    options:
+      - text: 'The certificate ends within the next 30 days, or has already ended'
+        correct: true
+      - 'The certificate was issued less than 30 days ago'
+      - 'The CA''s certificate ends within 30 days'
+      - 'The certificate has been revoked'
+    explain: '`-checkend` takes seconds, 2592000 being 30 days, and compares them with Not After alone. Exit `0` means it is still good then, which makes it a test for a script or a monitoring check.'
+
+  - id: e-cert-fingerprint
+    question: 'What is a certificate''s SHA-256 fingerprint a hash of?'
+    options:
+      - text: 'The whole certificate, in DER'
+        correct: true
+      - 'Its public key alone'
+      - 'Its subject and serial number'
+      - 'The PEM file, header lines and all'
+    explain: '`openssl sha256` of the DER file gives the same value as `openssl x509 -noout -fingerprint -sha256`. A renewed certificate with the same key has a new fingerprint; a hash of the public key is what stays.'
+
+  - id: e-cert-signature
+    question: 'What does the issuer''s signature on a certificate cover?'
+    options:
+      - text: 'Every field of its `tbsCertificate`: the serial, the issuer, the dates, the subject, the public key and the extensions'
+        correct: true
+      - 'The public key alone'
+      - 'The subject and the subjectAltName alone'
+      - 'The PEM header and footer lines'
+    explain: '`asn1parse` shows a certificate as three parts: `tbsCertificate`, the signature''s algorithm and the signature over the first. Changing one byte of any field, an end date or a name, breaks it.'
+
+  - id: e-cert-root-self
+    question: 'Why are a root CA''s subject and issuer the same?'
+    options:
+      - text: 'It signed itself: nothing above it vouches for it, so clients must already hold it to trust it'
+        correct: true
+      - 'Its real issuer is kept secret'
+      - 'Every CA''s subject and issuer are the same'
+      - 'openssl copies the subject when the issuer is not known'
+    explain: 'A root''s signature only shows the file has not changed. Its trust comes from being in the client''s store, put there by the system''s maintainers or by an admin.'
+
+  - id: e-ca-serial
+    question: 'What does a CA''s `serial` file, named by `serial` in its `openssl.cnf`, hold?'
+    options:
+      - text: 'The serial number the next certificate it issues gets, in hex'
+        correct: true
+      - 'The number of the last CRL it made'
+      - 'The serial number of the CA''s own certificate'
+      - 'A count of the certificates it has revoked'
+    explain: '`openssl ca` uses it and writes it back one higher. `crlnumber` is the CRL''s counter, and `index.txt` lists every certificate, with its serial, its state and its subject.'
+
+  - id: e-ca-gencrl-cmd
+    kind: command
+    question: 'With the CA whose configuration is `openssl.cnf`, in the current directory, write a new CRL to `office.crl`.'
+    accept:
+      - 'openssl ca -config openssl.cnf -gencrl -out office.crl'
+    pattern: '^openssl ca (?:-config openssl\.cnf -gencrl|-gencrl -config openssl\.cnf) -out office\.crl$|^openssl ca -config openssl\.cnf -out office\.crl -gencrl$'
+    explain: '`-gencrl` lists every `R` line of `index.txt`, signed by the CA, with a Next Update `default_crl_days` away. A new one is due before then, and after each revocation.'
+
+  - id: e-ca-policy
+    question: '`openssl ca` refuses a request with `The commonName field needed to be supplied and was missing`. What set that rule?'
+    options:
+      - text: 'The CA''s `policy` section, which has `commonName = supplied`'
+        correct: true
+      - 'The `server_cert` section of extensions'
+      - 'The request''s own `-subj`'
+      - 'RFC 5280, for every certificate'
+    explain: 'A policy names each subject field `supplied`, `optional` or `match`, the last for one that must equal the CA''s own. The request needs a `-subj` with a `CN`, or the policy a looser line.'
+
+  - id: e-ca-two-levels
+    question: 'Why do CAs keep the root''s key offline and sign servers'' certificates with an issuing CA below it?'
+    options:
+      - text: 'An issuing CA whose key leaks can be revoked and replaced under the same root, and clients need not change what they trust'
+        correct: true
+      - 'A root cannot sign a server''s certificate'
+      - 'Certificates from an issuing CA are smaller'
+      - 'Clients trust only issuing CAs'
+    explain: 'The root is used only to sign the issuing CAs and their CRLs, so it can stay offline. Clients keep the root; servers send the issuing CA''s certificate with their own.'
+
+  - id: e-ca-revoke-crl
+    question: 'After `openssl ca -config openssl.cnf -revoke wiki.crt`, a client that checks the CRL published yesterday still accepts `wiki.crt`. Why?'
+    options:
+      - text: '`-revoke` only marks it in `index.txt`; clients learn of it from the next CRL, made with `-gencrl`'
+        correct: true
+      - 'A revocation takes 7 days to take effect'
+      - 'The client keeps certificates it has seen'
+      - '`-revoke` needs `-crl_reason` to count'
+    explain: 'Revoking and publishing are two steps. Until a new CRL is made and the clients fetch it, they cannot know; that gap is one reason for short-lived certificates.'
+
+  - id: e-trust-update-cmd
+    kind: command
+    question: 'A root CA''s certificate, in PEM, has been copied to `/usr/local/share/ca-certificates/lab-root.crt`. Rebuild the system''s trust store so that it is in it.'
+    accept:
+      - 'sudo update-ca-certificates'
+    pattern: '^sudo update-ca-certificates(?: --fresh| -f)?$'
+    explain: 'It adds a link in `/etc/ssl/certs` and appends the root to `ca-certificates.crt`, and says `1 added`. The file must end in `.crt`; it needs root.'
+
+  - id: e-trust-bundle
+    question: 'What is `/etc/ssl/certs/ca-certificates.crt`?'
+    options:
+      - text: 'Every trusted root in one PEM file, written by `update-ca-certificates`'
+        correct: true
+      - 'The machine''s own certificate'
+      - 'A list of the trusted CAs'' names'
+      - 'A file the admin edits by hand to add a CA'
+    explain: 'It is rebuilt from Mozilla''s roots, less those `/etc/ca-certificates.conf` turns off, plus `/usr/local/share/ca-certificates`. An edit by hand is lost at the next run.'
+
+  - id: e-trust-rehash
+    question: 'What makes the hash-named links in a `-CApath` directory?'
+    options:
+      - text: '`openssl rehash`, or the older script `c_rehash`'
+        correct: true
+      - '`openssl x509 -hash`, which writes them'
+      - '`certutil -A`'
+      - 'Only `ln -s` by hand'
+    explain: 'Each link is the subject''s hash and a counter, such as `5f1eee53.0`, so that OpenSSL finds an issuer by name without reading every file. `openssl x509 -hash` prints the hash; it makes no link.'
+
+  - id: e-trust-one-command
+    question: 'How does one curl command trust `lab-root.crt` alone, without changing the system?'
+    options:
+      - text: '`curl --cacert lab-root.crt ...`'
+        correct: true
+      - '`sudo update-ca-certificates`, then `curl ...`'
+      - '`curl -k ...`'
+      - '`curl --capath lab-root.crt ...`'
+    explain: '`--cacert` replaces the system''s bundle for that command. `-k` turns verification off, which trusts anyone; `--capath` takes a hashed directory, not a file.'
+
+  - id: e-trust-pki
+    question: 'Where does a Fedora or RHEL machine take a private root, and which command builds its bundles from it?'
+    options:
+      - text: '`/etc/pki/ca-trust/source/anchors/`, and `update-ca-trust`'
+        correct: true
+      - '`/usr/local/share/ca-certificates/`, and `update-ca-certificates`'
+      - '`/etc/ssl/certs/`, and `c_rehash`'
+      - '`/etc/pki/tls/private/`, and `openssl rehash`'
+    explain: 'The idea is Ubuntu''s with other paths: anchors in, bundles out under `/etc/pki/ca-trust/extracted`. `/etc/pki/tls/private` is where the Red Hat family keeps keys.'
+
+  - id: e-web-ports-conf
+    question: 'Ubuntu''s `/etc/apache2/ports.conf` has `Listen 443` only inside `<IfModule ssl_module>`. What does that mean?'
+    options:
+      - text: 'Apache listens on 443 only once `mod_ssl` is on, after `a2enmod ssl`'
+        correct: true
+      - 'Apache always listens on 443, in plain HTTP until `mod_ssl` is on'
+      - 'Port 443 needs a `<VirtualHost *:443>` to be opened'
+      - 'Port 443 is turned off on Ubuntu'
+    explain: '`a2enmod ssl` links the module''s `.load` and `.conf` into `mods-enabled`, and a restart loads it. Then the `Listen` inside `<IfModule>` counts too.'
+
+  - id: e-web-sslprotocol
+    question: 'Which Apache line allows only TLS 1.2 and TLS 1.3?'
+    options:
+      - text: '`SSLProtocol -all +TLSv1.2 +TLSv1.3`'
+        correct: true
+      - '`SSLCipherSuite TLSv1.2 TLSv1.3`'
+      - '`SSLEngine TLSv1.2`'
+      - '`SSLProtocol TLSv1.2-TLSv1.3`'
+    explain: '`-all` removes every protocol and each `+` adds one back. `SSLCipherSuite` chooses suites, not protocols; with `TLSv1.3` first it sets TLS 1.3''s suites.'
+
+  - id: e-web-redirect
+    question: 'nginx''s port 80 site for `blog.test` has `return 301 https://$host$request_uri;`. What does `curl -I http://blog.test/x` show?'
+    options:
+      - text: '`301`, with `Location: https://blog.test/x`'
+        correct: true
+      - '`301`, with `Location: https://blog.test/`'
+      - '`200`, with the page'
+      - 'A TLS error'
+    explain: '`$request_uri` is the path and the query as the client sent them, so every page goes to the same page over HTTPS. HSTS then keeps the browser from asking over HTTP at all.'
+
+  - id: e-web-nginx-t
+    question: 'A site''s key no longer fits its certificate. Which of these finds that before a restart does?'
+    options:
+      - text: '`sudo nginx -t`, for nginx: it loads each certificate and key, and fails with `key values mismatch`'
+        correct: true
+      - '`sudo apache2ctl configtest`, for Apache'
+      - '`openssl verify` on the certificate'
+      - '`sudo nginx -T`, which only prints the files'
+    explain: '`apache2ctl configtest` reads the directives and not the files they name, says `Syntax OK`, and the restart fails with `AH02565`. Comparing the hashes of both public keys checks the pair by hand.'
+
+  - id: e-web-trace
+    question: 'What does Apache''s `TraceEnable Off` do?'
+    options:
+      - text: 'Answers `TRACE` requests with `405`, instead of sending the request back'
+        correct: true
+      - 'Turns off the error log''s stack traces'
+      - 'Hides the version in the `Server` header'
+      - 'Stops logging requests'
+    explain: '`TRACE` echoes the request, cookies and all; with it on, a script that can make a browser send it may read what it should not. Ubuntu''s `security.conf` already has it off.'
+
+  - id: e-err-showcerts-cmd
+    kind: command
+    question: 'With `openssl s_client`, show every certificate that `blog.test` sends on port 443, not only its own.'
+    accept:
+      - 'openssl s_client -connect blog.test:443 -servername blog.test -showcerts'
+      - 'openssl s_client -connect blog.test:443 -showcerts </dev/null'
+    pattern: '^openssl s_client (?:-connect blog\.test:443(?: -servername blog\.test)? -showcerts|-connect blog\.test:443 -showcerts -servername blog\.test|-servername blog\.test -connect blog\.test:443 -showcerts|-showcerts -connect blog\.test:443(?: -servername blog\.test)?|-showcerts -servername blog\.test -connect blog\.test:443)(?: </dev/null)?$'
+    explain: 'Each certificate comes as `0 s:` and `i:` lines and its PEM block. A server that sends only `0` leaves out its issuing CA, and clients that do not already hold it fail with error 20.'
+
+  - id: e-err-address
+    question: '`curl https://192.168.10.1/` fails on the name, and `curl https://shop.test/`, to the same address, works. Why?'
+    options:
+      - text: 'The certificate names `shop.test`, not the address; an address has to be an `IP:` entry in its subjectAltName'
+        correct: true
+      - 'The server sends no certificate to a client that asks by address'
+      - 'HTTPS does not work with addresses'
+      - 'The address is not in `/etc/hosts`'
+    explain: 'The client checks the name in the URL against the certificate. With an address, that is the address, and `DNS:` entries never match one.'
+
+  - id: e-err-not-yet
+    question: 'A certificate''s Not Before is tomorrow. What does curl say?'
+    options:
+      - text: '`certificate is not yet valid`'
+        correct: true
+      - '`certificate has expired`'
+      - '`unable to get local issuer certificate`'
+      - '`self-signed certificate`'
+    explain: 'That is OpenSSL''s error 9. Seen for every site on one machine, it points at that machine''s clock; for one site, at a certificate issued with the wrong dates.'
+
+  - id: e-err-depth
+    question: '`s_client` prints `depth=1 O=Lab, CN=Lab Issuing CA` and then `verify error:num=20:unable to get local issuer certificate`. What is missing?'
+    options:
+      - text: 'The issuing CA''s issuer, the lab''s root, among the CAs the client trusts'
+        correct: true
+      - 'The server''s own certificate'
+      - 'The issuing CA''s certificate, which the server did not send'
+      - 'A CRL for the issuing CA'
+    explain: 'The chain was built up to depth 1, so the server sent the issuing CA; what could not be found was the certificate above it. With `-CAfile` naming the root, the same command says `Verification: OK`.'
+
+  - id: e-err-no-protocols
+    question: '`openssl s_client -tls1_1 -connect shop.test:443` stops with `no protocols available`, before sending anything. Why?'
+    options:
+      - text: 'The client''s own OpenSSL will not speak TLS 1.1 at its default security level'
+        correct: true
+      - 'The server refused TLS 1.1'
+      - 'The server has no certificate for TLS 1.1'
+      - 'SNI was missing'
+    explain: 'Nothing reached the server. A server that refuses a version the client did offer answers with `alert protocol version` instead, as nginx does to TLS 1.2 when it allows only 1.3.'
+
+  - id: e-acme-dry-run-cmd
+    kind: command
+    question: 'Rehearse the renewal of every certificate certbot keeps, against the ACME server at `https://acme.test:14000/dir`, without keeping any certificate.'
+    accept:
+      - 'sudo certbot renew --dry-run --server https://acme.test:14000/dir'
+      - 'sudo certbot renew --dry-run --server https://acme.test:14000/dir --no-random-sleep-on-renew'
+    pattern: '^sudo certbot renew (?:--dry-run --server https://acme\.test:14000/dir|--server https://acme\.test:14000/dir --dry-run)(?: --no-random-sleep-on-renew)?$'
+    explain: 'Without `--server`, `--dry-run` goes to Let''s Encrypt''s staging server, whatever the certificate came from. It runs the challenges and the hooks, and keeps nothing.'
+
+  - id: e-acme-live
+    question: 'Why does a server''s configuration name `/etc/letsencrypt/live/shop.test/fullchain.pem`, rather than a file in `archive/`?'
+    options:
+      - text: 'The files in `live/` are links that certbot moves to each new certificate, so the path stays the same across renewals'
+        correct: true
+      - '`archive/` can be read only by certbot'
+      - '`archive/` keeps only expired certificates'
+      - 'Servers cannot read symbolic links'
+    explain: '`archive/shop.test/` keeps `cert1.pem`, `cert2.pem` and so on, and `live/` points at the newest. The server still has to be reloaded to read it.'
+
+  - id: e-acme-revoke
+    question: 'What does `sudo certbot revoke --cert-name shop.test -n` do, besides telling the CA?'
+    options:
+      - text: 'Deletes the certificate''s files and its renewal configuration, so it is not renewed'
+        correct: true
+      - 'Nothing else: the files stay, and renewals go on'
+      - 'Asks for a new certificate in its place'
+      - 'Turns off `certbot.timer`'
+    explain: 'Without `-n` it asks whether to delete them. A server still configured with the deleted `live/` files fails at its next start or reload.'
+
+  - id: e-acme-lineage
+    question: 'In a deploy hook, which variable holds the directory in `live/` of the certificate just renewed?'
+    options:
+      - text: '`RENEWED_LINEAGE`'
+        correct: true
+      - '`RENEWED_DOMAINS`'
+      - '`CERTBOT_DOMAIN`'
+      - '`LINEAGE_DIR`'
+    explain: '`RENEWED_DOMAINS` holds its names. A hook can use either to act only for the certificates that concern it, such as copying one into a service that wants its own file.'
+
+  - id: e-acme-timer
+    question: 'What renews certbot''s certificates on Ubuntu with nothing else set up?'
+    options:
+      - text: '`certbot.timer`, which starts `certbot.service` twice a day to run `certbot renew`'
+        correct: true
+      - 'The ACME server, which sends the new certificates'
+      - 'nginx or Apache, when a certificate nears its end'
+      - 'Nothing: renewals are by hand'
+    explain: 'The timer fires at 00:00 and 12:00, each delayed by up to 12 hours, and `renew` renews only what is due. The lab machine has it off, so that nothing renews behind a lesson.'
+
+  - id: e-mtls-curl-cmd
+    kind: command
+    question: 'Request `https://shop.test/` with curl, sending the client certificate `alice.crt` and its key, `alice.key`.'
+    accept:
+      - 'curl --cert alice.crt --key alice.key https://shop.test/'
+      - 'curl -E alice.crt --key alice.key https://shop.test/'
+    pattern: '^curl (?:-s |-sS )?(?:--cert alice\.crt --key alice\.key|--key alice\.key --cert alice\.crt|-E alice\.crt --key alice\.key|--key alice\.key -E alice\.crt) https://shop\.test/?$'
+    explain: 'curl answers the server''s certificate request with them, and signs the handshake with the key. With no `--key`, curl looks for the key in the certificate''s file.'
+
+  - id: e-mtls-eku
+    question: 'Which extension marks a certificate as one a client may use?'
+    options:
+      - text: 'Extended Key Usage with `TLS Web Client Authentication`, `clientAuth`'
+        correct: true
+      - 'Basic Constraints with `CA:FALSE`'
+      - 'A subjectAltName with an `email:` entry'
+      - 'Key Usage with `keyCertSign`'
+    explain: 'The lab''s client certificates have only `clientAuth`, and its server certificates only `serverAuth`. Each is refused in the other''s place, with `unsuitable certificate purpose`.'
+
+  - id: e-mtls-apache-require
+    question: 'Apache has `SSLVerifyClient require`. A client sends no certificate. What does curl see?'
+    options:
+      - text: 'The handshake fails with `alert certificate required`, curl exit 56'
+        correct: true
+      - 'A `403` page'
+      - 'A `400` page'
+      - 'The page, as an anonymous client'
+    explain: 'Apache ends the connection in the handshake, before any request is answered. nginx''s `ssl_verify_client on` lets the handshake finish and answers with a `400` page instead.'
+
+  - id: e-mtls-nginx-on
+    question: 'nginx has `ssl_verify_client on`. A client sends no certificate. What does it get?'
+    options:
+      - text: 'A `400` page, `No required SSL certificate was sent`'
+        correct: true
+      - 'A TLS alert, before any HTTP'
+      - 'A `403` page'
+      - 'The page'
+    explain: 'nginx lets the handshake finish and refuses the request, which it logs with status `400`. A certificate that fails verification gets `The SSL certificate error`, also a `400`.'
+
+  - id: e-mtls-apache-crl
+    question: 'Which Apache directives make it refuse a client certificate that its CA has revoked?'
+    options:
+      - text: '`SSLCARevocationFile`, naming the CA''s CRL, and `SSLCARevocationCheck`'
+        correct: true
+      - '`SSLVerifyClient revoked`'
+      - '`Require not revoked`'
+      - '`SSLCACertificateFile`, with the CRL appended to it'
+    explain: '`SSLCARevocationCheck leaf` checks the client''s own certificate; `chain` checks every level, and then needs a CRL from each CA. The CRL must be made again before its Next Update.'
+
+practical:
+  tasks:
+    - id: p-wiki
+      title: The wiki over HTTPS
+      goal: |
+        In the lab machine, tls-lab's CAs are in `/srv/ca`, Apache serves `/var/www/wiki` only over HTTP, and `/etc/hosts` points `wiki.test` and `www.wiki.test` at `192.168.10.1`. Issue a server certificate for both names from the lab's issuing CA, with `openssl ca` and its `server_cert` extensions, its key in `/etc/ssl/lab/wiki.test.key`; and serve the wiki over HTTPS from Apache for both names, so that pc1, trusting only the lab's root, reaches it. Apache's `Server` header should say only `Apache`.
+      hints:
+        - '`openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc` with `-subj /CN=wiki.test` and `-addext "subjectAltName=DNS:wiki.test,DNS:www.wiki.test"` makes the key and the request.'
+        - '`openssl ca -config /srv/ca/issuing/openssl.cnf -batch -extensions server_cert` signs it. pc1 holds only the root, so the file in `SSLCertificateFile` must hold the issuing CA''s certificate after the wiki''s.'
+        - 'A `<VirtualHost *:443>` with `SSLEngine on`, `a2enmod ssl`, and `ServerTokens Prod` in `conf-available/security.conf`; then `sudo apache2ctl configtest` and `sudo systemctl restart apache2`.'
+      folder: /home/learner/lab/exam-wiki
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-wiki
+        lab run '/usr/local/lib/lab/web-lab; /usr/local/lib/lab/tls-lab; mkdir -p /var/www/wiki; echo wiki > /var/www/wiki/index.html; printf "%s\n" "<VirtualHost *:80>" "    ServerName wiki.test" "    ServerAlias www.wiki.test" "    DocumentRoot /var/www/wiki" "</VirtualHost>" > /etc/apache2/sites-available/wiki.conf; a2ensite -q wiki; grep -q " wiki.test" /etc/hosts || echo "192.168.10.1 wiki.test www.wiki.test" >> /etc/hosts; systemctl stop nginx; systemctl restart apache2' >/dev/null 2>&1
+      checks:
+        - name: pc1, trusting only the lab's root, gets the wiki at both names
+          run: |
+            lab run 'for i in $(seq 20); do a=$(ip netns exec pc1 curl -s -m 2 --cacert /srv/ca/root/ca.crt https://wiki.test/); b=$(ip netns exec pc1 curl -s -m 2 --cacert /srv/ca/root/ca.crt https://www.wiki.test/); [ "$a $b" = "wiki wiki" ] && break; sleep 0.5; done; echo "$a $b"'
+          expect: "wiki wiki"
+        - name: the certificate is a server certificate from the issuing CA, for both names
+          run: |
+            lab run 'openssl s_client -connect wiki.test:443 -servername wiki.test </dev/null 2>/dev/null | openssl x509 -noout -issuer -ext subjectAltName,extendedKeyUsage 2>/dev/null | grep -o -E "CN=Lab [A-Za-z]+ CA|DNS:[a-z.]+|TLS Web Server Authentication" | sort | xargs'
+          expect: CN=Lab Issuing CA DNS:wiki.test DNS:www.wiki.test TLS Web Server Authentication
+        - name: Apache sends the wiki's certificate and the issuing CA's
+          run: |
+            lab run 'openssl s_client -connect wiki.test:443 -servername wiki.test -showcerts </dev/null 2>/dev/null > /tmp/wiki-chain; n=$(grep -c "^ [0-9] s:" /tmp/wiki-chain); s=$(grep "^ 1 s:" /tmp/wiki-chain | cut -d: -f2-); echo "$n $s"'
+          expect: 2 O=Lab, CN=Lab Issuing CA
+        - name: the Server header says only Apache
+          run: |
+            lab run 'curl -sI -m 2 --cacert /srv/ca/root/ca.crt https://wiki.test/ | grep -i "^server:" | tr -d "\r"'
+          expect: "Server: Apache"
+      solution: |
+        cd ~/lab/exam-wiki
+        lab run 'openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc -keyout /etc/ssl/lab/wiki.test.key -out /tmp/wiki.csr -subj /CN=wiki.test -addext "subjectAltName=DNS:wiki.test,DNS:www.wiki.test"' >/dev/null 2>&1
+        lab run 'openssl ca -config /srv/ca/issuing/openssl.cnf -batch -notext -extensions server_cert -in /tmp/wiki.csr -out /etc/ssl/lab/wiki.test.crt' >/dev/null 2>&1
+        lab run 'chmod 600 /etc/ssl/lab/wiki.test.key; cat /etc/ssl/lab/wiki.test.crt /srv/ca/issuing/ca.crt > /etc/ssl/lab/wiki.test.chain.crt'
+        lab run 'printf "%s\n" "<VirtualHost *:443>" "    ServerName wiki.test" "    ServerAlias www.wiki.test" "    DocumentRoot /var/www/wiki" "    SSLEngine on" "    SSLCertificateFile /etc/ssl/lab/wiki.test.chain.crt" "    SSLCertificateKeyFile /etc/ssl/lab/wiki.test.key" "</VirtualHost>" > /etc/apache2/sites-available/wiki-ssl.conf'
+        lab run 'sed -i "s/^ServerTokens .*/ServerTokens Prod/" /etc/apache2/conf-available/security.conf; a2enmod -q ssl; a2ensite -q wiki-ssl; apache2ctl configtest && systemctl restart apache2' >/dev/null 2>&1
+
+    - id: p-shop-acme
+      title: Renewals that reach Apache
+      goal: |
+        In the lab machine, Pebble runs at `https://acme.test:14000/dir`, its root and the lab's are trusted, and Apache serves `http://shop.test/` and `http://www.shop.test/` from `/var/www/shop`. Get one certificate for both names from Pebble with certbot, serve both names over HTTPS from Apache with it, and have each renewal reach Apache by itself, with no reload by hand.
+      hints:
+        - '`sudo certbot certonly --webroot -w /var/www/shop -d shop.test -d www.shop.test --server https://acme.test:14000/dir`, with `--agree-tos -m admin@shop.test --no-eff-email -n` for the first time''s questions.'
+        - 'A `<VirtualHost *:443>` with `SSLEngine on`, `SSLCertificateFile` naming `fullchain.pem` and `SSLCertificateKeyFile` naming `privkey.pem`, both in `/etc/letsencrypt/live/shop.test/`; `a2enmod ssl`, `a2ensite`, then `sudo systemctl restart apache2`.'
+        - 'An executable file in `/etc/letsencrypt/renewal-hooks/deploy/` that runs `systemctl reload apache2`; `sudo certbot renew --cert-name shop.test --force-renewal --no-random-sleep-on-renew` tries it.'
+      folder: /home/learner/lab/exam-shop-acme
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-shop-acme
+        lab run '/usr/local/lib/lab/web-lab; /usr/local/lib/lab/tls-lab; cp /srv/ca/root/ca.crt /usr/local/share/ca-certificates/lab-root.crt; update-ca-certificates >/dev/null 2>&1; /usr/local/lib/lab/tls-lab acme; curl -s https://acme.test:15000/roots/0 > /usr/local/share/ca-certificates/pebble-root.crt; update-ca-certificates >/dev/null 2>&1; systemctl stop nginx; mkdir -p /var/www/shop; echo shop > /var/www/shop/index.html; printf "%s\n" "<VirtualHost *:80>" "    ServerName shop.test" "    ServerAlias www.shop.test" "    DocumentRoot /var/www/shop" "</VirtualHost>" > /etc/apache2/sites-available/shop.conf; a2ensite -q shop; systemctl restart apache2' >/dev/null 2>&1
+      checks:
+        - name: certbot keeps one certificate, for both names
+          run: |
+            lab run 'n=$(certbot certificates 2>/dev/null | grep -c "Certificate Name:"); d=$(certbot certificates 2>/dev/null | grep Domains: | tr " " "\n" | grep test | sort | xargs); echo "$n: $d"'
+          expect: "1: shop.test www.shop.test"
+        - name: both names answer over HTTPS
+          run: |
+            lab run 'for i in $(seq 20); do a=$(curl -s -m 2 https://shop.test/); b=$(curl -s -m 2 https://www.shop.test/); [ "$a $b" = "shop shop" ] && break; sleep 0.5; done; echo "$a $b"'
+          expect: "shop shop"
+        - name: after a renewal, Apache sends the new certificate
+          run: |
+            lab run 'c=$(certbot certificates 2>/dev/null | grep "Certificate Name:" | head -n 1 | sed "s/.*: //"); [ -n "$c" ] && certbot renew --cert-name "$c" --force-renewal --no-random-sleep-on-renew -q >/dev/null 2>&1; a=$(openssl x509 -in "/etc/letsencrypt/live/$c/cert.pem" -noout -serial 2>/dev/null); for i in $(seq 20); do b=$(openssl s_client -connect shop.test:443 -servername shop.test </dev/null 2>/dev/null | openssl x509 -noout -serial 2>/dev/null); [ "$a" = "$b" ] && break; sleep 0.5; done; if [ -n "$a" ] && [ "$a" = "$b" ]; then echo same; else echo "live $a, served $b"; fi'
+          expect: same
+      solution: |
+        cd ~/lab/exam-shop-acme
+        lab run 'certbot certonly --webroot -w /var/www/shop -d shop.test -d www.shop.test --server https://acme.test:14000/dir --agree-tos -m admin@shop.test --no-eff-email -n' >/dev/null 2>&1
+        lab run 'printf "%s\n" "<VirtualHost *:443>" "    ServerName shop.test" "    ServerAlias www.shop.test" "    DocumentRoot /var/www/shop" "    SSLEngine on" "    SSLCertificateFile /etc/letsencrypt/live/shop.test/fullchain.pem" "    SSLCertificateKeyFile /etc/letsencrypt/live/shop.test/privkey.pem" "</VirtualHost>" > /etc/apache2/sites-available/shop-ssl.conf'
+        lab run 'a2enmod -q ssl; a2ensite -q shop-ssl; apache2ctl configtest && systemctl restart apache2' >/dev/null 2>&1
+        lab run 'printf "#\041/bin/sh\nsystemctl reload apache2\n" > /etc/letsencrypt/renewal-hooks/deploy/reload-apache; chmod 755 /etc/letsencrypt/renewal-hooks/deploy/reload-apache'
+
+    - id: p-mtls-shop
+      title: Only the lab's clients
+      goal: |
+        In the lab machine, nginx serves `https://shop.test/` from web1, at `10.0.80.11`, to anyone. tls-lab has made client certificates for alice and carol in `/etc/ssl/lab/clients`, and the issuing CA has revoked carol's, but made no CRL since. Let in only clients with a certificate from the lab's CAs that is not revoked; the others get nginx's `400`. Tell web1 who each client is: its subject, as nginx's `$ssl_client_s_dn` gives it, in `X-Client-DN`.
+      hints:
+        - 'The issuing CA''s certificate then the root''s, in one file, for `ssl_client_certificate`; with `ssl_verify_client on` and `ssl_verify_depth 2`.'
+        - '`openssl ca -config /srv/ca/issuing/openssl.cnf -gencrl` makes the issuing CA''s CRL. nginx''s `ssl_crl` wants a CRL from every CA in the chain, so the root''s too, both in one file.'
+        - '`proxy_set_header X-Client-DN $ssl_client_s_dn;` in the `location`; then `sudo nginx -t && sudo systemctl reload nginx`.'
+      folder: /home/learner/lab/exam-mtls-shop
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-mtls-shop
+        lab run '/usr/local/lib/lab/web-lab; /usr/local/lib/lab/tls-lab; cp /srv/ca/root/ca.crt /usr/local/share/ca-certificates/lab-root.crt; update-ca-certificates >/dev/null 2>&1; /usr/local/lib/lab/tls-lab client alice; /usr/local/lib/lab/tls-lab client carol; openssl ca -config /srv/ca/issuing/openssl.cnf -revoke /etc/ssl/lab/clients/carol.crt -crl_reason keyCompromise; systemctl stop apache2; printf "%s\n" "server {" "    listen 443 ssl;" "    server_name shop.test;" "    ssl_certificate /etc/ssl/lab/shop.test.chain.crt;" "    ssl_certificate_key /etc/ssl/lab/shop.test.key;" "    location / {" "        proxy_pass http://10.0.80.11;" "    }" "}" > /etc/nginx/sites-available/shop-ssl; ln -sf /etc/nginx/sites-available/shop-ssl /etc/nginx/sites-enabled/shop-ssl; systemctl restart nginx' >/dev/null 2>&1
+      checks:
+        - name: a client with no certificate gets 400
+          run: |
+            lab run 'for i in $(seq 20); do s=$(curl -s -m 2 -o /dev/null -w "%{http_code}" https://shop.test/); [ "$s" = 400 ] && break; sleep 0.5; done; echo "$s"'
+          expect: "400"
+        - name: alice reaches web1, which is told her subject
+          run: |
+            lab run 'curl -s -m 2 --cert /etc/ssl/lab/clients/alice.crt --key /etc/ssl/lab/clients/alice.key https://shop.test/ | grep -i -E "^(web1 got|x-client-dn:)" | sed "s/ GET .*//" | tr A-Z a-z | xargs'
+          expect: "web1 got x-client-dn: cn=alice,o=lab"
+        - name: carol, revoked, gets 400
+          run: |
+            lab run 'curl -s -m 2 -o /dev/null -w "%{http_code}\n" --cert /etc/ssl/lab/clients/carol.crt --key /etc/ssl/lab/clients/carol.key https://shop.test/'
+          expect: "400"
+      solution: |
+        cd ~/lab/exam-mtls-shop
+        lab run 'cat /srv/ca/issuing/ca.crt /srv/ca/root/ca.crt > /etc/nginx/client-cas.crt'
+        lab run 'openssl ca -config /srv/ca/issuing/openssl.cnf -gencrl -out /etc/nginx/issuing.crl; openssl ca -config /srv/ca/root/openssl.cnf -gencrl -out /etc/nginx/root.crl; cat /etc/nginx/issuing.crl /etc/nginx/root.crl > /etc/nginx/client-cas.crl' >/dev/null 2>&1
+        lab run 'printf "%s\n" "server {" "    listen 443 ssl;" "    server_name shop.test;" "    ssl_certificate /etc/ssl/lab/shop.test.chain.crt;" "    ssl_certificate_key /etc/ssl/lab/shop.test.key;" "    ssl_client_certificate /etc/nginx/client-cas.crt;" "    ssl_verify_client on;" "    ssl_verify_depth 2;" "    ssl_crl /etc/nginx/client-cas.crl;" "    location / {" "        proxy_set_header X-Client-DN \$ssl_client_s_dn;" "        proxy_pass http://10.0.80.11;" "    }" "}" > /etc/nginx/sites-available/shop-ssl'
+        lab run 'nginx -t -q && systemctl reload nginx'

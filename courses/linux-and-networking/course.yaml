@@ -1064,6 +1064,7 @@ modules:
     part: "Network services"
     title: "TLS and certificates"
     outcome: "Issue, install, inspect and debug the certificates that secure a network's services."
+    sandbox: { addons: [linux-net, linux-lab, linux-services] }
     lessons:
       - id: the-tls-handshake
         title: "The TLS handshake"

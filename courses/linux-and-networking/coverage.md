@@ -638,7 +638,7 @@ Items are as LPI publishes them, typos included.
 | 208.2 Apache configuration for HTTPS | `/etc/ssl/, /etc/pki/` | `tls-and-certificates` | `trust-stores` |
 | 208.2 Apache configuration for HTTPS | `openssl, CA.pl` | `tls-and-certificates` | `a-certificate-authority` |
 | 208.2 Apache configuration for HTTPS | `SSLEngine, SSLCertificateKeyFile, SSLCertificateFile` | `tls-and-certificates` | `tls-on-web-servers` |
-| 208.2 Apache configuration for HTTPS | `SSLCACertificateFile, SSLCACertificatePath` | `tls-and-certificates` | `tls-on-web-servers` |
+| 208.2 Apache configuration for HTTPS | `SSLCACertificateFile, SSLCACertificatePath` | `tls-and-certificates` | `mutual-tls` |
 | 208.2 Apache configuration for HTTPS | `SSLProtocol, SSLCipherSuite, ServerTokens, ServerSignature, TraceEnable` | `tls-and-certificates` | `tls-on-web-servers` |
 | 208.3 Implementing Squid as a caching proxy | `squid.conf` | `web-servers-and-proxies` | `caching-proxies-with-squid` |
 | 208.3 Implementing Squid as a caching proxy | `acl` | `web-servers-and-proxies` | `caching-proxies-with-squid` |

@@ -9,7 +9,8 @@ description: >-
   web, with web-lab, which makes the web module's clients and back ends in a lab machine; Samba,
   the NFS server, autofs and vsftpd for files; Postfix and Dovecot with Pigeonhole for mail;
   OpenLDAP and SSSD for logins; OpenVPN with easy-rsa and strongSwan for VPNs; certbot with
-  Pebble, a local ACME server; and fail2ban, ufw and firewalld. None of them runs in the node: the
+  Pebble, a local ACME server, and tls-lab, which makes the TLS module's CAs, certificates and
+  Pebble in a lab machine; and fail2ban, ufw and firewalld. None of them runs in the node: the
   lessons start what they teach in the lab machine. About 340 MB on disk.
 install: |
   echo "Installing the DNS, DHCP, web, file, mail, directory, VPN and firewall servers"
