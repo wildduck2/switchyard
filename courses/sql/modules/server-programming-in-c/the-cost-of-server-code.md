@@ -2244,7 +2244,7 @@ solution: |
   grep -n -E "MODULES|REGRESS" Makefile >> suite.txt
   PGHOST=/home/learner/lab/oc-t3 PGPORT=5499 make installcheck > ic1.log 2>&1
   echo "exit status $?" >> suite.txt
-  sed -n '4,6p' ic1.log | sed -E 's/[0-9]+ ms/<ms>/' >> suite.txt
+  sed -n '4,6p' ic1.log | sed -E 's/ +[0-9]+ ms$/ <ms>/' >> suite.txt
   sed -E '2,3d' regression.diffs >> suite.txt
   sed -n '60,76p' obc.c > fixed.txt
   sed -i '/^\t\t\*cache = n \* 2;$/d' obc.c
@@ -2255,7 +2255,7 @@ solution: |
   grep -c "install -c" install2.log >> fixed.txt
   PGHOST=/home/learner/lab/oc-t3 PGPORT=5499 make installcheck > ic2.log 2>&1
   echo "exit status $?" >> fixed.txt
-  sed -n '4,6p' ic2.log | sed -E 's/[0-9]+ ms/<ms>/' >> fixed.txt
+  sed -n '4,6p' ic2.log | sed -E 's/ +[0-9]+ ms$/ <ms>/' >> fixed.txt
   ls -1 results >> fixed.txt
   ls -1 regression.diffs >> fixed.txt 2>&1
   $Q -q -c "create function obc_cached(int) returns int as 'obc' language c strict" -c "create function obc_fresh(int) returns int as 'obc' language c strict" > /dev/null
@@ -2325,7 +2325,7 @@ checks:
       1:MODULES = obc
       2:REGRESS = obc
       exit status 2
-      not ok 1     - obc                                         <ms>
+      not ok 1     - obc <ms>
       1..1
       # 1 of 1 tests failed.
       diff -U3 /home/learner/lab/oc-t3/expected/obc.out /home/learner/lab/oc-t3/results/obc.out
@@ -2379,7 +2379,7 @@ checks:
       }
       2
       exit status 0
-      ok 1         - obc                                         <ms>
+      ok 1         - obc <ms>
       1..1
       # All 1 tests passed.
       obc.out
