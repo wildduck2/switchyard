@@ -1,0 +1,477 @@
+id: time-locales-and-desktops-exam
+title: "[[time-locales-and-desktops]] exam: Time, locales, printing and desktops"
+intro: |
+  The practical part asks you to convert times with zone rules you compile yourself, sort and read text under different locales, and run a locked virtual display. The questions cover clocks and time zones, chrony, locales, CUPS, messages for users, X11 and remote desktops.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-tz-what-changes
+    question: 'A running server has its time zone changed. What happens to the system clock itself?'
+    options:
+      - text: 'Nothing. It counts seconds since the epoch in UTC, and only the printing changes'
+        correct: true
+      - 'It jumps by the difference between the zones'
+      - 'It stops until the next NTP update'
+      - 'It is rewritten into the hardware clock in local time'
+    explain: 'A zone is applied when a time is printed. The counter underneath knows nothing about it.'
+  - id: e-tz-localtime
+    question: 'On a typical systemd machine, what is `/etc/localtime`?'
+    options:
+      - text: 'A link to a compiled zone file under `/usr/share/zoneinfo`'
+        correct: true
+      - 'A text file holding the zone''s name'
+      - 'A copy of the hardware clock'
+      - 'The socket for `timedatectl`'
+    explain: '`timedatectl set-timezone` repoints that link. `/etc/timezone` is the Debian text file that also names the zone.'
+  - id: e-tz-env
+    question: 'What does `TZ=Asia/Tokyo date` change?'
+    options:
+      - text: 'How that one `date` prints the time'
+        correct: true
+      - 'The machine''s zone until the next reboot'
+      - 'The shell''s zone from then on'
+      - 'The hardware clock'
+    explain: 'A variable in front of a command applies to that command alone, and `TZ` beats `/etc/localtime` for it.'
+  - id: e-tz-posix-sign
+    question: 'A rule reads `JST-9`, and Tokyo is nine hours ahead of UTC. Why the minus sign?'
+    options:
+      - text: 'POSIX gives the offset you add to local time to reach UTC'
+        correct: true
+      - 'It marks a zone with no daylight saving'
+      - 'It marks a zone east of Greenwich, with any size of offset'
+      - 'It is a typing mistake that has become a standard'
+    explain: 'That is the reverse of how people say it, so `UTC+9` in everyday speech is `-9` here.'
+  - id: e-tz-hwclock
+    question: 'What does `hwclock --hctosys` do?'
+    options:
+      - text: 'Sets the system clock from the hardware clock'
+        correct: true
+      - 'Sets the hardware clock from the system clock'
+      - 'Prints the hardware clock''s drift'
+      - 'Sets the zone of the hardware clock'
+    explain: 'The name reads from left to right: hardware clock to system. `--systohc` goes the other way.'
+  - id: e-tz-rtc
+    question: 'Why do people advise keeping the hardware clock in UTC?'
+    options:
+      - text: 'A local-time hardware clock can''t tell which side of a clock change it is on'
+        correct: true
+      - 'A hardware clock in local time drifts more quickly'
+      - 'The kernel refuses to boot with one'
+      - 'NTP works only with UTC hardware clocks'
+    explain: 'An hour repeats each autumn and goes missing each spring. UTC has neither. Windows, by default, is the usual exception.'
+  - id: e-sync-slew
+    question: 'A clock is two seconds behind. How does chrony usually correct it?'
+    options:
+      - text: 'It slews: it runs the clock slightly fast until the gap closes'
+        correct: true
+      - 'It steps the clock at once, every time'
+      - 'It stops the clock until real time catches up'
+      - 'It restarts the machine''s services after stepping'
+    explain: 'A step can make time go backward under running programs. `makestep` allows one only in early updates, or for big gaps.'
+  - id: e-sync-reach
+    question: 'In `chronyc sources`, what does a `Reach` value of `0` say?'
+    options:
+      - text: 'None of the last eight queries to that source got an answer'
+        correct: true
+      - 'The source is at stratum 0'
+      - 'The source is perfectly accurate'
+      - 'The offset is zero'
+    explain: 'It''s an octal view of an 8-bit history. `377` means all of the last eight worked.'
+  - id: e-sync-stratum
+    question: 'A machine syncs to a server at stratum 2. What is its own stratum?'
+    options:
+      - text: '3'
+        correct: true
+      - '2'
+      - '1'
+      - '0'
+    explain: 'Each hop adds one. Stratum 1 machines read a reference clock directly.'
+  - id: e-sync-pool
+    question: 'In `chrony.conf`, what''s the difference between `server` and `pool`?'
+    options:
+      - text: '`pool` takes one name that resolves to many servers, and chrony uses several of them'
+        correct: true
+      - '`pool` is an unencrypted `server`'
+      - '`server` can be used only once'
+      - '`pool` turns this machine into a server'
+    explain: '`pool 2.pool.ntp.org iburst` is a typical line. `allow` is what serves other machines.'
+  - id: e-sync-old
+    question: 'Which pairing of program and configuration file belongs to the older NTP suite?'
+    options:
+      - text: '`ntpd` and `/etc/ntp.conf`'
+        correct: true
+      - '`chronyd` and `/etc/ntp.conf`'
+      - '`ntpd` and `/etc/chrony.conf`'
+      - '`systemd-timesyncd` and `/etc/ntp.conf`'
+    explain: '`ntpdate` is the same suite''s one-shot tool. On Debian and Ubuntu, chrony''s file is `/etc/chrony/chrony.conf`, and on Red Hat systems it''s `/etc/chrony.conf`.'
+  - id: e-loc-order
+    question: '`LC_ALL`, `LC_TIME` and `LANG` are all set. Which one decides the month names?'
+    options:
+      - text: '`LC_ALL`'
+        correct: true
+      - '`LC_TIME`'
+      - '`LANG`'
+      - 'Whichever was set last'
+    explain: 'The order is `LC_ALL`, then the one category, then `LANG`, then `C`.'
+  - id: e-loc-sort
+    question: 'Why does a script say `LC_ALL=C sort`?'
+    options:
+      - text: 'Its order is then plain byte values, the same on every machine, and faster'
+        correct: true
+      - 'Without it, `sort` refuses UTF-8'
+      - 'It is the only way to sort numbers'
+      - 'It turns off sorting of capital letters'
+    explain: 'Under a real locale, the same input can sort differently for each person who runs the script.'
+  - id: e-loc-gen
+    question: 'On Ubuntu, how do you add a locale that `locale -a` doesn''t list?'
+    options:
+      - text: 'Uncomment its line in `/etc/locale.gen`, and run `locale-gen`'
+        correct: true
+      - 'Set `LANG` to its name'
+      - 'Run `update-locale` with its name'
+      - 'Install `zoneinfo`'
+    explain: 'A locale is compiled data. `update-locale` only chooses among those already generated, and it refuses others.'
+  - id: e-loc-messages
+    question: '`LC_ALL=de_DE.UTF-8 ls /nothing` prints its error in English, and the locale is generated. Why?'
+    options:
+      - text: 'The translations are separate files, and none is installed for `ls`'
+        correct: true
+      - 'A locale can''t change messages'
+      - '`ls` reads only `LANG`'
+      - 'Errors are always in English'
+    explain: 'The locale chooses a language, and the translation has to exist in `/usr/share/locale`. Dates and numbers come with the locale.'
+  - id: e-pr-parts
+    question: 'In CUPS, what is a queue?'
+    options:
+      - text: 'A name with a device URI, a driver or filter chain, and a state'
+        correct: true
+      - 'A folder of PDF files'
+      - 'A USB printer''s device file'
+      - 'A user''s list of jobs'
+    explain: 'Queues are in `printers.conf`, which `cupsd` rewrites. Change them with `lpadmin`.'
+  - id: e-pr-switches
+    question: 'What''s the difference between `cupsdisable` and `cupsreject`?'
+    options:
+      - text: '`cupsdisable` stops printing and jobs wait. `cupsreject` refuses new jobs'
+        correct: true
+      - '`cupsdisable` deletes the queue. `cupsreject` hides it'
+      - '`cupsdisable` refuses new jobs. `cupsreject` stops printing'
+      - 'They do the same, and one is older'
+    explain: 'Two separate switches. `cupsenable` and `cupsaccept` undo them.'
+  - id: e-pr-everywhere
+    question: 'What does `-m everywhere` tell `lpadmin`?'
+    options:
+      - text: 'Use no driver, and build the description by asking the IPP printer what it can do'
+        correct: true
+      - 'Share this queue with every machine'
+      - 'Send the job to every printer'
+      - 'Use every driver in turn until one works'
+    explain: 'That''s why it refuses `file:///dev/null`: there''s nobody to ask.'
+  - id: e-pr-legacy
+    question: 'Which command belongs to the older interface that CUPS still provides?'
+    options:
+      - text: '`lpq`'
+        correct: true
+      - '`lpstat`'
+      - '`cupsctl`'
+      - '`lpadmin`'
+    explain: '`lpr`, `lpq`, `lprm` and `lpc` are the Berkeley names, and here they are front ends for the same queues.'
+  - id: e-nu-who
+    question: 'You want people who log in over ssh to see a warning before they type a password. What do you set?'
+    options:
+      - text: '`Banner` in sshd''s configuration, usually naming `/etc/issue.net`'
+        correct: true
+      - '`/etc/motd`'
+      - '`/etc/issue`, which ssh reads by itself'
+      - '`wall`, from a login script'
+    explain: '`/etc/motd` comes after login, and `/etc/issue` is for the console''s `agetty`.'
+  - id: e-nu-nologin
+    question: 'While `/etc/nologin` exists, who can still log in?'
+    options:
+      - text: 'Root'
+        correct: true
+      - 'Nobody'
+      - 'Everyone, since it''s only a message'
+      - 'Only members of `sudo`'
+    explain: '`pam_nologin` shows the file''s text to ordinary users and refuses them. Those logged in already stay in.'
+  - id: e-nu-k
+    question: 'What does `shutdown -k +10 ''Reboot soon''` do?'
+    options:
+      - text: 'Warns everyone, and shuts nothing down'
+        correct: true
+      - 'Kills every process in ten minutes'
+      - 'Reboots in ten minutes with no warning'
+      - 'Cancels a shutdown that was scheduled'
+    explain: '`-k` is warn-only, and `-c` is what cancels.'
+  - id: e-x-server
+    question: 'In X11, which program is the server?'
+    options:
+      - text: 'The one that owns the screen, keyboard and mouse in front of the user'
+        correct: true
+      - 'The one running on the far machine'
+      - 'The window manager'
+      - 'The display manager'
+    explain: 'Clients ask it to draw. A client can be on another machine, and the server stays with the screen.'
+  - id: e-x-wm
+    question: 'What does the window manager do?'
+    options:
+      - text: 'As an ordinary client, puts title bars on windows and moves them'
+        correct: true
+      - 'Draws everything for the other clients'
+      - 'Starts the server and shows the login screen'
+      - 'Carries X11 across the network'
+    explain: 'Starting the server and offering a login are the display manager''s job.'
+  - id: e-x-reset
+    question: 'A setting made on a bare `Xvfb` display is gone as soon as the command that made it exits. Why?'
+    options:
+      - text: 'An X server resets when its last client disconnects'
+        correct: true
+      - '`Xvfb` keeps nothing in memory'
+      - 'The setting was written to `xorg.conf`'
+      - 'Virtual displays ignore settings'
+    explain: 'Keep a client connected, or start it with `-noreset`. A real desktop always has clients.'
+  - id: e-x-wayland
+    question: 'What does a Wayland session change compared with X11?'
+    options:
+      - text: 'The compositor is also the display server, and one client can''t read another'
+        correct: true
+      - 'Clients draw through the X server faster'
+      - 'Every client gets its own screen'
+      - 'Windows are sent over the network by default'
+    explain: '`Xwayland` runs older X11 programs as a Wayland client. `XDG_SESSION_TYPE` says which you have.'
+  - id: e-dt-toolkit
+    question: 'Which desktop is built on Qt?'
+    options:
+      - text: 'KDE Plasma'
+        correct: true
+      - 'GNOME'
+      - 'Xfce'
+      - 'All three'
+    explain: 'GNOME and Xfce use GTK.'
+  - id: e-dt-keys
+    question: 'Which setting ignores a quick second press of the same key?'
+    options:
+      - text: 'Bounce keys'
+        correct: true
+      - 'Slow keys'
+      - 'Sticky keys'
+      - 'Mouse keys'
+    explain: 'Slow keys ignore a key that isn''t held for long. Sticky keys hold a modifier for the next key.'
+  - id: e-dt-remote
+    question: 'Which of these has no encryption of its own and runs on UDP 177?'
+    options:
+      - text: 'XDMCP'
+        correct: true
+      - 'VNC'
+      - 'RDP'
+      - 'Spice'
+    explain: 'It asks a display manager for a login screen over plain X11, so it''s for trusted networks. VNC is TCP 5900 and up, and RDP is TCP 3389.'
+  - id: e-cmd-date
+    kind: command
+    question: 'Print the current time in Tokyo, using `date` and nothing else in the environment changed for later commands.'
+    accept:
+      - 'TZ=Asia/Tokyo date'
+    pattern: '^TZ=[''"]?Asia/Tokyo[''"]? date( .*)?$'
+    explain: 'One variable in front of one command.'
+  - id: e-cmd-settz
+    kind: command
+    question: 'Set the machine''s time zone to Europe/Paris through systemd.'
+    accept:
+      - 'timedatectl set-timezone Europe/Paris'
+      - 'sudo timedatectl set-timezone Europe/Paris'
+    pattern: '^(sudo )?timedatectl set-timezone Europe/Paris$'
+    explain: 'It repoints `/etc/localtime`.'
+  - id: e-cmd-tracking
+    kind: command
+    question: 'Ask chrony how far this machine''s clock is from true time, and from which source.'
+    accept:
+      - 'chronyc tracking'
+    pattern: '^chronyc tracking$'
+    explain: '`chronyc sources` lists every source, and `tracking` reports the one in use.'
+  - id: e-cmd-locale-a
+    kind: command
+    question: 'List the locales installed on this machine.'
+    accept:
+      - 'locale -a'
+    pattern: '^locale (-a|--all-locales)$'
+    explain: 'Without `-a`, `locale` prints the current settings.'
+  - id: e-cmd-lpadmin
+    kind: command
+    question: 'Make the queue `front` the system''s default.'
+    accept:
+      - 'lpadmin -d front'
+      - 'sudo lpadmin -d front'
+    pattern: '^(sudo )?lpadmin -d front$'
+    explain: '`lpstat -d` reads it back.'
+  - id: e-cmd-lp
+    kind: command
+    question: 'Print the file `report.pdf` on the queue `front`.'
+    accept:
+      - 'lp -d front report.pdf'
+      - 'lpr -P front report.pdf'
+    pattern: '^(lp -d ?front report\.pdf|lpr -P ?front report\.pdf)$'
+    explain: 'Both go to the same queue.'
+  - id: e-cmd-wall
+    kind: command
+    question: 'Send the file `notice.txt` to every logged-in terminal.'
+    accept:
+      - 'wall notice.txt'
+      - 'sudo wall notice.txt'
+    pattern: '^(sudo )?wall notice\.txt$'
+    explain: 'Root''s `wall` reaches terminals that have turned messages off.'
+  - id: e-cmd-shutdown
+    kind: command
+    question: 'Schedule a reboot in 15 minutes, with the message `Kernel update`.'
+    accept:
+      - 'shutdown -r +15 ''Kernel update'''
+      - 'sudo shutdown -r +15 ''Kernel update'''
+    pattern: '^(sudo )?shutdown (-r|--reboot) \+15 [''"]Kernel update[''"]$'
+    explain: '`shutdown -c` cancels it.'
+  - id: e-cmd-display
+    kind: command
+    question: 'Run `xclock` on display 7, with no change to your shell''s environment for later commands.'
+    accept:
+      - 'DISPLAY=:7 xclock'
+    pattern: '^DISPLAY=:7(\.0)? xclock( &)?$'
+    explain: 'A client finds its server through that variable.'
+  - id: e-cmd-setxkbmap
+    kind: command
+    question: 'Change the running X server''s keyboard layout to German.'
+    accept:
+      - 'setxkbmap de'
+    pattern: '^setxkbmap (-layout )?de$'
+    explain: 'It lasts as long as the server does. A file in `/etc/X11/xorg.conf.d/` makes it permanent.'
+  - id: e-cmd-xauth
+    kind: command
+    question: 'List the cookies in your own `~/.Xauthority`.'
+    accept:
+      - 'xauth list'
+    pattern: '^xauth list$'
+    explain: '`xauth -f FILE list` reads another file.'
+
+practical:
+  tasks:
+    - id: p-zones
+      title: 'Times and your own zone rule'
+      goal: |
+        Work in `/home/learner/lab/exam-zones/`. `times.txt` holds epoch seconds, one per line, and `base.zi` is a compiled-zone source for a zone called `Exam/Base`.
+
+        - `tokyo.txt`: each time in `times.txt` as `YYYY-MM-DD HH:MM` in `Asia/Tokyo`, in the same order.
+        - `ny.txt`: the same, in `America/New_York`.
+        - Compile `base.zi` into `/home/learner/lab/exam-zones/zones`, so that `Exam/Base` exists there. Then write `base.txt`: each time as `HH:MM ZONE` in that zone, where `ZONE` is its abbreviation.
+      hints:
+        - '`TZ=Asia/Tokyo date -d @EPOCH ''+%F %H:%M''`.'
+        - '`zic -d DIR FILE` compiles.'
+        - '`TZ=/home/learner/lab/exam-zones/zones/Exam/Base` uses a compiled zone by its path.'
+      folder: /home/learner/lab/exam-zones
+      setup: |
+        [ -d /home/learner/lab/exam-zones ] || {
+          mkdir -p /home/learner/lab/exam-zones
+          cd /home/learner/lab/exam-zones
+          printf '%s\n' 1790000000 1798761600 > times.txt
+          printf '%s\n' 'Zone Exam/Base 5:30 - EXB' > base.zi
+        }
+      checks:
+        - name: Tokyo
+          run: cat /home/learner/lab/exam-zones/tokyo.txt 2>&1
+          expect: |
+            2026-09-21 23:13
+            2027-01-01 09:00
+        - name: New York
+          run: cat /home/learner/lab/exam-zones/ny.txt 2>&1
+          expect: |
+            2026-09-21 10:13
+            2026-12-31 19:00
+        - name: your own zone
+          run: cat /home/learner/lab/exam-zones/base.txt 2>&1
+          expect: |
+            19:43 EXB
+            05:30 EXB
+      solution: |
+        cd ~/lab/exam-zones
+        for t in $(cat times.txt); do TZ=Asia/Tokyo date -d @$t '+%F %H:%M'; done > tokyo.txt
+        for t in $(cat times.txt); do TZ=America/New_York date -d @$t '+%F %H:%M'; done > ny.txt
+        zic -d zones base.zi
+        for t in $(cat times.txt); do TZ=/home/learner/lab/exam-zones/zones/Exam/Base date -d @$t '+%H:%M %Z'; done > base.txt
+    - id: p-locale
+      title: 'What a locale changes'
+      goal: |
+        Work in `/home/learner/lab/exam-locale/`. `names.txt` holds a few names.
+
+        - `c-sorted.txt`: `names.txt` sorted in the `C` locale.
+        - `chars.txt`: the number of characters on the first line of `names.txt` as `wc -m` counts it under `C.UTF-8`, then the same under `C`, each on its own line.
+        - Compile the locale `sv_SE.UTF-8` into `/home/learner/lab/exam-locale/loc` with `localedef`. Then write `sv.txt`: the output of `date -d @1790000000 '+%A'` under that locale, using `LOCPATH`.
+      hints:
+        - '`LC_ALL=C sort`.'
+        - 'The first name holds a letter that takes two bytes.'
+        - '`localedef -i sv_SE -f UTF-8 loc/sv_SE.UTF-8`, then `LOCPATH=loc LC_ALL=sv_SE.UTF-8`.'
+      folder: /home/learner/lab/exam-locale
+      setup: |
+        [ -d /home/learner/lab/exam-locale ] || {
+          mkdir -p /home/learner/lab/exam-locale
+          cd /home/learner/lab/exam-locale
+          printf '%s\n' 'Ärlig' 'bo' 'Carl' 'adam' > names.txt
+        }
+      checks:
+        - name: C order
+          run: cat /home/learner/lab/exam-locale/c-sorted.txt 2>&1
+          expect: |
+            Carl
+            adam
+            bo
+            Ärlig
+        - name: characters and bytes
+          run: cat /home/learner/lab/exam-locale/chars.txt 2>&1
+          expect: |
+            6
+            7
+        - name: a Swedish weekday
+          run: cat /home/learner/lab/exam-locale/sv.txt 2>&1
+          expect: måndag
+      solution: |
+        cd ~/lab/exam-locale
+        LC_ALL=C sort names.txt > c-sorted.txt
+        head -n 1 names.txt | LC_ALL=C.UTF-8 wc -m > chars.txt
+        head -n 1 names.txt | LC_ALL=C wc -m >> chars.txt
+        mkdir -p loc
+        localedef -i sv_SE -f UTF-8 loc/sv_SE.UTF-8
+        LOCPATH=loc LC_ALL=sv_SE.UTF-8 date -d @1790000000 '+%A' > sv.txt
+    - id: p-display
+      title: 'A locked display'
+      goal: |
+        Work in `/home/learner/lab/exam-display/`.
+
+        - Make the cookie file `cookie`, holding a cookie for display `:9`.
+        - Run a virtual display `:9` that requires it, with a 1024x768 screen at depth 24, and leave it running.
+        - `size.txt`: the screen's size as `xdpyinfo` reports it, such as `800x600`, read through the cookie.
+        - `refused.txt`: the last line `xdpyinfo` prints when it has no cookie, with `XAUTHORITY=/dev/null`.
+      hints:
+        - '`xauth -f cookie add :9 . $(mcookie)`.'
+        - '`Xvfb :9 -auth ...`. Use a subshell with `&`, and wait for `/tmp/.X11-unix/X9`.'
+        - 'Read the `dimensions` line with `awk`.'
+      folder: /home/learner/lab/exam-display
+      setup: |
+        [ -d /home/learner/lab/exam-display ] || {
+          mkdir -p /home/learner/lab/exam-display
+        }
+      checks:
+        - name: the screen
+          run: cat /home/learner/lab/exam-display/size.txt 2>&1
+          expect: 1024x768
+        - name: no cookie, no entry
+          run: cat /home/learner/lab/exam-display/refused.txt 2>&1
+          expect: |
+            xdpyinfo:  unable to open display ":9".
+        - name: it's still running, and it needs the cookie
+          run: |
+            XAUTHORITY=/home/learner/lab/exam-display/cookie DISPLAY=:9 xdpyinfo 2>&1 | awk '/name of display/ {print $4}'
+          expect: ":9"
+      solution: |
+        cd ~/lab/exam-display
+        xauth -f cookie add :9 . $(mcookie)
+        (Xvfb :9 -auth ~/lab/exam-display/cookie -screen 0 1024x768x24 > /dev/null 2>&1 &)
+        until [ -S /tmp/.X11-unix/X9 ]; do sleep 0.1; done
+        XAUTHORITY=cookie DISPLAY=:9 xdpyinfo | awk '/dimensions/ {print $2}' > size.txt
+        XAUTHORITY=/dev/null DISPLAY=:9 xdpyinfo 2>&1 | tail -n 1 > refused.txt

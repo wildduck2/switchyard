@@ -34,3 +34,4 @@ work through this list with the capture tools, then `bun run verify`.
 - performance-and-capacity/disk-io
 - performance-and-capacity/profiling-with-perf
 - performance-and-capacity/tracing-with-bpf
+- time-locales-and-desktops/time-and-time-zones

@@ -642,7 +642,7 @@ it("gives the Linux course's system modules their tools in linux-system: a C too
   const s = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons.find((a) => a.addon.name === "linux-system")
   if (!s) throw new Error("the linux-system add-on is missing")
   const list =
-    "sysstat fio iotop-c strace lsof gdb gcc make libc6-dev rpm apt-utils gnupg uidmap busybox-static xvfb xauth x11-apps x11-xserver-utils cups cups-bsd xorriso restic aide suricata"
+    "sysstat fio iotop-c strace lsof gdb gcc make libc6-dev rpm apt-utils gnupg uidmap busybox-static xvfb xauth x11-apps x11-xserver-utils x11-utils x11vnc libglib2.0-bin cups cups-bsd xorriso restic aide suricata"
   const [install, remove] = [s.addon.install, s.addon.remove].map((script) =>
     script
       .split("\\\n")

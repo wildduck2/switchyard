@@ -585,6 +585,7 @@ modules:
     part: "The system"
     title: "Time, locales, printing and desktops"
     outcome: "Keep the clock right, speak the user's language, print, run graphical programs and remote desktops, and tell users what is happening to their machine."
+    sandbox: { addons: [linux-lab, linux-system, linux-vm], memory: 4096 }
     lessons:
       - id: time-and-time-zones
         title: "Time and time zones"
