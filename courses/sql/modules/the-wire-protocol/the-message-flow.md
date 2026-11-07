@@ -665,7 +665,8 @@ transaction_status 0
 in the view ('psycopg', 'active')
 ```
 
-`psycopg` is Python's driver and it implements the protocol itself. `full_protocol_version` of `30000` is major times ten thousand plus minor, so 3.0 - the same version the tracer negotiated. `server_version` of `180006` is the same arithmetic on three parts: 18.6. `parameter_status` reads the `ParameterStatus` messages the driver cached during the handshake, which is how it answers `application_name` and `server_encoding` without asking the server. `transaction_status` of `0` is the `ReadyForQuery` byte, as a number: idle.
+`psycopg` is Python's driver. It does not write the protocol itself: it calls libpq, and the
+last lesson of this module reads which binding it uses to do that. `full_protocol_version` of `30000` is major times ten thousand plus minor, so 3.0 - the same version the tracer negotiated. `server_version` of `180006` is the same arithmetic on three parts: 18.6. `parameter_status` reads the `ParameterStatus` messages the driver cached during the handshake, which is how it answers `application_name` and `server_encoding` without asking the server. `transaction_status` of `0` is the `ReadyForQuery` byte, as a number: idle.
 
 ```console runnable
 $ grep -E "^LOG:  (statement|execute)" lab.log | tail -3
