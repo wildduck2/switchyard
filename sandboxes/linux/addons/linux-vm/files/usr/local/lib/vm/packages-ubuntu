@@ -60,3 +60,5 @@ iotop-c
 jq
 strace
 util-linux-extra
+fdisk
+lsof

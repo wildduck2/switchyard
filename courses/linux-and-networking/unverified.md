@@ -35,3 +35,11 @@ work through this list with the capture tools, then `bun run verify`.
 - performance-and-capacity/profiling-with-perf
 - performance-and-capacity/tracing-with-bpf
 - time-locales-and-desktops/time-and-time-zones
+- disks-and-filesystems/planning-a-disk-layout
+- disks-and-filesystems/block-devices-and-partitions
+- disks-and-filesystems/creating-filesystems
+- disks-and-filesystems/mounting
+- disks-and-filesystems/checking-and-repairing
+- disks-and-filesystems/swap
+- disks-and-filesystems/disk-usage
+- disks-and-filesystems/quotas

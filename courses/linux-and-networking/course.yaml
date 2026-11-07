@@ -614,6 +614,7 @@ modules:
     part: "Storage"
     title: "Disks and filesystems"
     outcome: "Lay out disks, create, mount, check and repair filesystems, and keep track of the space on them."
+    sandbox: { addons: [linux-vm], memory: 4096 }
     lessons:
       - id: planning-a-disk-layout
         title: "Planning a disk layout"
