@@ -489,6 +489,7 @@ it("writes every add-on's scripts as plain sh and its settings as JSON, and the 
     "docker",
     "docker-tools",
     "git",
+    "linux-kernel-src",
     "linux-lab",
     "linux-logins",
     "linux-net",

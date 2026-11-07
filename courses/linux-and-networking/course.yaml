@@ -525,6 +525,7 @@ modules:
     part: "The system"
     title: "The kernel and hardware"
     outcome: "Find out what hardware a machine has, and inspect, configure, extend and build its kernel."
+    sandbox: { addons: [linux-lab, linux-system, linux-vm], memory: 4096 }
     lessons:
       - id: the-kernel
         title: "The kernel"

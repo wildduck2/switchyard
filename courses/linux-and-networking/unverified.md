@@ -22,3 +22,11 @@ work through this list with the capture tools, then `bun run verify`.
 - boot-and-recovery/the-initramfs
 - boot-and-recovery/targets-runlevels-and-shutdown
 - boot-and-recovery/recovering-a-system
+- kernel-and-hardware/the-kernel
+- kernel-and-hardware/kernel-modules
+- kernel-and-hardware/kernel-parameters
+- kernel-and-hardware/hardware-discovery
+- kernel-and-hardware/devices-and-udev
+- kernel-and-hardware/building-a-kernel
+- kernel-and-hardware/kernel-troubleshooting
+- kernel-and-hardware/virtual-machines-and-cloud-guests

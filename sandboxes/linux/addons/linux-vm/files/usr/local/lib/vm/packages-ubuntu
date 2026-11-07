@@ -13,7 +13,7 @@ mokutil
 perl
 busybox-static
 initramfs-tools
-linux-tools-generic
+linux-tools-common
 linux-crashdump
 kdump-tools
 bpftrace

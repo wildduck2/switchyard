@@ -138,6 +138,7 @@ start() {
     $disks \
     -netdev "user,id=n0,restrict=${NETWORK:-on},hostfwd=tcp:127.0.0.1:$PORT-:22${PXE:+,tftp=$PXE,bootfile=pxelinux.0}" \
     -device virtio-net-pci,netdev=n0 \
+    -device qemu-xhci,id=usb -device usb-kbd,bus=usb.0 \
     -display none -vga none \
     -chardev "socket,id=ser0,path=$R/serial.sock,server=on,wait=off,logfile=$R/console.log" -serial chardev:ser0 \
     -monitor "unix:$R/monitor.sock,server=on,wait=off" \
