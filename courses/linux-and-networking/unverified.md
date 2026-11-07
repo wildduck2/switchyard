@@ -1,0 +1,14 @@
+# Lessons whose output has not been run
+
+Every lesson here was written before the machine it runs on could be booted: the virtual machine
+needs a node of 4096 MiB, and Docker Desktop had 2 GB when these were written. Their commands and
+explanations come from the manual pages and from what the tools are known to print, so **their
+output is not a capture**, unlike every other lesson in the course.
+
+A lesson leaves this list when its blocks have been run and the output filled in from the run, and
+its tasks have passed through the runner. `tools/__tests__/unverified.test.ts` fails if the course
+is published while anything is left here.
+
+To run them: give Docker 6 GB or more, turn on `linux-vm`, run `tools/vm-smoke.sh` in a node, and
+work through this list with the capture tools, then `bun run verify`.
+

@@ -558,6 +558,12 @@ exclusion groups are in §4.
   misses it, the boot and kernel lessons use a kernel-and-busybox image. Confirm SeaBIOS and OVMF
   both boot it, that a cross-built kernel boots with `-kernel`, and that `mac80211_hwsim` loads.
   Choose the RH-family image for SELinux.
+  **Not yet measured (2026-11-07).** Docker Desktop has 2 GB and is shared with other work, so the
+  add-on was written without booting it. `courses/linux-and-networking/tools/vm-smoke.sh` is the
+  spike, ready to run. The images are pinned: Ubuntu 26.04's `release-20261016` cloud image
+  (`5645d031…`, 859 MB) and Rocky Linux 10.2's GenericCloud (`9fc9e9ff…`, 545 MB), the second in an
+  add-on of its own, `linux-vm-rh`, on the one lesson that uses it. Everything the VM lessons print
+  is listed in `courses/linux-and-networking/unverified.md` until it has been run.
 - **The command inventory, again, done on 2026-10-28.** Read from the bare base
   (`ea7938806a2b`) and then with `linux-shell` on it. The bare base has 583 programs: 582 of the
   655 the first list had (it counted `ip` twice, as 656), and `docker-init`, from Docker's

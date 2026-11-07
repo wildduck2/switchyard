@@ -1,0 +1,371 @@
+#!/bin/sh
+# The Linux course's virtual machine: Ubuntu 26.04 for x86_64 in QEMU inside the node, with a kernel,
+# a firmware and disks of its own, for what would reach every other container on the node's kernel:
+# booting, modules, swap, block devices, the clock, audit, AppArmor, perf and bpftrace. It is emulated
+# with TCG, because Docker Desktop has no /dev/kvm, so it is slow and looks the same on every host.
+#   vm                 boots it if it is not running, and opens a login shell in it as learner
+#   vm boot [OPTION]   boots it if it is not running, and waits until it answers SSH
+#        --bios        SeaBIOS, the default
+#        --uefi        OVMF
+#        --disk NAME:SIZE[:virtio|nvme|sata|scsi]
+#                      a blank disk, again for each one; it keeps its contents until vm stop
+#        --kernel FILE, --initrd FILE, --append ARGS
+#                      boot this kernel directly, as a kernel built in the node
+#        --image NAME  ubuntu, the default, or rocky with the linux-vm-rh add-on
+#        --memory MIB, --cpus N
+#        --no-wait     do not wait: for a system that will not come up, read with vm log or vm console
+#   vm run COMMAND     runs COMMAND with sh -c as root in it, printing what the command prints and
+#                      exiting with its status
+#   vm log             prints what the serial console has said since it powered on
+#   vm console         attaches to the serial console, which is the only way in to a system that
+#                      does not reach SSH; Ctrl-] leaves it running
+#   vm reboot          reboots it and waits until it is back
+#   vm shutdown        powers it off and keeps its disks, for the next vm boot
+#   vm stop            pulls the plug, and with it goes everything that changed in it
+#   vm disk NAME SIZE  plugs a blank disk into the running machine, as udev sees a new device
+#   vm unplug NAME     pulls it out again
+#   vm monitor COMMAND runs COMMAND in QEMU's own monitor
+#   vm prepare [IMAGE] the first boot, which the add-on runs: cloud-init makes the learner and
+#                      installs the course's packages, and the result is the disk every boot starts from
+set -u
+umask 022
+# the learner's terminal runs it as learner, a lesson's setup and checks as root
+[ "$(id -u)" = 0 ] || exec sudo -n -- "$0" "$@"
+
+n=$(cat /proc/sys/kernel/hostname)
+n=${n#node}
+case $n in
+  '' | *[!0-9]*)
+    echo "vm: runs in a sandbox node, node1 to node3, and this is $(cat /proc/sys/kernel/hostname)" >&2
+    exit 2
+    ;;
+esac
+
+L=/usr/local/lib/vm
+V=/var/lib/vm
+# what changed in this boot: on the node's disk, since a tmpfs would take it from the guest's memory
+D=$V/run
+R=/run/vm
+PORT=2222
+SSH="ssh -q -i $V/key -p $PORT -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o IdentitiesOnly=yes -o ConnectTimeout=5"
+
+# QEMU's PID, and only while it is the QEMU this script started
+qemu_pid() {
+  p=$(cat $R/qemu.pid 2>/dev/null) || return 1
+  [ "$(cat /proc/"$p"/comm 2>/dev/null)" = qemu-system-x86 ] || return 1
+  echo "$p"
+}
+
+ssh_up() { $SSH -o BatchMode=yes learner@127.0.0.1 true 2>/dev/null; }
+
+# until it answers SSH, or says why on its way out
+wait_ssh() {
+  end=$(($(date +%s) + ${1:-600}))
+  while [ "$(date +%s)" -lt "$end" ]; do
+    ssh_up && return 0
+    if ! qemu_pid >/dev/null; then
+      echo "vm: it powered off before it answered SSH. vm log shows what it said" >&2
+      return 1
+    fi
+    sleep 1
+  done
+  echo "vm: no answer on SSH after ${1:-600} seconds. vm log shows what it said, vm console lets you in" >&2
+  return 1
+}
+
+# the QEMU line for one disk: -drive with its backend, and -device for its bus and its serial
+# number, which is what /dev/disk/by-id names it after
+disk_args() {
+  name=$1
+  bus=$2
+  file=$D/disk-$name.qcow2
+  echo "-drive file=$file,format=qcow2,if=none,id=$name,cache=unsafe,discard=unmap"
+  case $bus in
+    virtio) echo "-device virtio-blk-pci,drive=$name,serial=$name" ;;
+    nvme) echo "-device nvme,drive=$name,serial=$name" ;;
+    sata)
+      echo "-device ide-hd,drive=$name,bus=ide.$(cat $R/sata),serial=$name"
+      echo $(($(cat $R/sata) + 1)) >$R/sata
+      ;;
+    scsi) echo "-device scsi-hd,drive=$name,bus=scsi0.0,serial=$name" ;;
+    *)
+      echo "vm: a disk's bus is virtio, nvme, sata or scsi, not $bus" >&2
+      exit 2
+      ;;
+  esac
+}
+
+# the line every boot shares, into the file start reads it back from. One word on each line of
+# nothing but options and values with no spaces; the kernel's command line goes by itself
+start() {
+  mkdir -p $R $D
+  chmod 755 $R
+  rm -f $R/console.log $R/monitor.sock $R/serial.sock
+  img=$1
+  firmware=$2
+  mem=$3
+  cpus=$4
+  shift 4
+  set -- "$@"
+  fw=
+  if [ "$firmware" = uefi ]; then
+    [ -s $D/vars.fd ] || cp /usr/share/OVMF/OVMF_VARS_4M.fd $D/vars.fd
+    fw="-drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=$D/vars.fd"
+  fi
+  echo 0 >$R/sata
+  disks=
+  if [ -s $D/disks ]; then
+    while read -r name bus; do
+      disks="$disks $(disk_args "$name" "$bus")"
+    done <$D/disks
+  fi
+  # TCG's code cache defaults to a gigabyte; a quarter of that fits beside the guest in the node's
+  # 4096 MiB. Four empty PCIe ports are what vm disk plugs into. restrict=on gives the guest no way
+  # out but the forwarded SSH port, and prepare is the only boot that has the network
+  # shellcheck disable=SC2086
+  qemu-system-x86_64 -name vm -machine q35 -accel tcg,tb-size=256 -cpu max -m "$mem" -smp "$cpus" \
+    $fw \
+    -drive file=$D/root.qcow2,format=qcow2,if=virtio,cache=unsafe,discard=unmap \
+    -device virtio-scsi-pci,id=scsi0 \
+    -device pcie-root-port,id=rp1,chassis=1,slot=1 -device pcie-root-port,id=rp2,chassis=2,slot=2 \
+    -device pcie-root-port,id=rp3,chassis=3,slot=3 -device pcie-root-port,id=rp4,chassis=4,slot=4 \
+    $disks \
+    -netdev "user,id=n0,restrict=${NETWORK:-on},hostfwd=tcp:127.0.0.1:$PORT-:22" -device virtio-net-pci,netdev=n0 \
+    -display none -vga none \
+    -chardev "socket,id=ser0,path=$R/serial.sock,server=on,wait=off,logfile=$R/console.log" -serial chardev:ser0 \
+    -monitor "unix:$R/monitor.sock,server=on,wait=off" \
+    -pidfile $R/qemu.pid -daemonize \
+    "$@"
+}
+
+boot() {
+  firmware=
+  mem=2048
+  cpus=2
+  wait=1
+  image=
+  kernel=
+  initrd=
+  append=
+  new=
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --bios) firmware=bios ;;
+      --uefi) firmware=uefi ;;
+      --no-wait) wait= ;;
+      --disk) new="$new $2"; shift ;;
+      --kernel) kernel=$2; shift ;;
+      --initrd) initrd=$2; shift ;;
+      --append) append=$2; shift ;;
+      --image) image=$2; shift ;;
+      --memory) mem=$2; shift ;;
+      --cpus) cpus=$2; shift ;;
+      *)
+        echo "vm boot: no option $1" >&2
+        exit 2
+        ;;
+    esac
+    shift
+  done
+  if qemu_pid >/dev/null; then
+    [ -z "$wait" ] || wait_ssh
+    return
+  fi
+  mkdir -p $D
+  # a machine that was shut down comes back on the disk it had, unless a boot names another image;
+  # the firmware a disk has been booted with stays until a boot names the other
+  [ -n "$image" ] || image=$(cat $D/image 2>/dev/null) || image=ubuntu
+  [ -n "$image" ] || image=ubuntu
+  [ -n "$firmware" ] || firmware=$(cat $D/firmware 2>/dev/null) || firmware=bios
+  [ -n "$firmware" ] || firmware=bios
+  if [ ! -s $V/"$image".base.qcow2 ]; then
+    prepare "$image" || exit 1
+  fi
+  if [ ! -s $D/root.qcow2 ] || [ "$(cat $D/image 2>/dev/null)" != "$image" ]; then
+    rm -f $D/root.qcow2 $D/vars.fd
+    qemu-img create -q -f qcow2 -F qcow2 -b $V/"$image".base.qcow2 $D/root.qcow2
+  fi
+  echo "$image" >$D/image
+  echo "$firmware" >$D/firmware
+  for d in $new; do
+    name=${d%%:*}
+    rest=${d#*:}
+    size=${rest%%:*}
+    case $rest in *:*) bus=${rest#*:} ;; *) bus=virtio ;; esac
+    if [ ! -s $D/disk-"$name".qcow2 ]; then
+      qemu-img create -q -f qcow2 $D/disk-"$name".qcow2 "$size"
+      echo "$name $bus" >>$D/disks
+    fi
+  done
+  if [ -n "$kernel" ]; then
+    set -- -kernel "$kernel"
+    [ -z "$initrd" ] || set -- "$@" -initrd "$initrd"
+    set -- "$@" -append "${append:-root=/dev/vda1 console=ttyS0 ro}"
+  else
+    set --
+  fi
+  start "$image" "$firmware" "$mem" "$cpus" "$@" || {
+    echo "vm: QEMU did not start" >&2
+    exit 1
+  }
+  [ -z "$wait" ] || wait_ssh
+}
+
+# the end of the machine, and only of the machine: its QEMU, then its sockets
+kill_qemu() {
+  if p=$(qemu_pid); then
+    kill "$p" 2>/dev/null
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+      qemu_pid >/dev/null || break
+      sleep 0.2
+    done
+    if qemu_pid >/dev/null; then kill -9 "$p" 2>/dev/null; fi
+  fi
+  rm -f $R/qemu.pid $R/monitor.sock $R/serial.sock
+}
+
+# the first boot of an image: cloud-init makes the learner from the seed and installs the course's
+# packages over the one boot with a network, and powers it off. It runs long under TCG, once for a
+# node's image, and leaves the disk every later boot's overlay starts from
+prepare() {
+  image=${1:-ubuntu}
+  base=$V/$image.base.qcow2
+  [ -s "$base" ] && return 0
+  if [ ! -s $V/"$image".img ]; then
+    echo "vm: no image $image; rocky needs the linux-vm-rh add-on" >&2
+    return 1
+  fi
+  mkdir -p $D
+  kill_qemu
+  rm -rf "${D:?}"/*
+  [ -s $V/key ] || ssh-keygen -q -t ed25519 -N '' -C vm -f $V/key
+  s=$(mktemp -d)
+  sed "s|@KEY@|$(cat $V/key.pub)|; s|@HOST@|$image|" $L/user-data >"$s/user-data"
+  sed 's/^/  - /' $L/packages-"$image" >>"$s/user-data"
+  cat $L/user-data-end >>"$s/user-data"
+  printf 'instance-id: %s\nlocal-hostname: vm\n' "$image" >"$s/meta-data"
+  cloud-localds $D/seed.iso "$s/user-data" "$s/meta-data"
+  rm -rf "$s"
+  # 16 GB is what the guest's root grows to, which cloud-init does on this boot; the file holds what
+  # was written, not that
+  qemu-img create -q -f qcow2 -F qcow2 -b $V/"$image".img $D/root.qcow2 16G
+  NETWORK=off start "$image" bios 2048 2 -drive "file=$D/seed.iso,format=raw,if=virtio,readonly=on" || return 1
+  end=$(($(date +%s) + 3600))
+  while qemu_pid >/dev/null; do
+    if [ "$(date +%s)" -ge "$end" ]; then
+      echo "vm: the first boot did not finish in an hour" >&2
+      kill_qemu
+      return 1
+    fi
+    sleep 5
+  done
+  if ! grep -q 'vm prepared' $R/console.log; then
+    echo "vm: the first boot powered off without finishing; the end of its console:" >&2
+    tail -n 30 $R/console.log >&2
+    return 1
+  fi
+  mv $D/root.qcow2 "$base"
+  rm -rf "${D:?}"/*
+}
+
+case ${1:-} in
+  '')
+    boot || exit 1
+    exec $SSH -t learner@127.0.0.1
+    ;;
+  boot)
+    shift
+    boot "$@"
+    ;;
+  run)
+    shift
+    boot || exit 1
+    b=$(printf '%s' "$*" | base64 -w0)
+    exec $SSH -o BatchMode=yes learner@127.0.0.1 "sudo -n sh -c \"\$(echo $b | base64 -d)\""
+    ;;
+  log)
+    # the console's own carriage returns and the firmware's and GRUB's cursor movements read as noise
+    { cat $R/console.log 2>/dev/null || :; } | tr -d '\r' | sed 's/\x1b[[(][0-9;?]*[a-zA-Z]//g; s/\x1bc//g'
+    ;;
+  console)
+    qemu_pid >/dev/null || boot --no-wait
+    echo "The serial console. Press Enter for a prompt, and Ctrl-] to leave it running."
+    exec socat -,raw,echo=0,escape=0x1d UNIX-CONNECT:$R/serial.sock
+    ;;
+  reboot)
+    qemu_pid >/dev/null || {
+      boot
+      exit
+    }
+    old=$($SSH learner@127.0.0.1 cat /proc/sys/kernel/random/boot_id)
+    $SSH learner@127.0.0.1 sudo -n systemctl reboot
+    end=$(($(date +%s) + 600))
+    while [ "$(date +%s)" -lt "$end" ]; do
+      new=$($SSH -o BatchMode=yes learner@127.0.0.1 cat /proc/sys/kernel/random/boot_id 2>/dev/null) || new=
+      if [ -n "$new" ] && [ "$new" != "$old" ]; then exit 0; fi
+      sleep 1
+    done
+    echo "vm: it has not come back after 600 seconds. vm log shows what it said" >&2
+    exit 1
+    ;;
+  shutdown)
+    qemu_pid >/dev/null || exit 0
+    $SSH -o BatchMode=yes learner@127.0.0.1 sudo -n systemctl poweroff
+    for _ in $(seq 240); do
+      qemu_pid >/dev/null || exit 0
+      sleep 0.5
+    done
+    echo "vm: it did not power off in two minutes, so the plug went" >&2
+    kill_qemu
+    ;;
+  stop)
+    kill_qemu
+    rm -rf "${D:?}"/* $R/console.log $R/port-*
+    ;;
+  disk)
+    [ $# -ge 3 ] || {
+      echo "usage: vm disk NAME SIZE" >&2
+      exit 2
+    }
+    boot || exit 1
+    name=$2
+    port=
+    for r in rp1 rp2 rp3 rp4; do
+      if [ ! -e $R/port-$r ]; then
+        port=$r
+        break
+      fi
+    done
+    [ -n "$port" ] || {
+      echo "vm: all four hot-plug ports are in use" >&2
+      exit 1
+    }
+    qemu-img create -q -f qcow2 $D/disk-"$name".qcow2 "$3"
+    {
+      echo "drive_add 0 file=$D/disk-$name.qcow2,format=qcow2,if=none,id=$name,cache=unsafe,discard=unmap"
+      echo "device_add virtio-blk-pci,drive=$name,id=dev-$name,serial=$name,bus=$port"
+    } | socat - UNIX-CONNECT:$R/monitor.sock >/dev/null
+    echo "$name" >$R/port-$port
+    ;;
+  unplug)
+    [ $# -ge 2 ] || {
+      echo "usage: vm unplug NAME" >&2
+      exit 2
+    }
+    echo "device_del dev-$2" | socat - UNIX-CONNECT:$R/monitor.sock >/dev/null
+    for r in rp1 rp2 rp3 rp4; do
+      if [ "$(cat $R/port-$r 2>/dev/null)" = "$2" ]; then rm -f $R/port-$r; fi
+    done
+    ;;
+  monitor)
+    shift
+    echo "$*" | socat - UNIX-CONNECT:$R/monitor.sock | tr -d '\r' | sed 's/\x1b\[[0-9;]*[a-zA-Z]//g; /^QEMU /d; /^(qemu)/d'
+    ;;
+  prepare)
+    prepare "${2:-ubuntu}"
+    ;;
+  *)
+    echo "usage: vm [boot|run COMMAND|log|console|reboot|shutdown|stop|disk NAME SIZE|unplug NAME|monitor COMMAND]" >&2
+    exit 2
+    ;;
+esac

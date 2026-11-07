@@ -1,0 +1,23 @@
+#cloud-config
+hostname: vm
+manage_etc_hosts: true
+users:
+  - name: learner
+    gecos: Learner
+    groups: [adm, sudo]
+    shell: /bin/bash
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    lock_passwd: false
+    ssh_authorized_keys:
+      - @KEY@
+# the serial console logs in with a password, which SSH refuses: a lesson locks itself out of the
+# network and comes back this way, and another resets root's password from a broken boot
+chpasswd:
+  expire: false
+  users:
+    - { name: learner, password: learner, type: text }
+    - { name: root, password: root, type: text }
+ssh_pwauth: false
+package_update: true
+package_upgrade: false
+packages:

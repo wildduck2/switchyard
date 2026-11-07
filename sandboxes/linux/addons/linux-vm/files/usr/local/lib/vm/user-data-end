@@ -1,0 +1,13 @@
+runcmd:
+  # the module with mac80211_hwsim is in the kernel's extras, which a cloud image leaves out
+  - [sh, -c, 'command -v apt-get >/dev/null && apt-get install -y -q linux-modules-extra-$(uname -r) || true']
+  # what makes a boot under TCG slow and a captured boot differ: snaps, and the timers that wake apt
+  - [sh, -c, 'command -v apt-get >/dev/null && apt-get purge -y -q snapd || true']
+  - [sh, -c, 'systemctl disable apt-daily.timer apt-daily-upgrade.timer man-db.timer motd-news.timer unattended-upgrades.service dnf-makecache.timer || true']
+  - [sh, -c, 'apt-get clean 2>/dev/null; dnf clean all 2>/dev/null; true']
+  # cloud-init has done its one job; every later boot starts from this disk without it
+  - [touch, /etc/cloud/cloud-init.disabled]
+  - [sh, -c, 'echo vm prepared >/dev/ttyS0']
+power_state:
+  mode: poweroff
+  condition: true

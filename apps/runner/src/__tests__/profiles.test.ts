@@ -495,6 +495,8 @@ it("writes every add-on's scripts as plain sh and its settings as JSON, and the 
     "linux-services",
     "linux-shell",
     "linux-system",
+    "linux-vm",
+    "linux-vm-rh",
     "linux-x11",
     "rust",
     "sql",

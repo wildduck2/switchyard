@@ -1,0 +1,20 @@
+name: linux-vm-rh
+title: Rocky Linux guest
+description: >-
+  Rocky Linux 10 for x86_64, a second guest for the `vm` command of the Virtual machine add-on, for
+  the Linux course's lesson on SELinux, which Ubuntu does not enable. `vm boot --image rocky` boots
+  it. Its first boot installs SELinux's tools and takes some minutes. About 1 GB on disk.
+install: |
+  mkdir -p /var/lib/vm
+  echo "Downloading Rocky Linux 10 for x86_64"
+  cp "$(get https://dl.rockylinux.org/pub/rocky/10/images/x86_64/Rocky-10-GenericCloud-Base-10.2-20260525.0.x86_64.qcow2 9fc9e9ff16888bb68ac39b0392e25c9c92684d50c85f1cce6ab549363bbc4b48)" /var/lib/vm/rocky.img
+  # installed after linux-vm when a lesson names both, since add-ons go on in order of name, and
+  # otherwise vm boot --image rocky gives it the same first boot when it is asked for
+  if [ -x /usr/local/bin/vm ]; then
+    echo "Giving the guest its first boot, which installs SELinux's tools and takes some minutes"
+    /usr/local/bin/vm prepare rocky
+  fi
+remove: |
+  rm -f /var/lib/vm/rocky.img /var/lib/vm/rocky.base.qcow2
+  rmdir /var/lib/vm 2>/dev/null || :
+ready: { run: 'test -s /var/lib/vm/rocky.img', timeout: 60 }
