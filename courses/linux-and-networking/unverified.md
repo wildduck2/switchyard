@@ -43,3 +43,11 @@ work through this list with the capture tools, then `bun run verify`.
 - disks-and-filesystems/swap
 - disks-and-filesystems/disk-usage
 - disks-and-filesystems/quotas
+- advanced-storage/lvm
+- advanced-storage/growing-and-moving
+- advanced-storage/snapshots-and-thin-pools
+- advanced-storage/software-raid
+- advanced-storage/encrypted-disks
+- advanced-storage/btrfs
+- advanced-storage/iscsi
+- advanced-storage/tuning-storage-devices

@@ -644,6 +644,7 @@ modules:
     part: "Storage"
     title: "Advanced storage"
     outcome: "Pool, grow, mirror, encrypt and share block storage with LVM, RAID, LUKS, Btrfs and iSCSI."
+    sandbox: { addons: [linux-vm], memory: 4096 }
     lessons:
       - id: lvm
         title: "LVM"
