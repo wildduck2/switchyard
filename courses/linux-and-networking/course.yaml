@@ -555,6 +555,7 @@ modules:
     part: "The system"
     title: "Performance and capacity"
     outcome: "Find which resource a machine is short of, which process is using it, and when it will run out."
+    sandbox: { addons: [linux-lab, linux-system, linux-vm], memory: 4096 }
     lessons:
       - id: load-and-pressure
         title: "Load and pressure"

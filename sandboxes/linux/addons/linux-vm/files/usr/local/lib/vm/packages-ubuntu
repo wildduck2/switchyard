@@ -55,3 +55,7 @@ iproute2
 gcc
 make
 libc6-dev
+fio
+iotop-c
+jq
+strace

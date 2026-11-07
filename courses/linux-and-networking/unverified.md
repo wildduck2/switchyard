@@ -30,3 +30,7 @@ work through this list with the capture tools, then `bun run verify`.
 - kernel-and-hardware/building-a-kernel
 - kernel-and-hardware/kernel-troubleshooting
 - kernel-and-hardware/virtual-machines-and-cloud-guests
+- performance-and-capacity/memory-and-swap
+- performance-and-capacity/disk-io
+- performance-and-capacity/profiling-with-perf
+- performance-and-capacity/tracing-with-bpf
