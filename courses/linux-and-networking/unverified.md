@@ -12,3 +12,13 @@ is published while anything is left here.
 To run them: give Docker 6 GB or more, turn on `linux-vm`, run `tools/vm-smoke.sh` in a node, and
 work through this list with the capture tools, then `bun run verify`.
 
+
+## The list
+
+- boot-and-recovery/from-power-on-to-login
+- boot-and-recovery/firmware-and-the-esp
+- boot-and-recovery/grub
+- boot-and-recovery/other-bootloaders
+- boot-and-recovery/the-initramfs
+- boot-and-recovery/targets-runlevels-and-shutdown
+- boot-and-recovery/recovering-a-system

@@ -5,6 +5,9 @@ runcmd:
   - [sh, -c, 'command -v apt-get >/dev/null && apt-get purge -y -q snapd || true']
   - [sh, -c, 'systemctl disable apt-daily.timer apt-daily-upgrade.timer man-db.timer motd-news.timer unattended-upgrades.service dnf-makecache.timer || true']
   - [sh, -c, 'apt-get clean 2>/dev/null; dnf clean all 2>/dev/null; true']
+  # a login says nothing, so that what a lesson shows is what it ran
+  - [touch, /home/learner/.hushlogin]
+  - [chown, 'learner:learner', /home/learner/.hushlogin]
   # cloud-init has done its one job; every later boot starts from this disk without it
   - [touch, /etc/cloud/cloud-init.disabled]
   - [sh, -c, 'echo vm prepared >/dev/ttyS0']

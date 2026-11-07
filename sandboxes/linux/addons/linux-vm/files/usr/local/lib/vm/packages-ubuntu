@@ -6,6 +6,11 @@ extlinux
 isolinux
 pxelinux
 syslinux-common
+syslinux-efi
+xorriso
+mtools
+mokutil
+perl
 busybox-static
 initramfs-tools
 linux-tools-generic

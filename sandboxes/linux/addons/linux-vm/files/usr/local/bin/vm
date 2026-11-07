@@ -9,8 +9,13 @@
 #        --uefi        OVMF
 #        --disk NAME:SIZE[:virtio|nvme|sata|scsi]
 #                      a blank disk, again for each one; it keeps its contents until vm stop
-#        --kernel FILE, --initrd FILE, --append ARGS
+#        --kernel FILE, --initrd FILE
 #                      boot this kernel directly, as a kernel built in the node
+#        --append WORDS
+#                      that kernel's command line. Alone, the image's own kernel with these words,
+#                      which is what typing them at GRUB's menu does, for one boot
+#        --cdrom FILE  boot from this ISO
+#        --pxe FOLDER  boot from the network, QEMU's own DHCP and TFTP serving this folder
 #        --image NAME  ubuntu, the default, or rocky with the linux-vm-rh add-on
 #        --memory MIB, --cpus N
 #        --no-wait     do not wait: for a system that will not come up, read with vm log or vm console
@@ -19,8 +24,10 @@
 #   vm log             prints what the serial console has said since it powered on
 #   vm console         attaches to the serial console, which is the only way in to a system that
 #                      does not reach SSH; Ctrl-] leaves it running
+#   vm type TEXT       types one line at the serial console, for a script: read the answer in vm log
 #   vm reboot          reboots it and waits until it is back
-#   vm shutdown        powers it off and keeps its disks, for the next vm boot
+#   vm shutdown        powers it off and keeps its disks, for the next vm boot. With no SSH to ask
+#                      over, as in a rescue shell, it flushes and pulls the plug
 #   vm stop            pulls the plug, and with it goes everything that changed in it
 #   vm disk NAME SIZE  plugs a blank disk into the running machine, as udev sees a new device
 #   vm unplug NAME     pulls it out again
@@ -106,7 +113,6 @@ start() {
   mem=$3
   cpus=$4
   shift 4
-  set -- "$@"
   fw=
   if [ "$firmware" = uefi ]; then
     [ -s $D/vars.fd ] || cp /usr/share/OVMF/OVMF_VARS_4M.fd $D/vars.fd
@@ -130,7 +136,8 @@ start() {
     -device pcie-root-port,id=rp1,chassis=1,slot=1 -device pcie-root-port,id=rp2,chassis=2,slot=2 \
     -device pcie-root-port,id=rp3,chassis=3,slot=3 -device pcie-root-port,id=rp4,chassis=4,slot=4 \
     $disks \
-    -netdev "user,id=n0,restrict=${NETWORK:-on},hostfwd=tcp:127.0.0.1:$PORT-:22" -device virtio-net-pci,netdev=n0 \
+    -netdev "user,id=n0,restrict=${NETWORK:-on},hostfwd=tcp:127.0.0.1:$PORT-:22${PXE:+,tftp=$PXE,bootfile=pxelinux.0}" \
+    -device virtio-net-pci,netdev=n0 \
     -display none -vga none \
     -chardev "socket,id=ser0,path=$R/serial.sock,server=on,wait=off,logfile=$R/console.log" -serial chardev:ser0 \
     -monitor "unix:$R/monitor.sock,server=on,wait=off" \
@@ -147,6 +154,8 @@ boot() {
   kernel=
   initrd=
   append=
+  cdrom=
+  pxe=
   new=
   while [ $# -gt 0 ]; do
     case $1 in
@@ -157,6 +166,8 @@ boot() {
       --kernel) kernel=$2; shift ;;
       --initrd) initrd=$2; shift ;;
       --append) append=$2; shift ;;
+      --cdrom) cdrom=$2; shift ;;
+      --pxe) pxe=$2; shift ;;
       --image) image=$2; shift ;;
       --memory) mem=$2; shift ;;
       --cpus) cpus=$2; shift ;;
@@ -197,14 +208,21 @@ boot() {
       echo "$name $bus" >>$D/disks
     fi
   done
+  # --append alone is the image's own kernel, which prepare keeps a copy of: a boot with words typed
+  # at GRUB's menu, without a menu to type at
+  if [ -z "$kernel" ] && [ -n "$append" ]; then
+    kernel=$V/$image.vmlinuz
+    initrd=$V/$image.initrd
+  fi
+  set --
   if [ -n "$kernel" ]; then
     set -- -kernel "$kernel"
     [ -z "$initrd" ] || set -- "$@" -initrd "$initrd"
     set -- "$@" -append "${append:-root=/dev/vda1 console=ttyS0 ro}"
-  else
-    set --
   fi
-  start "$image" "$firmware" "$mem" "$cpus" "$@" || {
+  [ -z "$cdrom" ] || set -- "$@" -cdrom "$cdrom" -boot d
+  [ -z "$pxe" ] || set -- "$@" -boot n
+  PXE=$pxe start "$image" "$firmware" "$mem" "$cpus" "$@" || {
     echo "vm: QEMU did not start" >&2
     exit 1
   }
@@ -266,6 +284,17 @@ prepare() {
   fi
   mv $D/root.qcow2 "$base"
   rm -rf "${D:?}"/*
+  # the second boot proves the disk works with no seed and no network, and copies out its kernel for
+  # vm boot --append
+  qemu-img create -q -f qcow2 -F qcow2 -b "$base" $D/root.qcow2
+  start "$image" bios 2048 2 || return 1
+  wait_ssh || return 1
+  # shellcheck disable=SC2016
+  $SSH learner@127.0.0.1 'sudo -n cat "/boot/vmlinuz-$(uname -r)"' >$V/"$image".vmlinuz || return 1
+  # shellcheck disable=SC2016
+  $SSH learner@127.0.0.1 'sudo -n cat "/boot/initrd.img-$(uname -r)" 2>/dev/null || sudo -n cat "/boot/initramfs-$(uname -r).img"' >$V/"$image".initrd || return 1
+  kill_qemu
+  rm -rf "${D:?}"/*
 }
 
 case ${1:-} in
@@ -292,6 +321,10 @@ case ${1:-} in
     echo "The serial console. Press Enter for a prompt, and Ctrl-] to leave it running."
     exec socat -,raw,echo=0,escape=0x1d UNIX-CONNECT:$R/serial.sock
     ;;
+  type)
+    shift
+    printf '%s\r' "$*" | socat - UNIX-CONNECT:$R/serial.sock
+    ;;
   reboot)
     qemu_pid >/dev/null || {
       boot
@@ -310,6 +343,11 @@ case ${1:-} in
     ;;
   shutdown)
     qemu_pid >/dev/null || exit 0
+    # QEMU flushes its disks on the signal kill_qemu sends, so the disks keep what was written
+    if ! ssh_up; then
+      kill_qemu
+      exit 0
+    fi
     $SSH -o BatchMode=yes learner@127.0.0.1 sudo -n systemctl poweroff
     for _ in $(seq 240); do
       qemu_pid >/dev/null || exit 0
@@ -365,7 +403,7 @@ case ${1:-} in
     prepare "${2:-ubuntu}"
     ;;
   *)
-    echo "usage: vm [boot|run COMMAND|log|console|reboot|shutdown|stop|disk NAME SIZE|unplug NAME|monitor COMMAND]" >&2
+    echo "usage: vm [boot|run COMMAND|log|console|type TEXT|reboot|shutdown|stop|disk NAME SIZE|unplug NAME|monitor COMMAND]" >&2
     exit 2
     ;;
 esac
