@@ -1,0 +1,462 @@
+id: inside-a-process-exam
+title: "[[inside-a-process]] exam: Inside a process"
+intro: |
+  The practical part asks you to find what a program is failing to open, get a missing library found, and pick out the thread and the memory behind a running program's numbers.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-strace-line
+    question: 'A trace holds `openat(AT_FDCWD, "/etc/app.conf", O_RDONLY) = -1 ENOENT (No such file or directory)`. What happened?'
+    options:
+      - text: 'The program asked for that file, and the call failed because the file is not there'
+        correct: true
+      - 'The file opened as descriptor 1, with a warning'
+      - '`strace` could not read the file, so it printed an error of its own'
+      - 'The program crashed at that line'
+    explain: 'After the `=` is the return value, and `-1` with a name is a failed call with its error. The program goes on running, and it may have tried the next place, so a failed call is not a crash.'
+  - id: e-strace-read0
+    question: 'What does `read(3, "", 262144) = 0` tell `cat`?'
+    options:
+      - 'The read failed, and `cat` should report an error'
+      - 'The file is 262144 bytes long'
+      - text: 'It has reached the end of the file, so it can stop'
+        correct: true
+      - 'Descriptor 3 was closed by another process'
+    explain: 'A read that returns 0 is the end of a file. A failed read would return `-1` with an error, and 262144 is only the size of the buffer offered.'
+  - id: e-strace-lc
+    question: 'Why does `LC_ALL=C strace cat /etc/hostname` print far fewer lines in this course''s terminal than `strace cat /etc/hostname`?'
+    options:
+      - 'It tells `strace` to trace fewer calls'
+      - text: 'With the plain locale, `cat` has no language files to look for'
+        correct: true
+      - 'It makes `cat` read the file in one call'
+      - 'It turns off the dynamic linker'
+    explain: 'The terminal sets `LANG=C.UTF-8`, so a program that calls `setlocale` opens its language files. `LC_ALL=C` applies to that one command, and the calls to load the libraries are still there.'
+  - id: e-strace-c
+    question: 'What does `strace -c` give you that a plain `strace` does not?'
+    options:
+      - 'The contents of every string in full'
+      - 'A trace of the child processes too'
+      - 'One file per process'
+      - text: 'A table of how many times each call ran, how many failed, and the time they took'
+        correct: true
+    explain: '`-c` replaces the trace with a summary, printed when the program ends. `-f` follows children and `-ff -o` writes a file per process.'
+  - id: e-strace-f
+    question: 'A shell script starts `grep`, and `strace ./script.sh` shows no `grep` activity. What do you add?'
+    options:
+      - '`-y`'
+      - text: '`-f`'
+        correct: true
+      - '`-T`'
+      - '`-s 200`'
+    explain: 'Without `-f`, only the first process is traced, and `grep` is a child of the script. `-y` shows the paths behind descriptors and `-T` the time in each call.'
+  - id: e-fd-numbers
+    question: 'In `lsof -p PID`, a line has `FD` of `3w`. What does that say?'
+    options:
+      - 'The process has three writers on this file'
+      - 'The file has been written three times'
+      - 'It is the third line for this process'
+      - text: 'Descriptor 3 is open for writing'
+        correct: true
+    explain: 'A number with a letter is a descriptor and its mode: `r`, `w` or `u` for both. Names such as `cwd`, `txt` and `mem` are things it holds without a descriptor.'
+  - id: e-deleted
+    question: 'A log file is deleted, and `df` shows no more free space. `lsof +L1` lists it. Why?'
+    options:
+      - text: 'A process still holds the file open, and its blocks are not freed until the last descriptor closes'
+        correct: true
+      - '`df` updates once an hour'
+      - 'Deleted files stay in a trash folder for a while'
+      - 'The file system needs a `sync` first'
+    explain: 'Deleting removes the name. The data stays while any process holds it, which is what `+L1` finds: open files with no links. Restarting that process, or truncating through `/proc`, frees it.'
+  - id: e-rescue
+    question: 'A deleted file is still held by process 900 as descriptor 5. How can you copy its contents back?'
+    options:
+      - '`undelete 900 5`'
+      - text: '`cp /proc/900/fd/5 restored.txt`'
+        correct: true
+      - '`lsof -p 900 > restored.txt`'
+      - '`fuser -k 900`'
+    explain: 'The link in `/proc/PID/fd` can be read through, even when the name has gone. `lsof` only lists the file, and `fuser -k` kills what holds it, which would lose the data.'
+  - id: e-umount-busy
+    question: '`umount /mnt/data` says `target is busy`. Which command says what is using it, without changing anything?'
+    options:
+      - '`fuser -km /mnt/data`'
+      - '`mount -o remount /mnt/data`'
+      - text: '`fuser -vm /mnt/data`'
+        correct: true
+      - '`umount -f /mnt/data`'
+    explain: '`-v` lists who holds the mount, and `-m` means anything on that filesystem. Adding `-k` kills those processes, which is the next step and not a look.'
+  - id: e-vsz-rss
+    question: 'A process shows a `VSZ` of 4 GB and an `RSS` of 30 MB. What is the fairest reading?'
+    options:
+      - 'It is using 4 GB of the machine''s memory'
+      - 'It has swapped out 3.97 GB'
+      - 'The numbers are wrong'
+      - text: 'It has asked for 4 GB of addresses, and 30 MB of pages are in memory now'
+        correct: true
+    explain: '`VSZ` counts address space, much of which may never be touched. `RSS` counts pages in memory, shared ones included. Nothing here says anything was swapped.'
+  - id: e-rss-shared
+    question: 'Ten processes each report an `RSS` of 100 MB, nearly all of it the same library. What does that say about their total?'
+    options:
+      - 'They use exactly 1 GB'
+      - text: 'They use far less than 1 GB, since each counts the shared pages in full; `Pss` shares them out'
+        correct: true
+      - 'They use 100 MB each, and no pages can be shared between processes'
+      - 'They use 100 MB in total, always'
+    explain: '`RSS` counts a shared page in every process that maps it, so summing it overstates. `Pss` divides each shared page by the number of processes using it.'
+  - id: e-private-dirty
+    question: 'To say which memory would be given back if this one process ended, which reading is best?'
+    options:
+      - '`VSZ`'
+      - '`RSS`'
+      - text: '`Private_Dirty`, from `/proc/PID/smaps_rollup`'
+        correct: true
+      - 'The size of the program file'
+    explain: 'Private dirty pages belong to this process alone and have no file behind them. `RSS` counts pages other processes also hold, and `VSZ` counts addresses with no pages at all.'
+  - id: e-ldd-notfound
+    question: '`ldd ./tool` prints `libacme.so.1 => not found`. The file `./libacme.so.1` is in the same folder. Why does it fail?'
+    options:
+      - text: 'The current folder is not among the places the dynamic linker searches'
+        correct: true
+      - 'The library is the wrong version'
+      - 'The library is not executable'
+      - '`ldd` can only see system libraries'
+    explain: 'The linker follows its search order, and the current folder is not in it. `LD_LIBRARY_PATH=. ./tool` adds it for one run, and nothing says the version is wrong.'
+  - id: e-names
+    question: 'Which name of a library is stored in a program''s `NEEDED` entry?'
+    options:
+      - 'The real name, `libgreet.so.1.0`'
+      - text: 'The soname, `libgreet.so.1`'
+        correct: true
+      - 'The link name, `libgreet.so`'
+      - 'The full path, `/usr/lib/libgreet.so.1`'
+    explain: 'A program asks for the soname, so a minor upgrade can move the link. The link name is for the compiler only, and `NEEDED` holds no folders.'
+  - id: e-order
+    question: 'In which order does the dynamic linker look?'
+    options:
+      - text: '`LD_LIBRARY_PATH`, then `RUNPATH`, then `/etc/ld.so.cache`, then the default folders'
+        correct: true
+      - '`/etc/ld.so.cache`, then `RUNPATH`, then `LD_LIBRARY_PATH`'
+      - 'The current folder, then `LD_LIBRARY_PATH`, then `/lib`'
+      - '`RUNPATH`, then `LD_LIBRARY_PATH`, then `/lib`, then the cache'
+    explain: 'Whoever runs a program can override what it was built with, which is why `LD_LIBRARY_PATH` comes before `RUNPATH`. The older `RPATH` is the exception, coming first of all.'
+  - id: e-ldconfig
+    question: 'You add `/opt/acme/lib` in a file in `/etc/ld.so.conf.d`, and the program still cannot find the library. What is missing?'
+    options:
+      - 'A restart of the machine'
+      - 'Setting `LD_LIBRARY_PATH` in `/etc/profile`'
+      - text: 'Running `ldconfig`, since the linker reads the cache and not the configuration'
+        correct: true
+      - 'A link in `/usr/bin`'
+    explain: 'The configuration only says what `ldconfig` should scan. Until it runs, `/etc/ld.so.cache` knows nothing about the new folder.'
+  - id: e-ldd-safe
+    question: 'Why use `objdump -p` or `readelf -d` rather than `ldd` on a program you do not trust?'
+    options:
+      - 'They are faster'
+      - 'They show the whole tree of libraries'
+      - 'They work on stripped files, and `ldd` does not'
+      - text: '`ldd` may run the program to find the answer, and these only read the file'
+        correct: true
+    explain: 'The man page warns about it. `ldd` does show the whole tree, which is its advantage, and `readelf -d` shows only the direct needs.'
+  - id: e-nm
+    question: '`nm -D main` prints `U greeting`. What does the `U` mean?'
+    options:
+      - 'The function is unused'
+      - text: 'It is undefined here, so another library has to supply it'
+        correct: true
+      - 'It is user code'
+      - 'It is a function that cannot be overridden'
+    explain: '`U` is an undefined symbol, a need. A `T` is one in the text section, and that is how the library supplying it shows up.'
+  - id: e-fifo
+    question: 'A script runs `echo done > status`, where `status` is a named pipe, and hangs. What is it waiting for?'
+    options:
+      - 'The pipe''s buffer to empty'
+      - 'The disk to have space'
+      - text: 'Something to open the pipe for reading'
+        correct: true
+      - 'A lock held by another writer'
+    explain: 'Opening a FIFO waits for the other end, so the hang comes before a byte is written. `cat status` in another terminal lets it through.'
+  - id: e-unix-socket
+    question: 'What decides who may connect to a Unix socket such as `/run/app.sock`?'
+    options:
+      - 'A firewall rule on the socket''s port'
+      - 'The server''s `listen` backlog'
+      - 'Nothing: any process on the machine may connect'
+      - text: 'The permissions on the socket file'
+        correct: true
+    explain: 'A Unix socket has a path, so the file''s mode and owner decide, which is how `docker.sock` is limited to a group. It has no port for a firewall to act on.'
+  - id: e-nattch
+    question: '`ipcs -m` lists a 2 GB segment with `nattch` of 0. What is true of it?'
+    options:
+      - text: 'Nothing has it mapped, and it holds its memory until someone removes it'
+        correct: true
+      - 'It takes no memory while nothing is attached'
+      - 'It will be removed the next time anything runs `ipcs`'
+      - 'It belongs to the kernel, and cannot be removed'
+    explain: 'System V objects outlast the process that made them, which is how a crashed database leaks a segment. `ipcrm -m ID` frees it.'
+  - id: e-threads-shared
+    question: 'Which of these does each thread in a process have of its own?'
+    options:
+      - 'Its open file descriptors'
+      - 'Its heap'
+      - text: 'Its stack'
+        correct: true
+      - 'Its current directory'
+    explain: 'Threads share the address space, the descriptors and the current directory. In `team`, the global had one address and each local variable a different one, because each thread has its own stack.'
+  - id: e-tgid
+    question: 'In `/proc/8000/task/8003/status`, `Tgid` is 8000 and `Pid` is 8003. What is 8003?'
+    options:
+      - 'The process''s parent'
+      - text: 'A thread in process 8000'
+        correct: true
+      - 'A separate process that shares no memory'
+      - 'The number of threads'
+    explain: 'The kernel''s `Pid` is a thread''s own ID, and its `Tgid` is what you call the PID. The parent is `PPid`, on another line.'
+  - id: e-race
+    question: 'Four threads each run `total++` a million times with no lock, and the answer is around 1500000. What happened?'
+    options:
+      - 'The kernel stopped some of the threads early'
+      - 'Each thread had its own copy of `total`, and they were never added'
+      - text: 'Two threads read the same value and wrote the same answer, so additions were lost'
+        correct: true
+      - 'The counter overflowed'
+    explain: 'The addition is a read, an add and a write. Own copies would leave the shared one at 0, and a mutex around the addition makes the answer right.'
+  - id: e-139
+    question: 'A program exits with status 139. What ended it?'
+    options:
+      - text: 'A segmentation fault: 139 is 128 plus signal 11'
+        correct: true
+      - 'It called `exit(139)` because a file was missing'
+      - 'It ran out of memory'
+      - 'A user pressed Ctrl-C'
+    explain: 'A status above 128 is 128 plus the signal that ended it, and 11 is `SEGV`. Ctrl-C sends `INT`, signal 2, which gives 130.'
+  - id: e-no-core
+    question: '`./crash` prints `Segmentation fault` and there is no `(core dumped)`, on a machine where `core_pattern` is `core`. What is the first thing to check?'
+    options:
+      - 'Whether `gdb` is installed'
+      - 'The size of the program file'
+      - text: '`ulimit -c`, which is often 0'
+        correct: true
+      - 'The kernel''s version'
+    explain: 'A limit of 0 means no core at all. `gdb` reads a core and has no part in writing one, and `ulimit -c unlimited` raises the limit for this shell.'
+  - id: e-pipe-pattern
+    question: 'What does a `core_pattern` that starts with `|` mean?'
+    options:
+      - 'Cores are written beside the program, compressed'
+      - text: 'The kernel gives each core to the program named, instead of writing a file'
+        correct: true
+      - 'Core dumps are turned off'
+      - 'Cores are written over a network'
+    explain: 'That is how `systemd-coredump` and Apport get them, and it is why there is no `core` file to find. `coredumpctl list` is where to look.'
+  - id: e-bt
+    question: '`bt` prints `#0 total (r=0x0) at crash.c:4`, `#1 report (r=0x0) at crash.c:5`, `#2 main () at crash.c:10`. Where was the bad value noticed, and where should you read next?'
+    options:
+      - 'In `main`, and you should stop there'
+      - text: 'In `total`, and you should read upward through its callers to find where the null came from'
+        correct: true
+      - 'In `total`, and the bug has to be in that function'
+      - 'In `report`, because that is the middle frame'
+    explain: 'Frame 0 is where the signal happened. `r` was passed in as null, so the first line to notice is not the line that caused it.'
+  - id: e-kcmd-strace-o
+    kind: command
+    question: 'Trace `./app`, writing the trace to `app.trace`, showing only `openat` calls.'
+    accept:
+      - 'strace -o app.trace -e trace=openat ./app'
+    pattern: '^strace (-o ?app\.trace -e ?(trace=)?openat|-e ?(trace=)?openat -o ?app\.trace) \./app$'
+    explain: '`-o` sends the trace to a file, and `-e trace=` keeps only the calls named.'
+  - id: e-kcmd-ldd
+    kind: command
+    question: 'List the libraries `/usr/bin/ls` needs, and where each comes from.'
+    accept:
+      - 'ldd /usr/bin/ls'
+    pattern: '^ldd /usr/bin/ls$'
+    explain: '`ldd` prints the whole tree and which file answers each name.'
+  - id: e-kcmd-readelf
+    kind: command
+    question: 'Show the dynamic section of `./main`, which holds its `NEEDED` entries.'
+    accept:
+      - 'readelf -d ./main'
+      - 'readelf -d main'
+    pattern: '^readelf (-d|--dynamic) (\./)?main$'
+    explain: '`readelf -d` reads the file without running it.'
+  - id: e-kcmd-ldconfig-p
+    kind: command
+    question: 'Print the dynamic linker''s cache.'
+    accept:
+      - 'ldconfig -p'
+    pattern: '^(/sbin/)?ldconfig (-p|--print-cache)$'
+    explain: '`-p` prints what the cache holds. With no options, `ldconfig` rebuilds it, which needs root.'
+  - id: e-kcmd-lsof-port
+    kind: command
+    question: 'Show which process is listening on TCP port 8080, with `lsof`.'
+    accept:
+      - 'lsof -i :8080'
+      - 'lsof -iTCP:8080'
+    pattern: '^(sudo )?lsof (-nP )?-i ?(TCP)?:8080( -sTCP:LISTEN)?$'
+    explain: '`-i` selects network files, and `:8080` a port.'
+  - id: e-kcmd-pmap
+    kind: command
+    question: 'Print the memory map of process 900 with its sizes, one line per mapping, using a command built for it.'
+    accept:
+      - 'pmap 900'
+      - 'pmap -x 900'
+    pattern: '^pmap( -x)? 900$'
+    explain: '`pmap` reads `/proc/900/maps` and adds the sizes.'
+  - id: e-kcmd-mkfifo
+    kind: command
+    question: 'Make a named pipe called `queue` in the current folder.'
+    accept:
+      - 'mkfifo queue'
+    pattern: '^mkfifo (\./)?queue$'
+    explain: '`mkfifo` makes one, and `ls -l` shows it with a `p`.'
+  - id: e-kcmd-ipcrm
+    kind: command
+    question: 'Remove the System V shared memory segment whose ID is 7.'
+    accept:
+      - 'ipcrm -m 7'
+    pattern: '^ipcrm (-m ?7|--shmem-id[ =]7)$'
+    explain: '`-m` takes a segment''s ID, and `-s` and `-q` do the same for semaphores and queues.'
+  - id: e-kcmd-ps-l
+    kind: command
+    question: 'List the threads of process 900 with `ps`, one line per thread.'
+    accept:
+      - 'ps -L -p 900'
+      - 'ps -T -p 900'
+    pattern: '^ps (-L|-T)( -o \S+)? (-p ?)?900$'
+    explain: '`-L` and `-T` give a line per thread, with its ID in `LWP` or `SPID`.'
+  - id: e-kcmd-gstack
+    kind: command
+    question: 'Print the stack of every thread in process 900, without stopping it for long.'
+    accept:
+      - 'gstack 900'
+    pattern: '^(sudo )?gstack 900$'
+    explain: '`gstack` attaches with `gdb` for a moment, prints each stack, and detaches.'
+  - id: e-kcmd-ulimit
+    kind: command
+    question: 'Allow core files of any size for this shell and what it starts.'
+    accept:
+      - 'ulimit -c unlimited'
+    pattern: '^ulimit -c unlimited$'
+    explain: 'The limit belongs to a shell and its children, so it does not reach other terminals or services.'
+  - id: e-kcmd-gcore
+    kind: command
+    question: 'Write a core of running process 900, to a file whose name starts with `snap`, without ending it.'
+    accept:
+      - 'gcore -o snap 900'
+    pattern: '^(sudo )?gcore -o ?snap 900$'
+    explain: '`gcore` attaches, writes `snap.900` and detaches, and the process carries on.'
+
+practical:
+  tasks:
+    - id: p-trace-config
+      title: 'Find the file it wants, and give it one'
+      goal: |
+        `/home/learner/lab/exam-trace/loader` prints `cannot start` and exits. It is looking for a configuration file, and does not say which. Create that file, empty, so that the program prints `started`, and save what it prints to `/home/learner/lab/exam-trace/started.txt`.
+      hints:
+        - 'Trace it, keep only the calls that open files, and read the last ones.'
+        - 'A failed open ends in `ENOENT`.'
+        - 'Folders may need making too.'
+      folder: /home/learner/lab/exam-trace
+      setup: |
+        [ -d /home/learner/lab/exam-trace ] || {
+          mkdir -p /home/learner/lab/exam-trace
+          cd /home/learner/lab/exam-trace
+          printf '%s\n' '#include <stdio.h>' 'int main(void) { FILE *f = fopen("conf/loader.ini", "r"); if (!f) { puts("cannot start"); return 1; } puts("started"); return 0; }' > loader.c
+          gcc -o loader loader.c
+          rm loader.c
+        }
+      checks:
+        - name: started.txt holds what the program prints
+          run: cat /home/learner/lab/exam-trace/started.txt 2>&1
+          expect: started
+        - name: the file it wants exists
+          run: test -e /home/learner/lab/exam-trace/started.txt && test -f /home/learner/lab/exam-trace/conf/loader.ini && echo yes
+          expect: "yes"
+      solution: |
+        cd ~/lab/exam-trace
+        strace -e trace=openat ./loader 2>&1 | grep ENOENT
+        mkdir -p conf
+        touch conf/loader.ini
+        ./loader > started.txt
+        cat started.txt
+    - id: p-library
+      title: 'A program built with a broken promise'
+      goal: |
+        `/home/learner/lab/exam-lib/app` will not start, because it cannot find a library. A copy of that library is somewhere under `/home/learner/lab/exam-lib/kept`. Without moving or copying anything, run the program and save what it prints to `/home/learner/lab/exam-lib/app.out`. Then write the library's soname, alone, to `/home/learner/lab/exam-lib/soname.txt`.
+      hints:
+        - '`ldd` says which name is missing.'
+        - '`find` will locate a file by that name.'
+        - 'A variable set in front of a command lasts for that command.'
+      folder: /home/learner/lab/exam-lib
+      setup: |
+        [ -d /home/learner/lab/exam-lib ] || {
+          mkdir -p /home/learner/lab/exam-lib/kept/2024/lib
+          cd /home/learner/lab/exam-lib
+          printf '%s\n' 'const char *tag(void) { return "kept build 88"; }' > t.c
+          printf '%s\n' '#include <stdio.h>' 'const char *tag(void);' 'int main(void) { puts(tag()); return 0; }' > m.c
+          gcc -shared -fPIC -Wl,-soname,libtag.so.4 -o kept/2024/lib/libtag.so.4 t.c
+          gcc -o app m.c -Lkept/2024/lib -l:libtag.so.4
+          rm t.c m.c
+        }
+      checks:
+        - name: app.out holds what the program prints
+          run: cat /home/learner/lab/exam-lib/app.out 2>&1
+          expect: kept build 88
+        - name: soname.txt holds the soname
+          run: cat /home/learner/lab/exam-lib/soname.txt 2>&1
+          expect: libtag.so.4
+        - name: the library has not moved
+          run: test -e /home/learner/lab/exam-lib/app.out && ls /home/learner/lab/exam-lib/kept/2024/lib
+          expect: libtag.so.4
+      solution: |
+        cd ~/lab/exam-lib
+        ldd app
+        find kept -name 'libtag*'
+        LD_LIBRARY_PATH=kept/2024/lib ./app > app.out
+        readelf -d kept/2024/lib/libtag.so.4 | grep SONAME | sed -n 's/.*\[\(.*\)\]/\1/p' > soname.txt
+        cat app.out soname.txt
+    - id: p-engine
+      title: 'Read a running program'
+      goal: |
+        `engine` is running from `/home/learner/lab/exam-engine`. One of its threads uses the CPU, and it holds a file open that has been deleted. Write the ID of the busy thread to `/home/learner/lab/exam-engine/thread.txt`, how many threads it has to `/home/learner/lab/exam-engine/count.txt`, and the deleted file's contents to `/home/learner/lab/exam-engine/held.txt`. Leave `engine` running.
+      hints:
+        - '`ps -L` has a column for a thread''s CPU if you ask for it.'
+        - '`lsof +L1` lists open files that have no name left.'
+        - 'A descriptor in `/proc/PID/fd` can be read through.'
+      folder: /home/learner/lab/exam-engine
+      setup: |
+        [ -d /home/learner/lab/exam-engine ] || {
+          mkdir -p /home/learner/lab/exam-engine
+          cd /home/learner/lab/exam-engine
+          printf '%s\n' 'state: warm' > .held
+          printf '%s\n' '#include <fcntl.h>' '#include <pthread.h>' '#include <unistd.h>' 'void *idle(void *a) { pause(); return a; }' 'void *busy(void *a) { for (;;) ; return a; }' 'int main(void) { pthread_t t; alarm(1800); open(".held", O_RDONLY); unlink(".held"); for (int i = 0; i < 2; i++) pthread_create(&t, NULL, idle, NULL); pthread_create(&t, NULL, busy, NULL); pause(); return 0; }' > engine.c
+          gcc -pthread -o engine engine.c
+          setsid -f ./engine < /dev/null > /dev/null 2>&1
+          for i in $(seq 50); do [ "$(ps -o nlwp= -C engine 2>/dev/null | tr -d ' ')" = "4" ] && break; sleep 0.1; done
+        }
+      checks:
+        - name: thread.txt names the busy thread
+          run: |
+            g=$(tr -d ' \n' < /home/learner/lab/exam-engine/thread.txt 2>/dev/null)
+            w=$(ps -L -o lwp=,pcpu= -C engine | sort -k2 -n | tail -n 1 | awk '{ print $1 }')
+            if [ -n "$w" ] && [ "$g" = "$w" ]; then echo right; else echo "thread.txt says ${g:-nothing}"; fi
+          expect: right
+        - name: count.txt holds the thread count
+          run: tr -d ' ' < /home/learner/lab/exam-engine/count.txt 2>&1
+          expect: "4"
+        - name: held.txt holds the deleted file's contents
+          run: cat /home/learner/lab/exam-engine/held.txt 2>&1
+          expect: "state: warm"
+        - name: engine is still running
+          run: test -e /home/learner/lab/exam-engine/held.txt && pgrep -c -u learner -x engine
+          expect: "1"
+      solution: |
+        cd ~/lab/exam-engine
+        pid=$(pgrep -x engine)
+        ps -L -o lwp=,pcpu= -p $pid | sort -k2 -n | tail -n 1 | awk '{ print $1 }' > thread.txt
+        ps -o nlwp= -p $pid | tr -d ' ' > count.txt
+        lsof -a -p $pid +L1
+        cp /proc/$pid/fd/3 held.txt
+        cat thread.txt count.txt held.txt

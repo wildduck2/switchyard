@@ -381,6 +381,7 @@ modules:
     part: "The system"
     title: "Inside a process"
     outcome: "Look inside a running program: its system calls, files, memory, libraries and threads."
+    sandbox: { addons: [linux-system, linux-lab] }
     lessons:
       - id: system-calls-with-strace
         title: "System calls with strace"
