@@ -62,3 +62,5 @@ strace
 util-linux-extra
 fdisk
 lsof
+rfkill
+wireless-regdb
