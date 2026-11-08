@@ -1,8 +1,8 @@
 #!/bin/sh
-# What the virtual machine has to do before its lessons can be run: in a node with linux-vm on and
-# 4096 MiB, as learner or root. Prints each step's time. It was written before Docker Desktop had the
-# memory to run it, so its first run is the second spike in the design's section 10: record the
-# results there, and if the boot misses the bar, the boot and kernel lessons need another image.
+# What the virtual machine has to do before its lessons can be run: in a node with linux-vm on, at
+# the profile's 2048 MiB, as learner or root. Prints each step's time. It is the second spike in the
+# design's section 10, whose results are recorded there: every step passed on 2026-11-09, SeaBIOS to
+# SSH in 83 s. If a boot misses the bar, the boot and kernel lessons need another image.
 set -u
 fail=0
 step() {

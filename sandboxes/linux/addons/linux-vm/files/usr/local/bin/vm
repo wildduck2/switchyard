@@ -63,7 +63,10 @@ qemu_pid() {
   echo "$p"
 }
 
-ssh_up() { $SSH -o BatchMode=yes learner@127.0.0.1 true 2>/dev/null; }
+# a probe, which gives up on a connection that stops answering: one made just before a reboot
+# otherwise hangs on the old guest for minutes, as QEMU's network never resets it
+PROBE="$SSH -o BatchMode=yes -o ServerAliveInterval=2 -o ServerAliveCountMax=3"
+ssh_up() { $PROBE learner@127.0.0.1 true 2>/dev/null; }
 
 # until it answers SSH, or says why on its way out
 wait_ssh() {
@@ -126,18 +129,21 @@ start() {
     done <$D/disks
   fi
   # TCG's code cache defaults to a gigabyte; a quarter of that fits beside the guest in the node's
-  # 4096 MiB. Four empty PCIe ports are what vm disk plugs into. restrict=on gives the guest no way
-  # out but the forwarded SSH port, and prepare is the only boot that has the network
+  # 2048 MiB. Four empty PCIe ports are what vm disk plugs into. restrict=on gives the guest no way
+  # out but the forwarded SSH port, and prepare is the only boot that has the network. The root disk
+  # has a boot index, or the firmware tries an empty SATA or NVMe disk first and stops there; a CD
+  # or a network boot gets index 0 ahead of it
   # shellcheck disable=SC2086
   qemu-system-x86_64 -name vm -machine q35 -accel tcg,tb-size=256 -cpu max -m "$mem" -smp "$cpus" \
     $fw \
-    -drive file=$D/root.qcow2,format=qcow2,if=virtio,cache=unsafe,discard=unmap \
+    -drive file=$D/root.qcow2,format=qcow2,if=none,id=root,cache=unsafe,discard=unmap \
+    -device virtio-blk-pci,drive=root,bootindex=1 \
     -device virtio-scsi-pci,id=scsi0 \
     -device pcie-root-port,id=rp1,chassis=1,slot=1 -device pcie-root-port,id=rp2,chassis=2,slot=2 \
     -device pcie-root-port,id=rp3,chassis=3,slot=3 -device pcie-root-port,id=rp4,chassis=4,slot=4 \
     $disks \
     -netdev "user,id=n0,restrict=${NETWORK:-on},hostfwd=tcp:127.0.0.1:$PORT-:22${PXE:+,tftp=$PXE,bootfile=pxelinux.0}" \
-    -device virtio-net-pci,netdev=n0 \
+    -device "virtio-net-pci,netdev=n0${PXE:+,bootindex=0}" \
     -device qemu-xhci,id=usb -device usb-kbd,bus=usb.0 \
     -display none -vga none \
     -chardev "socket,id=ser0,path=$R/serial.sock,server=on,wait=off,logfile=$R/console.log" -serial chardev:ser0 \
@@ -148,7 +154,7 @@ start() {
 
 boot() {
   firmware=
-  mem=2048
+  mem=1024
   cpus=2
   wait=1
   image=
@@ -221,8 +227,7 @@ boot() {
     [ -z "$initrd" ] || set -- "$@" -initrd "$initrd"
     set -- "$@" -append "${append:-root=/dev/vda1 console=ttyS0 ro}"
   fi
-  [ -z "$cdrom" ] || set -- "$@" -cdrom "$cdrom" -boot d
-  [ -z "$pxe" ] || set -- "$@" -boot n
+  [ -z "$cdrom" ] || set -- "$@" -drive "file=$cdrom,if=none,id=cd,media=cdrom,readonly=on" -device ide-cd,drive=cd,bootindex=0
   PXE=$pxe start "$image" "$firmware" "$mem" "$cpus" "$@" || {
     echo "vm: QEMU did not start" >&2
     exit 1
@@ -268,11 +273,11 @@ prepare() {
   # 16 GB is what the guest's root grows to, which cloud-init does on this boot; the file holds what
   # was written, not that
   qemu-img create -q -f qcow2 -F qcow2 -b $V/"$image".img $D/root.qcow2 16G
-  NETWORK=off start "$image" bios 2048 2 -drive "file=$D/seed.iso,format=raw,if=virtio,readonly=on" || return 1
-  end=$(($(date +%s) + 3600))
+  NETWORK=off start "$image" bios 1024 2 -drive "file=$D/seed.iso,format=raw,if=virtio,readonly=on" || return 1
+  end=$(($(date +%s) + 7200))
   while qemu_pid >/dev/null; do
     if [ "$(date +%s)" -ge "$end" ]; then
-      echo "vm: the first boot did not finish in an hour" >&2
+      echo "vm: the first boot did not finish in two hours" >&2
       kill_qemu
       return 1
     fi
@@ -288,7 +293,7 @@ prepare() {
   # the second boot proves the disk works with no seed and no network, and copies out its kernel for
   # vm boot --append
   qemu-img create -q -f qcow2 -F qcow2 -b "$base" $D/root.qcow2
-  start "$image" bios 2048 2 || return 1
+  start "$image" bios 1024 2 || return 1
   wait_ssh || return 1
   # shellcheck disable=SC2016
   $SSH learner@127.0.0.1 'sudo -n cat "/boot/vmlinuz-$(uname -r)"' >$V/"$image".vmlinuz || return 1
@@ -335,7 +340,7 @@ case ${1:-} in
     $SSH learner@127.0.0.1 sudo -n systemctl reboot
     end=$(($(date +%s) + 600))
     while [ "$(date +%s)" -lt "$end" ]; do
-      new=$($SSH -o BatchMode=yes learner@127.0.0.1 cat /proc/sys/kernel/random/boot_id 2>/dev/null) || new=
+      new=$($PROBE learner@127.0.0.1 cat /proc/sys/kernel/random/boot_id 2>/dev/null) || new=
       if [ -n "$new" ] && [ "$new" != "$old" ]; then exit 0; fi
       sleep 1
     done

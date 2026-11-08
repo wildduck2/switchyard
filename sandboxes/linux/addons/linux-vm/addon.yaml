@@ -5,8 +5,8 @@ description: >-
   Linux course's lessons that would otherwise reach every container on the node's kernel: booting,
   GRUB and the initramfs, modules and a kernel of your own, udev, partitions, LVM, RAID, LUKS, swap,
   quotas, iSCSI, the clock, auditd, AppArmor, kdump, perf and bpftrace. `vm` opens a shell in it as
-  the learner and `vm run` runs a command in it as root. It needs 4096 MiB in the node, which the
-  modules that use it ask for, and it is emulated, so it boots slowly and looks the same on every
+  the learner and `vm run` runs a command in it as root. Its guest has 1024 MiB, which fits in the
+  node's usual 2048, and it is emulated, so it boots slowly and looks the same on every
   host. Its first boot installs the guest's packages and takes minutes. About 2 GB on disk.
 install: |
   echo "Installing QEMU and the firmware"
@@ -34,5 +34,5 @@ reset: |
   # discards the overlay and the disks it added
   /usr/local/bin/vm stop
 files: files/
-# QEMU's guest takes 2048 MiB, its code cache 256 and the node's own processes the rest
-memory: 4096
+# no memory: of its own: the guest's 1024 MiB, its code cache of 256 and the node's own processes fit in
+# the profile's 2048, so a learner's Docker needs no more than it does for any other lesson

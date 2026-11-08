@@ -35,7 +35,7 @@ resources:
 
 ## This lesson's machine
 
-Filling memory on purpose would affect every program on a shared kernel, so this lesson runs in the virtual machine, which has its own kernel and 2 GiB of RAM. Commands run inside it, after typing `vm`:
+Filling memory on purpose would affect every program on a shared kernel, so this lesson runs in the virtual machine, which has its own kernel and 1 GiB of RAM. Commands run inside it, after typing `vm`:
 
 ```console runnable
 $ vm
@@ -51,7 +51,7 @@ $ uname -r
 ```console runnable
 $ free -h
                total        used        free      shared  buff/cache   available
-Mem:           1.9Gi       212Mi       1.4Gi       1.0Mi       412Mi       1.7Gi
+Mem:           954Mi       212Mi       590Mi       1.0Mi       152Mi       700Mi
 Swap:             0B          0B          0B
 ```
 
@@ -69,13 +69,13 @@ Read `available`. A healthy machine that's been up for a month has very little `
 So here's what makes people panic, and it's fine: read a large file, and watch `free` fall while `available` barely moves.
 
 ```console runnable
-$ dd if=/dev/zero of=/home/learner/big bs=1M count=600 status=none
+$ dd if=/dev/zero of=/home/learner/big bs=1M count=400 status=none
 
 $ cat /home/learner/big > /dev/null
 
 $ free -h | head -n 2
                total        used        free      shared  buff/cache   available
-Mem:           1.9Gi       218Mi       800Mi       1.0Mi       1.0Gi       1.7Gi
+Mem:           954Mi       218Mi       186Mi       1.0Mi       550Mi       698Mi
 ```
 
 Then ask the kernel to drop what it can, and see it come back. This is a test, not a fix; it just makes everything slower for a while as files get read again:
@@ -85,7 +85,7 @@ $ sync; echo 3 | sudo tee /proc/sys/vm/drop_caches > /dev/null
 
 $ free -h | head -n 2
                total        used        free      shared  buff/cache   available
-Mem:           1.9Gi       208Mi       1.6Gi       1.0Mi       190Mi       1.7Gi
+Mem:           954Mi       208Mi       686Mi       1.0Mi        60Mi       702Mi
 
 $ rm /home/learner/big
 ```
@@ -96,9 +96,9 @@ $ rm /home/learner/big
 
 ```console runnable
 $ sed -n 1,12p /proc/meminfo
-MemTotal:        2014304 kB
-MemFree:         1672124 kB
-MemAvailable:    1798212 kB
+MemTotal:         977868 kB
+MemFree:          636124 kB
+MemAvailable:     762212 kB
 Buffers:            8120 kB
 Cached:           172040 kB
 SwapCached:            0 kB
@@ -155,7 +155,7 @@ $ ps -eo rss,comm --sort=-rss | head -n 5
 
 Linux lets programs ask for more than exists, because most never use all they asked for. That is **overcommit**, and it mostly works. When it doesn't, and memory and swap have run out with something still asking, the kernel has no way to refuse: the page is already promised. So it picks a process and kills it. That's the **out-of-memory killer**.
 
-`tail` is the easy way to fill memory, as it buffers input while it looks for line ends and `/dev/zero` has none. The VM has 2 GiB and no swap, so it takes a few seconds:
+`tail` is the easy way to fill memory, as it buffers input while it looks for line ends and `/dev/zero` has none. The VM has 1 GiB and no swap, so it takes a few seconds:
 
 ```console runnable
 $ tail /dev/zero
@@ -171,7 +171,7 @@ $ echo $?
 $ sudo dmesg | grep -E 'invoked oom-killer|^.*oom-kill:|Out of memory' | cut -c 1-110
 [  612.118204] tail invoked oom-killer: gfp_mask=0x140cca(GFP_HIGHUSER_MOVABLE|__GFP_COMP), order=0, oom_scor
 [  612.120955] oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=/,mems_allowed=0,global_oom,task_me
-[  612.121340] Out of memory: Killed process 1422 (tail) total-vm:1912480kB, anon-rss:1794212kB, file-rss:1088
+[  612.121340] Out of memory: Killed process 1422 (tail) total-vm:868480kB, anon-rss:812212kB, file-rss:1088kB
 
 $ sudo dmesg | grep -A 8 'Tasks state' | cut -c 16-110 | head -n 7
 Tasks state (memory values in pages):

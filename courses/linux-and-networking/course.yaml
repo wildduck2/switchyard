@@ -495,7 +495,7 @@ modules:
     part: "The system"
     title: "Boot and recovery"
     outcome: "Follow a machine from power-on to login, change how it boots, and bring back one that does not."
-    sandbox: { addons: [linux-lab, linux-vm], memory: 4096 }
+    sandbox: { addons: [linux-lab, linux-vm] }
     lessons:
       - id: from-power-on-to-login
         title: "From power-on to login"
@@ -525,7 +525,7 @@ modules:
     part: "The system"
     title: "The kernel and hardware"
     outcome: "Find out what hardware a machine has, and inspect, configure, extend and build its kernel."
-    sandbox: { addons: [linux-lab, linux-system, linux-vm], memory: 4096 }
+    sandbox: { addons: [linux-lab, linux-system, linux-vm] }
     lessons:
       - id: the-kernel
         title: "The kernel"
@@ -555,7 +555,7 @@ modules:
     part: "The system"
     title: "Performance and capacity"
     outcome: "Find which resource a machine is short of, which process is using it, and when it will run out."
-    sandbox: { addons: [linux-lab, linux-system, linux-vm], memory: 4096 }
+    sandbox: { addons: [linux-lab, linux-system, linux-vm] }
     lessons:
       - id: load-and-pressure
         title: "Load and pressure"
@@ -585,7 +585,7 @@ modules:
     part: "The system"
     title: "Time, locales, printing and desktops"
     outcome: "Keep the clock right, speak the user's language, print, run graphical programs and remote desktops, and tell users what is happening to their machine."
-    sandbox: { addons: [linux-lab, linux-system, linux-vm], memory: 4096 }
+    sandbox: { addons: [linux-lab, linux-system, linux-vm] }
     lessons:
       - id: time-and-time-zones
         title: "Time and time zones"
@@ -614,7 +614,7 @@ modules:
     part: "Storage"
     title: "Disks and filesystems"
     outcome: "Lay out disks, create, mount, check and repair filesystems, and keep track of the space on them."
-    sandbox: { addons: [linux-vm], memory: 4096 }
+    sandbox: { addons: [linux-vm] }
     lessons:
       - id: planning-a-disk-layout
         title: "Planning a disk layout"
@@ -644,7 +644,7 @@ modules:
     part: "Storage"
     title: "Advanced storage"
     outcome: "Pool, grow, mirror, encrypt and share block storage with LVM, RAID, LUKS, Btrfs and iSCSI."
-    sandbox: { addons: [linux-vm], memory: 4096 }
+    sandbox: { addons: [linux-vm] }
     lessons:
       - id: lvm
         title: "LVM"
@@ -674,7 +674,7 @@ modules:
     part: "Storage"
     title: "Backup and recovery"
     outcome: "Back up files, filesystems and whole disks, and prove you can restore them."
-    sandbox: { addons: [linux-system, linux-vm], memory: 4096 }
+    sandbox: { addons: [linux-system, linux-vm] }
     lessons:
       - id: backup-strategies
         title: "Backup strategies"
@@ -703,7 +703,7 @@ modules:
     part: "Security"
     title: "System security"
     outcome: "Find a machine's weak points and close them with PAM, password policy, auditing, intrusion detection and mandatory access control."
-    sandbox: { addons: [linux-lab, linux-system, linux-vm], memory: 4096 }
+    sandbox: { addons: [linux-lab, linux-system, linux-vm] }
     lessons:
       - id: finding-risk
         title: "Finding risk"

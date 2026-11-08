@@ -262,15 +262,15 @@ An oops report tells you where, and sometimes that is not enough to tell you why
 4. The second kernel sees the first one's memory as a file, `/proc/vmcore`, and `makedumpfile` writes a compressed copy under `/var/crash`.
 5. It reboots.
 
-Installed already here, as `linux-crashdump` and `kdump-tools`. It needs a reboot to get its memory, and more memory than this machine's default, so stop and boot with more, and with the crash kernel's word:
+Installed already here, as `linux-crashdump` and `kdump-tools`. It needs a reboot to set its memory aside, so stop the machine and boot it again with the crash kernel's word. A quarter of this machine's 1 GiB is enough for the second kernel:
 
 ```console runnable
-$ vm stop; vm boot --memory 3072 --append 'root=LABEL=cloudimg-rootfs ro console=ttyS0 crashkernel=512M'
+$ vm stop; vm boot --append 'root=LABEL=cloudimg-rootfs ro console=ttyS0 crashkernel=256M'
 
 $ vm run 'grep -o "crashkernel=[^ ]*" /proc/cmdline; dmesg | grep -m 1 "crashkernel reserved\|Reserving" | cut -d"]" -f2- | cut -c1-70; cat /sys/kernel/kexec_crash_size'
-crashkernel=512M
- crashkernel reserved: 0x0000000062000000 - 0x0000000082000000 (512 MB)
-536870912
+crashkernel=256M
+ crashkernel reserved: 0x000000002f000000 - 0x000000003f000000 (256 MB)
+268435456
 
 $ vm run 'kdump-config show | grep -E "^(DUMP_MODE|USE_KDUMP|KDUMP_COREDIR|current state)"; grep -E "^(USE_KDUMP|KDUMP_COREDIR)" /etc/default/kdump-tools; kdump-config status'
 DUMP_MODE:              kdump

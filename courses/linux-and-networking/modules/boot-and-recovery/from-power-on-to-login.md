@@ -128,7 +128,7 @@ From the first line of the log, the kernel is on its own. It has one job at this
 ```console runnable
 $ vm run 'dmesg | grep -E "DMI:|CPU0: |Memory: |Unpack|Freeing initrd|Run /init|virtio_blk.*vda|EXT4-fs \(vda1\): mounted"'
 [    0.000000] DMI: QEMU Standard PC (Q35 + ICH9, 2009), BIOS 1.16.3-debian-1.16.3-2 04/01/2014
-[    0.180214] Memory: 1892104K/2096628K available (22528K kernel code, 4464K rwdata, 15708K rodata, 5124K init, 5672K bss, 204268K reserved, 0K cma-reserved)
+[    0.180214] Memory: 892104K/1048052K available (22528K kernel code, 4464K rwdata, 15708K rodata, 5124K init, 5672K bss, 155948K reserved, 0K cma-reserved)
 [    1.284931] CPU0: QEMU TCG CPU version 2.5+ (family: 0xf, model: 0x6b, stepping: 0x1)
 [    5.611845] Trying to unpack rootfs image as initramfs...
 [    9.230117] Freeing initrd memory: 72428K
@@ -140,7 +140,7 @@ $ vm run 'dmesg | grep -E "DMI:|CPU0: |Memory: |Unpack|Freeing initrd|Run /init|
 Read from the top, that is the whole story of the kernel's part:
 
 - `DMI:` is what the firmware says this machine is. Under a real PC this names your motherboard, and here it names QEMU.
-- `Memory:` is how much it found, out of the 2 GB this machine was given.
+- `Memory:` is how much it found, out of the 1 GB this machine was given.
 - `CPU0:` shows the emulated processor. `QEMU TCG` means no real CPU's features are behind it.
 - `Trying to unpack rootfs image as initramfs...` is the kernel unpacking the file GRUB loaded into a filesystem in memory.
 - `Freeing initrd memory` means the compressed copy is done with.

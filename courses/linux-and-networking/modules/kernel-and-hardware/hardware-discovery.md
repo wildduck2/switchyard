@@ -96,30 +96,30 @@ Read `CPU(s)` as sockets × cores × threads. Here it is 2 × 1 × 1. On a real 
 ```console runnable
 $ free -h
                total        used        free      shared  buff/cache   available
-Mem:           1.9Gi       281Mi       1.3Gi       1.1Mi       444Mi       1.6Gi
+Mem:           954Mi       281Mi       434Mi       1.1Mi       239Mi       631Mi
 Swap:             0B          0B          0B
 
 $ lsmem
 RANGE                                  SIZE  STATE REMOVABLE BLOCK
-0x0000000000000000-0x000000007fffffff    2G online       yes  0-15
+0x0000000000000000-0x000000003fffffff    1G online       yes   0-7
 
 Memory block size:       128M
-Total online memory:       2G
+Total online memory:       1G
 Total offline memory:      0B
 
 $ sed -n 1,5p /proc/meminfo
-MemTotal:        2014024 kB
-MemFree:         1356104 kB
-MemAvailable:    1669004 kB
+MemTotal:         977868 kB
+MemFree:          444104 kB
+MemAvailable:     646004 kB
 Buffers:           18868 kB
-Cached:           404112 kB
+Cached:           224112 kB
 ```
 
 `lsmem` shows the ranges the kernel can use, `/proc/meminfo` how they are being used, and the module on performance reads the rest of that file. The physical parts, from the firmware's own tables, come from `dmidecode`:
 
 ```console runnable
 $ sudo dmidecode -t memory | grep -E '^\s+(Size|Type|Speed):' | head -n 3
-	Size: 2 GB
+	Size: 1 GB
 	Type: RAM
 	Speed: Unknown
 
@@ -219,8 +219,8 @@ H/W path        Device  Class       Description
 /0/0                    memory      96KiB BIOS
 /0/400                  processor   QEMU TCG CPU version 2.5+
 /0/401                  processor   QEMU TCG CPU version 2.5+
-/0/1000                 memory      2GiB System Memory
-/0/1000/0               memory      2GiB DIMM RAM
+/0/1000                 memory      1GiB System Memory
+/0/1000/0               memory      1GiB DIMM RAM
 /0/100                  bridge      82G33/G31/P35/P31 Express DRAM Controller
 ```
 

@@ -44,7 +44,7 @@ $ vm boot --disk data:4G
 
 $ vm run 'swapon --show; free -h'
                total        used        free      shared  buff/cache   available
-Mem:           1.9Gi       287Mi       1.5Gi       1.1Mi       233Mi       1.6Gi
+Mem:           954Mi       287Mi       434Mi       1.1Mi       233Mi       625Mi
 Swap:             0B          0B          0B
 ```
 
@@ -144,10 +144,10 @@ NAME      TYPE      SIZE USED PRIO
 
 ## Watching it work
 
-Fill memory past what's free, and watch pages go out. `python3` is here to allocate 1.8 GiB and touch every page, on a machine with 1.9 GiB:
+Fill memory past what's free, and watch pages go out. `python3` is here to allocate 900 MiB and touch every page, on a machine with 954 MiB:
 
 ```console runnable
-$ vm run 'python3 -c "b = bytearray(1800 * 1024 * 1024); import time; time.sleep(3)" & sleep 6; swapon --show; wait'
+$ vm run 'python3 -c "b = bytearray(900 * 1024 * 1024); import time; time.sleep(3)" & sleep 6; swapon --show; wait'
 NAME      TYPE      SIZE USED PRIO
 /dev/vdb1 partition 512M 175M   10
 /dev/vdb2 partition 512M 175M   10

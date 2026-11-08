@@ -224,9 +224,10 @@ emulated with TCG because Docker Desktop offers no `/dev/kvm`. That is a deliber
 for identical output: BIOS and UEFI boots, GRUB's two flavours and the kernel's file names then
 look the same on an Apple Silicon Mac as on a PC, and a lesson's captured output is true for every
 learner. Kernels are cross-built in the node and booted in the VM, because compiling under TCG is
-too slow. The guest's disk is a qcow2 overlay on the pinned image, discarded on reset. A module
-that uses the VM raises its node's memory to 4096 MiB with the module-level
-`sandbox: { memory: N }` the compiler already accepts. The bar is a boot to a login prompt in 90
+too slow. The guest's disk is a qcow2 overlay on the pinned image, discarded on reset. The guest
+has 1024 MiB, so a node that runs it stays at the profile's 2048 MiB and a learner's Docker needs
+no more than for any other lesson (it was 2048 in a node of 4096 MiB until 2026-11-08, when the
+user asked for it to fit in what Docker Desktop has). The bar is a boot to a login prompt in 90
 seconds or less under TCG at that size. If the cloud image misses it, the boot and kernel lessons
 use a kernel-and-busybox image instead, and the second spike (§10) measures which.
 
@@ -554,7 +555,7 @@ exclusion groups are in §4.
 - **Bash in the terminal.** The compiler key, the `term.start` field, the runner's `/etc/shells`
   check and the dock's terminal per shell. It needs no spike, and it comes before the first lesson.
 - **The VM: the second spike.** The bar is a boot to a login prompt in 90 seconds or less under TCG
-  with the node at 4096 MiB, measured on an aarch64 Mac and on an x86_64 host. If the cloud image
+  with the node at 2048 MiB, measured on an aarch64 Mac and on an x86_64 host. If the cloud image
   misses it, the boot and kernel lessons use a kernel-and-busybox image. Confirm SeaBIOS and OVMF
   both boot it, that a cross-built kernel boots with `-kernel`, and that `mac80211_hwsim` loads.
   Choose the RH-family image for SELinux.
@@ -564,6 +565,16 @@ exclusion groups are in §4.
   (`5645d031…`, 859 MB) and Rocky Linux 10.2's GenericCloud (`9fc9e9ff…`, 545 MB), the second in an
   add-on of its own, `linux-vm-rh`, on the one lesson that uses it. Everything the VM lessons print
   is listed in `courses/linux-and-networking/unverified.md` until it has been run.
+  **Measured on 2026-11-09, on the aarch64 Mac, guest at 1024 MiB in a node of 2048, Docker
+  Desktop at 1.9 GB.** Every step of `vm-smoke.sh` passes: SeaBIOS to SSH in 83 s, OVMF in 77 s, a
+  reboot in 82 to 119 s, `mac80211_hwsim` loads, swap, a hot-plugged disk, and disks on all four
+  buses. The add-on's install with the first boot takes 27 minutes; with another sandbox busy
+  beside it, the first boot has run past two hours. The guest has 954 MiB, of which 160 to 320 are
+  used, and the node about 1.2 GiB. Getting there took four fixes: the root disk's boot index (an
+  empty SATA disk was tried first), wait-online masked (logins waited on it through iSCSI), kdump's
+  initramfs kept (it was rebuilt at every boot) and SSH probes that give up on a dead connection.
+  The guest boots 7.0.0-43, the archive's newest at prepare time, not the image's 7.0.0-38. Not yet
+  tried: `-kernel` with a cross-built kernel, and the Rocky image.
 - **The command inventory, again, done on 2026-10-28.** Read from the bare base
   (`ea7938806a2b`) and then with `linux-shell` on it. The bare base has 583 programs: 582 of the
   655 the first list had (it counted `ip` twice, as 656), and `docker-init`, from Docker's
