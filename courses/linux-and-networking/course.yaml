@@ -674,6 +674,7 @@ modules:
     part: "Storage"
     title: "Backup and recovery"
     outcome: "Back up files, filesystems and whole disks, and prove you can restore them."
+    sandbox: { addons: [linux-system, linux-vm], memory: 4096 }
     lessons:
       - id: backup-strategies
         title: "Backup strategies"

@@ -51,3 +51,5 @@ work through this list with the capture tools, then `bun run verify`.
 - advanced-storage/btrfs
 - advanced-storage/iscsi
 - advanced-storage/tuning-storage-devices
+- backup-and-recovery/disk-images-and-dumps
+- backup-and-recovery/consistent-snapshots

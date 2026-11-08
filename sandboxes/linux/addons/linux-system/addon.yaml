@@ -5,8 +5,8 @@ description: >-
   and iotop for performance; strace, lsof and gdb for looking inside a process; gcc and make for
   building from source; rpm; a copy of part of Ubuntu's archive, with the downloads the packages
   module installs from in the lab machine, which has no network; GnuPG, which the base no longer installs; newuidmap and a static
-  busybox for building a container by hand; Xvfb with the X11 tools; CUPS; xorriso and restic for
-  backups; AIDE and Suricata for intrusion detection. None of their services runs in the node: the
+  busybox for building a container by hand; Xvfb with the X11 tools; CUPS; fdisk, xorriso and restic
+  for backups; AIDE and Suricata for intrusion detection. None of their services runs in the node: the
   lessons that start one start it in the lab machine. About 650 MB on disk, most of it Mesa for
   Xvfb and Ghostscript for CUPS.
 install: |
@@ -19,7 +19,7 @@ install: |
   # installs it; uidmap's newuidmap and a static busybox for the container built by hand; Xvfb,
   # xauth, x11-apps and xhost's x11-xserver-utils for X11 on a virtual display, x11-utils to read it,
   # x11vnc to serve it over VNC, and gsettings to read a desktop's schemas without the desktop; CUPS and its BSD
-  # commands; xorriso and restic for backups; AIDE and Suricata for the security module. locales is
+  # commands; fdisk's sfdisk for the disk images the backup module partitions, xorriso and restic for backups; AIDE and Suricata for the security module. locales is
   # the lab machine's, in linux-lab, which puts back the locale settings its purge deletes. CUPS's dconf asks for a D-Bus session bus, and dbus-x11 is named to give it one:
   # left to choose, apt picks dbus-user-session, which brings systemd in as the node's init, through
   # systemd-sysv, and no remove takes that off again. The base's policy-rc.d keeps the installs
@@ -34,7 +34,7 @@ install: |
   fi
   packages install sysstat fio iotop-c strace lsof gdb gcc make libc6-dev rpm apt-utils gnupg uidmap \
     busybox-static xvfb xauth x11-apps x11-xserver-utils x11-utils x11vnc libglib2.0-bin cups cups-bsd \
-    dbus-x11 xorriso restic aide suricata
+    dbus-x11 fdisk xorriso restic aide suricata
   # dbus-x11 counts as pulled in, not asked for, so it leaves with the dconf that needs it: purged by
   # name while dconf is still on, it would have apt put dbus-user-session, and systemd, in its place
   apt-mark auto dbus-x11 >/dev/null
@@ -72,7 +72,7 @@ remove: |
   # dbus-x11 is not named: the autoremove takes it with CUPS's dconf
   packages remove sysstat fio iotop-c strace lsof gdb gcc make libc6-dev rpm apt-utils gnupg uidmap \
     busybox-static xvfb xauth x11-apps x11-xserver-utils x11-utils x11vnc libglib2.0-bin cups cups-bsd \
-    xorriso restic aide suricata
+    fdisk xorriso restic aide suricata
   # the accounts the installs made, each once no file on the node is its any more and no package
   # still on declares it for systemd-sysusers: a package an add-on still on keeps, such as CUPS's for
   # the lab machine's printers, keeps its group
