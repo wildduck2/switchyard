@@ -6,7 +6,8 @@ description: >-
   building from source; rpm; a copy of part of Ubuntu's archive, with the downloads the packages
   module installs from in the lab machine, which has no network; GnuPG, which the base no longer installs; newuidmap and a static
   busybox for building a container by hand; Xvfb with the X11 tools; CUPS; fdisk, xorriso and restic
-  for backups; AIDE and Suricata for intrusion detection. None of their services runs in the node: the
+  for backups; AIDE and Suricata for intrusion detection, with pam_pwquality, TCP wrappers,
+  xinetd and nmap in the archive for the lab machine. None of their services runs in the node: the
   lessons that start one start it in the lab machine. About 650 MB on disk, most of it Mesa for
   Xvfb and Ghostscript for CUPS.
 install: |
@@ -46,11 +47,17 @@ install: |
   # security update can be shown: sl and the ncurses it pulls in for autoremove, nginx for
   # conffiles, services, holds, pins and its security update, ed for the editor alternative, SQLite
   # for a library a running program still holds after its upgrade, and unattended-upgrades and
-  # needrestart with what they need from beyond the base
+  # needrestart with what they need from beyond the base. And the security module's, which go in
+  # the lab machine and never the node: pam_pwquality with cracklib's dictionary and pwscore, whose
+  # postinst rewrites common-password; pamtester to try a PAM stack; tcpd's tcpdmatch and tcpdchk
+  # for TCP wrappers; xinetd, which starts where systemd runs; and nmap, which the lab machine
+  # scans itself with before the network modules bring it to the node
   linux-archive /srv/ubuntu hello cowsay sl libncurses6 ed nginx nginx-common sqlite3 libsqlite3-0 \
     unattended-upgrades distro-info-data lsb-release python-apt-common python3-apt python3-dbus \
     python3-distro-info needrestart gettext-base libintl-perl libmodule-find-perl \
-    libproc-processtable-perl libsort-naturally-perl libterm-readkey-perl
+    libproc-processtable-perl libsort-naturally-perl libterm-readkey-perl \
+    libpam-pwquality libpwquality1 libpwquality-common libpwquality-tools libcrack2 cracklib-runtime \
+    pamtester tcpd xinetd nmap nmap-common liblinear4 liblua5.4-0 libblas3
   # and what the lessons download, which the lab machine could not: GNU hello's release with its
   # signature, beside the key that signed it, in this add-on's files, and a Rocky Linux package
   # with Rocky's key, for rpm

@@ -25,8 +25,14 @@ for p in "$@"; do
     s=${sc%/*}
     c=${sc#*/}
     f=$(apt-cache $o show "$p=$v" | awk '/^Filename: / { print $2; exit }')
-    if [ ! -f "$cache/archive/${f##*/}" ]; then
-      (cd "$cache/archive" && apt-get $o download -q "$p=$v")
+    # apt-get download names the file with the version's epoch, xinetd_1%3a2.3.15…, and the pool's
+    # name has none: the download is moved to the pool's name. An empty copy is fetched again
+    if [ ! -s "$cache/archive/${f##*/}" ]; then
+      rm -rf "$cache/download"
+      mkdir -p "$cache/download"
+      (cd "$cache/download" && apt-get $o download -q "$p=$v")
+      mv "$cache/download/"*.deb "$cache/archive/${f##*/}"
+      rmdir "$cache/download"
     fi
     touch "$cache/archive/${f##*/}"
     mkdir -p "$dir/${f%/*}"

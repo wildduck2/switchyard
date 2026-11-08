@@ -703,6 +703,7 @@ modules:
     part: "Security"
     title: "System security"
     outcome: "Find a machine's weak points and close them with PAM, password policy, auditing, intrusion detection and mandatory access control."
+    sandbox: { addons: [linux-lab, linux-system, linux-vm], memory: 4096 }
     lessons:
       - id: finding-risk
         title: "Finding risk"

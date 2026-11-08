@@ -53,3 +53,6 @@ work through this list with the capture tools, then `bun run verify`.
 - advanced-storage/tuning-storage-devices
 - backup-and-recovery/disk-images-and-dumps
 - backup-and-recovery/consistent-snapshots
+- system-security/auditing-with-auditd
+- system-security/apparmor
+- system-security/selinux

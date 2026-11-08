@@ -676,10 +676,34 @@ it("builds the packages module's copy of part of Ubuntu's archive in /srv/ubuntu
   expect(builder).toContain('suites="resolute resolute-updates resolute-security"')
   expect(builder).toContain('--clearsign -o "dists/$s/InRelease"')
   expect(builder).toContain("/usr/share/keyrings/switchyard-archive-keyring.gpg")
+  // apt-get download names a file with its version's epoch, xinetd_1%3a2.3.15…, where the pool has
+  // none: the builder moves each download to the pool's name, and fetches again a copy that is empty
+  expect(builder).toContain('mv "$cache/download/"*.deb "$cache/archive/${f##*/}"')
+  expect(builder).toContain('if [ ! -s "$cache/archive/${f##*/}" ]; then')
   // apt-ftparchive is apt-utils', and the package lists are the ones packages install fetched
   const build = install.findIndex((l) => l.startsWith("linux-archive /srv/ubuntu "))
   expect(build).toBeGreaterThan(install.findIndex((l) => l.startsWith("packages install ")))
   for (const p of ["sl", "nginx", "sqlite3", "libsqlite3-0", "ed", "unattended-upgrades", "needrestart"]) expect(install[build].split(" ")).toContain(p)
+  // and the security module's, installed in the lab machine, never the node: pam_pwquality's
+  // postinst rewrites common-password, and xinetd starts where systemd runs
+  for (const p of [
+    "libpam-pwquality",
+    "libpwquality1",
+    "libpwquality-common",
+    "libpwquality-tools",
+    "libcrack2",
+    "cracklib-runtime",
+    "pamtester",
+    "tcpd",
+    "xinetd",
+    "nmap",
+    "nmap-common",
+    "liblinear4",
+    "liblua5.4-0",
+    "libblas3",
+  ])
+    expect(install[build].split(" ")).toContain(p)
+  for (const p of ["libpam-pwquality", "tcpd", "xinetd"]) expect(install.find((l) => l.startsWith("packages install "))?.split(" ")).not.toContain(p)
   // the downloads, pinned: GNU hello's release and its signature, and Rocky's tree with its key
   for (const sha of [
     "0d5f60154382fee10b114a1c34e785d8b1f492073ae2d3a6f7b147687b366aa0",
