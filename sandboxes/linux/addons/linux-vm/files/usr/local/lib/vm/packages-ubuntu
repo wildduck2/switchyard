@@ -64,3 +64,4 @@ fdisk
 lsof
 rfkill
 wireless-regdb
+iperf3
