@@ -1710,7 +1710,7 @@ modules:
         objective: "Read a release note entry, and decide whether a minor release matters for your cluster."
       - id: how-the-project-works
         title: "How the project works"
-        objective: "Describe the commitfest and review process, and what a first patch is expected to include."
+        objective: "Read the project's own conventions for code, messages and commits, and see what a patch is expected to carry."
   - id: from-application-code
     part: "SQL at work"
     title: "From application code"
