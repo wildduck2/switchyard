@@ -65,3 +65,7 @@ lsof
 rfkill
 wireless-regdb
 iperf3
+conntrack
+nftables
+tftpd-hpa
+netcat-openbsd

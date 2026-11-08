@@ -58,3 +58,4 @@ work through this list with the capture tools, then `bun run verify`.
 - system-security/selinux
 - virtual-networks/wireless
 - tcp-and-traffic/congestion-control
+- nat-and-routers/connection-tracking
