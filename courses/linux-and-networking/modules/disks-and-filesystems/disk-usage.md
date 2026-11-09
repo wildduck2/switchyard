@@ -48,12 +48,18 @@ $ vm run 'mkfs.ext4 -q /dev/vdb1; mkfs.ext4 -q -N 64 /dev/vdb2; mkdir -p /srv/sm
 ```console runnable
 $ vm run 'df -h'
 Filesystem      Size  Used Avail Use% Mounted on
-tmpfs           197M  1.1M  196M   1% /run
-/dev/vda1        19G  2.3G   16G  13% /
-tmpfs           982M     0  982M   0% /dev/shm
-tmpfs           5.0M     0  5.0M   0% /run/lock
-/dev/vda16      881M   61M  758M   8% /boot
-/dev/vda15      105M  6.2M   99M   6% /boot/efi
+tmpfs            96M  1.1M   95M   2% /run
+/dev/vda1        15G  2.6G   12G  19% /
+tmpfs           478M     0  478M   0% /dev/shm
+none            1.0M     0  1.0M   0% /run/credentials/systemd-journald.service
+tmpfs           478M     0  478M   0% /tmp
+none            1.0M     0  1.0M   0% /run/credentials/systemd-resolved.service
+/dev/vda13      989M  190M  732M  21% /boot
+/dev/vda15      105M  6.3M   99M   7% /boot/efi
+none            1.0M     0  1.0M   0% /run/credentials/systemd-networkd.service
+none            1.0M     0  1.0M   0% /run/credentials/serial-getty@ttyS0.service
+none            1.0M     0  1.0M   0% /run/credentials/getty@tty1.service
+tmpfs            96M  4.0K   96M   1% /run/user/1000
 /dev/vdb1        90M  152K   83M   1% /srv/small
 /dev/vdb2        96M  152K   89M   1% /srv/tiny
 ```
@@ -67,6 +73,8 @@ tmpfs           5.0M     0  5.0M   0% /run/lock
 | `Use%` | `Used` as a share of `Used + Avail`, rounded up |
 | `Mounted on` | Where |
 
+Most of the lines aren't disks. `tmpfs` is a filesystem kept in memory: `/run`, `/dev/shm`, and on this release `/tmp` too. The `none` lines under `/run/credentials` are small memory filesystems systemd makes to hand a service its credentials, one per service that has some; `-x tmpfs` below leaves all of them out.
+
 Look at the two new ones. `Size` is 90M on a 100 MiB partition, because the inode tables and the journal took the rest; `/srv/tiny` has 64 inodes instead of 25,600, so its inode table is smaller and its `Size` larger. And `Used + Avail` is well short of `Size`: 152K plus 83M isn't 90M. The difference is space ordinary users can't have: root's 5% reserve, and on ext4 a further 2% (at most 16 MiB) the filesystem keeps back for itself. So `Use%` reaches 100% for a user while root can still write, which is the point of the reserve.
 
 `-h` uses powers of 1024; `-H` uses 1000, like a disk's label. The options to know:
@@ -74,15 +82,15 @@ Look at the two new ones. `Size` is 90M on a 100 MiB partition, because the inod
 ```console runnable
 $ vm run 'df -hT -x tmpfs'
 Filesystem     Type  Size  Used Avail Use% Mounted on
-/dev/vda1      ext4   19G  2.3G   16G  13% /
-/dev/vda16     ext4  881M   61M  758M   8% /boot
-/dev/vda15     vfat  105M  6.2M   99M   6% /boot/efi
+/dev/vda1      ext4   15G  2.7G   12G  19% /
+/dev/vda13     ext4  989M  190M  732M  21% /boot
+/dev/vda15     vfat  105M  6.3M   99M   7% /boot/efi
 /dev/vdb1      ext4   90M  152K   83M   1% /srv/small
 /dev/vdb2      ext4   96M  152K   89M   1% /srv/tiny
 
 $ vm run 'df -h /var/log'
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/vda1        19G  2.3G   16G  13% /
+/dev/vda1        15G  2.7G   12G  19% /
 
 $ vm run 'df --output=target,pcent,ipcent /srv/small /srv/tiny'
 Mounted on Use% IUse%
@@ -174,9 +182,9 @@ A file can have *holes*, ranges never written that read back as zeros and take n
 
 ```console runnable
 $ vm run 'cd /srv/small; truncate -s 100M sp; fallocate -l 20M fa; dd if=/dev/zero of=dd1 bs=1M count=10 status=none; ls -lhs sp fa dd1'
- 10M -rw-r--r-- 1 root root  10M Nov  8 09:12 dd1
- 20M -rw-r--r-- 1 root root  20M Nov  8 09:12 fa
-   0 -rw-r--r-- 1 root root 100M Nov  8 09:12 sp
+10M -rw-r--r-- 1 root root  10M Nov  9 11:28 dd1
+20M -rw-r--r-- 1 root root  20M Nov  9 11:28 fa
+  0 -rw-r--r-- 1 root root 100M Nov  9 11:28 sp
 
 $ vm run 'cd /srv/small; du -h sp fa dd1; du -h --apparent-size sp fa dd1'
 0	sp
@@ -197,8 +205,8 @@ A file with two names is one inode, and `du` counts it once:
 $ vm run 'cd /srv/small; mkdir a; dd if=/dev/zero of=a/x bs=1M count=3 status=none; ln a/x a/y; du -sh a; du -sh --count-links a; ls -l a | tail -2'
 3.1M	a
 6.1M	a
--rw-r--r-- 2 root root 3145728 Nov  8 09:12 x
--rw-r--r-- 2 root root 3145728 Nov  8 09:12 y
+-rw-r--r-- 2 root root 3145728 Nov  9 11:28 x
+-rw-r--r-- 2 root root 3145728 Nov  9 11:28 y
 ```
 
 `ls` shows two 3 MiB files, and the `2` is their link count. `du` counted one: it's one set of blocks. `--count-links` counts each name, which is wrong for disk usage but explains the difference. Backup tools that use hard links between snapshots rely on this, as the module on backups shows.
@@ -214,10 +222,10 @@ lost+found
 
 This is the classic: `df` says the disk is filling, and `du` can't find what's filling it. A program has a log file open, someone deletes the file to free space, and nothing is freed. Deleting removes a *name*. The inode and its blocks stay until the last name is gone **and** the last process has closed it.
 
-Set one up: a process holds a 60 MiB file open, and the file is deleted. `holdlog` is a copy of `sleep` under another name, so it's easy to pick out; it inherits the open file from the shell that starts it:
+Set one up: a process holds a 60 MiB file open, and the file is deleted. `holdlog` is a copy of `sleep` under another name, so it's easy to pick out; it inherits the open file from the shell that starts it. The copy is of `gnusleep`, GNU's `sleep`: Ubuntu's `/bin/sleep` is one program that acts as many commands and picks which by the name it's run under, so a copy named `holdlog` refuses to run, while `gnusleep` is a program of its own:
 
 ```console runnable
-$ vm run 'cp /bin/sleep /usr/local/bin/holdlog; setsid -f sh -c "exec 3>> /srv/small/app.log; dd if=/dev/zero bs=1M count=60 status=none >&3; exec /usr/local/bin/holdlog 3600" < /dev/null > /dev/null 2>&1; sleep 2; rm /srv/small/app.log'
+$ vm run 'cp /usr/bin/gnusleep /usr/local/bin/holdlog; setsid -f sh -c "exec 3>> /srv/small/app.log; dd if=/dev/zero bs=1M count=60 status=none >&3; exec /usr/local/bin/holdlog 3600" < /dev/null > /dev/null 2>&1; sleep 2; rm /srv/small/app.log'
 
 $ vm run 'df -h /srv/small; du -sh /srv/small'
 Filesystem      Size  Used Avail Use% Mounted on
@@ -231,8 +239,8 @@ Filesystem      Size  Used Avail Use% Mounted on
 
 ```console runnable
 $ vm run 'lsof -a +L1 /srv/small'
-COMMAND  PID USER   FD   TYPE DEVICE SIZE/OFF NLINK NODE NAME
-holdlog 1418 root    3w   REG  253,17 62914560     0   13 /srv/small/app.log (deleted)
+COMMAND  PID USER FD   TYPE DEVICE SIZE/OFF NLINK NODE NAME
+holdlog 3621 root 3w   REG 253,17 62914560     0   13 /srv/small/app.log (deleted)
 ```
 
 `FD 3w` is file descriptor 3, open for writing. `NLINK 0` is no names left, and `(deleted)` says the same. Every process's open files are links under `/proc/PID/fd`, which is where `lsof` reads them:
@@ -439,7 +447,7 @@ setup: |
   vm stop
   vm boot --disk data:4G
   printf '%s\n' 'label: gpt' 'size=100MiB' | vm run 'sfdisk -q /dev/vdb'
-  vm run 'mkfs.ext4 -q /dev/vdb1; mkdir -p /srv/small; mount /dev/vdb1 /srv/small; cp /bin/sleep /usr/local/bin/holdlog'
+  vm run 'mkfs.ext4 -q /dev/vdb1; mkdir -p /srv/small; mount /dev/vdb1 /srv/small; cp /usr/bin/gnusleep /usr/local/bin/holdlog'
   vm run 'setsid -f sh -c "exec 3>> /srv/small/app.log; dd if=/dev/zero bs=1M count=70 status=none >&3; exec /usr/local/bin/holdlog 3600" < /dev/null > /dev/null 2>&1; for i in $(seq 100); do pgrep -x holdlog > /dev/null && break; sleep 0.1; done; rm -f /srv/small/app.log'
 hints:
   - '`lsof -a +L1 /srv/small` shows which process and which descriptor.'

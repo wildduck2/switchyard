@@ -48,12 +48,12 @@ $ vm boot --disk data:4G
 
 $ vm run lsblk
 NAME    MAJ:MIN RM  SIZE RO TYPE MOUNTPOINTS
-sr0      11:0    1    4M  0 rom
-vda     253:0    0   20G  0 disk
-├─vda1  253:1    0   19G  0 part /
+sr0      11:0    1 1024M  1 rom
+vda     253:0    0   16G  0 disk
+├─vda1  253:1    0 14.9G  0 part /
+├─vda13 253:13   0 1023M  0 part /boot
 ├─vda14 253:14   0    4M  0 part
-├─vda15 253:15   0  106M  0 part /boot/efi
-└─vda16 259:0    0  913M  0 part /boot
+└─vda15 253:15   0  106M  0 part /boot/efi
 vdb     253:16   0    4G  0 disk
 ```
 
@@ -67,7 +67,7 @@ vdb     253:16   0    4G  0 disk
 | `TYPE` | `disk`, `part`, `rom`, and later `lvm`, `raid1` or `crypt` |
 | `MOUNTPOINTS` | Where it's mounted, which may be several places |
 
-`vdb` is the blank disk. `sr0` is the small virtual CD the cloud image reads its first-boot settings from, and it's nothing to do with this lesson. `vda16` has a major number different from its neighbours: the virtio driver's block of minor numbers per disk ran out at 15 partitions, so the kernel gave it one from the extended range. Nothing else cares.
+`vdb` is the blank disk. `sr0` is the CD drive QEMU gives a machine unless told not to, with no disc in it, and it's nothing to do with this lesson. A partition's number is in its minor number too: `vda13` is `253:13`, the disk's own minor plus 13.
 
 `lsblk` with `-f` shows filesystems instead, and `-d` shows only disks. `-o` picks columns, and `lsblk --help` lists them all:
 
@@ -75,27 +75,37 @@ vdb     253:16   0    4G  0 disk
 $ vm run 'lsblk -f /dev/vda'
 NAME    FSTYPE FSVER LABEL           UUID                                 FSAVAIL FSUSE% MOUNTPOINTS
 vda
-├─vda1  ext4   1.0   cloudimg-rootfs 9c3f8f6f-6c86-4e1a-9b6d-1d8e0a4f7a11     16G    11% /
+├─vda1  ext4   1.0   cloudimg-rootfs a9c87573-c170-44a0-8c14-09fcc03a56a9   11.8G    18% /
+├─vda13 ext4   1.0   BOOT            a09eb40e-ee73-47d1-816b-80e2c7f3791e  731.9M    19% /boot
 ├─vda14
-├─vda15 vfat   FAT32 UEFI            7A2D-41FB                              99.1M     6% /boot/efi
-└─vda16 ext4   1.0   BOOT            4f0c3a4b-2f9a-4b3e-9c1d-0a7e5e2f1c9d    758M     7% /boot
+└─vda15 vfat   FAT32 UEFI            1709-D254                              98.1M     6% /boot/efi
 
 $ vm run 'lsblk -do NAME,SIZE,ROTA,PHY-SEC,LOG-SEC,MODEL,SERIAL'
-NAME  SIZE ROTA PHY-SEC LOG-SEC MODEL         SERIAL
-sr0     4M    1     512     512 QEMU DVD-ROM  QM00001
-vda    20G    1     512     512
-vdb     4G    1     512     512               data
+NAME  SIZE ROTA PHY-SEC LOG-SEC MODEL        SERIAL
+sr0  1024M    0     512     512 QEMU DVD-ROM QM00005
+vda    16G    1     512     512
+vdb     4G    1     512     512              data
 ```
 
 `ROTA` is 1 for a spinning disk, and a virtual disk just reports what QEMU told it. `PHY-SEC` and `LOG-SEC` are the sector sizes, which this lesson comes back to.
 
 ## What the kernel knows, under /sys
 
-`lsblk` reads most of that from `/sys/block`, which holds a folder per disk:
+`lsblk` reads most of that from `/sys/block`, which holds a folder per disk. `loop0` to `loop7` are loop devices, each able to make a file look like a disk, and the kernel makes eight before anyone asks for one:
 
 ```console runnable
 $ vm run 'ls /sys/block'
-loop0  loop1  sr0  vda  vdb
+loop0
+loop1
+loop2
+loop3
+loop4
+loop5
+loop6
+loop7
+sr0
+vda
+vdb
 
 $ vm run 'cd /sys/block/vdb; cat size; cat queue/logical_block_size; cat queue/physical_block_size; cat queue/rotational; cat ro; cat removable; cat dev'
 8388608
@@ -116,8 +126,8 @@ $ vm run 'cd /sys/block/vdb; cat size; cat queue/logical_block_size; cat queue/p
 
 ```console runnable
 $ vm run 'cat /sys/block/vda/vda1/start /sys/block/vda/vda1/size'
-2099200
-39839711
+2324480
+31229919
 ```
 
 ## Names that stay put
@@ -126,13 +136,21 @@ $ vm run 'cat /sys/block/vda/vda1/start /sys/block/vda/vda1/size'
 
 ```console runnable
 $ vm run 'ls /dev/disk'
-by-diskseq  by-id  by-label  by-loop-inode  by-loop-ref  by-partlabel  by-partuuid  by-path  by-uuid
+by-designator
+by-diskseq
+by-id
+by-label
+by-partlabel
+by-partuuid
+by-path
+by-uuid
 
-$ vm run 'ls -l /dev/disk/by-id/ | cut -c43-'
+$ vm run 'find /dev/disk/by-id -type l -printf "%f -> %l\n" | sort'
+ata-QEMU_DVD-ROM_QM00005 -> ../../sr0
 virtio-data -> ../../vdb
 
-$ vm run 'ls -l /dev/disk/by-label/ | cut -c43-'
-BOOT -> ../../vda16
+$ vm run 'find /dev/disk/by-label -type l -printf "%f -> %l\n" | sort'
+BOOT -> ../../vda13
 UEFI -> ../../vda15
 cloudimg-rootfs -> ../../vda1
 ```
@@ -144,6 +162,8 @@ cloudimg-rootfs -> ../../vda1
 | `by-uuid` | The filesystem's UUID | Everything, until you `mkfs` |
 | `by-label` | The filesystem's label | The same, but you choose it, so it can clash |
 | `by-partuuid`, `by-partlabel` | The GPT partition's own UUID and name | `mkfs`, since they're in the table |
+| `by-designator` | What a partition of the disk the system booted from is for, read from its GPT type: here `root`, `esp` and `xbootldr`, the last being `/boot` | Replacing the disk, if the new partitions get the same types |
+| `by-diskseq` | A number the kernel gives each disk as it appears, never reused before a reboot | Nothing: a disk that comes back gets a new number |
 
 ## blkid: what is on it
 
@@ -151,8 +171,8 @@ cloudimg-rootfs -> ../../vda1
 
 ```console runnable
 $ vm run 'blkid /dev/vda1 /dev/vda15 /dev/vdb; echo status $?'
-/dev/vda1: LABEL="cloudimg-rootfs" UUID="9c3f8f6f-6c86-4e1a-9b6d-1d8e0a4f7a11" BLOCK_SIZE="4096" TYPE="ext4" PARTUUID="d2a3c7a1-8e53-4f1b-8a7a-3b0b4c6d7e8f"
-/dev/vda15: LABEL_FATBOOT="UEFI" LABEL="UEFI" UUID="7A2D-41FB" BLOCK_SIZE="512" TYPE="vfat" PARTUUID="a8b7c6d5-e4f3-4a2b-9c1d-0e1f2a3b4c5d"
+/dev/vda1: LABEL="cloudimg-rootfs" UUID="a9c87573-c170-44a0-8c14-09fcc03a56a9" BLOCK_SIZE="4096" TYPE="ext4" PARTLABEL="cloudimg-rootfs" PARTUUID="2029472a-290f-42d4-b2ff-800373e9aa97"
+/dev/vda15: LABEL_FATBOOT="UEFI" LABEL="UEFI" UUID="1709-D254" BLOCK_SIZE="512" TYPE="vfat" PARTUUID="cf77c2f0-fae4-4654-b834-b6388d9692fe"
 status 0
 ```
 
@@ -256,7 +276,7 @@ Sector size (logical/physical): 512 bytes / 512 bytes
 I/O size (minimum/optimal): 512 bytes / 512 bytes
 
 >>> Script header accepted.
->>> Created a new GPT disklabel (GUID: 19654CC9-E60D-4999-A3A5-E74903D88D30).
+>>> Created a new GPT disklabel (GUID: 9C88D9C1-3E90-4D6F-8D97-DC3065FDBB50).
 /dev/vdb1: Created a new partition 1 of type 'EFI System' and of size 512 MiB.
 /dev/vdb2: Created a new partition 2 of type 'Linux filesystem' and of size 2 GiB.
 /dev/vdb3: Created a new partition 3 of type 'Linux swap' and of size 512 MiB.
@@ -265,7 +285,7 @@ I/O size (minimum/optimal): 512 bytes / 512 bytes
 
 New situation:
 Disklabel type: gpt
-Disk identifier: 19654CC9-E60D-4999-A3A5-E74903D88D30
+Disk identifier: 9C88D9C1-3E90-4D6F-8D97-DC3065FDBB50
 
 Device       Start     End Sectors  Size Type
 /dev/vdb1     2048 1050623 1048576  512M EFI System
@@ -295,17 +315,17 @@ Syncing disks.
 ```console runnable
 $ vm run 'sfdisk -d /dev/vdb' | tee /tmp/vdb.table
 label: gpt
-label-id: 19654CC9-E60D-4999-A3A5-E74903D88D30
+label-id: 9C88D9C1-3E90-4D6F-8D97-DC3065FDBB50
 device: /dev/vdb
 unit: sectors
 first-lba: 2048
 last-lba: 8388574
 sector-size: 512
 
-/dev/vdb1 : start=        2048, size=     1048576, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, uuid=2B28ADBB-63A0-4F61-8DC9-6518DAEFE86D, name="boot"
-/dev/vdb2 : start=     1050624, size=     4194304, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=B0E4C5F1-9A04-484D-BF90-998ACC439A5A, name="root"
-/dev/vdb3 : start=     5244928, size=     1048576, type=0657FD6D-A4AB-43C4-84E5-0933C84B4F4F, uuid=72CF8F1F-BBA1-4D41-92D5-CBFDE05DC0CD, name="swap"
-/dev/vdb4 : start=     6293504, size=     2093056, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=D74918BE-1DFD-4C21-AE92-9B118C719BCF, name="data"
+/dev/vdb1 : start=        2048, size=     1048576, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, uuid=CAA6E48B-8352-40A5-8CA1-B6301DD3827F, name="boot"
+/dev/vdb2 : start=     1050624, size=     4194304, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=878B63A6-BCFB-4B4F-BD96-6A59436EEB92, name="root"
+/dev/vdb3 : start=     5244928, size=     1048576, type=0657FD6D-A4AB-43C4-84E5-0933C84B4F4F, uuid=ED6B73F1-21C5-474C-9D4B-62009945A017, name="swap"
+/dev/vdb4 : start=     6293504, size=     2093056, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=A72F53DE-039C-475F-9D89-0A31838AD6C4, name="data"
 ```
 
 Those four GUIDs mean exactly what the names you gave them meant: `C12A7328-…` is the EFI system type, and `0FC63DAF-…` is a Linux filesystem, on any operating system. Feeding that file back to `sfdisk` restores the table exactly, including the UUIDs. It's a small file, and it's the difference between a five-minute repair and data recovery on the day a table gets overwritten. `sgdisk --backup=FILE` does the same for a GPT, in a binary form.
@@ -327,8 +347,7 @@ $ vm run 'sfdisk --part-label /dev/vdb 2'
 root
 
 $ vm run 'sfdisk --part-label /dev/vdb 2 system'
-
-Partition 2 name changed from 'root' to 'system'.
+Partition name changed from 'root' to 'system'.
 
 The partition table has been altered.
 Calling ioctl() to re-read partition table.
@@ -352,7 +371,7 @@ Partition table scan:
 Found valid GPT with protective MBR; using GPT.
 Disk /dev/vdb: 8388608 sectors, 4.0 GiB
 Sector size (logical/physical): 512/512 bytes
-Disk identifier (GUID): 19654CC9-E60D-4999-A3A5-E74903D88D30
+Disk identifier (GUID): 9C88D9C1-3E90-4D6F-8D97-DC3065FDBB50
 Partition table holds up to 128 entries
 Main partition table begins at sector 2 and ends at sector 33
 First usable sector is 2048, last usable sector is 8388574
@@ -380,6 +399,7 @@ The line `Partitions will be aligned on 2048-sector boundaries` is the 1 MiB rul
 
 ```console runnable
 $ vm run 'wipefs -q -a /dev/vdb; parted -s /dev/vdb mklabel gpt'
+/dev/vdb: calling ioctl to re-read partition table: Success
 
 $ vm run 'parted -s /dev/vdb mkpart boot fat32 1MiB 513MiB'
 
@@ -437,12 +457,13 @@ EOF
 
 ```console runnable
 $ vm run 'wipefs -q -a /dev/vdb; sfdisk -q /dev/vdb; fdisk -l /dev/vdb' < /tmp/mbr
+/dev/vdb: calling ioctl to re-read partition table: Success
 Disk /dev/vdb: 4 GiB, 4294967296 bytes, 8388608 sectors
 Units: sectors of 1 * 512 = 512 bytes
 Sector size (logical/physical): 512 bytes / 512 bytes
 I/O size (minimum/optimal): 512 bytes / 512 bytes
 Disklabel type: dos
-Disk identifier: 0x0c210b80
+Disk identifier: 0x01c904d9
 
 Device     Boot   Start     End Sectors  Size Id Type
 /dev/vdb1  *       2048 2099199 2097152    1G 83 Linux
@@ -461,11 +482,11 @@ The kernel keeps its own copy of the partition list, read at boot. `fdisk`, `sfd
 ```console runnable
 $ vm run 'partx -s /dev/vdb'
 NR   START     END SECTORS SIZE NAME UUID
- 1    2048 2099199 2097152   1G      0c210b80-01
- 2 2099200 4196351 2097152   1G      0c210b80-02
- 3 4196352 8388607 4192256   2G      0c210b80-03
- 5 4198400 5222399 1024000 500M      0c210b80-05
- 6 5224448 8388607 3164160 1.5G      0c210b80-06
+ 1    2048 2099199 2097152   1G      01c904d9-01
+ 2 2099200 4196351 2097152   1G      01c904d9-02
+ 3 4196352 8388607 4192256   2G      01c904d9-03
+ 5 4198400 5222399 1024000 500M      01c904d9-05
+ 6 5224448 8388607 3164160 1.5G      01c904d9-06
 
 $ vm run 'partx -u /dev/vdb; echo status $?'
 status 0
@@ -485,7 +506,7 @@ $ vm run 'wipefs -a /dev/vdb'
 /dev/vdb: calling ioctl to re-read partition table: Success
 
 $ vm run 'lsblk -n /dev/vdb; fdisk -l /dev/vdb | grep -c Disklabel'
-vdb 253:16   0   4G  0 disk
+vdb 253:16  0    4G 0 disk
 0
 ```
 

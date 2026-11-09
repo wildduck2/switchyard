@@ -33,7 +33,7 @@ $ vm boot --disk data:4G
 
 $ vm run 'hostname; uname -r'
 vm
-7.0.0-38-generic
+7.0.0-43-generic
 ```
 
 `vm boot --disk data:4G` powers it on with a blank 4 GiB disk added, which appears as `/dev/vdb`. `vm run 'COMMAND'` runs one command as root. `vm` alone opens a shell as `learner`, who has `sudo`. Everything you change is thrown away by `vm stop`, so try things freely.
@@ -47,32 +47,31 @@ Planning a disk layout means deciding how many filesystems the tree is built fro
 ```console runnable
 $ vm run 'lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT /dev/vda'
 NAME     SIZE TYPE FSTYPE MOUNTPOINT
-vda       20G disk
-├─vda1    19G part ext4   /
+vda       16G disk
+├─vda1  14.9G part ext4   /
+├─vda13 1023M part ext4   /boot
 ├─vda14    4M part
-├─vda15  106M part vfat   /boot/efi
-└─vda16  913M part ext4   /boot
+└─vda15  106M part vfat   /boot/efi
 ```
 
 | Column | What it says |
 | --- | --- |
 | `NAME` | The device under `/dev`. `vda` is the whole disk and `vda1` a partition of it; the tree lines show which belongs to which |
-| `SIZE` | Its size. `19G` here is GiB, and `lsblk` rounds |
+| `SIZE` | Its size. `14.9G` here is GiB, and `lsblk` rounds |
 | `TYPE` | `disk`, `part`, and later `lvm`, `raid1` or `crypt` |
 | `FSTYPE` | The filesystem found on it. Empty means none |
 | `MOUNTPOINT` | Where it appears in the tree. Empty means nowhere |
 
-Four partitions, three of them mounted. `vda14` has no filesystem at all. It is 4 MiB for the BIOS bootloader's own code, from the lesson on firmware. The partition numbers are not in disk order: numbers are names, and this image's builder picked them.
+Four partitions, three of them mounted. `vda14` has no filesystem at all. It is 4 MiB for the BIOS bootloader's own code, from the lesson on firmware. The partition numbers skip from 1 to 13: numbers are names, and this image's builder picked them.
 
 The same thing, from the point of view of the tree:
 
 ```console runnable
 $ vm run 'findmnt --real -o TARGET,SOURCE,FSTYPE'
-TARGET    SOURCE     FSTYPE
-/         /dev/vda1  ext4
-├─/boot   /dev/vda16 ext4
-│ └─/boot/efi
-│         /dev/vda15 vfat
+TARGET        SOURCE     FSTYPE
+/             /dev/vda1  ext4
+└─/boot       /dev/vda13 ext4
+  └─/boot/efi /dev/vda15 vfat
 ```
 
 `--real` leaves out the kernel's virtual filesystems such as `proc`. `/boot/efi` hangs under `/boot`, because you can only mount onto a folder that already exists in the tree: `/` first, then `/boot`, then `/boot/efi` inside it.
@@ -93,7 +92,7 @@ The **/ (root) filesystem** holds everything that nothing else claims, and every
 
 ### The /boot filesystem
 
-The **/boot filesystem** holds kernels, initramfs images and the GRUB configuration. A kernel plus its initramfs is a few hundred MiB, and a machine keeps two or three. So 1 GiB is the usual size.
+The **/boot filesystem** holds kernels, initramfs images and the GRUB configuration. A kernel plus its initramfs is about 100 MiB, and a machine keeps two or three: this one holds two in its 190 MiB. So 1 GiB is the usual size.
 
 It gets a partition of its own when the bootloader can't read what `/` is on. GRUB has no way to reach inside an encrypted volume that uses LUKS2, and limited ways into some software RAID and LVM layouts. So a machine with an encrypted root has a plain `/boot` beside it, unencrypted, or it couldn't start. That's the real reason for the separate partition. On a plain ext4 root it isn't strictly needed, and it's kept mostly by habit.
 
@@ -161,22 +160,22 @@ Before you plan, measure. `df` shows how full each filesystem is, and `du` shows
 
 ```console runnable
 $ vm run 'df -h --output=target,fstype,size,used,avail -x tmpfs -x devtmpfs -x efivarfs'
-Mounted on Type   Size  Used Avail
-/          ext4    19G  2.3G   16G
-/boot      ext4   881M   61M  758M
-/boot/efi  vfat   105M  6.2M   99M
+Mounted on Type  Size  Used Avail
+/          ext4   15G  2.7G   12G
+/boot      ext4  989M  190M  732M
+/boot/efi  vfat  105M  6.3M   99M
 
 $ vm run 'du -xsh /usr /var /etc /home /boot 2>/dev/null'
-1.9G	/usr
-215M	/var
-4.3M	/etc
-28K	/home
-61M	/boot
+2.3G	/usr
+381M	/var
+6.6M	/etc
+32K	/home
+190M	/boot
 ```
 
 `-x tmpfs` on `df` hides a filesystem type. `-x` on `du` means something else: stay on the filesystem of the folder you started in, so `/boot` above doesn't include the ESP mounted inside it.
 
-This machine's whole system fits in 2.3 GiB, of which `/usr` is most. That's a useful number. A server's `/` of 20 GiB is generous, and what makes a machine big is its data.
+This machine's whole system fits in under 3 GiB, of which `/usr` is most. That's a useful number. A server's `/` of 20 GiB is generous, and what makes a machine big is its data.
 
 ## A device's name is not its identity
 
@@ -185,8 +184,8 @@ One thing to settle before writing anything down. The name `/dev/vdb` belongs to
 ```console runnable
 $ vm run 'lsblk -o NAME,SERIAL,UUID,LABEL /dev/vda1 /dev/vda15 /dev/vdb'
 NAME  SERIAL UUID                                 LABEL
-vda1         9c3f8f6f-6c86-4e1a-9b6d-1d8e0a4f7a11 cloudimg-rootfs
-vda15        7A2D-41FB                            UEFI
+vda1         a9c87573-c170-44a0-8c14-09fcc03a56a9 cloudimg-rootfs
+vda15        1709-D254                            UEFI
 vdb   data
 ```
 

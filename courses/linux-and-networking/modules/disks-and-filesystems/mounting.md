@@ -56,9 +56,9 @@ $ vm run 'mkfs.ext4 -q -L data /dev/vdb1; mkfs.xfs -q -L logs /dev/vdb2; mkfs.vf
 
 $ vm run 'lsblk -no NAME,FSTYPE,LABEL,MOUNTPOINTS /dev/vdb'
 vdb
-├─vdb1 ext4   data
-├─vdb2 xfs    logs
-└─vdb3 vfat   USBKEY
+├─vdb1 ext4 data
+├─vdb2 xfs  logs
+└─vdb3 vfat USBKEY
 ```
 
 None is mounted, so none of their files can be reached yet.
@@ -100,19 +100,19 @@ TARGET SOURCE    FSTYPE
 A filesystem can't be unmounted while anything uses it: an open file, a process whose current folder is in it, or another mount inside it.
 
 ```console runnable
-$ vm run 'setsid -f sh -c "cd /srv/data && exec sleep 300"; sleep 1; umount /srv/data'
+$ vm run 'systemd-run -q --unit=holder -p WorkingDirectory=/srv/data sleep 300; sleep 1; umount /srv/data'
 umount: /srv/data: target is busy.
 
-$ vm run 'fuser -vm /srv/data'
+$ vm run 'fuser -vm /srv/data 2>&1'
                      USER        PID ACCESS COMMAND
 /srv/data:           root     kernel mount /srv/data
-                     root       1412 ..c.. sleep
+                     root       3168 ..c.. sleep
 
-$ vm run 'pkill -x sleep; sleep 1; umount /srv/data && echo unmounted'
+$ vm run 'systemctl stop holder; umount /srv/data && echo unmounted'
 unmounted
 ```
 
-`fuser -vm` lists every process using the filesystem. In `ACCESS`, `c` means it's the current directory, `f` an open file, `e` a running program, and `m` a mapped file such as a library. `lsof /srv/data` gives the same answer with more detail. The fix is always to deal with those processes.
+`systemd-run` started `sleep` as a small service of its own, with its current folder in `/srv/data`, so it outlives the `vm run` that started it. `fuser -vm` lists every process using the filesystem. In `ACCESS`, `c` means it's the current directory, `f` an open file, `e` a running program, and `m` a mapped file such as a library. `fuser` prints the PIDs on standard output and everything else on standard error, which is why `2>&1` is there: through `vm run` the two arrive separately and would come out of order. `lsof /srv/data` gives the same answer with more detail. The fix is always to deal with those processes.
 
 `umount -l`, a *lazy* unmount, detaches it from the tree now and finishes when the last user lets go. Use it to get past a hung network share, not as a habit, since the filesystem stays live and nobody can see it. `umount -f` forces, and on a local filesystem it does nothing useful.
 
@@ -161,9 +161,9 @@ The kernel is the authority on what's mounted, and it publishes the list in **`/
 ```console runnable
 $ vm run 'grep -E "^/dev/(vda|vdb)" /proc/mounts'
 /dev/vda1 / ext4 rw,relatime,discard,errors=remount-ro,commit=30 0 0
-/dev/vda16 /boot ext4 rw,relatime 0 0
+/dev/vda13 /boot ext4 rw,relatime 0 0
 /dev/vda15 /boot/efi vfat rw,relatime,fmask=0077,dmask=0077,codepage=437,iocharset=iso8859-1,shortname=mixed,errors=remount-ro 0 0
-/dev/vdb2 /mnt xfs rw,relatime,attr2,inode64,logbufs=8,logbsize=32k,noquota 0 0
+/dev/vdb2 /mnt xfs rw,relatime,inode64,logbufs=8,logbsize=32k,noquota 0 0
 /dev/vdb1 /srv/data ext4 rw,nosuid,nodev,noexec,relatime 0 0
 ```
 
@@ -172,21 +172,21 @@ The fields are the device, the mount point, the type, the options in force, and 
 **`/etc/mtab`** was once a file that `mount` wrote, and it could disagree with the kernel. Now it's a link to the kernel's list, and these two are the same file:
 
 ```console runnable
-$ vm run 'readlink /etc/mtab; ls -l /proc/mounts | cut -c1-10,48-'
+$ vm run 'readlink /etc/mtab; stat -c "%A %N" /proc/mounts'
 ../proc/self/mounts
-lrwxrwxrwx /proc/mounts -> self/mounts
+lrwxrwxrwx '/proc/mounts' -> 'self/mounts'
 ```
 
 **`findmnt`** reads the same thing and lays it out. It's the tool to use in practice, since you can pick columns and ask about one mount point, and it takes `-n` for no header and `-o` for columns:
 
 ```console runnable
 $ vm run 'findmnt -t ext4,xfs,vfat -o TARGET,SOURCE,FSTYPE,SIZE,USE%'
-TARGET        SOURCE     FSTYPE  SIZE USE%
-/             /dev/vda1  ext4   18.6G  12%
-├─/boot       /dev/vda16 ext4  880.4M   7%
-│ └─/boot/efi /dev/vda15 vfat  104.3M   6%
-├─/mnt        /dev/vdb2  xfs   960.0M   8%
-└─/srv/data   /dev/vdb1  ext4  973.4M   0%
+TARGET        SOURCE     FSTYPE   SIZE USE%
+/             /dev/vda1  ext4    14.4G  18%
+├─/boot       /dev/vda13 ext4   988.4M  19%
+│ └─/boot/efi /dev/vda15 vfat   104.3M   6%
+├─/mnt        /dev/vdb2  xfs      960M   5%
+└─/srv/data   /dev/vdb1  ext4   973.4M   0%
 
 $ vm run 'findmnt -no SOURCE /srv/data; mountpoint /srv/data; mountpoint /srv'
 /dev/vdb1
@@ -201,16 +201,16 @@ $ vm run 'findmnt -no SOURCE /srv/data; mountpoint /srv/data; mountpoint /srv'
 Writes don't go to disk when a program makes them. They go into the **page cache** in memory, and the kernel writes them out a few seconds later, in larger and better-ordered batches. Data waiting to be written is called *dirty*:
 
 ```console runnable
-$ vm run 'dd if=/dev/zero of=/srv/data/big bs=1M count=200 status=none; grep -E "^(Dirty|Writeback):" /proc/meminfo'
-Dirty:            204812 kB
-Writeback:             0 kB
+$ vm run 'head -c 200M /dev/zero > /srv/data/big; grep -E "^(Dirty|Writeback):" /proc/meminfo'
+Dirty:             70956 kB
+Writeback:            68 kB
 
 $ vm run 'sync; grep -E "^(Dirty|Writeback):" /proc/meminfo'
-Dirty:                 8 kB
+Dirty:                 0 kB
 Writeback:             0 kB
 ```
 
-`dd` returned as soon as 200 MiB was in memory. **`sync`** waits until every dirty page on every filesystem is on the disk. `sync FILE` waits for one file, and `sync -f FILE` for its whole filesystem.
+`head` returned with some 70 MiB still dirty, and the rest already written. Once dirty data passes `vm.dirty_background_ratio`, 10% of the memory that could hold it, the kernel starts writing it out in the background while the program carries on; at `vm.dirty_ratio`, 20%, it makes the writer wait. On a machine with more memory, all 200 MiB would have been waiting. **`sync`** waits until every dirty page on every filesystem is on the disk. `sync FILE` waits for one file, and `sync -f FILE` for its whole filesystem.
 
 You need it before pulling out a removable disk, and before cutting the power to a machine in a hurry. `umount` flushes its own filesystem, so the safe way to remove a USB stick is to unmount it, not to sync it.
 
@@ -252,34 +252,42 @@ Add a line for `/srv/data`, check the file, and then mount everything it lists:
 
 ```console runnable
 $ vm run 'umount /srv/data /mnt; echo "UUID=$(blkid -o value -s UUID /dev/vdb1) /srv/data ext4 defaults,noatime,nofail 0 2" >> /etc/fstab; tail -1 /etc/fstab'
-UUID=5f1e0c9a-3d2b-4a68-9f7e-6b1c8d4a2e30 /srv/data ext4 defaults,noatime,nofail 0 2
+UUID=66232132-a55d-42e0-a031-ad131e02ec46 /srv/data ext4 defaults,noatime,nofail 0 2
 
-$ vm run 'findmnt --verify; echo status $?'
-Success, no errors or warnings detected
+$ vm run 'findmnt --verify 2>&1; echo status $?'
+
+0 parse errors, 0 errors, 1 warning
+   [W] your fstab has been modified, but systemd still uses the old version;
+       use 'systemctl daemon-reload' to reload
 status 0
 
 $ vm run 'systemctl daemon-reload; mount -a; findmnt -no SOURCE,OPTIONS /srv/data'
 /dev/vdb1 rw,noatime
 ```
 
-**`findmnt --verify`** checks every line: that the device exists, the folder exists, the type matches what's on the disk, and the options are known. Run it every time you change `fstab`. A mistake in this file is found at the next boot otherwise, when the machine stops.
+**`findmnt --verify`** checks every line: that the device exists, the folder exists, the type matches what's on the disk, and the options are known. Run it every time you change `fstab`. A mistake in this file is found at the next boot otherwise, when the machine stops. Its one warning here is about systemd, and the next command answers it.
 
 **`mount -a`** mounts everything listed that isn't mounted yet, and isn't `noauto`. `mount /srv/data` alone works too: given only a folder, `mount` looks the rest up in `fstab`.
 
-`systemctl daemon-reload` is there because systemd, not `mount`, reads `fstab` at boot. The next section shows how.
+`systemctl daemon-reload` is there because systemd, not `mount`, reads `fstab` at boot, and until it reloads it holds the file as it was. The next section shows how.
 
 Here's what a mistake looks like:
 
 ```console runnable
-$ vm run 'echo "LABEL=nosuch /srv/gone ext4 defaults 0 2" >> /etc/fstab; findmnt --verify; echo status $?'
+$ vm run 'echo "LABEL=nosuch /srv/gone ext4 defaults 0 2" >> /etc/fstab; findmnt --verify 2>&1; echo status $?'
+
+0 parse errors, 2 errors, 1 warning
 /srv/gone
-   [E] unreachable on-disk source: LABEL=nosuch (skip with --no-…)
-   [W] target is not a directory
-0 parse errors, 1 error, 1 warning
+   [E] unreachable on boot required target: No such file or directory
+   [E] unreachable on boot required source: LABEL=nosuch
+   [W] your fstab has been modified, but systemd still uses the old version;
+       use 'systemctl daemon-reload' to reload
 status 1
 
-$ vm run 'sed -i "/nosuch/d" /etc/fstab'
+$ vm run 'sed -i "/nosuch/d" /etc/fstab; systemctl daemon-reload'
 ```
+
+Two errors: the folder `/srv/gone` doesn't exist, and nothing has the label `nosuch`. The count comes first because `findmnt` writes it on standard error, straight away, and the details on standard output, which waits in a buffer until it ends. Left in, that line would make the next boot wait for a disk labelled `nosuch` and then stop in emergency mode, since it has no `nofail`. The `sed` takes it out again.
 
 ### Spaces in fstab
 
@@ -302,10 +310,12 @@ $ vm run 'systemctl cat srv-data.mount'
 [Unit]
 Documentation=man:fstab(5) man:systemd-fstab-generator(8)
 SourcePath=/etc/fstab
-Before=local-fs.target
+Requires=systemd-fsck@dev-disk-by\x2duuid-66232132\x2da55d\x2d42e0\x2da031\x2dad131e02ec46.service
+After=systemd-fsck@dev-disk-by\x2duuid-66232132\x2da55d\x2d42e0\x2da031\x2dad131e02ec46.service
+After=blockdev@dev-disk-by\x2duuid-66232132\x2da55d\x2d42e0\x2da031\x2dad131e02ec46.target
 
 [Mount]
-What=/dev/disk/by-uuid/5f1e0c9a-3d2b-4a68-9f7e-6b1c8d4a2e30
+What=/dev/disk/by-uuid/66232132-a55d-42e0-a031-ad131e02ec46
 Where=/srv/data
 Type=ext4
 Options=defaults,noatime,nofail
@@ -314,7 +324,7 @@ $ vm run 'systemctl is-active srv-data.mount'
 active
 ```
 
-You can write a unit like that yourself, under `/etc/systemd/system`, instead of an `fstab` line. Its name has to match its `Where=` exactly, and `systemd-escape` makes the name for you:
+The `2` at the end of the `fstab` line, the order for `fsck`, became the `Requires=` and `After=` on `systemd-fsck@…`: the filesystem is checked before it is mounted, and `After=blockdev@…` waits for its device. You can write a unit like that yourself, under `/etc/systemd/system`, instead of an `fstab` line. Its name has to match its `Where=` exactly, and `systemd-escape` makes the name for you:
 
 ```console runnable
 $ vm run 'systemd-escape -p --suffix=mount /srv/logs'
@@ -388,17 +398,17 @@ A filesystem doesn't need a disk. A **loop device** makes an ordinary file look 
 
 ```console runnable
 $ vm run 'truncate -s 100M /root/disk.img; mkfs.ext4 -q /root/disk.img; losetup -f --show /root/disk.img'
-/dev/loop2
+/dev/loop0
 
-$ vm run 'losetup -l -O NAME,BACK-FILE /dev/loop2'
+$ vm run 'losetup -l -O NAME,BACK-FILE /dev/loop0'
 NAME       BACK-FILE
-/dev/loop2 /root/disk.img
+/dev/loop0 /root/disk.img
 
-$ vm run 'mount /dev/loop2 /mnt; findmnt -no SOURCE,FSTYPE /mnt; umount /mnt; losetup -d /dev/loop2'
-/dev/loop2 ext4
+$ vm run 'mount /dev/loop0 /mnt; findmnt -no SOURCE,FSTYPE /mnt; umount /mnt; losetup -d /dev/loop0'
+/dev/loop0 ext4
 ```
 
-`losetup -f --show` attaches the file to the first free loop device and prints its name. `loop0` and `loop1` were already taken by the system. `losetup -d` detaches it. `mount -o loop /root/disk.img /mnt` does both steps at once and detaches the loop device again at `umount`, which is what you'd type day to day.
+`losetup -f --show` attaches the file to the first free loop device and prints its name. Nothing else here uses a loop device, so it's `loop0`. `losetup -d` detaches it. `mount -o loop /root/disk.img /mnt` does both steps at once and detaches the loop device again at `umount`, which is what you'd type day to day.
 
 ## Removable media and users
 
@@ -408,10 +418,10 @@ Mounting needs root. The `user` option in `fstab` is the old way of letting one 
 $ vm run 'mkdir -p /media/usb; echo "LABEL=USBKEY /media/usb vfat user,noauto,uid=learner,gid=learner,umask=022 0 0" >> /etc/fstab; systemctl daemon-reload'
 
 $ vm run 'runuser -u learner -- mount /media/usb; findmnt -no SOURCE,OPTIONS /media/usb'
-/dev/vdb3 rw,nosuid,nodev,noexec,relatime,uid=1001,gid=1001,fmask=0022,dmask=0022,codepage=437,iocharset=iso8859-1,shortname=mixed,errors=remount-ro
+/dev/vdb3 rw,nosuid,nodev,noexec,relatime,uid=1000,gid=1000,fmask=0022,dmask=0022,codepage=437,iocharset=iso8859-1,shortname=mixed,errors=remount-ro
 
-$ vm run 'runuser -u learner -- touch /media/usb/mine; ls -l /media/usb | tail -1 | cut -c1-31'
--rwxr-xr-x 1 learner learner 0
+$ vm run 'runuser -u learner -- touch /media/usb/mine; stat -c "%A %U %G %s" /media/usb/mine'
+-rwxr-xr-x learner learner 0
 
 $ vm run 'runuser -u learner -- umount /media/usb && echo unmounted'
 unmounted

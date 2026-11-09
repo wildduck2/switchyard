@@ -94,25 +94,33 @@ debugfs 1.47.2 (1-Jan-2025)
 With the feature, every mount accounts. The mount options **`usrquota`** and **`grpquota`** add enforcement, so put them in `/etc/fstab`:
 
 ```console runnable
-$ vm run 'echo "/dev/vdb1 /srv/data ext4 usrquota,grpquota 0 2" >> /etc/fstab; systemctl daemon-reload; mount /srv/data; quotaon -p /srv/data'
-user quota on /srv/data (/dev/vdb1) is on
+$ vm run 'echo "/dev/vdb1 /srv/data ext4 usrquota,grpquota 0 2" >> /etc/fstab; systemctl daemon-reload; mount /srv/data; quotaon -p /srv/data 2>&1'
+quotaon: Cannot stat() mounted device tmpfs: No such file or directory
+quotaon: Cannot stat() mounted device tmpfs: No such file or directory
 group quota on /srv/data (/dev/vdb1) is on
+user quota on /srv/data (/dev/vdb1) is on
+project quota on /srv/data (/dev/vdb1) is off
 ```
 
-**`quotaon -p`** prints the state. Without the mount options it would say `off`, and `quotaon /srv/data` turns enforcement on until the next mount; `quotaoff` turns it off. `tune2fs -Q prjquota` adds project quotas as a third inode, and `tune2fs -O ^quota` takes the feature away again.
+**`quotaon -p`** prints the state of all three kinds; this filesystem has no project quota inode, so that one is `off`. The two `Cannot stat()` lines aren't about `/srv/data`. On this release systemd mounts `/tmp` and `/dev/shm`, both `tmpfs`, with `usrquota`, since `tmpfs` can enforce quotas too. The quota tools look at every mount with a quota option and try to find its device, and the device of a `tmpfs` is only the word `tmpfs`. The lines are harmless and every quota command prints them, so from here on a quota command ends with `2> /dev/null` to drop them.
+
+Without the mount options `quotaon -p` would say `off`, and `quotaon /srv/data` turns enforcement on until the next mount; `quotaoff` turns it off. `tune2fs -Q prjquota` adds project quotas as a third inode, and `tune2fs -O ^quota` takes the feature away again.
 
 ## The older way: quota files
 
 Before the feature, the totals were kept in two ordinary files at the top of the filesystem, `aquota.user` and `aquota.group`. It's still how most guides and older systems do it, and how quotas work on filesystems without the feature. Mount with the options, then **`quotacheck`** walks the whole filesystem and writes the files:
 
 ```console runnable
-$ vm run 'mount -o usrquota,grpquota /dev/vdb2 /srv/old; quotacheck -cugm /srv/old; ls /srv/old'
-quotacheck: Your kernel probably supports ext4 quota feature but you are using external quota files. Please switch your filesystem to use ext4 quota feature as external quota files on ext4 are deprecated.
-aquota.group  aquota.user  lost+found
+$ vm run 'mount -o usrquota,grpquota /dev/vdb2 /srv/old; quotacheck -cugm /srv/old 2>&1 | grep -v tmpfs; ls /srv/old'
+quotacheck: Your kernel probably supports ext4 quota feature but you are using external quota files. Please switch your filesystem to use ext4 quota feature as external quota files on ext4 are deprecated. You can enable the feature by unmounting the file system and running 'tune2fs -O quota <device>'.
+aquota.group
+aquota.user
+lost+found
 
-$ vm run 'quotaon /srv/old; quotaon -p /srv/old'
-user quota on /srv/old (/dev/vdb2) is on
+$ vm run 'quotaon /srv/old 2> /dev/null; quotaon -p /srv/old 2> /dev/null'
 group quota on /srv/old (/dev/vdb2) is on
+user quota on /srv/old (/dev/vdb2) is on
+project quota on /srv/old (/dev/vdb2) is off
 ```
 
 | `quotacheck` option | Means |
@@ -129,7 +137,7 @@ The tool's own warning says why to prefer the feature. The files aren't part of 
 **`setquota`** sets a user's four limits in one line: block soft, block hard, inode soft, inode hard, then the filesystem. Blocks are in KiB unless you add `K`, `M`, `G` or `T`:
 
 ```console runnable
-$ vm run 'install -d -o learner -g learner /srv/data/learner; setquota -u learner 10M 20M 0 0 /srv/data; repquota /srv/data'
+$ vm run 'install -d -o learner -g learner /srv/data/learner; setquota -u learner 10M 20M 0 0 /srv/data 2> /dev/null; repquota /srv/data 2> /dev/null'
 *** Report for user quotas on device /dev/vdb1
 Block grace time: 7days; Inode grace time: 7days
                         Block limits                File limits
@@ -144,7 +152,7 @@ learner   --       4   10240   20480              1     0     0
 Limits on files rather than space take the last two numbers:
 
 ```console runnable
-$ vm run 'install -d -o sam -g sam /srv/data/sam; setquota -u sam 0 0 100 120 /srv/data; cd /srv/data/sam; for i in $(seq 1 200); do runuser -u sam -- touch f$i 2> /dev/null || { echo "failed at $i"; break; }; done; cd /; rm -r /srv/data/sam'
+$ vm run 'install -d -o sam -g sam /srv/data/sam; setquota -u sam 0 0 100 120 /srv/data 2> /dev/null; cd /srv/data/sam; for i in $(seq 1 200); do runuser -u sam -- touch f$i 2> /dev/null || { echo "failed at $i"; break; }; done; cd /; rm -r /srv/data/sam'
 failed at 120
 ```
 
@@ -155,7 +163,7 @@ The folder is one of `sam`'s 120 inodes, so the 120th file is the one refused. T
 Write 15 MiB as `learner`, which is over the soft limit and under the hard one:
 
 ```console runnable
-$ vm run 'runuser -u learner -- dd if=/dev/zero of=/srv/data/learner/a bs=1M count=15 status=none; repquota /srv/data | grep learner'
+$ vm run 'runuser -u learner -- dd if=/dev/zero of=/srv/data/learner/a bs=1M count=15 status=none; repquota /srv/data 2> /dev/null | grep learner'
 learner   +-   15364   10240   20480  7days       2     0     0
 ```
 
@@ -163,20 +171,20 @@ Nothing failed, and nothing told `learner`. The flag is now `+`, and the grace c
 
 ```console runnable
 $ vm run 'runuser -u learner -- dd if=/dev/zero of=/srv/data/learner/b bs=1M count=10 status=none'
-dd: error writing '/srv/data/learner/b': Disk quota exceeded
+dd: IO error: Disk quota exceeded
 
-$ vm run 'runuser -u learner -- quota'
+$ vm run 'runuser -u learner -- quota 2> /dev/null'
 Disk quotas for user learner (uid 1000):
      Filesystem  blocks   quota   limit   grace   files   quota   limit   grace
-      /dev/vdb1   20480*  10240   20480   7days       3       0       0
+      /dev/vdb1   19460*  10240   20480   7days       3       0       0
 ```
 
-`EDQUOT`, `Disk quota exceeded`, is a different error from a full disk, so a program can tell them apart. `dd` wrote what fitted, up to exactly 20480 blocks, and stopped. **`quota`** is the user's own view: their usage and limits on every filesystem, with `*` marking a limit they're over. Run as root, `quota -u NAME` shows anyone's. `-s` in both `quota` and `repquota` prints sizes with units.
+`EDQUOT`, `Disk quota exceeded`, is a different error from a full disk, so a program can tell them apart. `dd` stopped at 19460 blocks: the folder, the 15 MiB file, and the 4 MiB of this one that fitted whole, since the next 1 MiB block was more than the 1020 left under the hard limit. **`quota`** is the user's own view: their usage and limits on every filesystem, with `*` marking a limit they're over. Run as root, `quota -u NAME` shows anyone's. `-s` in both `quota` and `repquota` prints sizes with units.
 
 Being over the soft limit when the grace period runs out is the same as being at the hard limit: the user has to delete files to get under it again, and then the grace clock resets. `warnquota`, run from a scheduled job, mails users who are over a soft limit; it's configured in `/etc/warnquota.conf`.
 
 ```console runnable
-$ vm run 'rm /srv/data/learner/a /srv/data/learner/b; repquota /srv/data | grep learner'
+$ vm run 'rm /srv/data/learner/a /srv/data/learner/b; repquota /srv/data 2> /dev/null | grep learner'
 learner   --       4   10240   20480              1     0     0
 ```
 
@@ -185,7 +193,7 @@ learner   --       4   10240   20480              1     0     0
 The grace period is one setting per filesystem and per quota type, in seconds for `setquota -t`:
 
 ```console runnable
-$ vm run 'setquota -u -t 259200 259200 /srv/data; repquota /srv/data | sed -n 2p'
+$ vm run 'setquota -u -t 259200 259200 /srv/data 2> /dev/null; repquota /srv/data 2> /dev/null | sed -n 2p'
 Block grace time: 3days; Inode grace time: 3days
 ```
 
@@ -194,12 +202,12 @@ A changed grace period applies to the next user who goes over; one already count
 To give many users the same limits, set one up as a model and copy it. `edquota -p` copies the model's limits to every user named after it:
 
 ```console runnable
-$ vm run 'edquota -p learner alex; repquota /srv/data | grep -E "^(learner|alex) "'
+$ vm run 'edquota -p learner alex 2> /dev/null; repquota -v /srv/data 2> /dev/null | grep -E "^(learner|alex) "'
 learner   --       4   10240   20480              1     0     0
 alex      --       0   10240   20480              0     0     0
 ```
 
-`setquota -p learner alex /srv/data` does the same on one filesystem. A script that makes accounts can run one of them after each `useradd`, so new accounts start with the model's limits.
+`-v` makes `repquota` list every user with limits; without it, a user who has stored nothing, like `alex` here, is left out. `setquota -p learner alex /srv/data` does the same copy on one filesystem. A script that makes accounts can run one of them after each `useradd`, so new accounts start with the model's limits.
 
 ## edquota: limits in an editor
 
@@ -227,14 +235,14 @@ Time units may be: days, hours, minutes, or seconds
 A group quota counts files by their **group**, whoever owns them. A shared folder with the set-group-ID bit makes every new file in it belong to the folder's group, so a group quota on it limits the team as a whole:
 
 ```console runnable
-$ vm run 'install -d -g design -m 2775 /srv/data/shared; setquota -g design 30M 40M 0 0 /srv/data; runuser -u alex -- dd if=/dev/zero of=/srv/data/shared/mock.psd bs=1M count=15 status=none; runuser -u sam -- dd if=/dev/zero of=/srv/data/shared/logo.png bs=1M count=30 status=none'
-dd: error writing '/srv/data/shared/logo.png': Disk quota exceeded
+$ vm run 'install -d -g design -m 2775 /srv/data/shared; setquota -g design 30M 40M 0 0 /srv/data 2> /dev/null; runuser -u alex -- dd if=/dev/zero of=/srv/data/shared/mock.psd bs=1M count=15 status=none; runuser -u sam -- dd if=/dev/zero of=/srv/data/shared/logo.png bs=1M count=30 status=none'
+dd: IO error: Disk quota exceeded
 
-$ vm run 'repquota -g /srv/data | grep "^design "'
-design    +-   40960   30720   40960  7days       3     0     0
+$ vm run 'repquota -g /srv/data 2> /dev/null | grep "^design "'
+design    +-   39940   30720   40960  7days       3     0     0
 ```
 
-`sam` has no block limit of their own, and `alex` is under their hard one, yet `sam`'s write failed, because the group was at its hard limit. The 40960 blocks are the folder, `alex`'s 15 MiB, and as much of `sam`'s 30 MiB as fitted. A file outside the folder would have gone in the user's own group, and not counted here.
+`sam` has no block limit of their own, and `alex` is under their hard one, yet `sam`'s write failed, because the group was at its hard limit. The 39940 blocks are the folder, `alex`'s 15 MiB, and 24 of `sam`'s 30 MiB, as many whole megabytes as fitted under the hard limit. A file outside the folder would have gone in the user's own group, and not counted here.
 
 ## XFS quotas
 
@@ -399,8 +407,8 @@ checks:
     expect: 51200 61440 1000 1200
   - name: the limit is enforced after unmounting and mounting again
     run: |
-      vm run 'umount /srv/data && mount /srv/data && runuser -u learner -- dd if=/dev/zero of=/srv/data/learner/qtest bs=1M count=70 status=none 2>&1; rm -f /srv/data/learner/qtest'
-    expect: "dd: error writing '/srv/data/learner/qtest': Disk quota exceeded"
+      vm run 'umount /srv/data && mount /srv/data && runuser -u learner -- dd if=/dev/zero of=/srv/data/learner/qtest bs=1M count=70 status=none 2>&1 | grep -o "Disk quota exceeded"; rm -f /srv/data/learner/qtest'
+    expect: Disk quota exceeded
 solution: |
   vm run 'umount /srv/data; tune2fs -O quota /dev/vdb1; sed -i "s|^/dev/vdb1 /srv/data ext4 defaults|/dev/vdb1 /srv/data ext4 usrquota,grpquota|" /etc/fstab; systemctl daemon-reload; mount /srv/data'
   vm run 'setquota -u learner 50M 60M 1000 1200 /srv/data'
@@ -425,7 +433,7 @@ hints:
 checks:
   - name: alex and sam have learner's limits
     run: |
-      vm run 'repquota -u /srv/data' | awk '$1 == "alex" || $1 == "sam" {print $1, $4, $5, $7, $8}'
+      vm run 'repquota -uv /srv/data 2> /dev/null' | awk '$1 == "alex" || $1 == "sam" {print $1, $4, $5, $7, $8}'
     expect: |
       alex 51200 61440 1000 1200
       sam 51200 61440 1000 1200

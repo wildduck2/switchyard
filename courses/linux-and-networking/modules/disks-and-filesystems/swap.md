@@ -44,7 +44,7 @@ $ vm boot --disk data:4G
 
 $ vm run 'swapon --show; free -h'
                total        used        free      shared  buff/cache   available
-Mem:           954Mi       287Mi       434Mi       1.1Mi       233Mi       625Mi
+Mem:           954Mi       212Mi       478Mi       1.0Mi       285Mi       742Mi
 Swap:             0B          0B          0B
 ```
 
@@ -59,7 +59,7 @@ $ printf '%s\n' 'label: gpt' 'size=512MiB, type=swap' 'size=512MiB, type=swap' |
 
 $ vm run 'mkswap -L swap1 /dev/vdb1'
 Setting up swapspace version 1, size = 512 MiB (536866816 bytes)
-LABEL=swap1, UUID=66a48cae-2542-40bc-946e-c3257441865b
+LABEL=swap1, UUID=ac9f2349-dc4e-4b84-afb9-d9789d800086
 ```
 
 `mkswap` writes one page: a header at the start with the size, a label, a UUID and the signature `SWAPSPACE2`, which `blkid` looks for. The size is 4 KiB short of 512 MiB because that first page is the header. Nothing else is written, so it's instant on any size.
@@ -69,11 +69,11 @@ Then **`swapon`** hands it to the kernel:
 ```console runnable
 $ vm run 'swapon /dev/vdb1; swapon --show'
 NAME      TYPE      SIZE USED PRIO
-/dev/vdb1 partition 512M   0B   -2
+/dev/vdb1 partition 512M   0B   -1
 
 $ vm run 'cat /proc/swaps'
 Filename				Type		Size		Used		Priority
-/dev/vdb1                               partition	524284		0		-2
+/dev/vdb1                               partition	524284		0		-1
 ```
 
 | Column | Meaning |
@@ -91,31 +91,32 @@ A file on an existing filesystem works just as well, and it's much easier to add
 $ vm run 'fallocate -l 256M /swapfile; mkswap /swapfile'
 mkswap: /swapfile: insecure permissions 0644, fix with: chmod 0600 /swapfile
 Setting up swapspace version 1, size = 256 MiB (268431360 bytes)
-no label, UUID=76cee1e2-c5f7-4959-a2df-c6eb4eab8c7e
+no label, UUID=d7a8b87c-3f7b-4496-a663-83fd36f4d206
 
 $ vm run 'chmod 600 /swapfile; swapon /swapfile; swapon --show'
 NAME      TYPE      SIZE USED PRIO
-/dev/vdb1 partition 512M   0B   -2
-/swapfile file      256M   0B   -3
+/dev/vdb1 partition 512M   0B   -1
+/swapfile file      256M   0B   -1
 ```
 
 `mkswap` warned and went ahead, and you fixed the mode before turning it on. **`fallocate`** reserved real blocks for the whole file at once without writing them, which is the fast way on ext4 and XFS. `truncate` would make a file of the right size with no blocks at all, and `mkswap` complains about that too:
 
 ```console runnable
 $ vm run 'truncate -s 64M /holey; chmod 600 /holey; mkswap /holey; swapon /holey; echo status $?'
+
 mkswap: /holey contains holes or other unsupported extents.
         This swap file can be rejected by kernel on swap activation!
         Use --verbose for more details.
 
 Setting up swapspace version 1, size = 64 MiB (67104768 bytes)
-no label, UUID=2c9ef6ee-7f36-4950-924c-55f499d95425
-swapon: /holey: swapon failed: Invalid argument
+no label, UUID=adf04435-8be1-44a0-8b16-b28068200f0d
+swapon: /holey: skipping - it appears to have holes.
 status 255
 
 $ vm run 'rm /holey'
 ```
 
-The kernel refused it. `dd if=/dev/zero of=FILE bs=1M count=64` is the other way to make a file with no holes, slower because it writes every byte, and it's what works on filesystems where `fallocate` doesn't. On Btrfs, use `btrfs filesystem mkswapfile`, since copy-on-write and swap need special care.
+`swapon` refused it before the kernel was asked, which would have refused it too. `dd if=/dev/zero of=FILE bs=1M count=64` is the other way to make a file with no holes, slower because it writes every byte, and it's what works on filesystems where `fallocate` doesn't. On Btrfs, use `btrfs filesystem mkswapfile`, since copy-on-write and swap need special care.
 
 **`swaplabel`** reads or changes the label and UUID of an existing swap area without remaking it:
 
@@ -123,12 +124,12 @@ The kernel refused it. `dd if=/dev/zero of=FILE bs=1M count=64` is the other way
 $ vm run 'swaplabel /dev/vdb2; mkswap -q /dev/vdb2; swaplabel -L swap2 /dev/vdb2; swaplabel /dev/vdb2'
 swaplabel: /dev/vdb2: not a valid swap partition
 LABEL: swap2
-UUID:  9f2d4f3a-8b8c-4f0e-a3b7-1d2c5e6f7a8b
+UUID:  cb94e78f-f75d-45d3-87b7-62d27d883758
 ```
 
 ## Priorities
 
-With several swap areas, the kernel fills the one with the highest priority first. Areas of **equal** priority are used in turn, a page to each, like striping in RAID 0, so two disks of the same speed at the same priority give twice the throughput. Without `-p`, each area gets a lower negative number than the last, so they fill one after another in the order they were turned on.
+With several swap areas, the kernel fills the one with the highest priority first. Areas of **equal** priority are used in turn, a page to each, like striping in RAID 0, so two disks of the same speed at the same priority give twice the throughput. Without `-p`, every area gets -1, the same for all, so those are used in turn as well. Older kernels gave each a lower number than the last, -2, then -3, so they filled one after another in the order they were turned on.
 
 Turn everything off with **`swapoff`**, and on again with priorities:
 
@@ -144,38 +145,39 @@ NAME      TYPE      SIZE USED PRIO
 
 ## Watching it work
 
-Fill memory past what's free, and watch pages go out. `python3` is here to allocate 900 MiB and touch every page, on a machine with 954 MiB:
+Fill memory past what's free, and watch pages go out. `python3` is here to fill 900 MiB with bytes, on a machine with 954 MiB, and to run `swapon --show` while it still holds them:
 
 ```console runnable
-$ vm run 'python3 -c "b = bytearray(900 * 1024 * 1024); import time; time.sleep(3)" & sleep 6; swapon --show; wait'
-NAME      TYPE      SIZE USED PRIO
-/dev/vdb1 partition 512M 175M   10
-/dev/vdb2 partition 512M 175M   10
-/swapfile file      256M   0B    1
+$ vm run 'python3 -c "import subprocess; b = b\"x\" * (900 * 1024 * 1024); subprocess.run([\"swapon\", \"--show\"])"'
+NAME      TYPE      SIZE   USED PRIO
+/dev/vdb1 partition 512M 137.2M   10
+/dev/vdb2 partition 512M 137.2M   10
+/swapfile file      256M     0B    1
 
 $ vm run 'grep -E "^(SwapTotal|SwapFree|SwapCached):" /proc/meminfo; vmstat -s | grep -i "swap"'
+SwapCached:          152 kB
 SwapTotal:       1310708 kB
-SwapFree:        1219104 kB
-SwapCached:        14280 kB
+SwapFree:        1310352 kB
+       149168 K swap cache
       1310708 K total swap
-        91604 K used swap
-      1219104 K free swap
-          237 pages swapped in
-        91712 pages swapped out
+          356 K used swap
+      1310352 K free swap
+         1381 pages swapped in
+        70034 pages swapped out
 ```
 
-The two equal partitions took exactly the same share, and the file nothing. The program has ended, but some pages are still in swap: the kernel doesn't pull a page back until something uses it. `SwapCached` is the pages that are in both places at once, read back in but with their swap copy still valid, so they can be dropped again for free. `vmstat -s` counts pages swapped in and out since boot, and the ongoing rate is in the `si` and `so` columns of `vmstat 1`. A machine that's swapping out at a steady rate needs more memory, not more swap.
+The two equal partitions took exactly the same share, and the file nothing. The program has ended, and its pages in swap went with it, so `SwapFree` is nearly back to `SwapTotal`. The 356 K still used belong to other programs: the kernel doesn't pull a page back until something uses it. `SwapCached` is the pages that are in both places at once, read back in but with their swap copy still valid, so they can be dropped again for free. `vmstat -s`'s `swap cache` line, despite its name, is the ordinary file cache: `Cached` plus `SReclaimable` from `/proc/meminfo`, which is `free`'s `buff/cache` without the buffers. It also counts pages swapped in and out since boot, and the ongoing rate is in the `si` and `so` columns of `vmstat 1`. A machine that's swapping out at a steady rate needs more memory, not more swap.
 
 `swapoff` has to bring every page in an area back into memory before it can let go, so it can be slow, and it fails if memory can't hold them:
 
 ```console runnable
 $ vm run 'swapoff /dev/vdb2; swapon --show'
 NAME      TYPE      SIZE USED PRIO
-/dev/vdb1 partition 512M  88M   10
+/dev/vdb1 partition 512M 164K   10
 /swapfile file      256M   0B    1
 ```
 
-The pages from `vdb2` didn't go to RAM: there was room in `vdb1`, so they moved there.
+The pages from `vdb2` came back into RAM, which had room for them now the program had ended. `swapoff` doesn't move pages to another swap area; if memory is short, the kernel may swap some out again later, to whichever area is on.
 
 ### swappiness
 
@@ -194,7 +196,7 @@ In `/etc/fstab`, swap has `none` as its mount point and `swap` as its type:
 
 ```console runnable
 $ vm run 'echo "UUID=$(blkid -o value -s UUID /dev/vdb1) none swap pri=10 0 0" >> /etc/fstab; echo "/swapfile none swap pri=1 0 0" >> /etc/fstab; tail -2 /etc/fstab'
-UUID=66a48cae-2542-40bc-946e-c3257441865b none swap pri=10 0 0
+UUID=ac9f2349-dc4e-4b84-afb9-d9789d800086 none swap pri=10 0 0
 /swapfile none swap pri=1 0 0
 
 $ vm run 'swapoff -a; systemctl daemon-reload; swapon -a; swapon --show'
@@ -209,8 +211,8 @@ At boot, systemd reads the same lines into **swap units**, named after the devic
 
 ```console runnable
 $ vm run 'systemctl list-units --type=swap --no-legend'
-  dev-disk-by\x2duuid-66a48cae\x2d2542\x2d40bc\x2d946e\x2dc3257441865b.swap loaded active active /dev/disk/by-uuid/66a48cae-2542-40bc-946e-c3257441865b
-  swapfile.swap                                                         loaded active active /swapfile
+  dev-disk-by\x2duuid-ac9f2349\x2ddc4e\x2d4b84\x2dafb9\x2dd9789d800086.swap loaded active active /dev/disk/by-uuid/ac9f2349-dc4e-4b84-afb9-d9789d800086
+  swapfile.swap                                                             loaded active active /swapfile
 ```
 
 The `\x2d` is an escaped `-`, since `-` already means `/` in a unit's name. You can write a `.swap` unit by hand, with `[Swap]` and `What=`, as for mount units, but an `fstab` line is the usual way.

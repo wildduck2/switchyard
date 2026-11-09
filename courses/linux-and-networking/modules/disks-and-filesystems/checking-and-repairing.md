@@ -53,10 +53,10 @@ $ vm boot --disk data:4G --disk fast:1G:nvme
 
 $ printf '%s\n' 'label: gpt' 'size=1GiB' 'size=1GiB' | vm run 'sfdisk -q /dev/vdb'
 
-$ vm run 'mkfs.ext4 -q -L data /dev/vdb1; mkfs.xfs -q -L logs /dev/vdb2; lsblk -no NAME,FSTYPE,LABEL /dev/vdb'
+$ vm run 'mkfs.ext4 -q -L data /dev/vdb1; mkfs.xfs -q -L logs /dev/vdb2; udevadm settle; lsblk -no NAME,FSTYPE,LABEL /dev/vdb'
 vdb
-├─vdb1 ext4   data
-└─vdb2 xfs    logs
+├─vdb1 ext4 data
+└─vdb2 xfs  logs
 ```
 
 ## fsck
@@ -66,7 +66,7 @@ vdb
 Like `mkfs`, `fsck` is a front end that runs **`fsck (fsck.*)`**, a checker per filesystem type:
 
 ```console runnable
-$ vm run 'ls /usr/sbin | grep ^fsck | tr "\n" " "'
+$ vm run 'cd /usr/sbin; echo fsck*'
 fsck fsck.btrfs fsck.cramfs fsck.exfat fsck.ext2 fsck.ext3 fsck.ext4 fsck.fat fsck.minix fsck.msdos fsck.vfat fsck.xfs
 
 $ vm run 'fsck -N /dev/vdb1'
@@ -189,6 +189,7 @@ Connect to /lost+found? yes
 
 Pass 3A: Optimizing directories
 Pass 4: Checking reference counts
+Inode 11 ref count is 3, should be 2.  Fix? yes
 
 Pass 5: Checking group summary information
 
@@ -197,7 +198,7 @@ data: 13/65536 files (0.0% non-contiguous), 13017/262144 blocks
 status 1
 ```
 
-Read the story it tells. Pass 1 found inode 2 wasn't a folder any more, and cleared it. Pass 2 found `lost+found` (inode 11) had a `..` pointing at the cleared inode. Pass 3 made a new root, found inode 11 was a folder no one could reach, and moved it into `lost+found`, which had to be created first. The old `lost+found` is now inside a new one, named after its inode number, `#11`. A second run with `-f` finds nothing, so status 0. Always run it twice after a repair.
+Read the story it tells. Pass 1 found inode 2 wasn't a folder any more, and cleared it. Pass 2 found `lost+found` (inode 11) had a `..` pointing at the cleared inode. Pass 3 made a new root, found inode 11 was a folder no one could reach, and moved it into `lost+found`, which had to be created first. The old `lost+found` is now inside a new one, named after its inode number, `#11`. Pass 4 then set inode 11's link count, the number of names it has, to the 2 it now really has: its entry in the new `lost+found`, and its own `.`. A second run with `-f` finds nothing, so status 0. Always run it twice after a repair.
 
 That's what `lost+found` is for: a file whose folder entry is gone has no name, so `e2fsck` gives it one, its inode number, in there. You'd look there after a repair for files that went missing. `mklost+found` recreates the folder if somebody deletes it, with blocks already allocated so a repair doesn't have to allocate under pressure.
 
@@ -207,17 +208,18 @@ The superblock records the filesystem's sizes and layout, and without it the res
 
 ```console runnable
 $ vm run 'dd if=/dev/zero of=/dev/vdb1 bs=4096 count=2 conv=notrunc status=none; blkid /dev/vdb1; echo status $?'
-status 2
+/dev/vdb1: PARTUUID="6200b773-2e4b-4395-a4ce-d746edbfee43"
+status 0
 
 $ vm run 'mount /dev/vdb1 /mnt'
 mount: /mnt: wrong fs type, bad option, bad superblock on /dev/vdb1, missing codepage or helper program, or other error.
-       dmesg(1) may have more information after failed system call.
+       dmesg(1) may have more information after failed mount system call.
 ```
 
-To `blkid`, it's blank. But `mke2fs` kept backups, and their locations follow from the size. Ask `mke2fs -n` where it *would* put them, and it tells you where it *did*, provided you give it the same size and options as the first time:
+`blkid` finds no filesystem any more: no `TYPE`, no `LABEL`, no `UUID`. All it can still report is the `PARTUUID`, which is kept in the partition table, not in the partition. But `mke2fs` kept backups, and their locations follow from the size. Ask `mke2fs -n` where it *would* put them, and it tells you where it *did*, provided you give it the same size and options as the first time:
 
 ```console runnable
-$ vm run 'mke2fs -n /dev/vdb1 | grep -A1 backups'
+$ vm run 'mke2fs -n /dev/vdb1 2> /dev/null | grep -A1 backups'
 Superblock backups stored on blocks:
 	32768, 98304, 163840, 229376
 ```
@@ -232,9 +234,24 @@ Pass 2: Checking directory structure
 Pass 3: Checking directory connectivity
 Pass 4: Checking reference counts
 Pass 5: Checking group summary information
+Free blocks count wrong for group #0 (28457, counted=28459).
+Fix? yes
+
+Free blocks count wrong (249125, counted=249127).
+Fix? yes
+
+Free inodes count wrong for group #0 (8180, counted=8179).
+Fix? yes
+
+Directories count wrong for group #0 (2, counted=3).
+Fix? yes
+
+Free inodes count wrong (65524, counted=65523).
+Fix? yes
+
 Padding at end of inode bitmap is not set. Fix? yes
 
-Block bitmap differences: Group 2 block bitmap does not match checksum.
+Block bitmap differences: Group 0 block bitmap does not match checksum.
 FIXED.
 
 data: ***** FILE SYSTEM WAS MODIFIED *****
@@ -306,28 +323,28 @@ Errors behavior:          Remount read-only
 Reserved block count:     5242
 Maximum mount count:      30
 Check interval:           7776000 (3 months)
-Next check after:         Fri Feb  5 22:13:48 2027
+Next check after:         Sun Feb  7 12:24:57 2027
 
 $ vm run 'dumpe2fs /dev/vdb1 2> /dev/null | sed -n "/^Group 0:/,/^Group 2:/p"'
-Group 0: (Blocks 0-32767) csum 0x3a82 [ITABLE_ZEROED]
+Group 0: (Blocks 0-32767) csum 0x0a5f
   Primary superblock at 0, Group descriptors at 1-1
   Reserved GDT blocks at 2-128
-  Block bitmap at 129 (+129), csum 0x30760f03
-  Inode bitmap at 137 (+137), csum 0xbf493ed9
+  Block bitmap at 129 (+129), csum 0xcf8397b7
+  Inode bitmap at 137 (+137), csum 0x0bc2b954
   Inode table at 145-656 (+145)
-  28457 free blocks, 8180 free inodes, 2 directories, 8180 unused inodes
-  Free blocks: 4311-32767
-  Free inodes: 13-8192
-Group 1: (Blocks 32768-65535) csum 0xbe2d [INODE_UNINIT, ITABLE_ZEROED]
+  28459 free blocks, 8179 free inodes, 3 directories, 8179 unused inodes
+  Free blocks: 4243-4245, 4312-32767
+  Free inodes: 14-8192
+Group 1: (Blocks 32768-65535) csum 0xa3df [INODE_UNINIT]
   Backup superblock at 32768, Group descriptors at 32769-32769
   Reserved GDT blocks at 32770-32896
-  Block bitmap at 130 (bg #0 + 130), csum 0xbf72ac87
+  Block bitmap at 130 (bg #0 + 130), csum 0xf6f32db8
   Inode bitmap at 138 (bg #0 + 138), csum 0x00000000
   Inode table at 657-1168 (bg #0 + 657)
   32639 free blocks, 8192 free inodes, 0 directories, 8192 unused inodes
   Free blocks: 32897-65535
   Free inodes: 8193-16384
-Group 2: (Blocks 65536-98303) csum 0x1e28 [INODE_UNINIT, BLOCK_UNINIT, ITABLE_ZEROED]
+Group 2: (Blocks 65536-98303) csum 0x58bd [INODE_UNINIT, BLOCK_UNINIT]
 ```
 
 ext4 divides itself into **block groups** of 32768 blocks, 128 MiB each, so a 1 GiB filesystem has eight. Each has its bitmap of used blocks, its bitmap of used inodes, and its slice of the inode table. Group 0 holds the primary superblock, and group 1 one of the backups at 32768, the block you gave `e2fsck -b`. `(bg #0 + 130)` means group 1's bitmaps actually live in group 0: that's `flex_bg`, which packs the metadata of 16 groups together so the disk's head doesn't seek between them. `dumpe2fs | grep superblock` is the other way to find the backups.
@@ -339,9 +356,9 @@ ext4 divides itself into **block groups** of 32768 blocks, 128 MiB each, so a 1 
 ```console runnable
 $ vm run 'debugfs -R "ls -l /" /dev/vdb1'
 debugfs 1.47.2 (1-Jan-2025)
-      2   40755 (2)      0      0    4096  7-Nov-2026 22:20 .
-      2   40755 (2)      0      0    4096  7-Nov-2026 22:20 ..
-     11   40700 (2)      0      0   16384  7-Nov-2026 22:20 lost+found
+      2   40755 (2)      0      0    4096  9-Nov-2026 12:24 .
+      2   40755 (2)      0      0    4096  9-Nov-2026 12:24 ..
+     13   40700 (2)      0      0    4096  9-Nov-2026 12:24 lost+found
 
 $ printf 'hello disk\n' | vm run 'cat > /root/hello.txt; debugfs -w -R "write /root/hello.txt hello.txt" /dev/vdb1'
 debugfs 1.47.2 (1-Jan-2025)
@@ -354,21 +371,22 @@ Generation: 0    Version: 0x00000000:00000000
 User:     0   Group:     0   Project:     0   Size: 11
 File ACL: 0
 Links: 1   Blockcount: 8
- ctime: 0x6aeed5eb:00000000 -- Sat Nov  7 22:20:27 2026
- atime: 0x6aeed5eb:00000000 -- Sat Nov  7 22:20:27 2026
- mtime: 0x6aeed5eb:00000000 -- Sat Nov  7 22:20:27 2026
-crtime: 0x6aeed5eb:00000000 -- Sat Nov  7 22:20:27 2026
+Fragment:  Address: 0    Number: 0    Size: 0
+ ctime: 0x6af1bbc2:00000000 -- Mon Nov  9 12:25:38 2026
+ atime: 0x6af1bbc2:00000000 -- Mon Nov  9 12:25:38 2026
+ mtime: 0x6af1bbc2:00000000 -- Mon Nov  9 12:25:38 2026
+crtime: 0x6af1bbc2:00000000 -- Mon Nov  9 12:25:38 2026
 Size of extra inode fields: 32
-Inode checksum: 0xf86a834e
+Inode checksum: 0x6b0ff3df
 EXTENTS:
-(0):8616
+(0):4243
 
 $ vm run 'debugfs -R "cat /hello.txt" /dev/vdb1'
 debugfs 1.47.2 (1-Jan-2025)
 hello disk
 ```
 
-`stat` shows the inode itself: its type and mode, owner, size, `Links: 1` (one name points at it), the four times, and under `EXTENTS` where its data is. `(0):8616` means logical block 0 of the file is block 8616 of the filesystem. `Blockcount: 8` counts 512-byte sectors, so it's one 4 KiB block for an 11-byte file.
+`stat` shows the inode itself: its type and mode, owner, size, `Links: 1` (one name points at it), the four times, and under `EXTENTS` where its data is. `(0):4243` means logical block 0 of the file is block 4243 of the filesystem, the first of the free blocks `dumpe2fs` listed in group 0. `Blockcount: 8` counts 512-byte sectors, so it's one 4 KiB block for an 11-byte file.
 
 A few more commands that come up:
 
@@ -393,16 +411,24 @@ $ vm run 'e2freefrag /dev/vdb1 | sed -n 1,4p'
 Device: /dev/vdb1
 Blocksize: 4096 bytes
 Total blocks: 262144
-Free blocks: 249124 (95.0%)
+Free blocks: 249126 (95.0%)
 
-$ vm run 'mount /dev/vdb1 /mnt; fallocate -l 64M /mnt/big; filefrag /mnt/big; e4defrag -c /mnt | tail -3; umount /mnt'
+$ vm run 'mount /dev/vdb1 /mnt; fallocate -l 64M /mnt/big; filefrag /mnt/big; e4defrag -c /mnt; umount /mnt'
 /mnt/big: 1 extent found
+e4defrag 1.47.2 (1-Jan-2025)
+<Fragmented files>                             now/best       size/ext
+1. /mnt/hello.txt                                1/1              4 KB
+2. /mnt/big                                      1/1          65536 KB
+
  Total/best extents				2/2
- Average size per extent			32772 KB
+ Average size per extent			32770 KB
  Fragmentation score				0
+ [0-30 no problem: 31-55 a little bit fragmented: 56- needs defrag]
+ This directory (/mnt) does not need defragmentation.
+ Done.
 ```
 
-One extent is a file in one piece. `e4defrag` defragments a mounted ext4 filesystem, and `-c` only reports. A score under 30 means there's nothing to do, which on ext4 is nearly always the case.
+One extent is a file in one piece. `e4defrag` defragments a mounted ext4 filesystem, and `-c` only reports: each file's extents now and at best, then a score for the whole folder. A score under 30 means there's nothing to do, which on ext4 is nearly always the case.
 
 **`badblocks`** reads, or with `-w` writes and reads, every block of a device and lists those that fail:
 
@@ -421,10 +447,10 @@ XFS doesn't use `fsck`. Its log is replayed when it's mounted, which handles a c
 
 ### xfs_info
 
-**`xfs_info`** prints the geometry `mkfs.xfs` printed when it made the filesystem, given a mount point:
+**`xfs_info`** prints the geometry `mkfs.xfs` printed when it made the filesystem, given a mount point. The copy of `/etc/services` is there for the tools further on to find:
 
 ```console runnable
-$ vm run 'mount /dev/vdb2 /srv; xfs_info /srv | sed -n 1,2p; xfs_info /srv | grep ^data'
+$ vm run 'mount /dev/vdb2 /srv; cp /etc/services /srv; xfs_info /srv | sed -n 1,2p; xfs_info /srv | grep ^data'
 meta-data=/dev/vdb2              isize=512    agcount=4, agsize=65536 blks
          =                       sectsz=512   attr=2, projid32bit=1
 data     =                       bsize=4096   blocks=262144, imaxpct=25
@@ -505,29 +531,29 @@ blocksize = 4096
 dblocks = 262144
 agcount = 4
 icount = 64
-ifree = 61
-fdblocks = 245724
+ifree = 60
+fdblocks = 245720
 
 $ vm run 'xfs_db -r -c frag /dev/vdb2'
-actual 3, ideal 3, fragmentation factor 0.00%
+actual 1, ideal 1, fragmentation factor 0.00%
 Note, this number is largely meaningless.
 Files on this filesystem average 1.00 extents per file
 ```
 
-`sb 0` picks the superblock of group 0, and `p` prints fields. `0x58465342` is `XFSB` in ASCII, the magic number just repaired. `icount` and `ifree` show XFS's inodes are made on demand: 64 made so far, 61 free. `frag` measures how many extents files have against the ideal, and the program's own note is honest about how little that number means.
+`sb 0` picks the superblock of group 0, and `p` prints fields. `0x58465342` is `XFSB` in ASCII, the magic number just repaired. `icount` and `ifree` show XFS's inodes are made on demand: 64 made so far, 60 free. `frag` measures how many extents files have against the ideal, and the program's own note is honest about how little that number means.
 
 ### xfs_fsr
 
 **`xfs_fsr`** reorganises fragmented files on a mounted XFS filesystem, by copying each one into fewer extents and swapping it in:
 
 ```console runnable
-$ vm run 'mount /dev/vdb2 /srv; xfs_fsr -v /srv; umount /srv'
+$ vm run 'mount /dev/vdb2 /srv; xfs_fsr -v /srv; xfs_fsr -v /srv/services; umount /srv; journalctl -q -b -t fsr -o cat'
 /srv start inode=0
-ino=131
-ino=131 already fully defragmented.
+/srv/services
+/srv/services already fully defragmented.
 ```
 
-With no arguments it works through every mounted XFS filesystem for two hours, resuming where it left off next time. Ubuntu doesn't schedule it, and Red Hat used to. Like `e4defrag`, it's rarely needed.
+Without a terminal, as under `vm run` or from a timer, `xfs_fsr` writes its report to the system log, tagged `fsr`, rather than to its output, so `journalctl -t fsr` reads it. Given a filesystem it works through every file from the first inode; given a file, only that one. With no arguments it works through every mounted XFS filesystem for two hours, resuming where it left off next time. Ubuntu doesn't schedule it, and Red Hat used to. Like `e4defrag`, it's rarely needed.
 
 ### xfsdump and xfsrestore
 
@@ -537,15 +563,15 @@ With no arguments it works through every mounted XFS filesystem for two hours, r
 $ vm run 'mount /dev/vdb2 /srv; echo kept > /srv/note; xfsdump -l 0 -L monday -M none -f /root/srv.dump /srv > /dev/null 2>&1; echo status $?'
 status 0
 
-$ vm run 'xfsrestore -t -f /root/srv.dump 2> /dev/null | tail -2'
+$ vm run 'xfsrestore -t -f /root/srv.dump | grep -v "^xfsrestore:"'
+services
 note
-lost+found
 
 $ vm run 'rm /srv/note; xfsrestore -f /root/srv.dump /srv > /dev/null 2>&1; cat /srv/note; umount /srv'
 kept
 ```
 
-`-l 0` is the level, `-L` the session's label and `-M` the media's label, which it would otherwise ask for. `xfsrestore -t` lists the dump's contents. The module on backups comes back to dump levels.
+`-l 0` is the level, `-L` the session's label and `-M` the media's label, which it would otherwise ask for. `xfsrestore -t` lists the dump's contents, among two dozen lines of its own about the dump; those all start `xfsrestore:` and go to standard output as well, so `grep -v` leaves just the list. The module on backups comes back to dump levels.
 
 ## SMART: the disk's own view
 
@@ -553,7 +579,7 @@ A filesystem check tells you whether the structure is consistent. It doesn't tel
 
 ```console runnable
 $ vm run 'smartctl -i /dev/vdb'
-smartctl 7.5 2025-04-30 r5714 [x86_64-linux-7.0.0-38-generic] (local build)
+smartctl 7.5 2025-04-30 r5714 [x86_64-linux-7.0.0-43-generic] (local build)
 Copyright (C) 2002-25, Bruce Allen, Christian Franke, www.smartmontools.org
 
 /dev/vdb: Unable to detect device type
@@ -572,15 +598,16 @@ Temperature:                        50 Celsius
 Available Spare:                    0%
 Available Spare Threshold:          0%
 Percentage Used:                    0%
-Data Units Read:                    23 [11.7 MB]
+Data Units Read:                    5 [2.56 MB]
 Data Units Written:                 0
-Host Read Commands:                 573
+Host Read Commands:                 130
 Host Write Commands:                0
 Controller Busy Time:               0
 Power Cycles:                       0
 Power On Hours:                     0
 Unsafe Shutdowns:                   0
 Media and Data Integrity Errors:    0
+Critical Comp. Temperature Time:    0
 ```
 
 `-i` identifies a disk, `-H` gives the drive's own verdict, `-A` its attributes, and `-a` everything. QEMU's numbers are made up, so read the names and not the values. On a real disk, the ones that matter:

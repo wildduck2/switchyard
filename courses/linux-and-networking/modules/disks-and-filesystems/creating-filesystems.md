@@ -49,26 +49,29 @@ $ vm stop
 
 $ vm boot --disk data:4G
 
-$ vm run 'ls /usr/sbin | grep ^mkfs | tr "\n" " "'
+$ vm run 'cd /usr/sbin; echo mkfs*'
 mkfs mkfs.bfs mkfs.btrfs mkfs.cramfs mkfs.exfat mkfs.ext2 mkfs.ext3 mkfs.ext4 mkfs.fat mkfs.minix mkfs.msdos mkfs.ntfs mkfs.vfat mkfs.xfs
 
-$ vm run 'mkfs -V'
+$ vm run 'mkfs -V -V -t ext4 /dev/vdb'
 mkfs from util-linux 2.41.3
+mkfs.ext4 /dev/vdb
 
-$ vm run 'mkfs -t ext4 -V | sed -n 1p'
-mke2fs 1.47.2 (1-Jan-2025)
+$ vm run 'readlink /usr/sbin/mkfs.ext2 /usr/sbin/mkfs.ext3 /usr/sbin/mkfs.ext4'
+mke2fs
+mke2fs
+mke2fs
 ```
 
-`mkfs -t TYPE` is a small front end that runs `mkfs.TYPE`, and those are the real programs. `mkfs.ext2`, `mkfs.ext3` and `mkfs.ext4` are all one program, `mke2fs`, under different names, and the name it's called by picks the default settings.
+`mkfs -t TYPE` is a small front end that runs `mkfs.TYPE`, and those are the real programs. `-V` once prints its version; twice, it prints the command it would run, and doesn't run it. `mkfs.ext2`, `mkfs.ext3` and `mkfs.ext4` are all one program, `mke2fs`, under different names: links to it, and the name it's called by picks the default settings.
 
 Partition `/dev/vdb` for this lesson, with four small partitions:
 
 ```console runnable
-$ printf '%s\n' 'label: gpt' 'size=1GiB' 'size=1GiB' 'size=1GiB' '' | vm run 'sfdisk -q /dev/vdb; lsblk -no NAME,SIZE /dev/vdb'
-vdb     4G
-├─vdb1  1G
-├─vdb2  1G
-├─vdb3  1G
+$ printf '%s\n' 'label: gpt' 'size=1GiB' 'size=1GiB' 'size=1GiB' ',' | vm run 'sfdisk -q /dev/vdb; lsblk -no NAME,SIZE /dev/vdb'
+vdb       4G
+├─vdb1    1G
+├─vdb2    1G
+├─vdb3    1G
 └─vdb4 1022M
 ```
 
@@ -81,7 +84,7 @@ $ vm run 'mkfs.ext4 -L data /dev/vdb1'
 mke2fs 1.47.2 (1-Jan-2025)
 Discarding device blocks: done
 Creating filesystem with 262144 4k blocks and 65536 inodes
-Filesystem UUID: 5f1e0c9a-3d2b-4a68-9f7e-6b1c8d4a2e30
+Filesystem UUID: 9267bbd5-12c5-4c66-9e23-410df48ede02
 Superblock backups stored on blocks:
 	32768, 98304, 163840, 229376
 
@@ -106,7 +109,7 @@ The real size of the structure shows when you compare it with the disk: `blkid` 
 
 ```console runnable
 $ vm run 'blkid /dev/vdb1'
-/dev/vdb1: LABEL="data" UUID="5f1e0c9a-3d2b-4a68-9f7e-6b1c8d4a2e30" BLOCK_SIZE="4096" TYPE="ext4" PARTUUID="6f3a4b19-0c21-4a5e-9f7d-1c2b3a4d5e6f"
+/dev/vdb1: LABEL="data" UUID="9267bbd5-12c5-4c66-9e23-410df48ede02" BLOCK_SIZE="4096" TYPE="ext4" PARTUUID="558bd9bb-ccab-471a-8d80-3aa0e1e3a1ab"
 
 $ vm run 'tune2fs -l /dev/vdb1 | grep -E "^(Filesystem volume|Filesystem features|Inode count|Block count|Reserved block|Free blocks|Block size|Inode size)"'
 Filesystem volume name:   data
@@ -114,12 +117,14 @@ Filesystem features:      has_journal ext_attr resize_inode dir_index orphan_fil
 Inode count:              65536
 Block count:              262144
 Reserved block count:     13107
-Free blocks:              249189
+Free blocks:              249125
 Block size:               4096
+Reserved blocks uid:      0 (user root)
+Reserved blocks gid:      0 (group root)
 Inode size:               256
 ```
 
-`Reserved block count` is the 5% only `root` may use, 13107 of 262144. It keeps a full disk from locking out `root` and stopping the logging daemons, and it also reduces fragmentation, because the disk never quite fills. On a big data disk, 5% is a lot to reserve, and `-m 1` when making it, or `tune2fs -m 1` later, sets 1%.
+`Reserved block count` is the 5% only `root` may use, 13107 of 262144, and `Reserved blocks uid` and `gid` say who that is. It keeps a full disk from locking out `root` and stopping the logging daemons, and it also reduces fragmentation, because the disk never quite fills. On a big data disk, 5% is a lot to reserve, and `-m 1` when making it, or `tune2fs -m 1` later, sets 1%.
 
 ### Choosing with options
 
@@ -142,18 +147,22 @@ The options decide things that are permanent, and you should know which those ar
 ```console runnable
 $ vm run 'mke2fs -n -t ext4 -q /dev/vdb1'
 Creating filesystem with 262144 4k blocks and 65536 inodes
+Filesystem UUID: 15d95544-176f-49c9-af3b-05324687b06f
 Superblock backups stored on blocks:
 	32768, 98304, 163840, 229376
 
 $ vm run 'mke2fs -n -t ext4 -q -i 4096 /dev/vdb1'
 Creating filesystem with 262144 4k blocks and 262144 inodes
+Filesystem UUID: cf524ba6-a041-41a4-ae9a-20e17213b284
 Superblock backups stored on blocks:
 	32768, 98304, 163840, 229376
 
 $ vm run 'mke2fs -n -t ext4 -q -b 1024 /dev/vdb1'
 Creating filesystem with 1048576 1k blocks and 65536 inodes
+Filesystem UUID: 88f79ac1-c41c-41fc-9e79-1a5be87a7e5f
 Superblock backups stored on blocks:
-	8193, 24577, 40961, 57345, 73729, 204801, 221185, 401409, 663553, 1024001
+	8193, 24577, 40961, 57345, 73729, 204801, 221185, 401409, 663553,
+	1024001
 ```
 
 The second is the one you'd want for a mail spool or a cache holding millions of tiny files: an inode for each block. Running out of inodes with free blocks left is a real failure, the lesson on disk usage reproduces it, and on ext4 the count can't be changed afterwards. That's why the choice is here. A disk of large videos might go the other way with `-T largefile`.
@@ -195,6 +204,7 @@ log      =internal log           bsize=4096   blocks=16384, version=2
 realtime =none                   extsz=4096   blocks=0, rtextents=0
          =                       rgcount=0    rgsize=0 extents
          =                       zoned=0      start=0 reserved=0
+Discarding blocks...Done.
 ```
 
 The first thing it did was refuse. `mkfs.xfs` looks before it writes, and `-f` is what you say when you meant it. `mke2fs` asks the same question at a terminal.
@@ -224,14 +234,8 @@ btrfs-progs v6.17.1
 See https://btrfs.readthedocs.io for more information.
 
 Performing full device TRIM /dev/vdb3 (1.00GiB) ...
-NOTE: several default settings have changed in version 5.15, please make sure
-      this does not affect your deployments:
-      - DUP for metadata (-m dup)
-      - enabled no-holes (-O no-holes)
-      - enabled free-space-tree (-R free-space-tree)
-
 Label:              pool
-UUID:               e101072a-1c55-4ee0-a086-b30e254c4f26
+UUID:               a821ca6f-5d46-476c-b462-0925c3607ec8
 Node size:          16384
 Sector size:        4096	(CPU page size: 4096)
 Filesystem size:    1.00GiB
@@ -257,7 +261,7 @@ Devices:
 
 ```console runnable
 $ vm run 'btrfs filesystem show /dev/vdb3'
-Label: 'pool'  uuid: e101072a-1c55-4ee0-a086-b30e254c4f26
+Label: 'pool'  uuid: a821ca6f-5d46-476c-b462-0925c3607ec8
 	Total devices 1 FS bytes used 144.00KiB
 	devid    1 size 1.00GiB used 126.38MiB path /dev/vdb3
 
@@ -274,11 +278,12 @@ $ vm run 'mkfs.vfat -F 32 -n USBKEY /dev/vdb4'
 mkfs.fat 4.2 (2021-01-31)
 
 $ vm run 'blkid /dev/vdb4'
-/dev/vdb4: LABEL_FATBOOT="USBKEY" LABEL="USBKEY" UUID="4E3B-1F97" BLOCK_SIZE="512" TYPE="vfat" PARTUUID="c2d1e0f9-8b7a-4c6d-9e5f-4a3b2c1d0e9f"
+/dev/vdb4: LABEL_FATBOOT="USBKEY" LABEL="USBKEY" UUID="7034-19ED" BLOCK_SIZE="512" TYPE="vfat" PARTUUID="5980c6b1-31c7-46c2-925a-9ecea047135f"
 
 $ vm run 'mkfs.exfat -L CAMERA /dev/vdb4'
 exfatprogs version : 1.3.2
-Creating exFAT filesystem(/dev/vdb4, cluster size=4096)
+Discarding blocks: done
+Creating exFAT filesystem(/dev/vdb4, cluster size=32768)
 
 Writing volume boot record: done
 Writing backup volume boot record: done
@@ -291,11 +296,11 @@ Synchronizing...
 exFAT format complete!
 
 $ vm run 'blkid /dev/vdb4'
-/dev/vdb4: LABEL="CAMERA" UUID="EAFE-D4E3" BLOCK_SIZE="512" TYPE="exfat" PARTUUID="c2d1e0f9-8b7a-4c6d-9e5f-4a3b2c1d0e9f"
+/dev/vdb4: LABEL="CAMERA" UUID="FEF7-F70E" BLOCK_SIZE="512" TYPE="exfat" PARTUUID="5980c6b1-31c7-46c2-925a-9ecea047135f"
 ```
 
 - **`-F 32`** chooses FAT32 over FAT12 or FAT16. `mkfs.vfat` picks by size otherwise, and for an ESP you want 32.
-- **The UUID is short**, `4E3B-1F97`, 32 bits. It's really a serial number, so it can clash, and it's what shows in `fstab` for an ESP.
+- **The UUID is short**, `7034-19ED`, 32 bits. It's really a serial number, so it can clash, and it's what shows in `fstab` for an ESP.
 - **`LABEL_FATBOOT`** is a second copy of the label, in the boot sector.
 - **The label is uppercase** only because that's what was asked for. FAT and exFAT store case but compare without it, and neither has Unix owners or permissions. Mount options set them for the whole filesystem instead.
 - **The `PARTUUID` hasn't changed**: that's the partition's, in the table, and `mkfs` doesn't touch it.
@@ -327,7 +332,7 @@ $ vm run 'blkid -s LABEL -s UUID /dev/vdb1'
 
 $ vm run 'xfs_admin -lu /dev/vdb2'
 label = "logs"
-UUID = 35b59320-3884-4cf9-87c1-a11c40366c78
+UUID = 1de38667-06b8-47a4-80f7-88722210313e
 
 $ vm run 'findfs LABEL=archive'
 /dev/vdb1
