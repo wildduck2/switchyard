@@ -1,7 +1,7 @@
 id: sql
 title: SQL
 icon: postgresql
-status: draft
+status: published
 order: 4
 tagline: Queries, schemas and the database under them.
 level: Beginner to advanced
