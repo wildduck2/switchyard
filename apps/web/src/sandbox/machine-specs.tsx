@@ -29,7 +29,8 @@ export function SpecGrid({ specs }: { specs: Spec[] }) {
             </div>
             <div className="flex min-w-0 flex-col">
               <dt className="text-xs text-muted-foreground">{s.label}</dt>
-              <dd className="truncate text-sm font-medium">{s.value}</dd>
+              {/* wraps rather than cutting off: the last of the ports is as much the fact as the first */}
+              <dd className="text-sm font-medium break-words">{s.value}</dd>
             </div>
           </div>
         ))}

@@ -246,11 +246,11 @@ Tasks that build on each other can share scripts. A line `@include shared/checkp
 | `{ profile: linux }` | the named profile from `sandboxes/`, 1 node |
 | `{ nodes: 3 }` | the inherited profile with 3 nodes |
 | `{ memory: 4096 }` | at least this many MiB per node |
-| `{ profile: linux, addons: [rust] }` | the Linux machine with these add-ons on; the app asks the learner before it turns one on |
+| `{ profile: linux, addons: [rust] }` | the Linux machine with these add-ons on; opening the lesson installs any the sandbox lacks |
 
 Switching profile starts again from that profile's defaults instead of inheriting the other profile's numbers. A level's `addons` add to the ones it inherits, and none can take one away; switching profile starts again without them. An add-on must be one of the profile's, and the compiler names the ones it has when it is not. `nodes` cannot exceed the profile's `nodes.max`, and a `node` on a task, check or `sh node=N` block cannot exceed the lesson's nodes.
 
-In the app, a lesson that needs a sandbox starts one if none is running. If the running sandbox has fewer nodes, the app offers to add them, and the learner's work stays. A different profile or more memory means recreating the sandbox, so the app asks first. Lessons with `sandbox: none` hide the terminal. A lesson whose add-ons are off asks before it turns them on, before any start or switch, so the sandbox starts with them. While they install, its tasks that need them cannot be checked, and a banner says so.
+In the app, a lesson that needs a sandbox starts one if none is running. If the running sandbox has fewer nodes, the app offers to add them, and the learner's work stays. A different profile or more memory means recreating the sandbox, so the app asks first. Lessons with `sandbox: none` hide the terminal. A lesson's add-ons install when the learner opens it, without a question: a start builds them into the sandbox's image, and a running sandbox gets them live. While they install, its tasks that need them cannot be checked, and a banner says so. Nothing is removed when a later lesson needs less.
 
 The profiles themselves are described in [sandboxes.md](sandboxes.md).
 

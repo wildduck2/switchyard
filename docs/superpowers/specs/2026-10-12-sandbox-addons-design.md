@@ -2,6 +2,7 @@
 
 - **Date:** 2026-10-12
 - **Status:** for the owner's review
+- **Changed by:** [Lesson add-ons](./2026-10-27-lesson-addons-design.md), which removes the switches, the question and the preference: a lesson installs what it uses, and §5 and §7 hold only where that spec leaves them
 - **Depends on:** [The sandbox machine](./2026-10-11-linux-sandbox-design.md)
 - **Changes:** that spec's §1 (profiles that extend another) and §5 (course layers), which add-ons replace; its §2, since Docker leaves the base; the [Rust course](./2026-10-11-rust-course-design.md)'s sandbox; the sandbox page's list of profiles
 

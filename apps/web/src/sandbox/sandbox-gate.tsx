@@ -11,11 +11,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/ui/alert-dialog"
-import { Checkbox } from "@/ui/checkbox"
-import { Label } from "@/ui/label"
 import type { SandboxReq } from "@switchyard/kit/protocol"
-import { setAutoAddons, useAutoAddons } from "./addon-pref"
-import { type AddonNeed, addonBanner, addonNeed, addonQuestion, failureFor, machineReq, type Need, needFor } from "./requirement"
+import { type AddonNeed, addonBanner, addonNeed, failureFor, type Need, needFor } from "./requirement"
 import { type RunnerError, runner, useRunner } from "./runner-client"
 
 /** the sandbox the page around a block needs: null = none, undefined = not inside a lesson or exam */
@@ -26,16 +23,14 @@ interface Ask {
   text: string
   action: string
   replace: boolean
-  /** the action turns the lesson's add-ons on, in place of starting the sandbox */
-  turnOn?: boolean
 }
 
 /**
- * Brings the sandbox in line with what a lesson or exam needs. It asks first for the add-ons the
- * lesson uses and the learner has not turned on, so a start that follows builds them into the
- * sandbox's image; with the learner's switch on, it turns them on without asking, once per
- * requirement. Then it starts the sandbox when nothing runs, and asks before anything that removes
- * the learner's work (another profile, more memory) or adds nodes.
+ * Brings the sandbox in line with what a lesson or exam needs. It starts the sandbox when nothing
+ * runs, and installs the lesson's add-ons when the sandbox lacks them, without asking: a start
+ * builds them into the sandbox's image, a running sandbox gets them live. It asks only before
+ * anything that removes the learner's work (another profile, more memory) or adds nodes, and the
+ * add-ons go with that answer.
  *
  * `quiet` leaves a failed start, and the add-ons' installs and failures, to the page around the
  * gate, which shows them with their stages and log: the sandbox page. The banner then says only
@@ -47,20 +42,16 @@ export function SandboxGate({ req, quiet = false, children }: { req: SandboxReq 
   const connected = s.status === "connected"
   const need: Need = connected ? needFor(req, s.sandbox) : { kind: "ok" }
   const addon: AddonNeed = connected ? addonNeed(req, s.sandbox, s.wanted) : { kind: "ok" }
-  const auto = useAutoAddons()
   const [ask, setAsk] = useState<Ask | null>(null)
   const [declined, setDeclined] = useState(false)
-  const [addonsDeclined, setAddonsDeclined] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** the gate's own request for a running sandbox's add-ons failing, short of an install */
   const [addonError, setAddonError] = useState<string | null>(null)
   const inFlight = useRef(false)
-  const turning = useRef(false)
-  /** the requirement whose add-ons were turned on without asking: once, so one turned off elsewhere is asked for */
-  const autoDone = useRef("")
   const key = req ? JSON.stringify(req) : ""
   const missing = addon.kind === "missing" ? addon.names.join(",") : ""
   const title = (name: string) => s.profiles.find((p) => p.name === name)?.title ?? name
-  const addonInfo = (name: string) => s.profiles.flatMap((p) => p.addons).find((a) => a.name === name) ?? { name, title: name, description: "" }
+  const addonTitle = (name: string) => s.profiles.flatMap((p) => p.addons).find((a) => a.name === name)?.title ?? name
   const recreate = (memory: number): Ask => ({
     title: "Recreate the sandbox with more memory?",
     text: `This module needs ${memory} MiB per node${s.sandbox.memory ? `, and the running sandbox has ${s.sandbox.memory} MiB` : ""}. Recreating removes everything in the sandbox.`,
@@ -71,39 +62,26 @@ export function SandboxGate({ req, quiet = false, children }: { req: SandboxReq 
   const ensure = (replace: boolean) => {
     if (!req || inFlight.current) return
     inFlight.current = true
+    // a running sandbox that fits was asked for the add-ons alone
+    const fail = need.kind === "ok" ? setAddonError : setError
     setError(null)
+    setAddonError(null)
     runner
-      .ensure(machineReq(req), replace)
+      .ensure(req, replace)
       .catch((e: RunnerError) => {
         if (e.code === "needs-recreate") setAsk(recreate(req.memory ?? 0))
-        // another start got there first; the switch is asked for once it reports its profile
-        else if (e.code !== "profile-mismatch") setError(e.message)
+        // another start got there first, and the switch is asked for once it reports its profile;
+        // a failed install is the add-on's status, with its error, which the banner shows
+        else if (e.code !== "profile-mismatch" && e.code !== "addon-failed") fail(e.message)
       })
       .finally(() => {
         inFlight.current = false
       })
   }
 
-  /** the lesson's add-ons on, beside what the learner has on */
-  const turnOn = () => {
-    if (!req?.addons || turning.current) return
-    turning.current = true
-    setAddonError(null)
-    runner
-      .setAddons(req.profile, [...new Set([...(s.wanted[req.profile] ?? []), ...req.addons])].sort())
-      // a failed install is the add-on's status, with its error, which the banner shows
-      .catch((e: RunnerError) => {
-        if (e.code !== "addon-failed") setAddonError(e.message)
-      })
-      .finally(() => {
-        turning.current = false
-      })
-  }
-
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new requirement clears the last answers and errors
   useEffect(() => {
     setDeclined(false)
-    setAddonsDeclined(false)
     setError(null)
     setAddonError(null)
   }, [key])
@@ -114,28 +92,17 @@ export function SandboxGate({ req, quiet = false, children }: { req: SandboxReq 
     if (need.kind === "ok") setError(null)
   }, [need.kind])
 
-  // the same for add-ons turned on from the sandbox page
+  // the same for add-ons another page or lesson got into the sandbox
   useEffect(() => {
     if (addon.kind === "ok") setAddonError(null)
   }, [addon.kind])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: react to what changed, not to every render
   useEffect(() => {
-    if (addon.kind !== "missing" || addonsDeclined || addonError || ask || turning.current) return
-    if (auto && autoDone.current !== key) {
-      autoDone.current = key
-      turnOn()
-      return
-    }
-    setAsk({ ...addonQuestion(addon.names.map(addonInfo)), action: "Turn on", replace: false, turnOn: true })
-  }, [missing, key, addonsDeclined, addonError, ask, auto])
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: react to what changed, not to every render
-  useEffect(() => {
     if (!req || declined || error) return
-    // the add-ons are answered first, so a start builds them into the sandbox's image
-    if (missing && !addonsDeclined && !addonError) return
+    // a start carries the add-ons, and so does each answer below
     if (need.kind === "start") ensure(false)
+    if (need.kind === "ok" && missing && !addonError) ensure(false)
     if (need.kind === "switch")
       setAsk({
         title: `Switch the sandbox to ${title(req.profile)}?`,
@@ -151,7 +118,7 @@ export function SandboxGate({ req, quiet = false, children }: { req: SandboxReq 
         replace: false,
       })
     if (need.kind === "memory") setAsk(recreate(need.memory))
-  }, [need.kind, key, declined, error, missing, addonsDeclined, addonError])
+  }, [need.kind, key, declined, error, missing, addonError])
 
   /** the one line over the lesson: a failed start, a question put off, or where its add-ons are */
   const banner = (r: SandboxReq): { text: string; button?: string; onClick: () => void } | null => {
@@ -160,8 +127,8 @@ export function SandboxGate({ req, quiet = false, children }: { req: SandboxReq 
     if (declined && need.kind !== "ok" && need.kind !== "failed")
       return { text: pendingText(need, r, title), button: "Set up the sandbox", onClick: () => setDeclined(false) }
     if (quiet && (addon.kind === "failed" || addon.kind === "installing")) return null
-    const line = addonBanner(addon, { declined: addonsDeclined, error: addonError }, (n) => addonInfo(n).title)
-    return line && { ...line, onClick: turnOn }
+    const line = addonBanner(addon, addonError, addonTitle)
+    return line && { ...line, onClick: () => ensure(false) }
   }
   const line = req && banner(req)
 
@@ -172,8 +139,7 @@ export function SandboxGate({ req, quiet = false, children }: { req: SandboxReq 
         onOpenChange={(open) => {
           // "Not now", Escape or a click outside; the action closes the dialog itself
           if (open) return
-          if (ask?.turnOn) setAddonsDeclined(true)
-          else setDeclined(true)
+          setDeclined(true)
           setAsk(null)
         }}
       >
@@ -182,14 +148,6 @@ export function SandboxGate({ req, quiet = false, children }: { req: SandboxReq 
             <AlertDialogTitle>{ask?.title}</AlertDialogTitle>
             <AlertDialogDescription>{ask?.text}</AlertDialogDescription>
           </AlertDialogHeader>
-          {ask?.turnOn && (
-            <div className="flex items-center gap-2">
-              <Checkbox id="addons-auto" checked={auto} onCheckedChange={(v) => setAutoAddons(v === true)} />
-              <Label htmlFor="addons-auto" className="cursor-pointer font-normal">
-                Turn on what a course needs without asking
-              </Label>
-            </div>
-          )}
           <AlertDialogFooter>
             <AlertDialogCancel>Not now</AlertDialogCancel>
             <AlertDialogAction
@@ -199,8 +157,7 @@ export function SandboxGate({ req, quiet = false, children }: { req: SandboxReq 
                 e.preventDefault()
                 const a = ask
                 setAsk(null)
-                if (a?.turnOn) turnOn()
-                else ensure(!!a?.replace)
+                ensure(!!a?.replace)
               }}
             >
               {ask?.action}

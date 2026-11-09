@@ -286,22 +286,18 @@ export class RunnerClient {
   nodeReady(node: number) {
     return nodeReadyIn(this.state, node)
   }
-  /** start the sandbox or add nodes; `replace` recreates a sandbox that does not fit */
+  /**
+   * Start the sandbox or add nodes, and install the add-ons it lacks; `replace` recreates a sandbox
+   * that does not fit. The answer can wait for an image build or a live install: an hour, at most.
+   */
   ensure(req: SandboxReq, replace = false) {
     localStorage.setItem(REQ_STORE, JSON.stringify(req))
-    return this.request<SandboxInfo>((id) => ({ t: "sandbox.ensure", id, req, ...(replace ? { replace } : {}) }), 600_000)
+    return this.request<SandboxInfo>((id) => ({ t: "sandbox.ensure", id, req, ...(replace ? { replace } : {}) }), 3_600_000)
   }
   /** start the last sandbox asked for again: "Try again" after a start failed */
   startAgain() {
     const req = readJson<SandboxReq>(REQ_STORE)
     return req ? this.ensure(req) : Promise.reject(new RunnerError("No sandbox has been asked for yet."))
-  }
-  /**
-   * The add-ons the profile should have on. The runner saves the set and tells every page at once;
-   * the answer comes once the running nodes have it, which can take as long as an install.
-   */
-  setAddons(profile: string, addons: string[]) {
-    return this.request<SandboxInfo>((id) => ({ t: "addons", id, profile, addons }), 3_600_000)
   }
   exec(cmd: string, { node = 1, timeoutMs = 30_000 }: { node?: number; timeoutMs?: number } = {}) {
     return this.request<ExecResult>((id) => ({ t: "exec", id, cmd, node, timeoutMs }), timeoutMs)
@@ -313,7 +309,8 @@ export class RunnerClient {
     // A soft reset that fails leaves no trace of itself anywhere else: the runner puts the phase
     // back the way it was in a finally, so nothing is published, and every caller of this drops
     // the rejection. Without this line the sandbox is simply not reset and nothing says so.
-    return this.request<void>((id) => ({ t: "reset", id, mode }), 180_000).catch((e: Error) => {
+    // a recreate builds the image again when the last lesson's add-ons have no snapshot of their own
+    return this.request<void>((id) => ({ t: "reset", id, mode }), mode === "hard" ? 3_600_000 : 180_000).catch((e: Error) => {
       this.log(`${mode === "hard" ? "Recreating" : "Resetting"} the sandbox failed: ${e.message}`)
       throw e
     })
