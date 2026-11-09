@@ -73,10 +73,10 @@ Everything on the device is lost: that's the point of the `YES`. Formatting take
 ```console runnable
 $ vm run 'cryptsetup luksDump /dev/vdb | tr -d "\t" | grep -E "^Version|^UUID|^offset:|^cipher:|^sector:|^  [0-9]+: luks2|^PBKDF"'
 Version:       2
-UUID:          8c2f4b7e-1d93-4a6c-b5e0-27f81c94d3a6
+UUID:          3d5b090d-ba92-4d83-9757-9302c7d532e0
 offset: 16777216 [bytes]
 cipher: aes-xts-plain64
-sector: 4096 [bytes]
+sector: 512 [bytes]
   0: luks2
 PBKDF:      argon2id
 ```
@@ -86,7 +86,7 @@ PBKDF:      argon2id
 | `Version: 2` | LUKS2; LUKS1 is the older format, which `cryptsetup` still opens |
 | `offset: 16777216` | The encrypted data starts 16 MiB in; the header is before it |
 | `cipher: aes-xts-plain64` | AES in XTS mode, the standard choice for disks |
-| `sector: 4096` | The data is encrypted in 4 KiB units |
+| `sector: 512` | The data is encrypted in 512-byte units, the disk's own sector size; on a disk with 4 KiB sectors `luksFormat` picks 4096 |
 | `0: luks2` | Key slot 0 is in use |
 | `PBKDF: argon2id` | How that slot's passphrase is stretched |
 
@@ -98,24 +98,24 @@ A **key slot** holds a copy of the volume key, encrypted with one passphrase. LU
 
 ```console runnable
 $ vm run 'echo "correct horse battery" | cryptsetup open /dev/vdb secret; lsblk -o NAME,TYPE,SIZE /dev/vdb'
-NAME     TYPE  SIZE
-vdb      disk    1G
+NAME     TYPE   SIZE
+vdb      disk     1G
 └─secret crypt 1008M
 
 $ vm run 'cryptsetup status secret'
 /dev/mapper/secret is active.
   type:    LUKS2
   cipher:  aes-xts-plain64
-  keysize: 512 bits
+  keysize: 512 [bits]
   key location: keyring
   device:  /dev/vdb
-  sector size:  4096
-  offset:  32768 sectors
-  size:    2064384 sectors
+  sector size:  512 [bytes]
+  offset:  32768 [512-byte units] (16777216 [bytes])
+  size:    2064384 [512-byte units] (1056964608 [bytes])
   mode:    read/write
 ```
 
-1008M: 1 GiB less the 16 MiB header. `keysize: 512 bits` is two 256-bit AES keys, which XTS uses together. `luksOpen` is the older name for `open`. `/dev/mapper/secret` is used like any block device:
+1008M: 1 GiB less the 16 MiB header. `keysize: 512 [bits]` is two 256-bit AES keys, which XTS uses together. `luksOpen` is the older name for `open`. `/dev/mapper/secret` is used like any block device:
 
 ```console runnable
 $ vm run 'mkfs.ext4 -q /dev/mapper/secret; mkdir -p /srv/secret; mount /dev/mapper/secret /srv/secret; echo "TOP SECRET plans" > /srv/secret/plans.txt; sync'
@@ -171,7 +171,7 @@ The header is the one place the volume key exists, encrypted. If its sectors are
 
 ```console runnable
 $ vm run 'cryptsetup luksHeaderBackup /dev/vdb --header-backup-file /root/vdb-luks-header.img; ls -l /root/vdb-luks-header.img'
--r-------- 1 root root 16777216 Nov  8 10:41 /root/vdb-luks-header.img
+-r-------- 1 root root 16777216 Nov  9 15:44 /root/vdb-luks-header.img
 ```
 
 `luksHeaderRestore` writes it back. Erasing a LUKS disk quickly, on the other hand, is `cryptsetup erase`, which wipes every key slot: the data is still there, and can never be decrypted again.
@@ -200,7 +200,7 @@ TOP SECRET plans
 
 $ vm run 'systemctl is-active systemd-cryptsetup@secret.service; systemctl cat systemd-cryptsetup@secret.service | grep ExecStart='
 active
-ExecStart=/usr/bin/systemd-cryptsetup attach 'secret' '/dev/disk/by-uuid/8c2f4b7e-1d93-4a6c-b5e0-27f81c94d3a6' '/root/secret.key' 'luks'
+ExecStart=/usr/bin/systemd-cryptsetup attach 'secret' '/dev/disk/by-uuid/3d5b090d-ba92-4d83-9757-9302c7d532e0' '/root/secret.key' 'luks'
 ```
 
 A volume holding the root filesystem has to be opened from the initramfs, before `/` is mounted, so its key file, or the prompt, has to be there. On Debian and Ubuntu the cryptsetup-initramfs package copies `crypttab`'s entries in when the initramfs is built, which is one more reason to run `update-initramfs -u` after changing it. A key file for a data volume stored on the encrypted root is a common, reasonable arrangement: one passphrase at boot opens the root, and the root's key file opens the rest.
@@ -211,14 +211,14 @@ With `none` as the key, the unit has to ask someone, and a booting machine may h
 
 ```console runnable
 $ vm run 'umount /srv/secret; systemctl stop systemd-cryptsetup@secret.service; sed -i "s|/root/secret.key|none|" /etc/crypttab; systemctl daemon-reload; systemctl start --no-block systemd-cryptsetup@secret.service; sleep 1; systemd-tty-ask-password-agent --list'
-'Please enter passphrase for disk secret:' (PID 1874)
+'Please enter passphrase for disk secret on /srv/secret:' (PID 4064)
 ```
 
-The question is waiting. On a console, `sudo systemd-tty-ask-password-agent --query` shows it and reads the answer; that's also how to answer one over SSH when a boot is stuck waiting for a passphrase:
+The question is waiting, and names the mount point in `fstab` that needs the disk. On a console, `sudo systemd-tty-ask-password-agent --query` shows it and reads the answer; that's also how to answer one over SSH when a boot is stuck waiting for a passphrase:
 
 ```console
 $ sudo systemd-tty-ask-password-agent --query
-🔐 Please enter passphrase for disk secret: ********************
+🔐 Please enter passphrase for disk secret on /srv/secret: ********************
 ```
 
 In scripts, `systemd-ask-password "Prompt:"` asks through the same agents and prints the answer to standard output, which is better than `read -s` because it works whether or not there's a terminal.

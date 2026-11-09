@@ -52,8 +52,9 @@ $ vm run 'mkfs.btrfs -L data /dev/vdb'
 btrfs-progs v6.17.1
 See https://btrfs.readthedocs.io for more information.
 
+Performing full device TRIM /dev/vdb (2.00GiB) ...
 Label:              data
-UUID:               4e2a9c71-8f3d-4b06-a1e5-c9d27b380f14
+UUID:               c4bf1586-e969-45db-b3b8-cf7261d169e3
 Node size:          16384
 Sector size:        4096	(CPU page size: 4096)
 Filesystem size:    2.00GiB
@@ -71,13 +72,13 @@ Devices:
     1     2.00GiB  /dev/vdb
 ```
 
-Btrfs stores three kinds of thing, each in its own **block groups**, or chunks, allocated from the devices as needed: **data**, the files' contents; **metadata**, the trees of names, inodes and checksums; and **system**, the map of where the chunks are. Each kind has a **profile** saying how it's stored. `single` is one copy. `DUP` is two copies on the same device, so a bad sector in the metadata doesn't lose the filesystem. With more devices come `RAID1`, `RAID10` and others. `crc32c` is the checksum every block gets.
+The `TRIM` line is `mkfs.btrfs` telling the disk that every block is free, which it does when the disk supports discards; `-K` skips it. Btrfs stores three kinds of thing, each in its own **block groups**, or chunks, allocated from the devices as needed: **data**, the files' contents; **metadata**, the trees of names, inodes and checksums; and **system**, the map of where the chunks are. Each kind has a **profile** saying how it's stored. `single` is one copy. `DUP` is two copies on the same device, so a bad sector in the metadata doesn't lose the filesystem. With more devices come `RAID1`, `RAID10` and others. `crc32c` is the checksum every block gets.
 
 ## Reading its space
 
 ```console runnable
 $ vm run 'mkdir -p /srv/data; mount /dev/vdb /srv/data; btrfs filesystem show /srv/data'
-Label: 'data'  uuid: 4e2a9c71-8f3d-4b06-a1e5-c9d27b380f14
+Label: 'data'  uuid: c4bf1586-e969-45db-b3b8-cf7261d169e3
 	Total devices 1 FS bytes used 144.00KiB
 	devid    1 size 2.00GiB used 228.75MiB path /dev/vdb
 ```
@@ -87,30 +88,30 @@ Label: 'data'  uuid: 4e2a9c71-8f3d-4b06-a1e5-c9d27b380f14
 ```console runnable
 $ vm run 'btrfs filesystem usage /srv/data'
 Overall:
-    Device size:                   2.00GiB
-    Device allocated:            228.75MiB
-    Device unallocated:            1.78GiB
-    Device missing:                  0.00B
-    Device slack:                    0.00B
-    Used:                        288.00KiB
-    Free (estimated):              1.79GiB      (min: 912.38MiB)
-    Free (statfs, df):             1.79GiB
-    Data ratio:                       1.00
-    Metadata ratio:                   2.00
-    Global reserve:                5.50MiB      (used: 0.00B)
-    Multiple profiles:                  no
+    Device size:		   2.00GiB
+    Device allocated:		 228.75MiB
+    Device unallocated:		   1.78GiB
+    Device missing:		     0.00B
+    Device slack:		     0.00B
+    Used:			 288.00KiB
+    Free (estimated):		   1.78GiB	(min: 917.62MiB)
+    Free (statfs, df):		   1.78GiB
+    Data ratio:			      1.00
+    Metadata ratio:		      2.00
+    Global reserve:		   5.50MiB	(used: 0.00B)
+    Multiple profiles:		        no
 
 Data,single: Size:8.00MiB, Used:0.00B (0.00%)
-   /dev/vdb        8.00MiB
+   /dev/vdb	   8.00MiB
 
 Metadata,DUP: Size:102.38MiB, Used:128.00KiB (0.12%)
-   /dev/vdb      204.75MiB
+   /dev/vdb	 204.75MiB
 
 System,DUP: Size:8.00MiB, Used:16.00KiB (0.20%)
-   /dev/vdb       16.00MiB
+   /dev/vdb	  16.00MiB
 
 Unallocated:
-   /dev/vdb        1.78GiB
+   /dev/vdb	   1.78GiB
 ```
 
 | Line | Meaning |
@@ -133,7 +134,7 @@ $ vm run 'btrfs subvolume create /srv/data/home; btrfs subvolume create /srv/dat
 Create subvolume '/srv/data/home'
 Create subvolume '/srv/data/logs'
 ID 256 gen 9 top level 5 path home
-ID 257 gen 10 top level 5 path logs
+ID 257 gen 9 top level 5 path logs
 ```
 
 `plain` is a directory and isn't listed. `gen` is the transaction generation when the subvolume last changed. A subvolume is mounted by name or ID with the `subvol=` option, which is how a distribution installed on Btrfs mounts `/` and `/home` from the same filesystem, from subvolumes named `@` and `@home`:
@@ -178,21 +179,22 @@ Btrfs can compress data as it's written, with `zlib`, `lzo` or `zstd`, chosen by
 
 ```console runnable
 $ vm run 'mount -o remount,compress=zstd /srv/data; yes "the same log line, again and again" | head -c 100M > /srv/data/logs/app.log; sync; ls -lh /srv/data/logs/app.log; btrfs filesystem df /srv/data | head -1'
--rw-r--r-- 1 root root 100M Nov  8 10:52 /srv/data/logs/app.log
-Data, single: total=8.00MiB, used=3.14MiB
+-rw-r--r-- 1 root root 100M Nov  9 15:47 /srv/data/logs/app.log
+Data, single: total=216.00MiB, used=3.13MiB
 ```
 
-A 100 MiB file in about 3 MiB of data: text this repetitive compresses about thirty times. Compression is per 128 KiB piece of a file, and Btrfs gives up on a file whose first pieces don't shrink, so already-compressed data like video costs nothing. `compress-force=zstd` compresses everything regardless. Files keep their full size for `ls`, `du` and programs; only the space used is less. Data written before the option was set stays as it was until `btrfs filesystem defragment -r -czstd` rewrites it.
+A 100 MiB file in about 3 MiB of data: text this repetitive compresses about thirty times. `total` grew to 216 MiB all the same: Btrfs reserves space for writes at their full size, before it knows they'll compress, and allocated data chunks for that; they stay data chunks, mostly free. Compression is per 128 KiB piece of a file, and Btrfs gives up on a file whose first pieces don't shrink, so already-compressed data like video costs nothing. `compress-force=zstd` compresses everything regardless. Files keep their full size for `ls`, `du` and programs; only the space used is less. Data written before the option was set stays as it was until `btrfs filesystem defragment -r -czstd` rewrites it.
 
 ## Several devices
 
-A device joins a mounted filesystem with **`btrfs device add`**. The new space is unallocated, and the existing chunks stay where they are, with the same profiles:
+A device joins a mounted filesystem with **`btrfs device add`**, which discards the new disk first, as `mkfs` did. The new space is unallocated, and the existing chunks stay where they are, with the same profiles:
 
 ```console runnable
 $ vm run 'btrfs device add /dev/vdc /srv/data; btrfs filesystem show /srv/data'
-Label: 'data'  uuid: 4e2a9c71-8f3d-4b06-a1e5-c9d27b380f14
-	Total devices 2 FS bytes used 3.62MiB
-	devid    1 size 2.00GiB used 228.75MiB path /dev/vdb
+Performing full device TRIM /dev/vdc (2.00GiB) ...
+Label: 'data'  uuid: c4bf1586-e969-45db-b3b8-cf7261d169e3
+	Total devices 2 FS bytes used 3.46MiB
+	devid    1 size 2.00GiB used 436.75MiB path /dev/vdb
 	devid    2 size 2.00GiB used 0.00B path /dev/vdc
 ```
 
@@ -200,12 +202,12 @@ Label: 'data'  uuid: 4e2a9c71-8f3d-4b06-a1e5-c9d27b380f14
 
 ```console runnable
 $ vm run 'btrfs balance start -dconvert=raid1 -mconvert=raid1 /srv/data'
-Done, had to relocate 3 out of 3 chunks
+Done, had to relocate 4 out of 4 chunks
 
 $ vm run 'btrfs filesystem df /srv/data'
-Data, RAID1: total=409.56MiB, used=3.14MiB
+Data, RAID1: total=832.00MiB, used=3.13MiB
 System, RAID1: total=32.00MiB, used=16.00KiB
-Metadata, RAID1: total=256.00MiB, used=496.00KiB
+Metadata, RAID1: total=512.00MiB, used=336.00KiB
 GlobalReserve, single: total=5.50MiB, used=0.00B
 ```
 
@@ -214,7 +216,7 @@ Btrfs RAID 1 means two copies on two different devices, whatever the number of d
 ```console runnable
 $ vm run 'btrfs scrub start -B /srv/data | grep -E "Status|Total to scrub|Error summary"'
 Status:           finished
-Total to scrub:   7.26MiB
+Total to scrub:   6.95MiB
 Error summary:    no errors found
 ```
 
@@ -246,12 +248,12 @@ Source filesystem:
   Type:           ext2
   Label:          old
   Blocksize:      4096
-  UUID:           b81e3f0a-6c27-4d95-8a14-f2c09e7d5b63
+  UUID:           af207ab5-ca2f-4d05-895a-5ee3f1945708
 Target filesystem:
   Label:
   Blocksize:      4096
   Nodesize:       16384
-  UUID:           e5d0a8c3-2f71-4b9e-96a4-0c3b18f7e2d5
+  UUID:           76389798-bcc1-4fe6-9176-1b9c80750c6f
   Checksum:       crc32c
   Features:       extref, skinny-metadata, no-holes, free-space-tree (default)
     Data csum:    yes
@@ -279,7 +281,7 @@ docs
 ext2_saved
 lost+found
 1000
-ID 256 gen 6 top level 5 path ext2_saved
+ID 256 gen 3 top level 5 path ext2_saved
 ```
 
 While `ext2_saved` exists, **`btrfs-convert -r`** on the unmounted device rolls back to the ext4 exactly as it was, losing anything written since. Once the Btrfs is working, delete it to free its space and make the conversion final:

@@ -78,7 +78,6 @@ mdadm: Note: this array has metadata at the start and
     store '/boot' on this device please ensure that
     your boot-loader understands md/v1.x metadata, or use
     --metadata=0.90
-mdadm: size set to 1046528K
 mdadm: Defaulting to version 1.2 metadata
 mdadm: array /dev/md0 started.
 ```
@@ -89,10 +88,9 @@ mdadm: array /dev/md0 started.
 
 ```console runnable
 $ vm run 'cat /proc/mdstat'
-Personalities : [raid1]
+Personalities : [raid0] [raid1] [raid4] [raid5] [raid6] [raid10] [linear]
 md0 : active raid1 vdc[1] vdb[0]
       1046528 blocks super 1.2 [2/2] [UU]
-      [======>..............]  resync = 31.4% (329344/1046528) finish=0.0min speed=329344K/sec
 
 unused devices: <none>
 ```
@@ -105,15 +103,14 @@ unused devices: <none>
 | `1046528 blocks` | Its size in KiB |
 | `[2/2]` | Disks it should have / disks working |
 | `[UU]` | One letter per slot: `U` up, `_` missing |
-| `resync` | The first pass making the two disks identical |
 
-The array is usable during the resync; it's just slower. `mdadm --wait /dev/md0` waits for it to finish. **`mdadm --detail`** says the same at length:
+A new mirror starts with a **resync**, the first pass making the two disks identical, and while it runs `/proc/mdstat` has a fourth line for it: a bar, `resync =` and a percentage, and an estimate of the time left. On these 1 GiB disks it was over before `cat` ran. The array is usable during the resync; it's just slower. `mdadm --wait /dev/md0` waits for it to finish. **`mdadm --detail`** says the same at length:
 
 ```console runnable
 $ vm run 'mdadm --wait /dev/md0; mdadm --detail /dev/md0'
 /dev/md0:
            Version : 1.2
-     Creation Time : Sun Nov  8 10:20:31 2026
+     Creation Time : Mon Nov  9 15:36:26 2026
         Raid Level : raid1
         Array Size : 1046528 (1022.00 MiB 1071.64 MB)
      Used Dev Size : 1046528 (1022.00 MiB 1071.64 MB)
@@ -121,7 +118,7 @@ $ vm run 'mdadm --wait /dev/md0; mdadm --detail /dev/md0'
      Total Devices : 2
        Persistence : Superblock is persistent
 
-       Update Time : Sun Nov  8 10:20:36 2026
+       Update Time : Mon Nov  9 15:36:35 2026
              State : clean
     Active Devices : 2
    Working Devices : 2
@@ -131,12 +128,12 @@ $ vm run 'mdadm --wait /dev/md0; mdadm --detail /dev/md0'
 Consistency Policy : resync
 
               Name : vm:0  (local to host vm)
-              UUID : 3f1c9a52:7d0b4e18:a9c3e6f1:52b8d047
+              UUID : 44fddd38:7ff20a7b:a1a7afa6:04f7d435
             Events : 17
 
     Number   Major   Minor   RaidDevice State
-       0     252       16        0      active sync   /dev/vdb
-       1     252       32        1      active sync   /dev/vdc
+       0     253       16        0      active sync   /dev/vdb
+       1     253       32        1      active sync   /dev/vdc
 ```
 
 `Name` is the host and array number, `vm:0`; `UUID` identifies the array whatever its device is called. `mdadm --examine /dev/vdb` reads one disk's superblock, which is how you find out what a loose disk belonged to.
@@ -146,7 +143,7 @@ Consistency Policy : resync
 ```console runnable
 $ vm run 'mkfs.ext4 -q /dev/md0; mkdir -p /srv/mirror; mount /dev/md0 /srv/mirror; seq 1 100000 > /srv/mirror/numbers; df -h /srv/mirror'
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/md0        989M  604K  921M   1% /srv/mirror
+/dev/md0        988M  852K  920M   1% /srv/mirror
 ```
 
 Two 1 GiB disks give 1 GiB.
@@ -161,14 +158,14 @@ HOMEHOST <system>
 MAILADDR root
 
 $ vm run 'mdadm --detail --scan'
-ARRAY /dev/md0 metadata=1.2 name=vm:0 UUID=3f1c9a52:7d0b4e18:a9c3e6f1:52b8d047
+ARRAY /dev/md0 metadata=1.2 UUID=44fddd38:7ff20a7b:a1a7afa6:04f7d435
 ```
 
 **`mdadm --detail --scan`** prints an `ARRAY` line for each running array, in the file's own format, so it's appended as is. The initramfs has its own copy of `mdadm.conf`, used for arrays needed before the root filesystem is mounted, so rebuild it after changing the file:
 
 ```console runnable
 $ vm run 'mdadm --detail --scan >> /etc/mdadm/mdadm.conf; update-initramfs -u 2>&1 | tail -1'
-update-initramfs: Generating /boot/initrd.img-7.0.0-38-generic
+update-initramfs: Generating /boot/initrd.img-7.0.0-43-generic
 ```
 
 | Line | Meaning |
@@ -186,8 +183,7 @@ A disk that fails is marked faulty by the kernel when its I/O errors. **`mdadm -
 
 ```console runnable
 $ vm run 'mdadm /dev/md0 --fail /dev/vdc; cat /proc/mdstat; tail -1 /srv/mirror/numbers'
-mdadm: set /dev/vdc faulty in /dev/md0
-Personalities : [raid1]
+Personalities : [raid0] [raid1] [raid4] [raid5] [raid6] [raid10] [linear]
 md0 : active raid1 vdc[1](F) vdb[0]
       1046528 blocks super 1.2 [2/1] [U_]
 
@@ -201,10 +197,10 @@ unused devices: <none>
 $ vm run 'mdadm /dev/md0 --remove /dev/vdc; mdadm /dev/md0 --add /dev/vdd; cat /proc/mdstat'
 mdadm: hot removed /dev/vdc from /dev/md0
 mdadm: added /dev/vdd
-Personalities : [raid1]
+Personalities : [raid0] [raid1] [raid4] [raid5] [raid6] [raid10] [linear]
 md0 : active raid1 vdd[2] vdb[0]
       1046528 blocks super 1.2 [2/1] [U_]
-      [===>.................]  recovery = 17.8% (186752/1046528) finish=0.0min speed=186752K/sec
+      [>....................]  recovery =  0.2% (2880/1046528) finish=6.0min speed=2880K/sec
 
 unused devices: <none>
 
@@ -238,7 +234,6 @@ Fail a disk, and the spare takes its place without anyone doing anything:
 
 ```console runnable
 $ vm run 'mdadm /dev/md1 --fail /dev/vdc; sleep 1; mdadm --wait /dev/md1; grep -A1 ^md1 /proc/mdstat'
-mdadm: set /dev/vdc faulty in /dev/md1
 md1 : active raid5 vdd[4] vde[3] vdc[1](F) vdb[0]
       2093056 blocks super 1.2 level 5, 512k chunk, algorithm 2 [3/3] [UUU]
 ```

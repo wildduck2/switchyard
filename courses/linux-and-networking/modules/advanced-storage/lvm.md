@@ -141,40 +141,40 @@ $ vm run 'vgdisplay data | grep -E "PE Size|Total PE|Free  PE"'
 $ vm run 'lvcreate -n web -L 1G data'
   Logical volume "web" created.
 
-$ vm run 'lvcreate -n db -l 50%FREE data'
+$ vm run 'lvcreate -n db -l 100%FREE data'
   Logical volume "db" created.
 
 $ vm run 'lvs'
   LV   VG   Attr       LSize Pool Origin Data%  Meta%  Move Log Cpy%Sync Convert
-  db   data -wi-a----- 1.50g
+  db   data -wi-a----- 2.99g
   web  data -wi-a----- 1.00g
 ```
 
-`50%FREE` is half of what was left after `web`: 383 of 766 free extents. Other forms are `-l 100%FREE` for all of it, `-l 20%VG` for a fifth of the whole group, and `-l 256` for 256 extents. `Attr` has ten places, and these are the ones to read: the first is the type, `-` for a plain volume, then `w` for writeable, `i` for inherited allocation, and the fifth, `a`, for active. The other columns fill in for snapshots, thin volumes, mirrors and moves, in the lessons that follow.
+`100%FREE` is all that was left after `web`: 766 extents. Other forms are `-l 50%FREE` for half of it, `-l 20%VG` for a fifth of the whole group, and `-l 256` for 256 extents. `Attr` has ten places, and these are the ones to read: the first is the type, `-` for a plain volume, then `w` for writeable, `i` for inherited allocation, and the fifth, `a`, for active. The other columns fill in for snapshots, thin volumes, mirrors and moves, in the lessons that follow.
 
 Where did the extents come from? `-o` picks columns, and `devices` shows which PV and from which extent:
 
 ```console runnable
 $ vm run 'lvs -o lv_name,lv_size,devices data'
   LV   LSize Devices
-  db   1.50g /dev/vdb(256)
-  db   1.50g /dev/vdc(0)
+  db   2.99g /dev/vdc(0)
+  db   2.99g /dev/vdb(256)
   web  1.00g /dev/vdb(0)
 ```
 
-`web` is extents 0 to 255 of `vdb`. `db` is the rest of `vdb`, from extent 256, and then the start of `vdc`: one LV, two disks. `lsblk` shows the same thing as a tree, with `db` under both disks:
+`web` is extents 0 to 255 of `vdb`. `db` is all of `vdc`, from extent 0, and then the rest of `vdb`, from extent 256: one LV, two disks. LVM filled the emptier disk first. `lsblk` shows the same thing as a tree, with `db` under both disks:
 
 ```console runnable
 $ vm run 'lsblk -o NAME,SIZE,TYPE /dev/vdb /dev/vdc'
 NAME       SIZE TYPE
 vdb          2G disk
 ├─data-web   1G lvm
-└─data-db  1.5G lvm
+└─data-db    3G lvm
 vdc          2G disk
-└─data-db  1.5G lvm
+└─data-db    3G lvm
 ```
 
-`-i contiguous` and other allocation policies, or naming PVs after the group (`lvcreate -n web -L 1G data /dev/vdc`), control where extents go. Usually you don't care, which is the point.
+`db` spans two disks only because it had to. Asked for less, `-l 50%FREE`, LVM puts it on `vdc` alone: it keeps an LV in one piece when one PV has the room. `-i contiguous` and other allocation policies, or naming PVs after the group (`lvcreate -n web -L 1G data /dev/vdc`), control where extents go. Usually you don't care, which is the point.
 
 ## Where the volumes appear
 
@@ -184,14 +184,14 @@ An LV is a **device-mapper** device: the kernel's general way of making a block 
 $ vm run 'ls -l /dev/mapper /dev/data'
 /dev/data:
 total 0
-lrwxrwxrwx 1 root root 7 Nov  8 10:02 db -> ../dm-1
-lrwxrwxrwx 1 root root 7 Nov  8 10:02 web -> ../dm-0
+lrwxrwxrwx 1 root root 7 Nov  9 16:04 db -> ../dm-1
+lrwxrwxrwx 1 root root 7 Nov  9 16:04 web -> ../dm-0
 
 /dev/mapper:
 total 0
-crw------- 1 root root 10, 236 Nov  8 10:01 control
-lrwxrwxrwx 1 root root       7 Nov  8 10:02 data-db -> ../dm-1
-lrwxrwxrwx 1 root root       7 Nov  8 10:02 data-web -> ../dm-0
+crw------- 1 root root 10, 236 Nov  9 16:03 control
+lrwxrwxrwx 1 root root       7 Nov  9 16:04 data-db -> ../dm-1
+lrwxrwxrwx 1 root root       7 Nov  9 16:04 data-web -> ../dm-0
 ```
 
 | Name | Made by | Use it |
@@ -209,16 +209,16 @@ An LV is used exactly like a partition:
 ```console runnable
 $ vm run 'mkfs.ext4 -q /dev/data/web; mkfs.xfs -q /dev/data/db; mkdir -p /srv/web /srv/db; mount /dev/data/web /srv/web; mount /dev/data/db /srv/db; df -h /srv/web /srv/db'
 Filesystem            Size  Used Avail Use% Mounted on
-/dev/mapper/data-web  974M   24K  907M   1% /srv/web
-/dev/mapper/data-db   1.5G   62M  1.4G   5% /srv/db
+/dev/mapper/data-web  974M  280K  906M   1% /srv/web
+/dev/mapper/data-db   3.0G   90M  2.9G   3% /srv/db
 ```
 
 In `/etc/fstab`, a mapper or `/dev/VG/LV` name is stable, unlike `dm-N`, so it's as good as a UUID, and better in one way: it still names the right volume after the filesystem on it is made again.
 
 ```console runnable
-$ vm run 'printf "%s\n" "/dev/data/web /srv/web ext4 defaults 0 2" "/dev/data/db /srv/db xfs defaults 0 2" >> /etc/fstab; systemctl daemon-reload; umount /srv/web /srv/db; mount -a; findmnt -n -o TARGET,SOURCE /srv/web /srv/db'
+$ vm run 'printf "%s\n" "/dev/data/web /srv/web ext4 defaults 0 2" "/dev/data/db /srv/db xfs defaults 0 2" >> /etc/fstab; systemctl daemon-reload; umount /srv/web /srv/db; mount -a; findmnt -n -o TARGET,SOURCE /srv/web; findmnt -n -o TARGET,SOURCE /srv/db'
 /srv/web /dev/mapper/data-web
-/srv/db  /dev/mapper/data-db
+/srv/db /dev/mapper/data-db
 ```
 
 At boot, udev sees each PV appear, and when a VG's PVs are all there, LVM activates its LVs, so the mounts in `fstab` find them. The initramfs does the same for a root filesystem on LVM.
@@ -233,9 +233,9 @@ $ vm run 'lvdisplay data/web'
   LV Path                /dev/data/web
   LV Name                web
   VG Name                data
-  LV UUID                Hq3e2L-yW1d-8oJz-pD3X-c0Ke-Qx7N-m4FbTa
+  LV UUID                mlDEqu-4yEy-CpWL-18KV-xMGf-6iFH-ao3C3W
   LV Write Access        read/write
-  LV Creation host, time vm, 2026-11-08 10:02:11 +0000
+  LV Creation host, time vm, 2026-11-09 16:04:18 +0000
   LV Status              available
   # open                 1
   LV Size                1.00 GiB
@@ -243,15 +243,15 @@ $ vm run 'lvdisplay data/web'
   Segments               1
   Allocation             inherit
   Read ahead sectors     auto
-  - currently set to     256
-  Block device           253:0
+  - currently set to     16384
+  Block device           252:0
 ```
 
 `# open 1` says something has it open: the mounted filesystem. `Current LE` is its size in logical extents. `pvdisplay` and `vgdisplay` are the same for the other layers. In scripts, use `pvs`, `vgs` and `lvs` with `--noheadings` and `-o`, which print exactly the fields asked for:
 
 ```console runnable
 $ vm run 'vgs --noheadings -o vg_free_count data; lvs --noheadings --units m -o lv_size data/web'
-   383
+     0
   1024.00m
 ```
 
@@ -259,21 +259,35 @@ $ vm run 'vgs --noheadings -o vg_free_count data; lvs --noheadings --units m -o 
 
 ## Renaming
 
-**`vgrename`** and **`lvrename`** rename while in use. The device names change at once:
+**`vgrename`** and **`lvrename`** rename a group or a volume, even one in use. The device names change at once:
 
 ```console runnable
 $ vm run 'vgrename data store; lvrename store web site; ls /dev/mapper'
   Volume group "data" successfully renamed to "store"
   Renamed "web" to "site" in volume group "store"
-control  store-db  store-site
+control
+store-db
+store-site
 ```
 
-The filesystems stay mounted, and `findmnt` already shows the new names. `/etc/fstab` still says `/dev/data/web`, so the next boot would fail to find it: change `fstab` with the rename. A `UUID=` line in `fstab` would have survived, which is the argument for UUIDs there.
+LVM doesn't mind that the volumes are mounted, but systemd does. It tracks every mount as a unit, `srv-web.mount`, that requires its device's unit, `dev-mapper-data\x2dweb.device`. The rename takes that name away, so systemd stops the mount, and stopping a mount unmounts it:
 
 ```console runnable
-$ vm run 'sed -i "s|^/dev/data/web /srv/web|/dev/store/site /srv/web|; s|^/dev/data/db |/dev/store/db |" /etc/fstab; systemctl daemon-reload; grep /srv/ /etc/fstab'
+$ vm run 'findmnt /srv/web || echo "not mounted"; journalctl -b -o cat -u srv-web.mount | tail -3'
+not mounted
+Unmounting srv-web.mount - /srv/web...
+srv-web.mount: Deactivated successfully.
+Unmounted srv-web.mount - /srv/web.
+```
+
+It happens just the same with a `UUID=` line in `fstab`, since systemd follows the device by the name it was mounted from. So a rename on a systemd machine is: unmount, rename, change `fstab`, mount again. `fstab` here still says `/dev/data/web`, which no longer exists:
+
+```console runnable
+$ vm run 'sed -i "s|^/dev/data/web /srv/web|/dev/store/site /srv/web|; s|^/dev/data/db |/dev/store/db |" /etc/fstab; systemctl daemon-reload; mount -a; grep /srv/ /etc/fstab; findmnt -n -o TARGET,SOURCE /srv/web; findmnt -n -o TARGET,SOURCE /srv/db'
 /dev/store/site /srv/web ext4 defaults 0 2
 /dev/store/db /srv/db xfs defaults 0 2
+/srv/web /dev/mapper/store-site
+/srv/db /dev/mapper/store-db
 ```
 
 ## Activating and deactivating
@@ -294,7 +308,9 @@ control
 
 $ vm run 'vgchange -ay store; mount -a; ls /dev/mapper'
   2 logical volume(s) in volume group "store" now active
-control  store-db  store-site
+control
+store-db
+store-site
 ```
 
 The `a` in the fifth place of `Attr` is gone while inactive, and the device nodes go with it. You deactivate a group before unplugging its disks, or before moving them to another machine with `vgexport` and `vgimport`.
@@ -320,7 +336,7 @@ $ vm run 'vgreduce store /dev/vdc; pvremove /dev/vdc; pvs'
   Removed "/dev/vdc" from volume group "store"
   Labels on physical volume "/dev/vdc" successfully wiped.
   PV         VG    Fmt  Attr PSize  PFree
-  /dev/vdb   store lvm2 a--  <2.00g <1.00g
+  /dev/vdb   store lvm2 a--  <2.00g 1020.00m
 ```
 
 A PV with extents in use can't leave until they're moved, which is `pvmove`, in the next lesson. The `a` in the PV's `Attr` is allocatable: new LVs may take extents from it. The `<` in `<2.00g` says the real value is a little under what's shown: in a group, a PV's size is its whole extents, 511 of them, which is 2044 MiB.
@@ -333,7 +349,7 @@ Every command that changes a group first saves its metadata, as text, in `/etc/l
 $ vm run 'ls /etc/lvm/backup; grep -m1 -A2 "^store {" /etc/lvm/backup/store'
 store
 store {
-	id = "Kc3vRt-2fQe-WbNs-4uJk-8hYp-1dXa-Lm7oZe"
+	id = "whpf0s-io66-6QYh-txCq-Dxow-pAN2-jG42zn"
 	seqno = 7
 ```
 
@@ -376,7 +392,7 @@ explain: "`lvcreate` says it's rounding up. A smaller extent size gives finer st
 id: lv-spans
 question: "`lvs -o +devices` shows one LV twice, with `/dev/vdb(256)` and `/dev/vdc(0)`. What does that mean?"
 options:
-  - text: "Its extents come from both disks: the rest of `vdb` from extent 256, then the start of `vdc`"
+  - text: "Its extents come from both disks: `vdc` from extent 0, and `vdb` from extent 256"
     correct: true
   - text: "It's mirrored on both disks"
   - text: "It was moved from `vdb` to `vdc`"
@@ -398,14 +414,14 @@ explain: "The `dm-N` numbers are given in the order volumes are activated, which
 
 ```quiz
 id: lv-rename-fstab
-question: "You rename a volume group from `data` to `store`. What breaks?"
+question: "On a systemd machine, you rename a volume group from `data` to `store` while its volumes are mounted. What happens?"
 options:
-  - text: "Any `/etc/fstab` line that names `/dev/data/…` or `/dev/mapper/data-…`, at the next mount"
+  - text: "systemd unmounts them, and an `/etc/fstab` line naming `/dev/data/…` can't mount them again"
     correct: true
-  - text: "The mounted filesystems, which are unmounted"
+  - text: "Nothing until the next boot: the mounts carry on under the new names"
   - text: "Nothing: the old names are kept as links"
-  - text: "The filesystems' UUIDs, which change"
-explain: "Device names follow the group's name at once. UUIDs belong to the filesystems and don't change."
+  - text: "The filesystems' UUIDs change"
+explain: "Device names follow the group's name at once. systemd's mount units require the old device units, so it stops them, which unmounts the filesystems. UUIDs belong to the filesystems and don't change."
 ```
 
 ```quiz
@@ -504,13 +520,13 @@ goal: |
   A volume group `old` holds a volume `tmp`, mounted at `/srv/site` from `/etc/fstab`. In the virtual machine:
 
   - Rename the group to `projects` and the volume to `site`.
-  - Keep it mounted at `/srv/site` from `/etc/fstab`, under its new name.
+  - Leave it mounted at `/srv/site` from `/etc/fstab`, under its new name.
 setup: |
   vm stop
   vm boot --disk a:2G --disk b:2G --disk c:2G
   vm run 'pvcreate -q /dev/vdb; vgcreate -q old /dev/vdb; lvcreate -q -n tmp -L 512M old; mkfs.ext4 -q /dev/old/tmp; mkdir -p /srv/site; echo "/dev/old/tmp /srv/site ext4 defaults 0 2" >> /etc/fstab; systemctl daemon-reload; mount /srv/site; echo hello > /srv/site/index.html'
 hints:
-  - '`vgrename` and `lvrename` work while the volume is mounted.'
+  - '`vgrename` and `lvrename` work while the volume is mounted, and systemd unmounts it straight after, since its device name has gone. Mount it again from the new name.'
   - 'Change the device in `/etc/fstab` to `/dev/projects/site`, then `systemctl daemon-reload`.'
 checks:
   - name: projects/site exists
@@ -518,6 +534,10 @@ checks:
       vm run 'echo $(lvs --noheadings -o vg_name,lv_name 2>&1)'
     expect: projects site
     timeout: 300
+  - name: it is mounted at /srv/site under its new name
+    run: |
+      vm run 'findmnt -n -o SOURCE /srv/site'
+    expect: /dev/mapper/projects-site
   - name: /etc/fstab mounts it at /srv/site, with its file
     run: |
       vm run 'umount /srv/site; mount /srv/site && findmnt -n -o SOURCE /srv/site && cat /srv/site/index.html'
@@ -526,7 +546,7 @@ checks:
       hello
 solution: |
   vm run 'vgrename old projects; lvrename projects tmp site'
-  vm run 'sed -i "s|^/dev/old/tmp |/dev/projects/site |" /etc/fstab; systemctl daemon-reload'
+  vm run 'sed -i "s|^/dev/old/tmp |/dev/projects/site |" /etc/fstab; systemctl daemon-reload; mount /srv/site'
 ```
 
 ```task

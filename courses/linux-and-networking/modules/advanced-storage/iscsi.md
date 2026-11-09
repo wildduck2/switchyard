@@ -82,7 +82,7 @@ $ vm run 'targetcli /iscsi create iqn.2026-11.lab.example:storage'
 Created target iqn.2026-11.lab.example:storage.
 Created TPG 1.
 Global pref auto_add_default_portal=true
-Created default portal listening on all IPs (0.0.0.0), port 3260.
+Created default portal listening on all IPs (::0), port 3260.
 ```
 
 The backstore becomes a LUN of the target, and an ACL lets one initiator in. A LUN that exists when an ACL is made is mapped into it:
@@ -99,18 +99,18 @@ None of this survives a reboot until it's saved. **`saveconfig`** writes the who
 ```console runnable
 $ vm run 'targetcli saveconfig; ss -Hltn "sport = :3260"'
 Configuration saved to /etc/rtslib-fb-target/saveconfig.json
-LISTEN 0      256          0.0.0.0:3260      0.0.0.0:*
+LISTEN 0      256    *:3260 *:*
 ```
 
-`targetcli ls` prints the whole tree. In its interactive shell, `cd` moves around it and Tab completes the commands each object accepts.
+`*:3260` is every address, IPv4 and IPv6: the portal is on `::0`, IPv6's any address, and an IPv6 socket takes IPv4 connections as well. `targetcli ls` prints the whole tree. In its interactive shell, `cd` moves around it and Tab completes the commands each object accepts.
 
 ## An initiator
 
-The initiator side is **open-iscsi**: a daemon, **`iscsid`**, which logs in to targets and keeps sessions up, and **`iscsiadm`**, which tells it what to do. Each initiator has its IQN in `/etc/iscsi/initiatorname.iscsi`, made at install time; the target's ACL has to name it, so set it to the name the ACL allows, and restart `iscsid` to read it:
+The initiator side is **open-iscsi**: a daemon, **`iscsid`**, which logs in to targets and keeps sessions up, and **`iscsiadm`**, which tells it what to do. Each initiator has its IQN in `/etc/iscsi/initiatorname.iscsi`. Ubuntu's package leaves `GenerateName=yes` there, and a random name is written in its place the first time the iSCSI services start. The target's ACL has to name it, so set it to the name the ACL allows, and restart `iscsid` to read it:
 
 ```console runnable
 $ vm run 'cat /etc/iscsi/initiatorname.iscsi | grep -v "^#"'
-InitiatorName=iqn.2004-10.com.ubuntu:01:7c3e9d2a41b8
+GenerateName=yes
 
 $ vm run 'echo "InitiatorName=iqn.2026-11.lab.example:client" > /etc/iscsi/initiatorname.iscsi; systemctl restart iscsid'
 ```
@@ -126,7 +126,6 @@ The answer is a portal, its group, `,1`, and a target. Discovery also saves a **
 
 ```console runnable
 $ vm run 'iscsiadm -m node -T iqn.2026-11.lab.example:storage -p 127.0.0.1 --login'
-Logging in to [iface: default, target: iqn.2026-11.lab.example:storage, portal: 127.0.0.1,3260]
 Login to [iface: default, target: iqn.2026-11.lab.example:storage, portal: 127.0.0.1,3260] successful.
 
 $ vm run 'iscsiadm -m session'
@@ -137,11 +136,12 @@ The kernel now has a new SCSI disk. `lsblk -S` lists SCSI devices with their tra
 
 ```console runnable
 $ vm run 'lsblk -S -o NAME,HCTL,TYPE,VENDOR,MODEL,SIZE,TRAN'
-NAME HCTL       TYPE VENDOR   MODEL  SIZE TRAN
-sda  2:0:0:0    disk LIO-ORG  disk1    1G iscsi
+NAME HCTL       TYPE VENDOR   MODEL         SIZE TRAN
+sda  7:0:0:0    disk LIO-ORG  disk1           1G iscsi
+sr0  3:0:0:0    rom  QEMU     QEMU DVD-ROM 1024M sata
 ```
 
-It's `sda` because it's the first SCSI disk on a machine whose own disks are virtio, `vd*`. On a server, a SAN disk is `sdc` or `sdq`, after whatever is local.
+`sr0` is the virtual machine's own DVD drive, on SATA: `lsblk -S` lists every device that speaks SCSI commands, whatever carries them. The new disk is `sda` because it's the first SCSI disk on a machine whose own disks are virtio, `vd*`. On a server, a SAN disk is `sdc` or `sdq`, after whatever is local.
 
 ## LUNs
 
@@ -153,9 +153,10 @@ Created LUN 1.
 Created LUN 1->1 mapping in node ACL iqn.2026-11.lab.example:client
 
 $ vm run 'iscsiadm -m session --rescan > /dev/null; lsblk -S -o NAME,HCTL,MODEL,TRAN'
-NAME HCTL       MODEL  TRAN
-sda  2:0:0:0    disk1  iscsi
-sdb  2:0:0:1    disk2  iscsi
+NAME HCTL       MODEL            TRAN
+sda  7:0:0:0    disk1            iscsi
+sdb  7:0:0:1    disk2            iscsi
+sr0  3:0:0:0    QEMU DVD-ROM     sata
 ```
 
 `1->1` is target LUN 1 shown to this initiator as LUN 1; an ACL can map them differently. The same LUN numbers mean different disks on different targets, so a LUN is named by its target and number together.
@@ -166,20 +167,20 @@ sdb  2:0:0:1    disk2  iscsi
 
 ```console runnable
 $ vm run '/usr/lib/udev/scsi_id --whitelisted --device=/dev/sda; lsblk -d -o NAME,WWN,SERIAL /dev/sda /dev/sdb'
-36001405c4e7a29b18f34d06b2e95a1c3
+360014055727d77e529f43b5a4b1a6a0d
 NAME WWN                                SERIAL
-sda  0x6001405c4e7a29b18f34d06b2e95a1c3 c4e7a29b-18f3-4d06-b2e9-5a1c3d8f7e21
-sdb  0x60014054a2d0f6e3b9c14875e0d6b3a9  4a2d0f6e-3b9c-1487-5e0d-6b3a92c1f480
+sda  0x60014055727d77e529f43b5a4b1a6a0d 5727d77e-529f-43b5-a4b1-a6a0d046ad5d
+sdb  0x60014056ac3f1b71a0b49278aca8af26 6ac3f1b7-1a0b-4927-8aca-8af263999b25
 ```
 
 `scsi_id` prints the **WWID**: the identifier Linux uses for the disk, which is the WWN with a digit in front naming its type, `3` for NAA. `6001405` at the start of LIO's WWNs is its company ID, and the rest is the start of the disk's serial number, which LIO makes up as a random UUID. udev uses the WWID to make the stable names:
 
 ```console runnable
 $ vm run 'ls /dev/disk/by-id/ | grep -E "^(wwn|scsi-3)" ; ls /dev/disk/by-path/ | grep iscsi'
-scsi-360014054a2d0f6e3b9c14875e0d6b3a9
-scsi-36001405c4e7a29b18f34d06b2e95a1c3
-wwn-0x60014054a2d0f6e3b9c14875e0d6b3a9
-wwn-0x6001405c4e7a29b18f34d06b2e95a1c3
+scsi-360014055727d77e529f43b5a4b1a6a0d
+scsi-360014056ac3f1b71a0b49278aca8af26
+wwn-0x60014055727d77e529f43b5a4b1a6a0d
+wwn-0x60014056ac3f1b71a0b49278aca8af26
 ip-127.0.0.1:3260-iscsi-iqn.2026-11.lab.example:storage-lun-0
 ip-127.0.0.1:3260-iscsi-iqn.2026-11.lab.example:storage-lun-1
 ```
@@ -192,7 +193,7 @@ ip-127.0.0.1:3260-iscsi-iqn.2026-11.lab.example:storage-lun-1
 
 ```console runnable
 $ vm run 'grep -E "^(iscsid.startup|node.startup|node.session.timeo.replacement_timeout|node.conn\[0\].timeo.login_timeout)" /etc/iscsi/iscsid.conf'
-iscsid.startup = /usr/sbin/iscsid
+iscsid.startup = /bin/systemctl start iscsid.socket
 node.startup = manual
 node.session.timeo.replacement_timeout = 120
 node.conn[0].timeo.login_timeout = 15
@@ -200,6 +201,7 @@ node.conn[0].timeo.login_timeout = 15
 
 | Setting | Meaning |
 | --- | --- |
+| `iscsid.startup` | How `iscsiadm` starts the daemon when it isn't running: here through systemd's socket |
 | `node.startup` | `automatic` logs in at boot; `manual` waits for `--login` |
 | `node.session.timeo.replacement_timeout` | Seconds to hold I/O while a lost connection is retried, before failing it |
 | `node.session.auth.authmethod = CHAP` and `.username`, `.password` | Logs in with a CHAP secret, which the target's ACL also has |
@@ -232,11 +234,12 @@ e2mmpstatus: it is safe to mount '/dev/sda', MMP is clean
 exit 0
 
 $ vm run 'mount /srv/san; e2mmpstatus /dev/sda; echo "exit $?"'
-e2mmpstatus: MMP update by 'vm' on '/dev/sda' at Sun Nov  8 11:04:52 2026
+e2mmpstatus: MMP: device currently active while trying to open /dev/sda
+e2mmpstatus: MMP update by 'vmsda' at Mon Nov  9 15:51:38 2026
 exit 1
 ```
 
-Exit 0 is safe to mount, 1 is in use, 2 an error. `e2mmpstatus -i` prints the MMP block itself, with the host name and device of whoever last updated it. MMP stops a mistake; it doesn't make ext4 shareable.
+The second line runs the host name, `vm`, straight into the device name, `sda`: that's how this version prints them. Exit 0 is safe to mount, 1 is in use, 2 an error. `e2mmpstatus -i` prints the MMP block itself, with the host name and device of whoever last updated it. MMP stops a mistake; it doesn't make ext4 shareable.
 
 ## Logging out
 
@@ -244,9 +247,11 @@ Exit 0 is safe to mount, 1 is in use, 2 an error. `e2mmpstatus -i` prints the MM
 $ vm run 'umount /srv/san; iscsiadm -m node -T iqn.2026-11.lab.example:storage -p 127.0.0.1 --logout; lsblk -S'
 Logging out of session [sid: 1, target: iqn.2026-11.lab.example:storage, portal: 127.0.0.1,3260]
 Logout of [sid: 1, target: iqn.2026-11.lab.example:storage, portal: 127.0.0.1,3260] successful.
+NAME HCTL       TYPE VENDOR   MODEL         REV SERIAL  TRAN
+sr0  3:0:0:0    rom  QEMU     QEMU DVD-ROM 2.5+ QM00005 sata
 ```
 
-The disks are gone. `iscsiadm -m node -T … -o delete` removes the record too, so it isn't logged in to at the next boot.
+The iSCSI disks are gone, and `sr0` is the DVD drive from before, with `lsblk -S`'s default columns. `iscsiadm -m node -T … -o delete` removes the record too, so it isn't logged in to at the next boot.
 
 ```quiz
 id: is-san

@@ -58,11 +58,11 @@ A disk's name says which kernel driver stack it's on, not what it's made of:
 
 ```console runnable
 $ vm run 'lsblk -d -o NAME,TRAN,ROTA,SIZE,MODEL,SERIAL'
-NAME    TRAN   ROTA  SIZE MODEL          SERIAL
-sda     sata      1    1G QEMU HARDDISK  old
-sdb               1    1G QEMU HARDDISK  sas
-vda               1   20G
-nvme0n1 nvme      0    2G QEMU NVMe Ctrl fast
+NAME    TRAN   ROTA SIZE MODEL          SERIAL
+sda               1   1G QEMU HARDDISK  sas
+sdb     sata      1   1G QEMU HARDDISK  old
+vda     virtio    1  16G
+nvme0n1 nvme      0   2G QEMU NVMe Ctrl fast
 ```
 
 `ROTA` 1 means the disk says it spins; QEMU says that for everything but NVMe, which is why a virtual machine's disks look like hard disks. Which of the SATA and SCSI disks is `sda` depends on which controller's driver finished first, and can differ from one boot to the next: the stable names are in `/dev/disk/by-id/`, made from the serial number each disk reports:
@@ -74,7 +74,7 @@ nvme-QEMU_NVMe_Ctrl_fast
 scsi-0QEMU_QEMU_HARDDISK_sas
 ```
 
-The tasks use these names, so they're right whichever disk is `sda`; the examples below show the SATA disk as `sda`.
+The tasks use these names, so they're right whichever disk is `sda`. In the run shown here the SCSI disk came up as `sda` and the SATA disk as `sdb`, and the examples below that compare the disks label each one by its serial.
 
 ## From the device's side
 
@@ -82,8 +82,8 @@ Every disk hangs off a controller, and the controller off a bus. `/sys/block/NAM
 
 ```console runnable
 $ vm run 'for d in old sas fast; do readlink -f /sys/class/block/$(basename $(readlink -f /dev/disk/by-id/*_$d)); done'
-/sys/devices/pci0000:00/0000:00:1f.2/ata1/host0/target0:0:0/0:0:0:0/block/sda
-/sys/devices/pci0000:00/0000:00:02.0/virtio1/host6/target6:0:0/6:0:0:0/block/sdb
+/sys/devices/pci0000:00/0000:00:1f.2/ata1/host1/target1:0:0/1:0:0:0/block/sdb
+/sys/devices/pci0000:00/0000:00:02.0/virtio1/host0/target0:0:0/0:0:0:0/block/sda
 /sys/devices/pci0000:00/0000:00:07.0/nvme/nvme0/nvme0n1
 ```
 
@@ -91,6 +91,10 @@ Read from the left: the PCI bus, the controller's PCI address, then the controll
 
 ```console runnable
 $ vm run 'lspci -k | grep -A2 -E "SATA|SCSI storage|Non-Volatile"'
+00:01.0 SCSI storage controller: Red Hat, Inc. Virtio block device
+	Subsystem: Red Hat, Inc. Device 0002
+	Kernel driver in use: virtio-pci
+--
 00:02.0 SCSI storage controller: Red Hat, Inc. Virtio SCSI
 	Subsystem: Red Hat, Inc. Device 0008
 	Kernel driver in use: virtio-pci
@@ -104,35 +108,38 @@ $ vm run 'lspci -k | grep -A2 -E "SATA|SCSI storage|Non-Volatile"'
 	Kernel driver in use: ahci
 ```
 
+`00:01.0` is the controller of `vda`, the system disk: `lspci` files the virtio block device under SCSI storage too.
+
 **AHCI**, the Advanced Host Controller Interface, is the standard way SATA controllers present themselves to software, so one driver, `ahci`, runs them all. The driver doesn't move data itself. It writes a list of commands into memory, each pointing to the memory the data comes from or goes to, and tells the controller to start; the controller then reads the commands and moves the data between the disk and memory itself, by **DMA**, direct memory access, while the CPU does other work. It interrupts when it's done. AHCI allows 32 commands outstanding at once, which lets the disk reorder them, called **NCQ**, native command queuing. The old way, **PIO**, had the CPU copy every word through I/O ports, which was slow and kept the CPU busy.
 
 NVMe takes the same idea further: up to 65,535 queues of up to 65,535 commands, usually one queue per CPU, so CPUs don't contend for one queue:
 
 ```console runnable
-$ vm run 'cat /sys/block/sda/device/queue_depth; ls /sys/block/nvme0n1/mq/'
-32
+$ vm run 'for s in old sas; do d=$(basename $(readlink -f /dev/disk/by-id/*_$s)); echo "$s: $(cat /sys/block/$d/device/queue_depth)"; done; ls /sys/block/nvme0n1/mq/'
+old: 32
+sas: 128
 0
 1
 ```
 
-32 commands for the SATA disk; two hardware queues for the NVMe drive, one per CPU of this machine.
+32 commands for the SATA disk, as AHCI allows; 128 for the SCSI disk, which virtio-scsi allows; two hardware queues for the NVMe drive, one per CPU of this machine.
 
 ## SATA disks: hdparm
 
 **`hdparm`** sends ATA commands, so it works on SATA disks. `-I` asks the disk to identify itself:
 
 ```console runnable
-$ vm run 'hdparm -I /dev/disk/by-id/ata-QEMU_HARDDISK_old | grep -E "Model|Serial|Firmware|DMA:|Queue Depth|Write cache|TRIM"'
+$ vm run 'hdparm -I /dev/disk/by-id/ata-QEMU_HARDDISK_old 2> /dev/null | grep -E "Model|Serial|Firmware|Queue depth|DMA:|Write cache|NCQ"'
 	Model Number:       QEMU HARDDISK
 	Serial Number:      old
 	Firmware Revision:  2.5+
-	Queue Depth: 32
-	DMA: mdma0 mdma1 mdma2 udma0 udma1 udma2 udma3 udma4 *udma5
+	Queue depth: 32
+	DMA: sdma0 sdma1 sdma2 mdma0 mdma1 mdma2 udma0 udma1 udma2 udma3 udma4 *udma5
 	   *	Write cache
-	   *	Data Set Management TRIM supported (limit 8 blocks)
+	   *	Native Command Queueing (NCQ)
 ```
 
-`*` marks what's in use: the disk is on `udma5`, an Ultra DMA mode, and its write cache is on. A real disk's list is longer: its rotation rate or that it's solid state, its sector sizes, its security and power features. The settings worth knowing:
+`2> /dev/null` drops an `SG_IO` error about one of the commands `-I` sends, which QEMU's disk aborts; the rest of the answer is complete. `*` marks what's in use: the disk is on `udma5`, an Ultra DMA mode, its write cache is on, and it queues commands with NCQ, 32 deep. A real disk's list is longer: its rotation rate or that it's solid state, its sector sizes, its security and power features. The settings worth knowing:
 
 | Command | What it does |
 | --- | --- |
@@ -146,20 +153,23 @@ $ vm run 'hdparm -I /dev/disk/by-id/ata-QEMU_HARDDISK_old | grep -E "Model|Seria
 $ vm run 'hdparm -W -C /dev/disk/by-id/ata-QEMU_HARDDISK_old'
 
 /dev/disk/by-id/ata-QEMU_HARDDISK_old:
- write-caching =  1 (on)
  drive state is:  active/idle
+ write-caching =  1 (on)
 ```
 
 A disk's write cache makes writes fast and loses them on a power cut if the disk has nothing to keep them. Filesystems send flush commands at the moments that matter, so it's safe on Linux with a disk that honours them. Settings made with `hdparm` mostly last until the disk loses power; `/etc/hdparm.conf` on Debian and Ubuntu reapplies them at boot. `hdparm -t` gives a rough read speed, and a meaningless one in a virtual machine.
 
-`hdparm` on a disk that doesn't speak ATA fails:
+`hdparm` on a disk that doesn't speak ATA gets nothing sensible back:
 
 ```console runnable
-$ vm run 'hdparm -I /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_sas 2>&1 | tail -1'
-SG_IO: bad/missing sense data, sb[]:  70 00 05 00 00 00 00 0a 00 00 00 00 20 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+$ vm run 'hdparm -I /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_sas 2>&1 | grep -E "MBytes|DMA:|PIO:"'
+	device size with M = 1024*1024:           0 MBytes
+	device size with M = 1000*1000:           0 MBytes
+	DMA: not supported
+	PIO: pio0
 ```
 
-Sense key 5, additional code 0x20: "illegal request, invalid command operation code". The SCSI disk doesn't know the ATA command.
+QEMU's SCSI disk answers the ATA identify command with a page of zeros, which `hdparm` dutifully reads as a disk of 0 MBytes with no DMA. A real SAS disk refuses the command instead, and `hdparm` prints an `SG_IO` error with the disk's sense data. Either way, the tool for a SCSI disk is `sdparm`.
 
 ## SCSI disks: sdparm
 
@@ -168,11 +178,11 @@ SCSI disks keep their settings in **mode pages**, and **`sdparm`** reads and wri
 ```console runnable
 $ vm run 'sdparm --get=WCE,RCD /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_sas'
     /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_sas: QEMU      QEMU HARDDISK     2.5+
-WCE           1  [cha: y]
-RCD           0  [cha: n]
+WCE           1  [cha: y, def:  1]
+RCD           0  [cha: n, def:  0]
 ```
 
-`WCE` is write cache enable and `RCD` read cache disable, in the caching mode page. `cha: y` says it can be changed. `sdparm` with only a device lists the common pages; `--all` lists every field. Others:
+`WCE` is write cache enable and `RCD` read cache disable, in the caching mode page. `cha: y` says it can be changed, and `def` is the disk's default. `sdparm` with only a device lists the common pages; `--all` lists every field. Others:
 
 | Command | What it does |
 | --- | --- |
@@ -191,24 +201,24 @@ RCD           0  [cha: n]
 $ vm run 'nvme list'
 Node                  Generic               SN                   Model                                    Namespace  Usage                      Format           FW Rev
 --------------------- --------------------- -------------------- ---------------------------------------- ---------- -------------------------- ---------------- --------
-/dev/nvme0n1          /dev/ng0n1            fast                 QEMU NVMe Ctrl                           0x1          2.15  GB /   2.15  GB    512   B +  0 B   9.1.0
+/dev/nvme0n1          /dev/ng0n1            fast                 QEMU NVMe Ctrl                           0x1          2.15  GB /   2.15  GB    512   B +  0 B   10.2.1
 ```
 
 `/dev/nvme0` is the controller and `/dev/nvme0n1` the namespace, a block device; one controller can have several namespaces, like LUNs. `ng0n1` is a character device for passing NVMe commands straight through. `Format` is the sector size, 512 bytes here, and `+ 0 B` the metadata per sector. **`nvme smart-log`** reads the drive's health:
 
 ```console runnable
-$ vm run 'nvme smart-log /dev/nvme0 | grep -E "^(critical_warning|temperature|available_spare |percentage_used|data_units_written|power_on_hours|unsafe_shutdowns|media_errors)"'
-critical_warning                        : 0
-temperature                             : 50 °C (323 K)
-available_spare                         : 0%
-percentage_used                         : 0%
-data_units_written                      : 0
-power_on_hours                          : 0
-unsafe_shutdowns                        : 0
-media_errors                            : 0
+$ vm run 'nvme smart-log /dev/nvme0 | grep -E "^(critical_warning|temperature|available_spare[[:space:]]|percentage_used|Data Units Written|power_on_hours|unsafe_shutdowns|media_errors)"'
+critical_warning			: 0
+temperature				: 50 °C (323 K, 122 °F)
+available_spare				: 0%
+percentage_used				: 0%
+Data Units Written			: 0 (0.00 B)
+power_on_hours				: 0
+unsafe_shutdowns			: 0
+media_errors				: 0
 ```
 
-On a real drive these matter. `percentage_used` is how much of its rated write endurance is spent, and can pass 100. `available_spare` is the reserve of flash for worn-out blocks; when it falls below its threshold, `critical_warning` says so. `data_units_written` is in thousands of 512-byte units, and `unsafe_shutdowns` counts power cuts. `smartctl -a`, from smartmontools, reads the same log, and the SMART data of SATA disks too.
+On a real drive these matter. `percentage_used` is how much of its rated write endurance is spent, and can pass 100. `available_spare` is the reserve of flash for worn-out blocks; when it falls below its threshold, `critical_warning` says so. `Data Units Written` is in thousands of 512-byte units, with the total in brackets, and `unsafe_shutdowns` counts power cuts. `smartctl -a`, from smartmontools, reads the same log, and the SMART data of SATA disks too.
 
 | Command | What it does |
 | --- | --- |
@@ -223,10 +233,10 @@ On a real drive these matter. `percentage_used` is how much of its rated write e
 Every block device has a request queue, and its settings are files in **`/sys/block/NAME/queue/`**:
 
 ```console runnable
-$ vm run 'cd /sys/block; for d in sda sdb nvme0n1; do echo "$d: $(cat $d/queue/scheduler) ra=$(cat $d/queue/read_ahead_kb) rot=$(cat $d/queue/rotational) lbs=$(cat $d/queue/logical_block_size) maxkb=$(cat $d/queue/max_sectors_kb)"; done'
-sda: [mq-deadline] none ra=128 rot=1 lbs=512 maxkb=1280
-sdb: [mq-deadline] none ra=128 rot=1 lbs=512 maxkb=1280
-nvme0n1: [none] mq-deadline ra=128 rot=0 lbs=512 maxkb=512
+$ vm run 'for s in old sas fast; do d=/sys/class/block/$(basename $(readlink -f /dev/disk/by-id/*_$s)); q=$d/queue; echo "$s: $(cat $q/scheduler) queues=$(ls $d/mq | wc -l) ra=$(cat $q/read_ahead_kb) rot=$(cat $q/rotational) lbs=$(cat $q/logical_block_size) maxkb=$(cat $q/max_sectors_kb)"; done'
+old: none [mq-deadline]  queues=1 ra=8192 rot=1 lbs=512 maxkb=4096
+sas: [none] mq-deadline  queues=2 ra=8192 rot=1 lbs=512 maxkb=4096
+fast: [none] mq-deadline  queues=2 ra=128 rot=0 lbs=512 maxkb=512
 ```
 
 | File | Meaning |
@@ -239,14 +249,14 @@ nvme0n1: [none] mq-deadline ra=128 rot=0 lbs=512 maxkb=512
 | `nr_requests` | How many requests the scheduler holds |
 | `discard_max_bytes` | 0 if the device can't discard |
 
-The **scheduler** decides the order requests go to the device. **`mq-deadline`** sorts them to reduce seeking and gives each a deadline so none waits forever: good for spinning disks. **`none`** passes them straight through, which is right for NVMe, where the drive does better with everything at once. **`bfq`** shares the disk fairly between processes, for desktops on slow disks, and **`kyber`** targets latency on fast devices; each appears in the list once its module is loaded. A file is changed by writing to it, and the change lasts until the next boot:
+The **scheduler** decides the order requests go to the device. **`mq-deadline`** sorts them to reduce seeking and gives each a deadline so none waits forever: good for spinning disks. **`none`** passes them straight through, which is right for NVMe, where the drive does better with everything at once. **`bfq`** shares the disk fairly between processes, for desktops on slow disks, and **`kyber`** targets latency on fast devices; each appears in the list once its module is loaded. The kernel's default is `mq-deadline` for a device with one hardware queue and `none` for one with several, which is why the SATA disk, with one, got `mq-deadline`, and the SCSI disk, with a queue per CPU through virtio-scsi, got `none` like the NVMe drive. A file is changed by writing to it, and the change lasts until the next boot:
 
 ```console runnable
-$ vm run 'echo none > /sys/block/sda/queue/scheduler; cat /sys/block/sda/queue/scheduler'
-[none] mq-deadline
+$ vm run 'echo mq-deadline > /sys/block/nvme0n1/queue/scheduler; cat /sys/block/nvme0n1/queue/scheduler; echo none > /sys/block/nvme0n1/queue/scheduler'
+none [mq-deadline]
 ```
 
-To keep it, a **udev rule** sets it each time the disk appears. Rules match on the device's properties, so this one gives every spinning `sd` disk `mq-deadline`, whatever its name:
+The last `echo` put the NVMe drive back on `none`. To keep a setting, a **udev rule** sets it each time the disk appears. Rules match on the device's properties, so this one gives every spinning `sd` disk `mq-deadline`, whatever its name:
 
 ```text
 # /etc/udev/rules.d/70-iosched.rules
@@ -254,8 +264,9 @@ ACTION=="add|change", KERNEL=="sd[a-z]*", ATTR{queue/rotational}=="1", ATTR{queu
 ```
 
 ```console runnable
-$ vm run 'echo "ACTION==\"add|change\", KERNEL==\"sd[a-z]*\", ATTR{queue/rotational}==\"1\", ATTR{queue/scheduler}=\"mq-deadline\"" > /etc/udev/rules.d/70-iosched.rules; udevadm control --reload; udevadm trigger --action=change --subsystem-match=block; udevadm settle; cat /sys/block/sda/queue/scheduler'
-[mq-deadline] none
+$ vm run 'echo "ACTION==\"add|change\", KERNEL==\"sd[a-z]*\", ATTR{queue/rotational}==\"1\", ATTR{queue/scheduler}=\"mq-deadline\"" > /etc/udev/rules.d/70-iosched.rules; udevadm control --reload; udevadm trigger --action=change --subsystem-match=block; udevadm settle; cat /sys/block/sda/queue/scheduler /sys/block/sdb/queue/scheduler'
+none [mq-deadline]
+none [mq-deadline]
 ```
 
 `udevadm trigger --action=change` replays the event for every block device, which applies the rule now as well as at the next boot.
@@ -265,14 +276,14 @@ $ vm run 'echo "ACTION==\"add|change\", KERNEL==\"sd[a-z]*\", ATTR{queue/rotatio
 **`blockdev`** reads and sets a block device's settings through `ioctl` calls, by flag. `--report` shows the main ones for every device named:
 
 ```console runnable
-$ vm run 'blockdev --report /dev/sda /dev/sdb /dev/nvme0n1'
+$ vm run 'blockdev --report /dev/disk/by-id/*_old /dev/disk/by-id/*_sas /dev/disk/by-id/*_fast'
 RO    RA   SSZ   BSZ        StartSec            Size   Device
-rw   256   512  4096               0      1073741824   /dev/sda
-rw   256   512  4096               0      1073741824   /dev/sdb
-rw   256   512  4096               0      2147483648   /dev/nvme0n1
+rw 16384   512  4096               0      1073741824   /dev/disk/by-id/ata-QEMU_HARDDISK_old
+rw 16384   512  4096               0      1073741824   /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_sas
+rw   256   512  4096               0      2147483648   /dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_fast
 ```
 
-`RA` is read-ahead in 512-byte sectors, so 256 is the 128 KiB `read_ahead_kb` showed; `SSZ` the logical sector size; `Size` bytes. Raising read-ahead helps a disk read in long sequential runs, such as by a backup or a media server:
+`RA` is read-ahead in 512-byte sectors, so the NVMe drive's 256 is the 128 KiB `read_ahead_kb` showed, the kernel's usual default, and the `sd` disks' 16384 is their 8 MiB; `SSZ` the logical sector size; `Size` bytes. Raising read-ahead helps a disk read in long sequential runs, such as by a backup or a media server:
 
 ```console runnable
 $ vm run 'blockdev --setra 4096 /dev/sda; blockdev --getra /dev/sda; cat /sys/block/sda/queue/read_ahead_kb'
@@ -296,18 +307,18 @@ $ vm run 'blockdev --setra 4096 /dev/sda; blockdev --getra /dev/sda; cat /sys/bl
 When a file is deleted, the filesystem marks its blocks free, but the device doesn't know: to it, they still hold data. That matters to two kinds of device. An **SSD** can't overwrite flash in place, and has to erase whole blocks of flash before reusing them; knowing which pages are free lets it erase ahead of time and wear evenly, so it stays fast. **Thin storage**, a thin pool or a virtual machine's disk image or a SAN LUN, can give the space back. Telling the device is a **discard**, which ATA calls TRIM, SCSI UNMAP and NVMe Deallocate. `lsblk -D` shows which devices take them:
 
 ```console runnable
-$ vm run 'lsblk -D /dev/sda /dev/sdb /dev/nvme0n1'
-NAME    DISC-ALN DISC-GRAN DISC-MAX DISC-ZERO
-sda            0      512B       4M         0
-sdb            0        4K       1G         0
-nvme0n1        0      512B       2T         0
+$ vm run 'lsblk -d -o NAME,SERIAL,DISC-ALN,DISC-GRAN,DISC-MAX,DISC-ZERO /dev/sda /dev/sdb /dev/nvme0n1'
+NAME    SERIAL DISC-ALN DISC-GRAN DISC-MAX DISC-ZERO
+sda     sas           0        4K       1G         0
+sdb     old           0      512B       2G         0
+nvme0n1 fast          0      512B       2G         0
 ```
 
 All three take discards: this machine's disks are image files that shrink when told a block is free. `DISC-GRAN` is the smallest unit, and `DISC-MAX` the most per command. **`fstrim`** asks a mounted filesystem to discard every free block it has:
 
 ```console runnable
 $ vm run 'mkfs.ext4 -q -E nodiscard /dev/nvme0n1; mkdir -p /srv/fast; mount /dev/nvme0n1 /srv/fast; fstrim -v /srv/fast'
-/srv/fast: 1.9 GiB (2054602752 bytes) trimmed
+/srv/fast: 1.9 GiB (2039824384 bytes) trimmed
 ```
 
 `-E nodiscard` stopped `mkfs` from discarding the whole device first, which it does by default. `fstrim -av` trims every mounted filesystem that supports it. Most distributions run that weekly from **`fstrim.timer`**:
@@ -324,11 +335,12 @@ The other way is the **`discard`** mount option, which discards blocks as files 
 
 ```console runnable
 $ vm run 'umount /srv/fast; blkdiscard -v /dev/nvme0n1; blkid /dev/nvme0n1 || echo "no filesystem"'
+blkdiscard: /dev/nvme0n1 contains existing file system (ext4).
 /dev/nvme0n1: Discarded 2147483648 bytes from the offset 0
 no filesystem
 ```
 
-`blkdiscard -z` writes zeroes instead, for a device that doesn't discard, and `-s` asks for a secure discard where the device supports it.
+It warns that the device holds a filesystem, then discards it all the same. `blkdiscard -z` writes zeroes instead, for a device that doesn't discard, and `-s` asks for a secure discard where the device supports it.
 
 ```quiz
 id: tn-hd

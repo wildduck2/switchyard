@@ -39,6 +39,10 @@ $ vm stop
 $ vm boot --disk a:2G --disk b:2G --disk c:2G
 
 $ vm run 'pvcreate -q /dev/vdb; vgcreate -q data /dev/vdb; lvcreate -q -n web -L 1G data; lvcreate -q -n db -L 512M data; mkfs.ext4 -q /dev/data/web; mkfs.xfs -q /dev/data/db; mkdir -p /srv/web /srv/db; mount /dev/data/web /srv/web; mount /dev/data/db /srv/db; dd if=/dev/urandom of=/srv/web/big.bin bs=1M count=200 status=none; seq 1 100000 > /srv/db/numbers'
+  Physical volume "/dev/vdb" successfully created.
+  Volume group "data" successfully created
+  Logical volume "web" created.
+  Logical volume "db" created.
 
 $ vm run 'lvs; df -h /srv/web /srv/db'
   LV   VG   Attr       LSize   Pool Origin Data%  Meta%  Move Log Cpy%Sync Convert
@@ -46,7 +50,7 @@ $ vm run 'lvs; df -h /srv/web /srv/db'
   web  data -wi-ao----   1.00g
 Filesystem            Size  Used Avail Use% Mounted on
 /dev/mapper/data-web  974M  201M  706M  23% /srv/web
-/dev/mapper/data-db   448M   31M  418M   7% /srv/db
+/dev/mapper/data-db   448M   36M  413M   8% /srv/db
 ```
 
 The `o` in the sixth place of `Attr` is open: something is using the volume, here a mounted filesystem.
@@ -79,7 +83,7 @@ The filesystem on /dev/data/web is now 327680 (4k) blocks long.
 
 $ vm run 'df -h /srv/web'
 Filesystem            Size  Used Avail Use% Mounted on
-/dev/mapper/data-web  1.2G  201M  945M  18% /srv/web
+/dev/mapper/data-web  1.2G  201M  948M  18% /srv/web
 ```
 
 327680 blocks of 4 KiB is 1.25 GiB. The block groups `mkfs` didn't make are added at the end, which is why growing ext4 online is safe and quick.
@@ -88,6 +92,8 @@ XFS has its own tool, **`xfs_growfs`**, which takes the **mount point**, not the
 
 ```console runnable
 $ vm run 'lvextend -q -L +128M data/db; xfs_growfs /srv/db | tail -1'
+  Size of logical volume data/db changed from 512.00 MiB (128 extents) to 640.00 MiB (160 extents).
+  Logical volume data/db successfully resized.
 data blocks changed from 131072 to 163840
 ```
 
@@ -102,11 +108,13 @@ $ vm run 'lvextend -r -L +64M data/web'
   File system ext4 found on data/web mounted at /srv/web.
   Size of logical volume data/web changed from 1.25 GiB (320 extents) to 1.31 GiB (336 extents).
   Extending file system ext4 to 1.31 GiB (1409286144 bytes) on data/web...
+resize2fs /dev/data/web
 resize2fs 1.47.2 (1-Jan-2025)
 Filesystem at /dev/data/web is mounted on /srv/web; on-line resizing required
 old_desc_blocks = 1, new_desc_blocks = 1
 The filesystem on /dev/data/web is now 344064 (4k) blocks long.
 
+resize2fs done
   Extended file system ext4 on data/web.
   Logical volume data/web successfully resized.
 ```
@@ -119,10 +127,11 @@ The group is one 2 GiB disk, and most of it is now used:
 
 ```console runnable
 $ vm run 'vgs data'
-  VG   #PV #LV #SN Attr   VSize VFree
+  VG   #PV #LV #SN Attr   VSize  VFree
   data   1   2   0 wz--n- <2.00g 60.00m
 
 $ vm run 'lvextend -r -L +512M data/web'
+  File system ext4 found on data/web mounted at /srv/web.
   Insufficient free space: 128 extents needed, but only 15 available
 ```
 
@@ -136,9 +145,11 @@ $ vm run 'vgextend data /dev/vdc'
 $ vm run 'vgs data; lvextend -q -r -L +512M data/web > /dev/null; lvs -o lv_name,lv_size,devices data/web'
   VG   #PV #LV #SN Attr   VSize VFree
   data   2   2   0 wz--n- 3.99g 2.05g
-  LV   LSize  Devices
+resize2fs 1.47.2 (1-Jan-2025)
+  LV   LSize Devices
   web  1.81g /dev/vdb(0)
   web  1.81g /dev/vdb(384)
+  web  1.81g /dev/vdb(480)
   web  1.81g /dev/vdc(0)
 ```
 
@@ -154,7 +165,7 @@ ext4 can shrink, but only while unmounted, and `resize2fs` wants a fresh check f
 
 ```console runnable
 $ vm run 'umount /srv/web; e2fsck -f -p /dev/data/web; resize2fs /dev/data/web 900M'
-/dev/data/web: 12/122880 files (0.0% non-contiguous), 67702/475136 blocks
+/dev/data/web: 13/122880 files (0.0% non-contiguous), 67946/475136 blocks
 resize2fs 1.47.2 (1-Jan-2025)
 Resizing the filesystem on /dev/data/web to 230400 (4k) blocks.
 The filesystem on /dev/data/web is now 230400 (4k) blocks long.
@@ -172,7 +183,7 @@ $ vm run 'lvreduce -L 1G data/web'
 
 $ vm run 'resize2fs /dev/data/web 2>&1 | grep now; mount /dev/data/web /srv/web; ls -s --block-size=M /srv/web/big.bin'
 The filesystem on /dev/data/web is now 262144 (4k) blocks long.
-200M /srv/web/big.bin
+200 /srv/web/big.bin
 ```
 
 `lvreduce` checks the filesystem's size before it cuts, and would have refused if the filesystem were bigger than the new size. Older LVM versions didn't check, and asked "Do you really want to reduce?" instead. `lvreduce -r` does all of it in one go, unmounting if it must; doing it by hand once shows what it's doing.
@@ -185,9 +196,13 @@ The filesystem on /dev/data/web is now 262144 (4k) blocks long.
 
 ```console runnable
 $ vm run 'vgextend -q data /dev/vdd; md5sum /srv/web/big.bin > /root/big.md5'
+  Physical volume "/dev/vdd" successfully created.
+  Volume group "data" successfully extended
 
 $ vm run 'pvmove /dev/vdb /dev/vdd'
-  /dev/vdb: Moved: 0.24%
+  /dev/vdb: Moved: 6.01%
+  /dev/vdb: Moved: 61.54%
+  /dev/vdb: Moved: 92.31%
   /dev/vdb: Moved: 100.00%
 ```
 
